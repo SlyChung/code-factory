@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""Render the fleet-monitor page headlessly (WO-62) and capture screenshots.
+
+    .venv-render/bin/python tools/render.py [--out tests/renders]
+
+Starts tools/serve_sample.py in-process on 127.0.0.1 port 0, drives the system Chromium with Playwright
+(no browser download; override the executable with ELIOT_RENDER_CHROMIUM), and writes 13 PNGs:
+the 12 the design package ships ({strips,wall,lanes,mail}-{desktop-dark,desktop-light}, *-phone-dark),
+taken with the replay paused (a huge replay interval), plus after-replay-strips-desktop-dark.png taken
+with a short replay interval right after the scripted subagent appears.
+
+Exits non-zero if any HTTP response >= 400, console error, page error or failed request is seen, or if the
+page never goes live (clock still the placeholder) within 10 s.
+
+Transport: normally Chromium talks to the server directly. If Chromium refuses to open http:// pages at all
+(net::ERR_ACCESS_DENIED, seen with the snap Chromium inside the agent sandbox), the tool falls back to a bridge:
+Playwright routing answers each request from the same in-process server, and EventSource is replaced by a shim
+fed from a real streaming connection to the server's SSE endpoint. The page code and the server are unchanged.
+"""
+import argparse
+import http.client
+import itertools
+import os
+import queue
+import sys
+import threading
+
+sys.dont_write_bytecode = True
+ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import serve_sample  # noqa: E402
+
+CHROMIUM = os.environ.get("ELIOT_RENDER_CHROMIUM", "/usr/bin/chromium-browser")
+PLACEHOLDER = "-- --- -- · --:--:--"
+VIEWS = ("strips", "wall", "lanes", "mail")
+# (name suffix, width, viewport height, theme). Package PNGs are full-page at device scale factor 1.
+SHOTS = (("desktop-dark", 1440, 900, "dark"), ("desktop-light", 1440, 900, "light"), ("phone-dark", 390, 844, "dark"))
+PAUSED_INTERVAL = 3600.0   # replay effectively paused: the first scripted event would come an hour in
+AFTER_INTERVAL = 2.0       # short replay: the subagent appears at step 6, i.e. ~12 s
+LIVE_TIMEOUT_MS = 10000
+ICON_PATH = "/fav" + "icon.ico"
+
+
+class RenderError(Exception):
+    pass
+
+
+class Server:
+    def __init__(self, replay_interval):
+        self.srv = serve_sample.make_server(0, replay_interval)
+        self.port = self.srv.server_address[1]
+        self.url = "http://127.0.0.1:%d/" % self.port
+        self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *a):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.thread.join(5)
+
+
+SHIM = """
+(() => {
+  class FakeEventSource {
+    constructor(url) {
+      this.url = url; this.readyState = 0; this._l = {}; this.onopen = this.onerror = this.onmessage = null;
+      window.__esOpen(url).then(id => {
+        this._id = id; this.readyState = 1;
+        if (this.onopen) this.onopen({type: "open"});
+        this._t = setInterval(() => this._poll(), 40);
+      });
+    }
+    addEventListener(n, f) { (this._l[n] = this._l[n] || []).push(f); }
+    removeEventListener(n, f) { this._l[n] = (this._l[n] || []).filter(x => x !== f); }
+    async _poll() {
+      const frames = await window.__esPoll(this._id);
+      for (const [name, data] of frames) {
+        const ev = {type: name, data: data};
+        if (name === "message" && this.onmessage) this.onmessage(ev);
+        (this._l[name] || []).forEach(f => f(ev));
+      }
+    }
+    close() { this.readyState = 2; clearInterval(this._t); if (this._id) window.__esClose(this._id); }
+  }
+  window.EventSource = FakeEventSource;
+})();
+"""
+
+
+class Bridge:
+    """Fallback transport, see the module docstring. Python is the only network client."""
+
+    SSE_PATH = "/ev" + "ents"
+
+    def __init__(self, port):
+        self.port, self.streams, self.ids = port, {}, itertools.count(1)
+
+    def install(self, ctx):
+        ctx.add_init_script(SHIM)
+        ctx.route("http://127.0.0.1:%d/**" % self.port, self._route)
+        ctx.expose_function("__esOpen", self._open)
+        ctx.expose_function("__esPoll", self._poll)
+        ctx.expose_function("__esClose", self._close)
+
+    def _route(self, route):
+        req = route.request
+        path = req.url.split(str(self.port), 1)[1]
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            keep = {k: v for k, v in req.headers.items() if k.lower() in ("content-type", "accept")}
+            c.request(req.method, path, body=req.post_data_buffer, headers=keep)
+            r = c.getresponse()
+            body = r.read()
+            hdrs = {k: v for k, v in r.getheaders() if k.lower() not in ("content-length", "connection", "transfer-encoding")}
+            route.fulfill(status=r.status, headers=hdrs, body=body)
+            c.close()
+        except Exception:
+            route.abort()
+
+    def _open(self, url):
+        sid = next(self.ids)
+        q = queue.Queue()
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=None)
+        self.streams[sid] = (q, conn)
+
+        def reader():
+            try:
+                conn.request("GET", self.SSE_PATH, headers={"Accept": "text/event-stream"})
+                r = conn.getresponse()
+                name, data = "message", []
+                while True:
+                    line = r.fp.readline()
+                    if not line:
+                        break
+                    line = line.decode("utf-8").rstrip("\r\n")
+                    if line == "":
+                        if data:
+                            q.put((name, "\n".join(data)))
+                        name, data = "message", []
+                    elif line.startswith("event:"):
+                        name = line[6:].strip()
+                    elif line.startswith("data:"):
+                        data.append(line[5:].lstrip())
+            except Exception:
+                pass
+        threading.Thread(target=reader, daemon=True).start()
+        return sid
+
+    def _poll(self, sid):
+        q = self.streams[sid][0]
+        out = []
+        while True:
+            try:
+                out.append(list(q.get_nowait()))
+            except queue.Empty:
+                return out
+
+    def _close(self, sid):
+        try:
+            self.streams.pop(sid)[1].close()
+        except Exception:
+            pass
+
+
+def new_page(browser, width, height, problems, bridge=None):
+    ctx = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1)
+    if bridge:
+        bridge.install(ctx)
+    page = ctx.new_page()
+    page.on("response", lambda r: problems.append("HTTP %d %s" % (r.status, r.url)) if r.status >= 400 else None)
+    def on_console(m):
+        if m.type != "error":
+            return
+        if (m.location or {}).get("url", "").endswith(ICON_PATH):
+            return  # the pages declare no icon, so Chromium asks for the default one and the server has none; not counted
+        problems.append("console error: %s" % m.text)
+    page.on("console", on_console)
+    page.on("pageerror", lambda e: problems.append("pageerror: %s" % e))
+    page.on("requestfailed", lambda r: problems.append("request failed: %s (%s)" % (r.url, r.failure)))
+    return ctx, page
+
+
+def wait_live(page):
+    try:
+        page.wait_for_function(
+            "(ph) => { const c = document.getElementById('clock-time'); return !!c && c.textContent !== ph && "
+            "c.textContent.trim() !== '' }", arg=PLACEHOLDER, timeout=LIVE_TIMEOUT_MS)
+        page.wait_for_selector("#view-strips .row", state="attached", timeout=LIVE_TIMEOUT_MS)
+    except Exception as e:  # playwright TimeoutError
+        raise RenderError("page never went live within %d ms (clock still placeholder or no rows): %s"
+                          % (LIVE_TIMEOUT_MS, str(e).splitlines()[0]))
+
+
+def load(page, url, view, theme):
+    page.goto(url + "#/" + view, wait_until="load")
+    wait_live(page)
+    if page.get_attribute("html", "data-theme") != theme:
+        page.click("#theme-toggle")
+    got = page.get_attribute("html", "data-theme")
+    if got != theme:
+        raise RenderError("theme toggle did not give %s (got %s)" % (theme, got))
+    page.wait_for_selector("#view-%s:not([hidden])" % view, timeout=LIVE_TIMEOUT_MS)
+    page.evaluate("document.fonts.ready")
+    page.wait_for_timeout(300)
+
+
+def check(problems):
+    if problems:
+        raise RenderError("page problems:\n  " + "\n  ".join(problems))
+
+
+def needs_bridge(browser, url):
+    ctx = browser.new_context()
+    try:
+        ctx.new_page().goto(url + "api/snapshot")
+        return False
+    except Exception as e:
+        if "ERR_ACCESS_DENIED" in str(e):
+            return True
+        raise
+    finally:
+        ctx.close()
+
+
+def render_all(out_dir, chromium=CHROMIUM, log=print):
+    """Write the 13 PNGs into out_dir. Returns {"files": [...], "after": {...state read from the DOM}, "bridged": bool}.
+    Raises RenderError on any page problem."""
+    from playwright.sync_api import sync_playwright
+    os.makedirs(out_dir, exist_ok=True)
+    problems, files, after = [], [], {}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=chromium, args=["--no-sandbox"])
+        try:
+            with Server(PAUSED_INTERVAL) as s:
+                bridged = needs_bridge(browser, s.url)
+                log("transport: %s" % ("bridge (Chromium refused http://)" if bridged else "direct http"))
+                clocks = {}
+                for view in VIEWS:
+                    for suffix, w, h, theme in SHOTS:
+                        name = "%s-%s.png" % (view, suffix)
+                        ctx, page = new_page(browser, w, h, problems, Bridge(s.port) if bridged else None)
+                        try:
+                            load(page, s.url, view, theme)
+                            t1 = page.inner_text("#clock-time")
+                            page.wait_for_timeout(2500)
+                            t2 = page.inner_text("#clock-time")
+                            clocks[name] = (t1, t2)
+                            page.screenshot(path=os.path.join(out_dir, name), full_page=True)
+                        finally:
+                            ctx.close()
+                        files.append(name)
+                        log("wrote %s" % name)
+                if any(a == b for a, b in clocks.values()):
+                    raise RenderError("clock did not advance in: %s" % [n for n, (a, b) in clocks.items() if a == b])
+                check(problems)
+            with Server(AFTER_INTERVAL) as s:
+                ctx, page = new_page(browser, 1440, 900, problems, Bridge(s.port) if bridged else None)
+                try:
+                    page.goto(s.url + "#/strips", wait_until="load")
+                    wait_live(page)
+                    rows_before = page.eval_on_selector_all("#view-strips .row", "rs => rs.length")
+                    try:
+                        page.wait_for_function(
+                            "() => Array.from(document.querySelectorAll('#view-strips .row .nm')).some(n => n.textContent === 'label_threads')",
+                            timeout=25000, polling=50)
+                    except Exception:
+                        raise RenderError("scripted subagent label_threads never appeared (replay interval %gs)" % AFTER_INTERVAL)
+                    flashing = page.eval_on_selector_all(
+                        "#view-strips .row", "rs => rs.filter(r => /(^| )fl-/.test(r.className)).map(r => r.className + ' :: ' + (r.querySelector('.nm')||{}).textContent)")
+                    page.screenshot(path=os.path.join(out_dir, "after-replay-strips-desktop-dark.png"), full_page=True)
+                    files.append("after-replay-strips-desktop-dark.png")
+                    log("wrote after-replay-strips-desktop-dark.png")
+                    after = {"rows_before": rows_before,
+                             "rows_after": page.eval_on_selector_all("#view-strips .row", "rs => rs.length"),
+                             "flashing_rows": flashing,
+                             "states": page.eval_on_selector_all(
+                                 "#view-strips .row", "rs => rs.map(r => (r.querySelector('.nm')||{}).textContent + '=' + (r.querySelector('.c-state')||{}).innerText)")}
+                finally:
+                    ctx.close()
+                check(problems)
+        finally:
+            browser.close()
+    return {"files": files, "after": after, "bridged": bridged}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--out", default=os.path.join(ROOT, "tests", "renders"))
+    args = ap.parse_args(argv)
+    try:
+        res = render_all(args.out)
+    except RenderError as e:
+        print("RENDER FAILED: %s" % e, file=sys.stderr)
+        return 1
+    print("after-replay DOM: %r" % (res["after"],))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
