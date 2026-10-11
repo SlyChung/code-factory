@@ -83,7 +83,7 @@ async function boot(mutate, opts) {
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -830,6 +830,71 @@ test("collector: unknown snapshot and SSE fields are ignored; usage null and sou
   h.es().emit("usage", clone(snapshot.usage));
   assert.match(text(h.ids["body-strips"]), /pace now 14\.5%/);
   assert.equal(cntText(h.ids), "7,1,2,1,1");
+});
+
+// ---- truncated bodies: the full text is fetched once on selection ----
+const TRUNC_BODY = "## Findings\n\nFIRST PART\n\n[truncated: full text on demand]";
+const FULL_BODY = "## Findings\n\nFIRST PART\n\nSECOND PART AFTER THE CUT";
+const truncate = (s) => { const m = s.mail.find((x) => x.id === "msg-0418"); m.body_md = TRUNC_BODY; m.body_truncated = true; };
+const mailGets = (h) => h.fetches.filter((u) => u.startsWith("/api/mail/"));
+const pendingGet = () => { const q = []; return { q, get: (url) => new Promise((res, rej) => q.push({ url, ok: (b) => res({ ok: true, status: 200, json: () => Promise.resolve(b) }), status: (c) => res({ ok: false, status: c, json: () => Promise.resolve({}) }), fail: () => rej(new Error("net")) })) }; };
+
+test("collector mail: a truncated message shows Loading, fetches /api/mail/{id} once, then swaps in the full text", async () => {
+  const p = pendingGet();
+  const h = await boot(truncate, { get: p.get });
+  assert.deepEqual(mailGets(h), ["/api/mail/msg-0418"]);
+  assert.match(text(h.ids["body-mail"]), /Loading full text…/);
+  assert.match(text(h.ids["body-mail"]), /FIRST PART/);                 // the truncated text is shown at once
+  assert.doesNotMatch(text(h.ids["body-mail"]), /SECOND PART/);
+  h.advance(3); h.advance(3);
+  assert.equal(mailGets(h).length, 1);                                  // ticks do not refetch
+  p.q[0].ok(Object.assign({}, byId("msg-0418"), { body_md: FULL_BODY, body_truncated: false }));
+  await h.settle();
+  assert.match(text(h.ids["body-mail"]), /SECOND PART AFTER THE CUT/);
+  assert.doesNotMatch(text(h.ids["body-mail"]), /Loading full text|Full text unavailable/);
+  h.advance(5);
+  assert.equal(mailGets(h).length, 1);                                  // cached in memory
+  await hashTo(h, "#/mail/msg-0417"); await hashTo(h, "#/mail/msg-0418");
+  assert.equal(mailGets(h).length, 1);
+});
+
+test("collector mail: a failed or non-200 fetch shows 'Full text unavailable' and is not retried", async () => {
+  for (const how of ["fail", "status"]) {
+    const p = pendingGet();
+    const h = await boot(truncate, { get: p.get });
+    if (how === "fail") p.q[0].fail(); else p.q[0].status(404);
+    await h.settle();
+    assert.match(text(h.ids["body-mail"]), /Full text unavailable/);
+    assert.match(text(h.ids["body-mail"]), /FIRST PART/);
+    h.advance(5);
+    assert.equal(mailGets(h).length, 1, how);
+  }
+});
+
+test("collector mail: Copy buttons copy the full text once loaded, the truncated text with a note before", async () => {
+  const p = pendingGet();
+  const c = clipboard("ok");
+  const h = await boot(truncate, { get: p.get, nav: c.nav });
+  btn(h.ids, "Copy text").fire("click");
+  await h.settle();
+  assert.deepEqual(c.w, [TRUNC_BODY]);
+  assert.match(note(h.ids).textContent, /truncated, full text not loaded/);
+  p.q[0].ok(Object.assign({}, byId("msg-0418"), { body_md: FULL_BODY, body_truncated: false }));
+  await h.settle();
+  btn(h.ids, "Copy text").fire("click");
+  btn(h.ids, "Copy for Claude Design").fire("click");
+  await h.settle();
+  assert.equal(c.w[1], FULL_BODY);
+  assert.ok(c.w[2].endsWith(FULL_BODY) && c.w[2].startsWith("# "));
+  assert.doesNotMatch(note(h.ids).textContent, /truncated/);
+});
+
+test("collector mail: messages without body_truncated (the sample) never fetch", async () => {
+  const p = pendingGet();
+  const h = await boot(null, { get: p.get });
+  h.advance(2);
+  assert.deepEqual(mailGets(h), []);
+  assert.doesNotMatch(text(h.ids["body-mail"]), /Loading full text/);
 });
 
 test("collector: a task with total 0 (a subagent) shows no 0/0 fraction", async () => {

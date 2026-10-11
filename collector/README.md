@@ -22,7 +22,7 @@ Open `http://localhost:PORT` (the Host header must be `localhost:PORT` or `127.0
 
 ## Endpoints
 
-`GET /`, `/static/...`, `/api/snapshot`, `/api/data-stack` (the document, or 503 with the source error),
+`GET /`, `/static/...`, `/api/snapshot`, `/api/mail/{id}` (full text of one letter), `/api/data-stack` (the document, or 503 with the source error),
 `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
 answers 501 `{"error":"handled move not implemented"}` and an unknown id 404, changing nothing (the move into
 `handled/` is a separate reviewed change; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
@@ -53,8 +53,14 @@ A slow SSE client whose queue overflows is disconnected, so the page re-syncs fr
   `from_kind` from the roster when the sender's first word is a roster name, else `null`; `from_model` is always `null`
   (nothing in a letter says it). Headers are looked for in the first 15 lines only. **Snapshot size: every unhandled
   letter plus the newest 100 handled (by mtime).** Both directories are scanned every 5 s with `os.scandir`
-  (name, size, mtime_ns); only new or changed files are re-read, and one SSE `mail` event (the full Message) goes out
-  per new or changed visible message. A letter moved into `handled/` is the same id with `handled: true`, one event;
+  (name, size, mtime_ns); only new or changed files are re-read, and one SSE `mail` event goes out per new or changed
+  visible message. **Bodies in the snapshot and in `mail` events are truncated to 8 KB** (UTF-8 bytes, cut on a line
+  boundary where there is one, never inside a character, `\n\n[truncated: full text on demand]` appended) with
+  `body_truncated: true`; shorter bodies are unchanged with `body_truncated: false`. The snapshot also carries at most
+  the **newest 200 unhandled** letters. `sources.mail` reports the true counts and `capped` (true when any letter is
+  left out of the snapshot by the 200 / 100 caps). `GET /api/mail/{id}` returns the FULL message (body up to the 256 KB
+  read cap, `body_truncated: false`): the id must match `[A-Za-z0-9._-]+` and be exactly an id in the collector's
+  cached mail table, else 404; it is answered from that table, so no file is opened and no path is built from the URL. A letter moved into `handled/` is the same id with `handled: true`, one event;
   a vanished file just drops out of the next snapshot (no event). The initial load sends no events.
   **Privacy: no body, subject or sender is ever logged (stderr shows only counts or exception type names); the
   collector writes nothing under correspondence.** `sources.mail` = `{"ok": true, "unhandled": n, "handled": n}` (all
@@ -109,6 +115,9 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
 - `usage.observed_at` (ISO): the meter reading's own time, so the page shows `read 3m 12s ago` and never an estimate.
 - `snapshot.data_stack` (and SSE `data_stack`, `GET /api/data-stack`): the `eliot status --json` document, for a future panel.
 - `snapshot.sources` (and SSE `sources`): per source `{ok, error?}`, so the page can say why `usage` is `null` or `agents` is empty.
+- `message.body_truncated` (boolean) with `body_md` cut to 8 KB in snapshots and `mail` events; the page fetches
+  `GET /api/mail/{id}` once when a truncated message is shown (muted `Loading full text…` / `Full text unavailable`).
+- Request logging: stderr gets `METHOD STATUS` only (for example `GET 200`), never a path, query, id, header or body.
 - `agent.tokens` `{input, output}` (optional): session token totals from the mod.
 - `usage` may be `null` (SSE `usage` with `null` data likewise); a task with `total` 0 means "no count" (no fraction shown).
 

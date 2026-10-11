@@ -194,6 +194,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         app = self.server.app
         raw = urlsplit(self.path).path
+        if raw.startswith("/api/mail/"):
+            # GET /api/mail/{id}: the full message from the cached table, by exact id. Anything odd is a plain 404.
+            rest = raw[len("/api/mail/"):]
+            msg = None
+            if app.mail is not None and rest and "/" not in rest:
+                msg = app.mail.get(unquote(rest))
+            if msg is None:
+                return self._json(404, {"error": "unknown message id"})
+            return self._json(200, msg)
         if "%2f" in raw.lower() or "%5c" in raw.lower() or "%00" in raw:
             return self._text(400, "bad path")
         path = unquote(raw)
@@ -289,8 +298,15 @@ class Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _no
 
+    def log_request(self, code="-", size="-"):
+        # METHOD and STATUS only: never the path, query, id, header or body (a path can carry a mail id).
+        sys.stderr.write("%s %s\n" % (self.command or "-", code))
+
+    def log_error(self, fmt, *args):
+        pass
+
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        pass
 
 
 class Server(ThreadingHTTPServer):

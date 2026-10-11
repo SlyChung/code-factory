@@ -16,6 +16,29 @@ MAX_READ = 256 * 1024
 TRUNCATED = "\n\n[truncated]"
 HEADER_LINES = 15
 MAX_HANDLED = 100
+MAX_UNHANDLED = 200
+BODY_LIMIT = 8192          # bytes of body_md in the snapshot and in `mail` events
+BODY_NOTE = "\n\n[truncated: full text on demand]"
+ID_RE = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def truncate_body(text):
+    """-> (text, truncated). At most BODY_LIMIT UTF-8 bytes are kept, cut on a line boundary where there is one and
+    never inside a multi-byte character; BODY_NOTE is appended to a cut text."""
+    raw = text.encode("utf-8")
+    if len(raw) <= BODY_LIMIT:
+        return text, False
+    head = raw[:BODY_LIMIT].decode("utf-8", errors="ignore")
+    nl = head.rfind("\n")
+    if nl > 0:
+        head = head[:nl]
+    return head + BODY_NOTE, True
+
+
+def public(msg):
+    """The copy of a message that goes into a snapshot or an event: body truncated, body_truncated set."""
+    body, cut = truncate_body(msg["body_md"])
+    return dict(msg, body_md=body, body_truncated=cut)
 POLL_INTERVAL = 5.0
 
 _FIELD = {"from": re.compile(r"^\*\*From:\*\*\s*(.*)$", re.I), "subject": re.compile(r"^\*\*Subject:\*\*\s*(.*)$", re.I),
@@ -93,14 +116,16 @@ def build_message(stem, text, mtime, handled, tz):
 
 
 class MailSource:
-    def __init__(self, mail_dir, tz, max_handled=MAX_HANDLED):
+    def __init__(self, mail_dir, tz, max_handled=MAX_HANDLED, max_unhandled=MAX_UNHANDLED):
         self.dir = mail_dir
         self.tz = tz
         self.max_handled = max_handled
+        self.max_unhandled = max_unhandled
+        self.capped = False
         self.lock = threading.Lock()
         self._cache = {}      # (handled, name) -> (size, mtime_ns, message)
-        self._visible = {}    # id -> message, what the snapshot carries
-        self._all_ids = set()
+        self._visible = {}    # id -> full message; the snapshot and events carry public() copies of these
+        self._by_id = {}      # id -> full message, every letter known (visible or not)
         self.counts = {"unhandled": 0, "handled": 0}
         self.ok = False
         self._first = True
@@ -138,7 +163,8 @@ class MailSource:
         if top is None:
             with self.lock:
                 self.ok = False
-                self._cache, self._visible, self._all_ids = {}, {}, set()
+                self._cache, self._visible, self._by_id = {}, {}, {}
+                self.capped = False
                 self.counts = {"unhandled": 0, "handled": 0}
                 self._first = False
             return []
@@ -163,29 +189,40 @@ class MailSource:
                 by_id[msg["id"]] = msg
         unhandled = [m for m in by_id.values() if not m["handled"]]
         handled_l = sorted((m for m in by_id.values() if m["handled"]), key=lambda m: (datetime.datetime.fromisoformat(m["handled_at"]), m["id"]), reverse=True)
-        keep = unhandled + handled_l[:self.max_handled]
+        unhandled.sort(key=lambda m: (datetime.datetime.fromisoformat(m["received_at"]), m["id"]), reverse=True)
+        keep = unhandled[:self.max_unhandled] + handled_l[:self.max_handled]
         visible = {m["id"]: m for m in keep}
         with self.lock:
-            changed = [] if self._first else [m for i, m in sorted(visible.items(), key=lambda kv: kv[1]["received_at"])
+            changed = [] if self._first else [public(m) for i, m in sorted(visible.items(), key=lambda kv: kv[1]["received_at"])
                                               if self._visible.get(i) != m]
             self._first = False
-            self._cache, self._visible, self._all_ids = new, visible, set(by_id)
+            self._cache, self._visible, self._by_id = new, visible, by_id
             self.counts = {"unhandled": len(unhandled), "handled": len(handled_l)}
+            self.capped = len(keep) < len(by_id)
             self.ok = True
         return changed
 
     def messages(self):
-        """The snapshot list, newest first (by received_at, then id)."""
+        """The snapshot list, newest first (by received_at, then id). Bodies are truncated (see public())."""
         with self.lock:
-            return sorted(self._visible.values(), key=lambda m: (datetime.datetime.fromisoformat(m["received_at"]), m["id"]),
-                      reverse=True)
+            return [public(m) for m in sorted(self._visible.values(), reverse=True,
+                    key=lambda m: (datetime.datetime.fromisoformat(m["received_at"]), m["id"]))]
 
     def has(self, msg_id):
         with self.lock:
-            return msg_id in self._all_ids
+            return msg_id in self._by_id
+
+    def get(self, msg_id):
+        """The FULL message (body up to the read cap) for an id in the cache, else None. The id is matched exactly
+        against the cached table; no path is built from it and no file is opened."""
+        if not isinstance(msg_id, str) or not ID_RE.fullmatch(msg_id):
+            return None
+        with self.lock:
+            m = self._by_id.get(msg_id)
+            return None if m is None else dict(m, body_truncated=False)
 
     def status(self):
         with self.lock:
             if not self.ok:
                 return {"ok": False, "error": "no mail directory"}
-            return dict({"ok": True}, **self.counts)
+            return dict({"ok": True}, capped=self.capped, **self.counts)

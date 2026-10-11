@@ -794,6 +794,30 @@
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
     return null;
   }
+  // Collector extension: a message with body_truncated carries only the first 8 KB. The full text is fetched once
+  // when the message is shown and kept in memory (keyed by the truncated text, so an updated letter is fetched again).
+  var fullBodies = {}; // id -> { key, state: "loading" | "ok" | "fail", text }
+  function effective(msg) {
+    var fe = fullBodies[msg.id];
+    if (msg.body_truncated && fe && fe.state === "ok" && fe.key === msg.body_md) {
+      return Object.assign({}, msg, { body_md: fe.text, body_truncated: false });
+    }
+    return msg;
+  }
+  function ensureFull(msg) {
+    if (!msg.body_truncated || typeof fetch !== "function") return;
+    var fe = fullBodies[msg.id];
+    if (fe && fe.key === msg.body_md) return;
+    var entry = fullBodies[msg.id] = { key: msg.body_md, state: "loading", text: null };
+    fetch("/api/mail/" + encodeURIComponent(msg.id), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("status " + r.status); return r.json(); })
+      .then(function (j) {
+        if (!j || typeof j.body_md !== "string") throw new Error("bad body");
+        entry.state = "ok"; entry.text = j.body_md;
+      })
+      .catch(function () { entry.state = "fail"; })
+      .then(function () { if (fullBodies[msg.id] === entry && cur) renderCur(); });
+  }
   function buildMail(host) {
     var m = { items: {}, shownId: null, sig: null };
     m.root = el("div", "mail");
@@ -936,9 +960,15 @@
     setText(m.dReceived, L.formatReceived(msg.received_at) + (isNaN(t) ? "" : " · " + L.formatMailAge(Math.max(0, (now - t) / 1000)) + " ago"));
     setText(m.dId, msg.id);
     setText(m.bHandled, msg.handled ? "Mark unhandled" : "Handled");
-    var payload = L.copyPayload(msg);
+    ensureFull(msg);
+    var eff = effective(msg);
+    if (!m.fullNote) { m.fullNote = el("div", "note"); m.body.parentNode.insertBefore(m.fullNote, m.body); }
+    var fe = fullBodies[msg.id], pending = !!msg.body_truncated && !(fe && fe.state === "ok");
+    m.fullNote.hidden = !pending;
+    setText(m.fullNote, !pending ? "" : (fe && fe.state === "fail" ? "Full text unavailable" : "Loading full text…"));
+    var payload = L.copyPayload(eff);
     var sig = payload;
-    if (m.sig !== sig) { m.sig = sig; renderBody(m.body, L.parseMarkdown(msg.body_md)); setText(m.pre, payload); }
+    if (m.sig !== sig) { m.sig = sig; renderBody(m.body, L.parseMarkdown(eff.body_md)); setText(m.pre, payload); }
   }
 
   function mailHash(id) { return id == null ? "#/mail" : "#/mail/" + encodeURIComponent(id); }
@@ -997,12 +1027,16 @@
   function copyMail(kind) {
     var msg = cur && mailSel !== null ? mailMsg(cur.snap, mailSel) : null;
     if (!msg) return;
-    var s = kind === "design" ? L.copyPayload(msg) : msg.body_md;
+    var eff = effective(msg);
+    var s = kind === "design" ? L.copyPayload(eff) : eff.body_md;
+    var partial = !!eff.body_truncated; // the full text did not load: the truncated text is copied, and the note says so
     function fail() { setMailStatus(L.CLIPBOARD_BLOCKED, "fail", 0); }
     var nav = window.navigator, cb = nav && nav.clipboard, p;
     if (!cb || typeof cb.writeText !== "function") return fail();
     try { p = cb.writeText(s); } catch (e) { return fail(); }
-    Promise.resolve(p).then(function () { setMailStatus(L.copiedText(kind, s), "ok", COPY_NOTE_MS); }, fail);
+    Promise.resolve(p).then(function () {
+      setMailStatus(L.copiedText(kind, s) + (partial ? " · truncated, full text not loaded" : ""), "ok", COPY_NOTE_MS);
+    }, fail);
   }
 
   // ---------------------------------------------------------------- Boot

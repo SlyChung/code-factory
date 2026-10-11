@@ -334,8 +334,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": 'body must be {"handled": true|false}'})
         self._json(200, srv.set_handled(msg_id, data["handled"]))
 
+    def log_request(self, code="-", size="-"):
+        sys.stderr.write("%s %s\n" % (self.command or "-", code))   # METHOD and STATUS only, never the path
+
+    def log_error(self, fmt, *args):
+        pass
+
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        pass
 
 
 class Server(ThreadingHTTPServer):

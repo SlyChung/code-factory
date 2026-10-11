@@ -9,7 +9,11 @@ import threading
 import time
 import unittest
 
-from _collector_support import Clock, Http, Tree, collector, epoch, usage_source, wait_for
+import sys
+
+from _collector_support import REPO, Clock, Http, Tree, collector, epoch, usage_source, wait_for
+
+sys.path.insert(0, os.path.join(REPO, "tools"))
 
 import mail_source  # noqa: E402  (collector/ is on sys.path via _collector_support)
 
@@ -66,10 +70,10 @@ class Parsing(MailBase):
         self.assertEqual((m["handled"], m["handled_at"]), (False, None))
         self.assertEqual(m["body_md"], LETTER)
         self.assertEqual(set(m), {"id", "from", "from_name", "from_kind", "from_model", "subject", "tag", "received_at",
-                                  "handled", "handled_at", "body_md"})
+                                  "handled", "handled_at", "body_md", "body_truncated"})
         h = by["old-one"]
         self.assertEqual((h["handled"], h["handled_at"]), (True, "2026-10-08T13:45:10-04:00"))
-        self.assertEqual(s.status(), {"ok": True, "unhandled": 1, "handled": 1})
+        self.assertEqual(s.status(), {"ok": True, "capped": False, "unhandled": 1, "handled": 1})
 
     def test_received_at_falls_back_to_the_mtime(self):
         for name, date in (("a.md", ""), ("b.md", "**Date:** 2026-13-45\n"), ("c.md", "**Date:** soon\n")):
@@ -120,7 +124,7 @@ class Parsing(MailBase):
         s.refresh()
         ids = {m["id"] for m in s.messages()}
         self.assertEqual(ids, {"sibling-ok", "big", "other_deep"})
-        big = [m for m in s.messages() if m["id"] == "big"][0]["body_md"]
+        big = s.get("big")["body_md"]
         self.assertTrue(big.endswith("\n\n[truncated]"))
         self.assertEqual(len(big), mail_source.MAX_READ + len(mail_source.TRUNCATED))
         dump = json.dumps(s.messages())
@@ -158,7 +162,7 @@ class Changes(MailBase):
         ev = s.refresh()
         self.assertEqual([(m["id"], m["handled"]) for m in ev], [("one", True)])
         self.assertIsNotNone(ev[0]["handled_at"])
-        self.assertEqual(s.status(), {"ok": True, "unhandled": 1, "handled": 1})
+        self.assertEqual(s.status(), {"ok": True, "capped": False, "unhandled": 1, "handled": 1})
         os.unlink(os.path.join(self.mail, "two.md"))            # a vanished file: absent, no event
         self.assertEqual(s.refresh(), [])
         self.assertEqual([m["id"] for m in s.messages()], ["one"])
@@ -192,7 +196,7 @@ class Changes(MailBase):
         self.assertEqual(len(handled), 100)
         self.assertEqual(set(handled), {"h%03d" % i for i in range(5, 105)})        # the 5 oldest are left out
         self.assertEqual(sum(1 for m in msgs if not m["handled"]), 3)
-        self.assertEqual(s.status(), {"ok": True, "unhandled": 3, "handled": 105})
+        self.assertEqual(s.status(), {"ok": True, "capped": True, "unhandled": 3, "handled": 105})
         self.assertEqual(handled, sorted(handled, reverse=True))                       # newest first
         self.assertTrue(s.has("h000"))                                                 # known, though not in the snapshot
 
@@ -210,7 +214,7 @@ class Served(MailBase):
         _, snap = self.http.get_json("/api/snapshot")
         self.assertEqual([m["id"] for m in snap["mail"]], ["2026-10-08-relabel"])
         self.assertEqual(snap["mail"][0]["from_kind"], "trade")
-        self.assertEqual(snap["sources"]["mail"], {"ok": True, "unhandled": 1, "handled": 0})
+        self.assertEqual(snap["sources"]["mail"], {"ok": True, "capped": False, "unhandled": 1, "handled": 0})
 
     def test_sse_carries_new_and_moved_letters(self):
         c = http.client.HTTPConnection("127.0.0.1", self.http.port, timeout=5)
@@ -306,6 +310,161 @@ class Privacy(MailBase):
         ap = collector.build_parser().parse_args([])
         self.assertIsNone(ap.mail_dir)
         self.assertEqual(collector.mail_source.NAME_RE.pattern, "[A-Za-z0-9._-]+\\.md")
+
+
+def letter(body_bytes_total=None, body="", extra=""):
+    head = "**From:** pipelines\n**Date:** 2026-10-08\n**Subject:** S\n"
+    if body_bytes_total is not None:
+        body = "x" * (body_bytes_total - len(head.encode()))
+    return head + extra + body
+
+
+class Bodies(MailBase):
+    def test_8k_boundary(self):
+        self.put("exact.md", letter(8192))
+        self.put("over.md", letter(8193))
+        s = self.src()
+        s.refresh()
+        by = {m["id"]: m for m in s.messages()}
+        self.assertEqual(len(by["exact"]["body_md"].encode()), 8192)
+        self.assertEqual(by["exact"]["body_md"], letter(8192))
+        self.assertIs(by["exact"]["body_truncated"], False)
+        self.assertIs(by["over"]["body_truncated"], True)
+        self.assertTrue(by["over"]["body_md"].endswith("\n\n[truncated: full text on demand]"))
+        self.assertLessEqual(len(by["over"]["body_md"].encode()), 8192 + len(mail_source.BODY_NOTE.encode()))
+        self.assertEqual(s.get("over")["body_md"], letter(8193))                      # the full text is still held
+        self.assertIs(s.get("over")["body_truncated"], False)
+
+    def test_cut_on_a_line_boundary_and_never_inside_a_character(self):
+        lines = "".join(("L%03d " % i) + "y" * 95 + "\n" for i in range(200))           # 100-char lines, 20 000 bytes
+        text, cut = mail_source.truncate_body(lines)
+        self.assertTrue(cut)
+        head = text[:-len(mail_source.BODY_NOTE)]
+        self.assertEqual({len(x) for x in head.split("\n")}, {100})                    # no partial line
+        two, cut2 = mail_source.truncate_body("é" * 5000)                              # 2-byte characters, no newline
+        self.assertEqual(two[:-len(mail_source.BODY_NOTE)], "é" * 4096)
+        three, _ = mail_source.truncate_body("€" * 4000)                               # 3-byte characters
+        h3 = three[:-len(mail_source.BODY_NOTE)]
+        self.assertEqual(h3, "€" * 2730)
+        self.assertNotIn("�", three)
+        four, _ = mail_source.truncate_body("😀" * 3000)
+        self.assertEqual(four[:-len(mail_source.BODY_NOTE)], "😀" * 2048)
+        self.assertEqual(mail_source.truncate_body("short"), ("short", False))
+
+    def test_unhandled_cap_and_capped_flag(self):
+        for i in range(205):
+            self.put("u%03d.md" % i, "**From:** pipelines\n**Subject:** s\n", mtime=MTIME + i)
+        s = self.src()
+        s.refresh()
+        msgs = s.messages()
+        self.assertEqual(len(msgs), 200)
+        self.assertEqual({m["id"] for m in msgs}, {"u%03d" % i for i in range(5, 205)})   # the newest 200
+        self.assertEqual(msgs[0]["id"], "u204")
+        self.assertEqual(s.status(), {"ok": True, "capped": True, "unhandled": 205, "handled": 0})
+
+
+class BodiesServed(MailBase):
+    def setUp(self):
+        super().setUp()
+        self.t.write_meter()
+        self.big = "**From:** pipelines\n**Date:** 2026-10-08\n**Subject:** Big BIGSUBJ\n\n" + "".join(
+            "line %05d BODYCANARY\n" % i for i in range(1500))
+        self.put("big-one.md", self.big)
+        self.put("small.md", "**From:** vault\n**Subject:** tiny\n")
+        with open(os.path.join(self.t.root, "vault", "canary.md"), "w") as h:
+            h.write("**From:** vault\n**Subject:** SIBLING-CANARY\n")
+        self.app = self.t.app(clock=Clock(), mail_dir=self.mail)
+        self.http = Http(self.app)
+        self.addCleanup(self.http.close)
+
+    def test_snapshot_truncates_and_the_endpoint_serves_the_full_message(self):
+        _, snap = self.http.get_json("/api/snapshot")
+        by = {m["id"]: m for m in snap["mail"]}
+        self.assertIs(by["big-one"]["body_truncated"], True)
+        self.assertLessEqual(len(by["big-one"]["body_md"].encode()), 8192 + 64)
+        self.assertIs(by["small"]["body_truncated"], False)
+        st, full = self.http.get_json("/api/mail/big-one")
+        self.assertEqual(st, 200)
+        self.assertEqual(full["body_md"], self.big)
+        self.assertIs(full["body_truncated"], False)
+        self.assertEqual(full["subject"], "Big BIGSUBJ")
+        self.assertEqual(self.http.get_json("/api/mail/small")[1]["id"], "small")
+
+    def test_endpoint_404s_and_serves_nothing_outside_the_cache(self):
+        for p in ("/api/mail/nope", "/api/mail/", "/api/mail/..%2f..%2fvault%2fcanary", "/api/mail/..%2fvault%2fcanary.md",
+                  "/api/mail/../vault/canary", "/api/mail/canary", "/api/mail/a%20b", "/api/mail/%2e%2e", "/api/mail/big-one/x",
+                  "/api/mail/big-one%00", "/api/mail/BIG-ONE", "/api/mail/big-one.md"):
+            st, _, body = self.http.request("GET", p)
+            self.assertEqual(st, 404, p)
+            self.assertNotIn(b"SIBLING-CANARY", body)
+        self.assertEqual(self.http.request("GET", "/api/mail/big-one", host="evil.example")[0], 421)
+        self.assertEqual(self.http.request("POST", "/api/mail/big-one", body=b"{}")[0], 405)
+        self.assertEqual(self.http.request("PUT", "/api/mail/big-one", body=b"{}")[0], 405)
+        # a GET of a known id opens no file at all (it answers from the table), and an unknown id none either
+        from unittest import mock
+        with mock.patch("os.open", side_effect=AssertionError("opened")):
+            self.assertEqual(self.http.request("GET", "/api/mail/big-one")[0], 200)
+            self.assertEqual(self.http.request("GET", "/api/mail/canary")[0], 404)
+
+    def test_mail_event_is_truncated_too(self):
+        sub = self.app.subscribe()
+        self.put("later.md", self.big.replace("BIGSUBJ", "LATER"))
+        self.app.poll_mail()
+        ev = [d for e, d in [sub.q.get_nowait() for _ in range(sub.q.qsize())] if e == "mail"]
+        self.assertEqual(len(ev), 1)
+        self.assertEqual((ev[0]["id"], ev[0]["body_truncated"]), ("later", True))
+        self.assertLessEqual(len(ev[0]["body_md"].encode()), 8192 + 64)
+
+
+class RequestLog(MailBase):
+    def test_log_lines_carry_method_and_status_only(self):
+        self.t.write_meter()
+        self.put("CANARYSTEM.md")
+        app = self.t.app(clock=Clock(), mail_dir=self.mail, handled_enabled=True)
+        h = Http(app)
+        self.addCleanup(h.close)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            h.request("POST", "/api/mail/CANARYSTEM/handled", body=b"{}")
+            h.request("GET", "/api/mail/CANARYSTEM")
+            h.request("GET", "/static/CANARY")
+            h.request("GET", "/nope-CANARY?q=CANARY", headers={"X-Canary": "CANARY"})
+            h.request("GET", "/static/..%2fCANARY")
+            h.request("GET", "/api/snapshot", host="CANARY.example")
+            c = http.client.HTTPConnection("127.0.0.1", h.port, timeout=5)
+            c.putrequest("GET", "/events?x=CANARY", skip_host=True)
+            c.putheader("Host", "localhost:%d" % h.port)
+            c.endheaders()
+            c.getresponse()
+            c.close()
+        out = err.getvalue()
+        self.assertNotIn("CANARY", out)
+        lines = [x for x in out.split("\n") if x]
+        self.assertIn("POST 501", lines)
+        self.assertIn("GET 200", lines)
+        self.assertIn("GET 404", lines)
+        self.assertIn("GET 421", lines)
+        for x in lines:
+            self.assertRegex(x, r"^[A-Z-]+ \d{3}$")
+
+    def test_the_sample_server_logs_the_same_way(self):
+        import serve_sample  # tools/
+        srv = serve_sample.make_server(0, 1000, 1000)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                for p in ("/static/CANARY", "/api/snapshot", "/nope-CANARY"):
+                    c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=5)
+                    c.request("GET", p)
+                    c.getresponse().read()
+                    c.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertNotIn("CANARY", err.getvalue())
+        self.assertIn("GET 404", err.getvalue())
 
 
 if __name__ == "__main__":
