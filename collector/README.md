@@ -65,6 +65,17 @@ itself shows a "Not signed in" notice when `/api/snapshot` answers 401). The Uni
 - A client that stalls while sending a request (mid-line, mid-headers or mid-body) is disconnected after 10 s
   (`REQUEST_TIMEOUT`). The `/events` stream is exempt: it only writes, and idle gaps there are normal.
 
+### Starting the collector
+
+Start it with `tools/start-collector.sh [collector options]`. The token is printed once to stdout, and "never written to
+a file" holds only while stdout stays off disk. The script refuses to start (exit 1, reason on stderr, before Python
+runs) unless stdout is a terminal, so a redirect to a file or a pipe is refused; it does not try to tell logged from
+unlogged output. Otherwise it `exec`s `python3 collector/collector.py` with the arguments unchanged and sets no flags of
+its own (never `--enable-handled`). The `ELIOT_COLLECTOR_PY` variable replaces the collector path and is for tests only.
+
+Out of scope: `tmux pipe-pane` or terminal logging can still record the line; the script cannot see either, and
+avoiding them stays the owner's. Terminal scrollback and the address bar are residual by design.
+
 What this does NOT do: any process running as the owner can read the collector's stdout or its memory, and so can read the
 token. The token keeps out anything that does not go looking, for example an agent running `curl localhost:8765`. It is
 NOT isolation between processes of the same user, and it does not encrypt anything (plain HTTP on loopback).
