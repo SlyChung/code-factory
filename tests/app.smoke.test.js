@@ -17,7 +17,13 @@ class Node_ {
   constructor(tag, ids) { this.tag = tag; this.ids = ids; this.children = []; this.parentNode = null; this.attrs = {}; this.className = ""; this.style = {};
     this.hidden = false; this._text = ""; this.listeners = {}; this.writes = 0;
     this.classList = { add: (c) => { if (!this.className.split(" ").includes(c)) this.className += " " + c; }, remove: (c) => { this.className = this.className.split(" ").filter((x) => x !== c).join(" "); } }; }
-  appendChild(n) { if (n.parentNode) n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1); n.parentNode = this; this.children.push(n); return n; }
+  // n.ins counts how often a node was put into a parent (a move counts again): a node left alone keeps its count.
+  appendChild(n) { return this.insertBefore(n, null); }
+  insertBefore(n, ref) {
+    if (n.parentNode) n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1);
+    const i = ref ? this.children.indexOf(ref) : this.children.length;
+    this.children.splice(i, 0, n); n.parentNode = this; n.ins = (n.ins || 0) + 1; return n;
+  }
   removeChild(n) { this.children.splice(this.children.indexOf(n), 1); n.parentNode = null; return n; }
   get textContent() { return this.tag === "#text" ? this._text : this._text + this.children.map((c) => c.textContent).join(""); }
   set textContent(v) { this.writes++; this.children.forEach((c) => { c.parentNode = null; }); this.children = []; this._text = String(v); }
@@ -25,6 +31,7 @@ class Node_ {
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
+  fire(t, ev) { (this.listeners[t] || []).forEach((f) => f(Object.assign({ target: this }, ev))); }
   scrollIntoView() {}
   all(pred, out = []) { this.children.forEach((c) => { if (pred(c)) out.push(c); c.all(pred, out); }); return out; }
 }
@@ -35,11 +42,25 @@ const POISON_DATE = `(function () {
   Date.parse = D.parse; Date.UTC = D.UTC; Date.now = function () { throw new Error("browser clock read"); };
 })();`;
 
-async function boot(mutate) {
+// A stand-in for EventSource: the test drives it with open() / error() / emit(). readyState follows the real values
+// (0 connecting, 1 open, 2 closed).
+class FakeEventSource {
+  constructor(url) { this.url = url; this.readyState = 0; this.listeners = {}; FakeEventSource.all.push(this); }
+  addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
+  open() { this.readyState = 1; if (this.onopen) this.onopen({}); }
+  error(closed) { this.readyState = closed ? 2 : 0; if (this.onerror) this.onerror({}); }
+  emit(name, data) { (this.listeners[name] || []).forEach((f) => f({ data: typeof data === "string" ? data : JSON.stringify(data) })); }
+}
+
+// opts: { mutate(snap), es: true to provide EventSource, reduced: matchMedia answer }
+async function boot(mutate, opts) {
+  opts = opts || {};
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock", "mail-id", "body-strips", "body-wall", "body-lanes"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-strips", "body-wall", "body-lanes", "main"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
+  ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
   const tabs = ["strips", "wall", "lanes", "mail"].map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
   const views = ["strips", "wall", "lanes", "mail"].map((v) => { const t = mk("section"); t.attrs["data-view"] = v; t.hidden = true; return t; });
   const documentStub = {
@@ -51,13 +72,20 @@ async function boot(mutate) {
   const snap = JSON.parse(JSON.stringify(snapshot));
   if (mutate) mutate(snap);
   const perf = { t: 5000, now() { return this.t; } };
-  const timers = [];
+  const timers = [];   // setInterval callbacks
+  const timeouts = []; // setTimeout callbacks: {id, f, due}; advance() runs them in order of due time
+  let nextId = 1;
+  const fetches = [];
   const sandbox = {
     document: documentStub, location: { hash: "#/strips", replace() {} }, localStorage: { getItem: () => null, setItem() {} },
-    addEventListener() {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; }, setTimeout() {}, console,
-    performance: perf,
-    fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(snap))) }),
+    addEventListener() {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; },
+    setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
+    clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
+    console, performance: perf,
+    fetch: (url) => { fetches.push(url); return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
+  if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
+  if (opts.reduced !== undefined) sandbox.matchMedia = (q) => ({ matches: !!opts.reduced && /reduce/.test(q) });
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(POISON_DATE, sandbox);
@@ -65,8 +93,23 @@ async function boot(mutate) {
   vm.runInContext(rd("app.js"), sandbox);
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
-  const advance = (sec) => { perf.t += sec * 1000; timers.filter((t) => t.ms === 1000).forEach((t) => t.f()); };
-  return { ids, documentStub, perf, timers, advance };
+  // Move the monotonic clock forward by sec: timeouts due on the way run at their own due time, in order, then the
+  // 1 s interval callback runs once at the end (the page re-derives from the synced clock, so once is enough).
+  const advance = (sec) => {
+    const target = perf.t + sec * 1000;
+    for (;;) {
+      const due = timeouts.filter((t) => t.due <= target).sort((a, b) => a.due - b.due || a.id - b.id)[0];
+      if (!due) break;
+      timeouts.splice(timeouts.indexOf(due), 1);
+      perf.t = Math.max(perf.t, due.due);
+      due.f();
+    }
+    perf.t = target;
+    timers.filter((t) => t.ms === 1000).forEach((t) => t.f());
+  };
+  const es = () => FakeEventSource.all[FakeEventSource.all.length - 1];
+  const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
+  return { ids, documentStub, perf, timers, timeouts, advance, es, fetches, sandbox, settle };
 }
 
 const cls = (n, c) => n.all((x) => x.className.split(" ").includes(c));
@@ -253,4 +296,204 @@ test("tick: Lanes timeline window slides: positions shrink as time passes, spans
   assert.notDeepEqual(first, second);
   orchSegs().forEach((n, i) => assert.equal(n, nodes[i]));
   assert.ok(parseFloat(second[1]) < parseFloat(first[1]), "the waiting segment's start moves left as the window slides");
+});
+
+// ---------------------------------------------------------------- Step 4: SSE, highlighting, subagents
+const hasCls = (n, c) => n.className.split(" ").includes(c);
+const flashed = (ids) => ["body-strips", "body-wall", "body-lanes"].flatMap((h) => ids[h].all((n) => /\bfl-/.test(n.className)));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const sample = (id) => clone(snapshot.agents.find((a) => a.id === id));
+const subEvent = (over) => Object.assign(sample("pipelines/gmail_ingest"),
+  { id: "pipelines/label_threads", name: "label_threads", state_since: "2026-10-09T09:01:45-04:00", last_update: "2026-10-09T09:01:45-04:00" }, over);
+
+async function bootEs(opts) {
+  const h = await boot(null, Object.assign({ es: true }, opts));
+  h.es().open();
+  return h;
+}
+
+test("sse: opens /events; an agent event changes only the changed cell, keeps node identity, flash ends on animationend", async () => {
+  const h = await bootEs();
+  assert.equal(h.es().url, "/events");
+  const row = rowNamed(h.ids, "vault");
+  const kids = row.children.slice(), ins = row.ins;
+  const upd = sample("vault");
+  upd.tool = "Bash";
+  h.es().emit("agent", upd);
+  assert.equal(rowNamed(h.ids, "vault"), row);
+  assert.equal(row.ins, ins, "row not re-inserted");
+  row.children.forEach((c, i) => assert.equal(c, kids[i]));
+  const cells = cls(h.ids["body-strips"], "fl-cell");
+  assert.equal(cells.length, 1);
+  assert.equal(cells[0], cls(row, "c-tool")[0]);
+  assert.equal(cells[0].textContent, "Bash");
+  assert.equal(flashed(h.ids).filter((n) => /fl-row/.test(n.className)).length, 0, "no row flash for a tool change");
+  cells[0].fire("animationend", { animationName: "flash-good" });
+  assert.equal(hasCls(cells[0], "fl-cell"), false);
+  h.advance(1); // an age tick afterwards flashes nothing new
+  assert.equal(h.ids["body-strips"].all((n) => /\bfl-/.test(n.className)).length, 0);
+});
+
+test("sse: a missed animationend cannot leave the class stuck (safety timeout); a tick does not wipe a live flash", async () => {
+  const h = await bootEs();
+  const upd = sample("vault");
+  upd.task.done += 1;
+  h.es().emit("agent", upd);
+  const cell = cls(rowNamed(h.ids, "vault"), "c-task")[0];
+  assert.ok(hasCls(cell, "fl-cell"));
+  h.advance(1);
+  assert.ok(hasCls(cell, "fl-cell"), "still flashing after one tick (setCls keeps it)");
+  h.advance(1);
+  assert.equal(hasCls(cell, "fl-cell"), false);
+});
+
+test("sse: state change flashes the whole row once in the new colour; going stale on a tick flashes red once", async () => {
+  const h = await bootEs();
+  const insp = sample("inspector");
+  insp.state = "waiting"; insp.state_since = insp.last_update;
+  h.es().emit("agent", insp);
+  const row = rowNamed(h.ids, "inspector");
+  assert.ok(hasCls(row, "fl-row-waiting"));
+  assert.match(row.className, /s-waiting/);
+  row.fire("animationend", { animationName: "flash-wait" });
+  assert.equal(hasCls(row, "fl-row-waiting"), false);
+  const vault = rowNamed(h.ids, "vault");
+  h.advance(70); // vault goes stale with no event
+  assert.ok(hasCls(vault, "fl-row-stale"));
+  vault.fire("animationend", { animationName: "flash-stale" });
+  h.advance(10);
+  assert.equal(hasCls(vault, "fl-row-stale"), false, "once, not on every tick");
+});
+
+test("sse: a subagent event inserts a nested row in all three views without reordering the others", async () => {
+  const h = await bootEs();
+  const before = rowsOf(h.ids).map((r) => [r, r.ins]);
+  const tilesBefore = cls(h.ids["body-wall"], "tile").map((r) => [r, r.ins]);
+  const lanesBefore = cls(h.ids["body-lanes"], "lane").map((r) => [r, r.ins]);
+  h.es().emit("agent", subEvent());
+  const rows = rowsOf(h.ids);
+  assert.equal(rows.length, 13);
+  before.forEach(([r, n]) => { assert.equal(r.ins, n); assert.ok(rows.includes(r)); });
+  tilesBefore.forEach(([r, n]) => assert.equal(r.ins, n));
+  lanesBefore.forEach(([r, n]) => assert.equal(r.ins, n));
+  assert.deepEqual(rows.map(nameOf).slice(3, 9), ["pipelines", "gmail_ingest", "attachment_store", "label_threads", "parsers", "pdf_extract"]);
+  const nr = rowNamed(h.ids, "label_threads");
+  assert.match(nr.className, /child/);
+  assert.ok(hasCls(nr, "fl-row-new"));
+  assert.equal(flashed(h.ids).filter((n) => hasCls(n, "fl-row-new")).length, 3, "one purple flash in each of Strips, Wall, Lanes");
+  assert.match(text(h.ids["body-strips"]), /2 trades · 4 live subagents/);
+  assert.match(text(h.ids["body-wall"]), /3 subagents/);
+  assert.equal(cls(h.ids["body-lanes"], "lane").length, 13);
+  assert.equal(cntText(h.ids), "8,1,2,1,1");
+  // a state change of an old subagent does not move it
+  const g = sample("pipelines/gmail_ingest");
+  g.state = "waiting"; g.state_since = "2026-10-09T09:01:50-04:00";
+  h.es().emit("agent", g);
+  assert.deepEqual(rowsOf(h.ids).map(nameOf).slice(4, 7), ["gmail_ingest", "attachment_store", "label_threads"]);
+});
+
+test("sse: agent_removed keeps the row 8 s (dimmed, age done), collapses, then removes it and the counts", async () => {
+  const h = await bootEs();
+  h.es().emit("agent", subEvent());
+  const row = rowNamed(h.ids, "label_threads");
+  h.es().emit("agent_removed", { id: "pipelines/label_threads" });
+  assert.ok(hasCls(row, "gone"));
+  assert.equal(ageOf(h.ids, "label_threads"), "done");
+  h.advance(7.9);
+  assert.equal(rowsOf(h.ids).length, 13);
+  assert.equal(hasCls(row, "collapsing"), false);
+  assert.equal(cntText(h.ids), "8,1,2,1,1", "still counted while it lingers");
+  h.advance(0.1);
+  assert.ok(hasCls(row, "collapsing"), "collapse starts at 8 s");
+  assert.equal(rowsOf(h.ids).length, 13);
+  h.advance(0.3);
+  assert.equal(rowsOf(h.ids).length, 12);
+  assert.equal(row.parentNode, null, "node removed");
+  assert.equal(cls(h.ids["body-wall"], "tile").length, 12);
+  assert.equal(cls(h.ids["body-lanes"], "lane").length, 12);
+  assert.equal(cntText(h.ids), "7,1,2,1,1", "leaves the counts after the collapse");
+  assert.match(text(h.ids["body-strips"]), /2 trades · 3 live subagents/);
+});
+
+test("sse: tool_call adds a Lanes tick drawn fresh (class new) for 3 s, then settled", async () => {
+  const h = await bootEs();
+  const lane = () => cls(h.ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === "vault");
+  const ticks = () => cls(lane(), "tick");
+  const n0 = ticks().length;
+  h.es().emit("tool_call", { id: "vault", t: "2026-10-09T09:01:42-04:00", tool: "Grep" });
+  h.advance(0.1);
+  assert.equal(ticks().length, n0 + 1);
+  assert.equal(ticks().filter((t) => hasCls(t, "new")).length, 1);
+  assert.equal(cls(rowNamed(h.ids, "vault"), "c-tool")[0].textContent, "Grep");
+  h.advance(2.7);
+  assert.equal(ticks().filter((t) => hasCls(t, "new")).length, 1);
+  h.advance(0.4);
+  assert.equal(ticks().filter((t) => hasCls(t, "new")).length, 0);
+});
+
+test("sse: usage and mail events update in place; an agent event with a newer last_update does not move the clock", async () => {
+  const h = await bootEs();
+  const upd = sample("vault");
+  upd.last_update = "2026-10-09T09:05:00-04:00";
+  h.es().emit("agent", upd);
+  assert.equal(h.ids["clock"].textContent, "Fri 09 Oct · 09:01:42 · live");
+  h.advance(3);
+  assert.equal(h.ids["clock"].textContent, "Fri 09 Oct · 09:01:45 · live");
+  const u = clone(snapshot.usage); u.used_pct = 40;
+  h.es().emit("usage", u);
+  assert.match(text(h.ids["body-strips"]), /40\.0%/);
+  h.es().emit("mail", Object.assign({}, snapshot.mail[0], { id: "msg-9999" }));
+  assert.equal(h.ids["mail-badge"].textContent, "4");
+  assert.equal(h.documentStub.title, "(1·4) FLEET");
+  assert.doesNotThrow(() => h.es().emit("agent", "{not json"));
+});
+
+test("sse: indicator walks live -> reconnecting… -> offline since -> live with a snapshot re-fetch", async () => {
+  const h = await bootEs();
+  const conn = () => h.ids["conn"].textContent;
+  assert.equal(conn(), " · live");
+  assert.equal(h.fetches.length, 1);
+  h.advance(10);
+  h.es().error();
+  h.advance(4.9);
+  assert.equal(conn(), " · live");
+  h.advance(0.1);
+  assert.equal(conn(), " · reconnecting…");
+  assert.equal(h.ids["main"].getAttribute("data-conn"), "reconnecting");
+  h.advance(24.9);
+  assert.equal(conn(), " · reconnecting…");
+  h.advance(0.1);
+  assert.equal(conn(), " · offline since 09:01:52");
+  assert.equal(h.ids["conn"].className, "conn offline");
+  assert.equal(h.ids["main"].getAttribute("data-conn"), "offline");
+  assert.equal(h.ids["clock"].textContent, "Fri 09 Oct · 09:02:22 · offline since 09:01:52", "clock keeps running");
+  h.es().error(); // a repeated error does not move the since-time
+  assert.equal(conn(), " · offline since 09:01:52");
+  h.sandbox.nextSnap = clone(Object.assign({}, snapshot, { now: "2026-10-09T09:10:00-04:00" }));
+  h.es().open();
+  assert.equal(conn(), " · live");
+  assert.equal(h.ids["main"].getAttribute("data-conn"), "live");
+  assert.equal(h.fetches.length, 2, "snapshot re-fetched on open after a drop");
+  await h.settle();
+  assert.equal(h.ids["clock"].textContent, "Fri 09 Oct · 09:10:00 · live", "clock resynced to the new snapshot");
+});
+
+test("sse: a stream the browser closed (readyState CLOSED) is reopened after a delay", async () => {
+  const h = await bootEs();
+  const n = FakeEventSource.all.length;
+  h.es().error(true);
+  h.advance(3);
+  assert.equal(FakeEventSource.all.length, n + 1);
+});
+
+test("sse: prefers-reduced-motion adds no animation classes", async () => {
+  const h = await bootEs({ reduced: true });
+  const upd = sample("vault");
+  upd.tool = "Bash"; upd.task.done += 1; upd.state = "waiting";
+  h.es().emit("agent", upd);
+  h.es().emit("agent", subEvent());
+  h.es().emit("tool_call", { id: "vault", t: "2026-10-09T09:01:43-04:00", tool: "Grep" });
+  assert.equal(flashed(h.ids).length, 0);
+  assert.equal(cls(h.ids["body-lanes"], "tick").filter((t) => hasCls(t, "new")).length, 0);
+  assert.equal(cls(rowNamed(h.ids, "vault"), "c-tool")[0].textContent, "Grep");
 });

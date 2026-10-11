@@ -5,6 +5,10 @@
   var KEY_VIEW = "fleet.view", KEY_THEME = "fleet.theme";
   var PACE_TOLERANCE_PTS = 1.0; // SPEC 4.6: within +-this many points of pace_now counts as "on pace"
   var TICK_MS = 1000;           // SPEC 4.5: ages, stale, counts and pace are re-derived once per second
+  var FLASH_SAFETY_MS = 1500;   // SPEC 6 flashes last 1.2 s; a flash class is force-removed after this if animationend never came
+  var TICK_NEW_MS = 3000;       // SPEC 6: a new Lanes tick is drawn in --fg for this long, then settles to purple
+  var RETRY_MS = 3000;          // reopen the stream this long after the browser gave up on it (readyState CLOSED)
+  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail"]; // SPEC 3.5 (ping is a comment line)
 
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -17,12 +21,66 @@
     return n;
   }
   function setText(n, t) { if (n.textContent !== t) n.textContent = t; }
-  function setCls(n, c) { if (n.className !== c) n.className = c; }
+  // A node mid-flash carries extra classes (n._fl); setCls must not wipe them when it rewrites the class string.
+  function flashSuffix(n) { var s = "", k; if (n._fl) for (k in n._fl) s += " " + k; return s; }
+  function setCls(n, c) { var want = c + flashSuffix(n); if (n.className !== want) n.className = want; }
   function setW(n, pct) { var v = pct + "%"; if (n.style.width !== v) n.style.width = v; }
   function setLeft(n, pct) { var v = pct + "%"; if (n.style.left !== v) n.style.left = v; }
   function attr(n, k, v) { if (n.getAttribute(k) !== String(v)) n.setAttribute(k, v); }
   function append(parent, kids) { kids.forEach(function (k) { parent.appendChild(k); }); return parent; }
   function r1(x) { return (Math.round(x * 10) / 10).toFixed(1); }
+
+  // Make host's children exactly `nodes`, in order, touching as little as possible: children that are not wanted
+  // are removed first, then only the nodes that are out of place (new ones) are inserted. A node that is already
+  // in the right place is never re-inserted, so its running animation and the scroll position survive.
+  function reconcile(host, nodes) {
+    var j, i;
+    for (j = host.children.length - 1; j >= 0; j--) if (nodes.indexOf(host.children[j]) === -1) host.removeChild(host.children[j]);
+    for (i = 0; i < nodes.length; i++) {
+      if (host.children[i] !== nodes[i]) host.insertBefore(nodes[i], host.children[i] || null);
+    }
+  }
+  function prune(map, agents) {
+    var keep = {};
+    agents.forEach(function (a) { keep[a.id] = true; });
+    Object.keys(map).forEach(function (k) { if (!keep[k]) delete map[k]; });
+  }
+
+  // ---- Change highlighting (SPEC 6): add a class, remove it on animationend, with a safety timeout ----
+  function reduced() {
+    try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
+  }
+  function endFlash(n, c) {
+    if (!n._fl || n._fl[c] === undefined) return;
+    clearTimeout(n._fl[c]);
+    delete n._fl[c];
+    n.classList.remove(c);
+  }
+  // c: "fl-cell" or "fl-row-<working|waiting|stale|new>". A node shows one row flash at a time. Under
+  // prefers-reduced-motion nothing is added at all (the CSS rule would also stop it; this keeps the DOM quiet).
+  function flash(n, c) {
+    if (!n || reduced()) return;
+    var f = n._fl || (n._fl = {}), k;
+    if (c.indexOf("fl-row-") === 0) for (k in f) if (k !== c && k.indexOf("fl-row-") === 0) endFlash(n, k);
+    if (f[c] !== undefined) { endFlash(n, c); void n.offsetWidth; } // restart the animation
+    n.classList.add(c);
+    if (!n._flListening) {
+      n._flListening = true;
+      n.addEventListener("animationend", function (e) {
+        if (e && e.target && e.target !== n) return;                          // a child's animation bubbling up
+        if (e && e.animationName && String(e.animationName).indexOf("flash") !== 0) return; // pulse/breathe never end
+        Object.keys(n._fl || {}).forEach(function (cl) { endFlash(n, cl); });
+      });
+    }
+    f[c] = setTimeout(function () { endFlash(n, c); }, FLASH_SAFETY_MS);
+  }
+
+  // Per-snapshot / per-event state used by the highlighting and the subagent lifecycle.
+  var spawnAt = {};    // id -> ms of first appearance: the order of subagents under a parent (SPEC 4.2)
+  var shown = {};      // id -> display state last drawn, to see working -> stale happen on a tick
+  var removing = {};   // id -> {t0, phase, timers}: subagents that got agent_removed and are lingering/collapsing
+  var freshTicks = {}; // id -> [{t, until}]: Lanes ticks drawn in --fg until `until` (monotonic ms)
+  var pending = [];    // events that arrived before the first snapshot
 
   var STATE_LABEL = { working: "Working", waiting: "Waiting on you", idle: "Idle", stale: "Stale", offline: "Offline" };
   var KIND_LABEL = { core: "core", trade: "trade", subagent: "sub", daemon: "daemon", memory: "memory" };
@@ -79,11 +137,28 @@
   var cur = null;
   function mono() { return window.performance.now(); }
   function nowMs() { return L.syncedNow(cur.baseMs, cur.recvAt, mono()); }
-  var clock = document.getElementById("clock");
+  var clockTime = document.getElementById("clock-time");
+  var connEl = document.getElementById("conn");
+  var mainEl = document.getElementById("main");
   // The collector's wall clock, shown at the offset of snapshot.now so it does not depend on the browser timezone.
-  // The "live" suffix is static until the SSE step.
   function drawClock(now) {
-    setText(clock, L.formatClockAt(now, cur.offsetMin) + " · live");
+    setText(clockTime, L.formatClockAt(now, cur.offsetMin));
+  }
+
+  // ---- Connection indicator (SPEC 3.5) ----
+  // conn.lostAt: monotonic ms when the stream dropped (null while it is up). conn.lostClock: the synced
+  // "now" at that moment, shown as "offline since HH:MM:SS".
+  var conn = { es: null, lostAt: null, lostClock: null, timers: [], retry: null };
+  function drawConn() {
+    var cs = L.connectionState(conn.lostAt === null ? 0 : mono() - conn.lostAt);
+    var text = " · live";
+    if (cs.state === "reconnecting") text = " · reconnecting…";
+    else if (cs.state === "offline") {
+      text = " · offline since" + (conn.lostClock === null ? "" : " " + L.formatTimeAt(conn.lostClock, cur ? cur.offsetMin : 0));
+    }
+    setText(connEl, text);
+    setCls(connEl, "conn" + (cs.state === "offline" ? " offline" : ""));
+    attr(mainEl, "data-conn", cs.state);
   }
 
   // ======================================================================
@@ -115,11 +190,14 @@
     attr(track, "aria-valuenow", Math.round(v));
     setW(fill, v);
   }
-  function structureSig(secs) {
-    return JSON.stringify(secs.map(function (s) {
-      return [s.key, s.items.map(function (i) { return i.agent.id + (i.nested ? "^" : ""); })];
-    }));
+  // SPEC 4.4: a subagent that got agent_removed stays 8 s dimmed with "done" for its age, then collapses.
+  function rmClass(id) {
+    var rm = removing[id];
+    if (!rm) return "";
+    var ph = rm.phase === "collapse" ? "collapse" : L.removalPhase(mono() - rm.t0);
+    return ph === "linger" ? " gone" : " gone collapsing";
   }
+  function ageFor(a, now, style) { return removing[a.id] ? "done" : L.ageText(a, now, style); }
   function usageBlock(usage, now) {
     var p = L.pace(usage, now, PACE_TOLERANCE_PTS);
     var proj = p.projected == null ? "" : " · projects " + Math.round(p.projected) + "%";
@@ -161,7 +239,7 @@
   // ---------------------------------------------------------------- Strips
   var strips = null;
   function buildStrips(body) {
-    var s = { rows: {}, sig: null, counts: {}, secEls: [] };
+    var s = { rows: {}, secMap: {}, counts: {} };
     var hdr = el("div", "hdr");
     attr(hdr, "role", "group"); attr(hdr, "aria-label", "Fleet status");
     var cn = el("div", "counts");
@@ -228,12 +306,13 @@
     r.ctx = append(el("div", "c-ctx"), [r.ctrack, r.cval]);
     r.age = el("div", "c-age");
     append(r.root, [r.state, r.name, r.model, r.task, r.tool, r.ctx, r.age]);
+    r.cells = { tool: r.tool, task: r.task, context: r.ctx }; // what a SPEC 6 cell flash lands on
     s.rows[a.id] = r;
     return r;
   }
   function updateStripsRow(r, a, nested, now) {
     var m = vm(a, now);
-    setCls(r.root, "row s-" + m.st + (nested ? " child" : ""));
+    setCls(r.root, "row s-" + m.st + (nested ? " child" : "") + rmClass(a.id));
     attr(r.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(r.stLabel, STATE_LABEL[m.st]);
     r.tree.hidden = !nested;
@@ -249,30 +328,31 @@
     progressBar(r.ctrack, r.cfill, m.ctxW, "Context used");
     setCls(r.cval, m.ctxHot ? "hot" : "");
     setText(r.cval, m.ctxText);
-    setText(r.age, L.ageText(a, now, "strips"));
+    setText(r.age, ageFor(a, now, "strips"));
+  }
+  function stripsSec(s, sec) {
+    var o = s.secMap[sec.key];
+    if (o) return o;
+    var h = el("div", "sec-h"), hs = el("span");
+    append(h, [el("b", null, sec.title.toUpperCase()), hs]);
+    o = s.secMap[sec.key] = { wrap: el("div", "sec"), head: h, hs: hs };
+    return o;
   }
   function renderStrips(snap, now) {
     var body = document.getElementById("body-strips");
     if (!strips) strips = buildStrips(body);
     var s = strips;
-    var secs = L.sections(snap.agents);
-    var sig = structureSig(secs);
-    if (sig !== s.sig) {
-      s.sig = sig;
-      s.secHost.textContent = "";
-      s.secEls = secs.map(function (sec) {
-        var wrap = el("div", "sec");
-        var h = el("div", "sec-h");
-        var hb = el("b", null, sec.title.toUpperCase()), hs = el("span");
-        append(h, [hb, hs]);
-        wrap.appendChild(h);
-        sec.items.forEach(function (i) { wrap.appendChild(stripsRow(s, i.agent).root); });
-        s.secHost.appendChild(wrap);
-        return { hs: hs };
-      });
-    }
-    secs.forEach(function (sec, i) {
-      setText(s.secEls[i].hs, sec.text);
+    var secs = L.sections(snap.agents, { spawn: spawnAt });
+    // Keyed, in place: only a node that is new (or gone) is inserted (or removed); the others are not touched.
+    var wraps = secs.map(function (sec) {
+      var o = stripsSec(s, sec);
+      reconcile(o.wrap, [o.head].concat(sec.items.map(function (i) { return stripsRow(s, i.agent).root; })));
+      setText(o.hs, sec.text);
+      return o.wrap;
+    });
+    reconcile(s.secHost, wraps);
+    prune(s.rows, snap.agents);
+    secs.forEach(function (sec) {
       sec.items.forEach(function (it) { updateStripsRow(s.rows[it.agent.id], it.agent, it.nested, now); });
     });
     var c = L.counts(snap.agents, now);
@@ -324,7 +404,7 @@
   // ---------------------------------------------------------------- Wall
   var wall = null;
   function buildWall(body) {
-    var w = { tiles: {}, sig: null, counts: {}, secEls: [] };
+    var w = { tiles: {}, secMap: {}, groups: {}, counts: {} };
     var st = el("section", "status");
     attr(st, "aria-label", "Fleet status");
     COUNTERS.forEach(function (c) {
@@ -364,17 +444,19 @@
     t.fill = el("div", "fill pf"); t.track = append(el("div", "track"), [t.fill]); t.n = el("span", "n mono");
     t.tool = el("span", "tool mono");
     t.cfill = el("span", "fill"); t.ctrack = append(el("span", "track"), [t.cfill]); t.cval = el("b");
-    append(t.root, [t.name, t.meta, t.task, append(el("div", "bar"), [t.track, t.n]),
-      append(el("div", "t-foot"), [t.tool, append(el("span", "ctx"), ["ctx", t.ctrack, t.cval].map(function (x) { return typeof x === "string" ? document.createTextNode(x) : x; }))])]);
+    t.barRow = append(el("div", "bar"), [t.track, t.n]);
+    t.ctxWrap = append(el("span", "ctx"), ["ctx", t.ctrack, t.cval].map(function (x) { return typeof x === "string" ? document.createTextNode(x) : x; }));
+    append(t.root, [t.name, t.meta, t.task, t.barRow, append(el("div", "t-foot"), [t.tool, t.ctxWrap])]);
+    t.cells = { tool: t.tool, task: t.barRow, context: t.ctxWrap };
     w.tiles[a.id] = t;
     return t;
   }
   function updateWallTile(t, a, mini, now) {
     var m = vm(a, now);
-    setCls(t.root, "tile s-" + m.st + (mini ? " mini" : ""));
+    setCls(t.root, "tile s-" + m.st + (mini ? " mini" : "") + rmClass(a.id));
     attr(t.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(t.chipLabel, STATE_LABEL[m.st]);
-    setText(t.age, L.ageText(a, now, "wall"));
+    setText(t.age, ageFor(a, now, "wall"));
     setText(t.name, a.name);
     var kind = KIND_LABEL[a.kind] || a.kind;
     var meta = a.kind === "subagent" && a.parent ? a.parent + " › subagent" : kind;
@@ -393,49 +475,45 @@
     var body = document.getElementById("body-wall");
     if (!wall) wall = buildWall(body);
     var w = wall;
-    var secs = L.sections(snap.agents, { merge: true });
-    var sig = structureSig(secs);
-    if (sig !== w.sig) {
-      w.sig = sig;
-      w.secHost.textContent = "";
-      w.secEls = secs.map(function (sec) {
-        var sx = el("section");
+    var secs = L.sections(snap.agents, { merge: true, spawn: spawnAt });
+    var sxs = secs.map(function (sec) {
+      var o = w.secMap[sec.key];
+      if (!o) {
         var hs = el("span");
-        append(sx, [append(el("div", "sec-h"), [el("h2", null, sec.title), hs])]);
-        if (sec.key === "trades") {
-          var groups = [], loose = [];
-          sec.items.forEach(function (it) {
-            if (!it.nested && it.agent.kind !== "subagent") groups.push({ top: it.agent, subs: [] });
-            else if (it.nested && groups.length) groups[groups.length - 1].subs.push(it.agent);
-            else loose.push(it.agent);
-          });
-          groups.forEach(function (g) {
-            var gr = el("div", "group");
-            gr.appendChild(wallTile(w, g.top).root);
-            if (g.subs.length) {
-              var specs = el("div", "specs");
-              specs.appendChild(el("div", "specs-h", g.subs.length + (g.subs.length === 1 ? " subagent" : " subagents")));
-              g.subs.forEach(function (a) { specs.appendChild(wallTile(w, a).root); });
-              gr.appendChild(specs);
-            }
-            sx.appendChild(gr);
-          });
-          if (loose.length) {
-            var lg = el("div", "grid loose");
-            loose.forEach(function (a) { lg.appendChild(wallTile(w, a).root); });
-            sx.appendChild(lg);
-          }
-        } else {
-          var g2 = el("div", "grid");
-          sec.items.forEach(function (it) { g2.appendChild(wallTile(w, it.agent).root); });
-          sx.appendChild(g2);
+        o = w.secMap[sec.key] = { sx: el("section"), hs: hs, grid: el("div", "grid"), loose: el("div", "grid loose"),
+          head: append(el("div", "sec-h"), [el("h2", null, sec.title), hs]) };
+      }
+      var nodes = [o.head];
+      if (sec.key === "trades") {
+        var groups = [], loose = [];
+        sec.items.forEach(function (it) {
+          if (!it.nested && it.agent.kind !== "subagent") groups.push({ top: it.agent, subs: [] });
+          else if (it.nested && groups.length) groups[groups.length - 1].subs.push(it.agent);
+          else loose.push(it.agent);
+        });
+        groups.forEach(function (g) {
+          var G = w.groups[g.top.id];
+          if (!G) G = w.groups[g.top.id] = { gr: el("div", "group"), specs: el("div", "specs"), specsH: el("div", "specs-h") };
+          reconcile(G.specs, [G.specsH].concat(g.subs.map(function (a) { return wallTile(w, a).root; })));
+          setText(G.specsH, g.subs.length + (g.subs.length === 1 ? " subagent" : " subagents"));
+          reconcile(G.gr, [wallTile(w, g.top).root].concat(g.subs.length ? [G.specs] : []));
+          nodes.push(G.gr);
+        });
+        if (loose.length) {
+          reconcile(o.loose, loose.map(function (a) { return wallTile(w, a).root; }));
+          nodes.push(o.loose);
         }
-        w.secHost.appendChild(sx);
-        return { hs: hs };
-      });
-    }
-    secs.forEach(function (sec, i) {
-      setText(w.secEls[i].hs, sec.text);
+      } else {
+        reconcile(o.grid, sec.items.map(function (it) { return wallTile(w, it.agent).root; }));
+        nodes.push(o.grid);
+      }
+      reconcile(o.sx, nodes);
+      setText(o.hs, sec.text);
+      return o.sx;
+    });
+    reconcile(w.secHost, sxs);
+    prune(w.tiles, snap.agents);
+    secs.forEach(function (sec) {
       sec.items.forEach(function (it) { updateWallTile(w.tiles[it.agent.id], it.agent, it.nested, now); });
     });
     var c = L.counts(snap.agents, now);
@@ -461,7 +539,7 @@
   // ---------------------------------------------------------------- Lanes
   var lanes = null;
   function buildLanes(body) {
-    var l = { lanes: {}, sig: null, tally: {}, secEls: [], attnSig: null, cards: {}, hlTimer: null };
+    var l = { lanes: {}, secMap: {}, tally: {}, attnSig: null, cards: {}, hlTimer: null };
     var hd = el("div", "hd");
     var tally = el("div", "tally");
     attr(tally, "role", "group"); attr(tally, "aria-label", "Fleet counts");
@@ -517,18 +595,19 @@
       append(el("span", "st"), [o.mk, o.stLabel, o.tool]), o.age, o.task,
       append(el("div", "meters"), [mTask, mCtx])]);
     append(o.root, [o.who, o.tl, o.now]);
+    o.cells = { tool: o.tool, task: mTask, context: mCtx };
     l.lanes[a.id] = o;
     return o;
   }
   function updateLane(o, a, nested, now) {
     var m = vm(a, now);
-    setCls(o.root, "lane s-" + m.st + (nested ? " child" : "") + (o.hl ? " hl" : ""));
+    setCls(o.root, "lane s-" + m.st + (nested ? " child" : "") + (o.hl ? " hl" : "") + rmClass(a.id));
     attr(o.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(o.nm, a.name);
     setText(o.km, (KIND_LABEL[a.kind] || a.kind) + " · " + (a.model || ""));
     setText(o.stLabel, STATE_LABEL[m.st]);
     setText(o.tool, a.tool || "");
-    setText(o.age, L.ageText(a, now, "lanes"));
+    setText(o.age, ageFor(a, now, "lanes"));
     setCls(o.task, "task" + (m.hasTask ? "" : " none"));
     setText(o.task, m.title);
     progressBar(o.trk, o.fill, m.prog, "Task progress");
@@ -541,7 +620,20 @@
     syncSpans(o.segs, tl.segments, "seg ", function (d, s2) {
       setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setW(d, r2(s2.width));
     });
-    syncSpans(o.ticks, tl.ticks, "tick", function (d, p) { setLeft(d, r2(p)); });
+    // SPEC 6: a tool call that just arrived is drawn full height in --fg (class "new") and settles after 3 s.
+    // Ticks are matched to their time, not their index: the window slides, so indexes shift.
+    var tt = L.tickTimes(a, now);
+    syncSpans(o.ticks, tl.ticks, "tick", function (d, p, i) {
+      setLeft(d, r2(p));
+      setCls(d, "tick" + (tickIsFresh(a.id, tt[i]) ? " new" : ""));
+    });
+  }
+  function tickIsFresh(id, t) {
+    var list = freshTicks[id];
+    if (!list) return false;
+    var m = mono();
+    list = freshTicks[id] = list.filter(function (f) { return f.until > m; });
+    return list.some(function (f) { return f.t === t; });
   }
   // Keep host's children in step with list: reuse existing spans, add or drop only at the end.
   function syncSpans(host, list, cls, fill) {
@@ -549,7 +641,7 @@
     list.forEach(function (item, i) {
       var d = host.children[i];
       if (!d) { d = el("span", cls); host.appendChild(d); }
-      fill(d, item);
+      fill(d, item, i);
     });
   }
   function r2(x) { return Math.round(x * 100) / 100; }
@@ -616,22 +708,21 @@
     var body = document.getElementById("body-lanes");
     if (!lanes) lanes = buildLanes(body);
     var l = lanes;
-    var secs = L.sections(snap.agents, { merge: true });
-    var sig = structureSig(secs);
-    if (sig !== l.sig) {
-      l.sig = sig;
-      l.secHost.textContent = "";
-      l.secEls = secs.map(function (sec) {
-        var wrap = el("div", "sec-wrap");
+    var secs = L.sections(snap.agents, { merge: true, spawn: spawnAt });
+    var wraps = secs.map(function (sec) {
+      var o = l.secMap[sec.key];
+      if (!o) {
         var hs = el("span", "n");
-        wrap.appendChild(append(el("div", "sec"), [document.createTextNode(sec.title + " "), hs]));
-        sec.items.forEach(function (it) { wrap.appendChild(lane(l, it.agent).root); });
-        l.secHost.appendChild(wrap);
-        return { hs: hs };
-      });
-    }
-    secs.forEach(function (sec, i) {
-      setText(l.secEls[i].hs, sec.text);
+        o = l.secMap[sec.key] = { wrap: el("div", "sec-wrap"), hs: hs,
+          head: append(el("div", "sec"), [document.createTextNode(sec.title + " "), hs]) };
+      }
+      reconcile(o.wrap, [o.head].concat(sec.items.map(function (it) { return lane(l, it.agent).root; })));
+      setText(o.hs, sec.text);
+      return o.wrap;
+    });
+    reconcile(l.secHost, wraps);
+    prune(l.lanes, snap.agents);
+    secs.forEach(function (sec) {
       sec.items.forEach(function (it) { updateLane(l.lanes[it.agent.id], it.agent, it.nested, now); });
     });
     var c = L.counts(snap.agents, now);
@@ -657,29 +748,160 @@
     setCounts(c.waiting, mb.count);
     renderBurn(snap.usage, L.pace(snap.usage, now, PACE_TOLERANCE_PTS));
     drawClock(now);
+    drawConn();
+    // The one change that happens with no event: a working agent goes stale. It is a state change, so its row
+    // flashes red once. (Every other state change arrives as an event and is flashed there.)
+    snap.agents.forEach(function (a) {
+      var st = L.displayState(a, now), prev = shown[a.id];
+      shown[a.id] = st;
+      if (prev !== undefined && prev !== st && st === "stale") applyFlashes(a.id, { cells: [], row: "stale" }, false);
+    });
   }
+  function renderCur() { if (cur) renderAll(cur.snap, nowMs()); }
+
+  // Flash the changed nodes of one agent in every view that has it (SPEC 6).
+  function applyFlashes(id, diff, appeared) {
+    [strips && strips.rows[id], wall && wall.tiles[id], lanes && lanes.lanes[id]].forEach(function (o) {
+      if (!o) return;
+      diff.cells.forEach(function (c) { flash(o.cells[c], "fl-cell"); });
+      if (diff.row) flash(o.root, "fl-row-" + diff.row);
+      if (appeared) flash(o.root, "fl-row-new");
+    });
+  }
+
   function onSnapshot(snap) {
     var base = Date.parse(snap.now);
     var off = L.isoOffsetMinutes(snap.now);
     if (isNaN(base)) throw new Error("snapshot.now is not an ISO time");
     cur = { snap: snap, baseMs: base, recvAt: mono(),
       offsetMin: off === null ? -new Date(base).getTimezoneOffset() : off };
+    // A snapshot is the whole truth: lingering removals, fresh ticks and "last drawn" states start over, and
+    // nothing flashes for what changed while the page was not looking.
+    Object.keys(removing).forEach(cancelRemoval);
+    shown = {}; freshTicks = {};
+    var known = {};
+    snap.agents.forEach(function (a) {
+      known[a.id] = true;
+      if (typeof spawnAt[a.id] !== "number") { var t = Date.parse(a.state_since); spawnAt[a.id] = isNaN(t) ? 0 : t; }
+    });
+    Object.keys(spawnAt).forEach(function (k) { if (!known[k]) delete spawnAt[k]; });
     renderAll(snap, base); // delta is 0 here: the page shows the snapshot's own moment
+    var queued = pending; pending = [];
+    queued.forEach(function (e) { onEvent(e[0], e[1]); });
   }
+
+  // ---- SSE events (SPEC 3.5) ----
+  function findAgent(snap, id) {
+    for (var i = 0; i < snap.agents.length; i++) if (snap.agents[i].id === id) return snap.agents[i];
+    return null;
+  }
+  function onEvent(name, data) {
+    if (!cur) { pending.push([name, data]); if (pending.length > 500) pending.shift(); return; }
+    if (name === "agent_removed") { if (data && typeof data.id === "string") startRemoval(data.id); return; }
+    var now = nowMs(), prevSnap = cur.snap, next = L.applyEvent(prevSnap, name, data);
+    if (next === prevSnap) return;
+    var diff = null, appeared = false, id = data.id;
+    if (name === "agent" || name === "tool_call") {
+      var pa = findAgent(prevSnap, id), na = findAgent(next, id);
+      if (name === "agent") {
+        if (removing[id]) cancelRemoval(id);   // it came back: not finished after all
+        if (!pa) {
+          appeared = true;
+          var t0 = Date.parse(na.state_since);
+          if (typeof spawnAt[id] !== "number") spawnAt[id] = isNaN(t0) ? now : t0;
+        }
+      } else if (!reduced()) {
+        var tc = Date.parse(data.t);
+        if (!isNaN(tc)) {
+          (freshTicks[id] = freshTicks[id] || []).push({ t: tc, until: mono() + TICK_NEW_MS });
+          setTimeout(renderCur, TICK_NEW_MS + 10); // settle the tick on time rather than at the next 1 s tick
+        }
+      }
+      diff = L.diffAgent(pa, na, now);
+      shown[id] = L.displayState(na, now);     // the flash below covers this state change; the tick must not repeat it
+    }
+    cur.snap = next;
+    renderAll(next, now);                      // the nodes exist (or are updated in place) from here on
+    if (diff) applyFlashes(id, diff, appeared);
+  }
+
+  // SPEC 4.4. The row stays 8 s (dimmed, age "done"), collapses over 300 ms, then leaves the snapshot and the counts.
+  function startRemoval(id) {
+    if (!cur || removing[id] || !findAgent(cur.snap, id)) return;
+    var rm = removing[id] = { t0: mono(), phase: "linger", timers: [] };
+    rm.timers.push(setTimeout(function () { rm.phase = "collapse"; renderCur(); }, L.LINGER_MS));
+    rm.timers.push(setTimeout(function () { finishRemoval(id); }, L.LINGER_MS + L.COLLAPSE_MS));
+    renderCur();
+  }
+  function cancelRemoval(id) {
+    var rm = removing[id];
+    if (!rm) return;
+    rm.timers.forEach(clearTimeout);
+    delete removing[id];
+  }
+  function finishRemoval(id) {
+    if (!removing[id]) return;
+    cancelRemoval(id);
+    if (cur) { cur.snap = L.applyEvent(cur.snap, "agent_removed", { id: id }); renderCur(); }
+  }
+
+  // ---- Stream and indicator ----
+  function connect() {
+    conn.retry = null;
+    if (typeof window.EventSource !== "function") return;
+    var es = conn.es = new window.EventSource("/events");
+    es.onopen = function () {
+      if (conn.lostAt === null) return;
+      conn.timers.forEach(clearTimeout); conn.timers = [];
+      conn.lostAt = null; conn.lostClock = null;
+      drawConn();
+      loadSnapshot(true);                      // re-sync after a drop: new snapshot, clock reset
+    };
+    es.onerror = function () {
+      if (conn.lostAt === null) {
+        conn.lostAt = mono();
+        conn.lostClock = cur ? nowMs() : null;
+        conn.timers = [setTimeout(drawConn, L.RECONNECT_MS), setTimeout(drawConn, L.OFFLINE_MS)];
+      }
+      // The browser retries by itself unless it closed the stream (a bad status or content type): then do it here.
+      if (es.readyState === 2 && conn.retry === null) conn.retry = setTimeout(connect, RETRY_MS);
+      drawConn();
+    };
+    EVENT_NAMES.forEach(function (name) {
+      es.addEventListener(name, function (e) {
+        var d;
+        try { d = JSON.parse(e.data); } catch (x) { return; }
+        onEvent(name, d);
+      });
+    });
+  }
+
   // Once per second: re-derive from the same snapshot at the synced "now". Everything below updates existing
   // nodes (text, class, width, left) and never recreates a row, tile or lane, so animations and scroll survive.
   function tick() {
-    if (cur) renderAll(cur.snap, nowMs());
+    if (!cur) return;
+    Object.keys(removing).forEach(function (id) {
+      if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row
+    });
+    renderCur();
   }
   setInterval(tick, TICK_MS);
 
-  fetch("/api/snapshot", { cache: "no-store" })
-    .then(function (r) {
-      if (!r.ok) throw new Error("status " + r.status);
-      return r.json();
-    })
-    .then(onSnapshot)
-    .catch(function (e) { showError("Could not load the snapshot (" + e.message + ")."); });
+  function loadSnapshot(isResync) {
+    return fetch("/api/snapshot", { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("status " + r.status);
+        return r.json();
+      })
+      .then(onSnapshot)
+      .catch(function (e) {
+        if (!isResync) return showError("Could not load the snapshot (" + e.message + ").");
+        // Keep what is on screen and try again; wiping the board because a refresh failed would be worse.
+        setTimeout(function () { loadSnapshot(true); }, RETRY_MS);
+      });
+  }
+  loadSnapshot(false);
+  connect();
   function showError(msg) {
     var b = document.getElementById("body-strips");
     b.textContent = "";

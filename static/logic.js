@@ -63,6 +63,13 @@
   function byName(a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); }
   function sinceKey(a) { var t = ms(a.state_since); return t === null ? Infinity : t; }
   function bySince(a, b) { var d = sinceKey(a) - sinceKey(b); return d !== 0 && !isNaN(d) ? d : byName(a, b); }
+  // Subagent order is by first appearance (SPEC 4.2). state_since moves on every state change, so ordering on it
+  // would reorder rows; opts.spawn maps id -> ms of the first appearance and wins over state_since when present.
+  function bySpawn(spawn) {
+    if (!spawn) return bySince;
+    function key(a) { return typeof spawn[a.id] === "number" ? spawn[a.id] : sinceKey(a); }
+    return function (a, b) { var d = key(a) - key(b); return d !== 0 && !isNaN(d) ? d : byName(a, b); };
+  }
 
   // Known names in their fixed order, then unknown names alphabetically.
   function ordered(list, fixed) {
@@ -81,6 +88,7 @@
   // is not in the list is kept, un-nested, at the end of Trades (its kind's section).
   function sections(agents, opts) {
     var merge = !!(opts && opts.merge);
+    var order = bySpawn(opts && opts.spawn);
     var list = (agents || []).slice();
     var subs = list.filter(function (a) { return a.kind === "subagent"; });
     var tops = list.filter(function (a) { return a.kind !== "subagent"; });
@@ -94,8 +102,8 @@
       var p = parentOf(s);
       if (p) { (kids[p.id] = kids[p.id] || []).push(s); claimed[s.id] = true; }
     });
-    Object.keys(kids).forEach(function (k) { kids[k].sort(bySince); });
-    var orphans = subs.filter(function (s) { return !claimed[s.id]; }).sort(bySince);
+    Object.keys(kids).forEach(function (k) { kids[k].sort(order); });
+    var orphans = subs.filter(function (s) { return !claimed[s.id]; }).sort(order);
 
     function build(topList, extra) {
       var items = [];
@@ -263,12 +271,135 @@
       var l2 = pct(lu);
       if (100 > l2) segs.push({ kind: "stale", left: l2, width: 100 - l2 });
     }
-    var ticks = [];
+    var ticks = tickTimes(agent, nowMs).map(pct);
+    return { segments: segs, ticks: ticks };
+  }
+
+  // The tool-call instants (ms) that timeline() draws, in the same order. app.js uses them to find fresh ticks.
+  function tickTimes(agent, nowMs) {
+    var start = nowMs - WINDOW_MS, out = [];
     ((agent.history && agent.history.tool_calls) || []).forEach(function (t) {
       var v = ms(t);
-      if (v !== null && v >= start && v <= nowMs) ticks.push(pct(v));
+      if (v !== null && v >= start && v <= nowMs) out.push(v);
     });
-    return { segments: segs, ticks: ticks };
+    return out;
+  }
+
+  // ---- Step 4: SSE events, connection state, change highlighting, subagent removal ----
+  var CONTEXT_HOT = 70;      // SPEC 4.1 / 6: context_pct at or above this is red; crossing it flashes the cell
+  var RECONNECT_MS = 5000;   // SPEC 3.5: disconnected this long -> "reconnecting..."
+  var OFFLINE_MS = 30000;    // SPEC 3.5: disconnected this long -> "offline since HH:MM:SS", data dims
+  var LINGER_MS = 8000;      // SPEC 4.4: a removed subagent's row stays this long
+  var COLLAPSE_MS = 300;     // SPEC 4.4: then collapses over this long
+
+  function copyAssign(a, b) { var o = {}, k; for (k in a) o[k] = a[k]; for (k in b) o[k] = b[k]; return o; }
+  function indexById(list, id) {
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return i;
+    return -1;
+  }
+
+  // Apply one SSE event (SPEC 3.5) to a snapshot and return the NEW snapshot; the input is never mutated.
+  // An unknown event name, malformed data or an unknown agent id returns the same snapshot object (identity),
+  // so a caller can tell "nothing changed" with ===.
+  //   agent          upsert by id (an unknown id is appended)
+  //   agent_removed  drop the agent. The 8 s linger is the caller's job (removalPhase); this is the final removal.
+  //   tool_call      set tool; append t to history.tool_calls (once; ticks older than 15 min before t are
+  //                  dropped); last_update is not touched: staleness follows agent events only
+  //   usage          replace;   mail  upsert by id (a new message goes first, as in the snapshot: newest first)
+  function applyEvent(snap, name, data) {
+    if (!snap || !data || typeof data !== "object" || Array.isArray(data)) return snap;
+    var agents = snap.agents || [], i, arr;
+    if (name === "agent") {
+      if (typeof data.id !== "string" || !data.id) return snap;
+      i = indexById(agents, data.id);
+      arr = agents.slice();
+      if (i === -1) arr.push(data); else arr[i] = data;
+      return copyAssign(snap, { agents: arr });
+    }
+    if (name === "agent_removed") {
+      i = indexById(agents, data.id);
+      if (i === -1) return snap;
+      arr = agents.slice();
+      arr.splice(i, 1);
+      return copyAssign(snap, { agents: arr });
+    }
+    if (name === "tool_call") {
+      i = indexById(agents, data.id);
+      if (i === -1) return snap;
+      var a = agents[i], patch = {};
+      if (typeof data.tool === "string" || data.tool === null) patch.tool = data.tool;
+      var t = ms(data.t);
+      if (t !== null) {
+        var calls = (a.history && a.history.tool_calls) || [];
+        if (calls.indexOf(data.t) === -1) {
+          calls = calls.filter(function (c) { var v = ms(c); return v === null || v >= t - WINDOW_MS; }).concat([data.t]);
+          patch.history = copyAssign(a.history || { segments: [] }, { tool_calls: calls });
+        }
+      }
+      arr = agents.slice();
+      arr[i] = copyAssign(a, patch);
+      return copyAssign(snap, { agents: arr });
+    }
+    if (name === "usage") return copyAssign(snap, { usage: data });
+    if (name === "mail") {
+      if (typeof data.id !== "string" || !data.id) return snap;
+      var mail = (snap.mail || []).slice();
+      i = indexById(mail, data.id);
+      if (i === -1) mail.unshift(data); else mail[i] = data;
+      return copyAssign(snap, { mail: mail });
+    }
+    return snap;
+  }
+
+  // SPEC 3.5 indicator: how long the stream has been down (ms; null or <= 0 when it is up) -> the state.
+  // < 5 s live (a blip is not shown), 5 s up to 30 s reconnecting, 30 s and more offline (data dims).
+  function connectionState(disconnectedMs) {
+    var d = typeof disconnectedMs === "number" && disconnectedMs > 0 ? disconnectedMs : 0;
+    if (d >= OFFLINE_MS) return { state: "offline", dim: true };
+    if (d >= RECONNECT_MS) return { state: "reconnecting", dim: false };
+    return { state: "live", dim: false };
+  }
+
+  // "09:01:42" at a fixed offset (minutes east of UTC); used for "offline since HH:MM:SS".
+  function formatTimeAt(ms_, offsetMin) {
+    var d = new Date(ms_ + (offsetMin || 0) * 60000);
+    return pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
+  }
+
+  // SPEC 4.4 timeline of a removed subagent, from the moment agent_removed arrived:
+  //   0 .. 8 s "linger" (dimmed, age reads "done"), 8 s .. 8.3 s "collapse" (height closes), after that "gone".
+  function removalPhase(elapsedMs) {
+    var e = typeof elapsedMs === "number" && elapsedMs > 0 ? elapsedMs : 0;
+    if (e < LINGER_MS) return "linger";
+    if (e < LINGER_MS + COLLAPSE_MS) return "collapse";
+    return "gone";
+  }
+
+  // The row colour a display state flashes in (SPEC 6): purple working, amber waiting, red stale; none otherwise.
+  function rowFlash(displayStateName) {
+    return displayStateName === "working" || displayStateName === "waiting" || displayStateName === "stale" ? displayStateName : null;
+  }
+
+  // SPEC 6. What flashes when `prev` becomes `next`, evaluated at nowMs. Returns {cells, row}:
+  //   cells  subset of ["tool", "task", "context"] in that order: tool changed (to anything, including none);
+  //          task.done went up (both tasks present); context_pct crossed up through 70 (both values present)
+  //   row    "working" | "waiting" | "stale" when the DISPLAY state changed to that, else null
+  // Nothing else flashes: last_update, state_since, model, task title and a fall in done/context are silent, so an
+  // age-only update (or an identical agent) gives {cells: [], row: null}. A missing prev (a new agent) is silent
+  // too: appearing is a separate one-shot flash.
+  function diffAgent(prev, next, nowMs) {
+    var out = { cells: [], row: null };
+    if (!prev || !next) return out;
+    if ((prev.tool == null ? null : prev.tool) !== (next.tool == null ? null : next.tool)) out.cells.push("tool");
+    var pd = prev.task && typeof prev.task.done === "number" ? prev.task.done : null;
+    var nd = next.task && typeof next.task.done === "number" ? next.task.done : null;
+    if (pd !== null && nd !== null && nd > pd) out.cells.push("task");
+    var pc = typeof prev.context_pct === "number" ? prev.context_pct : null;
+    var nc = typeof next.context_pct === "number" ? next.context_pct : null;
+    if (pc !== null && nc !== null && pc < CONTEXT_HOT && nc >= CONTEXT_HOT) out.cells.push("context");
+    var ps = displayState(prev, nowMs), ns = displayState(next, nowMs);
+    if (ps !== ns) out.row = rowFlash(ns);
+    return out;
   }
 
   var api = { VIEWS: VIEWS, parseRoute: parseRoute, formatClock: formatClock, pageTitle: pageTitle,
@@ -276,6 +407,9 @@
     displayState: displayState, sections: sections, counts: counts,
     formatAge: formatAge, ageText: ageText, formatMailAge: formatMailAge, mailbox: mailbox,
     isoWall: isoWall, pace: pace, timeline: timeline,
+    tickTimes: tickTimes, applyEvent: applyEvent, connectionState: connectionState, formatTimeAt: formatTimeAt,
+    removalPhase: removalPhase, rowFlash: rowFlash, diffAgent: diffAgent,
+    CONTEXT_HOT: CONTEXT_HOT, RECONNECT_MS: RECONNECT_MS, OFFLINE_MS: OFFLINE_MS, LINGER_MS: LINGER_MS, COLLAPSE_MS: COLLAPSE_MS,
     syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.FleetLogic = api;

@@ -15,6 +15,10 @@ a { color: var(--good); }
 .badge { font-family: var(--font-mono); font-size: 12px; font-weight: 600; background: var(--wait); color: var(--wait-ink, #1c1300); padding: 1px 7px; }
 .right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .clock { color: var(--muted); font-family: var(--font-mono); font-size: 14px; }
+.conn.offline { color: var(--bad); font-weight: 600; }
+/* SPEC 3.5: after 30 s without the stream the data stays but dims; the top bar keeps its full contrast */
+main { transition: opacity .3s; }
+main[data-conn="offline"] { opacity: .6; }
 .theme-btn { min-height: 44px; min-width: 64px; padding: 0 12px; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 0; font-family: var(--font-cond); font-size: 14px; font-weight: 600; cursor: pointer; }
 .theme-btn:hover { color: var(--fg); border-color: var(--line2); }
 
@@ -288,6 +292,37 @@ main { padding: 0; }
 .lane.s-offline { background: transparent; }
 .lane.s-offline .st, .lane.s-offline .who .nm, .lane.s-offline .task { color: var(--off); }
 .lane.hl { outline: 2px solid var(--good); outline-offset: -2px; }
+
+/* ---------------- Change highlighting (SPEC 6) ----------------
+   app.js adds one of these classes and removes it on animationend (with a safety timeout), once per change.
+   The flash is an overlay (::after) so it fades to the element's own background, never to "transparent" under it,
+   and it cannot clash with the waiting pulse/breathe animations that live on the element itself.
+   A cell flash uses tokens.css's flash-good (45% purple -> transparent). The row flashes in amber and red need
+   their own keyframes (the tokens only define the purple one). */
+@keyframes flash-wait  { 0% { background: color-mix(in oklab, var(--wait) 45%, transparent); } 100% { background: transparent; } }
+@keyframes flash-stale { 0% { background: color-mix(in oklab, var(--stale) 45%, transparent); } 100% { background: transparent; } }
+.fl-cell, .fl-row-working, .fl-row-waiting, .fl-row-stale, .fl-row-new { position: relative; }
+.fl-cell::after, .fl-row-working::after, .fl-row-waiting::after, .fl-row-stale::after, .fl-row-new::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; }
+.fl-cell::after, .fl-row-working::after, .fl-row-new::after { animation: flash-good 1.2s ease-out 1; }
+.fl-row-waiting::after { animation: flash-wait 1.2s ease-out 1; }
+.fl-row-stale::after { animation: flash-stale 1.2s ease-out 1; }
+
+/* A new Lanes tick: full height in --fg for 3 s, then the normal purple tick (the class is removed by app.js). */
+.tick.new { top: 0; height: 30px; background: var(--fg); }
+
+/* SPEC 4.4: a finished subagent lingers dimmed, then closes its height over 300 ms and the node is removed. */
+.gone { opacity: .55; }
+@keyframes collapse-row {
+  from { max-height: 400px; }
+  to { max-height: 0; min-height: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; border-width: 0; opacity: 0; }
+}
+.row.collapsing, .tile.collapsing, .lane.collapsing { overflow: hidden; animation: collapse-row .3s ease-in forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fl-cell::after, .fl-row-working::after, .fl-row-waiting::after, .fl-row-stale::after, .fl-row-new::after, .row.collapsing, .tile.collapsing, .lane.collapsing { animation: none !important; }
+  main { transition: none; }
+}
 
 @media (max-width: 1100px) {
   .status { grid-template-columns: repeat(5, minmax(0, 1fr)); }

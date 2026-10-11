@@ -18,11 +18,11 @@
     <a class="tab" href="#/mail" data-view="mail">Mail <span class="badge" id="mail-badge" hidden>0</span></a>
   </nav>
   <div class="right">
-    <span class="clock" id="clock">-- --- -- · --:--:-- · live</span>
+    <span class="clock" id="clock"><span id="clock-time">-- --- -- · --:--:--</span><span class="conn" id="conn" role="status"> · live</span></span>
     <button type="button" class="theme-btn" id="theme-toggle">Light</button>
   </div>
 </header>
-<main>
+<main id="main" data-conn="live">
   <section class="view" id="view-strips" data-view="strips" hidden aria-labelledby="h-strips">
     <h2 id="h-strips">Strips</h2><div class="vbody" id="body-strips"></div>
   </section>
