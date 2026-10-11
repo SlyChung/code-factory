@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLEET</title>
+<link rel="stylesheet" href="fonts/plex.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <h1>FLEET</h1>
+  <nav class="tabs" aria-label="Views">
+    <a class="tab" href="#/strips" data-view="strips">Strips</a>
+    <a class="tab" href="#/wall" data-view="wall">Wall</a>
+    <a class="tab" href="#/lanes" data-view="lanes">Lanes</a>
+    <a class="tab" href="#/mail" data-view="mail">Mail <span class="badge" id="mail-badge" hidden>0</span></a>
+  </nav>
+  <div class="right">
+    <span class="clock" id="clock">-- --- -- · --:--:-- · live</span>
+    <button type="button" class="theme-btn" id="theme-toggle">Light</button>
+  </div>
+</header>
+<main>
+  <section class="view" id="view-strips" data-view="strips" hidden aria-labelledby="h-strips">
+    <h2 id="h-strips">Strips</h2><p class="ph">Strips view: step 2.</p>
+  </section>
+  <section class="view" id="view-wall" data-view="wall" hidden aria-labelledby="h-wall">
+    <h2 id="h-wall">Wall</h2><p class="ph">Wall view: step 2.</p>
+  </section>
+  <section class="view" id="view-lanes" data-view="lanes" hidden aria-labelledby="h-lanes">
+    <h2 id="h-lanes">Lanes</h2><p class="ph">Lanes view: step 2.</p>
+  </section>
+  <section class="view" id="view-mail" data-view="mail" hidden aria-labelledby="h-mail">
+    <h2 id="h-mail">Mail</h2><p class="ph" id="mail-id"></p><p class="ph">Mail view: step 5.</p>
+  </section>
+</main>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
