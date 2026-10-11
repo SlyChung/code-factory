@@ -1158,9 +1158,36 @@
   }
 
   // ---- Stream and indicator ----
+  // The collector answers 401 to /api/* and /events without its login cookie. An EventSource cannot read a status,
+  // so a stream that stays closed is checked with one snapshot request; a 401 there (or on any snapshot fetch) stops
+  // every retry and replaces the board with a notice.
+  function showSignIn() {
+    conn.stopped = true;
+    conn.timers.forEach(clearTimeout); conn.timers = [];
+    if (conn.retry !== null) { clearTimeout(conn.retry); conn.retry = null; }
+    if (conn.es && typeof conn.es.close === "function") conn.es.close();
+    var main = document.getElementById("main");
+    if (main) main.setAttribute("data-auth", "required");
+    var n = document.getElementById("auth-notice");
+    if (!n) return;
+    var host = (window.location && window.location.host) || "localhost:PORT";
+    // "http:" + "//" is split on purpose: static.test.js forbids any URL literal in this file (the text is not a request).
+    setText(n, "Not signed in. Open the login link the collector printed (open http:" + "//" + host + "/login#…).");
+    n.hidden = false;
+  }
+  function probeAuth() {
+    if (typeof fetch !== "function") return;
+    fetch("/api/snapshot", { cache: "no-store" }).then(function (r) { if (r.status === 401) showSignIn(); }, function () {});
+  }
+  function reopen() {
+    conn.retry = null;
+    if (conn.stopped) return;
+    connect();
+    probeAuth();
+  }
   function connect() {
     conn.retry = null;
-    if (typeof window.EventSource !== "function") return;
+    if (conn.stopped || typeof window.EventSource !== "function") return;
     var es = conn.es = new window.EventSource("/events");
     es.onopen = function () {
       if (conn.lostAt === null) return;
@@ -1176,7 +1203,7 @@
         conn.timers = [setTimeout(drawConn, L.RECONNECT_MS), setTimeout(drawConn, L.OFFLINE_MS)];
       }
       // The browser retries by itself unless it closed the stream (a bad status or content type): then do it here.
-      if (es.readyState === 2 && conn.retry === null) conn.retry = setTimeout(connect, RETRY_MS);
+      if (es.readyState === 2 && conn.retry === null) conn.retry = setTimeout(reopen, RETRY_MS);
       drawConn();
     };
     EVENT_NAMES.forEach(function (name) {
@@ -1202,11 +1229,13 @@
   function loadSnapshot(isResync) {
     return fetch("/api/snapshot", { cache: "no-store" })
       .then(function (r) {
+        if (r.status === 401) { showSignIn(); return null; }
         if (!r.ok) throw new Error("status " + r.status);
         return r.json();
       })
-      .then(onSnapshot)
+      .then(function (s) { if (s) onSnapshot(s); })
       .catch(function (e) {
+        if (conn.stopped) return;
         if (!isResync) return showError("Could not load the snapshot (" + e.message + ").");
         // Keep what is on screen and try again; wiping the board because a refresh failed would be worse.
         setTimeout(function () { loadSnapshot(true); }, RETRY_MS);

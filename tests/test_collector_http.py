@@ -168,6 +168,7 @@ class Sse(Served):
         c = http.client.HTTPConnection("127.0.0.1", self.http.port, timeout=5)
         c.putrequest("GET", "/events", skip_host=True)
         c.putheader("Host", "localhost:%d" % self.http.port)
+        c.putheader("Cookie", self.http.cookie)
         c.endheaders()
         r = c.getresponse()
         self.addCleanup(c.close)

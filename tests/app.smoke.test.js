@@ -58,7 +58,8 @@ async function boot(mutate, opts) {
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "main", "agent-note"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  ids["auth-notice"].hidden = true;   // index.html ships it hidden
   ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
   ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
   const tabs = ["strips", "wall", "lanes", "mail"].map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
@@ -78,12 +79,12 @@ async function boot(mutate, opts) {
   const fetches = [];
   const posts = [];
   const sandbox = {
-    document: documentStub, location: { hash: "#/strips", replace() {} }, localStorage: { getItem: () => null, setItem() {} },
+    document: documentStub, location: { hash: "#/strips", host: opts.host, replace() {} }, localStorage: { getItem: () => null, setItem() {} },
     addEventListener(t, f) { (sandbox.winListeners[t] = sandbox.winListeners[t] || []).push(f); }, winListeners: {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; },
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -900,4 +901,76 @@ test("collector mail: messages without body_truncated (the sample) never fetch",
 test("collector: a task with total 0 (a subagent) shows no 0/0 fraction", async () => {
   const { ids } = await boot((s) => { s.agents.find((a) => a.id === "vault").task = { title: "T", done: 0, total: 0 }; });
   assert.equal(cls(rowNamed(ids, "vault"), "frac")[0].textContent, "");
+});
+
+// ---------------------------------------------------------------- WO-61: sign-in notice (collector token + cookie)
+const SIGNIN_NOTICE = /^Not signed in\. Open the login link the collector printed \(open http:\/\/localhost:8765\/login#…\)\.$/;
+const status401 = () => Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({ error: "unauthorized" }) });
+
+test("401 on the first snapshot: a muted notice replaces the board, no error text, no stream, no retry loop", async () => {
+  const h = await bootEs({ snap: status401, host: "localhost:8765" });
+  assert.equal(h.ids["auth-notice"].hidden, false, "notice shown");
+  assert.match(text(h.ids["auth-notice"]), SIGNIN_NOTICE);
+  assert.equal(h.ids["main"].getAttribute("data-auth"), "required", "views hidden by css on this attribute");
+  assert.equal(cls(h.ids["body-strips"], "err").length, 0, "not the generic load error");
+  assert.equal(rowsOf(h.ids).length, 0);
+  assert.equal(FakeEventSource.all.length, 1);
+  h.es().error(true);      // EventSource cannot read the 401: it just fails and closes
+  h.advance(3);
+  h.advance(30);
+  await h.settle();
+  assert.equal(FakeEventSource.all.length, 1, "no new EventSource after the 401");
+  assert.equal(h.fetches.length, 1, "no further snapshot requests");
+  assert.equal(h.timeouts.length, 0, "no retry timer pending");
+});
+
+test("without a known host the notice shows the PORT placeholder", async () => {
+  const h = await bootEs({ snap: status401 });
+  assert.match(text(h.ids["auth-notice"]), /^Not signed in\. Open the login link the collector printed \(open http:\/\/localhost:PORT\/login#…\)\.$/);
+});
+
+test("a closed stream whose probe snapshot answers 401 (the collector restarted with a new token) shows the notice and stops", async () => {
+  let deny = false;
+  const h = await bootEs({ snap: () => (deny ? status401() : okJson(clone(snapshot))) });
+  assert.equal(h.ids["auth-notice"].hidden, true, "signed in: no notice");
+  h.es().error(true);
+  deny = true;
+  h.advance(3);                       // the retry opens a stream and probes the snapshot
+  await h.settle();
+  assert.equal(h.ids["auth-notice"].hidden, false);
+  assert.match(text(h.ids["auth-notice"]), /^Not signed in\./);
+  const n = FakeEventSource.all.length, f = h.fetches.length;
+  h.es().error(true);
+  h.advance(60);
+  await h.settle();
+  assert.equal(FakeEventSource.all.length, n);
+  assert.equal(h.fetches.length, f);
+});
+
+test("the re-fetch after a stream drop answering 401 shows the notice and does not retry", async () => {
+  let deny = false;
+  const h = await bootEs({ snap: () => (deny ? status401() : okJson(clone(snapshot))) });
+  h.es().error();
+  h.advance(10);
+  deny = true;
+  h.es().open();                      // reconnected: the page re-fetches the snapshot
+  await h.settle();
+  assert.equal(h.ids["auth-notice"].hidden, false);
+  const f = h.fetches.length;
+  h.advance(60);
+  await h.settle();
+  assert.equal(h.fetches.length, f, "no retry loop");
+});
+
+test("signed in (or against the sample server, which has no token): no notice, the board renders", async () => {
+  const h = await bootEs();
+  assert.equal(h.ids["auth-notice"].hidden, true);
+  assert.equal(h.ids["main"].getAttribute("data-auth"), null);
+  assert.equal(rowsOf(h.ids).length, 12);
+});
+
+test("a non-401 failure still shows the generic load error, not the sign-in notice", async () => {
+  const h = await bootEs({ snap: () => failJson(500, {}) });
+  assert.equal(h.ids["auth-notice"].hidden, true);
+  assert.match(text(h.ids["body-strips"]), /Could not load the snapshot/);
 });

@@ -21,6 +21,9 @@ import collector         # noqa: E402,F401
 import datastack_source  # noqa: E402,F401
 import usage_source      # noqa: E402,F401
 
+# A fake token for tests (the real one is random and printed once at start). Not a secret.
+TOKEN = "test-token-NOT-A-REAL-SECRET-0123456789abcdefghij"
+
 # 2026-10-15 05:00 Europe/Paris (CEST, UTC-4) = 09:00 UTC
 RESETS = calendar.timegm((2026, 10, 15, 9, 0, 0))
 
@@ -85,6 +88,7 @@ class Tree:
     def app(self, clock=None, **kw):
         kw.setdefault("eliot_argv", [self.eliot])
         kw.setdefault("static_dir", self.static)
+        kw.setdefault("token", TOKEN)
         return collector.App(self.meter, clock=clock or Clock(), **kw)
 
 
@@ -98,22 +102,38 @@ def wait_for(cond, timeout=5.0):
 
 
 class Http:
-    """A collector.Server on 127.0.0.1:0 in a thread; closed by .close()."""
+    """A collector.Server on 127.0.0.1:0 in a thread; closed by .close().
 
-    def __init__(self, app, ping_interval=15.0):
+    Logs in once through POST /api/login (login=True) and keeps the cookie in .cookie; request() sends it unless
+    auth=False or the caller passes its own Cookie header. login=False leaves .cookie empty."""
+
+    def __init__(self, app, ping_interval=15.0, login=True):
         self.srv = collector.Server(("127.0.0.1", 0), app, ping_interval=ping_interval)
         self.port = self.srv.server_address[1]
         self.t = threading.Thread(target=self.srv.serve_forever, daemon=True)
         self.t.start()
+        self.cookie = None
+        if login:
+            self.cookie = self.login(app.token)
 
-    def request(self, method, path, host="default", headers=None, body=None):
+    def login(self, token):
+        """POST /api/login -> the 'name=value' cookie pair to send back, or None when the login was refused."""
+        st, h, _ = self.request("POST", "/api/login", auth=False, body=json.dumps({"token": token}).encode("utf-8"))
+        if st != 204:
+            return None
+        return h["set-cookie"].split(";", 1)[0]
+
+    def request(self, method, path, host="default", headers=None, body=None, auth=True):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         c.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
         if host == "default":
             host = "localhost:%d" % self.port
         if host is not None:
             c.putheader("Host", host)
-        for k, v in (headers or {}).items():
+        headers = dict(headers or {})
+        if auth and self.cookie and not any(k.lower() == "cookie" for k in headers):
+            headers["Cookie"] = self.cookie
+        for k, v in headers.items():
             c.putheader(k, v)
         c.putheader("Content-Length", str(len(body or b"")))
         c.endheaders(body or b"")

@@ -7,7 +7,8 @@ It emits the SPEC 3 contract directly (no `normalize()` shim).
     python3 collector/collector.py [--port 8765] [--eliot-root DIR] [--meter PATH] [--eliot-cmd CMD]
                                    [--socket PATH] [--series-file PATH] [--poll-interval 30] [--enable-handled]
 
-Open `http://localhost:PORT` (the Host header must be `localhost:PORT` or `127.0.0.1:PORT`, else 421).
+Open the login link the collector prints at start (see "Sign-in" below). The Host header must be `localhost:PORT` or
+`127.0.0.1:PORT`, else 421.
 
 | Option | Default |
 |---|---|
@@ -27,6 +28,40 @@ Open `http://localhost:PORT` (the Host header must be `localhost:PORT` or `127.0
 answers 501 `{"error":"handled move not implemented"}` and an unknown id 404, changing nothing (the move into
 `handled/` is a separate reviewed change; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
 A slow SSE client whose queue overflows is disconnected, so the page re-syncs from the snapshot.
+
+## Sign-in (WO-61 part 1)
+
+`/api/*` (except `POST /api/login`) and `/events` need a cookie. `GET /`, `GET /login` and `/static/*` do not (the page
+itself shows a "Not signed in" notice when `/api/snapshot` answers 401). The Unix-socket ingest is not cookie-protected.
+
+- At start the collector makes a random token with `secrets.token_urlsafe(32)` and prints exactly one line to its own
+  **stdout**, flushed:
+
+      open http://localhost:8765/login#EXAMPLE-NOT-A-REAL-TOKEN-0000000000000000
+
+  (that value is a placeholder). That line is the only place the token exists: it is never written to a file, to stderr,
+  to a log line or to a response body, and no command-line flag or environment variable sets or shows it (a command
+  line is visible in `ps`).
+- `GET /login` is a static page (`static/login.html` and `static/login.js`, no inline script, no external request). Its
+  script reads `location.hash`, removes the fragment from the address bar with `history.replaceState`, POSTs
+  `{"token": "..."}` to `POST /api/login` and, on success, does `location.replace('/')`. On failure it shows
+  `Sign-in failed. Open the login link the collector printed.` The fragment is never sent to the server, so it is not in
+  the request line or the log.
+- `POST /api/login`: the Host check first (421); `Content-Length` is required (411 without; 400 if not a number) and at
+  most 1 KB (413); the body must be a JSON object with a string `token` (400 otherwise); the comparison is
+  `hmac.compare_digest` on UTF-8 bytes; a match answers `204` with
+  `Set-Cookie: eliot_monitor=<token>; HttpOnly; SameSite=Strict; Path=/`, anything else `401 {"error":"unauthorized"}`
+  with no cookie. A 204 plus the page's `location.replace('/')` is used rather than a redirect from the server, because
+  the POST comes from `fetch`.
+- A request to a protected route without the right cookie gets `401 {"error":"unauthorized"}` (a malformed `Cookie`
+  header counts as no cookie). The `EventSource` sends the cookie by itself; a stream that fails is checked once with a
+  snapshot request and, on 401, the page shows the notice and stops retrying.
+- A restart makes a new token, so a cookie from an earlier run gets 401 until the new link is opened. Cookies are keyed
+  by host, not port, so another service on `localhost` can see (and overwrite) a cookie named `eliot_monitor`.
+
+What this does NOT do: any process running as the owner can read the collector's stdout or its memory, and so can read the
+token. The token keeps out anything that does not go looking, for example an agent running `curl localhost:8765`. It is
+NOT isolation between processes of the same user, and it does not encrypt anything (plain HTTP on loopback).
 
 ## Sources
 

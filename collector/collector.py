@@ -5,18 +5,23 @@
 
 Binds 127.0.0.1 only. GET only (plus the disabled-by-default POST /api/mail/{id}/handled). Writes nothing but its
 own Unix socket file and, if --series-file is given, that file. Standard library only. See collector/README.md.
+
+/api/* and /events need the login cookie (WO-61): the token is made at start, printed once on stdout and kept in memory.
 """
 import argparse
+import hmac
 import json
 import mimetypes
 import os
 import queue
 import re
+import secrets
 import shlex
 import signal
 import sys
 import threading
 import time
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
@@ -36,6 +41,8 @@ PING_INTERVAL = 15.0
 POLL_INTERVAL = 30.0
 SUBSCRIBER_QUEUE = 1000
 HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
+COOKIE_NAME = "eliot_monitor"
+LOGIN_MAX_BODY = 1024
 
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("text/javascript", ".js")
@@ -51,6 +58,20 @@ def dumps(obj):
     return json.dumps(obj, ensure_ascii=False).encode("utf-8")
 
 
+def token_matches(given, real):
+    """Constant-time comparison on UTF-8 bytes. Anything that is not a str, or cannot be encoded, does not match."""
+    if not isinstance(given, str) or not isinstance(real, str) or not real:
+        return False
+    return hmac.compare_digest(given.encode("utf-8", "replace"), real.encode("utf-8"))
+
+
+def announce_login(port, token, out=None):
+    """The only place the token is ever shown: one line on stdout, flushed. Not a log line, not a file."""
+    out = sys.stdout if out is None else out
+    out.write("open http://localhost:%d/login#%s\n" % (port, token))
+    out.flush()
+
+
 class Subscriber:
     def __init__(self):
         self.q = queue.Queue(SUBSCRIBER_QUEUE)
@@ -62,7 +83,9 @@ class App:
 
     def __init__(self, meter_path, threshold_path=None, eliot_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
-                 mail_dir=None):
+                 mail_dir=None, token=None):
+        # The login token lives in this object only. A restart builds a new App and so a new token.
+        self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
         self.static = os.path.realpath(static_dir)
         self.handled_enabled = handled_enabled
@@ -189,11 +212,73 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    # -------------------------------------------------------------- login
+    def _cookie_ok(self):
+        """True when the request carries the current token in the eliot_monitor cookie. A malformed Cookie header
+        is no cookie."""
+        try:
+            jar = SimpleCookie()
+            jar.load("; ".join(self.headers.get_all("Cookie") or []))
+            morsel = jar.get(COOKIE_NAME)
+            return morsel is not None and token_matches(morsel.value, self.server.app.token)
+        except Exception:
+            return False
+
+    @staticmethod
+    def _protected(raw):
+        """/api/* (except POST /api/login, handled before this is asked) and /events need the cookie."""
+        p = unquote(raw)
+        return raw.startswith("/api/") or p.startswith("/api/") or p == "/events" or raw == "/events"
+
+    def _unauthorized(self):
+        self.close_connection = True
+        self._json(401, {"error": "unauthorized"})
+
+    def _drain(self, n):
+        try:
+            self.connection.settimeout(2)
+            self.rfile.read(n)
+        except OSError:
+            pass
+
+    def _login(self):
+        """POST /api/login {"token": "..."} -> 204 + Set-Cookie, 401 for a wrong token, 400/411/413 for a bad request."""
+        self.close_connection = True
+        cl = self.headers.get("Content-Length")
+        if cl is None:
+            return self._json(411, {"error": "length required"})
+        cl = cl.strip()
+        if not (cl.isascii() and cl.isdigit()):
+            return self._json(400, {"error": "bad request"})
+        n = int(cl)
+        if n > LOGIN_MAX_BODY:
+            if n <= 65536:
+                self._drain(n)   # a client that sent its body gets to read the answer; a huge claim is just closed on
+            return self._json(413, {"error": "too large"})
+        body = self.rfile.read(n) if n else b""
+        if len(body) != n:
+            return self._json(400, {"error": "bad request"})
+        try:
+            doc = json.loads(body.decode("utf-8"))
+        except (ValueError, RecursionError):    # UnicodeDecodeError is a ValueError
+            return self._json(400, {"error": "bad request"})
+        if not isinstance(doc, dict) or not isinstance(doc.get("token"), str):
+            return self._json(400, {"error": "bad request"})
+        if not token_matches(doc["token"], self.server.app.token):
+            return self._json(401, {"error": "unauthorized"})
+        self.send_response(204)
+        self.send_header("Set-Cookie", "%s=%s; HttpOnly; SameSite=Strict; Path=/" % (COOKIE_NAME, self.server.app.token))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+
     def do_GET(self):
         if not self._guard():
             return
         app = self.server.app
         raw = urlsplit(self.path).path
+        if self._protected(raw) and not self._cookie_ok():
+            return self._unauthorized()
         if raw.startswith("/api/mail/"):
             # GET /api/mail/{id}: the full message from the cached table, by exact id. Anything odd is a plain 404.
             rest = raw[len("/api/mail/"):]
@@ -217,6 +302,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._events()
         if path == "/":
             target = app.resolve_static("index.html")
+        elif path == "/login":
+            target = app.resolve_static("login.html")
         elif path.startswith("/static/"):
             target = app.resolve_static(path[len("/static/"):])
         else:
@@ -275,6 +362,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._guard():
             return
         raw = urlsplit(self.path).path
+        if raw == "/api/login":
+            return self._login()
+        if self._protected(raw) and not self._cookie_ok():
+            return self._unauthorized()
         m = HANDLED_ROUTE.match(unquote(raw)) if "%2f" not in raw.lower() and "%5c" not in raw.lower() else None
         if not m:
             return self._text(405, "method not allowed")
@@ -360,8 +451,9 @@ def main(argv=None):
     mail_dir = args.mail_dir or os.path.join(root, "correspondence", "owner")
     if not args.poll_interval > 0:
         sys.exit("--poll-interval must be greater than 0")
+    token = secrets.token_urlsafe(32)   # in memory only; no flag or env var sets or shows it (a command line is visible in ps)
     app = App(meter, eliot_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,
-              handled_enabled=args.enable_handled, mail_dir=mail_dir)
+              handled_enabled=args.enable_handled, mail_dir=mail_dir, token=token)
     ingest = agent_ingest.IngestServer(app.fleet, sock)
     try:
         ingest.start()
@@ -373,6 +465,7 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
     print("serving on http://localhost:%d (bound %s); meter %s; socket %s; handled POST %s"
           % (srv.server_address[1], HOST, meter, sock, "enabled (answers 501/404)" if args.enable_handled else "disabled"), flush=True)
+    announce_login(srv.server_address[1], token)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
