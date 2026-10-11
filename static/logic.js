@@ -402,6 +402,138 @@
     return out;
   }
 
+  // ---- Step 5: Mail view helpers, safe Markdown, clipboard payload ----
+
+  // "Fri 09 Oct 07:49" from the ISO string's own wall-clock fields (no browser timezone). "" if unparsable.
+  function formatReceived(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso));
+    if (!m) return "";
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return DAYS[d.getUTCDay()] + " " + m[3] + " " + MONTHS[+m[2] - 1] + " " + m[4] + ":" + m[5];
+  }
+
+  // SPEC 5.5 "Copy for Claude Design" payload, exact.
+  function copyPayload(msg) {
+    return "# " + msg.subject + "\n\nFrom: " + msg.from_name + " (" + msg.from_kind + " · " + msg.from_model + ")\n" +
+      "Received: " + formatReceived(msg.received_at) + " · " + msg.id + "\n\n" + msg.body_md;
+  }
+
+  // Characters as a person counts them (code points, not UTF-16 units).
+  function charCount(s) { return Array.from(String(s)).length; }
+
+  // The status text after a successful copy. kind: "design" | "text".
+  function copiedText(kind, s) {
+    return kind === "design" ? "Copied for Claude Design · Markdown, " + charCount(s) + " chars"
+      : "Copied text · " + charCount(s) + " chars";
+  }
+  var CLIPBOARD_BLOCKED = "Clipboard blocked here. Open the preview below and select the text.";
+
+  // Newest first (ties keep the input order).
+  function mailNewestFirst(mail) {
+    return (mail || []).map(function (m, i) { return { m: m, i: i, t: ms(m.received_at) }; }).sort(function (a, b) {
+      var ta = a.t === null ? -Infinity : a.t, tb = b.t === null ? -Infinity : b.t;
+      return tb !== ta ? (tb > ta ? 1 : -1) : a.i - b.i;
+    }).map(function (x) { return x.m; });
+  }
+
+  // The Mail view's list model. filter: "unhandled" | "all". Items are newest first with their age text and
+  // flags; `old` (amber age) is true only for an unhandled message of 1 h or more.
+  function mailView(mail, filter, nowMs) {
+    var all = mailNewestFirst(mail);
+    var unhandled = all.filter(function (m) { return !m.handled; });
+    var mb = mailbox(mail, nowMs);
+    var shown = filter === "all" ? all : unhandled;
+    var items = shown.map(function (m) {
+      var t = ms(m.received_at), sec = t === null ? 0 : Math.max(0, (nowMs - t) / 1000);
+      return { msg: m, ageText: formatMailAge(sec), old: !m.handled && sec >= 3600,
+        tagText: (m.tag || "") + (m.handled ? " · handled" : "") };
+    });
+    return { items: items, unhandledCount: unhandled.length, allCount: all.length,
+      summary: unhandled.length ? unhandled.length + " unhandled · oldest " + mb.oldestText : "0 unhandled",
+      oldestText: mb.oldestText, oldestOld: mb.oldestOld };
+  }
+
+  // Which message the viewer shows: the wanted id if that message exists (even when the filter hides it, so a
+  // link to a handled message works), else the newest in the filter, else null (empty state).
+  function resolveSelection(mail, filter, wantedId) {
+    var list = mail || [];
+    if (wantedId != null && indexById(list, wantedId) !== -1) return wantedId;
+    var shown = mailNewestFirst(list).filter(function (m) { return filter === "all" || !m.handled; });
+    return shown.length ? shown[0].id : null;
+  }
+
+  // After `id` is marked handled under the Unhandled filter: the next unhandled message in list order (the one
+  // below it, i.e. older), else the one above, else null. orderedIds is the list as shown before the change.
+  function nextAfterHandled(orderedIds, id) {
+    var i = orderedIds.indexOf(id);
+    if (i === -1) return orderedIds.length ? orderedIds[0] : null;
+    if (i + 1 < orderedIds.length) return orderedIds[i + 1];
+    if (i > 0) return orderedIds[i - 1];
+    return null;
+  }
+
+  // "UNHANDLED · DESIGN BRIEF" / "HANDLED · …"
+  function mailKicker(msg) {
+    return (msg.handled ? "HANDLED" : "UNHANDLED") + (msg.tag ? " · " + String(msg.tag).toUpperCase() : "");
+  }
+
+  // Minimal safe Markdown -> node description tree. No HTML is ever produced or interpreted: everything outside
+  // the supported syntax stays literal text, and app.js builds DOM with createElement/textContent.
+  //   blocks: {type:"h2", text} {type:"p", inline} {type:"ul"|"ol", items:[inline,...]} {type:"code", text}
+  //   inline: [{type:"text"|"code"|"bold", text}]
+  function parseInline(src) {
+    var out = [], re = /`([^`\n]+)`|\*\*([^*\n]+?)\*\*/g, last = 0, m;
+    src = String(src);
+    function text(t) { if (t) { if (out.length && out[out.length - 1].type === "text") out[out.length - 1].text += t; else out.push({ type: "text", text: t }); } }
+    while ((m = re.exec(src))) {
+      text(src.slice(last, m.index));
+      if (m[1] !== undefined) out.push({ type: "code", text: m[1] }); else out.push({ type: "bold", text: m[2] });
+      last = m.index + m[0].length;
+    }
+    text(src.slice(last));
+    return out;
+  }
+
+  function parseMarkdown(src) {
+    var lines = String(src == null ? "" : src).replace(/\r\n?/g, "\n").split("\n");
+    var blocks = [], i = 0, para = null, list = null;
+    function flush() {
+      if (para) { blocks.push({ type: "p", inline: parseInline(para.join(" ")) }); para = null; }
+      list = null;
+    }
+    while (i < lines.length) {
+      var line = lines[i], m;
+      if (/^\s*```/.test(line)) {              // fenced code: to the closing fence, or to the end if unclosed
+        flush();
+        var code = [];
+        i++;
+        while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { code.push(lines[i]); i++; }
+        i++;
+        blocks.push({ type: "code", text: code.join("\n") });
+        continue;
+      }
+      if (/^\s*$/.test(line)) { flush(); i++; continue; }
+      if ((m = /^## +(.*\S)\s*$/.exec(line))) { flush(); blocks.push({ type: "h2", text: m[1] }); i++; continue; }
+      var li = /^(?:- +(.*)|\d+\. +(.*))$/.exec(line);
+      if (li) {
+        var type = li[1] !== undefined ? "ul" : "ol";
+        if (para) { blocks.push({ type: "p", inline: parseInline(para.join(" ")) }); para = null; }
+        if (!list || list.type !== type) { list = { type: type, items: [], raw: [] }; blocks.push(list); }
+        list.raw.push([li[1] !== undefined ? li[1] : li[2]]);
+        i++; continue;
+      }
+      if (list && /^\s+\S/.test(line)) { list.raw[list.raw.length - 1].push(line.trim()); i++; continue; } // wrapped item
+      if (list) list = null;
+      (para = para || []).push(line.trim());
+      i++;
+    }
+    flush();
+    blocks.forEach(function (b) {
+      if (b.raw) { b.items = b.raw.map(function (r) { return parseInline(r.join(" ")); }); delete b.raw; }
+    });
+    return blocks;
+  }
+
   var api = { VIEWS: VIEWS, parseRoute: parseRoute, formatClock: formatClock, pageTitle: pageTitle,
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts,
@@ -410,6 +542,10 @@
     tickTimes: tickTimes, applyEvent: applyEvent, connectionState: connectionState, formatTimeAt: formatTimeAt,
     removalPhase: removalPhase, rowFlash: rowFlash, diffAgent: diffAgent,
     CONTEXT_HOT: CONTEXT_HOT, RECONNECT_MS: RECONNECT_MS, OFFLINE_MS: OFFLINE_MS, LINGER_MS: LINGER_MS, COLLAPSE_MS: COLLAPSE_MS,
+    formatReceived: formatReceived, copyPayload: copyPayload, charCount: charCount, copiedText: copiedText,
+    CLIPBOARD_BLOCKED: CLIPBOARD_BLOCKED, mailNewestFirst: mailNewestFirst, mailView: mailView,
+    resolveSelection: resolveSelection, nextAfterHandled: nextAfterHandled, mailKicker: mailKicker,
+    parseInline: parseInline, parseMarkdown: parseMarkdown,
     syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.FleetLogic = api;

@@ -4,9 +4,15 @@
 Serves static/ at / and /static/..., GET /api/snapshot returns
 design/fleet-monitor-handoff/sample-snapshot.json untouched, and GET /events is a FAKE SSE source that replays a
 scripted, deterministic sequence of SPEC 3.5 events built from that sample. Binds 127.0.0.1 only.
-Read-only: writes no file. No POST route until a later step.
+Writes no file, ever.
 
-    python3 tools/serve_sample.py [--port 8765] [--replay-interval 3]
+    python3 tools/serve_sample.py [--port 8765] [--replay-interval 3] [--enable-handled]
+
+POST /api/mail/{id}/handled (WO-57 step 5) is BUILT but OFF by default: without --enable-handled it answers
+403 {"error": "handled POST is disabled"} and changes nothing. With it, a body {"handled": true|false} updates the
+message IN MEMORY (handled, handled_at), answers the updated message, makes /api/snapshot reflect it, and
+broadcasts a `mail` event to every connected /events client. Errors: 404 unknown id, 400 bad JSON or body, 413 body
+over 1 KB. Restarting the server restores the sample's own state (the file is never modified).
 
 The /events replay (dev only; a real collector replaces it):
   * one independent replay per connection: it stays quiet for one interval, then sends one scripted step every
@@ -24,6 +30,8 @@ import datetime
 import json
 import mimetypes
 import os
+import queue
+import re
 import sys
 import threading
 import time
@@ -39,6 +47,9 @@ REPLAY_INTERVAL = 3.0  # seconds between scripted events, and the quiet time bef
 PING_INTERVAL = 15.0   # seconds between ": ping" comment lines (SPEC 3.5)
 NEW_SUBAGENT_ID = "pipelines/label_threads"  # the subagent that appears and is later removed (not in the sample)
 NEW_MAIL_ID = "msg-0419"                      # the message that arrives (not in the sample); re-sent each loop
+MAX_BODY = 1024                               # bytes; a larger POST body gets 413
+HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
+DISABLED = {"error": "handled POST is disabled"}
 
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("text/javascript", ".js")
@@ -180,7 +191,7 @@ class Replay:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "FleetSample/4"
+    server_version = "FleetSample/5"
 
     def _send(self, code, body, ctype, head=False):
         self.send_response(code)
@@ -226,18 +237,24 @@ class Handler(BaseHTTPRequestHandler):
         next_step_at = t0 + interval
         next_ping_at = t0 + ping_every
         i = 0
+        inbox = srv.subscribe()  # broadcasts (the handled POST) arrive here
         try:
             while not srv.stop.is_set():
                 due = min(next_step_at, next_ping_at)
-                if srv.stop.wait(max(0.0, due - time.monotonic())):
-                    break
-                now = time.monotonic()
                 out = []
+                try:  # wake for a broadcast, for the next due item, or every 0.2 s to notice a stop
+                    event, data = inbox.get(timeout=max(0.0, min(0.2, due - time.monotonic())))
+                    out.append(frame(event, data))
+                except queue.Empty:
+                    pass
+                now = time.monotonic()
                 if now >= next_ping_at:
                     out.append(": ping\n\n")
                     next_ping_at += ping_every
                 if now >= next_step_at:
                     for event, data in steps[i % len(steps)](replay.now_iso()):
+                        if event == "mail":
+                            data = srv.register_mail(data)  # keeps a handled state the viewer already set
                         out.append(frame(event, data))
                     i += 1
                     next_step_at += interval
@@ -246,6 +263,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
         except OSError:
             pass  # the client went away (broken pipe, reset): that is the normal end of a stream
+        finally:
+            srv.unsubscribe(inbox)
 
     def _handle(self, head):
         raw = urlsplit(self.path).path
@@ -253,8 +272,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, b"bad path\n", "text/plain; charset=utf-8", head)
         path = unquote(raw)
         if path == "/api/snapshot":
-            with open(SNAPSHOT, "rb") as f:
-                return self._send(200, f.read(), "application/json; charset=utf-8", head)
+            return self._send(200, self.server.snapshot_bytes(), "application/json; charset=utf-8", head)
         if path == "/events":
             return self._events(head)
         if path == "/":
@@ -276,7 +294,45 @@ class Handler(BaseHTTPRequestHandler):
     def _no(self):
         self._send(405, b"method not allowed\n", "text/plain; charset=utf-8")
 
-    do_POST = do_PUT = do_DELETE = do_PATCH = _no
+    do_PUT = do_DELETE = do_PATCH = _no
+
+    def _json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self._send(code, body, "application/json; charset=utf-8")
+
+    def do_POST(self):
+        raw = urlsplit(self.path).path
+        if "%2f" in raw.lower() or "%5c" in raw.lower() or "%00" in raw:
+            return self._send(400, b"bad path\n", "text/plain; charset=utf-8")
+        m = HANDLED_ROUTE.match(unquote(raw))
+        if not m:
+            return self._no()
+        srv = self.server
+        # Off by default: refuse before reading or validating anything. The unread body is why we close.
+        if not srv.handled_enabled:
+            self.close_connection = True
+            return self._json(403, DISABLED)
+        msg_id = m.group(1)
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        if length < 0:
+            self.close_connection = True
+            return self._json(400, {"error": "Content-Length required"})
+        if length > MAX_BODY:
+            self.close_connection = True
+            return self._json(413, {"error": "body too large (limit %d bytes)" % MAX_BODY})
+        body = self.rfile.read(length)
+        if not srv.has_mail(msg_id):
+            return self._json(404, {"error": "unknown message id"})
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return self._json(400, {"error": "body is not valid JSON"})
+        if not isinstance(data, dict) or not isinstance(data.get("handled"), bool):
+            return self._json(400, {"error": 'body must be {"handled": true|false}'})
+        self._json(200, srv.set_handled(msg_id, data["handled"]))
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
@@ -288,13 +344,79 @@ class Server(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, addr, handler, replay_interval, ping_interval):
+    def __init__(self, addr, handler, replay_interval, ping_interval, handled_enabled=False):
         super().__init__(addr, handler)
         self.replay_interval = replay_interval
         self.ping_interval = ping_interval
-        self.sample = load_sample()
+        self.sample = load_sample()  # never modified; handled state lives in self.handled
         self.stop = threading.Event()
         self.errors = []
+        self.handled_enabled = handled_enabled
+        self.lock = threading.Lock()
+        self.handled = {}   # message id -> {"handled": bool, "handled_at": str|None}, in memory only
+        self.extra = {}     # replay-created messages the server has seen (msg-0419), so they can be marked too
+        self.subscribers = []
+        self.clock = Replay(self.sample)  # handled_at = sample.now + seconds since the server started
+
+    def snapshot_bytes(self):
+        """The sample file byte for byte until a message has been marked; then the same JSON with those messages
+        updated. The file on disk is never written."""
+        with self.lock:
+            marks = dict(self.handled)
+        if not marks:
+            with open(SNAPSHOT, "rb") as f:
+                return f.read()
+        snap = copy.deepcopy(self.sample)
+        for m in snap["mail"]:
+            if m["id"] in marks:
+                m.update(marks[m["id"]])
+        return json.dumps(snap, ensure_ascii=False, indent=2).encode("utf-8")
+
+    def _find(self, msg_id):
+        for m in self.sample["mail"]:
+            if m["id"] == msg_id:
+                return m
+        return self.extra.get(msg_id)
+
+    def has_mail(self, msg_id):
+        with self.lock:
+            return self._find(msg_id) is not None
+
+    def set_handled(self, msg_id, handled):
+        """Update one message in memory and broadcast it as a `mail` event. Returns the updated message."""
+        with self.lock:
+            msg = copy.deepcopy(self._find(msg_id))
+            mark = {"handled": handled, "handled_at": self.clock.now_iso() if handled else None}
+            msg.update(mark)
+            if msg_id in self.extra:
+                self.extra[msg_id].update(mark)
+            else:
+                self.handled[msg_id] = mark
+            subs = list(self.subscribers)
+        for q in subs:
+            q.put(("mail", msg))
+        return msg
+
+    def register_mail(self, msg):
+        """A mail event the replay is about to send. Remember it (so it can be marked) and keep any handled state
+        already set on it, so the looping replay does not un-handle it."""
+        with self.lock:
+            old = self.extra.get(msg["id"])
+            if old is not None:
+                msg = dict(msg, handled=old["handled"], handled_at=old["handled_at"])
+            self.extra[msg["id"]] = copy.deepcopy(msg)
+            return msg
+
+    def subscribe(self):
+        q = queue.Queue()
+        with self.lock:
+            self.subscribers.append(q)
+        return q
+
+    def unsubscribe(self, q):
+        with self.lock:
+            if q in self.subscribers:
+                self.subscribers.remove(q)
 
     def server_close(self):
         self.stop.set()
@@ -305,8 +427,8 @@ class Server(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-def make_server(port=8765, replay_interval=REPLAY_INTERVAL, ping_interval=PING_INTERVAL):
-    return Server((HOST, port), Handler, replay_interval, ping_interval)
+def make_server(port=8765, replay_interval=REPLAY_INTERVAL, ping_interval=PING_INTERVAL, handled_enabled=False):
+    return Server((HOST, port), Handler, replay_interval, ping_interval, handled_enabled)
 
 
 def main(argv=None):
@@ -314,11 +436,14 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--replay-interval", type=float, default=REPLAY_INTERVAL, metavar="SECONDS",
                     help="seconds between scripted /events (default %(default)s)")
+    ap.add_argument("--enable-handled", action="store_true",
+                    help="turn on POST /api/mail/{id}/handled (in memory only; off by default)")
     args = ap.parse_args(argv)
     if not args.replay_interval > 0:
         ap.error("--replay-interval must be greater than 0")
-    srv = make_server(args.port, args.replay_interval)
-    print("serving on http://localhost:%d (bound %s), replay every %gs" % (srv.server_address[1], HOST, args.replay_interval),
+    srv = make_server(args.port, args.replay_interval, handled_enabled=args.enable_handled)
+    print("serving on http://localhost:%d (bound %s), replay every %gs, handled POST %s"
+          % (srv.server_address[1], HOST, args.replay_interval, "ENABLED (memory only)" if args.enable_handled else "disabled"),
           flush=True)
     try:
         srv.serve_forever()

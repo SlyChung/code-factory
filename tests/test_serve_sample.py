@@ -74,8 +74,8 @@ class ServeSampleTest(unittest.TestCase):
         self.assertEqual(self.get("/events/extra")[0], 404)  # /events itself is the SSE stream (class below)
         self.assertEqual(self.get("/static/nope.js")[0], 404)
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        c.request("POST", "/api/mail/msg-0412/handled", body="{}")
-        self.assertEqual(c.getresponse().status, 405)
+        c.request("POST", "/api/mail/msg-0412/handled", body="{}")  # step 5: the route exists but is disabled by default
+        self.assertEqual(c.getresponse().status, 403)
         c.close()
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         c.request("POST", "/events", body="{}")
@@ -264,6 +264,209 @@ class EventsTest(unittest.TestCase):
         t.join(5)
         s.settimeout(5)
         self.assertEqual(f.read(), b"")                  # the stream was ended by the server, not left hanging
+
+
+def post(port, path, body=None, raw=None, headers=None):
+    """POST with a JSON body (or raw bytes). Returns (status, parsed JSON or None)."""
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        data = raw if raw is not None else json.dumps(body).encode("utf-8")
+        h = {"Content-Type": "application/json"}
+        h.update(headers or {})
+        c.request("POST", path, body=data, headers=h)
+        r = c.getresponse()
+        payload = r.read()
+        try:
+            return r.status, json.loads(payload)
+        except ValueError:
+            return r.status, None
+    finally:
+        c.close()
+
+
+def snapshot(port):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        c.request("GET", "/api/snapshot")
+        return c.getresponse().read()
+    finally:
+        c.close()
+
+
+class HandledPostTest(unittest.TestCase):
+    def serve(self, **kw):
+        srv = serve_sample.make_server(0, **kw)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        self.addCleanup(EventsTest._stop, srv, t)
+        return srv
+
+    def mail(self, port, msg_id):
+        return [m for m in json.loads(snapshot(port))["mail"] if m["id"] == msg_id][0]
+
+    def test_disabled_by_default_answers_403_and_changes_nothing(self):
+        with open(SNAP, "rb") as f:
+            raw = f.read()
+        srv = self.serve()
+        self.assertFalse(srv.handled_enabled)
+        port = srv.server_address[1]
+        self.assertEqual(post(port, "/api/mail/msg-0412/handled", {"handled": True}),
+                         (403, {"error": "handled POST is disabled"}))
+        # also for ids and bodies that would otherwise be 404 / 400: nothing is validated or read while disabled
+        self.assertEqual(post(port, "/api/mail/nope/handled", {"handled": True})[0], 403)
+        self.assertEqual(post(port, "/api/mail/msg-0412/handled", raw=b"not json")[0], 403)
+        self.assertEqual(snapshot(port), raw)
+        self.assertEqual(srv.errors, [])
+
+    def test_enabled_returns_updated_message_and_snapshot_reflects_it(self):
+        srv = self.serve(handled_enabled=True)
+        port = srv.server_address[1]
+        before = self.mail(port, "msg-0412")
+        self.assertFalse(before["handled"])
+        status, msg = post(port, "/api/mail/msg-0412/handled", {"handled": True})
+        self.assertEqual(status, 200)
+        self.assertEqual(msg["id"], "msg-0412")
+        self.assertTrue(msg["handled"])
+        self.assertRegex(msg["handled_at"], r"^2026-10-09T\d\d:\d\d:\d\d-04:00$")
+        self.assertEqual({k: v for k, v in msg.items() if k not in ("handled", "handled_at")},
+                         {k: v for k, v in before.items() if k not in ("handled", "handled_at")})
+        after = self.mail(port, "msg-0412")
+        self.assertEqual(after, msg)
+        # every other message is untouched
+        base = {m["id"]: m for m in serve_sample.load_sample()["mail"]}
+        for m in json.loads(snapshot(port))["mail"]:
+            if m["id"] != "msg-0412":
+                self.assertEqual(m, base[m["id"]])
+        # and back
+        status, msg = post(port, "/api/mail/msg-0412/handled", {"handled": False})
+        self.assertEqual((status, msg["handled"], msg["handled_at"]), (200, False, None))
+        self.assertEqual(self.mail(port, "msg-0412"), before)
+        self.assertEqual(srv.errors, [])
+
+    def test_the_sample_file_is_never_written(self):
+        with open(SNAP, "rb") as f:
+            raw = f.read()
+        mtime = os.stat(SNAP).st_mtime_ns
+        srv = self.serve(handled_enabled=True)
+        post(srv.server_address[1], "/api/mail/msg-0412/handled", {"handled": True})
+        with open(SNAP, "rb") as f:
+            self.assertEqual(f.read(), raw)
+        self.assertEqual(os.stat(SNAP).st_mtime_ns, mtime)
+
+    def test_a_connected_events_client_receives_the_mail_event(self):
+        srv = self.serve(handled_enabled=True, replay_interval=60)
+        port = srv.server_address[1]
+        a = open_stream(port)
+        b = open_stream(port)
+        self.addCleanup(a[0].close)
+        self.addCleanup(b[0].close)
+        time.sleep(0.3)  # let both handlers subscribe
+        status, msg = post(port, "/api/mail/msg-0415/handled", {"handled": True})
+        self.assertEqual(status, 200)
+        for s, f, _, _ in (a, b):
+            s.settimeout(5)
+            name, data = parse_event(read_message(f))
+            self.assertEqual(name, "mail")
+            self.assertEqual(data, msg)
+            self.assertTrue(data["handled"])
+
+    def test_no_event_when_disabled_or_rejected(self):
+        srv = self.serve(replay_interval=60)
+        port = srv.server_address[1]
+        s, f, _, _ = open_stream(port)
+        self.addCleanup(s.close)
+        time.sleep(0.2)
+        post(port, "/api/mail/msg-0415/handled", {"handled": True})
+        s.settimeout(0.8)
+        with self.assertRaises(OSError):
+            read_message(f)  # nothing arrives within the timeout
+
+    def test_unknown_id_is_404(self):
+        srv = self.serve(handled_enabled=True)
+        port = srv.server_address[1]
+        for bad in ("msg-9999", "x", "..", "msg-0412%2Fx"):
+            self.assertIn(post(port, "/api/mail/%s/handled" % bad, {"handled": True})[0], (400, 404), bad)
+        self.assertEqual(post(port, "/api/mail/msg-9999/handled", {"handled": True})[0], 404)
+        self.assertEqual(post(port, "/api/mail//handled", {"handled": True})[0], 405)
+        self.assertEqual(post(port, "/api/mail/msg-0412", {"handled": True})[0], 405)
+
+    def test_bad_bodies_are_400(self):
+        srv = self.serve(handled_enabled=True)
+        port = srv.server_address[1]
+        p = "/api/mail/msg-0412/handled"
+        for raw in (b"", b"not json", b"\xff\xfe", b"[]", b"null", b"true", b"{}", b'{"handled": "yes"}', b'{"handled": 1}',
+                    b'{"handled": null}', b'{"handled": 0}'):
+            self.assertEqual(post(srv.server_address[1], p, raw=raw)[0], 400, raw)
+        self.assertFalse(self.mail(port, "msg-0412")["handled"])  # none of them changed anything
+
+    def test_body_over_1kb_is_413(self):
+        srv = self.serve(handled_enabled=True)
+        port = srv.server_address[1]
+        p = "/api/mail/msg-0412/handled"
+        big = json.dumps({"handled": True, "pad": "x" * 1100}).encode()
+        self.assertEqual(post(port, p, raw=big)[0], 413)
+        edge = json.dumps({"handled": True, "pad": "x" * (1024 - 30)}).encode()
+        self.assertLessEqual(len(edge), 1024)
+        self.assertEqual(post(port, p, raw=edge)[0], 200)
+        self.assertEqual(srv.errors, [])
+
+    def test_other_post_paths_stay_405_and_get_is_unaffected(self):
+        srv = self.serve(handled_enabled=True)
+        port = srv.server_address[1]
+        self.assertEqual(post(port, "/events", {"handled": True})[0], 405)
+        self.assertEqual(post(port, "/api/snapshot", {"handled": True})[0], 405)
+        self.assertEqual(post(port, "/static/../x", {})[0], 405)
+
+    def test_restart_restores_the_sample_state(self):
+        srv = self.serve(handled_enabled=True)
+        post(srv.server_address[1], "/api/mail/msg-0412/handled", {"handled": True})
+        self.assertTrue(self.mail(srv.server_address[1], "msg-0412")["handled"])
+        srv2 = self.serve(handled_enabled=True)
+        with open(SNAP, "rb") as f:
+            self.assertEqual(snapshot(srv2.server_address[1]), f.read())
+
+    def test_replayed_mail_can_be_marked_and_stays_marked_across_loops(self):
+        srv = self.serve(handled_enabled=True)
+        port = srv.server_address[1]
+        self.assertEqual(post(port, "/api/mail/%s/handled" % serve_sample.NEW_MAIL_ID, {"handled": True})[0], 404)  # not seen yet
+        steps = serve_sample.build_script(srv.sample)
+        ev = [e for step in steps for e in step("2026-10-09T09:05:00-04:00") if e[0] == "mail"][0][1]
+        srv.register_mail(ev)
+        status, msg = post(port, "/api/mail/%s/handled" % serve_sample.NEW_MAIL_ID, {"handled": True})
+        self.assertEqual((status, msg["handled"]), (200, True))
+        again = srv.register_mail(ev)  # the next loop re-sends it as unhandled
+        self.assertTrue(again["handled"])
+
+    def test_still_loopback_only_and_traversal_refused(self):
+        srv = self.serve(handled_enabled=True)
+        self.assertEqual(srv.server_address[0], "127.0.0.1")
+        c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=5)
+        c.request("GET", "/static/../tools/serve_sample.py")
+        self.assertEqual(c.getresponse().status, 404)
+        c.close()
+
+    def test_enable_flag_is_off_by_default_on_the_command_line(self):
+        import argparse
+        import io
+        import contextlib
+        seen = {}
+        orig = serve_sample.make_server
+
+        class Stop(Exception):
+            pass
+
+        def fake(port, replay_interval, handled_enabled=False):
+            seen["enabled"] = handled_enabled
+            raise Stop()
+        serve_sample.make_server = fake
+        try:
+            for argv, want in (([], False), (["--enable-handled"], True)):
+                with self.assertRaises(Stop):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        serve_sample.main(argv)
+                self.assertEqual(seen["enabled"], want)
+        finally:
+            serve_sample.make_server = orig
 
 
 if __name__ == "__main__":

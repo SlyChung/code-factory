@@ -11,7 +11,7 @@ only; nothing is live and nothing talks to a collector yet.
 - `static/logic.js`: pure logic, no DOM (browser `window.FleetLogic`, node `module.exports`)
 - `static/tokens.css`: copied verbatim from `design/fleet-monitor-handoff/static/tokens.css`
 - `static/fonts/plex.css`: self-hosted IBM Plex (provided separately)
-- `tools/serve_sample.py`: stdlib-only dev server (127.0.0.1 only, read-only) for the sample data
+- `tools/serve_sample.py`: stdlib-only dev server (127.0.0.1 only, writes no file) for the sample data
 - `tests/`: node built-in tests (`tests/*.test.js`) and python unittest (`tests/test_*.py`)
 - `design/`: the design package, read-only
 
@@ -24,8 +24,8 @@ From the repo root (Python 3.10+, stdlib only):
 
 It serves `static/` at `/` and `/static/...`, and `GET /api/snapshot` returns
 `design/fleet-monitor-handoff/sample-snapshot.json` unchanged. It binds 127.0.0.1 only, writes nothing,
-refuses path traversal, and answers nothing else (no mail POST yet). Open
-`http://localhost:PORT/` and use the Strips / Wall / Lanes tabs. The Mail tab is a placeholder.
+refuses path traversal, and answers nothing else except the handled POST below (off by default). Open
+`http://localhost:PORT/` and use the Strips / Wall / Lanes / Mail tabs.
 
 ## Fake SSE replay (`GET /events`, dev only)
 
@@ -42,6 +42,43 @@ page's synced clock (which starts at `snapshot.now` when the page fetches the sn
 `build_script()` in `tools/serve_sample.py`; delays are constants at the top. Nothing is written to disk.
 Stopping the server (or the connection) in the browser's network panel shows `reconnecting…` after 5 s and a red
 `offline since HH:MM:SS` with dimmed data after 30 s; reconnecting re-fetches `/api/snapshot`.
+
+## Mail view (`#/mail`, `#/mail/<id>`)
+
+Left: a summary (`3 unhandled · oldest 1h 12m`, oldest age in amber), the `Unhandled n` / `All n` filter, and the
+messages newest first as buttons (sender, age, subject, tag; the age is amber when unhandled and at least 1 h;
+handled ones are muted and read `· handled`). Right: the selected message (kicker, subject, from / to / received /
+id, then **Handled** / **Mark unhandled**, **Copy for Claude Design**, **Copy text**, a polite live status, the body
+and a `<details>` preview of the exact clipboard payload). `#/mail` selects the newest message of the current
+filter; `#/mail/<id>` selects that one (a handled id switches the filter to All so it is visible). Marking a message
+handled under Unhandled selects the next one down, else the one above, else shows `Inbox clear. Nothing unhandled
+from the fleet.` A mail SSE event updates the list and viewer in place and keeps the selection. The Mail badge,
+the `(W·M) FLEET` title, the Strips Mailbox panel and the Lanes mailbox card all read `snapshot.mail`, so they move
+with every change.
+
+Body Markdown is rendered by `parseMarkdown` in `logic.js` into a node tree and built with `createElement` /
+`textContent` (never `innerHTML`). Supported: `##` headings, paragraphs, `-` and `1.` lists, inline code, fenced
+code, `**bold**`. Everything else, including `<script>`, links and images, is shown as literal text.
+
+Copy uses `navigator.clipboard.writeText` only (no `execCommand` fallback; it needs `localhost` or HTTPS). Success
+shows `Copied for Claude Design · Markdown, N chars` (or `Copied text · N chars`) in purple for 2.6 s; if the API
+is missing or rejects, `Clipboard blocked here. Open the preview below and select the text.` in red, and the
+preview below holds the same text to select by hand. The payload's `Received:` is formatted from the message's own
+ISO string, so it does not depend on the browser's timezone.
+
+## Handled POST (`--enable-handled`, off by default)
+
+    python3 tools/serve_sample.py --enable-handled
+
+`POST /api/mail/{id}/handled` with `{"handled": true|false}` is built into the dev server but disabled unless the
+flag is given. Why: it is the only thing in this repo that changes state, the collector that would own it does not
+exist, and the sample must stay what the design says it is, so nothing is switched on by accident. Without the flag
+it answers `403 {"error": "handled POST is disabled"}` and changes nothing; the page then reverts the button and
+shows that error in red. With the flag: 404 unknown id, 400 bad JSON or body (anything but a JSON object whose
+`handled` is a boolean), 413 body over 1 KB, otherwise 200 with the updated message. The change is in memory only:
+`handled` and `handled_at` (the sample's clock, as in the replay) are updated, `GET /api/snapshot` reflects it, and a
+`mail` event is sent to every connected `/events` client. The sample file is never written and a restart restores
+it. The replay's own `msg-0419` can be marked too and stays marked while the replay loops.
 
 ## Change highlighting and subagents
 

@@ -8,6 +8,8 @@
   var FLASH_SAFETY_MS = 1500;   // SPEC 6 flashes last 1.2 s; a flash class is force-removed after this if animationend never came
   var TICK_NEW_MS = 3000;       // SPEC 6: a new Lanes tick is drawn in --fg for this long, then settles to purple
   var RETRY_MS = 3000;          // reopen the stream this long after the browser gave up on it (readyState CLOSED)
+  var COPY_NOTE_MS = 2600;      // SPEC 5.5: the copy result stays this long
+  var MAIL_HINT = "Copies title, sender and body as Markdown";
   var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail"]; // SPEC 3.5 (ping is a comment line)
 
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
@@ -99,6 +101,13 @@
     store(KEY_THEME, next);
   });
 
+  // ---- Mail view state (declared before route() runs) ----
+  var mailFilter = "unhandled"; // "unhandled" | "all"
+  var mailSel = null;           // selected message id; null = the newest in the filter
+  var mailRouteId = null;       // an id that came from the URL, not yet checked against the filter
+  var mailBusy = {};            // id -> true while its POST is in flight
+  var mailStatus = { timer: null };
+
   // ---- Routing ----
   var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
   var views = Array.prototype.slice.call(document.querySelectorAll(".view"));
@@ -109,8 +118,8 @@
       else t.removeAttribute("aria-current");
     });
     views.forEach(function (v) { v.hidden = v.getAttribute("data-view") !== r.view; });
-    document.getElementById("mail-id").textContent = r.id ? "Message: " + r.id : "";
     store(KEY_VIEW, r.view);
+    if (r.view === "mail") { mailSel = r.id; mailRouteId = r.id; if (cur) renderCur(); }
   }
   window.addEventListener("hashchange", route);
   if (!location.hash) {
@@ -738,11 +747,230 @@
     renderAttn(l, snap, now);
   }
 
+  // ---------------------------------------------------------------- Mail (SPEC 5.5)
+  var mail = null; // the built DOM, made on the first render
+  function mailMsg(snap, id) {
+    var list = snap.mail || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+  function buildMail(host) {
+    var m = { items: {}, shownId: null, sig: null };
+    m.root = el("div", "mail");
+    // left list
+    m.list = el("section", "list");
+    attr(m.list, "aria-label", "Inbox");
+    m.sum = el("span", "sum");
+    m.sumN = el("b"); m.sumA = el("span"); m.sumTail = el("span");
+    m.sumMid = document.createTextNode(" · oldest "); m.sumOld = el("span", "old");
+    append(m.sumTail, [m.sumMid, m.sumOld]);
+    append(m.sum, [m.sumN, m.sumA, m.sumTail]);
+    m.filters = el("div", "filters");
+    m.fU = el("button", "fbtn"); m.fA = el("button", "fbtn");
+    [[m.fU, "unhandled"], [m.fA, "all"]].forEach(function (p) {
+      attr(p[0], "type", "button");
+      p[0].addEventListener("click", function () { setMailFilter(p[1]); });
+    });
+    append(m.filters, [m.fU, m.fA]);
+    m.itemsHost = el("div", "items");
+    append(m.list, [m.sum, m.filters, m.itemsHost]);
+    // right viewer
+    m.viewer = el("section", "viewer");
+    attr(m.viewer, "aria-label", "Message");
+    m.empty = el("div", "empty", "Inbox clear. Nothing unhandled from the fleet.");
+    m.msg = el("div", "vmsg");
+    var head = el("div", "vhead");
+    m.kicker = el("span", "v-kicker");
+    m.title = el("h2", "v-title");
+    var dl = el("dl", "meta");
+    m.dFrom = el("dd"); m.dReceived = el("dd"); m.dId = el("dd");
+    append(dl, [el("dt", null, "from"), m.dFrom, el("dt", null, "to"), el("dd", null, "the owner"),
+      el("dt", null, "received"), m.dReceived, el("dt", null, "id"), m.dId]);
+    append(head, [m.kicker, m.title, dl]);
+    var actions = el("div", "actions");
+    m.bHandled = el("button", "btn primary");
+    m.bDesign = el("button", "btn design", "Copy for Claude Design");
+    m.bText = el("button", "btn", "Copy text");
+    [m.bHandled, m.bDesign, m.bText].forEach(function (b) { attr(b, "type", "button"); });
+    m.bHandled.addEventListener("click", toggleHandled);
+    m.bDesign.addEventListener("click", function () { copyMail("design"); });
+    m.bText.addEventListener("click", function () { copyMail("text"); });
+    m.note = el("span", "note", MAIL_HINT);
+    attr(m.note, "aria-live", "polite");
+    append(actions, [m.bHandled, m.bDesign, m.bText, m.note]);
+    m.body = el("div", "body");
+    m.details = el("details", "payload");
+    m.pre = el("pre");
+    append(m.details, [el("summary", null, "What Copy for Claude Design puts on the clipboard"), m.pre]);
+    append(m.msg, [head, actions, m.body, m.details]);
+    append(m.viewer, [m.empty, m.msg]);
+    append(m.root, [m.list, m.viewer]);
+    host.appendChild(m.root);
+    return m;
+  }
+
+  // Safe Markdown: the node tree from logic.js becomes DOM through createElement/textContent only.
+  function inlineNodes(parent, inline) {
+    inline.forEach(function (n) {
+      if (n.type === "code") parent.appendChild(el("code", null, n.text));
+      else if (n.type === "bold") parent.appendChild(el("strong", null, n.text));
+      else parent.appendChild(document.createTextNode(n.text));
+    });
+  }
+  function renderBody(host, blocks) {
+    host.textContent = "";
+    blocks.forEach(function (b) {
+      var n;
+      if (b.type === "h2") n = el("h3", "b-h", b.text);
+      else if (b.type === "p") { n = el("p", "b-p"); inlineNodes(n, b.inline); }
+      else if (b.type === "ul" || b.type === "ol") {
+        n = el(b.type, "b-l");
+        b.items.forEach(function (it) { var li = el("li"); inlineNodes(li, it); n.appendChild(li); });
+      } else if (b.type === "code") { n = el("pre", "b-code"); n.appendChild(el("code", null, b.text)); }
+      if (n) host.appendChild(n);
+    });
+  }
+
+  function setMailStatus(text, tone, ms) {
+    var st = mailStatus;
+    if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+    if (!mail) return;
+    setText(mail.note, text);
+    setCls(mail.note, "note" + (tone ? " " + tone : ""));
+    if (ms) st.timer = setTimeout(function () { st.timer = null; setMailStatus(MAIL_HINT, "", 0); }, ms);
+  }
+
+  function renderMail(snap, now) {
+    var host = document.getElementById("body-mail");
+    if (!host) return;
+    if (!mail) mail = buildMail(host);
+    var m = mail;
+    if (mailRouteId != null) { // arrived by a link: a handled message must be visible, so show All
+      var linked = mailMsg(snap, mailRouteId);
+      if (linked && linked.handled && mailFilter === "unhandled") mailFilter = "all";
+      mailRouteId = null;
+    }
+    var v = L.mailView(snap.mail, mailFilter, now);
+    // list
+    setText(m.sumN, String(v.unhandledCount));
+    setText(m.sumA, " unhandled");
+    m.sumTail.hidden = !v.unhandledCount;
+    setText(m.sumOld, v.oldestText || "");
+    setText(m.fU, "Unhandled " + v.unhandledCount);
+    setText(m.fA, "All " + v.allCount);
+    setCls(m.fU, "fbtn" + (mailFilter === "unhandled" ? " on" : ""));
+    setCls(m.fA, "fbtn" + (mailFilter === "all" ? " on" : ""));
+    attr(m.fU, "aria-pressed", mailFilter === "unhandled");
+    attr(m.fA, "aria-pressed", mailFilter === "all");
+    mailSel = L.resolveSelection(snap.mail, mailFilter, mailSel); // pinned: a new arrival does not steal it
+    var nodes = v.items.map(function (it) {
+      var id = it.msg.id, o = m.items[id];
+      if (!o) {
+        o = m.items[id] = { btn: el("button", "item"), from: el("span", "from"), age: el("span", "age"),
+          subj: el("span", "subj"), tag: el("span", "tag") };
+        attr(o.btn, "type", "button");
+        append(o.btn, [o.from, o.age, o.subj, o.tag]);
+        o.btn.addEventListener("click", function () { selectMail(id); });
+      }
+      setCls(o.btn, "item" + (id === mailSel ? " on" : "") + (it.old ? " old" : "") + (it.msg.handled ? " done" : ""));
+      if (id === mailSel) attr(o.btn, "aria-current", "true"); else o.btn.removeAttribute("aria-current");
+      setText(o.from, it.msg.from_name || it.msg.from);
+      setText(o.age, it.ageText);
+      setText(o.subj, it.msg.subject);
+      setText(o.tag, it.tagText);
+      return o.btn;
+    });
+    Object.keys(m.items).forEach(function (k) { if (!mailMsg(snap, k)) delete m.items[k]; });
+    reconcile(m.itemsHost, nodes);
+    // viewer
+    var msg = mailSel === null ? null : mailMsg(snap, mailSel);
+    m.empty.hidden = !!msg;
+    m.msg.hidden = !msg;
+    if (m.shownId !== (msg ? msg.id : null)) { m.shownId = msg ? msg.id : null; setMailStatus(MAIL_HINT, "", 0); }
+    if (!msg) { m.sig = null; return; }
+    setText(m.kicker, L.mailKicker(msg));
+    setCls(m.kicker, "v-kicker" + (msg.handled ? "" : " open"));
+    setText(m.title, msg.subject);
+    setText(m.dFrom, msg.from_name + " · " + msg.from_kind + " · " + msg.from_model);
+    var t = Date.parse(msg.received_at);
+    setText(m.dReceived, L.formatReceived(msg.received_at) + (isNaN(t) ? "" : " · " + L.formatMailAge(Math.max(0, (now - t) / 1000)) + " ago"));
+    setText(m.dId, msg.id);
+    setText(m.bHandled, msg.handled ? "Mark unhandled" : "Handled");
+    var payload = L.copyPayload(msg);
+    var sig = payload;
+    if (m.sig !== sig) { m.sig = sig; renderBody(m.body, L.parseMarkdown(msg.body_md)); setText(m.pre, payload); }
+  }
+
+  function mailHash(id) { return id == null ? "#/mail" : "#/mail/" + encodeURIComponent(id); }
+  function selectMail(id) {
+    mailSel = id;
+    if (L.parseRoute(location.hash).view === "mail") location.hash = mailHash(id);
+    renderCur();
+  }
+  function setMailFilter(f) {
+    if (mailFilter === f) return;
+    mailFilter = f;
+    var vis = cur ? L.mailView(cur.snap.mail, f, nowMs()).items.map(function (i) { return i.msg.id; }) : [];
+    if (mailSel === null || vis.indexOf(mailSel) === -1) mailSel = null; // resolves to the newest in the filter
+    renderCur();
+    if (cur && mailSel !== null) location.hash = mailHash(mailSel);
+  }
+  function applyMail(msg) { cur.snap = L.applyEvent(cur.snap, "mail", msg); renderCur(); }
+
+  function postHandled(id, handled) {
+    return fetch("/api/mail/" + encodeURIComponent(id) + "/handled", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handled: handled }) })
+      .then(function (r) {
+        return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+          if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
+          return j;
+        });
+      });
+  }
+  // Handled / Mark unhandled: optimistic, POSTed, reverted with a red message on any failure (SPEC 5.5).
+  function toggleHandled() {
+    if (!cur || mailSel === null) return;
+    var id = mailSel, prev = mailMsg(cur.snap, id);
+    if (!prev || mailBusy[id]) return;
+    var want = !prev.handled;
+    var order = L.mailView(cur.snap.mail, mailFilter, nowMs()).items.map(function (i) { return i.msg.id; });
+    var next = want && mailFilter === "unhandled" ? L.nextAfterHandled(order, id) : id;
+    var optimistic = {}; Object.keys(prev).forEach(function (k) { optimistic[k] = prev[k]; });
+    optimistic.handled = want;
+    optimistic.handled_at = want ? new Date(nowMs()).toISOString() : null;
+    mailBusy[id] = true;
+    mailSel = next;
+    applyMail(optimistic);
+    if (next !== id && location.replace) location.replace(mailHash(next));
+    postHandled(id, want).then(function (updated) {
+      mailBusy[id] = false;
+      if (updated && typeof updated === "object" && updated.id === id) applyMail(updated);
+    }, function (err) {
+      mailBusy[id] = false;
+      applyMail(prev);
+      if (mailSel === next) { mailSel = id; renderCur(); if (next !== id && location.replace) location.replace(mailHash(id)); }
+      if (mailSel === id) setMailStatus("Not saved: " + ((err && err.message) || "network error"), "fail", 0);
+    });
+  }
+
+  // Copy buttons: navigator.clipboard.writeText only. No legacy-API fallback (SPEC 5.5).
+  function copyMail(kind) {
+    var msg = cur && mailSel !== null ? mailMsg(cur.snap, mailSel) : null;
+    if (!msg) return;
+    var s = kind === "design" ? L.copyPayload(msg) : msg.body_md;
+    function fail() { setMailStatus(L.CLIPBOARD_BLOCKED, "fail", 0); }
+    var nav = window.navigator, cb = nav && nav.clipboard, p;
+    if (!cb || typeof cb.writeText !== "function") return fail();
+    try { p = cb.writeText(s); } catch (e) { return fail(); }
+    Promise.resolve(p).then(function () { setMailStatus(L.copiedText(kind, s), "ok", COPY_NOTE_MS); }, fail);
+  }
+
   // ---------------------------------------------------------------- Boot
   function renderAll(snap, now) {
     renderStrips(snap, now);
     renderWall(snap, now);
     renderLanes(snap, now);
+    renderMail(snap, now);
     var c = L.counts(snap.agents, now);
     var mb = L.mailbox(snap.mail, now);
     setCounts(c.waiting, mb.count);

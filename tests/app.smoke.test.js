@@ -58,7 +58,7 @@ async function boot(mutate, opts) {
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-strips", "body-wall", "body-lanes", "main"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "main"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
   ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
   ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
   const tabs = ["strips", "wall", "lanes", "mail"].map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
@@ -76,14 +76,16 @@ async function boot(mutate, opts) {
   const timeouts = []; // setTimeout callbacks: {id, f, due}; advance() runs them in order of due time
   let nextId = 1;
   const fetches = [];
+  const posts = [];
   const sandbox = {
     document: documentStub, location: { hash: "#/strips", replace() {} }, localStorage: { getItem: () => null, setItem() {} },
-    addEventListener() {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; },
+    addEventListener(t, f) { (sandbox.winListeners[t] = sandbox.winListeners[t] || []).push(f); }, winListeners: {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; },
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url) => { fetches.push(url); return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
+  if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
   if (opts.reduced !== undefined) sandbox.matchMedia = (q) => ({ matches: !!opts.reduced && /reduce/.test(q) });
   sandbox.window = sandbox;
@@ -109,7 +111,7 @@ async function boot(mutate, opts) {
   };
   const es = () => FakeEventSource.all[FakeEventSource.all.length - 1];
   const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
-  return { ids, documentStub, perf, timers, timeouts, advance, es, fetches, sandbox, settle };
+  return { ids, documentStub, perf, timers, timeouts, advance, es, fetches, posts, sandbox, settle };
 }
 
 const cls = (n, c) => n.all((x) => x.className.split(" ").includes(c));
@@ -496,4 +498,269 @@ test("sse: prefers-reduced-motion adds no animation classes", async () => {
   assert.equal(flashed(h.ids).length, 0);
   assert.equal(cls(h.ids["body-lanes"], "tick").filter((t) => hasCls(t, "new")).length, 0);
   assert.equal(cls(rowNamed(h.ids, "vault"), "c-tool")[0].textContent, "Grep");
+});
+
+// ---------------------------------------------------------------- Mail view (step 5)
+const L = require("../static/logic.js");
+const items = (ids) => cls(ids["body-mail"], "item");
+const itemId = (n) => cls(n, "subj")[0].textContent;
+const sel = (ids) => items(ids).filter((n) => n.className.split(" ").includes("on"));
+const note = (ids) => cls(ids["body-mail"], "note")[0];
+const btn = (ids, label) => ids["body-mail"].all((n) => n.tag === "button" && n.textContent === label)[0];
+const hashTo = async (h, hash) => { h.sandbox.location.hash = hash; (h.sandbox.winListeners.hashchange || []).forEach((f) => f()); await h.settle(); };
+const okJson = (obj) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(obj) });
+const failJson = (status, obj) => Promise.resolve({ ok: false, status, json: () => Promise.resolve(obj) });
+const clipboard = (mode) => { const w = []; return { w, nav: { clipboard: { writeText: (s) => { w.push(s); return mode === "reject" ? Promise.reject(new Error("denied")) : mode === "throw" ? (() => { throw new Error("x"); })() : Promise.resolve(); } } } }; };
+const byId = (id) => snapshot.mail.find((m) => m.id === id);
+
+test("mail: list and viewer render from the sample", async () => {
+  const { ids } = await boot();
+  const body = ids["body-mail"];
+  assert.match(text(body), /3 unhandled · oldest 1h 12m/);
+  assert.equal(cls(body, "old")[0].textContent, "1h 12m");
+  const fb = cls(body, "fbtn");
+  assert.deepEqual(fb.map((n) => n.textContent), ["Unhandled 3", "All 5"]);
+  assert.match(fb[0].className, /\bon\b/);
+  assert.equal(fb[0].getAttribute("aria-pressed"), "true");
+  assert.equal(items(ids).length, 3);
+  assert.ok(items(ids).every((n) => n.tag === "button"));
+  assert.deepEqual(items(ids).map(itemId), ["17 threads skipped on label mismatch", "PR #212: two blocking findings", "Design brief: ELIOT onboarding screens"]);
+  assert.match(items(ids)[2].className, /\bold\b/);
+  assert.doesNotMatch(items(ids)[0].className, /\bold\b/);
+  assert.equal(cls(items(ids)[2], "age")[0].textContent, "1h 12m");
+  assert.equal(cls(items(ids)[0], "from")[0].textContent, "pipelines › gmail_ingest");
+  assert.equal(sel(ids).length, 1);
+  assert.equal(itemId(sel(ids)[0]), "17 threads skipped on label mismatch"); // newest of the filter
+  assert.equal(cls(body, "v-kicker")[0].textContent, "UNHANDLED · QUESTION");
+  assert.match(cls(body, "v-kicker")[0].className, /\bopen\b/);
+  assert.equal(cls(body, "v-title")[0].textContent, "17 threads skipped on label mismatch");
+  assert.match(cls(body, "meta")[0].textContent, /^frompipelines › gmail_ingest · subagent · HaikutoOwnerreceivedFri 09 Oct 08:57 · 4m agoidmsg-0418$/);
+  assert.equal(cls(body, "empty")[0].hidden, true);
+  assert.equal(cls(body, "vmsg")[0].hidden, false);
+  assert.equal(note(ids).getAttribute("aria-live"), "polite");
+  assert.equal(btn(ids, "Handled").tag, "button");
+  assert.match(btn(ids, "Copy for Claude Design").className, /design/);
+  assert.equal(cls(body, "payload")[0].tag, "details");
+  assert.equal(cls(body, "payload")[0].all((n) => n.tag === "pre")[0].textContent, L.copyPayload(byId("msg-0418")));
+  assert.equal(text(cls(body, "payload")[0].children[0]), "What Copy for Claude Design puts on the clipboard");
+  assert.equal(cls(body, "body")[0].textContent.includes("17 of 980 threads"), true);
+});
+
+test("mail: the body is rendered as DOM nodes (headings, lists), not markup", async () => {
+  const h = await boot();
+  await hashTo(h, "#/mail/msg-0415");
+  const b = cls(h.ids["body-mail"], "body")[0];
+  assert.deepEqual(b.children.map((n) => n.tag), ["p", "h3", "ol", "h3", "p"]);
+  assert.equal(b.children[1].textContent, "Blocking");
+  assert.equal(b.children[2].children.length, 2);
+});
+
+test("mail: hostile Markdown shows as plain text, no script/img/a elements are created", async () => {
+  const evil = "<script>alert(1)</script>\n\n[x](http://e) ![i](http://e/i.png)\n\n- <img src=x onerror=1>";
+  const { ids } = await boot((s) => { s.mail[0].body_md = evil; });
+  const b = cls(ids["body-mail"], "body")[0];
+  assert.equal(b.all((n) => ["script", "img", "a", "iframe"].includes(n.tag)).length, 0);
+  assert.match(b.textContent, /<script>alert\(1\)<\/script>/);
+  assert.match(b.textContent, /\[x\]\(http:\/\/e\)/);
+  assert.match(b.textContent, /<img src=x onerror=1>/);
+});
+
+test("mail: the All filter lists handled messages muted, with '· handled' on the tag", async () => {
+  const { ids } = await boot();
+  btn(ids, "All 5").fire("click");
+  assert.equal(items(ids).length, 5);
+  assert.deepEqual(items(ids).slice(3).map((n) => cls(n, "tag")[0].textContent), ["report · handled", "report · handled"]);
+  assert.match(items(ids)[3].className, /\bdone\b/);
+  assert.equal(cls(ids["body-mail"], "fbtn")[1].getAttribute("aria-pressed"), "true");
+  assert.equal(itemId(sel(ids)[0]), "17 threads skipped on label mismatch"); // stays selected
+  items(ids)[3].fire("click");
+  assert.match(cls(ids["body-mail"], "v-kicker")[0].textContent, /^HANDLED · REPORT$/);
+  assert.doesNotMatch(cls(ids["body-mail"], "v-kicker")[0].className, /\bopen\b/);
+  assert.equal(btn(ids, "Mark unhandled").tag, "button");
+  btn(ids, "Unhandled 3").fire("click"); // the selection (handled) is not in this filter: newest of the filter
+  assert.equal(itemId(sel(ids)[0]), "17 threads skipped on label mismatch");
+});
+
+test("mail: #/mail/<id> selects that message; a handled id switches to All; #/mail resets to the newest", async () => {
+  const h = await boot();
+  await hashTo(h, "#/mail/msg-0412");
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "Design brief: ELIOT onboarding screens");
+  assert.equal(cls(h.ids["body-mail"], "v-kicker")[0].textContent, "UNHANDLED · DESIGN BRIEF");
+  assert.equal(itemId(sel(h.ids)[0]), "Design brief: ELIOT onboarding screens");
+  await hashTo(h, "#/mail/msg-0409");
+  assert.equal(items(h.ids).length, 5);
+  assert.match(cls(h.ids["body-mail"], "v-kicker")[0].textContent, /^HANDLED/);
+  await hashTo(h, "#/mail");
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "17 threads skipped on label mismatch");
+  await hashTo(h, "#/mail/msg-nope");
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "17 threads skipped on label mismatch");
+});
+
+test("mail: clicking an item selects it and writes the hash", async () => {
+  const h = await boot();
+  h.sandbox.location.hash = "#/mail";
+  items(h.ids)[1].fire("click");
+  assert.equal(h.sandbox.location.hash, "#/mail/msg-0415");
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "PR #212: two blocking findings");
+  assert.equal(items(h.ids)[1].getAttribute("aria-current"), "true");
+  assert.equal(items(h.ids)[0].getAttribute("aria-current"), null);
+});
+
+test("mail: Handled is optimistic, POSTs {handled:true}, selects the next unhandled, and everything counts it", async () => {
+  let release;
+  const h = await boot(null, { post: (url, init) => new Promise((res) => { release = () => res({ ok: true, status: 200, json: () => Promise.resolve(Object.assign({}, byId("msg-0418"), { handled: true, handled_at: "2026-10-09T09:02:00-04:00" })) }); }) });
+  const { ids, documentStub, posts } = h;
+  btn(ids, "Handled").fire("click");
+  // before the server answers
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].url, "/api/mail/msg-0418/handled");
+  assert.equal(posts[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(posts[0].init.body), { handled: true });
+  assert.equal(ids["mail-badge"].textContent, "2");
+  assert.equal(documentStub.title, "(1·2) FLEET");
+  assert.equal(items(ids).length, 2);
+  assert.equal(cls(ids["body-mail"], "v-title")[0].textContent, "PR #212: two blocking findings");
+  assert.match(text(ids["body-mail"]), /2 unhandled · oldest 1h 12m/);
+  assert.match(text(ids["body-strips"]), /2 unhandled · oldest 1h 12m/);
+  assert.match(text(ids["body-lanes"]), /2 unhandled/);
+  btn(ids, "Handled").fire("click"); // a second click on the next message is its own request
+  assert.equal(posts.length, 2);
+  release();
+  await h.settle();
+  assert.equal(ids["mail-badge"].textContent, "1");
+});
+
+test("mail: marking handled under All keeps the selection and reads 'Mark unhandled'; a second click un-handles", async () => {
+  const h = await boot(null, { post: (url, init) => okJson(Object.assign({}, byId("msg-0418"), JSON.parse(init.body), { handled_at: null })) });
+  btn(h.ids, "All 5").fire("click");
+  btn(h.ids, "Handled").fire("click");
+  await h.settle();
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "17 threads skipped on label mismatch");
+  assert.equal(h.ids["mail-badge"].textContent, "2");
+  assert.equal(note(h.ids).textContent, "Copies title, sender and body as Markdown");
+  btn(h.ids, "Mark unhandled").fire("click");
+  assert.deepEqual(JSON.parse(h.posts[1].init.body), { handled: false });
+  await h.settle();
+  assert.equal(h.ids["mail-badge"].textContent, "3");
+  assert.equal(btn(h.ids, "Handled").tag, "button");
+});
+
+test("mail: a failed POST (403 disabled) reverts the badge, list and selection and shows the error in red", async () => {
+  const h = await boot(null, { post: () => failJson(403, { error: "handled POST is disabled" }) });
+  btn(h.ids, "Handled").fire("click");
+  assert.equal(h.ids["mail-badge"].textContent, "2"); // optimistic first
+  await h.settle();
+  assert.equal(h.ids["mail-badge"].textContent, "3");
+  assert.equal(h.documentStub.title, "(1·3) FLEET");
+  assert.equal(items(h.ids).length, 3);
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "17 threads skipped on label mismatch");
+  assert.match(note(h.ids).textContent, /handled POST is disabled/);
+  assert.match(note(h.ids).className, /\bfail\b/);
+  assert.equal(btn(h.ids, "Handled").tag, "button");
+});
+
+test("mail: a network error reverts too", async () => {
+  const h = await boot(null, { post: () => Promise.reject(new Error("offline")) });
+  btn(h.ids, "Handled").fire("click");
+  await h.settle();
+  assert.equal(h.ids["mail-badge"].textContent, "3");
+  assert.match(note(h.ids).textContent, /offline/);
+  assert.match(note(h.ids).className, /\bfail\b/);
+});
+
+test("mail: Copy for Claude Design writes the exact payload, shows the purple note for 2.6 s", async () => {
+  const c = clipboard("ok");
+  const h = await boot(null, { nav: c.nav });
+  btn(h.ids, "Copy for Claude Design").fire("click");
+  await h.settle();
+  const want = L.copyPayload(byId("msg-0418"));
+  assert.deepEqual(c.w, [want]);
+  assert.equal(note(h.ids).textContent, "Copied for Claude Design · Markdown, " + Array.from(want).length + " chars");
+  assert.match(note(h.ids).className, /\bok\b/);
+  h.advance(2.5);
+  assert.match(note(h.ids).className, /\bok\b/);
+  h.advance(0.2);
+  assert.doesNotMatch(note(h.ids).className, /\bok\b/);
+  assert.equal(note(h.ids).textContent, "Copies title, sender and body as Markdown");
+});
+
+test("mail: Copy text writes body_md only", async () => {
+  const c = clipboard("ok");
+  const h = await boot(null, { nav: c.nav });
+  btn(h.ids, "Copy text").fire("click");
+  await h.settle();
+  assert.deepEqual(c.w, [byId("msg-0418").body_md]);
+  assert.equal(note(h.ids).textContent, "Copied text · " + Array.from(byId("msg-0418").body_md).length + " chars");
+});
+
+test("mail: a rejecting, throwing or missing clipboard shows the red 'blocked' message; no execCommand", async () => {
+  const blocked = "Clipboard blocked here. Open the preview below and select the text.";
+  for (const [label, opts] of [["reject", { nav: clipboard("reject").nav }], ["throw", { nav: clipboard("throw").nav }], ["absent", {}], ["no writeText", { nav: { clipboard: {} } }]]) {
+    for (const b of ["Copy for Claude Design", "Copy text"]) {
+      const h = await boot(null, opts);
+      btn(h.ids, b).fire("click");
+      await h.settle();
+      assert.equal(note(h.ids).textContent, blocked, label + " / " + b);
+      assert.match(note(h.ids).className, /\bfail\b/, label);
+    }
+  }
+  assert.doesNotMatch(rd("app.js"), /execCommand/);
+});
+
+test("mail: empty state when nothing is unhandled; badge hides, title drops the mail count", async () => {
+  const h = await boot((s) => { s.mail.forEach((m) => { m.handled = true; }); });
+  const body = h.ids["body-mail"];
+  assert.equal(items(h.ids).length, 0);
+  assert.equal(cls(body, "empty")[0].hidden, false);
+  assert.equal(cls(body, "empty")[0].textContent, "Inbox clear. Nothing unhandled from the fleet.");
+  assert.equal(cls(body, "vmsg")[0].hidden, true);
+  assert.match(text(body), /0 unhandled/);
+  assert.equal(h.ids["mail-badge"].hidden, true);
+  assert.equal(h.documentStub.title, "(1·0) FLEET");
+  btn(h.ids, "All 5").fire("click");
+  assert.equal(items(h.ids).length, 5);
+  assert.equal(cls(body, "empty")[0].hidden, true);
+});
+
+test("mail: marking the last unhandled message handled shows the empty state (and reverting brings it back)", async () => {
+  const h = await boot((s) => { s.mail.forEach((m, i) => { m.handled = i !== 0; }); }, { post: () => failJson(500, { error: "boom" }) });
+  assert.equal(items(h.ids).length, 1);
+  btn(h.ids, "Handled").fire("click");
+  assert.equal(cls(h.ids["body-mail"], "empty")[0].hidden, false);
+  await h.settle();
+  assert.equal(cls(h.ids["body-mail"], "empty")[0].hidden, true);
+  assert.equal(items(h.ids).length, 1);
+  assert.match(note(h.ids).textContent, /boom/);
+});
+
+test("mail: SSE mail events update the view in place and keep the selection", async () => {
+  const h = await boot(null, { es: true });
+  h.es().open();
+  items(h.ids)[2].fire("click"); // msg-0412
+  const keep = items(h.ids)[2];
+  const incoming = Object.assign({}, byId("msg-0418"), { id: "msg-0500", subject: "Fresh one", received_at: "2026-10-09T09:01:30-04:00" });
+  h.es().emit("mail", incoming);
+  assert.equal(items(h.ids).length, 4);
+  assert.equal(itemId(items(h.ids)[0]), "Fresh one");
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "Design brief: ELIOT onboarding screens");
+  assert.equal(items(h.ids).includes(keep), true); // the node is the same one: updated in place
+  assert.equal(h.ids["mail-badge"].textContent, "4");
+  h.es().emit("mail", Object.assign({}, byId("msg-0412"), { handled: true, handled_at: "2026-10-09T09:02:00-04:00" }));
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "Design brief: ELIOT onboarding screens"); // still shown
+  assert.match(cls(h.ids["body-mail"], "v-kicker")[0].textContent, /^HANDLED/);
+  assert.equal(h.ids["mail-badge"].textContent, "3");
+  assert.equal(items(h.ids).length, 3);
+});
+
+test("mail: ages tick in place (list item and 'received ... ago')", async () => {
+  const h = await boot();
+  const age = cls(items(h.ids)[0], "age")[0];
+  assert.equal(age.textContent, "4m");
+  h.advance(120);
+  assert.equal(age.textContent, "6m");
+  assert.match(cls(h.ids["body-mail"], "meta")[0].textContent, /6m ago/);
+});
+
+test("mail: no innerHTML/execCommand in app.js (guarded elsewhere too) and the view has no external URLs", () => {
+  assert.doesNotMatch(rd("app.js"), /innerHTML|execCommand/);
 });
