@@ -38,7 +38,7 @@
   // ---- Step 2: derived state, sections, counts, ages, timeline, pace ----
   var STALE_MS = 60000;
   var WINDOW_MS = 15 * 60 * 1000;
-  var PACE_TOLERANCE = 1.0; // pts; "on pace" band (SPEC 4.6). Step 3 may move this to app.js.
+  var PACE_TOLERANCE = 1.0; // pts; default only. app.js owns the real constant and passes it to pace().
   var STATES = ["working", "waiting", "idle", "stale", "offline"];
   var CORE_ORDER = ["vault", "orchestrator", "inspector"];
   var TRADE_ORDER = ["pipelines", "parsers"];
@@ -146,7 +146,7 @@
     return c;
   }
 
-  // SPEC 4.5 format. Simple version for step 2; step 3 replaces the call sites' source of "now", not this.
+  // SPEC 4.5 format.
   function formatAge(sec) {
     sec = Math.max(0, Math.floor(sec));
     if (sec < 60) return sec + "s";
@@ -194,25 +194,53 @@
     return DAYS[d.getUTCDay()] + " " + m[4] + ":" + m[5];
   }
 
-  // SPEC 4.6, minimal (step 3 owns the final version and the tick).
-  function pace(usage, nowMs) {
+  // SPEC 4.6. tolerance (pts) defaults to PACE_TOLERANCE; app.js passes its own constant.
+  // Edge cases: an unparsable or non-positive week span gives elapsed 0; "now" past reset_at (the week rolled
+  // over before the next snapshot) clamps elapsed to 1 and hours_left to 0, so no NaN and no negative duration;
+  // hours_left <= 0 gives required null (no division); projected is null until elapsed >= 0.05.
+  function pace(usage, nowMs, tolerance) {
+    var tol = typeof tolerance === "number" && tolerance >= 0 ? tolerance : PACE_TOLERANCE;
     var ws = ms(usage.week_start), re = ms(usage.reset_at);
-    var elapsed = (nowMs - ws) / (re - ws);
+    var span = ws !== null && re !== null ? re - ws : 0;
+    var elapsed = span > 0 ? (nowMs - ws) / span : 0;
     elapsed = Math.min(1, Math.max(0, elapsed));
     var paceNow = usage.target_pct * elapsed;
     var delta = usage.used_pct - paceNow;
-    var hoursLeft = Math.max(0, (re - nowMs) / 3600000);
+    var hoursLeft = re !== null ? Math.max(0, (re - nowMs) / 3600000) : 0;
     var label, tone;
-    if (Math.abs(delta) <= PACE_TOLERANCE) { label = "on pace"; tone = "good"; }
+    // 1e-9 so a delta that is +-1.0 in exact arithmetic is not pushed out by float error.
+    if (Math.abs(delta) <= tol + 1e-9) { label = "on pace"; tone = "good"; }
     else {
-      label = (delta > 0 ? "+" : "−") + Math.abs(delta).toFixed(1) + " pts " + (delta > 0 ? "ahead of" : "behind") + " pace";
+      label = (delta > 0 ? "+" : "\u2212") + Math.abs(delta).toFixed(1) + " pts " + (delta > 0 ? "ahead of" : "behind") + " pace";
       tone = "bad";
     }
     var left = Math.floor(hoursLeft / 24) + "d " + Math.floor(hoursLeft % 24) + "h";
     return { elapsed: elapsed, paceNow: paceNow, delta: delta, label: label, tone: tone,
       projected: elapsed >= 0.05 ? usage.used_pct / elapsed : null,
       required: hoursLeft > 0 ? (usage.target_pct - usage.used_pct) / hoursLeft : null,
-      resetText: isoWall(usage.reset_at), leftText: left };
+      hoursLeft: hoursLeft, resetText: isoWall(usage.reset_at), leftText: left };
+  }
+
+  // The collector's "now" at an instant after the snapshot arrived: snapshot.now plus the time elapsed on a
+  // monotonic clock (performance.now) since it arrived. Never goes backwards, ignores the browser wall clock.
+  function syncedNow(snapshotNowMs, receivedAtMs, currentMs) {
+    var el = currentMs - receivedAtMs;
+    return snapshotNowMs + (isFinite(el) && el > 0 ? el : 0);
+  }
+
+  // Offset of an ISO string in minutes east of UTC ("-04:00" -> -240, "Z" -> 0), or null if it has none.
+  function isoOffsetMinutes(iso) {
+    var m = /(Z|([+-])(\d{2}):?(\d{2}))$/.exec(String(iso));
+    if (!m) return null;
+    if (m[1] === "Z") return 0;
+    return (m[2] === "-" ? -1 : 1) * (+m[3] * 60 + +m[4]);
+  }
+
+  // Like formatClock, but for an instant (ms) shown at a fixed offset, independent of the browser timezone.
+  function formatClockAt(ms_, offsetMin) {
+    var d = new Date(ms_ + (offsetMin || 0) * 60000);
+    return DAYS[d.getUTCDay()] + " " + pad(d.getUTCDate()) + " " + MONTHS[d.getUTCMonth()] +
+      " \u00b7 " + pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
   }
 
   // SPEC 5.4 timeline. Positions are percentages of the 15-minute window ending at nowMs.
@@ -247,7 +275,8 @@
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts,
     formatAge: formatAge, ageText: ageText, formatMailAge: formatMailAge, mailbox: mailbox,
-    isoWall: isoWall, pace: pace, timeline: timeline };
+    isoWall: isoWall, pace: pace, timeline: timeline,
+    syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.FleetLogic = api;
 })();

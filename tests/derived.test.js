@@ -174,3 +174,154 @@ test("timeline: window positions, waiting segment, stale gap, offline, ticks", (
   assert.deepEqual(L.timeline(byId("parsers"), NOW).segments.map((s) => s.kind), ["working"]);
   assert.deepEqual(L.timeline(ag({}), NOW), { segments: [], ticks: [] });
 });
+
+// ---- Step 3: moving clock, synced now, pace edge cases ----
+
+test("syncedNow: snapshot.now plus monotonic elapsed; never backwards, never NaN", () => {
+  assert.equal(L.syncedNow(NOW, 1000, 1000), NOW);
+  assert.equal(L.syncedNow(NOW, 1000, 1000 + 42500), NOW + 42500);
+  assert.equal(L.syncedNow(NOW, 1000, 900), NOW, "a reading before receipt does not move now backwards");
+  assert.equal(L.syncedNow(NOW, 1000, NaN), NOW);
+  assert.equal(L.syncedNow(NOW, undefined, 5), NOW);
+});
+
+test("clock text: shown at the snapshot's own offset, independent of browser timezone", () => {
+  assert.equal(L.isoOffsetMinutes(snap.now), -240);
+  assert.equal(L.isoOffsetMinutes("2026-10-09T13:01:42Z"), 0);
+  assert.equal(L.isoOffsetMinutes("2026-10-09T22:01:42+09:00"), 540);
+  assert.equal(L.isoOffsetMinutes("2026-10-09T22:01:42"), null);
+  assert.equal(L.formatClockAt(NOW, -240), "Fri 09 Oct · 09:01:42");
+  assert.equal(L.formatClockAt(NOW + 18000, -240), "Fri 09 Oct · 09:02:00");
+  assert.equal(L.formatClockAt(Date.parse("2026-10-09T22:01:42+09:00"), 540), "Fri 09 Oct · 22:01:42");
+  assert.equal(L.formatClockAt(Date.parse("2026-12-31T23:59:59-04:00") + 1000, -240), "Fri 01 Jan · 00:00:00");
+});
+
+test("moving clock: working agents flip to stale at the right second; counts always sum to 12", () => {
+  const at = (sec) => NOW + sec * 1000;
+  const expected = { 30: [7, 1, 2, 1, 1], 59: [3, 1, 2, 5, 1], 60: [2, 1, 2, 6, 1], 61: [0, 1, 2, 8, 1], 300: [0, 1, 2, 8, 1] };
+  Object.keys(expected).forEach((sec) => {
+    const c = L.counts(snap.agents, at(+sec));
+    assert.deepEqual([c.working, c.waiting, c.idle, c.stale, c.offline], expected[sec], "+" + sec + "s");
+    assert.equal(c.working + c.waiting + c.idle + c.stale + c.offline, 12);
+  });
+  // Per second, from the snapshot to five minutes on, the sum never changes and stale only ever grows.
+  let prev = 0;
+  for (let s = 0; s <= 300; s++) {
+    const c = L.counts(snap.agents, at(s));
+    assert.equal(c.working + c.waiting + c.idle + c.stale + c.offline, 12);
+    assert.ok(c.stale >= prev);
+    prev = c.stale;
+  }
+  // Boundary agents: inspector is 1 s old at the snapshot, so exactly 60 s old at +59 (not stale) and stale at +60.
+  assert.equal(L.displayState(byId("inspector"), at(59)), "working");
+  assert.equal(L.displayState(byId("inspector"), at(60)), "stale");
+  assert.equal(L.displayState(byId("inspector"), at(59)), "working");
+  assert.equal(L.displayState(byId("inspector"), at(59.001)), "stale");
+  assert.equal(L.displayState(byId("vault"), at(57)), "working");
+  assert.equal(L.displayState(byId("vault"), at(57.001)), "stale");
+});
+
+test("moving clock: ages at the sample's own now and ten seconds later (SPEC 9 bullet 3)", () => {
+  const pdf = byId("parsers/pdf_extract"), orch = byId("orchestrator");
+  assert.equal(L.ageText(pdf, NOW, "strips"), "stale 1m 34s");
+  assert.equal(L.ageText(orch, NOW, "strips"), "waiting 6m 40s");
+  assert.equal(L.ageText(pdf, NOW + 10000, "strips"), "stale 1m 44s");
+  assert.equal(L.ageText(orch, NOW + 10000, "strips"), "waiting 6m 50s");
+  // Through the synced clock rather than adding to NOW by hand
+  assert.equal(L.ageText(pdf, L.syncedNow(NOW, 200, 10200), "strips"), "stale 1m 44s");
+  // A fractional clock floors, so the text never runs ahead of the true second
+  assert.equal(L.ageText(pdf, NOW + 999, "strips"), "stale 1m 34s");
+  assert.equal(L.ageText(pdf, NOW + 1000, "strips"), "stale 1m 35s");
+  // Hour format: no seconds
+  assert.equal(L.formatAge(3600), "1h 00m");
+  assert.equal(L.formatAge(8040 + 59), "2h 14m");
+});
+
+test("moving clock: the Mailbox amber threshold is strictly past 1 h", () => {
+  const m = (sec) => L.mailbox(snap.mail, NOW + sec * 1000);
+  assert.deepEqual(m(0).items.map((i) => i.old), [true, false, false]);
+  assert.deepEqual(m(38 * 60).items.map((i) => i.old), [true, false, false]); // 0415 is exactly 1 h
+  assert.deepEqual(m(38 * 60 + 1).items.map((i) => i.old), [true, true, false]);
+});
+
+test("pace: elapsed < 0.05 hides projected; at 0.05 it shows", () => {
+  const u = { used_pct: 1, target_pct: 87, week_start: "2026-10-08T05:00:00-04:00", reset_at: "2026-10-15T05:00:00-04:00" };
+  const wsMs = Date.parse(u.week_start), week = 7 * 86400000;
+  assert.equal(L.pace(u, wsMs + week * 0.049).projected, null);
+  assert.equal(L.pace(u, wsMs).projected, null);
+  assert.ok(Math.abs(L.pace(u, wsMs + week * 0.05).projected - 20) < 1e-9);
+  assert.ok(L.pace(u, wsMs + week * 0.5).projected > 0);
+  assert.equal(L.pace(u, wsMs - 3600e3).elapsed, 0, "before week_start clamps to 0");
+});
+
+test("pace: hours_left <= 0 gives required null, no division by zero", () => {
+  const u = Object.assign({}, snap.usage);
+  const re = Date.parse(u.reset_at);
+  assert.equal(L.pace(u, re).required, null);
+  assert.equal(L.pace(u, re + 5000).required, null);
+  const p = L.pace(u, re - 3600e3);
+  assert.ok(Math.abs(p.required - (87 - 15.8)) < 1e-9, "one hour left: the whole remainder in one hour");
+  assert.ok(isFinite(p.required));
+});
+
+test("pace: reset_at before now (week rolled over) gives no NaN and no negative durations", () => {
+  const u = Object.assign({}, snap.usage);
+  const p = L.pace(u, Date.parse(u.reset_at) + 3 * 86400e3);
+  assert.equal(p.elapsed, 1);
+  assert.equal(p.paceNow, 87);
+  assert.equal(p.hoursLeft, 0);
+  assert.equal(p.leftText, "0d 0h");
+  assert.equal(p.required, null);
+  for (const k of ["elapsed", "paceNow", "delta", "projected", "hoursLeft"]) assert.ok(Number.isFinite(p[k]), k);
+  assert.ok(!/NaN|-\d/.test(p.leftText + p.label));
+  // Unusable week bounds degrade instead of producing NaN
+  const bad = L.pace(Object.assign({}, u, { week_start: "nope" }), NOW);
+  assert.equal(bad.elapsed, 0);
+  assert.equal(bad.projected, null);
+  assert.ok(Number.isFinite(bad.paceNow) && Number.isFinite(bad.delta));
+  const inverted = L.pace(Object.assign({}, u, { week_start: u.reset_at, reset_at: u.week_start }), NOW);
+  assert.equal(inverted.elapsed, 0);
+});
+
+test("pace: delta of exactly +-1.0 is on pace; just beyond is not; the minus is U+2212", () => {
+  const u = { used_pct: 0, target_pct: 100, week_start: "2026-10-08T05:00:00Z", reset_at: "2026-10-18T05:00:00Z" };
+  const now = Date.parse("2026-10-13T05:00:00Z"); // elapsed 0.5, pace_now 50
+  const at = (used) => L.pace(Object.assign({}, u, { used_pct: used }), now);
+  assert.equal(at(51).label, "on pace");
+  assert.equal(at(49).label, "on pace");
+  assert.equal(at(50).label, "on pace");
+  assert.equal(at(51.01).label, "+1.0 pts ahead of pace");
+  assert.equal(at(51.01).tone, "bad");
+  assert.equal(at(48.9).label, "−1.1 pts behind pace");
+  assert.equal(at(48.9).label.charCodeAt(0), 0x2212);
+  assert.equal(at(48.9).tone, "bad");
+  assert.equal(at(50).tone, "good");
+  // float noise at the edge: 0.1 + 0.2 style sums must not push exactly-1.0 out
+  const w = { used_pct: 0.1 + 0.2 + 0.7, target_pct: 100, week_start: u.week_start, reset_at: u.reset_at };
+  assert.equal(L.pace(w, Date.parse("2026-10-08T05:00:00Z")).label, "on pace");
+  // Custom tolerance is honoured; the default is 1.0
+  assert.equal(L.pace(Object.assign({}, u, { used_pct: 52 }), now, 2).label, "on pace");
+  assert.equal(L.pace(Object.assign({}, u, { used_pct: 52 }), now).label, "+2.0 pts ahead of pace");
+  assert.equal(L.PACE_TOLERANCE, 1.0);
+});
+
+test("pace: reset label comes from the ISO string's wall-clock fields, not the browser timezone", () => {
+  assert.equal(L.isoWall("2026-10-15T05:00:00-04:00"), "Thu 05:00");
+  assert.equal(L.isoWall("2026-10-15T05:00:00+09:00"), "Thu 05:00");
+  assert.equal(L.isoWall("2026-10-15T05:00:00Z"), "Thu 05:00");
+  assert.equal(L.isoWall("2026-10-15T23:30:00-11:00"), "Thu 23:30");
+  assert.equal(L.isoWall("garbage"), "");
+  const run = (tz) => require("node:child_process").execFileSync(process.execPath,
+    ["-e", "const L=require(process.argv[1]);console.log(L.pace({used_pct:1,target_pct:87,week_start:'2026-10-08T05:00:00-04:00',reset_at:'2026-10-15T05:00:00-04:00'},Date.parse('2026-10-09T09:01:42-04:00')).resetText)", require.resolve("../static/logic.js")],
+    { env: Object.assign({}, process.env, { TZ: tz }) }).toString().trim();
+  assert.equal(run("Pacific/Auckland"), "Thu 05:00");
+  assert.equal(run("America/Los_Angeles"), "Thu 05:00");
+});
+
+test("pace: footer values of the sample are unchanged by the edge-case work", () => {
+  const p = L.pace(snap.usage, NOW, 1.0);
+  assert.equal(p.label, "+1.3 pts ahead of pace");
+  assert.equal(Math.round(p.projected), 95);
+  assert.equal(p.leftText, "5d 19h");
+  assert.equal(p.required.toFixed(2), "0.51");
+});

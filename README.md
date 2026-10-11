@@ -25,9 +25,20 @@ From the repo root (Python 3.10+, stdlib only):
 It serves `static/` at `/` and `/static/...`, and `GET /api/snapshot` returns
 `design/fleet-monitor-handoff/sample-snapshot.json` unchanged. It binds 127.0.0.1 only, writes nothing,
 refuses path traversal, and answers nothing else (no SSE, no mail POST yet). Open
-`http://localhost:PORT/` and use the Strips / Wall / Lanes tabs. Ages are computed against `snapshot.now`,
-not the clock, so the sample always reads `waiting 6m 40s` and `stale 1m 34s`; the top-bar clock is still
-the real clock until the tick step. The Mail tab is a placeholder.
+`http://localhost:PORT/` and use the Strips / Wall / Lanes tabs. The Mail tab is a placeholder.
+
+## Clock and tick
+
+The page never reads the browser's wall clock. "Now" is `snapshot.now` plus the time elapsed since the
+snapshot arrived, measured on `performance.now()` (monotonic, so a wrong or stepped system clock cannot move
+it); the pure helper is `syncedNow` in `logic.js`. At the moment the snapshot arrives the page shows exactly
+the snapshot's moment (the sample reads `waiting 6m 40s`, `stale 1m 34s` and `Fri 09 Oct 09:01:42`), and from
+then on it moves forward. The top-bar clock is shown at the snapshot's own UTC offset. Once per second a
+timer re-derives everything from the same snapshot (display state and stale, the five counts, ages, mail
+badge and page title, usage pace, the Lanes window, the Mailbox 1 h threshold) and updates existing nodes
+in place, keyed by agent id: only text, class, width and position are written, nothing is rebuilt, and the
+age text is the only thing that changes on a plain age tick. The pace tolerance is `PACE_TOLERANCE_PTS` at
+the top of `app.js`.
 
 ## Tests
 

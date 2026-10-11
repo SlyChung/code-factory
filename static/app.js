@@ -3,6 +3,8 @@
   var L = window.FleetLogic;
   var root = document.documentElement;
   var KEY_VIEW = "fleet.view", KEY_THEME = "fleet.theme";
+  var PACE_TOLERANCE_PTS = 1.0; // SPEC 4.6: within +-this many points of pace_now counts as "on pace"
+  var TICK_MS = 1000;           // SPEC 4.5: ages, stale, counts and pace are re-derived once per second
 
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -63,20 +65,29 @@
   // ---- Badge and title ----
   var badge = document.getElementById("mail-badge");
   function setCounts(waiting, unhandled) {
-    badge.textContent = String(unhandled);
+    setText(badge, String(unhandled));
     badge.hidden = !(unhandled > 0);
-    document.title = L.pageTitle(waiting, unhandled);
+    var t = L.pageTitle(waiting, unhandled);
+    if (document.title !== t) document.title = t;
   }
   setCounts(0, 0);
 
-  // ---- Clock (status suffix is a static "live" until the SSE step) ----
+  // ---- Synced clock ----
+  // "now" is snapshot.now plus the time elapsed since the snapshot arrived, measured on performance.now()
+  // (monotonic: unaffected by the browser's wall clock being wrong, changed, or stepped by NTP/DST). The
+  // browser's Date is never read for display. cur holds the snapshot and the monotonic reading taken on arrival.
+  var cur = null;
+  function mono() { return window.performance.now(); }
+  function nowMs() { return L.syncedNow(cur.baseMs, cur.recvAt, mono()); }
   var clock = document.getElementById("clock");
-  function tick() { clock.textContent = L.formatClock(new Date()) + " · live"; }
-  tick();
-  setInterval(tick, 1000);
+  // The collector's wall clock, shown at the offset of snapshot.now so it does not depend on the browser timezone.
+  // The "live" suffix is static until the SSE step.
+  function drawClock(now) {
+    setText(clock, L.formatClockAt(now, cur.offsetMin) + " · live");
+  }
 
   // ======================================================================
-  // Views. "now" comes from snapshot.now (deterministic); step 3 adds the tick.
+  // Views. Every render function updates the DOM in place from (snapshot, now); the tick calls them again.
   // ======================================================================
 
   // Per-agent numbers shared by all three views.
@@ -110,7 +121,7 @@
     }));
   }
   function usageBlock(usage, now) {
-    var p = L.pace(usage, now);
+    var p = L.pace(usage, now, PACE_TOLERANCE_PTS);
     var proj = p.projected == null ? "" : " · projects " + Math.round(p.projected) + "%";
     return {
       p: p,
@@ -122,17 +133,26 @@
     };
   }
 
+  var burnTexts = []; // the "burn rate" slot description of each view; kept current by the tick
   function reservedSlots() {
     var wrap = el("div", "graphs");
     [["Weekly consumption", "Cumulative % used, Thu 05:00 → Thu 05:00, against the 87% target line."],
-     ["Burn rate per hour", "Last 3h 0.62 %/h vs required 0.51 %/h to land on 87%."]].forEach(function (s) {
+     ["Burn rate per hour", ""]].forEach(function (s, i) {
       var slot = el("div", "slot");
       attr(slot, "role", "group");
       attr(slot, "aria-label", s[0] + " (reserved)");
-      append(slot, [el("span", "tag", "RESERVED"), el("b", null, s[0]), el("span", null, s[1])]);
+      var d = el("span", null, s[1]);
+      if (i === 1) burnTexts.push(d);
+      append(slot, [el("span", "tag", "RESERVED"), el("b", null, s[0]), d]);
       wrap.appendChild(slot);
     });
     return wrap;
+  }
+  function renderBurn(usage, p) {
+    var burn = usage.burn_pct_per_h_3h == null ? "—" : r2(usage.burn_pct_per_h_3h).toFixed(2) + " %/h";
+    var req = p.required == null ? "—" : r2(p.required).toFixed(2) + " %/h";
+    var t = "Last 3h " + burn + " vs required " + req + " to land on " + usage.target_pct + "%.";
+    burnTexts.forEach(function (n) { setText(n, t); });
   }
 
   // Counter rows: [key, label]
@@ -518,22 +538,19 @@
     setCls(o.cval, m.ctxHot ? "hot" : "");
     setText(o.cval, m.ctxText);
     var tl = L.timeline(a, now);
-    var sig = JSON.stringify(tl);
-    if (sig !== o.tickSig) {
-      o.tickSig = sig;
-      o.segs.textContent = "";
-      tl.segments.forEach(function (s) {
-        var d = el("span", "seg " + s.kind);
-        d.style.left = r2(s.left) + "%"; d.style.width = r2(s.width) + "%";
-        o.segs.appendChild(d);
-      });
-      o.ticks.textContent = "";
-      tl.ticks.forEach(function (p) {
-        var d = el("span", "tick");
-        d.style.left = r2(p) + "%";
-        o.ticks.appendChild(d);
-      });
-    }
+    syncSpans(o.segs, tl.segments, "seg ", function (d, s2) {
+      setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setW(d, r2(s2.width));
+    });
+    syncSpans(o.ticks, tl.ticks, "tick", function (d, p) { setLeft(d, r2(p)); });
+  }
+  // Keep host's children in step with list: reuse existing spans, add or drop only at the end.
+  function syncSpans(host, list, cls, fill) {
+    while (host.children.length > list.length) host.removeChild(host.children[host.children.length - 1]);
+    list.forEach(function (item, i) {
+      var d = host.children[i];
+      if (!d) { d = el("span", cls); host.appendChild(d); }
+      fill(d, item);
+    });
   }
   function r2(x) { return Math.round(x * 100) / 100; }
 
@@ -631,22 +648,37 @@
   }
 
   // ---------------------------------------------------------------- Boot
-  function renderAll(snap) {
-    var now = Date.parse(snap.now);
+  function renderAll(snap, now) {
     renderStrips(snap, now);
     renderWall(snap, now);
     renderLanes(snap, now);
     var c = L.counts(snap.agents, now);
     var mb = L.mailbox(snap.mail, now);
     setCounts(c.waiting, mb.count);
+    renderBurn(snap.usage, L.pace(snap.usage, now, PACE_TOLERANCE_PTS));
+    drawClock(now);
   }
+  function onSnapshot(snap) {
+    var base = Date.parse(snap.now);
+    var off = L.isoOffsetMinutes(snap.now);
+    if (isNaN(base)) throw new Error("snapshot.now is not an ISO time");
+    cur = { snap: snap, baseMs: base, recvAt: mono(),
+      offsetMin: off === null ? -new Date(base).getTimezoneOffset() : off };
+    renderAll(snap, base); // delta is 0 here: the page shows the snapshot's own moment
+  }
+  // Once per second: re-derive from the same snapshot at the synced "now". Everything below updates existing
+  // nodes (text, class, width, left) and never recreates a row, tile or lane, so animations and scroll survive.
+  function tick() {
+    if (cur) renderAll(cur.snap, nowMs());
+  }
+  setInterval(tick, TICK_MS);
 
   fetch("/api/snapshot", { cache: "no-store" })
     .then(function (r) {
       if (!r.ok) throw new Error("status " + r.status);
       return r.json();
     })
-    .then(renderAll)
+    .then(onSnapshot)
     .catch(function (e) { showError("Could not load the snapshot (" + e.message + ")."); });
   function showError(msg) {
     var b = document.getElementById("body-strips");
