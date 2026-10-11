@@ -35,6 +35,9 @@ PLACEHOLDER = "-- --- -- · --:--:--"
 VIEWS = ("strips", "wall", "lanes", "mail")
 # (name suffix, width, viewport height, theme). Package PNGs are full-page at device scale factor 1.
 SHOTS = (("desktop-dark", 1440, 900, "dark"), ("desktop-light", 1440, 900, "light"), ("phone-dark", 390, 844, "dark"))
+# Computed font-size (px) of the open Mail message title, by capture width: the package's .v-title is 28 px,
+# 23 px under 820 px. A tag rule such as `.view h2` outranking `.v-title` makes this 13 px (WO-62 finding).
+TITLE_PX = {1440: "28px", 390: "23px"}
 PAUSED_INTERVAL = 3600.0   # replay effectively paused: the first scripted event would come an hour in
 AFTER_INTERVAL = 2.0       # short replay: the subagent appears at step 6, i.e. ~12 s
 LIVE_TIMEOUT_MS = 10000
@@ -207,6 +210,17 @@ def load(page, url, view, theme):
     page.wait_for_timeout(300)
 
 
+def check_mail_title(page, width):
+    got = page.evaluate("() => { const t = document.querySelector('#view-mail .v-title'); "
+                        "if (!t) return null; const c = getComputedStyle(t); "
+                        "return [c.fontSize, c.textTransform, c.letterSpacing] }")
+    if got is None:
+        raise RenderError("mail view shows no open message title (.v-title) at %d px" % width)
+    if got[0] != TITLE_PX[width] or got[1] != "none" or got[2] != "normal":
+        raise RenderError("open message title at %d px computes font-size %s text-transform %s letter-spacing %s; "
+                          "expected %s none normal" % (width, got[0], got[1], got[2], TITLE_PX[width]))
+
+
 def check(problems):
     if problems:
         raise RenderError("page problems:\n  " + "\n  ".join(problems))
@@ -245,6 +259,8 @@ def render_all(out_dir, chromium=CHROMIUM, log=print):
                         try:
                             load(page, s.url, view, theme)
                             t1 = page.inner_text("#clock-time")
+                            if view == "mail" and w in TITLE_PX:
+                                check_mail_title(page, w)
                             page.wait_for_timeout(2500)
                             t2 = page.inner_text("#clock-time")
                             clocks[name] = (t1, t2)

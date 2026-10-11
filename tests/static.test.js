@@ -47,3 +47,10 @@ test("tokens.css is byte-identical to the design copy", () => {
   const b = fs.readFileSync(path.join(root, "design/fleet-monitor-handoff/static/tokens.css"));
   assert.ok(a.equals(b));
 });
+
+test("app.css: every .v-title rule is scoped under .view so the tag rule `.view h2` cannot outrank it", () => {
+  const css = read(path.join(sdir, "app.css"));
+  const rules = [...css.matchAll(/(^|[\s,{}])(\.view\s+)?\.v-title\s*\{/g)];
+  assert.ok(rules.length >= 2, "desktop and phone .v-title rules");
+  for (const m of rules) assert.ok(m[2], ".v-title rule must be written .view .v-title");
+});
