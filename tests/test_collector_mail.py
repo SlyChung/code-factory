@@ -198,7 +198,143 @@ class Changes(MailBase):
         self.assertEqual(sum(1 for m in msgs if not m["handled"]), 3)
         self.assertEqual(s.status(), {"ok": True, "capped": True, "unhandled": 3, "handled": 105})
         self.assertEqual(handled, sorted(handled, reverse=True))                       # newest first
-        self.assertTrue(s.has("h000"))                                                 # known, though not in the snapshot
+        self.assertFalse(s.has("h000"))                                                # outside the visible set: not held
+        self.assertIsNone(s.get("h000"))
+        self.assertEqual(s.held(), 103)
+
+
+SMALL = "**From:** vault\n**Subject:** s\n"
+
+
+class VisibleOnly(MailBase):
+    """Bodies are held only for the visible set; everything else is metadata (counts exact, get() is None)."""
+
+    def test_5_unhandled_105_handled_hold_only_100_handled_bodies(self):
+        for i in range(105):
+            self.put("h%03d.md" % i, mtime=MTIME + i, handled=True)
+        for i in range(5):
+            self.put("u%d.md" % i, mtime=MTIME - 10 * 86400 - i)
+        s = self.src()
+        s.refresh()
+        self.assertEqual(s.held(), 105)
+        self.assertEqual(s.status(), {"ok": True, "capped": True, "unhandled": 5, "handled": 105})
+        self.assertIsNone(s.get("h000"))
+        self.assertEqual(s.get("h104")["id"], "h104")
+        self.assertEqual(s.get("u0")["id"], "u0")
+
+    def test_oldest_handled_is_404_and_newest_is_200_over_http(self):
+        self.t.write_meter()
+        for i in range(105):
+            self.put("h%03d.md" % i, mtime=MTIME + i, handled=True)
+        for i in range(5):
+            self.put("u%d.md" % i, mtime=MTIME - 10 * 86400 - i)
+        app = self.t.app(clock=Clock(), mail_dir=self.mail)
+        http = Http(app)
+        self.addCleanup(http.close)
+        self.assertEqual(http.get_json("/api/mail/h000")[0], 404)
+        self.assertEqual(http.get_json("/api/mail/h004")[0], 404)
+        self.assertEqual(http.get_json("/api/mail/h005")[0], 200)
+        self.assertEqual(http.get_json("/api/mail/h104")[0], 200)
+        _, snap = http.get_json("/api/snapshot")
+        self.assertEqual(snap["sources"]["mail"]["handled"], 105)
+        self.assertEqual(len(snap["mail"]), 105)
+
+    def test_small_cap_3_plus_2(self):
+        for i in range(6):
+            self.put("u%d.md" % i, SMALL, mtime=MTIME + i)
+        for i in range(5):
+            self.put("h%d.md" % i, SMALL, mtime=MTIME + i, handled=True)
+        s = self.src(max_unhandled=3, max_handled=2)
+        s.refresh()
+        self.assertEqual(s.held(), 5)
+        self.assertEqual(s.status(), {"ok": True, "capped": True, "unhandled": 6, "handled": 5})
+        self.assertEqual({m["id"] for m in s.messages()}, {"u3", "u4", "u5", "h3", "h4"})
+        for gone in ("u0", "u2", "h0", "h2"):
+            self.assertIsNone(s.get(gone))
+        for kept in ("u3", "u5", "h3", "h4"):
+            self.assertIsNotNone(s.get(kept))
+
+    def test_a_letter_pushed_out_is_dropped(self):
+        for i in range(3):
+            self.put("u%d.md" % i, SMALL, mtime=MTIME + i)
+        s = self.src(max_unhandled=3, max_handled=2)
+        s.refresh()
+        self.assertIsNotNone(s.get("u0"))
+        self.put("u9.md", SMALL, mtime=MTIME + 9)
+        self.assertEqual([m["id"] for m in s.refresh()], ["u9"])
+        self.assertIsNone(s.get("u0"))
+        self.assertEqual(s.held(), 3)
+        self.assertEqual(s.status(), {"ok": True, "capped": True, "unhandled": 4, "handled": 0})
+
+    def test_deletion_brings_a_letter_back_without_an_event_storm(self):
+        for i in range(5):
+            self.put("u%d.md" % i, SMALL, mtime=MTIME + i)
+        s = self.src(max_unhandled=3, max_handled=2)
+        s.refresh()
+        self.assertIsNone(s.get("u1"))
+        os.unlink(os.path.join(self.mail, "u4.md"))
+        self.assertEqual(s.refresh(), [])                    # u1 re-enters: read again, but no event
+        self.assertEqual(s.get("u1")["body_md"], SMALL)
+        self.assertIsNone(s.get("u0"))
+        self.assertEqual(s.held(), 3)
+        self.assertEqual(s.status(), {"ok": True, "capped": True, "unhandled": 4, "handled": 0})
+        self.assertEqual(s.refresh(), [])
+
+    def test_a_reentering_letter_is_read_again_with_the_256k_cap(self):
+        self.put("u0.md", SMALL + "x" * (300 * 1024), mtime=MTIME)
+        for i in range(1, 4):
+            self.put("u%d.md" % i, SMALL, mtime=MTIME + i)
+        s = self.src(max_unhandled=3, max_handled=1)
+        s.refresh()
+        self.assertIsNone(s.get("u0"))
+        os.unlink(os.path.join(self.mail, "u3.md"))
+        s.refresh()
+        body = s.get("u0")["body_md"]
+        self.assertTrue(body.endswith(mail_source.TRUNCATED))
+        self.assertLessEqual(len(body.encode()), mail_source.MAX_READ + len(mail_source.TRUNCATED))
+
+    def test_a_vanished_letter_is_dropped_and_counts_follow(self):
+        self.put("a.md")
+        self.put("b.md", mtime=MTIME + 1, handled=True)
+        s = self.src()
+        s.refresh()
+        os.unlink(os.path.join(self.handled, "b.md"))
+        s.refresh()
+        self.assertEqual(s.held(), 1)
+        self.assertIsNone(s.get("b"))
+        self.assertEqual(s.status(), {"ok": True, "capped": False, "unhandled": 1, "handled": 0})
+
+    def test_memory_bound_over_5000_letters(self):
+        for i in range(2500):
+            self.put("u%04d.md" % i, "**From:** vault\n", mtime=MTIME + i)
+            self.put("h%04d.md" % i, "**From:** vault\n", mtime=MTIME + i, handled=True)
+        s = self.src(max_unhandled=7, max_handled=5)
+        s.refresh()
+        self.assertEqual(s.held(), 12)
+        self.assertEqual(len(s._visible), 12)
+        self.assertEqual(s.status(), {"ok": True, "capped": True, "unhandled": 2500, "handled": 2500})
+        self.assertEqual({m["id"] for m in s.messages() if not m["handled"]}, {"u%04d" % i for i in range(2493, 2500)})
+        for r in range(3):          # later scans: new arrivals push older ones out; the bound holds throughout
+            self.put("u9%03d.md" % r, "**From:** vault\n", mtime=MTIME + 5000 + r)
+            self.assertEqual([m["id"] for m in s.refresh()], ["u9%03d" % r])
+            self.assertEqual(s.held(), 12)
+        self.assertEqual(s.status()["unhandled"], 2503)
+
+    def test_transient_fresh_reads_stay_bounded_during_a_scan(self):
+        for i in range(400):
+            self.put("u%03d.md" % i, "**From:** vault\n", mtime=MTIME + i)
+        s = self.src(max_unhandled=3, max_handled=2)
+        real = mail_source.build_message
+        live = []
+
+        def watch(*a, **k):
+            live.append(s.held())
+            return real(*a, **k)
+        mail_source.build_message = watch
+        self.addCleanup(setattr, mail_source, "build_message", real)
+        s.refresh()
+        self.assertEqual(max(live), 0)           # nothing is held until the scan has chosen the visible set
+        self.assertEqual(s.held(), 3)
 
 
 class Served(MailBase):

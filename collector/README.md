@@ -59,8 +59,15 @@ A slow SSE client whose queue overflows is disconnected, so the page re-syncs fr
   `body_truncated: true`; shorter bodies are unchanged with `body_truncated: false`. The snapshot also carries at most
   the **newest 200 unhandled** letters. `sources.mail` reports the true counts and `capped` (true when any letter is
   left out of the snapshot by the 200 / 100 caps). `GET /api/mail/{id}` returns the FULL message (body up to the 256 KB
-  read cap, `body_truncated: false`): the id must match `[A-Za-z0-9._-]+` and be exactly an id in the collector's
-  cached mail table, else 404; it is answered from that table, so no file is opened and no path is built from the URL. A letter moved into `handled/` is the same id with `handled: true`, one event;
+  read cap, `body_truncated: false`): the id must match `[A-Za-z0-9._-]+` and be exactly an id in the **visible
+  set** (the letters the snapshot lists), else 404: a letter outside the newest 200 unhandled / newest 100 handled answers
+  404 (and the disabled `POST .../handled` treats it as unknown). **Cache bound: full bodies are held only for the visible
+  set (at most 200 + 100); every other letter is kept as metadata only (id, `(handled, name)`, size, mtime, sort time),
+  enough to detect change and to keep the `sources.mail` counts exact. Worst case 300 x 256 KB held, plus a transient of at
+  most about twice the visible cap while a single scan reads a large burst of new files.** A letter that leaves the visible
+  set (pushed out by newer ones, or vanished) drops its body; one that re-enters it (e.g. after a deletion) is read again
+  from its own `(handled, name)` by the same `O_NOFOLLOW`, 256 KB-capped read, with no `mail` event (events are for new or
+  changed letters only). The GET itself opens no file and builds no path from the URL. A letter moved into `handled/` is the same id with `handled: true`, one event;
   a vanished file just drops out of the next snapshot (no event). The initial load sends no events.
   **Privacy: no body, subject or sender is ever logged (stderr shows only counts or exception type names); the
   collector writes nothing under correspondence.** `sources.mail` = `{"ok": true, "unhandled": n, "handled": n}` (all

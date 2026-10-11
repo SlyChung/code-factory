@@ -116,6 +116,10 @@ def build_message(stem, text, mtime, handled, tz):
 
 
 class MailSource:
+    """Bodies are held ONLY for the visible set (newest max_unhandled unhandled + newest max_handled handled). Every
+    other letter is known by metadata alone: (handled, name) -> (size, mtime_ns, id, rank, handled), where `rank` is the
+    letter's sort time (a datetime, no text). Counts come from that metadata, so they stay exact."""
+
     def __init__(self, mail_dir, tz, max_handled=MAX_HANDLED, max_unhandled=MAX_UNHANDLED):
         self.dir = mail_dir
         self.tz = tz
@@ -123,9 +127,9 @@ class MailSource:
         self.max_unhandled = max_unhandled
         self.capped = False
         self.lock = threading.Lock()
-        self._cache = {}      # (handled, name) -> (size, mtime_ns, message)
-        self._visible = {}    # id -> full message; the snapshot and events carry public() copies of these
-        self._by_id = {}      # id -> full message, every letter known (visible or not)
+        self._meta = {}       # (handled, name) -> (size, mtime_ns, id, rank, handled): every letter known, no text
+        self._bodies = {}     # (handled, name) -> full message: the visible set ONLY (at most max_unhandled + max_handled)
+        self._visible = {}    # id -> the same full message objects as _bodies; snapshot and events carry public() copies
         self.counts = {"unhandled": 0, "handled": 0}
         self.ok = False
         self._first = True
@@ -148,10 +152,25 @@ class MailSource:
             return None
         return out
 
+    def _select(self, meta):
+        """-> (visible keys, unhandled count, handled count, distinct ids). From metadata only. A letter present in
+        both places counts as handled."""
+        win = {}
+        for key, m in meta.items():
+            if m[2] not in win or key[0]:
+                win[m[2]] = key
+        un, ha = [], []
+        for i, key in win.items():
+            (ha if key[0] else un).append((meta[key][3], i, key))
+        un.sort(reverse=True)
+        ha.sort(reverse=True)
+        vis = [k for _, _, k in un[:self.max_unhandled]] + [k for _, _, k in ha[:self.max_handled]]
+        return vis, len(un), len(ha), len(win)
+
     def refresh(self):
-        """Rescan both directories; re-read only new or changed files. -> the messages that are new or changed in
-        the visible set (empty on the first call: the initial load is not an event storm)."""
-        cur = {}
+        """Rescan both directories; read only new or changed files (and, when a letter re-enters the visible set, that
+        one letter again). -> the messages that are new or changed in the visible set (empty on the first call: the
+        initial load is not an event storm; a letter that merely re-enters the visible set is not an event)."""
         top = self._entries(self.dir, False)
         sub = None
         hp = os.path.join(self.dir, "handled")
@@ -163,44 +182,74 @@ class MailSource:
         if top is None:
             with self.lock:
                 self.ok = False
-                self._cache, self._visible, self._by_id = {}, {}, {}
+                self._meta, self._bodies, self._visible = {}, {}, {}
                 self.capped = False
                 self.counts = {"unhandled": 0, "handled": 0}
                 self._first = False
             return []
-        cur.update(top)
+        cur = dict(top)
         cur.update(sub or {})
         with self.lock:
-            old = self._cache
-        new = {}
+            old_meta, old_bodies = self._meta, self._bodies
+        meta = {}
+        fresh = {}            # key -> message read in THIS scan; pruned so it never grows past ~2x the visible cap
+        prune_at = 2 * (self.max_unhandled + self.max_handled) + 1
         for key, (size, mtime_ns) in cur.items():
-            prev = old.get(key)
+            prev = old_meta.get(key)
             if prev is not None and prev[0] == size and prev[1] == mtime_ns:
-                new[key] = prev
+                meta[key] = prev
                 continue
             handled, name = key
             text = read_capped(os.path.join(hp if handled else self.dir, name))
             if text is None:
                 continue
-            new[key] = (size, mtime_ns, build_message(name[:-3], text, mtime_ns / 1e9, handled, self.tz))
-        by_id = {}
-        for (handled, _), (_, _, msg) in new.items():
-            if msg["id"] not in by_id or handled:       # a letter present in both places counts as handled
-                by_id[msg["id"]] = msg
-        unhandled = [m for m in by_id.values() if not m["handled"]]
-        handled_l = sorted((m for m in by_id.values() if m["handled"]), key=lambda m: (datetime.datetime.fromisoformat(m["handled_at"]), m["id"]), reverse=True)
-        unhandled.sort(key=lambda m: (datetime.datetime.fromisoformat(m["received_at"]), m["id"]), reverse=True)
-        keep = unhandled[:self.max_unhandled] + handled_l[:self.max_handled]
-        visible = {m["id"]: m for m in keep}
+            msg = build_message(name[:-3], text, mtime_ns / 1e9, handled, self.tz)
+            rank = datetime.datetime.fromisoformat(msg["handled_at"] if handled else msg["received_at"])
+            meta[key] = (size, mtime_ns, msg["id"], rank, handled)
+            fresh[key] = msg
+            if len(fresh) >= prune_at:      # a letter outside the top-N of a subset is outside the top-N of the whole
+                keep = set(self._select(meta)[0])
+                fresh = {k: v for k, v in fresh.items() if k in keep}
+        reread = {}           # letters that re-entered the visible set: read again, not events
+        while True:
+            vis, n_un, n_ha, n_ids = self._select(meta)
+            bad = None
+            for key in vis:
+                if key in fresh or key in reread:
+                    continue
+                prev = old_bodies.get(key)
+                if prev is not None and old_meta.get(key) == meta[key]:
+                    reread[key] = prev          # still held from the last scan (not a re-read; just carried)
+                    continue
+                handled, name = key
+                text = read_capped(os.path.join(hp if handled else self.dir, name))
+                if text is None:
+                    bad = key
+                    break
+                reread[key] = build_message(name[:-3], text, meta[key][1] / 1e9, handled, self.tz)
+            if bad is None:
+                break
+            del meta[bad]
+        bodies = {k: fresh[k] if k in fresh else reread[k] for k in vis}
+        visible = {m["id"]: m for m in bodies.values()}
         with self.lock:
-            changed = [] if self._first else [public(m) for i, m in sorted(visible.items(), key=lambda kv: kv[1]["received_at"])
-                                              if self._visible.get(i) != m]
+            changed = []
+            if not self._first:
+                for i, m in sorted(visible.items(), key=lambda kv: kv[1]["received_at"]):
+                    key = (m["handled"], m["id"] + ".md")
+                    if key in fresh and self._visible.get(i) != m:
+                        changed.append(public(m))
             self._first = False
-            self._cache, self._visible, self._by_id = new, visible, by_id
-            self.counts = {"unhandled": len(unhandled), "handled": len(handled_l)}
-            self.capped = len(keep) < len(by_id)
+            self._meta, self._bodies, self._visible = meta, bodies, visible
+            self.counts = {"unhandled": n_un, "handled": n_ha}
+            self.capped = len(vis) < n_ids
             self.ok = True
         return changed
+
+    def held(self):
+        """The number of letter bodies currently held in memory (always <= max_unhandled + max_handled)."""
+        with self.lock:
+            return len(self._bodies)
 
     def messages(self):
         """The snapshot list, newest first (by received_at, then id). Bodies are truncated (see public())."""
@@ -209,16 +258,17 @@ class MailSource:
                     key=lambda m: (datetime.datetime.fromisoformat(m["received_at"]), m["id"]))]
 
     def has(self, msg_id):
+        """True for an id in the visible set only."""
         with self.lock:
-            return msg_id in self._by_id
+            return msg_id in self._visible
 
     def get(self, msg_id):
-        """The FULL message (body up to the read cap) for an id in the cache, else None. The id is matched exactly
-        against the cached table; no path is built from it and no file is opened."""
+        """The FULL message (body up to the read cap) for an id in the VISIBLE set, else None (404). The id is matched
+        exactly against the held table; no path is built from it and no file is opened."""
         if not isinstance(msg_id, str) or not ID_RE.fullmatch(msg_id):
             return None
         with self.lock:
-            m = self._by_id.get(msg_id)
+            m = self._visible.get(msg_id)
             return None if m is None else dict(m, body_truncated=False)
 
     def status(self):
