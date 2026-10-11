@@ -13,16 +13,33 @@ test("no http(s) URLs in index.html, app.css, app.js", () => {
   }
 });
 
-test("relative href/src in index.html exist (fonts/plex.css may be missing but must be referenced)", () => {
-  const html = read(path.join(sdir, "index.html"));
-  const refs = [...html.matchAll(/\b(?:href|src)="([^"]*)"/g)].map((m) => m[1]);
-  assert.ok(refs.includes("fonts/plex.css"), "fonts/plex.css must be referenced");
+const SP = "/" + "static" + "/";
+
+function assetRefs(name) {
+  const html = read(path.join(sdir, name));
+  assert.doesNotMatch(html, /<base[\s>]/i, name + " must not use <base>");
+  const tags = [...html.matchAll(/<(?:link|script)\b[^>]*>/gi)].map((m) => m[0]);
+  return tags.map((t) => (t.match(/\b(?:href|src)="([^"]*)"/) || [])[1]).filter((r) => r !== undefined);
+}
+
+function checkAbsolute(name, refs) {
   for (const r of refs) {
-    if (r.startsWith("#") || r === "") continue;
-    assert.doesNotMatch(r, /^[a-z]+:|^\/\//i, "no absolute URL: " + r);
-    if (r === "fonts/plex.css") continue;
-    assert.ok(fs.existsSync(path.join(sdir, r)), "missing: " + r);
+    assert.ok(r.startsWith(SP) && r.length > SP.length && !r.startsWith(SP + "/"), name + ": must be an absolute " + SP + " URL: " + r);
+    assert.doesNotMatch(r, /\.\./, name + ": no traversal: " + r);
+    assert.ok(fs.existsSync(path.join(sdir, r.slice(SP.length))), name + ": missing file for " + r);
   }
+}
+
+test("index.html asset URLs are the five absolute /static/ URLs, each an existing file, and no <base>", () => {
+  const refs = assetRefs("index.html");
+  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "fonts/plex.css", "logic.js", "tokens.css"].map((f) => SP + f));
+  checkAbsolute("index.html", refs);
+});
+
+test("login.html asset URLs are absolute /static/ URLs, each an existing file, and no <base>", () => {
+  const refs = assetRefs("login.html");
+  assert.ok(refs.includes(SP + "login.js") && refs.includes(SP + "tokens.css"));
+  checkAbsolute("login.html", refs);
 });
 
 test("tokens.css is byte-identical to the design copy", () => {
