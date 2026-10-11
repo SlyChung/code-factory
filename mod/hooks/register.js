@@ -1,5 +1,5 @@
 // Fleet-monitor mod. Hooks: tool.call, turn.start, turn.complete, session.start, session.end,
-// session.measure, classic.PermissionRequest, classic.PermissionDenied, classic.Notification,
+// session.measure, turn.step (a passthrough that reads usage counts of a subagent's loop only), classic.PermissionRequest, classic.PermissionDenied, classic.Notification,
 // classic.SubagentStart, classic.SubagentStop. It never hooks tool.check, never answers, rewrites,
 // delays or throws: every hook hands a content-free summary to the controller and returns next(e).
 // Constraints from `claude plugin validate`: each hook is a literal function; `$` is only passed to
@@ -17,6 +17,7 @@ function io($) {
     xdgRuntimeDir: () => $.env.get('XDG_RUNTIME_DIR'),
     home: () => $.env.get('HOME'),
     cwd: () => $.session.cwd(),
+    agentList: () => $.agent.list(),
     model: () => $.session.model(),
     pluginRoot: () => $.plugin.root,
     fetch: (url, init) => $.http.fetch(url, init),
@@ -37,7 +38,7 @@ export const register = (on) => {
     note($, 'tool.call', () => X.fromToolCall(e));
     if (e && e.tool === 'TaskCreate') {
       const r = await next(e);
-      note($, 'task.created', () => X.fromTaskCreateResult(r));
+      note($, 'task.created', () => X.fromTaskCreateResult(r, e));
       return r;
     }
     return next(e);
@@ -46,6 +47,13 @@ export const register = (on) => {
   on('session.end', ($, e, next) => { note($, 'session.end', () => X.fromSessionEnd(e)); return next(e); });
   on('turn.start', ($, e, next) => { note($, 'turn.start', () => ({})); return next(e); });
   on('turn.complete', ($, e, next) => { note($, 'turn.complete', () => X.fromTurnComplete(e)); return next(e); });
+  // The one streaming hook: it forwards every chunk and the result untouched and reads only the usage counts of a
+  // step that ran inside a subagent's loop (a main-loop step is ignored).
+  on('turn.step', async function* ($, e, next) {
+    const r = yield* next(e);
+    if (e && e.agentId) note($, 'turn.step', () => X.fromStep(e, r));
+    return r;
+  });
   on('session.measure', ($, e, next) => { note($, 'session.measure', () => X.fromMeasure(e)); return next(e); });
   on('classic.PermissionRequest', ($, e, next) => { note($, 'permission', () => ({})); return next(e); });
   on('classic.PermissionDenied', ($, e, next) => { note($, 'permission.done', () => ({})); return next(e); });

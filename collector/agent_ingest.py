@@ -1,4 +1,4 @@
-"""Agent state ingest: the mod's wire protocol v1.1 (HTTP/1.1 over a Unix socket, see README.md) and the SPEC 3.2
+"""Agent state ingest: the mod's wire protocol v1.2 (HTTP/1.1 over a Unix socket, see README.md) and the SPEC 3.2
 Agent objects.
 
 Allowlist, not blocklist: every line is validated field by field; keys outside the table are discarded, and a line
@@ -38,15 +38,16 @@ ROSTER = {   # agent name -> kind (SPEC 4.2); order is the fixed section order
 STATES = ("working", "idle", "waiting")
 PREC = {"working": 3, "waiting": 2, "idle": 1}
 
-# event -> {field: validator-name}; fields not listed here are discarded. All listed fields are required except
-# `tokens` on the context event.
+# event -> {field: validator-name}; fields not listed here are discarded. All listed fields are required except the
+# ones marked "?": `model` on hello, `tokens` on context, and (protocol v1.2) `subagent` on tool/task/context, which
+# routes the event to that subagent's row, and `task` on subagent_start, the subagent's description.
 EVENT_FIELDS = {
     "hello": {"session": "sid", "agent": "name", "model": "model?"},
     "state": {"session": "sid", "state": "state"},
-    "tool": {"session": "sid", "tool": "tool"},
-    "task": {"session": "sid", "title": "title", "done": "count", "total": "count"},
-    "context": {"session": "sid", "context_pct": "pct", "tokens": "tokens?"},
-    "subagent_start": {"session": "sid", "subagent": "id", "name": "label"},
+    "tool": {"session": "sid", "tool": "tool", "subagent": "id?"},
+    "task": {"session": "sid", "title": "title", "done": "count", "total": "count", "subagent": "id?"},
+    "context": {"session": "sid", "context_pct": "pct", "tokens": "tokens?", "subagent": "id?"},
+    "subagent_start": {"session": "sid", "subagent": "id", "name": "label", "task": "title?"},
     "subagent_stop": {"session": "sid", "subagent": "id"},
     "ping": {"session": "sid"},
     "bye": {"session": "sid"},
@@ -131,7 +132,14 @@ def parse_line(raw):
                 if optional:
                     continue
                 raise Invalid("missing field")
-            fields[key] = _validate_field(kind, obj[key])
+            try:
+                fields[key] = _validate_field(kind, obj[key])
+            except Invalid:
+                # A subagent's description is a nicety: an unusable one costs the task text, not the row. A
+                # `subagent` tag that is present but unusable drops the whole line (it must not land on the parent).
+                if event == "subagent_start" and key == "task":
+                    continue
+                raise
         if event == "task" and fields["done"] > fields["total"]:
             raise Invalid("done exceeds total")
     except Invalid as e:
@@ -150,9 +158,14 @@ class _Session:
 
 
 class _Sub:
-    def __init__(self, wire_id, agent, name, now, obj_id):
+    def __init__(self, wire_id, agent, name, now, obj_id, task=None):
         self.wire_id, self.agent, self.name = wire_id, agent, name
         self.id, self.since, self.last, self.emitted = obj_id, now, now, now
+        self.seen = now         # last event that was this subagent's own (start or tagged); drives its timeout
+        self.task = {"title": task, "done": 0, "total": 0} if task else None   # total 0 = "no count"
+        self.tool, self.ctx, self.tokens = None, None, None
+        self.tool_calls = []
+        self.model = None       # the wire carries no subagent model yet, so a row shows its parent's
 
 
 class _Rec:
@@ -176,12 +189,34 @@ class Fleet:
         self.sessions = {}
         self.dropped = 0
         self._next = 0
+        self._seed()
+
+    def _seed(self):
+        """Every roster agent starts as `offline`, so one that never says hello shows "no heartbeat" instead of
+        being missing. The first hello takes the row over; a bye or a timeout puts it back."""
+        now = self.clock()
+        for order, (name, kind) in enumerate(ROSTER.items()):
+            rec = self.recs[name] = _Rec(name, kind, order, now)
+            rec.segments.append({"state": "offline", "from": now, "to": None})
 
     # -------------------------------------------------------------- output
+    @staticmethod
+    def _eff_state(session):
+        """A session whose own loop is idle but which has live subagents is working (derived; not a new state)."""
+        return "working" if session.state == "idle" and session.subs else session.state
+
     def _primary(self, rec):
         if not rec.sessions:
             return None
-        return max(rec.sessions.values(), key=lambda s: (PREC[s.state], s.last))
+        return max(rec.sessions.values(), key=lambda s: (PREC[self._eff_state(s)], s.last))
+
+    @staticmethod
+    def _tool_of(p):
+        if p is None:
+            return None
+        if p.state == "idle" and p.subs:
+            return "Agent" if len(p.subs) == 1 else "Agent ×%d" % len(p.subs)
+        return p.tool
 
     def _history(self, segments, calls, now):
         cut = now - HISTORY_SECONDS
@@ -193,7 +228,7 @@ class Fleet:
         p = self._primary(rec)
         obj = {"id": rec.name, "name": rec.name, "kind": rec.kind, "parent": None, "model": rec.model,
                "state": rec.state, "task": dict(p.task) if p and p.task else None,
-               "tool": p.tool if p else None, "context_pct": p.ctx if p else None,
+               "tool": self._tool_of(p), "context_pct": p.ctx if p else None,
                "last_update": self.iso(rec.last), "state_since": self.iso(rec.state_since),
                "waiting_message_id": None, "history": self._history(rec.segments, rec.tool_calls, now)}
         if p and p.tokens:
@@ -201,11 +236,14 @@ class Fleet:
         return obj
 
     def _sub_obj(self, sub, rec, now):
-        return {"id": sub.id, "name": sub.name, "kind": "subagent", "parent": rec.name, "model": rec.model,
-                "state": "working", "task": None, "tool": None,
-                "context_pct": None, "last_update": self.iso(sub.last), "state_since": self.iso(sub.since),
-                "waiting_message_id": None,
-                "history": self._history([{"state": "working", "from": sub.since, "to": None}], [], now)}
+        obj = {"id": sub.id, "name": sub.name, "kind": "subagent", "parent": rec.name, "model": sub.model or rec.model,
+               "state": "working", "task": dict(sub.task) if sub.task else None, "tool": sub.tool,
+               "context_pct": sub.ctx, "last_update": self.iso(sub.last), "state_since": self.iso(sub.since),
+               "waiting_message_id": None,
+               "history": self._history([{"state": "working", "from": sub.since, "to": None}], sub.tool_calls, now)}
+        if sub.tokens:
+            obj["tokens"] = dict(sub.tokens)
+        return obj
 
     def agents(self):
         """The snapshot's agent list: roster order, each followed by its live subagents in spawn order."""
@@ -238,7 +276,7 @@ class Fleet:
         rec.state, rec.state_since = new, now
 
     def _recompute(self, rec, now):
-        merged = max((s.state for s in rec.sessions.values()), key=lambda x: PREC[x]) if rec.sessions else "offline"
+        merged = max((self._eff_state(s) for s in rec.sessions.values()), key=lambda x: PREC[x]) if rec.sessions else "offline"
         self._set_state(rec, merged, now)
 
     def _prune(self, rec, now):
@@ -250,9 +288,11 @@ class Fleet:
         self._prune(rec, now)
         self.emit("agent", self._agent_obj(rec, now))
 
-    def _beat_subs(self, session, now):
+    def _beat_subs(self, session, now, skip=None):
         rec = self.recs[session.agent]
         for sub in session.subs.values():
+            if sub is skip:
+                continue
             sub.last = now
             if now - sub.emitted >= SUB_EMIT_EVERY:
                 sub.emitted = now
@@ -330,6 +370,8 @@ class Fleet:
             return "ok"
         if True:
             rec = self.recs[s.agent]
+            if event in ("tool", "task", "context") and "subagent" in f:
+                return self._apply_tagged(s, rec, event, f, now)
             s.last = rec.last = now
             if event == "state":
                 s.state = f["state"]
@@ -347,14 +389,46 @@ class Fleet:
             elif event == "subagent_start":
                 self._sub_start(s, rec, f, now)
             elif event == "subagent_stop":
-                sub = s.subs.pop(f["subagent"], None)
+                sub = s.subs.get(f["subagent"])
                 if sub is not None:
-                    self.emit("agent_removed", {"id": sub.id})
+                    self._remove_sub(s, sub)
+                    self._recompute(rec, now)
                 else:
                     self.dropped += 1
             self._publish(rec, now)
             self._beat_subs(s, now)
             return "ok"
+
+    def _apply_tagged(self, s, rec, event, f, now):
+        """A tool/task/context event tagged with `subagent` (protocol v1.2): it belongs to that subagent's row and to
+        nothing else. A tag the session never started is dropped and counted, and leaves the parent untouched.
+        The parent's own last_update still follows the activity, so waiting on subagents does not read as stale."""
+        sub = s.subs.get(f["subagent"])
+        if sub is None:
+            self.dropped += 1
+            return "ok"
+        s.last = rec.last = sub.seen = sub.last = sub.emitted = now
+        if event == "tool":
+            sub.tool = f["tool"]
+            sub.tool_calls.append(now)
+            sub.tool_calls = [t for t in sub.tool_calls if t >= now - HISTORY_SECONDS]
+            self.emit("tool_call", {"id": sub.id, "t": self.iso(now), "tool": sub.tool})
+        elif event == "task":
+            sub.task = {"title": f["title"], "done": f["done"], "total": f["total"]}
+        elif event == "context":
+            sub.ctx = f["context_pct"]
+            if "tokens" in f:
+                sub.tokens = f["tokens"]
+        self.emit("agent", self._sub_obj(sub, rec, now))
+        self._publish(rec, now)
+        self._beat_subs(s, now, skip=sub)
+        return "ok"
+
+    def _remove_sub(self, s, sub):
+        """Drop one subagent row (lock held): its stop, a timeout, or the end of its session. The caller recomputes
+        the parent's state."""
+        s.subs.pop(sub.wire_id, None)
+        self.emit("agent_removed", {"id": sub.id})
 
     def _sub_start(self, s, rec, f, now):
         wire = f["subagent"]
@@ -371,18 +445,27 @@ class Fleet:
         while obj_id in taken:
             n += 1
             obj_id = "%s~%d" % (base, n)
-        sub = _Sub(wire, rec.name, f["name"], now, obj_id)
+        sub = _Sub(wire, rec.name, f["name"], now, obj_id, f.get("task"))
         s.subs[wire] = sub
+        self._recompute(rec, now)          # an idle parent with a live subagent is working
         self.emit("agent", self._sub_obj(sub, rec, now))
 
     def sweep(self):
-        """Close every session whose last accepted line (ping included) is older than SESSION_TIMEOUT.
-        -> the number closed."""
+        """Close every session whose last accepted line (ping included) is older than SESSION_TIMEOUT, and drop every
+        subagent of a live session that has had no event of its own for that long. -> the number of sessions closed."""
         with self.lock:
             now = self.clock()
             dead = [s for s in self.sessions.values() if now - s.last_seen > SESSION_TIMEOUT]
             for s in dead:
                 self._close(s)
+            for s in list(self.sessions.values()):
+                stale = [x for x in s.subs.values() if now - x.seen > SESSION_TIMEOUT]
+                if stale:
+                    rec = self.recs[s.agent]
+                    for sub in stale:
+                        self._remove_sub(s, sub)
+                    self._recompute(rec, now)
+                    self._publish(rec, now)
             return len(dead)
 
     def _close(self, s):

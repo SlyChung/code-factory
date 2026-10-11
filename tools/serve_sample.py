@@ -6,13 +6,19 @@ design/fleet-monitor-handoff/sample-snapshot.json untouched, and GET /events is 
 scripted, deterministic sequence of SPEC 3.5 events built from that sample. Binds 127.0.0.1 only.
 Writes no file, ever.
 
-    python3 tools/serve_sample.py [--port 8765] [--replay-interval 3] [--enable-handled]
+    python3 tools/serve_sample.py [--port 8765] [--replay-interval 3] [--enable-handled] [--scenario subagents]
 
 POST /api/mail/{id}/handled (WO-57 step 5) is BUILT but OFF by default: without --enable-handled it answers
 403 {"error": "handled POST is disabled"} and changes nothing. With it, a body {"handled": true|false} updates the
 message IN MEMORY (handled, handled_at), answers the updated message, makes /api/snapshot reflect it, and
 broadcasts a `mail` event to every connected /events client. Errors: 404 unknown id, 400 bad JSON or body, 413 body
 over 1 KB. Restarting the server restores the sample's own state (the file is never modified).
+
+--scenario subagents (WO-58 follow-up) replaces the scripted replay with the subagent acceptance run: `pipelines`
+spawns two subagents in parallel, one in the background, and one is interrupted. The events are NOT hand-written:
+the scenario feeds protocol v1.2 wire lines to the real collector Fleet (collector/agent_ingest.py) under a fake
+clock and streams what it emits, so the page shows what the collector would send. It plays once per connection;
+reconnect to see it again. --replay-interval scales its timing (3 = the nominal speed).
 
 The /events replay (dev only; a real collector replaces it):
   * one independent replay per connection: it stays quiet for one interval, then sends one scripted step every
@@ -39,6 +45,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(ROOT, "collector"))
+_bytecode, sys.dont_write_bytecode = sys.dont_write_bytecode, True   # this tool writes no file, not even a .pyc
+import agent_ingest  # noqa: E402  (stdlib only; used by the subagent scenario)
+sys.dont_write_bytecode = _bytecode
+
 STATIC = os.path.join(ROOT, "static")
 SNAPSHOT = os.path.join(ROOT, "design", "fleet-monitor-handoff", "sample-snapshot.json")
 HOST = "127.0.0.1"
@@ -178,6 +189,53 @@ def build_script(sample):
             usage_update, mail_arrives, subagent_removed, reset_and_heartbeat]
 
 
+SCENARIOS = ("subagents",)
+
+
+def build_subagent_scenario(sample, scale=1.0):
+    """The WO-58 follow-up acceptance run as a timeline of (seconds after connect, event, data).
+
+    `pipelines` spawns two subagents in parallel (A in the foreground, B in the background) while its own loop then
+    goes idle; A and B update on their own; B is interrupted; A finishes. Each line is a protocol v1.2 wire line
+    fed to the real collector Fleet under a fake clock, so the events are exactly what the collector would emit.
+    Nothing here reads the real clock or the network."""
+    base = datetime.datetime.fromisoformat(sample["now"])
+    epoch0, tz = base.timestamp(), base.tzinfo
+    out, now = [], [0.0]
+
+    def iso(ts):
+        return datetime.datetime.fromtimestamp(ts, tz).replace(microsecond=0).isoformat()
+
+    fleet = agent_ingest.Fleet(lambda e, d: out.append((now[0], e, copy.deepcopy(d))), iso, clock=lambda: epoch0 + now[0])
+
+    def at(t, *lines):
+        now[0] = t * scale
+        fleet.ingest([json.dumps(dict(v=1, session="sim-pipelines", **ln)).encode("utf-8") for ln in lines])
+
+    A, B = "sim-a", "sim-b"
+    at(0.5, {"event": "hello", "agent": "pipelines", "model": "Sonnet"}, {"event": "state", "state": "working"},
+       {"event": "context", "context_pct": 37, "tokens": {"input": 52000, "output": 3100}})
+    at(1.0, {"event": "tool", "tool": "Agent"})
+    at(1.3, {"event": "subagent_start", "subagent": A, "name": "Explore", "task": "Scan the inbox for receipts"},
+       {"event": "subagent_start", "subagent": B, "name": "general-purpose", "task": "Relabel skipped threads"})
+    at(1.6, {"event": "state", "state": "idle"})        # the parent's loop ends; its subagents keep it working
+    at(2.0, {"event": "tool", "tool": "Grep", "subagent": A},
+       {"event": "context", "context_pct": 8, "tokens": {"input": 16000, "output": 400}, "subagent": A})
+    at(2.6, {"event": "tool", "tool": "Bash", "subagent": B},
+       {"event": "context", "context_pct": 11, "tokens": {"input": 22000, "output": 650}, "subagent": B})
+    at(3.2, {"event": "task", "title": "Read the inbox", "done": 0, "total": 3, "subagent": A})
+    at(3.8, {"event": "tool", "tool": "Read", "subagent": A},
+       {"event": "context", "context_pct": 14, "tokens": {"input": 28000, "output": 900}, "subagent": A})
+    at(4.4, {"event": "task", "title": "Move 17 threads", "done": 1, "total": 4, "subagent": B},
+       {"event": "tool", "tool": "Bash", "subagent": B})
+    at(5.2, {"event": "tool", "tool": "Grep", "subagent": A}, {"event": "task", "title": "Read the inbox", "done": 2, "total": 3, "subagent": A})
+    at(6.0, {"event": "subagent_stop", "subagent": B})  # interrupted: its row lingers 8 s on the page, then collapses
+    at(7.4, {"event": "tool", "tool": "Write", "subagent": A},
+       {"event": "task", "title": "Read the inbox", "done": 3, "total": 3, "subagent": A})
+    at(8.6, {"event": "subagent_stop", "subagent": A})
+    return out
+
+
 class Replay:
     """The clock of one /events connection: sample.now plus the seconds since it opened."""
 
@@ -246,7 +304,10 @@ class Handler(BaseHTTPRequestHandler):
         interval = srv.replay_interval
         ping_every = srv.ping_interval
         t0 = time.monotonic()
-        next_step_at = t0 + interval
+        timeline = None
+        if srv.scenario == "subagents":   # events are due at fixed offsets; --replay-interval scales them
+            timeline = build_subagent_scenario(srv.sample, interval / REPLAY_INTERVAL)
+        next_step_at = t0 + (timeline[0][0] if timeline is not None else interval)
         next_ping_at = t0 + ping_every
         i = 0
         inbox = srv.subscribe()  # broadcasts (the handled POST) arrive here
@@ -263,7 +324,12 @@ class Handler(BaseHTTPRequestHandler):
                 if now >= next_ping_at:
                     out.append(": ping\n\n")
                     next_ping_at += ping_every
-                if now >= next_step_at:
+                if timeline is not None:
+                    while i < len(timeline) and t0 + timeline[i][0] <= now:
+                        out.append(frame(timeline[i][1], timeline[i][2]))
+                        i += 1
+                    next_step_at = t0 + timeline[i][0] if i < len(timeline) else float("inf")
+                elif now >= next_step_at:
                     for event, data in steps[i % len(steps)](replay.now_iso()):
                         if event == "mail":
                             data = srv.register_mail(data)  # keeps a handled state the viewer already set
@@ -363,8 +429,9 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, addr, handler, replay_interval, ping_interval, handled_enabled=False,
-                 request_timeout=REQUEST_TIMEOUT):
+                 request_timeout=REQUEST_TIMEOUT, scenario=None):
         super().__init__(addr, handler)
+        self.scenario = scenario
         self.request_timeout = request_timeout
         self.replay_interval = replay_interval
         self.ping_interval = ping_interval
@@ -448,8 +515,10 @@ class Server(ThreadingHTTPServer):
 
 
 def make_server(port=8765, replay_interval=REPLAY_INTERVAL, ping_interval=PING_INTERVAL, handled_enabled=False,
-                request_timeout=REQUEST_TIMEOUT):
-    return Server((HOST, port), Handler, replay_interval, ping_interval, handled_enabled, request_timeout)
+                request_timeout=REQUEST_TIMEOUT, scenario=None):
+    if scenario is not None and scenario not in SCENARIOS:
+        raise ValueError("unknown scenario %r" % (scenario,))
+    return Server((HOST, port), Handler, replay_interval, ping_interval, handled_enabled, request_timeout, scenario)
 
 
 def main(argv=None):
@@ -459,10 +528,13 @@ def main(argv=None):
                     help="seconds between scripted /events (default %(default)s)")
     ap.add_argument("--enable-handled", action="store_true",
                     help="turn on POST /api/mail/{id}/handled (in memory only; off by default)")
+    ap.add_argument("--scenario", choices=SCENARIOS, default=None,
+                    help="play a scripted scenario through the real collector Fleet instead of the default replay")
     args = ap.parse_args(argv)
     if not args.replay_interval > 0:
         ap.error("--replay-interval must be greater than 0")
-    srv = make_server(args.port, args.replay_interval, handled_enabled=args.enable_handled)
+    extra = {"scenario": args.scenario} if args.scenario else {}
+    srv = make_server(args.port, args.replay_interval, handled_enabled=args.enable_handled, **extra)
     print("serving on http://localhost:%d (bound %s), replay every %gs, handled POST %s"
           % (srv.server_address[1], HOST, args.replay_interval, "ENABLED (memory only)" if args.enable_handled else "disabled"),
           flush=True)

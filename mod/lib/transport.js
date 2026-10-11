@@ -9,7 +9,7 @@ import { backoffMs } from './backoff.js';
 export const ENDPOINT = 'http://eliot-monitor/v1/events';
 export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_LINES = 200;
-const SUPERSEDED_BY_SNAPSHOT = ['hello', 'state', 'task', 'context'];
+const SUPERSEDED_BY_SNAPSHOT = ['hello', 'state', 'task', 'context', 'subagent_start']; // the snapshot lists the live subagents (a stop is kept: it is harmless if unknown)
 const evOf = (line) => { try { return JSON.parse(line).event; } catch { return ''; } };
 const keep = (lines) => lines.filter((l) => !SUPERSEDED_BY_SNAPSHOT.includes(evOf(l)));
 const enc = new TextEncoder();

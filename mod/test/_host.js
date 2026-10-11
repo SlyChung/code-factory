@@ -6,7 +6,7 @@ export const CANARY = 'CANARY_SECRET';
 
 export function makeHost({
   cwd = `${ROOT}/pipelines/status`, env = {}, model = 'claude-opus-4-1', fetch, realTimers = false,
-  pluginRoot = `${ROOT}/monitor/mod`,
+  pluginRoot = `${ROOT}/monitor/mod`, agents = [],
 } = {}) {
   const calls = [];
   let nowMs = 1000000;
@@ -18,6 +18,7 @@ export function makeHost({
     plugin: { name: 'eliot-fleet-monitor', root: pluginRoot },
     env: { get: async (n) => e0[n] },
     session: { cwd: async () => cwd, model: async () => model },
+    agent: { list: async () => agents.map((a) => ({ ...a })) },
     http: { fetch: async (u, i) => { calls.push({ url: u, ...i }); return doFetch(u, i); } },
     clock: {
       now: async () => nowMs,
@@ -32,7 +33,14 @@ export function makeHost({
   register(on);
   const fire = (name, e, next = async (x) => ({ echoed: x })) => {
     const h = hooks.filter((x) => x.name === name);
-    return Promise.all(h.map((x) => x.fn($, e, next)));
+    // turn.step is a streaming hook: its `next(e)` is a stream whose return value is the result beneath.
+    const streamNext = (x) => (async function* () { yield { kind: 'engine', ref: 1 }; return next(x); })();
+    return Promise.all(h.map(async (x) => {
+      if (name !== 'turn.step') return x.fn($, e, next);
+      const g = x.fn($, e, streamNext);
+      const chunks = [];
+      for (;;) { const it = await g.next(); if (it.done) { it.value = await it.value; return Object.assign(it.value, {}); } chunks.push(it.value); }
+    }));
   };
   const tick = () => new Promise((r) => setImmediate(r));
   async function pump(rounds = 12) {
@@ -54,7 +62,9 @@ export function makeHost({
   }
   const lines = () => calls.flatMap((c) => (c.body || '').split('\n').filter(Boolean));
   const msgs = () => lines().map((l) => JSON.parse(l));
-  return { $, hooks, on, fire, pump, advance, firePings, calls, timers, lines, msgs, rawBodies: () => calls.map((c) => c.body || '') };
+  /** The agent list the stub `$.agent.list()` answers; replace or edit it between events. */
+  const setAgents = (list) => { agents.length = 0; agents.push(...list); };
+  return { $, hooks, on, fire, setAgents, agents, pump, advance, firePings, calls, timers, lines, msgs, rawBodies: () => calls.map((c) => c.body || '') };
 }
 
 /** Events shaped per the type files, with CANARY in every content field. */
@@ -68,6 +78,7 @@ export const EVENTS = {
     { content: 'Write parser', status: 'in_progress', activeForm: CANARY },
     { content: 'Add tests', status: 'pending', activeForm: CANARY },
     { content: 'Ship', status: 'completed', activeForm: CANARY }] },
+  'turn.step:sub': { turnId: 't2', index: 0, model: 'm', messageCount: 3, agentId: 'a1' },
   'turn.complete': { text: CANARY, turnId: 't1', reason: 'answer', isAborted: false,
     usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 5, model: 'm' } },
   'session.measure': { context: { window: 200000, tokens: 50000, percent: 25 }, rateLimits: [{ kind: 'seven_day', percentUsed: 9 }], cost: { usd: 1 }, changed: ['context'] },

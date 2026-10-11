@@ -16,9 +16,9 @@ export function fromToolCall(e) {
   }
   return out;
 }
-export const fromTaskCreateResult = (r) => {
+export const fromTaskCreateResult = (r, e) => {
   const t = r && r.result && r.result.task;
-  return t ? { id: str(t.id), subject: str(t.subject) } : null;
+  return t ? { id: str(t.id), subject: str(t.subject), agentId: str(e && e.agentId) } : null;
 };
 export const fromTurnComplete = (e) => {
   const u = e && e.usage;
@@ -30,7 +30,18 @@ export const fromTurnComplete = (e) => {
 };
 export const fromMeasure = (e) => ({
   percent: e && e.context && typeof e.context.percent === 'number' ? e.context.percent : undefined,
+  window: e && e.context && typeof e.context.window === 'number' ? e.context.window : undefined,
 });
+// turn.step: the step INPUT's agentId and the RESULT's usage counts only. The result's `answer`, `toolUses`
+// and `serverToolUses` (text and arguments) are never read.
+export const fromStep = (e, r) => {
+  const u = r && r.usage;
+  return {
+    agentId: str(e && e.agentId),
+    input: u ? num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens) : 0,
+    output: u ? num(u.output_tokens) : 0,
+  };
+};
 export const fromNotification = (e) => ({ type: str(e && e.notification_type) });
 export const fromSubagent = (e) => ({ id: str(e && e.agent_id), type: str(e && e.agent_type) });
 export const fromSessionEnd = (e) => ({ reason: str(e && e.reason) });

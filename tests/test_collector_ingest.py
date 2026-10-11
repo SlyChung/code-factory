@@ -70,11 +70,14 @@ class Http(Base):
                      ('junk %s\n' % marker).encode(), ('{"v":1,"event":"hello","agent":"%s","session":"a"}\n' % marker).encode()):
             st, _, resp = request(self.t.sock, body=body)
             self.assertNotIn(marker.encode(), resp)
-        self.assertEqual(self.fleet.agents(), [])
+        self.assertTrue(all(a["state"] == "offline" for a in self.fleet.agents()))   # only the seeded roster, no session
+        self.assertEqual(self.fleet.status()["ok"], False)
 
 
 class Lines(Base):
     def test_valid_sequence_builds_the_agent_object(self):
+        t_seed = self.clock.t
+        self.clock.t += 10
         self.assertEqual(self.post(hello()), 204)
         a = self.agents()["pipelines"]
         self.assertEqual((a["kind"], a["parent"], a["model"], a["state"]), ("trade", None, "Opus", "idle"))
@@ -95,7 +98,8 @@ class Lines(Base):
                                   "last_update", "state_since", "waiting_message_id", "history", "tokens"})
         self.assertEqual(a["state_since"], iso(t_work))
         self.assertEqual(a["last_update"], iso(self.clock.t))
-        self.assertEqual(a["history"]["segments"], [{"state": "idle", "from": t_idle, "to": iso(t_work)},
+        self.assertEqual(a["history"]["segments"], [{"state": "offline", "from": iso(t_seed), "to": t_idle},
+                                                    {"state": "idle", "from": t_idle, "to": iso(t_work)},
                                                     {"state": "working", "from": iso(t_work), "to": None}])
         self.assertEqual(a["history"]["tool_calls"], [iso(self.clock.t)])
 
@@ -159,7 +163,7 @@ class Lines(Base):
 
     def test_unknown_keys_discarded_text_cleaned_and_capped(self):
         self.post(hello())
-        self.post({"v": 1, "event": "tool", "session": "s1", "tool": "Bash", "cmd": "rm -rf /", "subagent": "q"})
+        self.post({"v": 1, "event": "tool", "session": "s1", "tool": "Bash", "cmd": "rm -rf /", "parent": "q"})
         self.post(ev("task", title="a\x1b[31mb\nc‮d", done=1, total=2, secret="x", waiting_message_id="msg-1"))
         a = self.agents()["pipelines"]
         self.assertEqual((a["tool"], a["task"]["title"]), ("Bash", "a[31mbcd"))
@@ -191,7 +195,7 @@ class Subagents(Base):
         self.post(hello("parsers", "Sonnet"), ev("subagent_start", subagent="a", name="pdf_extract"))
         s = self.agents()["parsers/pdf_extract"]
         self.assertEqual((s["kind"], s["parent"], s["state"], s["model"], s["task"]), ("subagent", "parsers", "working", "Sonnet", None))
-        self.assertEqual([a["id"] for a in self.fleet.agents()], ["parsers", "parsers/pdf_extract"])
+        self.assertEqual([a["id"] for a in self.fleet.agents() if a["id"].startswith("parsers")], ["parsers", "parsers/pdf_extract"])
         self.post(ev("subagent_start", subagent="b", name="pdf_extract"))
         self.assertIn("parsers/pdf_extract~2", self.agents())
         for i in range(agent_ingest.MAX_SUBAGENTS + 3):
@@ -272,11 +276,13 @@ class Lifecycle(Base):
         self.assertEqual(self.post(hello(model="Sonnet")), 204)       # a repeated hello is harmless
         self.assertEqual(self.agents()["pipelines"]["model"], "Sonnet")
         self.assertEqual(self.post(hello("vault")), 204)              # same session, other agent: dropped
-        self.assertNotIn("vault", self.agents())
+        self.assertEqual(self.agents()["vault"]["state"], "offline")         # no session took vault over
 
     def test_no_mod_connected(self):
         snap = self.app.snapshot()
-        self.assertEqual(snap["agents"], [])
+        # the whole roster is seeded as offline: a silent agent shows "no heartbeat" instead of vanishing
+        self.assertEqual([a["id"] for a in snap["agents"]], list(agent_ingest.ROSTER))
+        self.assertTrue(all(a["state"] == "offline" and a["task"] is None and a["tool"] is None for a in snap["agents"]))
         self.assertEqual(snap["sources"]["agents"], {"ok": False, "error": "no mod connected"})
 
 

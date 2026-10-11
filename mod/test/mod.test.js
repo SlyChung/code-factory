@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { makeHost, EVENTS, hookNameOf, CANARY } from './_host.js';
 
 const ALLOWED_KEYS = {
-  hello: ['agent', 'model'], ping: [], state: ['state'], tool: ['tool'], task: ['title', 'done', 'total'],
-  context: ['context_pct', 'tokens'], subagent_start: ['subagent', 'name', 'task'], subagent_stop: ['subagent'], bye: [],
+  hello: ['agent', 'model'], ping: [], state: ['state'], tool: ['tool', 'subagent'], task: ['title', 'done', 'total', 'subagent'],
+  context: ['context_pct', 'tokens', 'subagent'], subagent_start: ['subagent', 'name', 'task'], subagent_stop: ['subagent'], bye: [],
 };
 const fireAll = async (h) => { for (const [k, e] of Object.entries(EVENTS)) await h.fire(hookNameOf(k), e); await h.pump(); };
 
@@ -50,7 +50,7 @@ test('(c) tool.check is never hooked; only the listed events are', () => {
   assert.ok(!names.has('tool.check'));
   assert.ok(![...names].some((n) => n.includes('check')));
   assert.deepEqual([...names].sort(), ['classic.Notification', 'classic.PermissionDenied', 'classic.PermissionRequest', 'classic.SubagentStart',
-    'classic.SubagentStop', 'session.end', 'session.measure', 'session.start', 'tool.call', 'turn.complete', 'turn.start'].sort());
+    'classic.SubagentStop', 'session.end', 'session.measure', 'session.start', 'tool.call', 'turn.complete', 'turn.start', 'turn.step'].sort());
 });
 
 test('(c) failing socket and hostile $ never throw into the chain', async () => {
@@ -124,7 +124,7 @@ test('state transitions and message content for a normal turn', async () => {
   await step('session.start', EVENTS['session.start']);
   await step('turn.start', EVENTS['turn.start']);
   await step('tool.call', EVENTS['tool.call:Bash']);
-  await step('tool.call', EVENTS['tool.call:sub']); // subagent call: not attributed to main
+  await step('tool.call', EVENTS['tool.call:sub']); // subagent call (unknown id): not attributed to main
   await step('tool.call', EVENTS['tool.call:TodoWrite']);
   await step('classic.PermissionRequest', EVENTS['classic.PermissionRequest']);
   await step('session.measure', EVENTS['session.measure']);

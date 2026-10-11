@@ -44,7 +44,8 @@ class Shape(Served):
         st, snap = self.http.get_json("/api/snapshot")
         self.assertEqual(st, 200)
         self.assertEqual(set(snap), {"now", "agents", "usage", "mail", "data_stack", "sources"})
-        self.assertEqual(snap["agents"], [])
+        self.assertEqual([a["id"] for a in snap["agents"]], list(agent_ingest.ROSTER))   # seeded, all offline
+        self.assertEqual({a["state"] for a in snap["agents"]}, {"offline"})
         self.assertEqual(snap["mail"], [])
         self.assertEqual(set(snap["usage"]), USAGE_KEYS)
         self.assertEqual(snap["usage"]["target_pct"], 87)
@@ -59,12 +60,14 @@ class Shape(Served):
     def test_agent_objects_match_spec_3_2(self):
         self.assertEqual(post(self.t.sock, hello("orchestrator", "Opus"), ev("state", state="waiting"),
                               ev("subagent_start", subagent="s", name="label_threads")), 204)
-        self.assertTrue(wait_for(lambda: len(self.app.fleet.agents()) == 2))
+        self.assertTrue(wait_for(lambda: len(self.app.fleet.agents()) == len(agent_ingest.ROSTER) + 1))
         _, snap = self.http.get_json("/api/snapshot")
-        a, sub = snap["agents"]
+        a = next(x for x in snap["agents"] if x["id"] == "orchestrator")
+        sub = next(x for x in snap["agents"] if x["kind"] == "subagent")
         self.assertEqual(set(a), AGENT_KEYS)
         self.assertEqual(set(sub), AGENT_KEYS)
         self.assertEqual((a["kind"], a["state"], a["id"]), ("core", "waiting", "orchestrator"))
+        self.assertEqual(snap["agents"][snap["agents"].index(a) + 1], sub)       # a subagent follows its parent
         self.assertEqual((sub["id"], sub["kind"], sub["parent"]), ("orchestrator/label_threads", "subagent", "orchestrator"))
         for key in ("last_update", "state_since"):
             self.assertRegex(a[key], r"[+-]\d\d:\d\d$")

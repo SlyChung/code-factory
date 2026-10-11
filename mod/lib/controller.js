@@ -7,6 +7,12 @@ import { Transport } from './transport.js';
 
 export const PING_MS = 60000;
 const WAITING_NOTES = ['permission_prompt', 'elicitation_dialog'];
+const ENDED = ['completed', 'failed', 'killed'];   // $.agent.list() statuses that end a subagent row
+export const STATUS_EVERY_MS = 1000;               // at most one $.agent.list() status pass per burst of hook events
+export const RECHECK_MS = 2000;                    // one follow-up status pass after a subagent's turn ends
+export const MAX_SUBS = 32;                        // the collector's per-agent cap
+const MAX_MEMO = 256;
+const DEFAULT_WINDOW = 200000;                     // context window assumed until session.measure names one
 
 export function newSessionId(cryptoLike = globalThis.crypto) {
   const b = new Uint8Array(12);
@@ -30,6 +36,12 @@ export class Controller {
     this.io = null;
     this.chain = Promise.resolve();
     this.lastTask = null;
+    this.window = undefined;     // context window (tokens) of the main loop, from session.measure
+    this.subs = new Map();       // subagent id -> live row state; ids the collector has been told about
+    this.refused = new Set();    // ids $.agent.list() does not name (engine forks, compaction): never sent
+    this.ended = new Set();      // ids whose row was removed; late events from them are not a new row
+    this.lastStatus = undefined;
+    this.recheck = false;
   }
 
   /** Fire-and-forget: serialises work, never throws, never returns anything the caller waits on. */
@@ -74,6 +86,12 @@ export class Controller {
     const t = this.tasks.snapshot();
     if (t) out.push(e(M.task(t.title, t.done, t.total)));
     if (this.pct !== undefined) out.push(e(M.context(this.pct, this.tokens.input, this.tokens.output)));
+    for (const sub of this.subs.values()) {   // a collector that restarted learns the live rows again
+      out.push(e(M.subagentStart(sub.id, sub.name, sub.desc)));
+      const st = sub.tasks.snapshot();
+      if (st) out.push(e(M.task(st.title, st.done, st.total, sub.id)));
+      if (sub.pct !== undefined) out.push(e(M.context(sub.pct, sub.tokens.input, sub.tokens.output, sub.id)));
+    }
     return out.filter(Boolean);
   }
 
@@ -85,6 +103,7 @@ export class Controller {
     if (this.over) return;
     this.lastPing = await this.io.now();
     this._emit(M.ping());
+    await this._checkSubs();
   }
   async _maybePing() {
     const now = await this.io.now();
@@ -104,10 +123,112 @@ export class Controller {
   }
   _emitContext() { if (this.pct !== undefined) this._emit(M.context(this.pct, this.tokens.input, this.tokens.output)); }
 
+  // ---- subagent rows -------------------------------------------------------------------------
+  // The only text a subagent row carries is the description $.agent.list() holds for it (cleaned, <= 80
+  // characters), sent once on subagent_start. The Agent call's prompt and every argument stay unread.
+  async _agentList() {
+    try {
+      const l = await this.io.agentList();
+      return Array.isArray(l) ? l : null;
+    } catch { return null; }
+  }
+
+  _startSub(id, type, desc) {
+    this.ended.delete(id);
+    if (this.subs.has(id)) return this.subs.get(id);
+    if (this.subs.size >= MAX_SUBS) return null;
+    const sub = {
+      id, name: type || 'agent', desc, tasks: new TaskTracker(), lastTask: null,
+      tokens: { input: 0, output: 0 }, pct: undefined, stepSeen: false, inList: false,
+    };
+    this.subs.set(id, sub);
+    this._emit(M.subagentStart(id, sub.name, desc));
+    return sub;
+  }
+
+  /** The live row for a tagged event's agent id, started from $.agent.list() when SubagentStart was missed. */
+  async _sub(id) {
+    if (typeof id !== 'string' || !id) return null;
+    if (this.subs.has(id)) return this.subs.get(id);
+    if (this.ended.has(id) || this.refused.has(id)) return null;
+    const info = ((await this._agentList()) || []).find((a) => a && a.id === id);
+    if (!info) {
+      if (this.refused.size >= MAX_MEMO) this.refused.clear();
+      this.refused.add(id);
+      return null;
+    }
+    const sub = this._startSub(id, info.type, info.description);
+    if (sub) sub.inList = true;
+    return sub;
+  }
+
+  _stopSub(id) {
+    if (this.subs.delete(id)) this._emit(M.subagentStop(id));
+    if (this.ended.size >= MAX_MEMO) this.ended.clear();
+    this.ended.add(id);
+  }
+
+  /** Remove the rows whose status is completed, failed or killed (or that the list names no more). */
+  async _checkSubs(force = false) {
+    if (this.subs.size === 0) return;
+    const now = await this.io.now();
+    if (!force && typeof now === 'number' && typeof this.lastStatus === 'number' && now - this.lastStatus < STATUS_EVERY_MS) return;
+    this.lastStatus = now;
+    const list = await this._agentList();
+    if (!list) return;
+    for (const sub of [...this.subs.values()]) {
+      const info = list.find((a) => a && a.id === sub.id);
+      if (info) { sub.inList = true; if (ENDED.includes(info.status)) this._stopSub(sub.id); }
+      else if (sub.inList) this._stopSub(sub.id);
+    }
+  }
+
+  _armRecheck() {
+    if (this.recheck || this.over) return;
+    this.recheck = true;
+    try {
+      this.io.after(RECHECK_MS, async () => {
+        this.recheck = false;
+        try { if (!this.over) await this._checkSubs(true); } catch { /* silent */ }
+      });
+    } catch { this.recheck = false; }
+  }
+
+  _emitSubTask(sub) {
+    const t = sub.tasks.snapshot();
+    const key = t && `${t.title}|${t.done}|${t.total}`;
+    if (t && key !== sub.lastTask) { sub.lastTask = key; this._emit(M.task(t.title, t.done, t.total, sub.id)); }
+  }
+  _emitSubContext(sub) {
+    if (sub.pct !== undefined) this._emit(M.context(sub.pct, sub.tokens.input, sub.tokens.output, sub.id));
+  }
+  _pctOf(tokens) { return (tokens / (this.window || DEFAULT_WINDOW)) * 100; }
+
+  async _subTool(d) {
+    const sub = await this._sub(d.agentId);
+    if (!sub) return;
+    this._emit(M.tool(d.tool, sub.id));
+    if (d.todos) { sub.tasks.setTodos(d.todos); this._emitSubTask(sub); }
+    else if (d.tool === 'TaskUpdate') { sub.tasks.update(d.taskId, { subject: d.subject, status: d.status }); this._emitSubTask(sub); }
+  }
+
+  // A subagent's tokens are its own: summed per step (turn.step), never added to the parent's count.
+  // turn.complete adds a turn's usage only when none of that turn's steps was seen.
+  async _subUsage(id, input, output, fromStep) {
+    const sub = await this._sub(id);
+    if (!sub) return;
+    if (fromStep) sub.stepSeen = true;
+    else if (sub.stepSeen) { sub.stepSeen = false; return; }
+    sub.tokens.input += input; sub.tokens.output += output;
+    if (fromStep || sub.pct === undefined) sub.pct = Math.max(0, Math.min(100, this._pctOf(input)));
+    this._emitSubContext(sub);
+  }
+
   async _handle(kind, d) {
     if (!(await this._init())) return;
     if (this.over) return;
     try { await this._maybePing(); } catch { /* silent */ }
+    try { await this._checkSubs(); } catch { /* silent */ }
     switch (kind) {
       case 'session.start': break; // transport sends hello + state on first flush
       case 'session.end':
@@ -115,29 +236,51 @@ export class Controller {
         this._emit(M.bye()); this.over = true; break;
       case 'turn.start': this._setState('working'); break;
       case 'turn.complete':
+        if (d.agentId) {
+          await this._subUsage(d.agentId, d.input, d.output, false);
+          await this._checkSubs(true);
+          this._armRecheck();
+          break;
+        }
         this.tokens.input += d.input; this.tokens.output += d.output;
-        if (!d.agentId) this._setState('idle');
+        this._setState('idle');
         this._emitContext();
         break;
-      case 'session.measure': if (d.percent !== undefined) { this.pct = d.percent; this._emitContext(); } break;
+      case 'turn.step': if (d.agentId) await this._subUsage(d.agentId, d.input, d.output, true); break;
+      case 'session.measure':
+        if (d.window > 0) this.window = d.window;
+        if (d.percent !== undefined) { this.pct = d.percent; this._emitContext(); }
+        break;
       case 'tool.call': {
-        if (d.agentId) break; // the protocol's tool event has no subagent field
         if (!d.tool) break;
+        if (d.agentId) { await this._subTool(d); break; }   // protocol v1.2: tagged `subagent`, never the parent's
         this._setState('working');
         this._emit(M.tool(d.tool));
         if (d.todos) { this.tasks.setTodos(d.todos); this._emitTask(); }
         else if (d.tool === 'TaskUpdate') { this.tasks.update(d.taskId, { subject: d.subject, status: d.status }); this._emitTask(); }
         break;
       }
-      case 'task.created': if (d) { this.tasks.create(d.id, d.subject); this._emitTask(); } break;
+      case 'task.created':
+        if (!d) break;
+        if (d.agentId) {
+          const sub = await this._sub(d.agentId);
+          if (sub) { sub.tasks.create(d.id, d.subject); this._emitSubTask(sub); }
+        } else { this.tasks.create(d.id, d.subject); this._emitTask(); }
+        break;
       case 'permission': this._setState('waiting'); break;
       case 'permission.done': if (this.sm.state === 'waiting') this._setState('working'); break;
       case 'notification':
         if (WAITING_NOTES.includes(d.type)) this._setState('waiting');
         else if (d.type === 'idle_prompt') this._setState('idle');
         break;
-      case 'subagent.start': if (d.id) this._emit(M.subagentStart(d.id, d.type || 'agent')); break;
-      case 'subagent.stop': if (d.id) this._emit(M.subagentStop(d.id)); break;
+      case 'subagent.start': {
+        if (!d.id || this.subs.has(d.id)) break;
+        const info = ((await this._agentList()) || []).find((a) => a && a.id === d.id);
+        const sub = this._startSub(d.id, d.type || (info && info.type), info && info.description);
+        if (sub && info) sub.inList = true;
+        break;
+      }
+      case 'subagent.stop': if (d.id) { this._stopSub(d.id); await this._checkSubs(true); } break;
       default: break;
     }
   }

@@ -96,9 +96,10 @@ class NoCookie(AuthBase):
 
     def test_unix_socket_ingest_needs_no_cookie(self):
         self.assertEqual(post(self.t.sock, hello("trunk", "Opus"), ev("state", state="working")), 204)
-        self.assertTrue(wait_for(lambda: len(self.app.fleet.agents()) == 1))
+        self.assertTrue(wait_for(lambda: self.app.fleet.status().get("ok") is True))
         self.signed_in()
-        self.assertEqual(self.http.get_json("/api/snapshot")[1]["agents"][0]["id"], "trunk")
+        trunk = [x for x in self.http.get_json("/api/snapshot")[1]["agents"] if x["id"] == "trunk"]
+        self.assertEqual([x["state"] for x in trunk], ["working"])
 
 
 class Login(AuthBase):

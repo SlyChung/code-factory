@@ -1,4 +1,4 @@
-// Wire protocol v1.1 builders and the whitelist validator. Anything not in SCHEMA is never sent.
+// Wire protocol v1.2 builders and the whitelist validator. Anything not in SCHEMA is never sent.
 // Every line carries `session`; the controller stamps it (builders below omit it).
 import { cleanTitle, cleanToolName, cleanLabel } from './sanitize.js';
 
@@ -12,9 +12,9 @@ export const SCHEMA = Object.freeze({
   hello: ['agent', 'model'],
   ping: [],
   state: ['state'],
-  tool: ['tool'],
-  task: ['title', 'done', 'total'],
-  context: ['context_pct', 'tokens'],
+  tool: ['tool', 'subagent'],
+  task: ['title', 'done', 'total', 'subagent'],
+  context: ['context_pct', 'tokens', 'subagent'],
   subagent_start: ['subagent', 'name', 'task'],
   subagent_stop: ['subagent'],
   bye: [],
@@ -23,11 +23,15 @@ export const SCHEMA = Object.freeze({
 export const hello = (agent, model) => ({ v: 1, event: 'hello', agent, ...(model ? { model } : {}) });
 export const ping = () => ({ v: 1, event: 'ping' });
 export const state = (s) => ({ v: 1, event: 'state', state: s });
-export const tool = (name) => ({ v: 1, event: 'tool', tool: cleanToolName(name) });
-export const task = (title, done, total) => ({ v: 1, event: 'task', title: cleanTitle(title), done: int(done), total: int(total) });
-export const context = (pct, input, output) => ({
+// `subagent` (protocol v1.2) is optional on tool, task and context: it routes the event to that subagent's row.
+const tag = (id) => (id === undefined ? {} : { subagent: cleanLabel(String(id)) });
+export const tool = (name, subagent) => ({ v: 1, event: 'tool', tool: cleanToolName(name), ...tag(subagent) });
+export const task = (title, done, total, subagent) => ({
+  v: 1, event: 'task', title: cleanTitle(title), done: int(done), total: int(total), ...tag(subagent),
+});
+export const context = (pct, input, output, subagent) => ({
   v: 1, event: 'context', context_pct: Math.max(0, Math.min(100, Math.round(pct))),
-  tokens: { input: int(input), output: int(output) },
+  tokens: { input: int(input), output: int(output) }, ...tag(subagent),
 });
 export const subagentStart = (id, name, taskText) => ({
   v: 1, event: 'subagent_start', subagent: cleanLabel(String(id)), name: cleanLabel(name),
@@ -45,6 +49,8 @@ export function validate(m) {
   const out = { v: 1, event: m.event, session: m.session };
   for (const k of keys) if (m[k] !== undefined) out[k] = m[k];
   const s = (x, max) => typeof x === 'string' && x.length > 0 && Array.from(x).length <= max;
+  // A tag that is present but unusable must not turn a subagent's event into the parent's.
+  if (['tool', 'task', 'context'].includes(m.event) && out.subagent !== undefined && !s(out.subagent, 64)) return null;
   switch (m.event) {
     case 'hello': if (!s(out.agent, 32)) return null; if (out.model !== undefined && !s(out.model, 32)) delete out.model; break;
     case 'state': if (!STATES.includes(out.state)) return null; break;

@@ -469,5 +469,112 @@ class HandledPostTest(unittest.TestCase):
             serve_sample.make_server = orig
 
 
+class SubagentScenarioTest(unittest.TestCase):
+    """--scenario subagents: the WO-58 follow-up acceptance run, played through the real collector Fleet."""
+
+    SUBS = ("pipelines/Explore", "pipelines/general-purpose")
+
+    def serve(self, **kw):
+        srv = serve_sample.make_server(0, **kw)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        self.addCleanup(EventsTest._stop, srv, t)
+        return srv
+
+    def timeline(self):
+        return serve_sample.build_subagent_scenario(serve_sample.load_sample())
+
+    def test_acceptance_run(self):
+        tl = self.timeline()
+        spawn = next(t for t, e, d in tl if e == "tool_call" and d["tool"] == "Agent")
+        rows = {}
+        for t, e, d in tl:
+            if e == "agent" and d["id"] in self.SUBS:
+                rows.setdefault(d["id"], (t, d))
+        # both rows appear, nested under pipelines, within 1 s of the spawn
+        self.assertEqual(sorted(rows), sorted(self.SUBS))
+        for t, d in rows.values():
+            self.assertLess(t - spawn, 1.0)
+            self.assertEqual((d["kind"], d["parent"], d["state"]), ("subagent", "pipelines", "working"))
+        # each row's task, tool and usage update on their own, and Lanes gets its tool ticks
+        for sub in self.SUBS:
+            mine = [d for t, e, d in tl if e == "agent" and d["id"] == sub]
+            self.assertGreaterEqual(len({json.dumps(d["task"]) for d in mine}), 2, sub)
+            self.assertGreaterEqual(len({d["tool"] for d in mine}), 2, sub)
+            self.assertGreaterEqual(len({d.get("context_pct") for d in mine}), 2, sub)
+            ticks = [d["tool"] for t, e, d in tl if e == "tool_call" and d["id"] == sub]
+            self.assertGreaterEqual(len(ticks), 2, "Lanes ticks for " + sub)
+            self.assertEqual(len(mine[-1]["history"]["tool_calls"]), len(ticks))
+        # while its own loop is idle the parent reads working / Agent x2, and its tokens are its own
+        parents = [d for t, e, d in tl if e == "agent" and d["id"] == "pipelines"]
+        during = [d for d in parents if d["tool"] == "Agent ×2"]
+        self.assertTrue(during and all(d["state"] == "working" for d in during))
+        self.assertEqual({json.dumps(d["tokens"]) for d in parents if d.get("tokens")},
+                         {json.dumps({"input": 52000, "output": 3100})})
+        # one is interrupted first (the parent drops to Agent), then the other ends and the parent is idle
+        removed = [(t, d["id"]) for t, e, d in tl if e == "agent_removed"]
+        self.assertEqual(sorted(i for _, i in removed), sorted(self.SUBS))
+        self.assertEqual(removed[0][1], "pipelines/general-purpose")
+        between = [d for t, e, d in tl if e == "agent" and d["id"] == "pipelines" and removed[0][0] <= t < removed[1][0]]
+        self.assertTrue(between and all(d["tool"] == "Agent" and d["state"] == "working" for d in between))
+        self.assertEqual(parents[-1]["state"], "idle")
+        # the page's 8 s linger (SPEC 4.4) is unchanged by this work
+        with open(os.path.join(ROOT, "static", "logic.js"), encoding="utf-8") as h:
+            self.assertIn("var LINGER_MS = 8000;", h.read())
+
+    def test_timeline_is_deterministic_scales_and_does_not_touch_the_sample(self):
+        sample = serve_sample.load_sample()
+        before = json.dumps(sample, sort_keys=True)
+        a = serve_sample.build_subagent_scenario(sample)
+        b = serve_sample.build_subagent_scenario(sample)
+        self.assertEqual(json.dumps(a, sort_keys=True), json.dumps(b, sort_keys=True))
+        self.assertEqual(json.dumps(sample, sort_keys=True), before)
+        self.assertEqual([t for t, _, _ in a], sorted(t for t, _, _ in a))
+        half = serve_sample.build_subagent_scenario(sample, 0.5)
+        self.assertEqual([round(t * 2, 6) for t, _, _ in half], [round(t, 6) for t, _, _ in a])
+
+    def test_streamed_over_http_in_order_and_ends_with_both_rows_removed(self):
+        srv = self.serve(replay_interval=0.03, scenario="subagents")      # 1/100 of the nominal speed
+        s, f, status, _ = open_stream(srv.server_address[1])
+        self.addCleanup(s.close)
+        self.assertTrue(status.endswith("200 OK"))
+        seen, removed = [], []
+        for _ in range(300):
+            lines = read_message(f)
+            if not lines or lines[0].startswith(":"):
+                continue
+            name, data = parse_event(lines)
+            seen.append(name)
+            if name == "agent_removed":
+                removed.append(data["id"])
+            if len(removed) == 2:
+                break
+        self.assertEqual(sorted(removed), sorted(self.SUBS))
+        self.assertEqual(seen, [e for _, e, _ in self.timeline()][:len(seen)])
+
+    def test_unknown_scenario_is_refused_and_the_flag_is_passed_through(self):
+        with self.assertRaises(ValueError):
+            serve_sample.make_server(0, scenario="nope")
+        import contextlib
+        import io
+        seen = {}
+        orig = serve_sample.make_server
+
+        class Stop(Exception):
+            pass
+
+        def fake(port, replay_interval, handled_enabled=False, **kw):
+            seen.update(kw)
+            raise Stop()
+        serve_sample.make_server = fake
+        try:
+            with self.assertRaises(Stop):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    serve_sample.main(["--scenario", "subagents"])
+        finally:
+            serve_sample.make_server = orig
+        self.assertEqual(seen, {"scenario": "subagents"})
+
+
 if __name__ == "__main__":
     unittest.main()

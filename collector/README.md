@@ -124,10 +124,10 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   **Privacy: no body, subject or sender is ever logged (stderr shows only counts or exception type names); the
   collector writes nothing under correspondence.** `sources.mail` = `{"ok": true, "unhandled": n, "handled": n}` (all
   handled files counted, not only the visible ones) or `{"ok": false, "error": "no mail directory"}`.
-- **Agents**: the mod's events, below. No mod, `agents` is `[]` and `sources.agents` is
+- **Agents**: the mod's events, below. No mod, `agents` is the seeded roster, all `offline`, and `sources.agents` is
   `{"ok": false, "error": "no mod connected"}` (plus `dropped` when above 0).
 
-## Ingest wire protocol v1.1
+## Ingest wire protocol v1.2
 
 HTTP/1.1 over the Unix socket (directory mode 0700, socket 0600; a dead collector's socket file is replaced, a live
 one or a non-socket file is refused). The collector only ever writes a status code with a fixed text.
@@ -151,10 +151,10 @@ control characters removed and is truncated to the cap.
 |---|---|
 | `hello` | `agent` (roster name), optional `model` (32) |
 | `state` | `state`: working, idle, waiting |
-| `tool` | `tool` (name only, 64) |
-| `task` | `title` (80), `done`, `total` (ints, done <= total) |
-| `context` | `context_pct` (int 0..100), optional `tokens` `{input, output}` (session totals) |
-| `subagent_start` | `subagent` (id, 64), `name` (label, 40); no task: the subagent's `task` is `null` |
+| `tool` | `tool` (name only, 64); optional `subagent` (id, 64) routes it to that subagent's row |
+| `task` | `title` (80), `done`, `total` (ints, done <= total); optional `subagent` |
+| `context` | `context_pct` (int 0..100), optional `tokens` `{input, output}` (session totals); optional `subagent` |
+| `subagent_start` | `subagent` (id, 64), `name` (label, 40), optional `task` (the subagent's description, 80; an unusable one is discarded and the row kept, shown as `{title, done: 0, total: 0}`) |
 | `subagent_stop` | `subagent` |
 | `ping` | none: updates only the session's `last_seen`, never the agent's `last_update` |
 | `bye` | none |
@@ -165,7 +165,23 @@ trade; dragoman, sandman = daemon; trunk, graph = memory. Subagents: `kind: suba
 A session is dead on `bye` or when no accepted line (ping included) arrived for 300 s (`SESSION_TIMEOUT`, swept every
 15 s); its subagents are removed with `agent_removed`; an agent with no live session is `offline`. Parallel sessions of
 one agent merge: working, then waiting, then idle. `state_since` moves on a merged-state change, `last_update` on every
-accepted non-ping line; history (segments, tool calls) keeps 15 minutes. A live subagent's `last_update` follows its
+accepted non-ping line; history (segments, tool calls) keeps 15 minutes. **Subagents (v1.2):** a `tool`, `task` or `context` line with `subagent` belongs to that row and never to the
+parent: it fills the row's `tool`, `task`, `context_pct` and `tokens`, adds a tick to the row's Lanes history and sends a
+`tool_call` for the row's id. A tag the session never started, or removed, is dropped and counted; a tag that is present
+but unusable drops the line. Every row's `parent` is the top-level agent (a nested subagent is flat). The row's model is
+its parent's (the wire carries no subagent model). The parent's `tokens` never include a subagent's. A parent whose own
+state is `idle` but which has live subagents reads `working` with tool `Agent` (`Agent ×N` for N > 1): derived, not a new
+state, and it is in the parent's history too. A subagent leaves on `subagent_stop`, on its session ending, or when it has
+had no start/tagged event of its own for `SESSION_TIMEOUT` (swept with the sessions; pings and the parent's activity do not
+count). The page's 8 s linger is unchanged. Only `subagent_start.task` may carry a description; `prompt`,
+`description` and arguments have no field and are discarded.
+
+**Roster seeding:** at start every roster agent exists as `offline` (a segment from the start time, no session), so an
+agent that never says hello shows "no heartbeat" instead of missing; `snapshot.agents` is therefore never empty (the
+`sources.agents` status still reads `no mod connected` until a session exists). A hello takes the row over; a bye or a
+timeout puts it back to `offline`.
+
+A live subagent's `last_update` follows its
 parent's activity (throttled to one event per 10 s) so the page does not mark it stale. SSE: `agent`, `tool_call`,
 `agent_removed` as SPEC 3.5.
 
@@ -189,3 +205,6 @@ rate limit on ingest beyond the size limits; never run against the real meter, `
 
     /usr/bin/python3.12 -m unittest discover -s tests -p 'test_*.py'
     node --test tests/
+    (cd mod && node --test)
+
+The simulator (`tools/serve_sample.py --scenario subagents`) plays the two-subagent acceptance run through the real `Fleet`.
