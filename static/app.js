@@ -931,7 +931,7 @@
     setText(m.kicker, L.mailKicker(msg));
     setCls(m.kicker, "v-kicker" + (msg.handled ? "" : " open"));
     setText(m.title, msg.subject);
-    setText(m.dFrom, msg.from_name + " · " + msg.from_kind + " · " + msg.from_model);
+    setText(m.dFrom, [msg.from_name].concat(L.fromParts(msg)).join(" · "));
     var t = Date.parse(msg.received_at);
     setText(m.dReceived, L.formatReceived(msg.received_at) + (isNaN(t) ? "" : " · " + L.formatMailAge(Math.max(0, (now - t) / 1000)) + " ago"));
     setText(m.dId, msg.id);

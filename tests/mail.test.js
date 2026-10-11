@@ -147,3 +147,17 @@ test("mailKicker", () => {
   assert.equal(L.mailKicker(snap.mail[2]), "UNHANDLED · DESIGN BRIEF");
   assert.equal(L.mailKicker(snap.mail[3]), "HANDLED · REPORT");
 });
+
+test("collector mail: tag '' and null from_kind/from_model are handled (payload, kicker, list tag)", () => {
+  const m = Object.assign({}, snap.mail[0], { tag: "", from_kind: null, from_model: null, handled: false });
+  assert.match(L.copyPayload(m), /\nFrom: [^\n(]*\n/);
+  assert.doesNotMatch(L.copyPayload(m), /null|undefined/);
+  assert.equal(L.copyPayload(Object.assign({}, m, { from_kind: "core" })).split("\n")[2], "From: " + m.from_name + " (core)");
+  assert.equal(L.copyPayload(Object.assign({}, m, { from_model: "Opus" })).split("\n")[2], "From: " + m.from_name + " (Opus)");
+  assert.equal(L.copyPayload(Object.assign({}, m, { from_kind: "core", from_model: "Opus" })).split("\n")[2], "From: " + m.from_name + " (core · Opus)");
+  assert.equal(L.mailKicker(m), "UNHANDLED");
+  assert.equal(L.mailKicker(Object.assign({}, m, { handled: true })), "HANDLED");
+  const v = L.mailView([m, Object.assign({}, m, { id: "b", handled: true })], "all", Date.parse(snap.now));
+  assert.deepEqual(v.items.map((i) => i.tagText).sort(), ["", "handled"]);
+  assert.deepEqual(L.fromParts(m), []);
+});

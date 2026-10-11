@@ -18,12 +18,14 @@ Open `http://localhost:PORT` (the Host header must be `localhost:PORT` or `127.0
 | `--series-file` | none (series kept in memory only) |
 | `--poll-interval` | 30 s (SSE `usage` / `data_stack` / `sources` pushes, only when something changed) |
 | `--enable-handled` | off |
+| `--mail-dir` | `<ELIOT>/correspondence/owner/` |
 
 ## Endpoints
 
 `GET /`, `/static/...`, `/api/snapshot`, `/api/data-stack` (the document, or 503 with the source error),
-`/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, every
-id answers 404 (no mail source; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
+`/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
+answers 501 `{"error":"handled move not implemented"}` and an unknown id 404, changing nothing (the move into
+`handled/` is a separate reviewed change; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
 A slow SSE client whose queue overflows is disconnected, so the page re-syncs from the snapshot.
 
 ## Sources
@@ -40,6 +42,23 @@ A slow SSE client whose queue overflows is disconnected, so the page re-syncs fr
   same window), passed through with no key added, removed or reordered. Failure: `data_stack: null`,
   `sources.data_stack = {"ok": false, "error": "..."}` (exit status, timeout, not valid JSON; never the command's output).
   No UI for it.
+- **Mail** (SPEC 3.4, read-only): `--mail-dir/*.md` (not recursive) are `handled: false`; `--mail-dir/handled/*.md` are
+  `handled: true`. Nothing else under correspondence is read (no other mailbox, README, dotfile, subdirectory or
+  symlink, including a symlinked `handled/`); names must match `[A-Za-z0-9._-]+\.md` and the file must be a regular
+  file. A file is read up to 256 KB (then `\n\n[truncated]`); unreadable files are skipped silently. Fields: `id` =
+  filename stem; `from` / `from_name` = the `**From:**` line (markdown stripped, 64 chars); `subject` = `**Subject:**`
+  (200 chars; `(no subject)` when absent); `received_at` = the `**Date:**` day (YYYY-MM-DD) plus the time of day of
+  the file's mtime in Europe/Paris, or the mtime alone when Date is missing or invalid; `handled_at` = the mtime
+  for handled files, else `null`; `tag` = the first words of `**Asking for:**` up to 40 chars, else `""`;
+  `from_kind` from the roster when the sender's first word is a roster name, else `null`; `from_model` is always `null`
+  (nothing in a letter says it). Headers are looked for in the first 15 lines only. **Snapshot size: every unhandled
+  letter plus the newest 100 handled (by mtime).** Both directories are scanned every 5 s with `os.scandir`
+  (name, size, mtime_ns); only new or changed files are re-read, and one SSE `mail` event (the full Message) goes out
+  per new or changed visible message. A letter moved into `handled/` is the same id with `handled: true`, one event;
+  a vanished file just drops out of the next snapshot (no event). The initial load sends no events.
+  **Privacy: no body, subject or sender is ever logged (stderr shows only counts or exception type names); the
+  collector writes nothing under correspondence.** `sources.mail` = `{"ok": true, "unhandled": n, "handled": n}` (all
+  handled files counted, not only the visible ones) or `{"ok": false, "error": "no mail directory"}`.
 - **Agents**: the mod's events, below. No mod, `agents` is `[]` and `sources.agents` is
   `{"ok": false, "error": "no mod connected"}` (plus `dropped` when above 0).
 
@@ -95,7 +114,7 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
 
 ## Not done
 
-No mail source (`mail` is always `[]`); no persistent install (systemd or cron is the owner's); no data-stack panel; no
+No move of a letter into `handled/` (POST answers 501); no persistent install (systemd or cron is the owner's); no data-stack panel; no
 rate limit on ingest beyond the size limits; never run against the real meter, `eliot` or mod in this work order.
 
 ## Tests

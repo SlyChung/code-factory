@@ -513,6 +513,12 @@ const failJson = (status, obj) => Promise.resolve({ ok: false, status, json: () 
 const clipboard = (mode) => { const w = []; return { w, nav: { clipboard: { writeText: (s) => { w.push(s); return mode === "reject" ? Promise.reject(new Error("denied")) : mode === "throw" ? (() => { throw new Error("x"); })() : Promise.resolve(); } } } }; };
 const byId = (id) => snapshot.mail.find((m) => m.id === id);
 
+test("collector mail: a message with tag '' and null from_kind/from_model renders without null text", async () => {
+  const { ids } = await boot((s) => { s.mail.forEach((m) => { m.tag = ""; m.from_kind = null; m.from_model = null; }); });
+  assert.doesNotMatch(text(ids["body-mail"]), /null|undefined/);
+  assert.equal(items(ids).length, 3);
+});
+
 test("mail: list and viewer render from the sample", async () => {
   const { ids } = await boot();
   const body = ids["body-mail"];

@@ -415,8 +415,13 @@
   }
 
   // SPEC 5.5 "Copy for Claude Design" payload, exact.
+  // The known parts of "kind · model": the collector sends null where the sender is not in its roster.
+  function fromParts(msg) {
+    return [msg.from_kind, msg.from_model].filter(function (x) { return x !== null && x !== undefined && x !== ""; });
+  }
   function copyPayload(msg) {
-    return "# " + msg.subject + "\n\nFrom: " + msg.from_name + " (" + msg.from_kind + " · " + msg.from_model + ")\n" +
+    var parts = fromParts(msg);
+    return "# " + msg.subject + "\n\nFrom: " + msg.from_name + (parts.length ? " (" + parts.join(" · ") + ")" : "") + "\n" +
       "Received: " + formatReceived(msg.received_at) + " · " + msg.id + "\n\n" + msg.body_md;
   }
 
@@ -448,7 +453,7 @@
     var items = shown.map(function (m) {
       var t = ms(m.received_at), sec = t === null ? 0 : Math.max(0, (nowMs - t) / 1000);
       return { msg: m, ageText: formatMailAge(sec), old: !m.handled && sec >= 3600,
-        tagText: (m.tag || "") + (m.handled ? " · handled" : "") };
+        tagText: [m.tag || "", m.handled ? "handled" : ""].filter(Boolean).join(" · ") };
     });
     return { items: items, unhandledCount: unhandled.length, allCount: all.length,
       summary: unhandled.length ? unhandled.length + " unhandled · oldest " + mb.oldestText : "0 unhandled",
@@ -548,7 +553,7 @@
     CLIPBOARD_BLOCKED: CLIPBOARD_BLOCKED, mailNewestFirst: mailNewestFirst, mailView: mailView,
     resolveSelection: resolveSelection, nextAfterHandled: nextAfterHandled, mailKicker: mailKicker,
     parseInline: parseInline, parseMarkdown: parseMarkdown,
-    syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt };
+    fromParts: fromParts, syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.FleetLogic = api;
 })();

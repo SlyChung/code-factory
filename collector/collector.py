@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import mail_source       # noqa: E402
 import agent_ingest      # noqa: E402
 import datastack_source  # noqa: E402
 import usage_source      # noqa: E402
@@ -60,7 +61,8 @@ class App:
     """The collector's state and sources. No networking here except through the injected pieces."""
 
     def __init__(self, meter_path, threshold_path=None, eliot_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
-                 handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS):
+                 handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
+                 mail_dir=None):
         self.clock = clock
         self.static = os.path.realpath(static_dir)
         self.handled_enabled = handled_enabled
@@ -71,6 +73,23 @@ class App:
         self.subscribers = []
         self.stop = threading.Event()
         self._sent = {}     # event name -> last JSON broadcast by poll_once
+        self.mail = None
+        if mail_dir:
+            self.mail = mail_source.MailSource(mail_dir, self.usage_src.tz)
+            self.mail.refresh()     # the initial load: in the snapshot, no events
+
+    def poll_mail(self):
+        """Rescan the mail directories; one `mail` event per new or changed message. Logs nothing about letters."""
+        if self.mail is not None:
+            for msg in self.mail.refresh():
+                self.broadcast("mail", msg)
+
+    def mail_loop(self, interval=mail_source.POLL_INTERVAL):
+        while not self.stop.wait(interval):
+            try:
+                self.poll_mail()
+            except Exception as e:     # the type only: never a message that could quote a letter
+                sys.stderr.write("mail poll failed: %s\n" % type(e).__name__)
 
     def iso(self, ts):
         return self.usage_src.iso(ts)
@@ -101,9 +120,12 @@ class App:
     def snapshot(self):
         usage, usage_src = self.usage_src.poll()
         data_stack, ds_src = self.data_src.get()
-        return {"now": self.iso(self.clock()), "agents": self.fleet.agents(), "usage": usage, "mail": [],
-                "data_stack": data_stack,
-                "sources": {"usage": usage_src, "data_stack": ds_src, "agents": self.fleet.status()}}
+        sources = {"usage": usage_src, "data_stack": ds_src, "agents": self.fleet.status()}
+        if self.mail is not None:
+            sources["mail"] = self.mail.status()
+        return {"now": self.iso(self.clock()), "agents": self.fleet.agents(), "usage": usage,
+                "mail": self.mail.messages() if self.mail is not None else [],
+                "data_stack": data_stack, "sources": sources}
 
     def poll_once(self):
         """Re-read the sources and broadcast `usage`, `data_stack`, `sources` for what changed since the last poll."""
@@ -254,7 +276,11 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         if origin is not None and origin not in ("http://localhost:%d" % port, "http://127.0.0.1:%d" % port):
             return self._json(403, {"error": "cross-origin request refused"})
-        # The collector has no mail source: the list is always empty, so every id is unknown.
+        # Read-only mail: a known id is answered 501 (the move into handled/ is a separate reviewed change), an
+        # unknown one 404. Nothing is changed either way. The id from the URL is never echoed.
+        app = self.server.app
+        if app.mail is not None and app.mail.has(m.group(1)):
+            return self._json(501, {"error": "handled move not implemented"})
         return self._json(404, {"error": "unknown message id"})
 
     def _no(self):
@@ -303,7 +329,9 @@ def build_parser():
     ap.add_argument("--series-file", help="persist the hourly usage series here (atomic write; off by default)")
     ap.add_argument("--static-dir", default=DEFAULT_STATIC, help=argparse.SUPPRESS)
     ap.add_argument("--poll-interval", type=float, default=POLL_INTERVAL, metavar="SECONDS")
-    ap.add_argument("--enable-handled", action="store_true", help="enable POST /api/mail/{id}/handled (answers 404: no mail source)")
+    ap.add_argument("--enable-handled", action="store_true", help="enable POST /api/mail/{id}/handled (answers 501 for a known id, 404 otherwise: the move is not built)")
+    ap.add_argument("--mail-dir", help="the letters for the owner (default <ELIOT>/correspondence/owner/; read-only; *.md here are "
+                    "unhandled, *.md in handled/ are handled)")
     return ap
 
 
@@ -313,10 +341,11 @@ def main(argv=None):
     meter = args.meter or os.path.join(root, "_tools", "write_fence", "usage", "meter.json")
     cmd = args.eliot_cmd or (shlex.quote(os.path.join(root, "pipelines", "status", "bin", "eliot")) + " status --json")
     sock = args.socket or default_socket_path()
+    mail_dir = args.mail_dir or os.path.join(root, "correspondence", "owner")
     if not args.poll_interval > 0:
         sys.exit("--poll-interval must be greater than 0")
     app = App(meter, eliot_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,
-              handled_enabled=args.enable_handled)
+              handled_enabled=args.enable_handled, mail_dir=mail_dir)
     ingest = agent_ingest.IngestServer(app.fleet, sock)
     try:
         ingest.start()
@@ -324,9 +353,10 @@ def main(argv=None):
         sys.exit("cannot start the agent socket: %s" % e)
     srv = Server((HOST, args.port), app)
     threading.Thread(target=app.poll_loop, args=(args.poll_interval,), daemon=True).start()
+    threading.Thread(target=app.mail_loop, daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
     print("serving on http://localhost:%d (bound %s); meter %s; socket %s; handled POST %s"
-          % (srv.server_address[1], HOST, meter, sock, "enabled (always 404)" if args.enable_handled else "disabled"), flush=True)
+          % (srv.server_address[1], HOST, meter, sock, "enabled (answers 501/404)" if args.enable_handled else "disabled"), flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
