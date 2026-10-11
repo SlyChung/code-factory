@@ -1,0 +1,5 @@
+{
+  "name": "eliot-fleet-monitor",
+  "version": "0.1.0",
+  "description": "Content-free agent state reporter for the ELIOT fleet monitor (state, timing, tool names, task counts, token counts, context percent)."
+}
