@@ -47,6 +47,7 @@ REPLAY_INTERVAL = 3.0  # seconds between scripted events, and the quiet time bef
 PING_INTERVAL = 15.0   # seconds between ": ping" comment lines (SPEC 3.5)
 NEW_SUBAGENT_ID = "pipelines/label_threads"  # the subagent that appears and is later removed (not in the sample)
 NEW_MAIL_ID = "msg-0419"                      # the message that arrives (not in the sample); re-sent each loop
+REQUEST_TIMEOUT = 10.0                        # seconds a client may stall while sending a request; not applied to /events
 MAX_BODY = 1024                               # bytes; a larger POST body gets 413
 HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
 DISABLED = {"error": "handled POST is disabled"}
@@ -193,6 +194,16 @@ class Replay:
 class Handler(BaseHTTPRequestHandler):
     server_version = "FleetSample/5"
 
+    def setup(self):
+        self.timeout = getattr(self.server, "request_timeout", REQUEST_TIMEOUT)
+        super().setup()
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except TimeoutError:
+            self.close_connection = True  # a stalled client: just close
+
     def _send(self, code, body, ctype, head=False):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -218,6 +229,7 @@ class Handler(BaseHTTPRequestHandler):
             pass  # the client went away (broken pipe, reset), even before the headers: the normal end of a stream
 
     def _stream(self, head):
+        self.connection.settimeout(None)  # the stream only writes; the request read timeout must not end it
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -350,8 +362,10 @@ class Server(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, addr, handler, replay_interval, ping_interval, handled_enabled=False):
+    def __init__(self, addr, handler, replay_interval, ping_interval, handled_enabled=False,
+                 request_timeout=REQUEST_TIMEOUT):
         super().__init__(addr, handler)
+        self.request_timeout = request_timeout
         self.replay_interval = replay_interval
         self.ping_interval = ping_interval
         self.sample = load_sample()  # never modified; handled state lives in self.handled
@@ -433,8 +447,9 @@ class Server(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-def make_server(port=8765, replay_interval=REPLAY_INTERVAL, ping_interval=PING_INTERVAL, handled_enabled=False):
-    return Server((HOST, port), Handler, replay_interval, ping_interval, handled_enabled)
+def make_server(port=8765, replay_interval=REPLAY_INTERVAL, ping_interval=PING_INTERVAL, handled_enabled=False,
+                request_timeout=REQUEST_TIMEOUT):
+    return Server((HOST, port), Handler, replay_interval, ping_interval, handled_enabled, request_timeout)
 
 
 def main(argv=None):

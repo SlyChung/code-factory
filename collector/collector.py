@@ -43,6 +43,7 @@ SUBSCRIBER_QUEUE = 1000
 HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
 COOKIE_NAME = "eliot_monitor"
 LOGIN_MAX_BODY = 1024
+REQUEST_TIMEOUT = 10.0   # seconds a client may stall while sending a request (line, headers or body); not applied to /events
 
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("text/javascript", ".js")
@@ -184,6 +185,19 @@ class App:
 class Handler(BaseHTTPRequestHandler):
     server_version = "FleetCollector/1"
 
+    def setup(self):
+        # Read timeout for the request socket (StreamRequestHandler.setup applies self.timeout). The /events stream
+        # clears it (see _stream): that path only writes, and an idle gap there is normal.
+        self.timeout = getattr(self.server, "request_timeout", REQUEST_TIMEOUT)
+        super().setup()
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except TimeoutError:
+            # A stalled client (mid-line, mid-headers or mid-body): just close. Nothing about it is logged.
+            self.close_connection = True
+
     def _send(self, code, body, ctype):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -324,6 +338,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _stream(self):
         srv, app = self.server, self.server.app
+        self.connection.settimeout(None)   # the stream only writes; the request read timeout must not end it
         sub = app.subscribe()   # registered before the headers go out: a client that has them will get every event
         try:
             self.send_response(200)
@@ -403,8 +418,9 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, addr, app, ping_interval=PING_INTERVAL):
+    def __init__(self, addr, app, ping_interval=PING_INTERVAL, request_timeout=REQUEST_TIMEOUT):
         super().__init__(addr, Handler)
+        self.request_timeout = request_timeout
         self.app = app
         self.ping_interval = ping_interval
         self.stop = threading.Event()

@@ -56,8 +56,14 @@ itself shows a "Not signed in" notice when `/api/snapshot` answers 401). The Uni
 - A request to a protected route without the right cookie gets `401 {"error":"unauthorized"}` (a malformed `Cookie`
   header counts as no cookie). The `EventSource` sends the cookie by itself; a stream that fails is checked once with a
   snapshot request and, on 401, the page shows the notice and stops retrying.
-- A restart makes a new token, so a cookie from an earlier run gets 401 until the new link is opened. Cookies are keyed
-  by host, not port, so another service on `localhost` can see (and overwrite) a cookie named `eliot_monitor`.
+- A restart makes a new token, so a cookie from an earlier run gets 401 until the new link is opened.
+- `SameSite=Strict` does NOT separate this collector from other localhost ports: `localhost:8765` and any other
+  `localhost:<port>` are the same site (cookies are keyed by host, not port), so the browser sends the cookie to ANY
+  localhost service, and any such service can also overwrite a cookie named `eliot_monitor`. `SameSite` and `HttpOnly`
+  only limit cross-site pages and page scripts; they give no protection against other local services. That is the same
+  trust boundary as "any process running as the owner".
+- A client that stalls while sending a request (mid-line, mid-headers or mid-body) is disconnected after 10 s
+  (`REQUEST_TIMEOUT`). The `/events` stream is exempt: it only writes, and idle gaps there are normal.
 
 What this does NOT do: any process running as the owner can read the collector's stdout or its memory, and so can read the
 token. The token keeps out anything that does not go looking, for example an agent running `curl localhost:8765`. It is
