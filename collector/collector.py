@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Fleet monitor collector (WO-58a): the real server behind the page in static/.
+
+    python3 collector/collector.py [--port 8765] [--meter PATH] [--eliot-cmd CMD] [--socket PATH] ...
+
+Binds 127.0.0.1 only. GET only (plus the disabled-by-default POST /api/mail/{id}/handled). Writes nothing but its
+own Unix socket file and, if --series-file is given, that file. Standard library only. See collector/README.md.
+"""
+import argparse
+import json
+import mimetypes
+import os
+import queue
+import re
+import shlex
+import signal
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlsplit
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import agent_ingest      # noqa: E402
+import datastack_source  # noqa: E402
+import usage_source      # noqa: E402
+
+REPO = os.path.realpath(os.path.join(HERE, ".."))
+DEFAULT_STATIC = os.path.join(REPO, "static")
+HOST = "127.0.0.1"
+PING_INTERVAL = 15.0
+POLL_INTERVAL = 30.0
+SUBSCRIBER_QUEUE = 1000
+HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
+
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+
+
+def frame(event, data):
+    """One SSE message: `event:` and a single-line `data:` (compact JSON), ended by a blank line."""
+    return "event: %s\ndata: %s\n\n" % (event, json.dumps(data, separators=(",", ":"), ensure_ascii=False))
+
+
+def dumps(obj):
+    return json.dumps(obj, ensure_ascii=False).encode("utf-8")
+
+
+class Subscriber:
+    def __init__(self):
+        self.q = queue.Queue(SUBSCRIBER_QUEUE)
+        self.lost = False   # set when the queue overflowed: the stream is closed so the page re-syncs by snapshot
+
+
+class App:
+    """The collector's state and sources. No networking here except through the injected pieces."""
+
+    def __init__(self, meter_path, threshold_path=None, eliot_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
+                 handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS):
+        self.clock = clock
+        self.static = os.path.realpath(static_dir)
+        self.handled_enabled = handled_enabled
+        self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock)
+        self.data_src = datastack_source.DataStackSource(eliot_argv or [],clock=mono, cache_seconds=data_stack_cache)
+        self.fleet = agent_ingest.Fleet(self.broadcast, self.iso, clock=clock)
+        self.lock = threading.Lock()
+        self.subscribers = []
+        self.stop = threading.Event()
+        self._sent = {}     # event name -> last JSON broadcast by poll_once
+
+    def iso(self, ts):
+        return self.usage_src.iso(ts)
+
+    # -------------------------------------------------------------- SSE
+    def subscribe(self):
+        s = Subscriber()
+        with self.lock:
+            self.subscribers.append(s)
+        return s
+
+    def unsubscribe(self, s):
+        with self.lock:
+            if s in self.subscribers:
+                self.subscribers.remove(s)
+
+    def broadcast(self, event, data):
+        item = (event, data)
+        with self.lock:
+            subs = list(self.subscribers)
+        for s in subs:
+            try:
+                s.q.put_nowait(item)
+            except queue.Full:
+                s.lost = True
+
+    # -------------------------------------------------------------- state
+    def snapshot(self):
+        usage, usage_src = self.usage_src.poll()
+        data_stack, ds_src = self.data_src.get()
+        return {"now": self.iso(self.clock()), "agents": self.fleet.agents(), "usage": usage, "mail": [],
+                "data_stack": data_stack,
+                "sources": {"usage": usage_src, "data_stack": ds_src, "agents": self.fleet.status()}}
+
+    def poll_once(self):
+        """Re-read the sources and broadcast `usage`, `data_stack`, `sources` for what changed since the last poll."""
+        snap = self.snapshot()
+        for name, value in (("usage", snap["usage"]), ("data_stack", snap["data_stack"]), ("sources", snap["sources"])):
+            blob = json.dumps(value, ensure_ascii=False)
+            if self._sent.get(name) != blob:
+                self._sent[name] = blob
+                self.broadcast(name, value)
+        return snap
+
+    def poll_loop(self, interval):
+        while not self.stop.wait(interval):
+            try:
+                self.poll_once()
+            except Exception as e:  # a source bug must not stop the others
+                sys.stderr.write("poll failed: %s\n" % type(e).__name__)
+
+    # -------------------------------------------------------------- static files
+    def resolve_static(self, rel):
+        """Map a URL-relative path to a file inside the static dir, or None. Refuses traversal and symlink escapes."""
+        if "\x00" in rel or "\\" in rel:
+            return None
+        parts = [p for p in rel.split("/") if p != ""]
+        if any(p in (".", "..") for p in parts):
+            return None
+        path = os.path.realpath(os.path.join(self.static, *parts))
+        if path != self.static and not path.startswith(self.static + os.sep):
+            return None
+        return path if os.path.isfile(path) else None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "FleetCollector/1"
+
+    def _send(self, code, body, ctype):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _text(self, code, text):
+        self._send(code, (text + "\n").encode("utf-8"), "text/plain; charset=utf-8")
+
+    def _json(self, code, obj):
+        self._send(code, dumps(obj), "application/json; charset=utf-8")
+
+    def _allowed_host(self):
+        port = self.server.server_address[1]
+        host = (self.headers.get("Host") or "").strip().lower()
+        return host in ("localhost:%d" % port, "127.0.0.1:%d" % port)
+
+    def _guard(self):
+        """Host check against DNS rebinding. True when the request may proceed."""
+        if not self._allowed_host():
+            self.close_connection = True
+            self._text(421, "misdirected request: use http://localhost:%d" % self.server.server_address[1])
+            return False
+        return True
+
+    def do_GET(self):
+        if not self._guard():
+            return
+        app = self.server.app
+        raw = urlsplit(self.path).path
+        if "%2f" in raw.lower() or "%5c" in raw.lower() or "%00" in raw:
+            return self._text(400, "bad path")
+        path = unquote(raw)
+        if path == "/api/snapshot":
+            return self._json(200, app.snapshot())
+        if path == "/api/data-stack":
+            doc, src = app.data_src.get()
+            if src.get("ok"):
+                return self._json(200, doc)
+            return self._json(503, src)
+        if path == "/events":
+            return self._events()
+        if path == "/":
+            target = app.resolve_static("index.html")
+        elif path.startswith("/static/"):
+            target = app.resolve_static(path[len("/static/"):])
+        else:
+            target = None
+        if target is None:
+            return self._text(404, "not found")
+        ctype = mimetypes.guess_type(target)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype == "application/json":
+            ctype += "; charset=utf-8"
+        with open(target, "rb") as f:
+            self._send(200, f.read(), ctype)
+
+    def _events(self):
+        try:
+            self._stream()
+        except OSError:
+            pass  # the client went away: the normal end of a stream
+
+    def _stream(self):
+        srv, app = self.server, self.server.app
+        sub = app.subscribe()   # registered before the headers go out: a client that has them will get every event
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.flush()
+            self.close_connection = True
+            next_ping = time.monotonic() + srv.ping_interval
+            while not srv.stop.is_set() and not sub.lost:
+                out = []
+                try:
+                    event, data = sub.q.get(timeout=max(0.0, min(0.2, next_ping - time.monotonic())))
+                    out.append(frame(event, data))
+                    while len(out) < 100:
+                        try:
+                            event, data = sub.q.get_nowait()
+                        except queue.Empty:
+                            break
+                        out.append(frame(event, data))
+                except queue.Empty:
+                    pass
+                if time.monotonic() >= next_ping:
+                    out.append(": ping\n\n")
+                    next_ping += srv.ping_interval
+                if out:
+                    self.wfile.write("".join(out).encode("utf-8"))
+                    self.wfile.flush()
+        finally:
+            app.unsubscribe(sub)
+
+    def do_POST(self):
+        if not self._guard():
+            return
+        raw = urlsplit(self.path).path
+        m = HANDLED_ROUTE.match(unquote(raw)) if "%2f" not in raw.lower() and "%5c" not in raw.lower() else None
+        if not m:
+            return self._text(405, "method not allowed")
+        self.close_connection = True   # the body is never read
+        if not self.server.app.handled_enabled:
+            return self._json(403, {"error": "handled POST is disabled"})
+        origin = self.headers.get("Origin")
+        port = self.server.server_address[1]
+        if origin is not None and origin not in ("http://localhost:%d" % port, "http://127.0.0.1:%d" % port):
+            return self._json(403, {"error": "cross-origin request refused"})
+        # The collector has no mail source: the list is always empty, so every id is unknown.
+        return self._json(404, {"error": "unknown message id"})
+
+    def _no(self):
+        if self._guard():
+            self._text(405, "method not allowed")
+
+    do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _no
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, addr, app, ping_interval=PING_INTERVAL):
+        super().__init__(addr, Handler)
+        self.app = app
+        self.ping_interval = ping_interval
+        self.stop = threading.Event()
+        self.errors = []
+
+    def server_close(self):
+        self.stop.set()
+        super().server_close()
+
+    def handle_error(self, request, client_address):
+        self.errors.append(sys.exc_info()[1])
+        super().handle_error(request, client_address)
+
+
+def default_socket_path():
+    run = os.environ.get("XDG_RUNTIME_DIR")
+    if run:
+        return os.path.join(run, "eliot-monitor", "mod.sock")
+    return os.path.join(os.path.expanduser("~"), ".local", "state", "eliot-monitor", "mod.sock")
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--eliot-root", help="the ELIOT root (default: the parent of this repository)")
+    ap.add_argument("--meter", help="usage meter.json (default <ELIOT>/_tools/write_fence/usage/meter.json)")
+    ap.add_argument("--eliot-cmd", help="command printing the data-stack JSON (default <ELIOT>/pipelines/status/bin/eliot status --json)")
+    ap.add_argument("--socket", help="Unix socket for the mod (default $XDG_RUNTIME_DIR/eliot-monitor/mod.sock)")
+    ap.add_argument("--series-file", help="persist the hourly usage series here (atomic write; off by default)")
+    ap.add_argument("--static-dir", default=DEFAULT_STATIC, help=argparse.SUPPRESS)
+    ap.add_argument("--poll-interval", type=float, default=POLL_INTERVAL, metavar="SECONDS")
+    ap.add_argument("--enable-handled", action="store_true", help="enable POST /api/mail/{id}/handled (answers 404: no mail source)")
+    return ap
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    root = os.path.realpath(args.eliot_root) if args.eliot_root else os.path.realpath(os.path.join(REPO, ".."))
+    meter = args.meter or os.path.join(root, "_tools", "write_fence", "usage", "meter.json")
+    cmd = args.eliot_cmd or (shlex.quote(os.path.join(root, "pipelines", "status", "bin", "eliot")) + " status --json")
+    sock = args.socket or default_socket_path()
+    if not args.poll_interval > 0:
+        sys.exit("--poll-interval must be greater than 0")
+    app = App(meter, eliot_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,
+              handled_enabled=args.enable_handled)
+    ingest = agent_ingest.IngestServer(app.fleet, sock)
+    try:
+        ingest.start()
+    except (agent_ingest.SocketRefused, OSError) as e:
+        sys.exit("cannot start the agent socket: %s" % e)
+    srv = Server((HOST, args.port), app)
+    threading.Thread(target=app.poll_loop, args=(args.poll_interval,), daemon=True).start()
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    print("serving on http://localhost:%d (bound %s); meter %s; socket %s; handled POST %s"
+          % (srv.server_address[1], HOST, meter, sock, "enabled (always 404)" if args.enable_handled else "disabled"), flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        app.stop.set()
+        ingest.close()
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    main()

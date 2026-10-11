@@ -1,0 +1,554 @@
+"""Agent state ingest: the mod's wire protocol v1.1 (HTTP/1.1 over a Unix socket, see README.md) and the SPEC 3.2
+Agent objects.
+
+Allowlist, not blocklist: every line is validated field by field; keys outside the table are discarded, and a line
+that fails is dropped, counted, and never echoed (not in a response, not in a log, not to a client). The only thing
+written back is a status code with a fixed text. The collector alone decides kind, parent, order and ids."""
+import http.server
+import json
+import os
+import re
+import socket
+import socketserver
+import stat
+import threading
+import time
+import unicodedata
+from urllib.parse import urlsplit
+
+SESSION_TIMEOUT = 300.0       # a session with no accepted line (ping included) for this long is dead
+SWEEP_INTERVAL = 15.0         # seconds between sweeps for dead sessions
+MAX_LINE = 4096
+MAX_BODY = 64 * 1024
+MAX_LINES = 200
+MAX_SUBAGENTS = 32            # per agent, across its sessions
+MAX_SESSIONS = 64
+MAX_SESSIONS_PER_AGENT = 8
+HISTORY_SECONDS = 15 * 60
+SUB_EMIT_EVERY = 10.0         # seconds; a live subagent's heartbeat event is sent at most this often
+REQUEST_TIMEOUT = 10.0        # a client that stalls while sending a request is cut off
+SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+ROSTER = {   # agent name -> kind (SPEC 4.2); order is the fixed section order
+    "vault": "core", "orchestrator": "core", "inspector": "core",
+    "pipelines": "trade", "parsers": "trade",
+    "dragoman": "daemon", "sandman": "daemon",
+    "trunk": "memory", "graph": "memory",
+}
+STATES = ("working", "idle", "waiting")
+PREC = {"working": 3, "waiting": 2, "idle": 1}
+
+# event -> {field: validator-name}; fields not listed here are discarded. All listed fields are required except
+# `tokens` on the context event.
+EVENT_FIELDS = {
+    "hello": {"session": "sid", "agent": "name", "model": "model?"},
+    "state": {"session": "sid", "state": "state"},
+    "tool": {"session": "sid", "tool": "tool"},
+    "task": {"session": "sid", "title": "title", "done": "count", "total": "count"},
+    "context": {"session": "sid", "context_pct": "pct", "tokens": "tokens?"},
+    "subagent_start": {"session": "sid", "subagent": "id", "name": "label"},
+    "subagent_stop": {"session": "sid", "subagent": "id"},
+    "ping": {"session": "sid"},
+    "bye": {"session": "sid"},
+}
+
+
+class Invalid(Exception):
+    shaped = False   # True when the line was a JSON object with v == 1 (it failed later, on its content)
+
+
+def clean_text(value, cap, allow_empty=False):
+    """Control and format characters removed, line separators removed, truncated to cap characters."""
+    if not isinstance(value, str):
+        raise Invalid("not a string")
+    out = "".join(c for c in value if unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"))
+    out = out.strip()[:cap].strip()
+    if not out and not allow_empty:
+        raise Invalid("empty string")
+    return out
+
+
+def _int(value, lo, hi):
+    if isinstance(value, bool) or not isinstance(value, int) or not lo <= value <= hi:
+        raise Invalid("bad integer")
+    return value
+
+
+def _validate_field(kind, value):
+    kind = kind.rstrip("?") if kind != "tokens?" else kind
+    if kind == "sid":
+        if not isinstance(value, str) or not SESSION_RE.fullmatch(value):
+            raise Invalid("bad session id")
+        return value
+    if kind == "name":
+        return clean_text(value, 32)
+    if kind == "id":
+        return clean_text(value, 64)
+    if kind == "model":
+        return clean_text(value, 32, allow_empty=True)
+    if kind == "state":
+        if value not in STATES:
+            raise Invalid("bad state")
+        return value
+    if kind == "tool":
+        return clean_text(value, 64)
+    if kind == "title":
+        return clean_text(value, 80)
+    if kind == "label":
+        return clean_text(value, 40).replace("/", "_")
+    if kind == "count":
+        return _int(value, 0, 1000000)
+    if kind == "pct":
+        return _int(value, 0, 100)
+    if kind == "tokens?":
+        if not isinstance(value, dict):
+            raise Invalid("tokens not an object")
+        return {"input": _int(value.get("input"), 0, 10 ** 12), "output": _int(value.get("output"), 0, 10 ** 12)}
+    raise Invalid("unknown validator")
+
+
+def parse_line(raw):
+    """One raw line (bytes, no newline) -> (event, fields dict) or raises Invalid. Unknown keys are discarded."""
+    if len(raw) > MAX_LINE:
+        raise Invalid("line too long")
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        raise Invalid("not JSON")
+    if not isinstance(obj, dict):
+        raise Invalid("not an object")
+    v = obj.get("v")
+    if isinstance(v, bool) or not isinstance(v, int) or v != 1:
+        raise Invalid("bad version")
+    try:
+        event = obj.get("event")
+        if not isinstance(event, str) or event not in EVENT_FIELDS:
+            raise Invalid("unknown event")
+        fields = {}
+        for key, kind in EVENT_FIELDS[event].items():
+            optional = kind.endswith("?")
+            if key not in obj:
+                if optional:
+                    continue
+                raise Invalid("missing field")
+            fields[key] = _validate_field(kind, obj[key])
+        if event == "task" and fields["done"] > fields["total"]:
+            raise Invalid("done exceeds total")
+    except Invalid as e:
+        e.shaped = True
+        raise
+    return event, fields
+
+
+class _Session:
+    def __init__(self, sid, agent, now):
+        self.sid, self.agent = sid, agent
+        self.state, self.tool, self.task, self.ctx, self.tokens = "idle", None, None, None, None
+        self.last = now        # last accepted event that is not a ping (drives the agent's last_update)
+        self.last_seen = now   # last accepted line of any kind, ping included (drives the session timeout)
+        self.subs = {}         # subagent wire id -> _Sub
+
+
+class _Sub:
+    def __init__(self, wire_id, agent, name, now, obj_id):
+        self.wire_id, self.agent, self.name = wire_id, agent, name
+        self.id, self.since, self.last, self.emitted = obj_id, now, now, now
+
+
+class _Rec:
+    def __init__(self, name, kind, order, now):
+        self.name, self.kind, self.order = name, kind, order
+        self.model = ""
+        self.state, self.state_since, self.last = "offline", now, now
+        self.segments = []
+        self.tool_calls = []
+        self.sessions = {}
+
+
+class Fleet:
+    """All agent state. Thread-safe. emit(event, data) is called (under the lock, so in order) for SSE events;
+    iso(ts) renders an epoch time with the display offset."""
+
+    def __init__(self, emit, iso, clock=time.time):
+        self.emit, self.iso, self.clock = emit, iso, clock
+        self.lock = threading.Lock()
+        self.recs = {}
+        self.sessions = {}
+        self.dropped = 0
+        self._next = 0
+
+    # -------------------------------------------------------------- output
+    def _primary(self, rec):
+        if not rec.sessions:
+            return None
+        return max(rec.sessions.values(), key=lambda s: (PREC[s.state], s.last))
+
+    def _history(self, segments, calls, now):
+        cut = now - HISTORY_SECONDS
+        segs = [{"state": s["state"], "from": self.iso(s["from"]), "to": None if s["to"] is None else self.iso(s["to"])}
+                for s in segments if s["to"] is None or s["to"] >= cut]
+        return {"segments": segs, "tool_calls": [self.iso(t) for t in calls if t >= cut]}
+
+    def _agent_obj(self, rec, now):
+        p = self._primary(rec)
+        obj = {"id": rec.name, "name": rec.name, "kind": rec.kind, "parent": None, "model": rec.model,
+               "state": rec.state, "task": dict(p.task) if p and p.task else None,
+               "tool": p.tool if p else None, "context_pct": p.ctx if p else None,
+               "last_update": self.iso(rec.last), "state_since": self.iso(rec.state_since),
+               "waiting_message_id": None, "history": self._history(rec.segments, rec.tool_calls, now)}
+        if p and p.tokens:
+            obj["tokens"] = dict(p.tokens)
+        return obj
+
+    def _sub_obj(self, sub, rec, now):
+        return {"id": sub.id, "name": sub.name, "kind": "subagent", "parent": rec.name, "model": rec.model,
+                "state": "working", "task": None, "tool": None,
+                "context_pct": None, "last_update": self.iso(sub.last), "state_since": self.iso(sub.since),
+                "waiting_message_id": None,
+                "history": self._history([{"state": "working", "from": sub.since, "to": None}], [], now)}
+
+    def agents(self):
+        """The snapshot's agent list: roster order, each followed by its live subagents in spawn order."""
+        with self.lock:
+            now = self.clock()
+            out = []
+            for rec in sorted(self.recs.values(), key=lambda r: r.order):
+                out.append(self._agent_obj(rec, now))
+                subs = sorted((s for ses in rec.sessions.values() for s in ses.subs.values()), key=lambda s: (s.since, s.id))
+                out.extend(self._sub_obj(s, rec, now) for s in subs)
+            return out
+
+    def status(self):
+        with self.lock:
+            n = len(self.sessions)
+            if n == 0:
+                src = {"ok": False, "error": "no mod connected"}
+                if self.dropped:
+                    src["dropped"] = self.dropped
+                return src
+            return {"ok": True, "sessions": n, "dropped": self.dropped}
+
+    # -------------------------------------------------------------- state changes (lock held)
+    def _set_state(self, rec, new, now):
+        if new == rec.state:
+            return
+        if rec.segments:
+            rec.segments[-1]["to"] = now
+        rec.segments.append({"state": new, "from": now, "to": None})
+        rec.state, rec.state_since = new, now
+
+    def _recompute(self, rec, now):
+        merged = max((s.state for s in rec.sessions.values()), key=lambda x: PREC[x]) if rec.sessions else "offline"
+        self._set_state(rec, merged, now)
+
+    def _prune(self, rec, now):
+        cut = now - HISTORY_SECONDS
+        rec.segments = [s for s in rec.segments if s["to"] is None or s["to"] >= cut]
+        rec.tool_calls = [t for t in rec.tool_calls if t >= cut]
+
+    def _publish(self, rec, now):
+        self._prune(rec, now)
+        self.emit("agent", self._agent_obj(rec, now))
+
+    def _beat_subs(self, session, now):
+        rec = self.recs[session.agent]
+        for sub in session.subs.values():
+            sub.last = now
+            if now - sub.emitted >= SUB_EMIT_EVERY:
+                sub.emitted = now
+                self.emit("agent", self._sub_obj(sub, rec, now))
+
+    # -------------------------------------------------------------- the batch API
+    def drop(self):
+        with self.lock:
+            self.dropped += 1
+
+    def ingest(self, lines):
+        """Apply a batch of raw lines in order. -> "ok" | "bad" | "need_hello".
+        Lines that fail validation are dropped and counted (the batch is still "ok"); "bad" is returned when no line
+        was a JSON object with v == 1, or on a hello for a name outside the roster; "need_hello" stops the batch at
+        the first line that names an unknown session."""
+        shaped = 0
+        for raw in lines:
+            try:
+                event, f = parse_line(raw)
+            except Invalid as e:
+                shaped += 1 if e.shaped else 0
+                self.drop()
+                continue
+            shaped += 1
+            with self.lock:
+                result = self._apply(event, f)
+            if result != "ok":
+                return result
+        return "ok" if shaped else "bad"
+
+    def _open(self, f, now):
+        agent = f["agent"]
+        kind = ROSTER.get(agent)
+        if kind is None:
+            self.dropped += 1
+            return "bad"
+        s = self.sessions.get(f["session"])
+        if s is not None:                        # a repeated hello: same agent only, and only the model may change
+            if s.agent != agent:
+                self.dropped += 1
+                return "ok"
+            if f.get("model"):
+                self.recs[agent].model = f["model"]
+            s.last_seen = now
+            return "ok"
+        rec = self.recs.get(agent)
+        if len(self.sessions) >= MAX_SESSIONS or (rec is not None and len(rec.sessions) >= MAX_SESSIONS_PER_AGENT):
+            self.dropped += 1
+            return "ok"
+        if rec is None:
+            rec = self.recs[agent] = _Rec(agent, kind, list(ROSTER).index(agent), now)
+        s = _Session(f["session"], agent, now)
+        rec.sessions[s.sid] = s
+        self.sessions[s.sid] = s
+        if f.get("model"):
+            rec.model = f["model"]
+        rec.last = now
+        self._recompute(rec, now)
+        self._publish(rec, now)
+        return "ok"
+
+    def _apply(self, event, f):
+        """One validated event (lock held)."""
+        now = self.clock()
+        if event == "hello":
+            return self._open(f, now)
+        s = self.sessions.get(f["session"])
+        if s is None:
+            return "need_hello"
+        s.last_seen = now
+        if event == "ping":
+            return "ok"                 # a keep-alive: never the agent's last_update
+        if event == "bye":
+            self._close(s)
+            return "ok"
+        if True:
+            rec = self.recs[s.agent]
+            s.last = rec.last = now
+            if event == "state":
+                s.state = f["state"]
+                self._recompute(rec, now)
+            elif event == "tool":
+                s.tool = f["tool"]
+                rec.tool_calls.append(now)
+                self.emit("tool_call", {"id": rec.name, "t": self.iso(now), "tool": s.tool})
+            elif event == "task":
+                s.task = {"title": f["title"], "done": f["done"], "total": f["total"]}
+            elif event == "context":
+                s.ctx = f["context_pct"]
+                if "tokens" in f:
+                    s.tokens = f["tokens"]
+            elif event == "subagent_start":
+                self._sub_start(s, rec, f, now)
+            elif event == "subagent_stop":
+                sub = s.subs.pop(f["subagent"], None)
+                if sub is not None:
+                    self.emit("agent_removed", {"id": sub.id})
+                else:
+                    self.dropped += 1
+            self._publish(rec, now)
+            self._beat_subs(s, now)
+            return "ok"
+
+    def _sub_start(self, s, rec, f, now):
+        wire = f["subagent"]
+        if wire in s.subs:
+            self.dropped += 1
+            return
+        live = [x for ses in rec.sessions.values() for x in ses.subs.values()]
+        if len(live) >= MAX_SUBAGENTS:
+            self.dropped += 1
+            return
+        taken = {x.id for x in live}
+        base = "%s/%s" % (rec.name, f["name"])
+        obj_id, n = base, 1
+        while obj_id in taken:
+            n += 1
+            obj_id = "%s~%d" % (base, n)
+        sub = _Sub(wire, rec.name, f["name"], now, obj_id)
+        s.subs[wire] = sub
+        self.emit("agent", self._sub_obj(sub, rec, now))
+
+    def sweep(self):
+        """Close every session whose last accepted line (ping included) is older than SESSION_TIMEOUT.
+        -> the number closed."""
+        with self.lock:
+            now = self.clock()
+            dead = [s for s in self.sessions.values() if now - s.last_seen > SESSION_TIMEOUT]
+            for s in dead:
+                self._close(s)
+            return len(dead)
+
+    def _close(self, s):
+        rec = self.recs[s.agent]
+        now = self.clock()
+        for sub in list(s.subs.values()):
+            self.emit("agent_removed", {"id": sub.id})
+        s.subs.clear()
+        del rec.sessions[s.sid]
+        del self.sessions[s.sid]
+        self._recompute(rec, now)
+        self._publish(rec, now)
+
+
+# ------------------------------------------------------------------ the socket
+
+class SocketRefused(Exception):
+    pass
+
+
+def prepare_socket_path(path):
+    """Create the parent directory (0700), refuse a group/other-accessible one, and clear a dead socket."""
+    parent = os.path.dirname(os.path.abspath(path))
+    if not os.path.isdir(parent):
+        os.makedirs(parent, mode=0o700)
+    elif stat.S_IMODE(os.stat(parent).st_mode) & 0o077:
+        raise SocketRefused("socket directory is accessible to group/other (must be mode 0700): %s" % parent)
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return
+    if not stat.S_ISSOCK(st.st_mode):
+        raise SocketRefused("%s exists and is not a socket" % path)
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    probe.settimeout(2.0)
+    try:
+        probe.connect(path)
+    except (ConnectionRefusedError, FileNotFoundError):
+        os.unlink(path)       # nobody is listening: left behind by a dead collector
+        return
+    except OSError as e:
+        raise SocketRefused("cannot tell whether %s is in use (%s)" % (path, type(e).__name__))
+    finally:
+        probe.close()
+    raise SocketRefused("another collector is already listening on %s" % path)
+
+
+class _IngestHandler(http.server.BaseHTTPRequestHandler):
+    """POST /v1/events only. Responses carry a status and a fixed text, never anything taken from the request."""
+    server_version = "FleetIngest/1"
+    timeout = REQUEST_TIMEOUT
+
+    def _reply(self, code, text=b""):
+        self.close_connection = True
+        self.send_response(code)
+        if code != 204:
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(text)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        if text and code != 204:
+            self.wfile.write(text)
+
+    def _route(self):
+        return urlsplit(self.path).path == "/v1/events"
+
+    def _no(self):
+        if not self._route():
+            return self._reply(404, b"not found")
+        self.send_response(405)
+        self.send_header("Allow", "POST")
+        self.send_header("Content-Length", "0")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+    do_GET = do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _no
+
+    def do_POST(self):
+        if not self._route():
+            return self._reply(404, b"not found")
+        if self.headers.get("Transfer-Encoding") is not None:
+            return self._reply(411, b"content-length required")
+        raw = self.headers.get("Content-Length")
+        if raw is None:
+            return self._reply(411, b"content-length required")
+        if not raw.isascii() or not raw.isdigit():
+            return self._reply(400, b"bad request")
+        length = int(raw)
+        if length > MAX_BODY:
+            return self._reply(413, b"too large")
+        try:
+            body = self.rfile.read(length)
+        except OSError:
+            return
+        if len(body) != length:
+            return self._reply(400, b"bad request")
+        lines = [ln.rstrip(b"\r") for ln in body.split(b"\n")]
+        lines = [ln for ln in lines if ln.strip()]
+        if len(lines) > MAX_LINES:
+            return self._reply(413, b"too large")
+        if not lines:
+            return self._reply(400, b"bad request")
+        result = self.server.fleet.ingest(lines)
+        if result == "ok":
+            return self._reply(204)
+        if result == "need_hello":
+            return self._reply(409, b"need hello")
+        return self._reply(400, b"bad request")
+
+    def log_message(self, fmt, *args):
+        pass    # nothing from a request is logged
+
+    def handle(self):
+        try:
+            super().handle()
+        except OSError:
+            pass
+
+
+class _UnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+    request_queue_size = 16
+
+    def server_bind(self):
+        old = os.umask(0o177)
+        try:
+            super().server_bind()
+        finally:
+            os.umask(old)
+        os.chmod(self.server_address, 0o600)
+
+    def handle_error(self, request, client_address):
+        self.fleet.drop()       # a bug in a handler is a lost request; nothing is printed
+
+
+class IngestServer:
+    """HTTP/1.1 over a Unix socket: dir 0700, socket 0600, a dead collector's socket file replaced, a live one
+    refused. A background thread sweeps dead sessions every SWEEP_INTERVAL."""
+
+    def __init__(self, fleet, path, sweep_interval=SWEEP_INTERVAL):
+        self.fleet, self.path, self.sweep_interval = fleet, path, sweep_interval
+        self.srv = None
+        self.stop = threading.Event()
+        self._ino = None
+
+    def start(self):
+        prepare_socket_path(self.path)
+        self.srv = _UnixHTTPServer(self.path, _IngestHandler)
+        self.srv.fleet = self.fleet
+        self._ino = os.lstat(self.path).st_ino
+        threading.Thread(target=self.srv.serve_forever, args=(0.2,), name="ingest-http", daemon=True).start()
+        threading.Thread(target=self._sweeper, name="ingest-sweep", daemon=True).start()
+
+    def _sweeper(self):
+        while not self.stop.wait(self.sweep_interval):
+            self.fleet.sweep()
+
+    def close(self):
+        self.stop.set()
+        if self.srv is not None:
+            self.srv.shutdown()
+            self.srv.server_close()
+            try:
+                if os.lstat(self.path).st_ino == self._ino:      # only our own file
+                    os.unlink(self.path)
+            except OSError:
+                pass
+

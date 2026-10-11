@@ -393,6 +393,8 @@ main { padding: 0; }
 .btn.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .btn.design { border-color: var(--good); color: var(--good); }
 .note { font-size: 13.5px; color: var(--muted); }
+#agent-note { margin: 0; padding: 8px var(--gutter) 0; font-family: var(--font-mono); }
+#agent-note[hidden] { display: none; }
 .note.ok { color: var(--good); font-weight: 600; }
 .note.fail { color: var(--bad); font-weight: 600; }
 .body { max-width: 72ch; font-family: var(--font-sans); font-size: 16.5px; line-height: 1.55; }

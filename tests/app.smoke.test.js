@@ -58,7 +58,7 @@ async function boot(mutate, opts) {
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "main"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "main", "agent-note"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
   ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
   ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
   const tabs = ["strips", "wall", "lanes", "mail"].map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
@@ -763,4 +763,70 @@ test("mail: ages tick in place (list item and 'received ... ago')", async () => 
 
 test("mail: no innerHTML/execCommand in app.js (guarded elsewhere too) and the view has no external URLs", () => {
   assert.doesNotMatch(rd("app.js"), /innerHTML|execCommand/);
+});
+
+// ---- collector extensions (WO-58a): usage null, observed_at age, agent notice, unknown fields ----
+const allText = (ids) => ["body-strips", "body-wall", "body-lanes"].map((k) => text(ids[k])).join(" | ");
+
+test("collector: usage null shows 'usage unavailable: <reason>' in all views, no NaN anywhere, no throw on ticks", async () => {
+  const { ids, advance } = await boot((s) => { s.usage = null; s.sources = { usage: { ok: false, error: "no meter file" } }; });
+  for (let i = 0; i < 2; i++) {
+    const t = allText(ids);
+    assert.equal((t.match(/usage unavailable: no meter file/g) || []).length, 3);
+    assert.doesNotMatch(t, /NaN|undefined|Infinity|projects|pace now/);
+    assert.match(text(ids["body-wall"]), /Burn rate unavailable\./);
+    advance(5);
+  }
+  assert.equal(cls(ids["body-strips"], "pn")[0].style.display, "none");
+});
+
+test("collector: usage null with no sources.usage still says unavailable", async () => {
+  const { ids } = await boot((s) => { s.usage = null; });
+  assert.match(text(ids["body-strips"]), /usage unavailable: no reading/);
+});
+
+test("collector: usage.observed_at gives 'read 3m 12s ago' from the synced clock and the tick advances it", async () => {
+  const { ids, advance } = await boot((s) => { s.usage.observed_at = "2026-10-09T08:58:30-04:00"; });
+  for (const k of ["body-strips", "body-wall", "body-lanes"]) assert.match(text(ids[k]), /read 3m 12s ago/, k);
+  assert.match(text(ids["body-strips"]), /projects 95% · read 3m 12s ago/);
+  advance(10);
+  assert.match(text(ids["body-strips"]), /read 3m 22s ago/);
+  advance(3600);
+  assert.match(text(ids["body-lanes"]), /read 1h 03m ago/);
+});
+
+test("collector: the sample (no observed_at, no sources) shows no read age and no notice", async () => {
+  const { ids } = await boot();
+  assert.doesNotMatch(allText(ids), /read \d/);
+  assert.equal(ids["agent-note"].hidden, true);
+});
+
+test("collector: empty agents with sources.agents.ok false shows the muted notice; agents arriving hides it", async () => {
+  const { ids } = await boot((s) => { s.agents = []; s.sources = { agents: { ok: false, error: "no mod connected" } }; });
+  assert.equal(ids["agent-note"].hidden, false);
+  assert.equal(ids["agent-note"].textContent, "agent state: no mod connected");
+  const h = await bootEs();
+  h.es().emit("sources", { agents: { ok: false, error: "no mod connected" } });
+  assert.equal(h.ids["agent-note"].hidden, true);           // the sample has agents: no notice
+});
+
+test("collector: unknown snapshot and SSE fields are ignored; usage null and sources events update the page", async () => {
+  const h = await bootEs();
+  h.es().emit("data_stack", { schema: 1 });                  // not subscribed: ignored
+  h.es().emit("whatever", { x: 1 });
+  assert.equal(cntText(h.ids), "7,1,2,1,1");
+  h.es().emit("usage", Object.assign(clone(snapshot.usage), { observed_at: "2026-10-09T09:00:00-04:00", extra: 1 }));
+  assert.match(text(h.ids["body-strips"]), /read 1m 42s ago/);
+  h.es().emit("sources", { usage: { ok: false, error: "meter file malformed (not valid JSON)" } });
+  h.es().emit("usage", null);
+  assert.match(text(h.ids["body-strips"]), /usage unavailable: meter file malformed \(not valid JSON\)/);
+  assert.doesNotMatch(allText(h.ids), /NaN|undefined/);
+  h.es().emit("usage", clone(snapshot.usage));
+  assert.match(text(h.ids["body-strips"]), /pace now 14\.5%/);
+  assert.equal(cntText(h.ids), "7,1,2,1,1");
+});
+
+test("collector: a task with total 0 (a subagent) shows no 0/0 fraction", async () => {
+  const { ids } = await boot((s) => { s.agents.find((a) => a.id === "vault").task = { title: "T", done: 0, total: 0 }; });
+  assert.equal(cls(rowNamed(ids, "vault"), "frac")[0].textContent, "");
 });

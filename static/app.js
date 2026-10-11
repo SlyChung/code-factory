@@ -10,7 +10,7 @@
   var RETRY_MS = 3000;          // reopen the stream this long after the browser gave up on it (readyState CLOSED)
   var COPY_NOTE_MS = 2600;      // SPEC 5.5: the copy result stays this long
   var MAIL_HINT = "Copies title, sender and body as Markdown";
-  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail"]; // SPEC 3.5 (ping is a comment line)
+  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources"]; // SPEC 3.5 (ping is a comment line) + collector README: sources
 
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -27,6 +27,7 @@
   function flashSuffix(n) { var s = "", k; if (n._fl) for (k in n._fl) s += " " + k; return s; }
   function setCls(n, c) { var want = c + flashSuffix(n); if (n.className !== want) n.className = want; }
   function setW(n, pct) { var v = pct + "%"; if (n.style.width !== v) n.style.width = v; }
+  function setShow(n, on) { var d = on ? "" : "none"; if (n.style.display !== d) n.style.display = d; }
   function setLeft(n, pct) { var v = pct + "%"; if (n.style.left !== v) n.style.left = v; }
   function attr(n, k, v) { if (n.getAttribute(k) !== String(v)) n.setAttribute(k, v); }
   function append(parent, kids) { kids.forEach(function (k) { parent.appendChild(k); }); return parent; }
@@ -185,7 +186,7 @@
     return {
       st: st, hasTask: hasTask,
       title: hasTask ? t.title : (st === "offline" ? "no heartbeat" : "no active task"),
-      prog: prog, frac: hasTask ? t.done + "/" + t.total : "",
+      prog: prog, frac: hasTask && total > 0 ? t.done + "/" + t.total : "", // a task with no count (total 0) shows no fraction
       tool: a.tool || "—",
       ctx: ctx, ctxHot: ctx !== null && ctx >= 70, ctxText: ctx === null ? "—" : ctx + "%",
       ctxW: ctx === null ? 0 : Math.min(100, Math.max(0, ctx))
@@ -207,6 +208,16 @@
     return ph === "linger" ? " gone" : " gone collapsing";
   }
   function ageFor(a, now, style) { return removing[a.id] ? "done" : L.ageText(a, now, style); }
+  // Collector extensions (collector/README.md): usage may be null with the reason in sources.usage.error, and
+  // usage.observed_at is the meter reading's own time. The page shows the reading's age, never an estimate.
+  function usageErr(snap) {
+    var s = snap.sources && snap.sources.usage;
+    return "usage unavailable: " + (s && typeof s.error === "string" && s.error ? s.error : "no reading");
+  }
+  function readAge(usage, now) {
+    var t = usage && typeof usage.observed_at === "string" ? Date.parse(usage.observed_at) : NaN;
+    return isNaN(t) ? "" : " · read " + L.formatAge(Math.max(0, (now - t) / 1000)) + " ago";
+  }
   function usageBlock(usage, now) {
     var p = L.pace(usage, now, PACE_TOLERANCE_PTS);
     var proj = p.projected == null ? "" : " · projects " + Math.round(p.projected) + "%";
@@ -214,7 +225,7 @@
       p: p,
       used: r1(usage.used_pct) + "%",
       foot: "pace now " + r1(p.paceNow) + "% · target " + usage.target_pct + "% · reset " + p.resetText +
-        " (" + p.leftText + ")" + proj,
+        " (" + p.leftText + ")" + proj + readAge(usage, now),
       aria: "Weekly usage " + r1(usage.used_pct) + " percent used, pace now " + r1(p.paceNow) + " percent, target " +
         usage.target_pct + " percent, " + p.label
     };
@@ -236,6 +247,7 @@
     return wrap;
   }
   function renderBurn(usage, p) {
+    if (!usage || !p) { burnTexts.forEach(function (n) { setText(n, "Burn rate unavailable."); }); return; }
     var burn = usage.burn_pct_per_h_3h == null ? "—" : r2(usage.burn_pct_per_h_3h).toFixed(2) + " %/h";
     var req = p.required == null ? "—" : r2(p.required).toFixed(2) + " %/h";
     var t = "Last 3h " + burn + " vs required " + req + " to land on " + usage.target_pct + "%.";
@@ -371,6 +383,16 @@
       setCls(d, "cnt" + (k[0] === "working" ? " w" : k[0] === "waiting" ? " wait" : k[0] === "stale" ? " st" : "") +
         (k[0] === "offline" ? " off" : ""));
     });
+    if (!snap.usage) {
+      setText(s.u.big, "—");
+      setText(s.u.delta, usageErr(snap));
+      setCls(s.u.delta, "delta");
+      setW(s.u.used, 0); setShow(s.u.now, false); setShow(s.u.goal, false);
+      attr(s.u.bar, "aria-label", usageErr(snap));
+      setText(s.u.foot, "");
+      return renderMailbox(s, snap, now);
+    }
+    setShow(s.u.now, true); setShow(s.u.goal, true);
     var ub = usageBlock(snap.usage, now);
     setText(s.u.big, ub.used);
     setText(s.u.delta, ub.p.label);
@@ -530,7 +552,17 @@
       setText(w.counts[k[0]], String(c[k[0]]));
       setCls(w.counts[k[0]].parentNode, "stat" + (k[0] === "working" ? " w" : k[0] === "waiting" ? " wait" : k[0] === "stale" ? " st" : k[0] === "offline" ? " off" : ""));
     });
-    var u = snap.usage, ub = usageBlock(u, now);
+    var u = snap.usage;
+    if (!u) {
+      if (w.ring.style.background !== "var(--track)") w.ring.style.background = "var(--track)";
+      setShow(w.handPace, false); setShow(w.handGoal, false);
+      attr(w.ring, "aria-label", usageErr(snap));
+      setText(w.pct, "—"); setText(w.uk, "Weekly usage"); setText(w.ud, usageErr(snap)); setCls(w.ud, "delta");
+      setText(w.us1, ""); setText(w.us2, "");
+      return;
+    }
+    setShow(w.handPace, true); setShow(w.handGoal, true);
+    var ub = usageBlock(u, now);
     var ringBg = "conic-gradient(var(--fg) 0 " + Math.min(100, u.used_pct) + "%, var(--track) 0)";
     if (w.ring.style.background !== ringBg) w.ring.style.background = ringBg;
     var rp = "rotate(" + (ub.p.paceNow * 3.6).toFixed(1) + "deg)", rg = "rotate(" + (u.target_pct * 3.6).toFixed(1) + "deg)";
@@ -542,7 +574,7 @@
     setText(w.ud, ub.p.label);
     setCls(w.ud, "delta " + ub.p.tone);
     setText(w.us1, ub.used + " used · pace " + r1(ub.p.paceNow) + "%" + (ub.p.projected == null ? "" : " · projects " + Math.round(ub.p.projected) + "%"));
-    setText(w.us2, "Resets " + ub.p.resetText + " · " + ub.p.leftText);
+    setText(w.us2, "Resets " + ub.p.resetText + " · " + ub.p.leftText + readAge(u, now));
   }
 
   // ---------------------------------------------------------------- Lanes
@@ -736,14 +768,22 @@
     });
     var c = L.counts(snap.agents, now);
     COUNTERS.forEach(function (k) { setText(l.tally[k[0]], String(c[k[0]])); });
-    var u = snap.usage, ub = usageBlock(u, now);
+    var u = snap.usage;
+    if (!u) {
+      setText(l.v, "—"); setW(l.u, 0); setShow(l.mn, false); setShow(l.mg, false);
+      attr(l.bullet, "aria-label", usageErr(snap));
+      setText(l.d, usageErr(snap)); setCls(l.d, "d"); setText(l.s, "");
+      return renderAttn(l, snap, now);
+    }
+    setShow(l.mn, true); setShow(l.mg, true);
+    var ub = usageBlock(u, now);
     setText(l.v, ub.used);
     setW(l.u, Math.min(100, u.used_pct));
     setLeft(l.mn, ub.p.paceNow); setLeft(l.mg, u.target_pct);
     attr(l.bullet, "aria-label", ub.aria);
     setText(l.d, ub.p.label);
     setCls(l.d, "d " + ub.p.tone);
-    setText(l.s, "pace " + r1(ub.p.paceNow) + "% · target " + u.target_pct + "% · reset " + ub.p.resetText + " (" + ub.p.leftText + ")");
+    setText(l.s, "pace " + r1(ub.p.paceNow) + "% · target " + u.target_pct + "% · reset " + ub.p.resetText + " (" + ub.p.leftText + ")" + readAge(u, now));
     renderAttn(l, snap, now);
   }
 
@@ -974,7 +1014,8 @@
     var c = L.counts(snap.agents, now);
     var mb = L.mailbox(snap.mail, now);
     setCounts(c.waiting, mb.count);
-    renderBurn(snap.usage, L.pace(snap.usage, now, PACE_TOLERANCE_PTS));
+    renderBurn(snap.usage, snap.usage ? L.pace(snap.usage, now, PACE_TOLERANCE_PTS) : null);
+    drawAgentNote(snap);
     drawClock(now);
     drawConn();
     // The one change that happens with no event: a working agent goes stale. It is a state change, so its row
@@ -984,6 +1025,15 @@
       shown[a.id] = st;
       if (prev !== undefined && prev !== st && st === "stale") applyFlashes(a.id, { cells: [], row: "stale" }, false);
     });
+  }
+  // Collector extension: an empty fleet with sources.agents.ok === false says why, in muted text.
+  function drawAgentNote(snap) {
+    var n = document.getElementById("agent-note");
+    if (!n) return;
+    var a = snap.sources && snap.sources.agents;
+    var show = !(snap.agents && snap.agents.length) && !!a && a.ok === false;
+    n.hidden = !show;
+    setText(n, show ? "agent state: " + (typeof a.error === "string" && a.error ? a.error : "unavailable") : "");
   }
   function renderCur() { if (cur) renderAll(cur.snap, nowMs()); }
 
@@ -1028,7 +1078,7 @@
     if (name === "agent_removed") { if (data && typeof data.id === "string") startRemoval(data.id); return; }
     var now = nowMs(), prevSnap = cur.snap, next = L.applyEvent(prevSnap, name, data);
     if (next === prevSnap) return;
-    var diff = null, appeared = false, id = data.id;
+    var diff = null, appeared = false, id = data && data.id;
     if (name === "agent" || name === "tool_call") {
       var pa = findAgent(prevSnap, id), na = findAgent(next, id);
       if (name === "agent") {

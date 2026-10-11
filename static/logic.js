@@ -307,7 +307,9 @@
   //                  dropped); last_update is not touched: staleness follows agent events only
   //   usage          replace;   mail  upsert by id (a new message goes first, as in the snapshot: newest first)
   function applyEvent(snap, name, data) {
+    if (snap && name === "usage" && data === null) return copyAssign(snap, { usage: null }); // collector: meter gone
     if (!snap || !data || typeof data !== "object" || Array.isArray(data)) return snap;
+    if (name === "sources") return copyAssign(snap, { sources: data });
     var agents = snap.agents || [], i, arr;
     if (name === "agent") {
       if (typeof data.id !== "string" || !data.id) return snap;

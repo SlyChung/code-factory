@@ -1,0 +1,104 @@
+# Fleet monitor collector (WO-58a)
+
+The real server behind `static/`. Python 3.10+, standard library only. Binds **127.0.0.1 only**, serves GET only
+(plus a disabled POST), writes nothing except its own Unix socket file and, if given, `--series-file`.
+It emits the SPEC 3 contract directly (no `normalize()` shim).
+
+    python3 collector/collector.py [--port 8765] [--eliot-root DIR] [--meter PATH] [--eliot-cmd CMD]
+                                   [--socket PATH] [--series-file PATH] [--poll-interval 30] [--enable-handled]
+
+Open `http://localhost:PORT` (the Host header must be `localhost:PORT` or `127.0.0.1:PORT`, else 421).
+
+| Option | Default |
+|---|---|
+| `--eliot-root` | the parent of this repository |
+| `--meter` | `<ELIOT>/_tools/write_fence/usage/meter.json` (the `threshold` file is read from the same directory) |
+| `--eliot-cmd` | `<ELIOT>/pipelines/status/bin/eliot status --json` (split with shlex, run without a shell) |
+| `--socket` | `$XDG_RUNTIME_DIR/eliot-monitor/mod.sock`, else `~/.local/state/eliot-monitor/mod.sock` |
+| `--series-file` | none (series kept in memory only) |
+| `--poll-interval` | 30 s (SSE `usage` / `data_stack` / `sources` pushes, only when something changed) |
+| `--enable-handled` | off |
+
+## Endpoints
+
+`GET /`, `/static/...`, `/api/snapshot`, `/api/data-stack` (the document, or 503 with the source error),
+`/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, every
+id answers 404 (no mail source; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
+A slow SSE client whose queue overflows is disconnected, so the page re-syncs from the snapshot.
+
+## Sources
+
+- **Usage** (SPEC 3.3): `--meter` is re-read on every snapshot and poll. Validation is `usage_gate.parse_meter`'s
+  (finite numbers, not bool or string, 0..100, positive times). `reset_at` = `resets_at` rendered in
+  Europe/Paris (zoneinfo; with no tz data a fixed UTC-05:00 is used and `sources.usage.note` says so);
+  `week_start` = `reset_at` minus 7 days as an instant; nothing about the weekday or hour is assumed.
+  `target_pct` = the number in `threshold` (re-read; default 87 when missing or outside 1..100).
+  `series_hourly`: one sample per hour, stamped with the reading's own `observed_at`, plus the first successful read;
+  cleared when `resets_at` changes. `burn_pct_per_h_3h`: least-squares slope of the samples in the last 3 h
+  (relative to now), `null` below 2 samples. Meter missing or malformed: `usage` is `null` and `sources.usage` says why.
+- **Data stack**: stdout JSON of `--eliot-cmd`, 20 s timeout, run at most once per 30 s (failures are cached for the
+  same window), passed through with no key added, removed or reordered. Failure: `data_stack: null`,
+  `sources.data_stack = {"ok": false, "error": "..."}` (exit status, timeout, not valid JSON; never the command's output).
+  No UI for it.
+- **Agents**: the mod's events, below. No mod, `agents` is `[]` and `sources.agents` is
+  `{"ok": false, "error": "no mod connected"}` (plus `dropped` when above 0).
+
+## Ingest wire protocol v1.1
+
+HTTP/1.1 over the Unix socket (directory mode 0700, socket 0600; a dead collector's socket file is replaced, a live
+one or a non-socket file is refused). The collector only ever writes a status code with a fixed text.
+
+`POST /v1/events`, `Content-Type: application/x-ndjson` (not enforced), `Content-Length` required, body at most 64 KB
+and 200 lines, each line at most 4096 bytes, UTF-8 JSON objects.
+
+| Status | Meaning |
+|---|---|
+| 204 | accepted; lines that failed validation were dropped and counted in `sources.agents.dropped` |
+| 400 | no line was a JSON object with `v` 1, empty body, invalid Content-Length, or a `hello` for a name outside the roster |
+| 404 / 405 | other path / other method (405 carries `Allow: POST`) |
+| 409 `need hello` | a line names a session the collector does not know (never said hello, said bye, or timed out); the batch stops there |
+| 411 | no Content-Length (or chunked) |
+| 413 | body over 64 KB or over 200 lines |
+
+Every line: `"v": 1`, `"event"`, `"session"` (`[A-Za-z0-9_-]{1,64}`). Keys outside this table are discarded; text has
+control characters removed and is truncated to the cap.
+
+| event | other fields |
+|---|---|
+| `hello` | `agent` (roster name), optional `model` (32) |
+| `state` | `state`: working, idle, waiting |
+| `tool` | `tool` (name only, 64) |
+| `task` | `title` (80), `done`, `total` (ints, done <= total) |
+| `context` | `context_pct` (int 0..100), optional `tokens` `{input, output}` (session totals) |
+| `subagent_start` | `subagent` (id, 64), `name` (label, 40); no task: the subagent's `task` is `null` |
+| `subagent_stop` | `subagent` |
+| `ping` | none: updates only the session's `last_seen`, never the agent's `last_update` |
+| `bye` | none |
+
+Roster (the collector alone decides kind, parent, order): vault, orchestrator, inspector = core; pipelines, parsers =
+trade; dragoman, sandman = daemon; trunk, graph = memory. Subagents: `kind: subagent`, `parent` = the agent,
+`id` = `<agent>/<name>` (`~2` suffix on a clash), at most 32 per agent, model inherited from the parent.
+A session is dead on `bye` or when no accepted line (ping included) arrived for 300 s (`SESSION_TIMEOUT`, swept every
+15 s); its subagents are removed with `agent_removed`; an agent with no live session is `offline`. Parallel sessions of
+one agent merge: working, then waiting, then idle. `state_since` moves on a merged-state change, `last_update` on every
+accepted non-ping line; history (segments, tool calls) keeps 15 minutes. A live subagent's `last_update` follows its
+parent's activity (throttled to one event per 10 s) so the page does not mark it stale. SSE: `agent`, `tool_call`,
+`agent_removed` as SPEC 3.5.
+
+## Extensions to SPEC 3
+
+- `usage.observed_at` (ISO): the meter reading's own time, so the page shows `read 3m 12s ago` and never an estimate.
+- `snapshot.data_stack` (and SSE `data_stack`, `GET /api/data-stack`): the `eliot status --json` document, for a future panel.
+- `snapshot.sources` (and SSE `sources`): per source `{ok, error?}`, so the page can say why `usage` is `null` or `agents` is empty.
+- `agent.tokens` `{input, output}` (optional): session token totals from the mod.
+- `usage` may be `null` (SSE `usage` with `null` data likewise); a task with `total` 0 means "no count" (no fraction shown).
+
+## Not done
+
+No mail source (`mail` is always `[]`); no persistent install (systemd or cron is the owner's); no data-stack panel; no
+rate limit on ingest beyond the size limits; never run against the real meter, `eliot` or mod in this work order.
+
+## Tests
+
+    /usr/bin/python3.12 -m unittest discover -s tests -p 'test_*.py'
+    node --test tests/
