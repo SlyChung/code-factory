@@ -53,6 +53,9 @@ CONTEXT_READY = ("() => Array.from(document.querySelectorAll('#view-lanes .tok')
                  " && Array.from(document.querySelectorAll('#view-lanes .tok')).some(n => n.textContent === '— / 500k')")
 SCENARIO_SHOTS += tuple(("context-lanes-%s.png" % sfx, "context", "lanes", w, h, theme, CONTEXT_READY)
                         for sfx, w, h, theme in SHOTS)
+# Lanes at the long spans (stage 3), from the sample snapshot and the sample history: (file, span button text)
+SPAN_SHOTS = (("lanes-1h-desktop-dark.png", "1 h"), ("lanes-6h-desktop-dark.png", "6 h"), ("lanes-24h-desktop-dark.png", "24 h"))
+BINS_READY = "() => document.querySelectorAll('#view-lanes .bin').length > 0"
 ICON_PATH = "/fav" + "icon.ico"
 
 
@@ -273,6 +276,30 @@ def scenario_shots(browser, out_dir, problems, bridged, log):
     return files
 
 
+def span_shots(browser, url, port, out_dir, problems, bridged, log):
+    files = []
+    for name, label in SPAN_SHOTS:
+        ctx, page = new_page(browser, 1440, 900, problems, Bridge(port) if bridged else None)
+        try:
+            load(page, url, "lanes", "dark")
+            page.locator("#view-lanes .seg-ctl button", has_text=label).click()
+            try:
+                page.wait_for_function(BINS_READY, timeout=LIVE_TIMEOUT_MS, polling=50)
+            except Exception:
+                raise RenderError("%s: no history bars appeared" % name)
+            pressed = page.get_attribute("#view-lanes .seg-ctl button.on", "aria-pressed")
+            if pressed != "true" or page.inner_text("#view-lanes .seg-ctl button.on") != label:
+                raise RenderError("%s: the %s button is not the pressed one" % (name, label))
+            page.wait_for_timeout(300)
+            page.screenshot(path=os.path.join(out_dir, name), full_page=True)
+        finally:
+            ctx.close()
+        files.append(name)
+        log("wrote %s" % name)
+    check(problems)
+    return files
+
+
 def render_all(out_dir, chromium=CHROMIUM, log=print):
     """Write the 13 PNGs plus the SCENARIO_SHOTS into out_dir. Returns {"files": [...], "after": {...state read from the DOM}, "bridged": bool}.
     Raises RenderError on any page problem."""
@@ -306,6 +333,7 @@ def render_all(out_dir, chromium=CHROMIUM, log=print):
                 if any(a == b for a, b in clocks.values()):
                     raise RenderError("clock did not advance in: %s" % [n for n, (a, b) in clocks.items() if a == b])
                 check(problems)
+                files += span_shots(browser, s.url, s.port, out_dir, problems, bridged, log)
             with Server(AFTER_INTERVAL) as s:
                 ctx, page = new_page(browser, 1440, 900, problems, Bridge(s.port) if bridged else None)
                 try:

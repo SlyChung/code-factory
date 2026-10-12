@@ -1,11 +1,13 @@
 # Fleet monitor collector (WO-58a)
 
 The real server behind `static/`. Python 3.10+, standard library only. Binds **127.0.0.1 only**, serves GET only
-(plus a disabled POST), writes nothing except its own Unix socket file and, if given, `--series-file`.
+(plus a disabled POST), writes nothing except its own Unix socket file, the history database (below; `--no-history`
+turns it off) and, if given, `--series-file`.
 It emits the SPEC 3 contract directly (no `normalize()` shim).
 
     python3 collector/collector.py [--port 8765] [--eliot-root DIR] [--meter PATH] [--eliot-cmd CMD]
                                    [--socket PATH] [--series-file PATH] [--poll-interval 30] [--enable-handled]
+                                   [--history-db PATH] [--history-retention-days 7] [--history-task-titles] [--no-history]
 
 Open the login link the collector prints at start (see "Sign-in" below). The Host header must be `localhost:PORT` or
 `127.0.0.1:PORT`, else 421.
@@ -20,11 +22,15 @@ Open the login link the collector prints at start (see "Sign-in" below). The Hos
 | `--poll-interval` | 30 s (SSE `usage` / `data_stack` / `sources` pushes, only when something changed) |
 | `--enable-handled` | off |
 | `--mail-dir` | `<ELIOT>/correspondence/owner/` |
+| `--history-db` | `$XDG_STATE_HOME/eliot-monitor/history.sqlite3`, else `~/.local/state/eliot-monitor/history.sqlite3` (must be outside this repository) |
+| `--history-retention-days` | 7 |
+| `--history-task-titles` | off: no task or run title is written to disk |
+| `--no-history` | history on (`GET /api/history` answers 503 when off) |
 
 ## Endpoints
 
 `GET /`, `/static/...`, `/api/snapshot`, `/api/mail/{id}` (full text of one letter), `/api/data-stack` (the document, or 503 with the source error),
-`/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
+`/api/history?from=ISO&to=ISO&bin=N` (SPEC 3.6, below), `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
 answers 501 `{"error":"handled move not implemented"}` and an unknown id 404, changing nothing (the move into
 `handled/` is a separate reviewed change; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
 A slow SSE client whose queue overflows is disconnected, so the page re-syncs from the snapshot.
@@ -126,6 +132,38 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   handled files counted, not only the visible ones) or `{"ok": false, "error": "no mail directory"}`.
 - **Agents**: the mod's events, below. No mod, `agents` is the seeded roster, all `offline`, and `sources.agents` is
   `{"ok": false, "error": "no mod connected"}` (plus `dropped` when above 0).
+
+## History (stage 3: `--history-db`, `GET /api/history`)
+
+`collector/history_store.py`, SQLite from the standard library. It is fed every fleet event the page gets (the `agent`,
+`tool_call` and `agent_removed` broadcasts) plus a check every 15 s that turns a silent working agent stale (and back),
+as the page does. **Metadata only:**
+
+| table | what |
+|---|---|
+| `agents` | id, kind, parent, name, model |
+| `segments` | agent, display state (`working`, `waiting`, `idle`, `stale`, `offline`), from, to |
+| `calls` | per minute and agent: how many tool calls (the tool's NAME is not kept) |
+| `usage` | per minute and agent: weighted tokens = (input + 5 × output) × model weight (Opus, Fable 5; Sonnet 3; Haiku 1) |
+| `runs` | per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome (`live`, `done`; `unknown` when the collector stopped mid-run) |
+| `tasks`, `runs.title` | task titles (and done/total) **only with `--history-task-titles`** (off by default) |
+
+No prompt, argument, result, answer, tool name, path or mail is written. The file is created **mode 0600** in a directory
+created 0700 (a group/other-accessible directory, a symlink or a non-file in its place, or a path inside this repository
+is refused; an existing looser file is tightened); SQLite's journal is created under a 0077 umask. Writes are buffered
+and flushed in one transaction every 15 s (and before every read). Rows older than `--history-retention-days` (default
+7) are deleted hourly. After a restart, segments and runs the last run left open are closed at its last flush (nothing
+is invented for the gap). Several sessions of one agent share its `tokens` figure (the primary session's), so its
+weighted tokens are an approximation when sessions run in parallel.
+
+`GET /api/history?from=ISO&to=ISO&bin=N` (cookie required; `bin` 1, 5, 15 or 60; at most 10 days and 2400 bins; else
+400): the SPEC 3.6 document. The window ends on the whole minute at or after `to` and holds the bins the span needs
+(1 h at 1 min is 60, 6 h at 5 min 72, 24 h at 15 min 96, 7 d at 60 min 168), counted back from there; `from`, `to`,
+`bins` say exactly which. `agents` (roster order; `calls`, `flags`, `segments`, plus `weighted_tokens`), `specialists`
+(runs grouped by parent + name; `runs`, `calls`, `flags`, `run_list`, `weighted_tokens`), and two extensions: `live`
+(each live subagent row: `id`, `parent`, `name`, `since`, and its `calls` / `flags` / `segments` from its spawn only, for
+Lanes) and `week` (`start`, `reset_at`, `target_pct` from the meter, or `null`). `flags` per bin: `wait` > `stale` >
+`off` > `""`. `usage` is `null` until the History view (stage 4). `usage_pts` is not computed yet (stage 4).
 
 ## Ingest wire protocol v1.3
 

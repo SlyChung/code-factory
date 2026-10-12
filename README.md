@@ -23,7 +23,9 @@ From the repo root (Python 3.10+, stdlib only):
     python3 tools/serve_sample.py --port 9000
 
 It serves `static/` at `/` and `/static/...`, and `GET /api/snapshot` returns
-`design/fleet-monitor-handoff/sample-snapshot.json` unchanged. It binds 127.0.0.1 only, writes nothing,
+`design/fleet-monitor-handoff/sample-snapshot.json` unchanged. `GET /api/history` answers from
+`design/fleet-monitor-handoff-v2/sample-history.json` loaded into the collector's own history store in memory (see
+"Lanes spans" below). It binds 127.0.0.1 only, writes nothing,
 refuses path traversal, and answers nothing else except the handled POST below (off by default). Open
 `http://localhost:PORT/` and use the Strips / Wall / Lanes / Mail tabs.
 
@@ -66,6 +68,29 @@ the collector, never a constant in the page). Under 1 M tokens show as `256k`, f
 known, the percentage is tokens / limit. `context_limit_kind: "window"` (no compaction window reported) appends
 ` window`; hovering the text says which limit it is. With no limit at all (the sample, an older collector) no token text
 is shown. The current column is 440 px (360 px under 1100 px), its context meter 236 px (200 px), as in the reference.
+
+## Lanes spans (SPEC 5.4: 15 m · 1 h · 6 h · 24 h)
+
+The axis row holds the span control (`SPAN`, four ≥ 44 px buttons with `aria-pressed`, the active one underlined in
+purple; remembered in `localStorage` as `fleet.lanesSpan`), the legend (`one tick per tool call`, or `tool calls per N
+min · height √ scaled, shared across lanes · busiest bar N`, then the waiting and stale swatches) over the time labels,
+and `CURRENT`. 15 m is unchanged (ticks; labels −15m −10m −5m). 1 h / 6 h / 24 h read `/api/history` at 1 / 5 / 15 min
+bins and draw one bottom-anchored bar per bin, `2 + round(√(calls / max) × 24)` px high, `max` being the busiest bin of
+all lanes on screen (drawn in `--fg`); working shows as a 2 px base line; waiting, stale and offline overlays are at
+least 3 px wide. Labels are clock times every 10 min / 1 h / 3 h at the collector's UTC offset (a midnight reads `Fri
+00:00`), each with a dashed gridline down every lane; a label within 3 % of the left edge, or past 92 % (the reference
+keeps clear of the pinned `now`: its 18:00 at 94.6 % is absent), is dropped. A live `tool_call` adds 1 to the current
+bar (it grows, no flash); as the clock passes the last bin the window slides left one whole bin; the history is read
+again every 5 minutes, with every new snapshot (so after a reconnect) and on a span change. Overlays come from the
+history up to the moment it was read and from the agent's own 15-minute history after that, so a state change shows at
+once. Live subagents only: a subagent lane starts at its spawn. If the read fails the legend says `history
+unavailable: …` and the lanes stay. Below 820 px the axis and the timelines are hidden as before.
+
+Dev data: the v2 sample history is at 15-minute resolution, so the dev server spreads each bin's calls evenly over its
+15 minutes: the 1 h and 6 h bars are flatter than real minute data. Its times are moved (by whole minutes) so its `now`
+is the snapshot's, and its names mapped to the live roster (`vault_agent` → `vault`, `pipeline` → `pipelines`, `parser`
+→ `parsers`, `memory_trunk` → `trunk`); `graph` has no sample history. A test checks that the store gives back the
+sample's calls, flags, segments and runs exactly at its own 15-minute bins.
 
 ## Running tool (`tool_running`, collector protocol v1.3)
 

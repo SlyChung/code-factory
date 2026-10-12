@@ -20,7 +20,8 @@ EXPECTED = sorted(
     ["%s-%s.png" % (v, s) for v in ("strips", "wall", "lanes", "mail") for s in ("desktop-dark", "desktop-light", "phone-dark")]
     + ["after-replay-strips-desktop-dark.png"]
     + ["running-%s-desktop-dark.png" % v for v in ("strips", "wall", "lanes")] + ["running-lanes-phone-dark.png", "running-strips-phone-dark.png"]
-    + ["context-lanes-%s.png" % s for s in ("desktop-dark", "desktop-light", "phone-dark")])
+    + ["context-lanes-%s.png" % s for s in ("desktop-dark", "desktop-light", "phone-dark")]
+    + ["lanes-%s-desktop-dark.png" % s for s in ("1h", "6h", "24h")])
 
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not importable (use .venv-render/bin/python)")

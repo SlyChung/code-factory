@@ -332,6 +332,89 @@
     return out;
   }
 
+  // ---- Stage 3: Lanes spans (SPEC 5.4) ----
+  // key -> {ms, bin (minutes; null = raw ticks), every (label step, minutes), label: text on the button}
+  var LANE_SPANS = {
+    "15m": { ms: 15 * 60000, bin: null, label: "15 m" },
+    "1h": { ms: 3600000, bin: 1, every: 10, label: "1 h" },
+    "6h": { ms: 6 * 3600000, bin: 5, every: 60, label: "6 h" },
+    "24h": { ms: 24 * 3600000, bin: 15, every: 180, label: "24 h" }
+  };
+  var LANE_SPAN_KEYS = ["15m", "1h", "6h", "24h"];
+  var EDGE_LEFT_PCT = 3;     // SPEC 5.4: labels closer than 3% to an edge are dropped
+  var EDGE_RIGHT_PCT = 92;   // ... the reference also keeps clear of the pinned "now" (its 18:00 at 94.6% is absent)
+
+  function spanOf(key) { return LANE_SPANS[key] ? key : "15m"; }
+
+  // Axis labels for a window [fromMs, toMs] shown at a fixed UTC offset (minutes east): [{text, pct}].
+  // 15 m: -15m -10m -5m at 0, 1/3 and 2/3 (as the reference). Longer spans: clock times on whole steps (10 min, 1 h, 3 h),
+  // "HH:MM", a midnight as "Sun 00:00"; dropped when within 3% of the left edge or past 92% (room for "now").
+  function axisLabels(key, fromMs, toMs, offsetMin) {
+    var sp = LANE_SPANS[spanOf(key)];
+    if (!sp.bin) return [{ text: "\u221215m", pct: 0 }, { text: "\u221210m", pct: 100 / 3 }, { text: "\u22125m", pct: 200 / 3 }];
+    var off = (offsetMin || 0) * 60000, step = sp.every * 60000, out = [];
+    var first = Math.ceil((fromMs + off) / step) * step - off;
+    for (var t = first; t < toMs; t += step) {
+      var pct = (t - fromMs) / (toMs - fromMs) * 100;
+      if (pct < EDGE_LEFT_PCT || pct > EDGE_RIGHT_PCT) continue;
+      var d = new Date(t + off), hm = pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes());
+      out.push({ text: (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 ? DAYS[d.getUTCDay()] + " " : "") + hm, pct: pct });
+    }
+    return out;
+  }
+
+  // The legend's first item for a span: "one tick per tool call", or the bar description with the busiest bar.
+  function spanLegend(key, busiest) {
+    var sp = LANE_SPANS[spanOf(key)];
+    if (!sp.bin) return "one tick per tool call";
+    return "tool calls per " + sp.bin + " min \u00b7 height \u221a scaled, shared across lanes \u00b7 busiest bar " + (busiest | 0);
+  }
+
+  // SPEC 5.4 bar height (px) for a bin, 0 for an empty bin.
+  function binHeight(calls, max) {
+    if (!(calls > 0) || !(max > 0)) return 0;
+    return 2 + Math.round(Math.sqrt(calls / max) * 24);
+  }
+
+  // A history row moved to a new window end: the window [fromMs, fromMs + n*binMs) slides right whole bins at a time
+  // until `toMs` falls inside it (new bins are empty). Returns {fromMs, calls, flags} (new arrays; input untouched).
+  function slideBins(fromMs, binMs, calls, flags, toMs) {
+    var n = calls.length, k = Math.max(0, Math.floor((toMs - fromMs) / binMs) - n + 1);
+    if (k <= 0) return { fromMs: fromMs, calls: calls.slice(), flags: flags.slice() };
+    var c = calls.slice(Math.min(k, n)), f = flags.slice(Math.min(k, n));
+    while (c.length < n) { c.push(0); f.push(""); }
+    return { fromMs: fromMs + k * binMs, calls: c, flags: f };
+  }
+
+  // Overlays for a long span: [{kind: "workbase"|"waiting"|"stale"|"offline", left, width}] (percent of the window).
+  // histSegs ({state, from, to}) come from /api/history and are drawn up to histNowMs (when it was read); after that the
+  // agent's own 15-minute history (snapshot + SSE) takes over, so a state change since the fetch shows at once. A working
+  // agent that is stale now is drawn stale from its last update, as at 15 m. `since` clips a live subagent to its spawn.
+  function spanSegments(agent, nowMs, fromMs, toMs, histSegs, histNowMs, since) {
+    var out = [], lo = Math.max(fromMs, since || fromMs);
+    function pct(t) { return Math.min(100, Math.max(0, (t - fromMs) / (toMs - fromMs) * 100)); }
+    function add(state, a, b) {
+      var kind = state === "working" ? "workbase" : state;
+      if (kind !== "workbase" && kind !== "waiting" && kind !== "stale" && kind !== "offline") return;
+      a = Math.max(a, lo); b = Math.min(b, toMs);
+      if (b > a) out.push({ kind: kind, left: pct(a), width: pct(b) - pct(a) });
+    }
+    var cut = typeof histNowMs === "number" ? histNowMs : fromMs;
+    (histSegs || []).forEach(function (s) {
+      var a = ms(s.from), b = s.to == null ? cut : ms(s.to);
+      if (a !== null && b !== null) add(s.state, a, Math.min(b, cut));
+    });
+    var st = displayState(agent, nowMs), lu = ms(agent.last_update);
+    ((agent.history && agent.history.segments) || []).forEach(function (s) {
+      var a = ms(s.from), b = s.to == null ? nowMs : ms(s.to);
+      if (a === null || b === null) return;
+      if (st === "stale" && s.state === "working" && lu !== null) b = Math.min(b, lu);
+      add(s.state, Math.max(a, cut), b);
+    });
+    if (st === "stale" && lu !== null) add("stale", Math.max(lu, cut), nowMs);
+    return out;
+  }
+
   // ---- Step 4: SSE events, connection state, change highlighting, subagent removal ----
   var CONTEXT_HOT = 70;      // SPEC 4.1 / 6: context_pct at or above this is red; crossing it flashes the cell
   var RECONNECT_MS = 5000;   // SPEC 3.5: disconnected this long -> "reconnecting..."
@@ -592,6 +675,8 @@
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts, runningOf: runningOf, longRun: longRun,
     formatTokens: formatTokens, contextOf: contextOf,
+    LANE_SPANS: LANE_SPANS, LANE_SPAN_KEYS: LANE_SPAN_KEYS, spanOf: spanOf, axisLabels: axisLabels, spanLegend: spanLegend,
+    binHeight: binHeight, slideBins: slideBins, spanSegments: spanSegments,
     formatAge: formatAge, ageText: ageText, formatMailAge: formatMailAge, mailbox: mailbox,
     isoWall: isoWall, pace: pace, timeline: timeline,
     tickTimes: tickTimes, applyEvent: applyEvent, connectionState: connectionState, formatTimeAt: formatTimeAt,

@@ -626,5 +626,68 @@ class ContextScenarioTest(unittest.TestCase):
         serve_sample.make_server(0, scenario="context").server_close()
 
 
+
+class HistoryEndpointTest(unittest.TestCase):
+    """GET /api/history (stage 3): the v2 sample history in an in-memory collector HistoryStore."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = serve_sample.make_server(0, replay_interval=3600)
+        cls.t = threading.Thread(target=cls.srv.serve_forever, daemon=True)
+        cls.t.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        EventsTest._stop(cls.srv, cls.t)
+
+    def get(self, query):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=5)
+        c.request("GET", "/api/history?" + query)
+        r = c.getresponse()
+        body = json.loads(r.read().decode("utf-8"))
+        c.close()
+        return r.status, body
+
+    def test_the_store_gives_back_sample_history_exactly(self):
+        """SPEC/README build step 5: check the history storage against sample-history.json."""
+        from urllib.parse import quote
+        moved = self.srv.history_sample
+        st, d = self.get("from=%s&to=%s&bin=15" % (quote(moved["from"]), quote(moved["to"])))
+        self.assertEqual(st, 200)
+        self.assertEqual((d["from"], d["to"], len(d["bins"])), (moved["from"], moved["to"], 96))
+        with open(serve_sample.SAMPLE_HISTORY, encoding="utf-8") as h:
+            sample = json.load(h)
+        got = {a["id"]: a for a in d["agents"]}
+        for a in sample["agents"]:
+            b = got[serve_sample.RENAME.get(a["id"], a["id"])]
+            self.assertEqual(b["calls"], a["calls"], a["id"])
+            self.assertEqual(b["flags"], a["flags"], a["id"])
+            self.assertEqual([s["state"] for s in b["segments"]], [s["state"] for s in a["segments"]], a["id"])
+            self.assertEqual((b["kind"], b["model"]), (a["kind"], a["model"]))
+        spec = {(g["parent"], g["name"]): g for g in d["specialists"]}
+        for g in sample["specialists"]:
+            b = spec[(serve_sample.RENAME.get(g["parent"], g["parent"]), g["name"])]
+            self.assertEqual((b["calls"], b["flags"], b["runs"]), (g["calls"], g["flags"], g["runs"]), g["name"])
+            self.assertEqual([r["outcome"] for r in b["run_list"]], [r["outcome"] for r in g["run_list"]])
+        self.assertEqual(sorted(x["id"] for x in d["live"]),
+                         ["parsers/pdf_extract", "pipelines/attachment_store", "pipelines/gmail_ingest"],
+                         "the snapshot's live subagents")
+
+    def test_the_lanes_spans_and_the_week(self):
+        from urllib.parse import quote
+        now = datetime.datetime.fromisoformat(self.srv.sample["now"])
+        for hours, b, n in ((1, 1, 60), (6, 5, 72), (24, 15, 96)):
+            st, d = self.get("from=%s&to=%s&bin=%d" % (quote((now - datetime.timedelta(hours=hours)).isoformat()),
+                                                         quote(now.isoformat()), b))
+            self.assertEqual((st, len(d["bins"])), (200, n))
+            self.assertEqual(d["week"]["target_pct"], 87)
+            self.assertIn("now", d)
+
+    def test_bad_requests(self):
+        for q in ("", "from=x&to=y&bin=1", "from=2026-10-09T08:00:00-04:00&to=2026-10-09T09:00:00-04:00&bin=3"):
+            st, d = self.get(q)
+            self.assertEqual(st, 400, q)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -79,12 +79,12 @@ async function boot(mutate, opts) {
   const fetches = [];
   const posts = [];
   const sandbox = {
-    document: documentStub, location: { hash: "#/strips", host: opts.host, replace() {} }, localStorage: { getItem: () => null, setItem() {} },
+    document: documentStub, location: { hash: "#/strips", host: opts.host, replace() {} }, localStorage: opts.storage || { getItem: () => null, setItem() {} },
     addEventListener(t, f) { (sandbox.winListeners[t] = sandbox.winListeners[t] || []).push(f); }, winListeners: {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; },
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -1029,4 +1029,118 @@ test("stage 2: Lanes shows 'tokens / limit' per agent, red with the percentage a
   h.es().emit("agent", g);
   assert.equal(tok("graph").textContent, "88k / 1.0M window");
   assert.equal(tok("graph").className, "tok win");
+});
+
+
+// ---- Stage 3: Lanes spans and /api/history (SPEC 5.4) ----
+const BASE = Date.parse(snapshot.now);
+const isoMs = (t) => new Date(t).toISOString().replace(".000Z", "Z");
+// A /api/history answer for [to - n*bin, to): vault busy in bin 1 (12 calls, the busiest), orchestrator waiting in the
+// last bin, gmail_ingest live since the last two bins.
+function histDoc(url, binMin, n) {
+  const q = new URL("http://x" + url).searchParams;
+  const to = Math.ceil(Date.parse(q.get("to")) / 60000) * 60000, size = binMin * 60000, from = to - n * size;
+  const zeros = () => new Array(n).fill(0), blanks = () => new Array(n).fill("");
+  const vault = zeros(); vault[1] = 12; vault[n - 1] = 3;
+  const orch = zeros(); orch[n - 2] = 4; const of = blanks(); of[n - 1] = "wait";
+  const sub = zeros(); sub[n - 1] = 2;
+  return { from: isoMs(from), to: isoMs(to), now: snapshot.now, bin_minutes: binMin,
+    bins: Array.from({ length: n }, (_, i) => isoMs(from + i * size)), week: null, usage: null,
+    agents: [{ id: "vault", kind: "core", model: "Opus", calls: vault, flags: blanks(), weighted_tokens: 0,
+               segments: [{ state: "working", from: isoMs(from), to: null }] },
+             { id: "orchestrator", kind: "core", model: "Opus", calls: orch, flags: of, weighted_tokens: 0,
+               segments: [{ state: "waiting", from: isoMs(to - size), to: null }] }],
+    specialists: [], live: [{ id: "pipelines/gmail_ingest", parent: "pipelines", name: "gmail_ingest", since: isoMs(to - 2 * size),
+                              calls: sub, flags: blanks(), segments: [] }] };
+}
+const respond = (doc) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(doc) });
+const laneOf = (ids, n) => cls(ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === n);
+const spanBtn = (ids, label) => ids["body-lanes"].all((n) => n.tag === "button" && n.textContent === label)[0];
+const memStore = (init) => { const m = Object.assign({}, init); return { m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; };
+
+test("stage 3: 15 m is the default span: ticks, the 15 m labels and gridlines, no history read", async () => {
+  const h = await bootEs();
+  assert.equal(spanBtn(h.ids, "15 m").getAttribute("aria-pressed"), "true");
+  for (const k of ["1 h", "6 h", "24 h"]) assert.equal(spanBtn(h.ids, k).getAttribute("aria-pressed"), "false");
+  assert.equal(h.fetches.filter((u) => u.startsWith("/api/history")).length, 0);
+  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /^one tick per tool callwaiting on youstale$/);
+  assert.deepEqual(cls(h.ids["body-lanes"], "lbls")[0].children.map((c) => c.textContent), ["\u221215m", "\u221210m", "\u22125m"]);
+  const v = laneOf(h.ids, "vault");
+  assert.equal(cls(v, "grid-v").length, 3);
+  assert.ok(cls(v, "tick").length > 0);
+  assert.equal(cls(v, "bin").length, 0);
+});
+
+test("stage 3: choosing 24 h reads /api/history at 15 min, draws bars scaled to the busiest bin of all lanes, remembers it", async () => {
+  const store = memStore();
+  let asked = null;
+  const h = await bootEs({ storage: store, history: (url) => { asked = url; return respond(histDoc(url, 15, 96)); } });
+  spanBtn(h.ids, "24 h").fire("click");
+  await h.settle();
+  const q = new URL("http://x" + asked).searchParams;
+  assert.equal(q.get("bin"), "15");
+  assert.equal(Date.parse(q.get("to")) - Date.parse(q.get("from")), 24 * 3600e3);
+  assert.equal(q.get("to"), "2026-10-09T09:01:42-04:00", "the page's own synced clock, at the snapshot's offset");
+  assert.equal(store.m["fleet.lanesSpan"], "24h");
+  assert.equal(spanBtn(h.ids, "24 h").getAttribute("aria-pressed"), "true");
+  assert.equal(spanBtn(h.ids, "24 h").className, "on");
+  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /tool calls per 15 min · height √ scaled, shared across lanes · busiest bar 12/);
+  const v = laneOf(h.ids, "vault");
+  assert.match(cls(v, "track-l")[0].className, /binned/);
+  const bars = cls(v, "bin");
+  assert.equal(bars.length, 2);
+  assert.equal(bars[0].style.height, "26px", "2 + round(sqrt(12/12) x 24)");
+  assert.equal(bars[0].className, "bin peak");
+  assert.equal(bars[1].style.height, (2 + Math.round(Math.sqrt(3 / 12) * 24)) + "px");
+  assert.equal(bars[0].style.width, "calc(1.04% - 1px)");
+  assert.equal(bars[0].style.left, "1.04%");
+  assert.equal(cls(v, "tick").length, 0, "no raw ticks above 15 m");
+  assert.ok(cls(v, "seg").some((s) => s.className === "seg workbase"), "working shows as a base line");
+  const o = laneOf(h.ids, "orchestrator");
+  const wait = cls(o, "seg").filter((s) => s.className === "seg waiting");
+  assert.ok(wait.length >= 1);
+  assert.match(wait[0].style.width, /^max\(3px, /, "never narrower than 3 px");
+  // a live subagent's lane starts at its spawn: only its own bins
+  assert.equal(cls(laneOf(h.ids, "gmail_ingest"), "bin").length, 1);
+  // the axis: clock labels every 3 h, a midnight with its day
+  const labels = cls(h.ids["body-lanes"], "lbls")[0].children.map((c) => c.textContent);
+  assert.deepEqual(labels, ["12:00", "15:00", "18:00", "21:00", "Fri 00:00", "03:00", "06:00"]);
+  assert.equal(cls(v, "grid-v").length, labels.length);
+});
+
+test("stage 3: the span is restored from storage; a live tool_call grows the current bar silently; the window slides", async () => {
+  const h = await bootEs({ storage: memStore({ "fleet.lanesSpan": "1h" }), history: (url) => respond(histDoc(url, 1, 60)) });
+  await h.settle();
+  assert.equal(spanBtn(h.ids, "1 h").getAttribute("aria-pressed"), "true");
+  const v = () => laneOf(h.ids, "vault");
+  const lastBar = () => cls(v(), "bin").slice(-1)[0];
+  assert.equal(lastBar().style.height, (2 + Math.round(Math.sqrt(3 / 12) * 24)) + "px");
+  h.es().emit("tool_call", { id: "vault", t: snapshot.now, tool: "Bash" });
+  assert.equal(lastBar().style.height, (2 + Math.round(Math.sqrt(4 / 12) * 24)) + "px", "3 -> 4 calls");
+  assert.equal(flashed(h.ids).filter((n) => /\bbin\b/.test(n.className)).length, 0, "no flash on a bar");
+  const left0 = cls(v(), "bin")[0].style.left;
+  h.advance(61);                                   // past the window's end: one bin to the left
+  assert.notEqual(cls(v(), "bin")[0].style.left, left0);
+  assert.equal(cls(v(), "bin")[0].style.left, "0%", "bin 1 of 60 is now bin 0");
+});
+
+test("stage 3: the history is read again after 5 minutes; a failure says so and keeps the lanes; 15 m reads nothing", async () => {
+  let n = 0, fail = false;
+  const h = await bootEs({ storage: memStore({ "fleet.lanesSpan": "6h" }),
+    history: (url) => { n++; return fail ? Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "history is off" }) }) : respond(histDoc(url, 5, 72)); } });
+  await h.settle();
+  assert.equal(n, 1);
+  h.advance(299); await h.settle();
+  assert.equal(n, 1);
+  fail = true;
+  h.advance(2); await h.settle();
+  assert.equal(n, 2);
+  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /history unavailable: history is off/);
+  assert.equal(cls(h.ids["body-lanes"], "lane").length, 12, "the lanes stay");
+  assert.equal(cls(laneOf(h.ids, "vault"), "bin").length, 0);
+  fail = false;
+  spanBtn(h.ids, "15 m").fire("click");
+  assert.equal(cls(laneOf(h.ids, "vault"), "bin").length, 0);
+  assert.ok(cls(laneOf(h.ids, "vault"), "tick").length > 0, "back to ticks");
+  assert.equal(n, 2, "15 m reads nothing");
 });

@@ -1,0 +1,476 @@
+"""Fleet history on disk (stage 3): the minute-level record behind GET /api/history (SPEC 2.1, 3.6).
+
+What is kept, and nothing else:
+  agents    id, kind, parent, name, model (the row's identity as the collector built it)
+  segments  agent, display state (working | waiting | idle | stale | offline), from, to
+  calls     per minute and agent: the number of tool calls (never the tool's name)
+  usage     per minute and agent: weighted token usage (input + OUTPUT_WEIGHT x output, x the model's weight)
+  runs      one row per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome
+  tasks     agent task title / done / total changes, and runs.title: ONLY with keep_titles (collector flag, default off)
+  meta      schema version and the last flush time
+
+No prompt, argument, result, answer, tool name, path or mail is ever written. The database file is created mode 0600 in
+a directory that must be mode 0700 (it is created so); it must lie outside the repository. Rows older than the retention
+are deleted every PRUNE_EVERY seconds. Standard library only (sqlite3).
+
+Writes are buffered in memory and flushed in one transaction by tick() (every TICK seconds) and before every query, so
+an ingest never waits on the disk. One connection, guarded by a lock; ":memory:" works the same (tests, the dev server).
+"""
+import datetime
+import math
+import os
+import sqlite3
+import stat
+import threading
+import time
+
+SCHEMA_VERSION = 1
+TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
+PRUNE_EVERY = 3600.0         # seconds between retention passes
+DEFAULT_RETENTION_DAYS = 7.0
+STALE_SECONDS = 60.0         # SPEC 4.1, as the page: working and silent for longer, with no tool call in flight
+BINS = (1, 5, 15, 60)        # SPEC 3.6 bin sizes, minutes
+MAX_BINS = 2400              # a 7-day request at 5-minute bins is 2016
+MAX_SPAN_DAYS = 10
+OUTPUT_WEIGHT = 5            # an output token weighs this many input tokens
+MODEL_WEIGHT = {"Opus": 5.0, "Fable": 5.0, "Sonnet": 3.0, "Haiku": 1.0}
+DEFAULT_MODEL_WEIGHT = 3.0
+STATES = ("working", "waiting", "idle", "stale", "offline")
+FLAG_RANK = {"waiting": (3, "wait"), "stale": (2, "stale"), "offline": (1, "off")}
+ROSTER = ("vault", "orchestrator", "inspector", "pipelines", "parsers", "dragoman", "sandman", "trunk", "graph")
+
+
+class HistoryRefused(Exception):
+    pass
+
+
+def default_path():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "eliot-monitor", "history.sqlite3")
+
+
+def _ts(iso):
+    """Epoch seconds from an ISO string with an offset, or None."""
+    if not isinstance(iso, str):
+        return None
+    try:
+        d = datetime.datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if d.tzinfo is None:
+        return None
+    return d.timestamp()
+
+
+def parse_request(query):
+    """The query string of GET /api/history -> (from, to, bin_minutes). Raises ValueError with a message for the client.
+    An unencoded "+" of an offset arrives as a space and is put back."""
+    from urllib.parse import parse_qs
+    q = parse_qs(query or "", keep_blank_values=True)
+    one = lambda k: (q.get(k) or [""])[-1]
+    frm, to = _ts(one("from").replace(" ", "+")), _ts(one("to").replace(" ", "+"))
+    try:
+        bin_minutes = int(one("bin"))
+    except ValueError:
+        bin_minutes = None
+    if frm is None or to is None or bin_minutes is None:
+        raise ValueError("from and to (ISO with offset) and bin (minutes) are required")
+    return frm, to, bin_minutes
+
+
+def display_state(agent, now):
+    """As the page's displayState (SPEC 4.1, collector protocol v1.3 tool_running)."""
+    st = agent.get("state")
+    if st == "working":
+        lu = _ts(agent.get("last_update"))
+        if lu is not None and now - lu > STALE_SECONDS and not agent.get("tool_running"):
+            return "stale"
+        return "working"
+    return st if st in ("waiting", "idle") else "offline"
+
+
+def weighted(input_tokens, output_tokens, model):
+    return int(round((input_tokens + OUTPUT_WEIGHT * output_tokens) * MODEL_WEIGHT.get(model, DEFAULT_MODEL_WEIGHT)))
+
+
+def prepare_path(path, repo):
+    """Create the parent directory 0700 (refuse a group/other-accessible one), refuse a path inside the repository or a
+    non-regular file, and create the file 0600 (tightening an existing one)."""
+    full = os.path.abspath(path)
+    parent = os.path.dirname(full)
+    real_repo = os.path.realpath(repo) if repo else None
+    if not os.path.isdir(parent):
+        os.makedirs(parent, mode=0o700)
+    real_parent = os.path.realpath(parent)
+    if real_repo and (real_parent == real_repo or real_parent.startswith(real_repo + os.sep)):
+        raise HistoryRefused("history file must be outside the repository: %s" % full)
+    if stat.S_IMODE(os.stat(parent).st_mode) & 0o077:
+        raise HistoryRefused("history directory is accessible to group/other (must be mode 0700): %s" % parent)
+    try:
+        st = os.lstat(full)
+    except FileNotFoundError:
+        st = None
+    if st is not None and not stat.S_ISREG(st.st_mode):
+        raise HistoryRefused("%s exists and is not a regular file" % full)
+    fd = os.open(full, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+    finally:
+        os.close(fd)
+    return full
+
+
+class HistoryStore:
+    def __init__(self, path, iso, clock=time.time, retention_days=DEFAULT_RETENTION_DAYS, keep_titles=False, repo=None):
+        """path: a file (prepared by prepare_path) or ":memory:". iso(ts) renders an epoch time for the API."""
+        if not retention_days > 0:
+            raise ValueError("retention must be positive")
+        self.path = path if path == ":memory:" else prepare_path(path, repo)
+        self.iso, self.clock = iso, clock
+        self.retention = retention_days * 86400.0
+        self.keep_titles = bool(keep_titles)
+        self.lock = threading.Lock()
+        old = os.umask(0o077)    # any journal file SQLite creates is private too
+        try:
+            self.db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        finally:
+            os.umask(old)
+        self.db.execute("PRAGMA journal_mode=DELETE")
+        self._schema()
+        self.cur = {}          # agent id -> {"state", "info", "tokens", "task", "agent"}: what the store last saw
+        self.live = {}         # subagent row id -> run key
+        self.ops = []          # buffered statements, in order
+        self.calls = {}        # (minute, agent) -> n, buffered
+        self.usage = {}        # (minute, agent) -> weighted tokens, buffered
+        self.run_add = {}      # run key -> [calls, weighted], buffered
+        self.last_prune = 0.0
+        self._recover()
+
+    # ------------------------------------------------------------------ schema and restart
+    def _schema(self):
+        with self.lock:
+            self.db.executescript("""
+                CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+                CREATE TABLE IF NOT EXISTS agents(id TEXT PRIMARY KEY, kind TEXT, parent TEXT, name TEXT, model TEXT);
+                CREATE TABLE IF NOT EXISTS segments(agent TEXT NOT NULL, state TEXT NOT NULL, t0 REAL NOT NULL, t1 REAL);
+                CREATE INDEX IF NOT EXISTS segments_t ON segments(t0, t1);
+                CREATE TABLE IF NOT EXISTS calls(minute INTEGER NOT NULL, agent TEXT NOT NULL, n INTEGER NOT NULL,
+                                                 PRIMARY KEY(minute, agent)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS usage(minute INTEGER NOT NULL, agent TEXT NOT NULL, w INTEGER NOT NULL,
+                                                 PRIMARY KEY(minute, agent)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS runs(key TEXT PRIMARY KEY, row TEXT NOT NULL, parent TEXT, name TEXT,
+                                                t0 REAL NOT NULL, t1 REAL, calls INTEGER NOT NULL DEFAULT 0,
+                                                w INTEGER NOT NULL DEFAULT 0, outcome TEXT NOT NULL, title TEXT);
+                CREATE INDEX IF NOT EXISTS runs_t ON runs(t0, t1);
+                CREATE TABLE IF NOT EXISTS tasks(t REAL NOT NULL, agent TEXT NOT NULL, title TEXT, done INTEGER, total INTEGER);
+            """)
+            self.db.execute("INSERT OR IGNORE INTO meta(k, v) VALUES ('schema', ?)", (str(SCHEMA_VERSION),))
+
+    def _recover(self):
+        """A previous run that stopped mid-segment: what it left open ends at its last flush (the collector saw nothing
+        after that). Runs it left live end there with outcome 'unknown'."""
+        with self.lock:
+            row = self.db.execute("SELECT v FROM meta WHERE k = 'flushed'").fetchone()
+            if row is None:
+                return
+            t = float(row[0])
+            self.db.execute("BEGIN")
+            self.db.execute("UPDATE segments SET t1 = MAX(t0, ?) WHERE t1 IS NULL", (t,))
+            self.db.execute("UPDATE runs SET t1 = MAX(t0, ?), outcome = 'unknown' WHERE t1 IS NULL", (t,))
+            self.db.execute("COMMIT")
+
+    def close(self):
+        try:
+            self.flush()
+        finally:
+            with self.lock:
+                self.db.close()
+
+    # ------------------------------------------------------------------ observing the fleet (cheap: memory only)
+    def prime(self, agents):
+        """The fleet as it is at start (the roster is seeded without events)."""
+        for a in agents:
+            self.observe("agent", a)
+
+    def observe(self, event, data):
+        """One SSE event as the collector broadcasts it (SPEC 3.5). Never raises."""
+        try:
+            with self.lock:
+                now = self.clock()
+                if event == "agent" and isinstance(data, dict) and isinstance(data.get("id"), str):
+                    self._agent(data, now)
+                elif event == "tool_call" and isinstance(data, dict) and isinstance(data.get("id"), str):
+                    t = _ts(data.get("t"))
+                    self._call(data["id"], now if t is None else t)
+                elif event == "agent_removed" and isinstance(data, dict) and isinstance(data.get("id"), str):
+                    self._removed(data["id"], now)
+        except Exception:
+            pass   # history is best effort; the live board is unaffected
+
+    def _agent(self, a, now):
+        aid = a["id"]
+        c = self.cur.get(aid)
+        info = (a.get("kind"), a.get("parent"), a.get("name"), a.get("model") or "")
+        if c is None:
+            c = self.cur[aid] = {"state": None, "info": None, "tokens": None, "task": None, "agent": a}
+        c["agent"] = a
+        if c["info"] != info:
+            c["info"] = info
+            self.ops.append(("INSERT INTO agents(id, kind, parent, name, model) VALUES (?, ?, ?, ?, ?) "
+                             "ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, parent = excluded.parent, "
+                             "name = excluded.name, model = excluded.model", (aid,) + info))
+        if a.get("kind") == "subagent" and aid not in self.live:
+            since = _ts(a.get("state_since"))
+            t0 = since if since is not None and since <= now else now
+            key = "%s@%.3f" % (aid, t0)
+            self.live[aid] = key
+            task = a.get("task") if isinstance(a.get("task"), dict) else None
+            title = task.get("title") if task and self.keep_titles else None
+            self.ops.append(("INSERT OR IGNORE INTO runs(key, row, parent, name, t0, t1, calls, w, outcome, title) "
+                             "VALUES (?, ?, ?, ?, ?, NULL, 0, 0, 'live', ?)", (key, aid, a.get("parent"), a.get("name"), t0, title)))
+        self._state(aid, display_state(a, now), now)
+        self._tokens(c, aid, a, now)
+        if self.keep_titles:
+            task = a.get("task") if isinstance(a.get("task"), dict) else None
+            sig = (task.get("title"), task.get("done"), task.get("total")) if task else None
+            if sig != c["task"]:
+                c["task"] = sig
+                if sig is not None:
+                    self.ops.append(("INSERT INTO tasks(t, agent, title, done, total) VALUES (?, ?, ?, ?, ?)", (now, aid) + sig))
+
+    def _state(self, aid, state, now):
+        c = self.cur[aid]
+        if state == c["state"]:
+            return
+        if c["state"] is not None:
+            self.ops.append(("UPDATE segments SET t1 = ? WHERE agent = ? AND t1 IS NULL", (now, aid)))
+        c["state"] = state
+        if state is not None:
+            self.ops.append(("INSERT INTO segments(agent, state, t0, t1) VALUES (?, ?, ?, NULL)", (aid, state, now)))
+
+    def _tokens(self, c, aid, a, now):
+        tok = a.get("tokens")
+        if not isinstance(tok, dict):
+            return
+        i, o = tok.get("input"), tok.get("output")
+        if not (isinstance(i, int) and isinstance(o, int)) or isinstance(i, bool) or isinstance(o, bool):
+            return
+        prev = c["tokens"]
+        c["tokens"] = (i, o)
+        if prev is None:
+            return      # the first figure seen: its past is not this minute's usage
+        di, do = i - prev[0], o - prev[1]
+        if di < 0 or do < 0:
+            di, do = i, o   # a new session (totals restarted)
+        if di == 0 and do == 0:
+            return
+        w = weighted(di, do, a.get("model"))
+        k = (int(now // 60), aid)
+        self.usage[k] = self.usage.get(k, 0) + w
+        key = self.live.get(aid)
+        if key:
+            self.run_add.setdefault(key, [0, 0])[1] += w
+
+    def _call(self, aid, t):
+        k = (int(t // 60), aid)
+        self.calls[k] = self.calls.get(k, 0) + 1
+        key = self.live.get(aid)
+        if key:
+            self.run_add.setdefault(key, [0, 0])[0] += 1
+
+    def _removed(self, aid, now):
+        key = self.live.pop(aid, None)
+        if key:
+            self.ops.append(("UPDATE runs SET t1 = ?, outcome = 'done' WHERE key = ?", (now, key)))
+        if aid in self.cur:
+            self._state(aid, None, now)
+            del self.cur[aid]
+
+    def tick(self):
+        """Every TICK seconds: a working agent that went silent turns stale (and back), then flush, then prune."""
+        with self.lock:
+            now = self.clock()
+            for aid, c in list(self.cur.items()):
+                if c["state"] is not None:
+                    self._state(aid, display_state(c["agent"], now), now)
+        self.flush()
+        if self.clock() - self.last_prune >= PRUNE_EVERY:
+            self.prune()
+
+    # ------------------------------------------------------------------ disk
+    def flush(self):
+        with self.lock:
+            if not (self.ops or self.calls or self.usage or self.run_add):
+                return
+            ops, calls, usage, run_add = self.ops, self.calls, self.usage, self.run_add
+            self.ops, self.calls, self.usage, self.run_add = [], {}, {}, {}
+            try:
+                self.db.execute("BEGIN")
+                for sql, params in ops:
+                    self.db.execute(sql, params)
+                self.db.executemany("INSERT INTO calls(minute, agent, n) VALUES (?, ?, ?) "
+                                    "ON CONFLICT(minute, agent) DO UPDATE SET n = n + excluded.n",
+                                    [(m, a, n) for (m, a), n in calls.items()])
+                self.db.executemany("INSERT INTO usage(minute, agent, w) VALUES (?, ?, ?) "
+                                    "ON CONFLICT(minute, agent) DO UPDATE SET w = w + excluded.w",
+                                    [(m, a, w) for (m, a), w in usage.items()])
+                self.db.executemany("UPDATE runs SET calls = calls + ?, w = w + ? WHERE key = ?",
+                                    [(v[0], v[1], k) for k, v in run_add.items()])
+                self.db.execute("INSERT INTO meta(k, v) VALUES ('flushed', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                                (repr(self.clock()),))
+                self.db.execute("COMMIT")
+            except sqlite3.Error:
+                try:
+                    self.db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+
+    def prune(self):
+        self.flush()
+        with self.lock:
+            now = self.clock()
+            self.last_prune = now
+            cut = now - self.retention
+            try:
+                self.db.execute("BEGIN")
+                self.db.execute("DELETE FROM segments WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
+                self.db.execute("DELETE FROM calls WHERE minute < ?", (int(cut // 60),))
+                self.db.execute("DELETE FROM usage WHERE minute < ?", (int(cut // 60),))
+                self.db.execute("DELETE FROM runs WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
+                self.db.execute("DELETE FROM tasks WHERE t < ?", (cut,))
+                self.db.execute("COMMIT")
+            except sqlite3.Error:
+                try:
+                    self.db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+
+    def load_rows(self, agents=(), segments=(), calls=(), usage=(), runs=()):
+        """Bulk rows (the dev server's sample history). agents: (id, kind, parent, name, model); segments: (agent, state,
+        t0, t1|None); calls / usage: (minute, agent, n); runs: (row, parent, name, t0, t1|None, calls, w, outcome)."""
+        with self.lock:
+            self.db.execute("BEGIN")
+            self.db.executemany("INSERT OR REPLACE INTO agents(id, kind, parent, name, model) VALUES (?, ?, ?, ?, ?)", agents)
+            self.db.executemany("INSERT INTO segments(agent, state, t0, t1) VALUES (?, ?, ?, ?)", segments)
+            self.db.executemany("INSERT INTO calls(minute, agent, n) VALUES (?, ?, ?) "
+                                "ON CONFLICT(minute, agent) DO UPDATE SET n = n + excluded.n", calls)
+            self.db.executemany("INSERT INTO usage(minute, agent, w) VALUES (?, ?, ?) "
+                                "ON CONFLICT(minute, agent) DO UPDATE SET w = w + excluded.w", usage)
+            self.db.executemany("INSERT OR REPLACE INTO runs(key, row, parent, name, t0, t1, calls, w, outcome, title) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+                                [("%s@%.3f" % (r[0], r[3]),) + tuple(r) for r in runs])
+            self.db.execute("COMMIT")
+
+    # ------------------------------------------------------------------ reading (SPEC 3.6)
+    def query(self, frm, to, bin_minutes):
+        """The agents / specialists / live parts of a /api/history response for [frm, to) in bins of bin_minutes. The
+        window ends on the whole minute at or after `to` and holds the bins the span needs, counted back from there; the
+        response's from / to / bins say exactly which. Raises ValueError for a request outside the limits."""
+        if bin_minutes not in BINS:
+            raise ValueError("bin must be one of 1, 5, 15, 60")
+        if not (math.isfinite(frm) and math.isfinite(to)) or to <= frm:
+            raise ValueError("to must be after from")
+        if to - frm > MAX_SPAN_DAYS * 86400:
+            raise ValueError("span too long")
+        # Calls are kept per minute, so bins sit on whole minutes: the window ends on the minute at or after `to` and holds
+        # as many bins as the requested span needs (24 h at 15 min is 96), counted back from there.
+        size = bin_minutes * 60.0
+        n = max(1, int(math.ceil((to - frm) / size - 1e-9)))
+        to = math.ceil(to / 60.0 - 1e-9) * 60.0     # [from, to) is half-open: a whole-minute `to` stays where it is
+        frm = to - n * size
+        if n > MAX_BINS:
+            raise ValueError("too many bins")
+        self.flush()
+        with self.lock:
+            meta = {r[0]: r[1:] for r in self.db.execute("SELECT id, kind, parent, name, model FROM agents")}
+            call_rows = self.db.execute("SELECT minute, agent, n FROM calls WHERE minute >= ? AND minute < ?",
+                                        (int(frm // 60), int(math.ceil(to / 60)))).fetchall()
+            use_rows = self.db.execute("SELECT minute, agent, w FROM usage WHERE minute >= ? AND minute < ?",
+                                       (int(frm // 60), int(math.ceil(to / 60)))).fetchall()
+            seg_rows = self.db.execute("SELECT agent, state, t0, t1 FROM segments WHERE t0 < ? AND (t1 IS NULL OR t1 > ?) "
+                                       "ORDER BY t0", (to, frm)).fetchall()
+            run_rows = self.db.execute("SELECT row, parent, name, t0, t1, calls, w, outcome FROM runs "
+                                       "WHERE t0 < ? AND (t1 IS NULL OR t1 > ?) ORDER BY t0", (to, frm)).fetchall()
+
+        def idx(t):
+            i = int((t - frm) // size)
+            return i if 0 <= i < n else None
+
+        calls_by, weight_by = {}, {}
+        for minute, aid, k in call_rows:
+            i = idx(minute * 60.0)
+            if i is not None:
+                arr = calls_by.setdefault(aid, {})
+                arr[i] = arr.get(i, 0) + k
+        for minute, aid, w in use_rows:
+            if frm <= minute * 60.0 < to:
+                weight_by[aid] = weight_by.get(aid, 0) + w
+        segs_by = {}
+        for aid, state, t0, t1 in seg_rows:
+            segs_by.setdefault(aid, []).append((state, t0, t1))
+
+        def series(ids, since=None):
+            out = [0] * n
+            for aid in ids:
+                for i, k in calls_by.get(aid, {}).items():
+                    if since is None or frm + (i + 1) * size > since:
+                        out[i] += k
+            return out
+
+        def flags(ids, since=None):
+            rank = [0] * n
+            word = [""] * n
+            for aid in ids:
+                for state, t0, t1 in segs_by.get(aid, ()):
+                    if state not in FLAG_RANK:
+                        continue
+                    r, w = FLAG_RANK[state]
+                    a = max(t0, frm, since or frm)
+                    b = min(to if t1 is None else t1, to)
+                    if b <= a:
+                        continue
+                    for i in range(int((a - frm) // size), min(n - 1, int((b - frm - 1e-6) // size)) + 1):
+                        if r > rank[i]:
+                            rank[i], word[i] = r, w
+            return word
+
+        def segments(ids, since=None):
+            out = []
+            for aid in ids:
+                for state, t0, t1 in segs_by.get(aid, ()):
+                    a = max(t0, frm, since or frm)
+                    b = to if t1 is None else min(t1, to)
+                    if b > a:
+                        out.append({"state": state, "from": self.iso(a), "to": None if t1 is None else self.iso(b)})
+            out.sort(key=lambda s: s["from"])
+            return out
+
+        tops = [aid for aid in meta if meta[aid][0] != "subagent"]
+        tops = [r for r in ROSTER if r in tops] + sorted(t for t in tops if t not in ROSTER)
+        agents = [{"id": aid, "kind": meta[aid][0], "model": meta[aid][3], "calls": series([aid]), "flags": flags([aid]),
+                   "weighted_tokens": weight_by.get(aid, 0), "segments": segments([aid])} for aid in tops]
+
+        groups = {}
+        for row, parent, name, t0, t1, rcalls, rw, outcome in run_rows:
+            g = groups.setdefault((parent, name), {"parent": parent, "name": name, "ids": set(), "run_list": [], "w": 0})
+            g["ids"].add(row)
+            g["w"] += rw
+            g["run_list"].append({"start": self.iso(t0), "end": None if t1 is None else self.iso(t1), "calls": rcalls,
+                                  "outcome": outcome})
+        specialists = []
+        for g in groups.values():
+            ids = sorted(g["ids"])
+            specialists.append({"parent": g["parent"], "name": g["name"], "runs": len(g["run_list"]),
+                                "calls": series(ids), "flags": flags(ids), "weighted_tokens": g["w"],
+                                "run_list": g["run_list"]})
+        specialists.sort(key=lambda s: (-s["runs"], s["parent"] or "", s["name"] or ""))
+
+        live_out = []
+        for row, parent, name, t0, t1, rcalls, rw, outcome in run_rows:
+            if t1 is None:   # open runs are the live ones (a restart closes what it finds open, see _recover)
+                live_out.append({"id": row, "parent": parent, "name": name, "since": self.iso(t0),
+                                 "calls": series([row], since=t0), "flags": flags([row], since=t0),
+                                 "segments": segments([row], since=t0)})
+        return {"from": self.iso(frm), "to": self.iso(to), "bin_minutes": bin_minutes,
+                "bins": [self.iso(frm + i * size) for i in range(n)],
+                "agents": agents, "specialists": specialists, "live": live_out}

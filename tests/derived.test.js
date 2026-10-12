@@ -404,3 +404,51 @@ test("contextOf: the limit is never a constant in the page", () => {
     require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "app.js"), "utf8");
   assert.doesNotMatch(src, /\b(400000|500000|400e3|500e3|4e5|5e5)\b/);
 });
+
+// ---- Stage 3: Lanes spans (SPEC 5.4) ----
+test("axisLabels: the reference's labels for every span at Sun 11 Oct 19:18 (-04:00)", () => {
+  const now = Date.parse("2026-10-11T19:18:00-04:00");
+  const lab = (k) => L.axisLabels(k, now - L.LANE_SPANS[k].ms, now, -240).map((x) => x.text + "@" + x.pct.toFixed(3));
+  assert.deepEqual(lab("15m"), ["−15m@0.000", "−10m@33.333", "−5m@66.667"]);
+  // reference/lanes-1h.html, lanes-6h.html, lanes-24h.html (left: % of each <span>)
+  assert.deepEqual(lab("1h"), ["18:20@3.333", "18:30@20.000", "18:40@36.667", "18:50@53.333", "19:00@70.000", "19:10@86.667"]);
+  assert.deepEqual(lab("6h"), ["14:00@11.667", "15:00@28.333", "16:00@45.000", "17:00@61.667", "18:00@78.333"]);
+  assert.deepEqual(lab("24h"), ["21:00@7.083", "Sun 00:00@19.583", "03:00@32.083", "06:00@44.583", "09:00@57.083", "12:00@69.583", "15:00@82.083"]);
+  // a label under 3% of the left edge is dropped
+  const t = Date.parse("2026-10-11T19:00:30-04:00");
+  assert.equal(L.axisLabels("1h", t - 3600e3, t, -240)[0].text, "18:10");
+  assert.equal(L.spanOf("bogus"), "15m");
+});
+
+test("spanLegend and binHeight", () => {
+  assert.equal(L.spanLegend("15m", 9), "one tick per tool call");
+  assert.equal(L.spanLegend("1h", 4), "tool calls per 1 min · height √ scaled, shared across lanes · busiest bar 4");
+  assert.equal(L.spanLegend("24h", 40), "tool calls per 15 min · height √ scaled, shared across lanes · busiest bar 40");
+  assert.equal(L.binHeight(40, 40), 26);
+  assert.equal(L.binHeight(10, 40), 14);
+  assert.equal(L.binHeight(1, 40), 6);
+  assert.equal(L.binHeight(0, 40), 0);
+  assert.equal(L.binHeight(3, 0), 0);
+});
+
+test("slideBins: whole bins at a time, new bins empty, input untouched", () => {
+  const calls = [1, 2, 3], flags = ["", "wait", ""];
+  assert.deepEqual(L.slideBins(0, 10, calls, flags, 29), { fromMs: 0, calls: [1, 2, 3], flags: ["", "wait", ""] });
+  assert.deepEqual(L.slideBins(0, 10, calls, flags, 30), { fromMs: 10, calls: [2, 3, 0], flags: ["wait", "", ""] });
+  assert.deepEqual(L.slideBins(0, 10, calls, flags, 52), { fromMs: 30, calls: [0, 0, 0], flags: ["", "", ""] });
+  assert.deepEqual(calls, [1, 2, 3]);
+});
+
+test("spanSegments: history up to its read, live 15-minute history after, stale from the last update, a spawn clips", () => {
+  const H = 3600e3, from = NOW - H, to = NOW;
+  const iso = (t) => new Date(t).toISOString();
+  const a = ag({ state: "working", last_update: iso(NOW - 90e3),
+    history: { segments: [{ state: "working", from: iso(NOW - 600e3), to: null }], tool_calls: [] } });
+  const hist = [{ state: "waiting", from: iso(NOW - 50 * 60e3), to: iso(NOW - 40 * 60e3) }, { state: "working", from: iso(NOW - 40 * 60e3), to: null }];
+  const segs = L.spanSegments(a, NOW, from, to, hist, NOW - 300e3, null).map((s) => s.kind + ":" + s.left.toFixed(1) + "+" + s.width.toFixed(1));
+  // waiting 10..20 min; working 20 min up to the read (55 min); live working from the read to the last update; stale after
+  assert.deepEqual(segs, ["waiting:16.7+16.7", "workbase:33.3+58.3", "workbase:91.7+5.8", "stale:97.5+2.5"]);
+  const sub = L.spanSegments(ag({ state: "working", last_update: iso(NOW) }), NOW, from, to,
+    [{ state: "working", from: iso(NOW - H), to: null }], NOW, NOW - 600e3);
+  assert.deepEqual(sub.map((s) => s.kind + ":" + s.left.toFixed(1)), ["workbase:83.3"], "a subagent's lane starts at its spawn");
+});

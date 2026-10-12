@@ -2,13 +2,14 @@
   "use strict";
   var L = window.FleetLogic;
   var root = document.documentElement;
-  var KEY_VIEW = "fleet.view", KEY_THEME = "fleet.theme";
+  var KEY_VIEW = "fleet.view", KEY_THEME = "fleet.theme", KEY_SPAN = "fleet.lanesSpan";
   var PACE_TOLERANCE_PTS = 1.0; // SPEC 4.6: within +-this many points of pace_now counts as "on pace"
   var TICK_MS = 1000;           // SPEC 4.5: ages, stale, counts and pace are re-derived once per second
   var FLASH_SAFETY_MS = 1500;   // SPEC 6 flashes last 1.2 s; a flash class is force-removed after this if animationend never came
   var TICK_NEW_MS = 3000;       // SPEC 6: a new Lanes tick is drawn in --fg for this long, then settles to purple
   var RETRY_MS = 3000;          // reopen the stream this long after the browser gave up on it (readyState CLOSED)
   var COPY_NOTE_MS = 2600;      // SPEC 5.5: the copy result stays this long
+  var HISTORY_REFRESH_MS = 5 * 60000; // SPEC 5.4: a long Lanes span is re-read from /api/history this often
   var MAIL_HINT = "Copies title, sender and body as Markdown";
   var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources"]; // SPEC 3.5 (ping is a comment line) + collector README: sources
 
@@ -609,11 +610,30 @@
     attr(l.attn, "aria-label", "Needs you");
     l.host = el("section", "lanes");
     attr(l.host, "aria-label", "Agents");
+    // SPEC 5.4 axis row: the span control, then the legend over the time labels, then CURRENT.
     var axis = el("div", "axis");
-    axis.setAttribute("aria-hidden", "true");
-    var ticks = el("div", "ticks mono");
-    ["−15m", "−10m", "−5m", "now"].forEach(function (t) { ticks.appendChild(el("span", null, t)); });
-    append(axis, [el("span", null, "AGENT"), ticks, el("span", null, "CURRENT")]);
+    var ctl = el("div", "seg-ctl");
+    attr(ctl, "role", "group"); attr(ctl, "aria-label", "Timeline span");
+    l.spanBtns = {};
+    L.LANE_SPAN_KEYS.forEach(function (k) {
+      var b = el("button", null, L.LANE_SPANS[k].label);
+      attr(b, "type", "button");
+      b.addEventListener("click", function () { setSpan(k); });
+      l.spanBtns[k] = b;
+      ctl.appendChild(b);
+    });
+    var spanctl = append(el("div", "spanctl"), [el("span", "k", "Span"), ctl]);
+    l.legMark = el("i", "lg-tick"); l.legMark.setAttribute("aria-hidden", "true");
+    l.legText = document.createTextNode("");
+    var lgWait = el("i", "lg-wait"), lgStale = el("i", "lg-stale");
+    lgWait.setAttribute("aria-hidden", "true"); lgStale.setAttribute("aria-hidden", "true");
+    l.legend = append(el("div", "legend"), [append(el("span"), [l.legMark, l.legText]),
+      append(el("span"), [lgWait, document.createTextNode("waiting on you")]),
+      append(el("span"), [lgStale, document.createTextNode("stale")])]);
+    l.labels = el("span", "lbls");
+    l.ticks = append(el("div", "ticks mono"), [l.labels, el("span", "nowl", "now")]);
+    l.ticks.setAttribute("aria-hidden", "true");
+    append(axis, [spanctl, append(el("div", "ax"), [l.legend, l.ticks]), el("span", "cur", "CURRENT")]);
     l.secHost = el("div", "secs");
     append(l.host, [axis, l.secHost]);
     append(body, [hd, l.attn, l.host, reservedSlots()]);
@@ -627,8 +647,8 @@
     o.nm = el("span", "nm"); o.km = el("span", "km");
     o.who = append(el("div", "who"), [o.nm, o.km]);
     o.tl = el("div", "track-l"); o.tl.setAttribute("aria-hidden", "true");
-    o.segs = el("span", "segs"); o.ticks = el("span", "ticks-h");
-    append(o.tl, [o.segs, o.ticks]);
+    o.grid = el("span", "grid-l"); o.segs = el("span", "segs"); o.ticks = el("span", "ticks-h"); o.bins = el("span", "bins");
+    append(o.tl, [o.grid, o.segs, o.ticks, o.bins]);
     o.mk = el("i", "mk"); o.mk.setAttribute("aria-hidden", "true");
     o.stLabel = el("span"); o.tool = el("span", "tool");
     o.age = el("span", "age mono");
@@ -646,7 +666,7 @@
     l.lanes[a.id] = o;
     return o;
   }
-  function updateLane(o, a, nested, now) {
+  function updateLane(o, a, nested, now, win) {
     var m = vm(a, now);
     setCls(o.root, "lane s-" + m.st + (nested ? " child" : "") + (o.hl ? " hl" : "") + rmClass(a.id));
     attr(o.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
@@ -667,18 +687,43 @@
     setText(o.tok, m.cx.tokText);
     setCls(o.tok, "tok" + (m.ctxHot ? " hot" : "") + (m.cx.limitKind === "window" ? " win" : ""));
     attr(o.tok, "title", m.cx.title);
-    var tl = L.timeline(a, now);
-    syncSpans(o.segs, tl.segments, "seg ", function (d, s2) {
-      setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setW(d, r2(s2.width));
+    syncSpans(o.grid, win.labels, "grid-v", function (d, lb) { setLeft(d, r2(lb.pct)); });
+    if (!win.binned) {
+      setCls(o.tl, "track-l");
+      syncSpans(o.bins, [], "bin", function () {});
+      var tl = L.timeline(a, now);
+      syncSpans(o.segs, tl.segments, "seg ", function (d, s2) {
+        setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setW(d, r2(s2.width));
+      });
+      // SPEC 6: a tool call that just arrived is drawn full height in --fg (class "new") and settles after 3 s.
+      // Ticks are matched to their time, not their index: the window slides, so indexes shift.
+      var tt = L.tickTimes(a, now);
+      syncSpans(o.ticks, tl.ticks, "tick", function (d, p, i) {
+        setLeft(d, r2(p));
+        setCls(d, "tick" + (tickIsFresh(a.id, tt[i]) ? " new" : ""));
+      });
+      return;
+    }
+    // SPEC 5.4 long spans: one bottom-anchored bar per bin (height by the square root of calls over the busiest bin of
+    // all lanes, the busiest in --fg), a 2 px base line while working, and waiting / stale / offline overlays at least
+    // 3 px wide. A new call makes the current bar grow, silently.
+    setCls(o.tl, "track-l binned");
+    syncSpans(o.ticks, [], "tick", function () {});
+    var row = histRow(a), n = win.n;
+    var segs = L.spanSegments(a, now, win.fromMs, win.toMs, row ? row.segments : [], hist ? hist.nowMs : null, row ? row.sinceMs : null);
+    syncSpans(o.segs, segs, "seg ", function (d, s2) {
+      setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setStyle(d, "width", "max(3px, " + r2(s2.width) + "%)");
     });
-    // SPEC 6: a tool call that just arrived is drawn full height in --fg (class "new") and settles after 3 s.
-    // Ticks are matched to their time, not their index: the window slides, so indexes shift.
-    var tt = L.tickTimes(a, now);
-    syncSpans(o.ticks, tl.ticks, "tick", function (d, p, i) {
-      setLeft(d, r2(p));
-      setCls(d, "tick" + (tickIsFresh(a.id, tt[i]) ? " new" : ""));
+    var bars = [];
+    if (row) row.calls.forEach(function (c, i) { if (c > 0) bars.push({ i: i, c: c }); });
+    syncSpans(o.bins, bars, "bin", function (d, b) {
+      setCls(d, "bin" + (b.c >= win.max ? " peak" : ""));
+      setLeft(d, r2(b.i / n * 100));
+      setStyle(d, "width", "calc(" + r2(100 / n) + "% - 1px)");
+      setStyle(d, "height", L.binHeight(b.c, win.max) + "px");
     });
   }
+  function setStyle(n, k, v) { if (n.style[k] !== v) n.style[k] = v; }
   function tickIsFresh(id, t) {
     var list = freshTicks[id];
     if (!list) return false;
@@ -755,6 +800,117 @@
     }
   }
 
+  // ---------------------------------------------------------------- Lanes spans (SPEC 5.4) and /api/history
+  // hist: the last /api/history read for the current long span: {key, fromMs, binMs, n, nowMs (the collector's now at
+  // the read), readAt (monotonic), rows: id -> {calls, flags, segments, sinceMs}, state: "loading" | "ok" | "fail", error}.
+  // Live tool_call events add to the current bin; the window slides a whole bin at a time as the clock passes its end.
+  var lanesSpan = L.spanOf(load(KEY_SPAN));
+  var hist = null, histSeq = 0;
+  function setSpan(k) {
+    k = L.spanOf(k);
+    if (k === lanesSpan) return;
+    lanesSpan = k;
+    store(KEY_SPAN, k);
+    hist = null;
+    if (cur) loadHistory();
+    renderCur();
+  }
+  function isoAt(msv, offsetMin) {
+    var d = new Date(msv + offsetMin * 60000), o = Math.abs(offsetMin);
+    function p2(x) { return (x < 10 ? "0" : "") + x; }
+    return d.getUTCFullYear() + "-" + p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate()) + "T" + p2(d.getUTCHours()) + ":" +
+      p2(d.getUTCMinutes()) + ":" + p2(d.getUTCSeconds()) + (offsetMin < 0 ? "-" : "+") + p2(Math.floor(o / 60)) + ":" + p2(o % 60);
+  }
+  function loadHistory() {
+    var sp = L.LANE_SPANS[lanesSpan];
+    if (!sp.bin || !cur || typeof fetch !== "function") { hist = null; return; }
+    var seq = ++histSeq, key = lanesSpan, now = nowMs();
+    if (!hist || hist.key !== key) hist = { key: key, state: "loading", rows: {} };
+    hist.readAt = mono();
+    var url = "/api/history?from=" + encodeURIComponent(isoAt(now - sp.ms, cur.offsetMin)) + "&to=" +
+      encodeURIComponent(isoAt(now, cur.offsetMin)) + "&bin=" + sp.bin;
+    fetch(url, { cache: "no-store" }).then(function (r) {
+      return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
+        return j;
+      });
+    }).then(function (d) {
+      if (seq !== histSeq || key !== lanesSpan) return;
+      var rows = {};
+      function put(id, x, sinceMs) {
+        rows[id] = { calls: (x.calls || []).slice(), flags: (x.flags || []).slice(), segments: x.segments || [], sinceMs: sinceMs };
+      }
+      (d.agents || []).forEach(function (x) { put(x.id, x, null); });
+      (d.live || []).forEach(function (x) { var t = Date.parse(x.since); put(x.id, x, isNaN(t) ? null : t); });
+      hist = { key: key, state: "ok", fromMs: Date.parse(d.from), binMs: d.bin_minutes * 60000, n: (d.bins || []).length,
+        nowMs: Date.parse(d.now), readAt: mono(), rows: rows };
+      if (isNaN(hist.fromMs) || !hist.n) throw new Error("bad history");
+      renderCur();
+    }).catch(function (e) {
+      if (seq !== histSeq || key !== lanesSpan) return;
+      hist = { key: key, state: "fail", error: (e && e.message) || "unavailable", rows: {}, readAt: mono() };
+      renderCur();
+    });
+  }
+  function histRow(a) {
+    if (!hist || hist.state !== "ok") return null;
+    var r = hist.rows[a.id];
+    if (!r && a.kind === "subagent") {   // spawned after the read: its lane starts at its spawn, empty so far
+      var t = typeof spawnAt[a.id] === "number" ? spawnAt[a.id] : Date.parse(a.state_since);
+      r = hist.rows[a.id] = { calls: new Array(hist.n).fill(0), flags: new Array(hist.n).fill(""), segments: [], sinceMs: isNaN(t) ? null : t };
+    }
+    return r || null;
+  }
+  // Keep the read window ending after `now`: slide every row a whole bin at a time.
+  function slideHistory(now) {
+    if (!hist || hist.state !== "ok" || now < hist.fromMs + hist.n * hist.binMs) return;
+    var from = hist.fromMs;
+    Object.keys(hist.rows).forEach(function (id) {
+      var r = hist.rows[id], sl = L.slideBins(from, hist.binMs, r.calls, r.flags, now);
+      r.calls = sl.calls; r.flags = sl.flags; hist.fromMs = sl.fromMs;
+    });
+    if (hist.fromMs === from) hist.fromMs = L.slideBins(from, hist.binMs, new Array(hist.n).fill(0), new Array(hist.n).fill(""), now).fromMs;
+  }
+  // SPEC 6: a live call adds 1 to the current bar (it grows silently).
+  function histCall(id, t) {
+    if (!hist || hist.state !== "ok" || isNaN(t)) return;
+    slideHistory(t);
+    var a = cur && findAgent(cur.snap, id), r = a ? histRow(a) : hist.rows[id];
+    var i = Math.floor((t - hist.fromMs) / hist.binMs);
+    if (r && i >= 0 && i < hist.n) r.calls[i] += 1;
+  }
+  // The window the lanes are drawn over: the last 15 minutes, or the read window of the long span (whole bins ending at
+  // or just after now). Without a read yet, the span ending now.
+  function lanesWindow(snap, now) {
+    var sp = L.LANE_SPANS[lanesSpan];
+    if (!sp.bin) {
+      return { binned: false, fromMs: now - sp.ms, toMs: now, labels: L.axisLabels(lanesSpan, now - sp.ms, now, cur.offsetMin) };
+    }
+    if (hist && hist.state === "ok") slideHistory(now);
+    var ok = hist && hist.state === "ok";
+    var fromMs = ok ? hist.fromMs : now - sp.ms, toMs = ok ? hist.fromMs + hist.n * hist.binMs : now;
+    var max = 0;
+    if (ok) snap.agents.forEach(function (a) {
+      var r = histRow(a);
+      if (r) r.calls.forEach(function (c) { if (c > max) max = c; });
+    });
+    return { binned: true, fromMs: fromMs, toMs: toMs, n: ok ? hist.n : 0, max: max,
+      labels: L.axisLabels(lanesSpan, fromMs, toMs, cur.offsetMin) };
+  }
+  function renderAxis(l, win) {
+    L.LANE_SPAN_KEYS.forEach(function (k) {
+      var on = k === lanesSpan;
+      setCls(l.spanBtns[k], on ? "on" : "");
+      attr(l.spanBtns[k], "aria-pressed", on ? "true" : "false");
+    });
+    setCls(l.legMark, win.binned ? "lg-bar" : "lg-tick");
+    var legend = L.spanLegend(lanesSpan, win.max);
+    if (win.binned && hist && hist.state === "fail") legend += " · history unavailable: " + hist.error;
+    else if (win.binned && (!hist || hist.state === "loading")) legend += " · loading history…";
+    if (l.legText.textContent !== legend) l.legText.textContent = legend;
+    syncSpans(l.labels, win.labels, "", function (d, lb) { setText(d, lb.text); setLeft(d, r2(lb.pct)); });
+  }
+
   function renderLanes(snap, now) {
     var body = document.getElementById("body-lanes");
     if (!lanes) lanes = buildLanes(body);
@@ -773,8 +929,10 @@
     });
     reconcile(l.secHost, wraps);
     prune(l.lanes, snap.agents);
+    var win = lanesWindow(snap, now);
+    renderAxis(l, win);
     secs.forEach(function (sec) {
-      sec.items.forEach(function (it) { updateLane(l.lanes[it.agent.id], it.agent, it.nested, now); });
+      sec.items.forEach(function (it) { updateLane(l.lanes[it.agent.id], it.agent, it.nested, now, win); });
     });
     var c = L.counts(snap.agents, now);
     COUNTERS.forEach(function (k) { setText(l.tally[k[0]], String(c[k[0]])); });
@@ -1108,6 +1266,7 @@
     });
     Object.keys(spawnAt).forEach(function (k) { if (!known[k]) delete spawnAt[k]; });
     renderAll(snap, base); // delta is 0 here: the page shows the snapshot's own moment
+    if (L.LANE_SPANS[lanesSpan].bin) loadHistory(); // SPEC 3.5: a long span is re-read with every snapshot
     var queued = pending; pending = [];
     queued.forEach(function (e) { onEvent(e[0], e[1]); });
   }
@@ -1132,9 +1291,10 @@
           var t0 = Date.parse(na.state_since);
           if (typeof spawnAt[id] !== "number") spawnAt[id] = isNaN(t0) ? now : t0;
         }
-      } else if (!reduced()) {
+      } else {
         var tc = Date.parse(data.t);
-        if (!isNaN(tc)) {
+        histCall(id, tc);                      // a long Lanes span counts it in the current bin, motion or not
+        if (!reduced() && !isNaN(tc)) {
           (freshTicks[id] = freshTicks[id] || []).push({ t: tc, until: mono() + TICK_NEW_MS });
           setTimeout(renderCur, TICK_NEW_MS + 10); // settle the tick on time rather than at the next 1 s tick
         }
@@ -1229,6 +1389,7 @@
   // nodes (text, class, width, left) and never recreates a row, tile or lane, so animations and scroll survive.
   function tick() {
     if (!cur) return;
+    if (L.LANE_SPANS[lanesSpan].bin && hist && mono() - hist.readAt >= HISTORY_REFRESH_MS) loadHistory();
     Object.keys(removing).forEach(function (id) {
       if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row
     });

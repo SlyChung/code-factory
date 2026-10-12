@@ -248,8 +248,32 @@ main { padding: 0; }
 .lanes { padding: 0 var(--gutter); }
 .axis, .lane { display: grid; grid-template-columns: 230px minmax(0, 1fr) 440px; column-gap: 20px; align-items: center; }
 .axis { padding: 6px 0; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line2); }
-.axis .ticks { display: flex; justify-content: space-between; }
-.axis .ticks span:last-child { color: var(--fg); font-weight: 700; }
+/* SPEC 5.4 axis row: span control | legend over time labels | CURRENT (as reference/lanes*.html) */
+.axis { padding: 8px 0 6px; align-items: end; }
+.spanctl { display: flex; flex-direction: column; gap: 4px; }
+.spanctl .k { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.seg-ctl { display: flex; border: 1px solid var(--line2); align-self: flex-start; }
+.seg-ctl button { min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-right: 1px solid var(--line2); border-radius: 0; background: transparent; color: var(--muted); font-family: var(--font-mono); font-size: 13.5px; font-weight: 500; cursor: pointer; }
+.seg-ctl button:last-child { border-right: 0; }
+.seg-ctl button:hover { color: var(--fg); }
+.seg-ctl button.on { background: var(--row); color: var(--fg); box-shadow: inset 0 -2px 0 var(--good); }
+.seg-ctl button:focus-visible { outline: 2px solid var(--good); outline-offset: -2px; }
+.ax { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; vertical-align: -2px; margin-right: 6px; }
+.lg-tick { width: 2px; height: 12px; background: var(--good); }
+.lg-bar { width: 7px; height: 12px; background: var(--good); }
+.lg-wait { width: 16px; height: 12px; background: repeating-linear-gradient(135deg, var(--wait) 0 3px, transparent 3px 6px); }
+.lg-stale { width: 16px; height: 12px; background: repeating-linear-gradient(135deg, var(--stale) 0 3px, transparent 3px 6px); }
+.axis .ticks { position: relative; height: 16px; }
+.axis .ticks .lbls > span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.axis .ticks .nowl { position: absolute; top: 0; right: 0; color: var(--fg); font-weight: 700; }
+.axis .cur { align-self: end; }
+.grid-v { position: absolute; top: -8px; bottom: -8px; width: 0; border-left: 1px dashed var(--line); }
+.track-l.binned::before { top: auto; bottom: 2px; }
+.seg.workbase { top: auto; bottom: 0; height: 2px; background: color-mix(in oklab, var(--good) 55%, transparent); }
+.bin { position: absolute; bottom: 2px; background: var(--good); }
+.bin.peak { background: var(--fg); }
 .lanes .sec { padding: 14px 0 6px; font-size: 12.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 .lanes .sec .n { font-weight: 400; letter-spacing: 0; text-transform: none; }
 .lane { min-height: 64px; background: var(--row); border-bottom: 1px solid var(--line); padding: 0 16px 0 14px; }

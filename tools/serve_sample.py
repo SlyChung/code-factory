@@ -57,10 +57,14 @@ ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, os.path.join(ROOT, "collector"))
 _bytecode, sys.dont_write_bytecode = sys.dont_write_bytecode, True   # this tool writes no file, not even a .pyc
 import agent_ingest  # noqa: E402  (stdlib only; used by the subagent scenario)
+import history_store  # noqa: E402  (stdlib only; GET /api/history from an in-memory store)
 sys.dont_write_bytecode = _bytecode
 
 STATIC = os.path.join(ROOT, "static")
 SNAPSHOT = os.path.join(ROOT, "design", "fleet-monitor-handoff", "sample-snapshot.json")
+SAMPLE_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-handoff-v2", "sample-history.json")
+# The v2 package's sample uses the pre-rename names (design/README.md); the board uses the live roster's.
+RENAME = {"vault_agent": "vault", "pipeline": "pipelines", "parser": "parsers", "memory_trunk": "trunk"}
 HOST = "127.0.0.1"
 
 REPLAY_INTERVAL = 3.0  # seconds between scripted events, and the quiet time before the first (--replay-interval)
@@ -309,6 +313,66 @@ def build_context_scenario(sample, scale=1.0):
     return out
 
 
+def load_sample_history(sample):
+    """An in-memory history store (the collector's own HistoryStore, so GET /api/history runs the real query) holding
+    the v2 package's sample-history.json: moved in time so its `now` is the snapshot's `now`, to the minute (the two samples are of
+    the same simulated fleet, SPEC 3), names mapped to the live roster (RENAME). The sample has calls per 15-minute bin;
+    each bin's calls are spread evenly over its 15 minutes. Specialist runs become subagent rows `<parent>/<name>`
+    working from start to end; a specialist bin flagged stale or wait becomes such a segment over the bin's last minute.
+    Returns (store, doc): the doc is the sample with its times moved (stage 4 reads its usage points). Nothing is
+    written to disk."""
+    with open(SAMPLE_HISTORY, "rb") as f:
+        doc = json.loads(f.read().decode("utf-8"))
+    base = datetime.datetime.fromisoformat(sample["now"])
+    tz = base.tzinfo
+    shift = base.timestamp() - datetime.datetime.fromisoformat(doc["now"]).timestamp()
+    shift -= shift % 60      # whole minutes, so the sample's bins stay on the minutes history is kept in
+
+    def ts(iso):
+        return datetime.datetime.fromisoformat(iso).timestamp() + shift
+
+    def iso(t):
+        return datetime.datetime.fromtimestamp(t, tz).replace(microsecond=0).isoformat()
+
+    def ren(n):
+        return RENAME.get(n, n)
+
+    store = history_store.HistoryStore(":memory:", iso, clock=lambda: base.timestamp())
+    frm, size = ts(doc["from"]), doc["bin_minutes"] * 60
+    agents, segments, calls, runs = [], [], [], []
+
+    def spread(row, counts):
+        for i, c in enumerate(counts):
+            for j in range(doc["bin_minutes"]):
+                k = (c * (j + 1)) // doc["bin_minutes"] - (c * j) // doc["bin_minutes"]
+                if k:
+                    calls.append((int((frm + i * size) // 60) + j, row, k))
+
+    for a in doc["agents"]:
+        aid = ren(a["id"])
+        agents.append((aid, a["kind"], None, aid, a["model"]))
+        segments.extend((aid, s["state"], ts(s["from"]), None if s["to"] is None else ts(s["to"])) for s in a["segments"])
+        spread(aid, a["calls"])
+    for g in doc["specialists"]:
+        parent = ren(g["parent"])
+        row = "%s/%s" % (parent, g["name"])
+        agents.append((row, "subagent", parent, g["name"], "Haiku"))
+        spread(row, g["calls"])
+        for r in g["run_list"]:
+            t0, t1 = ts(r["start"]), None if r["end"] is None else ts(r["end"])
+            runs.append((row, parent, g["name"], t0, t1, r["calls"], 0, r["outcome"]))
+            segments.append((row, "working", t0, t1))
+        for i, f in enumerate(g["flags"]):   # the sample says only "in this bin": its last minute flags it, no more
+            if f in ("stale", "wait"):
+                segments.append((row, "stale" if f == "stale" else "waiting", frm + (i + 1) * size - 60, frm + (i + 1) * size))
+    store.load_rows(agents=agents, segments=segments, calls=calls, runs=runs)
+    moved = json.loads(json.dumps(doc))
+    moved["now"], moved["from"], moved["to"] = iso(ts(doc["now"])), iso(ts(doc["from"])), iso(ts(doc["to"]))
+    for p in moved["usage"]["points"]:
+        p["t"] = iso(ts(p["t"]))
+    return store, moved
+
+
 class Replay:
     """The clock of one /events connection: sample.now plus the seconds since it opened."""
 
@@ -428,6 +492,9 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(raw)
         if path == "/api/snapshot":
             return self._send(200, self.server.snapshot_bytes(), "application/json; charset=utf-8", head)
+        if path == "/api/history":
+            code, doc = self.server.history_doc(urlsplit(self.path).query)
+            return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
         if path == "/events":
             return self._events(head)
         if path == "/":
@@ -521,6 +588,19 @@ class Server(ThreadingHTTPServer):
         self.extra = {}     # replay-created messages the server has seen (msg-0419), so they can be marked too
         self.subscribers = []
         self.clock = Replay(self.sample)  # handled_at = sample.now + seconds since the server started
+        self.history, self.history_sample = load_sample_history(self.sample)
+
+    def history_doc(self, query):
+        """GET /api/history (SPEC 3.6) from the in-memory sample history: the collector's own query code."""
+        try:
+            doc = self.history.query(*history_store.parse_request(query))
+        except ValueError as e:
+            return 400, {"error": str(e)}
+        u = self.sample["usage"]
+        doc["now"] = self.clock.now_iso()
+        doc["week"] = {"start": u["week_start"], "reset_at": u["reset_at"], "target_pct": u["target_pct"]}
+        doc["usage"] = None
+        return 200, doc
 
     def snapshot_bytes(self):
         """The sample file byte for byte until a message has been marked; then the same JSON with those messages
