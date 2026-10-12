@@ -27,7 +27,9 @@ EXPECTED = sorted(
     # item 7: letters awaiting a reply, as the item 7 package's screenshots
     + ["%s-%s.png" % (v, s) for v in ("strips-awaiting", "wall-awaiting", "lanes-awaiting", "mail-waits", "history-awaiting")
        for s in ("desktop-dark", "desktop-light", "phone-dark")]
-    + ["lanes-awaiting-6h-desktop-dark.png", "history-awaiting-24h-desktop-dark.png"])
+    + ["lanes-awaiting-6h-desktop-dark.png", "history-awaiting-24h-desktop-dark.png"]
+    # mail health: the Health screen, as the mail health package's screenshots
+    + ["health-%s.png" % s for s in ("desktop-dark", "desktop-light", "phone-dark", "7d-desktop-dark", "all-desktop-dark")])
 
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not importable (use .venv-render/bin/python)")

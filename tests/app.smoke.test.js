@@ -12,6 +12,16 @@ const vm = require("node:vm");
 const root = path.join(__dirname, "..");
 const snapshot = JSON.parse(fs.readFileSync(path.join(root, "design/fleet-monitor-handoff/sample-snapshot.json"), "utf8"));
 const rd = (f) => fs.readFileSync(path.join(root, "static", f), "utf8");
+const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health"];
+// The mail health sample as tools/serve_sample.py serves it: full dates, no-record days as open: null.
+function healthSample() {
+  const d = JSON.parse(fs.readFileSync(path.join(root, "design/fleet-monitor-mail-health/sample-mail-health.json"), "utf8"));
+  const full = (x) => "2026-" + x;
+  d.days.forEach((r) => { r.d = full(r.d); if (r.open === 0 && r.oldest === 0) { r.open = null; r.oldest = null; } });
+  d.wos.forEach((w) => { w.a = full(w.a); w.b = full(w.b); });
+  d.upgrades.forEach((u) => { u.d = full(u.d); });
+  return Object.assign(d, { sample: true, recomputed_at: "2026-10-12T03:00:00-04:00" });
+}
 
 class Node_ {
   constructor(tag, ids) { this.tag = tag; this.ids = ids; this.children = []; this.parentNode = null; this.attrs = {}; this.className = ""; this.style = {};
@@ -59,12 +69,12 @@ async function boot(mutate, opts) {
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
   ids["auth-notice"].hidden = true;   // index.html ships it hidden
   ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
   ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
-  const tabs = ["strips", "wall", "lanes", "history", "mail"].map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
-  const views = ["strips", "wall", "lanes", "history", "mail"].map((v) => { const t = mk("section"); t.attrs["data-view"] = v; t.hidden = true; return t; });
+  const tabs = VIEW_IDS.map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
+  const views = VIEW_IDS.map((v) => { const t = mk("section"); t.attrs["data-view"] = v; t.setAttribute("id", "view-" + v); t.hidden = true; return t; });
   const documentStub = {
     documentElement: mk("html"), title: "FLEET",
     getElementById: (id) => ids[id], createElement: mk, createElementNS: (ns, t) => { const n = mk(t); n.ns = ns; return n; },
@@ -85,7 +95,7 @@ async function boot(mutate, opts) {
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -94,6 +104,8 @@ async function boot(mutate, opts) {
   vm.createContext(sandbox);
   vm.runInContext(POISON_DATE, sandbox);
   vm.runInContext(rd("logic.js"), sandbox);
+  vm.runInContext(rd("health-logic.js"), sandbox);
+  vm.runInContext(rd("health.js"), sandbox);
   vm.runInContext(rd("app.js"), sandbox);
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
@@ -170,8 +182,8 @@ test("app.js renders all three views from the sample without error", async () =>
   assert.equal(ids["clock"].textContent, "Fri 09 Oct · 09:01:42 · live");
 });
 
-test("app.js never writes data through innerHTML/outerHTML/insertAdjacentHTML/document.write", () => {
-  assert.doesNotMatch(rd("app.js"), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
+test("app.js, health.js and health-logic.js never write data through innerHTML/outerHTML/insertAdjacentHTML/document.write", () => {
+  for (const f of ["app.js", "health.js", "health-logic.js"]) assert.doesNotMatch(rd(f), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, f);
 });
 
 test("tick: one 1 s timer; the PACE tolerance constant lives at the top of app.js", () => {
@@ -1457,4 +1469,54 @@ test("item 7 §8.5: History draws each main agent's owed band from /api/history 
   assert.match(cls(row("vault"), "owb")[0].children[1].style.width, /^max\(2px, /);
   assert.equal(cls(row("vault"), "owb")[0].getAttribute("aria-hidden"), "true");
   assert.match(text(cls(hb(h.ids), "hlegend")[0]), /owed a reply: you · others · loop$/);
+});
+
+// ---------------------------------------------------------------- the Health screen (mail health)
+test("Health: draws the sample's 30 d window from /api/health, with the reference's figures, and no clock read", async () => {
+  const { ids, fetches, settle } = await boot(null, { hash: "#/health" });
+  await settle();
+  assert.ok(fetches.includes("/api/health"));
+  const t = text(ids["body-health"]);
+  assert.match(t, /Sat 12 Sep → Sun 11 Oct · 30 days13 working days · today shown, not counted/);
+  assert.match(t, /Distinct letters123per working day/);
+  assert.match(t, /Since 10-10/);
+  assert.match(t, /Sample data is synthetic/);
+  assert.match(text(ids["clock"]), / · mail recomputed 03:00$/);
+  // the default selection is 10-06 (SPEC §9)
+  const on = ids["body-health"].all((n) => n.tag === "button" && /^vb/.test(n.className) && n.attrs["aria-pressed"] === "true");
+  assert.deepEqual(on.map((n) => n.attrs["aria-label"].split(" · ")[1]), ["10-06"]);
+});
+
+test("Health: not read until the view opens; a window button and a version badge redraw in place; the window is remembered", async () => {
+  const saved = {};
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const { ids, fetches, settle, sandbox } = await boot(null, { storage });
+  await settle();
+  assert.ok(!fetches.some((u) => u.startsWith("/api/health")), "no /api/health read on Strips");
+  sandbox.location.hash = "#/health";
+  sandbox.winListeners.hashchange.forEach((f) => f());
+  await settle();
+  assert.equal(fetches.filter((u) => u.startsWith("/api/health")).length, 1);
+  const btn = (txt) => ids["body-health"].all((n) => n.tag === "button" && n.textContent === txt)[0];
+  btn("7 d").fire("click");
+  assert.match(text(ids["body-health"]), /Mon 05 Oct → Sun 11 Oct · 7 days4 working days/);
+  assert.equal(saved["fleet.healthWindow"], "7d");
+  const v7 = ids["body-health"].all((n) => n.tag === "button" && /^vb/.test(n.className) && n.textContent === "v7")[0];
+  v7.fire("click");
+  assert.match(text(ids["body-health"]), /v7 · 10-12 · proposedWork orders only from the orchestrator; vault sends tasks/);
+  assert.match(text(ids["body-health"]), /Proposed, awaiting charters\./);
+  assert.equal(fetches.filter((u) => u.startsWith("/api/health")).length, 1, "a redraw does not re-read");
+  // leaving the view hides the recompute time in the header clock
+  sandbox.location.hash = "#/strips";
+  sandbox.winListeners.hashchange.forEach((f) => f());
+  assert.equal(cls(ids["clock"], "hb-rc")[0].hidden, true);
+});
+
+test("Health: a failing /api/health says so on the screen and leaves the other views alone", async () => {
+  const health = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "mail health not computed yet" }) });
+  const { ids, settle } = await boot(null, { hash: "#/health", health });
+  await settle();
+  assert.match(text(ids["body-health"]), /Mail health unavailable: mail health not computed yet/);
+  assert.equal(cls(ids["body-health"], "hb-tile").length, 0);
+  assert.equal(rowsOf(ids).length > 0, true);
 });

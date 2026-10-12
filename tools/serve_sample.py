@@ -41,6 +41,11 @@ time-of-day shape: the current week from 0 at its start up to the sample's first
 --moment history its times move like the base sample's, and the history store also holds the package's
 sample-history-owed.json owed spans (moved by the same whole minutes), so /api/history returns `owed`.
 
+GET /api/health (mail health) serves the mail health package's sample-mail-health.json, 07 Sep to Mon 12 Oct noon, with
+full dates (SPEC-mail-health §10.1), `sample: true`, `recomputed_at` 03:00 and `open: null` on the days the sample marks
+as having no record; ?from=YYYY-MM-DD&to=YYYY-MM-DD narrows the days. --moment health moves the snapshot (and its usage
+times) so the clock reads Mon 12 Oct 12:00:00, the moment the Health references show. SYNTHETIC: counts only.
+
 --scenario context (stage 2) gives every sample agent its context as "tokens / limit": the token figures of the v2
 Lanes reference (vault 256k / 400k ... trunk — / 500k) are sent as protocol v1.3 `context` lines through the real
 Fleet, and the `context_*` fields the Fleet builds are laid onto copies of the sample's agents, sent once as `agent`
@@ -68,7 +73,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.join(ROOT, "collector"))
@@ -82,6 +87,10 @@ SNAPSHOT = os.path.join(ROOT, "design", "fleet-monitor-handoff", "sample-snapsho
 SAMPLE_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-handoff-v2", "sample-history.json")
 AWAITING_SNAPSHOT = os.path.join(ROOT, "design", "fleet-monitor-item7-awaiting", "sample-snapshot-merged.json")
 OWED_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-item7-awaiting", "sample-history-owed.json")
+HEALTH_SAMPLE = os.path.join(ROOT, "design", "fleet-monitor-mail-health", "sample-mail-health.json")
+HEALTH_MOMENT = "2026-10-12T12:00:00-04:00"     # the mail health sample's "today at noon" (--moment health)
+HEALTH_RECOMPUTED = "2026-10-12T03:00:00-04:00"  # its nightly recompute
+DATE_RX = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # The v2 package's sample uses the pre-rename names (design/README.md); the board uses the live roster's.
 RENAME = {"vault_agent": "vault", "pipeline": "pipelines", "parser": "parsers", "memory_trunk": "trunk"}
 HOST = "127.0.0.1"
@@ -334,15 +343,10 @@ def build_context_scenario(sample, scale=1.0):
     return out
 
 
-def at_history_moment(sample):
-    """The sample snapshot moved to the history sample's moment (--moment history): every agent and mail time shifted
-    by the same amount so `now` is the history's now + 4 s (the references' clock reads 19:18:04), the usage replaced
-    by the history sample's. Agent states and ages are unchanged."""
-    with open(SAMPLE_HISTORY, "rb") as f:
-        doc = json.loads(f.read().decode("utf-8"))
-    old = datetime.datetime.fromisoformat(sample["now"])
-    new = datetime.datetime.fromisoformat(doc["now"]) + datetime.timedelta(seconds=4)
-    delta = new - old
+def moved(sample, new, usage=False):
+    """A copy of the sample snapshot with every agent and mail time moved by the same amount so `now` is `new`; with
+    usage=True the usage times too. Agent states and ages are unchanged."""
+    delta = new - datetime.datetime.fromisoformat(sample["now"])
 
     def mv(iso):
         return None if iso is None else (datetime.datetime.fromisoformat(iso) + delta).isoformat()
@@ -359,6 +363,69 @@ def at_history_moment(sample):
         h["tool_calls"] = [mv(t) for t in h.get("tool_calls", [])]
     for m in snap["mail"]:
         m["received_at"], m["handled_at"] = mv(m["received_at"]), mv(m.get("handled_at"))
+    if usage:
+        u = snap["usage"]
+        for k in ("week_start", "reset_at", "observed_at"):
+            if k in u:
+                u[k] = mv(u[k])
+        for p in u.get("series_hourly") or []:
+            p["t"] = mv(p["t"])
+    return snap
+
+
+def load_health(path=HEALTH_SAMPLE):
+    """The mail health package's sample as /api/health serves it (SPEC-mail-health §10.1): its MM-DD dates made full
+    2026 dates, a day whose open items read 0 with oldest 0 made `open: null` (no record: the sample writes 0 where the
+    collector has none), `sample: true` and the nightly recompute time."""
+    with open(path, "rb") as f:
+        doc = json.loads(f.read().decode("utf-8"))
+
+    def full(d):
+        return d if len(d) == 10 else "2026-" + d
+
+    for r in doc["days"]:
+        r["d"] = full(r["d"])
+        if r.get("open") == 0 and r.get("oldest") == 0:
+            r["open"], r["oldest"] = None, None
+    for w in doc["wos"]:
+        w["a"], w["b"] = full(w["a"]), full(w["b"])
+    for u in doc["upgrades"]:
+        u["d"] = full(u["d"])
+    doc["sample"] = True
+    doc["recomputed_at"] = HEALTH_RECOMPUTED
+    doc["sources"] = {"mail": {"ok": True, "unknown_moves": 0}}
+    return doc
+
+
+def health_query(doc, query):
+    """GET /api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]: the days inside the range (both ends optional, inclusive), the
+    work orders touching it, every upgrade. Raises ValueError on a bad parameter."""
+    q = parse_qs(query, keep_blank_values=True)
+    rng = {}
+    for k, v in q.items():
+        if k not in ("from", "to") or len(v) != 1 or not DATE_RX.match(v[0]):
+            raise ValueError("bad parameter %r" % (k,))
+        try:
+            datetime.date.fromisoformat(v[0])
+        except ValueError:
+            raise ValueError("bad date %r" % (k,)) from None
+        rng[k] = v[0]
+    lo, hi = rng.get("from", "0000-00-00"), rng.get("to", "9999-99-99")
+    if lo > hi:
+        raise ValueError("from is after to")
+    out = dict(doc)
+    out["days"] = [r for r in doc["days"] if lo <= r["d"] <= hi]
+    out["wos"] = [w for w in doc["wos"] if w["a"] <= hi and w["b"] >= lo]
+    return out
+
+
+def at_history_moment(sample):
+    """The sample snapshot moved to the history sample's moment (--moment history): every agent and mail time shifted
+    by the same amount so `now` is the history's now + 4 s (the references' clock reads 19:18:04), the usage replaced
+    by the history sample's. Agent states and ages are unchanged."""
+    with open(SAMPLE_HISTORY, "rb") as f:
+        doc = json.loads(f.read().decode("utf-8"))
+    snap = moved(sample, datetime.datetime.fromisoformat(doc["now"]) + datetime.timedelta(seconds=4))
     pts = doc["usage"]["points"]
     series, last = [], None
     for p in pts:
@@ -607,6 +674,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/history":
             code, doc = self.server.history_doc(urlsplit(self.path).query)
             return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
+        if path == "/api/health":
+            code, doc = self.server.health_doc(urlsplit(self.path).query)
+            return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
         if path == "/events":
             return self._events(head)
         if path == "/":
@@ -696,6 +766,9 @@ class Server(ThreadingHTTPServer):
         self.sample = load_sample(awaiting)  # never modified; handled state lives in self.handled
         if moment == "history":
             self.sample = at_history_moment(self.sample)
+        elif moment == "health":
+            self.sample = moved(self.sample, datetime.datetime.fromisoformat(HEALTH_MOMENT), usage=True)
+        self.health = load_health()
         self.stop = threading.Event()
         self.errors = []
         self.handled_enabled = handled_enabled
@@ -716,6 +789,13 @@ class Server(ThreadingHTTPServer):
         doc["now"] = self.clock.now_iso()
         doc["week"] = {"start": u["week_start"], "reset_at": u["reset_at"], "target_pct": u["target_pct"]}
         return 200, doc
+
+    def health_doc(self, query):
+        """GET /api/health from the mail health sample (always the same sample, whatever the moment)."""
+        try:
+            return 200, health_query(self.health, query)
+        except ValueError as e:
+            return 400, {"error": str(e)}
 
     def snapshot_bytes(self):
         """The sample file byte for byte until a message has been marked; then the same JSON with those messages
@@ -790,7 +870,7 @@ class Server(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-MOMENTS = ("snapshot", "history")
+MOMENTS = ("snapshot", "history", "health")
 
 
 def make_server(port=8765, replay_interval=REPLAY_INTERVAL, ping_interval=PING_INTERVAL, handled_enabled=False,
@@ -814,7 +894,8 @@ def main(argv=None):
     ap.add_argument("--scenario", choices=SCENARIOS, default=None,
                     help="play a scripted scenario through the real collector Fleet instead of the default replay")
     ap.add_argument("--moment", choices=MOMENTS, default="snapshot",
-                    help="serve the snapshot as it is (default) or moved to the history sample's moment (Sun 11 Oct 19:18:04)")
+                    help="serve the snapshot as it is (default), moved to the history sample's moment (Sun 11 Oct 19:18:04) or "
+                         "to the mail health sample's (Mon 12 Oct 12:00:00)")
     ap.add_argument("--awaiting", action="store_true",
                     help="serve the item 7 sample (letters awaiting a reply; with --moment history, its owed spans too)")
     ap.add_argument("--history-week", action="store_true",

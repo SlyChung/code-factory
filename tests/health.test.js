@@ -1,0 +1,159 @@
+// Mail health (design/fleet-monitor-mail-health/SPEC-mail-health.md): the pure functions in static/health-logic.js
+// against the package's own sample, as tools/serve_sample.py serves it (full dates, §10.1; no-record days as
+// open: null), and the numbers the package's reference pages and SPEC §7 show.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const H = require("../static/health-logic.js");
+
+const PKG = path.join(__dirname, "..", "design", "fleet-monitor-mail-health");
+const ref = (f) => fs.readFileSync(path.join(PKG, "reference", f), "utf8");
+function sample() {
+  const d = JSON.parse(fs.readFileSync(path.join(PKG, "sample-mail-health.json"), "utf8"));
+  const full = (x) => "2026-" + x;
+  d.days.forEach((r) => { r.d = full(r.d); if (r.open === 0 && r.oldest === 0) { r.open = null; r.oldest = null; } });
+  d.wos.forEach((w) => { w.a = full(w.a); w.b = full(w.b); });
+  d.upgrades.forEach((u) => { u.d = full(u.d); });
+  return d;
+}
+const P = H.prepare(sample());
+const period = (a, b) => H.setOf(P, P.complete.filter((r) => r.d >= a && r.d <= b));
+const f = (id, st) => H.fmt(H.value(id, st), H.METRICS[id].fmt);
+
+test("§7 the three audit periods: every figure of the SPEC table", () => {
+  // before the rebuild, the rebuild week (09-28 is the rebuild day itself, not in it), after the move
+  const rows = [["2026-09-07", "2026-09-27"], ["2026-09-29", "2026-10-05"], ["2026-10-06", "2026-10-11"]].map((p) => period(p[0], p[1]));
+  const ids = ["dist", "files", "copy", "words", "median", "over", "ack", "orch", "plan", "t2t", "insp", "woFile", "perWO"];
+  assert.deepEqual(rows.map((st) => st.wd.length), [9, 4, 3]);
+  assert.deepEqual(rows.map((st) => ids.map((id) => f(id, st))), [
+    ["134", "166", "19%", "96k", "593 words", "73%", "8.1%", "58%", "30%", "4", "12", "0%", "—"],
+    ["118", "124", "5%", "38k", "302 words", "25%", "0.6%", "79%", "21%", "6", "7", "50%", "4"],
+    ["102", "159", "36%", "33k", "273 words", "22%", "2.1%", "44%", "13%", "17", "39", "65%", "4"]]);
+  // letters to the owner per working day: 47 / 9, 49 / 4 (the table's 12.2; the reference card shows 12.3), 25 / 3
+  assert.deepEqual(rows.map((st) => H.value("toA", st)), [47 / 9, 12.25, 25 / 3]);
+  // ask kinds over every complete day, in board order hands, decision, awareness, none; words to the owner per mail day
+  assert.deepEqual(rows.map((st) => H.asksOf(st.all)), [[3, 29, 17, 0], [18, 45, 9, 7], [12, 9, 4, 2]]);
+  assert.deepEqual(rows.map((st) => H.value("wA", st)), [9500, 6100, 2200]);
+  assert.deepEqual(rows.slice(1).map((st) => f("released", st)), ["87%", "58%"]);
+});
+
+test("§3 windows: 30 d is the default, the window ends yesterday, Since names the newest upgrade in force", () => {
+  const W = H.windowOf(P, "30d");
+  assert.deepEqual([W.text, W.wdText, W.days.length], ["Sat 12 Sep → Sun 11 Oct · 30 days", "13 working days", 30]);
+  assert.equal(H.windowOf(P, "7d").text, "Mon 05 Oct → Sun 11 Oct · 7 days");
+  assert.equal(H.windowOf(P, "all").text, "Mon 07 Sep → Sun 11 Oct · 35 days");
+  assert.equal(H.windowLabel(P, "since"), "Since 10-10");                  // 10-12 is proposed, not in force
+  assert.equal(H.windowOf(P, "since").wdText, "2 working days, too few to lean on");   // SPEC §3
+  assert.equal(H.windowOf(P, "custom", { from: "2026-10-01", to: "2026-10-05" }).text, "Thu 01 Oct → Mon 05 Oct · 5 days");
+  assert.ok(P.today && P.today.d === "2026-10-12" && !W.days.includes(P.today), "today is shown, never counted");
+});
+
+test("§4.1 headline tiles for 30 d, 7 d and All are the references'", () => {
+  const tiles = (k) => H.tiles(P, H.windowOf(P, k)).map((t) => [t.value, t.unit, t.note, t.change && t.change.text, t.change && t.change.tone]);
+  assert.deepEqual(tiles("30d"), [
+    ["123", "per working day", "on 13 working days", "▼ −13% since 10-10", "good"],
+    ["64k", "per working day", "on 13 working days", "▼ −11% since 10-10", "good"],
+    ["8.1", "per working day", "on 13 working days", "▼ −35% since 10-10", "good"],
+    ["24%", "of 141 asks", "on 13 working days", "▲ +53% since 10-10", "flat"],
+    ["9", "7 d oldest", "now · oldest from Mon 05 Oct", "no change since 10-10", "flat"],
+    ["73%", "target 100%", "on 13 working days", "▼ −29% since 10-10", "bad"]]);
+  assert.deepEqual(tiles("7d").map((t) => t[0]), ["106", "34k", "9.5", "35%", "9", "64%"]);
+  assert.deepEqual(tiles("all").map((t) => t[0] + " " + t[1]), ["124 per working day", "70k per working day", "7.6 per working day",
+    "22% of 157 asks", "9 7 d oldest", "73% target 100%"]);
+  assert.equal(H.headlineText(P), "Values are for the window; sparklines show the last 14 days, working days only. Change compares the 2 " +
+    "working days since the last upgrade in force (10-10, fleet move) with the 4 before it.");
+  // every sparkline has a labelled scale (§9)
+  assert.deepEqual(H.tiles(P, H.windowOf(P, "30d")).map((t) => [t.spark.topText, t.spark.halfText, t.spark.from, t.spark.lastText, t.spark.to]), [
+    ["200", "100", "09-28", "last 108", "10-11"], ["50k", "25k", "09-28", "last 36k", "10-11"], ["20", "10", "09-28", "last 7", "10-11"],
+    ["100%", "50%", "09-28", "last 57%", "10-11"], ["10", "5", "09-28", "last 8", "10-11"], ["100%", "50%", "09-28", "last 57%", "10-11"]]);
+  const html = ref("health.html");
+  for (const t of ["123", "64k", "8.1", "24%", "73%"]) assert.ok(html.includes("<b>" + t + "</b>"), t);
+});
+
+test("§4.2-4.4 the daily panel: stretches, side numbers, senders, inbox key, open row and axis", () => {
+  const W = H.windowOf(P, "30d"), cols = H.columns(P, W), st = H.setOf(P, W.days);
+  assert.equal(cols.length, 31);                                            // the window plus today
+  assert.deepEqual(H.stretches(P, cols).map((s) => s.text), ["169/day", "124/day", "163/day", "157/day"]);
+  assert.deepEqual(H.stretches(P, H.columns(P, H.windowOf(P, "all"))).map((s) => s.text), ["166/day", "124/day", "163/day", "157/day"]);
+  assert.deepEqual(["files", "dist", "copy", "words", "median", "over"].map((id) => f(id, st)), ["153", "123", "20%", "64k", "525 words", "49%"]);
+  assert.equal(H.chartTop(cols, [(r) => r.files, (r) => r.dist]), 250);
+  assert.equal(H.senders(P, W, cols, 100).map((x) => x.short + " " + x.shareText).join(", "),
+    "vault 27%, orch 30%, insp 1%, trades 20%, daemons 10%, design 8%, owner 4%");
+  const ib = H.inbox(P, W);
+  assert.equal(ib.key.map((k) => k[1] + " " + k[2]).join(" · "), "all letters to the owner 141 · hands 34 · decision 74 · awareness 24 · no ask line 9");
+  assert.deepEqual([H.fmt(ib.toA, "dec1"), H.fmt(ib.wA, "k1")], ["8.1", "6.3k"]);
+  // days before recording started show ·; amber from an oldest item of 4 days
+  assert.equal(H.openRow(cols).map((o) => o.text + (o.amber ? "*" : "")).join(" "),
+    Array(22).fill("·").join(" ") + " 2 3 9 8 7 7* 9* 8* 9*");
+  assert.deepEqual(H.axis(cols).map((a) => a.a + " " + a.b + (a.nw ? " nw" : "") + (a.now ? " now" : "")),
+    ["Mon 09-14", "Mon 09-21", "Mon 09-28 nw", "Mon 10-05", "today 10-12 now"]);
+  // the reference draws the same open row and the same axis
+  const html = ref("health.html");
+  assert.ok(html.includes('<span class="nw" style="left: 53.226%"><b class="ta">Mon</b><b class="tb">09-28</b></span>'));
+});
+
+test("§4.6 routing: matrix levels, released, orchestrator, plan, trade to trade, inspector, design sessions", () => {
+  const r = (k) => { const R = H.routing(P, H.windowOf(P, k)); return [H.fmt(R.released, "pct"), R.woTD, H.fmt(R.orch, "pct"), R.between, H.fmt(R.plan, "pct"), R.t2t, R.insp]; };
+  assert.deepEqual(r("30d"), ["73%", 317, "61%", 1351, "24%", 26, 54]);
+  assert.deepEqual(r("7d"), ["64%", 193, "54%", 354, "16%", 17, 40]);
+  assert.deepEqual(r("all"), ["73%", 317, "61%", 1671, "25%", 27, 58]);
+  const R = H.routing(P, H.windowOf(P, "30d"));
+  assert.equal(R.cells.slice(0, 7).map((c) => c.text + ":" + c.level).join(" "), "·:0 192:4 2:1 173:3 65:2 111:3 41:1");
+  const html = ref("health.html");
+  const want = [...html.matchAll(/<span class="cl ([^"]*)" role="cell"[^>]*>([^<]*)</g)].map((m) => [m[2], m[1].split(" ").filter((c) => c !== "out").join(" ")]);
+  assert.deepEqual(R.cells.map((c) => [c.text, c.level ? "l" + c.level : "z"]), want);
+  const S = H.sessions(P, H.windowOf(P, "30d"));
+  assert.equal(S.head, "3 sessions · 639 letter files, 30% of all mail · any mailbox not on the roster and not owner");
+  assert.deepEqual(S.rows.map((o) => [o.name, o.isNew, o.from, o.to, o.lastText]),
+    [["claude_core", false, 96, 270, "today"], ["claude_server_stats", false, 73, 167, "today"], ["claude_graph", true, 7, 26, "today"]]);
+  assert.equal(H.sessions(P, H.windowOf(P, "all")).head.slice(0, 40), "3 sessions · 787 letter files, 30% of al");
+  assert.ok(H.sessions(P, H.windowOf(P, "all")).rows.find((o) => o.name === "claude_graph").isNew, "graph first wrote inside All too");
+});
+
+test("§4.7 conventions and work orders", () => {
+  assert.deepEqual(H.conventions(P, H.windowOf(P, "30d")).map((c) => [c.name, c.text, c.ctx]), [
+    ["WO in filename", "28%", "of 1,986 letter files on working days"],
+    ["Letters per work order", "4", "median of 37 work orders opened in this window"],
+    ["Same-day close", "57%", "orders whose first and last letters share a date"],
+    ["Copy share", "20%", "1 − distinct letters ÷ letter files"],
+    ["Acknowledgements", "4.6%", "slugs like received, noted, thanks, logged"]]);
+  assert.deepEqual(H.conventions(P, H.windowOf(P, "7d")).map((c) => c.text), ["62%", "4", "67%", "29%", "1.8%"]);
+});
+
+test("§4.8 upgrades: v1..v7 by date, default selection 10-06, and every card state", () => {
+  assert.deepEqual(P.ups.map((u) => "v" + u.v + " " + u.d.slice(5) + " " + u.kind + (u.proposed ? " proposed" : "")), [
+    "v1 09-28 mail", "v2 09-29 other", "v3 10-05 other", "v4 10-06 mail", "v5 10-07 mail", "v6 10-10 baseline", "v7 10-12 mail proposed"]);
+  assert.equal(H.defaultSelection(P).d, "2026-10-06");
+  const card = (d) => H.card(P, P.ups.find((u) => u.d === d));
+  const v4 = card("2026-10-06");
+  assert.deepEqual([v4.kicker, v4.beforeText, v4.afterText, v4.state], ["v4 · 10-06 · factory upgrade",
+    "09-29, 09-30, 10-02, 10-05 · 4 working days", "10-06 · 1 working day (next marker 10-07)", "thin"]);
+  assert.deepEqual(v4.rows.map((r) => [r.label, r.before, r.after, r.change, r.tone]), [
+    ["Letters to the owner per working day", "12.3", "9.0", "▼ −27%", "good"], ["Decision share of his mail", "57%", "22%", "▼ −61%", "good"]]);
+  const v1 = card("2026-09-28");
+  assert.deepEqual([v1.beforeText, v1.afterText, v1.state], ["09-17, 09-21, 09-22, 09-24 · 4 working days", "09-29, 09-30, 10-02, 10-05 · 4 working days", "normal"]);
+  assert.deepEqual(v1.rows.map((r) => [r.before, r.after, r.change]), [["101k", "38k", "▼ −62%"], ["593 words", "302 words", "▼ −49%"], ["7.6%", "0.6%", "▼ −92%"]]);
+  const v7 = card("2026-10-12");
+  assert.deepEqual([v7.kicker, v7.beforeText, v7.afterText, v7.state], ["v7 · 10-12 · proposed", "10-10, 10-11 · 2 working days (previous marker 10-10)",
+    "starts when it is in force", "proposed"]);
+  assert.deepEqual(v7.rows.map((r) => [r.before, r.after, r.change]), [["56%", "—", "waiting"], ["13%", "—", "waiting"]]);
+  assert.equal(card("2026-10-07").state, "noday");
+  assert.equal(card("2026-10-10").state, "baseline");
+  assert.equal(card("2026-10-05").state, "other");
+  // the reference's v4 card carries the same numbers
+  const html = ref("health.html");
+  for (const t of ["12.3", "9.0", "−27%", "−61%", "09-29, 09-30, 10-02, 10-05 · 4 working days"]) assert.ok(html.includes(t), t);
+});
+
+test("privacy (§9): the sample and every string the logic builds hold counts only, no slug or letter text", () => {
+  const raw = fs.readFileSync(path.join(PKG, "sample-mail-health.json"), "utf8");
+  assert.doesNotMatch(raw, /\.md\b|Asking for|Subject/i);
+  const all = [];
+  for (const k of ["7d", "30d", "all"]) {
+    const W = H.windowOf(P, k), cols = H.columns(P, W);
+    all.push(JSON.stringify([H.tiles(P, W), H.stretches(P, cols), H.inbox(P, W), H.routing(P, W), H.sessions(P, W), H.conventions(P, W)]));
+  }
+  P.ups.forEach((u) => all.push(JSON.stringify(H.card(P, u))));
+  assert.doesNotMatch(all.join("\n"), /\.md\b|Asking for|Subject|wo-\d/i);
+});
