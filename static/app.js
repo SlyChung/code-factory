@@ -349,7 +349,10 @@
     progressBar(r.ctrack, r.cfill, m.ctxW, "Context used");
     setCls(r.cval, m.ctxHot ? "hot" : "");
     setText(r.cval, m.ctxText);
-    setText(r.age, ageFor(a, now, "strips"));
+    // The 92 px Updated column cannot hold "running Bash 4m 12s" on one line: the tool and the age go on two.
+    var run = removing[a.id] ? null : L.longRun(a, now);
+    setCls(r.age, "c-age" + (run ? " run" : ""));
+    setText(r.age, run ? "running " + run.tool + "\n" + L.formatAge(run.sec) : ageFor(a, now, "strips"));
   }
   function stripsSec(s, sec) {
     var o = s.secMap[sec.key];
@@ -647,7 +650,7 @@
     setText(o.nm, a.name);
     setText(o.km, (KIND_LABEL[a.kind] || a.kind) + " · " + (a.model || ""));
     setText(o.stLabel, STATE_LABEL[m.st]);
-    setText(o.tool, a.tool || "");
+    setText(o.tool, L.longRun(a, now) && !removing[a.id] ? "" : (a.tool || "")); // "running <tool> <age>" names it already
     setText(o.age, ageFor(a, now, "lanes"));
     setCls(o.task, "task" + (m.hasTask ? "" : " none"));
     setText(o.task, m.title);

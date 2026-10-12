@@ -5,8 +5,8 @@
 const str = (x) => (typeof x === 'string' ? x : undefined);
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
-export function fromToolCall(e) {
-  const out = { tool: str(e && e.tool), agentId: str(e && e.agentId) };
+export function fromToolCall(e, call) {
+  const out = { tool: str(e && e.tool), agentId: str(e && e.agentId), call: Number.isInteger(call) ? call : undefined };
   if (out.tool === 'TodoWrite' && Array.isArray(e.todos)) {
     out.todos = e.todos.map((t) => ({ content: str(t && t.content), status: str(t && t.status) }));
   } else if (out.tool === 'TaskCreate') {

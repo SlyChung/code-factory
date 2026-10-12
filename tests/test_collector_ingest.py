@@ -94,7 +94,7 @@ class Lines(Base):
         self.assertEqual(a["task"], {"title": "Ingest the archive", "done": 6, "total": 9})
         self.assertEqual(a["tokens"], {"input": 1200, "output": 340})
         self.assertIsNone(a["waiting_message_id"])
-        self.assertEqual(set(a), {"id", "name", "kind", "parent", "model", "state", "task", "tool", "context_pct",
+        self.assertEqual(set(a), {"id", "name", "kind", "parent", "model", "state", "task", "tool", "tool_running", "context_pct",
                                   "last_update", "state_since", "waiting_message_id", "history", "tokens"})
         self.assertEqual(a["state_since"], iso(t_work))
         self.assertEqual(a["last_update"], iso(self.clock.t))

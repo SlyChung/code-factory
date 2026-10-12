@@ -1,3 +1,4 @@
+import datetime
 import http.client
 import json
 import os
@@ -574,6 +575,33 @@ class SubagentScenarioTest(unittest.TestCase):
         finally:
             serve_sample.make_server = orig
         self.assertEqual(seen, {"scenario": "subagents"})
+
+
+class LongToolScenarioTest(unittest.TestCase):
+    """--scenario long-tool (stage 1): one long tool call, played through the real collector Fleet."""
+
+    def test_the_agent_runs_one_call_then_finishes(self):
+        sample = serve_sample.load_sample()
+        before = json.dumps(sample, sort_keys=True)
+        tl = serve_sample.build_long_tool_scenario(sample)
+        self.assertEqual(json.dumps(sample, sort_keys=True), before)
+        parsers = [(t, d) for t, e, d in tl if e == "agent" and d["id"] == "parsers"]
+        at_open = [d for t, d in parsers if t <= 0][-1]
+        self.assertEqual(at_open["state"], "working")
+        self.assertEqual(at_open["tool_running"]["tool"], "Bash")
+        now = datetime.datetime.fromisoformat(sample["now"])
+        since = datetime.datetime.fromisoformat(at_open["tool_running"]["since"])
+        last = datetime.datetime.fromisoformat(at_open["last_update"])
+        self.assertEqual((now - since).total_seconds(), 130)
+        self.assertGreater((now - last).total_seconds(), 60, "silent for over 60 s when the page opens")
+        after = [d for t, d in parsers if t > 0]
+        self.assertIsNone(after[0]["tool_running"], "the call ends")
+        self.assertEqual(after[-1]["state"], "idle")
+        self.assertEqual([e for t, e, d in tl if e == "tool_call"], ["tool_call"], "one call, counted once")
+
+    def test_the_flag_is_accepted(self):
+        srv = serve_sample.make_server(0, scenario="long-tool")
+        srv.server_close()
 
 
 if __name__ == "__main__":

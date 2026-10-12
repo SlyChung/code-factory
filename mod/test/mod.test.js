@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeHost, EVENTS, hookNameOf, CANARY } from './_host.js';
 
+// The wire-content table (protocol v1.3). Every key a line may carry; anything else fails the test.
 const ALLOWED_KEYS = {
-  hello: ['agent', 'model'], ping: [], state: ['state'], tool: ['tool', 'subagent'], task: ['title', 'done', 'total', 'subagent'],
+  hello: ['agent', 'model'], ping: [], state: ['state'], tool: ['tool', 'subagent', 'call', 'resume'], task: ['title', 'done', 'total', 'subagent'],
   context: ['context_pct', 'tokens', 'subagent'], subagent_start: ['subagent', 'name', 'task'], subagent_stop: ['subagent'], bye: [],
+  tool_done: ['call', 'subagent'],
 };
 const fireAll = async (h) => { for (const [k, e] of Object.entries(EVENTS)) await h.fire(hookNameOf(k), e); await h.pump(); };
 
@@ -132,7 +134,8 @@ test('state transitions and message content for a normal turn', async () => {
   const m = h.msgs();
   assert.equal(m[0].event, 'hello'); assert.equal(m[0].agent, 'pipelines'); assert.equal(m[0].model, 'Opus');
   assert.equal(m[1].event, 'state');
-  assert.deepEqual(m.filter((x) => x.event === 'state').map((x) => x.state), ['working', 'waiting', 'idle']);
+  // session.start sends hello + idle at once; then the turn
+  assert.deepEqual(m.filter((x) => x.event === 'state').map((x) => x.state), ['idle', 'working', 'waiting', 'idle']);
   assert.deepEqual(m.filter((x) => x.event === 'tool').map((x) => x.tool), ['Bash', 'TodoWrite']);
   assert.deepEqual(m.find((x) => x.event === 'task'), { v: 1, event: 'task', session: m[0].session, title: 'Write parser', done: 1, total: 3 });
   assert.deepEqual(m.filter((x) => x.event === 'context').pop().tokens, { input: 135, output: 20 });
@@ -172,7 +175,7 @@ test('ping fallback at the next hook event when the timer never fires (>60 s sin
 test('409 path with the stub fetch: hello+state resent first, queued tool kept', async () => {
   let known = false; const seen = [];
   const h = makeHost({ fetch: async (u, i) => {
-    const ev = i.body.split('\n').filter(Boolean).map((l) => JSON.parse(l).event);
+    const ev = i.body.split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((o) => o.event + (o.resume ? '(resume)' : ''));
     seen.push(ev);
     if (ev[0] === 'hello') known = true;
     return known ? { ok: true, status: 204 } : { ok: false, status: 409 };
@@ -180,5 +183,8 @@ test('409 path with the stub fetch: hello+state resent first, queued tool kept',
   await h.fire('turn.start', EVENTS['turn.start']); await h.pump();
   known = false;
   await h.fire('tool.call', EVENTS['tool.call:Bash']); await h.pump(6);
-  assert.deepEqual(seen, [['hello', 'state'], ['tool'], ['hello', 'state', 'tool']]);
+  assert.deepEqual(seen.slice(0, 2), [['hello', 'state'], ['tool']]);
+  // The 409 is answered at once, hello first. The Bash call was still in flight, but its own start line is still queued,
+  // so it is not also listed as `resume`.
+  assert.deepEqual(seen.slice(2).flat(), ['hello', 'state', 'tool', 'tool_done']);
 });

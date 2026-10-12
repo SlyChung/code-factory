@@ -4,7 +4,7 @@ A small, content-free Claude Code mod (a plugin whose JavaScript hooks run insid
 reports one agent's state to the fleet-monitor collector. **Status: built and unit-tested with a stub
 host; NOT loaded anywhere** (independent review, WO-59, comes first).
 
-## What it sends (wire protocol v1.2)
+## What it sends (wire protocol v1.3)
 
 Newline-delimited UTF-8 JSON, every object `{"v":1,"event":...,"session":"<id>"}`, at most 4096 bytes a line.
 **Every line carries `session`** (random 24 hex per process, `[A-Za-z0-9_-]`, <= 64 chars), because requests are
@@ -15,7 +15,8 @@ independent. Only these events and fields:
 | `hello` | `agent`, `model` (`Opus`/`Sonnet`/`Haiku`/`Fable`, omitted if unrecognised) |
 | `ping` | none; about every 60 s while the session lives |
 | `state` | `working` / `idle` / `waiting` |
-| `tool` | tool NAME only (<= 64 chars); optional `subagent` (v1.2) = the id of the subagent whose loop made the call |
+| `tool` | tool NAME only (<= 64 chars); optional `subagent` (v1.2) = the id of the subagent whose loop made the call; `call` (v1.3) = this module's own sequence number for the call (1, 2, 3 ...; never the engine's `tool_use_id`); `resume: true` (v1.3) only on a call still in flight that is re-sent after a refused send (see Transport) |
+| `tool_done` | (v1.3) `call` of a call whose `tool.call` hook has settled (answered or failed); optional `subagent`. Nothing about the result |
 | `task` | `title` (<= 80 chars, control chars stripped), `done`, `total`; optional `subagent` (v1.2): that subagent's own task list |
 | `context` | `context_pct` 0-100, `tokens.input`, `tokens.output` (session totals; cache reads/writes folded into input); optional `subagent` (v1.2): that subagent's own usage, never added to the parent's |
 | `subagent_start` / `subagent_stop` | `subagent` id, `name` (the agent TYPE, e.g. `Explore`); `subagent_start` also carries `task` = the subagent's `description` from `$.agent.list()` (cleaned, <= 80 chars). That description is the only subagent text ever sent |
@@ -49,15 +50,26 @@ connection; identity is the `session` on every line.
 | status | meaning / mod action |
 | :- | :- |
 | 204 (any 2xx) | accepted |
-| 409 (`need hello`) | collector does not know the session (e.g. restarted): `hello` + current `state`/`task`/`context` go at the front of the next request; unsent lines are kept. If the request that already started with `hello` gets 409, it backs off instead of spinning |
+| 409 (`need hello`) | collector does not know the session (e.g. restarted): `hello` + current `state`/`task`/`context` (+ live subagents, + calls still in flight as `tool` with `resume: true`) are sent at once, in the same pump, ahead of the unsent lines. If the request that already started with `hello` gets 409, it backs off instead of spinning |
 | 400 / 411 / 413 / other 4xx | that batch is dropped, never resent |
-| 5xx / network failure / socket absent | silent; bounded queue (256, oldest dropped) kept; retry after 1, 2, 4, 8, 16, 30 s (cap); the next request restarts with `hello` + state |
+| 5xx / network failure / socket absent | silent; bounded queue (256, oldest dropped) kept; the next send restarts with `hello` + state |
+
+**Delivery does not rely on `$.clock.after` (stage 1).** The controller pumps the transport at the end of every hook
+event, so what is queued goes out from the event path: `session.start` alone sends `hello` + `state` (`idle`), so a fresh
+or idle agent appears at once, and after ANY refused or failed send the next hook event re-sends `hello` + the current
+state first, then the queue. While sends keep failing, an event-driven retry is made at most once per second
+(`RETRY_FLOOR_MS`, measured on `$.clock.now()`), so a burst of tool calls is not a burst of failing requests. One
+request is in flight at a time; lines that arrive meanwhile go in a follow-up pass. The backoff timer (1, 2, 4, 8, 16,
+30 s) is still armed after a failure, as a best-effort extra path only: if a timer cannot fetch, nothing depends on it.
+A running call whose own `tool` line is still queued is not also listed as `resume`.
 
 Keepalive: after init the mod arms a `$.clock.after(60000)` timer that sends `ping` and re-arms itself
 (stopped after `bye`). Fallback: on every hook event, if 60 s or more have passed since the last ping
 (`$.clock.now()`), a `ping` is queued. Whether the timer path can call `$.http.fetch` after its hook has returned
 is UNVERIFIED (the types only call a timer callback "one `clock.after` dispatch"). If it cannot, the fallback is
-what keeps a session alive, and an IDLE session (no hook events) will not send pings and will time out at the collector.
+what keeps a session alive, and an IDLE session (no hook events) will not send pings and will time out at the collector
+(it still appears at once, from `session.start`). A session with a tool call in flight is given 30 minutes at the
+collector instead of 5 (collector `RUNNING_TIMEOUT`), because one long tool produces no hook event until it ends.
 
 ## Loading it (the owner does this, after WO-59)
 
@@ -74,13 +86,13 @@ Read from the declaration file, `/tmp/claude-1000/bundled-skills/2.1.296/<hash>/
 
 | hook | fields read | used for |
 | :- | :- | :- |
-| `session.start` | none | init (hello goes out with first flush) |
+| `session.start` | none | init; hello + state are sent at once |
 | `session.end` | `reason` | `bye` (not on `clear`) |
 | `turn.start` | none | state `working` |
 | `turn.step` | `agentId` of the step; the RESULT's `usage` counts only (a streaming hook that forwards every chunk and the result untouched; ignores main-loop steps) | subagent tokens and context |
 | `turn.complete` | `agentId`, `usage.{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` | state `idle` (main loop), token session totals (input includes cache reads/writes) |
 | `session.measure` | `context.percent`, `context.window` | `context_pct` |
-| `tool.call` | `tool`, `agentId`; `todos[].{content,status}` for TodoWrite; `subject`, `taskId`, `status` for TaskCreate/TaskUpdate; TaskCreate result `result.task.{id,subject}` | `tool` event, task title and counts |
+| `tool.call` | `tool`, `agentId`; `todos[].{content,status}` for TodoWrite; `subject`, `taskId`, `status` for TaskCreate/TaskUpdate; TaskCreate result `result.task.{id,subject}`. The hook now awaits `next(e)` for every tool (to see the call end) and hands its result, or its rejection, back unchanged; nothing of the result is read except TaskCreate's `result.task.{id,subject}` as before | `tool` event (with `call`), `tool_done` when `next(e)` settles, task title and counts |
 | `classic.PermissionRequest` | none | state `waiting` |
 | `classic.PermissionDenied` | none | `waiting` back to `working` |
 | `classic.Notification` | `notification_type` (`permission_prompt`, `elicitation_dialog` = waiting; `idle_prompt` = idle) | state |
@@ -98,6 +110,9 @@ Other `$` calls: `$.agent.list` (subagent description, type, status), `$.session
 - A subagent's tokens are summed from its `turn.step` usage (one request each) and, for a turn with no step seen, from `turn.complete`; they never enter the parent's count. Its `context_pct` is its latest request's input size over the main loop's context window (`session.measure`, else 200000): an estimate, since the subagent's own model window is not known.
 - Data rule: never sent are the Agent call's `prompt`, any argument, result or answer. `mod/test/subagents.test.js` fails if a wire line carries `prompt`, a `description` key, or text from any argument.
 - Token counts come from `turn.complete` (summed per turn), not `turn.step`; a streaming hook was avoided on purpose.
+- Calls in flight (v1.3) are forgotten when the main loop's turn completes (a background tool returns at once, so none
+  can still be running), when their subagent row ends (no `tool_done` is sent for a removed row), and past 64 at once
+  (oldest first).
 - Weekly usage: `$.session.usage().rateLimits` and `session.measure`'s `rateLimits` carry `{kind:'seven_day', percentUsed, resetsAt}` (also `five_hour`), so a mod CAN reach it. It is deliberately NOT sent: protocol v1 has no field for it.
 
 ## Tests
@@ -106,7 +121,8 @@ Other `$` calls: `$.agent.list` (subagent description, type, status), `$.session
 
 ## Not verified
 
-Never run inside Claude Code. Unverified: that a `$.clock.after` timer may call `$.http.fetch` / `$.clock.now` after the hook returned (the 60 s ping; fallback above); that `$.http.fetch` with `socketPath` works to a collector socket;
+Never run inside Claude Code. Unverified: that a promise continuation of the dispatch chain (where every send now
+starts) may call `$.http.fetch` after the hook returned (the same is already assumed for `$.session.cwd` etc. at init); that a `$.clock.after` timer may call `$.http.fetch` / `$.clock.now` after the hook returned (the 60 s ping; fallback above); that `$.http.fetch` with `socketPath` works to a collector socket;
 that a `$` call made from a `clock.after` timer after the hook returned is allowed to run; that
 `classic.PermissionRequest` fires for every permission dialog; behaviour at `session.end` (the final flush is not awaited, so `bye` may not leave before exit);
 whether an organization's web-fetch policy refuses the request; hot reload re-init. Also unverified for subagents: that a `turn.step` hook written as an async generator (`yield* next(e)`) loads under `claude plugin validate` and the engine and adds no latency; that `$.agent.list()` already names a subagent when `SubagentStart` fires; the `status` values a background or interrupted subagent actually reaches.

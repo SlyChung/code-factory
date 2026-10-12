@@ -43,6 +43,23 @@ page's synced clock (which starts at `snapshot.now` when the page fetches the sn
 Stopping the server (or the connection) in the browser's network panel shows `reconnecting…` after 5 s and a red
 `offline since HH:MM:SS` with dimmed data after 30 s; reconnecting re-fetches `/api/snapshot`.
 
+## Simulator scenarios (`--scenario`)
+
+    python3 tools/serve_sample.py --scenario subagents     # two subagents, one interrupted (protocol v1.2)
+    python3 tools/serve_sample.py --scenario long-tool     # one long tool call (protocol v1.3)
+
+Each scenario feeds wire lines to the real collector `Fleet` (`collector/agent_ingest.py`) under a fake clock and
+streams what it emits, once per `/events` connection. `long-tool`: `parsers` started `Bash` 130 s before the page
+opened and has sent nothing since, so it reads `running Bash 2m 10s` and stays Working (the sample's `pdf_extract`
+beside it is still `stale 1m 34s`); 20 s in, the call ends and `parsers` goes idle.
+
+## Running tool (`tool_running`, collector protocol v1.3)
+
+A `working` agent silent for more than 60 s is stale, unless the collector says a tool call of it is still in flight
+(`agent.tool_running`): then it stays Working and its age reads `running <tool> <age>` (time since that call began), in
+Strips (on two lines, the Updated column is 92 px), Wall and Lanes (where the separate tool text is left empty so the
+tool is named once). The design package has no such label; it takes the age slot and the age's muted style.
+
 ## Mail view (`#/mail`, `#/mail/<id>`)
 
 Left: a summary (`3 unhandled · oldest 1h 12m`, oldest age in amber), the `Unhandled n` / `All n` filter, and the
@@ -105,7 +122,8 @@ the top of `app.js`.
 
 From the repo root, no npm and no installs:
 
-    node --test tests/                                              # Node 18+
+    node --test tests/                                              # Node 18-20
+    node --test tests/*.test.js                                     # Node 22+ (a directory argument is not accepted)
     /usr/bin/python3.12 -m unittest discover -s tests -p 'test_*.py'
 
 `tests/app.smoke.test.js` runs `app.js` against a minimal DOM stub. It checks that rendering executes and

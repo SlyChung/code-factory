@@ -18,13 +18,14 @@ CHROMIUM = os.environ.get("ELIOT_RENDER_CHROMIUM", "/usr/bin/chromium-browser")
 
 EXPECTED = sorted(
     ["%s-%s.png" % (v, s) for v in ("strips", "wall", "lanes", "mail") for s in ("desktop-dark", "desktop-light", "phone-dark")]
-    + ["after-replay-strips-desktop-dark.png"])
+    + ["after-replay-strips-desktop-dark.png"]
+    + ["running-%s-desktop-dark.png" % v for v in ("strips", "wall", "lanes")] + ["running-lanes-phone-dark.png", "running-strips-phone-dark.png"])
 
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not importable (use .venv-render/bin/python)")
 @unittest.skipUnless(os.path.exists(CHROMIUM), "chromium executable %s not found (set ELIOT_RENDER_CHROMIUM)" % CHROMIUM)
 class RenderTest(unittest.TestCase):
-    def test_render_is_clean_and_writes_13_pngs(self):
+    def test_render_is_clean_and_writes_every_png(self):
         import render  # imports serve_sample; needs no playwright until render_all runs
         with tempfile.TemporaryDirectory() as tmp:
             res = render.render_all(tmp, chromium=CHROMIUM, log=lambda *_: None)  # raises on any 4xx/5xx, console error, pageerror, failed request
