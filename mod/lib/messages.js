@@ -18,6 +18,7 @@ export const SCHEMA = Object.freeze({
   context: ['context_pct', 'tokens', 'subagent', 'context_tokens', 'context_limit', 'context_limit_kind'],
   subagent_start: ['subagent', 'name', 'task'],
   subagent_stop: ['subagent'],
+  rate_limit: ['window', 'pct', 'resets_at'],
   bye: [],
 });
 
@@ -62,6 +63,13 @@ export const subagentStart = (id, name, taskText) => ({
 });
 export const subagentStop = (id) => ({ v: 1, event: 'subagent_stop', subagent: cleanLabel(String(id)) });
 export const bye = () => ({ v: 1, event: 'bye' });
+// v1.3: the account's weekly usage as the engine reports it (rateLimits seven_day): percent used (one decimal) and the
+// reset time. Nothing else of the rate limits is sent.
+export const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/;
+export const rateLimit = (pct, resetsAt) => ({
+  v: 1, event: 'rate_limit', window: 'seven_day', pct: Math.round(Math.max(0, Math.min(100, pct)) * 10) / 10,
+  ...(typeof resetsAt === 'string' && ISO_RE.test(resetsAt) && resetsAt.length <= 40 ? { resets_at: resetsAt } : {}),
+});
 
 /** Returns a clean copy containing only allowed keys with valid values, or null. */
 export function validate(m) {
@@ -99,6 +107,10 @@ export function validate(m) {
     }
     case 'subagent_start': if (!s(out.subagent, 64) || !s(out.name, 64)) return null; if (out.task !== undefined && !s(out.task, 80)) delete out.task; break;
     case 'subagent_stop': if (!s(out.subagent, 64)) return null; break;
+    case 'rate_limit':
+      if (out.window !== 'seven_day' || typeof out.pct !== 'number' || !Number.isFinite(out.pct) || out.pct < 0 || out.pct > 100) return null;
+      if (out.resets_at !== undefined && !(typeof out.resets_at === 'string' && out.resets_at.length <= 40 && ISO_RE.test(out.resets_at))) return null;
+      break;
     default: break;
   }
   return out;

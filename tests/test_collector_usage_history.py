@@ -1,0 +1,222 @@
+"""Stage 4 (collector): the weekly usage trend. The live sessions' seven_day rate limit (protocol v1.3 `rate_limit`) is
+preferred over the meter, every reading says its source, readings are kept in the history database, the hourly series
+survives a restart, and /api/history carries usage points (with their source and the reset drop), burn per bin and each
+row's usage_pts. Temp dirs and fake clocks only."""
+import datetime
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+from _collector_support import REPO, RESETS, Clock, Tree, agent_ingest, usage_source
+
+import history_store as H
+
+S = "sess1"
+
+
+def iso(t):
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def line(event, session=S, **kw):
+    d = {"v": 1, "event": event, "session": session}
+    d.update(kw)
+    return json.dumps(d).encode("utf-8")
+
+
+class RateLimitIngest(unittest.TestCase):
+    def setUp(self):
+        self.t = 1.7e9
+        self.fleet = agent_ingest.Fleet(lambda e, d: None, iso, clock=lambda: self.t)
+
+    def test_the_freshest_live_report_wins(self):
+        self.assertIsNone(self.fleet.seven_day())
+        self.fleet.ingest([line("hello", agent="vault"), line("rate_limit", window="seven_day", pct=47.9,
+                                                             resets_at="2026-10-15T09:00:00Z")])
+        self.t += 30
+        self.fleet.ingest([line("hello", agent="pipelines", session="s2"),
+                           line("rate_limit", session="s2", window="seven_day", pct=48.1)])
+        r = self.fleet.seven_day()
+        self.assertEqual((r["pct"], r["resets_at"], r["at"]), (48.1, None, self.t))
+        self.fleet.ingest([line("bye", session="s2")])
+        r = self.fleet.seven_day()
+        self.assertEqual((r["pct"], r["resets_at"]), (47.9, datetime.datetime(2026, 10, 15, 9, tzinfo=datetime.timezone.utc).timestamp()))
+        self.fleet.ingest([line("bye")])
+        self.assertIsNone(self.fleet.seven_day(), "only live sessions count")
+
+    def test_invalid_lines_are_dropped(self):
+        self.fleet.ingest([line("hello", agent="vault")])
+        bad = [line("rate_limit", window="five_hour", pct=10), line("rate_limit", window="seven_day", pct=101),
+               line("rate_limit", window="seven_day", pct="47"), line("rate_limit", window="seven_day", pct=True),
+               line("rate_limit", window="seven_day", pct=10, resets_at="tomorrow"),
+               line("rate_limit", window="seven_day", pct=10, resets_at="2026-10-15T09:00:00"),   # no offset
+               line("rate_limit", pct=10)]
+        self.fleet.ingest(bad)
+        self.assertEqual(self.fleet.status()["dropped"], len(bad))
+        self.assertIsNone(self.fleet.seven_day())
+
+
+class SourcePreference(unittest.TestCase):
+    def setUp(self):
+        self.tree = Tree()
+        self.addCleanup(self.tree.close)
+        self.clock = Clock()
+
+    def src(self, **kw):
+        return usage_source.UsageSource(self.tree.meter, clock=self.clock, **kw)
+
+    def test_the_rate_limit_is_preferred_and_says_so(self):
+        self.tree.write_meter(used=15.8)
+        s = self.src()
+        u, st = s.poll()
+        self.assertEqual((u["used_pct"], u["source"], st["source"]), (15.8, "meter", "meter"))
+        live = {"pct": 16.3, "resets_at": None, "at": self.clock() + 5}
+        u, st = s.poll(live=live)
+        self.assertEqual((u["used_pct"], u["source"], st["source"]), (16.3, "rate_limits", "rate_limits"))
+        self.assertEqual(u["reset_at"], "2026-10-15T05:00:00-04:00", "the meter's reset time when the report has none")
+        self.assertEqual(u["observed_at"], usage_source.iso(self.clock() + 5, s.tz), "the report's own time")
+
+    def test_without_a_meter_the_rate_limit_alone_is_enough_when_it_has_a_reset_time(self):
+        s = self.src()
+        self.assertEqual(s.poll()[1], {"ok": False, "error": "no meter file"})
+        self.assertEqual(s.poll(live={"pct": 3.0, "resets_at": None, "at": self.clock()})[1]["ok"], False)
+        u, st = s.poll(live={"pct": 3.0, "resets_at": RESETS, "at": self.clock()})
+        self.assertEqual((u["used_pct"], u["source"]), (3.0, "rate_limits"))
+        self.assertEqual(st, {"ok": True, "source": "rate_limits", "note": "meter: no meter file"})
+
+    def test_series_points_carry_their_source_and_a_slightly_different_reset_time_is_the_same_week(self):
+        self.tree.write_meter(used=10, observed=self.clock() - 7200)
+        s = self.src()
+        s.poll()
+        self.clock.t += 3700
+        s.poll(live={"pct": 12.0, "resets_at": RESETS + 2, "at": self.clock()})
+        u, _ = s.poll(live={"pct": 12.0, "resets_at": RESETS + 2, "at": self.clock()})
+        self.assertEqual([(p["used_pct"], p["source"]) for p in u["series_hourly"]], [(10, "meter"), (12.0, "rate_limits")])
+
+
+class Persistence(unittest.TestCase):
+    def setUp(self):
+        self.tree = Tree()
+        self.addCleanup(self.tree.close)
+        self.dir = tempfile.mkdtemp(prefix="fmu-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.path = os.path.join(self.dir, "s", "history.sqlite3")
+        self.clock = Clock()
+
+    def store(self):
+        return H.HistoryStore(self.path, iso, clock=self.clock, repo=REPO)
+
+    def test_every_reading_is_kept_and_the_hourly_series_survives_a_restart(self):
+        h = self.store()
+        s = usage_source.UsageSource(self.tree.meter, clock=self.clock, history=h)
+        start = self.clock()
+        for k in range(5):                      # five readings, 30 min apart: the hourly series keeps 3
+            self.tree.write_meter(used=10 + k, observed=start + k * 1800)
+            self.clock.t = start + k * 1800 + 10
+            s.poll()
+        before = s.poll()[0]["series_hourly"]
+        self.assertEqual([p["used_pct"] for p in before], [10, 12, 14])
+        h.close()
+        h2 = self.store()                       # a restart: a new store and a new usage source on the same file
+        s2 = usage_source.UsageSource(self.tree.meter, clock=self.clock, history=h2)
+        after = s2.poll()[0]["series_hourly"]
+        self.assertEqual(after, before)
+        rows = H.HistoryStore.hourly_series(h2, RESETS)
+        self.assertEqual(len(rows), 3)
+        h2.close()
+
+    def test_readings_of_one_source_are_kept_at_most_once_a_minute(self):
+        h = self.store()
+        for dt in (0, 20, 40, 61):
+            h.record_usage(self.clock() + dt, 10.0, "rate_limits", RESETS)
+        h.record_usage(self.clock() + 62, 10.1, "meter", RESETS)
+        h.flush()
+        import sqlite3
+        con = sqlite3.connect(self.path)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM usage_samples").fetchone()[0], 3)
+        con.close()
+        h.close()
+
+
+class UsageInHistory(unittest.TestCase):
+    """/api/history usage: points (<= 5 min apart, with source), the reset written as a drop to 0, burn per bin."""
+
+    def setUp(self):
+        self.now = [RESETS + 2 * 3600]
+        self.h = H.HistoryStore(":memory:", iso, clock=lambda: self.now[0])
+
+    def feed(self):
+        week = 7 * 86400
+        t0 = RESETS - 3 * 3600                  # 3 h before the reset, at 80 %, rising 1 pt per 10 min
+        for k in range(18):
+            self.h.record_usage(t0 + k * 600, 80 + k, "meter", RESETS)
+        for k in range(1, 13):                  # after the reset: from 0, 0.5 pt per 10 min, from the engine
+            self.h.record_usage(RESETS + k * 600, 0.5 * k, "rate_limits", RESETS + week)
+
+    def test_points_sources_and_the_reset_drop(self):
+        self.feed()
+        d = self.h.query(RESETS - 2 * 3600, RESETS + 2 * 3600, 60)
+        u = d["usage"]
+        pts = [(p["t"], p["used_pct"], p["source"]) for p in u["points"]]
+        self.assertIn((iso(RESETS), 97, "meter"), pts, "the old week's last value at the reset")
+        self.assertIn((iso(RESETS), 0.0, "reset"), pts, "then 0")
+        self.assertEqual({p["source"] for p in u["points"]}, {"meter", "reset", "rate_limits"})
+        times = [H._ts(p["t"]) for p in u["points"] if p["source"] != "reset"]
+        self.assertTrue(all(b - a >= 299 or b == H._ts(iso(RESETS)) for a, b in zip(times, times[1:])))
+        # burn per hour bin: 6 pts an hour before the reset; after it 0.5 pt per 10 min: 0 -> 2.5 in the first hour (the
+        # reading at +60 min belongs to the next bin), then 2.5 -> 5.5
+        self.assertEqual(u["burn_pts"], [6, 6, 2.5, 3])
+        self.assertEqual(u["used_pts"], 17.5)
+        self.assertEqual(u["burn_pct_per_h_3h"], 3.0, "the last 3 h of the current week only")
+
+    def test_usage_pts_split_the_span_by_weighted_tokens_else_by_calls(self):
+        self.feed()
+        T = RESETS + 60
+        h = self.h
+        h.observe("agent", {"id": "vault", "kind": "core", "model": "Opus", "state": "working", "last_update": iso(T),
+                            "tokens": {"input": 0, "output": 0}})
+        h.observe("agent", {"id": "pipelines", "kind": "trade", "model": "Haiku", "state": "working", "last_update": iso(T),
+                            "tokens": {"input": 0, "output": 0}})
+        h.observe("tool_call", {"id": "pipelines", "t": iso(T)})
+        d = h.query(RESETS, RESETS + 2 * 3600, 60)
+        self.assertEqual(d["share_basis"], "calls", "no token figure moved yet")
+        self.assertEqual([a["usage_pts"] for a in d["agents"]], [0.0, 5.5], "5.5 pts used after the reset, all by calls")
+        self.now[0] = T + 60
+        h.observe("agent", {"id": "vault", "kind": "core", "model": "Opus", "state": "working", "last_update": iso(T + 60),
+                            "tokens": {"input": 3000, "output": 0}})       # 3000 x Opus 5 = 15000
+        h.observe("agent", {"id": "pipelines", "kind": "trade", "model": "Haiku", "state": "working", "last_update": iso(T + 60),
+                            "tokens": {"input": 5000, "output": 0}})      # 5000 x Haiku 1 = 5000
+        d = h.query(RESETS, RESETS + 2 * 3600, 60)
+        self.assertEqual(d["share_basis"], "tokens")
+        self.assertEqual([a["usage_pts"] for a in d["agents"]], [4.125, 1.375], "15000 : 5000 of 5.5 pts")
+        self.assertEqual(sum(a["usage_pts"] for a in d["agents"]), d["usage"]["used_pts"])
+
+    def test_no_readings(self):
+        d = self.h.query(RESETS - 3600, RESETS, 15)
+        self.assertEqual(d["usage"], {"points": [], "burn_pts": [0, 0, 0, 0], "burn_pct_per_h_3h": None, "used_pts": 0})
+
+
+class Endpoint(unittest.TestCase):
+    def test_the_live_rate_limit_feeds_the_snapshot_and_the_history(self):
+        tree = Tree()
+        self.addCleanup(tree.close)
+        tree.write_meter(used=15.8)
+        clock = Clock()
+        hist = H.HistoryStore(":memory:", iso, clock=clock)
+        app = tree.app(clock=clock, history=hist)
+        snap = app.snapshot()
+        self.assertEqual((snap["usage"]["used_pct"], snap["usage"]["source"]), (15.8, "meter"))
+        app.fleet.ingest([line("hello", agent="vault"), line("rate_limit", window="seven_day", pct=16.2)])
+        clock.t += 60
+        snap = app.snapshot()
+        self.assertEqual((snap["usage"]["used_pct"], snap["usage"]["source"]), (16.2, "rate_limits"))
+        self.assertEqual(snap["sources"]["usage"]["source"], "rate_limits")
+        st, doc = app.history_doc("from=%s&to=%s&bin=5" % (iso(clock() - 3600).replace("+", "%2B"), iso(clock() + 1).replace("+", "%2B")))
+        self.assertEqual(st, 200)
+        self.assertEqual([p["source"] for p in doc["usage"]["points"]], ["meter", "rate_limits"])
+
+
+if __name__ == "__main__":
+    unittest.main()

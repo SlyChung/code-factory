@@ -149,7 +149,8 @@ class DataRule(Base):
             "meta": ["k", "v"], "agents": ["id", "kind", "parent", "name", "model"],
             "segments": ["agent", "state", "t0", "t1"], "calls": ["minute", "agent", "n"], "usage": ["minute", "agent", "w"],
             "runs": ["key", "row", "parent", "name", "t0", "t1", "calls", "w", "outcome", "title"],
-            "tasks": ["t", "agent", "title", "done", "total"]})
+            "tasks": ["t", "agent", "title", "done", "total"],
+            "usage_samples": ["t", "used_pct", "source", "resets_at"]})
 
 
 class Retention(Base):
@@ -201,6 +202,16 @@ class Query(Base):
             d = self.q(now - span, now, b)
             self.assertEqual(len(d["bins"]), n, span)
             self.assertEqual(d["to"], iso(T0 + 60), "the window ends on the minute at or after `to`")
+
+    def test_a_span_that_is_not_whole_bins_starts_at_its_start(self):
+        """Since reset (SPEC 5.7): the bins start at the reset, so a bin boundary is the reset; the last bin may reach
+        past now (the reference reads Thu 08 Oct 19:00-20:00 from a 05:00 reset)."""
+        reset = T0 - 50 * 3600 - 7 * 60          # 50 h 7 min ago, on a whole minute
+        now = T0 + 25
+        d = self.q(reset, now, 60)
+        self.assertEqual(len(d["bins"]), 51)
+        self.assertEqual(d["from"], iso(reset))
+        self.assertEqual(d["to"], iso(reset + 51 * 3600))
 
     def test_calls_land_in_their_bin(self):
         self.store.observe("agent", agent())
@@ -304,12 +315,15 @@ class Endpoint(unittest.TestCase):
         now = self.clock() + 1      # the roster was seeded at the clock: include that instant
         st, d = self.http.get_json(self.url(now - 3600, now, 1))
         self.assertEqual(st, 200)
-        self.assertEqual(set(d), {"from", "to", "now", "bin_minutes", "bins", "week", "usage", "agents", "specialists", "live"})
+        self.assertEqual(set(d), {"from", "to", "now", "bin_minutes", "bins", "week", "usage", "share_basis", "agents",
+                                  "specialists", "live", "retention_days"})
+        self.assertEqual(d["retention_days"], 7)
+        self.assertEqual(set(d["usage"]), {"points", "burn_pts", "burn_pct_per_h_3h", "used_pts"})
         self.assertEqual(len(d["bins"]), 60)
         self.assertEqual(set(d["week"]), {"start", "reset_at", "target_pct"})
         ids = [a["id"] for a in d["agents"]]
         self.assertEqual(ids, list(H.ROSTER), "the seeded roster is in the history from the start")
-        self.assertEqual(set(d["agents"][0]), {"id", "kind", "model", "calls", "flags", "weighted_tokens", "segments"})
+        self.assertEqual(set(d["agents"][0]), {"id", "kind", "model", "calls", "flags", "weighted_tokens", "usage_pts", "segments"})
         self.assertEqual(d["agents"][0]["segments"][0]["state"], "offline")
 
     def test_fleet_events_reach_the_history(self):

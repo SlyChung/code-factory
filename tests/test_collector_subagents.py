@@ -288,7 +288,8 @@ class DataRule(Base):
             "task": {"session", "title", "done", "total", "subagent"},
             "context": {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind"},
             "subagent_start": {"session", "subagent", "name", "task"}, "subagent_stop": {"session", "subagent"},
-            "ping": {"session"}, "bye": {"session"}})
+            "ping": {"session"}, "bye": {"session"},
+            "rate_limit": {"session", "window", "pct", "resets_at"}})
 
 
 class Acceptance(Base):

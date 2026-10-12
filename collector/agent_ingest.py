@@ -4,8 +4,10 @@ Agent objects.
 Allowlist, not blocklist: every line is validated field by field; keys outside the table are discarded, and a line
 that fails is dropped, counted, and never echoed (not in a response, not in a log, not to a client). The only thing
 written back is a status code with a fixed text. The collector alone decides kind, parent, order and ids."""
+import datetime
 import http.server
 import json
+import math
 import os
 import re
 import socket
@@ -62,6 +64,8 @@ EVENT_FIELDS = {
     "subagent_stop": {"session": "sid", "subagent": "id"},
     "ping": {"session": "sid"},
     "bye": {"session": "sid"},
+    # v1.3: the account's weekly usage as the engine reports it (rateLimits seven_day); stage 4
+    "rate_limit": {"session": "sid", "window": "window", "pct": "rate", "resets_at": "iso?"},
 }
 
 
@@ -118,6 +122,24 @@ def _validate_field(kind, value):
         return _int(value, 0, MAX_CTX_TOKENS)
     if kind == "ctxlimit":
         return _int(value, 1, MAX_CTX_TOKENS)
+    if kind == "window":
+        if value != "seven_day":
+            raise Invalid("only the seven_day window")
+        return value
+    if kind == "rate":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 100:
+            raise Invalid("bad percentage")
+        return round(float(value), 1)
+    if kind == "iso":
+        if not isinstance(value, str) or len(value) > 40:
+            raise Invalid("bad time")
+        try:
+            d = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise Invalid("bad time")
+        if d.tzinfo is None:
+            raise Invalid("time without offset")
+        return d.timestamp()
     if kind == "limitkind":
         if value not in LIMIT_KINDS:
             raise Invalid("bad limit kind")
@@ -189,6 +211,7 @@ class _Session:
         self.last_seen = now   # last accepted line of any kind, ping included (drives the session timeout)
         self.subs = {}         # subagent wire id -> _Sub
         self.running = {}      # call -> (tool, started): the main loop's tool calls in flight (v1.3)
+        self.rate = None       # (pct, resets_at epoch | None, received): the last seven_day rate limit (v1.3)
 
 
 class _Sub:
@@ -327,6 +350,16 @@ class Fleet:
                 out.extend(self._sub_obj(s, rec, now) for s in subs)
             return out
 
+    def seven_day(self):
+        """The freshest seven_day rate limit reported by a live session: {"pct", "resets_at" (epoch or None), "at"} or
+        None. Every session of the account reports the same window; the newest report wins."""
+        with self.lock:
+            rates = [s.rate for s in self.sessions.values() if s.rate is not None]
+        if not rates:
+            return None
+        pct, resets, at = max(rates, key=lambda r: r[2])
+        return {"pct": pct, "resets_at": resets, "at": at}
+
     def status(self):
         with self.lock:
             n = len(self.sessions)
@@ -458,6 +491,8 @@ class Fleet:
                     self.emit("tool_call", {"id": rec.name, "t": self.iso(now), "tool": s.tool})
             elif event == "tool_done":
                 s.running.pop(f["call"], None)
+            elif event == "rate_limit":
+                s.rate = (f["pct"], f.get("resets_at"), now)
             elif event == "task":
                 s.task = {"title": f["title"], "done": f["done"], "total": f["total"]}
             elif event == "context":

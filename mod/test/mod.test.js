@@ -6,7 +6,7 @@ import { makeHost, EVENTS, hookNameOf, CANARY } from './_host.js';
 const ALLOWED_KEYS = {
   hello: ['agent', 'model'], ping: [], state: ['state'], tool: ['tool', 'subagent', 'call', 'resume'], task: ['title', 'done', 'total', 'subagent'],
   context: ['context_pct', 'tokens', 'subagent', 'context_tokens', 'context_limit', 'context_limit_kind'], subagent_start: ['subagent', 'name', 'task'], subagent_stop: ['subagent'], bye: [],
-  tool_done: ['call', 'subagent'],
+  tool_done: ['call', 'subagent'], rate_limit: ['window', 'pct', 'resets_at'],
 };
 const fireAll = async (h) => { for (const [k, e] of Object.entries(EVENTS)) await h.fire(hookNameOf(k), e); await h.pump(); };
 

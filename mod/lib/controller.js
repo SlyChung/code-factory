@@ -48,6 +48,7 @@ export class Controller {
     this.lastStatus = undefined;
     this.recheck = false;
     this.running = new Map();    // call number -> {tool, sub}: tool calls started and not finished (v1.3)
+    this.rate = null;            // v1.3: {pct, resetsAt} of the seven_day rate limit last reported by the engine
   }
 
   /** Fire-and-forget: serialises work, never throws, never returns anything the caller waits on. */
@@ -93,6 +94,7 @@ export class Controller {
     const t = this.tasks.snapshot();
     if (t) out.push(e(M.task(t.title, t.done, t.total)));
     if (this.pct !== undefined || this.limit) out.push(e(this._contextMsg()));
+    if (this.rate) out.push(e(M.rateLimit(this.rate.pct, this.rate.resetsAt)));
     const resume = (sub) => {   // calls still in flight, so a long tool is not read as silence (not counted again)
       for (const [call, r] of this.running) if (r.sub === sub) out.push(e(M.tool(r.tool, sub, call, true)));
     };
@@ -157,6 +159,14 @@ export class Controller {
   _win() { return this.limit ? { tokens: this.ctxTokens, limit: this.limit.value, kind: this.limit.kind } : { tokens: this.ctxTokens }; }
   _contextMsg() { return M.context(this.pct, this.tokens.input, this.tokens.output, undefined, this._win()); }
   _emitContext() { if (this.pct !== undefined || this.limit) this._emit(this._contextMsg()); }
+  // v1.3: the weekly rate limit, sent when its percentage or reset time changed
+  _rate(r) {
+    if (!r) return;
+    const msg = M.rateLimit(r.pct, r.resetsAt);
+    if (this.rate && this.rate.pct === msg.pct && this.rate.resetsAt === msg.resets_at) return;
+    this.rate = { pct: msg.pct, resetsAt: msg.resets_at };
+    if (this.transport) this._emit(msg);
+  }
   _recomputePct(percent) {
     if (this.ctxTokens !== undefined && this.limit) this.pct = Math.min(100, (this.ctxTokens / this.limit.value) * 100);
     else this.pct = percent;
@@ -166,6 +176,7 @@ export class Controller {
     try { u = X.fromUsage(await this.io.usage({ breakdown: 'summary' })); } catch { u = {}; }
     if (!(this.window > 0) && u.window > 0) this.window = u.window;   // session.measure's own figure wins
     this.limitFor = this.window;
+    this._rate(u.sevenDay);
     if (u.raw > 0) this.limit = { value: u.raw, kind: u.source === 'auto' || u.source === undefined ? 'window' : 'compaction' };
     else if (this.window > 0) this.limit = { value: this.window, kind: 'window' };
   }
@@ -317,6 +328,7 @@ export class Controller {
         if (d.window > 0) this.window = d.window;
         if (!this.limit || this.window !== this.limitFor) await this._readLimit();   // first reading, or a model switch
         this.ctxTokens = d.tokens;   // absent on a fresh or just-compacted window: shown as unknown, not as stale
+        this._rate(d.sevenDay);
         this._recomputePct(d.percent);
         this._emitContext();
         break;

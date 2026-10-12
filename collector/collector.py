@@ -92,7 +92,7 @@ class App:
         self.clock = clock
         self.static = os.path.realpath(static_dir)
         self.handled_enabled = handled_enabled
-        self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock)
+        self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock, history=history)
         self.data_src = datastack_source.DataStackSource(eliot_argv or [],clock=mono, cache_seconds=data_stack_cache)
         # history: a history_store.HistoryStore (or None). It sees every fleet event before the page does.
         self.history = history
@@ -128,11 +128,10 @@ class App:
             doc = self.history.query(*history_store.parse_request(query))
         except ValueError as e:
             return 400, {"error": str(e)}
-        usage, _ = self.usage_src.poll()
+        usage, _ = self.usage_src.poll(live=self.fleet.seven_day())
         doc["now"] = self.iso(self.clock())
         doc["week"] = None if usage is None else {"start": usage["week_start"], "reset_at": usage["reset_at"],
                                                   "target_pct": usage["target_pct"]}
-        doc["usage"] = None     # the weekly usage series comes with the History view (stage 4)
         return 200, doc
 
     def poll_mail(self):
@@ -175,7 +174,7 @@ class App:
 
     # -------------------------------------------------------------- state
     def snapshot(self):
-        usage, usage_src = self.usage_src.poll()
+        usage, usage_src = self.usage_src.poll(live=self.fleet.seven_day())
         data_stack, ds_src = self.data_src.get()
         sources = {"usage": usage_src, "data_stack": ds_src, "agents": self.fleet.status()}
         if self.mail is not None:

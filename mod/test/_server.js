@@ -17,8 +17,8 @@ export const nodeFetch = (url, init) => new Promise((resolve, reject) => {
   req.on('error', reject); req.end(init.body);
 });
 
-const KEYS = ['v', 'event', 'session', 'agent', 'model', 'state', 'tool', 'title', 'done', 'total', 'context_pct', 'tokens', 'subagent', 'name', 'task', 'call', 'resume', 'context_tokens', 'context_limit', 'context_limit_kind'];
-const EVENTS = ['hello', 'ping', 'state', 'tool', 'task', 'context', 'subagent_start', 'subagent_stop', 'bye', 'tool_done'];
+const KEYS = ['v', 'event', 'session', 'agent', 'model', 'state', 'tool', 'title', 'done', 'total', 'context_pct', 'tokens', 'subagent', 'name', 'task', 'call', 'resume', 'context_tokens', 'context_limit', 'context_limit_kind', 'window', 'pct', 'resets_at'];
+const EVENTS = ['hello', 'ping', 'state', 'tool', 'task', 'context', 'subagent_start', 'subagent_stop', 'bye', 'tool_done', 'rate_limit'];
 
 export async function startServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'emon-'));

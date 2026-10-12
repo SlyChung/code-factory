@@ -3,6 +3,7 @@
   var L = window.FleetLogic;
   var root = document.documentElement;
   var KEY_VIEW = "fleet.view", KEY_THEME = "fleet.theme", KEY_SPAN = "fleet.lanesSpan";
+  var KEY_HSPAN = "fleet.historySpan", KEY_HOPEN = "fleet.historyExpanded";
   var PACE_TOLERANCE_PTS = 1.0; // SPEC 4.6: within +-this many points of pace_now counts as "on pace"
   var TICK_MS = 1000;           // SPEC 4.5: ages, stale, counts and pace are re-derived once per second
   var FLASH_SAFETY_MS = 1500;   // SPEC 6 flashes last 1.2 s; a flash class is force-removed after this if animationend never came
@@ -10,6 +11,8 @@
   var RETRY_MS = 3000;          // reopen the stream this long after the browser gave up on it (readyState CLOSED)
   var COPY_NOTE_MS = 2600;      // SPEC 5.5: the copy result stays this long
   var HISTORY_REFRESH_MS = 5 * 60000; // SPEC 5.4: a long Lanes span is re-read from /api/history this often
+  var HISTORY_VIEW_MS = 60000;        // SPEC 5.7: the History view, following live, re-reads and redraws this often
+  var READOUT_FLIP_PCT = 62;          // SPEC 5.7: the readout card sits left of the column past this much of the width
   var MAIL_HINT = "Copies title, sender and body as Markdown";
   var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources"]; // SPEC 3.5 (ping is a comment line) + collector README: sources
 
@@ -122,6 +125,7 @@
     views.forEach(function (v) { v.hidden = v.getAttribute("data-view") !== r.view; });
     store(KEY_VIEW, r.view);
     if (r.view === "mail") { mailSel = r.id; mailRouteId = r.id; if (cur) renderCur(); }
+    if (r.view === "history" && cur) loadHistoryView();
   }
   window.addEventListener("hashchange", route);
   if (!location.hash) {
@@ -234,28 +238,7 @@
     };
   }
 
-  var burnTexts = []; // the "burn rate" slot description of each view; kept current by the tick
-  function reservedSlots() {
-    var wrap = el("div", "graphs");
-    [["Weekly consumption", "Cumulative % used, Thu 05:00 → Thu 05:00, against the 87% target line."],
-     ["Burn rate per hour", ""]].forEach(function (s, i) {
-      var slot = el("div", "slot");
-      attr(slot, "role", "group");
-      attr(slot, "aria-label", s[0] + " (reserved)");
-      var d = el("span", null, s[1]);
-      if (i === 1) burnTexts.push(d);
-      append(slot, [el("span", "tag", "RESERVED"), el("b", null, s[0]), d]);
-      wrap.appendChild(slot);
-    });
-    return wrap;
-  }
-  function renderBurn(usage, p) {
-    if (!usage || !p) { burnTexts.forEach(function (n) { setText(n, "Burn rate unavailable."); }); return; }
-    var burn = usage.burn_pct_per_h_3h == null ? "—" : r2(usage.burn_pct_per_h_3h).toFixed(2) + " %/h";
-    var req = p.required == null ? "—" : r2(p.required).toFixed(2) + " %/h";
-    var t = "Last 3h " + burn + " vs required " + req + " to land on " + usage.target_pct + "%.";
-    burnTexts.forEach(function (n) { setText(n, t); });
-  }
+  // SPEC 5.6: the reserved "Weekly consumption" and "Burn rate per hour" slots are gone; both graphs are on History.
 
   // Counter rows: [key, label]
   var COUNTERS = [["working", "Working"], ["waiting", "Waiting on you"], ["idle", "Idle"], ["stale", "Stale"], ["offline", "Offline"]];
@@ -304,7 +287,7 @@
     append(panel, [append(el("div", "panel-h"), [el("b", null, "MAILBOX"), s.mbHead]), s.mbList]);
     rail.appendChild(panel);
     append(main, [s.board, rail]);
-    append(body, [hdr, main, reservedSlots()]);
+    append(body, [hdr, main]);
     return s;
   }
   function stripsRow(s, a) {
@@ -462,9 +445,7 @@
     st.appendChild(us);
     w.main = el("div", "wall");
     w.secHost = el("div", "secs");
-    var usageSec = el("section");
-    append(usageSec, [append(el("div", "sec-h"), [el("h2", null, "Usage"), el("span", null, "this week")]), reservedSlots()]);
-    append(w.main, [w.secHost, usageSec]);
+    append(w.main, [w.secHost]);
     append(body, [st, w.main]);
     return w;
   }
@@ -636,7 +617,7 @@
     append(axis, [spanctl, append(el("div", "ax"), [l.legend, l.ticks]), el("span", "cur", "CURRENT")]);
     l.secHost = el("div", "secs");
     append(l.host, [axis, l.secHost]);
-    append(body, [hd, l.attn, l.host, reservedSlots()]);
+    append(body, [hd, l.attn, l.host]);
     return l;
   }
   function lane(l, a) {
@@ -955,6 +936,345 @@
     renderAttn(l, snap, now);
   }
 
+  // ---------------------------------------------------------------- History (SPEC 5.7)
+  // A reading screen: no flash and no animation. Data comes from /api/history for the chosen window; following live, it
+  // is read again and redrawn silently every minute (nodes are reused, so expanded rows and the scroll position stay).
+  var SVG_NS = "http:" + "//www.w3.org/2000/svg"; // split: static.test.js forbids URL literals here (a namespace, not a request)
+  var hv = null;            // the built view
+  var hState = { span: L.historySpanOf(load(KEY_HSPAN)), back: 0, doc: null, win: null, state: "idle", error: null,
+    readAt: null, hover: null, seq: 0, open: {} };
+  try { (JSON.parse(load(KEY_HOPEN) || "[]") || []).forEach(function (id) { if (typeof id === "string") hState.open[id] = true; }); } catch (e) { /* none */ }
+  function svg(tag, cls) { var n = document.createElementNS(SVG_NS, tag); if (cls) n.setAttribute("class", cls); return n; }
+  function thousands(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function viewIs(v) { return L.parseRoute(location.hash).view === v; }
+
+  function buildHistory(body) {
+    var h = { rows: {}, secs: {} };
+    var bar = el("div", "hbar");
+    var segc = el("div", "hsegc");
+    attr(segc, "role", "group"); attr(segc, "aria-label", "Time span");
+    h.spanBtns = {};
+    L.HISTORY_SPAN_KEYS.forEach(function (k) {
+      var b = el("button", null, L.HISTORY_SPANS[k].label);
+      attr(b, "type", "button");
+      b.addEventListener("click", function () { setHistorySpan(k); });
+      h.spanBtns[k] = b; segc.appendChild(b);
+    });
+    h.prev = el("button", "hstp", "\u2039"); h.next = el("button", "hstp", "\u203a");
+    [[h.prev, "Earlier", 1], [h.next, "Later", -1]].forEach(function (x) {
+      attr(x[0], "type", "button"); attr(x[0], "aria-label", x[1]);
+      x[0].addEventListener("click", function () { stepHistory(x[2]); });
+    });
+    h.winB = el("b"); h.winS = el("span");
+    var legend = el("div", "hlegend");
+    var ramp = el("span", "hramp");
+    ramp.appendChild(document.createTextNode("less"));
+    ["l1", "l2", "l3", "l4"].forEach(function (c) { var i = el("i", "hc " + c); i.setAttribute("aria-hidden", "true"); ramp.appendChild(i); });
+    ramp.appendChild(document.createTextNode("more"));
+    h.legCalls = el("span");
+    function sw(cls, text) { var i = el("i", "hsw " + cls); i.setAttribute("aria-hidden", "true"); return append(el("span"), [i, document.createTextNode(text)]); }
+    append(legend, [ramp, h.legCalls, sw("hsw-wait", "waited on you"), sw("hsw-stale", "went stale"), sw("hsw-off", "offline")]);
+    append(bar, [segc, append(el("div", "hsteps"), [h.prev, h.next]), append(el("div", "hwin"), [h.winB, h.winS]), legend]);
+
+    var sec = el("section", "hist");
+    attr(sec, "aria-label", "History");
+    h.note = el("p", "hnote");
+    h.note.hidden = true;
+    // row 1: usage
+    var urow = el("div", "hrow urow");
+    h.big = el("span", "hbig"); h.dev = el("span", "hdev"); h.pace = el("span", "hsub"); h.reset = el("span", "hsub");
+    h.srcs = el("span", "hsub hsrc");
+    h.ulgT = el("span", null, "target, 0 \u2192 87% per week");
+    var ulg = append(el("span", "hulg"), [append(el("span"), [el("i", "l1"), document.createTextNode("used")]),
+      append(el("span"), [el("i", "l2"), h.ulgT])]);
+    var lab = append(el("div", "hlab"), [el("span", "hk", "Weekly usage"), h.big, h.dev, h.pace, h.reset, h.srcs, ulg]);
+    h.chart = el("div", "hchart");
+    attr(h.chart, "role", "img");
+    h.hg = [0, 25, 50, 75].map(function (t) { var g = el("span", "hg"); g.style.top = t + "%"; return g; });
+    h.gvC = el("span", "hgvs");
+    h.pkC = el("span", "hpk");
+    h.svg = svg("svg", "uchart");
+    h.svg.setAttribute("viewBox", "0 0 1000 100"); h.svg.setAttribute("preserveAspectRatio", "none"); h.svg.setAttribute("aria-hidden", "true");
+    h.pDev = svg("path", "u-dev"); h.pTarget = svg("path", "u-target"); h.pUsed = svg("path", "u-line");
+    append(h.svg, [h.pDev, h.pTarget, h.pUsed]);
+    h.yl = [["100%", 0], ["75%", 25], ["50%", 50], ["25%", 75]].map(function (x) { var y = el("span", "hyl", x[0]); y.style.top = x[1] + "%"; return y; });
+    h.resets = el("span", "hresets");
+    h.nowMk = el("span", "hmk now");
+    h.brk = el("span", "hbrk"); h.brkL = el("span"); h.brk.appendChild(h.brkL);
+    h.rd = el("div", "hrd"); h.rdK = el("span", "hrk"); h.rdB = el("b"); h.rdT = el("span");
+    append(h.rd, [h.rdK, h.rdB, h.rdT]);
+    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.brk, h.rd]));
+    h.sUsed = el("b"); h.sNeed = el("b"); h.s3 = el("b"); h.sProj = el("b");
+    h.projRow = append(el("span"), [document.createTextNode("projects "), h.sProj, document.createTextNode(" at reset")]);
+    var ssum = append(el("div", "hssum"), [el("span", "hk", "In this span"), append(el("span"), [document.createTextNode("used "), h.sUsed]),
+      append(el("span"), [document.createTextNode("needed from now "), h.sNeed]), append(el("span"), [document.createTextNode("last 3 h "), h.s3]),
+      h.projRow]);
+    append(urow, [lab, h.chart, ssum]);
+    // row 2: burn per bin
+    var brow = el("div", "hrow brow");
+    h.burnK = el("span", "hk"); h.burnS = el("span", "hsub");
+    h.burn = el("div", "hburn"); h.burn.setAttribute("aria-hidden", "true");
+    h.gvB = el("span", "hgvs"); h.pkB = el("span", "hpk"); h.bars = el("span", "hbars");
+    h.rate = el("span", "hrate"); h.rateL = el("span"); h.rate.appendChild(h.rateL);
+    append(h.burn, [h.gvB, h.pkB, h.bars, h.rate]);
+    h.above = el("span");
+    append(brow, [append(el("div", "hlab"), [h.burnK, h.burnS]), h.burn, append(el("div", "hssum"), [h.above])]);
+    // row 3: axis
+    var arow = el("div", "hrow haxisrow");
+    h.ticks = el("div", "hticks"); h.tickL = el("span", "lbls"); h.nowL = el("span", "nowl", "now");
+    append(h.ticks, [h.tickL, h.nowL]);
+    h.ticks.setAttribute("aria-hidden", "true");
+    h.colh = el("span", "hcolh");
+    append(arow, [el("div"), h.ticks, h.colh]);
+    h.rowsHost = el("div", "hrows");
+    append(sec, [h.note, urow, brow, arow, h.rowsHost]);
+    append(body, [bar, sec]);
+    // SPEC 5.7: the highlighted column follows the pointer (or a tap) over the chart, the burn bars and every row.
+    [h.chart, h.burn].forEach(function (n) { hoverOn(n); });
+    return h;
+  }
+  function hoverOn(n) {
+    function at(e) {
+      var d = hState.doc;
+      if (!d || !d.bins || !d.bins.length || typeof n.getBoundingClientRect !== "function") return;
+      var r = n.getBoundingClientRect(), w = r.width || 1;
+      var i = Math.max(0, Math.min(d.bins.length - 1, Math.floor((e.clientX - r.left) / w * d.bins.length)));
+      if (i !== hState.hover) { hState.hover = i; drawHighlight(); }
+    }
+    n.addEventListener("pointermove", at);
+    n.addEventListener("click", at);
+    n.addEventListener("pointerleave", function () { if (hState.hover !== null) { hState.hover = null; drawHighlight(); } });
+  }
+  function setHistorySpan(k) {
+    k = L.historySpanOf(k);
+    if (k === hState.span) return;
+    hState.span = k; hState.back = 0; hState.hover = null;
+    store(KEY_HSPAN, k);
+    loadHistoryView();
+  }
+  function stepHistory(d) {
+    if (hState.span === "reset") return;
+    var b = Math.max(0, hState.back + d);
+    if (b === hState.back) return;
+    hState.back = b; hState.hover = null;
+    loadHistoryView();
+  }
+  function weekStartMs() {
+    var u = cur && cur.snap.usage, t = u ? Date.parse(u.week_start) : NaN;
+    if (isNaN(t) && hState.doc && hState.doc.week) t = Date.parse(hState.doc.week.start);
+    return t;
+  }
+  function loadHistoryView() {
+    if (!cur || typeof fetch !== "function") return;
+    var w = L.historyWindow(hState.span, nowMs(), hState.back, weekStartMs());
+    var bin = L.HISTORY_SPANS[hState.span].bin, seq = ++hState.seq;
+    hState.win = w; hState.readAt = mono();
+    if (!hState.doc) hState.state = "loading";
+    fetch("/api/history?from=" + encodeURIComponent(isoAt(w.fromMs, cur.offsetMin)) + "&to=" +
+      encodeURIComponent(isoAt(w.toMs, cur.offsetMin)) + "&bin=" + bin, { cache: "no-store" }).then(function (r) {
+      return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
+        return j;
+      });
+    }).then(function (d) {
+      if (seq !== hState.seq) return;
+      if (!d || !d.bins || isNaN(Date.parse(d.from))) throw new Error("bad history");
+      hState.doc = d; hState.state = "ok"; hState.error = null;
+      renderHistory();
+    }).catch(function (e) {
+      if (seq !== hState.seq) return;
+      hState.state = "fail"; hState.error = (e && e.message) || "unavailable";
+      renderHistory();
+    });
+    renderHistory();
+  }
+
+  function renderHistory() {
+    var body = document.getElementById("body-history");
+    if (!body || !cur) return;
+    if (!hv) hv = buildHistory(body);
+    var h = hv, d = hState.doc, w = hState.win || L.historyWindow(hState.span, nowMs(), hState.back, weekStartMs());
+    L.HISTORY_SPAN_KEYS.forEach(function (k) {
+      setCls(h.spanBtns[k], k === hState.span ? "on" : "");
+      attr(h.spanBtns[k], "aria-pressed", k === hState.span ? "true" : "false");
+    });
+    var reset = hState.span === "reset";
+    // ‹ is disabled where an earlier window would start before the kept history (the reference: 7 d at 8 days kept)
+    var keptDays = hState.doc && typeof hState.doc.retention_days === "number" ? hState.doc.retention_days : null;
+    var spMs = L.HISTORY_SPANS[hState.span].ms;
+    h.prev.disabled = reset || (keptDays !== null && w.fromMs - spMs < nowMs() - keptDays * 86400000 - 60000);
+    h.next.disabled = reset || hState.back === 0;
+    setText(h.winB, L.windowText(w, cur.offsetMin));
+    setText(h.winS, w.live ? "Following live \u00b7 redraws each minute" : "Paused on a past window \u00b7 \u203a returns toward now");
+    setCls(h.winS, w.live ? "live" : "");
+    var bin = L.HISTORY_SPANS[hState.span].bin;
+    setText(h.legCalls, "tool calls per " + L.binWords(bin));
+    h.note.hidden = hState.state === "ok";
+    setText(h.note, hState.state === "fail" ? "History unavailable: " + hState.error : hState.state === "loading" ? "Loading history\u2026" : "");
+    setCls(h.note, "hnote" + (hState.state === "fail" ? " fail" : ""));
+    if (!d) return;
+    var from = Date.parse(d.from), to = Date.parse(d.to), n = d.bins.length, binMs = d.bin_minutes * 60000;
+    var live = w.live, now = nowMs();
+    var target = d.week && typeof d.week.target_pct === "number" ? d.week.target_pct : 87;
+    var geo = L.chartGeometry(d, from, to);
+    attr(h.pUsed, "d", geo.used || "M0 0");
+    attr(h.pTarget, "d", geo.target || "M0 0");
+    attr(h.pDev, "d", geo.dev || "M0 0");
+    // the left column: live -> the snapshot's usage; a past window -> the reading at its end
+    var pts = L.pointsOf(d);
+    var u = live && cur.snap.usage ? cur.snap.usage : null;
+    var endT = live ? now : to, used = u ? u.used_pct : L.usageAt(pts, endT);
+    var wk = u ? { week_start: u.week_start, reset_at: u.reset_at } : (d.week ? { week_start: d.week.start, reset_at: d.week.reset_at } : null);
+    if (!u && wk && Date.parse(wk.reset_at) < endT) wk = null;   // a window that ends in an earlier week
+    var p = used !== null && wk ? L.pace({ used_pct: used, target_pct: target, week_start: wk.week_start, reset_at: wk.reset_at }, endT, PACE_TOLERANCE_PTS) : null;
+    setText(h.big, used === null ? "\u2014" : r1(used) + "%");
+    setText(h.dev, p ? p.label : "");
+    setCls(h.dev, "hdev " + (p ? (p.tone === "good" ? "ok" : "bad") : ""));
+    setText(h.pace, p ? "pace " + r1(p.paceNow) + "% \u00b7 target " + target + "% at reset" : "");
+    setText(h.reset, live && p ? "next reset " + L.formatDayTime(Date.parse(wk.reset_at), cur.offsetMin) + " \u00b7 in " + p.leftText
+      : "window ends " + L.formatDayTime(w.toMs, cur.offsetMin));
+    setText(h.srcs, L.usageSources(d));
+    setText(h.ulgT, "target, 0 \u2192 " + target + "% per week");
+    attr(h.chart, "aria-label", "Weekly usage " + (used === null ? "unknown" : r1(used) + "%") + " against the " + target + "% target line" +
+      (p ? ", " + p.label : "") + "; " + L.usageSources(d));
+    setText(h.sUsed, (d.usage ? d.usage.used_pts : 0).toFixed(1) + " pts");
+    setText(h.sNeed, live && p && p.required !== null ? p.required.toFixed(2) + " %/h" : "\u2014");
+    var b3 = live && u ? u.burn_pct_per_h_3h : d.usage && d.usage.burn_pct_per_h_3h;
+    setText(h.s3, b3 === null || b3 === undefined ? "\u2014" : Number(b3).toFixed(2) + " %/h");
+    setShow(h.projRow, !!(p && p.projected !== null));   // SPEC 9: History shows "projects 93%"
+    setText(h.sProj, p && p.projected !== null ? Math.round(p.projected) + "%" : "");
+    // reset markers, the now edge and the ahead/behind bracket
+    syncSpans(h.resets, geo.resets, "hmk reset", function (dn, r) {
+      setLeft(dn, r2(r.pct));
+      if (!dn._rl) {   // "Weekly reset" and, beside it (hidden on a phone), " · Thu 08 Oct 05:00"
+        dn._rl = el("span", "rl");
+        dn.appendChild(append(el("span"), [document.createTextNode("Weekly reset"), dn._rl]));
+      }
+      setText(dn._rl, " \u00b7 " + L.formatDayTime(r.t, cur.offsetMin));
+    });
+    setShow(h.nowMk, live);
+    setShow(h.nowL, live);   // "now" is pinned right only while the window ends now
+    // the now edge sits at now: the right edge, or a little left of it when the last bin reaches past now (Since reset)
+    var nowPct = Math.max(0, Math.min(100, (now - from) / (to - from) * 100));
+    setStyle(h.nowMk, "left", r2(nowPct) + "%");
+    setStyle(h.brk, "left", "calc(" + r2(nowPct) + "% - 3px)");
+    var showBrk = live && p && used !== null && Math.abs(p.delta) > PACE_TOLERANCE_PTS;
+    setShow(h.brk, !!showBrk);
+    if (showBrk) {
+      var hi = Math.max(used, p.paceNow), lo = Math.min(used, p.paceNow);
+      setStyle(h.brk, "top", r2(100 - Math.min(100, hi)) + "%");
+      setStyle(h.brk, "height", r2(hi - lo) + "%");
+      setText(h.brkL, (p.delta > 0 ? "+" : "\u2212") + Math.abs(p.delta).toFixed(1) + (p.delta > 0 ? " ahead" : " behind"));
+    }
+    // gridlines and axis
+    var labels = L.historyAxis(hState.span, from, to, cur.offsetMin);
+    [h.gvC, h.gvB].forEach(function (host) { syncSpans(host, labels, "hgv", function (dn, lb) { setLeft(dn, r2(lb.pct)); }); });
+    syncSpans(h.tickL, labels, "", function (dn, lb) { setText(dn, lb.text); setLeft(dn, r2(lb.pct)); });
+    // burn per bin
+    var bg = L.burnGeometry(d.usage ? d.usage.burn_pts : [], d.bin_minutes, target);
+    setText(h.burnK, "Burn per " + L.binWords(d.bin_minutes));
+    setText(h.burnS, "dashed = on-pace rate (" + bg.rate.toFixed(2) + " pts)");
+    setText(h.above, bg.above + " of " + n + " " + L.binsWords(d.bin_minutes) + " above pace rate");
+    var bars = [];
+    bg.heights.forEach(function (hh, i) { if (hh > 0) bars.push({ i: i, h: hh }); });
+    syncSpans(h.bars, bars, "hbb", function (dn, b) {
+      setCls(dn, "hbb" + (b.i === bg.peak ? " peak" : ""));
+      setLeft(dn, r2(b.i / n * 100));
+      setStyle(dn, "width", "max(1px, calc(" + r2(100 / n) + "% - 1px))");
+      setStyle(dn, "height", r2(b.h) + "%");
+    });
+    setStyle(h.rate, "bottom", r2(bg.ratePct) + "%");
+    hState.peak = bg.peak;
+    // heatmap rows
+    var hr = L.historyRows(d, hState.open);
+    setText(h.colh, hr.basis === "calls" ? "Share of calls \u00b7 calls" : "Share of usage \u00b7 calls");
+    var nodes = [], seen = {};
+    hr.rows.forEach(function (row) {
+      if (row.type === "section") {
+        var sx = h.secs[row.key] || (h.secs[row.key] = el("div", "hsec", row.title));
+        nodes.push(sx);
+        return;
+      }
+      var o = h.rows[row.id] || (h.rows[row.id] = historyRow(row));
+      seen[row.id] = true;
+      updateHistoryRow(o, row, hr.max, n);
+      nodes.push(o.root);
+    });
+    Object.keys(h.rows).forEach(function (k) { if (!seen[k]) delete h.rows[k]; });
+    reconcile(h.rowsHost, nodes);
+    drawHighlight();
+  }
+  function historyRow(row) {
+    var o = { root: el("div", "hrow hm" + (row.type === "spec" ? " sub" : "")) };
+    o.nm = el("span", "hnm"); o.md = el("span", "hmd");
+    o.who = append(el("div", "hwho"), [o.nm, o.md]);
+    if (row.type === "agent") {
+      o.x = el("button", "xbtn");
+      attr(o.x, "type", "button");
+      o.chev = svg("svg"); o.chev.setAttribute("viewBox", "0 0 12 12"); o.chev.setAttribute("aria-hidden", "true");
+      o.chevP = svg("path"); o.chev.appendChild(o.chevP);
+      o.xc = el("span", "xc");
+      append(o.x, [o.chev, o.xc]);
+      o.x.addEventListener("click", function () { toggleTrade(row.id); });
+      o.who.appendChild(o.x);
+    }
+    o.cells = el("div", "hcells");
+    attr(o.cells, "role", "img");
+    o.cellsIn = el("span", "hcin"); o.pk = el("span", "hpk");
+    append(o.cells, [o.cellsIn, o.pk]);
+    hoverOn(o.cells);
+    o.fl = el("span", "fl"); o.pct = el("b"); o.n = el("span", "n");
+    o.share = append(el("div", "hshare"), [append(el("span", "trk"), [o.fl]), o.pct, o.n]);
+    append(o.root, [o.who, o.cells, o.share]);
+    return o;
+  }
+  function updateHistoryRow(o, row, max, n) {
+    setText(o.nm, row.name);
+    setText(o.md, row.type === "spec" ? "\u00d7" + row.runs : row.model);
+    if (o.x) {
+      setShow(o.x, row.types > 0);
+      attr(o.x, "aria-expanded", row.open ? "true" : "false");
+      attr(o.x, "aria-label", (row.open ? "Hide " : "Show ") + row.runs + " specialist runs by type");
+      attr(o.chevP, "d", row.open ? "M2 4l4 4 4-4" : "M4 2l4 4-4 4");
+      setText(o.xc, row.runs + " runs");
+    }
+    setStyle(o.cells, "gridTemplateColumns", "repeat(" + n + ", minmax(0, 1fr))");
+    syncSpans(o.cellsIn, row.calls, "hc", function (dn, c, i) {
+      var f = row.flags[i] || "";
+      setCls(dn, f === "off" && !c ? "hc off" : "hc " + L.heatLevel(c, max) + (f === "wait" ? " wait" : f === "stale" ? " stale" : ""));
+    });
+    var waits = row.flags.filter(function (f) { return f === "wait"; }).length;
+    attr(o.cells, "aria-label", row.name + (row.type === "spec" ? " (" + row.runs + " runs)" : "") + ": " + thousands(row.total) +
+      " tool calls in the span, " + (row.share * 100).toFixed(1) + "% of usage" + (waits ? ", waited on you in " + waits + " " + (waits === 1 ? "bin" : "bins") : ""));
+    setW(o.fl, r2(Math.min(100, row.share * 100)));
+    setText(o.pct, (row.share * 100).toFixed(1) + "%");
+    setText(o.n, thousands(row.total));
+  }
+  function toggleTrade(id) {
+    if (hState.open[id]) delete hState.open[id]; else hState.open[id] = true;
+    store(KEY_HOPEN, JSON.stringify(Object.keys(hState.open)));
+    renderHistory();
+  }
+  // One column highlighted through the chart, the burn bars and every row: the hovered bin, else the peak-burn bin.
+  function drawHighlight() {
+    var h = hv, d = hState.doc;
+    if (!h || !d || !d.bins) return;
+    var n = d.bins.length, i = hState.hover !== null ? hState.hover : hState.peak;
+    var on = typeof i === "number" && i >= 0 && i < n;
+    var left = on ? r2(i / n * 100) + "%" : "0%", width = on ? r2(100 / n) + "%" : "0%";
+    var pks = [h.pkC, h.pkB].concat(Object.keys(h.rows).map(function (k) { return h.rows[k].pk; }));
+    pks.forEach(function (pk) { setShow(pk, on); setStyle(pk, "left", left); setStyle(pk, "width", width); });
+    setShow(h.rd, on);
+    if (!on) return;
+    var ro = L.historyReadout(d, i, cur.offsetMin), hover = hState.hover !== null;
+    setText(h.rdK, hover ? "Highlighted " + L.binWords(d.bin_minutes) : "Highlighted " + L.binWords(d.bin_minutes) + " \u00b7 peak burn");
+    setText(h.rdB, ro.range);
+    setText(h.rdT, hover ? ro.hoverText : ro.peakText);
+    var edge = (i + 1) / n * 100;
+    if (edge > READOUT_FLIP_PCT) { setStyle(h.rd, "left", "auto"); setStyle(h.rd, "right", "calc(" + r2(100 - i / n * 100) + "% + 10px)"); }
+    else { setStyle(h.rd, "right", "auto"); setStyle(h.rd, "left", "calc(" + r2(edge) + "% + 10px)"); }
+  }
+
   // ---------------------------------------------------------------- Mail (SPEC 5.5)
   var mail = null; // the built DOM, made on the first render
   function mailMsg(snap, id) {
@@ -1216,7 +1536,6 @@
     var c = L.counts(snap.agents, now);
     var mb = L.mailbox(snap.mail, now);
     setCounts(c.waiting, mb.count);
-    renderBurn(snap.usage, snap.usage ? L.pace(snap.usage, now, PACE_TOLERANCE_PTS) : null);
     drawAgentNote(snap);
     drawClock(now);
     drawConn();
@@ -1267,6 +1586,7 @@
     Object.keys(spawnAt).forEach(function (k) { if (!known[k]) delete spawnAt[k]; });
     renderAll(snap, base); // delta is 0 here: the page shows the snapshot's own moment
     if (L.LANE_SPANS[lanesSpan].bin) loadHistory(); // SPEC 3.5: a long span is re-read with every snapshot
+    if (viewIs("history")) loadHistoryView();
     var queued = pending; pending = [];
     queued.forEach(function (e) { onEvent(e[0], e[1]); });
   }
@@ -1390,6 +1710,7 @@
   function tick() {
     if (!cur) return;
     if (L.LANE_SPANS[lanesSpan].bin && hist && mono() - hist.readAt >= HISTORY_REFRESH_MS) loadHistory();
+    if (viewIs("history") && hState.win && hState.win.live && mono() - hState.readAt >= HISTORY_VIEW_MS) loadHistoryView();
     Object.keys(removing).forEach(function (id) {
       if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row
     });

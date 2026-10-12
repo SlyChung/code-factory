@@ -16,7 +16,7 @@ export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_LINES = 200;
 export const RETRY_FLOOR_MS = 1000;   // while failing: at most one event-driven retry per this long
 const MAX_PASSES = 8;                 // passes per flush (lines that keep arriving go with the next pump)
-const SUPERSEDED_BY_SNAPSHOT = ['hello', 'state', 'task', 'context', 'subagent_start']; // the snapshot lists the live subagents (a stop is kept: it is harmless if unknown)
+const SUPERSEDED_BY_SNAPSHOT = ['hello', 'state', 'task', 'context', 'subagent_start', 'rate_limit']; // the snapshot lists the live subagents (a stop is kept: it is harmless if unknown)
 const evOf = (line) => { try { return JSON.parse(line).event; } catch { return ''; } };
 const keep = (lines) => lines.filter((l) => !SUPERSEDED_BY_SNAPSHOT.includes(evOf(l)));
 const parse = (line) => { try { return JSON.parse(line); } catch { return {}; } };

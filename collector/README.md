@@ -88,6 +88,14 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
 
 ## Sources
 
+- **Usage source (stage 4):** while any live session has reported a `rate_limit` (seven_day), the newest report IS the
+  usage reading (`used_pct` = its `pct`, `observed_at` = when it arrived, the week from its `resets_at`, else the meter's);
+  otherwise the meter is. `usage.source` and `sources.usage.source` say which: `"rate_limits"` or `"meter"`; every
+  `series_hourly` point carries its own `source` too. With no meter but a report that has a reset time, usage still works
+  (`sources.usage.note` gives the meter's error). Reset times within an hour of each other are the same week (the two
+  sources may differ by seconds), so switching source does not clear the series. Every new reading is also written to the
+  history database (`usage_samples`, at most one a minute per source); at start the hourly series is restored from it for
+  the current week, so it survives a restart (`--series-file` still works, as before, when there is no history).
 - **Usage** (SPEC 3.3): `--meter` is re-read on every snapshot and poll. Validation is `usage_gate.parse_meter`'s
   (finite numbers, not bool or string, 0..100, positive times). `reset_at` = `resets_at` rendered in
   Europe/Paris (zoneinfo; with no tz data a fixed UTC-05:00 is used and `sources.usage.note` says so);
@@ -163,7 +171,19 @@ weighted tokens are an approximation when sessions run in parallel.
 (runs grouped by parent + name; `runs`, `calls`, `flags`, `run_list`, `weighted_tokens`), and two extensions: `live`
 (each live subagent row: `id`, `parent`, `name`, `since`, and its `calls` / `flags` / `segments` from its spawn only, for
 Lanes) and `week` (`start`, `reset_at`, `target_pct` from the meter, or `null`). `flags` per bin: `wait` > `stale` >
-`off` > `""`. `usage` is `null` until the History view (stage 4). `usage_pts` is not computed yet (stage 4).
+`off` > `""`. A span of whole bins (1 h, 6 h, 24 h, 7 d ending now) ends on the minute at or after `to`; any other span
+(Since reset) starts on the minute at or before `from`, so a bin boundary is the reset itself and the last bin may reach
+past `to`. `retention_days` (extension) lets the page disable stepping to a window the history no longer covers.
+
+**Weekly usage in `/api/history` (stage 4):** `usage` = `{points, burn_pts, burn_pct_per_h_3h, used_pts}`. `points`: the
+readings in the window at most one per 5 minutes, each `{t, used_pct, source}` (`meter`, `rate_limits`); where a weekly
+reset falls inside the window two points are written at the reset, the old week's last value and `0` with source
+`reset` (SPEC 3.6). `burn_pts`: per bin, the sum of the rises between consecutive readings that end in it (a reset is a
+drop, not a burn; the reading before the window anchors the first bin). `used_pts`: their sum. `burn_pct_per_h_3h`: the
+slope of the current week's readings in the last 3 h. Each `agents[]` and `specialists[]` row has `usage_pts` = `used_pts`
+× its weighted tokens / all rows' weighted tokens (a trade's own row covers the trade only; its specialist types report
+their own); with no token figure in the span the share is by tool calls instead and `share_basis` is `"calls"` (else
+`"tokens"`), as SPEC 10's fallback.
 
 ## Ingest wire protocol v1.3
 
@@ -196,6 +216,7 @@ control characters removed and is truncated to the cap.
 | `subagent_start` | `subagent` (id, 64), `name` (label, 40), optional `task` (the subagent's description, 80; an unusable one is discarded and the row kept, shown as `{title, done: 0, total: 0}`) |
 | `subagent_stop` | `subagent` |
 | `ping` | none: updates only the session's `last_seen`, never the agent's `last_update` |
+| `rate_limit` | (v1.3, stage 4) `window` (only `seven_day`), `pct` (number 0..100, kept to one decimal), optional `resets_at` (ISO with offset): the account's weekly usage as the engine reports it |
 | `bye` | none |
 
 Roster (the collector alone decides kind, parent, order): vault, orchestrator, inspector = core; pipelines, parsers =

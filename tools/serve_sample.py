@@ -24,6 +24,18 @@ reconnect to see it again. --replay-interval scales its timing (3 = the nominal 
 `parsers` started `Bash` 130 s before the page opened and has sent nothing since, so it reads "running Bash 2m 10s"
 (working, not stale) beside the sample's stale `pdf_extract`; 20 s in, the call ends and the agent goes idle.
 
+--moment history (stage 4) serves the snapshot at the history sample's moment: every time in the sample snapshot
+(agents, their 15-minute histories, mail) moved so its `now` is Sun 11 Oct 19:18:04, and its usage replaced by the
+history sample's (47.9 %, burn 0.62 %/h, the hourly series from its points). The two samples are of the same simulated
+fleet at different moments (SPEC 3), so this is the moment the Lanes and History references show, and where the SPEC's
+History acceptance numbers hold (pace 44.7 %, +3.2 pts ahead, projects 93 %, needs 0.48 %/h, reset in 3d 9h). Without
+it the snapshot is served byte for byte, as before.
+
+--history-week (stage 4, for the 7 d and "Since reset" spans) extends the 24-hour sample history back over 8 days: its
+calls, segments and runs are repeated a day earlier each time, and the weekly usage before it is drawn with the same
+time-of-day shape: the current week from 0 at its start up to the sample's first reading, the previous week from 0 up to
+88 % at the reset. SYNTHETIC: for screenshots and trying the History view, not data.
+
 --scenario context (stage 2) gives every sample agent its context as "tokens / limit": the token figures of the v2
 Lanes reference (vault 256k / 400k ... trunk — / 500k) are sent as protocol v1.3 `context` lines through the real
 Fleet, and the `context_*` fields the Fleet builds are laid onto copies of the sample's agents, sent once as `agent`
@@ -313,7 +325,44 @@ def build_context_scenario(sample, scale=1.0):
     return out
 
 
-def load_sample_history(sample):
+def at_history_moment(sample):
+    """The sample snapshot moved to the history sample's moment (--moment history): every agent and mail time shifted
+    by the same amount so `now` is the history's now + 4 s (the references' clock reads 19:18:04), the usage replaced
+    by the history sample's. Agent states and ages are unchanged."""
+    with open(SAMPLE_HISTORY, "rb") as f:
+        doc = json.loads(f.read().decode("utf-8"))
+    old = datetime.datetime.fromisoformat(sample["now"])
+    new = datetime.datetime.fromisoformat(doc["now"]) + datetime.timedelta(seconds=4)
+    delta = new - old
+
+    def mv(iso):
+        return None if iso is None else (datetime.datetime.fromisoformat(iso) + delta).isoformat()
+
+    snap = copy.deepcopy(sample)
+    snap["now"] = new.isoformat()
+    for a in snap["agents"]:
+        a["last_update"], a["state_since"] = mv(a["last_update"]), mv(a["state_since"])
+        h = a.get("history") or {}
+        for sg in h.get("segments", []):
+            sg["from"], sg["to"] = mv(sg["from"]), mv(sg["to"])
+        h["tool_calls"] = [mv(t) for t in h.get("tool_calls", [])]
+    for m in snap["mail"]:
+        m["received_at"], m["handled_at"] = mv(m["received_at"]), mv(m.get("handled_at"))
+    pts = doc["usage"]["points"]
+    series, last = [], None
+    for p in pts:
+        t = datetime.datetime.fromisoformat(p["t"]).timestamp()
+        if last is None or t - last >= 3600:
+            series.append({"t": p["t"], "used_pct": p["used_pct"], "source": "meter"})
+            last = t
+    snap["usage"] = {"used_pct": pts[-1]["used_pct"], "target_pct": doc["week"]["target_pct"],
+                     "week_start": doc["week"]["start"], "reset_at": doc["week"]["reset_at"],
+                     "burn_pct_per_h_3h": doc["usage"]["burn_pct_per_h_3h"], "series_hourly": series,
+                     "observed_at": pts[-1]["t"], "source": "meter"}
+    return snap
+
+
+def load_sample_history(sample, week=False):
     """An in-memory history store (the collector's own HistoryStore, so GET /api/history runs the real query) holding
     the v2 package's sample-history.json: moved in time so its `now` is the snapshot's `now`, to the minute (the two samples are of
     the same simulated fleet, SPEC 3), names mapped to the live roster (RENAME). The sample has calls per 15-minute bin;
@@ -341,23 +390,30 @@ def load_sample_history(sample):
     frm, size = ts(doc["from"]), doc["bin_minutes"] * 60
     agents, segments, calls, runs = [], [], [], []
 
-    def spread(row, counts):
+    usage = []
+
+    def spread(row, counts, pts=0.0):
+        """Calls spread evenly over each bin's minutes; the row's usage_pts as weighted tokens (1 pt = 1e6) in
+        proportion to its calls, so the share of usage comes out as the sample's."""
+        total = float(sum(counts)) or 1.0
         for i, c in enumerate(counts):
             for j in range(doc["bin_minutes"]):
                 k = (c * (j + 1)) // doc["bin_minutes"] - (c * j) // doc["bin_minutes"]
                 if k:
-                    calls.append((int((frm + i * size) // 60) + j, row, k))
+                    m = int((frm + i * size) // 60) + j
+                    calls.append((m, row, k))
+                    usage.append((m, row, int(round(pts * 1e6 * k / total))))
 
     for a in doc["agents"]:
         aid = ren(a["id"])
         agents.append((aid, a["kind"], None, aid, a["model"]))
         segments.extend((aid, s["state"], ts(s["from"]), None if s["to"] is None else ts(s["to"])) for s in a["segments"])
-        spread(aid, a["calls"])
+        spread(aid, a["calls"], a.get("usage_pts", 0.0))
     for g in doc["specialists"]:
         parent = ren(g["parent"])
         row = "%s/%s" % (parent, g["name"])
         agents.append((row, "subagent", parent, g["name"], "Haiku"))
-        spread(row, g["calls"])
+        spread(row, g["calls"], g.get("usage_pts", 0.0))
         for r in g["run_list"]:
             t0, t1 = ts(r["start"]), None if r["end"] is None else ts(r["end"])
             runs.append((row, parent, g["name"], t0, t1, r["calls"], 0, r["outcome"]))
@@ -365,12 +421,49 @@ def load_sample_history(sample):
         for i, f in enumerate(g["flags"]):   # the sample says only "in this bin": its last minute flags it, no more
             if f in ("stale", "wait"):
                 segments.append((row, "stale" if f == "stale" else "waiting", frm + (i + 1) * size - 60, frm + (i + 1) * size))
-    store.load_rows(agents=agents, segments=segments, calls=calls, runs=runs)
+    wk = doc["week"]
+    resets = ts(wk["reset_at"])
+    samples = [(ts(p["t"]), p["used_pct"], "meter", resets) for p in doc["usage"]["points"]]
+    if week:
+        segments, calls, runs, samples = _tile_week(doc, frm, size, shift, segments, calls, runs, samples, ts)
+        usage = usage + [(m - k * 1440, a, w) for k in range(1, 8) for m, a, w in usage]
+    store.load_rows(agents=agents, segments=segments, calls=calls, usage=usage, runs=runs, samples=samples)
     moved = json.loads(json.dumps(doc))
     moved["now"], moved["from"], moved["to"] = iso(ts(doc["now"])), iso(ts(doc["from"])), iso(ts(doc["to"]))
     for p in moved["usage"]["points"]:
         p["t"] = iso(ts(p["t"]))
     return store, moved
+
+
+def _tile_week(doc, frm, size, shift, segments, calls, runs, samples, ts):
+    """--history-week: the sample day repeated back over 8 days, and a synthetic weekly usage curve before the sample
+    with the sample's time-of-day burn shape (see the module docstring). Deterministic."""
+    day, days = 86400, 8
+    first = frm
+    segs2, calls2, runs2 = list(segments), list(calls), list(runs)
+    for k in range(1, days):
+        off = k * day
+        segs2 += [(a, st, t0 - off, (first if t1 is None else t1) - off) for a, st, t0, t1 in segments if t0 - off >= first - days * day]
+        calls2 += [(m - off // 60, a, n) for m, a, n in calls]
+        runs2 += [(r[0], r[1], r[2], r[3] - off, (r[3] + 600 if r[4] is None else r[4]) - off, r[5], 0, "done") for r in runs]
+    burn = doc["usage"]["burn_pts"]
+    weight = lambda t: 0.02 + burn[int(((t - first) % day) // size)]   # the sample's burn by time of day
+
+    def curve(t_from, t_to, v_from, v_to, resets):
+        steps = max(1, int((t_to - t_from) // 300))
+        w = [weight(t_from + i * 300) for i in range(steps)]
+        total, acc, out = sum(w), 0.0, []
+        for i in range(steps):
+            out.append((t_from + i * 300, round(v_from + (v_to - v_from) * acc / total, 4), "meter", resets))
+            acc += w[i]
+        return out
+
+    week_start, reset = ts(doc["week"]["start"]), ts(doc["week"]["reset_at"])
+    first_v = samples[0][1]
+    prev = curve(max(week_start - 7 * day, first - days * day), week_start, 0.0, 88.0, week_start)
+    prev = [(t, v * 1.0, src, r) for t, v, src, r in prev if t >= first - days * day]
+    cur = curve(week_start, first, 0.0, first_v, reset)
+    return segs2, calls2, runs2, prev + cur + samples
 
 
 class Replay:
@@ -573,13 +666,16 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, addr, handler, replay_interval, ping_interval, handled_enabled=False,
-                 request_timeout=REQUEST_TIMEOUT, scenario=None):
+                 request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False):
         super().__init__(addr, handler)
+        self.moment = moment
         self.scenario = scenario
         self.request_timeout = request_timeout
         self.replay_interval = replay_interval
         self.ping_interval = ping_interval
         self.sample = load_sample()  # never modified; handled state lives in self.handled
+        if moment == "history":
+            self.sample = at_history_moment(self.sample)
         self.stop = threading.Event()
         self.errors = []
         self.handled_enabled = handled_enabled
@@ -588,7 +684,7 @@ class Server(ThreadingHTTPServer):
         self.extra = {}     # replay-created messages the server has seen (msg-0419), so they can be marked too
         self.subscribers = []
         self.clock = Replay(self.sample)  # handled_at = sample.now + seconds since the server started
-        self.history, self.history_sample = load_sample_history(self.sample)
+        self.history, self.history_sample = load_sample_history(self.sample, week=history_week)
 
     def history_doc(self, query):
         """GET /api/history (SPEC 3.6) from the in-memory sample history: the collector's own query code."""
@@ -599,7 +695,6 @@ class Server(ThreadingHTTPServer):
         u = self.sample["usage"]
         doc["now"] = self.clock.now_iso()
         doc["week"] = {"start": u["week_start"], "reset_at": u["reset_at"], "target_pct": u["target_pct"]}
-        doc["usage"] = None
         return 200, doc
 
     def snapshot_bytes(self):
@@ -607,7 +702,7 @@ class Server(ThreadingHTTPServer):
         updated. The file on disk is never written."""
         with self.lock:
             marks = dict(self.handled)
-        if not marks:
+        if not marks and self.moment == "snapshot":
             with open(SNAPSHOT, "rb") as f:
                 return f.read()
         snap = copy.deepcopy(self.sample)
@@ -665,17 +760,27 @@ class Server(ThreadingHTTPServer):
     def server_close(self):
         self.stop.set()
         super().server_close()
+        try:
+            self.history.close()
+        except Exception:
+            pass
 
     def handle_error(self, request, client_address):
         self.errors.append(sys.exc_info()[1])
         super().handle_error(request, client_address)
 
 
+MOMENTS = ("snapshot", "history")
+
+
 def make_server(port=8765, replay_interval=REPLAY_INTERVAL, ping_interval=PING_INTERVAL, handled_enabled=False,
-                request_timeout=REQUEST_TIMEOUT, scenario=None):
+                request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False):
     if scenario is not None and scenario not in SCENARIOS:
         raise ValueError("unknown scenario %r" % (scenario,))
-    return Server((HOST, port), Handler, replay_interval, ping_interval, handled_enabled, request_timeout, scenario)
+    if moment not in MOMENTS:
+        raise ValueError("unknown moment %r" % (moment,))
+    return Server((HOST, port), Handler, replay_interval, ping_interval, handled_enabled, request_timeout, scenario,
+                  moment, history_week)
 
 
 def main(argv=None):
@@ -687,10 +792,18 @@ def main(argv=None):
                     help="turn on POST /api/mail/{id}/handled (in memory only; off by default)")
     ap.add_argument("--scenario", choices=SCENARIOS, default=None,
                     help="play a scripted scenario through the real collector Fleet instead of the default replay")
+    ap.add_argument("--moment", choices=MOMENTS, default="snapshot",
+                    help="serve the snapshot as it is (default) or moved to the history sample's moment (Sun 11 Oct 19:18:04)")
+    ap.add_argument("--history-week", action="store_true",
+                    help="extend the 24-hour sample history back over 8 days with SYNTHETIC repeats (7 d / Since reset)")
     args = ap.parse_args(argv)
     if not args.replay_interval > 0:
         ap.error("--replay-interval must be greater than 0")
     extra = {"scenario": args.scenario} if args.scenario else {}
+    if args.moment != "snapshot":
+        extra["moment"] = args.moment
+    if args.history_week:
+        extra["history_week"] = True
     srv = make_server(args.port, args.replay_interval, handled_enabled=args.enable_handled, **extra)
     print("serving on http://localhost:%d (bound %s), replay every %gs, handled POST %s"
           % (srv.server_address[1], HOST, args.replay_interval, "ENABLED (memory only)" if args.enable_handled else "disabled"),
