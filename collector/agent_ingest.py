@@ -236,6 +236,7 @@ class _Rec:
         self.tool_calls = []
         self.sessions = {}
         self.ctx_limit = None   # (limit, kind) last reported by any session: an offline agent still shows "— / 500k"
+        self.awaiting = []      # item 7: letters this agent is owed a reply to, [{to, count, since, oldest_id}]
 
 
 class Fleet:
@@ -325,6 +326,8 @@ class Fleet:
         self._ctx_fields(obj, p.ctx_tokens if p else None, (p.ctx_limit if p else None) or rec.ctx_limit)
         if p and p.tokens:
             obj["tokens"] = dict(p.tokens)
+        if rec.awaiting:
+            obj["awaiting"] = [dict(a) for a in rec.awaiting]
         return obj
 
     def _sub_obj(self, sub, rec, now):
@@ -349,6 +352,18 @@ class Fleet:
                 subs = sorted((s for ses in rec.sessions.values() for s in ses.subs.values()), key=lambda s: (s.since, s.id))
                 out.extend(self._sub_obj(s, rec, now) for s in subs)
             return out
+
+    def set_awaiting(self, awaiting):
+        """Item 7: {agent: [{to, count, since, oldest_id}]} from the letters scan (agents not named are owed nothing).
+        Sends an `agent` event for each roster agent whose list changed, and only for those. Subagents never carry it."""
+        with self.lock:
+            now = self.clock()
+            for name in sorted(self.recs, key=lambda n: self.recs[n].order):
+                rec = self.recs[name]
+                new = [dict(a) for a in awaiting.get(name, [])]
+                if new != rec.awaiting:
+                    rec.awaiting = new
+                    self._publish(rec, now)
 
     def seven_day(self):
         """The freshest seven_day rate limit reported by a live session: {"pct", "resets_at" (epoch or None), "at"} or

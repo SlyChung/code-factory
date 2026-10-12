@@ -25,7 +25,7 @@ import stat
 import threading
 import time
 
-SCHEMA_VERSION = 2            # 2: usage_samples (stage 4)
+SCHEMA_VERSION = 3            # 2: usage_samples (stage 4); 3: owed (item 7)
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
 PRUNE_EVERY = 3600.0         # seconds between retention passes
 DEFAULT_RETENTION_DAYS = 7.0
@@ -150,6 +150,9 @@ class HistoryStore:
         self.run_add = {}      # run key -> [calls, weighted], buffered
         self.last_prune = 0.0
         self.last_usage = None # (t, source, resets_at) of the last usage reading kept
+        self.owed_open = {}    # (agent, mailbox) -> t0 of its open owed span (item 7)
+        self.owed_closed = {}  # (agent, mailbox) -> t1 of its last closed span: a new one never starts before it
+        self.owed_gap = None   # the previous run's last flush, while its open spans are not yet reconciled
         self._recover()
 
     # ------------------------------------------------------------------ schema and restart
@@ -171,6 +174,8 @@ class HistoryStore:
                 CREATE TABLE IF NOT EXISTS tasks(t REAL NOT NULL, agent TEXT NOT NULL, title TEXT, done INTEGER, total INTEGER);
                 CREATE TABLE IF NOT EXISTS usage_samples(t REAL PRIMARY KEY, used_pct REAL NOT NULL, source TEXT NOT NULL,
                                                          resets_at REAL NOT NULL);
+                CREATE TABLE IF NOT EXISTS owed(agent TEXT NOT NULL, recipient TEXT NOT NULL, t0 REAL NOT NULL, t1 REAL);
+                CREATE INDEX IF NOT EXISTS owed_t ON owed(t0, t1);
             """)
             self.db.execute("INSERT INTO meta(k, v) VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
                             (str(SCHEMA_VERSION),))
@@ -183,6 +188,11 @@ class HistoryStore:
             if row is None:
                 return
             t = float(row[0])
+            # Owed spans stay open: letters outlive the collector. The first scan closes, at this time, the ones whose
+            # letters were answered while it was down (see record_owed).
+            self.owed_open = {(a, r): t0 for a, r, t0 in
+                              self.db.execute("SELECT agent, recipient, t0 FROM owed WHERE t1 IS NULL").fetchall()}
+            self.owed_gap = t
             self.db.execute("BEGIN")
             self.db.execute("UPDATE segments SET t1 = MAX(t0, ?) WHERE t1 IS NULL", (t,))
             self.db.execute("UPDATE runs SET t1 = MAX(t0, ?), outcome = 'unknown' WHERE t1 IS NULL", (t,))
@@ -307,6 +317,27 @@ class HistoryStore:
             self.ops.append(("INSERT OR REPLACE INTO usage_samples(t, used_pct, source, resets_at) VALUES (?, ?, ?, ?)",
                              (float(t), float(used_pct), str(source), float(resets_at))))
 
+    def record_owed(self, pairs):
+        """Item 7 (SPEC-awaiting §8.5): the (agent, mailbox) pairs owed a reply right now, {(agent, mailbox): since
+        epoch}. A pair that appears opens a span at its oldest letter's time; one that disappears closes its span now.
+        Metadata only: two names and two times."""
+        with self.lock:
+            now = self.clock()
+            gap, self.owed_gap = self.owed_gap, None
+            for key in [k for k in self.owed_open if k not in pairs]:
+                t1 = now if gap is None else gap
+                del self.owed_open[key]
+                self.owed_closed[key] = t1
+                self.ops.append(("UPDATE owed SET t1 = MAX(t0, ?) WHERE agent = ? AND recipient = ? AND t1 IS NULL",
+                                 (t1, key[0], key[1])))
+            for key, since in pairs.items():
+                if key not in self.owed_open:
+                    t0 = min(float(since), now)
+                    t0 = max(t0, self.owed_closed.get(key, t0))
+                    self.owed_open[key] = t0
+                    self.ops.append(("INSERT INTO owed(agent, recipient, t0, t1) VALUES (?, ?, ?, NULL)",
+                                     (key[0], key[1], t0)))
+
     def hourly_series(self, resets_at):
         """The week's readings thinned to one an hour (the first, then each at least an hour after the last kept), as
         usage_source keeps its series: [(t, used_pct, source)]. Survives a restart."""
@@ -373,6 +404,7 @@ class HistoryStore:
                 self.db.execute("DELETE FROM runs WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
                 self.db.execute("DELETE FROM tasks WHERE t < ?", (cut,))
                 self.db.execute("DELETE FROM usage_samples WHERE t < ?", (cut,))
+                self.db.execute("DELETE FROM owed WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
                 self.db.execute("COMMIT")
             except sqlite3.Error:
                 try:
@@ -380,9 +412,10 @@ class HistoryStore:
                 except sqlite3.Error:
                     pass
 
-    def load_rows(self, agents=(), segments=(), calls=(), usage=(), runs=(), samples=()):
+    def load_rows(self, agents=(), segments=(), calls=(), usage=(), runs=(), samples=(), owed=()):
         """Bulk rows (the dev server's sample history). agents: (id, kind, parent, name, model); segments: (agent, state,
-        t0, t1|None); calls / usage: (minute, agent, n); runs: (row, parent, name, t0, t1|None, calls, w, outcome)."""
+        t0, t1|None); calls / usage: (minute, agent, n); runs: (row, parent, name, t0, t1|None, calls, w, outcome);
+        owed: (agent, mailbox, t0, t1|None)."""
         with self.lock:
             self.db.execute("BEGIN")
             self.db.executemany("INSERT OR REPLACE INTO agents(id, kind, parent, name, model) VALUES (?, ?, ?, ?, ?)", agents)
@@ -395,6 +428,7 @@ class HistoryStore:
                                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
                                 [("%s@%.3f" % (r[0], r[3]),) + tuple(r) for r in runs])
             self.db.executemany("INSERT OR REPLACE INTO usage_samples(t, used_pct, source, resets_at) VALUES (?, ?, ?, ?)", samples)
+            self.db.executemany("INSERT INTO owed(agent, recipient, t0, t1) VALUES (?, ?, ?, ?)", owed)
             self.db.execute("COMMIT")
 
     # ------------------------------------------------------------------ reading (SPEC 3.6)
@@ -441,6 +475,8 @@ class HistoryStore:
                                                    "WHERE t >= ? AND t < ? ORDER BY t", (frm, to)).fetchall()
             last3 = self.db.execute("SELECT t, used_pct, resets_at FROM usage_samples WHERE t >= ? AND t <= ? ORDER BY t",
                                     (self.clock() - BURN_WINDOW, self.clock())).fetchall()
+            owed_rows = self.db.execute("SELECT agent, recipient, t0, t1 FROM owed WHERE t0 < ? AND (t1 IS NULL OR t1 > ?) "
+                                        "ORDER BY agent, t0", (to, frm)).fetchall()
 
         def idx(t):
             i = int((t - frm) // size)
@@ -537,7 +573,9 @@ class HistoryStore:
         return {"from": self.iso(frm), "to": self.iso(to), "bin_minutes": bin_minutes,
                 "bins": [self.iso(frm + i * size) for i in range(n)], "usage": usage, "share_basis": basis,
                 "retention_days": round(self.retention / 86400.0, 3),
-                "agents": agents, "specialists": specialists, "live": live_out}
+                "agents": agents, "specialists": specialists, "live": live_out,
+                "owed": [{"agent": a, "to": r, "since": self.iso(t0), "until": None if t1 is None else self.iso(t1)}
+                         for a, r, t0, t1 in owed_rows]}
 
     def _usage(self, rows, last3, frm, to, n, size):
         """rows: (t, used, source, resets_at) from the last reading before the window to the window's end. Burn per bin:

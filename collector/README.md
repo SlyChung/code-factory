@@ -2,12 +2,13 @@
 
 The real server behind `static/`. Python 3.10+, standard library only. Binds **127.0.0.1 only**, serves GET only
 (plus a disabled POST), writes nothing except its own Unix socket file, the history database (below; `--no-history`
-turns it off) and, if given, `--series-file`.
+turns it off; item 7 adds owed spans to it) and, if given, `--series-file`.
 It emits the SPEC 3 contract directly (no `normalize()` shim).
 
     python3 collector/collector.py [--port 8765] [--eliot-root DIR] [--meter PATH] [--eliot-cmd CMD]
                                    [--socket PATH] [--series-file PATH] [--poll-interval 30] [--enable-handled]
                                    [--history-db PATH] [--history-retention-days 7] [--history-task-titles] [--no-history]
+                                   [--correspondence DIR] [--awaiting-mailboxes LIST] [--no-awaiting]
 
 Open the login link the collector prints at start (see "Sign-in" below). The Host header must be `localhost:PORT` or
 `127.0.0.1:PORT`, else 421.
@@ -26,6 +27,9 @@ Open the login link the collector prints at start (see "Sign-in" below). The Hos
 | `--history-retention-days` | 7 |
 | `--history-task-titles` | off: no task or run title is written to disk |
 | `--no-history` | history on (`GET /api/history` answers 503 when off) |
+| `--correspondence` | `<ELIOT>/correspondence/` (item 7: letters awaiting a reply; header lines only) |
+| `--awaiting-mailboxes` | every folder under `--correspondence` except `_frozen/` and `everybody/` (comma-separated list; for tests) |
+| `--no-awaiting` | item 7 on (off: no `awaiting`, every `asks` false, no `sources.letters`, no owed spans) |
 
 ## Endpoints
 
@@ -140,6 +144,30 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   handled files counted, not only the visible ones) or `{"ok": false, "error": "no mail directory"}`.
 - **Agents**: the mod's events, below. No mod, `agents` is the seeded roster, all `offline`, and `sources.agents` is
   `{"ok": false, "error": "no mod connected"}` (plus `dropped` when above 0).
+- **Letters awaiting a reply** (item 7, `design/fleet-monitor-item7-awaiting/SPEC-awaiting.md` §1-7;
+  `collector/letters_source.py`, read-only): every poll interval (30 s) the collector lists every mailbox folder directly
+  under `--correspondence` except `_frozen/`, `everybody/`, dot folders and symlinks, and its `handled/` folder, and reads
+  the **header lines only** of each letter (a `*.md` file, or a letter folder's `README.md`): at most the first 40 lines,
+  at most 8 KB, stopping at the first line that is neither blank nor `**Label:** value`. Reads are 256 bytes at a time,
+  so at most 256 bytes past the header block are ever in memory, and they are dropped unparsed. Symlinked letters are
+  not followed. Only new or changed files (size, mtime) are read again. Of the headers only `From`, `Asking for`,
+  `Decision needed`, `Status`, `In reply to` and `Supersedes` are looked at, and what is kept is the sender's name,
+  whether the letter asks, and the base names it replies to or supersedes; never a subject, an ask, a body or a value.
+  The owed and answered rules are §3-5 of the spec (a `Status:` without "no reply owed" counts as an ask; a letter
+  supersedes only an earlier-or-same-time one). Results:
+  - `agent.awaiting` (roster agents only, never subagents): `[{"to", "count", "since", "oldest_id"}]`, `owner` first,
+    then oldest; absent when nothing is owed. `since` is the oldest owed letter's mtime as first seen (an edit does not
+    reset it); `oldest_id` is the Mail id (file name without `.md`) of the oldest owed letter in `owner/`, else `null`.
+    An `agent` event goes out only for an agent whose list changed.
+  - `message.asks` (every Mail message): `true` when the letter is owed a reply and not handled. A message whose `asks`
+    changes is sent again as a `mail` event.
+  - `sources.letters`: `{"ok": true, "mailboxes": n, "letters": n, "skipped": n}` (watched mailboxes; letters in them,
+    handled included; letters that could not be read) or `{"ok": false, "error": "no correspondence directory"}`. A failed
+    scan clears every `awaiting`.
+  - Owed spans in the history store (below).
+  **Privacy: no letter name, path, subject, ask, header value or body is ever logged, sent or stored**; stderr shows
+  `letters scan failed: <exception type>` only, and the startup line shows counts (`letters 7 mailboxes, 41 letters`).
+  `--awaiting-mailboxes` limits which mailboxes are judged as owed; the others are still read for the reply rule.
 
 ## History (stage 3: `--history-db`, `GET /api/history`)
 
@@ -155,6 +183,7 @@ as the page does. **Metadata only:**
 | `usage` | per minute and agent: weighted tokens = (input + 5 × output) × model weight (Opus, Fable 5; Sonnet 3; Haiku 1) |
 | `runs` | per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome (`live`, `done`; `unknown` when the collector stopped mid-run) |
 | `tasks`, `runs.title` | task titles (and done/total) **only with `--history-task-titles`** (off by default) |
+| `owed` | item 7: agent, recipient mailbox, since, until (null while open) for each period an agent is owed a letter reply |
 
 No prompt, argument, result, answer, tool name, path or mail is written. The file is created **mode 0600** in a directory
 created 0700 (a group/other-accessible directory, a symlink or a non-file in its place, or a path inside this repository
@@ -174,6 +203,13 @@ Lanes) and `week` (`start`, `reset_at`, `target_pct` from the meter, or `null`).
 `off` > `""`. A span of whole bins (1 h, 6 h, 24 h, 7 d ending now) ends on the minute at or after `to`; any other span
 (Since reset) starts on the minute at or before `from`, so a bin boundary is the reset itself and the last bin may reach
 past `to`. `retention_days` (extension) lets the page disable stepping to a window the history no longer covers.
+
+**Owed spans (item 7, SPEC-awaiting §8.5):** each letters scan opens a span for an (agent, mailbox) pair that became owed
+(at its oldest owed letter's time, never before the end of that pair's previous span) and closes the span of a pair that
+is no longer owed. After a restart, a span the last run left open stays open while its letters are still owed, and is
+closed at the last run's last flush if they were answered meanwhile. `/api/history` returns the spans that overlap the
+window as `owed: [{"agent", "to", "since", "until"}]` (`until` null while open). Deleted with the other rows after the
+retention period.
 
 **Weekly usage in `/api/history` (stage 4):** `usage` = `{points, burn_pts, burn_pct_per_h_3h, used_pts}`. `points`: the
 readings in the window at most one per 5 minutes, each `{t, used_pct, source}` (`meter`, `rate_limits`); where a weekly
@@ -276,6 +312,8 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
   as `running <tool> <age>` (time since the oldest call in flight began). With no call in flight the stale rule is
   unchanged: `working` and silent for more than 60 s.
 - `usage` may be `null` (SSE `usage` with `null` data likewise); a task with `total` 0 means "no count" (no fraction shown).
+- Item 7 (SPEC-awaiting §7): `agent.awaiting`, `message.asks`, `sources.letters` and `/api/history` `owed`, see
+  "Letters awaiting a reply" and "Owed spans". There is no new SSE event.
 
 ## Not done
 
@@ -285,7 +323,12 @@ rate limit on ingest beyond the size limits; never run against the real meter, `
 ## Tests
 
     /usr/bin/python3.12 -m unittest discover -s tests -p 'test_*.py'
-    node --test tests/
+    node --test tests/          # Node 22 and later: node --test tests/*.test.js
     (cd mod && node --test)
 
 The simulator (`tools/serve_sample.py --scenario subagents`) plays the two-subagent acceptance run through the real `Fleet`.
+
+Item 7: `tests/test_letters_fixtures.py` scans the package's `fixtures/correspondence` (file times from `mtimes.json`,
+at `now.txt`) and must give exactly `expected.json` and `expected-all.json`; `tests/test_collector_letters.py` holds
+the other rules, the headers-only read, the served fields, owed spans, and the wire-content rule (no letter body, no
+subject outside `owner/`, no ask text and no path in `/api/snapshot`, `/events`, stderr, stdout or the history file).

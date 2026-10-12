@@ -150,7 +150,8 @@ class DataRule(Base):
             "segments": ["agent", "state", "t0", "t1"], "calls": ["minute", "agent", "n"], "usage": ["minute", "agent", "w"],
             "runs": ["key", "row", "parent", "name", "t0", "t1", "calls", "w", "outcome", "title"],
             "tasks": ["t", "agent", "title", "done", "total"],
-            "usage_samples": ["t", "used_pct", "source", "resets_at"]})
+            "usage_samples": ["t", "used_pct", "source", "resets_at"],
+            "owed": ["agent", "recipient", "t0", "t1"]})
 
 
 class Retention(Base):
@@ -316,7 +317,7 @@ class Endpoint(unittest.TestCase):
         st, d = self.http.get_json(self.url(now - 3600, now, 1))
         self.assertEqual(st, 200)
         self.assertEqual(set(d), {"from", "to", "now", "bin_minutes", "bins", "week", "usage", "share_basis", "agents",
-                                  "specialists", "live", "retention_days"})
+                                  "specialists", "live", "retention_days", "owed"})
         self.assertEqual(d["retention_days"], 7)
         self.assertEqual(set(d["usage"]), {"points", "burn_pts", "burn_pct_per_h_3h", "used_pts"})
         self.assertEqual(len(d["bins"]), 60)
