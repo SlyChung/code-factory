@@ -12,19 +12,20 @@ test('(f) a real Unix socket server receives the exact expected lines in order (
   try {
     const h = mk(srv);
     const step = async (n, e, want) => { await h.fire(n, e); await until(() => srv.got.length >= want); };
-    await step('session.start', EVENTS['session.start'], 2);   // hello + idle at session start, with no other event
-    await step('turn.start', EVENTS['turn.start'], 3);
-    await step('tool.call', EVENTS['tool.call:Bash'], 5);
-    await step('tool.call', EVENTS['tool.call:TodoWrite'], 8);
-    await step('classic.SubagentStart', EVENTS['classic.SubagentStart'], 9);
-    await step('classic.SubagentStop', EVENTS['classic.SubagentStop'], 10);
-    await step('session.end', EVENTS['session.end'], 11);
+    await step('session.start', EVENTS['session.start'], 3);   // hello + idle + the limit at session start, nothing else needed
+    await step('turn.start', EVENTS['turn.start'], 4);
+    await step('tool.call', EVENTS['tool.call:Bash'], 6);
+    await step('tool.call', EVENTS['tool.call:TodoWrite'], 9);
+    await step('classic.SubagentStart', EVENTS['classic.SubagentStart'], 10);
+    await step('classic.SubagentStop', EVENTS['classic.SubagentStop'], 11);
+    await step('session.end', EVENTS['session.end'], 12);
     const m = srv.got.map((l) => JSON.parse(l));
     const s = m[0].session;
     assert.match(s, /^[0-9a-f]{24}$/);
     assert.deepEqual(m, [
       { v: 1, event: 'hello', session: s, agent: 'pipelines', model: 'Opus' },
       { v: 1, event: 'state', session: s, state: 'idle' },
+      { v: 1, event: 'context', session: s, tokens: { input: 0, output: 0 }, context_limit: 160000, context_limit_kind: 'compaction' },
       { v: 1, event: 'state', session: s, state: 'working' },
       { v: 1, event: 'tool', session: s, tool: 'Bash', call: 1 },
       { v: 1, event: 'tool_done', session: s, call: 1 },
@@ -78,7 +79,7 @@ test('409 need hello (collector restarted): hello + current state/task/context l
     assert.deepEqual(m.map((x) => x.event), ['hello', 'state', 'task', 'context', 'tool', 'tool_done']);
     assert.equal(m[1].state, 'working');
     assert.equal(m[2].title, 'Write parser');
-    assert.equal(m[3].context_pct, 25);
+    assert.equal(m[3].context_pct, 31);   // 50 000 / the 160 000 compaction window
     assert.equal(m[4].tool, 'Bash'); // the line that provoked the 409 is not lost
   } finally { srv.close(); }
 });

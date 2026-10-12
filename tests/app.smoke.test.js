@@ -1002,3 +1002,31 @@ test("stage 1: a working agent running one long tool reads 'running <tool> <age>
   h.advance(61);
   assert.equal(ageOf(h.ids, "vault"), "stale 1m 01s");
 });
+
+test("stage 2: Lanes shows 'tokens / limit' per agent, red with the percentage at >= 70, nothing without a limit", async () => {
+  const h = await bootEs();
+  const lane = (n) => cls(h.ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === n);
+  const tok = (n) => cls(lane(n), "tok")[0];
+  assert.equal(tok("vault").textContent, "", "the sample carries no limit: no token text");
+  const v = sample("vault");
+  Object.assign(v, { context_pct: 64, context_tokens: 256000, context_limit: 400000, context_limit_kind: "compaction" });
+  h.es().emit("agent", v);
+  assert.equal(tok("vault").textContent, "256k / 400k");
+  assert.equal(tok("vault").className, "tok");
+  assert.equal(tok("vault").getAttribute("title"), "Compaction limit");
+  const p = sample("parsers/pdf_extract");
+  Object.assign(p, { context_pct: 71, context_tokens: 284000, context_limit: 400000, context_limit_kind: "compaction" });
+  h.es().emit("agent", p);
+  assert.equal(tok("pdf_extract").textContent, "284k / 400k");
+  assert.equal(tok("pdf_extract").className, "tok hot");
+  const t = sample("trunk");
+  Object.assign(t, { context_pct: null, context_tokens: null, context_limit: 500000, context_limit_kind: "compaction" });
+  h.es().emit("agent", t);
+  assert.equal(tok("trunk").textContent, "— / 500k");
+  assert.match(text(cls(lane("trunk"), "ctx")[0]), /^ctx—— \/ 500k$/, "percentage — then — / 500k");
+  const g = sample("graph");
+  Object.assign(g, { context_pct: 9, context_tokens: 88000, context_limit: 1000000, context_limit_kind: "window" });
+  h.es().emit("agent", g);
+  assert.equal(tok("graph").textContent, "88k / 1.0M window");
+  assert.equal(tok("graph").className, "tok win");
+});

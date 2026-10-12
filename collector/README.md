@@ -154,7 +154,7 @@ control characters removed and is truncated to the cap.
 | `tool` | `tool` (name only, 64); optional `subagent` (id, 64) routes it to that subagent's row; optional `call` (v1.3, int 1..2^31-1: the mod's own number for this call) and `resume` (v1.3, only `true`, needs `call`) |
 | `tool_done` | (v1.3) `call`; optional `subagent`. Ends that call; an unknown call is ignored (not counted as dropped) |
 | `task` | `title` (80), `done`, `total` (ints, done <= total); optional `subagent` |
-| `context` | `context_pct` (int 0..100), optional `tokens` `{input, output}` (session totals); optional `subagent` |
+| `context` | `context_pct` (int 0..100), optional `tokens` `{input, output}` (session totals); optional `subagent`. v1.3: optional `context_tokens` (int 0..10^8, the live window's input tokens), `context_limit` (int 1..10^8) with `context_limit_kind` (`compaction` or `window`, required together); `context_pct` may then be absent (tokens not known yet), but a line needs at least one of `context_pct` and `context_limit` |
 | `subagent_start` | `subagent` (id, 64), `name` (label, 40), optional `task` (the subagent's description, 80; an unusable one is discarded and the row kept, shown as `{title, done: 0, total: 0}`) |
 | `subagent_stop` | `subagent` |
 | `ping` | none: updates only the session's `last_seen`, never the agent's `last_update` |
@@ -206,6 +206,12 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
   `GET /api/mail/{id}` once when a truncated message is shown (muted `Loading full text…` / `Full text unavailable`).
 - Request logging: stderr gets `METHOD STATUS` only (for example `GET 200`), never a path, query, id, header or body.
 - `agent.tokens` `{input, output}` (optional): session token totals from the mod.
+- `agent.context_tokens`, `agent.context_limit` (SPEC 3.2) and `agent.context_limit_kind` (v1.3 extension: `compaction`
+  = the session's compaction window, `window` = the model's context window because no compaction window was reported),
+  each `null` when unknown. They come from the mod, not from collector config: `context_limit` is per agent (400 000 for
+  most, 500 000 for trunk in the fleet's own settings). A context line without `context_pct` reads as unknown (not the
+  last value). An agent keeps its last reported limit after its session ends, so an offline agent still shows
+  `— / 500k`; its tokens are `null`. A subagent row has its own tokens and its parent session's limit.
 - `agent.tool_running` (v1.3): `{"tool", "since", "calls"}` or `null`, see "Tool calls in flight". The page keeps a
   `working` agent that has been silent for more than 60 s as working (not stale) while this is set, and shows its age
   as `running <tool> <age>` (time since the oldest call in flight began). With no call in flight the stale rule is

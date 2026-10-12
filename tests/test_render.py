@@ -19,7 +19,8 @@ CHROMIUM = os.environ.get("ELIOT_RENDER_CHROMIUM", "/usr/bin/chromium-browser")
 EXPECTED = sorted(
     ["%s-%s.png" % (v, s) for v in ("strips", "wall", "lanes", "mail") for s in ("desktop-dark", "desktop-light", "phone-dark")]
     + ["after-replay-strips-desktop-dark.png"]
-    + ["running-%s-desktop-dark.png" % v for v in ("strips", "wall", "lanes")] + ["running-lanes-phone-dark.png", "running-strips-phone-dark.png"])
+    + ["running-%s-desktop-dark.png" % v for v in ("strips", "wall", "lanes")] + ["running-lanes-phone-dark.png", "running-strips-phone-dark.png"]
+    + ["context-lanes-%s.png" % s for s in ("desktop-dark", "desktop-light", "phone-dark")])
 
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not importable (use .venv-render/bin/python)")

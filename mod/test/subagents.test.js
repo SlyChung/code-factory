@@ -60,7 +60,8 @@ test('tool, task and context from a subagent are tagged and never reach the pare
   assert.equal(m.filter((x) => x.event === 'task' && !x.subagent).length, 0, 'no task on the parent');
   const subCtx = m.filter((x) => x.event === 'context' && x.subagent === 'a1');
   assert.deepEqual(subCtx.at(-1).tokens, { input: 4000, output: 50 }, 'summed once: the step counted, turn.complete not added again');
-  assert.equal(subCtx.at(-1).context_pct, 2);            // 4000 / 200000
+  assert.equal(subCtx.at(-1).context_pct, 3);            // 4000 / the 160 000 compaction window (2.5, rounded)
+  assert.deepEqual([subCtx.at(-1).context_tokens, subCtx.at(-1).context_limit, subCtx.at(-1).context_limit_kind], [4000, 160000, 'compaction']);
   const parentCtx = m.filter((x) => x.event === 'context' && !x.subagent).at(-1);
   assert.deepEqual(parentCtx.tokens, { input: 135, output: 20 }, "the parent's tokens exclude its subagent's");
 });

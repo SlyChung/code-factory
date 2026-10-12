@@ -24,6 +24,11 @@ reconnect to see it again. --replay-interval scales its timing (3 = the nominal 
 `parsers` started `Bash` 130 s before the page opened and has sent nothing since, so it reads "running Bash 2m 10s"
 (working, not stale) beside the sample's stale `pdf_extract`; 20 s in, the call ends and the agent goes idle.
 
+--scenario context (stage 2) gives every sample agent its context as "tokens / limit": the token figures of the v2
+Lanes reference (vault 256k / 400k ... trunk — / 500k) are sent as protocol v1.3 `context` lines through the real
+Fleet, and the `context_*` fields the Fleet builds are laid onto copies of the sample's agents, sent once as `agent`
+events (the sample itself carries no tokens and no limits). Nothing else about the agents changes.
+
 The /events replay (dev only; a real collector replaces it):
   * one independent replay per connection: it stays quiet for one interval, then sends one scripted step every
     interval, forever; a `: ping` comment line goes out every PING_INTERVAL seconds in between.
@@ -193,7 +198,14 @@ def build_script(sample):
             usage_update, mail_arrives, subagent_removed, reset_and_heartbeat]
 
 
-SCENARIOS = ("subagents", "long-tool")
+SCENARIOS = ("subagents", "long-tool", "context")
+# (agent id, context_tokens or None, context_limit) as the v2 Lanes reference shows them; graph is not in the reference
+CONTEXT_FIGURES = (("vault", 256000, 400000), ("orchestrator", 164000, 400000), ("inspector", 112000, 400000),
+                   ("pipelines", 148000, 400000), ("pipelines/gmail_ingest", 88000, 400000),
+                   ("pipelines/attachment_store", 60000, 400000), ("parsers", 48000, 400000),
+                   ("parsers/pdf_extract", 284000, 400000), ("dragoman", 36000, 400000), ("sandman", 76000, 400000),
+                   ("trunk", None, 500000), ("graph", 124000, 400000))
+CONTEXT_KEYS = ("context_pct", "context_tokens", "context_limit", "context_limit_kind")
 
 
 def build_subagent_scenario(sample, scale=1.0):
@@ -262,6 +274,38 @@ def build_long_tool_scenario(sample, scale=1.0):
     at(-130, {"event": "tool", "tool": "Bash", "call": 1})
     at(20, {"event": "tool_done", "call": 1})
     at(21, {"event": "state", "state": "idle"})
+    return out
+
+
+def build_context_scenario(sample, scale=1.0):
+    """Stage 2: the sample's agents with "tokens / limit", the context fields built by the real Fleet from v1.3 lines."""
+    base = datetime.datetime.fromisoformat(sample["now"])
+    epoch0, tz = base.timestamp(), base.tzinfo
+    fleet = agent_ingest.Fleet(lambda e, d: None, lambda ts: datetime.datetime.fromtimestamp(ts, tz).isoformat(),
+                               clock=lambda: epoch0)
+
+    def send(session, *lines):
+        fleet.ingest([json.dumps(dict(v=1, session=session, **ln)).encode("utf-8") for ln in lines])
+
+    tok = {"input": 0, "output": 0}
+    for aid, tokens, limit in CONTEXT_FIGURES:
+        top, _, sub = aid.partition("/")
+        ctx = {"event": "context", "tokens": tok, "context_limit": limit, "context_limit_kind": "compaction"}
+        if tokens is not None:
+            ctx.update(context_tokens=tokens, context_pct=round(tokens * 100 / limit))
+        sid = "sim-" + top
+        if not sub:
+            send(sid, {"event": "hello", "agent": top}, ctx)
+        else:
+            send(sid, {"event": "subagent_start", "subagent": sub, "name": sub}, dict(ctx, subagent=sub))
+    send("sim-trunk", {"event": "bye"})                      # trunk is offline in the sample: its last limit stays
+    built = {a["id"]: a for a in fleet.agents()}
+    out = []
+    for a in sample["agents"]:
+        if a["id"] in built:
+            a = copy.deepcopy(a)
+            a.update({k: built[a["id"]][k] for k in CONTEXT_KEYS})
+            out.append((0.3 * scale, "agent", a))
     return out
 
 
@@ -338,6 +382,8 @@ class Handler(BaseHTTPRequestHandler):
             timeline = build_subagent_scenario(srv.sample, interval / REPLAY_INTERVAL)
         elif srv.scenario == "long-tool":
             timeline = build_long_tool_scenario(srv.sample, interval / REPLAY_INTERVAL)
+        elif srv.scenario == "context":
+            timeline = build_context_scenario(srv.sample, interval / REPLAY_INTERVAL)
         next_step_at = t0 + (timeline[0][0] if timeline is not None else interval)
         next_ping_at = t0 + ping_every
         i = 0

@@ -604,5 +604,27 @@ class LongToolScenarioTest(unittest.TestCase):
         srv.server_close()
 
 
+
+class ContextScenarioTest(unittest.TestCase):
+    """--scenario context (stage 2): the sample's agents with tokens / limit built by the real collector Fleet."""
+
+    def test_every_agent_gets_its_figures_and_nothing_else_changes(self):
+        sample = serve_sample.load_sample()
+        before = json.dumps(sample, sort_keys=True)
+        tl = serve_sample.build_context_scenario(sample)
+        self.assertEqual(json.dumps(sample, sort_keys=True), before)
+        got = {d["id"]: d for t, e, d in tl if e == "agent"}
+        self.assertEqual(sorted(got), sorted(a["id"] for a in sample["agents"]))
+        self.assertEqual([got["vault"][k] for k in serve_sample.CONTEXT_KEYS], [64, 256000, 400000, "compaction"])
+        self.assertEqual([got["parsers/pdf_extract"][k] for k in serve_sample.CONTEXT_KEYS], [71, 284000, 400000, "compaction"])
+        self.assertEqual([got["trunk"][k] for k in serve_sample.CONTEXT_KEYS], [None, None, 500000, "compaction"])
+        for a in sample["agents"]:
+            rest = {k: v for k, v in got[a["id"]].items() if k not in serve_sample.CONTEXT_KEYS}
+            self.assertEqual(rest, {k: v for k, v in a.items() if k not in serve_sample.CONTEXT_KEYS}, a["id"])
+
+    def test_the_flag_is_accepted(self):
+        serve_sample.make_server(0, scenario="context").server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

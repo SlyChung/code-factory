@@ -7,7 +7,7 @@ import unittest
 
 from _collector_support import (REPO, Clock, Http, Tree, agent_ingest, collector, ev, hello, post, wait_for)
 
-AGENT_KEYS = {"id", "name", "kind", "parent", "model", "state", "task", "tool", "tool_running", "context_pct", "last_update",
+AGENT_KEYS = {"id", "name", "kind", "parent", "model", "state", "task", "tool", "tool_running", "context_pct", "context_tokens", "context_limit", "context_limit_kind", "last_update",
               "state_since", "waiting_message_id", "history"}
 USAGE_KEYS = {"used_pct", "target_pct", "week_start", "reset_at", "burn_pct_per_h_3h", "series_hourly", "observed_at"}
 

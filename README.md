@@ -47,11 +47,25 @@ Stopping the server (or the connection) in the browser's network panel shows `re
 
     python3 tools/serve_sample.py --scenario subagents     # two subagents, one interrupted (protocol v1.2)
     python3 tools/serve_sample.py --scenario long-tool     # one long tool call (protocol v1.3)
+    python3 tools/serve_sample.py --scenario context       # every agent's context as tokens / limit (protocol v1.3)
 
 Each scenario feeds wire lines to the real collector `Fleet` (`collector/agent_ingest.py`) under a fake clock and
 streams what it emits, once per `/events` connection. `long-tool`: `parsers` started `Bash` 130 s before the page
 opened and has sent nothing since, so it reads `running Bash 2m 10s` and stays Working (the sample's `pdf_extract`
 beside it is still `stale 1m 34s`); 20 s in, the call ends and `parsers` goes idle.
+
+`context`: the sample carries no tokens or limits, so this gives each sample agent the v2 Lanes reference's figures
+(`vault 256k / 400k` … `trunk — / 500k`) as v1.3 `context` lines through the real `Fleet`, and lays the context fields
+it builds onto copies of the sample's agents (sent once as `agent` events; nothing else changes).
+
+## Context as tokens / limit (Lanes, SPEC 5.4)
+
+Lanes' current column reads `ctx ▬▬ 64%  256k / 400k`: the agent's `context_tokens` over its own `context_limit` (from
+the collector, never a constant in the page). Under 1 M tokens show as `256k`, from 1 M as `1.0M`; unknown tokens as
+`— / 500k`. At 70 % or more the percentage and the token text turn red. When `context_pct` is null and both numbers are
+known, the percentage is tokens / limit. `context_limit_kind: "window"` (no compaction window reported) appends
+` window`; hovering the text says which limit it is. With no limit at all (the sample, an older collector) no token text
+is shown. The current column is 440 px (360 px under 1100 px), its context meter 236 px (200 px), as in the reference.
 
 ## Running tool (`tool_running`, collector protocol v1.3)
 

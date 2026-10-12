@@ -173,6 +173,32 @@
     return c;
   }
 
+  // SPEC 5.4 token format: under 1 M as "256k", at or above 1 M as "1.0M"; unknown as "—".
+  function formatTokens(n) {
+    if (typeof n !== "number" || !isFinite(n) || n < 0) return "\u2014";
+    var k = Math.round(n / 1000);
+    if (k >= 1000) return (n / 1e6).toFixed(1) + "M";
+    if (n > 0 && k === 0) return "<1k";
+    return k + "k";
+  }
+
+  // The context of one agent (SPEC 3.2, 5.4; collector protocol v1.3): the percentage (context_pct, else tokens / limit),
+  // whether it is hot (>= 70), and the "tokens / limit" text. The limit comes from the agent (never a constant here);
+  // kind "window" means no compaction limit was reported and the model's context window is shown, labelled so.
+  function contextOf(agent) {
+    var lim = agent && typeof agent.context_limit === "number" && agent.context_limit > 0 ? agent.context_limit : null;
+    var tok = agent && typeof agent.context_tokens === "number" && agent.context_tokens >= 0 ? agent.context_tokens : null;
+    var pct = agent && typeof agent.context_pct === "number" ? agent.context_pct : null;
+    if (pct === null && tok !== null && lim !== null) pct = Math.min(100, Math.round(tok / lim * 100));
+    var win = lim !== null && agent.context_limit_kind === "window";
+    return {
+      pct: pct, hot: pct !== null && pct >= CONTEXT_HOT,
+      tokText: lim === null ? "" : formatTokens(tok) + " / " + formatTokens(lim) + (win ? " window" : ""),
+      limitKind: lim === null ? null : (win ? "window" : "compaction"),
+      title: lim === null ? "" : (win ? "Context window (no compaction limit reported)" : "Compaction limit")
+    };
+  }
+
   // SPEC 4.5 format.
   function formatAge(sec) {
     sec = Math.max(0, Math.floor(sec));
@@ -565,6 +591,7 @@
   var api = { VIEWS: VIEWS, parseRoute: parseRoute, formatClock: formatClock, pageTitle: pageTitle,
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts, runningOf: runningOf, longRun: longRun,
+    formatTokens: formatTokens, contextOf: contextOf,
     formatAge: formatAge, ageText: ageText, formatMailAge: formatMailAge, mailbox: mailbox,
     isoWall: isoWall, pace: pace, timeline: timeline,
     tickTimes: tickTimes, applyEvent: applyEvent, connectionState: connectionState, formatTimeAt: formatTimeAt,

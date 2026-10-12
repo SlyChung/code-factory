@@ -18,11 +18,30 @@ independent. Only these events and fields:
 | `tool` | tool NAME only (<= 64 chars); optional `subagent` (v1.2) = the id of the subagent whose loop made the call; `call` (v1.3) = this module's own sequence number for the call (1, 2, 3 ...; never the engine's `tool_use_id`); `resume: true` (v1.3) only on a call still in flight that is re-sent after a refused send (see Transport) |
 | `tool_done` | (v1.3) `call` of a call whose `tool.call` hook has settled (answered or failed); optional `subagent`. Nothing about the result |
 | `task` | `title` (<= 80 chars, control chars stripped), `done`, `total`; optional `subagent` (v1.2): that subagent's own task list |
-| `context` | `context_pct` 0-100, `tokens.input`, `tokens.output` (session totals; cache reads/writes folded into input); optional `subagent` (v1.2): that subagent's own usage, never added to the parent's |
+| `context` | `context_pct` 0-100, `tokens.input`, `tokens.output` (session totals; cache reads/writes folded into input); optional `subagent` (v1.2): that subagent's own usage, never added to the parent's. v1.3: `context_tokens` (the live window's input tokens: `session.measure`'s `context.tokens`), `context_limit` + `context_limit_kind` (`compaction` or `window`, see "Context limit"); `context_pct` is then tokens / limit (capped at 100), and absent while tokens are unknown |
 | `subagent_start` / `subagent_stop` | `subagent` id, `name` (the agent TYPE, e.g. `Explore`); `subagent_start` also carries `task` = the subagent's `description` from `$.agent.list()` (cleaned, <= 80 chars). That description is the only subagent text ever sent |
 | `bye` | none |
 
 Every message passes a whitelist validator (`lib/messages.js`); keys outside the table cannot be encoded.
+
+### Context limit (v1.3)
+
+`session.measure` gives `context.tokens` and `context.window` (the model's window). The agents run to per-agent
+compaction windows (400k; 500k on trunk), which can be smaller than the window. The engine exposes that window through
+`$.session.usage({ breakdown: 'summary' })` (`summary` estimates locally and sends no request; `full` is never used):
+`context.breakdown.rawMaxTokens` is "the model's limit, or a smaller compaction window", and
+`breakdown.autocompactSource` says which (`auto` = the model's own limit; `env`, `settings`, `clientdata`, `experiment`,
+`model-default`, `unknown-model` name a compaction window). The mod reads ONLY those two fields of the breakdown (never
+its categories, memory-file paths, tools, agents, skills or grid) and sends:
+
+- `context_limit` = `rawMaxTokens`, `context_limit_kind: 'compaction'` when the source names a compaction window;
+- `context_limit_kind: 'window'` when the source is `auto`, and `context_limit` = `context.window` when there is no
+  breakdown at all (or the call fails).
+
+It is read at `session.start` (so a fresh agent shows `— / 400k` before its first response) and again only when
+`session.measure` reports a different model window (a `/model` switch). A subagent row gets the main loop's limit (the
+compaction window is the process's, from the environment or settings; a subagent definition's own lower
+`autoCompactWindow` is not visible to the mod) and its latest request's input tokens.
 
 ## What it never sends
 
@@ -91,7 +110,7 @@ Read from the declaration file, `/tmp/claude-1000/bundled-skills/2.1.296/<hash>/
 | `turn.start` | none | state `working` |
 | `turn.step` | `agentId` of the step; the RESULT's `usage` counts only (a streaming hook that forwards every chunk and the result untouched; ignores main-loop steps) | subagent tokens and context |
 | `turn.complete` | `agentId`, `usage.{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` | state `idle` (main loop), token session totals (input includes cache reads/writes) |
-| `session.measure` | `context.percent`, `context.window` | `context_pct` |
+| `session.measure` | `context.percent`, `context.window`, `context.tokens` | `context_pct`, `context_tokens`; a new window re-reads the limit |
 | `tool.call` | `tool`, `agentId`; `todos[].{content,status}` for TodoWrite; `subject`, `taskId`, `status` for TaskCreate/TaskUpdate; TaskCreate result `result.task.{id,subject}`. The hook now awaits `next(e)` for every tool (to see the call end) and hands its result, or its rejection, back unchanged; nothing of the result is read except TaskCreate's `result.task.{id,subject}` as before | `tool` event (with `call`), `tool_done` when `next(e)` settles, task title and counts |
 | `classic.PermissionRequest` | none | state `waiting` |
 | `classic.PermissionDenied` | none | `waiting` back to `working` |
@@ -99,7 +118,8 @@ Read from the declaration file, `/tmp/claude-1000/bundled-skills/2.1.296/<hash>/
 | `classic.SubagentStart` / `SubagentStop` | `agent_id`, `agent_type` | `subagent_*` |
 
 Env read via `$.env.get` (literals): `ELIOT_AGENT`, `ELIOT_MONITOR_SOCKET`, `XDG_RUNTIME_DIR`, `HOME`.
-Other `$` calls: `$.agent.list` (subagent description, type, status), `$.session.cwd`, `$.session.model`, `$.plugin.root`, `$.http.fetch`, `$.clock.after`.
+Other `$` calls: `$.agent.list` (subagent description, type, status), `$.session.cwd`, `$.session.model`,
+`$.session.usage({ breakdown: 'summary' })` (v1.3: `context.window`, `breakdown.rawMaxTokens`, `breakdown.autocompactSource` only), `$.plugin.root`, `$.http.fetch`, `$.clock.after`, `$.clock.now`.
 
 ## Not available / different from the protocol's assumptions
 

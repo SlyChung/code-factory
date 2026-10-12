@@ -49,6 +49,10 @@ SCENARIO_SHOTS = tuple(
     for v in ("strips", "wall", "lanes")) + (
     ("running-lanes-phone-dark.png", "long-tool", "lanes", 390, 844, "dark", RUNNING_READY % ("lanes", "lanes")),
     ("running-strips-phone-dark.png", "long-tool", "strips", 390, 844, "dark", RUNNING_READY % ("strips", "strips")))
+CONTEXT_READY = ("() => Array.from(document.querySelectorAll('#view-lanes .tok')).some(n => n.textContent === '256k / 400k')"
+                 " && Array.from(document.querySelectorAll('#view-lanes .tok')).some(n => n.textContent === '— / 500k')")
+SCENARIO_SHOTS += tuple(("context-lanes-%s.png" % sfx, "context", "lanes", w, h, theme, CONTEXT_READY)
+                        for sfx, w, h, theme in SHOTS)
 ICON_PATH = "/fav" + "icon.ico"
 
 

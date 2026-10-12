@@ -182,8 +182,10 @@
     var hasTask = !!(t && t.title);
     var total = hasTask ? Number(t.total) : 0;
     var prog = hasTask && total > 0 ? Math.min(100, Math.max(0, Number(t.done) / total * 100)) : 0;
-    var ctx = a.context_pct == null ? null : Number(a.context_pct);
+    var cx = L.contextOf(a);
+    var ctx = cx.pct;
     return {
+      cx: cx,
       st: st, hasTask: hasTask,
       title: hasTask ? t.title : (st === "offline" ? "no heartbeat" : "no active task"),
       prog: prog, frac: hasTask && total > 0 ? t.done + "/" + t.total : "", // a task with no count (total 0) shows no fraction
@@ -633,8 +635,9 @@
     o.task = el("span", "task");
     o.fill = el("span", "fl pf"); o.trk = append(el("span", "trk"), [o.fill]); o.frac = el("b");
     o.cfill = el("span", "fl"); o.ctrk = append(el("span", "trk"), [o.cfill]); o.cval = el("b");
+    o.tok = el("span", "tok");
     var mTask = append(el("span", "m"), [o.trk, o.frac]);
-    var mCtx = append(el("span", "m ctx"), [document.createTextNode("ctx"), o.ctrk, o.cval]);
+    var mCtx = append(el("span", "m ctx"), [document.createTextNode("ctx"), o.ctrk, o.cval, o.tok]);
     o.now = append(el("div", "now"), [
       append(el("span", "st"), [o.mk, o.stLabel, o.tool]), o.age, o.task,
       append(el("div", "meters"), [mTask, mCtx])]);
@@ -660,6 +663,10 @@
     progressBar(o.ctrk, o.cfill, m.ctxW, "Context used");
     setCls(o.cval, m.ctxHot ? "hot" : "");
     setText(o.cval, m.ctxText);
+    // SPEC 5.4: "256k / 400k" against the agent's own limit; red with the percentage at >= 70 %
+    setText(o.tok, m.cx.tokText);
+    setCls(o.tok, "tok" + (m.ctxHot ? " hot" : "") + (m.cx.limitKind === "window" ? " win" : ""));
+    attr(o.tok, "title", m.cx.title);
     var tl = L.timeline(a, now);
     syncSpans(o.segs, tl.segments, "seg ", function (d, s2) {
       setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setW(d, r2(s2.width));

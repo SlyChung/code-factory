@@ -365,3 +365,42 @@ test("running tool: a malformed tool_running is ignored (stale rule applies)", (
   }
   assert.equal(L.runningOf(ag({ tool_running: { tool: "Read", since: ago(5), calls: 3 } })).calls, 3);
 });
+
+// ---- Stage 2: context as tokens / limit (SPEC 3.2, 5.4) ----
+test("formatTokens: k under 1 M, one-decimal M at or above, dash when unknown", () => {
+  assert.equal(L.formatTokens(256000), "256k");
+  assert.equal(L.formatTokens(88000), "88k");
+  assert.equal(L.formatTokens(400000), "400k");
+  assert.equal(L.formatTokens(999400), "999k");
+  assert.equal(L.formatTokens(999600), "1.0M");
+  assert.equal(L.formatTokens(1000000), "1.0M");
+  assert.equal(L.formatTokens(1450000), "1.4M");
+  assert.equal(L.formatTokens(0), "0k");
+  assert.equal(L.formatTokens(300), "<1k");
+  for (const x of [null, undefined, -1, NaN, "256k"]) assert.equal(L.formatTokens(x), "—");
+});
+
+test("contextOf: each agent's own limit; percent from tokens / limit when context_pct is null; hot at 70", () => {
+  const c = (o) => L.contextOf(ag(o));
+  assert.deepEqual(c({ context_pct: 64, context_tokens: 256000, context_limit: 400000, context_limit_kind: "compaction" }),
+    { pct: 64, hot: false, tokText: "256k / 400k", limitKind: "compaction", title: "Compaction limit" });
+  assert.equal(c({ context_pct: null, context_tokens: 284000, context_limit: 400000, context_limit_kind: "compaction" }).pct, 71);
+  assert.equal(c({ context_pct: null, context_tokens: 284000, context_limit: 400000, context_limit_kind: "compaction" }).hot, true);
+  // memory: its own 500k, tokens unknown
+  assert.deepEqual(c({ context_pct: null, context_tokens: null, context_limit: 500000, context_limit_kind: "compaction" }),
+    { pct: null, hot: false, tokText: "— / 500k", limitKind: "compaction", title: "Compaction limit" });
+  // no compaction limit reported: the window, labelled
+  const w = c({ context_pct: 9, context_tokens: 88000, context_limit: 1000000, context_limit_kind: "window" });
+  assert.equal(w.tokText, "88k / 1.0M window");
+  assert.equal(w.limitKind, "window");
+  // no limit at all (an older collector, the sample): no token text, the percentage as before
+  assert.deepEqual(c({ context_pct: 22 }), { pct: 22, hot: false, tokText: "", limitKind: null, title: "" });
+  assert.equal(c({ context_pct: null, context_tokens: 5000 }).pct, null, "tokens without a limit give no percentage");
+  assert.equal(c({ context_tokens: 900000, context_limit: 400000, context_limit_kind: "compaction" }).pct, 100);
+});
+
+test("contextOf: the limit is never a constant in the page", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "logic.js"), "utf8") +
+    require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "app.js"), "utf8");
+  assert.doesNotMatch(src, /\b(400000|500000|400e3|500e3|4e5|5e5)\b/);
+});

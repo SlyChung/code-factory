@@ -15,7 +15,7 @@ export const SCHEMA = Object.freeze({
   tool: ['tool', 'subagent', 'call', 'resume'],
   tool_done: ['call', 'subagent'],
   task: ['title', 'done', 'total', 'subagent'],
-  context: ['context_pct', 'tokens', 'subagent'],
+  context: ['context_pct', 'tokens', 'subagent', 'context_tokens', 'context_limit', 'context_limit_kind'],
   subagent_start: ['subagent', 'name', 'task'],
   subagent_stop: ['subagent'],
   bye: [],
@@ -38,10 +38,24 @@ export const toolDone = (call, subagent) => ({ v: 1, event: 'tool_done', ...call
 export const task = (title, done, total, subagent) => ({
   v: 1, event: 'task', title: cleanTitle(title), done: int(done), total: int(total), ...tag(subagent),
 });
-export const context = (pct, input, output, subagent) => ({
-  v: 1, event: 'context', context_pct: Math.max(0, Math.min(100, Math.round(pct))),
-  tokens: { input: int(input), output: int(output) }, ...tag(subagent),
-});
+// v1.3: `win` = {tokens, limit, kind}: the live window's input tokens and the limit they are measured against, with
+// `kind` 'compaction' (the session's compaction window) or 'window' (the model's context window). context_pct may then
+// be absent (tokens not known yet: the page shows "— / 400k").
+export const LIMIT_KINDS = ['compaction', 'window'];
+export const MAX_TOKENS = 100000000;
+const tok = (n) => (Number.isFinite(n) && n >= 0 ? Math.min(MAX_TOKENS, Math.floor(n)) : undefined);
+export const context = (pct, input, output, subagent, win) => {
+  const w = win || {};
+  const limit = tok(w.limit) || undefined;
+  const tokens = tok(w.tokens);
+  return {
+    v: 1, event: 'context',
+    ...(Number.isFinite(pct) ? { context_pct: Math.max(0, Math.min(100, Math.round(pct))) } : {}),
+    tokens: { input: int(input), output: int(output) }, ...tag(subagent),
+    ...(tokens !== undefined ? { context_tokens: tokens } : {}),
+    ...(limit && LIMIT_KINDS.includes(w.kind) ? { context_limit: limit, context_limit_kind: w.kind } : {}),
+  };
+};
 export const subagentStart = (id, name, taskText) => ({
   v: 1, event: 'subagent_start', subagent: cleanLabel(String(id)), name: cleanLabel(name),
   ...(taskText ? { task: cleanTitle(taskText) } : {}),
@@ -73,7 +87,12 @@ export function validate(m) {
     case 'task': if (!s(out.title, 80) || !Number.isInteger(out.done) || !Number.isInteger(out.total)) return null; break;
     case 'context': {
       const t = out.tokens;
-      if (!Number.isInteger(out.context_pct) || out.context_pct < 0 || out.context_pct > 100) return null;
+      const n = (x, lo) => Number.isInteger(x) && x >= lo && x <= MAX_TOKENS;
+      if (out.context_tokens !== undefined && !n(out.context_tokens, 0)) return null;
+      if (out.context_limit !== undefined && (!n(out.context_limit, 1) || !LIMIT_KINDS.includes(out.context_limit_kind))) return null;
+      if (out.context_limit_kind !== undefined && out.context_limit === undefined) return null;
+      if (out.context_pct === undefined && out.context_limit === undefined) return null;   // nothing to say
+      if (out.context_pct !== undefined && (!Number.isInteger(out.context_pct) || out.context_pct < 0 || out.context_pct > 100)) return null;
       if (!t || !Number.isInteger(t.input) || !Number.isInteger(t.output)) return null;
       out.tokens = { input: t.input, output: t.output };
       break;

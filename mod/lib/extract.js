@@ -28,10 +28,27 @@ export const fromTurnComplete = (e) => {
     output: u ? num(u.output_tokens) : 0,
   };
 };
+const pos = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : undefined);
 export const fromMeasure = (e) => ({
   percent: e && e.context && typeof e.context.percent === 'number' ? e.context.percent : undefined,
   window: e && e.context && typeof e.context.window === 'number' ? e.context.window : undefined,
+  // v1.3: the input tokens of the live window's last response (absent on a fresh or just-compacted window)
+  tokens: e && e.context ? pos(e.context.tokens) : undefined,
 });
+// v1.3: $.session.usage({ breakdown: 'summary' }) -> the compaction window. Only two fields of the breakdown are read:
+// `rawMaxTokens` (the window measured against: the model's limit, or a smaller compaction window) and
+// `autocompactSource` (`auto` = the model's own limit; anything else names a compaction window). Its categories,
+// memory files, tools, agents, skills and grid are never read.
+const SOURCES = ['env', 'settings', 'clientdata', 'experiment', 'model-default', 'unknown-model', 'auto'];
+export const fromUsage = (u) => {
+  const c = u && u.context;
+  const b = c && c.breakdown;
+  return {
+    window: c ? pos(c.window) : undefined,
+    raw: b ? pos(b.rawMaxTokens) : undefined,
+    source: b && SOURCES.includes(b.autocompactSource) ? b.autocompactSource : undefined,
+  };
+};
 // turn.step: the step INPUT's agentId and the RESULT's usage counts only. The result's `answer`, `toolUses`
 // and `serverToolUses` (text and arguments) are never read.
 export const fromStep = (e, r) => {
