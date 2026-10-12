@@ -537,7 +537,9 @@
   }
   // "per hour", "per 15 min" ...
   function binWords(binMinutes) { return binMinutes === 60 ? "hour" : binMinutes + " min"; }
-  function binsWords(binMinutes) { return binMinutes === 60 ? "hours" : binMinutes === 1 ? "minutes" : binMinutes + "-min bins"; }
+  function binsWords(binMinutes) { return binMinutes === 60 ? "hours" : "bins"; }   // as the references
+  // The on-pace rate as the references print it: 0.52, 0.13, 0.043, 0.009 (three decimals below 0.1).
+  function formatRate(r) { return r < 0.1 ? r.toFixed(3) : r.toFixed(2); }
 
   // The heatmap's rows (SPEC 5.7): sections in roster order, each trade with its specialist types (by run count),
   // shares of the span's used points (a trade's own row includes its types), call totals, and the shared cell maximum
@@ -865,7 +867,7 @@
     HISTORY_SPANS: HISTORY_SPANS, HISTORY_SPAN_KEYS: HISTORY_SPAN_KEYS, historySpanOf: historySpanOf, historyWindow: historyWindow,
     historyAxis: historyAxis, formatDayTime: formatDayTime, windowText: windowText, binRangeText: binRangeText,
     heatLevel: heatLevel, usageAt: usageAt, pointsOf: pointsOf, chartGeometry: chartGeometry, burnGeometry: burnGeometry,
-    binWords: binWords, binsWords: binsWords, historyRows: historyRows, historyReadout: historyReadout, usageSources: usageSources,
+    binWords: binWords, binsWords: binsWords, formatRate: formatRate, historyRows: historyRows, historyReadout: historyReadout, usageSources: usageSources,
     formatAge: formatAge, ageText: ageText, formatMailAge: formatMailAge, mailbox: mailbox,
     isoWall: isoWall, pace: pace, timeline: timeline,
     tickTimes: tickTimes, applyEvent: applyEvent, connectionState: connectionState, formatTimeAt: formatTimeAt,

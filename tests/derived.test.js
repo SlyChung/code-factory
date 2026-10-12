@@ -482,7 +482,9 @@ test("history: cell levels, burn geometry (the reference's 0.52-pt rate), readou
   assert.equal(g.above, 2);
   assert.equal(g.heights[1], 100);
   assert.equal(g.ratePct.toFixed(1), "43.9", "reference/history.html draws the rate at bottom 43.94%");
-  assert.deepEqual([L.binWords(60), L.binWords(15), L.binsWords(60), L.binsWords(15), L.binsWords(1)], ["hour", "15 min", "hours", "15-min bins", "minutes"]);
+  assert.deepEqual([L.binWords(60), L.binWords(15), L.binsWords(60), L.binsWords(15), L.binsWords(1)], ["hour", "15 min", "hours", "bins", "bins"]);
+  // the references' rates: 1 h 0.009, 6 h 0.043, 24 h 0.13, 7 d 0.52
+  assert.deepEqual([1, 5, 15, 60].map((b) => L.formatRate(L.burnGeometry([], b, 87).rate)), ["0.009", "0.043", "0.13", "0.52"]);
   const doc = { from: "2026-10-08T12:18:00-04:00", bin_minutes: 60, week: { target_pct: 87 },
     usage: { burn_pts: [1.18], points: [{ t: "2026-10-08T13:00:00-04:00", used_pct: 4.2, source: "meter" }] },
     agents: [{ id: "vault", calls: [101] }, { id: "inspector", calls: [12] }, { id: "dragoman", calls: [0] }] };

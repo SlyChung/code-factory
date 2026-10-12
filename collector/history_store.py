@@ -540,7 +540,8 @@ class HistoryStore:
                 "agents": agents, "specialists": specialists, "live": live_out}
 
     def _usage(self, rows, last3, frm, to, n, size):
-        """rows: (t, used, source, resets_at) from the last reading before the window to the window's end."""
+        """rows: (t, used, source, resets_at) from the last reading before the window to the window's end. Burn per bin:
+        each rise between consecutive readings spread over the bins between them (a reset is a drop, not a burn)."""
         seq = []          # (t, used, source): the readings with a weekly reset written out as two points
         prev = None
         for t, used, src, resets in rows:
@@ -552,11 +553,24 @@ class HistoryStore:
             prev = (t, used, src, resets)
         burn = [0.0] * n
         for (t0, u0, _), (t1, u1, _) in zip(seq, seq[1:]):
-            i = int((t1 - frm) // size)
-            if 0 <= i < n and u1 > u0:
-                burn[i] += u1 - u0
+            # a rise between two readings is spread over the time between them, bin by bin (readings are minutes
+            # apart, so a 1-minute bin would otherwise show the whole rise in the one bin a reading falls in)
+            if u1 <= u0 or t1 <= t0:
+                continue
+            a, b = max(t0, frm), min(t1, to)
+            i = int((a - frm) // size) if b > a else n
+            while i < n and frm + i * size < b:
+                lo, hi = max(a, frm + i * size), min(b, frm + (i + 1) * size)
+                if hi > lo:
+                    burn[i] += (u1 - u0) * (hi - lo) / (t1 - t0)
+                i += 1
         points, last_kept = [], None
         inwin = [p for p in seq if frm <= p[0] < to]
+        before = [p for p in seq if p[0] < frm]
+        if before and inwin and inwin[0][0] > frm and inwin[0][2] != "reset":
+            # the used line starts at the window's edge: the value there, between the readings either side of it
+            (t0, u0, _), (t1, u1, src) = before[-1], inwin[0]
+            inwin.insert(0, (frm, u0 + (u1 - u0) * (frm - t0) / (t1 - t0), src))
         for k, (t, used, src) in enumerate(inwin):
             reset = src == "reset" or (k + 1 < len(inwin) and inwin[k + 1][2] == "reset")
             if reset or last_kept is None or t - last_kept >= POINT_EVERY or k == len(inwin) - 1:

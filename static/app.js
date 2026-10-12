@@ -1173,7 +1173,7 @@
     // burn per bin
     var bg = L.burnGeometry(d.usage ? d.usage.burn_pts : [], d.bin_minutes, target);
     setText(h.burnK, "Burn per " + L.binWords(d.bin_minutes));
-    setText(h.burnS, "dashed = on-pace rate (" + bg.rate.toFixed(2) + " pts)");
+    setText(h.burnS, "dashed = on-pace rate (" + L.formatRate(bg.rate) + " pts)");
     setText(h.above, bg.above + " of " + n + " " + L.binsWords(d.bin_minutes) + " above pace rate");
     var bars = [];
     bg.heights.forEach(function (hh, i) { if (hh > 0) bars.push({ i: i, h: hh }); });

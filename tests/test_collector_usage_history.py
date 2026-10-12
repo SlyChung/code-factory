@@ -165,10 +165,12 @@ class UsageInHistory(unittest.TestCase):
         self.assertEqual({p["source"] for p in u["points"]}, {"meter", "reset", "rate_limits"})
         times = [H._ts(p["t"]) for p in u["points"] if p["source"] != "reset"]
         self.assertTrue(all(b - a >= 299 or b == H._ts(iso(RESETS)) for a, b in zip(times, times[1:])))
-        # burn per hour bin: 6 pts an hour before the reset; after it 0.5 pt per 10 min: 0 -> 2.5 in the first hour (the
-        # reading at +60 min belongs to the next bin), then 2.5 -> 5.5
-        self.assertEqual(u["burn_pts"], [6, 6, 2.5, 3])
-        self.assertEqual(u["used_pts"], 17.5)
+        # burn per hour bin, each rise spread over the time between its readings: 86 -> 92 in the first hour, 92 -> 97 up
+        # to the last reading 10 min before the reset (no rise to the reset itself), then from 0: 3 pts in the first hour
+        # and 2.5 in the second (its 6.0 reading sits exactly at the window's half-open end)
+        self.assertEqual(u["burn_pts"], [6, 5, 3, 2.5])
+        self.assertEqual(u["used_pts"], 16.5)
+        self.assertEqual(pts[0], (iso(RESETS - 2 * 3600), 86, "meter"), "the line starts at the window's edge")
         self.assertEqual(u["burn_pct_per_h_3h"], 3.0, "the last 3 h of the current week only")
 
     def test_usage_pts_split_the_span_by_weighted_tokens_else_by_calls(self):
