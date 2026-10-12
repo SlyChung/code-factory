@@ -24,15 +24,17 @@ class UsageMapping(unittest.TestCase):
     def test_fixture_mapping(self):
         self.t.write_meter(used=15.8)
         u, src = self.poll()
-        self.assertEqual(src, {"ok": True})
+        self.assertEqual(src, {"ok": True, "source": "meter"})
         self.assertEqual(u["used_pct"], 15.8)
+        self.assertEqual(u["source"], "meter")
         self.assertEqual(u["reset_at"], "2026-10-15T05:00:00-04:00")
         self.assertEqual(u["week_start"], "2026-10-08T05:00:00-04:00")
         self.assertEqual(parse(u["reset_at"]) - parse(u["week_start"]), datetime.timedelta(days=7))
         self.assertEqual(u["observed_at"], usage_source.iso(RESETS - 3 * 86400 - 192, self.src.tz))
         self.assertTrue(u["observed_at"].endswith("-04:00"))
         self.assertEqual(set(u), {"used_pct", "target_pct", "week_start", "reset_at", "burn_pct_per_h_3h",
-                                  "series_hourly", "observed_at"})
+                                  "series_hourly", "observed_at", "source"})
+        self.assertEqual(u["series_hourly"][0]["source"], "meter")
         self.assertEqual(len(u["series_hourly"]), 1)           # one on the first successful read
         self.assertEqual(u["series_hourly"][0]["used_pct"], 15.8)
         self.assertIsNone(u["burn_pct_per_h_3h"])

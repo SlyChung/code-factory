@@ -1,7 +1,7 @@
 /* Pure logic, no DOM. Works in a browser (window.FleetLogic) and in node (module.exports). */
 (function () {
   "use strict";
-  var VIEWS = ["strips", "wall", "lanes", "mail"];
+  var VIEWS = ["strips", "wall", "lanes", "history", "mail"];
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -415,6 +415,193 @@
     return out;
   }
 
+  // ---- Stage 4: History (SPEC 5.7) ----
+  var HISTORY_SPANS = {
+    "1h": { ms: 3600000, bin: 1, lanes: "1h", label: "1 h" },
+    "6h": { ms: 6 * 3600000, bin: 5, lanes: "6h", label: "6 h" },
+    "24h": { ms: 24 * 3600000, bin: 15, lanes: "24h", label: "24 h" },
+    "7d": { ms: 7 * 86400000, bin: 60, label: "7 d" },
+    "reset": { ms: null, bin: 60, label: "Since reset" }
+  };
+  var HISTORY_SPAN_KEYS = ["1h", "6h", "24h", "7d", "reset"];
+  var WEEK_MS = 7 * 86400000;
+  function historySpanOf(k) { return HISTORY_SPANS[k] ? k : "7d"; }
+
+  // The window of a span: `back` steps of one span before now ("Since reset" is always week start -> now).
+  function historyWindow(key, nowMs, back, weekStartMs) {
+    var sp = HISTORY_SPANS[historySpanOf(key)];
+    if (!sp.ms) {
+      var ws = typeof weekStartMs === "number" && !isNaN(weekStartMs) ? weekStartMs : nowMs - WEEK_MS;
+      return { fromMs: ws, toMs: nowMs, live: true };
+    }
+    var b = Math.max(0, back | 0), to = nowMs - b * sp.ms;
+    return { fromMs: to - sp.ms, toMs: to, live: b === 0 };
+  }
+
+  // Axis labels: as Lanes for 1 h / 6 h / 24 h; days ("Tue 06" at each midnight) for 7 d and Since reset.
+  function historyAxis(key, fromMs, toMs, offsetMin) {
+    var sp = HISTORY_SPANS[historySpanOf(key)];
+    if (sp.lanes) return axisLabels(sp.lanes, fromMs, toMs, offsetMin);
+    var off = (offsetMin || 0) * 60000, out = [];
+    for (var t = Math.ceil((fromMs + off) / 86400000) * 86400000 - off; t < toMs; t += 86400000) {
+      var pct = (t - fromMs) / (toMs - fromMs) * 100;
+      if (pct < EDGE_LEFT_PCT || pct > EDGE_RIGHT_PCT) continue;
+      var d = new Date(t + off);
+      out.push({ text: DAYS[d.getUTCDay()] + " " + pad(d.getUTCDate()), pct: pct });
+    }
+    return out;
+  }
+
+  // "Sun 04 Oct 19:18" at a fixed offset.
+  function formatDayTime(msv, offsetMin) {
+    var d = new Date(msv + (offsetMin || 0) * 60000);
+    return DAYS[d.getUTCDay()] + " " + pad(d.getUTCDate()) + " " + MONTHS[d.getUTCMonth()] + " " + pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes());
+  }
+  function windowText(w, offsetMin) {
+    return formatDayTime(w.fromMs, offsetMin) + " \u2192 " + (w.live ? "now" : formatDayTime(w.toMs, offsetMin));
+  }
+  // "Thu 08 Oct 12:18–13:18"
+  function binRangeText(startMs, binMs, offsetMin) {
+    var e = new Date(startMs + binMs + (offsetMin || 0) * 60000);
+    return formatDayTime(startMs, offsetMin) + "\u2013" + pad(e.getUTCHours()) + ":" + pad(e.getUTCMinutes());
+  }
+
+  // SPEC 5.7 cell level: f = sqrt(calls / max) -> l0 (0), l1 (< .30), l2 (< .55), l3 (< .80), l4.
+  function heatLevel(calls, max) {
+    if (!(calls > 0) || !(max > 0)) return "l0";
+    var f = Math.sqrt(calls / max);
+    return f < 0.30 ? "l1" : f < 0.55 ? "l2" : f < 0.80 ? "l3" : "l4";
+  }
+
+  function pointsOf(doc) {
+    return ((doc && doc.usage && doc.usage.points) || []).map(function (p) { return { t: ms(p.t), v: p.used_pct, src: p.source }; })
+      .filter(function (p) { return p.t !== null && typeof p.v === "number"; });
+  }
+  // The used % at an instant: the last reading at or before it (a reset point counts), or null.
+  function usageAt(points, tMs) {
+    var v = null;
+    for (var i = 0; i < points.length && points[i].t <= tMs; i++) v = points[i].v;
+    return v;
+  }
+
+  // SPEC 5.7 row 1 as paths in a 1000 x 100 box (y = 100 - %): the used line, the target line of every week the window
+  // touches (0 % at its start to target_pct at its reset; earlier weeks are known from the reset points), and the
+  // deviation fill between them; the reset markers. week: {start, reset_at, target_pct} (the current week).
+  function chartGeometry(doc, fromMs, toMs) {
+    var pts = pointsOf(doc), span = toMs - fromMs, wk = (doc && doc.week) || null;
+    var target = wk && typeof wk.target_pct === "number" ? wk.target_pct : 87;
+    function x(t) { return Math.max(0, Math.min(1000, (t - fromMs) / span * 1000)); }
+    function y(v) { return 100 - Math.max(0, Math.min(100, v)); }
+    function f(n) { return (Math.round(n * 10) / 10).toFixed(1); }
+    var weeks = [], resets = [];
+    pts.forEach(function (p) { if (p.src === "reset") { weeks.push({ start: p.t - WEEK_MS, reset: p.t }); resets.push(p.t); } });
+    if (wk && ms(wk.start) !== null && ms(wk.reset_at) !== null) weeks.push({ start: ms(wk.start), reset: ms(wk.reset_at) });
+    // half-open: an instant at a reset belongs to the week that starts there
+    function weekOf(t) { for (var i = 0; i < weeks.length; i++) if (t >= weeks[i].start && t < weeks[i].reset) return weeks[i]; return null; }
+    function tgt(t, w) { return target * Math.max(0, Math.min(1, (t - w.start) / (w.reset - w.start))); }
+    // runs: readings split at each reset (the reset's "old week" point ends one run, its 0 starts the next)
+    var runs = [], cur = [];
+    pts.forEach(function (p) {
+      if (p.src === "reset") { if (cur.length) runs.push(cur); cur = [p]; } else cur.push(p);
+    });
+    if (cur.length) runs.push(cur);
+    var used = "", dev = "";
+    runs.forEach(function (r) {
+      r = r.filter(function (p) { return p.t >= fromMs && p.t <= toMs; });
+      if (!r.length) return;
+      used += r.map(function (p, i) { return (i ? "L" : "M") + f(x(p.t)) + " " + f(y(p.v)); }).join("");
+      var w = weekOf(r[0].t) || weekOf(r[r.length - 1].t - 1);
+      if (!w) return;
+      dev += r.map(function (p, i) { return (i ? "L" : "M") + f(x(p.t)) + " " + f(y(p.v)); }).join("") +
+        r.slice().reverse().map(function (p) { return "L" + f(x(p.t)) + " " + f(y(tgt(p.t, w))); }).join("") + "Z";
+    });
+    var tline = "";
+    weeks.forEach(function (w) {
+      var a = Math.max(w.start, fromMs), b = Math.min(w.reset, toMs);
+      if (b > a) tline += "M" + f(x(a)) + " " + f(y(tgt(a, w))) + "L" + f(x(b)) + " " + f(y(tgt(b, w)));
+    });
+    return { used: used, target: tline, dev: dev,
+      // (a window that starts at the reset shows its marker at the left edge)
+      resets: resets.filter(function (t) { return t >= fromMs && t < toMs; }).map(function (t) { return { t: t, pct: (t - fromMs) / span * 100 }; }),
+      targetAt: function (t) { var w = weekOf(t); return w ? tgt(t, w) : null; } };
+  }
+
+  // SPEC 5.7 row 2: on-pace rate (points per bin), bar heights (% of the taller of the peak and the rate), the peak.
+  function burnGeometry(burn, binMinutes, target) {
+    var rate = (typeof target === "number" ? target : 87) / 10080 * binMinutes;
+    var peak = -1, max = 0, above = 0;
+    (burn || []).forEach(function (b, i) { if (b > max) { max = b; peak = i; } if (b > rate) above++; });
+    var scale = Math.max(max, rate) || 1;
+    return { rate: rate, ratePct: rate / scale * 100, peak: peak, above: above,
+      heights: (burn || []).map(function (b) { return Math.max(0, b) / scale * 100; }) };
+  }
+  // "per hour", "per 15 min" ...
+  function binWords(binMinutes) { return binMinutes === 60 ? "hour" : binMinutes + " min"; }
+  function binsWords(binMinutes) { return binMinutes === 60 ? "hours" : "bins"; }   // as the references
+  // The on-pace rate as the references print it: 0.52, 0.13, 0.043, 0.009 (three decimals below 0.1).
+  function formatRate(r) { return r < 0.1 ? r.toFixed(3) : r.toFixed(2); }
+
+  // The heatmap's rows (SPEC 5.7): sections in roster order, each trade with its specialist types (by run count),
+  // shares of the span's used points (a trade's own row includes its types), call totals, and the shared cell maximum
+  // over every row on screen (expanded type rows included).
+  var HISTORY_SECTIONS = [["core", "Core"], ["trade", "Trades"], ["daemon", "Daemons"], ["memory", "Memory"]];
+  function historyRows(doc, expanded) {
+    var used = doc && doc.usage && doc.usage.used_pts > 0 ? doc.usage.used_pts : 0;
+    var specs = (doc && doc.specialists) || [], out = [], max = 0;
+    function sum(a) { return (a || []).reduce(function (x, y) { return x + y; }, 0); }
+    function share(p) { return used > 0 ? (p || 0) / used : 0; }
+    var known = HISTORY_SECTIONS.map(function (s) { return s[0]; });
+    var secs = HISTORY_SECTIONS.concat([["other", "Other"]]);
+    secs.forEach(function (sec) {
+      var rows = ((doc && doc.agents) || []).filter(function (a) { return sec[0] === "other" ? known.indexOf(a.kind) === -1 : a.kind === sec[0]; });
+      if (!rows.length) return;
+      out.push({ type: "section", key: sec[0], title: sec[1] });
+      rows.forEach(function (a) {
+        var types = specs.filter(function (g) { return g.parent === a.id; }).sort(function (p, q) { return q.runs - p.runs || (p.name < q.name ? -1 : 1); });
+        var runs = types.reduce(function (n, g) { return n + (g.runs || 0); }, 0);
+        var pts = (a.usage_pts || 0) + types.reduce(function (n, g) { return n + (g.usage_pts || 0); }, 0);
+        var open = !!(expanded && expanded[a.id]) && types.length > 0;
+        out.push({ type: "agent", id: a.id, name: a.id, model: a.model || "", kind: a.kind, calls: a.calls || [], flags: a.flags || [],
+          total: sum(a.calls), share: share(pts), runs: runs, types: types.length, open: open });
+        (a.calls || []).forEach(function (c) { if (c > max) max = c; });
+        if (open) types.forEach(function (g) {
+          out.push({ type: "spec", id: a.id + "\u203a" + g.name, name: g.name, parent: a.id, runs: g.runs, calls: g.calls || [],
+            flags: g.flags || [], total: sum(g.calls), share: share(g.usage_pts) });
+          (g.calls || []).forEach(function (c) { if (c > max) max = c; });
+        });
+      });
+    });
+    return { rows: out, max: max, basis: doc && doc.share_basis === "calls" ? "calls" : "tokens" };
+  }
+
+  // The readout for bin i: its time range, the used % at its end, the burn and how many times the on-pace rate, and the
+  // three busiest agents by calls. peak: the default card's wording.
+  function historyReadout(doc, i, offsetMin) {
+    var from = ms(doc.from), binMs = doc.bin_minutes * 60000, burn = (doc.usage && doc.usage.burn_pts) || [];
+    var target = doc.week && typeof doc.week.target_pct === "number" ? doc.week.target_pct : 87;
+    var rate = target / 10080 * doc.bin_minutes, b = burn[i] || 0;
+    var top = ((doc.agents) || []).map(function (a) { return { id: a.id, n: (a.calls || [])[i] || 0 }; })
+      .filter(function (x) { return x.n > 0; }).sort(function (p, q) { return q.n - p.n || (p.id < q.id ? -1 : 1); }).slice(0, 3);
+    var end = usageAt(pointsOf(doc), from + (i + 1) * binMs);
+    var pace = rate > 0 ? b / rate : 0;
+    return { range: binRangeText(from + i * binMs, binMs, offsetMin), usedEnd: end, burn: b, pace: pace, top: top,
+      burnText: "+" + b.toFixed(2) + " pts (" + pace.toFixed(1) + "\u00d7 pace)",
+      peakText: "+" + b.toFixed(2) + " pts (" + pace.toFixed(1) + "\u00d7 pace)" + (top.length ? " \u00b7 busiest " + top[0].id + ", " + top[0].n + " calls" : ""),
+      hoverText: (end === null ? "" : "used " + end.toFixed(1) + "% at end \u00b7 ") + "+" + b.toFixed(2) + " pts (" + pace.toFixed(1) + "\u00d7 pace)" +
+        (top.length ? " \u00b7 " + top.map(function (x) { return x.id + " " + x.n; }).join(", ") : " \u00b7 no calls") };
+  }
+
+  // Which sources the span's readings came from: "live rate limits", "meter" or both, with counts.
+  function usageSources(doc) {
+    var c = {};
+    pointsOf(doc).forEach(function (p) { if (p.src !== "reset") c[p.src] = (c[p.src] || 0) + 1; });
+    var parts = [];
+    if (c.rate_limits) parts.push("live rate limits " + c.rate_limits);
+    if (c.meter) parts.push("meter " + c.meter);
+    Object.keys(c).forEach(function (k) { if (k !== "rate_limits" && k !== "meter") parts.push(k + " " + c[k]); });
+    return parts.length ? "readings: " + parts.join(" \u00b7 ") : "no readings in this span";
+  }
+
   // ---- Step 4: SSE events, connection state, change highlighting, subagent removal ----
   var CONTEXT_HOT = 70;      // SPEC 4.1 / 6: context_pct at or above this is red; crossing it flashes the cell
   var RECONNECT_MS = 5000;   // SPEC 3.5: disconnected this long -> "reconnecting..."
@@ -677,6 +864,10 @@
     formatTokens: formatTokens, contextOf: contextOf,
     LANE_SPANS: LANE_SPANS, LANE_SPAN_KEYS: LANE_SPAN_KEYS, spanOf: spanOf, axisLabels: axisLabels, spanLegend: spanLegend,
     binHeight: binHeight, slideBins: slideBins, spanSegments: spanSegments,
+    HISTORY_SPANS: HISTORY_SPANS, HISTORY_SPAN_KEYS: HISTORY_SPAN_KEYS, historySpanOf: historySpanOf, historyWindow: historyWindow,
+    historyAxis: historyAxis, formatDayTime: formatDayTime, windowText: windowText, binRangeText: binRangeText,
+    heatLevel: heatLevel, usageAt: usageAt, pointsOf: pointsOf, chartGeometry: chartGeometry, burnGeometry: burnGeometry,
+    binWords: binWords, binsWords: binsWords, formatRate: formatRate, historyRows: historyRows, historyReadout: historyReadout, usageSources: usageSources,
     formatAge: formatAge, ageText: ageText, formatMailAge: formatMailAge, mailbox: mailbox,
     isoWall: isoWall, pace: pace, timeline: timeline,
     tickTimes: tickTimes, applyEvent: applyEvent, connectionState: connectionState, formatTimeAt: formatTimeAt,

@@ -33,6 +33,7 @@ class Node_ {
   addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
   fire(t, ev) { (this.listeners[t] || []).forEach((f) => f(Object.assign({ target: this }, ev))); }
   scrollIntoView() {}
+  getBoundingClientRect() { return { left: 0, top: 0, width: 1000, height: 100 }; }
   all(pred, out = []) { this.children.forEach((c) => { if (pred(c)) out.push(c); c.all(pred, out); }); return out; }
 }
 
@@ -58,15 +59,15 @@ async function boot(mutate, opts) {
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
   ids["auth-notice"].hidden = true;   // index.html ships it hidden
   ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
   ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
-  const tabs = ["strips", "wall", "lanes", "mail"].map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
-  const views = ["strips", "wall", "lanes", "mail"].map((v) => { const t = mk("section"); t.attrs["data-view"] = v; t.hidden = true; return t; });
+  const tabs = ["strips", "wall", "lanes", "history", "mail"].map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
+  const views = ["strips", "wall", "lanes", "history", "mail"].map((v) => { const t = mk("section"); t.attrs["data-view"] = v; t.hidden = true; return t; });
   const documentStub = {
     documentElement: mk("html"), title: "FLEET",
-    getElementById: (id) => ids[id], createElement: mk,
+    getElementById: (id) => ids[id], createElement: mk, createElementNS: (ns, t) => { const n = mk(t); n.ns = ns; return n; },
     createTextNode: (t) => { const n = mk("#text"); n._text = String(t); return n; },
     querySelectorAll: (sel) => (sel === ".tab" ? tabs : sel === ".view" ? views : []),
   };
@@ -79,7 +80,7 @@ async function boot(mutate, opts) {
   const fetches = [];
   const posts = [];
   const sandbox = {
-    document: documentStub, location: { hash: "#/strips", host: opts.host, replace() {} }, localStorage: opts.storage || { getItem: () => null, setItem() {} },
+    document: documentStub, location: { hash: opts.hash || "#/strips", host: opts.host, replace() {} }, localStorage: opts.storage || { getItem: () => null, setItem() {} },
     addEventListener(t, f) { (sandbox.winListeners[t] = sandbox.winListeners[t] || []).push(f); }, winListeners: {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; },
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
@@ -140,7 +141,10 @@ test("app.js renders all three views from the sample without error", async () =>
   assert.match(text(ids["body-strips"]), /3 unhandled · oldest 1h 12m/);
   assert.match(text(ids["body-strips"]), /pace now 14\.5% · target 87% · reset Thu 05:00 \(5d 19h\) · projects 95%/);
   assert.match(text(ids["body-strips"]), /\+1\.3 pts ahead of pace/);
-  assert.equal(cls(ids["body-strips"], "slot").length, 2);
+  for (const v of ["body-strips", "body-wall", "body-lanes"]) {
+    assert.equal(cls(ids[v], "slot").length, 0, "SPEC 5.6: the reserved usage-graph slots are gone (History has the graphs)");
+    assert.doesNotMatch(text(ids[v]), /RESERVED|Weekly consumption|Burn rate per hour/);
+  }
   assert.equal(cls(ids["body-strips"], "msg").length, 3);
 
   // Wall
@@ -272,20 +276,18 @@ test("tick: Mailbox amber threshold is strictly past 1 h and follows the synced 
   assert.match(text(ids["body-strips"]), /3 unhandled · oldest 1h 50m/);
 });
 
-test("tick: usage pace moves with the clock (tick position, label flips to on pace, footer, burn line)", async () => {
+test("tick: usage pace moves with the clock (tick position, label flips to on pace, footer)", async () => {
   const { ids, advance } = await boot();
   const pn = cls(ids["body-strips"], "pn")[0];
   const left0 = pn.style.left;
   assert.equal(left0.slice(0, 4), "14.5");
   assert.equal(cls(ids["body-strips"], "delta")[0].className, "delta bad");
-  assert.match(text(ids["body-wall"]), /Last 3h 0\.62 %\/h vs required 0\.51 %\/h to land on 87%\./);
   advance(3 * 3600); // pace_now rises about 0.52 pts/h, so +3 h puts the 15.8 used within 1 pt
   assert.notEqual(pn.style.left, left0);
   assert.equal(cls(ids["body-strips"], "delta")[0].textContent, "on pace");
   assert.equal(cls(ids["body-strips"], "delta")[0].className, "delta good");
   assert.match(text(ids["body-strips"]), /pace now 16\.\d% · target 87% · reset Thu 05:00 \(5d 16h\) · projects \d+%/);
   assert.match(text(ids["body-lanes"]), /on pace/);
-  assert.match(text(ids["body-wall"]), /required 0\.5\d %\/h/);
 });
 
 test("tick: Lanes timeline window slides: positions shrink as time passes, spans are reused", async () => {
@@ -781,7 +783,6 @@ test("collector: usage null shows 'usage unavailable: <reason>' in all views, no
     const t = allText(ids);
     assert.equal((t.match(/usage unavailable: no meter file/g) || []).length, 3);
     assert.doesNotMatch(t, /NaN|undefined|Infinity|projects|pace now/);
-    assert.match(text(ids["body-wall"]), /Burn rate unavailable\./);
     advance(5);
   }
   assert.equal(cls(ids["body-strips"], "pn")[0].style.display, "none");
@@ -1143,4 +1144,193 @@ test("stage 3: the history is read again after 5 minutes; a failure says so and 
   assert.equal(cls(laneOf(h.ids, "vault"), "bin").length, 0);
   assert.ok(cls(laneOf(h.ids, "vault"), "tick").length > 0, "back to ticks");
   assert.equal(n, 2, "15 m reads nothing");
+});
+
+
+// ---- Stage 4: History (SPEC 5.7) ----
+// The snapshot moved to the history sample's moment (Sun 11 Oct 19:18:04, 47.9 %), as serve_sample --moment history.
+const atHistoryMoment = (s) => {
+  s.now = "2026-10-11T19:18:04-04:00";
+  s.usage = { used_pct: 47.9, target_pct: 87, week_start: "2026-10-08T05:00:00-04:00", reset_at: "2026-10-15T05:00:00-04:00",
+    burn_pct_per_h_3h: 0.62, series_hourly: [], observed_at: "2026-10-11T19:18:00-04:00", source: "meter" };
+};
+// A /api/history answer: 7 d at 60 min (168 bins) across the Thu 08 Oct 05:00 reset, readings from the meter until the
+// reset and from the live rate limits after it; vault busiest; pipelines with two specialist types.
+function weekDoc(url) {
+  const q = new URL("http://x" + url).searchParams, bin = +q.get("bin");
+  const size = bin * 60000, reqTo = Date.parse(q.get("to"));   // as history_store.query: whole minutes, bins by span
+  const n = Math.max(1, Math.ceil((reqTo - Date.parse(q.get("from"))) / size - 1e-9));
+  const to = Math.ceil(reqTo / 60000 - 1e-9) * 60000, from = to - n * size;
+  const R = Date.parse("2026-10-08T05:00:00-04:00");
+  const z = () => new Array(n).fill(0), e = () => new Array(n).fill("");
+  const pts = [];
+  for (let t = from; t < to; t += 3600000) {
+    pts.push(t < R ? { t: isoMs(t), used_pct: Math.min(86, 40 + (t - from) / 3600000 * 0.5), source: "meter" }
+      : { t: isoMs(t), used_pct: (t - R) / 3600000 * 0.56, source: "rate_limits" });
+    if (t < R && t + 3600000 > R) { pts.push({ t: isoMs(R), used_pct: 86, source: "meter" }, { t: isoMs(R), used_pct: 0, source: "reset" }); }
+  }
+  const burn = z().map((_, i) => 0.3 + (i % 7) * 0.1); burn[80] = 1.18;
+  const vault = z().map((_, i) => (i % 3) * 10); vault[80] = 101;
+  const orch = z().map((_, i) => (i % 5)); const of = e(); of[10] = "wait"; of[11] = "wait";
+  const pipe = z().map(() => 5); const trunkC = z(); const tf = e(); tf[n - 1] = "off";
+  return { from: isoMs(from), to: isoMs(to), now: "2026-10-11T19:18:04-04:00", bin_minutes: bin,
+    bins: Array.from({ length: n }, (_, i) => isoMs(from + i * size)), retention_days: 8, share_basis: "tokens",
+    week: { start: "2026-10-08T05:00:00-04:00", reset_at: "2026-10-15T05:00:00-04:00", target_pct: 87 },
+    usage: { points: pts, burn_pts: burn, burn_pct_per_h_3h: 0.6, used_pts: 90.1 },
+    agents: [{ id: "vault", kind: "core", model: "Opus", calls: vault, flags: e(), usage_pts: 48, segments: [] },
+             { id: "orchestrator", kind: "core", model: "Opus", calls: orch, flags: of, usage_pts: 22.3, segments: [] },
+             { id: "pipelines", kind: "trade", model: "Sonnet", calls: pipe, flags: e(), usage_pts: 3, segments: [] },
+             { id: "trunk", kind: "memory", model: "Sonnet", calls: trunkC, flags: tf, usage_pts: 0.1, segments: [] }],
+    specialists: [{ parent: "pipelines", name: "gmail_ingest", runs: 61, calls: z().map(() => 2), flags: e(), usage_pts: 1 },
+                  { parent: "pipelines", name: "attachment_store", runs: 79, calls: z().map((_, i) => (i === 5 ? 300 : 1)), flags: e(), usage_pts: 1.4 }],
+    live: [] };
+}
+async function bootHistory(extra) {
+  const asked = [];
+  const h = await boot(atHistoryMoment, Object.assign({ es: true, hash: "#/history",
+    history: (url) => { asked.push(url); return respond(weekDoc(url)); } }, extra));
+  h.es().open();
+  await h.settle();
+  h.asked = asked;
+  return h;
+}
+const hb = (ids) => ids["body-history"];
+const svgCls = (ids, c) => hb(ids).all((n) => n.getAttribute("class") === c);
+const htext = (ids, c) => cls(hb(ids), c).map((n) => text(n));
+
+test("stage 4: History is the fifth tab; it reads 7 d at 60-minute bins by default and shows the SPEC 9 numbers", async () => {
+  const h = await bootHistory();
+  assert.equal(h.asked.length, 1);
+  const q = new URL("http://x" + h.asked[0]).searchParams;
+  assert.equal(q.get("bin"), "60");
+  assert.equal(Date.parse(q.get("to")) - Date.parse(q.get("from")), 7 * 86400e3);
+  const t = text(hb(h.ids));
+  // SPEC 9 acceptance: pace 44.7%, +3.2 pts ahead, projects 93%, reset in 3d 9h (and needs 0.48 %/h, SPEC 4.6)
+  assert.match(t, /47\.9%/);
+  assert.match(t, /\+3\.2 pts ahead of pace/);
+  assert.match(t, /pace 44\.7% · target 87% at reset/);
+  assert.match(t, /next reset Thu 15 Oct 05:00 · in 3d 9h/);
+  assert.match(t, /needed from now 0\.48 %\/h/);
+  assert.match(t, /last 3 h 0\.62 %\/h/);
+  assert.match(t, /projects 93% at reset/);
+  assert.match(t, /used 90\.1 pts/);
+  assert.match(t, /Sun 04 Oct 19:18 → now/);
+  assert.match(t, /Following live · redraws each minute/);
+  assert.match(t, /readings: live rate limits \d+ · meter \d+/, "each point's source, counted");
+  assert.deepEqual(cls(hb(h.ids), "lbls")[0].children.map((c) => c.textContent), ["Tue 06", "Wed 07", "Thu 08", "Fri 09", "Sat 10", "Sun 11"]);
+  const chart = cls(hb(h.ids), "hchart")[0];
+  assert.equal(chart.getAttribute("role"), "img");
+  assert.match(chart.getAttribute("aria-label"), /^Weekly usage 47\.9% against the 87% target line, \+3\.2 pts ahead of pace/);
+  // the weekly reset: both lines drop to 0 there, a marker labelled with its time
+  const resets = cls(hb(h.ids), "reset");
+  assert.equal(resets.length, 1);
+  assert.equal(text(resets[0]), "Weekly reset · Thu 08 Oct 05:00");
+  const used = svgCls(h.ids, "u-line")[0].getAttribute("d");
+  assert.equal((used.match(/M/g) || []).length, 2, "the used line breaks at the reset");
+  assert.equal((svgCls(h.ids, "u-target")[0].getAttribute("d").match(/M/g) || []).length, 2, "one target line per week");
+  assert.ok(svgCls(h.ids, "u-dev")[0].getAttribute("d").endsWith("Z"), "the ahead/behind fill");
+  assert.equal(svgCls(h.ids, "u-line")[0].ns.endsWith("/2000/svg"), true);
+  // the bracket at now
+  assert.equal(text(cls(hb(h.ids), "hbrk")[0]), "+3.2 ahead");
+  // burn row and its rate
+  assert.match(t, /BURN PER HOUR|Burn per hour/);
+  assert.match(t, /dashed = on-pace rate \(0\.52 pts\)/);
+  assert.match(t, /\d+ of 168 hours above pace rate/);
+  assert.equal(cls(hb(h.ids), "hbb").filter((b) => hasCls(b, "peak")).length, 1);
+});
+
+test("stage 4: heatmap sections, levels against the busiest cell on screen, flags, shares; trades expand by type and it is remembered", async () => {
+  const store = memStore();
+  const h = await bootHistory({ storage: store });
+  assert.deepEqual(htext(h.ids, "hsec"), ["Core", "Trades", "Memory"]);
+  const rows = () => cls(hb(h.ids), "hm");
+  assert.deepEqual(rows().map((r) => cls(r, "hnm")[0].textContent), ["vault", "orchestrator", "pipelines", "trunk"]);
+  const vault = rows()[0], cells = cls(vault, "hc");
+  assert.equal(cells.length, 168);
+  assert.equal(cells[80].className, "hc l4", "the busiest cell");
+  assert.equal(cells[0].className, "hc l0");
+  const orch = rows()[1];
+  assert.match(cls(orch, "hc")[10].className, / wait$/);
+  assert.equal(cls(rows()[3], "hc")[167].className, "hc off", "offline with no calls: a dashed line");
+  assert.equal(text(cls(vault, "hshare")[0]), "53.3%" + "1,860".replace("1,860", text(cls(vault, "n")[0])));
+  assert.match(cls(vault, "hcells")[0].getAttribute("aria-label"), /^vault: [\d,]+ tool calls in the span, 53\.3% of usage$/);
+  assert.match(cls(orch, "hcells")[0].getAttribute("aria-label"), /waited on you in 2 bins/);
+  // pipelines: its own 3 pts + its types' 2.4 pts of 90.1
+  const pipe = rows()[2], x = cls(pipe, "xbtn")[0];
+  assert.equal(text(cls(pipe, "hshare")[0]).slice(0, 4), "6.0%");
+  assert.equal(x.getAttribute("aria-expanded"), "false");
+  assert.equal(x.getAttribute("aria-label"), "Show 140 specialist runs by type");
+  assert.equal(cls(x, "xc")[0].textContent, "140 runs");
+  assert.equal(cls(vault, "xbtn")[0].style.display, "none", "no types: no toggle");
+  x.fire("click");
+  assert.equal(x.getAttribute("aria-expanded"), "true");
+  assert.equal(x.getAttribute("aria-label"), "Hide 140 specialist runs by type");
+  assert.equal(store.m["fleet.historyExpanded"], JSON.stringify(["pipelines"]));
+  const subs = cls(hb(h.ids), "sub").filter((r) => hasCls(r, "hm"));
+  assert.deepEqual(subs.map((r) => cls(r, "hnm")[0].textContent + " " + cls(r, "hmd")[0].textContent), ["attachment_store ×79", "gmail_ingest ×61"]);
+  // the type rows are on screen now: 300 calls in one cell is the new maximum, so vault's busiest is no longer l4
+  assert.equal(cls(rows()[0], "hc")[80].className, "hc l3");
+  assert.equal(text(cls(subs[0], "hshare")[0]).slice(0, 4), "1.6%");
+});
+
+test("stage 4: the highlighted column is the peak-burn bin; hovering moves it and the card, leaving returns it", async () => {
+  const h = await bootHistory();
+  const pk = () => cls(hb(h.ids), "hpk").map((p) => p.style.left);
+  const want = (80 / 168 * 100).toFixed(2).replace(/0+$/, "") + "%";
+  assert.ok(pk().length >= 6 && pk().every((l) => l === want), "chart, burn bars and every row: " + pk().join(","));
+  const card = cls(hb(h.ids), "hrd")[0];
+  assert.match(text(card), /Highlighted hour · peak burn/);
+  assert.match(text(card), /\+1\.18 pts \(2\.3× pace\) · busiest vault, 101 calls/);
+  const chart = cls(hb(h.ids), "hchart")[0];
+  chart.fire("pointermove", { clientX: 100 });    // 10% of the 1000 px stub width: bin 16
+  assert.ok(pk().every((l) => l === (16 / 168 * 100).toFixed(2).replace(/0+$/, "") + "%"));
+  assert.match(text(card), /^Highlighted hour[^·]/);
+  assert.match(text(card), /used [\d.]+% at end · \+[\d.]+ pts \([\d.]+× pace\) · vault \d+/);
+  assert.equal(card.style.right, "auto", "left of 62%: the card sits right of the column");
+  chart.fire("pointermove", { clientX: 900 });
+  assert.notEqual(card.style.right, "auto", "past 62%: the card sits left of the column");
+  chart.fire("pointerleave", {});
+  assert.ok(pk().every((l) => l === want));
+  assert.equal(flashed(h.ids).length, 0, "History never flashes");
+});
+
+test("stage 4: spans and steps; a past window is paused; following live re-reads every minute only while shown", async () => {
+  const store = memStore();
+  const h = await bootHistory({ storage: store });
+  const btn = (label) => hb(h.ids).all((n) => n.tag === "button" && n.textContent === label)[0];
+  const earlier = hb(h.ids).all((n) => n.tag === "button" && n.getAttribute("aria-label") === "Earlier")[0];
+  const later = hb(h.ids).all((n) => n.tag === "button" && n.getAttribute("aria-label") === "Later")[0];
+  assert.equal(btn("7 d").getAttribute("aria-pressed"), "true");
+  assert.equal(later.disabled, true, "› is disabled at now");
+  assert.equal(earlier.disabled, true, "an earlier 7 d would start before the 8 days kept (as the reference)");
+  h.advance(61); await h.settle();
+  assert.equal(h.asked.length, 2, "following live: read again after a minute");
+  btn("24 h").fire("click"); await h.settle();
+  assert.equal(store.m["fleet.historySpan"], "24h");
+  assert.equal(new URL("http://x" + h.asked.at(-1)).searchParams.get("bin"), "15");
+  assert.equal(earlier.disabled, false);
+  earlier.fire("click"); await h.settle();
+  const t = text(hb(h.ids));
+  assert.match(t, /Fri 09 Oct 19:1\d → Sat 10 Oct 19:1\d/);
+  assert.match(t, /Paused on a past window · › returns toward now/);
+  assert.equal(later.disabled, false);
+  assert.equal(cls(hb(h.ids), "nowl")[0].style.display, "none", "no 'now' on a past window");
+  assert.equal(cls(hb(h.ids), "hbrk")[0].style.display, "none", "no ahead/behind bracket on a past window");
+  const n = h.asked.length;
+  h.advance(120); await h.settle();
+  assert.equal(h.asked.length, n, "a past window is not re-read");
+  later.fire("click"); await h.settle();
+  assert.match(text(hb(h.ids)), /Sat 10 Oct 19:\d\d → now/);
+  assert.equal(cls(hb(h.ids), "hbrk")[0].style.display, "", "the bracket is back at now");
+  btn("Since reset").fire("click"); await h.settle();
+  assert.match(text(hb(h.ids)), /Thu 08 Oct 05:00 → now/);
+  assert.equal(earlier.disabled, true); assert.equal(later.disabled, true);
+});
+
+test("stage 4: a failed read says so; the other views read nothing for History", async () => {
+  const h = await bootHistory({ history: () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "history is off" }) }) });
+  assert.match(text(cls(hb(h.ids), "hnote")[0]), /History unavailable: history is off/);
+  const s = await bootEs({ history: () => { throw new Error("must not be asked"); } });
+  s.advance(120);
+  assert.equal(s.fetches.filter((u) => u.startsWith("/api/history")).length, 0);
 });

@@ -56,6 +56,16 @@ SCENARIO_SHOTS += tuple(("context-lanes-%s.png" % sfx, "context", "lanes", w, h,
 # Lanes at the long spans (stage 3), from the sample snapshot and the sample history: (file, span button text)
 SPAN_SHOTS = (("lanes-1h-desktop-dark.png", "1 h"), ("lanes-6h-desktop-dark.png", "6 h"), ("lanes-24h-desktop-dark.png", "24 h"))
 BINS_READY = "() => document.querySelectorAll('#view-lanes .bin').length > 0"
+# History (stage 4), as the package's history screenshots: served with --moment history --history-week (the snapshot at
+# Sun 11 Oct 19:18:04, the sample history extended over the week). (file, span button text or None for the 7 d default,
+# width, height, theme)
+HISTORY_SHOTS = (("history-desktop-dark.png", None, 1440, 900, "dark"), ("history-desktop-light.png", None, 1440, 900, "light"),
+                 ("history-phone-dark.png", None, 390, 844, "dark"), ("history-1h-desktop-dark.png", "1 h", 1440, 900, "dark"),
+                 ("history-6h-desktop-dark.png", "6 h", 1440, 900, "dark"), ("history-24h-desktop-dark.png", "24 h", 1440, 900, "dark"),
+                 ("history-reset-desktop-dark.png", "Since reset", 1440, 900, "dark"))
+HISTORY_READY = ("(label) => document.querySelectorAll('#view-history .hc').length > 0 && "
+                 "(!label || (document.querySelector('#view-history .hsegc button.on') || {}).textContent === label) && "
+                 "!document.querySelector('#view-history .hnote:not([hidden])')")
 ICON_PATH = "/fav" + "icon.ico"
 
 
@@ -64,8 +74,10 @@ class RenderError(Exception):
 
 
 class Server:
-    def __init__(self, replay_interval, scenario=None):
-        self.srv = serve_sample.make_server(0, replay_interval, **({"scenario": scenario} if scenario else {}))
+    def __init__(self, replay_interval, scenario=None, **kw):
+        if scenario:
+            kw["scenario"] = scenario
+        self.srv = serve_sample.make_server(0, replay_interval, **kw)
         self.port = self.srv.server_address[1]
         self.url = "http://127.0.0.1:%d/" % self.port
         self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
@@ -300,6 +312,31 @@ def span_shots(browser, url, port, out_dir, problems, bridged, log):
     return files
 
 
+def history_shots(browser, out_dir, problems, bridged, log):
+    files = []
+    with Server(PAUSED_INTERVAL, moment="history", history_week=True) as s:
+        for name, label, w, h, theme in HISTORY_SHOTS:
+            ctx, page = new_page(browser, w, h, problems, Bridge(s.port) if bridged else None)
+            try:
+                load(page, s.url, "history", theme)
+                if label:
+                    page.locator("#view-history .hsegc button", has_text=label).first.click()
+                try:
+                    page.wait_for_function(HISTORY_READY, arg=label, timeout=LIVE_TIMEOUT_MS, polling=50)
+                except Exception:
+                    raise RenderError("%s: the History view never drew" % name)
+                if page.evaluate("document.documentElement.scrollWidth") > w:
+                    raise RenderError("%s: horizontal page scroll at %d px" % (name, w))
+                page.wait_for_timeout(300)
+                page.screenshot(path=os.path.join(out_dir, name), full_page=True)
+            finally:
+                ctx.close()
+            files.append(name)
+            log("wrote %s" % name)
+    check(problems)
+    return files
+
+
 def render_all(out_dir, chromium=CHROMIUM, log=print):
     """Write the 13 PNGs plus the SCENARIO_SHOTS into out_dir. Returns {"files": [...], "after": {...state read from the DOM}, "bridged": bool}.
     Raises RenderError on any page problem."""
@@ -360,6 +397,7 @@ def render_all(out_dir, chromium=CHROMIUM, log=print):
                     ctx.close()
                 check(problems)
             files += scenario_shots(browser, out_dir, problems, bridged, log)
+            files += history_shots(browser, out_dir, problems, bridged, log)
         finally:
             browser.close()
     return {"files": files, "after": after, "bridged": bridged}

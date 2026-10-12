@@ -452,3 +452,79 @@ test("spanSegments: history up to its read, live 15-minute history after, stale 
     [{ state: "working", from: iso(NOW - H), to: null }], NOW, NOW - 600e3);
   assert.deepEqual(sub.map((s) => s.kind + ":" + s.left.toFixed(1)), ["workbase:83.3"], "a subagent's lane starts at its spawn");
 });
+
+// ---- Stage 4: History (SPEC 5.7) ----
+test("history: route, spans, windows and the reference's day labels", () => {
+  assert.deepEqual(L.parseRoute("#/history"), { view: "history", id: null });
+  assert.equal(L.historySpanOf("nope"), "7d");
+  const now = Date.parse("2026-10-11T19:18:00-04:00");
+  const w = L.historyWindow("7d", now, 0);
+  assert.deepEqual([w.toMs - w.fromMs, w.live], [7 * 864e5, true]);
+  assert.equal(L.windowText(w, -240), "Sun 04 Oct 19:18 → now");
+  const back = L.historyWindow("24h", now, 1);
+  assert.equal(L.windowText(back, -240), "Fri 09 Oct 19:18 → Sat 10 Oct 19:18");
+  assert.equal(back.live, false);
+  const r = L.historyWindow("reset", now, 3, Date.parse("2026-10-08T05:00:00-04:00"));
+  assert.deepEqual([L.windowText(r, -240), r.live], ["Thu 08 Oct 05:00 → now", true]);
+  // reference/history.html: Tue 06 at 17.083% ... Sun 11 at 88.512%
+  assert.deepEqual(L.historyAxis("7d", w.fromMs, w.toMs, -240).map((x) => x.text + "@" + x.pct.toFixed(3)),
+    ["Tue 06@17.083", "Wed 07@31.369", "Thu 08@45.655", "Fri 09@59.940", "Sat 10@74.226", "Sun 11@88.512"]);
+  assert.deepEqual(L.historyAxis("24h", now - 864e5, now, -240).map((x) => x.text)[1], "Sun 00:00");
+  assert.equal(L.binRangeText(Date.parse("2026-10-08T12:18:00-04:00"), 3600e3, -240), "Thu 08 Oct 12:18–13:18");
+});
+
+test("history: cell levels, burn geometry (the reference's 0.52-pt rate), readout wording", () => {
+  assert.deepEqual([0, 1, 9, 36, 64, 100].map((c) => L.heatLevel(c, 100)), ["l0", "l1", "l2", "l3", "l4", "l4"]);
+  assert.equal(L.heatLevel(3, 0), "l0");
+  const g = L.burnGeometry([0.5, 1.18, 0.2, 0.6], 60, 87);
+  assert.equal(g.rate.toFixed(2), "0.52");
+  assert.equal(g.peak, 1);
+  assert.equal(g.above, 2);
+  assert.equal(g.heights[1], 100);
+  assert.equal(g.ratePct.toFixed(1), "43.9", "reference/history.html draws the rate at bottom 43.94%");
+  assert.deepEqual([L.binWords(60), L.binWords(15), L.binsWords(60), L.binsWords(15), L.binsWords(1)], ["hour", "15 min", "hours", "bins", "bins"]);
+  // the references' rates: 1 h 0.009, 6 h 0.043, 24 h 0.13, 7 d 0.52
+  assert.deepEqual([1, 5, 15, 60].map((b) => L.formatRate(L.burnGeometry([], b, 87).rate)), ["0.009", "0.043", "0.13", "0.52"]);
+  const doc = { from: "2026-10-08T12:18:00-04:00", bin_minutes: 60, week: { target_pct: 87 },
+    usage: { burn_pts: [1.18], points: [{ t: "2026-10-08T13:00:00-04:00", used_pct: 4.2, source: "meter" }] },
+    agents: [{ id: "vault", calls: [101] }, { id: "inspector", calls: [12] }, { id: "dragoman", calls: [0] }] };
+  const ro = L.historyReadout(doc, 0, -240);
+  assert.equal(ro.range, "Thu 08 Oct 12:18–13:18");
+  assert.equal(ro.peakText, "+1.18 pts (2.3× pace) · busiest vault, 101 calls");
+  assert.equal(ro.hoverText, "used 4.2% at end · +1.18 pts (2.3× pace) · vault 101, inspector 12");
+});
+
+test("history: the chart breaks both lines at a reset and knows each week's target", () => {
+  const R = Date.parse("2026-10-08T05:00:00-04:00"), from = R - 864e5, to = R + 864e5;
+  const iso = (t) => new Date(t).toISOString();
+  const doc = { week: { start: iso(R), reset_at: iso(R + 7 * 864e5), target_pct: 87 },
+    usage: { points: [{ t: iso(from), used_pct: 80, source: "meter" }, { t: iso(R), used_pct: 86, source: "meter" },
+      { t: iso(R), used_pct: 0, source: "reset" }, { t: iso(to - 1), used_pct: 13, source: "rate_limits" }] } };
+  const g = L.chartGeometry(doc, from, to);
+  assert.equal(g.used, "M0.0 20.0L500.0 14.0M500.0 100.0L1000.0 87.0");
+  assert.equal(g.target, "M0.0 25.4L500.0 13.0M500.0 100.0L1000.0 87.6");
+  assert.equal((g.dev.match(/Z/g) || []).length, 2);
+  assert.deepEqual(g.resets.map((r) => r.pct), [50]);
+  assert.equal(g.targetAt(R + 864e5).toFixed(1), "12.4");
+  assert.equal(L.usageAt(L.pointsOf(doc), R + 1), 0);
+  assert.equal(L.usageSources(doc), "readings: live rate limits 1 · meter 2");
+  assert.equal(L.usageSources({ usage: { points: [] } }), "no readings in this span");
+});
+
+test("history: rows by section; a trade's share includes its types; type rows only when open; the shared maximum", () => {
+  const doc = { usage: { used_pts: 10 }, share_basis: "calls",
+    agents: [{ id: "vault", kind: "core", model: "Opus", calls: [5, 1], flags: ["", ""], usage_pts: 5 },
+             { id: "pipelines", kind: "trade", model: "Sonnet", calls: [1, 1], flags: ["", "wait"], usage_pts: 1 },
+             { id: "x", kind: "weird", calls: [0, 0], flags: ["", ""], usage_pts: 0 }],
+    specialists: [{ parent: "pipelines", name: "a", runs: 2, calls: [9, 0], flags: ["", ""], usage_pts: 1 },
+                  { parent: "pipelines", name: "b", runs: 7, calls: [0, 1], flags: ["", ""], usage_pts: 2 }] };
+  const shut = L.historyRows(doc, {});
+  assert.deepEqual(shut.rows.map((r) => r.type === "section" ? "#" + r.title : r.name), ["#Core", "vault", "#Trades", "pipelines", "#Other", "x"]);
+  const p = shut.rows[3];
+  assert.deepEqual([p.runs, p.types, p.share, p.open, p.total], [9, 2, 0.4, false, 2]);
+  assert.equal(shut.max, 5);
+  assert.equal(shut.basis, "calls");
+  const open = L.historyRows(doc, { pipelines: true });
+  assert.deepEqual(open.rows.filter((r) => r.type === "spec").map((r) => r.name + "x" + r.runs + "@" + r.share), ["bx7@0.2", "ax2@0.1"]);
+  assert.equal(open.max, 9, "an open type row counts toward the maximum");
+});

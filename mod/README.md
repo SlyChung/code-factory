@@ -20,6 +20,7 @@ independent. Only these events and fields:
 | `task` | `title` (<= 80 chars, control chars stripped), `done`, `total`; optional `subagent` (v1.2): that subagent's own task list |
 | `context` | `context_pct` 0-100, `tokens.input`, `tokens.output` (session totals; cache reads/writes folded into input); optional `subagent` (v1.2): that subagent's own usage, never added to the parent's. v1.3: `context_tokens` (the live window's input tokens: `session.measure`'s `context.tokens`), `context_limit` + `context_limit_kind` (`compaction` or `window`, see "Context limit"); `context_pct` is then tokens / limit (capped at 100), and absent while tokens are unknown |
 | `subagent_start` / `subagent_stop` | `subagent` id, `name` (the agent TYPE, e.g. `Explore`); `subagent_start` also carries `task` = the subagent's `description` from `$.agent.list()` (cleaned, <= 80 chars). That description is the only subagent text ever sent |
+| `rate_limit` | (v1.3, stage 4) `window: 'seven_day'`, `pct` (0-100, one decimal), optional `resets_at` (ISO): the account's weekly usage as the engine reports it (`session.measure` / `$.session.usage()` `rateLimits`, the `seven_day` entry only; `five_hour` and spend limits are not sent). Sent when the figure or the reset time changes, and with hello after a refused send |
 | `bye` | none |
 
 Every message passes a whitelist validator (`lib/messages.js`); keys outside the table cannot be encoded.
@@ -133,7 +134,7 @@ Other `$` calls: `$.agent.list` (subagent description, type, status), `$.session
 - Calls in flight (v1.3) are forgotten when the main loop's turn completes (a background tool returns at once, so none
   can still be running), when their subagent row ends (no `tool_done` is sent for a removed row), and past 64 at once
   (oldest first).
-- Weekly usage: `$.session.usage().rateLimits` and `session.measure`'s `rateLimits` carry `{kind:'seven_day', percentUsed, resetsAt}` (also `five_hour`), so a mod CAN reach it. It is deliberately NOT sent: protocol v1 has no field for it.
+- Weekly usage (stage 4): `$.session.usage().rateLimits` and `session.measure`'s `rateLimits` carry `{kind:'seven_day', percentUsed, resetsAt}` (also `five_hour`). The `seven_day` entry's `percentUsed` and `resetsAt` are now sent as v1.3 `rate_limit` (nothing else of the rate limits); the collector prefers it over the usage meter while a session reports it.
 
 ## Tests
 

@@ -15,7 +15,7 @@ test('session.start alone sends hello + idle at once, with no timer ever firing'
   deadClock(h);
   await h.fire('session.start', EVENTS['session.start']);
   await settle();
-  assert.deepEqual(h.msgs().map((m) => [m.event, m.state]), [['hello', undefined], ['state', 'idle'], ['context', undefined]]);
+  assert.deepEqual(h.msgs().map((m) => [m.event, m.state]), [['hello', undefined], ['state', 'idle'], ['context', undefined], ['rate_limit', undefined]]);
   assert.equal(h.msgs()[0].agent, 'pipelines');
   // stage 2: the limit is known before any token is (the page shows "— / 160k")
   const c = h.msgs()[2];
@@ -27,7 +27,7 @@ test('session.start with a throwing clock still sends hello + idle', async () =>
   h.$.clock.after = () => { throw new Error('no timers here'); };
   await h.fire('session.start', EVENTS['session.start']);
   await settle();
-  assert.deepEqual(events(h), ['hello', 'state', 'context']);
+  assert.deepEqual(events(h), ['hello', 'state', 'context', 'rate_limit']);
 });
 
 for (const [label, fail] of [
@@ -70,7 +70,7 @@ test('a 409 after the session was known: answered in the same pump, hello first,
   await h.fire('session.start', EVENTS['session.start']); await settle();
   known = false;   // the collector restarted
   await h.fire('turn.start', EVENTS['turn.start']); await settle();
-  assert.deepEqual(seen, [['hello', 'state', 'context'], ['state'], ['hello', 'state', 'context']]);
+  assert.deepEqual(seen, [['hello', 'state', 'context', 'rate_limit'], ['state'], ['hello', 'state', 'context', 'rate_limit']]);
 });
 
 test('a tool call is in flight until next(e) settles: tool with call, then tool_done with the same call', async () => {

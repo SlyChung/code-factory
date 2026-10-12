@@ -7,6 +7,7 @@ What is kept, and nothing else:
   usage     per minute and agent: weighted token usage (input + OUTPUT_WEIGHT x output, x the model's weight)
   runs      one row per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome
   tasks     agent task title / done / total changes, and runs.title: ONLY with keep_titles (collector flag, default off)
+  usage_samples  weekly usage readings: time, percent used, source ("rate_limits" | "meter"), the week's reset time
   meta      schema version and the last flush time
 
 No prompt, argument, result, answer, tool name, path or mail is ever written. The database file is created mode 0600 in
@@ -24,7 +25,7 @@ import stat
 import threading
 import time
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2            # 2: usage_samples (stage 4)
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
 PRUNE_EVERY = 3600.0         # seconds between retention passes
 DEFAULT_RETENTION_DAYS = 7.0
@@ -37,6 +38,10 @@ MODEL_WEIGHT = {"Opus": 5.0, "Fable": 5.0, "Sonnet": 3.0, "Haiku": 1.0}
 DEFAULT_MODEL_WEIGHT = 3.0
 STATES = ("working", "waiting", "idle", "stale", "offline")
 FLAG_RANK = {"waiting": (3, "wait"), "stale": (2, "stale"), "offline": (1, "off")}
+USAGE_EVERY = 60.0           # seconds: at most one usage reading kept per minute (same source and week)
+POINT_EVERY = 300.0          # /api/history usage.points: at most one per 5 minutes (SPEC 3.6), plus the reset points
+BURN_WINDOW = 3 * 3600.0
+SAME_WEEK = 3600.0           # reset times this close are the same week (the meter's and the engine's may differ a little)
 ROSTER = ("vault", "orchestrator", "inspector", "pipelines", "parsers", "dragoman", "sandman", "trunk", "graph")
 
 
@@ -144,6 +149,7 @@ class HistoryStore:
         self.usage = {}        # (minute, agent) -> weighted tokens, buffered
         self.run_add = {}      # run key -> [calls, weighted], buffered
         self.last_prune = 0.0
+        self.last_usage = None # (t, source, resets_at) of the last usage reading kept
         self._recover()
 
     # ------------------------------------------------------------------ schema and restart
@@ -163,8 +169,11 @@ class HistoryStore:
                                                 w INTEGER NOT NULL DEFAULT 0, outcome TEXT NOT NULL, title TEXT);
                 CREATE INDEX IF NOT EXISTS runs_t ON runs(t0, t1);
                 CREATE TABLE IF NOT EXISTS tasks(t REAL NOT NULL, agent TEXT NOT NULL, title TEXT, done INTEGER, total INTEGER);
+                CREATE TABLE IF NOT EXISTS usage_samples(t REAL PRIMARY KEY, used_pct REAL NOT NULL, source TEXT NOT NULL,
+                                                         resets_at REAL NOT NULL);
             """)
-            self.db.execute("INSERT OR IGNORE INTO meta(k, v) VALUES ('schema', ?)", (str(SCHEMA_VERSION),))
+            self.db.execute("INSERT INTO meta(k, v) VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                            (str(SCHEMA_VERSION),))
 
     def _recover(self):
         """A previous run that stopped mid-segment: what it left open ends at its last flush (the collector saw nothing
@@ -286,6 +295,31 @@ class HistoryStore:
             self._state(aid, None, now)
             del self.cur[aid]
 
+    def record_usage(self, t, used_pct, source, resets_at):
+        """One weekly-usage reading (usage_source calls this for every new reading). At most one a minute is kept while
+        the source and the week stay the same."""
+        with self.lock:
+            last = self.last_usage
+            if (last is not None and last[1] == source and abs(last[2] - resets_at) < SAME_WEEK
+                    and abs(t - last[0]) < USAGE_EVERY):
+                return
+            self.last_usage = (t, source, resets_at)
+            self.ops.append(("INSERT OR REPLACE INTO usage_samples(t, used_pct, source, resets_at) VALUES (?, ?, ?, ?)",
+                             (float(t), float(used_pct), str(source), float(resets_at))))
+
+    def hourly_series(self, resets_at):
+        """The week's readings thinned to one an hour (the first, then each at least an hour after the last kept), as
+        usage_source keeps its series: [(t, used_pct, source)]. Survives a restart."""
+        self.flush()
+        with self.lock:
+            rows = self.db.execute("SELECT t, used_pct, source FROM usage_samples WHERE resets_at > ? AND resets_at < ? "
+                                   "ORDER BY t", (resets_at - SAME_WEEK, resets_at + SAME_WEEK)).fetchall()
+        out = []
+        for t, v, src in rows:
+            if not out or t - out[-1][0] >= 3600:
+                out.append((t, v, src))
+        return out
+
     def tick(self):
         """Every TICK seconds: a working agent that went silent turns stale (and back), then flush, then prune."""
         with self.lock:
@@ -338,6 +372,7 @@ class HistoryStore:
                 self.db.execute("DELETE FROM usage WHERE minute < ?", (int(cut // 60),))
                 self.db.execute("DELETE FROM runs WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
                 self.db.execute("DELETE FROM tasks WHERE t < ?", (cut,))
+                self.db.execute("DELETE FROM usage_samples WHERE t < ?", (cut,))
                 self.db.execute("COMMIT")
             except sqlite3.Error:
                 try:
@@ -345,7 +380,7 @@ class HistoryStore:
                 except sqlite3.Error:
                     pass
 
-    def load_rows(self, agents=(), segments=(), calls=(), usage=(), runs=()):
+    def load_rows(self, agents=(), segments=(), calls=(), usage=(), runs=(), samples=()):
         """Bulk rows (the dev server's sample history). agents: (id, kind, parent, name, model); segments: (agent, state,
         t0, t1|None); calls / usage: (minute, agent, n); runs: (row, parent, name, t0, t1|None, calls, w, outcome)."""
         with self.lock:
@@ -359,13 +394,15 @@ class HistoryStore:
             self.db.executemany("INSERT OR REPLACE INTO runs(key, row, parent, name, t0, t1, calls, w, outcome, title) "
                                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
                                 [("%s@%.3f" % (r[0], r[3]),) + tuple(r) for r in runs])
+            self.db.executemany("INSERT OR REPLACE INTO usage_samples(t, used_pct, source, resets_at) VALUES (?, ?, ?, ?)", samples)
             self.db.execute("COMMIT")
 
     # ------------------------------------------------------------------ reading (SPEC 3.6)
     def query(self, frm, to, bin_minutes):
-        """The agents / specialists / live parts of a /api/history response for [frm, to) in bins of bin_minutes. The
-        window ends on the whole minute at or after `to` and holds the bins the span needs, counted back from there; the
-        response's from / to / bins say exactly which. Raises ValueError for a request outside the limits."""
+        """The agents / specialists / live parts of a /api/history response for [frm, to) in bins of bin_minutes. A span
+        of whole bins ends on the whole minute at or after `to`, counted back; any other span starts on the minute at or
+        before `from` and runs whole bins forward; the response's from / to / bins say exactly which. Raises ValueError
+        for a request outside the limits."""
         if bin_minutes not in BINS:
             raise ValueError("bin must be one of 1, 5, 15, 60")
         if not (math.isfinite(frm) and math.isfinite(to)) or to <= frm:
@@ -376,8 +413,15 @@ class HistoryStore:
         # as many bins as the requested span needs (24 h at 15 min is 96), counted back from there.
         size = bin_minutes * 60.0
         n = max(1, int(math.ceil((to - frm) / size - 1e-9)))
-        to = math.ceil(to / 60.0 - 1e-9) * 60.0     # [from, to) is half-open: a whole-minute `to` stays where it is
-        frm = to - n * size
+        if abs(n * size - (to - frm)) < 60:
+            # a span of whole bins (1 h, 6 h, 24 h, 7 d ending now): the bins end on the minute at or after `to`
+            to = math.ceil(to / 60.0 - 1e-9) * 60.0     # [from, to) is half-open: a whole-minute `to` stays where it is
+            frm = to - n * size
+        else:
+            # any other span (since the weekly reset): the bins start on the minute at or before `from`, so a bin
+            # boundary is the reset itself; the last bin may reach past `to`
+            frm = math.floor(frm / 60.0 + 1e-9) * 60.0
+            to = frm + n * size
         if n > MAX_BINS:
             raise ValueError("too many bins")
         self.flush()
@@ -391,6 +435,12 @@ class HistoryStore:
                                        "ORDER BY t0", (to, frm)).fetchall()
             run_rows = self.db.execute("SELECT row, parent, name, t0, t1, calls, w, outcome FROM runs "
                                        "WHERE t0 < ? AND (t1 IS NULL OR t1 > ?) ORDER BY t0", (to, frm)).fetchall()
+            anchor = self.db.execute("SELECT t, used_pct, source, resets_at FROM usage_samples WHERE t < ? ORDER BY t DESC "
+                                     "LIMIT 1", (frm,)).fetchall()
+            sample_rows = anchor + self.db.execute("SELECT t, used_pct, source, resets_at FROM usage_samples "
+                                                   "WHERE t >= ? AND t < ? ORDER BY t", (frm, to)).fetchall()
+            last3 = self.db.execute("SELECT t, used_pct, resets_at FROM usage_samples WHERE t >= ? AND t <= ? ORDER BY t",
+                                    (self.clock() - BURN_WINDOW, self.clock())).fetchall()
 
         def idx(t):
             i = int((t - frm) // size)
@@ -465,6 +515,19 @@ class HistoryStore:
                                 "run_list": g["run_list"]})
         specialists.sort(key=lambda s: (-s["runs"], s["parent"] or "", s["name"] or ""))
 
+        # Weekly usage in the window (stage 4): points with their source, the reset drop, burn per bin, the span's total.
+        usage = self._usage(sample_rows, last3, frm, to, n, size)
+        # usage_pts (SPEC 3.6, 5.7): each row's share of the points used in the span, by weighted tokens; a trade's own
+        # row covers the trade only, its specialists report their own. With no token figure at all: by tool calls.
+        for g in specialists:
+            g["weighted_tokens"] = sum(weight_by.get(i, 0) for i in groups[(g["parent"], g["name"])]["ids"])
+        rows_w = [a["weighted_tokens"] for a in agents] + [g["weighted_tokens"] for g in specialists]
+        rows_c = [sum(a["calls"]) for a in agents] + [sum(g["calls"]) for g in specialists]
+        basis, weights = ("tokens", rows_w) if sum(rows_w) > 0 else ("calls", rows_c)
+        total = float(sum(weights))
+        for row, w in zip(agents + specialists, weights):
+            row["usage_pts"] = round(usage["used_pts"] * w / total, 3) if total > 0 else 0.0
+
         live_out = []
         for row, parent, name, t0, t1, rcalls, rw, outcome in run_rows:
             if t1 is None:   # open runs are the live ones (a restart closes what it finds open, see _recover)
@@ -472,5 +535,61 @@ class HistoryStore:
                                  "calls": series([row], since=t0), "flags": flags([row], since=t0),
                                  "segments": segments([row], since=t0)})
         return {"from": self.iso(frm), "to": self.iso(to), "bin_minutes": bin_minutes,
-                "bins": [self.iso(frm + i * size) for i in range(n)],
+                "bins": [self.iso(frm + i * size) for i in range(n)], "usage": usage, "share_basis": basis,
+                "retention_days": round(self.retention / 86400.0, 3),
                 "agents": agents, "specialists": specialists, "live": live_out}
+
+    def _usage(self, rows, last3, frm, to, n, size):
+        """rows: (t, used, source, resets_at) from the last reading before the window to the window's end. Burn per bin:
+        each rise between consecutive readings spread over the bins between them (a reset is a drop, not a burn)."""
+        seq = []          # (t, used, source): the readings with a weekly reset written out as two points
+        prev = None
+        for t, used, src, resets in rows:
+            if prev is not None and abs(resets - prev[3]) >= SAME_WEEK and prev[3] <= t:
+                r = prev[3]
+                seq.append((r, prev[1], prev[2]))
+                seq.append((r, 0.0, "reset"))
+            seq.append((t, used, src))
+            prev = (t, used, src, resets)
+        burn = [0.0] * n
+        for (t0, u0, _), (t1, u1, _) in zip(seq, seq[1:]):
+            # a rise between two readings is spread over the time between them, bin by bin (readings are minutes
+            # apart, so a 1-minute bin would otherwise show the whole rise in the one bin a reading falls in)
+            if u1 <= u0 or t1 <= t0:
+                continue
+            a, b = max(t0, frm), min(t1, to)
+            i = int((a - frm) // size) if b > a else n
+            while i < n and frm + i * size < b:
+                lo, hi = max(a, frm + i * size), min(b, frm + (i + 1) * size)
+                if hi > lo:
+                    burn[i] += (u1 - u0) * (hi - lo) / (t1 - t0)
+                i += 1
+        points, last_kept = [], None
+        inwin = [p for p in seq if frm <= p[0] < to]
+        before = [p for p in seq if p[0] < frm]
+        if before and inwin and inwin[0][0] > frm and inwin[0][2] != "reset":
+            # the used line starts at the window's edge: the value there, between the readings either side of it
+            (t0, u0, _), (t1, u1, src) = before[-1], inwin[0]
+            inwin.insert(0, (frm, u0 + (u1 - u0) * (frm - t0) / (t1 - t0), src))
+        for k, (t, used, src) in enumerate(inwin):
+            reset = src == "reset" or (k + 1 < len(inwin) and inwin[k + 1][2] == "reset")
+            if reset or last_kept is None or t - last_kept >= POINT_EVERY or k == len(inwin) - 1:
+                points.append({"t": self.iso(t), "used_pct": round(used, 4), "source": src})
+                last_kept = t
+        week = [(t, v) for t, v, resets in last3 if abs(resets - last3[-1][2]) < SAME_WEEK]
+        slope = _slope(week)
+        return {"points": points, "burn_pts": [round(b, 4) for b in burn],
+                "burn_pct_per_h_3h": None if slope is None else round(slope, 4), "used_pts": round(sum(burn), 4)}
+
+
+def _slope(samples):
+    """Least-squares slope in % per hour of [(t, used)]; None below 2 samples or with no spread (as usage_source)."""
+    if len(samples) < 2:
+        return None
+    xs = [(t - samples[0][0]) / 3600.0 for t, _ in samples]
+    ys = [v for _, v in samples]
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    den = sum((x - mx) ** 2 for x in xs)
+    if den == 0:
+        return None
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den

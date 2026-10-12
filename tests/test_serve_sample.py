@@ -689,5 +689,51 @@ class HistoryEndpointTest(unittest.TestCase):
             self.assertEqual(st, 400, q)
 
 
+
+class HistoryMomentTest(unittest.TestCase):
+    """--moment history and --history-week (stage 4)."""
+
+    def test_the_snapshot_at_the_history_moment(self):
+        srv = serve_sample.make_server(0, moment="history")
+        try:
+            snap = json.loads(srv.snapshot_bytes().decode("utf-8"))
+        finally:
+            srv.server_close()
+        orig = serve_sample.load_sample()
+        self.assertEqual(snap["now"], "2026-10-11T19:18:04-04:00")
+        self.assertEqual((snap["usage"]["used_pct"], snap["usage"]["burn_pct_per_h_3h"], snap["usage"]["source"]), (47.9, 0.62, "meter"))
+        self.assertEqual(snap["usage"]["week_start"], "2026-10-08T05:00:00-04:00")
+        ts = lambda x: datetime.datetime.fromisoformat(x).timestamp()
+        for a, b in zip(orig["agents"], snap["agents"]):
+            self.assertEqual(a["state"], b["state"])
+            self.assertEqual(ts(orig["now"]) - ts(a["last_update"]), ts(snap["now"]) - ts(b["last_update"]), a["id"])
+        self.assertEqual(len(snap["mail"]), len(orig["mail"]))
+
+    def test_the_default_moment_is_the_file_byte_for_byte(self):
+        srv = serve_sample.make_server(0)
+        try:
+            with open(serve_sample.SNAPSHOT, "rb") as f:
+                self.assertEqual(srv.snapshot_bytes(), f.read())
+        finally:
+            srv.server_close()
+        with self.assertRaises(ValueError):
+            serve_sample.make_server(0, moment="tomorrow")
+
+    def test_the_synthetic_week_covers_7_days_with_the_reset(self):
+        from urllib.parse import quote
+        srv = serve_sample.make_server(0, moment="history", history_week=True)
+        try:
+            now = datetime.datetime.fromisoformat(srv.sample["now"])
+            st, d = srv.history_doc("from=%s&to=%s&bin=60" % (quote((now - datetime.timedelta(days=7)).isoformat()), quote(now.isoformat())))
+        finally:
+            srv.server_close()
+        self.assertEqual((st, len(d["bins"]), d["share_basis"]), (200, 168, "tokens"))
+        resets = [p for p in d["usage"]["points"] if p["source"] == "reset"]
+        self.assertEqual([p["t"] for p in resets], ["2026-10-08T05:00:00-04:00"])
+        self.assertTrue(all(sum(a["calls"][:24]) > 0 for a in d["agents"] if a["id"] in ("vault", "inspector")))
+        self.assertAlmostEqual(sum(a["usage_pts"] for a in d["agents"]) + sum(g["usage_pts"] for g in d["specialists"]),
+                               d["usage"]["used_pts"], places=2)
+
+
 if __name__ == "__main__":
     unittest.main()
