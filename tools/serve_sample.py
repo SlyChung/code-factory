@@ -36,6 +36,11 @@ calls, segments and runs are repeated a day earlier each time, and the weekly us
 time-of-day shape: the current week from 0 at its start up to the sample's first reading, the previous week from 0 up to
 88 % at the reset. SYNTHETIC: for screenshots and trying the History view, not data.
 
+--awaiting (item 7) serves the item 7 package's sample-snapshot-merged.json instead: the base sample with every agent's
+`awaiting` list, each message's `asks` and sources.letters merged in (SPEC-awaiting §8.8), at Fri 09 Oct 09:01:42. With
+--moment history its times move like the base sample's, and the history store also holds the package's
+sample-history-owed.json owed spans (moved by the same whole minutes), so /api/history returns `owed`.
+
 --scenario context (stage 2) gives every sample agent its context as "tokens / limit": the token figures of the v2
 Lanes reference (vault 256k / 400k ... trunk — / 500k) are sent as protocol v1.3 `context` lines through the real
 Fleet, and the `context_*` fields the Fleet builds are laid onto copies of the sample's agents, sent once as `agent`
@@ -75,6 +80,8 @@ sys.dont_write_bytecode = _bytecode
 STATIC = os.path.join(ROOT, "static")
 SNAPSHOT = os.path.join(ROOT, "design", "fleet-monitor-handoff", "sample-snapshot.json")
 SAMPLE_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-handoff-v2", "sample-history.json")
+AWAITING_SNAPSHOT = os.path.join(ROOT, "design", "fleet-monitor-item7-awaiting", "sample-snapshot-merged.json")
+OWED_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-item7-awaiting", "sample-history-owed.json")
 # The v2 package's sample uses the pre-rename names (design/README.md); the board uses the live roster's.
 RENAME = {"vault_agent": "vault", "pipeline": "pipelines", "parser": "parsers", "memory_trunk": "trunk"}
 HOST = "127.0.0.1"
@@ -108,9 +115,11 @@ def resolve_static(rel):
 
 # ---------------------------------------------------------------- the fake event script
 
-def load_sample():
-    with open(SNAPSHOT, "rb") as f:
-        return json.loads(f.read().decode("utf-8"))
+def load_sample(awaiting=False):
+    with open(AWAITING_SNAPSHOT if awaiting else SNAPSHOT, "rb") as f:
+        snap = json.loads(f.read().decode("utf-8"))
+    snap.pop("_note", None)
+    return snap
 
 
 def frame(event, data):
@@ -342,6 +351,8 @@ def at_history_moment(sample):
     snap["now"] = new.isoformat()
     for a in snap["agents"]:
         a["last_update"], a["state_since"] = mv(a["last_update"]), mv(a["state_since"])
+        for e in a.get("awaiting") or []:
+            e["since"] = mv(e["since"])
         h = a.get("history") or {}
         for sg in h.get("segments", []):
             sg["from"], sg["to"] = mv(sg["from"]), mv(sg["to"])
@@ -362,7 +373,7 @@ def at_history_moment(sample):
     return snap
 
 
-def load_sample_history(sample, week=False):
+def load_sample_history(sample, week=False, owed=False):
     """An in-memory history store (the collector's own HistoryStore, so GET /api/history runs the real query) holding
     the v2 package's sample-history.json: moved in time so its `now` is the snapshot's `now`, to the minute (the two samples are of
     the same simulated fleet, SPEC 3), names mapped to the live roster (RENAME). The sample has calls per 15-minute bin;
@@ -427,7 +438,15 @@ def load_sample_history(sample, week=False):
     if week:
         segments, calls, runs, samples = _tile_week(doc, frm, size, shift, segments, calls, runs, samples, ts)
         usage = usage + [(m - k * 1440, a, w) for k in range(1, 8) for m, a, w in usage]
-    store.load_rows(agents=agents, segments=segments, calls=calls, usage=usage, runs=runs, samples=samples)
+    owed_rows = []
+    if owed:     # item 7: the package's owed spans, on the same clock as the sample history. graph (memory, after trunk,
+        # SPEC-awaiting §8.8) is not in the set-two sample; it gets a row, idle over the window, so its band shows.
+        agents.append(("graph", "memory", None, "graph", "Sonnet"))
+        segments.append(("graph", "idle", frm - 8 * 86400, None))
+        with open(OWED_HISTORY, "rb") as f:
+            for o in json.loads(f.read().decode("utf-8"))["owed"]:
+                owed_rows.append((o["agent"], o["to"], ts(o["since"]), None if o["until"] is None else ts(o["until"])))
+    store.load_rows(agents=agents, segments=segments, calls=calls, usage=usage, runs=runs, samples=samples, owed=owed_rows)
     moved = json.loads(json.dumps(doc))
     moved["now"], moved["from"], moved["to"] = iso(ts(doc["now"])), iso(ts(doc["from"])), iso(ts(doc["to"]))
     for p in moved["usage"]["points"]:
@@ -666,14 +685,15 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, addr, handler, replay_interval, ping_interval, handled_enabled=False,
-                 request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False):
+                 request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False, awaiting=False):
         super().__init__(addr, handler)
         self.moment = moment
+        self.awaiting = awaiting
         self.scenario = scenario
         self.request_timeout = request_timeout
         self.replay_interval = replay_interval
         self.ping_interval = ping_interval
-        self.sample = load_sample()  # never modified; handled state lives in self.handled
+        self.sample = load_sample(awaiting)  # never modified; handled state lives in self.handled
         if moment == "history":
             self.sample = at_history_moment(self.sample)
         self.stop = threading.Event()
@@ -684,7 +704,7 @@ class Server(ThreadingHTTPServer):
         self.extra = {}     # replay-created messages the server has seen (msg-0419), so they can be marked too
         self.subscribers = []
         self.clock = Replay(self.sample)  # handled_at = sample.now + seconds since the server started
-        self.history, self.history_sample = load_sample_history(self.sample, week=history_week)
+        self.history, self.history_sample = load_sample_history(self.sample, week=history_week, owed=awaiting)
 
     def history_doc(self, query):
         """GET /api/history (SPEC 3.6) from the in-memory sample history: the collector's own query code."""
@@ -702,7 +722,7 @@ class Server(ThreadingHTTPServer):
         updated. The file on disk is never written."""
         with self.lock:
             marks = dict(self.handled)
-        if not marks and self.moment == "snapshot":
+        if not marks and self.moment == "snapshot" and not self.awaiting:
             with open(SNAPSHOT, "rb") as f:
                 return f.read()
         snap = copy.deepcopy(self.sample)
@@ -774,13 +794,14 @@ MOMENTS = ("snapshot", "history")
 
 
 def make_server(port=8765, replay_interval=REPLAY_INTERVAL, ping_interval=PING_INTERVAL, handled_enabled=False,
-                request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False):
+                request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False,
+                awaiting=False):
     if scenario is not None and scenario not in SCENARIOS:
         raise ValueError("unknown scenario %r" % (scenario,))
     if moment not in MOMENTS:
         raise ValueError("unknown moment %r" % (moment,))
     return Server((HOST, port), Handler, replay_interval, ping_interval, handled_enabled, request_timeout, scenario,
-                  moment, history_week)
+                  moment, history_week, awaiting)
 
 
 def main(argv=None):
@@ -794,6 +815,8 @@ def main(argv=None):
                     help="play a scripted scenario through the real collector Fleet instead of the default replay")
     ap.add_argument("--moment", choices=MOMENTS, default="snapshot",
                     help="serve the snapshot as it is (default) or moved to the history sample's moment (Sun 11 Oct 19:18:04)")
+    ap.add_argument("--awaiting", action="store_true",
+                    help="serve the item 7 sample (letters awaiting a reply; with --moment history, its owed spans too)")
     ap.add_argument("--history-week", action="store_true",
                     help="extend the 24-hour sample history back over 8 days with SYNTHETIC repeats (7 d / Since reset)")
     args = ap.parse_args(argv)
@@ -804,6 +827,8 @@ def main(argv=None):
         extra["moment"] = args.moment
     if args.history_week:
         extra["history_week"] = True
+    if args.awaiting:
+        extra["awaiting"] = True
     srv = make_server(args.port, args.replay_interval, handled_enabled=args.enable_handled, **extra)
     print("serving on http://localhost:%d (bound %s), replay every %gs, handled POST %s"
           % (srv.server_address[1], HOST, args.replay_interval, "ENABLED (memory only)" if args.enable_handled else "disabled"),

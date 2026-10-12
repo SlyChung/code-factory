@@ -735,5 +735,50 @@ class HistoryMomentTest(unittest.TestCase):
                                d["usage"]["used_pts"], places=2)
 
 
+
+class AwaitingSampleTest(unittest.TestCase):
+    """--awaiting (item 7): the package's merged sample, and its owed spans in /api/history at the history moment."""
+
+    def test_serves_the_merged_sample(self):
+        srv = serve_sample.make_server(0, awaiting=True)
+        try:
+            snap = json.loads(srv.snapshot_bytes().decode("utf-8"))
+        finally:
+            srv.server_close()
+        with open(serve_sample.AWAITING_SNAPSHOT, encoding="utf-8") as f:
+            merged = json.load(f)
+        merged.pop("_note")
+        self.assertEqual(snap, merged)
+        ag = {a["id"]: a for a in snap["agents"]}
+        self.assertEqual([e["to"] for e in ag["orchestrator"]["awaiting"]], ["owner", "vault"])
+        self.assertEqual((ag["graph"]["kind"], [a["id"] for a in snap["agents"]][-2:]), ("memory", ["trunk", "graph"]))
+        self.assertEqual(snap["sources"]["letters"]["ok"], True)
+
+    def test_owed_spans_at_the_history_moment(self):
+        from urllib.parse import quote
+        srv = serve_sample.make_server(0, moment="history", history_week=True, awaiting=True)
+        try:
+            now = datetime.datetime.fromisoformat(srv.sample["now"])
+            orch = [a for a in srv.sample["agents"] if a["id"] == "orchestrator"][0]
+            st, d = srv.history_doc("from=%s&to=%s&bin=60" % (quote((now - datetime.timedelta(days=7)).isoformat()), quote(now.isoformat())))
+        finally:
+            srv.server_close()
+        with open(serve_sample.OWED_HISTORY, encoding="utf-8") as f:
+            owed = json.load(f)["owed"]
+        self.assertEqual(st, 200)
+        self.assertEqual(sorted((o["agent"], o["to"], o["since"], o["until"]) for o in d["owed"]),
+                         sorted((o["agent"], o["to"], o["since"], o["until"]) for o in owed))   # same clock: a whole-minute shift of 0
+        self.assertEqual([a["id"] for a in d["agents"]][-2:], ["trunk", "graph"])
+        self.assertEqual(orch["awaiting"][0]["since"], "2026-10-11T18:06:04-04:00")   # moved with the snapshot: still 1h 12m old
+
+    def test_without_awaiting_nothing_changes(self):
+        srv = serve_sample.make_server(0, moment="history")
+        try:
+            self.assertNotIn("graph", [r[0] for r in srv.history.db.execute("SELECT id FROM agents")])
+            self.assertEqual(srv.history.db.execute("SELECT COUNT(*) FROM owed").fetchone()[0], 0)
+        finally:
+            srv.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

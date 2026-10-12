@@ -240,6 +240,31 @@
 
   // SPEC 5.6: the reserved "Weekly consumption" and "Burn rate per hour" slots are gone; both graphs are on History.
 
+  // Item 7 (SPEC-awaiting §8.1): the "awaiting" chips. W is the whole who-waits-on-whom picture, derived once per render
+  // from every agent's `awaiting` (renderAll). Chips never flash; their ages re-render with the tick like every age.
+  var W = null;
+  function syncChips(host, list) {
+    while (host.children.length > list.length) host.removeChild(host.children[host.children.length - 1]);
+    list.forEach(function (c, i) {
+      var d = host.children[i], link = !!c.href;
+      if (!d || d._link !== link) {   // the owner's chips are links, the others are spans
+        var n = el(link ? "a" : "span");
+        n._link = link;
+        if (d) { host.insertBefore(n, d); host.removeChild(d); } else host.appendChild(n);
+        d = n;
+      }
+      setCls(d, c.cls);
+      setText(d, c.text);
+      if (link) attr(d, "href", c.href);
+      if (c.title) attr(d, "title", c.title); else d.removeAttribute("title");
+      if (c.aria) attr(d, "aria-label", c.aria); else d.removeAttribute("aria-label");
+    });
+    setShow(host, list.length > 0);
+    return list.length > 0;
+  }
+  function chipsOf(a) { return W ? L.chips(a, W, W.snap) : []; }
+  function isAgentName(n) { return !!(W && W.rank[n] !== undefined); }
+
   // Counter rows: [key, label]
   var COUNTERS = [["working", "Working"], ["waiting", "Waiting on you"], ["idle", "Idle"], ["stale", "Stale"], ["offline", "Offline"]];
 
@@ -312,14 +337,16 @@
     r.cval = el("span");
     r.ctx = append(el("div", "c-ctx"), [r.ctrack, r.cval]);
     r.age = el("div", "c-age");
-    append(r.root, [r.state, r.name, r.model, r.task, r.tool, r.ctx, r.age]);
+    r.aw = el("div", "c-aw");                    // item 7: the chip line, a second grid row (SPEC-awaiting §8.3)
+    append(r.root, [r.state, r.name, r.model, r.task, r.tool, r.ctx, r.age, r.aw]);
     r.cells = { tool: r.tool, task: r.task, context: r.ctx }; // what a SPEC 6 cell flash lands on
     s.rows[a.id] = r;
     return r;
   }
   function updateStripsRow(r, a, nested, now) {
     var m = vm(a, now);
-    setCls(r.root, "row s-" + m.st + (nested ? " child" : "") + rmClass(a.id));
+    var aw = syncChips(r.aw, chipsOf(a));
+    setCls(r.root, "row s-" + m.st + (nested ? " child" : "") + (aw ? " has-aw" : "") + rmClass(a.id));
     attr(r.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(r.stLabel, STATE_LABEL[m.st]);
     r.tree.hidden = !nested;
@@ -397,7 +424,9 @@
   function renderMailbox(s, snap, now) {
     var mb = L.mailbox(snap.mail, now);
     var sigM = mb.items.map(function (i) { return i.msg.id; }).join("|");
-    setText(s.mbHead, mb.count ? mb.count + " unhandled · oldest " + mb.oldestText : "no unhandled");
+    var owed = W ? W.ownerOwed : 0;
+    setText(s.mbHead, mb.count ? mb.count + " unhandled" + (owed ? " · " + owed + " waiting on a reply" : "") + " · oldest " + mb.oldestText
+      : "no unhandled");
     if (s.mbSig !== sigM) {
       s.mbSig = sigM;
       s.mbList.textContent = "";
@@ -406,9 +435,9 @@
       mb.items.forEach(function (i) {
         var a = el("a", "msg");
         a.href = "#/mail/" + encodeURIComponent(i.msg.id);
-        var from = el("span", "from"), age = el("span", "age"), sub = el("span", "sub");
-        append(a, [from, age, sub]);
-        s.mbItems[i.msg.id] = { a: a, from: from, age: age, sub: sub };
+        var from = el("span", "from"), age = el("span", "age"), subT = el("span"), owd = el("span", "owd");
+        append(a, [from, age, append(el("span", "sub"), [subT, owd])]);
+        s.mbItems[i.msg.id] = { a: a, from: from, age: age, sub: subT, owd: owd };
         s.mbList.appendChild(a);
       });
     }
@@ -418,6 +447,9 @@
       setText(o.from, i.msg.from_name || i.msg.from);
       setText(o.age, i.ageText);
       setText(o.sub, i.msg.subject);
+      var owes = i.msg.asks === true && !i.msg.handled;          // item 7 §8.3: "reply owed" after the subject
+      setText(o.owd, owes ? "reply owed" : "");
+      setShow(o.owd, owes);
     });
   }
 
@@ -457,7 +489,8 @@
     t.mk = el("i", "mk"); t.mk.setAttribute("aria-hidden", "true");
     t.chipLabel = el("span");
     t.age = el("span", "age mono");
-    append(t.root, [append(el("div", "t-top"), [append(el("span", "chip"), [t.mk, t.chipLabel]), t.age])]);
+    t.aw = el("span", "t-aw");                   // item 7: the chips, a full-width row under the state line (§8.4)
+    append(t.root, [append(el("div", "t-top"), [append(el("span", "chip"), [t.mk, t.chipLabel]), t.aw, t.age])]);
     t.name = el("div", "t-name"); t.meta = el("div", "t-meta"); t.task = el("div", "t-task");
     t.fill = el("div", "fill pf"); t.track = append(el("div", "track"), [t.fill]); t.n = el("span", "n mono");
     t.tool = el("span", "tool mono");
@@ -471,6 +504,7 @@
   }
   function updateWallTile(t, a, mini, now) {
     var m = vm(a, now);
+    syncChips(t.aw, chipsOf(a));
     setCls(t.root, "tile s-" + m.st + (mini ? " mini" : "") + rmClass(a.id));
     attr(t.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(t.chipLabel, STATE_LABEL[m.st]);
@@ -610,7 +644,8 @@
     lgWait.setAttribute("aria-hidden", "true"); lgStale.setAttribute("aria-hidden", "true");
     l.legend = append(el("div", "legend"), [append(el("span"), [l.legMark, l.legText]),
       append(el("span"), [lgWait, document.createTextNode("waiting on you")]),
-      append(el("span"), [lgStale, document.createTextNode("stale")])]);
+      append(el("span"), [lgStale, document.createTextNode("stale")]),
+      append(el("span"), [oweKey(), document.createTextNode("owed a reply: you \u00b7 others \u00b7 loop")])]);
     l.labels = el("span", "lbls");
     l.ticks = append(el("div", "ticks mono"), [l.labels, el("span", "nowl", "now")]);
     l.ticks.setAttribute("aria-hidden", "true");
@@ -619,6 +654,12 @@
     append(l.host, [axis, l.secHost]);
     append(body, [hd, l.attn, l.host]);
     return l;
+  }
+  // Item 7 §8.2: the "owed a reply" key, three 12 x 3 px swatches (Lanes and History legends).
+  function oweKey() {
+    var k = append(el("i", "lg-owe"), [el("b", "a"), el("b", "g"), el("b", "r")]);
+    k.setAttribute("aria-hidden", "true");
+    return k;
   }
   function lane(l, a) {
     var o = l.lanes[a.id];
@@ -629,7 +670,8 @@
     o.who = append(el("div", "who"), [o.nm, o.km]);
     o.tl = el("div", "track-l"); o.tl.setAttribute("aria-hidden", "true");
     o.grid = el("span", "grid-l"); o.segs = el("span", "segs"); o.ticks = el("span", "ticks-h"); o.bins = el("span", "bins");
-    append(o.tl, [o.grid, o.segs, o.ticks, o.bins]);
+    o.owe = el("span", "owes");                  // item 7: the 3 px "owed a reply" band along the bottom of the track
+    append(o.tl, [o.grid, o.segs, o.ticks, o.bins, o.owe]);
     o.mk = el("i", "mk"); o.mk.setAttribute("aria-hidden", "true");
     o.stLabel = el("span"); o.tool = el("span", "tool");
     o.age = el("span", "age mono");
@@ -639,8 +681,9 @@
     o.tok = el("span", "tok");
     var mTask = append(el("span", "m"), [o.trk, o.frac]);
     var mCtx = append(el("span", "m ctx"), [document.createTextNode("ctx"), o.ctrk, o.cval, o.tok]);
+    o.aws = el("div", "aws");                    // item 7: the chip line between the task and the meters
     o.now = append(el("div", "now"), [
-      append(el("span", "st"), [o.mk, o.stLabel, o.tool]), o.age, o.task,
+      append(el("span", "st"), [o.mk, o.stLabel, o.tool]), o.age, o.task, o.aws,
       append(el("div", "meters"), [mTask, mCtx])]);
     append(o.root, [o.who, o.tl, o.now]);
     o.cells = { tool: o.tool, task: mTask, context: mCtx };
@@ -649,6 +692,11 @@
   }
   function updateLane(o, a, nested, now, win) {
     var m = vm(a, now);
+    syncChips(o.aws, chipsOf(a));
+    // Item 7 §8.2: from the agent's oldest owed letter (clipped to the window) to now, the highest level open wins.
+    syncSpans(o.owe, (win.owed && win.owed[a.id]) || [], "owe", function (d, b) {
+      setCls(d, "owe " + b.cls); setLeft(d, r2(b.left)); setStyle(d, "width", "max(3px, " + r2(b.width) + "%)");
+    });
     setCls(o.root, "lane s-" + m.st + (nested ? " child" : "") + (o.hl ? " hl" : "") + rmClass(a.id));
     attr(o.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(o.nm, a.name);
@@ -732,14 +780,36 @@
     setTimeout(function () { o.hl = false; o.root.classList.remove("hl"); }, 1600);
   }
 
+  // "Needs you" (SPEC 5.4 + item 7 §8.2), in this order: one LOOP card per loop, Waiting on you, Mailbox (with how
+  // many letters the owner owes a reply), Others owe (every owed letter not owed by the owner; hidden at zero).
+  function showWaits() {
+    location.hash = "#/mail";
+    setTimeout(function () { var n = document.getElementById("waits"); if (n && n.scrollIntoView) n.scrollIntoView({ block: "start" }); }, 0);
+  }
+  function waitsLink(text) {
+    var b = el("a", "btn", text);
+    b.href = "#/mail";
+    b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); showWaits(); });
+    return b;
+  }
   function renderAttn(l, snap, now) {
     var waiting = snap.agents.filter(function (a) { return L.displayState(a, now) === "waiting"; });
     var mb = L.mailbox(snap.mail, now);
-    var sig = waiting.map(function (a) { return a.id + ">" + (a.waiting_message_id || ""); }).join("|") + "#" + (mb.count ? 1 : 0);
+    var loops = W ? W.loops : [], others = W ? L.othersOwe(W) : { total: 0 };
+    var sig = loops.map(function (lp) { return lp.title; }).join("|") + "#" +
+      waiting.map(function (a) { return a.id + ">" + (a.waiting_message_id || ""); }).join("|") + "#" + (mb.count ? 1 : 0) + "#" + (others.total ? 1 : 0);
     if (l.attnSig !== sig) {
       l.attnSig = sig;
       l.attn.textContent = "";
       l.cards = {};
+      l.loopCards = [];
+      loops.forEach(function () {
+        var c = el("div", "card lp");
+        var lbl = el("span", "lbl"), ttl = el("span", "ttl"), sub = el("span", "sub");
+        append(c, [append(el("div", "body"), [lbl, ttl, sub]), waitsLink("Show")]);
+        l.loopCards.push({ lbl: lbl, ttl: ttl, sub: sub });
+        l.attn.appendChild(c);
+      });
       waiting.forEach(function (a) {
         var c = el("div", "card w");
         var lbl = el("span", "lbl"), ttl = el("span", "ttl", a.name), sub = el("span", "sub");
@@ -759,14 +829,27 @@
       });
       if (mb.count) {
         var c2 = el("div", "card mb");
-        l.mbLbl = el("span", "lbl"); l.mbTtl = el("span", "ttl"); l.mbSub = el("span", "sub");
+        l.mbLbl = el("span", "lbl"); l.mbN = el("span"); l.mbOwd = el("span", "owd"); l.mbSub = el("span", "sub");
+        l.mbTtl = append(el("span", "ttl"), [l.mbN, l.mbOwd]);
         var link = el("a", "btn", "Mailbox");
         link.href = "#/mail";
         append(c2, [append(el("div", "body"), [l.mbLbl, l.mbTtl, l.mbSub]), link]);
         l.attn.appendChild(c2);
       }
-      l.attn.hidden = !(waiting.length || mb.count);
+      if (others.total) {
+        var c3 = el("div", "card ot");
+        l.otLbl = el("span", "lbl"); l.otTtl = el("span", "ttl"); l.otSub = el("span", "sub");
+        append(c3, [append(el("div", "body"), [l.otLbl, l.otTtl, l.otSub]), waitsLink("Who waits")]);
+        l.attn.appendChild(c3);
+      }
+      l.attn.hidden = !(loops.length || waiting.length || mb.count || others.total);
     }
+    loops.forEach(function (lp, i) {
+      var c = l.loopCards[i];
+      setText(c.lbl, "Loop \u00b7 stuck " + L.formatOwedAge(lp.ageSec));
+      setText(c.ttl, lp.title);
+      setText(c.sub, lp.sub);
+    });
     waiting.forEach(function (a) {
       var c = l.cards[a.id];
       setText(c.lbl, "Waiting on you · " + L.formatAge((now - Date.parse(a.state_since)) / 1000));
@@ -774,10 +857,17 @@
     });
     if (mb.count && l.mbLbl) {
       setText(l.mbLbl, "Mailbox · oldest " + mb.oldestText);
-      setText(l.mbTtl, mb.count + " unhandled");
+      setText(l.mbN, mb.count + " unhandled");
+      var owed = W ? W.ownerOwed : 0;
+      setText(l.mbOwd, owed ? " \u00b7 " + owed + " waiting on a reply" : "");
       var seen = [];
       mb.items.forEach(function (i) { var n = i.msg.from_name || i.msg.from; if (seen.indexOf(n) === -1) seen.push(n); });
       setText(l.mbSub, seen.join(" · "));
+    }
+    if (others.total && l.otLbl) {
+      setText(l.otLbl, "Others owe \u00b7 oldest " + L.formatOwedAge(others.oldestSec));
+      setText(l.otTtl, others.total === 1 ? "1 reply" : others.total + " replies");
+      setText(l.otSub, others.text);
     }
   }
 
@@ -911,6 +1001,7 @@
     reconcile(l.secHost, wraps);
     prune(l.lanes, snap.agents);
     var win = lanesWindow(snap, now);
+    win.owed = L.owedBands(L.awaitingSpans(snap), win.fromMs, win.toMs, now, isAgentName);
     renderAxis(l, win);
     secs.forEach(function (sec) {
       sec.items.forEach(function (it) { updateLane(l.lanes[it.agent.id], it.agent, it.nested, now, win); });
@@ -973,7 +1064,8 @@
     ramp.appendChild(document.createTextNode("more"));
     h.legCalls = el("span");
     function sw(cls, text) { var i = el("i", "hsw " + cls); i.setAttribute("aria-hidden", "true"); return append(el("span"), [i, document.createTextNode(text)]); }
-    append(legend, [ramp, h.legCalls, sw("hsw-wait", "waited on you"), sw("hsw-stale", "went stale"), sw("hsw-off", "offline")]);
+    append(legend, [ramp, h.legCalls, sw("hsw-wait", "waited on you"), sw("hsw-stale", "went stale"), sw("hsw-off", "offline"),
+      append(el("span"), [oweKey(), document.createTextNode("owed a reply: you \u00b7 others \u00b7 loop")])]);
     append(bar, [segc, append(el("div", "hsteps"), [h.prev, h.next]), append(el("div", "hwin"), [h.winB, h.winS]), legend]);
 
     var sec = el("section", "hist");
@@ -1187,6 +1279,9 @@
     hState.peak = bg.peak;
     // heatmap rows
     var hr = L.historyRows(d, hState.open);
+    var known = {};
+    (d.agents || []).forEach(function (a) { known[a.id] = true; });
+    var bands = L.owedBands(L.historySpans(d), from, to, now, function (x) { return !!known[x] || isAgentName(x); });
     setText(h.colh, hr.basis === "calls" ? "Share of calls \u00b7 calls" : "Share of usage \u00b7 calls");
     var nodes = [], seen = {};
     hr.rows.forEach(function (row) {
@@ -1197,7 +1292,7 @@
       }
       var o = h.rows[row.id] || (h.rows[row.id] = historyRow(row));
       seen[row.id] = true;
-      updateHistoryRow(o, row, hr.max, n);
+      updateHistoryRow(o, row, hr.max, n, bands);
       nodes.push(o.root);
     });
     Object.keys(h.rows).forEach(function (k) { if (!seen[k]) delete h.rows[k]; });
@@ -1223,12 +1318,22 @@
     o.cellsIn = el("span", "hcin"); o.pk = el("span", "hpk");
     append(o.cells, [o.cellsIn, o.pk]);
     hoverOn(o.cells);
+    // Item 7 §8.5: a main agent's row gets the 3 px "owed a reply" band 2 px under its cells; type rows have none.
+    o.cw = append(el("div", "hcw"), [o.cells]);
+    if (row.type === "agent") {
+      o.owb = el("div", "owb");
+      o.owb.setAttribute("aria-hidden", "true");
+      o.cw.appendChild(o.owb);
+    }
     o.fl = el("span", "fl"); o.pct = el("b"); o.n = el("span", "n");
     o.share = append(el("div", "hshare"), [append(el("span", "trk"), [o.fl]), o.pct, o.n]);
-    append(o.root, [o.who, o.cells, o.share]);
+    append(o.root, [o.who, o.cw, o.share]);
     return o;
   }
-  function updateHistoryRow(o, row, max, n) {
+  function updateHistoryRow(o, row, max, n, bands) {
+    if (o.owb) syncSpans(o.owb, (bands && bands[row.id]) || [], "", function (dn, b) {
+      setCls(dn, b.cls); setLeft(dn, r2(b.left)); setStyle(dn, "width", "max(2px, " + r2(b.width) + "%)");
+    });
     setText(o.nm, row.name);
     setText(o.md, row.type === "spec" ? "\u00d7" + row.runs : row.model);
     if (o.x) {
@@ -1309,6 +1414,7 @@
   function buildMail(host) {
     var m = { items: {}, shownId: null, sig: null };
     m.root = el("div", "mail");
+    m.waits = buildWaits();
     // left list
     m.list = el("section", "list");
     attr(m.list, "aria-label", "Inbox");
@@ -1357,8 +1463,121 @@
     append(m.msg, [head, actions, m.body, m.details]);
     append(m.viewer, [m.empty, m.msg]);
     append(m.root, [m.list, m.viewer]);
-    host.appendChild(m.root);
+    append(host, [m.waits.root, m.root]);
     return m;
+  }
+
+  // ---------------------------------------------------------------- Who is waiting on whom (item 7 §8.6)
+  // A panel at the top of Mail. Desktop: the ledger, waiters left and owers right, edges as curves in an SVG that is
+  // stretched to the box (preserveAspectRatio none, non-scaling strokes), arrowheads and labels as HTML. Under 820 px the
+  // CSS swaps it for the list. Everything comes from W, so it changes only when an agent starts or stops waiting.
+  function buildWaits() {
+    var g = { root: el("section", "waits") };
+    attr(g.root, "id", "waits");
+    attr(g.root, "aria-labelledby", "waits-h");
+    var h2 = el("h2", "wk", "Who is waiting on whom");
+    attr(h2, "id", "waits-h");
+    g.ws = el("span", "ws"); g.wsT = el("span"); g.lpn = el("span", "lpn");
+    append(g.ws, [g.wsT, g.lpn]);
+    var key = el("div", "wkey");
+    attr(key, "aria-label", "Key");
+    [["k-you", "owed by you"], ["k-ses", "owed by a design session"], ["", "owed by an agent"], ["k-lp", "loop"]].forEach(function (k) {
+      var i = el("i", k[0] || null); i.setAttribute("aria-hidden", "true");
+      key.appendChild(append(el("span"), [i, document.createTextNode(k[1])]));
+    });
+    g.note = el("p", "wnone");
+    g.body = el("div", "wbody");
+    g.ledger = el("div", "ledger");
+    attr(g.ledger, "role", "img");
+    g.svg = svg("svg", "edges");
+    g.svg.setAttribute("preserveAspectRatio", "none"); g.svg.setAttribute("aria-hidden", "true");
+    g.paths = svg("g");
+    g.svg.appendChild(g.paths);
+    g.brks = el("span", "wbrks"); g.nodes = el("span", "wnodes"); g.heads = el("span", "wheads"); g.labels = el("span", "wlabels");
+    [g.brks, g.heads].forEach(function (n) { n.setAttribute("aria-hidden", "true"); });
+    append(g.ledger, [append(el("span", "lh lh-l"), [document.createTextNode("Waiting")]),
+      append(el("span", "lh lh-r"), [document.createTextNode("Owes a reply")]), g.svg, g.brks, g.nodes, g.heads, g.labels]);
+    g.list = el("div", "wlist");
+    append(g.body, [g.ledger, g.list]);
+    g.foot = el("p", "wfoot");
+    append(g.root, [append(el("div", "wh"), [h2, g.ws, key]), g.note, g.body, g.foot]);
+    return g;
+  }
+  function syncKids(host, list, make, fill) {
+    while (host.children.length > list.length) host.removeChild(host.children[host.children.length - 1]);
+    list.forEach(function (item, i) {
+      var d = host.children[i], want = make(item);
+      if (!d || d._kind !== want) {
+        var n = el(want.split(".")[0], want.split(".")[1] || null);
+        n._kind = want;
+        if (d) { host.insertBefore(n, d); host.removeChild(d); } else host.appendChild(n);
+        d = n;
+      }
+      fill(d, item, i);
+    });
+  }
+  function renderWaits(g, snap, now) {
+    var ok = L.lettersOk(snap), w = W, t = L.waitsText(w);
+    var letters = snap.sources && snap.sources.letters;
+    setText(g.wsT, t.head);
+    setText(g.lpn, t.loops);
+    var empty = !w.edges.length;
+    g.note.hidden = !(empty || !ok);
+    setText(g.note, !ok ? "Letters unavailable: " + (letters && typeof letters.error === "string" && letters.error ? letters.error : "unavailable")
+      : "Nobody is waiting on a reply.");
+    g.body.hidden = empty;
+    setText(g.foot, empty ? "" : t.foot);
+    g.foot.hidden = empty || !t.foot;
+    if (empty) return;
+    var geo = L.ledger(w);
+    attr(g.ledger, "aria-label", t.aria);
+    setStyle(g.ledger, "height", geo.height + "px");
+    attr(g.svg, "viewBox", "0 0 1000 " + geo.height);
+    while (g.paths.children.length > geo.edges.length) g.paths.removeChild(g.paths.children[g.paths.children.length - 1]);
+    geo.edges.forEach(function (e, i) {
+      var p = g.paths.children[i];
+      if (!p || p._svg !== true) { var np = svg("path"); np._svg = true; if (p) { g.paths.insertBefore(np, p); g.paths.removeChild(p); } else g.paths.appendChild(np); p = np; }
+      attr(p, "class", "e " + e.cls);
+      attr(p, "d", e.d);
+    });
+    syncSpans(g.brks, geo.brackets, "brk", function (d, b) {
+      setStyle(d, "top", b.top + "px"); setStyle(d, "height", b.height + "px"); attr(d, "title", b.title);
+    });
+    syncKids(g.nodes, geo.nodes, function (n) { return n.you && w.ownerOwed && firstOwnerId(w) ? "a.node" : "div.node"; }, function (d, n) {
+      var kind = n.you ? "You \u00b7 " + (w.ownerOwed ? w.ownerOwed + " owed" : "nothing owed")
+        : w.rank[n.id] !== undefined ? (w.kindOf[n.id] || "agent") : "design session";
+      if (!d._n) { d._n = el("span", "n"); d._k = el("span", "k"); d._kt = el("span"); d._l = el("span", "l"); append(d._k, [d._kt, d._l]); append(d, [d._n, d._k]); }
+      setCls(d, "node" + (n.you ? " you" : "") + (n.loop ? " lp" : ""));
+      setText(d._n, n.id);
+      setText(d._kt, kind);
+      setText(d._l, n.loop ? " \u00b7 loop" : "");
+      setShow(d._l, !!n.loop);
+      setStyle(d, "top", n.top + "px");
+      if (n.side === "left") { setStyle(d, "left", "0"); setStyle(d, "right", "auto"); setStyle(d, "width", "18%"); }
+      else { setStyle(d, "right", "0"); setStyle(d, "left", "auto"); setStyle(d, "width", "20%"); }
+      if (n.you && d._kind === "a.node") {
+        attr(d, "href", "#/mail/" + encodeURIComponent(firstOwnerId(w)));
+        attr(d, "aria-label", "owner, you owe " + w.ownerOwed + (w.ownerOwed === 1 ? " reply" : " replies") + "; open the oldest");
+      }
+    });
+    syncSpans(g.heads, geo.edges, "ah", function (d, e) {
+      setCls(d, "ah " + e.cls); setStyle(d, "left", "calc(80% - 9px)"); setStyle(d, "top", (e.y2 - 5) + "px");
+    });
+    syncKids(g.labels, geo.edges, function (e) { return e.href ? "a.el" : "span.el"; }, function (d, e) {
+      setCls(d, "el " + e.cls); setText(d, e.label);
+      setStyle(d, "left", "calc(18% + 10px)"); setStyle(d, "top", e.y1 + "px");
+      if (e.href) attr(d, "href", e.href);
+    });
+    syncKids(g.list, t.rows, function (r) { return r.href ? "a.wrow" : "div.wrow"; }, function (d, r) {
+      if (!d._l) { d._l = el("span", "l"); d._r = el("span", "r"); append(d, [d._l, d._r]); }
+      setCls(d, "wrow " + r.cls); setText(d._l, r.l); setText(d._r, r.r);
+      if (r.href) attr(d, "href", r.href);
+    });
+  }
+  function firstOwnerId(w) {
+    var best = null;
+    w.edges.forEach(function (e) { if (e.kind === "you" && e.oldestId && (!best || e.sinceMs < best.sinceMs)) best = e; });
+    return best ? best.oldestId : null;
   }
 
   // Safe Markdown: the node tree from logic.js becomes DOM through createElement/textContent only.
@@ -1397,6 +1616,7 @@
     if (!host) return;
     if (!mail) mail = buildMail(host);
     var m = mail;
+    renderWaits(m.waits, snap, now);
     if (mailRouteId != null) { // arrived by a link: a handled message must be visible, so show All
       var linked = mailMsg(snap, mailRouteId);
       if (linked && linked.handled && mailFilter === "unhandled") mailFilter = "all";
@@ -1419,8 +1639,9 @@
       var id = it.msg.id, o = m.items[id];
       if (!o) {
         o = m.items[id] = { btn: el("button", "item"), from: el("span", "from"), age: el("span", "age"),
-          subj: el("span", "subj"), tag: el("span", "tag") };
+          subj: el("span", "subj"), tag: el("span", "tag"), tagT: el("span"), owd: el("span", "owd") };
         attr(o.btn, "type", "button");
+        append(o.tag, [o.tagT, o.owd]);
         append(o.btn, [o.from, o.age, o.subj, o.tag]);
         o.btn.addEventListener("click", function () { selectMail(id); });
       }
@@ -1429,7 +1650,10 @@
       setText(o.from, it.msg.from_name || it.msg.from);
       setText(o.age, it.ageText);
       setText(o.subj, it.msg.subject);
-      setText(o.tag, it.tagText);
+      setText(o.tagT, it.tagText);
+      var owes = it.msg.asks === true && !it.msg.handled;          // item 7 §8.7
+      setText(o.owd, owes ? (it.tagText ? " \u00b7 " : "") + "reply owed" : "");
+      setShow(o.owd, owes);
       return o.btn;
     });
     Object.keys(m.items).forEach(function (k) { if (!mailMsg(snap, k)) delete m.items[k]; });
@@ -1529,6 +1753,8 @@
 
   // ---------------------------------------------------------------- Boot
   function renderAll(snap, now) {
+    W = L.waits(snap, now);
+    W.snap = snap;
     renderStrips(snap, now);
     renderWall(snap, now);
     renderLanes(snap, now);

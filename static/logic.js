@@ -858,6 +858,274 @@
     return blocks;
   }
 
+  // ================================================================ Item 7: letters awaiting a reply (SPEC-awaiting)
+  // Everything here is derived from each agent's `awaiting` list; nothing is new on the wire but that list,
+  // message.asks and sources.letters.
+  var OWNER = "owner";
+  var OWED_LEVEL = { other: 1, you: 2, loop: 3 };       // §8.2: the highest level open at a moment wins
+  var OWED_CLASS = { 1: "g", 2: "a", 3: "r" };
+
+  // §6 / §8.1: "45s", "47m", "2h 10m", "1d 2h", truncated (26 h 59 m reads 1d 2h; never rounded up).
+  function formatOwedAge(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    if (sec < 60) return sec + "s";
+    if (sec < 3600) return Math.floor(sec / 60) + "m";
+    if (sec < 86400) return Math.floor(sec / 3600) + "h " + pad(Math.floor((sec % 3600) / 60)) + "m";
+    return Math.floor(sec / 86400) + "d " + Math.floor((sec % 86400) / 3600) + "h";
+  }
+  // §10: with sources.letters failing the page shows no chips (and the existing sources notice).
+  function lettersOk(snap) {
+    var s = snap && snap.sources && snap.sources.letters;
+    return !(s && s.ok === false);
+  }
+  // A main agent's awaiting list as the data gives it (owner first, then oldest). Subagents never carry one.
+  function awaitingOf(agent, snap) {
+    if (!agent || agent.kind === "subagent" || !Array.isArray(agent.awaiting) || !lettersOk(snap)) return [];
+    return agent.awaiting.filter(function (e) { return e && typeof e.to === "string" && e.count > 0 && ms(e.since) !== null; });
+  }
+  // The roster as the page knows it: the main agents of the snapshot in section order (core, trades, daemons, memory).
+  function rosterOf(snap) {
+    var out = [];
+    sections((snap && snap.agents) || []).forEach(function (sec) {
+      sec.items.forEach(function (it) { if (it.agent.kind !== "subagent") out.push(it.agent); });
+    });
+    return out;
+  }
+
+  // Loop edges (§8.6): an agent -> agent edge whose recipient can reach the waiter back through agent -> agent edges.
+  // edges: [{from, to}] with `to` an agent; -> {key "from>to": true}, plus the groups (union-find over loop edges).
+  function loopEdges(edges) {
+    var next = {};
+    edges.forEach(function (e) { (next[e.from] = next[e.from] || []).push(e.to); });
+    function reaches(a, b) {
+      var seen = {}, todo = [a];
+      while (todo.length) {
+        var x = todo.pop();
+        if (x === b) return true;
+        if (seen[x]) continue;
+        seen[x] = true;
+        (next[x] || []).forEach(function (y) { todo.push(y); });
+      }
+      return false;
+    }
+    var on = {}, parent = {};
+    function root(x) { if (parent[x] === undefined) parent[x] = x; while (parent[x] !== x) x = parent[x] = parent[parent[x]]; return x; }
+    edges.forEach(function (e) {
+      if (reaches(e.to, e.from)) { on[e.from + ">" + e.to] = true; parent[root(e.from)] = root(e.to); }
+    });
+    var groups = {};
+    Object.keys(parent).forEach(function (x) { (groups[root(x)] = groups[root(x)] || []).push(x); });
+    return { on: on, groups: Object.keys(groups).map(function (k) { return groups[k]; }) };
+  }
+
+  // The whole "who is waiting on whom" picture, from every agent's awaiting. Edges come in roster order of the waiter,
+  // then in the order of its list. kinds: "you" (owed by the owner), "session" (a design session), "agent".
+  function waits(snap, nowMs) {
+    var roster = rosterOf(snap), rank = {}, kindOf = {};
+    roster.forEach(function (a, i) { rank[a.id] = i; kindOf[a.id] = a.kind; });
+    var edges = [];
+    roster.forEach(function (a) {
+      awaitingOf(a, snap).forEach(function (e) {
+        var t = ms(e.since);
+        edges.push({ from: a.id, to: e.to, count: e.count, sinceMs: t, ageSec: Math.max(0, (nowMs - t) / 1000),
+          oldestId: e.to === OWNER && typeof e.oldest_id === "string" && e.oldest_id ? e.oldest_id : null,
+          kind: e.to === OWNER ? "you" : rank[e.to] !== undefined ? "agent" : "session", loop: false });
+      });
+    });
+    var lp = loopEdges(edges.filter(function (e) { return e.kind === "agent"; }));
+    edges.forEach(function (e) { e.loop = !!lp.on[e.from + ">" + e.to]; });
+    var loops = lp.groups.map(function (members) {
+      members.sort(function (x, y) { return rank[x] - rank[y]; });
+      var inLoop = edges.filter(function (e) { return e.loop && members.indexOf(e.from) !== -1; });
+      var formed = Math.max.apply(null, inLoop.map(function (e) { return e.sinceMs; }));
+      var title;
+      if (members.length === 2) title = members[0] + " ⇄ " + members[1];
+      else {   // walk the cycle from the first member, roster-first at every fork
+        var path = [members[0]], at = members[0];
+        while (path.length <= members.length) {
+          var outs = inLoop.filter(function (e) { return e.from === at; }).map(function (e) { return e.to; })
+            .sort(function (x, y) { return rank[x] - rank[y]; });
+          var nx = outs.filter(function (x) { return path.indexOf(x) === -1; })[0];
+          if (nx === undefined) { path.push(members[0]); break; }
+          path.push(nx); at = nx;
+        }
+        title = path.join(" → ");
+      }
+      return { members: members, formedMs: formed, ageSec: Math.max(0, (nowMs - formed) / 1000), title: title,
+        sub: members.length === 2 ? "each is waiting on a reply from the other" : "each is waiting on the next" };
+    }).sort(function (x, y) { return rank[x.members[0]] - rank[y.members[0]]; });
+    var waiting = roster.filter(function (a) { return edges.some(function (e) { return e.from === a.id; }); }).map(function (a) { return a.id; });
+    var owers = [OWNER], sessions = [];
+    edges.forEach(function (e) { if (e.kind === "session" && sessions.indexOf(e.to) === -1) sessions.push(e.to); });
+    sessions.sort();
+    owers = owers.concat(sessions).concat(roster.map(function (a) { return a.id; }).filter(function (id) {
+      return edges.some(function (e) { return e.to === id; });
+    }));
+    var letters = 0, oldest = null;
+    edges.forEach(function (e) { letters += e.count; if (oldest === null || e.sinceMs < oldest) oldest = e.sinceMs; });
+    return { edges: edges, loops: loops, waiting: waiting, owers: owers, kindOf: kindOf, rank: rank,
+      notWaiting: roster.filter(function (a) { return waiting.indexOf(a.id) === -1; }).map(function (a) { return a.id; }),
+      letters: letters, oldestSec: oldest === null ? null : Math.max(0, (nowMs - oldest) / 1000),
+      ownerOwed: edges.reduce(function (n, e) { return n + (e.kind === "you" ? e.count : 0); }, 0) };
+  }
+  function edgeOf(w, from, to) {
+    for (var i = 0; i < w.edges.length; i++) if (w.edges[i].from === from && w.edges[i].to === to) return w.edges[i];
+    return null;
+  }
+  function mailboxKindText(w, name) {
+    return name === OWNER ? "you" : w.rank[name] !== undefined ? "agent" : "design session";
+  }
+
+  // §8.1: the chips of one agent. At most two, then a "+N" chip whose title lists the rest.
+  // -> [{text, cls ("aw an" | "aw lp" | "aw"), href (owner only), title, aria}]
+  function chips(agent, w, snap) {
+    var list = awaitingOf(agent, snap).map(function (e) {
+      var edge = edgeOf(w, agent.id, e.to), loop = !!(edge && edge.loop);
+      var text = "awaiting " + e.to + (e.count > 1 ? " ×" + e.count : "") + " · " +
+        formatOwedAge(edge ? edge.ageSec : 0) + (loop ? " · loop" : "");
+      if (e.to === OWNER) {
+        var id = edge && edge.oldestId;
+        return { text: text, cls: "aw an", href: id ? "#/mail/" + encodeURIComponent(id) : null,
+          title: id ? null : "owner (you)", aria: text + (id ? ", open the oldest letter" : "") };
+      }
+      var title = e.to + " (" + mailboxKindText(w, e.to) + ")";
+      if (loop) {
+        var back = w.edges.filter(function (x) { return x.loop && x.from === e.to; }).map(function (x) { return x.to; });
+        title += " · " + e.to + " is also waiting on " + back.join(", ");
+      }
+      return { text: text, cls: "aw" + (loop ? " lp" : ""), href: null, title: title, aria: null };
+    });
+    if (list.length <= 2) return list;
+    var rest = list.slice(2);
+    return list.slice(0, 2).concat([{ text: "+" + rest.length, cls: "aw", href: null,
+      title: rest.map(function (c) { return c.text; }).join("\n"), aria: null }]);
+  }
+
+  // §8.2 "Others owe": every owed letter not owed by the owner, owers by count then by age.
+  function othersOwe(w) {
+    var by = {}, total = 0, oldest = null;
+    w.edges.forEach(function (e) {
+      if (e.kind === "you") return;
+      total += e.count;
+      if (oldest === null || e.ageSec > oldest) oldest = e.ageSec;
+      var o = by[e.to] || (by[e.to] = { name: e.to, count: 0, age: 0 });
+      o.count += e.count;
+      o.age = Math.max(o.age, e.ageSec);
+    });
+    var owers = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.count - a.count || b.age - a.age || (a.name < b.name ? -1 : 1); });
+    return { total: total, oldestSec: oldest, text: owers.map(function (o) { return o.name + " " + o.count; }).join(" · ") };
+  }
+
+  // §8.2 / §8.5 bands: spans [{agent, to, since (ms), until (ms | null = still open)}] over [fromMs, toMs] -> per
+  // agent [{left, width (percent of the window), level 1..3, cls}]. Moment by moment the highest level open wins; an
+  // agent -> agent span is a loop while the recipient can reach the waiter back through spans open at that moment.
+  // isAgent(name) says whether a recipient is an agent.
+  function owedBands(spans, fromMs, toMs, nowMs, isAgent) {
+    var span = toMs - fromMs, out = {};
+    if (!(span > 0)) return out;
+    var list = spans.map(function (s) {
+      return { agent: s.agent, to: s.to, a: s.since, b: s.until === null || s.until === undefined ? nowMs : s.until };
+    }).filter(function (s) { return s.b > fromMs && s.a < toMs && s.b > s.a; });
+    var cuts = [fromMs, toMs];
+    list.forEach(function (s) { [s.a, s.b].forEach(function (t) { if (t > fromMs && t < toMs) cuts.push(t); }); });
+    cuts.sort(function (x, y) { return x - y; });
+    var per = {};
+    for (var i = 0; i + 1 < cuts.length; i++) {
+      var a = cuts[i], b = cuts[i + 1];
+      if (b <= a) continue;
+      var mid = (a + b) / 2, open = list.filter(function (s) { return s.a <= mid && mid < s.b; });
+      if (!open.length) continue;
+      var lp = loopEdges(open.filter(function (s) { return isAgent(s.to); }).map(function (s) { return { from: s.agent, to: s.to }; })).on;
+      var lv = {};
+      open.forEach(function (s) {
+        var l = s.to === OWNER ? OWED_LEVEL.you : lp[s.agent + ">" + s.to] ? OWED_LEVEL.loop : OWED_LEVEL.other;
+        if (!lv[s.agent] || l > lv[s.agent]) lv[s.agent] = l;
+      });
+      Object.keys(lv).forEach(function (ag) {
+        var segs = per[ag] || (per[ag] = []), last = segs[segs.length - 1];
+        if (last && last.b === a && last.level === lv[ag]) last.b = b;
+        else segs.push({ a: a, b: b, level: lv[ag] });
+      });
+    }
+    Object.keys(per).forEach(function (ag) {
+      out[ag] = per[ag].map(function (s) {
+        var left = (s.a - fromMs) / span * 100;
+        return { left: Math.round(left * 1000) / 1000, width: Math.round((s.b - s.a) / span * 100000) / 1000,
+          level: s.level, cls: OWED_CLASS[s.level] };
+      });
+    });
+    return out;
+  }
+  // The Lanes band source: each agent's current awaiting as open spans.
+  function awaitingSpans(snap) {
+    var out = [];
+    rosterOf(snap).forEach(function (a) {
+      awaitingOf(a, snap).forEach(function (e) { out.push({ agent: a.id, to: e.to, since: ms(e.since), until: null }); });
+    });
+    return out;
+  }
+  // The History band source: /api/history `owed`.
+  function historySpans(doc) {
+    return ((doc && doc.owed) || []).map(function (o) {
+      return { agent: o.agent, to: o.to, since: ms(o.since), until: o.until ? ms(o.until) : null };
+    }).filter(function (s) { return s.since !== null && typeof s.agent === "string" && typeof s.to === "string"; });
+  }
+
+  // §8.6 ledger geometry. Positions are fixed by rule: waiters on the left in roster order (56 px rows of 40 px nodes),
+  // owers on the right (owner first in a 52 px node, then design sessions alphabetically, then agents in roster order).
+  // Edges are cubic curves in a 1000-wide viewBox from x 180 (18 %) to x 800 (80 %), fanned 18 px apart at a waiter and
+  // 10 px apart at an ower. Labels sit at the waiting end.
+  var LEDGER = { top: 30, row: 56, node: 40, you: 52, gap: 12, fanOut: 18, fanIn: 10, x1: 180, x2: 800, pad: 22 };
+  function ledger(w) {
+    var G = LEDGER, left = {}, right = {}, nodes = [];
+    w.waiting.forEach(function (id, i) {
+      var top = G.top + i * G.row;
+      left[id] = { top: top, mid: top + G.node / 2 };
+      nodes.push({ side: "left", id: id, top: top, h: G.node, loop: w.edges.some(function (e) { return e.loop && (e.from === id || e.to === id); }) });
+    });
+    var y = G.top;
+    w.owers.forEach(function (name) {
+      var h = name === OWNER ? G.you : G.node;
+      right[name] = { top: y, mid: y + h / 2 };
+      nodes.push({ side: "right", id: name, top: y, h: h, you: name === OWNER,
+        loop: w.edges.some(function (e) { return e.loop && (e.from === name || e.to === name); }) });
+      y += h + (name === OWNER ? G.gap : G.row - G.node);
+    });
+    var outs = {}, ins = {};
+    w.edges.forEach(function (e) { (outs[e.from] = outs[e.from] || []).push(e); (ins[e.to] = ins[e.to] || []).push(e); });
+    function fan(list, e, step) { var i = list.indexOf(e); return (i - (list.length - 1) / 2) * step; }
+    var edges = w.edges.map(function (e) {
+      var y1 = left[e.from].mid + fan(outs[e.from], e, G.fanOut), y2 = right[e.to].mid + fan(ins[e.to], e, G.fanIn);
+      var label = (e.loop ? "loop · " : "") + plural(e.count, "letter") + " · " + formatOwedAge(e.ageSec);
+      return { from: e.from, to: e.to, y1: y1, y2: y2, cls: e.loop ? "loop" : e.kind, label: label, href: e.oldestId ? "#/mail/" + encodeURIComponent(e.oldestId) : null,
+        d: "M" + G.x1 + " " + y1 + " C" + (G.x1 + 260) + " " + y1 + " " + (G.x2 - 260) + " " + y2 + " " + G.x2 + " " + y2 };
+    });
+    var brackets = w.loops.map(function (lp) {
+      var mids = lp.members.map(function (m) { return left[m] ? left[m].mid : null; }).filter(function (v) { return v !== null; });
+      var lo = Math.min.apply(null, mids), hi = Math.max.apply(null, mids);
+      return { top: lo - 10, height: hi - lo + 20, title: "Loop: " + lp.title };
+    });
+    var bottom = 0;
+    nodes.forEach(function (n) { bottom = Math.max(bottom, n.top + n.h); });
+    return { height: nodes.length ? bottom + G.pad : 0, nodes: nodes, edges: edges, brackets: brackets };
+  }
+  // The graph's words: the header line, the aria-label and the phone list (loops first, then every other edge).
+  function waitsText(w) {
+    var head = plural(w.waiting.length, "agent") + " · " + plural(w.letters, "letter") + " owed a reply" +
+      (w.oldestSec === null ? "" : " · oldest " + formatOwedAge(w.oldestSec));
+    var loopsText = w.loops.length ? " · " + plural(w.loops.length, "loop") + ": " + w.loops.map(function (l) { return l.title; }).join(", ") : "";
+    var aria = "Who is waiting on whom. " + w.edges.map(function (e) {
+      return e.from + " waits on " + e.to + ", " + (e.loop ? "loop · " : "") + plural(e.count, "letter") + " · " + formatOwedAge(e.ageSec);
+    }).join(". ");
+    var rows = w.loops.map(function (l) { return { cls: "loop", l: l.title, r: "loop · " + formatOwedAge(l.ageSec), href: null }; })
+      .concat(w.edges.filter(function (e) { return !e.loop; }).map(function (e) {
+        return { cls: e.kind, l: e.from + " → " + e.to, r: plural(e.count, "letter") + " · " + formatOwedAge(e.ageSec),
+          href: e.oldestId ? "#/mail/" + encodeURIComponent(e.oldestId) : null };
+      }));
+    return { head: head, loops: loopsText, aria: aria, rows: rows,
+      foot: w.notWaiting.length ? "Not waiting on a reply: " + w.notWaiting.join(" · ") : "" };
+  }
+
   var api = { VIEWS: VIEWS, parseRoute: parseRoute, formatClock: formatClock, pageTitle: pageTitle,
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts, runningOf: runningOf, longRun: longRun,
@@ -877,7 +1145,10 @@
     CLIPBOARD_BLOCKED: CLIPBOARD_BLOCKED, mailNewestFirst: mailNewestFirst, mailView: mailView,
     resolveSelection: resolveSelection, nextAfterHandled: nextAfterHandled, mailKicker: mailKicker,
     parseInline: parseInline, parseMarkdown: parseMarkdown,
-    fromParts: fromParts, syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt };
+    fromParts: fromParts, syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt,
+    formatOwedAge: formatOwedAge, lettersOk: lettersOk, awaitingOf: awaitingOf, rosterOf: rosterOf, loopEdges: loopEdges,
+    waits: waits, chips: chips, othersOwe: othersOwe, owedBands: owedBands, awaitingSpans: awaitingSpans,
+    historySpans: historySpans, ledger: ledger, LEDGER: LEDGER, waitsText: waitsText };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.FleetLogic = api;
 })();

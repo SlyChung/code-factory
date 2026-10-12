@@ -234,12 +234,12 @@ main { padding: 0; }
 .bullet .u { position: absolute; left: 0; top: 3px; bottom: 3px; background: var(--fg); }
 .bullet .bm { position: absolute; top: -3px; bottom: -3px; width: 2px; }
 .attn { display: flex; flex-wrap: wrap; gap: 10px; padding: 0 var(--gutter) 18px; }
-.card { flex: 1 1 min(380px, 100%); min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 14px; background: var(--row); border: 1px solid var(--line); }
+.card { flex: 1 1 min(560px, 100%); box-sizing: border-box; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 14px; background: var(--row); border: 1px solid var(--line); }
 .card.w { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--wait) 16%, var(--row)) 0 8px, var(--row) 8px 16px); border: 2px solid var(--wait); }
 .card.w .lbl { color: var(--wait); }
 .card .lbl { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .card .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.card .ttl { font-weight: 700; font-size: 16px; }
+.card .ttl { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .sub { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.mb .sub { color: var(--muted); }
 .card .btn { display: flex; align-items: center; min-height: 44px; padding: 0 16px; font: inherit; font-weight: 700; cursor: pointer; background: transparent; border: 1.5px solid currentColor; border-radius: 0; color: inherit; flex: none; text-decoration: none; }
@@ -270,9 +270,9 @@ main { padding: 0; }
 .axis .ticks .nowl { position: absolute; top: 0; right: 0; color: var(--fg); font-weight: 700; }
 .axis .cur { align-self: end; }
 .grid-v { position: absolute; top: -8px; bottom: -8px; width: 0; border-left: 1px dashed var(--line); }
-.track-l.binned::before { top: auto; bottom: 2px; }
-.seg.workbase { top: auto; bottom: 0; height: 2px; background: color-mix(in oklab, var(--good) 55%, transparent); }
-.bin { position: absolute; bottom: 2px; background: var(--good); }
+.track-l.binned::before { top: auto; bottom: 5px; }
+.seg.workbase { top: auto; bottom: 5px; height: 2px; background: color-mix(in oklab, var(--good) 55%, transparent); }
+.bin { position: absolute; bottom: 5px; background: var(--good); }
 .bin.peak { background: var(--fg); }
 .lanes .sec { padding: 14px 0 6px; font-size: 12.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 .lanes .sec .n { font-weight: 400; letter-spacing: 0; text-transform: none; }
@@ -283,12 +283,12 @@ main { padding: 0; }
 .who .km { font-size: 12.5px; color: var(--muted); }
 .child .who { padding-left: 22px; position: relative; }
 .child .who::before { content: ""; position: absolute; left: 6px; top: -14px; bottom: 50%; width: 10px; border-left: 1.5px solid var(--line2); border-bottom: 1.5px solid var(--line2); }
-.track-l { position: relative; height: 30px; border-right: 2px solid var(--line2); }
+.track-l { position: relative; height: 32px; border-right: 2px solid var(--line2); }
 .track-l::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
 .seg { position: absolute; top: 50%; }
 .seg.working { height: 6px; margin-top: -3px; background: color-mix(in oklab, var(--good) 38%, transparent); }
-.seg.waiting { top: 2px; bottom: 2px; background: repeating-linear-gradient(135deg, var(--wait) 0 5px, color-mix(in oklab, var(--wait) 45%, transparent) 5px 10px); }
-.seg.stale { top: 4px; bottom: 4px; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--stale) 70%, transparent) 0 4px, transparent 4px 9px); }
+.seg.waiting { top: 2px; bottom: 6px; background: repeating-linear-gradient(135deg, var(--wait) 0 5px, color-mix(in oklab, var(--wait) 45%, transparent) 5px 10px); }
+.seg.stale { top: 4px; bottom: 6px; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--stale) 70%, transparent) 0 4px, transparent 4px 9px); }
 .seg.offline { height: 0; border-top: 1.5px dashed var(--off); }
 .tick { position: absolute; top: 7px; width: 2px; height: 16px; background: var(--good); }
 .now { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; padding: 8px 0; min-width: 0; }
@@ -572,4 +572,98 @@ main[data-auth="required"] > .view { display: none; }
   .list { max-width: none; min-height: 0; border-right: 0; flex-basis: 100%; }
   .viewer { padding: 18px 14px 32px; flex-basis: 100%; }
   .view .v-title { font-size: 23px; }
+}
+
+/* ---------------- Item 7: letters awaiting a reply (design/fleet-monitor-item7-awaiting, SPEC-awaiting §8) ----------------
+   amber = needs the owner, grey = someone else's queue, red = a loop. Never striped (stripes are the live "waiting on you"
+   state) and never animated. */
+.aw { position: relative; display: inline-flex; align-items: center; max-width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: 12.5px; font-weight: 400; line-height: 1.35; letter-spacing: 0; text-transform: none; padding: 2px 7px; border: 1px solid var(--line2); border-radius: 0; color: var(--muted); background: var(--row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+.aw.an { color: var(--wait); border-color: var(--wait); }
+a.aw.an:hover { background: color-mix(in oklab, var(--wait) 14%, var(--row)); color: var(--wait); }
+a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
+.aw.lp { color: var(--bad); border-color: var(--bad); }
+/* Strips: the chip line is a second grid row from the Agent column to the end; the state cell spans both rows. */
+.row.has-aw .c-state { grid-row: 1 / span 2; }
+.c-aw { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 0 0 9px; margin-top: -5px; min-width: 0; }
+.msg .owd { color: var(--wait); font-family: var(--font-mono); font-size: 11.5px; margin-left: 6px; }
+/* Wall: a full-width row under the state chip and the age. */
+.t-top { flex-wrap: wrap; row-gap: 6px; }
+.t-aw { display: flex; flex-wrap: wrap; gap: 4px 6px; flex-basis: 100%; order: 3; min-width: 0; }
+/* Lanes: the chip line between the task and the meters; the 3 px band along the bottom of the track. */
+.aws { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 2px 0 1px; min-width: 0; }
+.lane.child .aw { background: var(--row2); }
+.owes .owe { position: absolute; bottom: 0; height: 3px; }
+.owe.a, .lg-owe .a, .owb .a { background: var(--wait); }
+.owe.g, .lg-owe .g, .owb .g { background: var(--line2); }
+.owe.r, .lg-owe .r, .owb .r { background: var(--bad); }
+.legend .lg-owe, #view-history .hlegend .lg-owe { display: inline-flex; gap: 3px; width: auto; height: auto; vertical-align: 2px; margin-right: 6px; }
+.lg-owe b { display: block; width: 12px; height: 3px; }
+.card.lp { background: color-mix(in oklab, var(--bad) 9%, var(--row)); border: 2px solid var(--bad); }
+.card.lp .lbl, .card.lp .ttl { color: var(--bad); }
+.card.lp .btn { color: var(--bad); border-color: var(--bad); }
+.card .ttl .owd { color: var(--wait); }
+.card.ot .sub { color: var(--muted); }
+.card.ot .lbl { color: var(--muted); }
+/* History: the band 2 px under each main agent's cells. */
+#view-history .hcw { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#view-history .owb { position: relative; height: 3px; }
+#view-history .owb > span { position: absolute; top: 0; bottom: 0; }
+/* Mail: who is waiting on whom (the ledger; a list under 820 px). */
+.waits { margin: 20px var(--gutter) 0; border: 1px solid var(--line); background: var(--panel); font-family: var(--font-sans); }
+.wh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.wk { margin: 0; font-family: var(--font-cond); font-size: 13.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.ws { font-size: 13.5px; color: var(--muted); }
+.ws .lpn { color: var(--bad); font-weight: 700; }
+.wkey { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.wkey i { display: inline-block; width: 18px; height: 0; vertical-align: 4px; margin-right: 6px; border-top: 2px solid var(--muted); }
+.wkey .k-you { border-top-color: var(--wait); }
+.wkey .k-ses { border-top-style: dashed; }
+.wkey .k-lp { border-top: 3px solid var(--bad); }
+.wbody { padding: 18px 22px 8px; }
+.wnone { margin: 0; padding: 22px; color: var(--muted); }
+.wfoot { margin: 0; padding: 4px 22px 14px; font-size: 12.5px; color: var(--muted); }
+.wlist { display: none; }
+.ledger { position: relative; margin-left: 18px; }
+.ledger .lh { position: absolute; top: 0; font-family: var(--font-cond); font-size: 11.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.ledger .lh-l { left: 0; }
+.ledger .lh-r { right: 0; }
+.ledger .edges { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.ledger .e { fill: none; stroke: var(--muted); stroke-width: 1.75px; vector-effect: non-scaling-stroke; }
+.ledger .e.you { stroke: var(--wait); }
+.ledger .e.session { stroke-dasharray: 5 4; }
+.ledger .e.loop { stroke: var(--bad); stroke-width: 2.75px; }
+.ledger .node { position: absolute; box-sizing: border-box; height: 40px; display: flex; flex-direction: column; justify-content: center; padding: 0 12px; background: var(--row); border: 1px solid var(--line2); min-width: 0; color: var(--fg); text-decoration: none; }
+.ledger .node .n { font-family: var(--font-mono); font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ledger .node .k { font-family: var(--font-cond); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ledger .node.you { border: 2px solid var(--wait); height: 52px; }
+.ledger .node.you .k { color: var(--wait); }
+.ledger a.node:hover { background: color-mix(in oklab, var(--wait) 14%, var(--row)); }
+.ledger .node.lp { border: 2px solid var(--bad); }
+.ledger .node .k .l { color: var(--bad); font-weight: 700; }
+.ledger .ah { position: absolute; width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 9px solid var(--muted); }
+.ledger .ah.you { border-left-color: var(--wait); }
+.ledger .ah.loop { border-left-color: var(--bad); }
+.ledger .el { position: absolute; transform: translateY(-50%); font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; background: var(--panel); white-space: nowrap; color: var(--muted); text-decoration: none; }
+.ledger .el.you { color: var(--wait); }
+.ledger .el.loop { color: var(--bad); font-weight: 600; }
+.ledger a:focus-visible, .wrow:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
+.ledger .brk { position: absolute; left: -16px; width: 8px; border: 2px solid var(--bad); border-right: 0; box-sizing: border-box; }
+.wrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; text-decoration: none; color: var(--muted); }
+.wrow .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wrow .r { flex: none; }
+.wrow.you { color: var(--wait); }
+.wrow.loop { color: var(--bad); font-weight: 600; background: color-mix(in oklab, var(--bad) 8%, var(--panel)); }
+.item .owd { color: var(--wait); font-weight: 700; }
+@media (max-width: 820px) {
+  .row.has-aw { grid-template-areas: "state age" "name name" "aw aw" "task task" "tool ctx"; }
+  .row.has-aw .c-state { grid-row: auto; }
+  .c-aw { grid-area: aw; grid-column: auto; padding: 0; margin-top: 0; }
+  a.aw.an::after { content: ""; position: absolute; left: -4px; right: -4px; top: -12px; bottom: -12px; }
+  .aws, .c-aw { gap: 10px 6px; padding: 6px 0; }
+  .t-top { row-gap: 12px; }
+  .waits { margin: 14px var(--gutter) 0; }
+  .wkey { margin-left: 0; }
+  .ledger { display: none; }
+  .wlist { display: block; }
+  .wbody { padding: 0; }
 }

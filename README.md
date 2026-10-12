@@ -37,6 +37,32 @@ SPEC 9 History numbers hold. `--history-week` extends the 24-hour sample history
 (the same day, and a usage curve with the sample's time-of-day shape), for the 7 d and Since reset spans. Without the
 flags the snapshot is the file byte for byte.
 
+    python3 tools/serve_sample.py --awaiting                                       # item 7 at Fri 09 Oct 09:01:42
+    python3 tools/serve_sample.py --awaiting --moment history --history-week       # item 7 History bands
+
+`--awaiting` serves `design/fleet-monitor-item7-awaiting/sample-snapshot-merged.json` (every agent's `awaiting`, each
+message's `asks`, `sources.letters`); with `--moment history` its owed spans (`sample-history-owed.json`) are in the
+history store too, so `/api/history` returns `owed`.
+
+## Letters awaiting a reply (item 7, `design/fleet-monitor-item7-awaiting/SPEC-awaiting.md`)
+
+The collector reads the header lines of letters in every mailbox under `correspondence/` (collector/README.md, "Letters
+awaiting a reply") and gives each agent an `awaiting` list. The page shows, beside the state and never instead of it:
+
+- **Chips** (Strips, Wall, Lanes): `awaiting owner · 1h 12m` in amber (a link to the oldest letter), `awaiting
+  claude_core ×2 · 1d 2h` in grey (a span titled with the mailbox and its kind), and `· loop` in red on an agent to
+  agent edge whose recipient waits back. At most two, then `+N`. Always on their own line; never striped, never flashed.
+- **Lanes**: a 3 px band along the bottom of each track from the oldest owed letter to now, coloured moment by moment by
+  the highest level open (loop > the owner > other); the "Needs you" strip gains LOOP cards first and an Others owe card
+  last, and the Mailbox card counts the replies the owner owes.
+- **Mail**: "Who is waiting on whom" at the top, the ledger (waiters left in roster order, the owner first on the right,
+  then design sessions, then agents), loops flagged red with a bracket; under 820 px a list. List items and the Strips
+  rail show `reply owed` for letters with `asks: true`.
+- **History**: the same band 2 px under each main agent's heatmap row, from `/api/history` `owed`.
+
+With `sources.letters.ok` false there are no chips or bands, and Mail says why. Everything is derived on the page from
+`awaiting` (`static/logic.js`: `waits`, `chips`, `owedBands`, `ledger`); loops are found there too.
+
 ## Fake SSE replay (`GET /events`, dev only)
 
     python3 tools/serve_sample.py --replay-interval 1     # seconds between scripted events (default 3)

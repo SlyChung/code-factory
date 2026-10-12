@@ -66,6 +66,23 @@ HISTORY_SHOTS = (("history-desktop-dark.png", None, 1440, 900, "dark"), ("histor
 HISTORY_READY = ("(label) => document.querySelectorAll('#view-history .hc').length > 0 && "
                  "(!label || (document.querySelector('#view-history .hsegc button.on') || {}).textContent === label) && "
                  "!document.querySelector('#view-history .hnote:not([hidden])')")
+# Item 7 (letters awaiting a reply), as the item 7 package's screenshots: served with --awaiting (the merged sample at
+# Fri 09 Oct 09:01:42; History with --moment history --history-week and the sample owed spans).
+# (file, route, span button text or None, width, height, theme, history moment?)
+AWAITING_SHOTS = tuple(("%s-%s.png" % (f, sfx), route, None, w, h, theme, hist)
+                       for f, route, hist in (("strips-awaiting", "strips", False), ("wall-awaiting", "wall", False),
+                                              ("lanes-awaiting", "lanes", False), ("mail-waits", "mail/msg-0412", False),
+                                              ("history-awaiting", "history", True))
+                       for sfx, w, h, theme in SHOTS) + (
+    ("lanes-awaiting-6h-desktop-dark.png", "lanes", "6 h", 1440, 900, "dark", False),
+    ("history-awaiting-24h-desktop-dark.png", "history", "24 h", 1440, 900, "dark", True))
+AWAITING_READY = {
+    "strips": "() => document.querySelectorAll('#view-strips .aw').length === 8",
+    "wall": "() => document.querySelectorAll('#view-wall .aw').length === 8",
+    "lanes": "() => document.querySelectorAll('#view-lanes .aw').length === 8 && document.querySelectorAll('#view-lanes .owe').length > 0",
+    "mail": "() => document.querySelectorAll('#view-mail .node').length === 12 && document.querySelectorAll('#view-mail .wrow').length === 7",
+    "history": "() => document.querySelectorAll('#view-history .hc').length > 0 && document.querySelectorAll('#view-history .owb > span').length > 0",
+}
 ICON_PATH = "/fav" + "icon.ico"
 
 
@@ -224,8 +241,8 @@ def wait_live(page):
                           % (LIVE_TIMEOUT_MS, str(e).splitlines()[0]))
 
 
-def load(page, url, view, theme):
-    page.goto(url + "#/" + view, wait_until="load")
+def load(page, url, view, theme, route=None):
+    page.goto(url + "#/" + (route or view), wait_until="load")
     wait_live(page)
     if page.get_attribute("html", "data-theme") != theme:
         page.click("#theme-toggle")
@@ -337,6 +354,44 @@ def history_shots(browser, out_dir, problems, bridged, log):
     return files
 
 
+def awaiting_shots(browser, out_dir, problems, bridged, log):
+    """The AWAITING_SHOTS (item 7), each checked for no horizontal page scroll."""
+    files = []
+    for hist in (False, True):
+        kw = {"awaiting": True}
+        if hist:
+            kw.update(moment="history", history_week=True)
+        with Server(PAUSED_INTERVAL, **kw) as s:
+            for name, route, label, w, h, theme, is_hist in AWAITING_SHOTS:
+                if is_hist != hist:
+                    continue
+                view = route.split("/")[0]
+                ctx, page = new_page(browser, w, h, problems, Bridge(s.port) if bridged else None)
+                try:
+                    load(page, s.url, view, theme, route)
+                    if label:
+                        page.locator("#view-%s %s" % (view, ".seg-ctl button" if view == "lanes" else ".hsegc button"),
+                                     has_text=label).first.click()
+                    try:
+                        page.wait_for_function(AWAITING_READY[view], timeout=LIVE_TIMEOUT_MS, polling=50)
+                        if label and view == "lanes":
+                            page.wait_for_function(BINS_READY, timeout=LIVE_TIMEOUT_MS, polling=50)
+                        if label and view == "history":
+                            page.wait_for_function(HISTORY_READY, arg=label, timeout=LIVE_TIMEOUT_MS, polling=50)
+                    except Exception:
+                        raise RenderError("%s: the awaiting chips, bands or graph never showed" % name)
+                    if page.evaluate("document.documentElement.scrollWidth") > w:
+                        raise RenderError("%s: horizontal page scroll at %d px" % (name, w))
+                    page.wait_for_timeout(300)
+                    page.screenshot(path=os.path.join(out_dir, name), full_page=True)
+                finally:
+                    ctx.close()
+                files.append(name)
+                log("wrote %s" % name)
+    check(problems)
+    return files
+
+
 def render_all(out_dir, chromium=CHROMIUM, log=print):
     """Write the 13 PNGs plus the SCENARIO_SHOTS into out_dir. Returns {"files": [...], "after": {...state read from the DOM}, "bridged": bool}.
     Raises RenderError on any page problem."""
@@ -398,6 +453,7 @@ def render_all(out_dir, chromium=CHROMIUM, log=print):
                 check(problems)
             files += scenario_shots(browser, out_dir, problems, bridged, log)
             files += history_shots(browser, out_dir, problems, bridged, log)
+            files += awaiting_shots(browser, out_dir, problems, bridged, log)
         finally:
             browser.close()
     return {"files": files, "after": after, "bridged": bridged}

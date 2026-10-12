@@ -1064,7 +1064,7 @@ test("stage 3: 15 m is the default span: ticks, the 15 m labels and gridlines, n
   assert.equal(spanBtn(h.ids, "15 m").getAttribute("aria-pressed"), "true");
   for (const k of ["1 h", "6 h", "24 h"]) assert.equal(spanBtn(h.ids, k).getAttribute("aria-pressed"), "false");
   assert.equal(h.fetches.filter((u) => u.startsWith("/api/history")).length, 0);
-  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /^one tick per tool callwaiting on youstale$/);
+  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /^one tick per tool callwaiting on youstaleowed a reply: you · others · loop$/);
   assert.deepEqual(cls(h.ids["body-lanes"], "lbls")[0].children.map((c) => c.textContent), ["\u221215m", "\u221210m", "\u22125m"]);
   const v = laneOf(h.ids, "vault");
   assert.equal(cls(v, "grid-v").length, 3);
@@ -1333,4 +1333,128 @@ test("stage 4: a failed read says so; the other views read nothing for History",
   const s = await bootEs({ history: () => { throw new Error("must not be asked"); } });
   s.advance(120);
   assert.equal(s.fetches.filter((u) => u.startsWith("/api/history")).length, 0);
+});
+
+// ---- Item 7: letters awaiting a reply (design/fleet-monitor-item7-awaiting/SPEC-awaiting.md §8) ----
+const merged7 = JSON.parse(fs.readFileSync(path.join(root, "design/fleet-monitor-item7-awaiting/sample-snapshot-merged.json"), "utf8"));
+const asMerged = (s) => { Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, JSON.parse(JSON.stringify(merged7))); delete s._note; };
+const chipsIn = (n) => cls(n, "aw");
+const chipRows = (n) => chipsIn(n).map((c) => [c.tag, c.className, c.textContent]);
+
+test("item 7: Strips rows carry the chips on their own line; the owner's chip is a link; the rail counts replies owed", async () => {
+  const { ids } = await boot(asMerged);
+  const v = rowNamed(ids, "vault");
+  assert.match(v.className, /\bhas-aw\b/);
+  assert.deepEqual(chipRows(v), [["span", "aw", "awaiting claude_server_stats · 4h 20m"],
+    ["span", "aw lp", "awaiting orchestrator · 1h 51m · loop"]]);
+  assert.equal(chipsIn(v)[0].getAttribute("title"), "claude_server_stats (design session)");
+  const o = chipsIn(rowNamed(ids, "orchestrator"))[0];
+  assert.deepEqual([o.tag, o.className, o.getAttribute("href"), o.getAttribute("aria-label")],
+    ["a", "aw an", "#/mail/msg-0412", "awaiting owner · 1h 12m, open the oldest letter"]);
+  assert.doesNotMatch(rowNamed(ids, "pipelines").className, /has-aw/);
+  assert.equal(cls(rowNamed(ids, "pipelines"), "c-aw")[0].style.display, "none");
+  assert.equal(chipsIn(rowNamed(ids, "gmail_ingest")).length, 0, "subagents never carry chips");
+  assert.match(text(ids["body-strips"]), /3 unhandled · 2 waiting on a reply · oldest 1h 12m/);
+  assert.deepEqual(cls(ids["body-strips"], "owd").map((n) => n.textContent), ["reply owed", "reply owed", ""]);
+  // Wall: the same chips, in the tile's top line
+  const wall = cls(ids["body-wall"], "t-aw").filter((n) => n.children.length);
+  assert.equal(wall.length, 6);
+  assert.equal(chipsIn(ids["body-wall"]).length, 8);
+});
+
+test("item 7: chip ages re-render with the tick; a changed awaiting list is drawn in place, never flashed", async () => {
+  const h = await boot(asMerged, { es: true });
+  h.es().open();
+  await h.settle();
+  h.advance(20);
+  assert.equal(chipsIn(rowNamed(h.ids, "dragoman"))[0].textContent, "awaiting claude_server_stats · 42m");
+  const insp = JSON.parse(JSON.stringify(merged7.agents.find((a) => a.id === "inspector")));
+  delete insp.awaiting;
+  h.es().emit("agent", insp);
+  assert.equal(chipsIn(rowNamed(h.ids, "inspector")).length, 0);
+  assert.doesNotMatch(rowNamed(h.ids, "inspector").className, /has-aw|fl-/);
+  insp.awaiting = [{ to: "claude_core", count: 1, since: "2026-10-09T09:00:00-04:00", oldest_id: null }];
+  h.es().emit("agent", insp);
+  assert.deepEqual(chipRows(rowNamed(h.ids, "inspector")), [["span", "aw", "awaiting claude_core · 2m"]]);
+  assert.doesNotMatch(rowNamed(h.ids, "inspector").className, /fl-/);
+  assert.equal(h.ids["body-lanes"].all((n) => /\bfl-/.test(n.className) && cls(n, "aw").length).length, 0);
+});
+
+test("item 7: Lanes cards LOOP, Waiting on you, Mailbox, Others owe in that order; the band and the legend key", async () => {
+  const h = await boot(asMerged, { hash: "#/lanes" });
+  const b = h.ids["body-lanes"], cards = cls(b, "card");
+  assert.deepEqual(cards.map((c) => c.className), ["card lp", "card w", "card mb", "card ot"]);
+  const part = (c, k) => cls(c, k)[0].textContent;
+  assert.deepEqual([part(cards[0], "lbl"), part(cards[0], "ttl"), part(cards[0], "sub"), part(cards[0], "btn")],
+    ["Loop · stuck 1h 21m", "vault ⇄ orchestrator", "each is waiting on a reply from the other", "Show"]);
+  assert.equal(part(cards[2], "ttl"), "3 unhandled · 2 waiting on a reply");
+  assert.deepEqual([part(cards[3], "lbl"), part(cards[3], "ttl"), part(cards[3], "sub"), part(cards[3], "btn")],
+    ["Others owe · oldest 1d 2h", "7 replies", "claude_core 2 · claude_server_stats 2 · orchestrator 1 · vault 1 · trunk 1", "Who waits"]);
+  const band = (n) => cls(laneOf(h.ids, n), "owe").map((s) => [s.className, s.style.left, s.style.width]);
+  assert.deepEqual(band("vault"), [["owe r", "0%", "max(3px, 100%)"]]);
+  assert.deepEqual(band("inspector"), [["owe a", "0%", "max(3px, 100%)"]]);
+  assert.deepEqual(band("parsers"), [["owe g", "0%", "max(3px, 100%)"]]);
+  assert.deepEqual(band("pipelines"), []);
+  assert.match(text(cls(b, "legend")[0]), /owed a reply: you · others · loop$/);
+  assert.deepEqual(chipRows(laneOf(h.ids, "graph")), [["span", "aw", "awaiting trunk · 56m"]]);
+  cls(cards[0], "btn")[0].fire("click", { preventDefault() {} });
+  assert.equal(h.sandbox.location.hash, "#/mail");
+});
+
+test("item 7: the LOOP and Others owe cards hide when there is nothing to show", async () => {
+  const { ids } = await boot((s) => { asMerged(s); s.agents.forEach((a) => { if (a.awaiting) a.awaiting = a.awaiting.filter((e) => e.to === "owner"); }); },
+    { hash: "#/lanes" });
+  assert.deepEqual(cls(ids["body-lanes"], "card").map((c) => c.className), ["card w", "card mb"]);
+});
+
+test("item 7: Mail opens with who is waiting on whom: the ledger, its words and the phone list", async () => {
+  const { ids } = await boot(asMerged, { hash: "#/mail/msg-0412" });
+  const b = ids["body-mail"], g = cls(b, "waits")[0];
+  assert.equal(g.getAttribute("id"), "waits");
+  assert.equal(b.children[0], g, "the panel sits at the top of Mail");
+  assert.equal(cls(g, "ws")[0].textContent, "6 agents · 9 letters owed a reply · oldest 1d 2h · 1 loop: vault ⇄ orchestrator");
+  const nodes = cls(g, "node");
+  assert.equal(nodes.length, 12);
+  assert.deepEqual(nodes.filter((n) => n.tag === "a").map((n) => [cls(n, "n")[0].textContent, n.getAttribute("href")]),
+    [["owner", "#/mail/msg-0412"]]);
+  assert.equal(nodes.filter((n) => /\blp\b/.test(n.className)).length, 4);
+  assert.equal(text(nodes.find((n) => cls(n, "n")[0].textContent === "graph")), "graphmemory");
+  assert.equal(g.all((n) => (n.getAttribute("class") || "").indexOf("e ") === 0).length, 8);
+  assert.deepEqual(cls(g, "el").filter((n) => n.tag === "a").map((n) => n.getAttribute("href")), ["#/mail/msg-0412", "#/mail/msg-0415"]);
+  assert.equal(cls(g, "brk").length, 1);
+  assert.equal(cls(g, "wrow").length, 7);
+  assert.equal(cls(g, "wfoot")[0].textContent, "Not waiting on a reply: pipelines · sandman · trunk");
+  assert.match(cls(g, "ledger")[0].getAttribute("aria-label"), /^Who is waiting on whom\. vault waits on claude_server_stats, 1 letter · 4h 20m\./);
+  assert.equal(cls(g, "wnone")[0].hidden, true);
+  assert.deepEqual(items(ids).map((n) => cls(n, "tag")[0].textContent), ["question", "review · reply owed", "design brief · reply owed"]);
+});
+
+test("item 7: with sources.letters failing there are no chips, no bands, no loop cards, and Mail says why", async () => {
+  const { ids } = await boot((s) => { asMerged(s); s.sources.letters = { ok: false, error: "no correspondence directory" }; }, { hash: "#/mail" });
+  for (const v of ["body-strips", "body-wall", "body-lanes"]) assert.equal(cls(ids[v], "aw").length, 0, v);
+  assert.equal(cls(ids["body-lanes"], "owe").length, 0);
+  assert.deepEqual(cls(ids["body-lanes"], "card").map((c) => c.className), ["card w", "card mb"]);
+  const g = cls(ids["body-mail"], "waits")[0];
+  assert.equal(cls(g, "wnone")[0].textContent, "Letters unavailable: no correspondence directory");
+  assert.equal(cls(g, "wnone")[0].hidden, false);
+  assert.equal(cls(g, "wbody")[0].hidden, true);
+  assert.match(text(ids["body-strips"]), /3 unhandled · oldest 1h 12m/);
+});
+
+test("item 7 §8.5: History draws each main agent's owed band from /api/history owed, the highest level winning", async () => {
+  const owedSpans = [
+    { agent: "vault", to: "orchestrator", since: "2026-10-09T07:10:00-04:00", until: "2026-10-09T10:20:00-04:00" },
+    { agent: "orchestrator", to: "vault", since: "2026-10-09T07:40:00-04:00", until: "2026-10-09T10:05:00-04:00" },
+    { agent: "orchestrator", to: "owner", since: "2026-10-11T18:52:00-04:00", until: null },
+    { agent: "pipelines", to: "claude_core", since: "2026-10-05T14:00:00-04:00", until: "2026-10-06T09:30:00-04:00" }];
+  const h = await bootHistory({ history: (url) => respond(Object.assign(weekDoc(url), { owed: owedSpans })) });
+  const row = (n) => cls(hb(h.ids), "hm").find((r) => cls(r, "hnm")[0].textContent === n);
+  const bands = (n) => (cls(row(n), "owb")[0] || { children: [] }).children.map((s) => s.className);
+  assert.deepEqual(bands("vault"), ["g", "r", "g"]);
+  assert.deepEqual(bands("orchestrator"), ["r", "a"]);
+  assert.deepEqual(bands("pipelines"), ["g"]);
+  assert.deepEqual(bands("trunk"), []);
+  assert.match(cls(row("vault"), "owb")[0].children[1].style.width, /^max\(2px, /);
+  assert.equal(cls(row("vault"), "owb")[0].getAttribute("aria-hidden"), "true");
+  assert.match(text(cls(hb(h.ids), "hlegend")[0]), /owed a reply: you · others · loop$/);
 });
