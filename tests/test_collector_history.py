@@ -151,7 +151,8 @@ class DataRule(Base):
             "runs": ["key", "row", "parent", "name", "t0", "t1", "calls", "w", "outcome", "title"],
             "tasks": ["t", "agent", "title", "done", "total"],
             "usage_samples": ["t", "used_pct", "source", "resets_at"],
-            "owed": ["agent", "recipient", "t0", "t1"]})
+            "owed": ["agent", "recipient", "t0", "t1"],
+            "mail_open": ["day", "open", "oldest"]})                # mail health: two numbers a day
 
 
 class Retention(Base):

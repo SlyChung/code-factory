@@ -157,3 +157,20 @@ test("privacy (§9): the sample and every string the logic builds hold counts on
   P.ups.forEach((u) => all.push(JSON.stringify(H.card(P, u))));
   assert.doesNotMatch(all.join("\n"), /\.md\b|Asking for|Subject|wo-\d/i);
 });
+
+test("tools/health_report.js prints the §7 table from a document (the §10.5 with/without graph check)", () => {
+  const os = require("node:os");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hr-"));
+  const file = path.join(tmp, "health.json");
+  fs.writeFileSync(file, JSON.stringify(sample()));
+  try {
+    const out = require("../tools/health_report.js").table(file);
+    for (const row of ["| Working days | 9 | 4 | 3 |", "| Distinct letters per working day | 134 | 118 | 102 |",
+      "| Copy share | 19% | 5% | 36% |", "| Ask kinds: decision / hands / awareness / none | 29 / 3 / 17 / 0 | 45 / 18 / 9 / 7 | 9 / 12 / 4 / 2 |",
+      "| Words to the owner per mail day | 9.5k | 6.1k | 2.2k |", "| Letters to the owner per working day | 5.2 (5.22) | 12.3 (12.25) | 8.3 (8.33) |"]) {
+      assert.ok(out.includes(row), row);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

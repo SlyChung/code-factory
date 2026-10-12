@@ -8,6 +8,8 @@ What is kept, and nothing else:
   runs      one row per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome
   tasks     agent task title / done / total changes, and runs.title: ONLY with keep_titles (collector flag, default off)
   usage_samples  weekly usage readings: time, percent used, source ("rate_limits" | "meter"), the week's reset time
+  mail_open mail health: per local day, the open items at the top of owner/ and the oldest one's age in days (two
+            numbers a day, not pruned)
   meta      schema version and the last flush time
 
 No prompt, argument, result, answer, tool name, path or mail is ever written. The database file is created mode 0600 in
@@ -25,7 +27,7 @@ import stat
 import threading
 import time
 
-SCHEMA_VERSION = 3            # 2: usage_samples (stage 4); 3: owed (item 7)
+SCHEMA_VERSION = 4            # 2: usage_samples (stage 4); 3: owed (item 7); 4: mail_open (mail health)
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
 PRUNE_EVERY = 3600.0         # seconds between retention passes
 DEFAULT_RETENTION_DAYS = 7.0
@@ -176,6 +178,7 @@ class HistoryStore:
                                                          resets_at REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS owed(agent TEXT NOT NULL, recipient TEXT NOT NULL, t0 REAL NOT NULL, t1 REAL);
                 CREATE INDEX IF NOT EXISTS owed_t ON owed(t0, t1);
+                CREATE TABLE IF NOT EXISTS mail_open(day TEXT PRIMARY KEY, open INTEGER NOT NULL, oldest INTEGER);
             """)
             self.db.execute("INSERT INTO meta(k, v) VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
                             (str(SCHEMA_VERSION),))
@@ -337,6 +340,20 @@ class HistoryStore:
                     self.owed_open[key] = t0
                     self.ops.append(("INSERT INTO owed(agent, recipient, t0, t1) VALUES (?, ?, ?, NULL)",
                                      (key[0], key[1], t0)))
+
+    def record_mail_open(self, day, n, oldest):
+        """Mail health: the open items at the top of owner/ on a local day (YYYY-MM-DD), as last seen; the last value of a
+        day is its end-of-day count. Two numbers per day; kept past the retention (the Health screen reads every day)."""
+        with self.lock:
+            self.ops.append(("INSERT INTO mail_open(day, open, oldest) VALUES (?, ?, ?) "
+                             "ON CONFLICT(day) DO UPDATE SET open = excluded.open, oldest = excluded.oldest",
+                             (str(day), int(n), None if oldest is None else int(oldest))))
+
+    def mail_opens(self):
+        """{YYYY-MM-DD: (open, oldest)} for every recorded day."""
+        self.flush()
+        with self.lock:
+            return {d: (n, o) for d, n, o in self.db.execute("SELECT day, open, oldest FROM mail_open").fetchall()}
 
     def hourly_series(self, resets_at):
         """The week's readings thinned to one an hour (the first, then each at least an hour after the last kept), as

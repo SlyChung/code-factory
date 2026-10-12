@@ -2,13 +2,14 @@
 
 The real server behind `static/`. Python 3.10+, standard library only. Binds **127.0.0.1 only**, serves GET only
 (plus a disabled POST), writes nothing except its own Unix socket file, the history database (below; `--no-history`
-turns it off; item 7 adds owed spans to it) and, if given, `--series-file`.
+turns it off; item 7 adds owed spans to it, mail health the open items per day) and, if given, `--series-file`.
 It emits the SPEC 3 contract directly (no `normalize()` shim).
 
     python3 collector/collector.py [--port 8765] [--eliot-root DIR] [--meter PATH] [--eliot-cmd CMD]
                                    [--socket PATH] [--series-file PATH] [--poll-interval 30] [--enable-handled]
                                    [--history-db PATH] [--history-retention-days 7] [--history-task-titles] [--no-history]
                                    [--correspondence DIR] [--awaiting-mailboxes LIST] [--no-awaiting]
+                                   [--vault DIR] [--no-health]
 
 Open the login link the collector prints at start (see "Sign-in" below). The Host header must be `localhost:PORT` or
 `127.0.0.1:PORT`, else 421.
@@ -30,11 +31,13 @@ Open the login link the collector prints at start (see "Sign-in" below). The Hos
 | `--correspondence` | `<ELIOT>/correspondence/` (item 7: letters awaiting a reply; header lines only) |
 | `--awaiting-mailboxes` | every folder under `--correspondence` except `_frozen/` and `everybody/` (comma-separated list; for tests) |
 | `--no-awaiting` | item 7 on (off: no `awaiting`, every `asks` false, no `sources.letters`, no owed spans) |
+| `--vault` | `<ELIOT>/_claude_docs/_claude_docs/` (mail health: its `01 Method/shared/Decision Log.md` and `03 Registers/shared/Moved Paths.md`, read-only) |
+| `--no-health` | mail health on (off: `GET /api/health` answers 503; `--correspondence` is its letters root too, also with `--no-awaiting`) |
 
 ## Endpoints
 
 `GET /`, `/static/...`, `/api/snapshot`, `/api/mail/{id}` (full text of one letter), `/api/data-stack` (the document, or 503 with the source error),
-`/api/history?from=ISO&to=ISO&bin=N` (SPEC 3.6, below), `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
+`/api/history?from=ISO&to=ISO&bin=N` (SPEC 3.6, below), `/api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]` (mail health, below), `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
 answers 501 `{"error":"handled move not implemented"}` and an unknown id 404, changing nothing (the move into
 `handled/` is a separate reviewed change; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
 A slow SSE client whose queue overflows is disconnected, so the page re-syncs from the snapshot.
@@ -169,6 +172,44 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   `letters scan failed: <exception type>` only, and the startup line shows counts (`letters 7 mailboxes, 41 letters`).
   `--awaiting-mailboxes` limits which mailboxes are judged as owed; the others are still read for the reply rule.
 
+- **Mail health** (the Health screen; `design/fleet-monitor-mail-health/SPEC-mail-health.md` and the handoff's
+  definitions; `collector/health_source.py`, read-only). What is read:
+  - the **names and sizes** of the `*.md` files directly in every folder under `--correspondence` (`_frozen/` and
+    `everybody/` included) and in its `handled/` folder. A letter is a file named `YYYY-MM-DD-<sender>-<slug>.md`; other
+    `.md` files are counted in `skipped`; folders inside a mailbox (report bundles), symlinks and dot files are left
+    out. Words are bytes ÷ 6.3, so no letter is opened for them;
+  - for the letters in `owner/` (and `owner/handled/`) only, the `**Asking for:**` line, through item 7's header reader
+    (header block only, at most 40 lines / 8 KB, never the body). It is classified at once (hands: run, install, sudo,
+    chattr, edit, create, restart, cron, config; decision: choice, decide, approve, ruling, answer, which, whether, yes;
+    none: no line; else awareness) and only the kind is kept. Unchanged letters are not read again;
+  - `--vault`'s `03 Registers/shared/Moved Paths.md` (lines `old → new` or table rows `| old | new |`; a pair counts when
+    the new name is a roster agent or owner) and `01 Method/shared/Decision Log.md` (only lines with `factory:`, in the
+    grammar `factory: <short> | <full name> | kind: mail | baseline | not mail (<reason>) | moves: <ids> | status:
+    proposed | in force`, dated by a `YYYY-MM-DD` before `factory:` on the line, else by the last dated heading above).
+
+  The sender is the longest known name (roster, owner, old names, mailbox names) the part after the date starts with,
+  else the text up to the next `-`; old names are mapped. A name that is neither on the roster nor owner is a design
+  session. A distinct letter is one (date, sender, slug). Groups: vault, orchestrator, inspector, trades (pipelines,
+  parsers), daemons (dragoman, sandman, trunk, graph), design, owner; `_frozen/` and `everybody/` count in every total
+  but have no routing column. A working day is a complete day with at least 20 letter files; today never is.
+  **Refresh:** the mail figures are recomputed at start and nightly at 03:00 local time (`recomputed_at`); the open items
+  at the top of `owner/` (one folder listing) on every poll, recorded per day in the history store (`mail_open`; the
+  last reading of a day is its end-of-day count; days before the first reading read `null`).
+
+  `GET /api/health` (cookie required; 503 when off or before the first compute; 400 on a bad range): `{groups, days,
+  wos, upgrades, recomputed_at, now, sources: {mail}}`. A day: `d` (YYYY-MM-DD), `dow`, `wd`, `frz`, `today`, `files`,
+  `dist`, `words` (over distinct letters), `med`, `wl` (the day's word counts, sorted, so a window's median is exact),
+  `over`, `ack`, `toA`, `ask` [hands, decision, awareness, none], `wA`, `wo`, `woTD`, `woOrch`, `snd[7]`, `mx[49]` (sender
+  group × mailbox group), `ds` {session: [from it, to it]}, `open`, `oldest`. `wos`: `{n, a, b, l}` per work order
+  number. `upgrades`: `{d, short, name, kind (mail | baseline | other), status ("proposed" or ""), moves, note?}`.
+  `sources.mail`: counts and `ok` / `missing` only. **Privacy: no slug, subject, ask line, body, Decision Log text or path
+  is ever served, logged or stored**; stderr shows `mail health failed: <exception type>` only, and the startup line
+  shows counts (`health 2,617 letter files, 7 upgrades, 4 old names`).
+
+  `python3 collector/health_source.py CORRESPONDENCE --vault VAULT [--without NAME]` prints the same document once (counts
+  only; `--without graph` leaves out graph's letters, both ways), and `node tools/health_report.js FILE...` prints the
+  SPEC §7 table from it, for the with/without graph check (SPEC §10.5).
+
 ## History (stage 3: `--history-db`, `GET /api/history`)
 
 `collector/history_store.py`, SQLite from the standard library. It is fed every fleet event the page gets (the `agent`,
@@ -184,6 +225,7 @@ as the page does. **Metadata only:**
 | `runs` | per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome (`live`, `done`; `unknown` when the collector stopped mid-run) |
 | `tasks`, `runs.title` | task titles (and done/total) **only with `--history-task-titles`** (off by default) |
 | `owed` | item 7: agent, recipient mailbox, since, until (null while open) for each period an agent is owed a letter reply |
+| `mail_open` | mail health: per local day, the open items at the top of `owner/` and the oldest one's age in days (not pruned: two numbers a day) |
 
 No prompt, argument, result, answer, tool name, path or mail is written. The file is created **mode 0600** in a directory
 created 0700 (a group/other-accessible directory, a symlink or a non-file in its place, or a path inside this repository
@@ -314,6 +356,8 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
 - `usage` may be `null` (SSE `usage` with `null` data likewise); a task with `total` 0 means "no count" (no fraction shown).
 - Item 7 (SPEC-awaiting §7): `agent.awaiting`, `message.asks`, `sources.letters` and `/api/history` `owed`, see
   "Letters awaiting a reply" and "Owed spans". There is no new SSE event.
+- Mail health: `GET /api/health`, see "Mail health". No SSE event: the page reads it when the Health screen opens and
+  every 10 minutes while it is shown.
 
 ## Not done
 
@@ -332,3 +376,9 @@ Item 7: `tests/test_letters_fixtures.py` scans the package's `fixtures/correspon
 at `now.txt`) and must give exactly `expected.json` and `expected-all.json`; `tests/test_collector_letters.py` holds
 the other rules, the headers-only read, the served fields, owed spans, and the wire-content rule (no letter body, no
 subject outside `owner/`, no ask text and no path in `/api/snapshot`, `/events`, stderr, stdout or the history file).
+
+Mail health: `tests/test_health_source.py` rebuilds a correspondence tree from the package's `sample-mail-health.json`
+and checks that the scanner gives back every per-day field a letter tree determines; it also holds the rules, the vault
+files, the schedule, `GET /api/health`, and the privacy checks (only names, sizes and `owner/`'s header block are read;
+no slug, ask line, body, Decision Log text or path in `/api/health`, stdout, stderr or the history file).
+`tests/health.test.js` checks the page's figures against the reference pages and SPEC §7.

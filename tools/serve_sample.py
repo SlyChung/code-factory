@@ -73,13 +73,14 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.join(ROOT, "collector"))
 _bytecode, sys.dont_write_bytecode = sys.dont_write_bytecode, True   # this tool writes no file, not even a .pyc
 import agent_ingest  # noqa: E402  (stdlib only; used by the subagent scenario)
 import history_store  # noqa: E402  (stdlib only; GET /api/history from an in-memory store)
+import health_source  # noqa: E402  (stdlib only; the ?from=&to= range of GET /api/health, as the collector)
 sys.dont_write_bytecode = _bytecode
 
 STATIC = os.path.join(ROOT, "static")
@@ -90,7 +91,6 @@ OWED_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-item7-awaiting", "sam
 HEALTH_SAMPLE = os.path.join(ROOT, "design", "fleet-monitor-mail-health", "sample-mail-health.json")
 HEALTH_MOMENT = "2026-10-12T12:00:00-04:00"     # the mail health sample's "today at noon" (--moment health)
 HEALTH_RECOMPUTED = "2026-10-12T03:00:00-04:00"  # its nightly recompute
-DATE_RX = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # The v2 package's sample uses the pre-rename names (design/README.md); the board uses the live roster's.
 RENAME = {"vault_agent": "vault", "pipeline": "pipelines", "parser": "parsers", "memory_trunk": "trunk"}
 HOST = "127.0.0.1"
@@ -395,28 +395,6 @@ def load_health(path=HEALTH_SAMPLE):
     doc["recomputed_at"] = HEALTH_RECOMPUTED
     doc["sources"] = {"mail": {"ok": True, "unknown_moves": 0}}
     return doc
-
-
-def health_query(doc, query):
-    """GET /api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]: the days inside the range (both ends optional, inclusive), the
-    work orders touching it, every upgrade. Raises ValueError on a bad parameter."""
-    q = parse_qs(query, keep_blank_values=True)
-    rng = {}
-    for k, v in q.items():
-        if k not in ("from", "to") or len(v) != 1 or not DATE_RX.match(v[0]):
-            raise ValueError("bad parameter %r" % (k,))
-        try:
-            datetime.date.fromisoformat(v[0])
-        except ValueError:
-            raise ValueError("bad date %r" % (k,)) from None
-        rng[k] = v[0]
-    lo, hi = rng.get("from", "0000-00-00"), rng.get("to", "9999-99-99")
-    if lo > hi:
-        raise ValueError("from is after to")
-    out = dict(doc)
-    out["days"] = [r for r in doc["days"] if lo <= r["d"] <= hi]
-    out["wos"] = [w for w in doc["wos"] if w["a"] <= hi and w["b"] >= lo]
-    return out
 
 
 def at_history_moment(sample):
@@ -793,7 +771,7 @@ class Server(ThreadingHTTPServer):
     def health_doc(self, query):
         """GET /api/health from the mail health sample (always the same sample, whatever the moment)."""
         try:
-            return 200, health_query(self.health, query)
+            return 200, health_source.select(self.health, query)
         except ValueError as e:
             return 400, {"error": str(e)}
 

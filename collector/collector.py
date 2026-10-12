@@ -33,6 +33,7 @@ if HERE not in sys.path:
 import mail_source       # noqa: E402
 import agent_ingest      # noqa: E402
 import datastack_source  # noqa: E402
+import health_source     # noqa: E402
 import history_store     # noqa: E402
 import letters_source    # noqa: E402
 import usage_source      # noqa: E402
@@ -87,7 +88,7 @@ class App:
 
     def __init__(self, meter_path, threshold_path=None, eliot_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
-                 mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None):
+                 mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -116,6 +117,13 @@ class App:
             self.letters = letters_source.LettersSource(letters_dir, self.usage_src.tz, mailboxes=awaiting_mailboxes,
                                                         clock=clock)
             self.poll_letters()     # the initial scan: in the snapshot (the events it sends go to nobody yet)
+        # Mail health: counts from the letters' names and sizes under health_dir (the correspondence root), the upgrades
+        # and old names from vault_dir. None = off: GET /api/health answers 503.
+        self.health = None
+        if health_dir:
+            self.health = health_source.HealthSource(health_dir, self.usage_src.tz, vault=vault_dir, store=history,
+                                                     clock=clock)
+            self.poll_health()      # the first compute, so /api/health answers from the start
 
     def _fleet_event(self, event, data):
         if self.history is not None:
@@ -142,6 +150,17 @@ class App:
         doc["week"] = None if usage is None else {"start": usage["week_start"], "reset_at": usage["reset_at"],
                                                   "target_pct": usage["target_pct"]}
         return 200, doc
+
+    def poll_health(self):
+        """Mail health: the open items in owner/ every pass, the full recompute nightly (and once at start)."""
+        if self.health is not None:
+            self.health.poll()
+
+    def health_doc(self, query):
+        """GET /api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]. -> (status, body)."""
+        if self.health is None:
+            return 503, {"error": "mail health is off"}
+        return self.health.document(query)
 
     def _asking(self, msg):
         return dict(msg, asks=msg["id"] in self._asks and not msg.get("handled"))
@@ -226,6 +245,10 @@ class App:
             self.poll_letters()
         except Exception as e:     # the type only: never a message that could name a letter
             sys.stderr.write("letters scan failed: %s\n" % type(e).__name__)
+        try:
+            self.poll_health()
+        except Exception as e:     # the type only, as for the letters
+            sys.stderr.write("mail health failed: %s\n" % type(e).__name__)
         snap = self.snapshot()
         for name, value in (("usage", snap["usage"]), ("data_stack", snap["data_stack"]), ("sources", snap["sources"])):
             blob = json.dumps(value, ensure_ascii=False)
@@ -382,6 +405,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, app.snapshot())
         if path == "/api/history":
             code, doc = app.history_doc(urlsplit(self.path).query)
+            return self._json(code, doc)
+        if path == "/api/health":
+            code, doc = app.health_doc(urlsplit(self.path).query)
             return self._json(code, doc)
         if path == "/api/data-stack":
             doc, src = app.data_src.get()
@@ -545,6 +571,11 @@ def build_parser():
                     help="comma-separated mailboxes to judge as owed (default: every folder under the correspondence root "
                          "except _frozen and everybody); the others are still read for replies")
     ap.add_argument("--no-awaiting", action="store_true", help="do not read letters for awaiting replies (item 7 off)")
+    ap.add_argument("--vault", metavar="DIR",
+                    help="the vault root, for the Health screen's upgrades and old names (its 01 Method/shared/Decision Log.md "
+                         "and 03 Registers/shared/Moved Paths.md; default <ELIOT>/_claude_docs/_claude_docs/; read-only)")
+    ap.add_argument("--no-health", action="store_true",
+                    help="do not compute mail health (the Health screen; GET /api/health answers 503)")
     return ap
 
 
@@ -556,6 +587,8 @@ def main(argv=None):
     sock = args.socket or default_socket_path()
     mail_dir = args.mail_dir or os.path.join(root, "correspondence", "owner")
     letters_dir = None if args.no_awaiting else (args.correspondence or os.path.join(root, "correspondence"))
+    health_dir = None if args.no_health else (args.correspondence or os.path.join(root, "correspondence"))
+    vault_dir = args.vault or os.path.join(root, "_claude_docs", "_claude_docs")
     boxes = None
     if args.awaiting_mailboxes is not None:
         boxes = [b.strip() for b in args.awaiting_mailboxes.split(",") if b.strip()]
@@ -577,7 +610,7 @@ def main(argv=None):
             sys.exit("cannot open the history database: %s" % e)
     app = App(meter, eliot_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,
               handled_enabled=args.enable_handled, mail_dir=mail_dir, token=token, history=history,
-              letters_dir=letters_dir, awaiting_mailboxes=boxes)
+              letters_dir=letters_dir, awaiting_mailboxes=boxes, health_dir=health_dir, vault_dir=vault_dir)
     ingest = agent_ingest.IngestServer(app.fleet, sock)
     try:
         ingest.start()
@@ -595,11 +628,18 @@ def main(argv=None):
         st = app.letters.status()
         letters = ("%d mailboxes, %d letters" % (st["mailboxes"], st["letters"]) if st["ok"] else st["error"]) + \
             ("" if boxes is None else " (--awaiting-mailboxes)")
-    print("serving on http://localhost:%d (bound %s); meter %s; socket %s; history %s; letters %s; handled POST %s"
+    if app.health is None:
+        health = "off"
+    else:   # counts only, as for the letters
+        st = app.health.status()
+        src = (app.health.doc or {}).get("sources", {}).get("mail", {})
+        health = ("%d letter files, %d upgrades, %d old names" % (src.get("letters", 0), src.get("upgrades", 0),
+                                                                  src.get("aliases", 0)) if st["ok"] else st["error"])
+    print("serving on http://localhost:%d (bound %s); meter %s; socket %s; history %s; letters %s; health %s; handled POST %s"
           % (srv.server_address[1], HOST, meter, sock,
              "off" if history is None else "%s (%g days%s)" % (history.path, args.history_retention_days,
                                                               ", with task titles" if args.history_task_titles else ""),
-             letters, "enabled (answers 501/404)" if args.enable_handled else "disabled"), flush=True)
+             letters, health, "enabled (answers 501/404)" if args.enable_handled else "disabled"), flush=True)
     announce_login(srv.server_address[1], token)
     try:
         srv.serve_forever()
