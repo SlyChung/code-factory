@@ -20,6 +20,7 @@ function io($) {
     cwd: () => $.session.cwd(),
     agentList: () => $.agent.list(),
     model: () => $.session.model(),
+    usage: (args) => $.session.usage(args),
     pluginRoot: () => $.plugin.root,
     fetch: (url, init) => $.http.fetch(url, init),
     after: (ms, fn) => $.clock.after(ms, fn),

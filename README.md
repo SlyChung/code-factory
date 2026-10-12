@@ -23,9 +23,45 @@ From the repo root (Python 3.10+, stdlib only):
     python3 tools/serve_sample.py --port 9000
 
 It serves `static/` at `/` and `/static/...`, and `GET /api/snapshot` returns
-`design/fleet-monitor-handoff/sample-snapshot.json` unchanged. It binds 127.0.0.1 only, writes nothing,
+`design/fleet-monitor-handoff/sample-snapshot.json` unchanged. `GET /api/history` answers from
+`design/fleet-monitor-handoff-v2/sample-history.json` loaded into the collector's own history store in memory (see
+"Lanes spans" below). It binds 127.0.0.1 only, writes nothing,
 refuses path traversal, and answers nothing else except the handled POST below (off by default). Open
-`http://localhost:PORT/` and use the Strips / Wall / Lanes / Mail tabs.
+`http://localhost:PORT/` and use the Strips / Wall / Lanes / History / Mail tabs.
+
+    python3 tools/serve_sample.py --moment history --history-week   # History at Sun 11 Oct 19:18:04, a whole week
+
+`--moment history` serves the snapshot moved to the history sample's moment (every agent and mail time shifted by the
+same amount; usage from the history sample: 47.9 %), the moment the Lanes and History references show and where the
+SPEC 9 History numbers hold. `--history-week` extends the 24-hour sample history back over 8 days with SYNTHETIC repeats
+(the same day, and a usage curve with the sample's time-of-day shape), for the 7 d and Since reset spans. Without the
+flags the snapshot is the file byte for byte.
+
+    python3 tools/serve_sample.py --awaiting                                       # item 7 at Fri 09 Oct 09:01:42
+    python3 tools/serve_sample.py --awaiting --moment history --history-week       # item 7 History bands
+
+`--awaiting` serves `design/fleet-monitor-item7-awaiting/sample-snapshot-merged.json` (every agent's `awaiting`, each
+message's `asks`, `sources.letters`); with `--moment history` its owed spans (`sample-history-owed.json`) are in the
+history store too, so `/api/history` returns `owed`.
+
+## Letters awaiting a reply (item 7, `design/fleet-monitor-item7-awaiting/SPEC-awaiting.md`)
+
+The collector reads the header lines of letters in every mailbox under `correspondence/` (collector/README.md, "Letters
+awaiting a reply") and gives each agent an `awaiting` list. The page shows, beside the state and never instead of it:
+
+- **Chips** (Strips, Wall, Lanes): `awaiting owner · 1h 12m` in amber (a link to the oldest letter), `awaiting
+  claude_core ×2 · 1d 2h` in grey (a span titled with the mailbox and its kind), and `· loop` in red on an agent to
+  agent edge whose recipient waits back. At most two, then `+N`. Always on their own line; never striped, never flashed.
+- **Lanes**: a 3 px band along the bottom of each track from the oldest owed letter to now, coloured moment by moment by
+  the highest level open (loop > the owner > other); the "Needs you" strip gains LOOP cards first and an Others owe card
+  last, and the Mailbox card counts the replies the owner owes.
+- **Mail**: "Who is waiting on whom" at the top, the ledger (waiters left in roster order, the owner first on the right,
+  then design sessions, then agents), loops flagged red with a bracket; under 820 px a list. List items and the Strips
+  rail show `reply owed` for letters with `asks: true`.
+- **History**: the same band 2 px under each main agent's heatmap row, from `/api/history` `owed`.
+
+With `sources.letters.ok` false there are no chips or bands, and Mail says why. Everything is derived on the page from
+`awaiting` (`static/logic.js`: `waits`, `chips`, `owedBands`, `ledger`); loops are found there too.
 
 ## Fake SSE replay (`GET /events`, dev only)
 
@@ -47,11 +83,81 @@ Stopping the server (or the connection) in the browser's network panel shows `re
 
     python3 tools/serve_sample.py --scenario subagents     # two subagents, one interrupted (protocol v1.2)
     python3 tools/serve_sample.py --scenario long-tool     # one long tool call (protocol v1.3)
+    python3 tools/serve_sample.py --scenario context       # every agent's context as tokens / limit (protocol v1.3)
 
 Each scenario feeds wire lines to the real collector `Fleet` (`collector/agent_ingest.py`) under a fake clock and
 streams what it emits, once per `/events` connection. `long-tool`: `parsers` started `Bash` 130 s before the page
 opened and has sent nothing since, so it reads `running Bash 2m 10s` and stays Working (the sample's `pdf_extract`
 beside it is still `stale 1m 34s`); 20 s in, the call ends and `parsers` goes idle.
+
+`context`: the sample carries no tokens or limits, so this gives each sample agent the v2 Lanes reference's figures
+(`vault 256k / 400k` … `trunk — / 500k`) as v1.3 `context` lines through the real `Fleet`, and lays the context fields
+it builds onto copies of the sample's agents (sent once as `agent` events; nothing else changes).
+
+## Context as tokens / limit (Lanes, SPEC 5.4)
+
+Lanes' current column reads `ctx ▬▬ 64%  256k / 400k`: the agent's `context_tokens` over its own `context_limit` (from
+the collector, never a constant in the page). Under 1 M tokens show as `256k`, from 1 M as `1.0M`; unknown tokens as
+`— / 500k`. At 70 % or more the percentage and the token text turn red. When `context_pct` is null and both numbers are
+known, the percentage is tokens / limit. `context_limit_kind: "window"` (no compaction window reported) appends
+` window`; hovering the text says which limit it is. With no limit at all (the sample, an older collector) no token text
+is shown. The current column is 440 px (360 px under 1100 px), its context meter 236 px (200 px), as in the reference.
+
+## History (`#/history`, SPEC 5.7)
+
+A reading screen; nothing on it flashes or animates. Toolbar: the span control `1 h · 6 h · 24 h · 7 d · Since reset`
+(default 7 d, remembered as `fleet.historySpan`), `‹` / `›` (Earlier / Later: one span at a time; `›` disabled at now,
+`‹` disabled where the earlier window would start before the kept history, which the collector reports as
+`retention_days`; both disabled for Since reset, which always runs from the week's start to now), the window text
+(`Sun 04 Oct 19:18 → now`, then `Following live · redraws each minute` in purple, or `Paused on a past window · ›
+returns toward now`) and the legend. Rows share one time axis (`230px | 1fr | 220px`, `190 | 1fr | 170` under 1100 px):
+
+- **Weekly usage** (260 px chart, SVG built with `createElementNS`): the used line, the dashed target line of each week in
+  the window (0 % at its start to the target at its reset), the red fill between them, both lines dropping to 0 at a
+  reset (marked `Weekly reset · Thu 08 Oct 05:00`), and, following live, the 2 px edge at now with the `+3.2 ahead` bracket.
+  Left: the big number, the delta, `pace … · target 87% at reset`, `next reset … · in 3d 9h` (or the window's end), which
+  sources the span's readings came from (`readings: live rate limits N · meter N`), and the line legend. Right: `used N
+  pts`, `needed from now`, `last 3 h`, `projects N% at reset`. Following live, the left and right figures are the
+  snapshot's usage (the same numbers as the other views); a past window reads its own end.
+- **Burn per hour** (or per N min): one bar per bin, the peak in `--fg`, the dashed on-pace rate (`87 / 10080 × bin`
+  points), `N of M hours above pace rate`.
+- **Axis**: hours as on Lanes, or days (`Tue 06`) for 7 d and Since reset; `now` only when following live.
+- **Heatmap**: Core, Trades, Daemons, Memory; a cell's level is `√(calls / max)` against the busiest cell on screen (open
+  type rows included), with waited-on-you and went-stale stripes and an offline dashed line. A trade's toggle (`209 runs`,
+  `aria-expanded`) shows its specialist types by run count (remembered as `fleet.historyExpanded`). Right: the share of
+  the span's used points (a trade's includes its types) and the call count; `SHARE OF CALLS` when the collector had no
+  token figures.
+- **The highlighted column**: the peak-burn bin, with a card (`+1.18 pts (2.3× pace) · busiest vault, 101 calls`); the
+  pointer (or a tap) moves it and the card shows the bin's used % at its end, burn and ×pace, and the three busiest
+  agents; leaving returns it to the peak. No global key handlers.
+- Following live, `/api/history` is read again every 60 s (on the 1 s tick, only while the view is shown) and redrawn in
+  place: the expanded rows and the scroll position stay. Below 820 px the share column and the card are hidden, the
+  usage labels go above a full-width 190 px chart.
+
+The reserved "Weekly consumption" and "Burn rate per hour" slots are gone from Strips, Wall and Lanes (SPEC 5.6).
+
+## Lanes spans (SPEC 5.4: 15 m · 1 h · 6 h · 24 h)
+
+The axis row holds the span control (`SPAN`, four ≥ 44 px buttons with `aria-pressed`, the active one underlined in
+purple; remembered in `localStorage` as `fleet.lanesSpan`), the legend (`one tick per tool call`, or `tool calls per N
+min · height √ scaled, shared across lanes · busiest bar N`, then the waiting and stale swatches) over the time labels,
+and `CURRENT`. 15 m is unchanged (ticks; labels −15m −10m −5m). 1 h / 6 h / 24 h read `/api/history` at 1 / 5 / 15 min
+bins and draw one bottom-anchored bar per bin, `2 + round(√(calls / max) × 24)` px high, `max` being the busiest bin of
+all lanes on screen (drawn in `--fg`); working shows as a 2 px base line; waiting, stale and offline overlays are at
+least 3 px wide. Labels are clock times every 10 min / 1 h / 3 h at the collector's UTC offset (a midnight reads `Fri
+00:00`), each with a dashed gridline down every lane; a label within 3 % of the left edge, or past 92 % (the reference
+keeps clear of the pinned `now`: its 18:00 at 94.6 % is absent), is dropped. A live `tool_call` adds 1 to the current
+bar (it grows, no flash); as the clock passes the last bin the window slides left one whole bin; the history is read
+again every 5 minutes, with every new snapshot (so after a reconnect) and on a span change. Overlays come from the
+history up to the moment it was read and from the agent's own 15-minute history after that, so a state change shows at
+once. Live subagents only: a subagent lane starts at its spawn. If the read fails the legend says `history
+unavailable: …` and the lanes stay. Below 820 px the axis and the timelines are hidden as before.
+
+Dev data: the v2 sample history is at 15-minute resolution, so the dev server spreads each bin's calls evenly over its
+15 minutes: the 1 h and 6 h bars are flatter than real minute data. Its times are moved (by whole minutes) so its `now`
+is the snapshot's, and its names mapped to the live roster (`vault_agent` → `vault`, `pipeline` → `pipelines`, `parser`
+→ `parsers`, `memory_trunk` → `trunk`); `graph` has no sample history. A test checks that the store gives back the
+sample's calls, flags, segments and runs exactly at its own 15-minute bins.
 
 ## Running tool (`tool_running`, collector protocol v1.3)
 

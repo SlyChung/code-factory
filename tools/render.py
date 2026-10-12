@@ -49,6 +49,40 @@ SCENARIO_SHOTS = tuple(
     for v in ("strips", "wall", "lanes")) + (
     ("running-lanes-phone-dark.png", "long-tool", "lanes", 390, 844, "dark", RUNNING_READY % ("lanes", "lanes")),
     ("running-strips-phone-dark.png", "long-tool", "strips", 390, 844, "dark", RUNNING_READY % ("strips", "strips")))
+CONTEXT_READY = ("() => Array.from(document.querySelectorAll('#view-lanes .tok')).some(n => n.textContent === '256k / 400k')"
+                 " && Array.from(document.querySelectorAll('#view-lanes .tok')).some(n => n.textContent === '— / 500k')")
+SCENARIO_SHOTS += tuple(("context-lanes-%s.png" % sfx, "context", "lanes", w, h, theme, CONTEXT_READY)
+                        for sfx, w, h, theme in SHOTS)
+# Lanes at the long spans (stage 3), from the sample snapshot and the sample history: (file, span button text)
+SPAN_SHOTS = (("lanes-1h-desktop-dark.png", "1 h"), ("lanes-6h-desktop-dark.png", "6 h"), ("lanes-24h-desktop-dark.png", "24 h"))
+BINS_READY = "() => document.querySelectorAll('#view-lanes .bin').length > 0"
+# History (stage 4), as the package's history screenshots: served with --moment history --history-week (the snapshot at
+# Sun 11 Oct 19:18:04, the sample history extended over the week). (file, span button text or None for the 7 d default,
+# width, height, theme)
+HISTORY_SHOTS = (("history-desktop-dark.png", None, 1440, 900, "dark"), ("history-desktop-light.png", None, 1440, 900, "light"),
+                 ("history-phone-dark.png", None, 390, 844, "dark"), ("history-1h-desktop-dark.png", "1 h", 1440, 900, "dark"),
+                 ("history-6h-desktop-dark.png", "6 h", 1440, 900, "dark"), ("history-24h-desktop-dark.png", "24 h", 1440, 900, "dark"),
+                 ("history-reset-desktop-dark.png", "Since reset", 1440, 900, "dark"))
+HISTORY_READY = ("(label) => document.querySelectorAll('#view-history .hc').length > 0 && "
+                 "(!label || (document.querySelector('#view-history .hsegc button.on') || {}).textContent === label) && "
+                 "!document.querySelector('#view-history .hnote:not([hidden])')")
+# Item 7 (letters awaiting a reply), as the item 7 package's screenshots: served with --awaiting (the merged sample at
+# Fri 09 Oct 09:01:42; History with --moment history --history-week and the sample owed spans).
+# (file, route, span button text or None, width, height, theme, history moment?)
+AWAITING_SHOTS = tuple(("%s-%s.png" % (f, sfx), route, None, w, h, theme, hist)
+                       for f, route, hist in (("strips-awaiting", "strips", False), ("wall-awaiting", "wall", False),
+                                              ("lanes-awaiting", "lanes", False), ("mail-waits", "mail/msg-0412", False),
+                                              ("history-awaiting", "history", True))
+                       for sfx, w, h, theme in SHOTS) + (
+    ("lanes-awaiting-6h-desktop-dark.png", "lanes", "6 h", 1440, 900, "dark", False),
+    ("history-awaiting-24h-desktop-dark.png", "history", "24 h", 1440, 900, "dark", True))
+AWAITING_READY = {
+    "strips": "() => document.querySelectorAll('#view-strips .aw').length === 8",
+    "wall": "() => document.querySelectorAll('#view-wall .aw').length === 8",
+    "lanes": "() => document.querySelectorAll('#view-lanes .aw').length === 8 && document.querySelectorAll('#view-lanes .owe').length > 0",
+    "mail": "() => document.querySelectorAll('#view-mail .node').length === 12 && document.querySelectorAll('#view-mail .wrow').length === 7",
+    "history": "() => document.querySelectorAll('#view-history .hc').length > 0 && document.querySelectorAll('#view-history .owb > span').length > 0",
+}
 ICON_PATH = "/fav" + "icon.ico"
 
 
@@ -57,8 +91,10 @@ class RenderError(Exception):
 
 
 class Server:
-    def __init__(self, replay_interval, scenario=None):
-        self.srv = serve_sample.make_server(0, replay_interval, **({"scenario": scenario} if scenario else {}))
+    def __init__(self, replay_interval, scenario=None, **kw):
+        if scenario:
+            kw["scenario"] = scenario
+        self.srv = serve_sample.make_server(0, replay_interval, **kw)
         self.port = self.srv.server_address[1]
         self.url = "http://127.0.0.1:%d/" % self.port
         self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
@@ -205,8 +241,8 @@ def wait_live(page):
                           % (LIVE_TIMEOUT_MS, str(e).splitlines()[0]))
 
 
-def load(page, url, view, theme):
-    page.goto(url + "#/" + view, wait_until="load")
+def load(page, url, view, theme, route=None):
+    page.goto(url + "#/" + (route or view), wait_until="load")
     wait_live(page)
     if page.get_attribute("html", "data-theme") != theme:
         page.click("#theme-toggle")
@@ -269,6 +305,93 @@ def scenario_shots(browser, out_dir, problems, bridged, log):
     return files
 
 
+def span_shots(browser, url, port, out_dir, problems, bridged, log):
+    files = []
+    for name, label in SPAN_SHOTS:
+        ctx, page = new_page(browser, 1440, 900, problems, Bridge(port) if bridged else None)
+        try:
+            load(page, url, "lanes", "dark")
+            page.locator("#view-lanes .seg-ctl button", has_text=label).click()
+            try:
+                page.wait_for_function(BINS_READY, timeout=LIVE_TIMEOUT_MS, polling=50)
+            except Exception:
+                raise RenderError("%s: no history bars appeared" % name)
+            pressed = page.get_attribute("#view-lanes .seg-ctl button.on", "aria-pressed")
+            if pressed != "true" or page.inner_text("#view-lanes .seg-ctl button.on") != label:
+                raise RenderError("%s: the %s button is not the pressed one" % (name, label))
+            page.wait_for_timeout(300)
+            page.screenshot(path=os.path.join(out_dir, name), full_page=True)
+        finally:
+            ctx.close()
+        files.append(name)
+        log("wrote %s" % name)
+    check(problems)
+    return files
+
+
+def history_shots(browser, out_dir, problems, bridged, log):
+    files = []
+    with Server(PAUSED_INTERVAL, moment="history", history_week=True) as s:
+        for name, label, w, h, theme in HISTORY_SHOTS:
+            ctx, page = new_page(browser, w, h, problems, Bridge(s.port) if bridged else None)
+            try:
+                load(page, s.url, "history", theme)
+                if label:
+                    page.locator("#view-history .hsegc button", has_text=label).first.click()
+                try:
+                    page.wait_for_function(HISTORY_READY, arg=label, timeout=LIVE_TIMEOUT_MS, polling=50)
+                except Exception:
+                    raise RenderError("%s: the History view never drew" % name)
+                if page.evaluate("document.documentElement.scrollWidth") > w:
+                    raise RenderError("%s: horizontal page scroll at %d px" % (name, w))
+                page.wait_for_timeout(300)
+                page.screenshot(path=os.path.join(out_dir, name), full_page=True)
+            finally:
+                ctx.close()
+            files.append(name)
+            log("wrote %s" % name)
+    check(problems)
+    return files
+
+
+def awaiting_shots(browser, out_dir, problems, bridged, log):
+    """The AWAITING_SHOTS (item 7), each checked for no horizontal page scroll."""
+    files = []
+    for hist in (False, True):
+        kw = {"awaiting": True}
+        if hist:
+            kw.update(moment="history", history_week=True)
+        with Server(PAUSED_INTERVAL, **kw) as s:
+            for name, route, label, w, h, theme, is_hist in AWAITING_SHOTS:
+                if is_hist != hist:
+                    continue
+                view = route.split("/")[0]
+                ctx, page = new_page(browser, w, h, problems, Bridge(s.port) if bridged else None)
+                try:
+                    load(page, s.url, view, theme, route)
+                    if label:
+                        page.locator("#view-%s %s" % (view, ".seg-ctl button" if view == "lanes" else ".hsegc button"),
+                                     has_text=label).first.click()
+                    try:
+                        page.wait_for_function(AWAITING_READY[view], timeout=LIVE_TIMEOUT_MS, polling=50)
+                        if label and view == "lanes":
+                            page.wait_for_function(BINS_READY, timeout=LIVE_TIMEOUT_MS, polling=50)
+                        if label and view == "history":
+                            page.wait_for_function(HISTORY_READY, arg=label, timeout=LIVE_TIMEOUT_MS, polling=50)
+                    except Exception:
+                        raise RenderError("%s: the awaiting chips, bands or graph never showed" % name)
+                    if page.evaluate("document.documentElement.scrollWidth") > w:
+                        raise RenderError("%s: horizontal page scroll at %d px" % (name, w))
+                    page.wait_for_timeout(300)
+                    page.screenshot(path=os.path.join(out_dir, name), full_page=True)
+                finally:
+                    ctx.close()
+                files.append(name)
+                log("wrote %s" % name)
+    check(problems)
+    return files
+
+
 def render_all(out_dir, chromium=CHROMIUM, log=print):
     """Write the 13 PNGs plus the SCENARIO_SHOTS into out_dir. Returns {"files": [...], "after": {...state read from the DOM}, "bridged": bool}.
     Raises RenderError on any page problem."""
@@ -302,6 +425,7 @@ def render_all(out_dir, chromium=CHROMIUM, log=print):
                 if any(a == b for a, b in clocks.values()):
                     raise RenderError("clock did not advance in: %s" % [n for n, (a, b) in clocks.items() if a == b])
                 check(problems)
+                files += span_shots(browser, s.url, s.port, out_dir, problems, bridged, log)
             with Server(AFTER_INTERVAL) as s:
                 ctx, page = new_page(browser, 1440, 900, problems, Bridge(s.port) if bridged else None)
                 try:
@@ -328,6 +452,8 @@ def render_all(out_dir, chromium=CHROMIUM, log=print):
                     ctx.close()
                 check(problems)
             files += scenario_shots(browser, out_dir, problems, bridged, log)
+            files += history_shots(browser, out_dir, problems, bridged, log)
+            files += awaiting_shots(browser, out_dir, problems, bridged, log)
         finally:
             browser.close()
     return {"files": files, "after": after, "bridged": bridged}

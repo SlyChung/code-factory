@@ -7,9 +7,9 @@ import unittest
 
 from _collector_support import (REPO, Clock, Http, Tree, agent_ingest, collector, ev, hello, post, wait_for)
 
-AGENT_KEYS = {"id", "name", "kind", "parent", "model", "state", "task", "tool", "tool_running", "context_pct", "last_update",
+AGENT_KEYS = {"id", "name", "kind", "parent", "model", "state", "task", "tool", "tool_running", "context_pct", "context_tokens", "context_limit", "context_limit_kind", "last_update",
               "state_since", "waiting_message_id", "history"}
-USAGE_KEYS = {"used_pct", "target_pct", "week_start", "reset_at", "burn_pct_per_h_3h", "series_hourly", "observed_at"}
+USAGE_KEYS = {"used_pct", "target_pct", "week_start", "reset_at", "burn_pct_per_h_3h", "series_hourly", "observed_at", "source"}
 
 
 def listing(*roots):
@@ -50,12 +50,12 @@ class Shape(Served):
         self.assertEqual(set(snap["usage"]), USAGE_KEYS)
         self.assertEqual(snap["usage"]["target_pct"], 87)
         self.assertEqual(snap["data_stack"], {"schema": 1, "stats": {}})
-        self.assertEqual(snap["sources"], {"usage": {"ok": True}, "data_stack": {"ok": True},
+        self.assertEqual(snap["sources"], {"usage": {"ok": True, "source": "meter"}, "data_stack": {"ok": True},
                                            "agents": {"ok": False, "error": "no mod connected"}})
         self.assertRegex(snap["now"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$")
         self.assertRegex(snap["usage"]["reset_at"], r"[+-]\d\d:\d\d$")
         for p in snap["usage"]["series_hourly"]:
-            self.assertEqual(set(p), {"t", "used_pct"})
+            self.assertEqual(set(p), {"t", "used_pct", "source"})
 
     def test_agent_objects_match_spec_3_2(self):
         self.assertEqual(post(self.t.sock, hello("orchestrator", "Opus"), ev("state", state="waiting"),

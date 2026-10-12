@@ -1,6 +1,7 @@
 // Turns content-free event summaries into protocol messages. One controller per module load.
 import { resolveAgent, resolveSocketPath, rootFromPluginRoot, modelLabel } from './names.js';
 import * as M from './messages.js';
+import * as X from './extract.js';
 import { StateMachine } from './state.js';
 import { TaskTracker } from './tasks.js';
 import { Transport } from './transport.js';
@@ -38,12 +39,16 @@ export class Controller {
     this.chain = Promise.resolve();
     this.lastTask = null;
     this.window = undefined;     // context window (tokens) of the main loop, from session.measure
+    this.ctxTokens = undefined;  // v1.3: input tokens of the live window's last response (session.measure)
+    this.limit = null;           // v1.3: {value, kind}: the compaction window if the engine names one, else the window
+    this.limitFor = undefined;   // the model window the limit was read for (a model switch reads it again)
     this.subs = new Map();       // subagent id -> live row state; ids the collector has been told about
     this.refused = new Set();    // ids $.agent.list() does not name (engine forks, compaction): never sent
     this.ended = new Set();      // ids whose row was removed; late events from them are not a new row
     this.lastStatus = undefined;
     this.recheck = false;
     this.running = new Map();    // call number -> {tool, sub}: tool calls started and not finished (v1.3)
+    this.rate = null;            // v1.3: {pct, resetsAt} of the seven_day rate limit last reported by the engine
   }
 
   /** Fire-and-forget: serialises work, never throws, never returns anything the caller waits on. */
@@ -88,7 +93,8 @@ export class Controller {
     const out = [e(M.hello(this.agent, this.model)), e(M.state(this.sm.state))];
     const t = this.tasks.snapshot();
     if (t) out.push(e(M.task(t.title, t.done, t.total)));
-    if (this.pct !== undefined) out.push(e(M.context(this.pct, this.tokens.input, this.tokens.output)));
+    if (this.pct !== undefined || this.limit) out.push(e(this._contextMsg()));
+    if (this.rate) out.push(e(M.rateLimit(this.rate.pct, this.rate.resetsAt)));
     const resume = (sub) => {   // calls still in flight, so a long tool is not read as silence (not counted again)
       for (const [call, r] of this.running) if (r.sub === sub) out.push(e(M.tool(r.tool, sub, call, true)));
     };
@@ -97,7 +103,7 @@ export class Controller {
       out.push(e(M.subagentStart(sub.id, sub.name, sub.desc)));
       const st = sub.tasks.snapshot();
       if (st) out.push(e(M.task(st.title, st.done, st.total, sub.id)));
-      if (sub.pct !== undefined) out.push(e(M.context(sub.pct, sub.tokens.input, sub.tokens.output, sub.id)));
+      if (sub.pct !== undefined) out.push(e(this._subContextMsg(sub)));
       resume(sub.id);
     }
     return out.filter(Boolean);
@@ -146,7 +152,34 @@ export class Controller {
     const key = t && `${t.title}|${t.done}|${t.total}`;
     if (t && key !== this.lastTask) { this.lastTask = key; this._emit(M.task(t.title, t.done, t.total)); }
   }
-  _emitContext() { if (this.pct !== undefined) this._emit(M.context(this.pct, this.tokens.input, this.tokens.output)); }
+  // ---- context against its limit (v1.3) ------------------------------------------------------
+  // The limit is the compaction window when the engine names one ($.session.usage's summary breakdown: rawMaxTokens,
+  // with autocompactSource other than 'auto'); else the model's context window. context_pct is tokens / limit when both
+  // are known, else session.measure's own percent (tokens / window).
+  _win() { return this.limit ? { tokens: this.ctxTokens, limit: this.limit.value, kind: this.limit.kind } : { tokens: this.ctxTokens }; }
+  _contextMsg() { return M.context(this.pct, this.tokens.input, this.tokens.output, undefined, this._win()); }
+  _emitContext() { if (this.pct !== undefined || this.limit) this._emit(this._contextMsg()); }
+  // v1.3: the weekly rate limit, sent when its percentage or reset time changed
+  _rate(r) {
+    if (!r) return;
+    const msg = M.rateLimit(r.pct, r.resetsAt);
+    if (this.rate && this.rate.pct === msg.pct && this.rate.resetsAt === msg.resets_at) return;
+    this.rate = { pct: msg.pct, resetsAt: msg.resets_at };
+    if (this.transport) this._emit(msg);
+  }
+  _recomputePct(percent) {
+    if (this.ctxTokens !== undefined && this.limit) this.pct = Math.min(100, (this.ctxTokens / this.limit.value) * 100);
+    else this.pct = percent;
+  }
+  async _readLimit() {
+    let u;
+    try { u = X.fromUsage(await this.io.usage({ breakdown: 'summary' })); } catch { u = {}; }
+    if (!(this.window > 0) && u.window > 0) this.window = u.window;   // session.measure's own figure wins
+    this.limitFor = this.window;
+    this._rate(u.sevenDay);
+    if (u.raw > 0) this.limit = { value: u.raw, kind: u.source === 'auto' || u.source === undefined ? 'window' : 'compaction' };
+    else if (this.window > 0) this.limit = { value: this.window, kind: 'window' };
+  }
 
   // ---- subagent rows -------------------------------------------------------------------------
   // The only text a subagent row carries is the description $.agent.list() holds for it (cleaned, <= 80
@@ -225,10 +258,16 @@ export class Controller {
     const key = t && `${t.title}|${t.done}|${t.total}`;
     if (t && key !== sub.lastTask) { sub.lastTask = key; this._emit(M.task(t.title, t.done, t.total, sub.id)); }
   }
-  _emitSubContext(sub) {
-    if (sub.pct !== undefined) this._emit(M.context(sub.pct, sub.tokens.input, sub.tokens.output, sub.id));
+  // A subagent's tokens (its latest request's input) are measured against the main loop's limit: the compaction window
+  // comes from the environment or settings, so it is the process's; a subagent definition's own lower
+  // autoCompactWindow is not visible to the mod. Before any limit is known, the model window (or 200 000) is assumed
+  // for the percentage and no limit is sent.
+  _subContextMsg(sub) {
+    const win = this.limit ? { tokens: sub.ctxTokens, limit: this.limit.value, kind: this.limit.kind } : { tokens: sub.ctxTokens };
+    return M.context(sub.pct, sub.tokens.input, sub.tokens.output, sub.id, win);
   }
-  _pctOf(tokens) { return (tokens / (this.window || DEFAULT_WINDOW)) * 100; }
+  _emitSubContext(sub) { if (sub.pct !== undefined) this._emit(this._subContextMsg(sub)); }
+  _pctOf(tokens) { return (tokens / ((this.limit && this.limit.value) || this.window || DEFAULT_WINDOW)) * 100; }
 
   async _subTool(d) {
     const sub = await this._sub(d.agentId);
@@ -247,7 +286,7 @@ export class Controller {
     if (fromStep) sub.stepSeen = true;
     else if (sub.stepSeen) { sub.stepSeen = false; return; }
     sub.tokens.input += input; sub.tokens.output += output;
-    if (fromStep || sub.pct === undefined) sub.pct = Math.max(0, Math.min(100, this._pctOf(input)));
+    if (fromStep || sub.pct === undefined) { sub.pct = Math.max(0, Math.min(100, this._pctOf(input))); sub.ctxTokens = input; }
     this._emitSubContext(sub);
   }
 
@@ -265,7 +304,9 @@ export class Controller {
     try { await this._maybePing(); } catch { /* silent */ }
     try { await this._checkSubs(); } catch { /* silent */ }
     switch (kind) {
-      case 'session.start': break; // the pump after this event sends hello + state: a fresh or idle agent shows at once
+      case 'session.start':   // the pump after this event sends hello + state (+ the limit): a fresh agent shows at once
+        await this._readLimit();
+        break;
       case 'session.end':
         if (d.reason === 'clear') { this.tasks.reset(); this.lastTask = null; this._setState('idle'); break; }
         this._emit(M.bye()); this.over = true; break;
@@ -285,7 +326,11 @@ export class Controller {
       case 'turn.step': if (d.agentId) await this._subUsage(d.agentId, d.input, d.output, true); break;
       case 'session.measure':
         if (d.window > 0) this.window = d.window;
-        if (d.percent !== undefined) { this.pct = d.percent; this._emitContext(); }
+        if (!this.limit || this.window !== this.limitFor) await this._readLimit();   // first reading, or a model switch
+        this.ctxTokens = d.tokens;   // absent on a fresh or just-compacted window: shown as unknown, not as stale
+        this._rate(d.sevenDay);
+        this._recomputePct(d.percent);
+        this._emitContext();
         break;
       case 'tool.call': {
         if (!d.tool) break;

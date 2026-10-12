@@ -1,11 +1,14 @@
 # Fleet monitor collector (WO-58a)
 
 The real server behind `static/`. Python 3.10+, standard library only. Binds **127.0.0.1 only**, serves GET only
-(plus a disabled POST), writes nothing except its own Unix socket file and, if given, `--series-file`.
+(plus a disabled POST), writes nothing except its own Unix socket file, the history database (below; `--no-history`
+turns it off; item 7 adds owed spans to it) and, if given, `--series-file`.
 It emits the SPEC 3 contract directly (no `normalize()` shim).
 
     python3 collector/collector.py [--port 8765] [--eliot-root DIR] [--meter PATH] [--eliot-cmd CMD]
                                    [--socket PATH] [--series-file PATH] [--poll-interval 30] [--enable-handled]
+                                   [--history-db PATH] [--history-retention-days 7] [--history-task-titles] [--no-history]
+                                   [--correspondence DIR] [--awaiting-mailboxes LIST] [--no-awaiting]
 
 Open the login link the collector prints at start (see "Sign-in" below). The Host header must be `localhost:PORT` or
 `127.0.0.1:PORT`, else 421.
@@ -20,11 +23,18 @@ Open the login link the collector prints at start (see "Sign-in" below). The Hos
 | `--poll-interval` | 30 s (SSE `usage` / `data_stack` / `sources` pushes, only when something changed) |
 | `--enable-handled` | off |
 | `--mail-dir` | `<ELIOT>/correspondence/owner/` |
+| `--history-db` | `$XDG_STATE_HOME/eliot-monitor/history.sqlite3`, else `~/.local/state/eliot-monitor/history.sqlite3` (must be outside this repository) |
+| `--history-retention-days` | 7 |
+| `--history-task-titles` | off: no task or run title is written to disk |
+| `--no-history` | history on (`GET /api/history` answers 503 when off) |
+| `--correspondence` | `<ELIOT>/correspondence/` (item 7: letters awaiting a reply; header lines only) |
+| `--awaiting-mailboxes` | every folder under `--correspondence` except `_frozen/` and `everybody/` (comma-separated list; for tests) |
+| `--no-awaiting` | item 7 on (off: no `awaiting`, every `asks` false, no `sources.letters`, no owed spans) |
 
 ## Endpoints
 
 `GET /`, `/static/...`, `/api/snapshot`, `/api/mail/{id}` (full text of one letter), `/api/data-stack` (the document, or 503 with the source error),
-`/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
+`/api/history?from=ISO&to=ISO&bin=N` (SPEC 3.6, below), `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
 answers 501 `{"error":"handled move not implemented"}` and an unknown id 404, changing nothing (the move into
 `handled/` is a separate reviewed change; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
 A slow SSE client whose queue overflows is disconnected, so the page re-syncs from the snapshot.
@@ -82,6 +92,14 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
 
 ## Sources
 
+- **Usage source (stage 4):** while any live session has reported a `rate_limit` (seven_day), the newest report IS the
+  usage reading (`used_pct` = its `pct`, `observed_at` = when it arrived, the week from its `resets_at`, else the meter's);
+  otherwise the meter is. `usage.source` and `sources.usage.source` say which: `"rate_limits"` or `"meter"`; every
+  `series_hourly` point carries its own `source` too. With no meter but a report that has a reset time, usage still works
+  (`sources.usage.note` gives the meter's error). Reset times within an hour of each other are the same week (the two
+  sources may differ by seconds), so switching source does not clear the series. Every new reading is also written to the
+  history database (`usage_samples`, at most one a minute per source); at start the hourly series is restored from it for
+  the current week, so it survives a restart (`--series-file` still works, as before, when there is no history).
 - **Usage** (SPEC 3.3): `--meter` is re-read on every snapshot and poll. Validation is `usage_gate.parse_meter`'s
   (finite numbers, not bool or string, 0..100, positive times). `reset_at` = `resets_at` rendered in
   Europe/Paris (zoneinfo; with no tz data a fixed UTC-05:00 is used and `sources.usage.note` says so);
@@ -126,6 +144,82 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   handled files counted, not only the visible ones) or `{"ok": false, "error": "no mail directory"}`.
 - **Agents**: the mod's events, below. No mod, `agents` is the seeded roster, all `offline`, and `sources.agents` is
   `{"ok": false, "error": "no mod connected"}` (plus `dropped` when above 0).
+- **Letters awaiting a reply** (item 7, `design/fleet-monitor-item7-awaiting/SPEC-awaiting.md` §1-7;
+  `collector/letters_source.py`, read-only): every poll interval (30 s) the collector lists every mailbox folder directly
+  under `--correspondence` except `_frozen/`, `everybody/`, dot folders and symlinks, and its `handled/` folder, and reads
+  the **header lines only** of each letter (a `*.md` file, or a letter folder's `README.md`): at most the first 40 lines,
+  at most 8 KB, stopping at the first line that is neither blank nor `**Label:** value`. Reads are 256 bytes at a time,
+  so at most 256 bytes past the header block are ever in memory, and they are dropped unparsed. Symlinked letters are
+  not followed. Only new or changed files (size, mtime) are read again. Of the headers only `From`, `Asking for`,
+  `Decision needed`, `Status`, `In reply to` and `Supersedes` are looked at, and what is kept is the sender's name,
+  whether the letter asks, and the base names it replies to or supersedes; never a subject, an ask, a body or a value.
+  The owed and answered rules are §3-5 of the spec (a `Status:` without "no reply owed" counts as an ask; a letter
+  supersedes only an earlier-or-same-time one). Results:
+  - `agent.awaiting` (roster agents only, never subagents): `[{"to", "count", "since", "oldest_id"}]`, `owner` first,
+    then oldest; absent when nothing is owed. `since` is the oldest owed letter's mtime as first seen (an edit does not
+    reset it); `oldest_id` is the Mail id (file name without `.md`) of the oldest owed letter in `owner/`, else `null`.
+    An `agent` event goes out only for an agent whose list changed.
+  - `message.asks` (every Mail message): `true` when the letter is owed a reply and not handled. A message whose `asks`
+    changes is sent again as a `mail` event.
+  - `sources.letters`: `{"ok": true, "mailboxes": n, "letters": n, "skipped": n}` (watched mailboxes; letters in them,
+    handled included; letters that could not be read) or `{"ok": false, "error": "no correspondence directory"}`. A failed
+    scan clears every `awaiting`.
+  - Owed spans in the history store (below).
+  **Privacy: no letter name, path, subject, ask, header value or body is ever logged, sent or stored**; stderr shows
+  `letters scan failed: <exception type>` only, and the startup line shows counts (`letters 7 mailboxes, 41 letters`).
+  `--awaiting-mailboxes` limits which mailboxes are judged as owed; the others are still read for the reply rule.
+
+## History (stage 3: `--history-db`, `GET /api/history`)
+
+`collector/history_store.py`, SQLite from the standard library. It is fed every fleet event the page gets (the `agent`,
+`tool_call` and `agent_removed` broadcasts) plus a check every 15 s that turns a silent working agent stale (and back),
+as the page does. **Metadata only:**
+
+| table | what |
+|---|---|
+| `agents` | id, kind, parent, name, model |
+| `segments` | agent, display state (`working`, `waiting`, `idle`, `stale`, `offline`), from, to |
+| `calls` | per minute and agent: how many tool calls (the tool's NAME is not kept) |
+| `usage` | per minute and agent: weighted tokens = (input + 5 × output) × model weight (Opus, Fable 5; Sonnet 3; Haiku 1) |
+| `runs` | per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome (`live`, `done`; `unknown` when the collector stopped mid-run) |
+| `tasks`, `runs.title` | task titles (and done/total) **only with `--history-task-titles`** (off by default) |
+| `owed` | item 7: agent, recipient mailbox, since, until (null while open) for each period an agent is owed a letter reply |
+
+No prompt, argument, result, answer, tool name, path or mail is written. The file is created **mode 0600** in a directory
+created 0700 (a group/other-accessible directory, a symlink or a non-file in its place, or a path inside this repository
+is refused; an existing looser file is tightened); SQLite's journal is created under a 0077 umask. Writes are buffered
+and flushed in one transaction every 15 s (and before every read). Rows older than `--history-retention-days` (default
+7) are deleted hourly. After a restart, segments and runs the last run left open are closed at its last flush (nothing
+is invented for the gap). Several sessions of one agent share its `tokens` figure (the primary session's), so its
+weighted tokens are an approximation when sessions run in parallel.
+
+`GET /api/history?from=ISO&to=ISO&bin=N` (cookie required; `bin` 1, 5, 15 or 60; at most 10 days and 2400 bins; else
+400): the SPEC 3.6 document. The window ends on the whole minute at or after `to` and holds the bins the span needs
+(1 h at 1 min is 60, 6 h at 5 min 72, 24 h at 15 min 96, 7 d at 60 min 168), counted back from there; `from`, `to`,
+`bins` say exactly which. `agents` (roster order; `calls`, `flags`, `segments`, plus `weighted_tokens`), `specialists`
+(runs grouped by parent + name; `runs`, `calls`, `flags`, `run_list`, `weighted_tokens`), and two extensions: `live`
+(each live subagent row: `id`, `parent`, `name`, `since`, and its `calls` / `flags` / `segments` from its spawn only, for
+Lanes) and `week` (`start`, `reset_at`, `target_pct` from the meter, or `null`). `flags` per bin: `wait` > `stale` >
+`off` > `""`. A span of whole bins (1 h, 6 h, 24 h, 7 d ending now) ends on the minute at or after `to`; any other span
+(Since reset) starts on the minute at or before `from`, so a bin boundary is the reset itself and the last bin may reach
+past `to`. `retention_days` (extension) lets the page disable stepping to a window the history no longer covers.
+
+**Owed spans (item 7, SPEC-awaiting §8.5):** each letters scan opens a span for an (agent, mailbox) pair that became owed
+(at its oldest owed letter's time, never before the end of that pair's previous span) and closes the span of a pair that
+is no longer owed. After a restart, a span the last run left open stays open while its letters are still owed, and is
+closed at the last run's last flush if they were answered meanwhile. `/api/history` returns the spans that overlap the
+window as `owed: [{"agent", "to", "since", "until"}]` (`until` null while open). Deleted with the other rows after the
+retention period.
+
+**Weekly usage in `/api/history` (stage 4):** `usage` = `{points, burn_pts, burn_pct_per_h_3h, used_pts}`. `points`: the
+readings in the window at most one per 5 minutes, each `{t, used_pct, source}` (`meter`, `rate_limits`); where a weekly
+reset falls inside the window two points are written at the reset, the old week's last value and `0` with source
+`reset` (SPEC 3.6). `burn_pts`: per bin, the sum of the rises between consecutive readings that end in it (a reset is a
+drop, not a burn; the reading before the window anchors the first bin). `used_pts`: their sum. `burn_pct_per_h_3h`: the
+slope of the current week's readings in the last 3 h. Each `agents[]` and `specialists[]` row has `usage_pts` = `used_pts`
+× its weighted tokens / all rows' weighted tokens (a trade's own row covers the trade only; its specialist types report
+their own); with no token figure in the span the share is by tool calls instead and `share_basis` is `"calls"` (else
+`"tokens"`), as SPEC 10's fallback.
 
 ## Ingest wire protocol v1.3
 
@@ -154,10 +248,11 @@ control characters removed and is truncated to the cap.
 | `tool` | `tool` (name only, 64); optional `subagent` (id, 64) routes it to that subagent's row; optional `call` (v1.3, int 1..2^31-1: the mod's own number for this call) and `resume` (v1.3, only `true`, needs `call`) |
 | `tool_done` | (v1.3) `call`; optional `subagent`. Ends that call; an unknown call is ignored (not counted as dropped) |
 | `task` | `title` (80), `done`, `total` (ints, done <= total); optional `subagent` |
-| `context` | `context_pct` (int 0..100), optional `tokens` `{input, output}` (session totals); optional `subagent` |
+| `context` | `context_pct` (int 0..100), optional `tokens` `{input, output}` (session totals); optional `subagent`. v1.3: optional `context_tokens` (int 0..10^8, the live window's input tokens), `context_limit` (int 1..10^8) with `context_limit_kind` (`compaction` or `window`, required together); `context_pct` may then be absent (tokens not known yet), but a line needs at least one of `context_pct` and `context_limit` |
 | `subagent_start` | `subagent` (id, 64), `name` (label, 40), optional `task` (the subagent's description, 80; an unusable one is discarded and the row kept, shown as `{title, done: 0, total: 0}`) |
 | `subagent_stop` | `subagent` |
 | `ping` | none: updates only the session's `last_seen`, never the agent's `last_update` |
+| `rate_limit` | (v1.3, stage 4) `window` (only `seven_day`), `pct` (number 0..100, kept to one decimal), optional `resets_at` (ISO with offset): the account's weekly usage as the engine reports it |
 | `bye` | none |
 
 Roster (the collector alone decides kind, parent, order): vault, orchestrator, inspector = core; pipelines, parsers =
@@ -206,11 +301,19 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
   `GET /api/mail/{id}` once when a truncated message is shown (muted `Loading full text…` / `Full text unavailable`).
 - Request logging: stderr gets `METHOD STATUS` only (for example `GET 200`), never a path, query, id, header or body.
 - `agent.tokens` `{input, output}` (optional): session token totals from the mod.
+- `agent.context_tokens`, `agent.context_limit` (SPEC 3.2) and `agent.context_limit_kind` (v1.3 extension: `compaction`
+  = the session's compaction window, `window` = the model's context window because no compaction window was reported),
+  each `null` when unknown. They come from the mod, not from collector config: `context_limit` is per agent (400 000 for
+  most, 500 000 for trunk in the fleet's own settings). A context line without `context_pct` reads as unknown (not the
+  last value). An agent keeps its last reported limit after its session ends, so an offline agent still shows
+  `— / 500k`; its tokens are `null`. A subagent row has its own tokens and its parent session's limit.
 - `agent.tool_running` (v1.3): `{"tool", "since", "calls"}` or `null`, see "Tool calls in flight". The page keeps a
   `working` agent that has been silent for more than 60 s as working (not stale) while this is set, and shows its age
   as `running <tool> <age>` (time since the oldest call in flight began). With no call in flight the stale rule is
   unchanged: `working` and silent for more than 60 s.
 - `usage` may be `null` (SSE `usage` with `null` data likewise); a task with `total` 0 means "no count" (no fraction shown).
+- Item 7 (SPEC-awaiting §7): `agent.awaiting`, `message.asks`, `sources.letters` and `/api/history` `owed`, see
+  "Letters awaiting a reply" and "Owed spans". There is no new SSE event.
 
 ## Not done
 
@@ -220,7 +323,12 @@ rate limit on ingest beyond the size limits; never run against the real meter, `
 ## Tests
 
     /usr/bin/python3.12 -m unittest discover -s tests -p 'test_*.py'
-    node --test tests/
+    node --test tests/          # Node 22 and later: node --test tests/*.test.js
     (cd mod && node --test)
 
 The simulator (`tools/serve_sample.py --scenario subagents`) plays the two-subagent acceptance run through the real `Fleet`.
+
+Item 7: `tests/test_letters_fixtures.py` scans the package's `fixtures/correspondence` (file times from `mtimes.json`,
+at `now.txt`) and must give exactly `expected.json` and `expected-all.json`; `tests/test_collector_letters.py` holds
+the other rules, the headers-only read, the served fields, owed spans, and the wire-content rule (no letter body, no
+subject outside `owner/`, no ask text and no path in `/api/snapshot`, `/events`, stderr, stdout or the history file).
