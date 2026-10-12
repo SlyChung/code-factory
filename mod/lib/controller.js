@@ -13,6 +13,7 @@ export const RECHECK_MS = 2000;                    // one follow-up status pass 
 export const MAX_SUBS = 32;                        // the collector's per-agent cap
 const MAX_MEMO = 256;
 const DEFAULT_WINDOW = 200000;                     // context window assumed until session.measure names one
+export const MAX_RUNNING = 64;                     // tool calls remembered as in flight (oldest forgotten first)
 
 export function newSessionId(cryptoLike = globalThis.crypto) {
   const b = new Uint8Array(12);
@@ -42,6 +43,7 @@ export class Controller {
     this.ended = new Set();      // ids whose row was removed; late events from them are not a new row
     this.lastStatus = undefined;
     this.recheck = false;
+    this.running = new Map();    // call number -> {tool, sub}: tool calls started and not finished (v1.3)
   }
 
   /** Fire-and-forget: serialises work, never throws, never returns anything the caller waits on. */
@@ -70,6 +72,7 @@ export class Controller {
       this.transport = new Transport({
         fetch: (u, i) => this.io.fetch(u, i),
         after: (ms, fn) => this.io.after(ms, fn),
+        now: () => this.io.now(),
         snapshot: () => this.snapshotLines(),
         socketPath,
       });
@@ -86,16 +89,37 @@ export class Controller {
     const t = this.tasks.snapshot();
     if (t) out.push(e(M.task(t.title, t.done, t.total)));
     if (this.pct !== undefined) out.push(e(M.context(this.pct, this.tokens.input, this.tokens.output)));
+    const resume = (sub) => {   // calls still in flight, so a long tool is not read as silence (not counted again)
+      for (const [call, r] of this.running) if (r.sub === sub) out.push(e(M.tool(r.tool, sub, call, true)));
+    };
+    resume(undefined);
     for (const sub of this.subs.values()) {   // a collector that restarted learns the live rows again
       out.push(e(M.subagentStart(sub.id, sub.name, sub.desc)));
       const st = sub.tasks.snapshot();
       if (st) out.push(e(M.task(st.title, st.done, st.total, sub.id)));
       if (sub.pct !== undefined) out.push(e(M.context(sub.pct, sub.tokens.input, sub.tokens.output, sub.id)));
+      resume(sub.id);
     }
     return out.filter(Boolean);
   }
 
   _emit(msg) { const l = M.encodeLine({ ...msg, session: this.sessionId }); if (l) this.transport.send(l); }
+  _pump() { try { this.transport.pump().catch(() => {}); } catch { /* silent */ } }
+
+  // v1.3: a tool call is in flight from its tool.call hook until that hook's next(e) settles.
+  _started(call, tool, sub) {
+    if (!Number.isInteger(call)) return;
+    this.running.set(call, { tool, sub });
+    while (this.running.size > MAX_RUNNING) this.running.delete(this.running.keys().next().value);
+  }
+  _finished(call) {
+    const r = this.running.get(call);
+    if (!r) return;
+    this.running.delete(call);
+    if (r.sub !== undefined && !this.subs.has(r.sub)) return;   // its row is gone; the collector dropped its calls
+    this._emit(M.toolDone(call, r.sub));
+  }
+  _forgetMain() { for (const [call, r] of this.running) if (r.sub === undefined) this.running.delete(call); }
 
   // Keepalive: a ping about every PING_MS. Primary path is a $.clock.after timer; fallback is a ping
   // at the next hook event when PING_MS has passed since the last one (see _maybePing).
@@ -104,6 +128,7 @@ export class Controller {
     this.lastPing = await this.io.now();
     this._emit(M.ping());
     await this._checkSubs();
+    this._pump();
   }
   async _maybePing() {
     const now = await this.io.now();
@@ -163,6 +188,7 @@ export class Controller {
   }
 
   _stopSub(id) {
+    for (const [call, r] of this.running) if (r.sub === id) this.running.delete(call);
     if (this.subs.delete(id)) this._emit(M.subagentStop(id));
     if (this.ended.size >= MAX_MEMO) this.ended.clear();
     this.ended.add(id);
@@ -189,7 +215,7 @@ export class Controller {
     try {
       this.io.after(RECHECK_MS, async () => {
         this.recheck = false;
-        try { if (!this.over) await this._checkSubs(true); } catch { /* silent */ }
+        try { if (!this.over) { await this._checkSubs(true); this._pump(); } } catch { /* silent */ }
       });
     } catch { this.recheck = false; }
   }
@@ -207,7 +233,8 @@ export class Controller {
   async _subTool(d) {
     const sub = await this._sub(d.agentId);
     if (!sub) return;
-    this._emit(M.tool(d.tool, sub.id));
+    this._started(d.call, d.tool, sub.id);
+    this._emit(M.tool(d.tool, sub.id, d.call));
     if (d.todos) { sub.tasks.setTodos(d.todos); this._emitSubTask(sub); }
     else if (d.tool === 'TaskUpdate') { sub.tasks.update(d.taskId, { subject: d.subject, status: d.status }); this._emitSubTask(sub); }
   }
@@ -227,10 +254,18 @@ export class Controller {
   async _handle(kind, d) {
     if (!(await this._init())) return;
     if (this.over) return;
+    try {
+      await this._event(kind, d);
+    } finally {
+      this._pump();   // every hook event delivers what is queued (and hello + state after any refused send)
+    }
+  }
+
+  async _event(kind, d) {
     try { await this._maybePing(); } catch { /* silent */ }
     try { await this._checkSubs(); } catch { /* silent */ }
     switch (kind) {
-      case 'session.start': break; // transport sends hello + state on first flush
+      case 'session.start': break; // the pump after this event sends hello + state: a fresh or idle agent shows at once
       case 'session.end':
         if (d.reason === 'clear') { this.tasks.reset(); this.lastTask = null; this._setState('idle'); break; }
         this._emit(M.bye()); this.over = true; break;
@@ -243,6 +278,7 @@ export class Controller {
           break;
         }
         this.tokens.input += d.input; this.tokens.output += d.output;
+        this._forgetMain();   // the main loop's turn is over: none of its calls is still running
         this._setState('idle');
         this._emitContext();
         break;
@@ -255,7 +291,8 @@ export class Controller {
         if (!d.tool) break;
         if (d.agentId) { await this._subTool(d); break; }   // protocol v1.2: tagged `subagent`, never the parent's
         this._setState('working');
-        this._emit(M.tool(d.tool));
+        this._started(d.call, d.tool, undefined);
+        this._emit(M.tool(d.tool, undefined, d.call));
         if (d.todos) { this.tasks.setTodos(d.todos); this._emitTask(); }
         else if (d.tool === 'TaskUpdate') { this.tasks.update(d.taskId, { subject: d.subject, status: d.status }); this._emitTask(); }
         break;
@@ -267,6 +304,7 @@ export class Controller {
           if (sub) { sub.tasks.create(d.id, d.subject); this._emitSubTask(sub); }
         } else { this.tasks.create(d.id, d.subject); this._emitTask(); }
         break;
+      case 'tool.done': this._finished(d.call); break;
       case 'permission': this._setState('waiting'); break;
       case 'permission.done': if (this.sm.state === 'waiting') this._setState('working'); break;
       case 'notification':

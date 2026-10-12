@@ -20,6 +20,10 @@ the scenario feeds protocol v1.2 wire lines to the real collector Fleet (collect
 clock and streams what it emits, so the page shows what the collector would send. It plays once per connection;
 reconnect to see it again. --replay-interval scales its timing (3 = the nominal speed).
 
+--scenario long-tool (stage 1) plays one long tool call the same way (protocol v1.3 wire lines through the real Fleet):
+`parsers` started `Bash` 130 s before the page opened and has sent nothing since, so it reads "running Bash 2m 10s"
+(working, not stale) beside the sample's stale `pdf_extract`; 20 s in, the call ends and the agent goes idle.
+
 The /events replay (dev only; a real collector replaces it):
   * one independent replay per connection: it stays quiet for one interval, then sends one scripted step every
     interval, forever; a `: ping` comment line goes out every PING_INTERVAL seconds in between.
@@ -189,7 +193,7 @@ def build_script(sample):
             usage_update, mail_arrives, subagent_removed, reset_and_heartbeat]
 
 
-SCENARIOS = ("subagents",)
+SCENARIOS = ("subagents", "long-tool")
 
 
 def build_subagent_scenario(sample, scale=1.0):
@@ -233,6 +237,31 @@ def build_subagent_scenario(sample, scale=1.0):
     at(7.4, {"event": "tool", "tool": "Write", "subagent": A},
        {"event": "task", "title": "Read the inbox", "done": 3, "total": 3, "subagent": A})
     at(8.6, {"event": "subagent_stop", "subagent": A})
+    return out
+
+
+def build_long_tool_scenario(sample, scale=1.0):
+    """Stage 1 acceptance: one agent runs one long tool (protocol v1.3 `tool` with `call`, then `tool_done`), fed to
+    the real collector Fleet under a fake clock. Times are seconds after connect; the negative ones happened before the
+    page opened and are sent at once."""
+    base = datetime.datetime.fromisoformat(sample["now"])
+    epoch0, tz = base.timestamp(), base.tzinfo
+    out, now = [], [0.0]
+
+    def iso(ts):
+        return datetime.datetime.fromtimestamp(ts, tz).replace(microsecond=0).isoformat()
+
+    fleet = agent_ingest.Fleet(lambda e, d: out.append((now[0], e, copy.deepcopy(d))), iso, clock=lambda: epoch0 + now[0])
+
+    def at(t, *lines):
+        now[0] = t * scale
+        fleet.ingest([json.dumps(dict(v=1, session="sim-parsers", **ln)).encode("utf-8") for ln in lines])
+
+    at(-131, {"event": "hello", "agent": "parsers", "model": "Sonnet"}, {"event": "state", "state": "working"},
+       {"event": "task", "title": "Re-extract the Q3 statements", "done": 2, "total": 5})
+    at(-130, {"event": "tool", "tool": "Bash", "call": 1})
+    at(20, {"event": "tool_done", "call": 1})
+    at(21, {"event": "state", "state": "idle"})
     return out
 
 
@@ -307,6 +336,8 @@ class Handler(BaseHTTPRequestHandler):
         timeline = None
         if srv.scenario == "subagents":   # events are due at fixed offsets; --replay-interval scales them
             timeline = build_subagent_scenario(srv.sample, interval / REPLAY_INTERVAL)
+        elif srv.scenario == "long-tool":
+            timeline = build_long_tool_scenario(srv.sample, interval / REPLAY_INTERVAL)
         next_step_at = t0 + (timeline[0][0] if timeline is not None else interval)
         next_ping_at = t0 + ping_every
         i = 0

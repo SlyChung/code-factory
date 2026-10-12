@@ -127,7 +127,7 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
 - **Agents**: the mod's events, below. No mod, `agents` is the seeded roster, all `offline`, and `sources.agents` is
   `{"ok": false, "error": "no mod connected"}` (plus `dropped` when above 0).
 
-## Ingest wire protocol v1.2
+## Ingest wire protocol v1.3
 
 HTTP/1.1 over the Unix socket (directory mode 0700, socket 0600; a dead collector's socket file is replaced, a live
 one or a non-socket file is refused). The collector only ever writes a status code with a fixed text.
@@ -151,7 +151,8 @@ control characters removed and is truncated to the cap.
 |---|---|
 | `hello` | `agent` (roster name), optional `model` (32) |
 | `state` | `state`: working, idle, waiting |
-| `tool` | `tool` (name only, 64); optional `subagent` (id, 64) routes it to that subagent's row |
+| `tool` | `tool` (name only, 64); optional `subagent` (id, 64) routes it to that subagent's row; optional `call` (v1.3, int 1..2^31-1: the mod's own number for this call) and `resume` (v1.3, only `true`, needs `call`) |
+| `tool_done` | (v1.3) `call`; optional `subagent`. Ends that call; an unknown call is ignored (not counted as dropped) |
 | `task` | `title` (80), `done`, `total` (ints, done <= total); optional `subagent` |
 | `context` | `context_pct` (int 0..100), optional `tokens` `{input, output}` (session totals); optional `subagent` |
 | `subagent_start` | `subagent` (id, 64), `name` (label, 40), optional `task` (the subagent's description, 80; an unusable one is discarded and the row kept, shown as `{title, done: 0, total: 0}`) |
@@ -181,6 +182,17 @@ agent that never says hello shows "no heartbeat" instead of missing; `snapshot.a
 `sources.agents` status still reads `no mod connected` until a session exists). A hello takes the row over; a bye or a
 timeout puts it back to `offline`.
 
+**Tool calls in flight (v1.3):** a `tool` with `call` registers the call as running on its row (the session's, or the
+tagged subagent's) from that moment; `tool_done` removes it. The row's agent object carries `tool_running`: the OLDEST
+call in flight as `{"tool", "since", "calls"}` (`calls` = how many are in flight), or `null`. A `tool` with `resume: true`
+is a call the mod re-sent after a refused send (e.g. the collector restarted mid-call): it is registered as running
+(`since` = when the collector learnt of it) but adds no Lanes tick and no `tool_call` event, so it is not counted twice.
+A `state: idle` line clears the session's calls (the loop's turn ended). At most 32 calls per row (oldest forgotten).
+`tool_done` is activity: it moves `last_update`. **Timeout:** a session (or subagent) with a call in flight is dead
+only after `RUNNING_TIMEOUT` (1800 s) without an accepted line, not `SESSION_TIMEOUT` (300 s): one long tool sends
+nothing until it ends, and the mod's pings may not be able to leave meanwhile. A `tool` without `call` (v1.2) works as
+before and is never "running".
+
 A live subagent's `last_update` follows its
 parent's activity (throttled to one event per 10 s) so the page does not mark it stale. SSE: `agent`, `tool_call`,
 `agent_removed` as SPEC 3.5.
@@ -194,6 +206,10 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
   `GET /api/mail/{id}` once when a truncated message is shown (muted `Loading full text…` / `Full text unavailable`).
 - Request logging: stderr gets `METHOD STATUS` only (for example `GET 200`), never a path, query, id, header or body.
 - `agent.tokens` `{input, output}` (optional): session token totals from the mod.
+- `agent.tool_running` (v1.3): `{"tool", "since", "calls"}` or `null`, see "Tool calls in flight". The page keeps a
+  `working` agent that has been silent for more than 60 s as working (not stale) while this is set, and shows its age
+  as `running <tool> <age>` (time since the oldest call in flight began). With no call in flight the stale rule is
+  unchanged: `working` and silent for more than 60 s.
 - `usage` may be `null` (SSE `usage` with `null` data likewise); a task with `total` 0 means "no count" (no fraction shown).
 
 ## Not done

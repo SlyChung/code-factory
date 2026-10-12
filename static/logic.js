@@ -47,17 +47,36 @@
 
   function ms(iso) { var t = Date.parse(iso); return isNaN(t) ? null : t; }
 
+  // Collector extension (protocol v1.3): the oldest tool call still in flight, {tool, sinceMs, calls}, or null.
+  function runningOf(agent) {
+    var r = agent && agent.tool_running;
+    if (!r || typeof r !== "object" || typeof r.tool !== "string" || !r.tool) return null;
+    var since = ms(r.since);
+    if (since === null) return null;
+    return { tool: r.tool, sinceMs: since, calls: typeof r.calls === "number" && r.calls > 0 ? r.calls : 1 };
+  }
+  function silentFor(agent, nowMs) {
+    var lu = ms(agent.last_update);
+    return lu !== null && nowMs - lu > STALE_MS;
+  }
+
   // SPEC 4.1. An unrecognised raw state is treated as "offline" so every agent is counted exactly once.
+  // A working agent silent for more than 60 s is stale, unless a tool call of it is still in flight: one long tool
+  // sends nothing until it ends, so it is working (see longRun).
   function displayState(agent, nowMs) {
     var s = agent && agent.state;
     if (s === "waiting") return "waiting";
     if (s === "idle") return "idle";
-    if (s === "working") {
-      var lu = ms(agent.last_update);
-      if (lu !== null && nowMs - lu > STALE_MS) return "stale";
-      return "working";
-    }
+    if (s === "working") return silentFor(agent, nowMs) && !runningOf(agent) ? "stale" : "working";
     return "offline";
+  }
+
+  // A working agent that is silent only because one tool call is running: {tool, sec} (sec since the call began),
+  // else null. Its age reads "running Bash 4m 12s" instead of turning stale.
+  function longRun(agent, nowMs) {
+    if (!agent || agent.state !== "working" || !silentFor(agent, nowMs)) return null;
+    var r = runningOf(agent);
+    return r ? { tool: r.tool, sec: Math.max(0, (nowMs - r.sinceMs) / 1000), calls: r.calls } : null;
   }
 
   function byName(a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); }
@@ -164,6 +183,8 @@
 
   // Age text per display state. style: "strips" (suffix "ago"), "wall", "lanes" ("for" on waiting).
   function ageText(agent, nowMs, style) {
+    var run = longRun(agent, nowMs);
+    if (run) return "running " + run.tool + " " + formatAge(run.sec);
     var st = displayState(agent, nowMs);
     var lu = ms(agent.last_update), ss = ms(agent.state_since);
     var sinceLu = lu === null ? 0 : (nowMs - lu) / 1000;
@@ -543,7 +564,7 @@
 
   var api = { VIEWS: VIEWS, parseRoute: parseRoute, formatClock: formatClock, pageTitle: pageTitle,
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
-    displayState: displayState, sections: sections, counts: counts,
+    displayState: displayState, sections: sections, counts: counts, runningOf: runningOf, longRun: longRun,
     formatAge: formatAge, ageText: ageText, formatMailAge: formatMailAge, mailbox: mailbox,
     isoWall: isoWall, pace: pace, timeline: timeline,
     tickTimes: tickTimes, applyEvent: applyEvent, connectionState: connectionState, formatTimeAt: formatTimeAt,

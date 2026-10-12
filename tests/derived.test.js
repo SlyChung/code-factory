@@ -325,3 +325,43 @@ test("pace: footer values of the sample are unchanged by the edge-case work", ()
   assert.equal(p.leftText, "5d 19h");
   assert.equal(p.required.toFixed(2), "0.51");
 });
+
+// ---- Stage 1: a tool call in flight (collector protocol v1.3 `tool_running`) ----
+test("running tool: a working agent silent for > 60 s with a call in flight is working, not stale", () => {
+  const ago = (s) => new Date(NOW - s * 1000).toISOString();
+  const a = ag({ state: "working", last_update: ago(250), tool: "Bash", tool_running: { tool: "Bash", since: ago(252), calls: 1 } });
+  assert.equal(L.displayState(a, NOW), "working");
+  assert.deepEqual(L.counts([a], NOW), { working: 1, waiting: 0, idle: 0, stale: 0, offline: 0 });
+  assert.equal(L.ageText(a, NOW, "strips"), "running Bash 4m 12s");
+  assert.equal(L.ageText(a, NOW, "wall"), "running Bash 4m 12s");
+  assert.equal(L.ageText(a, NOW, "lanes"), "running Bash 4m 12s");
+  assert.deepEqual(L.longRun(a, NOW), { tool: "Bash", sec: 252, calls: 1 });
+  // the 15 m lane draws no stale stripe for it
+  assert.ok(!L.timeline(Object.assign({ history: { segments: [{ state: "working", from: ago(600), to: null }], tool_calls: [] } }, a), NOW)
+    .segments.some((s) => s.kind === "stale"));
+});
+
+test("running tool: within 60 s the normal age shows; with no call in flight the 60 s stale rule is unchanged", () => {
+  const ago = (s) => new Date(NOW - s * 1000).toISOString();
+  const fresh = ag({ state: "working", last_update: ago(20), tool_running: { tool: "Bash", since: ago(20), calls: 1 } });
+  assert.equal(L.ageText(fresh, NOW, "strips"), "20s ago");
+  assert.equal(L.longRun(fresh, NOW), null);
+  const silent = ag({ state: "working", last_update: ago(61), tool_running: null });
+  assert.equal(L.displayState(silent, NOW), "stale");
+  assert.equal(L.ageText(silent, NOW, "strips"), "stale 1m 01s");
+  // a call in flight never changes idle, waiting or offline
+  for (const st of ["idle", "waiting", "offline"]) {
+    const x = ag({ state: st, last_update: ago(400), state_since: ago(400), tool_running: { tool: "Bash", since: ago(400), calls: 1 } });
+    assert.equal(L.displayState(x, NOW), st);
+    assert.equal(L.longRun(x, NOW), null);
+  }
+});
+
+test("running tool: a malformed tool_running is ignored (stale rule applies)", () => {
+  const ago = (s) => new Date(NOW - s * 1000).toISOString();
+  for (const bad of [{}, { tool: "" , since: ago(70) }, { tool: "Bash", since: "nope" }, { tool: 3, since: ago(70) }, "Bash", 1]) {
+    const a = ag({ state: "working", last_update: ago(70), tool_running: bad });
+    assert.equal(L.displayState(a, NOW), "stale", JSON.stringify(bad));
+  }
+  assert.equal(L.runningOf(ag({ tool_running: { tool: "Read", since: ago(5), calls: 3 } })).calls, 3);
+});

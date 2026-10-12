@@ -974,3 +974,31 @@ test("a non-401 failure still shows the generic load error, not the sign-in noti
   assert.equal(h.ids["auth-notice"].hidden, true);
   assert.match(text(h.ids["body-strips"]), /Could not load the snapshot/);
 });
+
+test("stage 1: a working agent running one long tool reads 'running <tool> <age>' in all three views, never stale", async () => {
+  const h = await bootEs();
+  const base = Date.parse(snapshot.now);
+  const iso = (ms) => new Date(ms).toISOString().replace(".000Z", "Z");
+  const upd = sample("vault");
+  upd.last_update = iso(base - 30000);
+  upd.tool = "Bash";
+  upd.tool_running = { tool: "Bash", since: iso(base - 31000), calls: 1 };
+  h.es().emit("agent", upd);
+  h.advance(40);                                   // 70 s silent: would be stale without the call in flight
+  assert.equal(ageOf(h.ids, "vault"), "running Bash\n1m 11s");   // Strips: two lines in the narrow Updated column
+  assert.equal(cls(rowNamed(h.ids, "vault"), "c-age")[0].className, "c-age run");
+  assert.match(rowNamed(h.ids, "vault").className, /s-working/);
+  const tile = cls(h.ids["body-wall"], "tile").find((t) => cls(t, "t-name")[0].textContent === "vault");
+  assert.equal(cls(tile, "age")[0].textContent, "running Bash 1m 11s");
+  const lane = cls(h.ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === "vault");
+  assert.equal(cls(lane, "age")[0].textContent, "running Bash 1m 11s");
+  assert.equal(cls(lane, "tool")[0].textContent, "", "the tool is named once, in the running label");
+  // the call ends: a fresh agent event without tool_running; silence after that is stale again after 60 s
+  const done = sample("vault");
+  done.last_update = iso(base + 40000); done.tool = "Bash"; done.tool_running = null;
+  h.es().emit("agent", done);
+  assert.equal(ageOf(h.ids, "vault"), "0s ago");
+  assert.equal(cls(rowNamed(h.ids, "vault"), "c-age")[0].className, "c-age");
+  h.advance(61);
+  assert.equal(ageOf(h.ids, "vault"), "stale 1m 01s");
+});

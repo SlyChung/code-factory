@@ -4,10 +4,10 @@
     .venv-render/bin/python tools/render.py [--out tests/renders]
 
 Starts tools/serve_sample.py in-process on 127.0.0.1 port 0, drives the system Chromium with Playwright
-(no browser download; override the executable with ELIOT_RENDER_CHROMIUM), and writes 13 PNGs:
-the 12 the design package ships ({strips,wall,lanes,mail}-{desktop-dark,desktop-light}, *-phone-dark),
-taken with the replay paused (a huge replay interval), plus after-replay-strips-desktop-dark.png taken
-with a short replay interval right after the scripted subagent appears.
+(no browser download; override the executable with ELIOT_RENDER_CHROMIUM), and writes the 12 PNGs the design
+package ships ({strips,wall,lanes,mail}-{desktop-dark,desktop-light}, *-phone-dark), taken with the replay paused
+(a huge replay interval), plus after-replay-strips-desktop-dark.png taken with a short replay interval right after
+the scripted subagent appears, plus the SCENARIO_SHOTS (simulator scenarios played through the real collector Fleet).
 
 Exits non-zero if any HTTP response >= 400, console error, page error or failed request is seen, or if the
 page never goes live (clock still the placeholder) within 10 s.
@@ -41,6 +41,14 @@ TITLE_PX = {1440: "28px", 390: "23px"}
 PAUSED_INTERVAL = 3600.0   # replay effectively paused: the first scripted event would come an hour in
 AFTER_INTERVAL = 2.0       # short replay: the subagent appears at step 6, i.e. ~12 s
 LIVE_TIMEOUT_MS = 10000
+# (file, serve_sample scenario, view, width, height, theme, JS condition to wait for before the capture)
+RUNNING_READY = ("() => Array.from(document.querySelectorAll('#view-%s .age, #view-%s .c-age'))"
+                 ".some(n => /^running Bash\\s/.test(n.textContent))")
+SCENARIO_SHOTS = tuple(
+    ("running-%s-desktop-dark.png" % v, "long-tool", v, 1440, 900, "dark", RUNNING_READY % (v, v))
+    for v in ("strips", "wall", "lanes")) + (
+    ("running-lanes-phone-dark.png", "long-tool", "lanes", 390, 844, "dark", RUNNING_READY % ("lanes", "lanes")),
+    ("running-strips-phone-dark.png", "long-tool", "strips", 390, 844, "dark", RUNNING_READY % ("strips", "strips")))
 ICON_PATH = "/fav" + "icon.ico"
 
 
@@ -49,8 +57,8 @@ class RenderError(Exception):
 
 
 class Server:
-    def __init__(self, replay_interval):
-        self.srv = serve_sample.make_server(0, replay_interval)
+    def __init__(self, replay_interval, scenario=None):
+        self.srv = serve_sample.make_server(0, replay_interval, **({"scenario": scenario} if scenario else {}))
         self.port = self.srv.server_address[1]
         self.url = "http://127.0.0.1:%d/" % self.port
         self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
@@ -239,8 +247,30 @@ def needs_bridge(browser, url):
         ctx.close()
 
 
+def scenario_shots(browser, out_dir, problems, bridged, log):
+    """The SCENARIO_SHOTS, each from a fresh server playing its scenario at the nominal speed."""
+    files = []
+    for name, scenario, view, w, h, theme, ready in SCENARIO_SHOTS:
+        with Server(serve_sample.REPLAY_INTERVAL, scenario) as s:
+            ctx, page = new_page(browser, w, h, problems, Bridge(s.port) if bridged else None)
+            try:
+                load(page, s.url, view, theme)
+                try:
+                    page.wait_for_function(ready, timeout=LIVE_TIMEOUT_MS, polling=50)
+                except Exception:
+                    raise RenderError("%s: the scenario state never showed (%s)" % (name, ready))
+                page.wait_for_timeout(1300)   # let any one-shot flash finish
+                page.screenshot(path=os.path.join(out_dir, name), full_page=True)
+            finally:
+                ctx.close()
+        files.append(name)
+        log("wrote %s" % name)
+    check(problems)
+    return files
+
+
 def render_all(out_dir, chromium=CHROMIUM, log=print):
-    """Write the 13 PNGs into out_dir. Returns {"files": [...], "after": {...state read from the DOM}, "bridged": bool}.
+    """Write the 13 PNGs plus the SCENARIO_SHOTS into out_dir. Returns {"files": [...], "after": {...state read from the DOM}, "bridged": bool}.
     Raises RenderError on any page problem."""
     from playwright.sync_api import sync_playwright
     os.makedirs(out_dir, exist_ok=True)
@@ -297,6 +327,7 @@ def render_all(out_dir, chromium=CHROMIUM, log=print):
                 finally:
                     ctx.close()
                 check(problems)
+            files += scenario_shots(browser, out_dir, problems, bridged, log)
         finally:
             browser.close()
     return {"files": files, "after": after, "bridged": bridged}
