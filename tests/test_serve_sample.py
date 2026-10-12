@@ -780,5 +780,73 @@ class AwaitingSampleTest(unittest.TestCase):
             srv.server_close()
 
 
+class HealthEndpointTest(unittest.TestCase):
+    """GET /api/health (mail health): the package's sample with full dates (SPEC-mail-health §10.1), and --moment health."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = serve_sample.make_server(0, replay_interval=3600, moment="health")
+        cls.t = threading.Thread(target=cls.srv.serve_forever, daemon=True)
+        cls.t.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        EventsTest._stop(cls.srv, cls.t)
+
+    def get(self, path):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=5)
+        c.request("GET", path)
+        r = c.getresponse()
+        body = json.loads(r.read().decode("utf-8"))
+        c.close()
+        return r.status, body
+
+    def test_the_sample_with_full_dates(self):
+        st, d = self.get("/api/health")
+        self.assertEqual(st, 200)
+        with open(serve_sample.HEALTH_SAMPLE, encoding="utf-8") as f:
+            raw = json.load(f)
+        self.assertEqual(len(d["days"]), len(raw["days"]))
+        self.assertEqual((d["days"][0]["d"], d["days"][-1]["d"], d["days"][-1]["today"]), ("2026-09-07", "2026-10-12", True))
+        self.assertTrue(all(len(r["d"]) == 10 for r in d["days"]))
+        self.assertEqual([u["d"] for u in d["upgrades"]][0], "2026-10-12")
+        self.assertEqual((d["wos"][0]["a"], d["wos"][0]["b"]), ("2026-09-29", "2026-09-30"))
+        self.assertEqual((d["sample"], d["recomputed_at"]), (True, "2026-10-12T03:00:00-04:00"))
+        # every other field of every day is the sample's own; only no-record days (0 open, 0 oldest) read null
+        for a, b in zip(raw["days"], d["days"]):
+            none = a["open"] == 0 and a["oldest"] == 0
+            self.assertEqual((b["open"], b["oldest"]), (None, None) if none else (a["open"], a["oldest"]), a["d"])
+            self.assertEqual({k: v for k, v in b.items() if k not in ("d", "open", "oldest")},
+                             {k: v for k, v in a.items() if k not in ("d", "open", "oldest")})
+        self.assertEqual(d["days"][-1]["open"], 9)
+
+    def test_a_date_range(self):
+        st, d = self.get("/api/health?from=2026-10-01&to=2026-10-05")
+        self.assertEqual(st, 200)
+        self.assertEqual([r["d"] for r in d["days"]], ["2026-10-0%d" % i for i in range(1, 6)])
+        self.assertTrue(all(w["a"] <= "2026-10-05" and w["b"] >= "2026-10-01" for w in d["wos"]))
+        self.assertEqual(len(d["upgrades"]), 7)
+        st, d = self.get("/api/health?from=2026-10-11")
+        self.assertEqual([r["d"] for r in d["days"]], ["2026-10-11", "2026-10-12"])
+
+    def test_bad_requests(self):
+        for q in ("from=10-01", "from=2026-10-01&to=2026-09-01", "to=2026-13-01", "since=2026-10-01", "from=2026-10-01&from=2026-10-02"):
+            st, d = self.get("/api/health?" + q)
+            self.assertEqual(st, 400, q)
+            self.assertIn("error", d)
+
+    def test_the_snapshot_at_the_health_moment(self):
+        snap = json.loads(self.srv.snapshot_bytes().decode("utf-8"))
+        self.assertEqual(snap["now"], "2026-10-12T12:00:00-04:00")
+        with open(serve_sample.SNAPSHOT, encoding="utf-8") as f:
+            base = json.load(f)
+        old = datetime.datetime.fromisoformat(base["now"])
+        delta = datetime.datetime.fromisoformat(snap["now"]) - old
+        moved = lambda iso: (datetime.datetime.fromisoformat(iso) + delta).isoformat()
+        self.assertEqual(snap["usage"]["reset_at"], moved(base["usage"]["reset_at"]))
+        self.assertEqual([a["state_since"] for a in snap["agents"]], [moved(a["state_since"]) for a in base["agents"]])
+        self.assertEqual([m["received_at"] for m in snap["mail"]], [moved(m["received_at"]) for m in base["mail"]])
+
+
 if __name__ == "__main__":
     unittest.main()

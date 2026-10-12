@@ -83,6 +83,14 @@ AWAITING_READY = {
     "mail": "() => document.querySelectorAll('#view-mail .node').length === 12 && document.querySelectorAll('#view-mail .wrow').length === 7",
     "history": "() => document.querySelectorAll('#view-history .hc').length > 0 && document.querySelectorAll('#view-history .owb > span').length > 0",
 }
+# Mail health (the Health screen), as the mail health package's screenshots: served with --moment health (the clock at
+# Mon 12 Oct 12:00:00, /api/health from the package sample). The package's 7 d screenshot has v7 (the proposed 10-12 rule)
+# selected and its All screenshot v1, so those shots click that badge; the others keep the default selection (10-06). (file, window button text or None, version badge to click or None, width, height, theme)
+HEALTH_SHOTS = tuple(("health-%s.png" % sfx, None, None, w, h, theme) for sfx, w, h, theme in SHOTS) + (
+    ("health-7d-desktop-dark.png", "7 d", "v7", 1440, 900, "dark"), ("health-all-desktop-dark.png", "All", "v1", 1440, 900, "dark"))
+HEALTH_READY = ("(label) => { const b = document.querySelector('#view-health .hb-segc button.on'); "
+                "return !!b && (!label || b.textContent === label) && document.querySelectorAll('#view-health .hb-tile').length === 6 "
+                "&& document.querySelectorAll('#view-health .ch .pt').length > 0 && !!document.querySelector('#view-health .ucard .ct') }")
 ICON_PATH = "/fav" + "icon.ico"
 
 
@@ -392,6 +400,37 @@ def awaiting_shots(browser, out_dir, problems, bridged, log):
     return files
 
 
+def health_shots(browser, out_dir, problems, bridged, log):
+    """The HEALTH_SHOTS (mail health), each checked for no horizontal page scroll."""
+    files = []
+    with Server(PAUSED_INTERVAL, moment="health") as s:
+        for name, label, pick, w, h, theme in HEALTH_SHOTS:
+            ctx, page = new_page(browser, w, h, problems, Bridge(s.port) if bridged else None)
+            try:
+                load(page, s.url, "health", theme)
+                if label:
+                    page.locator("#view-health .hb-segc button", has_text=label).first.click()
+                if pick:
+                    page.locator("#view-health .vb", has_text=pick).first.click()
+                try:
+                    page.wait_for_function(HEALTH_READY, arg=label, timeout=LIVE_TIMEOUT_MS, polling=50)
+                    if pick:
+                        page.wait_for_function("(v) => (document.querySelector('#view-health .vb.sel') || {}).textContent === v",
+                                               arg=pick, timeout=LIVE_TIMEOUT_MS, polling=50)
+                except Exception:
+                    raise RenderError("%s: the Health view never drew" % name)
+                if page.evaluate("document.documentElement.scrollWidth") > w:
+                    raise RenderError("%s: horizontal page scroll at %d px" % (name, w))
+                page.wait_for_timeout(300)
+                page.screenshot(path=os.path.join(out_dir, name), full_page=True)
+            finally:
+                ctx.close()
+            files.append(name)
+            log("wrote %s" % name)
+    check(problems)
+    return files
+
+
 def render_all(out_dir, chromium=CHROMIUM, log=print):
     """Write the 13 PNGs plus the SCENARIO_SHOTS into out_dir. Returns {"files": [...], "after": {...state read from the DOM}, "bridged": bool}.
     Raises RenderError on any page problem."""
@@ -454,6 +493,7 @@ def render_all(out_dir, chromium=CHROMIUM, log=print):
             files += scenario_shots(browser, out_dir, problems, bridged, log)
             files += history_shots(browser, out_dir, problems, bridged, log)
             files += awaiting_shots(browser, out_dir, problems, bridged, log)
+            files += health_shots(browser, out_dir, problems, bridged, log)
         finally:
             browser.close()
     return {"files": files, "after": after, "bridged": bridged}

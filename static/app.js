@@ -126,7 +126,10 @@
     store(KEY_VIEW, r.view);
     if (r.view === "mail") { mailSel = r.id; mailRouteId = r.id; if (cur) renderCur(); }
     if (r.view === "history" && cur) loadHistoryView();
+    // The Health screen (mail health) reads its own document, /api/health; it needs no snapshot.
+    if (window.FleetHealth) { if (r.view === "health") window.FleetHealth.show(healthCtx); else window.FleetHealth.hide(); }
   }
+  var healthCtx = { mono: function () { return window.performance.now(); } };
   window.addEventListener("hashchange", route);
   if (!location.hash) {
     var last = load(KEY_VIEW);
@@ -1937,6 +1940,7 @@
     if (!cur) return;
     if (L.LANE_SPANS[lanesSpan].bin && hist && mono() - hist.readAt >= HISTORY_REFRESH_MS) loadHistory();
     if (viewIs("history") && hState.win && hState.win.live && mono() - hState.readAt >= HISTORY_VIEW_MS) loadHistoryView();
+    if (viewIs("health") && window.FleetHealth) window.FleetHealth.tick(healthCtx);
     Object.keys(removing).forEach(function (id) {
       if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row
     });

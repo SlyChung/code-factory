@@ -1,7 +1,7 @@
 /* Pure logic, no DOM. Works in a browser (window.FleetLogic) and in node (module.exports). */
 (function () {
   "use strict";
-  var VIEWS = ["strips", "wall", "lanes", "history", "mail"];
+  var VIEWS = ["strips", "wall", "lanes", "history", "mail", "health"];
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

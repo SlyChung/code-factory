@@ -9,6 +9,7 @@ only; nothing is live and nothing talks to a collector yet.
 
 - `static/index.html`, `static/app.css`, `static/app.js`: the page
 - `static/logic.js`: pure logic, no DOM (browser `window.FleetLogic`, node `module.exports`)
+- `static/health.js`, `static/health-logic.js`: the Health screen (mail health) and its pure logic (`window.HealthLogic`)
 - `static/tokens.css`: copied verbatim from `design/fleet-monitor-handoff/static/tokens.css`
 - `static/fonts/plex.css`: self-hosted IBM Plex (provided separately)
 - `tools/serve_sample.py`: stdlib-only dev server (127.0.0.1 only, writes no file) for the sample data
@@ -62,6 +63,26 @@ awaiting a reply") and gives each agent an `awaiting` list. The page shows, besi
 
 With `sources.letters.ok` false there are no chips or bands, and Mail says why. Everything is derived on the page from
 `awaiting` (`static/logic.js`: `waits`, `chips`, `owedBands`, `ledger`); loops are found there too.
+
+## Mail health (`#/health`, `design/fleet-monitor-mail-health/SPEC-mail-health.md`)
+
+The sixth screen. It reads `GET /api/health` (collector/README.md, "Mail health") when it opens and every 10 minutes
+while shown; nothing animates. A window bar (7 d · 30 d (default) · All · Since the last upgrade in force · Custom; the
+choice is remembered), six headline tiles with 14-day sparklines and a change since the last upgrade in force, the daily
+panel (version badges, average letter files per working day between versions, letter files and distinct letters per
+day, sent by group, the owner's inbox by ask kind, open items at end of day, one hover/focus/tap column across the three
+charts), routing (the who-writes-to-whom matrix, design sessions, work released by the orchestrator and four numbers),
+conventions, and the upgrades list with its before/after card (normal, thin, proposed, no day, baseline, not mail). The
+header clock adds `· mail recomputed 03:00` while the screen is shown. Today is drawn hatched and counted nowhere.
+
+`static/health-logic.js` holds every figure (pure, tested in `tests/health.test.js` against the reference pages and the
+SPEC §7 table); `static/health.js` draws with `createElement` only. Counts only: no letter text, ask line or slug
+anywhere, tooltips and accessible names included.
+
+    python3 tools/serve_sample.py --moment health        # the clock at Mon 12 Oct 12:00:00, as the Health references
+
+`GET /api/health` on the dev server serves the package's `sample-mail-health.json` (SYNTHETIC) with full dates, `open:
+null` on the days it marks as having no record, and `recomputed_at` 03:00, whatever the moment.
 
 ## Fake SSE replay (`GET /events`, dev only)
 
