@@ -101,6 +101,18 @@ in place, keyed by agent id: only text, class, width and position are written, n
 age text is the only thing that changes on a plain age tick. The pace tolerance is `PACE_TOLERANCE_PTS` at
 the top of `app.js`.
 
+## One command to start the monitor
+
+    tools/eliot-monitor.sh [collector args]
+
+Runs `tools/start-collector.sh` in a detached tmux session named `eliot-monitor` and prints the
+`open http://localhost:PORT/login#<token>` line on your terminal. Run it again and it prints `already running` and the
+same line, re-read from the pane (never a second collector). If the collector dies or prints no login line within 8 s it
+exits non-zero, prints the pane output with the token line removed, and kills the session. It refuses unless stdout is
+a terminal. The token lives only in tmux's scrollback (server memory); it is never written to a file, the environment or
+a command line. `tmux attach -t eliot-monitor` shows the collector; stop it with `tmux kill-session -t eliot-monitor`.
+Tests use a private tmux server and a stub collector (`tests/test_eliot_monitor.py`).
+
 ## Tests
 
 From the repo root, no npm and no installs:
