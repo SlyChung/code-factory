@@ -307,9 +307,34 @@ class Rules(Base):
         self.put("orchestrator/2026-10-09-claude_new-hello.md")
         d = self.days(vault=self.vault)["2026-10-09"]
         self.assertEqual(d["ack"], 1)
-        self.assertEqual(d["ds"], {"claude_core": [1, 1], "claude_new": [1, 0]})
+        self.assertEqual(d["ds"], {"claude_core": [1, 1], hs.UNKNOWN_SENDER: [1, 0]})   # claude_new has no mailbox
         self.assertEqual(d["snd"], [1, 2, 0, 0, 0, 2, 0])                 # vault_agent is vault
         self.assertEqual(d["mx"][0 * 7 + 5], 1)                            # vault -> design
+
+    def test_ds_serves_only_mailbox_names_and_counts_an_unknown_sender_under_one_fixed_key(self):
+        self.put("vault/2026-10-09-orchestrator-a.md")
+        self.put("claude_core/2026-10-09-vault-b.md")
+        self.put("vault/2026-10-09-claude_core-c.md")                      # a known mailbox as sender: its own name
+        before = self.days()["2026-10-09"]
+        self.put("graph/2026-10-09-zqfragmentx-note.md")                   # the probe: a sender fragment, no such mailbox
+        self.put("vault/2026-10-09-zqfragmenty-note.md")
+        src = self.source()
+        src.compute()
+        d = {r["d"]: r for r in src.doc["days"]}["2026-10-09"]
+        self.assertEqual(d["ds"].get("claude_core"), [1, 1])
+        self.assertEqual(d["ds"][hs.UNKNOWN_SENDER], [2, 0])
+        self.assertEqual(sorted(d["ds"]), sorted(["claude_core", hs.UNKNOWN_SENDER]))
+        text = json.dumps(src.document()[1])
+        self.assertNotIn("zqfragment", text)
+        self.assertNotIn("zqfragment", json.dumps(src.doc))
+        self.assertEqual(d["files"], before["files"] + 2)                  # nothing is dropped from the totals
+        self.assertEqual(d["snd"][5], before["snd"][5] + 2)
+        self.assertEqual(d["dist"], before["dist"] + 2)
+        for k in ("toA", "wo", "woTD", "ack", "over"):
+            self.assertEqual(d[k], before[k], k)
+
+    def test_the_fixed_ds_key_cannot_be_a_mailbox_name(self):
+        self.assertIsNone(letters_source.MAILBOX_RE.fullmatch(hs.UNKNOWN_SENDER))
 
     def test_owner_asks_words_and_working_days(self):
         self.put("owner/2026-10-09-vault-a.md", owner_letter("vault", "hands"))

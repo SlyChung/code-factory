@@ -12,7 +12,7 @@ What is read, and nothing else:
     `01 Method/shared/Decision Log.md` (only its `factory:` lines).
 
 What is served: counts per day and per group, word counts as numbers, work order numbers with their first and
-last dates, design session names (they are mailbox names) and the upgrade entries vault writes for this screen. Never a
+last dates, design session names (only when they are mailbox names; any other sender counts under one fixed key) and the upgrade entries vault writes for this screen. Never a
 slug, a subject, an ask line, a path or a body. Nothing about a letter is logged or put in an exception message.
 
 The mail figures are recomputed nightly (RECOMPUTE_AT, local time) and at startup; the open items in owner/ (one folder
@@ -223,12 +223,19 @@ def _median(values):
     return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
 
 
-def build_days(letters, today, roster=None, opens=None):
+UNKNOWN_SENDER = "unknown sender"   # the one `ds` key for a sender fragment that is not a mailbox name; it holds a space,
+#                                     which letters_source.MAILBOX_RE (and so every directory name read) cannot contain
+
+
+def build_days(letters, today, roster=None, opens=None, mailboxes=None):
     """The per-day records of SPEC §5 from Letter objects. today: a date; days run from the first letter (at most
-    MAX_DAYS back) to today. opens: {YYYY-MM-DD: (open, oldest)}; a day without one reads null. -> (days, wos)."""
+    MAX_DAYS back) to today. opens: {YYYY-MM-DD: (open, oldest)}; a day without one reads null. mailboxes: the mailbox
+    names (default: the boxes the letters sit in); a `ds` key is served only when it is one, else it is counted under
+    UNKNOWN_SENDER and the fragment is dropped. -> (days, wos)."""
     roster = agent_ingest.ROSTER if roster is None else roster
     opens = opens or {}
     gi = {g: i for i, g in enumerate(GROUPS)}
+    boxes = {L.box for L in letters} if mailboxes is None else set(mailboxes)
     first = today - datetime.timedelta(days=MAX_DAYS)
     by_day = {}
     for L in letters:
@@ -273,7 +280,7 @@ def build_days(letters, today, roster=None, opens=None):
                     if L.sender == "orchestrator":
                         wo_orch += 1
             if GROUPS[s] == "design":
-                ds.setdefault(L.sender, [0, 0])[0] += 1
+                ds.setdefault(L.sender if L.sender in boxes else UNKNOWN_SENDER, [0, 0])[0] += 1
             if r is not None and GROUPS[r] == "design":
                 ds.setdefault(L.box, [0, 0])[1] += 1
         for key, L in ((L.key, L) for L in ls):
@@ -500,7 +507,8 @@ class HealthSource:
                     letters.append(Letter(date, sender, slug, mailbox, size, kind))
             src["mailboxes"] += 1
         src["letters"] = len(letters)
-        days, wos = build_days(letters, today, self.roster)
+        days, wos = build_days(letters, today, self.roster,
+                               mailboxes={_alias(b.lower(), aliases) for b in boxes if b not in NOT_A_GROUP})
         doc = {"groups": list(GROUPS), "days": days, "wos": wos, "upgrades": ups,
                "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}
         with self.lock:

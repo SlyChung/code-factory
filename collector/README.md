@@ -200,7 +200,7 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   wos, upgrades, recomputed_at, now, sources: {mail}}`. A day: `d` (YYYY-MM-DD), `dow`, `wd`, `frz`, `today`, `files`,
   `dist`, `words` (over distinct letters), `med`, `wl` (the day's word counts, sorted, so a window's median is exact),
   `over`, `ack`, `toA`, `ask` [hands, decision, awareness, none], `wA`, `wo`, `woTD`, `woOrch`, `snd[7]`, `mx[49]` (sender
-  group × mailbox group), `ds` {session: [from it, to it]}, `open`, `oldest`. `wos`: `{n, a, b, l}` per work order
+  group × mailbox group), `ds` {session: [from it, to it]} (a key is served only when it is a mailbox name under the correspondence root; letters from any other sender fragment of a file name are counted under the single fixed key `unknown sender`, which holds a space and so cannot be a mailbox name, and the fragment itself is never served), `open`, `oldest`. `wos`: `{n, a, b, l}` per work order
   number. `upgrades`: `{d, short, name, kind (mail | baseline | other), status ("proposed" or ""), moves, note?}`.
   `sources.mail`: counts and `ok` / `missing` only. **Privacy: no slug, subject, ask line, body, Decision Log text or path
   is ever served, logged or stored**; stderr shows `mail health failed: <exception type>` only, and the startup line
