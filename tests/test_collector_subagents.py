@@ -254,6 +254,15 @@ class DataRule(Base):
         self.send(line("tool", tool="Bash", subagent="a", prompt=P, description=D, command=X, input={"command": X}, file_path=X))
         self.send(line("task", title="Allowed title", done=0, total=1, subagent="a", prompt=P, description=D, args=X))
         self.send(line("context", context_pct=3, tokens={"input": 1, "output": 1, "prompt": P}, subagent="a", prompt=P, description=D))
+        # v1.3: a call number and resume flag ride on tool; tool_done carries only the call (and the tag)
+        self.send(line("tool", tool="Read", call=7, prompt=P, description=D, file_path=X, result=X))
+        self.send(line("tool", tool="Grep", call=8, resume=True, subagent="a", pattern=X, answer=X))
+        self.send(line("tool_done", call=7, tool="Read", result=X, output=X, answer=X, prompt=P, description=D))
+        # v1.3 context: numbers and a two-word kind only; a smuggled breakdown (categories, memory file paths) is dropped
+        self.send(line("context", context_pct=64, tokens={"input": 1, "output": 1}, context_tokens=256000, context_limit=400000,
+                       context_limit_kind="compaction", breakdown={"categories": [{"name": P}], "memoryFiles": [{"path": X}]},
+                       model=D, autocompactSource=X))
+        self.send(line("context", context_limit=400000, context_limit_kind=X, tokens={"input": 1, "output": 1}))   # bad kind: dropped
         blob = json.dumps([self.fleet.agents(), self.events])
         for secret in (P, D, X):
             self.assertNotIn(secret, blob)
@@ -267,9 +276,20 @@ class DataRule(Base):
             if event != "subagent_start":
                 self.assertNotIn("task", fields, event)
         # tool names are names; nothing in tool/task/context can carry an argument
-        self.assertEqual(set(agent_ingest.EVENT_FIELDS["tool"]), {"session", "tool", "subagent"})
+        self.assertEqual(set(agent_ingest.EVENT_FIELDS["tool"]), {"session", "tool", "subagent", "call", "resume"})
+        self.assertEqual(set(agent_ingest.EVENT_FIELDS["tool_done"]), {"session", "call", "subagent"})
         self.assertEqual(set(agent_ingest.EVENT_FIELDS["task"]), {"session", "title", "done", "total", "subagent"})
-        self.assertEqual(set(agent_ingest.EVENT_FIELDS["context"]), {"session", "context_pct", "tokens", "subagent"})
+        self.assertEqual(set(agent_ingest.EVENT_FIELDS["context"]),
+                         {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind"})
+        # every event and field the collector accepts (wire protocol v1.3); a new one must be added here on purpose
+        self.assertEqual({e: set(f) for e, f in agent_ingest.EVENT_FIELDS.items()}, {
+            "hello": {"session", "agent", "model"}, "state": {"session", "state"},
+            "tool": {"session", "tool", "subagent", "call", "resume"}, "tool_done": {"session", "call", "subagent"},
+            "task": {"session", "title", "done", "total", "subagent"},
+            "context": {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind"},
+            "subagent_start": {"session", "subagent", "name", "task"}, "subagent_stop": {"session", "subagent"},
+            "ping": {"session"}, "bye": {"session"},
+            "rate_limit": {"session", "window", "pct", "resets_at"}})
 
 
 class Acceptance(Base):

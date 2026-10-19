@@ -1,11 +1,13 @@
-"""Agent state ingest: the mod's wire protocol v1.2 (HTTP/1.1 over a Unix socket, see README.md) and the SPEC 3.2
+"""Agent state ingest: the mod's wire protocol v1.3 (HTTP/1.1 over a Unix socket, see README.md) and the SPEC 3.2
 Agent objects.
 
 Allowlist, not blocklist: every line is validated field by field; keys outside the table are discarded, and a line
 that fails is dropped, counted, and never echoed (not in a response, not in a log, not to a client). The only thing
 written back is a status code with a fixed text. The collector alone decides kind, parent, order and ids."""
+import datetime
 import http.server
 import json
+import math
 import os
 import re
 import socket
@@ -17,6 +19,11 @@ import unicodedata
 from urllib.parse import urlsplit
 
 SESSION_TIMEOUT = 300.0       # a session with no accepted line (ping included) for this long is dead
+RUNNING_TIMEOUT = 1800.0      # ...unless a tool call of it is in flight (v1.3): one long tool sends nothing until it ends
+MAX_RUNNING = 32              # tool calls in flight remembered per row (oldest forgotten first)
+MAX_CALL = 2 ** 31 - 1
+MAX_CTX_TOKENS = 100000000    # v1.3 context_tokens / context_limit upper bound
+LIMIT_KINDS = ("compaction", "window")
 SWEEP_INTERVAL = 15.0         # seconds between sweeps for dead sessions
 MAX_LINE = 4096
 MAX_BODY = 64 * 1024
@@ -40,17 +47,25 @@ PREC = {"working": 3, "waiting": 2, "idle": 1}
 
 # event -> {field: validator-name}; fields not listed here are discarded. All listed fields are required except the
 # ones marked "?": `model` on hello, `tokens` on context, and (protocol v1.2) `subagent` on tool/task/context, which
-# routes the event to that subagent's row, and `task` on subagent_start, the subagent's description.
+# routes the event to that subagent's row, and `task` on subagent_start, the subagent's description. Protocol v1.3:
+# `call` on tool (the mod's own number for that call) and `resume` (true: a call still in flight, re-sent after a
+# reconnect; registered as running, not counted as a new call); `tool_done` ends the call. On context (v1.3):
+# `context_tokens` (the live window's input tokens), `context_limit` + `context_limit_kind` (compaction | window, the
+# limit those tokens are measured against); `context_pct` is then optional (tokens not known yet).
 EVENT_FIELDS = {
     "hello": {"session": "sid", "agent": "name", "model": "model?"},
     "state": {"session": "sid", "state": "state"},
-    "tool": {"session": "sid", "tool": "tool", "subagent": "id?"},
+    "tool": {"session": "sid", "tool": "tool", "subagent": "id?", "call": "call?", "resume": "flag?"},
+    "tool_done": {"session": "sid", "call": "call", "subagent": "id?"},
     "task": {"session": "sid", "title": "title", "done": "count", "total": "count", "subagent": "id?"},
-    "context": {"session": "sid", "context_pct": "pct", "tokens": "tokens?", "subagent": "id?"},
+    "context": {"session": "sid", "context_pct": "pct?", "tokens": "tokens?", "subagent": "id?",
+                "context_tokens": "ctxtokens?", "context_limit": "ctxlimit?", "context_limit_kind": "limitkind?"},
     "subagent_start": {"session": "sid", "subagent": "id", "name": "label", "task": "title?"},
     "subagent_stop": {"session": "sid", "subagent": "id"},
     "ping": {"session": "sid"},
     "bye": {"session": "sid"},
+    # v1.3: the account's weekly usage as the engine reports it (rateLimits seven_day); stage 4
+    "rate_limit": {"session": "sid", "window": "window", "pct": "rate", "resets_at": "iso?"},
 }
 
 
@@ -101,6 +116,38 @@ def _validate_field(kind, value):
         return _int(value, 0, 1000000)
     if kind == "pct":
         return _int(value, 0, 100)
+    if kind == "call":
+        return _int(value, 1, MAX_CALL)
+    if kind == "ctxtokens":
+        return _int(value, 0, MAX_CTX_TOKENS)
+    if kind == "ctxlimit":
+        return _int(value, 1, MAX_CTX_TOKENS)
+    if kind == "window":
+        if value != "seven_day":
+            raise Invalid("only the seven_day window")
+        return value
+    if kind == "rate":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 100:
+            raise Invalid("bad percentage")
+        return round(float(value), 1)
+    if kind == "iso":
+        if not isinstance(value, str) or len(value) > 40:
+            raise Invalid("bad time")
+        try:
+            d = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise Invalid("bad time")
+        if d.tzinfo is None:
+            raise Invalid("time without offset")
+        return d.timestamp()
+    if kind == "limitkind":
+        if value not in LIMIT_KINDS:
+            raise Invalid("bad limit kind")
+        return value
+    if kind == "flag":
+        if value is not True:
+            raise Invalid("flag must be true")
+        return True
     if kind == "tokens?":
         if not isinstance(value, dict):
             raise Invalid("tokens not an object")
@@ -142,6 +189,13 @@ def parse_line(raw):
                 raise
         if event == "task" and fields["done"] > fields["total"]:
             raise Invalid("done exceeds total")
+        if event == "tool" and "resume" in fields and "call" not in fields:
+            raise Invalid("resume without call")
+        if event == "context":
+            if ("context_limit" in fields) != ("context_limit_kind" in fields):
+                raise Invalid("a limit needs its kind")
+            if "context_pct" not in fields and "context_limit" not in fields:
+                raise Invalid("context without a percentage or a limit")
     except Invalid as e:
         e.shaped = True
         raise
@@ -152,9 +206,12 @@ class _Session:
     def __init__(self, sid, agent, now):
         self.sid, self.agent = sid, agent
         self.state, self.tool, self.task, self.ctx, self.tokens = "idle", None, None, None, None
+        self.ctx_tokens, self.ctx_limit = None, None    # v1.3: tokens, and (limit, kind)
         self.last = now        # last accepted event that is not a ping (drives the agent's last_update)
         self.last_seen = now   # last accepted line of any kind, ping included (drives the session timeout)
         self.subs = {}         # subagent wire id -> _Sub
+        self.running = {}      # call -> (tool, started): the main loop's tool calls in flight (v1.3)
+        self.rate = None       # (pct, resets_at epoch | None, received): the last seven_day rate limit (v1.3)
 
 
 class _Sub:
@@ -164,7 +221,9 @@ class _Sub:
         self.seen = now         # last event that was this subagent's own (start or tagged); drives its timeout
         self.task = {"title": task, "done": 0, "total": 0} if task else None   # total 0 = "no count"
         self.tool, self.ctx, self.tokens = None, None, None
+        self.ctx_tokens, self.ctx_limit = None, None
         self.tool_calls = []
+        self.running = {}       # call -> (tool, started)
         self.model = None       # the wire carries no subagent model yet, so a row shows its parent's
 
 
@@ -176,6 +235,8 @@ class _Rec:
         self.segments = []
         self.tool_calls = []
         self.sessions = {}
+        self.ctx_limit = None   # (limit, kind) last reported by any session: an offline agent still shows "— / 500k"
+        self.awaiting = []      # item 7: letters this agent is owed a reply to, [{to, count, since, oldest_id}]
 
 
 class Fleet:
@@ -218,6 +279,36 @@ class Fleet:
             return "Agent" if len(p.subs) == 1 else "Agent ×%d" % len(p.subs)
         return p.tool
 
+    def _running_obj(self, running):
+        """The oldest call in flight as {"tool", "since", "calls"} (calls = how many are in flight), or None."""
+        if not running:
+            return None
+        tool, since = min(running.values(), key=lambda v: v[1])
+        return {"tool": tool, "since": self.iso(since), "calls": len(running)}
+
+    @staticmethod
+    def _run(running, call, tool, now):
+        if call not in running:
+            running[call] = (tool, now)
+            while len(running) > MAX_RUNNING:
+                del running[min(running, key=lambda c: running[c][1])]
+
+    @staticmethod
+    def _ctx_fields(obj, tokens, limit):
+        obj["context_tokens"] = tokens
+        obj["context_limit"] = limit[0] if limit else None
+        obj["context_limit_kind"] = limit[1] if limit else None
+
+    @staticmethod
+    def _set_ctx(row, f):
+        """A context line (v1.3): context_pct may be absent (tokens not known yet) and then reads as unknown."""
+        row.ctx = f.get("context_pct")
+        row.ctx_tokens = f.get("context_tokens")
+        if "context_limit" in f:
+            row.ctx_limit = (f["context_limit"], f["context_limit_kind"])
+        if "tokens" in f:
+            row.tokens = f["tokens"]
+
     def _history(self, segments, calls, now):
         cut = now - HISTORY_SECONDS
         segs = [{"state": s["state"], "from": self.iso(s["from"]), "to": None if s["to"] is None else self.iso(s["to"])}
@@ -228,19 +319,25 @@ class Fleet:
         p = self._primary(rec)
         obj = {"id": rec.name, "name": rec.name, "kind": rec.kind, "parent": None, "model": rec.model,
                "state": rec.state, "task": dict(p.task) if p and p.task else None,
-               "tool": self._tool_of(p), "context_pct": p.ctx if p else None,
+               "tool": self._tool_of(p), "tool_running": self._running_obj(p.running) if p else None,
+               "context_pct": p.ctx if p else None,
                "last_update": self.iso(rec.last), "state_since": self.iso(rec.state_since),
                "waiting_message_id": None, "history": self._history(rec.segments, rec.tool_calls, now)}
+        self._ctx_fields(obj, p.ctx_tokens if p else None, (p.ctx_limit if p else None) or rec.ctx_limit)
         if p and p.tokens:
             obj["tokens"] = dict(p.tokens)
+        if rec.awaiting:
+            obj["awaiting"] = [dict(a) for a in rec.awaiting]
         return obj
 
     def _sub_obj(self, sub, rec, now):
         obj = {"id": sub.id, "name": sub.name, "kind": "subagent", "parent": rec.name, "model": sub.model or rec.model,
                "state": "working", "task": dict(sub.task) if sub.task else None, "tool": sub.tool,
+               "tool_running": self._running_obj(sub.running),
                "context_pct": sub.ctx, "last_update": self.iso(sub.last), "state_since": self.iso(sub.since),
                "waiting_message_id": None,
                "history": self._history([{"state": "working", "from": sub.since, "to": None}], sub.tool_calls, now)}
+        self._ctx_fields(obj, sub.ctx_tokens, sub.ctx_limit)
         if sub.tokens:
             obj["tokens"] = dict(sub.tokens)
         return obj
@@ -255,6 +352,28 @@ class Fleet:
                 subs = sorted((s for ses in rec.sessions.values() for s in ses.subs.values()), key=lambda s: (s.since, s.id))
                 out.extend(self._sub_obj(s, rec, now) for s in subs)
             return out
+
+    def set_awaiting(self, awaiting):
+        """Item 7: {agent: [{to, count, since, oldest_id}]} from the letters scan (agents not named are owed nothing).
+        Sends an `agent` event for each roster agent whose list changed, and only for those. Subagents never carry it."""
+        with self.lock:
+            now = self.clock()
+            for name in sorted(self.recs, key=lambda n: self.recs[n].order):
+                rec = self.recs[name]
+                new = [dict(a) for a in awaiting.get(name, [])]
+                if new != rec.awaiting:
+                    rec.awaiting = new
+                    self._publish(rec, now)
+
+    def seven_day(self):
+        """The freshest seven_day rate limit reported by a live session: {"pct", "resets_at" (epoch or None), "at"} or
+        None. Every session of the account reports the same window; the newest report wins."""
+        with self.lock:
+            rates = [s.rate for s in self.sessions.values() if s.rate is not None]
+        if not rates:
+            return None
+        pct, resets, at = max(rates, key=lambda r: r[2])
+        return {"pct": pct, "resets_at": resets, "at": at}
 
     def status(self):
         with self.lock:
@@ -370,22 +489,31 @@ class Fleet:
             return "ok"
         if True:
             rec = self.recs[s.agent]
-            if event in ("tool", "task", "context") and "subagent" in f:
+            if event in ("tool", "task", "context", "tool_done") and "subagent" in f:
                 return self._apply_tagged(s, rec, event, f, now)
             s.last = rec.last = now
             if event == "state":
                 s.state = f["state"]
+                if s.state == "idle":
+                    s.running.clear()      # the loop's turn ended: none of its calls is still running
                 self._recompute(rec, now)
             elif event == "tool":
                 s.tool = f["tool"]
-                rec.tool_calls.append(now)
-                self.emit("tool_call", {"id": rec.name, "t": self.iso(now), "tool": s.tool})
+                if "call" in f:
+                    self._run(s.running, f["call"], f["tool"], now)
+                if not f.get("resume"):
+                    rec.tool_calls.append(now)
+                    self.emit("tool_call", {"id": rec.name, "t": self.iso(now), "tool": s.tool})
+            elif event == "tool_done":
+                s.running.pop(f["call"], None)
+            elif event == "rate_limit":
+                s.rate = (f["pct"], f.get("resets_at"), now)
             elif event == "task":
                 s.task = {"title": f["title"], "done": f["done"], "total": f["total"]}
             elif event == "context":
-                s.ctx = f["context_pct"]
-                if "tokens" in f:
-                    s.tokens = f["tokens"]
+                self._set_ctx(s, f)
+                if s.ctx_limit:
+                    rec.ctx_limit = s.ctx_limit
             elif event == "subagent_start":
                 self._sub_start(s, rec, f, now)
             elif event == "subagent_stop":
@@ -410,15 +538,18 @@ class Fleet:
         s.last = rec.last = sub.seen = sub.last = sub.emitted = now
         if event == "tool":
             sub.tool = f["tool"]
-            sub.tool_calls.append(now)
-            sub.tool_calls = [t for t in sub.tool_calls if t >= now - HISTORY_SECONDS]
-            self.emit("tool_call", {"id": sub.id, "t": self.iso(now), "tool": sub.tool})
+            if "call" in f:
+                self._run(sub.running, f["call"], f["tool"], now)
+            if not f.get("resume"):
+                sub.tool_calls.append(now)
+                sub.tool_calls = [t for t in sub.tool_calls if t >= now - HISTORY_SECONDS]
+                self.emit("tool_call", {"id": sub.id, "t": self.iso(now), "tool": sub.tool})
+        elif event == "tool_done":
+            sub.running.pop(f["call"], None)
         elif event == "task":
             sub.task = {"title": f["title"], "done": f["done"], "total": f["total"]}
         elif event == "context":
-            sub.ctx = f["context_pct"]
-            if "tokens" in f:
-                sub.tokens = f["tokens"]
+            self._set_ctx(sub, f)
         self.emit("agent", self._sub_obj(sub, rec, now))
         self._publish(rec, now)
         self._beat_subs(s, now, skip=sub)
@@ -450,16 +581,23 @@ class Fleet:
         self._recompute(rec, now)          # an idle parent with a live subagent is working
         self.emit("agent", self._sub_obj(sub, rec, now))
 
+    @staticmethod
+    def _timeout(running):
+        return RUNNING_TIMEOUT if running else SESSION_TIMEOUT
+
     def sweep(self):
         """Close every session whose last accepted line (ping included) is older than SESSION_TIMEOUT, and drop every
-        subagent of a live session that has had no event of its own for that long. -> the number of sessions closed."""
+        subagent of a live session that has had no event of its own for that long. A session or subagent with a tool
+        call in flight (v1.3) gets RUNNING_TIMEOUT instead: one long tool sends nothing until it ends, and pings may not
+        be able to leave while it runs. -> the number of sessions closed."""
         with self.lock:
             now = self.clock()
-            dead = [s for s in self.sessions.values() if now - s.last_seen > SESSION_TIMEOUT]
+            dead = [s for s in self.sessions.values()
+                    if now - s.last_seen > self._timeout(s.running or any(x.running for x in s.subs.values()))]
             for s in dead:
                 self._close(s)
             for s in list(self.sessions.values()):
-                stale = [x for x in s.subs.values() if now - x.seen > SESSION_TIMEOUT]
+                stale = [x for x in s.subs.values() if now - x.seen > self._timeout(x.running)]
                 if stale:
                     rec = self.recs[s.agent]
                     for sub in stale:

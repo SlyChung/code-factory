@@ -313,7 +313,8 @@ class RealProcess(unittest.TestCase):
         os.mkdir(mail)
         t.write_meter()
         cmd = [sys.executable, COLLECTOR_PY, "--port", "0", "--eliot-root", t.root, "--meter", t.meter,
-               "--eliot-cmd", t.eliot, "--socket", t.sock, "--mail-dir", mail]
+               "--eliot-cmd", t.eliot, "--socket", t.sock, "--mail-dir", mail,
+               "--history-db", os.path.join(t.root, "state", "history.sqlite3")]   # never the real ~/.local/state
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=t.root)
         killer = threading.Timer(30, p.kill)
         killer.start()
@@ -364,6 +365,8 @@ class RealProcess(unittest.TestCase):
         self.assertEqual(out.count(tok), 1, "the token appears once in stdout, in the login line")
         self.assertNotIn(tok, err)
         self.assertEqual(scan_for(tok, t.root, REPO), [])
+        hist = os.path.join(t.root, "state", "history.sqlite3")
+        self.assertEqual(oct(os.stat(hist).st_mode & 0o777), "0o600", "the history file is private")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,523 @@
+// Mail health (design/fleet-monitor-mail-health/SPEC-mail-health.md): pure functions over the /api/health document.
+// No DOM. Browser: window.HealthLogic; node: module.exports. Metric definitions are the Dashboard Handoff's.
+(function () {
+  "use strict";
+  var GROUPS = ["vault", "orchestrator", "inspector", "trades", "daemons", "design", "owner"];
+  var SHORT = { vault: "vault", orchestrator: "orch", inspector: "insp", trades: "trades", daemons: "daemons", design: "design", owner: "owner" };
+  var FLEET = [0, 1, 2, 3, 4];               // §6: between fleet agents = vault, orchestrator, inspector, trades, daemons & memory
+  var BEFORE_WD = 4;                          // §4.8 / §4.1: up to 4 working days on each side
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var DAY_MS = 86400000;
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  // Dates are "YYYY-MM-DD" (SPEC §10.1); arithmetic at UTC midnight, so no timezone enters.
+  function dms(d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)); }
+  function dstr(t) { var x = new Date(t); return x.getUTCFullYear() + "-" + pad(x.getUTCMonth() + 1) + "-" + pad(x.getUTCDate()); }
+  function addDays(d, n) { return dstr(dms(d) + n * DAY_MS); }
+  function mmdd(d) { return d.slice(5); }
+  function dowOf(d) { return DAYS[new Date(dms(d)).getUTCDay()]; }
+  function longDay(d) { var x = new Date(dms(d)); return DAYS[x.getUTCDay()] + " " + pad(x.getUTCDate()) + " " + MONTHS[x.getUTCMonth()]; }
+  function daysBetween(a, b) { return Math.round((dms(b) - dms(a)) / DAY_MS); }
+
+  function sum(list, f) { var s = 0; for (var i = 0; i < list.length; i++) s += f(list[i]); return s; }
+  function ratio(a, b) { return b > 0 ? a / b : null; }
+
+  // ---------------------------------------------------------------- the document
+  // doc: {days: [day records, oldest first], wos: [{n, a, b, l}], upgrades: [...], recomputed_at?}. Upgrades are numbered by
+  // date from the oldest (v1 ...), fixed to the upgrade whatever the window (§4.2).
+  function prepare(doc) {
+    var days = (doc.days || []).slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+    var ups = (doc.upgrades || []).slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; })
+      .map(function (u, i) {
+        var proposed = /^proposed/i.test(u.status || "");
+        var kind = u.kind === "baseline" ? "baseline" : u.kind === "mail" ? "mail" : "other";
+        return { v: i + 1, d: u.d, short: u.short || "", name: u.name || u.short || "", kind: kind, proposed: proposed,
+          note: u.note || (kind === "other" ? "not mail" : ""), moves: (u.moves || []).filter(function (m) { return METRICS[m]; }),
+          cuts: kind !== "other" };                       // §4.8: only mail and baseline markers cut windows (proposed ones too)
+      });
+    var today = null;
+    days.forEach(function (r) { if (r.today) today = r; });
+    var complete = days.filter(function (r) { return !r.today; });
+    return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
+      recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS };
+  }
+  function index(days) { var o = {}; days.forEach(function (r) { o[r.d] = r; }); return o; }
+  function inForce(u) { return u.kind !== "other" && !u.proposed; }
+
+  // ---------------------------------------------------------------- the window (§3)
+  // key: "7d" | "30d" | "all" | "since" | "custom" (custom: {from, to}). The window always ends at yesterday; today is
+  // drawn but never counted.
+  var WINDOW_KEYS = ["7d", "30d", "all", "since", "custom"];
+  function sinceUpgrade(P) {
+    var last = null;
+    P.ups.forEach(function (u) { if (inForce(u) && (!P.today || u.d <= P.today.d)) last = u; });
+    return last;
+  }
+  function windowOf(P, key, custom) {
+    var c = P.complete;
+    if (!c.length) return null;
+    var end = c[c.length - 1].d, start = c[0].d, label;
+    if (key === "7d") start = addDays(end, -6);
+    else if (key === "30d") start = addDays(end, -29);
+    else if (key === "since") { var s = sinceUpgrade(P); if (s) start = s.d; }
+    else if (key === "custom" && custom && custom.from && custom.to) { start = custom.from; end = custom.to < end ? custom.to : end; }
+    if (start < c[0].d) start = c[0].d;
+    var days = c.filter(function (r) { return r.d >= start && r.d <= end; });
+    var wd = days.filter(function (r) { return r.wd; });
+    var n = daysBetween(start, end) + 1;
+    return { key: key, from: start, to: end, days: days, wd: wd, n: n,
+      text: longDay(start) + " → " + longDay(end) + " · " + n + (n === 1 ? " day" : " days"),
+      wdText: wd.length + (wd.length === 1 ? " working day" : " working days") + (wd.length < 3 ? ", too few to lean on" : ""),
+      thin: wd.length < 3 };
+  }
+  function windowLabel(P, key) {
+    if (key === "since") { var s = sinceUpgrade(P); return s ? "Since " + mmdd(s.d) : "Since"; }
+    return { "7d": "7 d", "30d": "30 d", all: "All", custom: "Custom" }[key];
+  }
+
+  // ---------------------------------------------------------------- metrics
+  // Each metric over a set of day records. wd: the working days of the set; all: every complete day of the set (§6:
+  // ask kinds, shares of his mail, words to the owner, routing and work released use every complete day).
+  function mxSum(list) {
+    var m = new Array(49).fill(0);
+    list.forEach(function (r) { (r.mx || []).forEach(function (v, i) { m[i] += v || 0; }); });
+    return m;
+  }
+  function between(m) { var s = 0; FLEET.forEach(function (i) { FLEET.forEach(function (j) { s += m[i * 7 + j]; }); }); return s; }
+  function medianOf(xs) {
+    if (!xs.length) return null;
+    var s = xs.slice().sort(function (a, b) { return a - b; }), h = s.length >> 1;
+    return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
+  }
+  // §5: the median over the files themselves when the day records carry their word counts (`wl`); otherwise (the
+  // sample) the reference's approximation: the median of daily medians weighted by files.
+  function medianLetter(wd) {
+    if (wd.length && wd.every(function (r) { return Array.isArray(r.wl); })) {
+      var all = [];
+      wd.forEach(function (r) { all = all.concat(r.wl); });
+      return medianOf(all);
+    }
+    var pts = wd.filter(function (r) { return r.files > 0; }).map(function (r) { return { v: r.med, w: r.files }; })
+      .sort(function (a, b) { return a.v - b.v; });
+    var tot = sum(pts, function (p) { return p.w; }), acc = 0;
+    for (var i = 0; i < pts.length; i++) { acc += pts[i].w; if (acc >= tot / 2) return pts[i].v; }
+    return null;
+  }
+  function woIn(P, from, to) { return P.wos.filter(function (w) { return w.a >= from && w.a <= to; }); }
+  function asksOf(list) {
+    var k = [0, 0, 0, 0];
+    list.forEach(function (r) { (r.ask || []).forEach(function (v, i) { k[i] += v || 0; }); });
+    return k;    // hands, decision, awareness, none
+  }
+
+  var METRICS = {
+    dist: { label: "Distinct letters per working day", better: "lower", f: function (s) { return ratio(sum(s.wd, function (r) { return r.dist; }), s.wd.length); }, fmt: "int" },
+    files: { label: "Letter files per working day", better: "lower", f: function (s) { return ratio(sum(s.wd, function (r) { return r.files; }), s.wd.length); }, fmt: "int" },
+    words: { label: "Words of mail per working day", better: "lower", f: function (s) { return ratio(sum(s.wd, function (r) { return r.words; }), s.wd.length); }, fmt: "k" },
+    median: { label: "Median letter", better: "lower", f: function (s) { return medianLetter(s.wd); }, fmt: "words" },
+    over: { label: "Over the 400-word cap", better: "lower", f: function (s) { return ratio(sum(s.wd, function (r) { return r.over; }), sum(s.wd, function (r) { return r.files; })); }, fmt: "pct" },
+    ack: { label: "Acknowledgements", better: "lower", f: function (s) { return ratio(sum(s.wd, function (r) { return r.ack; }), sum(s.wd, function (r) { return r.files; })); }, fmt: "pct1" },
+    copy: { label: "Copy share", better: "lower", f: function (s) { var f = sum(s.wd, function (r) { return r.files; }); return f ? 1 - sum(s.wd, function (r) { return r.dist; }) / f : null; }, fmt: "pct" },
+    toA: { label: "Letters to the owner per working day", better: "lower", f: function (s) { return ratio(sum(s.wd, function (r) { return r.toA; }), s.wd.length); }, fmt: "dec1" },
+    decShare: { label: "Decision share of his mail", better: "lower", f: function (s) { var k = asksOf(s.cmp ? s.wd : s.all); return ratio(k[1], k[0] + k[1] + k[2] + k[3]); }, fmt: "pct" },
+    handsShare: { label: "Hands share of his mail", better: "neither", f: function (s) { var k = asksOf(s.cmp ? s.wd : s.all); return ratio(k[0], k[0] + k[1] + k[2] + k[3]); }, fmt: "pct" },
+    wA: { label: "Words to the owner per day with mail to him", better: "lower", f: function (s) { var d = (s.cmp ? s.wd : s.all).filter(function (r) { return r.toA > 0; }); return ratio(sum(d, function (r) { return r.wA; }), d.length); }, fmt: "k1" },
+    woFile: { label: "WO in filename", better: "higher", f: function (s) { return ratio(sum(s.wd, function (r) { return r.wo; }), sum(s.wd, function (r) { return r.files; })); }, fmt: "pct" },
+    perWO: { label: "Letters per work order", better: "lower", f: function (s) { return medianOf(s.wos.map(function (w) { return w.l; })); }, fmt: "int" },
+    sameDay: { label: "Same-day close", better: "higher", f: function (s) { return ratio(s.wos.filter(function (w) { return w.a === w.b; }).length, s.wos.length); }, fmt: "pct" },
+    released: { label: "Work released by the orchestrator", better: "higher", f: function (s) { var l = s.cmp ? s.wd : s.all; return ratio(sum(l, function (r) { return r.woOrch; }), sum(l, function (r) { return r.woTD; })); }, fmt: "pct" },
+    orch: { label: "Orchestrator on the letter", better: "lower", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all), o = 0; FLEET.forEach(function (i) { FLEET.forEach(function (j) { if (i === 1 || j === 1) o += m[i * 7 + j]; }); }); return ratio(o, between(m)); }, fmt: "pct" },
+    plan: { label: "Plan traffic", better: "lower", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all); return ratio(m[1] + m[7], between(m)); }, fmt: "pct" },
+    t2t: { label: "Trade to trade", better: "neither", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all); return m[3 * 7 + 3] + m[3 * 7 + 4] + m[4 * 7 + 3] + m[4 * 7 + 4]; }, fmt: "int" },
+    insp: { label: "Inspector activity", better: "neither", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all), t = 0; for (var j = 0; j < 7; j++) t += m[2 * 7 + j] + m[j * 7 + 2]; return t - m[16]; }, fmt: "int" }
+  };
+  // A set of days for the metrics: {wd, all, wos, cmp (true for before/after sides: working days only, §6)}.
+  function setOf(P, days, cmp) {
+    var from = days.length ? days[0].d : null, to = days.length ? days[days.length - 1].d : null;
+    return { all: days, wd: days.filter(function (r) { return r.wd; }), wos: from ? woIn(P, from, to) : [], cmp: !!cmp };
+  }
+  function value(id, set) { return METRICS[id].f(set); }
+
+  // ---------------------------------------------------------------- formatting
+  function kfmt(v) { return v >= 9500 ? Math.round(v / 1000) + "k" : v >= 1000 ? (Math.round(v / 100) / 10) + "k" : String(Math.round(v)); }
+  function thousands(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function fmt(v, kind) {
+    if (v === null || v === undefined || isNaN(v)) return "—";
+    switch (kind) {
+      case "int": return thousands(v);
+      case "k": return kfmt(v);
+      case "k1": return v >= 1000 ? (Math.round(v / 100) / 10) + "k" : String(Math.round(v));
+      case "dec1": return (Math.round(v * 10) / 10).toFixed(1);
+      case "pct": return Math.round(v * 100) + "%";
+      case "pct1": return (Math.round(v * 1000) / 10).toFixed(1) + "%";
+      case "words": return thousands(v) + " words";
+      default: return String(v);
+    }
+  }
+  // §4.1: every change is a percentage of the before value; purple for the better direction, red for the worse, grey for
+  // neutral or under 2 %.
+  function change(before, after, better) {
+    if (before === null || after === null || before === undefined || after === undefined) return { text: "—", tone: "flat", pct: null };
+    if (before === 0) return after === 0 ? { text: "no change", tone: "flat", pct: 0 } : { text: "new", tone: "flat", pct: null };
+    var pct = (after - before) / before, r = Math.round(pct * 100);
+    if (r === 0) return { text: "no change", tone: "flat", pct: pct };
+    var good = better === "lower" ? pct < 0 : better === "higher" ? pct > 0 : null;
+    var tone = good === null || Math.abs(pct) < 0.02 ? "flat" : good ? "good" : "bad";
+    return { text: (pct < 0 ? "▼ −" : "▲ +") + Math.abs(r) + "%", tone: tone, pct: pct };
+  }
+
+  // ---------------------------------------------------------------- scales (§4.1: 1, 2, 2.5 or 5 x 10^n above the largest point)
+  function niceTop(max) {
+    if (!(max > 0)) return 1;
+    var p = Math.pow(10, Math.floor(Math.log(max) / Math.LN10));
+    var steps = [1, 2, 2.5, 5, 10];
+    for (var i = 0; i < steps.length; i++) if (steps[i] * p > max) return steps[i] * p;
+    return 10 * p;
+  }
+  function scaleText(v, kind) {
+    if (kind === "pct") return Math.round(v * 100) + "%";
+    if (kind === "k") return v >= 1000 ? (v / 1000) + "k" : String(v);
+    return String(v);
+  }
+
+  // ---------------------------------------------------------------- headline tiles (§4.1)
+  function lastUpgradeInForce(P) { return sinceUpgrade(P); }
+  // The change line's sides: the working days since the last upgrade in force, and the 4 working days before it (not
+  // bounded by neighbouring markers).
+  function changeSides(P) {
+    var u = lastUpgradeInForce(P);
+    if (!u) return null;
+    var after = P.complete.filter(function (r) { return r.d >= u.d; });
+    var beforeWd = P.complete.filter(function (r) { return r.wd && r.d < u.d; }).slice(-BEFORE_WD);
+    var beforeAll = beforeWd.length ? P.complete.filter(function (r) { return r.d >= beforeWd[0].d && r.d < u.d; }) : [];
+    return { u: u, after: setOf(P, after, true), before: setOf(P, beforeAll, true) };
+  }
+  var TILES = [
+    { id: "dist", key: "Distinct letters", unit: "per working day", better: "lower", day: function (r) { return r.dist; }, scale: "int" },
+    { id: "words", key: "Words of mail", unit: "per working day", better: "lower", day: function (r) { return r.words; }, scale: "k" },
+    { id: "toA", key: "Letters to the owner", unit: "per working day", better: "lower", day: function (r) { return r.toA; }, scale: "int" },
+    { id: "handsShare", key: "Hands share of his mail", better: "neither", day: function (r) { var k = r.ask || []; var t = (k[0] || 0) + (k[1] || 0) + (k[2] || 0) + (k[3] || 0); return t ? k[0] / t : null; }, scale: "pct" },
+    { id: "open", key: "Open items", better: "lower", day: function (r) { return r.open; }, scale: "int", amber: true },
+    { id: "released", key: "Work released by the orchestrator", better: "higher", day: function (r) { return r.woTD ? r.woOrch / r.woTD : null; }, scale: "pct", target: 1, lead: true }
+  ];
+  function sparkline(P, tile) {
+    var c = P.complete;
+    if (!c.length) return null;
+    var end = c[c.length - 1].d, start = addDays(end, -13);
+    var pts = [];
+    c.forEach(function (r) {
+      if (r.d < start || !r.wd) return;
+      var v = tile.day(r);
+      if (v !== null && v !== undefined) pts.push({ d: r.d, x: daysBetween(start, r.d) / 13, v: v });
+    });
+    var max = 0;
+    pts.forEach(function (p) { if (p.v > max) max = p.v; });
+    var top = tile.scale === "pct" ? 1 : niceTop(max);
+    var last = pts.length ? pts[pts.length - 1] : null;
+    var lastText = last === null ? "—" : tile.scale === "pct" ? Math.round(last.v * 100) + "%" : tile.scale === "k" ? kfmt(last.v) : thousands(last.v);
+    return { from: mmdd(start), to: mmdd(end), top: top, topText: scaleText(top, tile.scale), halfText: scaleText(top / 2, tile.scale),
+      pts: pts.map(function (p) { return { d: p.d, x: p.x, y: Math.max(0, Math.min(1, p.v / top)) }; }), lastText: "last " + lastText };
+  }
+  function tiles(P, W) {
+    var sides = changeSides(P), set = setOf(P, W.days, false);
+    var wdN = W.wd.length, on = "on " + wdN + (wdN === 1 ? " working day" : " working days");
+    return TILES.map(function (t) {
+      var o = { id: t.id, key: t.key, amber: !!t.amber, lead: !!t.lead, spark: sparkline(P, t), target: t.target || null };
+      var since = sides ? " since " + mmdd(sides.u.d) : "";
+      if (t.id === "open") {
+        var now = P.today || P.complete[P.complete.length - 1];
+        var openNow = now ? now.open : null, oldest = now ? now.oldest : null;
+        o.value = openNow === null || openNow === undefined ? "—" : String(openNow);
+        o.unit = oldest ? oldest + " d oldest" : "";
+        o.note = "now" + (oldest && now ? " · oldest from " + longDay(addDays(now.d, -oldest)) : "");
+        var atU = sides && P.byDay[sides.u.d] ? P.byDay[sides.u.d].open : null;   // now against the upgrade's own day
+        o.change = sides ? change(atU, openNow, "lower") : null;
+        if (o.change) { o.change.tone = o.change.text === "no change" ? "flat" : o.change.tone; o.change.text += since; }
+        return o;
+      }
+      var v = value(t.id, set);
+      o.value = t.id === "dist" ? fmt(v, "int") : t.id === "words" ? fmt(v, "k") : t.id === "toA" ? fmt(v, "dec1") : fmt(v, "pct");
+      if (t.id === "handsShare") { var k = asksOf(W.days); o.unit = "of " + (k[0] + k[1] + k[2] + k[3]) + " asks"; }
+      else if (t.id === "released") o.unit = "target 100%";
+      else o.unit = t.unit;
+      o.note = on;
+      if (sides) {
+        o.change = change(value(t.id, sides.before), value(t.id, sides.after), t.better);
+        o.change.text += since;
+      }
+      return o;
+    });
+  }
+  function headlineText(P) {
+    var s = changeSides(P);
+    if (!s) return "Values are for the window; sparklines show the last 14 days, working days only.";
+    var n = s.after.wd.length;
+    return "Values are for the window; sparklines show the last 14 days, working days only. Change compares the " + n +
+      (n === 1 ? " working day" : " working days") + " since the last upgrade in force (" + mmdd(s.u.d) + ", " +
+      s.u.short.toLowerCase() + ") with the " + s.before.wd.length + " before it.";
+  }
+
+  // ---------------------------------------------------------------- the daily panel (§4.2-4.4)
+  // cols: the window's days plus today, one column each; x of column i is its centre, as a fraction of the width.
+  function columns(P, W) {
+    var cols = W.days.slice();
+    if (P.today && P.today.d > W.to) cols.push(P.today);
+    return cols;
+  }
+  function xOf(cols, d) {
+    var i = -1;
+    for (var k = 0; k < cols.length; k++) if (cols[k].d === d) i = k;
+    return i < 0 ? null : (i + 0.5) / cols.length;
+  }
+  // The upgrades whose day is a column, with their badge row (a badge staggers to row 2 when it would touch the previous
+  // one in row 1; minGap is the badge width as a fraction).
+  function badges(P, cols, minGap) {
+    var out = [], last = [-1, -1];
+    P.ups.forEach(function (u) {
+      var x = xOf(cols, u.d);
+      if (x === null) return;
+      var row = x - last[0] >= minGap ? 0 : 1;
+      last[row] = x;
+      out.push({ u: u, x: x, row: row, cls: u.proposed ? "prop" : u.kind === "baseline" ? "base" : u.kind === "other" ? "other" : "" });
+    });
+    return out;
+  }
+  // §4.3: for each stretch between mail or baseline markers (proposed included), the average letter files per working
+  // day. A stretch with no working day gets none.
+  function stretches(P, cols) {
+    if (!cols.length) return [];
+    var cuts = P.ups.filter(function (u) { return u.cuts && u.d > cols[0].d && u.d <= cols[cols.length - 1].d; }).map(function (u) { return u.d; });
+    var bounds = [cols[0].d].concat(cuts), out = [];
+    bounds.forEach(function (a, i) {
+      var b = i + 1 < bounds.length ? bounds[i + 1] : null;
+      var span = cols.filter(function (r) { return r.d >= a && (b === null || r.d < b); });
+      var wd = span.filter(function (r) { return r.wd && !r.today; });
+      if (!span.length) return;
+      var x0 = i === 0 ? 0 : xOf(cols, a), x1 = b === null ? 1 : xOf(cols, b);
+      if (!wd.length) return;
+      var avg = sum(wd, function (r) { return r.files; }) / wd.length;
+      out.push({ from: a, to: b, x0: x0, x1: x1, avg: avg, text: Math.round(avg) + "/day" });
+    });
+    return out;
+  }
+  // Freeze bands: runs of days with frz.
+  function freezes(cols) {
+    var out = [], cur = null;
+    cols.forEach(function (r, i) {
+      if (r.frz) { if (cur && cur.i1 === i - 1) cur.i1 = i; else { cur = { i0: i, i1: i }; out.push(cur); } }
+    });
+    return out.map(function (f) { return { x0: f.i0 / cols.length, x1: (f.i1 + 1) / cols.length }; });
+  }
+  // Day status words for the tooltips.
+  function status(r) { return r.today ? "today so far" : r.frz ? "freeze" : r.wd ? "working day" : "under 20 files"; }
+  // The shared axis: Mondays, the first day and today (every day when the window is 10 days or shorter); a first-day
+  // label closer than 3 columns to a Monday label is left out.
+  function axis(cols) {
+    var every = cols.length <= 11, out = [];
+    cols.forEach(function (r, i) {
+      var mon = dowOf(r.d) === "Mon", x = (i + 0.5) / cols.length;
+      if (r.today) out.push({ x: x, a: "today", b: mmdd(r.d), now: true });
+      else if (every || mon) out.push({ x: x, a: dowOf(r.d), b: mmdd(r.d), nw: !r.wd });
+      else if (i === 0) {
+        var nextMon = cols.findIndex(function (c) { return dowOf(c.d) === "Mon"; });
+        if (nextMon === -1 || nextMon > 3) out.push({ x: x, a: dowOf(r.d), b: mmdd(r.d), nw: !r.wd });
+      }
+    });
+    return out;
+  }
+  // A line chart's points: working days are joined, other days are hollow squares at their value, today is hollow.
+  function series(cols, f, top) {
+    var pts = cols.map(function (r, i) {
+      var v = f(r);
+      return { i: i, x: (i + 0.5) / cols.length, y: v === null || v === undefined ? null : 1 - Math.min(1, v / top),
+        kind: r.today ? "td" : r.wd ? "wd" : "nw", v: v };
+    });
+    var line = pts.filter(function (p) { return p.kind === "wd" && p.y !== null; });
+    return { pts: pts, d: line.length ? line.map(function (p, k) { return (k ? "L" : "M") + r3(p.x * 1000) + " " + r3(p.y * 100); }).join(" ") : "" };
+  }
+  function r3(x) { return Math.round(x * 1000) / 1000; }
+  function chartTop(cols, fs) {
+    var max = 0;
+    cols.forEach(function (r) { fs.forEach(function (f) { var v = f(r); if (v > max) max = v; }); });
+    return niceTop(max);
+  }
+  var KIND_WORDS = ["hands", "decision", "awareness", "no ask line"];
+  // §4.3 Sent by: each group's share of letter files on working days, nudged-apart label positions (fractions of height).
+  function senders(P, W, cols, top) {
+    var files = sum(W.wd, function (r) { return r.files; });
+    var out = GROUPS.map(function (g, i) {
+      var tot = sum(W.wd, function (r) { return (r.snd || [])[i] || 0; });
+      var last = null;
+      cols.forEach(function (r) { if (r.wd && !r.today) last = (r.snd || [])[i] || 0; });
+      return { g: g, i: i, short: SHORT[g], share: files ? tot / files : 0, shareText: files ? Math.round(tot / files * 100) + "%" : "—",
+        y: last === null ? 1 : 1 - Math.min(1, last / top) };
+    });
+    var order = out.slice().sort(function (a, b) { return a.y - b.y || a.i - b.i; }), GAP = 0.085;
+    for (var k = 1; k < order.length; k++) if (order[k].y - order[k - 1].y < GAP) order[k].y = order[k - 1].y + GAP;
+    var over = order[order.length - 1].y - 1;
+    if (over > 0) for (var j = order.length - 1; j >= 0; j--) { order[j].y -= over; if (j && order[j].y - order[j - 1].y >= GAP) break; }
+    return out;
+  }
+  function inbox(P, W) {
+    var k = asksOf(W.days), tot = sum(W.days, function (r) { return r.toA; });
+    var mailDays = W.days.filter(function (r) { return r.toA > 0; });
+    return { total: tot, kinds: k, toA: value("toA", setOf(P, W.days, false)),
+      wA: ratio(sum(mailDays, function (r) { return r.wA; }), mailDays.length),
+      key: [["tot", "all letters to the owner", tot], ["hands", "hands", k[0]], ["dec", "decision", k[1]], ["aw", "awareness", k[2]], ["none", "no ask line", k[3]]] };
+  }
+  function openRow(cols) {
+    return cols.map(function (r) {
+      var none = r.open === null || r.open === undefined;
+      return { x: null, text: none ? "·" : String(r.open), amber: !none && r.oldest >= 4 };
+    });
+  }
+
+  // ---------------------------------------------------------------- routing and conventions (§4.6, §4.7)
+  function routing(P, W) {
+    var m = mxSum(W.days), max = 0;
+    m.forEach(function (v) { if (v > max) max = v; });
+    var cells = m.map(function (v, i) {
+      var r = Math.floor(i / 7), c = i % 7;
+      var f = max ? v / max : 0;   // a 4-step ramp relative to the window's largest cell
+      return { v: v, text: v ? thousands(v) : "·", level: !v ? 0 : f >= 0.6 ? 4 : f >= 0.35 ? 3 : f >= 0.15 ? 2 : 1,
+        out: FLEET.indexOf(r) !== -1 && FLEET.indexOf(c) !== -1 };
+    });
+    var s = setOf(P, W.days, false), btw = between(m);
+    var woTD = sum(W.days, function (r) { return r.woTD; });
+    return { cells: cells, between: btw, released: value("released", s), woTD: woTD,
+      orch: value("orch", s), plan: value("plan", s), t2t: value("t2t", s), insp: value("insp", s) };
+  }
+  // §4.6: every design session found (anything not on the roster and not owner), NEW when its first letter falls in
+  // the window.
+  function sessions(P, W) {
+    var first = {}, last = {}, rows = {};
+    P.days.forEach(function (r) {
+      Object.keys(r.ds || {}).forEach(function (n) {
+        var v = r.ds[n] || [0, 0];
+        if ((v[0] || 0) + (v[1] || 0) > 0) { if (!first[n]) first[n] = r.d; last[n] = r; }
+      });
+    });
+    W.days.forEach(function (r) {
+      Object.keys(r.ds || {}).forEach(function (n) {
+        var o = rows[n] || (rows[n] = { name: n, from: 0, to: 0 });
+        o.from += (r.ds[n] || [0, 0])[0] || 0; o.to += (r.ds[n] || [0, 0])[1] || 0;
+      });
+    });
+    var list = Object.keys(rows).map(function (n) { return rows[n]; }).filter(function (o) { return o.from + o.to > 0; })
+      .sort(function (a, b) { return (b.from + b.to) - (a.from + a.to) || (a.name < b.name ? -1 : 1); });
+    list.forEach(function (o) {
+      // NEW: its first letter falls inside the window and after the record starts (in All, nothing is new by default)
+      o.isNew = !!first[o.name] && first[o.name] >= W.from && first[o.name] > P.days[0].d;
+      var l = last[o.name];
+      o.lastText = !l ? "—" : l.today ? "today" : mmdd(l.d);
+    });
+    var files = sum(W.days, function (r) { return r.files; });
+    var tot = { from: sum(list, function (o) { return o.from; }), to: sum(list, function (o) { return o.to; }) };
+    var designFiles = tot.from + tot.to;       // letters from a session plus letters to one
+    return { rows: list, total: tot,
+      head: list.length + (list.length === 1 ? " session" : " sessions") + " · " + thousands(designFiles) + " letter files, " +
+        (files ? Math.round(designFiles / files * 100) : 0) + "% of all mail · any mailbox not on the roster and not owner" };
+  }
+  function conventions(P, W) {
+    var s = setOf(P, W.days, false), wos = woIn(P, W.from, W.to), filesWd = sum(W.wd, function (r) { return r.files; });
+    return [
+      { id: "woFile", name: "WO in filename", v: value("woFile", s), text: fmt(value("woFile", s), "pct"), ctx: "of " + thousands(filesWd) + " letter files on working days" },
+      { id: "perWO", name: "Letters per work order", v: null, text: fmt(value("perWO", s), "int"), ctx: "median of " + wos.length + " work orders opened in this window" },
+      { id: "sameDay", name: "Same-day close", v: value("sameDay", s), text: fmt(value("sameDay", s), "pct"), ctx: "orders whose first and last letters share a date" },
+      { id: "copy", name: "Copy share", v: value("copy", s), text: fmt(value("copy", s), "pct"), ctx: "1 − distinct letters ÷ letter files" },
+      { id: "ack", name: "Acknowledgements", v: value("ack", s), text: fmt(value("ack", s), "pct1"), ctx: "slugs like received, noted, thanks, logged" }
+    ];
+  }
+
+  // ---------------------------------------------------------------- upgrades (§4.8)
+  function neighbours(P, u) {
+    var prev = null, next = null;
+    P.ups.forEach(function (x) {
+      if (!x.cuts || x === u) return;
+      if (x.d < u.d) prev = x;
+      else if (x.d > u.d && !next) next = x;
+    });
+    return { prev: prev, next: next };
+  }
+  // Up to 4 working days each side; the upgrade's own day belongs to after; a side stops at the neighbouring mail or
+  // baseline marker (that marker's own day belongs to the side after it).
+  function comparison(P, u) {
+    var nb = neighbours(P, u), wd = P.complete.filter(function (r) { return r.wd; });
+    var before = wd.filter(function (r) { return r.d < u.d && (!nb.prev || r.d >= nb.prev.d); });
+    var cutB = before.length < BEFORE_WD && !!nb.prev && wd.some(function (r) { return r.d < nb.prev.d; });
+    before = before.slice(-BEFORE_WD);
+    var after = u.proposed ? [] : wd.filter(function (r) { return r.d >= u.d && (!nb.next || r.d < nb.next.d); });
+    var cutA = !u.proposed && after.length < BEFORE_WD && !!nb.next;
+    after = after.slice(0, BEFORE_WD);
+    return { before: before, after: after, cutB: cutB ? nb.prev : null, cutA: cutA ? nb.next : null };
+  }
+  function sideText(days, cut, word) {
+    if (!days.length) return "none";
+    return days.map(function (r) { return mmdd(r.d); }).join(", ") + " · " + days.length + (days.length === 1 ? " working day" : " working days") +
+      (cut ? " (" + word + " marker " + mmdd(cut.d) + ")" : "");
+  }
+  function movesText(u) {
+    if (u.kind === "baseline") return "sets a new baseline; bounds its neighbours' windows";
+    if (u.kind === "other") return "not drawn into comparisons";
+    return "should move: " + u.moves.map(function (m) { return METRICS[m].label.toLowerCase(); }).join(" · ");
+  }
+  function tagOf(u) {
+    if (u.proposed) return { text: "proposed", cls: "prop" };
+    if (u.kind === "baseline") return { text: "new baseline", cls: "" };
+    if (u.kind === "other") return { text: (u.note || "not mail"), cls: "" };
+    return null;
+  }
+  function defaultSelection(P) {
+    var pick = null;
+    P.ups.forEach(function (u) {
+      if (!inForce(u) || u.kind !== "mail" || !u.moves.length) return;
+      if (comparison(P, u).after.length >= 1) pick = u;
+    });
+    return pick;
+  }
+  function card(P, u) {
+    var c = comparison(P, u), out = { u: u, kicker: "v" + u.v + " · " + mmdd(u.d) + " · " + (u.proposed ? "proposed" : u.kind === "baseline" ? "new baseline" : u.kind === "other" ? (u.note || "not mail") : "factory upgrade"),
+      title: u.name, rows: [], note: null, state: "normal" };
+    if (u.kind === "baseline") { out.state = "baseline"; out.note = "Sets a new baseline, so it has nothing to move. The windows of the upgrades either side stop here."; }
+    else if (u.kind === "other") { out.state = "other"; out.note = "Marked on the timeline for context (" + (u.note || "not mail") + "). It moves no mail metric, so it is not compared and does not cut the windows of the upgrades either side."; }
+    out.before = c.before; out.after = c.after;
+    out.beforeText = sideText(c.before, c.cutB, "previous");
+    out.afterText = u.proposed ? "starts when it is in force" : sideText(c.after, c.cutA, "next");
+    if (out.state === "normal") {
+      var bs = setOf(P, rangeDays(P, c.before), true), as = setOf(P, rangeDays(P, c.after), true);
+      bs.wos = woSide(P, c.before); as.wos = woSide(P, c.after);
+      out.rows = u.moves.map(function (id) {
+        var M = METRICS[id], b = c.before.length ? value(id, bs) : null, a = c.after.length ? value(id, as) : null;
+        var ch = u.proposed ? { text: "waiting", tone: "flat" } : change(b, a, M.better);
+        return { id: id, label: M.label, before: fmt(b, M.fmt), after: u.proposed ? "—" : fmt(a, M.fmt), change: ch.text, tone: ch.tone };
+      });
+      if (u.proposed) { out.state = "proposed"; out.note = "Proposed, awaiting charters. The after side fills in from the first working day once it is in force."; }
+      else if (!c.after.length) { out.state = "noday"; out.note = "No working day between this and the next marker, so there is nothing to compare yet."; }
+      else if (c.after.length < 3 || c.before.length < 3) {
+        out.state = "thin";
+        var side = c.after.length < 3 ? "after" : "before", n = side === "after" ? c.after.length : c.before.length;
+        out.note = "Thin: the " + side + " side rests on " + n + (n === 1 ? " working day" : " working days") + ". Read the change as a hint, not a result.";
+      }
+    }
+    return out;
+  }
+  // The day records a side covers, for metrics over every day of it (only working days are on a side, so this is them).
+  function rangeDays(P, wdDays) { return wdDays.slice(); }
+  function woSide(P, wdDays) {
+    var set = {};
+    wdDays.forEach(function (r) { set[r.d] = true; });
+    return P.wos.filter(function (w) { return set[w.a]; });
+  }
+
+  var api = { GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
+    prepare: prepare, windowOf: windowOf, windowLabel: windowLabel, setOf: setOf, value: value, fmt: fmt, change: change,
+    niceTop: niceTop, scaleText: scaleText, tiles: tiles, headlineText: headlineText, sparkline: sparkline, columns: columns,
+    xOf: xOf, badges: badges, stretches: stretches, freezes: freezes, status: status, axis: axis, series: series,
+    chartTop: chartTop, senders: senders, inbox: inbox, openRow: openRow, routing: routing, sessions: sessions,
+    conventions: conventions, comparison: comparison, card: card, movesText: movesText, tagOf: tagOf,
+    defaultSelection: defaultSelection, inForce: inForce, sinceUpgrade: sinceUpgrade, longDay: longDay, mmdd: mmdd,
+    addDays: addDays, kfmt: kfmt, thousands: thousands, medianLetter: medianLetter, asksOf: asksOf, mxSum: mxSum };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else window.HealthLogic = api;
+})();

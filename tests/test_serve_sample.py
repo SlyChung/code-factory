@@ -1,3 +1,4 @@
+import datetime
 import http.client
 import json
 import os
@@ -574,6 +575,277 @@ class SubagentScenarioTest(unittest.TestCase):
         finally:
             serve_sample.make_server = orig
         self.assertEqual(seen, {"scenario": "subagents"})
+
+
+class LongToolScenarioTest(unittest.TestCase):
+    """--scenario long-tool (stage 1): one long tool call, played through the real collector Fleet."""
+
+    def test_the_agent_runs_one_call_then_finishes(self):
+        sample = serve_sample.load_sample()
+        before = json.dumps(sample, sort_keys=True)
+        tl = serve_sample.build_long_tool_scenario(sample)
+        self.assertEqual(json.dumps(sample, sort_keys=True), before)
+        parsers = [(t, d) for t, e, d in tl if e == "agent" and d["id"] == "parsers"]
+        at_open = [d for t, d in parsers if t <= 0][-1]
+        self.assertEqual(at_open["state"], "working")
+        self.assertEqual(at_open["tool_running"]["tool"], "Bash")
+        now = datetime.datetime.fromisoformat(sample["now"])
+        since = datetime.datetime.fromisoformat(at_open["tool_running"]["since"])
+        last = datetime.datetime.fromisoformat(at_open["last_update"])
+        self.assertEqual((now - since).total_seconds(), 130)
+        self.assertGreater((now - last).total_seconds(), 60, "silent for over 60 s when the page opens")
+        after = [d for t, d in parsers if t > 0]
+        self.assertIsNone(after[0]["tool_running"], "the call ends")
+        self.assertEqual(after[-1]["state"], "idle")
+        self.assertEqual([e for t, e, d in tl if e == "tool_call"], ["tool_call"], "one call, counted once")
+
+    def test_the_flag_is_accepted(self):
+        srv = serve_sample.make_server(0, scenario="long-tool")
+        srv.server_close()
+
+
+
+class ContextScenarioTest(unittest.TestCase):
+    """--scenario context (stage 2): the sample's agents with tokens / limit built by the real collector Fleet."""
+
+    def test_every_agent_gets_its_figures_and_nothing_else_changes(self):
+        sample = serve_sample.load_sample()
+        before = json.dumps(sample, sort_keys=True)
+        tl = serve_sample.build_context_scenario(sample)
+        self.assertEqual(json.dumps(sample, sort_keys=True), before)
+        got = {d["id"]: d for t, e, d in tl if e == "agent"}
+        self.assertEqual(sorted(got), sorted(a["id"] for a in sample["agents"]))
+        self.assertEqual([got["vault"][k] for k in serve_sample.CONTEXT_KEYS], [64, 256000, 400000, "compaction"])
+        self.assertEqual([got["parsers/pdf_extract"][k] for k in serve_sample.CONTEXT_KEYS], [71, 284000, 400000, "compaction"])
+        self.assertEqual([got["trunk"][k] for k in serve_sample.CONTEXT_KEYS], [None, None, 500000, "compaction"])
+        for a in sample["agents"]:
+            rest = {k: v for k, v in got[a["id"]].items() if k not in serve_sample.CONTEXT_KEYS}
+            self.assertEqual(rest, {k: v for k, v in a.items() if k not in serve_sample.CONTEXT_KEYS}, a["id"])
+
+    def test_the_flag_is_accepted(self):
+        serve_sample.make_server(0, scenario="context").server_close()
+
+
+
+class HistoryEndpointTest(unittest.TestCase):
+    """GET /api/history (stage 3): the v2 sample history in an in-memory collector HistoryStore."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = serve_sample.make_server(0, replay_interval=3600)
+        cls.t = threading.Thread(target=cls.srv.serve_forever, daemon=True)
+        cls.t.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        EventsTest._stop(cls.srv, cls.t)
+
+    def get(self, query):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=5)
+        c.request("GET", "/api/history?" + query)
+        r = c.getresponse()
+        body = json.loads(r.read().decode("utf-8"))
+        c.close()
+        return r.status, body
+
+    def test_the_store_gives_back_sample_history_exactly(self):
+        """SPEC/README build step 5: check the history storage against sample-history.json."""
+        from urllib.parse import quote
+        moved = self.srv.history_sample
+        st, d = self.get("from=%s&to=%s&bin=15" % (quote(moved["from"]), quote(moved["to"])))
+        self.assertEqual(st, 200)
+        self.assertEqual((d["from"], d["to"], len(d["bins"])), (moved["from"], moved["to"], 96))
+        with open(serve_sample.SAMPLE_HISTORY, encoding="utf-8") as h:
+            sample = json.load(h)
+        got = {a["id"]: a for a in d["agents"]}
+        for a in sample["agents"]:
+            b = got[serve_sample.RENAME.get(a["id"], a["id"])]
+            self.assertEqual(b["calls"], a["calls"], a["id"])
+            self.assertEqual(b["flags"], a["flags"], a["id"])
+            self.assertEqual([s["state"] for s in b["segments"]], [s["state"] for s in a["segments"]], a["id"])
+            self.assertEqual((b["kind"], b["model"]), (a["kind"], a["model"]))
+        spec = {(g["parent"], g["name"]): g for g in d["specialists"]}
+        for g in sample["specialists"]:
+            b = spec[(serve_sample.RENAME.get(g["parent"], g["parent"]), g["name"])]
+            self.assertEqual((b["calls"], b["flags"], b["runs"]), (g["calls"], g["flags"], g["runs"]), g["name"])
+            self.assertEqual([r["outcome"] for r in b["run_list"]], [r["outcome"] for r in g["run_list"]])
+        self.assertEqual(sorted(x["id"] for x in d["live"]),
+                         ["parsers/pdf_extract", "pipelines/attachment_store", "pipelines/gmail_ingest"],
+                         "the snapshot's live subagents")
+
+    def test_the_lanes_spans_and_the_week(self):
+        from urllib.parse import quote
+        now = datetime.datetime.fromisoformat(self.srv.sample["now"])
+        for hours, b, n in ((1, 1, 60), (6, 5, 72), (24, 15, 96)):
+            st, d = self.get("from=%s&to=%s&bin=%d" % (quote((now - datetime.timedelta(hours=hours)).isoformat()),
+                                                         quote(now.isoformat()), b))
+            self.assertEqual((st, len(d["bins"])), (200, n))
+            self.assertEqual(d["week"]["target_pct"], 87)
+            self.assertIn("now", d)
+
+    def test_bad_requests(self):
+        for q in ("", "from=x&to=y&bin=1", "from=2026-10-09T08:00:00-04:00&to=2026-10-09T09:00:00-04:00&bin=3"):
+            st, d = self.get(q)
+            self.assertEqual(st, 400, q)
+
+
+
+class HistoryMomentTest(unittest.TestCase):
+    """--moment history and --history-week (stage 4)."""
+
+    def test_the_snapshot_at_the_history_moment(self):
+        srv = serve_sample.make_server(0, moment="history")
+        try:
+            snap = json.loads(srv.snapshot_bytes().decode("utf-8"))
+        finally:
+            srv.server_close()
+        orig = serve_sample.load_sample()
+        self.assertEqual(snap["now"], "2026-10-11T19:18:04-04:00")
+        self.assertEqual((snap["usage"]["used_pct"], snap["usage"]["burn_pct_per_h_3h"], snap["usage"]["source"]), (47.9, 0.62, "meter"))
+        self.assertEqual(snap["usage"]["week_start"], "2026-10-08T05:00:00-04:00")
+        ts = lambda x: datetime.datetime.fromisoformat(x).timestamp()
+        for a, b in zip(orig["agents"], snap["agents"]):
+            self.assertEqual(a["state"], b["state"])
+            self.assertEqual(ts(orig["now"]) - ts(a["last_update"]), ts(snap["now"]) - ts(b["last_update"]), a["id"])
+        self.assertEqual(len(snap["mail"]), len(orig["mail"]))
+
+    def test_the_default_moment_is_the_file_byte_for_byte(self):
+        srv = serve_sample.make_server(0)
+        try:
+            with open(serve_sample.SNAPSHOT, "rb") as f:
+                self.assertEqual(srv.snapshot_bytes(), f.read())
+        finally:
+            srv.server_close()
+        with self.assertRaises(ValueError):
+            serve_sample.make_server(0, moment="tomorrow")
+
+    def test_the_synthetic_week_covers_7_days_with_the_reset(self):
+        from urllib.parse import quote
+        srv = serve_sample.make_server(0, moment="history", history_week=True)
+        try:
+            now = datetime.datetime.fromisoformat(srv.sample["now"])
+            st, d = srv.history_doc("from=%s&to=%s&bin=60" % (quote((now - datetime.timedelta(days=7)).isoformat()), quote(now.isoformat())))
+        finally:
+            srv.server_close()
+        self.assertEqual((st, len(d["bins"]), d["share_basis"]), (200, 168, "tokens"))
+        resets = [p for p in d["usage"]["points"] if p["source"] == "reset"]
+        self.assertEqual([p["t"] for p in resets], ["2026-10-08T05:00:00-04:00"])
+        self.assertTrue(all(sum(a["calls"][:24]) > 0 for a in d["agents"] if a["id"] in ("vault", "inspector")))
+        self.assertAlmostEqual(sum(a["usage_pts"] for a in d["agents"]) + sum(g["usage_pts"] for g in d["specialists"]),
+                               d["usage"]["used_pts"], places=2)
+
+
+
+class AwaitingSampleTest(unittest.TestCase):
+    """--awaiting (item 7): the package's merged sample, and its owed spans in /api/history at the history moment."""
+
+    def test_serves_the_merged_sample(self):
+        srv = serve_sample.make_server(0, awaiting=True)
+        try:
+            snap = json.loads(srv.snapshot_bytes().decode("utf-8"))
+        finally:
+            srv.server_close()
+        with open(serve_sample.AWAITING_SNAPSHOT, encoding="utf-8") as f:
+            merged = json.load(f)
+        merged.pop("_note")
+        self.assertEqual(snap, merged)
+        ag = {a["id"]: a for a in snap["agents"]}
+        self.assertEqual([e["to"] for e in ag["orchestrator"]["awaiting"]], ["owner", "vault"])
+        self.assertEqual((ag["graph"]["kind"], [a["id"] for a in snap["agents"]][-2:]), ("memory", ["trunk", "graph"]))
+        self.assertEqual(snap["sources"]["letters"]["ok"], True)
+
+    def test_owed_spans_at_the_history_moment(self):
+        from urllib.parse import quote
+        srv = serve_sample.make_server(0, moment="history", history_week=True, awaiting=True)
+        try:
+            now = datetime.datetime.fromisoformat(srv.sample["now"])
+            orch = [a for a in srv.sample["agents"] if a["id"] == "orchestrator"][0]
+            st, d = srv.history_doc("from=%s&to=%s&bin=60" % (quote((now - datetime.timedelta(days=7)).isoformat()), quote(now.isoformat())))
+        finally:
+            srv.server_close()
+        with open(serve_sample.OWED_HISTORY, encoding="utf-8") as f:
+            owed = json.load(f)["owed"]
+        self.assertEqual(st, 200)
+        self.assertEqual(sorted((o["agent"], o["to"], o["since"], o["until"]) for o in d["owed"]),
+                         sorted((o["agent"], o["to"], o["since"], o["until"]) for o in owed))   # same clock: a whole-minute shift of 0
+        self.assertEqual([a["id"] for a in d["agents"]][-2:], ["trunk", "graph"])
+        self.assertEqual(orch["awaiting"][0]["since"], "2026-10-11T18:06:04-04:00")   # moved with the snapshot: still 1h 12m old
+
+    def test_without_awaiting_nothing_changes(self):
+        srv = serve_sample.make_server(0, moment="history")
+        try:
+            self.assertNotIn("graph", [r[0] for r in srv.history.db.execute("SELECT id FROM agents")])
+            self.assertEqual(srv.history.db.execute("SELECT COUNT(*) FROM owed").fetchone()[0], 0)
+        finally:
+            srv.server_close()
+
+
+class HealthEndpointTest(unittest.TestCase):
+    """GET /api/health (mail health): the package's sample with full dates (SPEC-mail-health §10.1), and --moment health."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = serve_sample.make_server(0, replay_interval=3600, moment="health")
+        cls.t = threading.Thread(target=cls.srv.serve_forever, daemon=True)
+        cls.t.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        EventsTest._stop(cls.srv, cls.t)
+
+    def get(self, path):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=5)
+        c.request("GET", path)
+        r = c.getresponse()
+        body = json.loads(r.read().decode("utf-8"))
+        c.close()
+        return r.status, body
+
+    def test_the_sample_with_full_dates(self):
+        st, d = self.get("/api/health")
+        self.assertEqual(st, 200)
+        with open(serve_sample.HEALTH_SAMPLE, encoding="utf-8") as f:
+            raw = json.load(f)
+        self.assertEqual(len(d["days"]), len(raw["days"]))
+        self.assertEqual((d["days"][0]["d"], d["days"][-1]["d"], d["days"][-1]["today"]), ("2026-09-07", "2026-10-12", True))
+        self.assertTrue(all(len(r["d"]) == 10 for r in d["days"]))
+        self.assertEqual([u["d"] for u in d["upgrades"]][0], "2026-10-12")
+        self.assertEqual((d["wos"][0]["a"], d["wos"][0]["b"]), ("2026-09-29", "2026-09-30"))
+        self.assertEqual((d["sample"], d["recomputed_at"]), (True, "2026-10-12T03:00:00-04:00"))
+        # every other field of every day is the sample's own; only no-record days (0 open, 0 oldest) read null
+        for a, b in zip(raw["days"], d["days"]):
+            none = a["open"] == 0 and a["oldest"] == 0
+            self.assertEqual((b["open"], b["oldest"]), (None, None) if none else (a["open"], a["oldest"]), a["d"])
+            self.assertEqual({k: v for k, v in b.items() if k not in ("d", "open", "oldest")},
+                             {k: v for k, v in a.items() if k not in ("d", "open", "oldest")})
+        self.assertEqual(d["days"][-1]["open"], 9)
+
+    def test_a_date_range(self):
+        st, d = self.get("/api/health?from=2026-10-01&to=2026-10-05")
+        self.assertEqual(st, 200)
+        self.assertEqual([r["d"] for r in d["days"]], ["2026-10-0%d" % i for i in range(1, 6)])
+        self.assertTrue(all(w["a"] <= "2026-10-05" and w["b"] >= "2026-10-01" for w in d["wos"]))
+        self.assertEqual(len(d["upgrades"]), 7)
+        st, d = self.get("/api/health?from=2026-10-11")
+        self.assertEqual([r["d"] for r in d["days"]], ["2026-10-11", "2026-10-12"])
+
+    def test_bad_requests(self):
+        for q in ("from=10-01", "from=2026-10-01&to=2026-09-01", "to=2026-13-01", "since=2026-10-01", "from=2026-10-01&from=2026-10-02"):
+            st, d = self.get("/api/health?" + q)
+            self.assertEqual(st, 400, q)
+            self.assertIn("error", d)
+
+    def test_the_snapshot_at_the_health_moment(self):
+        snap = json.loads(self.srv.snapshot_bytes().decode("utf-8"))
+        self.assertEqual(snap["now"], "2026-10-12T12:00:00-04:00")
+        with open(serve_sample.SNAPSHOT, encoding="utf-8") as f:
+            base = json.load(f)
+        old = datetime.datetime.fromisoformat(base["now"])
+        delta = datetime.datetime.fromisoformat(snap["now"]) - old
+        moved = lambda iso: (datetime.datetime.fromisoformat(iso) + delta).isoformat()
+        self.assertEqual(snap["usage"]["reset_at"], moved(base["usage"]["reset_at"]))
+        self.assertEqual([a["state_since"] for a in snap["agents"]], [moved(a["state_since"]) for a in base["agents"]])
+        self.assertEqual([m["received_at"] for m in snap["mail"]], [moved(m["received_at"]) for m in base["mail"]])
 
 
 if __name__ == "__main__":

@@ -6,9 +6,10 @@ export const CANARY = 'CANARY_SECRET';
 
 export function makeHost({
   cwd = `${ROOT}/pipelines/status`, env = {}, model = 'claude-opus-4-1', fetch, realTimers = false,
-  pluginRoot = `${ROOT}/monitor/mod`, agents = [],
+  pluginRoot = `${ROOT}/monitor/mod`, agents = [], usage,
 } = {}) {
   const calls = [];
+  const usageCalls = [];
   let nowMs = 1000000;
   const timers = [];
   const e0 = { HOME: '/home/u', XDG_RUNTIME_DIR: '/run/user/1000', ...env };
@@ -17,7 +18,10 @@ export function makeHost({
   const $ = {
     plugin: { name: 'eliot-fleet-monitor', root: pluginRoot },
     env: { get: async (n) => e0[n] },
-    session: { cwd: async () => cwd, model: async () => model },
+    session: {
+      cwd: async () => cwd, model: async () => model,
+      usage: async (args) => { usageCalls.push(args); return typeof usage === 'function' ? usage(args) : (usage || USAGE)(args); },
+    },
     agent: { list: async () => agents.map((a) => ({ ...a })) },
     http: { fetch: async (u, i) => { calls.push({ url: u, ...i }); return doFetch(u, i); } },
     clock: {
@@ -64,7 +68,7 @@ export function makeHost({
   const msgs = () => lines().map((l) => JSON.parse(l));
   /** The agent list the stub `$.agent.list()` answers; replace or edit it between events. */
   const setAgents = (list) => { agents.length = 0; agents.push(...list); };
-  return { $, hooks, on, fire, setAgents, agents, pump, advance, firePings, calls, timers, lines, msgs, rawBodies: () => calls.map((c) => c.body || '') };
+  return { $, usageCalls, hooks, on, fire, setAgents, agents, pump, advance, firePings, calls, timers, lines, msgs, rawBodies: () => calls.map((c) => c.body || '') };
 }
 
 /** Events shaped per the type files, with CANARY in every content field. */
@@ -89,3 +93,18 @@ export const EVENTS = {
   'session.end': { reason: 'prompt_input_exit', sessionId: 's', resume: CANARY },
 };
 export const hookNameOf = (k) => k.split(':')[0];
+
+/** $.session.usage() as the types describe it; the breakdown (only with `breakdown`) carries CANARY in every field the
+ * mod must not read. The compaction window is 160 000 tokens (set by the environment) on the 200 000 model window of EVENTS['session.measure']. */
+export const USAGE = (args) => ({
+  startedAt: 1, rateLimits: [{ kind: 'seven_day', percentUsed: 9 }], cost: { usd: 1 },
+  context: {
+    window: 200000, tokens: 50000, percent: 25,
+    ...(args && args.breakdown ? { breakdown: {
+      categories: [{ name: CANARY, tokens: 10, color: 'x', isDeferred: false, kind: 'used' }], totalTokens: 50000,
+      maxTokens: 160000, rawMaxTokens: 160000, autocompactSource: 'env', percentage: 31, gridRows: [],
+      model: CANARY, memoryFiles: [{ path: `/x/${CANARY}`, tokens: 5 }], mcpTools: [{ name: CANARY }],
+      agents: [{ agentType: CANARY }], autoCompactThreshold: 140000, isAutoCompactEnabled: true, apiUsage: null,
+    } } : {}),
+  },
+});

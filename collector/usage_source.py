@@ -1,6 +1,8 @@
-"""Weekly usage (SPEC 3.3) from the usage gate's meter file. Read-only; nothing here writes except the optional
-series file. The meter is re-read on every poll. Nothing about the reset weekday or hour is assumed: week_start and
-reset_at come from the file's `resets_at` each time."""
+"""Weekly usage (SPEC 3.3) from the usage gate's meter file, or, preferred whenever a live session reports it, from
+the engine's own rate limit (the mod's v1.3 `rate_limit`, seven_day). Read-only; nothing here writes except the
+optional series file (and, through the history store's callbacks, the history database). The meter is re-read on
+every poll. Nothing about the reset weekday or hour is assumed: week_start and reset_at come from the reading's own
+reset time each time. Every reading says where it came from: `source` is "rate_limits" or "meter"."""
 import datetime
 import json
 import math
@@ -14,6 +16,7 @@ MAX_FILE = 65536           # bytes read from the meter / threshold file
 HOUR = 3600
 BURN_WINDOW = 3 * HOUR
 FALLBACK_OFFSET = datetime.timezone(datetime.timedelta(hours=-5), "UTC-05:00")
+SAME_WEEK = HOUR             # reset times this close are the same week (the meter's and the engine's may differ a little)
 
 
 def display_tz():
@@ -83,7 +86,7 @@ def _clean_num(v):
 
 
 class UsageSource:
-    def __init__(self, meter_path, threshold_path=None, series_file=None, clock=time.time, tz=None):
+    def __init__(self, meter_path, threshold_path=None, series_file=None, clock=time.time, tz=None, history=None):
         self.meter_path = meter_path
         self.threshold_path = threshold_path or os.path.join(os.path.dirname(meter_path), "threshold")
         self.series_file = series_file
@@ -95,17 +98,30 @@ class UsageSource:
         self.tz = tz
         self.lock = threading.Lock()
         self.resets_at = None
-        self.series = []      # [(t_seconds, used_pct)]
+        self.series = []      # [(t_seconds, used_pct, source)]
         self._restored = False
+        # history: an object with record_usage(t, used_pct, source, resets_at) and hourly_series(resets_at) -> [(t, used,
+        # source)] (the history store): every reading is kept there, and the hourly series survives a restart.
+        self.history = history
+        self._last_seen = None
 
     def iso(self, ts):
         return iso(ts, self.tz)
 
     # -- series persistence (only when --series-file is given) --
     def _restore(self, resets_at):
-        if self._restored or not self.series_file:
+        if self._restored:
             return
         self._restored = True
+        if self.history is not None:
+            try:
+                self.series = [(float(t), float(v), str(src)) for t, v, src in self.history.hourly_series(resets_at)][-1000:]
+            except Exception:
+                self.series = []
+            if self.series or not self.series_file:
+                return
+        if not self.series_file:
+            return
         try:
             with open(self.series_file, "rb") as h:
                 doc = json.loads(h.read(4 * MAX_FILE).decode("utf-8"))
@@ -113,7 +129,8 @@ class UsageSource:
                 return
             out = []
             for row in doc.get("series", []):
-                out.append((_number(row["t"]), _number(row["used_pct"])))
+                src = row.get("source") if row.get("source") in ("meter", "rate_limits") else "meter"
+                out.append((_number(row["t"]), _number(row["used_pct"]), src))
             self.series = sorted(out)[-1000:]
         except (OSError, ValueError, KeyError, TypeError):
             self.series = []
@@ -121,7 +138,7 @@ class UsageSource:
     def _persist(self):
         if not self.series_file:
             return
-        doc = {"resets_at": self.resets_at, "series": [{"t": t, "used_pct": v} for t, v in self.series]}
+        doc = {"resets_at": self.resets_at, "series": [{"t": t, "used_pct": v, "source": src} for t, v, src in self.series]}
         d = os.path.dirname(os.path.abspath(self.series_file))
         try:
             fd, tmp = tempfile.mkstemp(prefix=".series.", dir=d)
@@ -138,39 +155,59 @@ class UsageSource:
         except OSError:
             pass  # persistence is best effort; the in-memory series is unaffected
 
-    def poll(self):
-        """Read the meter now. -> (usage dict | None, source dict). Never raises; never invents a number."""
+    def read_meter(self):
+        """-> (meter dict | None, error | None)."""
         try:
             with open(self.meter_path, "rb") as h:
                 raw = h.read(MAX_FILE + 1)
             if len(raw) > MAX_FILE:
                 raise ValueError("meter file too large")
-            m = parse_meter(raw.decode("utf-8"))
+            return parse_meter(raw.decode("utf-8")), None
         except FileNotFoundError:
-            return None, {"ok": False, "error": "no meter file"}
+            return None, "no meter file"
         except OSError as e:
-            return None, {"ok": False, "error": "meter file unreadable (%s)" % type(e).__name__}
+            return None, "meter file unreadable (%s)" % type(e).__name__
         except (ValueError, RecursionError) as e:
             kind = "not valid JSON" if isinstance(e, json.JSONDecodeError) else "invalid: %s" % str(e)[:60]
-            return None, {"ok": False, "error": "meter file malformed (%s)" % kind}
+            return None, "meter file malformed (%s)" % kind
+
+    def poll(self, live=None):
+        """Read the usage now. -> (usage dict | None, source dict). Never raises; never invents a number.
+        live: the freshest seven_day rate limit a live session reported ({"pct", "resets_at" epoch | None, "at"}) or
+        None. When given, it is the reading (source "rate_limits"); its reset time, else the meter's, sets the week.
+        Otherwise the meter is (source "meter")."""
+        m, err = self.read_meter()
         now = self.clock()
-        resets, seen, used = m["resets_at"], m["observed_at"], m["used_percentage"]
+        if live is not None and (live.get("resets_at") or m is not None):
+            resets = live.get("resets_at") or m["resets_at"]
+            seen, used, origin = live["at"], float(live["pct"]), "rate_limits"
+        elif m is not None:
+            resets, seen, used, origin = m["resets_at"], m["observed_at"], m["used_percentage"], "meter"
+        else:
+            return None, {"ok": False, "error": err}
         with self.lock:
             if self.resets_at is None:
                 self._restore(resets)        # keeps a saved series only when it is for this very reset
-            elif resets != self.resets_at:   # a new week: the old series is not this week's
+            elif abs(resets - self.resets_at) >= SAME_WEEK:   # a new week: the old series is not this week's
                 self.series = []
             self.resets_at = resets
             changed = False
             if not self.series or seen - self.series[-1][0] >= HOUR:
-                self.series.append((seen, used))     # the reading's own time, not the poll time
+                self.series.append((seen, used, origin))     # the reading's own time, not the poll time
                 changed = True
             self.series = self.series[-1000:]
             if changed:
                 self._persist()
-            window = [s for s in self.series if s[0] >= now - BURN_WINDOW]
+            window = [s[:2] for s in self.series if s[0] >= now - BURN_WINDOW]
             burn = slope_per_hour(window)
-            series_out = [{"t": self.iso(t), "used_pct": v} for t, v in self.series]
+            series_out = [{"t": self.iso(t), "used_pct": v, "source": src} for t, v, src in self.series]
+            fresh = seen != self._last_seen
+            self._last_seen = seen
+        if fresh and self.history is not None:
+            try:
+                self.history.record_usage(seen, used, origin, resets)
+            except Exception:
+                pass
         target = read_threshold(self.threshold_path)
         usage = {
             "used_pct": _clean_num(used),
@@ -180,8 +217,11 @@ class UsageSource:
             "burn_pct_per_h_3h": None if burn is None else round(burn, 4),
             "series_hourly": series_out,
             "observed_at": self.iso(seen),
+            "source": origin,
         }
-        src = {"ok": True}
+        src = {"ok": True, "source": origin}
+        if origin == "rate_limits" and m is None:
+            src["note"] = "meter: %s" % err
         if self.tz_note:
             src["note"] = self.tz_note
         return usage, src

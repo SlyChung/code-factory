@@ -325,3 +325,206 @@ test("pace: footer values of the sample are unchanged by the edge-case work", ()
   assert.equal(p.leftText, "5d 19h");
   assert.equal(p.required.toFixed(2), "0.51");
 });
+
+// ---- Stage 1: a tool call in flight (collector protocol v1.3 `tool_running`) ----
+test("running tool: a working agent silent for > 60 s with a call in flight is working, not stale", () => {
+  const ago = (s) => new Date(NOW - s * 1000).toISOString();
+  const a = ag({ state: "working", last_update: ago(250), tool: "Bash", tool_running: { tool: "Bash", since: ago(252), calls: 1 } });
+  assert.equal(L.displayState(a, NOW), "working");
+  assert.deepEqual(L.counts([a], NOW), { working: 1, waiting: 0, idle: 0, stale: 0, offline: 0 });
+  assert.equal(L.ageText(a, NOW, "strips"), "running Bash 4m 12s");
+  assert.equal(L.ageText(a, NOW, "wall"), "running Bash 4m 12s");
+  assert.equal(L.ageText(a, NOW, "lanes"), "running Bash 4m 12s");
+  assert.deepEqual(L.longRun(a, NOW), { tool: "Bash", sec: 252, calls: 1 });
+  // the 15 m lane draws no stale stripe for it
+  assert.ok(!L.timeline(Object.assign({ history: { segments: [{ state: "working", from: ago(600), to: null }], tool_calls: [] } }, a), NOW)
+    .segments.some((s) => s.kind === "stale"));
+});
+
+test("running tool: within 60 s the normal age shows; with no call in flight the 60 s stale rule is unchanged", () => {
+  const ago = (s) => new Date(NOW - s * 1000).toISOString();
+  const fresh = ag({ state: "working", last_update: ago(20), tool_running: { tool: "Bash", since: ago(20), calls: 1 } });
+  assert.equal(L.ageText(fresh, NOW, "strips"), "20s ago");
+  assert.equal(L.longRun(fresh, NOW), null);
+  const silent = ag({ state: "working", last_update: ago(61), tool_running: null });
+  assert.equal(L.displayState(silent, NOW), "stale");
+  assert.equal(L.ageText(silent, NOW, "strips"), "stale 1m 01s");
+  // a call in flight never changes idle, waiting or offline
+  for (const st of ["idle", "waiting", "offline"]) {
+    const x = ag({ state: st, last_update: ago(400), state_since: ago(400), tool_running: { tool: "Bash", since: ago(400), calls: 1 } });
+    assert.equal(L.displayState(x, NOW), st);
+    assert.equal(L.longRun(x, NOW), null);
+  }
+});
+
+test("running tool: a malformed tool_running is ignored (stale rule applies)", () => {
+  const ago = (s) => new Date(NOW - s * 1000).toISOString();
+  for (const bad of [{}, { tool: "" , since: ago(70) }, { tool: "Bash", since: "nope" }, { tool: 3, since: ago(70) }, "Bash", 1]) {
+    const a = ag({ state: "working", last_update: ago(70), tool_running: bad });
+    assert.equal(L.displayState(a, NOW), "stale", JSON.stringify(bad));
+  }
+  assert.equal(L.runningOf(ag({ tool_running: { tool: "Read", since: ago(5), calls: 3 } })).calls, 3);
+});
+
+// ---- Stage 2: context as tokens / limit (SPEC 3.2, 5.4) ----
+test("formatTokens: k under 1 M, one-decimal M at or above, dash when unknown", () => {
+  assert.equal(L.formatTokens(256000), "256k");
+  assert.equal(L.formatTokens(88000), "88k");
+  assert.equal(L.formatTokens(400000), "400k");
+  assert.equal(L.formatTokens(999400), "999k");
+  assert.equal(L.formatTokens(999600), "1.0M");
+  assert.equal(L.formatTokens(1000000), "1.0M");
+  assert.equal(L.formatTokens(1450000), "1.4M");
+  assert.equal(L.formatTokens(0), "0k");
+  assert.equal(L.formatTokens(300), "<1k");
+  for (const x of [null, undefined, -1, NaN, "256k"]) assert.equal(L.formatTokens(x), "—");
+});
+
+test("contextOf: each agent's own limit; percent from tokens / limit when context_pct is null; hot at 70", () => {
+  const c = (o) => L.contextOf(ag(o));
+  assert.deepEqual(c({ context_pct: 64, context_tokens: 256000, context_limit: 400000, context_limit_kind: "compaction" }),
+    { pct: 64, hot: false, tokText: "256k / 400k", limitKind: "compaction", title: "Compaction limit" });
+  assert.equal(c({ context_pct: null, context_tokens: 284000, context_limit: 400000, context_limit_kind: "compaction" }).pct, 71);
+  assert.equal(c({ context_pct: null, context_tokens: 284000, context_limit: 400000, context_limit_kind: "compaction" }).hot, true);
+  // memory: its own 500k, tokens unknown
+  assert.deepEqual(c({ context_pct: null, context_tokens: null, context_limit: 500000, context_limit_kind: "compaction" }),
+    { pct: null, hot: false, tokText: "— / 500k", limitKind: "compaction", title: "Compaction limit" });
+  // no compaction limit reported: the window, labelled
+  const w = c({ context_pct: 9, context_tokens: 88000, context_limit: 1000000, context_limit_kind: "window" });
+  assert.equal(w.tokText, "88k / 1.0M window");
+  assert.equal(w.limitKind, "window");
+  // no limit at all (an older collector, the sample): no token text, the percentage as before
+  assert.deepEqual(c({ context_pct: 22 }), { pct: 22, hot: false, tokText: "", limitKind: null, title: "" });
+  assert.equal(c({ context_pct: null, context_tokens: 5000 }).pct, null, "tokens without a limit give no percentage");
+  assert.equal(c({ context_tokens: 900000, context_limit: 400000, context_limit_kind: "compaction" }).pct, 100);
+});
+
+test("contextOf: the limit is never a constant in the page", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "logic.js"), "utf8") +
+    require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "app.js"), "utf8");
+  assert.doesNotMatch(src, /\b(400000|500000|400e3|500e3|4e5|5e5)\b/);
+});
+
+// ---- Stage 3: Lanes spans (SPEC 5.4) ----
+test("axisLabels: the reference's labels for every span at Sun 11 Oct 19:18 (-04:00)", () => {
+  const now = Date.parse("2026-10-11T19:18:00-04:00");
+  const lab = (k) => L.axisLabels(k, now - L.LANE_SPANS[k].ms, now, -240).map((x) => x.text + "@" + x.pct.toFixed(3));
+  assert.deepEqual(lab("15m"), ["−15m@0.000", "−10m@33.333", "−5m@66.667"]);
+  // reference/lanes-1h.html, lanes-6h.html, lanes-24h.html (left: % of each <span>)
+  assert.deepEqual(lab("1h"), ["18:20@3.333", "18:30@20.000", "18:40@36.667", "18:50@53.333", "19:00@70.000", "19:10@86.667"]);
+  assert.deepEqual(lab("6h"), ["14:00@11.667", "15:00@28.333", "16:00@45.000", "17:00@61.667", "18:00@78.333"]);
+  assert.deepEqual(lab("24h"), ["21:00@7.083", "Sun 00:00@19.583", "03:00@32.083", "06:00@44.583", "09:00@57.083", "12:00@69.583", "15:00@82.083"]);
+  // a label under 3% of the left edge is dropped
+  const t = Date.parse("2026-10-11T19:00:30-04:00");
+  assert.equal(L.axisLabels("1h", t - 3600e3, t, -240)[0].text, "18:10");
+  assert.equal(L.spanOf("bogus"), "15m");
+});
+
+test("spanLegend and binHeight", () => {
+  assert.equal(L.spanLegend("15m", 9), "one tick per tool call");
+  assert.equal(L.spanLegend("1h", 4), "tool calls per 1 min · height √ scaled, shared across lanes · busiest bar 4");
+  assert.equal(L.spanLegend("24h", 40), "tool calls per 15 min · height √ scaled, shared across lanes · busiest bar 40");
+  assert.equal(L.binHeight(40, 40), 26);
+  assert.equal(L.binHeight(10, 40), 14);
+  assert.equal(L.binHeight(1, 40), 6);
+  assert.equal(L.binHeight(0, 40), 0);
+  assert.equal(L.binHeight(3, 0), 0);
+});
+
+test("slideBins: whole bins at a time, new bins empty, input untouched", () => {
+  const calls = [1, 2, 3], flags = ["", "wait", ""];
+  assert.deepEqual(L.slideBins(0, 10, calls, flags, 29), { fromMs: 0, calls: [1, 2, 3], flags: ["", "wait", ""] });
+  assert.deepEqual(L.slideBins(0, 10, calls, flags, 30), { fromMs: 10, calls: [2, 3, 0], flags: ["wait", "", ""] });
+  assert.deepEqual(L.slideBins(0, 10, calls, flags, 52), { fromMs: 30, calls: [0, 0, 0], flags: ["", "", ""] });
+  assert.deepEqual(calls, [1, 2, 3]);
+});
+
+test("spanSegments: history up to its read, live 15-minute history after, stale from the last update, a spawn clips", () => {
+  const H = 3600e3, from = NOW - H, to = NOW;
+  const iso = (t) => new Date(t).toISOString();
+  const a = ag({ state: "working", last_update: iso(NOW - 90e3),
+    history: { segments: [{ state: "working", from: iso(NOW - 600e3), to: null }], tool_calls: [] } });
+  const hist = [{ state: "waiting", from: iso(NOW - 50 * 60e3), to: iso(NOW - 40 * 60e3) }, { state: "working", from: iso(NOW - 40 * 60e3), to: null }];
+  const segs = L.spanSegments(a, NOW, from, to, hist, NOW - 300e3, null).map((s) => s.kind + ":" + s.left.toFixed(1) + "+" + s.width.toFixed(1));
+  // waiting 10..20 min; working 20 min up to the read (55 min); live working from the read to the last update; stale after
+  assert.deepEqual(segs, ["waiting:16.7+16.7", "workbase:33.3+58.3", "workbase:91.7+5.8", "stale:97.5+2.5"]);
+  const sub = L.spanSegments(ag({ state: "working", last_update: iso(NOW) }), NOW, from, to,
+    [{ state: "working", from: iso(NOW - H), to: null }], NOW, NOW - 600e3);
+  assert.deepEqual(sub.map((s) => s.kind + ":" + s.left.toFixed(1)), ["workbase:83.3"], "a subagent's lane starts at its spawn");
+});
+
+// ---- Stage 4: History (SPEC 5.7) ----
+test("history: route, spans, windows and the reference's day labels", () => {
+  assert.deepEqual(L.parseRoute("#/history"), { view: "history", id: null });
+  assert.equal(L.historySpanOf("nope"), "7d");
+  const now = Date.parse("2026-10-11T19:18:00-04:00");
+  const w = L.historyWindow("7d", now, 0);
+  assert.deepEqual([w.toMs - w.fromMs, w.live], [7 * 864e5, true]);
+  assert.equal(L.windowText(w, -240), "Sun 04 Oct 19:18 → now");
+  const back = L.historyWindow("24h", now, 1);
+  assert.equal(L.windowText(back, -240), "Fri 09 Oct 19:18 → Sat 10 Oct 19:18");
+  assert.equal(back.live, false);
+  const r = L.historyWindow("reset", now, 3, Date.parse("2026-10-08T05:00:00-04:00"));
+  assert.deepEqual([L.windowText(r, -240), r.live], ["Thu 08 Oct 05:00 → now", true]);
+  // reference/history.html: Tue 06 at 17.083% ... Sun 11 at 88.512%
+  assert.deepEqual(L.historyAxis("7d", w.fromMs, w.toMs, -240).map((x) => x.text + "@" + x.pct.toFixed(3)),
+    ["Tue 06@17.083", "Wed 07@31.369", "Thu 08@45.655", "Fri 09@59.940", "Sat 10@74.226", "Sun 11@88.512"]);
+  assert.deepEqual(L.historyAxis("24h", now - 864e5, now, -240).map((x) => x.text)[1], "Sun 00:00");
+  assert.equal(L.binRangeText(Date.parse("2026-10-08T12:18:00-04:00"), 3600e3, -240), "Thu 08 Oct 12:18–13:18");
+});
+
+test("history: cell levels, burn geometry (the reference's 0.52-pt rate), readout wording", () => {
+  assert.deepEqual([0, 1, 9, 36, 64, 100].map((c) => L.heatLevel(c, 100)), ["l0", "l1", "l2", "l3", "l4", "l4"]);
+  assert.equal(L.heatLevel(3, 0), "l0");
+  const g = L.burnGeometry([0.5, 1.18, 0.2, 0.6], 60, 87);
+  assert.equal(g.rate.toFixed(2), "0.52");
+  assert.equal(g.peak, 1);
+  assert.equal(g.above, 2);
+  assert.equal(g.heights[1], 100);
+  assert.equal(g.ratePct.toFixed(1), "43.9", "reference/history.html draws the rate at bottom 43.94%");
+  assert.deepEqual([L.binWords(60), L.binWords(15), L.binsWords(60), L.binsWords(15), L.binsWords(1)], ["hour", "15 min", "hours", "bins", "bins"]);
+  // the references' rates: 1 h 0.009, 6 h 0.043, 24 h 0.13, 7 d 0.52
+  assert.deepEqual([1, 5, 15, 60].map((b) => L.formatRate(L.burnGeometry([], b, 87).rate)), ["0.009", "0.043", "0.13", "0.52"]);
+  const doc = { from: "2026-10-08T12:18:00-04:00", bin_minutes: 60, week: { target_pct: 87 },
+    usage: { burn_pts: [1.18], points: [{ t: "2026-10-08T13:00:00-04:00", used_pct: 4.2, source: "meter" }] },
+    agents: [{ id: "vault", calls: [101] }, { id: "inspector", calls: [12] }, { id: "dragoman", calls: [0] }] };
+  const ro = L.historyReadout(doc, 0, -240);
+  assert.equal(ro.range, "Thu 08 Oct 12:18–13:18");
+  assert.equal(ro.peakText, "+1.18 pts (2.3× pace) · busiest vault, 101 calls");
+  assert.equal(ro.hoverText, "used 4.2% at end · +1.18 pts (2.3× pace) · vault 101, inspector 12");
+});
+
+test("history: the chart breaks both lines at a reset and knows each week's target", () => {
+  const R = Date.parse("2026-10-08T05:00:00-04:00"), from = R - 864e5, to = R + 864e5;
+  const iso = (t) => new Date(t).toISOString();
+  const doc = { week: { start: iso(R), reset_at: iso(R + 7 * 864e5), target_pct: 87 },
+    usage: { points: [{ t: iso(from), used_pct: 80, source: "meter" }, { t: iso(R), used_pct: 86, source: "meter" },
+      { t: iso(R), used_pct: 0, source: "reset" }, { t: iso(to - 1), used_pct: 13, source: "rate_limits" }] } };
+  const g = L.chartGeometry(doc, from, to);
+  assert.equal(g.used, "M0.0 20.0L500.0 14.0M500.0 100.0L1000.0 87.0");
+  assert.equal(g.target, "M0.0 25.4L500.0 13.0M500.0 100.0L1000.0 87.6");
+  assert.equal((g.dev.match(/Z/g) || []).length, 2);
+  assert.deepEqual(g.resets.map((r) => r.pct), [50]);
+  assert.equal(g.targetAt(R + 864e5).toFixed(1), "12.4");
+  assert.equal(L.usageAt(L.pointsOf(doc), R + 1), 0);
+  assert.equal(L.usageSources(doc), "readings: live rate limits 1 · meter 2");
+  assert.equal(L.usageSources({ usage: { points: [] } }), "no readings in this span");
+});
+
+test("history: rows by section; a trade's share includes its types; type rows only when open; the shared maximum", () => {
+  const doc = { usage: { used_pts: 10 }, share_basis: "calls",
+    agents: [{ id: "vault", kind: "core", model: "Opus", calls: [5, 1], flags: ["", ""], usage_pts: 5 },
+             { id: "pipelines", kind: "trade", model: "Sonnet", calls: [1, 1], flags: ["", "wait"], usage_pts: 1 },
+             { id: "x", kind: "weird", calls: [0, 0], flags: ["", ""], usage_pts: 0 }],
+    specialists: [{ parent: "pipelines", name: "a", runs: 2, calls: [9, 0], flags: ["", ""], usage_pts: 1 },
+                  { parent: "pipelines", name: "b", runs: 7, calls: [0, 1], flags: ["", ""], usage_pts: 2 }] };
+  const shut = L.historyRows(doc, {});
+  assert.deepEqual(shut.rows.map((r) => r.type === "section" ? "#" + r.title : r.name), ["#Core", "vault", "#Trades", "pipelines", "#Other", "x"]);
+  const p = shut.rows[3];
+  assert.deepEqual([p.runs, p.types, p.share, p.open, p.total], [9, 2, 0.4, false, 2]);
+  assert.equal(shut.max, 5);
+  assert.equal(shut.basis, "calls");
+  const open = L.historyRows(doc, { pipelines: true });
+  assert.deepEqual(open.rows.filter((r) => r.type === "spec").map((r) => r.name + "x" + r.runs + "@" + r.share), ["bx7@0.2", "ax2@0.1"]);
+  assert.equal(open.max, 9, "an open type row counts toward the maximum");
+});

@@ -12,22 +12,27 @@ test('(f) a real Unix socket server receives the exact expected lines in order (
   try {
     const h = mk(srv);
     const step = async (n, e, want) => { await h.fire(n, e); await until(() => srv.got.length >= want); };
-    await step('session.start', EVENTS['session.start'], 0);
-    await step('turn.start', EVENTS['turn.start'], 2);
-    await step('tool.call', EVENTS['tool.call:Bash'], 3);
-    await step('tool.call', EVENTS['tool.call:TodoWrite'], 5);
-    await step('classic.SubagentStart', EVENTS['classic.SubagentStart'], 6);
-    await step('classic.SubagentStop', EVENTS['classic.SubagentStop'], 7);
-    await step('session.end', EVENTS['session.end'], 8);
+    await step('session.start', EVENTS['session.start'], 4);   // hello + idle + the limit + the weekly rate limit, nothing else needed
+    await step('turn.start', EVENTS['turn.start'], 5);
+    await step('tool.call', EVENTS['tool.call:Bash'], 7);
+    await step('tool.call', EVENTS['tool.call:TodoWrite'], 10);
+    await step('classic.SubagentStart', EVENTS['classic.SubagentStart'], 11);
+    await step('classic.SubagentStop', EVENTS['classic.SubagentStop'], 12);
+    await step('session.end', EVENTS['session.end'], 13);
     const m = srv.got.map((l) => JSON.parse(l));
     const s = m[0].session;
     assert.match(s, /^[0-9a-f]{24}$/);
     assert.deepEqual(m, [
       { v: 1, event: 'hello', session: s, agent: 'pipelines', model: 'Opus' },
+      { v: 1, event: 'state', session: s, state: 'idle' },
+      { v: 1, event: 'context', session: s, tokens: { input: 0, output: 0 }, context_limit: 160000, context_limit_kind: 'compaction' },
+      { v: 1, event: 'rate_limit', session: s, window: 'seven_day', pct: 9 },
       { v: 1, event: 'state', session: s, state: 'working' },
-      { v: 1, event: 'tool', session: s, tool: 'Bash' },
-      { v: 1, event: 'tool', session: s, tool: 'TodoWrite' },
+      { v: 1, event: 'tool', session: s, tool: 'Bash', call: 1 },
+      { v: 1, event: 'tool_done', session: s, call: 1 },
+      { v: 1, event: 'tool', session: s, tool: 'TodoWrite', call: 2 },
       { v: 1, event: 'task', session: s, title: 'Write parser', done: 1, total: 3 },
+      { v: 1, event: 'tool_done', session: s, call: 2 },
       { v: 1, event: 'subagent_start', session: s, subagent: 'a1', name: 'Explore' },
       { v: 1, event: 'subagent_stop', session: s, subagent: 'a1' },
       { v: 1, event: 'bye', session: s },
@@ -69,14 +74,15 @@ test('409 need hello (collector restarted): hello + current state/task/context l
     srv.got.length = 0; srv.statuses.length = 0;
     srv.forget(); // collector restart: it no longer knows the session
     await step('tool.call', EVENTS['tool.call:Bash']);
-    await until(() => srv.got.length >= 5);
-    const m = srv.got.map((l) => JSON.parse(l));
+    await until(() => srv.got.length >= 7);
+    const m = srv.got.map((l) => JSON.parse(l)).filter((x) => !x.resume);
     assert.deepEqual(srv.statuses.slice(0, 2), [409, 204]);
-    assert.deepEqual(m.map((x) => x.event), ['hello', 'state', 'task', 'context', 'tool']);
+    assert.deepEqual(m.map((x) => x.event), ['hello', 'state', 'task', 'context', 'rate_limit', 'tool', 'tool_done']);
+    assert.deepEqual([m[4].window, m[4].pct], ['seven_day', 9], 'the weekly rate limit is re-sent too');
     assert.equal(m[1].state, 'working');
     assert.equal(m[2].title, 'Write parser');
-    assert.equal(m[3].context_pct, 25);
-    assert.equal(m[4].tool, 'Bash'); // the line that provoked the 409 is not lost
+    assert.equal(m[3].context_pct, 31);   // 50 000 / the 160 000 compaction window
+    assert.equal(m[5].tool, 'Bash'); // the line that provoked the 409 is not lost
   } finally { srv.close(); }
 });
 
@@ -87,7 +93,10 @@ test('other 4xx drops the batch (no resend, no spin); 5xx keeps the queue and ba
     await h.fire('turn.start', EVENTS['turn.start']); await until(() => srv.got.length >= 2);
     srv.forceStatus = 400; srv.statuses.length = 0;
     await h.fire('tool.call', EVENTS['tool.call:Bash']); await sleep(300);
-    assert.deepEqual(srv.statuses, [400]); // one attempt, not resent
+    const tried = srv.statuses.length;   // tool + tool_done: one or two requests, each refused once
+    assert.ok(tried >= 1 && tried <= 2 && srv.statuses.every((c) => c === 400), String(srv.statuses));
+    await sleep(1200);
+    assert.equal(srv.statuses.length, tried); // not resent
     srv.forceStatus = 503; srv.statuses.length = 0;
     await h.fire('tool.call', EVENTS['tool.call:Read']); await sleep(300);
     assert.equal(srv.statuses.length, 1); // backing off (1 s), not hammering

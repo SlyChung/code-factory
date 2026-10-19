@@ -12,6 +12,16 @@ const vm = require("node:vm");
 const root = path.join(__dirname, "..");
 const snapshot = JSON.parse(fs.readFileSync(path.join(root, "design/fleet-monitor-handoff/sample-snapshot.json"), "utf8"));
 const rd = (f) => fs.readFileSync(path.join(root, "static", f), "utf8");
+const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health"];
+// The mail health sample as tools/serve_sample.py serves it: full dates, no-record days as open: null.
+function healthSample() {
+  const d = JSON.parse(fs.readFileSync(path.join(root, "design/fleet-monitor-mail-health/sample-mail-health.json"), "utf8"));
+  const full = (x) => "2026-" + x;
+  d.days.forEach((r) => { r.d = full(r.d); if (r.open === 0 && r.oldest === 0) { r.open = null; r.oldest = null; } });
+  d.wos.forEach((w) => { w.a = full(w.a); w.b = full(w.b); });
+  d.upgrades.forEach((u) => { u.d = full(u.d); });
+  return Object.assign(d, { sample: true, recomputed_at: "2026-10-12T03:00:00-04:00" });
+}
 
 class Node_ {
   constructor(tag, ids) { this.tag = tag; this.ids = ids; this.children = []; this.parentNode = null; this.attrs = {}; this.className = ""; this.style = {};
@@ -33,6 +43,7 @@ class Node_ {
   addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
   fire(t, ev) { (this.listeners[t] || []).forEach((f) => f(Object.assign({ target: this }, ev))); }
   scrollIntoView() {}
+  getBoundingClientRect() { return { left: 0, top: 0, width: 1000, height: 100 }; }
   all(pred, out = []) { this.children.forEach((c) => { if (pred(c)) out.push(c); c.all(pred, out); }); return out; }
 }
 
@@ -58,15 +69,15 @@ async function boot(mutate, opts) {
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
   ids["auth-notice"].hidden = true;   // index.html ships it hidden
   ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
   ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
-  const tabs = ["strips", "wall", "lanes", "mail"].map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
-  const views = ["strips", "wall", "lanes", "mail"].map((v) => { const t = mk("section"); t.attrs["data-view"] = v; t.hidden = true; return t; });
+  const tabs = VIEW_IDS.map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
+  const views = VIEW_IDS.map((v) => { const t = mk("section"); t.attrs["data-view"] = v; t.setAttribute("id", "view-" + v); t.hidden = true; return t; });
   const documentStub = {
     documentElement: mk("html"), title: "FLEET",
-    getElementById: (id) => ids[id], createElement: mk,
+    getElementById: (id) => ids[id], createElement: mk, createElementNS: (ns, t) => { const n = mk(t); n.ns = ns; return n; },
     createTextNode: (t) => { const n = mk("#text"); n._text = String(t); return n; },
     querySelectorAll: (sel) => (sel === ".tab" ? tabs : sel === ".view" ? views : []),
   };
@@ -79,12 +90,12 @@ async function boot(mutate, opts) {
   const fetches = [];
   const posts = [];
   const sandbox = {
-    document: documentStub, location: { hash: "#/strips", host: opts.host, replace() {} }, localStorage: { getItem: () => null, setItem() {} },
+    document: documentStub, location: { hash: opts.hash || "#/strips", host: opts.host, replace() {} }, localStorage: opts.storage || { getItem: () => null, setItem() {} },
     addEventListener(t, f) { (sandbox.winListeners[t] = sandbox.winListeners[t] || []).push(f); }, winListeners: {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; },
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -93,6 +104,8 @@ async function boot(mutate, opts) {
   vm.createContext(sandbox);
   vm.runInContext(POISON_DATE, sandbox);
   vm.runInContext(rd("logic.js"), sandbox);
+  vm.runInContext(rd("health-logic.js"), sandbox);
+  vm.runInContext(rd("health.js"), sandbox);
   vm.runInContext(rd("app.js"), sandbox);
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
@@ -140,7 +153,10 @@ test("app.js renders all three views from the sample without error", async () =>
   assert.match(text(ids["body-strips"]), /3 unhandled · oldest 1h 12m/);
   assert.match(text(ids["body-strips"]), /pace now 14\.5% · target 87% · reset Thu 05:00 \(5d 19h\) · projects 95%/);
   assert.match(text(ids["body-strips"]), /\+1\.3 pts ahead of pace/);
-  assert.equal(cls(ids["body-strips"], "slot").length, 2);
+  for (const v of ["body-strips", "body-wall", "body-lanes"]) {
+    assert.equal(cls(ids[v], "slot").length, 0, "SPEC 5.6: the reserved usage-graph slots are gone (History has the graphs)");
+    assert.doesNotMatch(text(ids[v]), /RESERVED|Weekly consumption|Burn rate per hour/);
+  }
   assert.equal(cls(ids["body-strips"], "msg").length, 3);
 
   // Wall
@@ -166,8 +182,8 @@ test("app.js renders all three views from the sample without error", async () =>
   assert.equal(ids["clock"].textContent, "Fri 09 Oct · 09:01:42 · live");
 });
 
-test("app.js never writes data through innerHTML/outerHTML/insertAdjacentHTML/document.write", () => {
-  assert.doesNotMatch(rd("app.js"), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
+test("app.js, health.js and health-logic.js never write data through innerHTML/outerHTML/insertAdjacentHTML/document.write", () => {
+  for (const f of ["app.js", "health.js", "health-logic.js"]) assert.doesNotMatch(rd(f), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, f);
 });
 
 test("tick: one 1 s timer; the PACE tolerance constant lives at the top of app.js", () => {
@@ -272,20 +288,18 @@ test("tick: Mailbox amber threshold is strictly past 1 h and follows the synced 
   assert.match(text(ids["body-strips"]), /3 unhandled · oldest 1h 50m/);
 });
 
-test("tick: usage pace moves with the clock (tick position, label flips to on pace, footer, burn line)", async () => {
+test("tick: usage pace moves with the clock (tick position, label flips to on pace, footer)", async () => {
   const { ids, advance } = await boot();
   const pn = cls(ids["body-strips"], "pn")[0];
   const left0 = pn.style.left;
   assert.equal(left0.slice(0, 4), "14.5");
   assert.equal(cls(ids["body-strips"], "delta")[0].className, "delta bad");
-  assert.match(text(ids["body-wall"]), /Last 3h 0\.62 %\/h vs required 0\.51 %\/h to land on 87%\./);
   advance(3 * 3600); // pace_now rises about 0.52 pts/h, so +3 h puts the 15.8 used within 1 pt
   assert.notEqual(pn.style.left, left0);
   assert.equal(cls(ids["body-strips"], "delta")[0].textContent, "on pace");
   assert.equal(cls(ids["body-strips"], "delta")[0].className, "delta good");
   assert.match(text(ids["body-strips"]), /pace now 16\.\d% · target 87% · reset Thu 05:00 \(5d 16h\) · projects \d+%/);
   assert.match(text(ids["body-lanes"]), /on pace/);
-  assert.match(text(ids["body-wall"]), /required 0\.5\d %\/h/);
 });
 
 test("tick: Lanes timeline window slides: positions shrink as time passes, spans are reused", async () => {
@@ -781,7 +795,6 @@ test("collector: usage null shows 'usage unavailable: <reason>' in all views, no
     const t = allText(ids);
     assert.equal((t.match(/usage unavailable: no meter file/g) || []).length, 3);
     assert.doesNotMatch(t, /NaN|undefined|Infinity|projects|pace now/);
-    assert.match(text(ids["body-wall"]), /Burn rate unavailable\./);
     advance(5);
   }
   assert.equal(cls(ids["body-strips"], "pn")[0].style.display, "none");
@@ -973,4 +986,537 @@ test("a non-401 failure still shows the generic load error, not the sign-in noti
   const h = await bootEs({ snap: () => failJson(500, {}) });
   assert.equal(h.ids["auth-notice"].hidden, true);
   assert.match(text(h.ids["body-strips"]), /Could not load the snapshot/);
+});
+
+test("stage 1: a working agent running one long tool reads 'running <tool> <age>' in all three views, never stale", async () => {
+  const h = await bootEs();
+  const base = Date.parse(snapshot.now);
+  const iso = (ms) => new Date(ms).toISOString().replace(".000Z", "Z");
+  const upd = sample("vault");
+  upd.last_update = iso(base - 30000);
+  upd.tool = "Bash";
+  upd.tool_running = { tool: "Bash", since: iso(base - 31000), calls: 1 };
+  h.es().emit("agent", upd);
+  h.advance(40);                                   // 70 s silent: would be stale without the call in flight
+  assert.equal(ageOf(h.ids, "vault"), "running Bash\n1m 11s");   // Strips: two lines in the narrow Updated column
+  assert.equal(cls(rowNamed(h.ids, "vault"), "c-age")[0].className, "c-age run");
+  assert.match(rowNamed(h.ids, "vault").className, /s-working/);
+  const tile = cls(h.ids["body-wall"], "tile").find((t) => cls(t, "t-name")[0].textContent === "vault");
+  assert.equal(cls(tile, "age")[0].textContent, "running Bash 1m 11s");
+  const lane = cls(h.ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === "vault");
+  assert.equal(cls(lane, "age")[0].textContent, "running Bash 1m 11s");
+  assert.equal(cls(lane, "tool")[0].textContent, "", "the tool is named once, in the running label");
+  // the call ends: a fresh agent event without tool_running; silence after that is stale again after 60 s
+  const done = sample("vault");
+  done.last_update = iso(base + 40000); done.tool = "Bash"; done.tool_running = null;
+  h.es().emit("agent", done);
+  assert.equal(ageOf(h.ids, "vault"), "0s ago");
+  assert.equal(cls(rowNamed(h.ids, "vault"), "c-age")[0].className, "c-age");
+  h.advance(61);
+  assert.equal(ageOf(h.ids, "vault"), "stale 1m 01s");
+});
+
+test("stage 2: Lanes shows 'tokens / limit' per agent, red with the percentage at >= 70, nothing without a limit", async () => {
+  const h = await bootEs();
+  const lane = (n) => cls(h.ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === n);
+  const tok = (n) => cls(lane(n), "tok")[0];
+  assert.equal(tok("vault").textContent, "", "the sample carries no limit: no token text");
+  const v = sample("vault");
+  Object.assign(v, { context_pct: 64, context_tokens: 256000, context_limit: 400000, context_limit_kind: "compaction" });
+  h.es().emit("agent", v);
+  assert.equal(tok("vault").textContent, "256k / 400k");
+  assert.equal(tok("vault").className, "tok");
+  assert.equal(tok("vault").getAttribute("title"), "Compaction limit");
+  const p = sample("parsers/pdf_extract");
+  Object.assign(p, { context_pct: 71, context_tokens: 284000, context_limit: 400000, context_limit_kind: "compaction" });
+  h.es().emit("agent", p);
+  assert.equal(tok("pdf_extract").textContent, "284k / 400k");
+  assert.equal(tok("pdf_extract").className, "tok hot");
+  const t = sample("trunk");
+  Object.assign(t, { context_pct: null, context_tokens: null, context_limit: 500000, context_limit_kind: "compaction" });
+  h.es().emit("agent", t);
+  assert.equal(tok("trunk").textContent, "— / 500k");
+  assert.match(text(cls(lane("trunk"), "ctx")[0]), /^ctx—— \/ 500k$/, "percentage — then — / 500k");
+  const g = sample("graph");
+  Object.assign(g, { context_pct: 9, context_tokens: 88000, context_limit: 1000000, context_limit_kind: "window" });
+  h.es().emit("agent", g);
+  assert.equal(tok("graph").textContent, "88k / 1.0M window");
+  assert.equal(tok("graph").className, "tok win");
+});
+
+
+// ---- Stage 3: Lanes spans and /api/history (SPEC 5.4) ----
+const BASE = Date.parse(snapshot.now);
+const isoMs = (t) => new Date(t).toISOString().replace(".000Z", "Z");
+// A /api/history answer for [to - n*bin, to): vault busy in bin 1 (12 calls, the busiest), orchestrator waiting in the
+// last bin, gmail_ingest live since the last two bins.
+function histDoc(url, binMin, n) {
+  const q = new URL("http://x" + url).searchParams;
+  const to = Math.ceil(Date.parse(q.get("to")) / 60000) * 60000, size = binMin * 60000, from = to - n * size;
+  const zeros = () => new Array(n).fill(0), blanks = () => new Array(n).fill("");
+  const vault = zeros(); vault[1] = 12; vault[n - 1] = 3;
+  const orch = zeros(); orch[n - 2] = 4; const of = blanks(); of[n - 1] = "wait";
+  const sub = zeros(); sub[n - 1] = 2;
+  return { from: isoMs(from), to: isoMs(to), now: snapshot.now, bin_minutes: binMin,
+    bins: Array.from({ length: n }, (_, i) => isoMs(from + i * size)), week: null, usage: null,
+    agents: [{ id: "vault", kind: "core", model: "Opus", calls: vault, flags: blanks(), weighted_tokens: 0,
+               segments: [{ state: "working", from: isoMs(from), to: null }] },
+             { id: "orchestrator", kind: "core", model: "Opus", calls: orch, flags: of, weighted_tokens: 0,
+               segments: [{ state: "waiting", from: isoMs(to - size), to: null }] }],
+    specialists: [], live: [{ id: "pipelines/gmail_ingest", parent: "pipelines", name: "gmail_ingest", since: isoMs(to - 2 * size),
+                              calls: sub, flags: blanks(), segments: [] }] };
+}
+const respond = (doc) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(doc) });
+const laneOf = (ids, n) => cls(ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === n);
+const spanBtn = (ids, label) => ids["body-lanes"].all((n) => n.tag === "button" && n.textContent === label)[0];
+const memStore = (init) => { const m = Object.assign({}, init); return { m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; };
+
+test("stage 3: 15 m is the default span: ticks, the 15 m labels and gridlines, no history read", async () => {
+  const h = await bootEs();
+  assert.equal(spanBtn(h.ids, "15 m").getAttribute("aria-pressed"), "true");
+  for (const k of ["1 h", "6 h", "24 h"]) assert.equal(spanBtn(h.ids, k).getAttribute("aria-pressed"), "false");
+  assert.equal(h.fetches.filter((u) => u.startsWith("/api/history")).length, 0);
+  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /^one tick per tool callwaiting on youstaleowed a reply: you · others · loop$/);
+  assert.deepEqual(cls(h.ids["body-lanes"], "lbls")[0].children.map((c) => c.textContent), ["\u221215m", "\u221210m", "\u22125m"]);
+  const v = laneOf(h.ids, "vault");
+  assert.equal(cls(v, "grid-v").length, 3);
+  assert.ok(cls(v, "tick").length > 0);
+  assert.equal(cls(v, "bin").length, 0);
+});
+
+test("stage 3: choosing 24 h reads /api/history at 15 min, draws bars scaled to the busiest bin of all lanes, remembers it", async () => {
+  const store = memStore();
+  let asked = null;
+  const h = await bootEs({ storage: store, history: (url) => { asked = url; return respond(histDoc(url, 15, 96)); } });
+  spanBtn(h.ids, "24 h").fire("click");
+  await h.settle();
+  const q = new URL("http://x" + asked).searchParams;
+  assert.equal(q.get("bin"), "15");
+  assert.equal(Date.parse(q.get("to")) - Date.parse(q.get("from")), 24 * 3600e3);
+  assert.equal(q.get("to"), "2026-10-09T09:01:42-04:00", "the page's own synced clock, at the snapshot's offset");
+  assert.equal(store.m["fleet.lanesSpan"], "24h");
+  assert.equal(spanBtn(h.ids, "24 h").getAttribute("aria-pressed"), "true");
+  assert.equal(spanBtn(h.ids, "24 h").className, "on");
+  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /tool calls per 15 min · height √ scaled, shared across lanes · busiest bar 12/);
+  const v = laneOf(h.ids, "vault");
+  assert.match(cls(v, "track-l")[0].className, /binned/);
+  const bars = cls(v, "bin");
+  assert.equal(bars.length, 2);
+  assert.equal(bars[0].style.height, "26px", "2 + round(sqrt(12/12) x 24)");
+  assert.equal(bars[0].className, "bin peak");
+  assert.equal(bars[1].style.height, (2 + Math.round(Math.sqrt(3 / 12) * 24)) + "px");
+  assert.equal(bars[0].style.width, "calc(1.04% - 1px)");
+  assert.equal(bars[0].style.left, "1.04%");
+  assert.equal(cls(v, "tick").length, 0, "no raw ticks above 15 m");
+  assert.ok(cls(v, "seg").some((s) => s.className === "seg workbase"), "working shows as a base line");
+  const o = laneOf(h.ids, "orchestrator");
+  const wait = cls(o, "seg").filter((s) => s.className === "seg waiting");
+  assert.ok(wait.length >= 1);
+  assert.match(wait[0].style.width, /^max\(3px, /, "never narrower than 3 px");
+  // a live subagent's lane starts at its spawn: only its own bins
+  assert.equal(cls(laneOf(h.ids, "gmail_ingest"), "bin").length, 1);
+  // the axis: clock labels every 3 h, a midnight with its day
+  const labels = cls(h.ids["body-lanes"], "lbls")[0].children.map((c) => c.textContent);
+  assert.deepEqual(labels, ["12:00", "15:00", "18:00", "21:00", "Fri 00:00", "03:00", "06:00"]);
+  assert.equal(cls(v, "grid-v").length, labels.length);
+});
+
+test("stage 3: the span is restored from storage; a live tool_call grows the current bar silently; the window slides", async () => {
+  const h = await bootEs({ storage: memStore({ "fleet.lanesSpan": "1h" }), history: (url) => respond(histDoc(url, 1, 60)) });
+  await h.settle();
+  assert.equal(spanBtn(h.ids, "1 h").getAttribute("aria-pressed"), "true");
+  const v = () => laneOf(h.ids, "vault");
+  const lastBar = () => cls(v(), "bin").slice(-1)[0];
+  assert.equal(lastBar().style.height, (2 + Math.round(Math.sqrt(3 / 12) * 24)) + "px");
+  h.es().emit("tool_call", { id: "vault", t: snapshot.now, tool: "Bash" });
+  assert.equal(lastBar().style.height, (2 + Math.round(Math.sqrt(4 / 12) * 24)) + "px", "3 -> 4 calls");
+  assert.equal(flashed(h.ids).filter((n) => /\bbin\b/.test(n.className)).length, 0, "no flash on a bar");
+  const left0 = cls(v(), "bin")[0].style.left;
+  h.advance(61);                                   // past the window's end: one bin to the left
+  assert.notEqual(cls(v(), "bin")[0].style.left, left0);
+  assert.equal(cls(v(), "bin")[0].style.left, "0%", "bin 1 of 60 is now bin 0");
+});
+
+test("stage 3: the history is read again after 5 minutes; a failure says so and keeps the lanes; 15 m reads nothing", async () => {
+  let n = 0, fail = false;
+  const h = await bootEs({ storage: memStore({ "fleet.lanesSpan": "6h" }),
+    history: (url) => { n++; return fail ? Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "history is off" }) }) : respond(histDoc(url, 5, 72)); } });
+  await h.settle();
+  assert.equal(n, 1);
+  h.advance(299); await h.settle();
+  assert.equal(n, 1);
+  fail = true;
+  h.advance(2); await h.settle();
+  assert.equal(n, 2);
+  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /history unavailable: history is off/);
+  assert.equal(cls(h.ids["body-lanes"], "lane").length, 12, "the lanes stay");
+  assert.equal(cls(laneOf(h.ids, "vault"), "bin").length, 0);
+  fail = false;
+  spanBtn(h.ids, "15 m").fire("click");
+  assert.equal(cls(laneOf(h.ids, "vault"), "bin").length, 0);
+  assert.ok(cls(laneOf(h.ids, "vault"), "tick").length > 0, "back to ticks");
+  assert.equal(n, 2, "15 m reads nothing");
+});
+
+
+// ---- Stage 4: History (SPEC 5.7) ----
+// The snapshot moved to the history sample's moment (Sun 11 Oct 19:18:04, 47.9 %), as serve_sample --moment history.
+const atHistoryMoment = (s) => {
+  s.now = "2026-10-11T19:18:04-04:00";
+  s.usage = { used_pct: 47.9, target_pct: 87, week_start: "2026-10-08T05:00:00-04:00", reset_at: "2026-10-15T05:00:00-04:00",
+    burn_pct_per_h_3h: 0.62, series_hourly: [], observed_at: "2026-10-11T19:18:00-04:00", source: "meter" };
+};
+// A /api/history answer: 7 d at 60 min (168 bins) across the Thu 08 Oct 05:00 reset, readings from the meter until the
+// reset and from the live rate limits after it; vault busiest; pipelines with two specialist types.
+function weekDoc(url) {
+  const q = new URL("http://x" + url).searchParams, bin = +q.get("bin");
+  const size = bin * 60000, reqTo = Date.parse(q.get("to"));   // as history_store.query: whole minutes, bins by span
+  const n = Math.max(1, Math.ceil((reqTo - Date.parse(q.get("from"))) / size - 1e-9));
+  const to = Math.ceil(reqTo / 60000 - 1e-9) * 60000, from = to - n * size;
+  const R = Date.parse("2026-10-08T05:00:00-04:00");
+  const z = () => new Array(n).fill(0), e = () => new Array(n).fill("");
+  const pts = [];
+  for (let t = from; t < to; t += 3600000) {
+    pts.push(t < R ? { t: isoMs(t), used_pct: Math.min(86, 40 + (t - from) / 3600000 * 0.5), source: "meter" }
+      : { t: isoMs(t), used_pct: (t - R) / 3600000 * 0.56, source: "rate_limits" });
+    if (t < R && t + 3600000 > R) { pts.push({ t: isoMs(R), used_pct: 86, source: "meter" }, { t: isoMs(R), used_pct: 0, source: "reset" }); }
+  }
+  const burn = z().map((_, i) => 0.3 + (i % 7) * 0.1); burn[80] = 1.18;
+  const vault = z().map((_, i) => (i % 3) * 10); vault[80] = 101;
+  const orch = z().map((_, i) => (i % 5)); const of = e(); of[10] = "wait"; of[11] = "wait";
+  const pipe = z().map(() => 5); const trunkC = z(); const tf = e(); tf[n - 1] = "off";
+  return { from: isoMs(from), to: isoMs(to), now: "2026-10-11T19:18:04-04:00", bin_minutes: bin,
+    bins: Array.from({ length: n }, (_, i) => isoMs(from + i * size)), retention_days: 8, share_basis: "tokens",
+    week: { start: "2026-10-08T05:00:00-04:00", reset_at: "2026-10-15T05:00:00-04:00", target_pct: 87 },
+    usage: { points: pts, burn_pts: burn, burn_pct_per_h_3h: 0.6, used_pts: 90.1 },
+    agents: [{ id: "vault", kind: "core", model: "Opus", calls: vault, flags: e(), usage_pts: 48, segments: [] },
+             { id: "orchestrator", kind: "core", model: "Opus", calls: orch, flags: of, usage_pts: 22.3, segments: [] },
+             { id: "pipelines", kind: "trade", model: "Sonnet", calls: pipe, flags: e(), usage_pts: 3, segments: [] },
+             { id: "trunk", kind: "memory", model: "Sonnet", calls: trunkC, flags: tf, usage_pts: 0.1, segments: [] }],
+    specialists: [{ parent: "pipelines", name: "gmail_ingest", runs: 61, calls: z().map(() => 2), flags: e(), usage_pts: 1 },
+                  { parent: "pipelines", name: "attachment_store", runs: 79, calls: z().map((_, i) => (i === 5 ? 300 : 1)), flags: e(), usage_pts: 1.4 }],
+    live: [] };
+}
+async function bootHistory(extra) {
+  const asked = [];
+  const h = await boot(atHistoryMoment, Object.assign({ es: true, hash: "#/history",
+    history: (url) => { asked.push(url); return respond(weekDoc(url)); } }, extra));
+  h.es().open();
+  await h.settle();
+  h.asked = asked;
+  return h;
+}
+const hb = (ids) => ids["body-history"];
+const svgCls = (ids, c) => hb(ids).all((n) => n.getAttribute("class") === c);
+const htext = (ids, c) => cls(hb(ids), c).map((n) => text(n));
+
+test("stage 4: History is the fifth tab; it reads 7 d at 60-minute bins by default and shows the SPEC 9 numbers", async () => {
+  const h = await bootHistory();
+  assert.equal(h.asked.length, 1);
+  const q = new URL("http://x" + h.asked[0]).searchParams;
+  assert.equal(q.get("bin"), "60");
+  assert.equal(Date.parse(q.get("to")) - Date.parse(q.get("from")), 7 * 86400e3);
+  const t = text(hb(h.ids));
+  // SPEC 9 acceptance: pace 44.7%, +3.2 pts ahead, projects 93%, reset in 3d 9h (and needs 0.48 %/h, SPEC 4.6)
+  assert.match(t, /47\.9%/);
+  assert.match(t, /\+3\.2 pts ahead of pace/);
+  assert.match(t, /pace 44\.7% · target 87% at reset/);
+  assert.match(t, /next reset Thu 15 Oct 05:00 · in 3d 9h/);
+  assert.match(t, /needed from now 0\.48 %\/h/);
+  assert.match(t, /last 3 h 0\.62 %\/h/);
+  assert.match(t, /projects 93% at reset/);
+  assert.match(t, /used 90\.1 pts/);
+  assert.match(t, /Sun 04 Oct 19:18 → now/);
+  assert.match(t, /Following live · redraws each minute/);
+  assert.match(t, /readings: live rate limits \d+ · meter \d+/, "each point's source, counted");
+  assert.deepEqual(cls(hb(h.ids), "lbls")[0].children.map((c) => c.textContent), ["Tue 06", "Wed 07", "Thu 08", "Fri 09", "Sat 10", "Sun 11"]);
+  const chart = cls(hb(h.ids), "hchart")[0];
+  assert.equal(chart.getAttribute("role"), "img");
+  assert.match(chart.getAttribute("aria-label"), /^Weekly usage 47\.9% against the 87% target line, \+3\.2 pts ahead of pace/);
+  // the weekly reset: both lines drop to 0 there, a marker labelled with its time
+  const resets = cls(hb(h.ids), "reset");
+  assert.equal(resets.length, 1);
+  assert.equal(text(resets[0]), "Weekly reset · Thu 08 Oct 05:00");
+  const used = svgCls(h.ids, "u-line")[0].getAttribute("d");
+  assert.equal((used.match(/M/g) || []).length, 2, "the used line breaks at the reset");
+  assert.equal((svgCls(h.ids, "u-target")[0].getAttribute("d").match(/M/g) || []).length, 2, "one target line per week");
+  assert.ok(svgCls(h.ids, "u-dev")[0].getAttribute("d").endsWith("Z"), "the ahead/behind fill");
+  assert.equal(svgCls(h.ids, "u-line")[0].ns.endsWith("/2000/svg"), true);
+  // the bracket at now
+  assert.equal(text(cls(hb(h.ids), "hbrk")[0]), "+3.2 ahead");
+  // burn row and its rate
+  assert.match(t, /BURN PER HOUR|Burn per hour/);
+  assert.match(t, /dashed = on-pace rate \(0\.52 pts\)/);
+  assert.match(t, /\d+ of 168 hours above pace rate/);
+  assert.equal(cls(hb(h.ids), "hbb").filter((b) => hasCls(b, "peak")).length, 1);
+});
+
+test("stage 4: heatmap sections, levels against the busiest cell on screen, flags, shares; trades expand by type and it is remembered", async () => {
+  const store = memStore();
+  const h = await bootHistory({ storage: store });
+  assert.deepEqual(htext(h.ids, "hsec"), ["Core", "Trades", "Memory"]);
+  const rows = () => cls(hb(h.ids), "hm");
+  assert.deepEqual(rows().map((r) => cls(r, "hnm")[0].textContent), ["vault", "orchestrator", "pipelines", "trunk"]);
+  const vault = rows()[0], cells = cls(vault, "hc");
+  assert.equal(cells.length, 168);
+  assert.equal(cells[80].className, "hc l4", "the busiest cell");
+  assert.equal(cells[0].className, "hc l0");
+  const orch = rows()[1];
+  assert.match(cls(orch, "hc")[10].className, / wait$/);
+  assert.equal(cls(rows()[3], "hc")[167].className, "hc off", "offline with no calls: a dashed line");
+  assert.equal(text(cls(vault, "hshare")[0]), "53.3%" + "1,860".replace("1,860", text(cls(vault, "n")[0])));
+  assert.match(cls(vault, "hcells")[0].getAttribute("aria-label"), /^vault: [\d,]+ tool calls in the span, 53\.3% of usage$/);
+  assert.match(cls(orch, "hcells")[0].getAttribute("aria-label"), /waited on you in 2 bins/);
+  // pipelines: its own 3 pts + its types' 2.4 pts of 90.1
+  const pipe = rows()[2], x = cls(pipe, "xbtn")[0];
+  assert.equal(text(cls(pipe, "hshare")[0]).slice(0, 4), "6.0%");
+  assert.equal(x.getAttribute("aria-expanded"), "false");
+  assert.equal(x.getAttribute("aria-label"), "Show 140 specialist runs by type");
+  assert.equal(cls(x, "xc")[0].textContent, "140 runs");
+  assert.equal(cls(vault, "xbtn")[0].style.display, "none", "no types: no toggle");
+  x.fire("click");
+  assert.equal(x.getAttribute("aria-expanded"), "true");
+  assert.equal(x.getAttribute("aria-label"), "Hide 140 specialist runs by type");
+  assert.equal(store.m["fleet.historyExpanded"], JSON.stringify(["pipelines"]));
+  const subs = cls(hb(h.ids), "sub").filter((r) => hasCls(r, "hm"));
+  assert.deepEqual(subs.map((r) => cls(r, "hnm")[0].textContent + " " + cls(r, "hmd")[0].textContent), ["attachment_store ×79", "gmail_ingest ×61"]);
+  // the type rows are on screen now: 300 calls in one cell is the new maximum, so vault's busiest is no longer l4
+  assert.equal(cls(rows()[0], "hc")[80].className, "hc l3");
+  assert.equal(text(cls(subs[0], "hshare")[0]).slice(0, 4), "1.6%");
+});
+
+test("stage 4: the highlighted column is the peak-burn bin; hovering moves it and the card, leaving returns it", async () => {
+  const h = await bootHistory();
+  const pk = () => cls(hb(h.ids), "hpk").map((p) => p.style.left);
+  const want = (80 / 168 * 100).toFixed(2).replace(/0+$/, "") + "%";
+  assert.ok(pk().length >= 6 && pk().every((l) => l === want), "chart, burn bars and every row: " + pk().join(","));
+  const card = cls(hb(h.ids), "hrd")[0];
+  assert.match(text(card), /Highlighted hour · peak burn/);
+  assert.match(text(card), /\+1\.18 pts \(2\.3× pace\) · busiest vault, 101 calls/);
+  const chart = cls(hb(h.ids), "hchart")[0];
+  chart.fire("pointermove", { clientX: 100 });    // 10% of the 1000 px stub width: bin 16
+  assert.ok(pk().every((l) => l === (16 / 168 * 100).toFixed(2).replace(/0+$/, "") + "%"));
+  assert.match(text(card), /^Highlighted hour[^·]/);
+  assert.match(text(card), /used [\d.]+% at end · \+[\d.]+ pts \([\d.]+× pace\) · vault \d+/);
+  assert.equal(card.style.right, "auto", "left of 62%: the card sits right of the column");
+  chart.fire("pointermove", { clientX: 900 });
+  assert.notEqual(card.style.right, "auto", "past 62%: the card sits left of the column");
+  chart.fire("pointerleave", {});
+  assert.ok(pk().every((l) => l === want));
+  assert.equal(flashed(h.ids).length, 0, "History never flashes");
+});
+
+test("stage 4: spans and steps; a past window is paused; following live re-reads every minute only while shown", async () => {
+  const store = memStore();
+  const h = await bootHistory({ storage: store });
+  const btn = (label) => hb(h.ids).all((n) => n.tag === "button" && n.textContent === label)[0];
+  const earlier = hb(h.ids).all((n) => n.tag === "button" && n.getAttribute("aria-label") === "Earlier")[0];
+  const later = hb(h.ids).all((n) => n.tag === "button" && n.getAttribute("aria-label") === "Later")[0];
+  assert.equal(btn("7 d").getAttribute("aria-pressed"), "true");
+  assert.equal(later.disabled, true, "› is disabled at now");
+  assert.equal(earlier.disabled, true, "an earlier 7 d would start before the 8 days kept (as the reference)");
+  h.advance(61); await h.settle();
+  assert.equal(h.asked.length, 2, "following live: read again after a minute");
+  btn("24 h").fire("click"); await h.settle();
+  assert.equal(store.m["fleet.historySpan"], "24h");
+  assert.equal(new URL("http://x" + h.asked.at(-1)).searchParams.get("bin"), "15");
+  assert.equal(earlier.disabled, false);
+  earlier.fire("click"); await h.settle();
+  const t = text(hb(h.ids));
+  assert.match(t, /Fri 09 Oct 19:1\d → Sat 10 Oct 19:1\d/);
+  assert.match(t, /Paused on a past window · › returns toward now/);
+  assert.equal(later.disabled, false);
+  assert.equal(cls(hb(h.ids), "nowl")[0].style.display, "none", "no 'now' on a past window");
+  assert.equal(cls(hb(h.ids), "hbrk")[0].style.display, "none", "no ahead/behind bracket on a past window");
+  const n = h.asked.length;
+  h.advance(120); await h.settle();
+  assert.equal(h.asked.length, n, "a past window is not re-read");
+  later.fire("click"); await h.settle();
+  assert.match(text(hb(h.ids)), /Sat 10 Oct 19:\d\d → now/);
+  assert.equal(cls(hb(h.ids), "hbrk")[0].style.display, "", "the bracket is back at now");
+  btn("Since reset").fire("click"); await h.settle();
+  assert.match(text(hb(h.ids)), /Thu 08 Oct 05:00 → now/);
+  assert.equal(earlier.disabled, true); assert.equal(later.disabled, true);
+});
+
+test("stage 4: a failed read says so; the other views read nothing for History", async () => {
+  const h = await bootHistory({ history: () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "history is off" }) }) });
+  assert.match(text(cls(hb(h.ids), "hnote")[0]), /History unavailable: history is off/);
+  const s = await bootEs({ history: () => { throw new Error("must not be asked"); } });
+  s.advance(120);
+  assert.equal(s.fetches.filter((u) => u.startsWith("/api/history")).length, 0);
+});
+
+// ---- Item 7: letters awaiting a reply (design/fleet-monitor-item7-awaiting/SPEC-awaiting.md §8) ----
+const merged7 = JSON.parse(fs.readFileSync(path.join(root, "design/fleet-monitor-item7-awaiting/sample-snapshot-merged.json"), "utf8"));
+const asMerged = (s) => { Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, JSON.parse(JSON.stringify(merged7))); delete s._note; };
+const chipsIn = (n) => cls(n, "aw");
+const chipRows = (n) => chipsIn(n).map((c) => [c.tag, c.className, c.textContent]);
+
+test("item 7: Strips rows carry the chips on their own line; the owner's chip is a link; the rail counts replies owed", async () => {
+  const { ids } = await boot(asMerged);
+  const v = rowNamed(ids, "vault");
+  assert.match(v.className, /\bhas-aw\b/);
+  assert.deepEqual(chipRows(v), [["span", "aw", "awaiting claude_server_stats · 4h 20m"],
+    ["span", "aw lp", "awaiting orchestrator · 1h 51m · loop"]]);
+  assert.equal(chipsIn(v)[0].getAttribute("title"), "claude_server_stats (design session)");
+  const o = chipsIn(rowNamed(ids, "orchestrator"))[0];
+  assert.deepEqual([o.tag, o.className, o.getAttribute("href"), o.getAttribute("aria-label")],
+    ["a", "aw an", "#/mail/msg-0412", "awaiting owner · 1h 12m, open the oldest letter"]);
+  assert.doesNotMatch(rowNamed(ids, "pipelines").className, /has-aw/);
+  assert.equal(cls(rowNamed(ids, "pipelines"), "c-aw")[0].style.display, "none");
+  assert.equal(chipsIn(rowNamed(ids, "gmail_ingest")).length, 0, "subagents never carry chips");
+  assert.match(text(ids["body-strips"]), /3 unhandled · 2 waiting on a reply · oldest 1h 12m/);
+  assert.deepEqual(cls(ids["body-strips"], "owd").map((n) => n.textContent), ["reply owed", "reply owed", ""]);
+  // Wall: the same chips, in the tile's top line
+  const wall = cls(ids["body-wall"], "t-aw").filter((n) => n.children.length);
+  assert.equal(wall.length, 6);
+  assert.equal(chipsIn(ids["body-wall"]).length, 8);
+});
+
+test("item 7: chip ages re-render with the tick; a changed awaiting list is drawn in place, never flashed", async () => {
+  const h = await boot(asMerged, { es: true });
+  h.es().open();
+  await h.settle();
+  h.advance(20);
+  assert.equal(chipsIn(rowNamed(h.ids, "dragoman"))[0].textContent, "awaiting claude_server_stats · 42m");
+  const insp = JSON.parse(JSON.stringify(merged7.agents.find((a) => a.id === "inspector")));
+  delete insp.awaiting;
+  h.es().emit("agent", insp);
+  assert.equal(chipsIn(rowNamed(h.ids, "inspector")).length, 0);
+  assert.doesNotMatch(rowNamed(h.ids, "inspector").className, /has-aw|fl-/);
+  insp.awaiting = [{ to: "claude_core", count: 1, since: "2026-10-09T09:00:00-04:00", oldest_id: null }];
+  h.es().emit("agent", insp);
+  assert.deepEqual(chipRows(rowNamed(h.ids, "inspector")), [["span", "aw", "awaiting claude_core · 2m"]]);
+  assert.doesNotMatch(rowNamed(h.ids, "inspector").className, /fl-/);
+  assert.equal(h.ids["body-lanes"].all((n) => /\bfl-/.test(n.className) && cls(n, "aw").length).length, 0);
+});
+
+test("item 7: Lanes cards LOOP, Waiting on you, Mailbox, Others owe in that order; the band and the legend key", async () => {
+  const h = await boot(asMerged, { hash: "#/lanes" });
+  const b = h.ids["body-lanes"], cards = cls(b, "card");
+  assert.deepEqual(cards.map((c) => c.className), ["card lp", "card w", "card mb", "card ot"]);
+  const part = (c, k) => cls(c, k)[0].textContent;
+  assert.deepEqual([part(cards[0], "lbl"), part(cards[0], "ttl"), part(cards[0], "sub"), part(cards[0], "btn")],
+    ["Loop · stuck 1h 21m", "vault ⇄ orchestrator", "each is waiting on a reply from the other", "Show"]);
+  assert.equal(part(cards[2], "ttl"), "3 unhandled · 2 waiting on a reply");
+  assert.deepEqual([part(cards[3], "lbl"), part(cards[3], "ttl"), part(cards[3], "sub"), part(cards[3], "btn")],
+    ["Others owe · oldest 1d 2h", "7 replies", "claude_core 2 · claude_server_stats 2 · orchestrator 1 · vault 1 · trunk 1", "Who waits"]);
+  const band = (n) => cls(laneOf(h.ids, n), "owe").map((s) => [s.className, s.style.left, s.style.width]);
+  assert.deepEqual(band("vault"), [["owe r", "0%", "max(3px, 100%)"]]);
+  assert.deepEqual(band("inspector"), [["owe a", "0%", "max(3px, 100%)"]]);
+  assert.deepEqual(band("parsers"), [["owe g", "0%", "max(3px, 100%)"]]);
+  assert.deepEqual(band("pipelines"), []);
+  assert.match(text(cls(b, "legend")[0]), /owed a reply: you · others · loop$/);
+  assert.deepEqual(chipRows(laneOf(h.ids, "graph")), [["span", "aw", "awaiting trunk · 56m"]]);
+  cls(cards[0], "btn")[0].fire("click", { preventDefault() {} });
+  assert.equal(h.sandbox.location.hash, "#/mail");
+});
+
+test("item 7: the LOOP and Others owe cards hide when there is nothing to show", async () => {
+  const { ids } = await boot((s) => { asMerged(s); s.agents.forEach((a) => { if (a.awaiting) a.awaiting = a.awaiting.filter((e) => e.to === "owner"); }); },
+    { hash: "#/lanes" });
+  assert.deepEqual(cls(ids["body-lanes"], "card").map((c) => c.className), ["card w", "card mb"]);
+});
+
+test("item 7: Mail opens with who is waiting on whom: the ledger, its words and the phone list", async () => {
+  const { ids } = await boot(asMerged, { hash: "#/mail/msg-0412" });
+  const b = ids["body-mail"], g = cls(b, "waits")[0];
+  assert.equal(g.getAttribute("id"), "waits");
+  assert.equal(b.children[0], g, "the panel sits at the top of Mail");
+  assert.equal(cls(g, "ws")[0].textContent, "6 agents · 9 letters owed a reply · oldest 1d 2h · 1 loop: vault ⇄ orchestrator");
+  const nodes = cls(g, "node");
+  assert.equal(nodes.length, 12);
+  assert.deepEqual(nodes.filter((n) => n.tag === "a").map((n) => [cls(n, "n")[0].textContent, n.getAttribute("href")]),
+    [["owner", "#/mail/msg-0412"]]);
+  assert.equal(nodes.filter((n) => /\blp\b/.test(n.className)).length, 4);
+  assert.equal(text(nodes.find((n) => cls(n, "n")[0].textContent === "graph")), "graphmemory");
+  assert.equal(g.all((n) => (n.getAttribute("class") || "").indexOf("e ") === 0).length, 8);
+  assert.deepEqual(cls(g, "el").filter((n) => n.tag === "a").map((n) => n.getAttribute("href")), ["#/mail/msg-0412", "#/mail/msg-0415"]);
+  assert.equal(cls(g, "brk").length, 1);
+  assert.equal(cls(g, "wrow").length, 7);
+  assert.equal(cls(g, "wfoot")[0].textContent, "Not waiting on a reply: pipelines · sandman · trunk");
+  assert.match(cls(g, "ledger")[0].getAttribute("aria-label"), /^Who is waiting on whom\. vault waits on claude_server_stats, 1 letter · 4h 20m\./);
+  assert.equal(cls(g, "wnone")[0].hidden, true);
+  assert.deepEqual(items(ids).map((n) => cls(n, "tag")[0].textContent), ["question", "review · reply owed", "design brief · reply owed"]);
+});
+
+test("item 7: with sources.letters failing there are no chips, no bands, no loop cards, and Mail says why", async () => {
+  const { ids } = await boot((s) => { asMerged(s); s.sources.letters = { ok: false, error: "no correspondence directory" }; }, { hash: "#/mail" });
+  for (const v of ["body-strips", "body-wall", "body-lanes"]) assert.equal(cls(ids[v], "aw").length, 0, v);
+  assert.equal(cls(ids["body-lanes"], "owe").length, 0);
+  assert.deepEqual(cls(ids["body-lanes"], "card").map((c) => c.className), ["card w", "card mb"]);
+  const g = cls(ids["body-mail"], "waits")[0];
+  assert.equal(cls(g, "wnone")[0].textContent, "Letters unavailable: no correspondence directory");
+  assert.equal(cls(g, "wnone")[0].hidden, false);
+  assert.equal(cls(g, "wbody")[0].hidden, true);
+  assert.match(text(ids["body-strips"]), /3 unhandled · oldest 1h 12m/);
+});
+
+test("item 7 §8.5: History draws each main agent's owed band from /api/history owed, the highest level winning", async () => {
+  const owedSpans = [
+    { agent: "vault", to: "orchestrator", since: "2026-10-09T07:10:00-04:00", until: "2026-10-09T10:20:00-04:00" },
+    { agent: "orchestrator", to: "vault", since: "2026-10-09T07:40:00-04:00", until: "2026-10-09T10:05:00-04:00" },
+    { agent: "orchestrator", to: "owner", since: "2026-10-11T18:52:00-04:00", until: null },
+    { agent: "pipelines", to: "claude_core", since: "2026-10-05T14:00:00-04:00", until: "2026-10-06T09:30:00-04:00" }];
+  const h = await bootHistory({ history: (url) => respond(Object.assign(weekDoc(url), { owed: owedSpans })) });
+  const row = (n) => cls(hb(h.ids), "hm").find((r) => cls(r, "hnm")[0].textContent === n);
+  const bands = (n) => (cls(row(n), "owb")[0] || { children: [] }).children.map((s) => s.className);
+  assert.deepEqual(bands("vault"), ["g", "r", "g"]);
+  assert.deepEqual(bands("orchestrator"), ["r", "a"]);
+  assert.deepEqual(bands("pipelines"), ["g"]);
+  assert.deepEqual(bands("trunk"), []);
+  assert.match(cls(row("vault"), "owb")[0].children[1].style.width, /^max\(2px, /);
+  assert.equal(cls(row("vault"), "owb")[0].getAttribute("aria-hidden"), "true");
+  assert.match(text(cls(hb(h.ids), "hlegend")[0]), /owed a reply: you · others · loop$/);
+});
+
+// ---------------------------------------------------------------- the Health screen (mail health)
+test("Health: draws the sample's 30 d window from /api/health, with the reference's figures, and no clock read", async () => {
+  const { ids, fetches, settle } = await boot(null, { hash: "#/health" });
+  await settle();
+  assert.ok(fetches.includes("/api/health"));
+  const t = text(ids["body-health"]);
+  assert.match(t, /Sat 12 Sep → Sun 11 Oct · 30 days13 working days · today shown, not counted/);
+  assert.match(t, /Distinct letters123per working day/);
+  assert.match(t, /Since 10-10/);
+  assert.match(t, /Sample data is synthetic/);
+  assert.match(text(ids["clock"]), / · mail recomputed 03:00$/);
+  // the default selection is 10-06 (SPEC §9)
+  const on = ids["body-health"].all((n) => n.tag === "button" && /^vb/.test(n.className) && n.attrs["aria-pressed"] === "true");
+  assert.deepEqual(on.map((n) => n.attrs["aria-label"].split(" · ")[1]), ["10-06"]);
+});
+
+test("Health: not read until the view opens; a window button and a version badge redraw in place; the window is remembered", async () => {
+  const saved = {};
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const { ids, fetches, settle, sandbox } = await boot(null, { storage });
+  await settle();
+  assert.ok(!fetches.some((u) => u.startsWith("/api/health")), "no /api/health read on Strips");
+  sandbox.location.hash = "#/health";
+  sandbox.winListeners.hashchange.forEach((f) => f());
+  await settle();
+  assert.equal(fetches.filter((u) => u.startsWith("/api/health")).length, 1);
+  const btn = (txt) => ids["body-health"].all((n) => n.tag === "button" && n.textContent === txt)[0];
+  btn("7 d").fire("click");
+  assert.match(text(ids["body-health"]), /Mon 05 Oct → Sun 11 Oct · 7 days4 working days/);
+  assert.equal(saved["fleet.healthWindow"], "7d");
+  const v7 = ids["body-health"].all((n) => n.tag === "button" && /^vb/.test(n.className) && n.textContent === "v7")[0];
+  v7.fire("click");
+  assert.match(text(ids["body-health"]), /v7 · 10-12 · proposedWork orders only from the orchestrator; vault sends tasks/);
+  assert.match(text(ids["body-health"]), /Proposed, awaiting charters\./);
+  assert.equal(fetches.filter((u) => u.startsWith("/api/health")).length, 1, "a redraw does not re-read");
+  // leaving the view hides the recompute time in the header clock
+  sandbox.location.hash = "#/strips";
+  sandbox.winListeners.hashchange.forEach((f) => f());
+  assert.equal(cls(ids["clock"], "hb-rc")[0].hidden, true);
+});
+
+test("Health: a failing /api/health says so on the screen and leaves the other views alone", async () => {
+  const health = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "mail health not computed yet" }) });
+  const { ids, settle } = await boot(null, { hash: "#/health", health });
+  await settle();
+  assert.match(text(ids["body-health"]), /Mail health unavailable: mail health not computed yet/);
+  assert.equal(cls(ids["body-health"], "hb-tile").length, 0);
+  assert.equal(rowsOf(ids).length > 0, true);
 });

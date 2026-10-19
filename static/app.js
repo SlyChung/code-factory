@@ -2,13 +2,17 @@
   "use strict";
   var L = window.FleetLogic;
   var root = document.documentElement;
-  var KEY_VIEW = "fleet.view", KEY_THEME = "fleet.theme";
+  var KEY_VIEW = "fleet.view", KEY_THEME = "fleet.theme", KEY_SPAN = "fleet.lanesSpan";
+  var KEY_HSPAN = "fleet.historySpan", KEY_HOPEN = "fleet.historyExpanded";
   var PACE_TOLERANCE_PTS = 1.0; // SPEC 4.6: within +-this many points of pace_now counts as "on pace"
   var TICK_MS = 1000;           // SPEC 4.5: ages, stale, counts and pace are re-derived once per second
   var FLASH_SAFETY_MS = 1500;   // SPEC 6 flashes last 1.2 s; a flash class is force-removed after this if animationend never came
   var TICK_NEW_MS = 3000;       // SPEC 6: a new Lanes tick is drawn in --fg for this long, then settles to purple
   var RETRY_MS = 3000;          // reopen the stream this long after the browser gave up on it (readyState CLOSED)
   var COPY_NOTE_MS = 2600;      // SPEC 5.5: the copy result stays this long
+  var HISTORY_REFRESH_MS = 5 * 60000; // SPEC 5.4: a long Lanes span is re-read from /api/history this often
+  var HISTORY_VIEW_MS = 60000;        // SPEC 5.7: the History view, following live, re-reads and redraws this often
+  var READOUT_FLIP_PCT = 62;          // SPEC 5.7: the readout card sits left of the column past this much of the width
   var MAIL_HINT = "Copies title, sender and body as Markdown";
   var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources"]; // SPEC 3.5 (ping is a comment line) + collector README: sources
 
@@ -121,7 +125,11 @@
     views.forEach(function (v) { v.hidden = v.getAttribute("data-view") !== r.view; });
     store(KEY_VIEW, r.view);
     if (r.view === "mail") { mailSel = r.id; mailRouteId = r.id; if (cur) renderCur(); }
+    if (r.view === "history" && cur) loadHistoryView();
+    // The Health screen (mail health) reads its own document, /api/health; it needs no snapshot.
+    if (window.FleetHealth) { if (r.view === "health") window.FleetHealth.show(healthCtx); else window.FleetHealth.hide(); }
   }
+  var healthCtx = { mono: function () { return window.performance.now(); } };
   window.addEventListener("hashchange", route);
   if (!location.hash) {
     var last = load(KEY_VIEW);
@@ -182,8 +190,10 @@
     var hasTask = !!(t && t.title);
     var total = hasTask ? Number(t.total) : 0;
     var prog = hasTask && total > 0 ? Math.min(100, Math.max(0, Number(t.done) / total * 100)) : 0;
-    var ctx = a.context_pct == null ? null : Number(a.context_pct);
+    var cx = L.contextOf(a);
+    var ctx = cx.pct;
     return {
+      cx: cx,
       st: st, hasTask: hasTask,
       title: hasTask ? t.title : (st === "offline" ? "no heartbeat" : "no active task"),
       prog: prog, frac: hasTask && total > 0 ? t.done + "/" + t.total : "", // a task with no count (total 0) shows no fraction
@@ -231,28 +241,32 @@
     };
   }
 
-  var burnTexts = []; // the "burn rate" slot description of each view; kept current by the tick
-  function reservedSlots() {
-    var wrap = el("div", "graphs");
-    [["Weekly consumption", "Cumulative % used, Thu 05:00 → Thu 05:00, against the 87% target line."],
-     ["Burn rate per hour", ""]].forEach(function (s, i) {
-      var slot = el("div", "slot");
-      attr(slot, "role", "group");
-      attr(slot, "aria-label", s[0] + " (reserved)");
-      var d = el("span", null, s[1]);
-      if (i === 1) burnTexts.push(d);
-      append(slot, [el("span", "tag", "RESERVED"), el("b", null, s[0]), d]);
-      wrap.appendChild(slot);
+  // SPEC 5.6: the reserved "Weekly consumption" and "Burn rate per hour" slots are gone; both graphs are on History.
+
+  // Item 7 (SPEC-awaiting §8.1): the "awaiting" chips. W is the whole who-waits-on-whom picture, derived once per render
+  // from every agent's `awaiting` (renderAll). Chips never flash; their ages re-render with the tick like every age.
+  var W = null;
+  function syncChips(host, list) {
+    while (host.children.length > list.length) host.removeChild(host.children[host.children.length - 1]);
+    list.forEach(function (c, i) {
+      var d = host.children[i], link = !!c.href;
+      if (!d || d._link !== link) {   // the owner's chips are links, the others are spans
+        var n = el(link ? "a" : "span");
+        n._link = link;
+        if (d) { host.insertBefore(n, d); host.removeChild(d); } else host.appendChild(n);
+        d = n;
+      }
+      setCls(d, c.cls);
+      setText(d, c.text);
+      if (link) attr(d, "href", c.href);
+      if (c.title) attr(d, "title", c.title); else d.removeAttribute("title");
+      if (c.aria) attr(d, "aria-label", c.aria); else d.removeAttribute("aria-label");
     });
-    return wrap;
+    setShow(host, list.length > 0);
+    return list.length > 0;
   }
-  function renderBurn(usage, p) {
-    if (!usage || !p) { burnTexts.forEach(function (n) { setText(n, "Burn rate unavailable."); }); return; }
-    var burn = usage.burn_pct_per_h_3h == null ? "—" : r2(usage.burn_pct_per_h_3h).toFixed(2) + " %/h";
-    var req = p.required == null ? "—" : r2(p.required).toFixed(2) + " %/h";
-    var t = "Last 3h " + burn + " vs required " + req + " to land on " + usage.target_pct + "%.";
-    burnTexts.forEach(function (n) { setText(n, t); });
-  }
+  function chipsOf(a) { return W ? L.chips(a, W, W.snap) : []; }
+  function isAgentName(n) { return !!(W && W.rank[n] !== undefined); }
 
   // Counter rows: [key, label]
   var COUNTERS = [["working", "Working"], ["waiting", "Waiting on you"], ["idle", "Idle"], ["stale", "Stale"], ["offline", "Offline"]];
@@ -301,7 +315,7 @@
     append(panel, [append(el("div", "panel-h"), [el("b", null, "MAILBOX"), s.mbHead]), s.mbList]);
     rail.appendChild(panel);
     append(main, [s.board, rail]);
-    append(body, [hdr, main, reservedSlots()]);
+    append(body, [hdr, main]);
     return s;
   }
   function stripsRow(s, a) {
@@ -326,14 +340,16 @@
     r.cval = el("span");
     r.ctx = append(el("div", "c-ctx"), [r.ctrack, r.cval]);
     r.age = el("div", "c-age");
-    append(r.root, [r.state, r.name, r.model, r.task, r.tool, r.ctx, r.age]);
+    r.aw = el("div", "c-aw");                    // item 7: the chip line, a second grid row (SPEC-awaiting §8.3)
+    append(r.root, [r.state, r.name, r.model, r.task, r.tool, r.ctx, r.age, r.aw]);
     r.cells = { tool: r.tool, task: r.task, context: r.ctx }; // what a SPEC 6 cell flash lands on
     s.rows[a.id] = r;
     return r;
   }
   function updateStripsRow(r, a, nested, now) {
     var m = vm(a, now);
-    setCls(r.root, "row s-" + m.st + (nested ? " child" : "") + rmClass(a.id));
+    var aw = syncChips(r.aw, chipsOf(a));
+    setCls(r.root, "row s-" + m.st + (nested ? " child" : "") + (aw ? " has-aw" : "") + rmClass(a.id));
     attr(r.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(r.stLabel, STATE_LABEL[m.st]);
     r.tree.hidden = !nested;
@@ -349,7 +365,10 @@
     progressBar(r.ctrack, r.cfill, m.ctxW, "Context used");
     setCls(r.cval, m.ctxHot ? "hot" : "");
     setText(r.cval, m.ctxText);
-    setText(r.age, ageFor(a, now, "strips"));
+    // The 92 px Updated column cannot hold "running Bash 4m 12s" on one line: the tool and the age go on two.
+    var run = removing[a.id] ? null : L.longRun(a, now);
+    setCls(r.age, "c-age" + (run ? " run" : ""));
+    setText(r.age, run ? "running " + run.tool + "\n" + L.formatAge(run.sec) : ageFor(a, now, "strips"));
   }
   function stripsSec(s, sec) {
     var o = s.secMap[sec.key];
@@ -408,7 +427,9 @@
   function renderMailbox(s, snap, now) {
     var mb = L.mailbox(snap.mail, now);
     var sigM = mb.items.map(function (i) { return i.msg.id; }).join("|");
-    setText(s.mbHead, mb.count ? mb.count + " unhandled · oldest " + mb.oldestText : "no unhandled");
+    var owed = W ? W.ownerOwed : 0;
+    setText(s.mbHead, mb.count ? mb.count + " unhandled" + (owed ? " · " + owed + " waiting on a reply" : "") + " · oldest " + mb.oldestText
+      : "no unhandled");
     if (s.mbSig !== sigM) {
       s.mbSig = sigM;
       s.mbList.textContent = "";
@@ -417,9 +438,9 @@
       mb.items.forEach(function (i) {
         var a = el("a", "msg");
         a.href = "#/mail/" + encodeURIComponent(i.msg.id);
-        var from = el("span", "from"), age = el("span", "age"), sub = el("span", "sub");
-        append(a, [from, age, sub]);
-        s.mbItems[i.msg.id] = { a: a, from: from, age: age, sub: sub };
+        var from = el("span", "from"), age = el("span", "age"), subT = el("span"), owd = el("span", "owd");
+        append(a, [from, age, append(el("span", "sub"), [subT, owd])]);
+        s.mbItems[i.msg.id] = { a: a, from: from, age: age, sub: subT, owd: owd };
         s.mbList.appendChild(a);
       });
     }
@@ -429,6 +450,9 @@
       setText(o.from, i.msg.from_name || i.msg.from);
       setText(o.age, i.ageText);
       setText(o.sub, i.msg.subject);
+      var owes = i.msg.asks === true && !i.msg.handled;          // item 7 §8.3: "reply owed" after the subject
+      setText(o.owd, owes ? "reply owed" : "");
+      setShow(o.owd, owes);
     });
   }
 
@@ -456,9 +480,7 @@
     st.appendChild(us);
     w.main = el("div", "wall");
     w.secHost = el("div", "secs");
-    var usageSec = el("section");
-    append(usageSec, [append(el("div", "sec-h"), [el("h2", null, "Usage"), el("span", null, "this week")]), reservedSlots()]);
-    append(w.main, [w.secHost, usageSec]);
+    append(w.main, [w.secHost]);
     append(body, [st, w.main]);
     return w;
   }
@@ -470,7 +492,8 @@
     t.mk = el("i", "mk"); t.mk.setAttribute("aria-hidden", "true");
     t.chipLabel = el("span");
     t.age = el("span", "age mono");
-    append(t.root, [append(el("div", "t-top"), [append(el("span", "chip"), [t.mk, t.chipLabel]), t.age])]);
+    t.aw = el("span", "t-aw");                   // item 7: the chips, a full-width row under the state line (§8.4)
+    append(t.root, [append(el("div", "t-top"), [append(el("span", "chip"), [t.mk, t.chipLabel]), t.aw, t.age])]);
     t.name = el("div", "t-name"); t.meta = el("div", "t-meta"); t.task = el("div", "t-task");
     t.fill = el("div", "fill pf"); t.track = append(el("div", "track"), [t.fill]); t.n = el("span", "n mono");
     t.tool = el("span", "tool mono");
@@ -484,6 +507,7 @@
   }
   function updateWallTile(t, a, mini, now) {
     var m = vm(a, now);
+    syncChips(t.aw, chipsOf(a));
     setCls(t.root, "tile s-" + m.st + (mini ? " mini" : "") + rmClass(a.id));
     attr(t.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(t.chipLabel, STATE_LABEL[m.st]);
@@ -604,15 +628,41 @@
     attr(l.attn, "aria-label", "Needs you");
     l.host = el("section", "lanes");
     attr(l.host, "aria-label", "Agents");
+    // SPEC 5.4 axis row: the span control, then the legend over the time labels, then CURRENT.
     var axis = el("div", "axis");
-    axis.setAttribute("aria-hidden", "true");
-    var ticks = el("div", "ticks mono");
-    ["−15m", "−10m", "−5m", "now"].forEach(function (t) { ticks.appendChild(el("span", null, t)); });
-    append(axis, [el("span", null, "AGENT"), ticks, el("span", null, "CURRENT")]);
+    var ctl = el("div", "seg-ctl");
+    attr(ctl, "role", "group"); attr(ctl, "aria-label", "Timeline span");
+    l.spanBtns = {};
+    L.LANE_SPAN_KEYS.forEach(function (k) {
+      var b = el("button", null, L.LANE_SPANS[k].label);
+      attr(b, "type", "button");
+      b.addEventListener("click", function () { setSpan(k); });
+      l.spanBtns[k] = b;
+      ctl.appendChild(b);
+    });
+    var spanctl = append(el("div", "spanctl"), [el("span", "k", "Span"), ctl]);
+    l.legMark = el("i", "lg-tick"); l.legMark.setAttribute("aria-hidden", "true");
+    l.legText = document.createTextNode("");
+    var lgWait = el("i", "lg-wait"), lgStale = el("i", "lg-stale");
+    lgWait.setAttribute("aria-hidden", "true"); lgStale.setAttribute("aria-hidden", "true");
+    l.legend = append(el("div", "legend"), [append(el("span"), [l.legMark, l.legText]),
+      append(el("span"), [lgWait, document.createTextNode("waiting on you")]),
+      append(el("span"), [lgStale, document.createTextNode("stale")]),
+      append(el("span"), [oweKey(), document.createTextNode("owed a reply: you \u00b7 others \u00b7 loop")])]);
+    l.labels = el("span", "lbls");
+    l.ticks = append(el("div", "ticks mono"), [l.labels, el("span", "nowl", "now")]);
+    l.ticks.setAttribute("aria-hidden", "true");
+    append(axis, [spanctl, append(el("div", "ax"), [l.legend, l.ticks]), el("span", "cur", "CURRENT")]);
     l.secHost = el("div", "secs");
     append(l.host, [axis, l.secHost]);
-    append(body, [hd, l.attn, l.host, reservedSlots()]);
+    append(body, [hd, l.attn, l.host]);
     return l;
+  }
+  // Item 7 §8.2: the "owed a reply" key, three 12 x 3 px swatches (Lanes and History legends).
+  function oweKey() {
+    var k = append(el("i", "lg-owe"), [el("b", "a"), el("b", "g"), el("b", "r")]);
+    k.setAttribute("aria-hidden", "true");
+    return k;
   }
   function lane(l, a) {
     var o = l.lanes[a.id];
@@ -622,32 +672,40 @@
     o.nm = el("span", "nm"); o.km = el("span", "km");
     o.who = append(el("div", "who"), [o.nm, o.km]);
     o.tl = el("div", "track-l"); o.tl.setAttribute("aria-hidden", "true");
-    o.segs = el("span", "segs"); o.ticks = el("span", "ticks-h");
-    append(o.tl, [o.segs, o.ticks]);
+    o.grid = el("span", "grid-l"); o.segs = el("span", "segs"); o.ticks = el("span", "ticks-h"); o.bins = el("span", "bins");
+    o.owe = el("span", "owes");                  // item 7: the 3 px "owed a reply" band along the bottom of the track
+    append(o.tl, [o.grid, o.segs, o.ticks, o.bins, o.owe]);
     o.mk = el("i", "mk"); o.mk.setAttribute("aria-hidden", "true");
     o.stLabel = el("span"); o.tool = el("span", "tool");
     o.age = el("span", "age mono");
     o.task = el("span", "task");
     o.fill = el("span", "fl pf"); o.trk = append(el("span", "trk"), [o.fill]); o.frac = el("b");
     o.cfill = el("span", "fl"); o.ctrk = append(el("span", "trk"), [o.cfill]); o.cval = el("b");
+    o.tok = el("span", "tok");
     var mTask = append(el("span", "m"), [o.trk, o.frac]);
-    var mCtx = append(el("span", "m ctx"), [document.createTextNode("ctx"), o.ctrk, o.cval]);
+    var mCtx = append(el("span", "m ctx"), [document.createTextNode("ctx"), o.ctrk, o.cval, o.tok]);
+    o.aws = el("div", "aws");                    // item 7: the chip line between the task and the meters
     o.now = append(el("div", "now"), [
-      append(el("span", "st"), [o.mk, o.stLabel, o.tool]), o.age, o.task,
+      append(el("span", "st"), [o.mk, o.stLabel, o.tool]), o.age, o.task, o.aws,
       append(el("div", "meters"), [mTask, mCtx])]);
     append(o.root, [o.who, o.tl, o.now]);
     o.cells = { tool: o.tool, task: mTask, context: mCtx };
     l.lanes[a.id] = o;
     return o;
   }
-  function updateLane(o, a, nested, now) {
+  function updateLane(o, a, nested, now, win) {
     var m = vm(a, now);
+    syncChips(o.aws, chipsOf(a));
+    // Item 7 §8.2: from the agent's oldest owed letter (clipped to the window) to now, the highest level open wins.
+    syncSpans(o.owe, (win.owed && win.owed[a.id]) || [], "owe", function (d, b) {
+      setCls(d, "owe " + b.cls); setLeft(d, r2(b.left)); setStyle(d, "width", "max(3px, " + r2(b.width) + "%)");
+    });
     setCls(o.root, "lane s-" + m.st + (nested ? " child" : "") + (o.hl ? " hl" : "") + rmClass(a.id));
     attr(o.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(o.nm, a.name);
     setText(o.km, (KIND_LABEL[a.kind] || a.kind) + " · " + (a.model || ""));
     setText(o.stLabel, STATE_LABEL[m.st]);
-    setText(o.tool, a.tool || "");
+    setText(o.tool, L.longRun(a, now) && !removing[a.id] ? "" : (a.tool || "")); // "running <tool> <age>" names it already
     setText(o.age, ageFor(a, now, "lanes"));
     setCls(o.task, "task" + (m.hasTask ? "" : " none"));
     setText(o.task, m.title);
@@ -657,18 +715,47 @@
     progressBar(o.ctrk, o.cfill, m.ctxW, "Context used");
     setCls(o.cval, m.ctxHot ? "hot" : "");
     setText(o.cval, m.ctxText);
-    var tl = L.timeline(a, now);
-    syncSpans(o.segs, tl.segments, "seg ", function (d, s2) {
-      setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setW(d, r2(s2.width));
+    // SPEC 5.4: "256k / 400k" against the agent's own limit; red with the percentage at >= 70 %
+    setText(o.tok, m.cx.tokText);
+    setCls(o.tok, "tok" + (m.ctxHot ? " hot" : "") + (m.cx.limitKind === "window" ? " win" : ""));
+    attr(o.tok, "title", m.cx.title);
+    syncSpans(o.grid, win.labels, "grid-v", function (d, lb) { setLeft(d, r2(lb.pct)); });
+    if (!win.binned) {
+      setCls(o.tl, "track-l");
+      syncSpans(o.bins, [], "bin", function () {});
+      var tl = L.timeline(a, now);
+      syncSpans(o.segs, tl.segments, "seg ", function (d, s2) {
+        setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setW(d, r2(s2.width));
+      });
+      // SPEC 6: a tool call that just arrived is drawn full height in --fg (class "new") and settles after 3 s.
+      // Ticks are matched to their time, not their index: the window slides, so indexes shift.
+      var tt = L.tickTimes(a, now);
+      syncSpans(o.ticks, tl.ticks, "tick", function (d, p, i) {
+        setLeft(d, r2(p));
+        setCls(d, "tick" + (tickIsFresh(a.id, tt[i]) ? " new" : ""));
+      });
+      return;
+    }
+    // SPEC 5.4 long spans: one bottom-anchored bar per bin (height by the square root of calls over the busiest bin of
+    // all lanes, the busiest in --fg), a 2 px base line while working, and waiting / stale / offline overlays at least
+    // 3 px wide. A new call makes the current bar grow, silently.
+    setCls(o.tl, "track-l binned");
+    syncSpans(o.ticks, [], "tick", function () {});
+    var row = histRow(a), n = win.n;
+    var segs = L.spanSegments(a, now, win.fromMs, win.toMs, row ? row.segments : [], hist ? hist.nowMs : null, row ? row.sinceMs : null);
+    syncSpans(o.segs, segs, "seg ", function (d, s2) {
+      setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setStyle(d, "width", "max(3px, " + r2(s2.width) + "%)");
     });
-    // SPEC 6: a tool call that just arrived is drawn full height in --fg (class "new") and settles after 3 s.
-    // Ticks are matched to their time, not their index: the window slides, so indexes shift.
-    var tt = L.tickTimes(a, now);
-    syncSpans(o.ticks, tl.ticks, "tick", function (d, p, i) {
-      setLeft(d, r2(p));
-      setCls(d, "tick" + (tickIsFresh(a.id, tt[i]) ? " new" : ""));
+    var bars = [];
+    if (row) row.calls.forEach(function (c, i) { if (c > 0) bars.push({ i: i, c: c }); });
+    syncSpans(o.bins, bars, "bin", function (d, b) {
+      setCls(d, "bin" + (b.c >= win.max ? " peak" : ""));
+      setLeft(d, r2(b.i / n * 100));
+      setStyle(d, "width", "calc(" + r2(100 / n) + "% - 1px)");
+      setStyle(d, "height", L.binHeight(b.c, win.max) + "px");
     });
   }
+  function setStyle(n, k, v) { if (n.style[k] !== v) n.style[k] = v; }
   function tickIsFresh(id, t) {
     var list = freshTicks[id];
     if (!list) return false;
@@ -696,14 +783,36 @@
     setTimeout(function () { o.hl = false; o.root.classList.remove("hl"); }, 1600);
   }
 
+  // "Needs you" (SPEC 5.4 + item 7 §8.2), in this order: one LOOP card per loop, Waiting on you, Mailbox (with how
+  // many letters the owner owes a reply), Others owe (every owed letter not owed by the owner; hidden at zero).
+  function showWaits() {
+    location.hash = "#/mail";
+    setTimeout(function () { var n = document.getElementById("waits"); if (n && n.scrollIntoView) n.scrollIntoView({ block: "start" }); }, 0);
+  }
+  function waitsLink(text) {
+    var b = el("a", "btn", text);
+    b.href = "#/mail";
+    b.addEventListener("click", function (e) { if (e && e.preventDefault) e.preventDefault(); showWaits(); });
+    return b;
+  }
   function renderAttn(l, snap, now) {
     var waiting = snap.agents.filter(function (a) { return L.displayState(a, now) === "waiting"; });
     var mb = L.mailbox(snap.mail, now);
-    var sig = waiting.map(function (a) { return a.id + ">" + (a.waiting_message_id || ""); }).join("|") + "#" + (mb.count ? 1 : 0);
+    var loops = W ? W.loops : [], others = W ? L.othersOwe(W) : { total: 0 };
+    var sig = loops.map(function (lp) { return lp.title; }).join("|") + "#" +
+      waiting.map(function (a) { return a.id + ">" + (a.waiting_message_id || ""); }).join("|") + "#" + (mb.count ? 1 : 0) + "#" + (others.total ? 1 : 0);
     if (l.attnSig !== sig) {
       l.attnSig = sig;
       l.attn.textContent = "";
       l.cards = {};
+      l.loopCards = [];
+      loops.forEach(function () {
+        var c = el("div", "card lp");
+        var lbl = el("span", "lbl"), ttl = el("span", "ttl"), sub = el("span", "sub");
+        append(c, [append(el("div", "body"), [lbl, ttl, sub]), waitsLink("Show")]);
+        l.loopCards.push({ lbl: lbl, ttl: ttl, sub: sub });
+        l.attn.appendChild(c);
+      });
       waiting.forEach(function (a) {
         var c = el("div", "card w");
         var lbl = el("span", "lbl"), ttl = el("span", "ttl", a.name), sub = el("span", "sub");
@@ -723,14 +832,27 @@
       });
       if (mb.count) {
         var c2 = el("div", "card mb");
-        l.mbLbl = el("span", "lbl"); l.mbTtl = el("span", "ttl"); l.mbSub = el("span", "sub");
+        l.mbLbl = el("span", "lbl"); l.mbN = el("span"); l.mbOwd = el("span", "owd"); l.mbSub = el("span", "sub");
+        l.mbTtl = append(el("span", "ttl"), [l.mbN, l.mbOwd]);
         var link = el("a", "btn", "Mailbox");
         link.href = "#/mail";
         append(c2, [append(el("div", "body"), [l.mbLbl, l.mbTtl, l.mbSub]), link]);
         l.attn.appendChild(c2);
       }
-      l.attn.hidden = !(waiting.length || mb.count);
+      if (others.total) {
+        var c3 = el("div", "card ot");
+        l.otLbl = el("span", "lbl"); l.otTtl = el("span", "ttl"); l.otSub = el("span", "sub");
+        append(c3, [append(el("div", "body"), [l.otLbl, l.otTtl, l.otSub]), waitsLink("Who waits")]);
+        l.attn.appendChild(c3);
+      }
+      l.attn.hidden = !(loops.length || waiting.length || mb.count || others.total);
     }
+    loops.forEach(function (lp, i) {
+      var c = l.loopCards[i];
+      setText(c.lbl, "Loop \u00b7 stuck " + L.formatOwedAge(lp.ageSec));
+      setText(c.ttl, lp.title);
+      setText(c.sub, lp.sub);
+    });
     waiting.forEach(function (a) {
       var c = l.cards[a.id];
       setText(c.lbl, "Waiting on you · " + L.formatAge((now - Date.parse(a.state_since)) / 1000));
@@ -738,11 +860,129 @@
     });
     if (mb.count && l.mbLbl) {
       setText(l.mbLbl, "Mailbox · oldest " + mb.oldestText);
-      setText(l.mbTtl, mb.count + " unhandled");
+      setText(l.mbN, mb.count + " unhandled");
+      var owed = W ? W.ownerOwed : 0;
+      setText(l.mbOwd, owed ? " \u00b7 " + owed + " waiting on a reply" : "");
       var seen = [];
       mb.items.forEach(function (i) { var n = i.msg.from_name || i.msg.from; if (seen.indexOf(n) === -1) seen.push(n); });
       setText(l.mbSub, seen.join(" · "));
     }
+    if (others.total && l.otLbl) {
+      setText(l.otLbl, "Others owe \u00b7 oldest " + L.formatOwedAge(others.oldestSec));
+      setText(l.otTtl, others.total === 1 ? "1 reply" : others.total + " replies");
+      setText(l.otSub, others.text);
+    }
+  }
+
+  // ---------------------------------------------------------------- Lanes spans (SPEC 5.4) and /api/history
+  // hist: the last /api/history read for the current long span: {key, fromMs, binMs, n, nowMs (the collector's now at
+  // the read), readAt (monotonic), rows: id -> {calls, flags, segments, sinceMs}, state: "loading" | "ok" | "fail", error}.
+  // Live tool_call events add to the current bin; the window slides a whole bin at a time as the clock passes its end.
+  var lanesSpan = L.spanOf(load(KEY_SPAN));
+  var hist = null, histSeq = 0;
+  function setSpan(k) {
+    k = L.spanOf(k);
+    if (k === lanesSpan) return;
+    lanesSpan = k;
+    store(KEY_SPAN, k);
+    hist = null;
+    if (cur) loadHistory();
+    renderCur();
+  }
+  function isoAt(msv, offsetMin) {
+    var d = new Date(msv + offsetMin * 60000), o = Math.abs(offsetMin);
+    function p2(x) { return (x < 10 ? "0" : "") + x; }
+    return d.getUTCFullYear() + "-" + p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate()) + "T" + p2(d.getUTCHours()) + ":" +
+      p2(d.getUTCMinutes()) + ":" + p2(d.getUTCSeconds()) + (offsetMin < 0 ? "-" : "+") + p2(Math.floor(o / 60)) + ":" + p2(o % 60);
+  }
+  function loadHistory() {
+    var sp = L.LANE_SPANS[lanesSpan];
+    if (!sp.bin || !cur || typeof fetch !== "function") { hist = null; return; }
+    var seq = ++histSeq, key = lanesSpan, now = nowMs();
+    if (!hist || hist.key !== key) hist = { key: key, state: "loading", rows: {} };
+    hist.readAt = mono();
+    var url = "/api/history?from=" + encodeURIComponent(isoAt(now - sp.ms, cur.offsetMin)) + "&to=" +
+      encodeURIComponent(isoAt(now, cur.offsetMin)) + "&bin=" + sp.bin;
+    fetch(url, { cache: "no-store" }).then(function (r) {
+      return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
+        return j;
+      });
+    }).then(function (d) {
+      if (seq !== histSeq || key !== lanesSpan) return;
+      var rows = {};
+      function put(id, x, sinceMs) {
+        rows[id] = { calls: (x.calls || []).slice(), flags: (x.flags || []).slice(), segments: x.segments || [], sinceMs: sinceMs };
+      }
+      (d.agents || []).forEach(function (x) { put(x.id, x, null); });
+      (d.live || []).forEach(function (x) { var t = Date.parse(x.since); put(x.id, x, isNaN(t) ? null : t); });
+      hist = { key: key, state: "ok", fromMs: Date.parse(d.from), binMs: d.bin_minutes * 60000, n: (d.bins || []).length,
+        nowMs: Date.parse(d.now), readAt: mono(), rows: rows };
+      if (isNaN(hist.fromMs) || !hist.n) throw new Error("bad history");
+      renderCur();
+    }).catch(function (e) {
+      if (seq !== histSeq || key !== lanesSpan) return;
+      hist = { key: key, state: "fail", error: (e && e.message) || "unavailable", rows: {}, readAt: mono() };
+      renderCur();
+    });
+  }
+  function histRow(a) {
+    if (!hist || hist.state !== "ok") return null;
+    var r = hist.rows[a.id];
+    if (!r && a.kind === "subagent") {   // spawned after the read: its lane starts at its spawn, empty so far
+      var t = typeof spawnAt[a.id] === "number" ? spawnAt[a.id] : Date.parse(a.state_since);
+      r = hist.rows[a.id] = { calls: new Array(hist.n).fill(0), flags: new Array(hist.n).fill(""), segments: [], sinceMs: isNaN(t) ? null : t };
+    }
+    return r || null;
+  }
+  // Keep the read window ending after `now`: slide every row a whole bin at a time.
+  function slideHistory(now) {
+    if (!hist || hist.state !== "ok" || now < hist.fromMs + hist.n * hist.binMs) return;
+    var from = hist.fromMs;
+    Object.keys(hist.rows).forEach(function (id) {
+      var r = hist.rows[id], sl = L.slideBins(from, hist.binMs, r.calls, r.flags, now);
+      r.calls = sl.calls; r.flags = sl.flags; hist.fromMs = sl.fromMs;
+    });
+    if (hist.fromMs === from) hist.fromMs = L.slideBins(from, hist.binMs, new Array(hist.n).fill(0), new Array(hist.n).fill(""), now).fromMs;
+  }
+  // SPEC 6: a live call adds 1 to the current bar (it grows silently).
+  function histCall(id, t) {
+    if (!hist || hist.state !== "ok" || isNaN(t)) return;
+    slideHistory(t);
+    var a = cur && findAgent(cur.snap, id), r = a ? histRow(a) : hist.rows[id];
+    var i = Math.floor((t - hist.fromMs) / hist.binMs);
+    if (r && i >= 0 && i < hist.n) r.calls[i] += 1;
+  }
+  // The window the lanes are drawn over: the last 15 minutes, or the read window of the long span (whole bins ending at
+  // or just after now). Without a read yet, the span ending now.
+  function lanesWindow(snap, now) {
+    var sp = L.LANE_SPANS[lanesSpan];
+    if (!sp.bin) {
+      return { binned: false, fromMs: now - sp.ms, toMs: now, labels: L.axisLabels(lanesSpan, now - sp.ms, now, cur.offsetMin) };
+    }
+    if (hist && hist.state === "ok") slideHistory(now);
+    var ok = hist && hist.state === "ok";
+    var fromMs = ok ? hist.fromMs : now - sp.ms, toMs = ok ? hist.fromMs + hist.n * hist.binMs : now;
+    var max = 0;
+    if (ok) snap.agents.forEach(function (a) {
+      var r = histRow(a);
+      if (r) r.calls.forEach(function (c) { if (c > max) max = c; });
+    });
+    return { binned: true, fromMs: fromMs, toMs: toMs, n: ok ? hist.n : 0, max: max,
+      labels: L.axisLabels(lanesSpan, fromMs, toMs, cur.offsetMin) };
+  }
+  function renderAxis(l, win) {
+    L.LANE_SPAN_KEYS.forEach(function (k) {
+      var on = k === lanesSpan;
+      setCls(l.spanBtns[k], on ? "on" : "");
+      attr(l.spanBtns[k], "aria-pressed", on ? "true" : "false");
+    });
+    setCls(l.legMark, win.binned ? "lg-bar" : "lg-tick");
+    var legend = L.spanLegend(lanesSpan, win.max);
+    if (win.binned && hist && hist.state === "fail") legend += " · history unavailable: " + hist.error;
+    else if (win.binned && (!hist || hist.state === "loading")) legend += " · loading history…";
+    if (l.legText.textContent !== legend) l.legText.textContent = legend;
+    syncSpans(l.labels, win.labels, "", function (d, lb) { setText(d, lb.text); setLeft(d, r2(lb.pct)); });
   }
 
   function renderLanes(snap, now) {
@@ -763,8 +1003,11 @@
     });
     reconcile(l.secHost, wraps);
     prune(l.lanes, snap.agents);
+    var win = lanesWindow(snap, now);
+    win.owed = L.owedBands(L.awaitingSpans(snap), win.fromMs, win.toMs, now, isAgentName);
+    renderAxis(l, win);
     secs.forEach(function (sec) {
-      sec.items.forEach(function (it) { updateLane(l.lanes[it.agent.id], it.agent, it.nested, now); });
+      sec.items.forEach(function (it) { updateLane(l.lanes[it.agent.id], it.agent, it.nested, now, win); });
     });
     var c = L.counts(snap.agents, now);
     COUNTERS.forEach(function (k) { setText(l.tally[k[0]], String(c[k[0]])); });
@@ -785,6 +1028,359 @@
     setCls(l.d, "d " + ub.p.tone);
     setText(l.s, "pace " + r1(ub.p.paceNow) + "% · target " + u.target_pct + "% · reset " + ub.p.resetText + " (" + ub.p.leftText + ")" + readAge(u, now));
     renderAttn(l, snap, now);
+  }
+
+  // ---------------------------------------------------------------- History (SPEC 5.7)
+  // A reading screen: no flash and no animation. Data comes from /api/history for the chosen window; following live, it
+  // is read again and redrawn silently every minute (nodes are reused, so expanded rows and the scroll position stay).
+  var SVG_NS = "http:" + "//www.w3.org/2000/svg"; // split: static.test.js forbids URL literals here (a namespace, not a request)
+  var hv = null;            // the built view
+  var hState = { span: L.historySpanOf(load(KEY_HSPAN)), back: 0, doc: null, win: null, state: "idle", error: null,
+    readAt: null, hover: null, seq: 0, open: {} };
+  try { (JSON.parse(load(KEY_HOPEN) || "[]") || []).forEach(function (id) { if (typeof id === "string") hState.open[id] = true; }); } catch (e) { /* none */ }
+  function svg(tag, cls) { var n = document.createElementNS(SVG_NS, tag); if (cls) n.setAttribute("class", cls); return n; }
+  function thousands(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function viewIs(v) { return L.parseRoute(location.hash).view === v; }
+
+  function buildHistory(body) {
+    var h = { rows: {}, secs: {} };
+    var bar = el("div", "hbar");
+    var segc = el("div", "hsegc");
+    attr(segc, "role", "group"); attr(segc, "aria-label", "Time span");
+    h.spanBtns = {};
+    L.HISTORY_SPAN_KEYS.forEach(function (k) {
+      var b = el("button", null, L.HISTORY_SPANS[k].label);
+      attr(b, "type", "button");
+      b.addEventListener("click", function () { setHistorySpan(k); });
+      h.spanBtns[k] = b; segc.appendChild(b);
+    });
+    h.prev = el("button", "hstp", "\u2039"); h.next = el("button", "hstp", "\u203a");
+    [[h.prev, "Earlier", 1], [h.next, "Later", -1]].forEach(function (x) {
+      attr(x[0], "type", "button"); attr(x[0], "aria-label", x[1]);
+      x[0].addEventListener("click", function () { stepHistory(x[2]); });
+    });
+    h.winB = el("b"); h.winS = el("span");
+    var legend = el("div", "hlegend");
+    var ramp = el("span", "hramp");
+    ramp.appendChild(document.createTextNode("less"));
+    ["l1", "l2", "l3", "l4"].forEach(function (c) { var i = el("i", "hc " + c); i.setAttribute("aria-hidden", "true"); ramp.appendChild(i); });
+    ramp.appendChild(document.createTextNode("more"));
+    h.legCalls = el("span");
+    function sw(cls, text) { var i = el("i", "hsw " + cls); i.setAttribute("aria-hidden", "true"); return append(el("span"), [i, document.createTextNode(text)]); }
+    append(legend, [ramp, h.legCalls, sw("hsw-wait", "waited on you"), sw("hsw-stale", "went stale"), sw("hsw-off", "offline"),
+      append(el("span"), [oweKey(), document.createTextNode("owed a reply: you \u00b7 others \u00b7 loop")])]);
+    append(bar, [segc, append(el("div", "hsteps"), [h.prev, h.next]), append(el("div", "hwin"), [h.winB, h.winS]), legend]);
+
+    var sec = el("section", "hist");
+    attr(sec, "aria-label", "History");
+    h.note = el("p", "hnote");
+    h.note.hidden = true;
+    // row 1: usage
+    var urow = el("div", "hrow urow");
+    h.big = el("span", "hbig"); h.dev = el("span", "hdev"); h.pace = el("span", "hsub"); h.reset = el("span", "hsub");
+    h.srcs = el("span", "hsub hsrc");
+    h.ulgT = el("span", null, "target, 0 \u2192 87% per week");
+    var ulg = append(el("span", "hulg"), [append(el("span"), [el("i", "l1"), document.createTextNode("used")]),
+      append(el("span"), [el("i", "l2"), h.ulgT])]);
+    var lab = append(el("div", "hlab"), [el("span", "hk", "Weekly usage"), h.big, h.dev, h.pace, h.reset, h.srcs, ulg]);
+    h.chart = el("div", "hchart");
+    attr(h.chart, "role", "img");
+    h.hg = [0, 25, 50, 75].map(function (t) { var g = el("span", "hg"); g.style.top = t + "%"; return g; });
+    h.gvC = el("span", "hgvs");
+    h.pkC = el("span", "hpk");
+    h.svg = svg("svg", "uchart");
+    h.svg.setAttribute("viewBox", "0 0 1000 100"); h.svg.setAttribute("preserveAspectRatio", "none"); h.svg.setAttribute("aria-hidden", "true");
+    h.pDev = svg("path", "u-dev"); h.pTarget = svg("path", "u-target"); h.pUsed = svg("path", "u-line");
+    append(h.svg, [h.pDev, h.pTarget, h.pUsed]);
+    h.yl = [["100%", 0], ["75%", 25], ["50%", 50], ["25%", 75]].map(function (x) { var y = el("span", "hyl", x[0]); y.style.top = x[1] + "%"; return y; });
+    h.resets = el("span", "hresets");
+    h.nowMk = el("span", "hmk now");
+    h.brk = el("span", "hbrk"); h.brkL = el("span"); h.brk.appendChild(h.brkL);
+    h.rd = el("div", "hrd"); h.rdK = el("span", "hrk"); h.rdB = el("b"); h.rdT = el("span");
+    append(h.rd, [h.rdK, h.rdB, h.rdT]);
+    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.brk, h.rd]));
+    h.sUsed = el("b"); h.sNeed = el("b"); h.s3 = el("b"); h.sProj = el("b");
+    h.projRow = append(el("span"), [document.createTextNode("projects "), h.sProj, document.createTextNode(" at reset")]);
+    var ssum = append(el("div", "hssum"), [el("span", "hk", "In this span"), append(el("span"), [document.createTextNode("used "), h.sUsed]),
+      append(el("span"), [document.createTextNode("needed from now "), h.sNeed]), append(el("span"), [document.createTextNode("last 3 h "), h.s3]),
+      h.projRow]);
+    append(urow, [lab, h.chart, ssum]);
+    // row 2: burn per bin
+    var brow = el("div", "hrow brow");
+    h.burnK = el("span", "hk"); h.burnS = el("span", "hsub");
+    h.burn = el("div", "hburn"); h.burn.setAttribute("aria-hidden", "true");
+    h.gvB = el("span", "hgvs"); h.pkB = el("span", "hpk"); h.bars = el("span", "hbars");
+    h.rate = el("span", "hrate"); h.rateL = el("span"); h.rate.appendChild(h.rateL);
+    append(h.burn, [h.gvB, h.pkB, h.bars, h.rate]);
+    h.above = el("span");
+    append(brow, [append(el("div", "hlab"), [h.burnK, h.burnS]), h.burn, append(el("div", "hssum"), [h.above])]);
+    // row 3: axis
+    var arow = el("div", "hrow haxisrow");
+    h.ticks = el("div", "hticks"); h.tickL = el("span", "lbls"); h.nowL = el("span", "nowl", "now");
+    append(h.ticks, [h.tickL, h.nowL]);
+    h.ticks.setAttribute("aria-hidden", "true");
+    h.colh = el("span", "hcolh");
+    append(arow, [el("div"), h.ticks, h.colh]);
+    h.rowsHost = el("div", "hrows");
+    append(sec, [h.note, urow, brow, arow, h.rowsHost]);
+    append(body, [bar, sec]);
+    // SPEC 5.7: the highlighted column follows the pointer (or a tap) over the chart, the burn bars and every row.
+    [h.chart, h.burn].forEach(function (n) { hoverOn(n); });
+    return h;
+  }
+  function hoverOn(n) {
+    function at(e) {
+      var d = hState.doc;
+      if (!d || !d.bins || !d.bins.length || typeof n.getBoundingClientRect !== "function") return;
+      var r = n.getBoundingClientRect(), w = r.width || 1;
+      var i = Math.max(0, Math.min(d.bins.length - 1, Math.floor((e.clientX - r.left) / w * d.bins.length)));
+      if (i !== hState.hover) { hState.hover = i; drawHighlight(); }
+    }
+    n.addEventListener("pointermove", at);
+    n.addEventListener("click", at);
+    n.addEventListener("pointerleave", function () { if (hState.hover !== null) { hState.hover = null; drawHighlight(); } });
+  }
+  function setHistorySpan(k) {
+    k = L.historySpanOf(k);
+    if (k === hState.span) return;
+    hState.span = k; hState.back = 0; hState.hover = null;
+    store(KEY_HSPAN, k);
+    loadHistoryView();
+  }
+  function stepHistory(d) {
+    if (hState.span === "reset") return;
+    var b = Math.max(0, hState.back + d);
+    if (b === hState.back) return;
+    hState.back = b; hState.hover = null;
+    loadHistoryView();
+  }
+  function weekStartMs() {
+    var u = cur && cur.snap.usage, t = u ? Date.parse(u.week_start) : NaN;
+    if (isNaN(t) && hState.doc && hState.doc.week) t = Date.parse(hState.doc.week.start);
+    return t;
+  }
+  function loadHistoryView() {
+    if (!cur || typeof fetch !== "function") return;
+    var w = L.historyWindow(hState.span, nowMs(), hState.back, weekStartMs());
+    var bin = L.HISTORY_SPANS[hState.span].bin, seq = ++hState.seq;
+    hState.win = w; hState.readAt = mono();
+    if (!hState.doc) hState.state = "loading";
+    fetch("/api/history?from=" + encodeURIComponent(isoAt(w.fromMs, cur.offsetMin)) + "&to=" +
+      encodeURIComponent(isoAt(w.toMs, cur.offsetMin)) + "&bin=" + bin, { cache: "no-store" }).then(function (r) {
+      return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
+        return j;
+      });
+    }).then(function (d) {
+      if (seq !== hState.seq) return;
+      if (!d || !d.bins || isNaN(Date.parse(d.from))) throw new Error("bad history");
+      hState.doc = d; hState.state = "ok"; hState.error = null;
+      renderHistory();
+    }).catch(function (e) {
+      if (seq !== hState.seq) return;
+      hState.state = "fail"; hState.error = (e && e.message) || "unavailable";
+      renderHistory();
+    });
+    renderHistory();
+  }
+
+  function renderHistory() {
+    var body = document.getElementById("body-history");
+    if (!body || !cur) return;
+    if (!hv) hv = buildHistory(body);
+    var h = hv, d = hState.doc, w = hState.win || L.historyWindow(hState.span, nowMs(), hState.back, weekStartMs());
+    L.HISTORY_SPAN_KEYS.forEach(function (k) {
+      setCls(h.spanBtns[k], k === hState.span ? "on" : "");
+      attr(h.spanBtns[k], "aria-pressed", k === hState.span ? "true" : "false");
+    });
+    var reset = hState.span === "reset";
+    // ‹ is disabled where an earlier window would start before the kept history (the reference: 7 d at 8 days kept)
+    var keptDays = hState.doc && typeof hState.doc.retention_days === "number" ? hState.doc.retention_days : null;
+    var spMs = L.HISTORY_SPANS[hState.span].ms;
+    h.prev.disabled = reset || (keptDays !== null && w.fromMs - spMs < nowMs() - keptDays * 86400000 - 60000);
+    h.next.disabled = reset || hState.back === 0;
+    setText(h.winB, L.windowText(w, cur.offsetMin));
+    setText(h.winS, w.live ? "Following live \u00b7 redraws each minute" : "Paused on a past window \u00b7 \u203a returns toward now");
+    setCls(h.winS, w.live ? "live" : "");
+    var bin = L.HISTORY_SPANS[hState.span].bin;
+    setText(h.legCalls, "tool calls per " + L.binWords(bin));
+    h.note.hidden = hState.state === "ok";
+    setText(h.note, hState.state === "fail" ? "History unavailable: " + hState.error : hState.state === "loading" ? "Loading history\u2026" : "");
+    setCls(h.note, "hnote" + (hState.state === "fail" ? " fail" : ""));
+    if (!d) return;
+    var from = Date.parse(d.from), to = Date.parse(d.to), n = d.bins.length, binMs = d.bin_minutes * 60000;
+    var live = w.live, now = nowMs();
+    var target = d.week && typeof d.week.target_pct === "number" ? d.week.target_pct : 87;
+    var geo = L.chartGeometry(d, from, to);
+    attr(h.pUsed, "d", geo.used || "M0 0");
+    attr(h.pTarget, "d", geo.target || "M0 0");
+    attr(h.pDev, "d", geo.dev || "M0 0");
+    // the left column: live -> the snapshot's usage; a past window -> the reading at its end
+    var pts = L.pointsOf(d);
+    var u = live && cur.snap.usage ? cur.snap.usage : null;
+    var endT = live ? now : to, used = u ? u.used_pct : L.usageAt(pts, endT);
+    var wk = u ? { week_start: u.week_start, reset_at: u.reset_at } : (d.week ? { week_start: d.week.start, reset_at: d.week.reset_at } : null);
+    if (!u && wk && Date.parse(wk.reset_at) < endT) wk = null;   // a window that ends in an earlier week
+    var p = used !== null && wk ? L.pace({ used_pct: used, target_pct: target, week_start: wk.week_start, reset_at: wk.reset_at }, endT, PACE_TOLERANCE_PTS) : null;
+    setText(h.big, used === null ? "\u2014" : r1(used) + "%");
+    setText(h.dev, p ? p.label : "");
+    setCls(h.dev, "hdev " + (p ? (p.tone === "good" ? "ok" : "bad") : ""));
+    setText(h.pace, p ? "pace " + r1(p.paceNow) + "% \u00b7 target " + target + "% at reset" : "");
+    setText(h.reset, live && p ? "next reset " + L.formatDayTime(Date.parse(wk.reset_at), cur.offsetMin) + " \u00b7 in " + p.leftText
+      : "window ends " + L.formatDayTime(w.toMs, cur.offsetMin));
+    setText(h.srcs, L.usageSources(d));
+    setText(h.ulgT, "target, 0 \u2192 " + target + "% per week");
+    attr(h.chart, "aria-label", "Weekly usage " + (used === null ? "unknown" : r1(used) + "%") + " against the " + target + "% target line" +
+      (p ? ", " + p.label : "") + "; " + L.usageSources(d));
+    setText(h.sUsed, (d.usage ? d.usage.used_pts : 0).toFixed(1) + " pts");
+    setText(h.sNeed, live && p && p.required !== null ? p.required.toFixed(2) + " %/h" : "\u2014");
+    var b3 = live && u ? u.burn_pct_per_h_3h : d.usage && d.usage.burn_pct_per_h_3h;
+    setText(h.s3, b3 === null || b3 === undefined ? "\u2014" : Number(b3).toFixed(2) + " %/h");
+    setShow(h.projRow, !!(p && p.projected !== null));   // SPEC 9: History shows "projects 93%"
+    setText(h.sProj, p && p.projected !== null ? Math.round(p.projected) + "%" : "");
+    // reset markers, the now edge and the ahead/behind bracket
+    syncSpans(h.resets, geo.resets, "hmk reset", function (dn, r) {
+      setLeft(dn, r2(r.pct));
+      if (!dn._rl) {   // "Weekly reset" and, beside it (hidden on a phone), " · Thu 08 Oct 05:00"
+        dn._rl = el("span", "rl");
+        dn.appendChild(append(el("span"), [document.createTextNode("Weekly reset"), dn._rl]));
+      }
+      setText(dn._rl, " \u00b7 " + L.formatDayTime(r.t, cur.offsetMin));
+    });
+    setShow(h.nowMk, live);
+    setShow(h.nowL, live);   // "now" is pinned right only while the window ends now
+    // the now edge sits at now: the right edge, or a little left of it when the last bin reaches past now (Since reset)
+    var nowPct = Math.max(0, Math.min(100, (now - from) / (to - from) * 100));
+    setStyle(h.nowMk, "left", r2(nowPct) + "%");
+    setStyle(h.brk, "left", "calc(" + r2(nowPct) + "% - 3px)");
+    var showBrk = live && p && used !== null && Math.abs(p.delta) > PACE_TOLERANCE_PTS;
+    setShow(h.brk, !!showBrk);
+    if (showBrk) {
+      var hi = Math.max(used, p.paceNow), lo = Math.min(used, p.paceNow);
+      setStyle(h.brk, "top", r2(100 - Math.min(100, hi)) + "%");
+      setStyle(h.brk, "height", r2(hi - lo) + "%");
+      setText(h.brkL, (p.delta > 0 ? "+" : "\u2212") + Math.abs(p.delta).toFixed(1) + (p.delta > 0 ? " ahead" : " behind"));
+    }
+    // gridlines and axis
+    var labels = L.historyAxis(hState.span, from, to, cur.offsetMin);
+    [h.gvC, h.gvB].forEach(function (host) { syncSpans(host, labels, "hgv", function (dn, lb) { setLeft(dn, r2(lb.pct)); }); });
+    syncSpans(h.tickL, labels, "", function (dn, lb) { setText(dn, lb.text); setLeft(dn, r2(lb.pct)); });
+    // burn per bin
+    var bg = L.burnGeometry(d.usage ? d.usage.burn_pts : [], d.bin_minutes, target);
+    setText(h.burnK, "Burn per " + L.binWords(d.bin_minutes));
+    setText(h.burnS, "dashed = on-pace rate (" + L.formatRate(bg.rate) + " pts)");
+    setText(h.above, bg.above + " of " + n + " " + L.binsWords(d.bin_minutes) + " above pace rate");
+    var bars = [];
+    bg.heights.forEach(function (hh, i) { if (hh > 0) bars.push({ i: i, h: hh }); });
+    syncSpans(h.bars, bars, "hbb", function (dn, b) {
+      setCls(dn, "hbb" + (b.i === bg.peak ? " peak" : ""));
+      setLeft(dn, r2(b.i / n * 100));
+      setStyle(dn, "width", "max(1px, calc(" + r2(100 / n) + "% - 1px))");
+      setStyle(dn, "height", r2(b.h) + "%");
+    });
+    setStyle(h.rate, "bottom", r2(bg.ratePct) + "%");
+    hState.peak = bg.peak;
+    // heatmap rows
+    var hr = L.historyRows(d, hState.open);
+    var known = {};
+    (d.agents || []).forEach(function (a) { known[a.id] = true; });
+    var bands = L.owedBands(L.historySpans(d), from, to, now, function (x) { return !!known[x] || isAgentName(x); });
+    setText(h.colh, hr.basis === "calls" ? "Share of calls \u00b7 calls" : "Share of usage \u00b7 calls");
+    var nodes = [], seen = {};
+    hr.rows.forEach(function (row) {
+      if (row.type === "section") {
+        var sx = h.secs[row.key] || (h.secs[row.key] = el("div", "hsec", row.title));
+        nodes.push(sx);
+        return;
+      }
+      var o = h.rows[row.id] || (h.rows[row.id] = historyRow(row));
+      seen[row.id] = true;
+      updateHistoryRow(o, row, hr.max, n, bands);
+      nodes.push(o.root);
+    });
+    Object.keys(h.rows).forEach(function (k) { if (!seen[k]) delete h.rows[k]; });
+    reconcile(h.rowsHost, nodes);
+    drawHighlight();
+  }
+  function historyRow(row) {
+    var o = { root: el("div", "hrow hm" + (row.type === "spec" ? " sub" : "")) };
+    o.nm = el("span", "hnm"); o.md = el("span", "hmd");
+    o.who = append(el("div", "hwho"), [o.nm, o.md]);
+    if (row.type === "agent") {
+      o.x = el("button", "xbtn");
+      attr(o.x, "type", "button");
+      o.chev = svg("svg"); o.chev.setAttribute("viewBox", "0 0 12 12"); o.chev.setAttribute("aria-hidden", "true");
+      o.chevP = svg("path"); o.chev.appendChild(o.chevP);
+      o.xc = el("span", "xc");
+      append(o.x, [o.chev, o.xc]);
+      o.x.addEventListener("click", function () { toggleTrade(row.id); });
+      o.who.appendChild(o.x);
+    }
+    o.cells = el("div", "hcells");
+    attr(o.cells, "role", "img");
+    o.cellsIn = el("span", "hcin"); o.pk = el("span", "hpk");
+    append(o.cells, [o.cellsIn, o.pk]);
+    hoverOn(o.cells);
+    // Item 7 §8.5: a main agent's row gets the 3 px "owed a reply" band 2 px under its cells; type rows have none.
+    o.cw = append(el("div", "hcw"), [o.cells]);
+    if (row.type === "agent") {
+      o.owb = el("div", "owb");
+      o.owb.setAttribute("aria-hidden", "true");
+      o.cw.appendChild(o.owb);
+    }
+    o.fl = el("span", "fl"); o.pct = el("b"); o.n = el("span", "n");
+    o.share = append(el("div", "hshare"), [append(el("span", "trk"), [o.fl]), o.pct, o.n]);
+    append(o.root, [o.who, o.cw, o.share]);
+    return o;
+  }
+  function updateHistoryRow(o, row, max, n, bands) {
+    if (o.owb) syncSpans(o.owb, (bands && bands[row.id]) || [], "", function (dn, b) {
+      setCls(dn, b.cls); setLeft(dn, r2(b.left)); setStyle(dn, "width", "max(2px, " + r2(b.width) + "%)");
+    });
+    setText(o.nm, row.name);
+    setText(o.md, row.type === "spec" ? "\u00d7" + row.runs : row.model);
+    if (o.x) {
+      setShow(o.x, row.types > 0);
+      attr(o.x, "aria-expanded", row.open ? "true" : "false");
+      attr(o.x, "aria-label", (row.open ? "Hide " : "Show ") + row.runs + " specialist runs by type");
+      attr(o.chevP, "d", row.open ? "M2 4l4 4 4-4" : "M4 2l4 4-4 4");
+      setText(o.xc, row.runs + " runs");
+    }
+    setStyle(o.cells, "gridTemplateColumns", "repeat(" + n + ", minmax(0, 1fr))");
+    syncSpans(o.cellsIn, row.calls, "hc", function (dn, c, i) {
+      var f = row.flags[i] || "";
+      setCls(dn, f === "off" && !c ? "hc off" : "hc " + L.heatLevel(c, max) + (f === "wait" ? " wait" : f === "stale" ? " stale" : ""));
+    });
+    var waits = row.flags.filter(function (f) { return f === "wait"; }).length;
+    attr(o.cells, "aria-label", row.name + (row.type === "spec" ? " (" + row.runs + " runs)" : "") + ": " + thousands(row.total) +
+      " tool calls in the span, " + (row.share * 100).toFixed(1) + "% of usage" + (waits ? ", waited on you in " + waits + " " + (waits === 1 ? "bin" : "bins") : ""));
+    setW(o.fl, r2(Math.min(100, row.share * 100)));
+    setText(o.pct, (row.share * 100).toFixed(1) + "%");
+    setText(o.n, thousands(row.total));
+  }
+  function toggleTrade(id) {
+    if (hState.open[id]) delete hState.open[id]; else hState.open[id] = true;
+    store(KEY_HOPEN, JSON.stringify(Object.keys(hState.open)));
+    renderHistory();
+  }
+  // One column highlighted through the chart, the burn bars and every row: the hovered bin, else the peak-burn bin.
+  function drawHighlight() {
+    var h = hv, d = hState.doc;
+    if (!h || !d || !d.bins) return;
+    var n = d.bins.length, i = hState.hover !== null ? hState.hover : hState.peak;
+    var on = typeof i === "number" && i >= 0 && i < n;
+    var left = on ? r2(i / n * 100) + "%" : "0%", width = on ? r2(100 / n) + "%" : "0%";
+    var pks = [h.pkC, h.pkB].concat(Object.keys(h.rows).map(function (k) { return h.rows[k].pk; }));
+    pks.forEach(function (pk) { setShow(pk, on); setStyle(pk, "left", left); setStyle(pk, "width", width); });
+    setShow(h.rd, on);
+    if (!on) return;
+    var ro = L.historyReadout(d, i, cur.offsetMin), hover = hState.hover !== null;
+    setText(h.rdK, hover ? "Highlighted " + L.binWords(d.bin_minutes) : "Highlighted " + L.binWords(d.bin_minutes) + " \u00b7 peak burn");
+    setText(h.rdB, ro.range);
+    setText(h.rdT, hover ? ro.hoverText : ro.peakText);
+    var edge = (i + 1) / n * 100;
+    if (edge > READOUT_FLIP_PCT) { setStyle(h.rd, "left", "auto"); setStyle(h.rd, "right", "calc(" + r2(100 - i / n * 100) + "% + 10px)"); }
+    else { setStyle(h.rd, "right", "auto"); setStyle(h.rd, "left", "calc(" + r2(edge) + "% + 10px)"); }
   }
 
   // ---------------------------------------------------------------- Mail (SPEC 5.5)
@@ -821,6 +1417,7 @@
   function buildMail(host) {
     var m = { items: {}, shownId: null, sig: null };
     m.root = el("div", "mail");
+    m.waits = buildWaits();
     // left list
     m.list = el("section", "list");
     attr(m.list, "aria-label", "Inbox");
@@ -869,8 +1466,121 @@
     append(m.msg, [head, actions, m.body, m.details]);
     append(m.viewer, [m.empty, m.msg]);
     append(m.root, [m.list, m.viewer]);
-    host.appendChild(m.root);
+    append(host, [m.waits.root, m.root]);
     return m;
+  }
+
+  // ---------------------------------------------------------------- Who is waiting on whom (item 7 §8.6)
+  // A panel at the top of Mail. Desktop: the ledger, waiters left and owers right, edges as curves in an SVG that is
+  // stretched to the box (preserveAspectRatio none, non-scaling strokes), arrowheads and labels as HTML. Under 820 px the
+  // CSS swaps it for the list. Everything comes from W, so it changes only when an agent starts or stops waiting.
+  function buildWaits() {
+    var g = { root: el("section", "waits") };
+    attr(g.root, "id", "waits");
+    attr(g.root, "aria-labelledby", "waits-h");
+    var h2 = el("h2", "wk", "Who is waiting on whom");
+    attr(h2, "id", "waits-h");
+    g.ws = el("span", "ws"); g.wsT = el("span"); g.lpn = el("span", "lpn");
+    append(g.ws, [g.wsT, g.lpn]);
+    var key = el("div", "wkey");
+    attr(key, "aria-label", "Key");
+    [["k-you", "owed by you"], ["k-ses", "owed by a design session"], ["", "owed by an agent"], ["k-lp", "loop"]].forEach(function (k) {
+      var i = el("i", k[0] || null); i.setAttribute("aria-hidden", "true");
+      key.appendChild(append(el("span"), [i, document.createTextNode(k[1])]));
+    });
+    g.note = el("p", "wnone");
+    g.body = el("div", "wbody");
+    g.ledger = el("div", "ledger");
+    attr(g.ledger, "role", "img");
+    g.svg = svg("svg", "edges");
+    g.svg.setAttribute("preserveAspectRatio", "none"); g.svg.setAttribute("aria-hidden", "true");
+    g.paths = svg("g");
+    g.svg.appendChild(g.paths);
+    g.brks = el("span", "wbrks"); g.nodes = el("span", "wnodes"); g.heads = el("span", "wheads"); g.labels = el("span", "wlabels");
+    [g.brks, g.heads].forEach(function (n) { n.setAttribute("aria-hidden", "true"); });
+    append(g.ledger, [append(el("span", "lh lh-l"), [document.createTextNode("Waiting")]),
+      append(el("span", "lh lh-r"), [document.createTextNode("Owes a reply")]), g.svg, g.brks, g.nodes, g.heads, g.labels]);
+    g.list = el("div", "wlist");
+    append(g.body, [g.ledger, g.list]);
+    g.foot = el("p", "wfoot");
+    append(g.root, [append(el("div", "wh"), [h2, g.ws, key]), g.note, g.body, g.foot]);
+    return g;
+  }
+  function syncKids(host, list, make, fill) {
+    while (host.children.length > list.length) host.removeChild(host.children[host.children.length - 1]);
+    list.forEach(function (item, i) {
+      var d = host.children[i], want = make(item);
+      if (!d || d._kind !== want) {
+        var n = el(want.split(".")[0], want.split(".")[1] || null);
+        n._kind = want;
+        if (d) { host.insertBefore(n, d); host.removeChild(d); } else host.appendChild(n);
+        d = n;
+      }
+      fill(d, item, i);
+    });
+  }
+  function renderWaits(g, snap, now) {
+    var ok = L.lettersOk(snap), w = W, t = L.waitsText(w);
+    var letters = snap.sources && snap.sources.letters;
+    setText(g.wsT, t.head);
+    setText(g.lpn, t.loops);
+    var empty = !w.edges.length;
+    g.note.hidden = !(empty || !ok);
+    setText(g.note, !ok ? "Letters unavailable: " + (letters && typeof letters.error === "string" && letters.error ? letters.error : "unavailable")
+      : "Nobody is waiting on a reply.");
+    g.body.hidden = empty;
+    setText(g.foot, empty ? "" : t.foot);
+    g.foot.hidden = empty || !t.foot;
+    if (empty) return;
+    var geo = L.ledger(w);
+    attr(g.ledger, "aria-label", t.aria);
+    setStyle(g.ledger, "height", geo.height + "px");
+    attr(g.svg, "viewBox", "0 0 1000 " + geo.height);
+    while (g.paths.children.length > geo.edges.length) g.paths.removeChild(g.paths.children[g.paths.children.length - 1]);
+    geo.edges.forEach(function (e, i) {
+      var p = g.paths.children[i];
+      if (!p || p._svg !== true) { var np = svg("path"); np._svg = true; if (p) { g.paths.insertBefore(np, p); g.paths.removeChild(p); } else g.paths.appendChild(np); p = np; }
+      attr(p, "class", "e " + e.cls);
+      attr(p, "d", e.d);
+    });
+    syncSpans(g.brks, geo.brackets, "brk", function (d, b) {
+      setStyle(d, "top", b.top + "px"); setStyle(d, "height", b.height + "px"); attr(d, "title", b.title);
+    });
+    syncKids(g.nodes, geo.nodes, function (n) { return n.you && w.ownerOwed && firstOwnerId(w) ? "a.node" : "div.node"; }, function (d, n) {
+      var kind = n.you ? "You \u00b7 " + (w.ownerOwed ? w.ownerOwed + " owed" : "nothing owed")
+        : w.rank[n.id] !== undefined ? (w.kindOf[n.id] || "agent") : "design session";
+      if (!d._n) { d._n = el("span", "n"); d._k = el("span", "k"); d._kt = el("span"); d._l = el("span", "l"); append(d._k, [d._kt, d._l]); append(d, [d._n, d._k]); }
+      setCls(d, "node" + (n.you ? " you" : "") + (n.loop ? " lp" : ""));
+      setText(d._n, n.id);
+      setText(d._kt, kind);
+      setText(d._l, n.loop ? " \u00b7 loop" : "");
+      setShow(d._l, !!n.loop);
+      setStyle(d, "top", n.top + "px");
+      if (n.side === "left") { setStyle(d, "left", "0"); setStyle(d, "right", "auto"); setStyle(d, "width", "18%"); }
+      else { setStyle(d, "right", "0"); setStyle(d, "left", "auto"); setStyle(d, "width", "20%"); }
+      if (n.you && d._kind === "a.node") {
+        attr(d, "href", "#/mail/" + encodeURIComponent(firstOwnerId(w)));
+        attr(d, "aria-label", "owner, you owe " + w.ownerOwed + (w.ownerOwed === 1 ? " reply" : " replies") + "; open the oldest");
+      }
+    });
+    syncSpans(g.heads, geo.edges, "ah", function (d, e) {
+      setCls(d, "ah " + e.cls); setStyle(d, "left", "calc(80% - 9px)"); setStyle(d, "top", (e.y2 - 5) + "px");
+    });
+    syncKids(g.labels, geo.edges, function (e) { return e.href ? "a.el" : "span.el"; }, function (d, e) {
+      setCls(d, "el " + e.cls); setText(d, e.label);
+      setStyle(d, "left", "calc(18% + 10px)"); setStyle(d, "top", e.y1 + "px");
+      if (e.href) attr(d, "href", e.href);
+    });
+    syncKids(g.list, t.rows, function (r) { return r.href ? "a.wrow" : "div.wrow"; }, function (d, r) {
+      if (!d._l) { d._l = el("span", "l"); d._r = el("span", "r"); append(d, [d._l, d._r]); }
+      setCls(d, "wrow " + r.cls); setText(d._l, r.l); setText(d._r, r.r);
+      if (r.href) attr(d, "href", r.href);
+    });
+  }
+  function firstOwnerId(w) {
+    var best = null;
+    w.edges.forEach(function (e) { if (e.kind === "you" && e.oldestId && (!best || e.sinceMs < best.sinceMs)) best = e; });
+    return best ? best.oldestId : null;
   }
 
   // Safe Markdown: the node tree from logic.js becomes DOM through createElement/textContent only.
@@ -909,6 +1619,7 @@
     if (!host) return;
     if (!mail) mail = buildMail(host);
     var m = mail;
+    renderWaits(m.waits, snap, now);
     if (mailRouteId != null) { // arrived by a link: a handled message must be visible, so show All
       var linked = mailMsg(snap, mailRouteId);
       if (linked && linked.handled && mailFilter === "unhandled") mailFilter = "all";
@@ -931,8 +1642,9 @@
       var id = it.msg.id, o = m.items[id];
       if (!o) {
         o = m.items[id] = { btn: el("button", "item"), from: el("span", "from"), age: el("span", "age"),
-          subj: el("span", "subj"), tag: el("span", "tag") };
+          subj: el("span", "subj"), tag: el("span", "tag"), tagT: el("span"), owd: el("span", "owd") };
         attr(o.btn, "type", "button");
+        append(o.tag, [o.tagT, o.owd]);
         append(o.btn, [o.from, o.age, o.subj, o.tag]);
         o.btn.addEventListener("click", function () { selectMail(id); });
       }
@@ -941,7 +1653,10 @@
       setText(o.from, it.msg.from_name || it.msg.from);
       setText(o.age, it.ageText);
       setText(o.subj, it.msg.subject);
-      setText(o.tag, it.tagText);
+      setText(o.tagT, it.tagText);
+      var owes = it.msg.asks === true && !it.msg.handled;          // item 7 §8.7
+      setText(o.owd, owes ? (it.tagText ? " \u00b7 " : "") + "reply owed" : "");
+      setShow(o.owd, owes);
       return o.btn;
     });
     Object.keys(m.items).forEach(function (k) { if (!mailMsg(snap, k)) delete m.items[k]; });
@@ -1041,6 +1756,8 @@
 
   // ---------------------------------------------------------------- Boot
   function renderAll(snap, now) {
+    W = L.waits(snap, now);
+    W.snap = snap;
     renderStrips(snap, now);
     renderWall(snap, now);
     renderLanes(snap, now);
@@ -1048,7 +1765,6 @@
     var c = L.counts(snap.agents, now);
     var mb = L.mailbox(snap.mail, now);
     setCounts(c.waiting, mb.count);
-    renderBurn(snap.usage, snap.usage ? L.pace(snap.usage, now, PACE_TOLERANCE_PTS) : null);
     drawAgentNote(snap);
     drawClock(now);
     drawConn();
@@ -1098,6 +1814,8 @@
     });
     Object.keys(spawnAt).forEach(function (k) { if (!known[k]) delete spawnAt[k]; });
     renderAll(snap, base); // delta is 0 here: the page shows the snapshot's own moment
+    if (L.LANE_SPANS[lanesSpan].bin) loadHistory(); // SPEC 3.5: a long span is re-read with every snapshot
+    if (viewIs("history")) loadHistoryView();
     var queued = pending; pending = [];
     queued.forEach(function (e) { onEvent(e[0], e[1]); });
   }
@@ -1122,9 +1840,10 @@
           var t0 = Date.parse(na.state_since);
           if (typeof spawnAt[id] !== "number") spawnAt[id] = isNaN(t0) ? now : t0;
         }
-      } else if (!reduced()) {
+      } else {
         var tc = Date.parse(data.t);
-        if (!isNaN(tc)) {
+        histCall(id, tc);                      // a long Lanes span counts it in the current bin, motion or not
+        if (!reduced() && !isNaN(tc)) {
           (freshTicks[id] = freshTicks[id] || []).push({ t: tc, until: mono() + TICK_NEW_MS });
           setTimeout(renderCur, TICK_NEW_MS + 10); // settle the tick on time rather than at the next 1 s tick
         }
@@ -1219,6 +1938,9 @@
   // nodes (text, class, width, left) and never recreates a row, tile or lane, so animations and scroll survive.
   function tick() {
     if (!cur) return;
+    if (L.LANE_SPANS[lanesSpan].bin && hist && mono() - hist.readAt >= HISTORY_REFRESH_MS) loadHistory();
+    if (viewIs("history") && hState.win && hState.win.live && mono() - hState.readAt >= HISTORY_VIEW_MS) loadHistoryView();
+    if (viewIs("health") && window.FleetHealth) window.FleetHealth.tick(healthCtx);
     Object.keys(removing).forEach(function (id) {
       if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row
     });

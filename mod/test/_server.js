@@ -1,4 +1,4 @@
-// Reference collector for the tests: HTTP/1.1 on a Unix socket, protocol v1.1.
+// Reference collector for the tests: HTTP/1.1 on a Unix socket, protocol v1.3.
 // 204 accepted; 409 'need hello' for an unknown session; 400/411/413 for malformed or oversize requests.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -17,8 +17,8 @@ export const nodeFetch = (url, init) => new Promise((resolve, reject) => {
   req.on('error', reject); req.end(init.body);
 });
 
-const KEYS = ['v', 'event', 'session', 'agent', 'model', 'state', 'tool', 'title', 'done', 'total', 'context_pct', 'tokens', 'subagent', 'name', 'task'];
-const EVENTS = ['hello', 'ping', 'state', 'tool', 'task', 'context', 'subagent_start', 'subagent_stop', 'bye'];
+const KEYS = ['v', 'event', 'session', 'agent', 'model', 'state', 'tool', 'title', 'done', 'total', 'context_pct', 'tokens', 'subagent', 'name', 'task', 'call', 'resume', 'context_tokens', 'context_limit', 'context_limit_kind', 'window', 'pct', 'resets_at'];
+const EVENTS = ['hello', 'ping', 'state', 'tool', 'task', 'context', 'subagent_start', 'subagent_stop', 'bye', 'tool_done', 'rate_limit'];
 
 export async function startServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'emon-'));

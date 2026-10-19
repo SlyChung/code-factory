@@ -9,6 +9,7 @@ import { Controller } from '../lib/controller.js';
 import * as X from '../lib/extract.js';
 
 let ctl = null;
+let calls = 0;   // tool calls started in this module load
 
 function io($) {
   return {
@@ -19,6 +20,7 @@ function io($) {
     cwd: () => $.session.cwd(),
     agentList: () => $.agent.list(),
     model: () => $.session.model(),
+    usage: (args) => $.session.usage(args),
     pluginRoot: () => $.plugin.root,
     fetch: (url, init) => $.http.fetch(url, init),
     after: (ms, fn) => $.clock.after(ms, fn),
@@ -33,15 +35,21 @@ function note($, kind, pick) {
 
 export const register = (on) => {
   ctl = new Controller();
+  calls = 0;
 
+  // A tool call is in flight from here until next(e) settles (v1.3 `tool` with `call`, then `tool_done`). The call number
+  // is this module's own counter; the engine's tool_use_id is never read. next(e)'s result, or its rejection, is
+  // handed back unchanged.
   on('tool.call', async ($, e, next) => {
-    note($, 'tool.call', () => X.fromToolCall(e));
-    if (e && e.tool === 'TaskCreate') {
+    const call = ++calls;
+    note($, 'tool.call', () => X.fromToolCall(e, call));
+    try {
       const r = await next(e);
-      note($, 'task.created', () => X.fromTaskCreateResult(r, e));
+      if (e && e.tool === 'TaskCreate') note($, 'task.created', () => X.fromTaskCreateResult(r, e));
       return r;
+    } finally {
+      note($, 'tool.done', () => ({ call }));
     }
-    return next(e);
   });
   on('session.start', ($, e, next) => { note($, 'session.start', () => ({})); return next(e); });
   on('session.end', ($, e, next) => { note($, 'session.end', () => X.fromSessionEnd(e)); return next(e); });
