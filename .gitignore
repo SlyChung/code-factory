@@ -6,6 +6,7 @@
 id_rsa*
 id_ed25519*
 mailroom.env
+mailroom.json
 *token*
 data/
 *.log
