@@ -1,0 +1,6 @@
+# The launchers arrived with Windows line endings on 10-11 and one failed at once.
+# Everything in this repository is stored and checked out with LF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

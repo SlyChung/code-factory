@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "additionalDirectories": [
+      "~/Projects/ELIOT/correspondence"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/Projects/ELIOT/_tools/drain-inbox.sh vault",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  },
+  "crossSessionInbound": "accept",
+  "autoCompactWindow": 400000,
+  "model": "opus",
+  "statusLine": {
+    "type": "command",
+    "command": "python3 $HOME/Projects/ELIOT/_tools/write_fence/statusline_meter.py",
+    "refreshInterval": 60
+  }
+}

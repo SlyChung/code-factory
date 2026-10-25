@@ -1,0 +1,27 @@
+# secrets and runtime state never enter this repository
+*.env
+.env*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+mailroom.env
+*token*
+data/
+*.log
+
+# build and tool clutter
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+.pytest_cache/
+.mypy_cache/
+dist/
+build/
+.DS_Store
+Thumbs.db
+
+# this machine's session settings for the millwright (fence lane, model); never part of the kit
+.claude/settings.local.json

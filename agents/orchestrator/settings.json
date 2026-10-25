@@ -1,0 +1,45 @@
+{
+  "permissions": {
+    "additionalDirectories": [
+      "~/Projects/ELIOT"
+    ],
+    "deny": [
+      "Read(/~/Projects/ELIOT/_claude_docs/_claude_docs/03 Registers/Where This Is Going and What Gates It.md)"
+    ],
+    "allow": [
+      "Edit(/~/Projects/ELIOT/correspondence/**)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/Projects/ELIOT/_tools/drain-inbox.sh orchestrator",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'timeout 5 python3 $HOME/Projects/ELIOT/_tools/write_fence/hook.py --agent orchestrator; rc=$?; [ \"$rc\" -eq 0 ] && exit 0; [ \"$rc\" -eq 2 ] || echo \"REFUSED by the ELIOT write fence  [FAIL_CLOSED]: the hook did not run cleanly (status $rc: 124 timeout, 127 missing interpreter or script, else a crash)\" >&2; exit 2'",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "crossSessionInbound": "accept",
+  "autoCompactWindow": 500000,
+  "model": "sonnet",
+  "statusLine": {
+    "type": "command",
+    "command": "python3 $HOME/Projects/ELIOT/_tools/write_fence/statusline_meter.py",
+    "refreshInterval": 60
+  }
+}

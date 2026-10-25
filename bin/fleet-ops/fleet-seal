@@ -1,0 +1,203 @@
+#!/usr/bin/python3 -I
+"""fleet-seal <path>: make one file or directory under ELIOT/data/primary/ append-only. There is no way back here.
+
+Runs as root through one sudoers line for its absolute path (/usr/local/sbin/fleet-seal). Its installed copy
+must be root-owned, mode 0755, outside every agent's write reach. It imports nothing from this repository.
+
+Accepts a path only if it has no `..`, lies under the data/primary directory of the user who ran sudo, and
+no component of it below data/primary is a symlink. The path is walked with O_NOFOLLOW descriptors and the
+flag is set on the descriptor of the inode that was checked, so a swap after the check changes nothing.
+The append-only flag (FS_APPEND_FL) is added with the ioctl chattr itself uses; the flag is never cleared here.
+Exit 0 ok, 2 refused, 1 error.
+"""
+import array
+import errno
+import fcntl
+import json
+import os
+import pwd
+import re
+import stat
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+FS_IOC_GETFLAGS = 0x80086601
+FS_IOC_SETFLAGS = 0x40086602
+FS_APPEND_FL = 0x00000020
+DATA_RELATIVE = ("Documents", "Projects", "ELIOT", "data", "primary")
+LOG_PARTS = ("fleet-ops", "fleet-ops.log")
+LSATTR = "/usr/bin/lsattr"
+
+
+class Refused(Exception):
+    pass
+
+
+class Failed(Exception):
+    pass
+
+
+def log_line(args, status):
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    status = re.sub(r"\s+", " ", str(status)).strip()[:300]
+    return "\t".join([stamp, "fleet-seal", json.dumps(list(args)), "-", status]) + "\n"
+
+
+def append_log(data_root, line, uid, gid):
+    """Append one line to <data_root>/fleet-ops/fleet-ops.log without following a symlink, as root.
+
+    A directory or file this creates is handed to the user who ran sudo, so that user's own scripts can still append.
+    """
+    fd = os.open(data_root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in LOG_PARTS[:-1]:
+            try:
+                os.mkdir(part, 0o755, dir_fd=fd)
+                os.chown(part, uid, gid, dir_fd=fd, follow_symlinks=False)
+            except FileExistsError:
+                pass
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        existed = True
+        try:
+            os.stat(LOG_PARTS[-1], dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            existed = False
+        out = os.open(LOG_PARTS[-1], os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644, dir_fd=fd)
+        try:
+            if not existed:
+                os.fchown(out, uid, gid)
+            os.write(out, line.encode("utf-8"))
+        finally:
+            os.close(out)
+    finally:
+        os.close(fd)
+
+
+def open_checked(path, data_root):
+    """-> (fd, kind) of the checked inode, or raise Refused. data_root is the directory the path must be under."""
+    if not isinstance(path, str) or not path:
+        raise Refused("no path given")
+    if "\0" in path:
+        raise Refused("the path contains a NUL byte")
+    if ".." in path.split("/"):
+        raise Refused("the path contains '..'")
+    absolute = path if path.startswith("/") else os.path.join(os.getcwd(), path)
+    absolute = os.path.normpath(absolute) if ".." not in absolute.split("/") else absolute
+    try:
+        real_root = os.path.realpath(data_root)
+        if not os.path.isdir(real_root):
+            raise Refused("%s does not exist" % data_root)
+    except OSError as error:
+        raise Refused("cannot read %s: %s" % (data_root, error))
+    for base in (data_root.rstrip("/"), real_root.rstrip("/")):
+        if absolute.startswith(base + "/"):
+            parts = [p for p in absolute[len(base) + 1:].split("/") if p]
+            break
+    else:
+        raise Refused("%s is not under %s" % (path, data_root))
+    if not parts:
+        raise Refused("that is data/primary itself, not something under it")
+    fd = os.open(real_root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for index, part in enumerate(parts):
+            last = index == len(parts) - 1
+            try:
+                info = os.stat(part, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                raise Refused("%s does not exist" % path)
+            if stat.S_ISLNK(info.st_mode):
+                raise Refused("%s is, or passes through, a symlink" % path)
+            if last:
+                if stat.S_ISREG(info.st_mode):
+                    return os.open(part, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), "file"
+                if stat.S_ISDIR(info.st_mode):
+                    return os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd), "directory"
+                raise Refused("%s is neither a regular file nor a directory" % path)
+            if not stat.S_ISDIR(info.st_mode):
+                raise Refused("%s passes through something that is not a directory" % path)
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise Refused("%s is, or passes through, a symlink" % path)
+        raise Failed("cannot open %s: %s" % (path, error))
+    except Refused:
+        os.close(fd)
+        raise
+    raise Refused("%s could not be resolved" % path)
+
+
+def add_append_only(fd):
+    """Set the append-only attribute on the open inode: read the flags, OR in FS_APPEND_FL, write them back."""
+    buffer = array.array("i", [0])
+    fcntl.ioctl(fd, FS_IOC_GETFLAGS, buffer, True)
+    buffer[0] = buffer[0] | FS_APPEND_FL
+    fcntl.ioctl(fd, FS_IOC_SETFLAGS, buffer)
+
+
+def lsattr_of(path, command=LSATTR):
+    result = subprocess.run([command, "-d", path], capture_output=True, text=True)
+    return (result.stdout + result.stderr).strip()
+
+
+def seal(path, data_root, setter=add_append_only, lister=lsattr_of):
+    fd, kind = open_checked(path, data_root)
+    try:
+        try:
+            setter(fd)
+        except OSError as error:
+            raise Failed("could not set the append-only attribute on %s: %s" % (path, error))
+    finally:
+        os.close(fd)
+    return lister(path)
+
+
+def main(argv=None, environ=None, geteuid=os.geteuid, home_of=None, setter=add_append_only, lister=lsattr_of):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    environ = os.environ if environ is None else environ
+    home_of = home_of or (lambda user: pwd.getpwnam(user).pw_dir)
+    data_root, ids, code, status = None, (0, 0), 0, "ok"
+    user = environ.get("SUDO_USER")
+    try:
+        if user and user != "root":
+            try:
+                record = pwd.getpwnam(user)
+                ids = (record.pw_uid, record.pw_gid)
+                data_root = os.path.join(home_of(user), *DATA_RELATIVE)
+            except KeyError:
+                data_root = None
+        if "CLAUDECODE" in environ:
+            raise Refused("CLAUDECODE is set: this runs only from the owner's own shell")
+        if geteuid() != 0:
+            raise Refused("run it through sudo, as the sudoers line allows")
+        if data_root is None:
+            raise Refused("SUDO_USER is not set to a known user: run it with sudo from the owner's own account")
+        if len(argv) != 1 or argv[0].startswith("-"):
+            raise Refused("usage: fleet-seal <path under data/primary>  (one path; there are no options)")
+        listing = seal(argv[0], data_root, setter, lister)
+        print("sealed: " + argv[0])
+        print(listing)
+    except Refused as refusal:
+        print("fleet-seal: refused: %s" % refusal, file=sys.stderr)
+        code, status = 2, "refused: %s" % refusal
+    except Failed as failure:
+        print("fleet-seal: error: %s" % failure, file=sys.stderr)
+        code, status = 1, "error: %s" % failure
+    except Exception as unexpected:
+        print("fleet-seal: error: %s: %s" % (type(unexpected).__name__, unexpected), file=sys.stderr)
+        code, status = 1, "error: %s: %s" % (type(unexpected).__name__, unexpected)
+    if data_root is not None:
+        try:
+            append_log(data_root, log_line(argv, status), *ids)
+        except OSError as error:
+            print("fleet-seal: could not append to the run log (%s)" % error, file=sys.stderr)
+            code = code or 1
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

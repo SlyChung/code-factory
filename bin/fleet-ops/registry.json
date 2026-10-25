@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "_comment": "Read by fleet-apply and fleet-repo-new. Paths are relative to the ELIOT root; {ROOT} and {HOME} are filled in at run time. Documented in README.md.",
+  "crontab_installer": {
+    "version": 1,
+    "canonical_repo": "pipelines/weather_pipeline",
+    "sha256": "861fbcf383a95a3e177c007578d95ddd2fadef6cf4e9ad0658a5fd049e61ac6f",
+    "accepted_variants": []
+  },
+  "trades": ["daemons", "pipelines", "parsers"],
+  "repos": {
+    "trunk": {
+      "steps": [
+        {"kind": "crontab", "block": "memory_trunk", "accepted_variants": ["afa0ec5fec7222673adb5038e919fd7962f4e6572179d4727e47bad6c54c95a1"]},
+        {
+          "kind": "unit:/usr/bin/python3 tools/print_commit_units.py --inbox {ROOT}/data/inbox --python {HOME}/miniconda3/envs/eliot_trunk/bin/python3",
+          "apply": "run-printed-until:# Check.",
+          "units": ["trunk-commit*"]
+        }
+      ]
+    },
+    "graph": {"kind": "crontab", "block": "graph"},
+    "daemons/dragoman": {"kind": "crontab", "block": "dragoman"},
+    "daemons/sandman": {"kind": "crontab", "block": "sandman_daemon"},
+    "pipelines/calendar_pipeline": {"kind": "crontab", "block": "calendar_sense"},
+    "pipelines/drop_pipeline": {
+      "steps": [
+        {"kind": "crontab", "block": "drop_pipeline"},
+        {"kind": "unit:.venv/bin/python tools/install_watch_units.py", "units": ["drop-watch*"]}
+      ]
+    },
+    "pipelines/email_pipeline": {"kind": "crontab", "block": "email_pipeline"},
+    "pipelines/price_pipeline": {"kind": "crontab", "block": "price_pipeline", "accepted_variants": ["afa0ec5fec7222673adb5038e919fd7962f4e6572179d4727e47bad6c54c95a1"]},
+    "pipelines/run_watcher": {"kind": "crontab", "block": "run_watcher", "accepted_variants": ["afa0ec5fec7222673adb5038e919fd7962f4e6572179d4727e47bad6c54c95a1"]},
+    "pipelines/weather_pipeline": {"kind": "crontab", "block": "weather_pipeline"},
+    "pipelines/location_pipeline": {"kind": "unit:/usr/bin/python3 tools/install_units.py", "units": ["location-*"]},
+    "pipelines/front_face_server": {"kind": "unit:sh deploy/install.sh", "units": ["eliot-front-face.service"]}
+  }
+}

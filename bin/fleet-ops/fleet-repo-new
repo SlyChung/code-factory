@@ -1,0 +1,71 @@
+#!/usr/bin/python3
+"""fleet-repo-new <trade> <name> [<name> ...]: create new repositories under a trade folder.
+
+Every name is checked before any is created. For each: mkdir, git init -b main, an empty first commit
+"<name>: empty first commit". The owner runs this; no agent may. Exit 0 ok, 2 refused, 1 error.
+"""
+import os
+import shutil
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import fleetlib as lib  # noqa: E402
+
+
+def check(trade, names, root, registry):
+    trades = registry.get("trades", [])
+    if trade not in trades:
+        lib.refuse("%r is not a trade folder (registry trades: %s)" % (trade, ", ".join(trades)))
+    trade_dir = os.path.join(root, trade)
+    if not os.path.isdir(trade_dir) or os.path.islink(trade_dir):
+        lib.refuse("trade folder %s does not exist" % trade_dir)
+    seen = set()
+    for name in names:
+        if not lib.STEM.fullmatch(name):
+            lib.refuse("%r is not a Fleet Naming stem (lowercase letters, digits, underscores; starts with a letter; nothing else)" % name)
+        if name in seen:
+            lib.refuse("%r is given twice" % name)
+        seen.add(name)
+        for parent in [root] + [os.path.join(root, t) for t in trades]:
+            if os.path.lexists(os.path.join(parent, name)):
+                lib.refuse("%s already exists" % os.path.join(parent, name))
+    return trade_dir
+
+
+def create(trade_dir, name):
+    path = os.path.join(trade_dir, name)
+    os.mkdir(path)
+    try:
+        for cmd in (["git", "init", "-q", "-b", "main"],
+                    ["git", "commit", "-q", "--allow-empty", "-m", "%s: empty first commit" % name]):
+            result = lib.sh(cmd, cwd=path)
+            if result.returncode != 0:
+                raise lib.Failed("%s failed in %s: %s" % (" ".join(cmd[:2]), path, lib.sanitize(result.stderr)))
+    except BaseException:
+        shutil.rmtree(path, ignore_errors=True)  # a directory this run just made, never one that existed
+        raise
+    return path
+
+
+def body(argv, ctx):
+    parser = lib.Parser(prog="fleet-repo-new", description="Create new repositories under a trade folder.")
+    parser.add_argument("trade")
+    parser.add_argument("names", nargs="+")
+    args = parser.parse_args(argv)
+    root = lib.eliot_root()
+    trade_dir = check(args.trade, args.names, root, lib.load_registry())
+    made = []
+    for name in args.names:
+        try:
+            made.append(create(trade_dir, name))
+        except lib.Failed as failure:
+            raise lib.Failed("%s (already created in this call: %s)" % (failure, ", ".join(made) or "none"))
+        print("created %s" % made[-1])
+
+
+def main(argv=None):
+    return lib.run_script("fleet-repo-new", sys.argv[1:] if argv is None else argv, body)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

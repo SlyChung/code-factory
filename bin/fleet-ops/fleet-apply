@@ -1,0 +1,468 @@
+#!/usr/bin/python3
+"""fleet-apply <repo> [--commit SHA] [--yes]: install one registered repo's cron block or units, after mechanical checks.
+
+The owner runs this; no agent may (the managed settings refuse it, and it refuses when CLAUDECODE is set).
+Exit 0 ok, 2 refused, 1 error. See README.md in this directory.
+"""
+import os
+import posixpath
+import re
+import shlex
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import fleetlib as lib  # noqa: E402
+
+BEGIN = re.compile(r"^#\s*>>>\s*(?P<name>[A-Za-z0-9_.-]+)\s*>>>\s*$")
+END = re.compile(r"^#\s*<<<\s*(?P<name>[A-Za-z0-9_.-]+)\s*<<<\s*$")
+ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+SET_FLAGS = {"-a", "+a", "-e", "+e", "-u", "+u"}
+
+
+# ---------------------------------------------------------------- cron line policy
+
+def _inside(path, base):
+    """Lexically inside base, and (when it exists) really inside base too, so a symlink in the repo cannot lead out."""
+    path, base = posixpath.normpath(path), posixpath.normpath(base)
+    if path != base and not path.startswith(base + "/"):
+        return False
+    probe = path
+    while probe and not os.path.exists(probe):
+        probe = os.path.dirname(probe)
+    if probe and os.path.exists(probe):
+        real, real_base = os.path.realpath(probe), os.path.realpath(base)
+        return real == real_base or real.startswith(real_base + "/")
+    return True
+
+
+def _resolve(token, cwd):
+    token = os.path.expanduser(token) if token.startswith("~") else token
+    return posixpath.normpath(token if token.startswith("/") else posixpath.join(cwd, token))
+
+
+def _expand(token, variables, problems):
+    def one(match):
+        name = match.group(1) or match.group(2)
+        if name not in variables:
+            problems.append("uses variable $%s that the line does not set" % name)
+            return ""
+        return variables[name]
+    return VAR.sub(one, token)
+
+
+def _module_in_repo(module, repo):
+    top = module.split(".")[0]
+    return any(os.path.exists(os.path.join(repo, *parts)) for parts in
+               ((top,), (top + ".py",), ("src", top), ("src", top + ".py")))
+
+
+def check_cron_line(line, repo, home=None):
+    """-> list of problems; empty when the line may be applied without asking.
+
+    The shape every added or changed line must have: interpreter under ~/miniconda3/envs/ or inside the repo,
+    a script (or -m module) inside the repo, output (stdout and stderr) redirected to a file inside the repo.
+    No pipes, no command substitution, no background, no input redirection.
+    """
+    home = home or lib.home()
+    repo = posixpath.normpath(repo)
+    envs = posixpath.join(home, "miniconda3", "envs")
+    problems = []
+    stripped = line.strip()
+    if stripped.startswith("@"):
+        parts = stripped.split(None, 1)
+        command = parts[1] if len(parts) > 1 else ""
+    else:
+        parts = stripped.split(None, 5)
+        command = parts[5] if len(parts) == 6 else ""
+    if not command:
+        return ["no command after the schedule"]
+    if "%" in command:
+        problems.append("contains %, which cron turns into a newline")
+    if "`" in command or "$(" in command:
+        problems.append("contains command substitution")
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError as error:
+        return problems + ["cannot be read as a shell command (%s)" % error]
+
+    statements, current = [], []
+    for token in tokens:
+        if token in (";", "&&"):
+            statements.append(current)
+            current = []
+        else:
+            current.append(token)
+    statements.append(current)
+
+    variables = {"HOME": home}
+    cwd = home
+    jobs = 0
+    for statement in statements:
+        if not statement:
+            problems.append("empty statement")
+            continue
+        words, outs, errs, merged = [], [], [], False
+        index = 0
+        while index < len(statement):
+            token = statement[index]
+            if token in ("|", "||", "&", "<", "<<", "<<<", "<&", "(", ")", ";;", "&&&"):
+                problems.append("uses shell construct %r" % token)
+            elif token in (">", ">>", "&>", "&>>", ">&"):
+                target = statement[index + 1] if index + 1 < len(statement) else None
+                if target is None:
+                    problems.append("redirect with no target")
+                else:
+                    index += 1
+                    if token == ">&" and target in ("1", "2"):
+                        merged = True
+                        if words and words[-1] in ("1", "2"):
+                            words.pop()
+                    else:
+                        if token in ("&>", "&>>"):
+                            outs.append(target)
+                            errs.append(target)
+                        elif words and words[-1] == "2":
+                            words.pop()
+                            errs.append(target)
+                        else:
+                            outs.append(target)
+            else:
+                words.append(token)
+            index += 1
+
+        # persisted and prefix assignments
+        position = 0
+        prefix = {}
+        while position < len(words) and ASSIGN.match(words[position]):
+            name, _, value = words[position].partition("=")
+            prefix[name] = _expand(value, variables, problems)
+            position += 1
+        rest = words[position:]
+        if not rest:
+            variables.update(prefix)
+            continue
+        rest = [_expand(word, dict(variables, **prefix), problems) for word in rest]
+        head = rest[0]
+
+        if head == "cd":
+            if len(rest) != 2:
+                problems.append("cd needs exactly one directory")
+            else:
+                cwd = _resolve(rest[1], cwd)
+                if not _inside(cwd, repo):
+                    problems.append("cd %s leaves the repo" % rest[1])
+            continue
+        if head == "set":
+            if any(arg not in SET_FLAGS for arg in rest[1:]):
+                problems.append("set with arguments other than -a/+a/-e/+e/-u/+u")
+            continue
+        if head in (".", "source"):
+            if len(rest) != 2 or not _inside(_resolve(rest[1], cwd), repo):
+                problems.append("sources a file outside the repo")
+            continue
+
+        jobs += 1
+        # wrappers that run the command that follows
+        while rest and rest[0] in ("flock", "timeout", "nice", "nohup"):
+            wrapper = rest.pop(0)
+            if wrapper == "flock":
+                while rest and rest[0].startswith("-"):
+                    flag = rest.pop(0)
+                    if flag in ("-w", "-E", "--timeout", "--conflict-exit-code") and rest:
+                        rest.pop(0)
+                if rest:
+                    rest.pop(0)  # the lock file
+            elif wrapper == "timeout":
+                while rest and rest[0].startswith("-"):
+                    flag = rest.pop(0)
+                    if flag in ("-k", "-s", "--kill-after", "--signal") and rest:
+                        rest.pop(0)
+                if rest:
+                    rest.pop(0)  # the duration
+            elif wrapper == "nice":
+                while rest and rest[0].startswith("-"):
+                    flag = rest.pop(0)
+                    if flag in ("-n", "--adjustment") and rest:
+                        rest.pop(0)
+        if not rest:
+            problems.append("a wrapper with no command after it")
+            continue
+        interpreter = rest[0]
+        if "/" not in interpreter:
+            problems.append("interpreter %r is not an absolute path (cron's PATH is not ours)" % interpreter)
+            continue
+        interpreter_path = _resolve(interpreter, cwd)
+        under_envs = interpreter_path.startswith(envs + "/")
+        in_repo = interpreter_path.startswith(repo + "/")  # lexical: a venv's python is a symlink out of the repo
+        if not (under_envs or in_repo):
+            problems.append("interpreter %s is neither under ~/miniconda3/envs/ nor inside the repo" % interpreter)
+            continue
+        if in_repo:
+            script_ok = True  # the executable is itself a file inside the repo
+        else:
+            script_ok = False
+            args = rest[1:]
+            cursor = 0
+            while cursor < len(args):
+                arg = args[cursor]
+                if arg == "-c":
+                    problems.append("runs inline code (-c)")
+                    script_ok = True
+                    break
+                if arg == "-m" or (arg.startswith("-m") and len(arg) > 2):
+                    module = args[cursor + 1] if arg == "-m" and cursor + 1 < len(args) else arg[2:]
+                    if not module or not _module_in_repo(module, repo):
+                        problems.append("module %r is not found inside the repo" % module)
+                    script_ok = True
+                    break
+                if arg.startswith("-"):
+                    cursor += 1
+                    continue
+                if not _inside(_resolve(arg, cwd), repo):
+                    problems.append("script %s is not inside the repo" % arg)
+                script_ok = True
+                break
+            if not script_ok:
+                problems.append("runs no script and no -m module")
+        if not outs:
+            problems.append("stdout is not redirected to a file inside the repo")
+        if not (merged or errs):
+            problems.append("stderr is not redirected (2>&1 or a file inside the repo)")
+        for target in outs + errs:
+            if not _inside(_resolve(_expand(target, variables, problems), cwd), repo):
+                problems.append("output goes to %s, outside the repo" % target)
+    if jobs == 0:
+        problems.append("runs no command")
+    return problems
+
+
+# ---------------------------------------------------------------- crontab helpers
+
+def read_crontab():
+    result = lib.sh(["crontab", "-l"])
+    if result.returncode == 0:
+        return result.stdout.splitlines()
+    if "no crontab" in (result.stderr or "").lower():
+        return []
+    raise lib.Failed("crontab -l failed (exit %d): %s" % (result.returncode, lib.sanitize(result.stderr)))
+
+
+def split_table(lines, name):
+    """-> (outside, block): the lines outside this pipe's marked block(s), and the lines inside, markers included."""
+    outside, block, inside = [], [], False
+    for line in lines:
+        begin, end = BEGIN.match(line), END.match(line)
+        if begin and begin.group("name") == name:
+            inside = True
+            block.append(line)
+        elif end and end.group("name") == name and inside:
+            inside = False
+            block.append(line)
+        else:
+            (block if inside else outside).append(line)
+    return outside, block
+
+
+def read_deploy_block(repo, name):
+    path = os.path.join(repo, "deploy_crontab.txt")
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except OSError as error:
+        lib.refuse("deploy_crontab.txt unreadable: %s" % error)
+    begun = [i for i, line in enumerate(lines) if BEGIN.match(line)]
+    ended = [i for i, line in enumerate(lines) if END.match(line)]
+    if len(begun) != 1 or len(ended) != 1 or begun[0] > ended[0]:
+        lib.refuse("deploy_crontab.txt does not hold exactly one marked block")
+    found = BEGIN.match(lines[begun[0]]).group("name")
+    if found != name or END.match(lines[ended[0]]).group("name") != name:
+        lib.refuse("the block in deploy_crontab.txt is named %r, not %r: it would change another pipe's block" % (found, name),
+                   "deploy_crontab.txt names block %r, registry says %r" % (found, name))
+    return lines[begun[0]:ended[0] + 1]
+
+
+def is_job(line):
+    return bool(line.strip()) and not line.lstrip().startswith("#")
+
+
+def parse_dry_run(text):
+    parsed = {"pipe": None, "removed": [], "installed": [], "preserved": []}
+    state = None
+    for line in text.splitlines():
+        if line.startswith("pipe        : "):
+            parsed["pipe"] = line.split(": ", 1)[1].strip()
+        elif line.startswith("removing "):
+            state = "removed"
+        elif line.startswith("installing "):
+            state = "installed"
+        elif line.startswith("preserved job line(s)"):
+            state = "preserved"
+        elif line.startswith("NOT removing"):
+            state = None
+        elif state in ("removed", "installed") and line.startswith(("  - ", "  + ")):
+            parsed[state].append(line[4:])
+        elif state == "preserved" and line.startswith("    "):
+            parsed["preserved"].append(line[4:])
+        elif not line.strip():
+            if state == "preserved":
+                state = None
+    return parsed
+
+
+# ---------------------------------------------------------------- checks and the two flows
+
+def check_git(repo, commit):
+    """Clean tree, on main (not detached), HEAD equal to --commit when given. Runs before anything else is run."""
+    top = lib.git(repo, "rev-parse", "--show-toplevel")
+    if top.returncode != 0 or os.path.realpath(top.stdout.strip()) != os.path.realpath(repo):
+        lib.refuse("%s is not the top of a git repository" % repo)
+    status = lib.git(repo, "status", "--porcelain")
+    if status.returncode != 0:
+        raise lib.Failed("git status failed: %s" % lib.sanitize(status.stderr))
+    if status.stdout.strip():
+        lib.refuse("the working tree has uncommitted or untracked changes (%d path(s))" % len(status.stdout.splitlines()))
+    branch = lib.git(repo, "symbolic-ref", "-q", "--short", "HEAD")
+    if branch.returncode != 0:
+        lib.refuse("HEAD is detached")
+    if branch.stdout.strip() != "main":
+        lib.refuse("HEAD is on %r, not main" % branch.stdout.strip())
+    head = lib.git(repo, "rev-parse", "HEAD").stdout.strip()
+    if commit:
+        if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit) or not head.startswith(commit.lower()):
+            lib.refuse("HEAD is %s, not the requested %s" % (head[:12], commit))
+    return head
+
+
+def apply_crontab(repo, entry, registry, ctx):
+    spec = registry["crontab_installer"]
+    installer = os.path.join(repo, "tools", "install_crontab.py")
+    if not os.path.isfile(installer):
+        lib.refuse("%s has no tools/install_crontab.py" % repo)
+    digest = lib.sha256_file(installer)
+    allowed = [spec["sha256"]] + list(spec.get("accepted_variants", [])) + list(entry.get("accepted_variants", []))
+    if digest not in allowed:
+        lib.refuse("tools/install_crontab.py is sha256 %s, not the canonical v1 copy %s" % (digest[:16], spec["sha256"][:16]),
+                   "installer sha256 %s differs from canonical %s" % (digest[:16], spec["sha256"][:16]))
+    name = entry.get("block") or os.path.basename(repo)
+    deploy_block = read_deploy_block(repo, name)
+    current = read_crontab()
+    cur_outside, cur_block = split_table(current, name)
+
+    dry = lib.sh([lib.SYSTEM_PYTHON, "tools/install_crontab.py"], cwd=repo)
+    if dry.returncode != 0:
+        raise lib.Failed("the installer's dry run failed (exit %d): %s" % (dry.returncode, lib.sanitize(dry.stderr or dry.stdout)))
+    print(dry.stdout, end="")
+    parsed = parse_dry_run(dry.stdout)
+    if parsed["pipe"] != name:
+        lib.refuse("the dry run is for block %r, not %r" % (parsed["pipe"], name))
+    if parsed["installed"] != deploy_block:
+        lib.refuse("the dry run would install lines that are not this repo's deploy_crontab.txt block")
+    if parsed["removed"] != cur_block:
+        lib.refuse("the dry run would remove lines that are not exactly this repo's installed block")
+    others = [line for line in cur_outside if is_job(line) and line not in deploy_block]
+    if sorted(parsed["preserved"]) != sorted(others):
+        lib.refuse("the dry run changes lines outside this repo's marker block")
+
+    changed = [line for line in deploy_block if is_job(line) and line not in cur_block]
+    failing = []
+    for line in changed:
+        problems = check_cron_line(line, repo)
+        if problems:
+            failing.append((line, problems))
+    if failing:
+        for line, problems in failing:
+            print("FAILS: " + line, file=sys.stderr)
+            for problem in problems:
+                print("    - " + problem, file=sys.stderr)
+        lib.refuse("%d added or changed cron line(s) reach outside the repo or do not have the required shape" % len(failing),
+                   "%d cron line(s) fail the shape check (printed, not logged)" % len(failing))
+    if not changed and deploy_block == cur_block:
+        print("fleet-apply: the block is already installed; nothing to change.")
+    else:
+        done = lib.sh([lib.SYSTEM_PYTHON, "tools/install_crontab.py", "--apply"], cwd=repo)
+        print(done.stdout, end="")
+        if done.returncode != 0:
+            raise lib.Failed("the installer's --apply failed (exit %d): %s" % (done.returncode, lib.sanitize(done.stderr)))
+        after_outside, _ = split_table(read_crontab(), name)
+        keep = lambda lines: [line for line in lines if line.strip()]
+        if keep(after_outside) != keep(cur_outside):
+            raise lib.Failed("after --apply the lines outside this repo's block differ from before: check `crontab -l` now")
+    _, installed = split_table(read_crontab(), name)
+    print("\ncrontab block %s:" % name)
+    for line in installed:
+        print("  " + line)
+
+
+def apply_units(repo, entry, registry, yes, ctx):
+    home, root = lib.home(), lib.eliot_root()
+    template = entry["kind"][len("unit:"):]
+    dry_cmd = shlex.split(template.replace("{HOME}", home).replace("{ROOT}", root))
+    dry = lib.sh(dry_cmd, cwd=repo)
+    print(dry.stdout, end="")
+    if dry.returncode != 0:
+        raise lib.Failed("the installer's dry-run/print step failed (exit %d): %s" % (dry.returncode, lib.sanitize(dry.stderr)))
+    print("\nNOT VERIFIED: repo-specific installer")
+    if not yes:
+        print("Apply? [y/N] ", end="", flush=True)
+        if sys.stdin.readline().strip() != "y":
+            lib.refuse("not confirmed")
+    mode = entry.get("apply", "append:--apply")
+    if mode.startswith("run-printed-until:"):
+        marker = mode[len("run-printed-until:"):]
+        lines = dry.stdout.splitlines()
+        if marker not in lines:
+            raise lib.Failed("the printed commands have no %r line to stop at" % marker)
+        done = lib.sh(["sh", "-e"], cwd=repo, input_text="\n".join(lines[:lines.index(marker)]) + "\n")
+    elif mode.startswith("append:"):
+        done = lib.sh(dry_cmd + shlex.split(mode[len("append:"):]), cwd=repo)
+    else:
+        raise lib.Failed("registry: unknown apply mode %r" % mode)
+    print(done.stdout, end="")
+    if done.stderr:
+        print(done.stderr, end="", file=sys.stderr)
+    if done.returncode != 0:
+        raise lib.Failed("the apply step failed (exit %d)" % done.returncode)
+    units = entry.get("units", [])
+    if units:
+        status = lib.sh(["systemctl", "--user", "status", "--no-pager"] + units)
+        print(status.stdout, end="")
+
+
+def body(argv, ctx):
+    parser = lib.Parser(prog="fleet-apply", description="Install a registered repo's cron block or units.")
+    parser.add_argument("repo")
+    parser.add_argument("--commit")
+    parser.add_argument("--yes", action="store_true")
+    args = parser.parse_args(argv)
+    registry = lib.load_registry()
+    root = lib.eliot_root()
+    key = args.repo
+    if os.path.isabs(key):
+        key = os.path.relpath(key, root)
+    key = posixpath.normpath(key)
+    if key not in registry["repos"]:
+        lib.refuse("%r is not in the registry" % args.repo)
+    entry = registry["repos"][key]
+    repo = os.path.join(root, key)
+    if not os.path.isdir(repo):
+        lib.refuse("%s does not exist" % repo)
+    ctx.commit = check_git(repo, args.commit)
+    steps = entry.get("steps") or [entry]
+    for step in steps:  # in order; the git checks above held for the repo, and hold for every step
+        kind = step["kind"]
+        if kind == "crontab":
+            apply_crontab(repo, step, registry, ctx)
+        elif kind.startswith("unit:"):
+            apply_units(repo, step, registry, args.yes, ctx)
+        else:
+            raise lib.Failed("registry: unknown kind %r for %s" % (kind, key))
+
+
+def main(argv=None):
+    return lib.run_script("fleet-apply", sys.argv[1:] if argv is None else argv, body)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
