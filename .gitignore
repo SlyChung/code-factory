@@ -18,8 +18,8 @@ venv/
 node_modules/
 .pytest_cache/
 .mypy_cache/
-dist/
-build/
+/dist/
+/build/
 .DS_Store
 Thumbs.db
 

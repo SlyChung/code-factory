@@ -1,0 +1,67 @@
+# Plan
+
+Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; within a milestone, any order.
+**M is the build of v1. C is the conversion of ELIOT onto it, and doesn't start until the owner says so.**
+
+## M0 · Seed
+
+- [x] `bash seed.sh` dry run; every MISSING row resolved with the owner (the usage gate's path, the mailroom's).
+- [x] the owner says go; `bash seed.sh --apply`. **Check:** seed commit exists, both scans clean, `mailroom/` and `monitor/` present with history.
+
+## M1 · Inventory
+
+- [ ] `docs/build/INVENTORY.md`: every seeded file, one row each: generic, ELIOT-specific, or dead; what
+      becomes a setting; what becomes overlay text. No edits to seeded files in this milestone.
+- [ ] Draft `factory.toml` schema in `docs/build/factory.toml.md`: every setting the inventory found, with ELIOT's value as the example.
+
+## M2 · Base agents
+
+- [ ] `agents/<type>/charter.md` for vault, orchestrator, inspector, trade, specialist, millwright: generic, under 2,000 words each.
+- [ ] `agents/<type>/settings.json` templates with the default models and context windows from the BRIEF.
+- [ ] `agents/<type>/CLAUDE.md`: one import line. `agents/component/CLAUDE.md` and `agents/trade/crew.md`.
+- [ ] `docs/build/overlays/<agent>.md` for each ELIOT agent: what ELIOT's overlay must say once the base is generic. For the vault to adopt; you don't edit the vault.
+- [ ] **Check:** the deny-list finds no ELIOT name, path, host or person under `agents/`.
+
+## M3 · Method and mail
+
+- [ ] `method/`: generic How the Factory Works, Failure Modes, Testing, What You May Do Without Asking, naming rules, code style.
+- [ ] `mail/PROTOCOL.md` generic; letter templates (blocked, done, task, question, issue).
+- [ ] **Check:** deny-list clean under `method/` and `mail/`; caps pass.
+
+## M4 · Hooks
+
+- [ ] Write fence, inbox drain, usage gate and capcheck read their settings from `factory.toml`; behaviour unchanged.
+- [ ] Tests for each, including: the fence refuses outside a lane and fails closed on bad config; the drain blocks a stop with unread mail; the gate stops at its threshold and treats a missing meter as stopped.
+- [ ] **Check:** all tests green, real counts in PROGRESS.
+
+## M5 · Commands
+
+- [ ] `bin/factory-up`: starts the roster from `factory.toml` in tmux, with the kit's plugin line.
+- [ ] `bin/fleet-agent-new` and `bin/fleet-agent-retire`: the 13 steps in the BRIEF, dry run by default, read-back after.
+- [ ] `bin/fleet-apply kit vN` and `kit verify`: root-owned parts, the update window, spawning the millwright; `upgrade.toml` format in `docs/`.
+- [ ] The four WO-160 commands folded in under `bin/`.
+- [ ] Tests run against a throwaway factory tree, never against ELIOT.
+
+## M6 · Mailroom and monitor
+
+- [ ] ELIOT's paths, hosts and project list become settings; secrets only from the environment.
+- [ ] Their existing tests still green; no behaviour change.
+- [ ] Note, don't build: the mailroom poke fix (F4) and Tailscale Serve for the monitor. The owner decides when.
+
+## M7 · Showable
+
+- [ ] `examples/toy-factory/`: a `factory.toml` and two tiny repos with invented data; starts from the README alone.
+- [ ] README rewritten for a stranger; `docs/` field guide and architecture drawing.
+- [ ] CI: tests, secret scan, deny-list on every pull request.
+
+## M8 · Push
+
+- [ ] the owner creates the private `code-factory` repository and pushes. Tag `v9`.
+
+## C · Conversion (after the owner says go; F5's one-line imports must be finished)
+
+- [ ] C1: ELIOT's `factory.toml` (beside this folder) and the overlay texts handed to the owner for the vault.
+- [ ] C2: `fleet-apply kit v9 --dry-run` against ELIOT lists every change; rollback written and tried on a copy.
+- [ ] C3: The owner stops the fleet and runs `fleet-apply kit v9`; you apply the manifest inside the window.
+- [ ] C4: read back as on 10-10: the fence refuses outside every lane, the drain and gate work, every import resolves, the mailroom and monitor run from the kit.
+- [ ] C5: fleet restarted; rewrite `CLAUDE.md` down to the steady-state millwright charter.
