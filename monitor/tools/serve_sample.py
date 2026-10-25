@@ -1,0 +1,904 @@
+#!/usr/bin/env python3
+"""Dev server for the fleet monitor front end (WO-57 steps 2 and 4).
+
+Serves static/ at / and /static/..., GET /api/snapshot returns
+design/fleet-monitor-handoff/sample-snapshot.json untouched, and GET /events is a FAKE SSE source that replays a
+scripted, deterministic sequence of SPEC 3.5 events built from that sample. Binds 127.0.0.1 only.
+Writes no file, ever.
+
+    python3 tools/serve_sample.py [--port 8765] [--replay-interval 3] [--enable-handled] [--scenario subagents]
+
+POST /api/mail/{id}/handled (WO-57 step 5) is BUILT but OFF by default: without --enable-handled it answers
+403 {"error": "handled POST is disabled"} and changes nothing. With it, a body {"handled": true|false} updates the
+message IN MEMORY (handled, handled_at), answers the updated message, makes /api/snapshot reflect it, and
+broadcasts a `mail` event to every connected /events client. Errors: 404 unknown id, 400 bad JSON or body, 413 body
+over 1 KB. Restarting the server restores the sample's own state (the file is never modified).
+
+--scenario subagents (WO-58 follow-up) replaces the scripted replay with the subagent acceptance run: `pipelines`
+spawns two subagents in parallel, one in the background, and one is interrupted. The events are NOT hand-written:
+the scenario feeds protocol v1.2 wire lines to the real collector Fleet (collector/agent_ingest.py) under a fake
+clock and streams what it emits, so the page shows what the collector would send. It plays once per connection;
+reconnect to see it again. --replay-interval scales its timing (3 = the nominal speed).
+
+--scenario long-tool (stage 1) plays one long tool call the same way (protocol v1.3 wire lines through the real Fleet):
+`parsers` started `Bash` 130 s before the page opened and has sent nothing since, so it reads "running Bash 2m 10s"
+(working, not stale) beside the sample's stale `pdf_extract`; 20 s in, the call ends and the agent goes idle.
+
+--moment history (stage 4) serves the snapshot at the history sample's moment: every time in the sample snapshot
+(agents, their 15-minute histories, mail) moved so its `now` is Sun 11 Oct 19:18:04, and its usage replaced by the
+history sample's (47.9 %, burn 0.62 %/h, the hourly series from its points). The two samples are of the same simulated
+fleet at different moments (SPEC 3), so this is the moment the Lanes and History references show, and where the SPEC's
+History acceptance numbers hold (pace 44.7 %, +3.2 pts ahead, projects 93 %, needs 0.48 %/h, reset in 3d 9h). Without
+it the snapshot is served byte for byte, as before.
+
+--history-week (stage 4, for the 7 d and "Since reset" spans) extends the 24-hour sample history back over 8 days: its
+calls, segments and runs are repeated a day earlier each time, and the weekly usage before it is drawn with the same
+time-of-day shape: the current week from 0 at its start up to the sample's first reading, the previous week from 0 up to
+88 % at the reset. SYNTHETIC: for screenshots and trying the History view, not data.
+
+--awaiting (item 7) serves the item 7 package's sample-snapshot-merged.json instead: the base sample with every agent's
+`awaiting` list, each message's `asks` and sources.letters merged in (SPEC-awaiting §8.8), at Fri 09 Oct 09:01:42. With
+--moment history its times move like the base sample's, and the history store also holds the package's
+sample-history-owed.json owed spans (moved by the same whole minutes), so /api/history returns `owed`.
+
+GET /api/health (mail health) serves the mail health package's sample-mail-health.json, 07 Sep to Mon 12 Oct noon, with
+full dates (SPEC-mail-health §10.1), `sample: true`, `recomputed_at` 03:00 and `open: null` on the days the sample marks
+as having no record; ?from=YYYY-MM-DD&to=YYYY-MM-DD narrows the days. --moment health moves the snapshot (and its usage
+times) so the clock reads Mon 12 Oct 12:00:00, the moment the Health references show. SYNTHETIC: counts only.
+
+--scenario context (stage 2) gives every sample agent its context as "tokens / limit": the token figures of the v2
+Lanes reference (vault 256k / 400k ... trunk — / 500k) are sent as protocol v1.3 `context` lines through the real
+Fleet, and the `context_*` fields the Fleet builds are laid onto copies of the sample's agents, sent once as `agent`
+events (the sample itself carries no tokens and no limits). Nothing else about the agents changes.
+
+The /events replay (dev only; a real collector replaces it):
+  * one independent replay per connection: it stays quiet for one interval, then sends one scripted step every
+    interval, forever; a `: ping` comment line goes out every PING_INTERVAL seconds in between.
+  * the script is in build_script(); each loop starts from the sample's state (the last step puts every agent it
+    touched back, the removed subagent is gone) so the loop can run for ever.
+  * timestamps: an event sent S seconds after the connection opened carries sample.now + S (the sample's own
+    UTC offset). The page loads /api/snapshot and opens /events together, so its synced clock (snapshot.now
+    plus time since the fetch) and these stamps agree to within the page's load time; after a reconnect the page
+    re-fetches the snapshot (sample.now again) and the replay restarts from S = 0, so they agree again.
+"""
+import argparse
+import copy
+import datetime
+import json
+import mimetypes
+import os
+import queue
+import re
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlsplit
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(ROOT, "collector"))
+_bytecode, sys.dont_write_bytecode = sys.dont_write_bytecode, True   # this tool writes no file, not even a .pyc
+import agent_ingest  # noqa: E402  (stdlib only; used by the subagent scenario)
+import history_store  # noqa: E402  (stdlib only; GET /api/history from an in-memory store)
+import health_source  # noqa: E402  (stdlib only; the ?from=&to= range of GET /api/health, as the collector)
+sys.dont_write_bytecode = _bytecode
+
+STATIC = os.path.join(ROOT, "static")
+SNAPSHOT = os.path.join(ROOT, "design", "fleet-monitor-handoff", "sample-snapshot.json")
+SAMPLE_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-handoff-v2", "sample-history.json")
+AWAITING_SNAPSHOT = os.path.join(ROOT, "design", "fleet-monitor-item7-awaiting", "sample-snapshot-merged.json")
+OWED_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-item7-awaiting", "sample-history-owed.json")
+HEALTH_SAMPLE = os.path.join(ROOT, "design", "fleet-monitor-mail-health", "sample-mail-health.json")
+HEALTH_MOMENT = "2026-10-12T12:00:00-04:00"     # the mail health sample's "today at noon" (--moment health)
+HEALTH_RECOMPUTED = "2026-10-12T03:00:00-04:00"  # its nightly recompute
+# The v2 package's sample uses the pre-rename names (design/README.md); the board uses the live roster's.
+RENAME = {"vault_agent": "vault", "pipeline": "pipelines", "parser": "parsers", "memory_trunk": "trunk"}
+HOST = "127.0.0.1"
+
+REPLAY_INTERVAL = 3.0  # seconds between scripted events, and the quiet time before the first (--replay-interval)
+PING_INTERVAL = 15.0   # seconds between ": ping" comment lines (SPEC 3.5)
+NEW_SUBAGENT_ID = "pipelines/label_threads"  # the subagent that appears and is later removed (not in the sample)
+NEW_MAIL_ID = "msg-0419"                      # the message that arrives (not in the sample); re-sent each loop
+REQUEST_TIMEOUT = 10.0                        # seconds a client may stall while sending a request; not applied to /events
+MAX_BODY = 1024                               # bytes; a larger POST body gets 413
+HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
+DISABLED = {"error": "handled POST is disabled"}
+
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+
+
+def resolve_static(rel):
+    """Map a URL-relative path to a file inside static/, or None. Refuses traversal and symlink escapes."""
+    if "\x00" in rel or "\\" in rel:
+        return None
+    parts = [p for p in rel.split("/") if p != ""]
+    if any(p in (".", "..") for p in parts):
+        return None
+    path = os.path.realpath(os.path.join(STATIC, *parts))
+    if path != STATIC and not path.startswith(STATIC + os.sep):
+        return None
+    return path if os.path.isfile(path) else None
+
+
+# ---------------------------------------------------------------- the fake event script
+
+def load_sample(awaiting=False):
+    with open(AWAITING_SNAPSHOT if awaiting else SNAPSHOT, "rb") as f:
+        snap = json.loads(f.read().decode("utf-8"))
+    snap.pop("_note", None)
+    return snap
+
+
+def frame(event, data):
+    """One SSE message: `event:` and a single-line `data:` (compact JSON), ended by a blank line."""
+    return "event: %s\ndata: %s\n\n" % (event, json.dumps(data, separators=(",", ":"), ensure_ascii=False))
+
+
+def build_script(sample):
+    """The scripted steps, in order. Each step is a function now_iso -> [(event, data), ...]; nothing here reads
+    the clock or randomness, so the same sample and the same now_iso give the same events. Every agent and message
+    is a copy of the sample's shapes."""
+    agents = {a["id"]: a for a in sample["agents"]}
+
+    def get(agent_id):
+        return copy.deepcopy(agents[agent_id])
+
+    def touched(agent, now, **changes):
+        agent.update(changes)
+        agent["last_update"] = now
+        return agent
+
+    def tool_change(now):
+        a = touched(get("pipelines/gmail_ingest"), now, tool="Read")
+        a["history"]["tool_calls"].append(now)
+        return [("tool_call", {"id": a["id"], "t": now, "tool": "Read"}), ("agent", a)]
+
+    def task_done(now):
+        a = get("pipelines/attachment_store")
+        a["task"]["done"] += 1
+        return [("agent", touched(a, now))]
+
+    def context_crosses_70(now):
+        return [("agent", touched(get("pipelines"), now, context_pct=72))]
+
+    mem = {}  # the instants the working -> waiting and appear steps happened, for the steps that follow them
+
+    def to_waiting(now):
+        mem["waiting_from"] = now
+        a = get("inspector")
+        a["history"]["segments"][-1]["to"] = now
+        a["history"]["segments"].append({"state": "waiting", "from": now, "to": None})
+        return [("agent", touched(a, now, state="waiting", state_since=now))]
+
+    def to_working(now):
+        a = get("inspector")
+        a["history"]["segments"][-1]["to"] = mem.get("waiting_from", now)
+        a["history"]["segments"].append({"state": "waiting", "from": mem.get("waiting_from", now), "to": now})
+        a["history"]["segments"].append({"state": "working", "from": now, "to": None})
+        return [("agent", touched(a, now, state_since=now))]
+
+    def new_subagent(now, tool, context_pct, done):
+        a = get("pipelines/gmail_ingest")
+        a.update({"id": NEW_SUBAGENT_ID, "name": "label_threads", "parent": "pipelines", "kind": "subagent",
+                  "state": "working", "tool": tool, "context_pct": context_pct, "state_since": mem["sub_since"],
+                  "last_update": now, "waiting_message_id": None,
+                  "task": {"title": "Relabel skipped threads archive-2026-10 to archive/2026-10", "done": done, "total": 4},
+                  "history": {"segments": [{"state": "working", "from": mem["sub_since"], "to": None}],
+                              "tool_calls": [mem["sub_since"]]}})
+        return a
+
+    def subagent_appears(now):
+        mem["sub_since"] = now
+        return [("agent", new_subagent(now, "Grep", 8, 0))]
+
+    def subagent_progress(now):
+        return [("agent", new_subagent(now, "Bash", 11, 3))]
+
+    def usage_update(now):
+        u = copy.deepcopy(sample["usage"])
+        u["used_pct"] = round(u["used_pct"] + 0.3, 1)
+        u["burn_pct_per_h_3h"] = 0.71
+        return [("usage", u)]
+
+    def mail_arrives(now):
+        m = copy.deepcopy(sample["mail"][0])
+        m.update({"id": NEW_MAIL_ID, "subject": "Relabel finished, 17 threads moved", "tag": "fyi",
+                  "received_at": now, "handled": False, "handled_at": None,
+                  "body_md": "All 17 skipped threads now carry archive/2026-10.\n\nNothing further needed."})
+        return [("mail", m)]
+
+    def subagent_removed(now):
+        return [("agent_removed", {"id": NEW_SUBAGENT_ID})]
+
+    def reset_and_heartbeat(now):
+        """Put every touched agent and the usage back as in the sample, and re-stamp last_update on every agent
+        that was working at the sample's now (an age-only change: it must not flash) so the board does not drift
+        into stale while the loop runs. pdf_extract (stale in the sample) and non-working agents are left alone."""
+        out = []
+        sample_now = datetime.datetime.fromisoformat(sample["now"])
+        for a in sample["agents"]:
+            a = copy.deepcopy(a)
+            lu = datetime.datetime.fromisoformat(a["last_update"])
+            if a["state"] == "working" and (sample_now - lu).total_seconds() <= 60:
+                a["last_update"] = now
+                out.append(("agent", a))
+        u = copy.deepcopy(sample["usage"])
+        out.append(("usage", u))
+        return out
+
+    return [tool_change, task_done, context_crosses_70, to_waiting, to_working, subagent_appears, subagent_progress,
+            usage_update, mail_arrives, subagent_removed, reset_and_heartbeat]
+
+
+SCENARIOS = ("subagents", "long-tool", "context")
+# (agent id, context_tokens or None, context_limit) as the v2 Lanes reference shows them; graph is not in the reference
+CONTEXT_FIGURES = (("vault", 256000, 400000), ("orchestrator", 164000, 400000), ("inspector", 112000, 400000),
+                   ("pipelines", 148000, 400000), ("pipelines/gmail_ingest", 88000, 400000),
+                   ("pipelines/attachment_store", 60000, 400000), ("parsers", 48000, 400000),
+                   ("parsers/pdf_extract", 284000, 400000), ("dragoman", 36000, 400000), ("sandman", 76000, 400000),
+                   ("trunk", None, 500000), ("graph", 124000, 400000))
+CONTEXT_KEYS = ("context_pct", "context_tokens", "context_limit", "context_limit_kind")
+
+
+def build_subagent_scenario(sample, scale=1.0):
+    """The WO-58 follow-up acceptance run as a timeline of (seconds after connect, event, data).
+
+    `pipelines` spawns two subagents in parallel (A in the foreground, B in the background) while its own loop then
+    goes idle; A and B update on their own; B is interrupted; A finishes. Each line is a protocol v1.2 wire line
+    fed to the real collector Fleet under a fake clock, so the events are exactly what the collector would emit.
+    Nothing here reads the real clock or the network."""
+    base = datetime.datetime.fromisoformat(sample["now"])
+    epoch0, tz = base.timestamp(), base.tzinfo
+    out, now = [], [0.0]
+
+    def iso(ts):
+        return datetime.datetime.fromtimestamp(ts, tz).replace(microsecond=0).isoformat()
+
+    fleet = agent_ingest.Fleet(lambda e, d: out.append((now[0], e, copy.deepcopy(d))), iso, clock=lambda: epoch0 + now[0])
+
+    def at(t, *lines):
+        now[0] = t * scale
+        fleet.ingest([json.dumps(dict(v=1, session="sim-pipelines", **ln)).encode("utf-8") for ln in lines])
+
+    A, B = "sim-a", "sim-b"
+    at(0.5, {"event": "hello", "agent": "pipelines", "model": "Sonnet"}, {"event": "state", "state": "working"},
+       {"event": "context", "context_pct": 37, "tokens": {"input": 52000, "output": 3100}})
+    at(1.0, {"event": "tool", "tool": "Agent"})
+    at(1.3, {"event": "subagent_start", "subagent": A, "name": "Explore", "task": "Scan the inbox for receipts"},
+       {"event": "subagent_start", "subagent": B, "name": "general-purpose", "task": "Relabel skipped threads"})
+    at(1.6, {"event": "state", "state": "idle"})        # the parent's loop ends; its subagents keep it working
+    at(2.0, {"event": "tool", "tool": "Grep", "subagent": A},
+       {"event": "context", "context_pct": 8, "tokens": {"input": 16000, "output": 400}, "subagent": A})
+    at(2.6, {"event": "tool", "tool": "Bash", "subagent": B},
+       {"event": "context", "context_pct": 11, "tokens": {"input": 22000, "output": 650}, "subagent": B})
+    at(3.2, {"event": "task", "title": "Read the inbox", "done": 0, "total": 3, "subagent": A})
+    at(3.8, {"event": "tool", "tool": "Read", "subagent": A},
+       {"event": "context", "context_pct": 14, "tokens": {"input": 28000, "output": 900}, "subagent": A})
+    at(4.4, {"event": "task", "title": "Move 17 threads", "done": 1, "total": 4, "subagent": B},
+       {"event": "tool", "tool": "Bash", "subagent": B})
+    at(5.2, {"event": "tool", "tool": "Grep", "subagent": A}, {"event": "task", "title": "Read the inbox", "done": 2, "total": 3, "subagent": A})
+    at(6.0, {"event": "subagent_stop", "subagent": B})  # interrupted: its row lingers 8 s on the page, then collapses
+    at(7.4, {"event": "tool", "tool": "Write", "subagent": A},
+       {"event": "task", "title": "Read the inbox", "done": 3, "total": 3, "subagent": A})
+    at(8.6, {"event": "subagent_stop", "subagent": A})
+    return out
+
+
+def build_long_tool_scenario(sample, scale=1.0):
+    """Stage 1 acceptance: one agent runs one long tool (protocol v1.3 `tool` with `call`, then `tool_done`), fed to
+    the real collector Fleet under a fake clock. Times are seconds after connect; the negative ones happened before the
+    page opened and are sent at once."""
+    base = datetime.datetime.fromisoformat(sample["now"])
+    epoch0, tz = base.timestamp(), base.tzinfo
+    out, now = [], [0.0]
+
+    def iso(ts):
+        return datetime.datetime.fromtimestamp(ts, tz).replace(microsecond=0).isoformat()
+
+    fleet = agent_ingest.Fleet(lambda e, d: out.append((now[0], e, copy.deepcopy(d))), iso, clock=lambda: epoch0 + now[0])
+
+    def at(t, *lines):
+        now[0] = t * scale
+        fleet.ingest([json.dumps(dict(v=1, session="sim-parsers", **ln)).encode("utf-8") for ln in lines])
+
+    at(-131, {"event": "hello", "agent": "parsers", "model": "Sonnet"}, {"event": "state", "state": "working"},
+       {"event": "task", "title": "Re-extract the Q3 statements", "done": 2, "total": 5})
+    at(-130, {"event": "tool", "tool": "Bash", "call": 1})
+    at(20, {"event": "tool_done", "call": 1})
+    at(21, {"event": "state", "state": "idle"})
+    return out
+
+
+def build_context_scenario(sample, scale=1.0):
+    """Stage 2: the sample's agents with "tokens / limit", the context fields built by the real Fleet from v1.3 lines."""
+    base = datetime.datetime.fromisoformat(sample["now"])
+    epoch0, tz = base.timestamp(), base.tzinfo
+    fleet = agent_ingest.Fleet(lambda e, d: None, lambda ts: datetime.datetime.fromtimestamp(ts, tz).isoformat(),
+                               clock=lambda: epoch0)
+
+    def send(session, *lines):
+        fleet.ingest([json.dumps(dict(v=1, session=session, **ln)).encode("utf-8") for ln in lines])
+
+    tok = {"input": 0, "output": 0}
+    for aid, tokens, limit in CONTEXT_FIGURES:
+        top, _, sub = aid.partition("/")
+        ctx = {"event": "context", "tokens": tok, "context_limit": limit, "context_limit_kind": "compaction"}
+        if tokens is not None:
+            ctx.update(context_tokens=tokens, context_pct=round(tokens * 100 / limit))
+        sid = "sim-" + top
+        if not sub:
+            send(sid, {"event": "hello", "agent": top}, ctx)
+        else:
+            send(sid, {"event": "subagent_start", "subagent": sub, "name": sub}, dict(ctx, subagent=sub))
+    send("sim-trunk", {"event": "bye"})                      # trunk is offline in the sample: its last limit stays
+    built = {a["id"]: a for a in fleet.agents()}
+    out = []
+    for a in sample["agents"]:
+        if a["id"] in built:
+            a = copy.deepcopy(a)
+            a.update({k: built[a["id"]][k] for k in CONTEXT_KEYS})
+            out.append((0.3 * scale, "agent", a))
+    return out
+
+
+def moved(sample, new, usage=False):
+    """A copy of the sample snapshot with every agent and mail time moved by the same amount so `now` is `new`; with
+    usage=True the usage times too. Agent states and ages are unchanged."""
+    delta = new - datetime.datetime.fromisoformat(sample["now"])
+
+    def mv(iso):
+        return None if iso is None else (datetime.datetime.fromisoformat(iso) + delta).isoformat()
+
+    snap = copy.deepcopy(sample)
+    snap["now"] = new.isoformat()
+    for a in snap["agents"]:
+        a["last_update"], a["state_since"] = mv(a["last_update"]), mv(a["state_since"])
+        for e in a.get("awaiting") or []:
+            e["since"] = mv(e["since"])
+        h = a.get("history") or {}
+        for sg in h.get("segments", []):
+            sg["from"], sg["to"] = mv(sg["from"]), mv(sg["to"])
+        h["tool_calls"] = [mv(t) for t in h.get("tool_calls", [])]
+    for m in snap["mail"]:
+        m["received_at"], m["handled_at"] = mv(m["received_at"]), mv(m.get("handled_at"))
+    if usage:
+        u = snap["usage"]
+        for k in ("week_start", "reset_at", "observed_at"):
+            if k in u:
+                u[k] = mv(u[k])
+        for p in u.get("series_hourly") or []:
+            p["t"] = mv(p["t"])
+    return snap
+
+
+def load_health(path=HEALTH_SAMPLE):
+    """The mail health package's sample as /api/health serves it (SPEC-mail-health §10.1): its MM-DD dates made full
+    2026 dates, a day whose open items read 0 with oldest 0 made `open: null` (no record: the sample writes 0 where the
+    collector has none), `sample: true` and the nightly recompute time."""
+    with open(path, "rb") as f:
+        doc = json.loads(f.read().decode("utf-8"))
+
+    def full(d):
+        return d if len(d) == 10 else "2026-" + d
+
+    for r in doc["days"]:
+        r["d"] = full(r["d"])
+        if r.get("open") == 0 and r.get("oldest") == 0:
+            r["open"], r["oldest"] = None, None
+    for w in doc["wos"]:
+        w["a"], w["b"] = full(w["a"]), full(w["b"])
+    for u in doc["upgrades"]:
+        u["d"] = full(u["d"])
+    doc["sample"] = True
+    doc["recomputed_at"] = HEALTH_RECOMPUTED
+    doc["sources"] = {"mail": {"ok": True, "unknown_moves": 0}}
+    return doc
+
+
+def at_history_moment(sample):
+    """The sample snapshot moved to the history sample's moment (--moment history): every agent and mail time shifted
+    by the same amount so `now` is the history's now + 4 s (the references' clock reads 19:18:04), the usage replaced
+    by the history sample's. Agent states and ages are unchanged."""
+    with open(SAMPLE_HISTORY, "rb") as f:
+        doc = json.loads(f.read().decode("utf-8"))
+    snap = moved(sample, datetime.datetime.fromisoformat(doc["now"]) + datetime.timedelta(seconds=4))
+    pts = doc["usage"]["points"]
+    series, last = [], None
+    for p in pts:
+        t = datetime.datetime.fromisoformat(p["t"]).timestamp()
+        if last is None or t - last >= 3600:
+            series.append({"t": p["t"], "used_pct": p["used_pct"], "source": "meter"})
+            last = t
+    snap["usage"] = {"used_pct": pts[-1]["used_pct"], "target_pct": doc["week"]["target_pct"],
+                     "week_start": doc["week"]["start"], "reset_at": doc["week"]["reset_at"],
+                     "burn_pct_per_h_3h": doc["usage"]["burn_pct_per_h_3h"], "series_hourly": series,
+                     "observed_at": pts[-1]["t"], "source": "meter"}
+    return snap
+
+
+def load_sample_history(sample, week=False, owed=False):
+    """An in-memory history store (the collector's own HistoryStore, so GET /api/history runs the real query) holding
+    the v2 package's sample-history.json: moved in time so its `now` is the snapshot's `now`, to the minute (the two samples are of
+    the same simulated fleet, SPEC 3), names mapped to the live roster (RENAME). The sample has calls per 15-minute bin;
+    each bin's calls are spread evenly over its 15 minutes. Specialist runs become subagent rows `<parent>/<name>`
+    working from start to end; a specialist bin flagged stale or wait becomes such a segment over the bin's last minute.
+    Returns (store, doc): the doc is the sample with its times moved (stage 4 reads its usage points). Nothing is
+    written to disk."""
+    with open(SAMPLE_HISTORY, "rb") as f:
+        doc = json.loads(f.read().decode("utf-8"))
+    base = datetime.datetime.fromisoformat(sample["now"])
+    tz = base.tzinfo
+    shift = base.timestamp() - datetime.datetime.fromisoformat(doc["now"]).timestamp()
+    shift -= shift % 60      # whole minutes, so the sample's bins stay on the minutes history is kept in
+
+    def ts(iso):
+        return datetime.datetime.fromisoformat(iso).timestamp() + shift
+
+    def iso(t):
+        return datetime.datetime.fromtimestamp(t, tz).replace(microsecond=0).isoformat()
+
+    def ren(n):
+        return RENAME.get(n, n)
+
+    store = history_store.HistoryStore(":memory:", iso, clock=lambda: base.timestamp())
+    frm, size = ts(doc["from"]), doc["bin_minutes"] * 60
+    agents, segments, calls, runs = [], [], [], []
+
+    usage = []
+
+    def spread(row, counts, pts=0.0):
+        """Calls spread evenly over each bin's minutes; the row's usage_pts as weighted tokens (1 pt = 1e6) in
+        proportion to its calls, so the share of usage comes out as the sample's."""
+        total = float(sum(counts)) or 1.0
+        for i, c in enumerate(counts):
+            for j in range(doc["bin_minutes"]):
+                k = (c * (j + 1)) // doc["bin_minutes"] - (c * j) // doc["bin_minutes"]
+                if k:
+                    m = int((frm + i * size) // 60) + j
+                    calls.append((m, row, k))
+                    usage.append((m, row, int(round(pts * 1e6 * k / total))))
+
+    for a in doc["agents"]:
+        aid = ren(a["id"])
+        agents.append((aid, a["kind"], None, aid, a["model"]))
+        segments.extend((aid, s["state"], ts(s["from"]), None if s["to"] is None else ts(s["to"])) for s in a["segments"])
+        spread(aid, a["calls"], a.get("usage_pts", 0.0))
+    for g in doc["specialists"]:
+        parent = ren(g["parent"])
+        row = "%s/%s" % (parent, g["name"])
+        agents.append((row, "subagent", parent, g["name"], "Haiku"))
+        spread(row, g["calls"], g.get("usage_pts", 0.0))
+        for r in g["run_list"]:
+            t0, t1 = ts(r["start"]), None if r["end"] is None else ts(r["end"])
+            runs.append((row, parent, g["name"], t0, t1, r["calls"], 0, r["outcome"]))
+            segments.append((row, "working", t0, t1))
+        for i, f in enumerate(g["flags"]):   # the sample says only "in this bin": its last minute flags it, no more
+            if f in ("stale", "wait"):
+                segments.append((row, "stale" if f == "stale" else "waiting", frm + (i + 1) * size - 60, frm + (i + 1) * size))
+    wk = doc["week"]
+    resets = ts(wk["reset_at"])
+    samples = [(ts(p["t"]), p["used_pct"], "meter", resets) for p in doc["usage"]["points"]]
+    if week:
+        segments, calls, runs, samples = _tile_week(doc, frm, size, shift, segments, calls, runs, samples, ts)
+        usage = usage + [(m - k * 1440, a, w) for k in range(1, 8) for m, a, w in usage]
+    owed_rows = []
+    if owed:     # item 7: the package's owed spans, on the same clock as the sample history. graph (memory, after trunk,
+        # SPEC-awaiting §8.8) is not in the set-two sample; it gets a row, idle over the window, so its band shows.
+        agents.append(("graph", "memory", None, "graph", "Sonnet"))
+        segments.append(("graph", "idle", frm - 8 * 86400, None))
+        with open(OWED_HISTORY, "rb") as f:
+            for o in json.loads(f.read().decode("utf-8"))["owed"]:
+                owed_rows.append((o["agent"], o["to"], ts(o["since"]), None if o["until"] is None else ts(o["until"])))
+    store.load_rows(agents=agents, segments=segments, calls=calls, usage=usage, runs=runs, samples=samples, owed=owed_rows)
+    moved = json.loads(json.dumps(doc))
+    moved["now"], moved["from"], moved["to"] = iso(ts(doc["now"])), iso(ts(doc["from"])), iso(ts(doc["to"]))
+    for p in moved["usage"]["points"]:
+        p["t"] = iso(ts(p["t"]))
+    return store, moved
+
+
+def _tile_week(doc, frm, size, shift, segments, calls, runs, samples, ts):
+    """--history-week: the sample day repeated back over 8 days, and a synthetic weekly usage curve before the sample
+    with the sample's time-of-day burn shape (see the module docstring). Deterministic."""
+    day, days = 86400, 8
+    first = frm
+    segs2, calls2, runs2 = list(segments), list(calls), list(runs)
+    for k in range(1, days):
+        off = k * day
+        segs2 += [(a, st, t0 - off, (first if t1 is None else t1) - off) for a, st, t0, t1 in segments if t0 - off >= first - days * day]
+        calls2 += [(m - off // 60, a, n) for m, a, n in calls]
+        runs2 += [(r[0], r[1], r[2], r[3] - off, (r[3] + 600 if r[4] is None else r[4]) - off, r[5], 0, "done") for r in runs]
+    burn = doc["usage"]["burn_pts"]
+    weight = lambda t: 0.02 + burn[int(((t - first) % day) // size)]   # the sample's burn by time of day
+
+    def curve(t_from, t_to, v_from, v_to, resets):
+        steps = max(1, int((t_to - t_from) // 300))
+        w = [weight(t_from + i * 300) for i in range(steps)]
+        total, acc, out = sum(w), 0.0, []
+        for i in range(steps):
+            out.append((t_from + i * 300, round(v_from + (v_to - v_from) * acc / total, 4), "meter", resets))
+            acc += w[i]
+        return out
+
+    week_start, reset = ts(doc["week"]["start"]), ts(doc["week"]["reset_at"])
+    first_v = samples[0][1]
+    prev = curve(max(week_start - 7 * day, first - days * day), week_start, 0.0, 88.0, week_start)
+    prev = [(t, v * 1.0, src, r) for t, v, src, r in prev if t >= first - days * day]
+    cur = curve(week_start, first, 0.0, first_v, reset)
+    return segs2, calls2, runs2, prev + cur + samples
+
+
+class Replay:
+    """The clock of one /events connection: sample.now plus the seconds since it opened."""
+
+    def __init__(self, sample, clock=time.monotonic):
+        self.base = datetime.datetime.fromisoformat(sample["now"])
+        self.clock = clock
+        self.start = clock()
+
+    def now_iso(self):
+        t = self.base + datetime.timedelta(seconds=self.clock() - self.start)
+        return t.replace(microsecond=0).isoformat()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "FleetSample/5"
+
+    def setup(self):
+        self.timeout = getattr(self.server, "request_timeout", REQUEST_TIMEOUT)
+        super().setup()
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except TimeoutError:
+            self.close_connection = True  # a stalled client: just close
+
+    def _send(self, code, body, ctype, head=False):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+
+    def _file(self, path, head):
+        ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/json", "text/javascript"):
+            ctype += "; charset=utf-8"
+        with open(path, "rb") as f:
+            self._send(200, f.read(), ctype, head)
+
+    def _events(self, head):
+        """The fake SSE stream. One connection, one replay; ends when the client goes away or the server stops."""
+        try:
+            self._stream(head)
+        except OSError:
+            pass  # the client went away (broken pipe, reset), even before the headers: the normal end of a stream
+
+    def _stream(self, head):
+        self.connection.settimeout(None)  # the stream only writes; the request read timeout must not end it
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        if head:
+            return
+        srv = self.server
+        steps = build_script(srv.sample)
+        replay = Replay(srv.sample)
+        interval = srv.replay_interval
+        ping_every = srv.ping_interval
+        t0 = time.monotonic()
+        timeline = None
+        if srv.scenario == "subagents":   # events are due at fixed offsets; --replay-interval scales them
+            timeline = build_subagent_scenario(srv.sample, interval / REPLAY_INTERVAL)
+        elif srv.scenario == "long-tool":
+            timeline = build_long_tool_scenario(srv.sample, interval / REPLAY_INTERVAL)
+        elif srv.scenario == "context":
+            timeline = build_context_scenario(srv.sample, interval / REPLAY_INTERVAL)
+        next_step_at = t0 + (timeline[0][0] if timeline is not None else interval)
+        next_ping_at = t0 + ping_every
+        i = 0
+        inbox = srv.subscribe()  # broadcasts (the handled POST) arrive here
+        try:
+            while not srv.stop.is_set():
+                due = min(next_step_at, next_ping_at)
+                out = []
+                try:  # wake for a broadcast, for the next due item, or every 0.2 s to notice a stop
+                    event, data = inbox.get(timeout=max(0.0, min(0.2, due - time.monotonic())))
+                    out.append(frame(event, data))
+                except queue.Empty:
+                    pass
+                now = time.monotonic()
+                if now >= next_ping_at:
+                    out.append(": ping\n\n")
+                    next_ping_at += ping_every
+                if timeline is not None:
+                    while i < len(timeline) and t0 + timeline[i][0] <= now:
+                        out.append(frame(timeline[i][1], timeline[i][2]))
+                        i += 1
+                    next_step_at = t0 + timeline[i][0] if i < len(timeline) else float("inf")
+                elif now >= next_step_at:
+                    for event, data in steps[i % len(steps)](replay.now_iso()):
+                        if event == "mail":
+                            data = srv.register_mail(data)  # keeps a handled state the viewer already set
+                        out.append(frame(event, data))
+                    i += 1
+                    next_step_at += interval
+                if out:
+                    self.wfile.write("".join(out).encode("utf-8"))
+                    self.wfile.flush()
+        except OSError:
+            pass  # the client went away (broken pipe, reset): that is the normal end of a stream
+        finally:
+            srv.unsubscribe(inbox)
+
+    def _handle(self, head):
+        raw = urlsplit(self.path).path
+        if "%2f" in raw.lower() or "%5c" in raw.lower() or "%00" in raw:
+            return self._send(400, b"bad path\n", "text/plain; charset=utf-8", head)
+        path = unquote(raw)
+        if path == "/api/snapshot":
+            return self._send(200, self.server.snapshot_bytes(), "application/json; charset=utf-8", head)
+        if path == "/api/history":
+            code, doc = self.server.history_doc(urlsplit(self.path).query)
+            return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
+        if path == "/api/health":
+            code, doc = self.server.health_doc(urlsplit(self.path).query)
+            return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
+        if path == "/events":
+            return self._events(head)
+        if path == "/":
+            target = resolve_static("index.html")
+        elif path.startswith("/static/"):
+            target = resolve_static(path[len("/static/"):])
+        else:
+            target = None
+        if target is None:
+            return self._send(404, b"not found\n", "text/plain; charset=utf-8", head)
+        self._file(target, head)
+
+    def do_GET(self):
+        self._handle(False)
+
+    def do_HEAD(self):
+        self._handle(True)
+
+    def _no(self):
+        self._send(405, b"method not allowed\n", "text/plain; charset=utf-8")
+
+    do_PUT = do_DELETE = do_PATCH = _no
+
+    def _json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self._send(code, body, "application/json; charset=utf-8")
+
+    def do_POST(self):
+        raw = urlsplit(self.path).path
+        if "%2f" in raw.lower() or "%5c" in raw.lower() or "%00" in raw:
+            return self._send(400, b"bad path\n", "text/plain; charset=utf-8")
+        m = HANDLED_ROUTE.match(unquote(raw))
+        if not m:
+            return self._no()
+        srv = self.server
+        # Off by default: refuse before reading or validating anything. The unread body is why we close.
+        if not srv.handled_enabled:
+            self.close_connection = True
+            return self._json(403, DISABLED)
+        msg_id = m.group(1)
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        if length < 0:
+            self.close_connection = True
+            return self._json(400, {"error": "Content-Length required"})
+        if length > MAX_BODY:
+            self.close_connection = True
+            return self._json(413, {"error": "body too large (limit %d bytes)" % MAX_BODY})
+        body = self.rfile.read(length)
+        if not srv.has_mail(msg_id):
+            return self._json(404, {"error": "unknown message id"})
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return self._json(400, {"error": "body is not valid JSON"})
+        if not isinstance(data, dict) or not isinstance(data.get("handled"), bool):
+            return self._json(400, {"error": 'body must be {"handled": true|false}'})
+        self._json(200, srv.set_handled(msg_id, data["handled"]))
+
+    def log_request(self, code="-", size="-"):
+        sys.stderr.write("%s %s\n" % (self.command or "-", code))   # METHOD and STATUS only, never the path
+
+    def log_error(self, fmt, *args):
+        pass
+
+    def log_message(self, fmt, *args):
+        pass
+
+
+class Server(ThreadingHTTPServer):
+    """Carries the replay settings; server_close() also ends any open /events streams. Handler errors that
+    escape are collected in .errors (and still printed) so a test can assert there were none."""
+
+    daemon_threads = True
+
+    def __init__(self, addr, handler, replay_interval, ping_interval, handled_enabled=False,
+                 request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False, awaiting=False):
+        super().__init__(addr, handler)
+        self.moment = moment
+        self.awaiting = awaiting
+        self.scenario = scenario
+        self.request_timeout = request_timeout
+        self.replay_interval = replay_interval
+        self.ping_interval = ping_interval
+        self.sample = load_sample(awaiting)  # never modified; handled state lives in self.handled
+        if moment == "history":
+            self.sample = at_history_moment(self.sample)
+        elif moment == "health":
+            self.sample = moved(self.sample, datetime.datetime.fromisoformat(HEALTH_MOMENT), usage=True)
+        self.health = load_health()
+        self.stop = threading.Event()
+        self.errors = []
+        self.handled_enabled = handled_enabled
+        self.lock = threading.Lock()
+        self.handled = {}   # message id -> {"handled": bool, "handled_at": str|None}, in memory only
+        self.extra = {}     # replay-created messages the server has seen (msg-0419), so they can be marked too
+        self.subscribers = []
+        self.clock = Replay(self.sample)  # handled_at = sample.now + seconds since the server started
+        self.history, self.history_sample = load_sample_history(self.sample, week=history_week, owed=awaiting)
+
+    def history_doc(self, query):
+        """GET /api/history (SPEC 3.6) from the in-memory sample history: the collector's own query code."""
+        try:
+            doc = self.history.query(*history_store.parse_request(query))
+        except ValueError as e:
+            return 400, {"error": str(e)}
+        u = self.sample["usage"]
+        doc["now"] = self.clock.now_iso()
+        doc["week"] = {"start": u["week_start"], "reset_at": u["reset_at"], "target_pct": u["target_pct"]}
+        return 200, doc
+
+    def health_doc(self, query):
+        """GET /api/health from the mail health sample (always the same sample, whatever the moment)."""
+        try:
+            return 200, health_source.select(self.health, query)
+        except ValueError as e:
+            return 400, {"error": str(e)}
+
+    def snapshot_bytes(self):
+        """The sample file byte for byte until a message has been marked; then the same JSON with those messages
+        updated. The file on disk is never written."""
+        with self.lock:
+            marks = dict(self.handled)
+        if not marks and self.moment == "snapshot" and not self.awaiting:
+            with open(SNAPSHOT, "rb") as f:
+                return f.read()
+        snap = copy.deepcopy(self.sample)
+        for m in snap["mail"]:
+            if m["id"] in marks:
+                m.update(marks[m["id"]])
+        return json.dumps(snap, ensure_ascii=False, indent=2).encode("utf-8")
+
+    def _find(self, msg_id):
+        for m in self.sample["mail"]:
+            if m["id"] == msg_id:
+                return m
+        return self.extra.get(msg_id)
+
+    def has_mail(self, msg_id):
+        with self.lock:
+            return self._find(msg_id) is not None
+
+    def set_handled(self, msg_id, handled):
+        """Update one message in memory and broadcast it as a `mail` event. Returns the updated message."""
+        with self.lock:
+            msg = copy.deepcopy(self._find(msg_id))
+            mark = {"handled": handled, "handled_at": self.clock.now_iso() if handled else None}
+            msg.update(mark)
+            if msg_id in self.extra:
+                self.extra[msg_id].update(mark)
+            else:
+                self.handled[msg_id] = mark
+            subs = list(self.subscribers)
+        for q in subs:
+            q.put(("mail", msg))
+        return msg
+
+    def register_mail(self, msg):
+        """A mail event the replay is about to send. Remember it (so it can be marked) and keep any handled state
+        already set on it, so the looping replay does not un-handle it."""
+        with self.lock:
+            old = self.extra.get(msg["id"])
+            if old is not None:
+                msg = dict(msg, handled=old["handled"], handled_at=old["handled_at"])
+            self.extra[msg["id"]] = copy.deepcopy(msg)
+            return msg
+
+    def subscribe(self):
+        q = queue.Queue()
+        with self.lock:
+            self.subscribers.append(q)
+        return q
+
+    def unsubscribe(self, q):
+        with self.lock:
+            if q in self.subscribers:
+                self.subscribers.remove(q)
+
+    def server_close(self):
+        self.stop.set()
+        super().server_close()
+        try:
+            self.history.close()
+        except Exception:
+            pass
+
+    def handle_error(self, request, client_address):
+        self.errors.append(sys.exc_info()[1])
+        super().handle_error(request, client_address)
+
+
+MOMENTS = ("snapshot", "history", "health")
+
+
+def make_server(port=8765, replay_interval=REPLAY_INTERVAL, ping_interval=PING_INTERVAL, handled_enabled=False,
+                request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False,
+                awaiting=False):
+    if scenario is not None and scenario not in SCENARIOS:
+        raise ValueError("unknown scenario %r" % (scenario,))
+    if moment not in MOMENTS:
+        raise ValueError("unknown moment %r" % (moment,))
+    return Server((HOST, port), Handler, replay_interval, ping_interval, handled_enabled, request_timeout, scenario,
+                  moment, history_week, awaiting)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--replay-interval", type=float, default=REPLAY_INTERVAL, metavar="SECONDS",
+                    help="seconds between scripted /events (default %(default)s)")
+    ap.add_argument("--enable-handled", action="store_true",
+                    help="turn on POST /api/mail/{id}/handled (in memory only; off by default)")
+    ap.add_argument("--scenario", choices=SCENARIOS, default=None,
+                    help="play a scripted scenario through the real collector Fleet instead of the default replay")
+    ap.add_argument("--moment", choices=MOMENTS, default="snapshot",
+                    help="serve the snapshot as it is (default), moved to the history sample's moment (Sun 11 Oct 19:18:04) or "
+                         "to the mail health sample's (Mon 12 Oct 12:00:00)")
+    ap.add_argument("--awaiting", action="store_true",
+                    help="serve the item 7 sample (letters awaiting a reply; with --moment history, its owed spans too)")
+    ap.add_argument("--history-week", action="store_true",
+                    help="extend the 24-hour sample history back over 8 days with SYNTHETIC repeats (7 d / Since reset)")
+    args = ap.parse_args(argv)
+    if not args.replay_interval > 0:
+        ap.error("--replay-interval must be greater than 0")
+    extra = {"scenario": args.scenario} if args.scenario else {}
+    if args.moment != "snapshot":
+        extra["moment"] = args.moment
+    if args.history_week:
+        extra["history_week"] = True
+    if args.awaiting:
+        extra["awaiting"] = True
+    srv = make_server(args.port, args.replay_interval, handled_enabled=args.enable_handled, **extra)
+    print("serving on http://localhost:%d (bound %s), replay every %gs, handled POST %s"
+          % (srv.server_address[1], HOST, args.replay_interval, "ENABLED (memory only)" if args.enable_handled else "disabled"),
+          flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    main()

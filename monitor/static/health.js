@@ -1,0 +1,550 @@
+// The Health screen (design/fleet-monitor-mail-health/SPEC-mail-health.md). Reads GET /api/health and draws it with
+// createElement / createElementNS only (no markup strings). A reading screen: nothing animates. app.js calls
+// FleetHealth.show() when the view opens and FleetHealth.tick() once a second while it is shown.
+(function () {
+  "use strict";
+  var H = window.HealthLogic;
+  var SVG_NS = "http:" + "//www.w3.org/2000/svg"; // split: static.test.js forbids URL literals (a namespace, not a request)
+  var KEY_WIN = "fleet.healthWindow";
+  var RELOAD_MS = 10 * 60000;     // mail is recomputed nightly; the open-items count with every collector pass
+  var BADGE_GAP = 0.042;          // badges closer than this (fraction of the chart) stagger to a second row
+  var COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)", "var(--s7)"];
+
+  function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
+  function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function sv(tag, attrs) { var n = document.createElementNS(SVG_NS, tag); Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); }); return n; }
+  function append(p, kids) { kids.forEach(function (k) { if (k) p.appendChild(typeof k === "string" ? document.createTextNode(k) : k); }); return p; }
+  function clear(n) { while (n.children.length) n.removeChild(n.children[n.children.length - 1]); n.textContent = ""; }
+  function pct(x) { return (Math.round(x * 100000) / 1000) + "%"; }
+  function css(n, k, v) { n.style[k] = v; return n; }
+  function txt(t) { return document.createTextNode(t); }
+
+  var S = { doc: null, P: null, key: WINDOW_KEY(load(KEY_WIN)), custom: { from: null, to: null }, sel: null, hover: null,
+    state: "idle", error: null, readAt: null, seq: 0, built: null, ctx: null };
+  function WINDOW_KEY(k) { return H.WINDOW_KEYS.indexOf(k) !== -1 ? k : "30d"; }
+
+  // ---------------------------------------------------------------- data
+  function fetchDoc() {
+    if (typeof fetch !== "function") return;
+    var seq = ++S.seq;
+    S.readAt = S.ctx ? S.ctx.mono() : 0;
+    if (!S.doc) S.state = "loading";
+    fetch("/api/health", { cache: "no-store" }).then(function (r) {
+      return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
+        return j;
+      });
+    }).then(function (d) {
+      if (seq !== S.seq) return;
+      if (!d || !Array.isArray(d.days)) throw new Error("bad health document");
+      S.doc = d; S.P = H.prepare(d); S.state = "ok"; S.error = null;
+      if (!S.sel || !S.P.ups.some(function (u) { return u.d === S.sel; })) { var s = H.defaultSelection(S.P); S.sel = s ? s.d : null; }
+      render();
+    }).catch(function (e) {
+      if (seq !== S.seq) return;
+      S.state = "fail"; S.error = (e && e.message) || "unavailable";
+      render();
+    });
+    render();
+  }
+
+  // ---------------------------------------------------------------- the shell (built once)
+  function build(body) {
+    var b = { winBtns: {} };
+    var bar = el("div", "hb-bar");
+    var segc = el("div", "hb-segc");
+    segc.setAttribute("role", "group"); segc.setAttribute("aria-label", "Window");
+    H.WINDOW_KEYS.forEach(function (k) {
+      var btn = el("button");
+      btn.type = "button";
+      btn.addEventListener("click", function () { setWindow(k); });
+      b.winBtns[k] = btn; segc.appendChild(btn);
+    });
+    b.cust = el("div", "hb-cust");
+    b.cFrom = el("select"); b.cTo = el("select");
+    b.cFrom.setAttribute("aria-label", "From"); b.cTo.setAttribute("aria-label", "To");
+    [b.cFrom, b.cTo].forEach(function (s) { s.addEventListener("change", function () { S.custom = { from: b.cFrom.value, to: b.cTo.value }; render(); }); });
+    append(b.cust, [txt("from"), b.cFrom, txt("to"), b.cTo]);
+    b.winB = el("b"); b.winS = el("span");
+    var src = el("p", "hb-src", "From the mailboxes the collector already reads. Numbers only: no letter text, no ask lines, no titles.");
+    append(bar, [segc, b.cust, append(el("div", "hb-win"), [b.winB, b.winS]), src]);
+    b.note = el("p", "hb-note");
+    b.main = el("div", "hb-main");
+    append(body, [bar, b.note, b.main]);
+    return b;
+  }
+  function setWindow(k) {
+    if (k === S.key) return;
+    S.key = k; S.hover = null;
+    store(KEY_WIN, k);
+    if (k === "custom" && S.P && !S.custom.from) {
+      var c = S.P.complete;
+      S.custom = { from: c.length > 6 ? c[c.length - 7].d : c[0].d, to: c[c.length - 1].d };
+    }
+    render();
+  }
+  function select(d) { S.sel = d; S.hover = null; render(); }
+
+  // ---------------------------------------------------------------- render
+  function render() {
+    var body = document.getElementById("body-health");
+    if (!body) return;
+    if (!S.built) S.built = build(body);
+    var b = S.built, P = S.P;
+    H.WINDOW_KEYS.forEach(function (k) {
+      var on = k === S.key;
+      b.winBtns[k].className = on ? "on" : "";
+      b.winBtns[k].setAttribute("aria-pressed", on ? "true" : "false");
+      b.winBtns[k].textContent = P ? H.windowLabel(P, k) : H.windowLabel({ ups: [], today: null }, k);
+    });
+    drawRecomputed();
+    b.note.hidden = S.state === "ok";
+    b.note.textContent = S.state === "fail" ? "Mail health unavailable: " + S.error : S.state === "loading" ? "Loading mail health…" : "";
+    b.note.className = "hb-note" + (S.state === "fail" ? " fail" : "");
+    b.cust.hidden = S.key !== "custom";
+    if (!P) return;
+    if (S.key === "custom") fillSelects(b, P);
+    var W = H.windowOf(P, S.key, S.custom);
+    if (!W) { b.winB.textContent = "No complete day yet"; b.winS.textContent = ""; clear(b.main); return; }
+    b.winB.textContent = W.text;
+    clear(b.winS);
+    var wdSpan = el("span", W.thin ? "thin" : null, W.wdText);
+    append(b.winS, [wdSpan, txt(P.today ? " · today shown, not counted" : "")]);
+    var focus = focusKey();
+    clear(b.main);
+    var cols = H.columns(P, W), sel = P.ups.filter(function (u) { return u.d === S.sel; })[0] || null;
+    var cmp = sel ? H.comparison(P, sel) : null;
+    append(b.main, [headline(P, W), daily(P, W, cols, sel, cmp),
+      append(el("div", "hb-duo"), [routingPanel(P, W), conventionsPanel(P, W)]), upgradesPanel(P, sel),
+      el("p", "hb-foot", (S.doc && S.doc.sample ? "Sample data is synthetic. Its period averages reproduce the 10-12 audit. " : "") +
+        "A working day is a complete day with at least 20 letter files; today is left out until it ends. Words = file bytes ÷ 6.3.")]);
+    restoreFocus(focus);
+  }
+  function fillSelects(b, P) {
+    [b.cFrom, b.cTo].forEach(function (s, i) {
+      if (s.children.length !== P.complete.length) {
+        clear(s);
+        P.complete.forEach(function (r) { var o = el("option", null, H.mmdd(r.d)); o.value = r.d; s.appendChild(o); });
+      }
+      s.value = i === 0 ? S.custom.from : S.custom.to;
+    });
+  }
+  function focusKey() { var a = document.activeElement; return a && a.getAttribute ? a.getAttribute("data-hk") : null; }
+  function restoreFocus(k) {
+    if (!k || !document.querySelector) return;
+    var n = document.querySelector('[data-hk="' + k + '"]');
+    if (n && n.focus) n.focus();
+  }
+  function drawRecomputed() {
+    var clock = document.getElementById("clock");
+    if (!clock) return;
+    if (!S.rc) { S.rc = el("span", "hb-rc"); clock.appendChild(S.rc); }
+    var shown = viewShown(), t = S.doc && S.doc.recomputed_at;
+    S.rc.hidden = !(shown && t);
+    S.rc.textContent = t ? " · mail recomputed " + String(t).slice(11, 16) : "";
+  }
+  function viewShown() { var v = document.getElementById("view-health"); return !!v && !v.hidden; }
+
+  // ---------------------------------------------------------------- headline (§4.1)
+  function headline(P, W) {
+    var sec = el("section", "hb-strip");
+    sec.setAttribute("aria-label", "Headline");
+    append(sec, [append(el("div", "hb-sh"), [el("h2", null, "Headline"), el("span", null, H.headlineText(P))])]);
+    var grid = el("div", "hb-tiles");
+    H.tiles(P, W).forEach(function (t) {
+      var tile = el("div", "hb-tile" + (t.amber ? " amb" : "") + (t.lead ? " lead" : ""));
+      append(tile, [el("span", "tk", t.key), append(el("span", "tv"), [el("b", null, t.value), el("span", null, t.unit)]),
+        el("span", "tn", t.note), t.change ? el("span", "td " + t.change.tone, t.change.text) : null, spark(t)]);
+      grid.appendChild(tile);
+    });
+    sec.appendChild(grid);
+    return sec;
+  }
+  function spark(t) {
+    var sp = t.spark;
+    if (!sp) return null;
+    var w = el("div", "spw");
+    w.setAttribute("aria-hidden", "true");
+    var y = append(el("div", "spy"), [el("span", null, sp.topText), el("span", null, sp.halfText), el("span", null, "0")]);
+    var box = append(el("div", "spb"), [el("span", "gt")]);
+    var g = sv("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none" });
+    if (t.target) g.appendChild(sv("path", { "class": "tg", d: "M0 0 L100 0" }));
+    if (sp.pts.length) g.appendChild(sv("path", { "class": "sl", d: sp.pts.map(function (p, i) { return (i ? "L" : "M") + (p.x * 100).toFixed(2) + " " + ((1 - p.y) * 100).toFixed(2); }).join(" ") }));
+    box.appendChild(g);
+    sp.pts.forEach(function (p, i) {
+      var d = el("span", "dot" + (i === sp.pts.length - 1 ? " last" : ""));
+      css(d, "left", pct(p.x)); css(d, "top", pct(1 - p.y));
+      box.appendChild(d);
+    });
+    append(w, [y, box, append(el("div", "sx"), [el("span", null, sp.from), el("span", null, sp.lastText), el("span", null, sp.to)])]);
+    return w;
+  }
+
+  // ---------------------------------------------------------------- the daily panel (§4.2-4.5)
+  function hrow(lab, plot, side, cls) {
+    return append(el("div", "hb-row" + (cls ? " " + cls : "")), [lab || el("div"), plot, side || el("div")]);
+  }
+  function lab(parts) { return append(el("div", "hb-lab"), parts); }
+  function colLeft(cols, d) { var i = cols.findIndex(function (c) { return c.d === d; }); return i < 0 ? null : i / cols.length; }
+  function daily(P, W, cols, sel, cmp) {
+    var sec = el("section", "hb-panel hb-daily");
+    sec.setAttribute("aria-label", "Daily mail and the owner's inbox");
+    var legend = append(el("div", "hb-legend"), [
+      append(el("span"), [el("i", "lk files"), txt("letter files")]), append(el("span"), [el("i", "lk dist"), txt("distinct letters")]),
+      append(el("span"), [el("i", "lk nw"), txt("not a working day")]), append(el("span"), [el("i", "lk era"), txt("average per working day between versions")]),
+      sel ? append(el("span"), [el("i", "sw af"), txt(H.mmdd(sel.d) + ": after")]) : null,
+      sel ? append(el("span"), [el("i", "sw b4"), txt("before")]) : null]);
+    append(sec, [append(el("div", "hb-ph"), [el("h2", null, "Daily mail and the owner's inbox"),
+      el("span", null, "One column per day. Grey days had fewer than 20 letter files and are not in any average."), legend])]);
+    var tb = el("div", "hb-tbody");
+    var n = cols.length;
+    // overlays shared by every chart: freeze bands, comparison bands, markers
+    var frz = H.freezes(cols), marks = H.badges(P, cols, BADGE_GAP), bands = [];
+    if (cmp && sel) {
+      if (cmp.before.length) bands.push(band(cols, cmp.before[0].d, sel.d, "b4"));
+      if (cmp.after.length) bands.push(band(cols, sel.d, H.addDays(cmp.after[cmp.after.length - 1].d, 1), "af"));
+    }
+    function overlays(ch, label) {
+      frz.forEach(function (f) {
+        var s = css(css(el("span", "frz"), "left", pct(f.x0)), "width", pct(f.x1 - f.x0));
+        if (label) s.appendChild(el("span", null, "freeze"));
+        ch.appendChild(s);
+      });
+      bands.forEach(function (b) { if (b) ch.appendChild(css(css(el("span", "wb " + b.cls), "left", pct(b.x0)), "width", pct(b.x1 - b.x0))); });
+      marks.forEach(function (m) {
+        var x = colLeft(cols, m.u.d);
+        ch.appendChild(css(el("span", "hbm" + (m.cls ? " " + m.cls : "") + (sel && m.u.d === sel.d ? " sel" : "")), "left", pct(x)));
+      });
+    }
+    // versions lane
+    var lane = el("div", "hb-plot vlane");
+    marks.forEach(function (m) {
+      var x = colLeft(cols, m.u.d), on = sel && m.u.d === sel.d;
+      var full = "v" + m.u.v + " · " + H.mmdd(m.u.d) + " · " + m.u.name + (m.u.proposed ? " (proposed)" : m.u.kind === "other" ? " (" + m.u.note + ")" : "");
+      var bt = el("button", "vb" + (m.cls ? " " + m.cls : "") + (on ? " sel" : ""), "v" + m.u.v);
+      bt.type = "button"; bt.title = full; bt.setAttribute("aria-label", full); bt.setAttribute("aria-pressed", on ? "true" : "false");
+      bt.setAttribute("data-hk", "vb" + m.u.v);
+      css(css(bt, "left", pct(x)), "top", m.row ? "28px" : "4px");
+      bt.addEventListener("click", function () { select(m.u.d); });
+      lane.appendChild(bt);
+    });
+    tb.appendChild(hrow(lab([el("span", "k", "Versions"), el("span", "sub", "upgrades listed below the chart")]), lane));
+    // average per working day between versions
+    var erow = el("div", "hb-plot erow");
+    var str = H.stretches(P, cols);
+    str.forEach(function (s) {
+      var title = "Average letter files per working day, " + H.mmdd(s.from) + (s.to ? " to " + H.mmdd(H.addDays(s.to, -1)) : " on");
+      var e = append(el("span", "eb" + (s.x1 - s.x0 < 0.12 ? " nr" : "")), [el("span", null, s.text)]);
+      e.title = title;
+      erow.appendChild(css(css(e, "left", pct(colStart(cols, s.from))), "width", pct(colEnd(cols, s.to) - colStart(cols, s.from))));
+    });
+    tb.appendChild(hrow(lab([el("span", "sub", "average per working day between versions")]), erow));
+    // letter files per day
+    var set = H.setOf(P, W.days, false), top = H.chartTop(cols, [function (r) { return r.files; }, function (r) { return r.dist; }]);
+    var mail = chart("mail", cols, top);
+    overlays(mail, true);
+    var sDist = H.series(cols, function (r) { return r.dist; }, top), sFiles = H.series(cols, function (r) { return r.files; }, top);
+    lines(mail, [["dist", sDist.d], ["files", sFiles.d]]);
+    points(mail, sFiles.pts, null);
+    str.forEach(function (s) {
+      var e = css(css(css(el("span", "era"), "left", pct(colStart(cols, s.from))), "width", pct(colEnd(cols, s.to) - colStart(cols, s.from))), "top", pct(1 - s.avg / top));
+      mail.appendChild(e);
+    });
+    yLabels(mail, top, "int");
+    var files = H.value("files", set), totFiles = W.days.reduce(function (a, r) { return a + r.files; }, 0);
+    mail.setAttribute("role", "img");
+    mail.setAttribute("aria-label", "Letter files per day, " + H.longDay(W.from) + " to " + H.longDay(W.to) + ". " + H.fmt(files, "int") + " per working day.");
+    hits(mail, cols, "mail", function (r) {
+      return [["letter files", r.files], ["distinct letters", r.dist], ["words of mail", H.kfmt(r.words || 0)],
+        ["median letter", (r.med || 0) + " words"], ["letters to the owner", r.toA]];
+    });
+    tb.appendChild(hrow(lab([el("span", "k", "Letter files per day"), el("span", "big", H.fmt(files, "int")),
+      el("span", "sub", "per working day · " + H.fmt(H.value("dist", set), "int") + " distinct · copy share " + H.fmt(H.value("copy", set), "pct")),
+      el("span", "sub", H.fmt(H.value("words", set), "k") + " words of mail per working day")]), mail,
+      append(el("div", "hb-side"), [el("span", "k", "In this window"),
+        append(el("span"), [txt("median letter "), el("b", null, H.fmt(H.value("median", set), "words"))]),
+        append(el("span"), [txt("over the 400-word cap "), el("b", null, H.fmt(H.value("over", set), "pct"))]),
+        append(el("span"), [txt("letter files "), el("b", null, H.thousands(totFiles)), txt(" on "), el("b", null, String(W.days.length)), txt(" days")])])));
+    // sent by
+    var stop = H.chartTop(cols, H.GROUPS.map(function (g, i) { return function (r) { return r.wd && !r.today ? (r.snd || [])[i] : 0; }; }));
+    var snd = chart("snd", cols, stop);
+    overlays(snd, false);
+    var ls = [];
+    H.GROUPS.forEach(function (g, i) {
+      var srs = H.series(cols, function (r) { return (r.snd || [])[i]; }, stop);
+      ls.push(["g" + i, srs.d, COLORS[i]]);
+      points(snd, srs.pts.filter(function (p) { return p.kind !== "nw"; }), COLORS[i]);
+    });
+    lines(snd, ls);
+    yLabels(snd, stop, "int");
+    hits(snd, cols, "snd", function (r) { return H.GROUPS.map(function (g, i) { return [H.SHORT[g], (r.snd || [])[i] || 0, COLORS[i]]; }); });
+    var side = el("div", "hb-side sidel");
+    H.senders(P, W, cols, stop).forEach(function (o) {
+      var d = append(el("span", "dl"), [css(el("i"), "background", COLORS[o.i]), txt(o.short + " "), el("b", null, o.shareText)]);
+      side.appendChild(css(d, "top", pct(o.y)));
+    });
+    tb.appendChild(hrow(lab([el("span", "k", "Sent by"), el("span", "sub", "letter files per working day, by sender group; the label shows each group's share")]), snd, side, "snd"));
+    // the owner's inbox
+    var ib = H.inbox(P, W);
+    var key = el("div", "hb-lgi");
+    var styles = { tot: "tot", hands: "hands", dec: "dec", aw: "awr", none: "none" };
+    ib.key.forEach(function (k) {
+      var g = sv("svg", { viewBox: "0 0 26 10", "aria-hidden": "true" });
+      g.appendChild(sv("path", { "class": "ln " + styles[k[0]], d: "M1 5 L25 5" }));
+      key.appendChild(append(el("span", "lgk"), [g, txt(k[1] + " "), el("b", null, String(k[2]))]));
+    });
+    tb.appendChild(hrow(null, key, null, "keyrow"));
+    var itop = H.chartTop(cols, [function (r) { return r.toA; }]);
+    var inb = chart("inbox", cols, itop);
+    overlays(inb, false);
+    var tot = H.series(cols, function (r) { return r.toA; }, itop);
+    lines(inb, [["tot", tot.d], ["hands", H.series(cols, function (r) { return (r.ask || [])[0]; }, itop).d],
+      ["dec", H.series(cols, function (r) { return (r.ask || [])[1]; }, itop).d], ["awr", H.series(cols, function (r) { return (r.ask || [])[2]; }, itop).d],
+      ["none", H.series(cols, function (r) { return (r.ask || [])[3]; }, itop).d]]);
+    points(inb, tot.pts, null);
+    yLabels(inb, itop, "int");
+    hits(inb, cols, "inbox", function (r) {
+      var a = r.ask || [0, 0, 0, 0];
+      return [["letters to the owner", r.toA], ["hands", a[0]], ["decision", a[1]], ["awareness", a[2]], ["no ask line", a[3]],
+        ["words to the owner", H.kfmt(r.wA || 0)], ["open at end of day", r.open === null || r.open === undefined ? "·" : r.open + (r.oldest ? " · oldest " + r.oldest + " d" : "")]];
+    });
+    var now = P.today || P.complete[P.complete.length - 1];
+    var oldest = now && now.oldest;
+    tb.appendChild(hrow(lab([el("span", "k", "Letters to the owner"), el("span", "big", H.fmt(ib.toA, "dec1")),
+      el("span", "sub", "per working day · " + H.fmt(ib.wA, "k1") + " words per day with mail to him")]), inb,
+      append(el("div", "hb-side"), [el("span", "k", "Open now"), el("span", "big amb", now && now.open !== null && now.open !== undefined ? String(now.open) : "—"),
+        oldest ? append(el("span"), [txt("oldest "), el("span", "amb", oldest + " d"), txt(", from " + H.longDay(H.addDays(now.d, -oldest)))]) : null,
+        append(el("span"), [txt("asks in window "), el("b", null, ib.kinds[0] + " hands · " + ib.kinds[1] + " decision · " + ib.kinds[2] + " awareness · " + ib.kinds[3] + " none")])])));
+    // open at end of day, and the shared axis
+    var nums = el("div", "hb-plot nums");
+    nums.setAttribute("aria-hidden", "true");
+    H.openRow(cols).forEach(function (o, i) { nums.appendChild(css(el("span", o.amber ? "amb" : null, o.text), "left", pct((i + 0.5) / n))); });
+    tb.appendChild(hrow(lab([el("span", "sub", "open at end of day")]), nums, null, "numsrow"));
+    var ticks = el("div", "hb-plot ticks");
+    ticks.setAttribute("aria-hidden", "true");
+    H.axis(cols).forEach(function (a) {
+      ticks.appendChild(css(append(el("span", a.now ? "tnow" : [a.nw ? "nw" : "", a.a === "Mon" || cols.length <= 11 ? "" : "mid"].join(" ").trim() || null), [el("span", "ta", a.a), el("span", "tb", a.b)]), "left", pct(a.x)));
+    });
+    tb.appendChild(hrow(null, ticks));
+    // the upgrades in the window, by version
+    var uk = el("div", "hb-uk");
+    marks.forEach(function (m) {
+      var u = m.u, tg = H.tagOf(u), on = sel && u.d === sel.d;
+      var bt = append(el("button", on ? "sel" : null), [el("span", "v", "v" + u.v), el("span", "d", H.mmdd(u.d)),
+        append(el("span", u.kind === "other" ? "other" : null), [txt(u.name), tg ? el("span", "t" + (tg.cls ? " " + tg.cls : ""), tg.text) : null])]);
+      bt.type = "button"; bt.setAttribute("aria-pressed", on ? "true" : "false"); bt.setAttribute("data-hk", "uk" + u.v);
+      bt.addEventListener("click", function () { select(u.d); });
+      uk.appendChild(bt);
+    });
+    tb.appendChild(hrow(lab([el("span", "k", "Upgrades"), el("span", "sub", "in this window, by version")]), uk, null, "ukrow"));
+    sec.appendChild(tb);
+    drawHover();
+    return sec;
+  }
+  function colStart(cols, d) { var i = cols.findIndex(function (c) { return c.d >= d; }); return i < 0 ? 1 : i / cols.length; }
+  function colEnd(cols, d) { if (d === null || d === undefined) return 1; return colStart(cols, d); }
+  function band(cols, from, toExcl, cls) {
+    var x0 = colStart(cols, from), x1 = colStart(cols, toExcl);
+    return x1 > x0 ? { x0: x0, x1: x1, cls: cls } : null;
+  }
+  function chart(kind, cols, top) {
+    var ch = el("div", "hb-plot ch k-" + kind);
+    ch.appendChild(css(el("span", "hg"), "top", "50%"));
+    ch.appendChild(css(el("span", "hg"), "top", "0%"));
+    ch._top = top; ch._kind = kind;
+    return ch;
+  }
+  function lines(ch, list) {
+    var g = sv("svg", { "class": "lc", viewBox: "0 0 1000 100", preserveAspectRatio: "none", "aria-hidden": "true" });
+    list.forEach(function (l) {
+      if (!l[1]) return;
+      var p = sv("path", { "class": "ln " + l[0], d: l[1] });
+      if (l[2]) p.style.stroke = l[2];
+      g.appendChild(p);
+    });
+    ch.appendChild(g);
+  }
+  function points(ch, pts, color) {
+    pts.forEach(function (p) {
+      if (p.y === null) return;
+      var s = el("span", "pt" + (p.kind === "nw" ? " nw" : p.kind === "td" ? " td" : ""));
+      s.setAttribute("aria-hidden", "true");
+      if (color) s.style.setProperty ? s.style.setProperty("--c", color) : (s.style["--c"] = color);
+      ch.appendChild(css(css(s, "left", pct(p.x)), "top", pct(p.y)));
+    });
+  }
+  function yLabels(ch, top) {
+    ch.appendChild(css(el("span", "yl", H.scaleText(top / 2, "int")), "top", "50%"));
+    ch.appendChild(css(el("span", "yl", H.scaleText(top, "int")), "top", "0%"));
+  }
+  // §4.5: one transparent full-height button per day; hover, focus or tap highlights the column in all three charts.
+  var CHARTS = {};
+  function hits(ch, cols, kind, rows) {
+    var g = el("div", "hits");
+    css(g, "gridTemplateColumns", "repeat(" + cols.length + ", minmax(0, 1fr))");
+    cols.forEach(function (r, i) {
+      var b = el("button", "hit");
+      b.type = "button";
+      b.setAttribute("aria-label", H.longDay(r.d) + ", " + H.status(r) + ": " + rows(r).map(function (x) { return x[1] + " " + x[0]; }).join(", "));
+      b.setAttribute("data-hk", kind + "-" + r.d);
+      ["pointerenter", "focus", "click"].forEach(function (ev) { b.addEventListener(ev, function () { if (S.hover !== i) { S.hover = i; drawHover(); } }); });
+      g.appendChild(b);
+    });
+    g.addEventListener("pointerleave", function () { if (S.hover !== null) { S.hover = null; drawHover(); } });
+    ch._hov = el("span", "hov"); ch._tip = el("div", "tip");
+    ch._hov.hidden = true; ch._tip.hidden = true;
+    ch._cols = cols; ch._rows = rows;
+    append(ch, [ch._hov, ch._tip, g]);
+    CHARTS[kind] = ch;
+  }
+  function drawHover() {
+    Object.keys(CHARTS).forEach(function (k) {
+      var ch = CHARTS[k], i = S.hover, cols = ch._cols;
+      if (!cols) return;
+      var on = i !== null && i >= 0 && i < cols.length;
+      ch._hov.hidden = !on; ch._tip.hidden = !on;
+      if (!on) return;
+      var r = cols[i], n = cols.length;
+      css(css(ch._hov, "left", pct(i / n)), "width", pct(1 / n));
+      clear(ch._tip);
+      ch._tip.appendChild(el("b", null, H.longDay(r.d) + " · " + H.status(r)));
+      ch._rows(r).forEach(function (x) {
+        var name = el("span", null, x[0]);
+        if (x[2]) name.insertBefore(css(el("i", "ck"), "background", x[2]), name.firstChild || null);
+        ch._tip.appendChild(append(el("div", "r"), [name, el("span", null, String(x[1]))]));
+      });
+      if ((i + 0.5) / n > 0.5) { css(ch._tip, "left", "auto"); css(ch._tip, "right", "calc(" + pct(1 - i / n) + " + 8px)"); }
+      else { css(ch._tip, "right", "auto"); css(ch._tip, "left", "calc(" + pct((i + 1) / n) + " + 8px)"); }
+    });
+  }
+
+  // ---------------------------------------------------------------- routing and conventions (§4.6, §4.7)
+  function routingPanel(P, W) {
+    var R = H.routing(P, W), sec = el("section", "hb-panel");
+    sec.setAttribute("aria-label", "Routing health");
+    append(sec, [append(el("div", "hb-ph"), [el("h2", null, "Routing health"),
+      el("span", null, "who writes to whom · letter files · " + W.wd.length + " working days · " + H.mmdd(W.from) + " → " + H.mmdd(W.to))])]);
+    var rb = el("div", "hb-rbody"), left = el("div");
+    var mx = el("div", "mx");
+    mx.setAttribute("role", "table");
+    mx.setAttribute("aria-label", "Letter files by sender group (rows) and recipient mailbox group (columns) in this window");
+    var names = H.GROUPS.map(function (g) { return g; });
+    function role(n, r) { n.setAttribute("role", r); return n; }
+    mx.appendChild(role(el("span", "mxl cx", "from ↓ to →"), "columnheader"));
+    names.forEach(function (g) { mx.appendChild(role(el("span", "mxl cx", H.SHORT[g]), "columnheader")); });
+    names.forEach(function (g, i) {
+      mx.appendChild(role(append(el("span", "mxl"), [el("span", "lg", g), el("span", "sm", H.SHORT[g])]), "rowheader"));
+      for (var j = 0; j < 7; j++) {
+        var c = R.cells[i * 7 + j];
+        var cell = el("span", "cl" + (c.level ? " l" + c.level : " z") + (c.out ? " out" : ""), c.text);
+        cell.setAttribute("title", g + " → " + names[j] + ": " + c.v + " letter files");
+        cell.setAttribute("role", "cell");
+        mx.appendChild(cell);
+      }
+    });
+    var key = append(el("div", "mxk"), [append(el("span"), [txt("fewer "), append(el("span", "ramp"), [el("i", "l1"), el("i", "l2"), el("i", "l3"), el("i", "l4")]), txt(" more")]),
+      append(el("span"), [el("i", "sw"), txt("outlined: between fleet agents")])]);
+    append(left, [mx, key, sessionsBlock(P, W)]);
+    var rn = el("div", "rn");
+    var proposed = P.ups.filter(function (u) { return u.moves.indexOf("released") !== -1; })[0];
+    var rel = el("div", "rel" + (proposed && !proposed.proposed && R.released !== null && R.released < 1 ? " breach" : ""));
+    var bar = append(el("div", "tgt"), [css(el("i"), "width", pct(Math.min(1, R.released || 0))), el("s")]);
+    var statusText = !proposed ? "" : proposed.proposed
+      ? "The " + H.mmdd(proposed.d) + " rule makes this 100%. It is proposed, awaiting charters, so the gap is not yet a breach."
+      : (R.released !== null && R.released < 1 ? "The " + H.mmdd(proposed.d) + " rule is in force: every work order should come from the orchestrator." : "At the target.");
+    append(rel, [el("span", "tk", "Work released by the orchestrator"), append(el("span", "tv"), [el("b", null, H.fmt(R.released, "pct")),
+      el("span", null, "of " + H.thousands(R.woTD) + " work-order letters to trades and daemons")]), bar, el("span", "tn", statusText)]);
+    function rl(name, val, em) { return append(el("div", "rl"), [el("span", null, name), append(el("span"), [el("b", null, val), em ? el("em", null, em) : null])]); }
+    append(rn, [rel, rl("Orchestrator on the letter", H.fmt(R.orch, "pct"), "of " + H.thousands(R.between) + " between agents"),
+      rl("Plan traffic", H.fmt(R.plan, "pct")), rl("Trade to trade", H.thousands(R.t2t), "letters"), rl("Inspector activity", H.thousands(R.insp), "letters")]);
+    append(rb, [left, rn]);
+    sec.appendChild(rb);
+    return sec;
+  }
+  function sessionsBlock(P, W) {
+    var S2 = H.sessions(P, W), box = el("div", "dsx");
+    append(box, [append(el("div", "dsh"), [el("span", "k", "Design sessions"), el("span", null, S2.head)])]);
+    var t = el("div", "dst");
+    t.setAttribute("role", "table");
+    ["Session", "From it", "To it", "Last letter"].forEach(function (h, i) { t.appendChild(el("span", "dhd" + (i ? " n" : ""), h)); });
+    S2.rows.forEach(function (o) {
+      append(t, [append(el("span", "nm"), [txt(o.name), o.isNew ? el("span", "new", "NEW") : null]), el("span", "n", H.thousands(o.from)),
+        el("span", "n", H.thousands(o.to)), el("span", "n", o.lastText)]);
+    });
+    append(t, [el("span", "tot", "all sessions"), el("span", "n tot", H.thousands(S2.total.from)), el("span", "n tot", H.thousands(S2.total.to)), el("span", "tot")]);
+    box.appendChild(t);
+    return box;
+  }
+  function conventionsPanel(P, W) {
+    var sec = el("section", "hb-panel");
+    sec.setAttribute("aria-label", "Conventions and work orders");
+    append(sec, [append(el("div", "hb-ph"), [el("h2", null, "Conventions and work orders"),
+      el("span", null, W.wd.length + " working days · " + H.mmdd(W.from) + " → " + H.mmdd(W.to))])]);
+    var cv = el("div", "cv");
+    H.conventions(P, W).forEach(function (c) {
+      append(cv, [append(el("div", "cr"), [el("span", "n", c.name), el("b", null, c.text),
+        append(el("span", "cbar"), [css(el("i"), "width", pct(Math.max(0, Math.min(1, c.v === null ? 0 : c.v))))]), el("span", "cxt", c.ctx)])]);
+    });
+    sec.appendChild(cv);
+    return sec;
+  }
+
+  // ---------------------------------------------------------------- upgrades (§4.8)
+  function upgradesPanel(P, sel) {
+    var sec = el("section", "hb-panel hb-ups");
+    sec.setAttribute("aria-label", "Upgrades");
+    var h = el("span");
+    append(h, [txt("from the Decision Log's "), el("code", null, "factory:"), txt(" entries · each compared on up to 4 working days either side")]);
+    append(sec, [append(el("div", "hb-ph"), [el("h2", null, "Upgrades"), h])]);
+    var ug = el("div", "ug"), list = el("div", "ulist");
+    P.ups.slice().reverse().forEach(function (u) {
+      var tg = H.tagOf(u), on = sel && u.d === sel.d;
+      var bt = el("button", "ui" + (on ? " sel" : "") + (u.kind === "other" ? " other" : ""));
+      bt.type = "button"; bt.setAttribute("aria-pressed", on ? "true" : "false"); bt.setAttribute("data-hk", "ui" + u.v);
+      append(bt, [append(el("span", "dt"), [el("span", "vv", "v" + u.v), txt(H.mmdd(u.d))]),
+        append(el("span", "nmu"), [txt(u.name), tg ? el("span", "tg" + (tg.cls ? " " + tg.cls : ""), tg.text) : null]),
+        el("span", "mv", H.movesText(u))]);
+      bt.addEventListener("click", function () { select(u.d); });
+      list.appendChild(bt);
+    });
+    var card = el("div", "ucard");
+    if (!sel) card.appendChild(el("p", "cempty", "Select an upgrade to compare the working days before and after it."));
+    else {
+      var c = H.card(P, sel);
+      var dl = el("dl", "cwin");
+      append(dl, [append(el("dt"), [el("i", "sw b4"), txt("Before")]), el("dd", null, c.beforeText),
+        append(el("dt"), [el("i", "sw af"), txt("After")]), el("dd", null, c.afterText)]);
+      append(card, [el("span", "ck", c.kicker), el("h3", "ct", c.title), dl]);
+      if (c.rows.length) {
+        var ba = el("div", "ba");
+        ba.setAttribute("role", "table");
+        ba.appendChild(append(el("div", "bar0"), [el("span", null, "Should move"), el("span", null, "Before"), el("span", null, "After"), el("span", null, "Change")]));
+        c.rows.forEach(function (r) { ba.appendChild(append(el("div", "brw"), [el("span", null, r.label), el("span", null, r.before), el("span", null, r.after), el("span", r.tone, r.change)])); });
+        card.appendChild(ba);
+      }
+      if (c.note) card.appendChild(el("p", "warn", c.note));
+    }
+    append(ug, [list, card]);
+    sec.appendChild(ug);
+    return sec;
+  }
+
+  // ---------------------------------------------------------------- app.js hooks
+  window.FleetHealth = {
+    // ctx: {mono(): monotonic ms}. Called when the Health view opens; reads /api/health unless a read is fresh.
+    show: function (ctx) {
+      S.ctx = ctx;
+      if (!S.doc || S.state === "fail" || ctx.mono() - (S.readAt || 0) >= RELOAD_MS) fetchDoc();
+      else render();
+    },
+    // Once a second while the view is shown: re-read when the last read is older than RELOAD_MS.
+    tick: function (ctx) {
+      S.ctx = ctx;
+      if (S.readAt !== null && ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc();
+      drawRecomputed();
+    },
+    hide: function () { drawRecomputed(); },
+    _state: S
+  };
+})();

@@ -1,0 +1,572 @@
+"""Mail health (design/fleet-monitor-mail-health/SPEC-mail-health.md, the handoff's definitions): per-day counts of the
+fleet's letters, the work orders they name, and the factory upgrades from the vault's Decision Log.
+
+What is read, and nothing else:
+  * the NAMES and SIZES of the `.md` letter files in every mailbox folder directly under the correspondence root and its
+    handled/ folder, _frozen/ and everybody/ included (a file is a letter when its name is YYYY-MM-DD-<sender>-<slug>.md;
+    folders inside a mailbox and symlinks are left out). Words are bytes / 6.3, so no letter is opened for them;
+  * for the letters in owner/ (and owner/handled/) only, the `**Asking for:**` header line, through the item 7 header
+    reader (letters_source.read_headers: the header block only, never the body). It is classified at once into one of
+    four kinds; the line itself is never kept;
+  * two vault files: `03 Registers/shared/Moved Paths.md` (old agent names -> new ones) and
+    `01 Method/shared/Decision Log.md` (only its `factory:` lines).
+
+What is served: counts per day and per group, word counts as numbers, work order numbers with their first and
+last dates, design session names (only when they are mailbox names; any other sender counts under one fixed key) and the upgrade entries vault writes for this screen. Never a
+slug, a subject, an ask line, a path or a body. Nothing about a letter is logged or put in an exception message.
+
+The mail figures are recomputed nightly (RECOMPUTE_AT, local time) and at startup; the open items in owner/ (one folder
+listing) on every collector pass. The open count is recorded per day in the history store; its last value of a day is
+that day's end-of-day count. Standard library only."""
+import datetime
+import os
+import re
+import stat
+import threading
+import time
+
+import agent_ingest
+import letters_source
+
+GROUPS = ("vault", "orchestrator", "inspector", "trades", "daemons", "design", "owner")
+KIND_GROUP = {"trade": "trades", "daemon": "daemons", "memory": "daemons"}   # core agents are groups of their own
+NOT_A_GROUP = ("_frozen", "everybody")   # counted in every total, no routing column (SPEC §10.4)
+FROZEN = "_frozen"
+HANDLED = "handled"
+OWNER = "owner"
+BYTES_PER_WORD = 6.3
+WORKING_DAY_FILES = 20
+CAP_WORDS = 400
+RECOMPUTE_AT = (3, 0)          # local time of the nightly recompute
+MAX_DAYS = 730                 # days kept back from today
+MAX_FILES = 200000             # letter files counted at once; past this a file is skipped (and counted)
+MAX_VAULT_BYTES = 2 * 1024 * 1024
+ASK_KINDS = ("hands", "decision", "awareness", "none")
+METRIC_IDS = ("dist", "files", "words", "median", "over", "ack", "copy", "toA", "decShare", "handsShare", "wA", "woFile",
+              "perWO", "sameDay", "released", "orch", "plan", "t2t", "insp")   # static/health-logic.js METRICS
+MOVED_PATHS = os.path.join("03 Registers", "shared", "Moved Paths.md")
+DECISION_LOG = os.path.join("01 Method", "shared", "Decision Log.md")
+
+LETTER_RE = re.compile(r"^(\d{4}-\d\d-\d\d)-(.+)\.md$")
+DATE_RE = re.compile(r"(\d{4}-\d\d-\d\d)")
+NAME_RE = re.compile(r"[a-z0-9_]{1,64}")
+WO_RE = re.compile(r"(?<![a-z0-9])wo-(\d{1,6})(?![0-9])", re.I)
+ACK_RE = re.compile(r"received|acknowledg|noted|thanks|accepted|logged|recorded|confirmed", re.I)
+HANDS_RE = re.compile(r"\b(?:run|install|sudo|chattr|edit|create|restart|cron|config)", re.I)
+DECISION_RE = re.compile(r"\b(?:choices?|decide[sd]?|approve[sd]?|rulings?|answer(?:s|ed)?|which|whether|yes)\b", re.I)
+ARROW_RE = re.compile(r"\s(?:→|->|=>)\s")
+QUERY_DATE_RE = re.compile(r"^\d{4}-\d\d-\d\d$")
+
+
+# ------------------------------------------------------------------ the rules
+def ask_kind(line):
+    """The handoff's keyword classifier: hands, then decision, else awareness; a missing line is none."""
+    if line is None or not line.strip():
+        return "none"
+    if HANDS_RE.search(line):
+        return "hands"
+    if DECISION_RE.search(line):
+        return "decision"
+    return "awareness"
+
+
+def _alias(name, aliases):
+    for _ in range(8):
+        nxt = aliases.get(name)
+        if nxt is None or nxt == name:
+            break
+        name = nxt
+    return name
+
+
+def parse_name(name, known, aliases):
+    """A letter's file name -> (date, sender, slug), or None when it is not YYYY-MM-DD-<sender>-<slug>.md. The sender is
+    the longest known name the part after the date starts with (SPEC §10.2), else the text up to the next "-"; old
+    names are mapped to new ones."""
+    m = LETTER_RE.match(name)
+    if not m:
+        return None
+    try:
+        datetime.date.fromisoformat(m.group(1))
+    except ValueError:
+        return None
+    rest = m.group(2).lower()
+    who = None
+    for k in known:                                  # longest first
+        if rest == k or rest.startswith(k + "-"):
+            who = k
+            break
+    if who is None:
+        who = rest.split("-", 1)[0]
+    if not who:
+        return None
+    return m.group(1), _alias(who, aliases), rest[len(who) + 1:]
+
+
+def group_of(name, roster):
+    """vault | orchestrator | inspector | trades | daemons | design | owner: a name that is neither on the roster nor
+    owner is a design session (SPEC §10.2)."""
+    if name == OWNER:
+        return OWNER
+    kind = roster.get(name)
+    if kind is None:
+        return "design"
+    return KIND_GROUP.get(kind, name)
+
+
+def parse_moved_paths(text, roster):
+    """Old -> new agent names from the Moved Paths register: lines `old → new` (or -> / =>), or table rows whose first
+    two cells are the old and the new path. A path counts by its last segment; a pair counts only when the new name
+    is a roster agent or owner (renames of anything else do not matter here)."""
+    def leaf(cell):
+        s = cell.replace("`", "").replace("*", "").strip().strip("/").lower()
+        s = s.rsplit("/", 1)[-1].strip()
+        return s if NAME_RE.fullmatch(s) else None
+
+    out = {}
+    for line in text.splitlines():
+        parts = ARROW_RE.split(line, 1)
+        if len(parts) == 2:
+            pair = (parts[0].lstrip("-*| \t"), parts[1].split("|")[0].split(" (")[0])
+        else:
+            cells = [c for c in line.strip().strip("|").split("|")]
+            if line.lstrip().startswith("|") and len(cells) >= 2:
+                pair = (cells[0], cells[1])
+            else:
+                continue
+        old, new = leaf(pair[0]), leaf(pair[1])
+        if old and new and old != new and (new in roster or new == OWNER):
+            out[old] = new
+    return out
+
+
+def parse_decision_log(text):
+    """The `factory:` lines of the Decision Log (SPEC §10.6):
+
+        factory: <short name> | <full name> | kind: mail | baseline | not mail (<reason>) | moves: <ids> | status: proposed | in force
+
+    The date is the first YYYY-MM-DD on the line before `factory:`, else the last one in a heading above it. ->
+    (upgrades, counts): an unknown `moves` id is dropped and counted, a line with no date or no kind is skipped and
+    counted. Only these fields are kept."""
+    ups, counts = [], {"entries": 0, "unknown_moves": 0, "skipped": 0}
+    heading_date = None
+    for line in text.splitlines():
+        s = line.strip()
+        low = s.lower()
+        i = low.find("factory:")
+        if i == -1:
+            if s.startswith("#"):
+                m = DATE_RE.search(s)
+                if m:
+                    heading_date = m.group(1)
+            continue
+        m = DATE_RE.search(s[:i])
+        date = m.group(1) if m else heading_date
+        fields = [f.strip().strip("*`_ ").strip() for f in s[i + len("factory:"):].split("|")]
+        u = {"d": date, "short": fields[0] if fields else "", "name": fields[1] if len(fields) > 1 else "",
+             "status": "", "kind": None, "moves": []}
+        for f in fields[2:]:
+            k, _, v = f.partition(":")
+            k, v = k.strip().lower(), v.strip()
+            if k == "kind":
+                vl = v.lower()
+                if vl == "mail":
+                    u["kind"] = "mail"
+                elif vl == "baseline":
+                    u["kind"] = "baseline"
+                elif vl.startswith("not mail"):
+                    u["kind"] = "other"
+                    r = re.search(r"\(([^)]{1,60})\)", v)
+                    u["note"] = (r.group(1).strip() + ", not mail") if r else "not mail"
+            elif k == "moves":
+                for mid in (x.strip() for x in v.split(",")):
+                    if not mid:
+                        continue
+                    if mid in METRIC_IDS:
+                        u["moves"].append(mid)
+                    else:
+                        counts["unknown_moves"] += 1
+            elif k == "status":
+                u["status"] = "proposed" if v.lower().startswith("proposed") else ""
+        try:
+            ok = date is not None and u["kind"] is not None and bool(u["short"]) and bool(datetime.date.fromisoformat(date))
+        except ValueError:
+            ok = False
+        if not ok:
+            counts["skipped"] += 1
+            continue
+        if not u["name"]:
+            u["name"] = u["short"]
+        counts["entries"] += 1
+        ups.append(u)
+    ups.sort(key=lambda u: u["d"], reverse=True)
+    return ups, counts
+
+
+class Letter:
+    """One letter file, as counted: no slug kept beyond the flags derived from it."""
+    __slots__ = ("date", "sender", "key", "box", "words", "ack", "wos", "ask")
+
+    def __init__(self, date, sender, slug, box, size, ask):
+        self.date, self.sender, self.box, self.ask = date, sender, box, ask
+        self.key = (date, sender, hash(slug))         # a distinct letter: (date, sender, slug); the slug is not kept
+        self.words = size / BYTES_PER_WORD
+        self.ack = bool(ACK_RE.search(slug))
+        self.wos = tuple(sorted({int(n) for n in WO_RE.findall(slug)}))
+
+
+def _median(values):
+    v = sorted(values)
+    n = len(v)
+    if not n:
+        return 0
+    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+
+
+UNKNOWN_SENDER = "unknown sender"   # the one `ds` key for a sender fragment that is not a mailbox name; it holds a space,
+#                                     which letters_source.MAILBOX_RE (and so every directory name read) cannot contain
+
+
+def build_days(letters, today, roster=None, opens=None, mailboxes=None):
+    """The per-day records of SPEC §5 from Letter objects. today: a date; days run from the first letter (at most
+    MAX_DAYS back) to today. opens: {YYYY-MM-DD: (open, oldest)}; a day without one reads null. mailboxes: the mailbox
+    names (default: the boxes the letters sit in); a `ds` key is served only when it is one, else it is counted under
+    UNKNOWN_SENDER and the fragment is dropped. -> (days, wos)."""
+    roster = agent_ingest.ROSTER if roster is None else roster
+    opens = opens or {}
+    gi = {g: i for i, g in enumerate(GROUPS)}
+    boxes = {L.box for L in letters} if mailboxes is None else set(mailboxes)
+    first = today - datetime.timedelta(days=MAX_DAYS)
+    by_day = {}
+    for L in letters:
+        d = datetime.date.fromisoformat(L.date)
+        if first <= d <= today:
+            by_day.setdefault(L.date, []).append(L)
+    start = min((datetime.date.fromisoformat(k) for k in by_day), default=today)
+    days, wo_seen = [], {}
+    d = start
+    while d <= today:
+        k = d.isoformat()
+        ls = by_day.get(k, [])
+        dist = {}
+        for L in ls:
+            dist[L.key] = max(dist.get(L.key, 0.0), L.words)
+        wl = sorted(int(round(L.words)) for L in ls)
+        snd, mx = [0] * 7, [0] * 49
+        ask = [0, 0, 0, 0]
+        to_a = w_a = wo = wo_td = wo_orch = ack = over = 0
+        frz = False
+        ds = {}
+        for L in ls:
+            s = gi[group_of(L.sender, roster)]
+            snd[s] += 1
+            if L.box == FROZEN:
+                frz = True
+            r = None if L.box in NOT_A_GROUP else gi[group_of(L.box, roster)]
+            if r is not None:
+                mx[s * 7 + r] += 1
+            if L.box == OWNER:
+                to_a += 1
+                w_a += L.words
+                ask[ASK_KINDS.index(L.ask or "none")] += 1
+            if L.words > CAP_WORDS:
+                over += 1
+            if L.ack:
+                ack += 1
+            if L.wos:
+                wo += 1
+                if r is not None and GROUPS[r] in ("trades", "daemons"):
+                    wo_td += 1
+                    if L.sender == "orchestrator":
+                        wo_orch += 1
+            if GROUPS[s] == "design":
+                ds.setdefault(L.sender if L.sender in boxes else UNKNOWN_SENDER, [0, 0])[0] += 1
+            if r is not None and GROUPS[r] == "design":
+                ds.setdefault(L.box, [0, 0])[1] += 1
+        for key, L in ((L.key, L) for L in ls):
+            for n in L.wos:
+                w = wo_seen.setdefault(n, {"n": n, "a": k, "b": k, "keys": set()})
+                w["a"], w["b"] = min(w["a"], k), max(w["b"], k)
+                w["keys"].add(key)
+        is_today = d == today
+        op = opens.get(k)
+        days.append({"d": k, "dow": d.strftime("%a"), "wd": not is_today and len(ls) >= WORKING_DAY_FILES,
+                     "frz": frz, "today": is_today, "files": len(ls), "dist": len(dist),
+                     "words": int(round(sum(dist.values()))), "med": int(round(_median(wl))), "wl": wl, "over": over,
+                     "ack": ack, "toA": to_a, "ask": ask, "wA": int(round(w_a)), "wo": wo, "woTD": wo_td,
+                     "woOrch": wo_orch, "snd": snd, "mx": mx, "ds": ds,
+                     "open": None if op is None else op[0], "oldest": None if op is None else op[1]})
+        d += datetime.timedelta(days=1)
+    wos = [{"n": w["n"], "a": w["a"], "b": w["b"], "l": len(w["keys"])} for w in sorted(wo_seen.values(), key=lambda w: w["n"])]
+    return days, wos
+
+
+def select(doc, query):
+    """GET /api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]: the days inside the range (both ends optional, inclusive), the
+    work orders touching it, every upgrade. Raises ValueError on a bad parameter (fixed texts only)."""
+    from urllib.parse import parse_qs
+    q = parse_qs(query or "", keep_blank_values=True)
+    rng = {}
+    for k, v in q.items():
+        if k not in ("from", "to") or len(v) != 1 or not QUERY_DATE_RE.match(v[0]):
+            raise ValueError("bad parameter %s" % ("from" if k == "from" else "to" if k == "to" else "name"))
+        try:
+            datetime.date.fromisoformat(v[0])
+        except ValueError:
+            raise ValueError("bad date in %s" % k) from None
+        rng[k] = v[0]
+    lo, hi = rng.get("from", "0000-00-00"), rng.get("to", "9999-99-99")
+    if lo > hi:
+        raise ValueError("from is after to")
+    out = dict(doc)
+    out["days"] = [r for r in doc["days"] if lo <= r["d"] <= hi]
+    out["wos"] = [w for w in doc["wos"] if w["a"] <= hi and w["b"] >= lo]
+    return out
+
+
+# ------------------------------------------------------------------ reading
+def _read_small(path):
+    """A vault file's text, or None. Never follows a symlink; at most MAX_VAULT_BYTES."""
+    fd = None
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        chunks, total = [], 0
+        while total < MAX_VAULT_BYTES:
+            b = os.read(fd, min(65536, MAX_VAULT_BYTES - total))
+            if not b:
+                break
+            chunks.append(b)
+            total += len(b)
+        return b"".join(chunks).decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def _ask_line(path):
+    """The `Asking for:` value of one letter in owner/, through the item 7 header reader (header block only)."""
+    h = letters_source.read_headers(path)
+    if h is None:
+        return None
+    v = h.get("asking for")
+    return v[0] if v else None
+
+
+class HealthSource:
+    """root: the correspondence root; vault: the vault root (Moved Paths, Decision Log), or None; store: the history
+    store (open items per day), or None. exclude: names whose letters (sent by or to them) are left out, for the
+    with/without check of SPEC §10.5."""
+
+    def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=()):
+        self.root, self.tz, self.vault, self.store, self.clock = root, tz, vault, store, clock
+        self.roster = agent_ingest.ROSTER if roster is None else roster
+        self.exclude = set(exclude)
+        self.lock = threading.Lock()
+        self._asks = {}          # (handled, name) -> (size, mtime_ns, kind): owner/ letters already classified
+        self._opens = {}         # YYYY-MM-DD -> (open, oldest), this run's own readings
+        self.doc = None
+        self.computed_on = None  # the local date of the last full compute
+        self._status = {"ok": False, "error": "not computed yet"}
+
+    def _now(self):
+        return datetime.datetime.fromtimestamp(self.clock(), self.tz)
+
+    # -------------------------------------------------------------- the open items (every pass)
+    def poll_open(self):
+        """List the top of owner/: (open, oldest days) for today, kept for the day and given to the history store.
+        -> (open, oldest) or None when owner/ cannot be listed."""
+        now = self._now()
+        today = now.date()
+        n, oldest = 0, None
+        try:
+            with os.scandir(os.path.join(self.root, OWNER)) as it:
+                for e in it:
+                    if e.name.startswith(".") or not e.name.endswith(".md") or not e.is_file(follow_symlinks=False):
+                        continue
+                    if e.name.lower().startswith("readme"):
+                        continue
+                    n += 1
+                    m = LETTER_RE.match(e.name)
+                    if m:
+                        try:
+                            age = (today - datetime.date.fromisoformat(m.group(1))).days
+                        except ValueError:
+                            continue
+                        oldest = max(age, oldest or 0) if age >= 0 else oldest
+        except OSError:
+            return None
+        val = (n, oldest if n else 0)
+        key = today.isoformat()
+        with self.lock:
+            changed = self._opens.get(key) != val
+            self._opens[key] = val
+        if changed and self.store is not None:
+            self.store.record_mail_open(key, val[0], val[1])
+        return val
+
+    def opens(self):
+        out = dict(self.store.mail_opens()) if self.store is not None else {}
+        with self.lock:
+            out.update(self._opens)
+        return out
+
+    # -------------------------------------------------------------- the mail figures (nightly)
+    def due(self):
+        """True when no compute has run yet, or the nightly time has passed on a day not yet computed."""
+        now = self._now()
+        if self.computed_on is None:
+            return True
+        return now.date() > self.computed_on and (now.hour, now.minute) >= RECOMPUTE_AT
+
+    def _mailboxes(self):
+        out = []
+        with os.scandir(self.root) as it:
+            for e in it:
+                if e.name.startswith(".") or not letters_source.MAILBOX_RE.fullmatch(e.name):
+                    continue
+                if e.is_dir(follow_symlinks=False):
+                    out.append(e.name)
+        return sorted(out)
+
+    def _files(self, path):
+        """[(name, size, mtime_ns, path)] of the regular .md files directly in one folder; [] when it cannot be listed."""
+        out = []
+        try:
+            with os.scandir(path) as it:
+                for e in it:
+                    if e.name.startswith(".") or not e.name.endswith(".md"):
+                        continue
+                    try:
+                        st = e.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if stat.S_ISREG(st.st_mode):
+                        out.append((e.name, st.st_size, st.st_mtime_ns, e.path))
+        except OSError:
+            return []
+        return out
+
+    def compute(self):
+        """The full recompute: read the vault files, list every mailbox, classify owner/'s new letters. -> the doc."""
+        now = self._now()
+        today = now.date()
+        src = {"ok": True, "letters": 0, "mailboxes": 0, "skipped": 0, "aliases": 0, "moved_paths": "missing",
+               "decision_log": "missing", "upgrades": 0, "unknown_moves": 0, "skipped_entries": 0}
+        aliases, ups = {}, []
+        if self.vault:
+            text = _read_small(os.path.join(self.vault, MOVED_PATHS))
+            if text is not None:
+                aliases = parse_moved_paths(text, self.roster)
+                src["moved_paths"], src["aliases"] = "ok", len(aliases)
+            text = _read_small(os.path.join(self.vault, DECISION_LOG))
+            if text is not None:
+                ups, counts = parse_decision_log(text)
+                src["decision_log"], src["upgrades"] = "ok", counts["entries"]
+                src["unknown_moves"], src["skipped_entries"] = counts["unknown_moves"], counts["skipped"]
+        try:
+            boxes = self._mailboxes()
+        except OSError:
+            with self.lock:
+                self._status = {"ok": False, "error": "no correspondence directory"}
+                self.computed_on = today
+            return self.doc
+        names = set(self.roster) | {OWNER} | set(aliases) | {b.lower() for b in boxes if b not in NOT_A_GROUP}
+        known = sorted(names, key=len, reverse=True)
+        letters, asks_seen = [], {}
+        for box in boxes:
+            mailbox = _alias(box.lower(), aliases) if box not in NOT_A_GROUP else box
+            for handled in (False, True):
+                path = os.path.join(self.root, box, *([HANDLED] if handled else []))
+                if handled:
+                    try:
+                        if not stat.S_ISDIR(os.lstat(path).st_mode):
+                            continue
+                    except OSError:
+                        continue
+                for name, size, mtime_ns, fpath in self._files(path):
+                    p = parse_name(name, known, aliases)
+                    if p is None or len(letters) >= MAX_FILES:
+                        src["skipped"] += 1
+                        continue
+                    date, sender, slug = p
+                    if sender in self.exclude or mailbox in self.exclude:
+                        continue
+                    kind = None
+                    if mailbox == OWNER:
+                        key = (handled, name)
+                        prev = self._asks.get(key)
+                        if prev is not None and prev[0] == size and prev[1] == mtime_ns:
+                            kind = prev[2]
+                        else:
+                            kind = ask_kind(_ask_line(fpath))
+                        asks_seen[key] = (size, mtime_ns, kind)
+                    letters.append(Letter(date, sender, slug, mailbox, size, kind))
+            src["mailboxes"] += 1
+        src["letters"] = len(letters)
+        days, wos = build_days(letters, today, self.roster,
+                               mailboxes={_alias(b.lower(), aliases) for b in boxes if b not in NOT_A_GROUP})
+        doc = {"groups": list(GROUPS), "days": days, "wos": wos, "upgrades": ups,
+               "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}
+        with self.lock:
+            self._asks = asks_seen
+            self.doc = doc
+            self.computed_on = today
+            self._status = {"ok": True}
+        return doc
+
+    def poll(self):
+        """One collector pass: the open items, and the full recompute when it is due."""
+        self.poll_open()
+        if self.due():
+            self.compute()
+
+    def document(self, query=""):
+        """GET /api/health. -> (status, body)."""
+        with self.lock:
+            doc, status = self.doc, dict(self._status)
+        if doc is None:
+            return 503, {"error": status.get("error") or "mail health not computed yet"}
+        opens = self.opens()
+        out = dict(doc)
+        out["days"] = [dict(r, open=opens[r["d"]][0], oldest=opens[r["d"]][1]) if r["d"] in opens else r for r in doc["days"]]
+        out["now"] = self._now().replace(microsecond=0).isoformat()
+        try:
+            return 200, select(out, query)
+        except ValueError as e:
+            return 400, {"error": str(e)}
+
+    def status(self):
+        with self.lock:
+            return dict(self._status)
+
+
+def main(argv=None):
+    """Print the /api/health document for a correspondence tree (counts only), e.g. for the with/without graph check:
+
+        python3 collector/health_source.py CORRESPONDENCE --vault VAULT [--without graph] > health.json
+    """
+    import argparse
+    import json
+    import sys
+    import usage_source
+    ap = argparse.ArgumentParser(description="print the mail health document (counts only)")
+    ap.add_argument("correspondence")
+    ap.add_argument("--vault", default=None)
+    ap.add_argument("--without", action="append", default=[], metavar="NAME",
+                    help="leave out the letters sent by or to NAME (repeatable)")
+    args = ap.parse_args(argv)
+    hs = HealthSource(args.correspondence, usage_source.display_tz()[0], vault=args.vault, exclude=args.without)
+    hs.compute()
+    hs.poll_open()
+    st, doc = hs.document()
+    json.dump(doc, sys.stdout, ensure_ascii=False)
+    sys.stdout.write("\n")
+    return 0 if st == 200 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,409 @@
+"""Letters awaiting a reply (SPEC-awaiting §1-7): which agent is owed a letter reply, by whom, since when.
+
+Reads the HEADER LINES of letters only. In every mailbox folder directly under the correspondence root (except _frozen/
+and everybody/) and its handled/ folder, each letter is opened without following a symlink and read in CHUNK-byte
+reads until the first line that is neither blank nor a `**Label:** value` header, or until MAX_HEADER_LINES lines or
+MAX_HEADER_BYTES bytes. At most one CHUNK of bytes past the header block is ever in memory, and it is dropped unparsed.
+Of the header lines only From, Asking for, Decision needed, Status, In reply to and Supersedes are looked at; To,
+Subject and every other label are skipped. What is kept per letter is the sender's name, a few flags and the base
+names that In reply to / Supersedes point at; never a subject, an ask, a body or a value.
+
+Nothing is written. Nothing about a letter (name, path, header) is logged or put in an exception message: this module
+reports counts and fixed error texts only. The page gets, per agent: the mailbox it waits on, a count and a time, and
+for the owner's mailbox the Mail id of the oldest letter (the Mail view already shows those letters)."""
+import datetime
+import os
+import re
+import stat
+import threading
+import time
+
+import agent_ingest
+
+MAX_HEADER_LINES = 40          # SPEC §2: at most the first 40 lines
+MAX_HEADER_BYTES = 8192        # and never more than this many bytes, whatever the line lengths
+CHUNK = 256                    # bytes per read: the most that is ever read past the header block
+MAX_VALUE = 300                # characters of a header value looked at
+MAX_LINE = 1024                # bytes: a longer line is not a header line (and ends the header block)
+MAX_LETTERS = 20000            # letters known at once, every mailbox together; past this a letter is skipped
+EXCLUDED = ("_frozen", "everybody")
+HANDLED = "handled"
+OWNER = "owner"
+ALIASES = {"vault_agent": "vault", "memory_trunk": "trunk", "dragoman_daemon": "dragoman", "sandman_daemon": "sandman"}
+MAILBOX_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
+HEADER_RE = re.compile(r"^\*\*([^*\r\n]{1,40}?):\*\*(.*)$")
+FILE_SENDER_RE = re.compile(r"^\d{4}-\d\d-\d\d-([^-]+)-")
+FOR_OWNER_RE = re.compile(r",\s*for\s+owner\W*$", re.I)
+SENDER_CUT_RE = re.compile(r",|\s*\(")
+USED = ("from", "asking for", "decision needed", "status", "in reply to", "supersedes")
+
+
+# ------------------------------------------------------------------ reading
+def read_headers(path):
+    """-> {label: [values]} for the labels in USED, from the header block at the top of the file, or None when it is
+    not a regular file that can be read. Never follows a symlink. Errors are swallowed (nothing about the file goes
+    anywhere)."""
+    fd = None
+    found = {}
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        buf, total, lines = b"", 0, 0
+        while lines < MAX_HEADER_LINES:
+            if b"\n" not in buf:
+                if total >= MAX_HEADER_BYTES or not _may_be_header(buf):
+                    break                                # the next line is already known not to be a header
+                chunk = os.read(fd, min(CHUNK, MAX_HEADER_BYTES - total))
+                if not chunk:
+                    if buf:
+                        _take(buf, found)
+                    break
+                total += len(chunk)
+                buf += chunk
+                continue
+            line, buf = buf.split(b"\n", 1)
+            lines += 1
+            if not _take(line, found):
+                break
+        return found
+    except OSError:
+        return None
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+def _may_be_header(partial):
+    """An unfinished line (no newline yet) that can still turn out blank or a header: so far only spaces, or spaces
+    then the start of "**", and not longer than MAX_LINE. Anything else ends the header block without reading on."""
+    if len(partial) > MAX_LINE:
+        return False
+    s = partial.lstrip(b" \t\r")
+    return s[:2] == b"**"[:len(s[:2])]
+
+
+def _take(raw, found):
+    """One line of the header block. -> False at the first line that is neither blank nor a header (the scan stops)."""
+    if len(raw) > MAX_LINE:
+        return False
+    line = raw.decode("utf-8", errors="replace").strip()
+    if not line:
+        return True
+    m = HEADER_RE.match(line)
+    if not m:
+        return False
+    label = " ".join(m.group(1).split()).lower()
+    if label in USED:
+        found.setdefault(label, []).append(m.group(2).strip()[:MAX_VALUE])
+    return True
+
+
+# ------------------------------------------------------------------ the rules (§3-5)
+def _bare(value):
+    return value.replace("`", "").replace("*", "").strip()
+
+
+def sender_of(headers, name):
+    """-> (sender, for_owner). §3: From up to the first comma or " (", trimmed, lower-cased, aliases mapped; without a
+    From, the file name's sender segment. sender is None when there is neither."""
+    values = headers.get("from")
+    if values:
+        v = _bare(values[0])
+        s = SENDER_CUT_RE.split(v, 1)[0].strip().lower()
+        return ALIASES.get(s, s) or None, bool(FOR_OWNER_RE.search(v))
+    m = FILE_SENDER_RE.match(name)
+    if not m:
+        return None, False
+    s = m.group(1).lower()
+    return ALIASES.get(s, s), False
+
+
+def ask_of(headers):
+    """-> None when the letter asks for a reply, else the verdict that says why not (§4)."""
+    status = headers.get("status") or []
+    if any("no reply owed" in v.lower() for v in status):
+        return "status_no_reply"
+    asks = (headers.get("asking for") or []) + (headers.get("decision needed") or [])
+    if asks:
+        for v in asks:
+            v = v.lower().lstrip("*` \t")
+            if not (v.startswith("nothing") or v.startswith("none")):
+                return None
+        return "ask_nothing"
+    return None if status else "no_ask"
+
+
+def targets(values):
+    """The letter references in In reply to / Supersedes values -> [(folder, base)]: folder is "" or the part before
+    the base name ("R", "R/handled"), with a leading correspondence/ and backticks or quotes dropped. A README.md
+    reference names its letter folder."""
+    out = []
+    for v in values:
+        for tok in re.split(r"[,\s]+", v):
+            tok = tok.strip("`'\"<>()[]").strip()
+            if not tok:
+                continue
+            parts = [p for p in tok.split("/") if p]
+            if parts and parts[0] == "correspondence":
+                parts = parts[1:]
+            if len(parts) >= 2 and parts[-1].lower() == "readme.md":
+                parts = parts[:-1]
+            if parts:
+                out.append(("/".join(parts[:-1]), parts[-1]))
+    return out
+
+
+def names_letter(refs, mailbox, name):
+    """True when one of refs names the letter `name` of `mailbox` (base name, with or without .md, with or without a
+    mailbox/ or mailbox/handled/ prefix)."""
+    stem = name[:-3] if name.endswith(".md") else name
+    for folder, base in refs:
+        if folder not in ("", mailbox, mailbox + "/" + HANDLED):
+            continue
+        if base in (name, stem) or (base.endswith(".md") and base[:-3] == stem):
+            return True
+    return False
+
+
+class Letter:
+    __slots__ = ("mailbox", "handled", "name", "rel", "sender", "for_owner", "ask", "replies", "supersedes", "mtime")
+
+    def __init__(self, mailbox, handled, name, headers, mtime):
+        self.mailbox, self.handled, self.name, self.mtime = mailbox, handled, name, mtime
+        self.rel = "/".join([mailbox] + ([HANDLED] if handled else []) + [name])
+        self.sender, self.for_owner = sender_of(headers, name)
+        self.ask = ask_of(headers)                  # None = asks for a reply; else why not
+        self.replies = targets(headers.get("in reply to") or [])
+        self.supersedes = targets(headers.get("supersedes") or [])
+
+
+def find_loops(edges, roster):
+    """§8.6: an agent -> agent edge is a loop edge when its target can reach its source back through agent -> agent
+    edges. -> sorted lists of loop members (joined by union-find), sorted."""
+    nxt = {}
+    for e in edges:
+        if e["to"] in roster:
+            nxt.setdefault(e["from"], set()).add(e["to"])
+
+    def reaches(a, b):
+        seen, todo = set(), [a]
+        while todo:
+            x = todo.pop()
+            if x == b:
+                return True
+            if x not in seen:
+                seen.add(x)
+                todo.extend(nxt.get(x, ()))
+        return False
+
+    parent = {}
+
+    def root(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, outs in nxt.items():
+        for b in outs:
+            if reaches(b, a):
+                parent[root(a)] = root(b)
+    groups = {}
+    for x in parent:
+        groups.setdefault(root(x), []).append(x)
+    return sorted(sorted(g) for g in groups.values() if len(g) > 1)
+
+
+# ------------------------------------------------------------------ the source
+class LettersSource:
+    """Scans the correspondence tree; each scan re-reads only letters that are new or whose size or time changed.
+
+    mailboxes: the watched mailboxes (--awaiting-mailboxes), or None for every folder under the root except _frozen
+    and everybody. Unwatched folders are still read for the reply rule (§5.2), never judged as owed."""
+
+    def __init__(self, root, tz, mailboxes=None, roster=None, clock=time.time):
+        self.root, self.tz, self.clock = root, tz, clock
+        self.only = None if mailboxes is None else list(mailboxes)
+        self.roster = agent_ingest.ROSTER if roster is None else roster
+        self.lock = threading.Lock()
+        self._cache = {}       # (mailbox, handled, name) -> (size, mtime_ns, Letter | None)
+        self._first = {}       # rel -> epoch of the letter's time when first seen (§6: an edit does not reset it)
+        self.last = None       # the last scan's result
+        self._status = {"ok": False, "error": "not scanned yet"}
+
+    def _iso(self, t):
+        return datetime.datetime.fromtimestamp(t, self.tz).replace(microsecond=0).isoformat()
+
+    def _mailboxes(self):
+        out = []
+        with os.scandir(self.root) as it:
+            for e in it:
+                if e.name in EXCLUDED or e.name.startswith(".") or not MAILBOX_RE.fullmatch(e.name):
+                    continue
+                if e.is_dir(follow_symlinks=False):
+                    out.append(e.name)
+        return sorted(out)
+
+    def _entries(self, path):
+        """-> [(name, stat path, is_dir_letter)] for one folder, or None when it cannot be listed. Symlinks and dot
+        files are left out; a letter folder is one that holds a README.md."""
+        out = []
+        try:
+            with os.scandir(path) as it:
+                for e in it:
+                    n = e.name
+                    if n.startswith(".") or e.is_symlink():
+                        continue
+                    if e.is_file(follow_symlinks=False):
+                        if n.endswith(".md") and not n.lower().startswith("readme"):
+                            out.append((n, e.path, False))
+                    elif e.is_dir(follow_symlinks=False) and n != HANDLED:
+                        out.append((n, os.path.join(e.path, "README.md"), True))
+        except OSError:
+            return None
+        return out
+
+    def _letters(self, mailbox, handled, seen, counts):
+        path = os.path.join(self.root, mailbox, *([HANDLED] if handled else []))
+        if handled:
+            try:
+                if not stat.S_ISDIR(os.lstat(path).st_mode):
+                    return []
+            except OSError:
+                return []
+        entries = self._entries(path)
+        if entries is None:
+            if not handled:
+                counts["skipped"] += 1
+            return []
+        out = []
+        for name, file_path, is_dir in entries:
+            key = (mailbox, handled, name)
+            try:
+                st = os.lstat(file_path)
+            except OSError:
+                if not is_dir:
+                    counts["skipped"] += 1
+                continue                                 # a folder without a README.md is not a letter
+            if not stat.S_ISREG(st.st_mode) or len(seen) >= MAX_LETTERS:
+                counts["skipped"] += 1
+                continue
+            prev = self._cache.get(key)
+            if prev is not None and prev[0] == st.st_size and prev[1] == st.st_mtime_ns:
+                letter = prev[2]
+            else:
+                headers = read_headers(file_path)
+                letter = None if headers is None else Letter(mailbox, handled, name, headers, st.st_mtime)
+            seen[key] = (st.st_size, st.st_mtime_ns, letter)
+            if letter is None:
+                counts["skipped"] += 1
+                continue
+            out.append(letter)
+        return out
+
+    def scan(self):
+        """Rescan. -> the result (also kept as .last): mailboxes (watched), awaiting {agent: [{to, count, since,
+        oldest_file}]}, fleet (the same as Agent.awaiting lists, §7: oldest_id is the Mail id, the file name without
+        .md, of the oldest owed letter to owner, else null), asks {"owner/<name>": bool} for the unhandled letters in
+        owner/, verdicts {rel: why} for every letter in a watched mailbox, edges, loops, letters, skipped."""
+        try:
+            boxes = self._mailboxes()
+        except OSError:
+            with self.lock:
+                self._cache, self._first = {}, {}
+                self._status = {"ok": False, "error": "no correspondence directory"}
+                self.last = empty(self.only or [])
+            return self.last
+        watched = [b for b in boxes if self.only is None or b in self.only]
+        seen, counts = {}, {"skipped": 0}
+        letters = []
+        for box in boxes:
+            for handled in (False, True):
+                letters.extend(self._letters(box, handled, seen, counts))
+        first = {}
+        for L in letters:
+            first[L.rel] = self._first.get(L.rel, L.mtime)
+        res = self._judge(letters, watched, first)
+        res["letters"] = sum(1 for L in letters if L.mailbox in watched)
+        res["skipped"] = counts["skipped"]
+        with self.lock:
+            self._cache, self._first = seen, first
+            self._status = {"ok": True, "mailboxes": len(watched), "letters": res["letters"], "skipped": res["skipped"]}
+            self.last = res
+        return res
+
+    def _judge(self, letters, watched, first):
+        by_box = {}
+        for L in letters:
+            by_box.setdefault(L.mailbox, []).append(L)
+        verdicts, owed = {}, []
+        for L in letters:
+            if L.mailbox not in watched:
+                continue
+            verdicts[L.rel] = v = self._verdict(L, by_box, first)
+            if v == "owed":
+                owed.append(L)
+        groups = {}
+        for L in owed:
+            groups.setdefault((L.sender, L.mailbox), []).append(L)
+        awaiting, edges = {}, []
+        for (agent, to), ls in groups.items():
+            ls.sort(key=lambda L: (first[L.rel], L.name))
+            since = first[ls[0].rel]
+            mail = next((L.name[:-3] for L in ls if L.name.endswith(".md")), None) if to == OWNER else None
+            awaiting.setdefault(agent, []).append({"to": to, "count": len(ls), "since": since,
+                                                   "oldest_file": ls[0].rel if to == OWNER else None,
+                                                   "oldest_id": mail})
+            edges.append({"from": agent, "to": to, "count": len(ls), "since": since})
+        for rows in awaiting.values():
+            rows.sort(key=lambda r: (r["to"] != OWNER, r["since"], r["to"]))
+        edges.sort(key=lambda e: (e["to"] != OWNER, e["since"], e["from"], e["to"]))
+        for rows in awaiting.values():
+            for r in rows:
+                r["since"] = self._iso(r["since"])
+        asks = {L.rel: verdicts[L.rel] == "owed" for L in letters if L.mailbox == OWNER and not L.handled
+                and L.mailbox in watched}
+        return {"mailboxes": watched, "asks": asks, "verdicts": verdicts, "loops": find_loops(edges, self.roster),
+                "awaiting": {a: [{k: r[k] for k in ("to", "count", "since", "oldest_file")} for r in rows]
+                             for a, rows in awaiting.items()},
+                "edges": [dict(e, since=self._iso(e["since"])) for e in edges],
+                "fleet": {a: [{k: r[k] for k in ("to", "count", "since", "oldest_id")} for r in rows]
+                          for a, rows in awaiting.items()}}
+
+    def _verdict(self, L, by_box, first):
+        if L.handled:
+            return "handled"
+        if L.sender not in self.roster:
+            return "not_agent"
+        if L.ask is not None:
+            return L.ask
+        R, S = L.mailbox, L.sender
+        for X in by_box.get(S, ()):                         # §5.2: a reply from R in S/ or S/handled/
+            by_r = X.sender == R or (R == OWNER and (X.for_owner or X.sender == OWNER))
+            if by_r and names_letter(X.replies, R, L.name):
+                return "answered"
+        for X in by_box.get(R, ()):                         # §5.3: a later letter from S in R supersedes it
+            if X is not L and X.sender == S and first[X.rel] >= first[L.rel] and names_letter(X.supersedes, R, L.name):
+                return "superseded"
+        return "owed"
+
+    # -------------------------------------------------------------- what the collector sends
+    def status(self):
+        """sources.letters (SPEC-awaiting §7): counts, or a fixed error text. Never a path."""
+        with self.lock:
+            return dict(self._status)
+
+
+def empty(watched):
+    return {"mailboxes": sorted(watched), "awaiting": {}, "asks": {}, "verdicts": {}, "edges": [], "loops": [],
+            "fleet": {}, "letters": 0, "skipped": 0}
+
+
+def owed_mail_ids(res):
+    """The Mail ids (file names without .md) of the letters in owner/ that are owed a reply: Message.asks (§7)."""
+    return {rel.split("/", 1)[1][:-3] for rel, owed in res["asks"].items() if owed and rel.endswith(".md")}

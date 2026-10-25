@@ -1,0 +1,657 @@
+#!/usr/bin/env python3
+"""Fleet monitor collector (WO-58a): the real server behind the page in static/.
+
+    python3 collector/collector.py [--port 8765] [--meter PATH] [--eliot-cmd CMD] [--socket PATH] ...
+
+Binds 127.0.0.1 only. GET only (plus the disabled-by-default POST /api/mail/{id}/handled). Writes nothing but its
+own Unix socket file, the history database (--history-db, metadata only, mode 0600, outside the repository; off with
+--no-history) and, if --series-file is given, that file. Standard library only. See collector/README.md.
+
+/api/* and /events need the login cookie (WO-61): the token is made at start, printed once on stdout and kept in memory.
+"""
+import argparse
+import hmac
+import json
+import mimetypes
+import os
+import queue
+import re
+import secrets
+import shlex
+import signal
+import sys
+import threading
+import time
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlsplit
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import mail_source       # noqa: E402
+import agent_ingest      # noqa: E402
+import datastack_source  # noqa: E402
+import health_source     # noqa: E402
+import history_store     # noqa: E402
+import letters_source    # noqa: E402
+import usage_source      # noqa: E402
+
+REPO = os.path.realpath(os.path.join(HERE, ".."))
+DEFAULT_STATIC = os.path.join(REPO, "static")
+HOST = "127.0.0.1"
+PING_INTERVAL = 15.0
+POLL_INTERVAL = 30.0
+SUBSCRIBER_QUEUE = 1000
+HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
+COOKIE_NAME = "eliot_monitor"
+LOGIN_MAX_BODY = 1024
+REQUEST_TIMEOUT = 10.0   # seconds a client may stall while sending a request (line, headers or body); not applied to /events
+
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+
+
+def frame(event, data):
+    """One SSE message: `event:` and a single-line `data:` (compact JSON), ended by a blank line."""
+    return "event: %s\ndata: %s\n\n" % (event, json.dumps(data, separators=(",", ":"), ensure_ascii=False))
+
+
+def dumps(obj):
+    return json.dumps(obj, ensure_ascii=False).encode("utf-8")
+
+
+def token_matches(given, real):
+    """Constant-time comparison on UTF-8 bytes. Anything that is not a str, or cannot be encoded, does not match."""
+    if not isinstance(given, str) or not isinstance(real, str) or not real:
+        return False
+    return hmac.compare_digest(given.encode("utf-8", "replace"), real.encode("utf-8"))
+
+
+def announce_login(port, token, out=None):
+    """The only place the token is ever shown: one line on stdout, flushed. Not a log line, not a file."""
+    out = sys.stdout if out is None else out
+    out.write("open http://localhost:%d/login#%s\n" % (port, token))
+    out.flush()
+
+
+class Subscriber:
+    def __init__(self):
+        self.q = queue.Queue(SUBSCRIBER_QUEUE)
+        self.lost = False   # set when the queue overflowed: the stream is closed so the page re-syncs by snapshot
+
+
+class App:
+    """The collector's state and sources. No networking here except through the injected pieces."""
+
+    def __init__(self, meter_path, threshold_path=None, eliot_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
+                 handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
+                 mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None):
+        # The login token lives in this object only. A restart builds a new App and so a new token.
+        self.token = token or secrets.token_urlsafe(32)
+        self.clock = clock
+        self.static = os.path.realpath(static_dir)
+        self.handled_enabled = handled_enabled
+        self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock, history=history)
+        self.data_src = datastack_source.DataStackSource(eliot_argv or [],clock=mono, cache_seconds=data_stack_cache)
+        # history: a history_store.HistoryStore (or None). It sees every fleet event before the page does.
+        self.history = history
+        self.fleet = agent_ingest.Fleet(self._fleet_event, self.iso, clock=clock)
+        if history is not None:
+            history.prime(self.fleet.agents())
+        self.lock = threading.Lock()
+        self.subscribers = []
+        self.stop = threading.Event()
+        self._sent = {}     # event name -> last JSON broadcast by poll_once
+        self.mail = None
+        if mail_dir:
+            self.mail = mail_source.MailSource(mail_dir, self.usage_src.tz)
+            self.mail.refresh()     # the initial load: in the snapshot, no events
+        # Item 7: letters awaiting a reply, from the header lines of the letters under letters_dir (the correspondence
+        # root). None = off: no `awaiting`, every message's `asks` is false, no sources.letters.
+        self.letters = None
+        self._asks = set()          # Mail ids of the letters in owner/ that are owed a reply
+        if letters_dir:
+            self.letters = letters_source.LettersSource(letters_dir, self.usage_src.tz, mailboxes=awaiting_mailboxes,
+                                                        clock=clock)
+            self.poll_letters()     # the initial scan: in the snapshot (the events it sends go to nobody yet)
+        # Mail health: counts from the letters' names and sizes under health_dir (the correspondence root), the upgrades
+        # and old names from vault_dir. None = off: GET /api/health answers 503.
+        self.health = None
+        if health_dir:
+            self.health = health_source.HealthSource(health_dir, self.usage_src.tz, vault=vault_dir, store=history,
+                                                     clock=clock)
+            self.poll_health()      # the first compute, so /api/health answers from the start
+
+    def _fleet_event(self, event, data):
+        if self.history is not None:
+            self.history.observe(event, data)
+        self.broadcast(event, data)
+
+    def history_loop(self, interval=history_store.TICK):
+        while not self.stop.wait(interval):
+            try:
+                self.history.tick()
+            except Exception as e:     # the type only
+                sys.stderr.write("history tick failed: %s\n" % type(e).__name__)
+
+    def history_doc(self, query):
+        """GET /api/history?from=ISO&to=ISO&bin=N (SPEC 3.6). -> (status, body)."""
+        if self.history is None:
+            return 503, {"error": "history is off"}
+        try:
+            doc = self.history.query(*history_store.parse_request(query))
+        except ValueError as e:
+            return 400, {"error": str(e)}
+        usage, _ = self.usage_src.poll(live=self.fleet.seven_day())
+        doc["now"] = self.iso(self.clock())
+        doc["week"] = None if usage is None else {"start": usage["week_start"], "reset_at": usage["reset_at"],
+                                                  "target_pct": usage["target_pct"]}
+        return 200, doc
+
+    def poll_health(self):
+        """Mail health: the open items in owner/ every pass, the full recompute nightly (and once at start)."""
+        if self.health is not None:
+            self.health.poll()
+
+    def health_doc(self, query):
+        """GET /api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]. -> (status, body)."""
+        if self.health is None:
+            return 503, {"error": "mail health is off"}
+        return self.health.document(query)
+
+    def _asking(self, msg):
+        return dict(msg, asks=msg["id"] in self._asks and not msg.get("handled"))
+
+    def messages(self):
+        return [self._asking(m) for m in self.mail.messages()] if self.mail is not None else []
+
+    def poll_mail(self):
+        """Rescan the mail directories; one `mail` event per new or changed message. Logs nothing about letters."""
+        if self.mail is not None:
+            for msg in self.mail.refresh():
+                self.broadcast("mail", self._asking(msg))
+
+    def poll_letters(self):
+        """Item 7: rescan the letters (headers only). An `agent` event for each agent whose `awaiting` changed, a `mail`
+        event for each listed message whose `asks` changed, and the owed spans to the history. A failed scan clears
+        every `awaiting` (the page then shows none) and leaves the history's spans as they were."""
+        if self.letters is None:
+            return
+        res = self.letters.scan()
+        ok = self.letters.status()["ok"]
+        self.fleet.set_awaiting(res["fleet"] if ok else {})
+        asks = letters_source.owed_mail_ids(res) if ok else set()
+        flipped, self._asks = asks ^ self._asks, asks
+        if flipped and self.mail is not None:
+            for msg in self.mail.messages():
+                if msg["id"] in flipped:
+                    self.broadcast("mail", self._asking(msg))
+        if ok and self.history is not None:
+            self.history.record_owed({(agent, r["to"]): history_store._ts(r["since"])
+                                      for agent, rows in res["fleet"].items() for r in rows})
+
+    def mail_loop(self, interval=mail_source.POLL_INTERVAL):
+        while not self.stop.wait(interval):
+            try:
+                self.poll_mail()
+            except Exception as e:     # the type only: never a message that could quote a letter
+                sys.stderr.write("mail poll failed: %s\n" % type(e).__name__)
+
+    def iso(self, ts):
+        return self.usage_src.iso(ts)
+
+    # -------------------------------------------------------------- SSE
+    def subscribe(self):
+        s = Subscriber()
+        with self.lock:
+            self.subscribers.append(s)
+        return s
+
+    def unsubscribe(self, s):
+        with self.lock:
+            if s in self.subscribers:
+                self.subscribers.remove(s)
+
+    def broadcast(self, event, data):
+        item = (event, data)
+        with self.lock:
+            subs = list(self.subscribers)
+        for s in subs:
+            try:
+                s.q.put_nowait(item)
+            except queue.Full:
+                s.lost = True
+
+    # -------------------------------------------------------------- state
+    def snapshot(self):
+        usage, usage_src = self.usage_src.poll(live=self.fleet.seven_day())
+        data_stack, ds_src = self.data_src.get()
+        sources = {"usage": usage_src, "data_stack": ds_src, "agents": self.fleet.status()}
+        if self.mail is not None:
+            sources["mail"] = self.mail.status()
+        if self.letters is not None:
+            sources["letters"] = self.letters.status()
+        return {"now": self.iso(self.clock()), "agents": self.fleet.agents(), "usage": usage,
+                "mail": self.messages(),
+                "data_stack": data_stack, "sources": sources}
+
+    def poll_once(self):
+        """Re-read the sources and broadcast `usage`, `data_stack`, `sources` for what changed since the last poll.
+        The letters are rescanned first (item 7: every poll interval; letters move slowly)."""
+        try:
+            self.poll_letters()
+        except Exception as e:     # the type only: never a message that could name a letter
+            sys.stderr.write("letters scan failed: %s\n" % type(e).__name__)
+        try:
+            self.poll_health()
+        except Exception as e:     # the type only, as for the letters
+            sys.stderr.write("mail health failed: %s\n" % type(e).__name__)
+        snap = self.snapshot()
+        for name, value in (("usage", snap["usage"]), ("data_stack", snap["data_stack"]), ("sources", snap["sources"])):
+            blob = json.dumps(value, ensure_ascii=False)
+            if self._sent.get(name) != blob:
+                self._sent[name] = blob
+                self.broadcast(name, value)
+        return snap
+
+    def poll_loop(self, interval):
+        while not self.stop.wait(interval):
+            try:
+                self.poll_once()
+            except Exception as e:  # a source bug must not stop the others
+                sys.stderr.write("poll failed: %s\n" % type(e).__name__)
+
+    # -------------------------------------------------------------- static files
+    def resolve_static(self, rel):
+        """Map a URL-relative path to a file inside the static dir, or None. Refuses traversal and symlink escapes."""
+        if "\x00" in rel or "\\" in rel:
+            return None
+        parts = [p for p in rel.split("/") if p != ""]
+        if any(p in (".", "..") for p in parts):
+            return None
+        path = os.path.realpath(os.path.join(self.static, *parts))
+        if path != self.static and not path.startswith(self.static + os.sep):
+            return None
+        return path if os.path.isfile(path) else None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "FleetCollector/1"
+
+    def setup(self):
+        # Read timeout for the request socket (StreamRequestHandler.setup applies self.timeout). The /events stream
+        # clears it (see _stream): that path only writes, and an idle gap there is normal.
+        self.timeout = getattr(self.server, "request_timeout", REQUEST_TIMEOUT)
+        super().setup()
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except TimeoutError:
+            # A stalled client (mid-line, mid-headers or mid-body): just close. Nothing about it is logged.
+            self.close_connection = True
+
+    def _send(self, code, body, ctype):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _text(self, code, text):
+        self._send(code, (text + "\n").encode("utf-8"), "text/plain; charset=utf-8")
+
+    def _json(self, code, obj):
+        self._send(code, dumps(obj), "application/json; charset=utf-8")
+
+    def _allowed_host(self):
+        port = self.server.server_address[1]
+        host = (self.headers.get("Host") or "").strip().lower()
+        return host in ("localhost:%d" % port, "127.0.0.1:%d" % port)
+
+    def _guard(self):
+        """Host check against DNS rebinding. True when the request may proceed."""
+        if not self._allowed_host():
+            self.close_connection = True
+            self._text(421, "misdirected request: use http://localhost:%d" % self.server.server_address[1])
+            return False
+        return True
+
+    # -------------------------------------------------------------- login
+    def _cookie_ok(self):
+        """True when the request carries the current token in the eliot_monitor cookie. A malformed Cookie header
+        is no cookie."""
+        try:
+            jar = SimpleCookie()
+            jar.load("; ".join(self.headers.get_all("Cookie") or []))
+            morsel = jar.get(COOKIE_NAME)
+            return morsel is not None and token_matches(morsel.value, self.server.app.token)
+        except Exception:
+            return False
+
+    @staticmethod
+    def _protected(raw):
+        """/api/* (except POST /api/login, handled before this is asked) and /events need the cookie."""
+        p = unquote(raw)
+        return raw.startswith("/api/") or p.startswith("/api/") or p == "/events" or raw == "/events"
+
+    def _unauthorized(self):
+        self.close_connection = True
+        self._json(401, {"error": "unauthorized"})
+
+    def _drain(self, n):
+        try:
+            self.connection.settimeout(2)
+            self.rfile.read(n)
+        except OSError:
+            pass
+
+    def _login(self):
+        """POST /api/login {"token": "..."} -> 204 + Set-Cookie, 401 for a wrong token, 400/411/413 for a bad request."""
+        self.close_connection = True
+        cl = self.headers.get("Content-Length")
+        if cl is None:
+            return self._json(411, {"error": "length required"})
+        cl = cl.strip()
+        if not (cl.isascii() and cl.isdigit()):
+            return self._json(400, {"error": "bad request"})
+        n = int(cl)
+        if n > LOGIN_MAX_BODY:
+            if n <= 65536:
+                self._drain(n)   # a client that sent its body gets to read the answer; a huge claim is just closed on
+            return self._json(413, {"error": "too large"})
+        body = self.rfile.read(n) if n else b""
+        if len(body) != n:
+            return self._json(400, {"error": "bad request"})
+        try:
+            doc = json.loads(body.decode("utf-8"))
+        except (ValueError, RecursionError):    # UnicodeDecodeError is a ValueError
+            return self._json(400, {"error": "bad request"})
+        if not isinstance(doc, dict) or not isinstance(doc.get("token"), str):
+            return self._json(400, {"error": "bad request"})
+        if not token_matches(doc["token"], self.server.app.token):
+            return self._json(401, {"error": "unauthorized"})
+        self.send_response(204)
+        self.send_header("Set-Cookie", "%s=%s; HttpOnly; SameSite=Strict; Path=/" % (COOKIE_NAME, self.server.app.token))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+
+    def do_GET(self):
+        if not self._guard():
+            return
+        app = self.server.app
+        raw = urlsplit(self.path).path
+        if self._protected(raw) and not self._cookie_ok():
+            return self._unauthorized()
+        if raw.startswith("/api/mail/"):
+            # GET /api/mail/{id}: the full message from the cached table, by exact id. Anything odd is a plain 404.
+            rest = raw[len("/api/mail/"):]
+            msg = None
+            if app.mail is not None and rest and "/" not in rest:
+                msg = app.mail.get(unquote(rest))
+            if msg is None:
+                return self._json(404, {"error": "unknown message id"})
+            return self._json(200, app._asking(msg))
+        if "%2f" in raw.lower() or "%5c" in raw.lower() or "%00" in raw:
+            return self._text(400, "bad path")
+        path = unquote(raw)
+        if path == "/api/snapshot":
+            return self._json(200, app.snapshot())
+        if path == "/api/history":
+            code, doc = app.history_doc(urlsplit(self.path).query)
+            return self._json(code, doc)
+        if path == "/api/health":
+            code, doc = app.health_doc(urlsplit(self.path).query)
+            return self._json(code, doc)
+        if path == "/api/data-stack":
+            doc, src = app.data_src.get()
+            if src.get("ok"):
+                return self._json(200, doc)
+            return self._json(503, src)
+        if path == "/events":
+            return self._events()
+        if path == "/":
+            target = app.resolve_static("index.html")
+        elif path == "/login":
+            target = app.resolve_static("login.html")
+        elif path.startswith("/static/"):
+            target = app.resolve_static(path[len("/static/"):])
+        else:
+            target = None
+        if target is None:
+            return self._text(404, "not found")
+        ctype = mimetypes.guess_type(target)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype == "application/json":
+            ctype += "; charset=utf-8"
+        with open(target, "rb") as f:
+            self._send(200, f.read(), ctype)
+
+    def _events(self):
+        try:
+            self._stream()
+        except OSError:
+            pass  # the client went away: the normal end of a stream
+
+    def _stream(self):
+        srv, app = self.server, self.server.app
+        self.connection.settimeout(None)   # the stream only writes; the request read timeout must not end it
+        sub = app.subscribe()   # registered before the headers go out: a client that has them will get every event
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.flush()
+            self.close_connection = True
+            next_ping = time.monotonic() + srv.ping_interval
+            while not srv.stop.is_set() and not sub.lost:
+                out = []
+                try:
+                    event, data = sub.q.get(timeout=max(0.0, min(0.2, next_ping - time.monotonic())))
+                    out.append(frame(event, data))
+                    while len(out) < 100:
+                        try:
+                            event, data = sub.q.get_nowait()
+                        except queue.Empty:
+                            break
+                        out.append(frame(event, data))
+                except queue.Empty:
+                    pass
+                if time.monotonic() >= next_ping:
+                    out.append(": ping\n\n")
+                    next_ping += srv.ping_interval
+                if out:
+                    self.wfile.write("".join(out).encode("utf-8"))
+                    self.wfile.flush()
+        finally:
+            app.unsubscribe(sub)
+
+    def do_POST(self):
+        if not self._guard():
+            return
+        raw = urlsplit(self.path).path
+        if raw == "/api/login":
+            return self._login()
+        if self._protected(raw) and not self._cookie_ok():
+            return self._unauthorized()
+        m = HANDLED_ROUTE.match(unquote(raw)) if "%2f" not in raw.lower() and "%5c" not in raw.lower() else None
+        if not m:
+            return self._text(405, "method not allowed")
+        self.close_connection = True   # the body is never read
+        if not self.server.app.handled_enabled:
+            return self._json(403, {"error": "handled POST is disabled"})
+        origin = self.headers.get("Origin")
+        port = self.server.server_address[1]
+        if origin is not None and origin not in ("http://localhost:%d" % port, "http://127.0.0.1:%d" % port):
+            return self._json(403, {"error": "cross-origin request refused"})
+        # Read-only mail: a known id is answered 501 (the move into handled/ is a separate reviewed change), an
+        # unknown one 404. Nothing is changed either way. The id from the URL is never echoed.
+        app = self.server.app
+        if app.mail is not None and app.mail.has(m.group(1)):
+            return self._json(501, {"error": "handled move not implemented"})
+        return self._json(404, {"error": "unknown message id"})
+
+    def _no(self):
+        if self._guard():
+            self._text(405, "method not allowed")
+
+    do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _no
+
+    def log_request(self, code="-", size="-"):
+        # METHOD and STATUS only: never the path, query, id, header or body (a path can carry a mail id).
+        sys.stderr.write("%s %s\n" % (self.command or "-", code))
+
+    def log_error(self, fmt, *args):
+        pass
+
+    def log_message(self, fmt, *args):
+        pass
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, addr, app, ping_interval=PING_INTERVAL, request_timeout=REQUEST_TIMEOUT):
+        super().__init__(addr, Handler)
+        self.request_timeout = request_timeout
+        self.app = app
+        self.ping_interval = ping_interval
+        self.stop = threading.Event()
+        self.errors = []
+
+    def server_close(self):
+        self.stop.set()
+        super().server_close()
+
+    def handle_error(self, request, client_address):
+        self.errors.append(sys.exc_info()[1])
+        super().handle_error(request, client_address)
+
+
+def default_socket_path():
+    run = os.environ.get("XDG_RUNTIME_DIR")
+    if run:
+        return os.path.join(run, "eliot-monitor", "mod.sock")
+    return os.path.join(os.path.expanduser("~"), ".local", "state", "eliot-monitor", "mod.sock")
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--eliot-root", help="the ELIOT root (default: the parent of this repository)")
+    ap.add_argument("--meter", help="usage meter.json (default <ELIOT>/_tools/write_fence/usage/meter.json)")
+    ap.add_argument("--eliot-cmd", help="command printing the data-stack JSON (default <ELIOT>/pipelines/status/bin/eliot status --json)")
+    ap.add_argument("--socket", help="Unix socket for the mod (default $XDG_RUNTIME_DIR/eliot-monitor/mod.sock)")
+    ap.add_argument("--series-file", help="persist the hourly usage series here (atomic write; off by default)")
+    ap.add_argument("--history-db", help="the history database (default $XDG_STATE_HOME/eliot-monitor/history.sqlite3, "
+                    "else ~/.local/state/eliot-monitor/history.sqlite3; must be outside the repository)")
+    ap.add_argument("--history-retention-days", type=float, default=history_store.DEFAULT_RETENTION_DAYS, metavar="DAYS",
+                    help="delete history older than this (default %(default)g)")
+    ap.add_argument("--history-task-titles", action="store_true",
+                    help="also keep agent task titles and subagent run titles in the history (off by default)")
+    ap.add_argument("--no-history", action="store_true", help="keep no history (GET /api/history answers 503)")
+    ap.add_argument("--static-dir", default=DEFAULT_STATIC, help=argparse.SUPPRESS)
+    ap.add_argument("--poll-interval", type=float, default=POLL_INTERVAL, metavar="SECONDS")
+    ap.add_argument("--enable-handled", action="store_true", help="enable POST /api/mail/{id}/handled (answers 501 for a known id, 404 otherwise: the move is not built)")
+    ap.add_argument("--mail-dir", help="the letters for the owner (default <ELIOT>/correspondence/owner/; read-only; *.md here are "
+                    "unhandled, *.md in handled/ are handled)")
+    ap.add_argument("--correspondence", metavar="DIR",
+                    help="the correspondence root for letters awaiting a reply (item 7; default <ELIOT>/correspondence/; "
+                         "read-only, header lines only)")
+    ap.add_argument("--awaiting-mailboxes", metavar="LIST", default=None,
+                    help="comma-separated mailboxes to judge as owed (default: every folder under the correspondence root "
+                         "except _frozen and everybody); the others are still read for replies")
+    ap.add_argument("--no-awaiting", action="store_true", help="do not read letters for awaiting replies (item 7 off)")
+    ap.add_argument("--vault", metavar="DIR",
+                    help="the vault root, for the Health screen's upgrades and old names (its 01 Method/shared/Decision Log.md "
+                         "and 03 Registers/shared/Moved Paths.md; default <ELIOT>/_claude_docs/_claude_docs/; read-only)")
+    ap.add_argument("--no-health", action="store_true",
+                    help="do not compute mail health (the Health screen; GET /api/health answers 503)")
+    return ap
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    root = os.path.realpath(args.eliot_root) if args.eliot_root else os.path.realpath(os.path.join(REPO, ".."))
+    meter = args.meter or os.path.join(root, "_tools", "write_fence", "usage", "meter.json")
+    cmd = args.eliot_cmd or (shlex.quote(os.path.join(root, "pipelines", "status", "bin", "eliot")) + " status --json")
+    sock = args.socket or default_socket_path()
+    mail_dir = args.mail_dir or os.path.join(root, "correspondence", "owner")
+    letters_dir = None if args.no_awaiting else (args.correspondence or os.path.join(root, "correspondence"))
+    health_dir = None if args.no_health else (args.correspondence or os.path.join(root, "correspondence"))
+    vault_dir = args.vault or os.path.join(root, "_claude_docs", "_claude_docs")
+    boxes = None
+    if args.awaiting_mailboxes is not None:
+        boxes = [b.strip() for b in args.awaiting_mailboxes.split(",") if b.strip()]
+        if not boxes or not all(letters_source.MAILBOX_RE.fullmatch(b) for b in boxes):
+            sys.exit("--awaiting-mailboxes must be a comma-separated list of mailbox folder names")
+    if not args.poll_interval > 0:
+        sys.exit("--poll-interval must be greater than 0")
+    if not args.history_retention_days > 0:
+        sys.exit("--history-retention-days must be greater than 0")
+    token = secrets.token_urlsafe(32)   # in memory only; no flag or env var sets or shows it (a command line is visible in ps)
+    history = None
+    if not args.no_history:
+        tz_iso = usage_source.UsageSource(meter).iso
+        try:
+            history = history_store.HistoryStore(args.history_db or history_store.default_path(), tz_iso,
+                                                 retention_days=args.history_retention_days,
+                                                 keep_titles=args.history_task_titles, repo=REPO)
+        except (history_store.HistoryRefused, OSError, history_store.sqlite3.Error) as e:
+            sys.exit("cannot open the history database: %s" % e)
+    app = App(meter, eliot_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,
+              handled_enabled=args.enable_handled, mail_dir=mail_dir, token=token, history=history,
+              letters_dir=letters_dir, awaiting_mailboxes=boxes, health_dir=health_dir, vault_dir=vault_dir)
+    ingest = agent_ingest.IngestServer(app.fleet, sock)
+    try:
+        ingest.start()
+    except (agent_ingest.SocketRefused, OSError) as e:
+        sys.exit("cannot start the agent socket: %s" % e)
+    srv = Server((HOST, args.port), app)
+    threading.Thread(target=app.poll_loop, args=(args.poll_interval,), daemon=True).start()
+    threading.Thread(target=app.mail_loop, daemon=True).start()
+    if history is not None:
+        threading.Thread(target=app.history_loop, daemon=True).start()
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    if app.letters is None:
+        letters = "off"
+    else:   # counts only: no letter's name or path is ever printed
+        st = app.letters.status()
+        letters = ("%d mailboxes, %d letters" % (st["mailboxes"], st["letters"]) if st["ok"] else st["error"]) + \
+            ("" if boxes is None else " (--awaiting-mailboxes)")
+    if app.health is None:
+        health = "off"
+    else:   # counts only, as for the letters
+        st = app.health.status()
+        src = (app.health.doc or {}).get("sources", {}).get("mail", {})
+        health = ("%d letter files, %d upgrades, %d old names" % (src.get("letters", 0), src.get("upgrades", 0),
+                                                                  src.get("aliases", 0)) if st["ok"] else st["error"])
+    print("serving on http://localhost:%d (bound %s); meter %s; socket %s; history %s; letters %s; health %s; handled POST %s"
+          % (srv.server_address[1], HOST, meter, sock,
+             "off" if history is None else "%s (%g days%s)" % (history.path, args.history_retention_days,
+                                                              ", with task titles" if args.history_task_titles else ""),
+             letters, health, "enabled (answers 501/404)" if args.enable_handled else "disabled"), flush=True)
+    announce_login(srv.server_address[1], token)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        app.stop.set()
+        ingest.close()
+        srv.server_close()
+        if history is not None:
+            history.close()
+
+
+if __name__ == "__main__":
+    main()

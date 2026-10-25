@@ -1,0 +1,62 @@
+/* Fleet Monitor design tokens — single source of truth for color, type and the stripe patterns.
+   Semantic rule: PURPLE = good / working, RED = bad, AMBER = needs the owner's input, GREY = neutral / inactive.
+   Dark is the default theme. Light applies with <html data-theme="light">. */
+
+:root {
+  /* surfaces */
+  --bg:      #0a0a0b;   /* page */
+  --panel:   #131315;   /* header band, side panels */
+  --row:     #151517;   /* agent row / tile / lane */
+  --row2:    #101012;   /* nested specialist row, inset wells */
+  --line:    #26262a;   /* hairlines */
+  --line2:   #3d3d44;   /* stronger rules, dashed reserved slots, tree connectors */
+  --track:   #26262b;   /* empty part of bars */
+
+  /* text */
+  --fg:      #ececef;
+  --muted:   #9c9ca5;   /* 4.5:1+ on every surface above */
+
+  /* semantic */
+  --good:    #a98cf0;   /* purple: working, on pace, active tab, change flash */
+  --bad:     #e5484d;   /* red: ahead/behind pace, errors, disconnected */
+  --stale:   #f0505f;   /* red: stale agent (also context >= 70%) */
+  --hot:     #f0505f;   /* red: context >= 70% */
+  --wait:    #ffb22e;   /* amber: waiting on you, unhandled mail */
+  --wait-ink:#1c1300;   /* text on a solid amber fill (badges only) */
+  --off:     #5c5c64;   /* grey: offline */
+
+  /* type */
+  --font-mono: "IBM Plex Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+  --font-cond: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --font-sans: "IBM Plex Sans", "Helvetica Neue", sans-serif;
+
+  /* layout */
+  --gutter: 28px;       /* 14px under 820px */
+  --bp-phone: 820px;    /* reference only; media queries can't read vars */
+  --bp-narrow: 1100px;
+}
+
+:root[data-theme="light"] {
+  --bg:#ececee; --panel:#ffffff; --row:#ffffff; --row2:#f5f5f7;
+  --line:#d9d9de; --line2:#adadb5; --track:#e1e1e6;
+  --fg:#111114; --muted:#53535c;
+  --good:#6b3fd4; --bad:#c41f2e; --stale:#c41f2e; --hot:#c41f2e;
+  --wait:#a86500;   /* darkened so amber TEXT passes contrast on white */
+  --off:#8e8e96;
+}
+
+@media (max-width: 820px) { :root { --gutter: 14px; } }
+
+/* Stripe patterns: "striped = something needs attention". Amber = waiting on you, red = stale.
+   Use on: state cells, counters, cards/tiles, lanes. Always pair with a text label (never color alone). */
+.stripe-wait  { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--wait) 34%, transparent) 0 6px, transparent 6px 12px); }
+.stripe-stale { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--stale) 22%, transparent) 0 6px, transparent 6px 12px); }
+/* Large surfaces (tiles, lanes, cards) use a softer, wider stripe over the surface color: */
+.stripe-wait-soft  { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--wait) 16%, var(--row)) 0 8px, var(--row) 8px 16px); }
+.stripe-stale-soft { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--stale) 9%, var(--row)) 0 8px, var(--row) 8px 16px); }
+
+/* Motion */
+@keyframes flash-good { 0% { background: color-mix(in oklab, var(--good) 45%, transparent); } 100% { background: transparent; } }
+@keyframes pulse-wait { 0%,100% { filter: none; } 50% { filter: brightness(1.12); } }
+@keyframes breathe-wait { 0%,100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--wait) 28%, transparent); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

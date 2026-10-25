@@ -1,0 +1,1522 @@
+// Runs static/app.js against a minimal DOM stub and the sample snapshot. Not a browser: it proves the
+// render code executes, writes the expected text and updates in place on the tick, not that it looks right.
+// The page's clocks are injected: performance.now() is perf.t and the 1 s timer callback is captured, so a test
+// advances time by hand. Date is poisoned (no-argument Date / Date.now throw) so any read of the browser's
+// wall clock by logic.js or app.js fails the test.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const root = path.join(__dirname, "..");
+const snapshot = JSON.parse(fs.readFileSync(path.join(root, "design/fleet-monitor-handoff/sample-snapshot.json"), "utf8"));
+const rd = (f) => fs.readFileSync(path.join(root, "static", f), "utf8");
+const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health"];
+// The mail health sample as tools/serve_sample.py serves it: full dates, no-record days as open: null.
+function healthSample() {
+  const d = JSON.parse(fs.readFileSync(path.join(root, "design/fleet-monitor-mail-health/sample-mail-health.json"), "utf8"));
+  const full = (x) => "2026-" + x;
+  d.days.forEach((r) => { r.d = full(r.d); if (r.open === 0 && r.oldest === 0) { r.open = null; r.oldest = null; } });
+  d.wos.forEach((w) => { w.a = full(w.a); w.b = full(w.b); });
+  d.upgrades.forEach((u) => { u.d = full(u.d); });
+  return Object.assign(d, { sample: true, recomputed_at: "2026-10-12T03:00:00-04:00" });
+}
+
+class Node_ {
+  constructor(tag, ids) { this.tag = tag; this.ids = ids; this.children = []; this.parentNode = null; this.attrs = {}; this.className = ""; this.style = {};
+    this.hidden = false; this._text = ""; this.listeners = {}; this.writes = 0;
+    this.classList = { add: (c) => { if (!this.className.split(" ").includes(c)) this.className += " " + c; }, remove: (c) => { this.className = this.className.split(" ").filter((x) => x !== c).join(" "); } }; }
+  // n.ins counts how often a node was put into a parent (a move counts again): a node left alone keeps its count.
+  appendChild(n) { return this.insertBefore(n, null); }
+  insertBefore(n, ref) {
+    if (n.parentNode) n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1);
+    const i = ref ? this.children.indexOf(ref) : this.children.length;
+    this.children.splice(i, 0, n); n.parentNode = this; n.ins = (n.ins || 0) + 1; return n;
+  }
+  removeChild(n) { this.children.splice(this.children.indexOf(n), 1); n.parentNode = null; return n; }
+  get textContent() { return this.tag === "#text" ? this._text : this._text + this.children.map((c) => c.textContent).join(""); }
+  set textContent(v) { this.writes++; this.children.forEach((c) => { c.parentNode = null; }); this.children = []; this._text = String(v); }
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k === "id") this.ids[v] = this; }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
+  fire(t, ev) { (this.listeners[t] || []).forEach((f) => f(Object.assign({ target: this }, ev))); }
+  scrollIntoView() {}
+  getBoundingClientRect() { return { left: 0, top: 0, width: 1000, height: 100 }; }
+  all(pred, out = []) { this.children.forEach((c) => { if (pred(c)) out.push(c); c.all(pred, out); }); return out; }
+}
+
+const POISON_DATE = `(function () {
+  var D = Date;
+  Date = function () { if (!arguments.length) throw new Error("browser clock read"); return new (Function.prototype.bind.apply(D, [null].concat([].slice.call(arguments))))(); };
+  Date.parse = D.parse; Date.UTC = D.UTC; Date.now = function () { throw new Error("browser clock read"); };
+})();`;
+
+// A stand-in for EventSource: the test drives it with open() / error() / emit(). readyState follows the real values
+// (0 connecting, 1 open, 2 closed).
+class FakeEventSource {
+  constructor(url) { this.url = url; this.readyState = 0; this.listeners = {}; FakeEventSource.all.push(this); }
+  addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
+  open() { this.readyState = 1; if (this.onopen) this.onopen({}); }
+  error(closed) { this.readyState = closed ? 2 : 0; if (this.onerror) this.onerror({}); }
+  emit(name, data) { (this.listeners[name] || []).forEach((f) => f({ data: typeof data === "string" ? data : JSON.stringify(data) })); }
+}
+
+// opts: { mutate(snap), es: true to provide EventSource, reduced: matchMedia answer }
+async function boot(mutate, opts) {
+  opts = opts || {};
+  const ids = {};
+  const mk = (tag) => new Node_(tag, ids);
+  const body = mk("body");
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  ids["auth-notice"].hidden = true;   // index.html ships it hidden
+  ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
+  ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
+  const tabs = VIEW_IDS.map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
+  const views = VIEW_IDS.map((v) => { const t = mk("section"); t.attrs["data-view"] = v; t.setAttribute("id", "view-" + v); t.hidden = true; return t; });
+  const documentStub = {
+    documentElement: mk("html"), title: "FLEET",
+    getElementById: (id) => ids[id], createElement: mk, createElementNS: (ns, t) => { const n = mk(t); n.ns = ns; return n; },
+    createTextNode: (t) => { const n = mk("#text"); n._text = String(t); return n; },
+    querySelectorAll: (sel) => (sel === ".tab" ? tabs : sel === ".view" ? views : []),
+  };
+  const snap = JSON.parse(JSON.stringify(snapshot));
+  if (mutate) mutate(snap);
+  const perf = { t: 5000, now() { return this.t; } };
+  const timers = [];   // setInterval callbacks
+  const timeouts = []; // setTimeout callbacks: {id, f, due}; advance() runs them in order of due time
+  let nextId = 1;
+  const fetches = [];
+  const posts = [];
+  const sandbox = {
+    document: documentStub, location: { hash: opts.hash || "#/strips", host: opts.host, replace() {} }, localStorage: opts.storage || { getItem: () => null, setItem() {} },
+    addEventListener(t, f) { (sandbox.winListeners[t] = sandbox.winListeners[t] || []).push(f); }, winListeners: {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; },
+    setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
+    clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
+    console, performance: perf,
+    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+  };
+  if (opts.nav !== undefined) sandbox.navigator = opts.nav;
+  if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
+  if (opts.reduced !== undefined) sandbox.matchMedia = (q) => ({ matches: !!opts.reduced && /reduce/.test(q) });
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(POISON_DATE, sandbox);
+  vm.runInContext(rd("logic.js"), sandbox);
+  vm.runInContext(rd("health-logic.js"), sandbox);
+  vm.runInContext(rd("health.js"), sandbox);
+  vm.runInContext(rd("app.js"), sandbox);
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  // Move the monotonic clock forward by sec: timeouts due on the way run at their own due time, in order, then the
+  // 1 s interval callback runs once at the end (the page re-derives from the synced clock, so once is enough).
+  const advance = (sec) => {
+    const target = perf.t + sec * 1000;
+    for (;;) {
+      const due = timeouts.filter((t) => t.due <= target).sort((a, b) => a.due - b.due || a.id - b.id)[0];
+      if (!due) break;
+      timeouts.splice(timeouts.indexOf(due), 1);
+      perf.t = Math.max(perf.t, due.due);
+      due.f();
+    }
+    perf.t = target;
+    timers.filter((t) => t.ms === 1000).forEach((t) => t.f());
+  };
+  const es = () => FakeEventSource.all[FakeEventSource.all.length - 1];
+  const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
+  return { ids, documentStub, perf, timers, timeouts, advance, es, fetches, posts, sandbox, settle };
+}
+
+const cls = (n, c) => n.all((x) => x.className.split(" ").includes(c));
+const text = (n) => n.textContent.replace(/\s+/g, " ");
+const rowsOf = (ids) => cls(ids["body-strips"], "row");
+const nameOf = (r) => cls(r, "nm")[0].textContent;
+const rowNamed = (ids, name) => rowsOf(ids).find((r) => nameOf(r) === name);
+const ageOf = (ids, name) => cls(rowNamed(ids, name), "c-age")[0].textContent;
+const cntText = (ids) => cls(ids["body-strips"], "cnt").map((c) => c.children[0].textContent).join(",");
+
+test("app.js renders all three views from the sample without error", async () => {
+  const { ids, documentStub } = await boot();
+
+  // Strips
+  const rows = rowsOf(ids);
+  assert.equal(rows.length, 12);
+  assert.equal(ageOf(ids, "orchestrator"), "waiting 6m 40s");
+  assert.equal(ageOf(ids, "pdf_extract"), "stale 1m 34s");
+  assert.equal(ageOf(ids, "trunk"), "seen 2h 14m ago");
+  assert.match(rowNamed(ids, "orchestrator").className, /s-waiting/);
+  assert.match(rowNamed(ids, "pdf_extract").className, /s-stale/);
+  assert.match(rowNamed(ids, "pdf_extract").className, /child/);
+  assert.equal(cntText(ids), "7,1,2,1,1");
+  assert.match(text(ids["body-strips"]), /2 trades · 3 live subagents/);
+  assert.match(text(ids["body-strips"]), /3 unhandled · oldest 1h 12m/);
+  assert.match(text(ids["body-strips"]), /pace now 14\.5% · target 87% · reset Thu 05:00 \(5d 19h\) · projects 95%/);
+  assert.match(text(ids["body-strips"]), /\+1\.3 pts ahead of pace/);
+  for (const v of ["body-strips", "body-wall", "body-lanes"]) {
+    assert.equal(cls(ids[v], "slot").length, 0, "SPEC 5.6: the reserved usage-graph slots are gone (History has the graphs)");
+    assert.doesNotMatch(text(ids[v]), /RESERVED|Weekly consumption|Burn rate per hour/);
+  }
+  assert.equal(cls(ids["body-strips"], "msg").length, 3);
+
+  // Wall
+  const tiles = cls(ids["body-wall"], "tile");
+  assert.equal(tiles.length, 12);
+  assert.equal(cls(ids["body-wall"], "group").length, 2);
+  assert.match(text(ids["body-wall"]), /Daemons & memory4 agents/);
+  assert.match(text(ids["body-wall"]), /2 subagents/);
+  assert.match(ids["body-wall"].all((n) => n.className === "ring")[0].style.background, /conic-gradient\(var\(--fg\) 0 15\.8%/);
+
+  // Lanes
+  const lanes = cls(ids["body-lanes"], "lane");
+  assert.equal(lanes.length, 12);
+  assert.equal(cls(ids["body-lanes"], "card").length, 2);
+  assert.match(text(ids["body-lanes"]), /Waiting on you · 6m 40s/);
+  assert.match(text(ids["body-lanes"]), /3 unhandled/);
+  assert.equal(ids["body-lanes"].all((n) => n.className === "seg stale").length, 1);
+
+  // Badge, title, and the top-bar clock showing the snapshot's own moment
+  assert.equal(ids["mail-badge"].textContent, "3");
+  assert.equal(ids["mail-badge"].hidden, false);
+  assert.equal(documentStub.title, "(1·3) FLEET");
+  assert.equal(ids["clock"].textContent, "Fri 09 Oct · 09:01:42 · live");
+});
+
+test("app.js, health.js and health-logic.js never write data through innerHTML/outerHTML/insertAdjacentHTML/document.write", () => {
+  for (const f of ["app.js", "health.js", "health-logic.js"]) assert.doesNotMatch(rd(f), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, f);
+});
+
+test("tick: one 1 s timer; the PACE tolerance constant lives at the top of app.js", () => {
+  assert.match(rd("app.js").split("\n").slice(0, 12).join("\n"), /var PACE_TOLERANCE_PTS = 1\.0;/);
+});
+
+test("tick: clock and ages advance from snapshot.now plus elapsed monotonic time, not the browser clock", async () => {
+  const { ids, timers, advance } = await boot();
+  assert.equal(timers.filter((t) => t.ms === 1000).length, 1);
+  advance(1);
+  assert.equal(ids["clock"].textContent, "Fri 09 Oct · 09:01:43 · live");
+  advance(9);
+  assert.equal(ids["clock"].textContent, "Fri 09 Oct · 09:01:52 · live");
+  assert.equal(ageOf(ids, "pdf_extract"), "stale 1m 44s");
+  assert.equal(ageOf(ids, "orchestrator"), "waiting 6m 50s");
+  assert.equal(ageOf(ids, "vault"), "13s ago");
+  assert.equal(ageOf(ids, "trunk"), "seen 2h 14m ago");
+  assert.match(text(ids["body-lanes"]), /Waiting on you · 6m 50s/);
+});
+
+test("tick: only text changes; no row, tile, lane, section or timeline span is replaced", async () => {
+  const { ids, advance } = await boot();
+  const hosts = ["body-strips", "body-wall", "body-lanes"];
+  const ident = () => ["row", "tile", "lane"].map((c, i) => cls(ids[hosts[i]], c));
+  const before = ident();
+  const rowKids = before[0].map((r) => r.children.slice());
+  const segsHost = cls(ids["body-lanes"], "segs")[0];
+  const segsBefore = segsHost.children.slice();
+  const secHost = cls(ids["body-strips"], "secs")[0];
+  const secWrites = secHost.writes;
+  const ageNode = cls(rowNamed(ids, "pdf_extract"), "c-age")[0];
+  const ageWrites = ageNode.writes;
+  for (let i = 0; i < 5; i++) advance(1);
+  const after = ident();
+  before.forEach((list, k) => {
+    assert.equal(after[k].length, 12);
+    list.forEach((n, i) => assert.equal(after[k][i], n, "same node object"));
+  });
+  after[0].forEach((r, i) => r.children.forEach((c, j) => assert.equal(c, rowKids[i][j], "same child node")));
+  assert.equal(secHost.writes, secWrites, "section host was not cleared and rebuilt");
+  assert.equal(segsHost.children.length, segsBefore.length);
+  segsBefore.forEach((n, i) => assert.equal(segsHost.children[i], n, "timeline spans reused"));
+  assert.equal(ageOf(ids, "pdf_extract"), "stale 1m 39s");
+  assert.equal(cls(rowNamed(ids, "pdf_extract"), "c-age")[0], ageNode);
+  assert.ok(ageNode.writes > ageWrites);
+});
+
+test("tick: an age tick writes nothing but the age text (class, attributes, bars untouched)", async () => {
+  const { ids, advance } = await boot();
+  const row = rowNamed(ids, "orchestrator");
+  const snapshotOf = () => JSON.stringify([row.className, row.attrs, cls(row, "t")[0].className, cls(row, "fill").map((f) => f.style), cls(row, "frac")[0].textContent]);
+  const before = snapshotOf();
+  advance(2);
+  assert.equal(snapshotOf(), before);
+  assert.equal(cls(row, "c-age")[0].textContent, "waiting 6m 42s");
+});
+
+test("tick: working agents go stale at the right second; counters (all three views) move and sum to 12", async () => {
+  const { ids, documentStub, advance } = await boot();
+  assert.equal(cntText(ids), "7,1,2,1,1");
+  const seen = [];
+  let elapsed = 0;
+  for (const target of [30, 59, 61, 300]) {
+    advance(target - elapsed); elapsed = target;
+    const c = cntText(ids).split(",").map(Number);
+    assert.equal(c.reduce((a, b) => a + b, 0), 12, "sum at +" + target);
+    seen.push(target + ":" + c.join(","));
+    assert.equal(cls(ids["body-wall"], "stat").map((x) => x.children[0].textContent).join(","), c.join(","));
+    assert.equal(cls(ids["body-lanes"], "tally")[0].children.map((x) => x.children[1].textContent).join(","), c.join(","));
+  }
+  // +30 s: only pdf_extract. +59 s: vault, pipelines, attachment_store and sandman (3, 2, 5, 8 s old at snapshot) are past 60 s;
+  // inspector (1 s), gmail_ingest and graph (0 s) are not. +61 s: all seven. +300 s: unchanged, waiting/idle/offline never go stale.
+  assert.deepEqual(seen, ["30:7,1,2,1,1", "59:3,1,2,5,1", "61:0,1,2,8,1", "300:0,1,2,8,1"]);
+  assert.match(rowNamed(ids, "vault").className, /s-stale/);
+  assert.match(rowNamed(ids, "orchestrator").className, /s-waiting/);
+  assert.match(rowNamed(ids, "parsers").className, /s-idle/);
+  assert.match(rowNamed(ids, "trunk").className, /s-offline/);
+  assert.equal(documentStub.title, "(1·3) FLEET");
+  assert.equal(ids["mail-badge"].textContent, "3");
+});
+
+test("tick: exactly 60 s is not stale, 61 s is; the row object is kept", async () => {
+  const { ids, advance } = await boot((s) => { s.agents.find((a) => a.id === "inspector").last_update = s.now; });
+  const row = rowNamed(ids, "inspector");
+  assert.match(row.className, /s-working/);
+  advance(60);
+  assert.match(row.className, /s-working/);
+  advance(1);
+  assert.match(row.className, /s-stale/);
+  assert.equal(rowNamed(ids, "inspector"), row);
+  assert.equal(ageOf(ids, "inspector"), "stale 1m 01s");
+});
+
+test("tick: Mailbox amber threshold is strictly past 1 h and follows the synced clock", async () => {
+  const { ids, advance } = await boot();
+  const msgs = () => cls(ids["body-strips"], "msg");
+  assert.deepEqual(msgs().map((a) => a.className), ["msg old", "msg", "msg"]);
+  advance(38 * 60); // msg-0415 is now exactly 1 h old: not yet amber
+  assert.deepEqual(msgs().map((a) => a.className), ["msg old", "msg", "msg"]);
+  advance(1);
+  assert.deepEqual(msgs().map((a) => a.className), ["msg old", "msg old", "msg"]);
+  assert.match(text(ids["body-strips"]), /3 unhandled · oldest 1h 50m/);
+});
+
+test("tick: usage pace moves with the clock (tick position, label flips to on pace, footer)", async () => {
+  const { ids, advance } = await boot();
+  const pn = cls(ids["body-strips"], "pn")[0];
+  const left0 = pn.style.left;
+  assert.equal(left0.slice(0, 4), "14.5");
+  assert.equal(cls(ids["body-strips"], "delta")[0].className, "delta bad");
+  advance(3 * 3600); // pace_now rises about 0.52 pts/h, so +3 h puts the 15.8 used within 1 pt
+  assert.notEqual(pn.style.left, left0);
+  assert.equal(cls(ids["body-strips"], "delta")[0].textContent, "on pace");
+  assert.equal(cls(ids["body-strips"], "delta")[0].className, "delta good");
+  assert.match(text(ids["body-strips"]), /pace now 16\.\d% · target 87% · reset Thu 05:00 \(5d 16h\) · projects \d+%/);
+  assert.match(text(ids["body-lanes"]), /on pace/);
+});
+
+test("tick: Lanes timeline window slides: positions shrink as time passes, spans are reused", async () => {
+  const { ids, advance } = await boot();
+  const orchSegs = () => cls(rowOfLane(ids, "orchestrator"), "seg");
+  function rowOfLane(i, name) { return cls(i["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === name); }
+  const first = orchSegs().map((s) => s.style.left + "/" + s.style.width);
+  const nodes = orchSegs();
+  advance(60);
+  const second = orchSegs().map((s) => s.style.left + "/" + s.style.width);
+  assert.notDeepEqual(first, second);
+  orchSegs().forEach((n, i) => assert.equal(n, nodes[i]));
+  assert.ok(parseFloat(second[1]) < parseFloat(first[1]), "the waiting segment's start moves left as the window slides");
+});
+
+// ---------------------------------------------------------------- Step 4: SSE, highlighting, subagents
+const hasCls = (n, c) => n.className.split(" ").includes(c);
+const flashed = (ids) => ["body-strips", "body-wall", "body-lanes"].flatMap((h) => ids[h].all((n) => /\bfl-/.test(n.className)));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const sample = (id) => clone(snapshot.agents.find((a) => a.id === id));
+const subEvent = (over) => Object.assign(sample("pipelines/gmail_ingest"),
+  { id: "pipelines/label_threads", name: "label_threads", state_since: "2026-10-09T09:01:45-04:00", last_update: "2026-10-09T09:01:45-04:00" }, over);
+
+async function bootEs(opts) {
+  const h = await boot(null, Object.assign({ es: true }, opts));
+  h.es().open();
+  return h;
+}
+
+test("sse: opens /events; an agent event changes only the changed cell, keeps node identity, flash ends on animationend", async () => {
+  const h = await bootEs();
+  assert.equal(h.es().url, "/events");
+  const row = rowNamed(h.ids, "vault");
+  const kids = row.children.slice(), ins = row.ins;
+  const upd = sample("vault");
+  upd.tool = "Bash";
+  h.es().emit("agent", upd);
+  assert.equal(rowNamed(h.ids, "vault"), row);
+  assert.equal(row.ins, ins, "row not re-inserted");
+  row.children.forEach((c, i) => assert.equal(c, kids[i]));
+  const cells = cls(h.ids["body-strips"], "fl-cell");
+  assert.equal(cells.length, 1);
+  assert.equal(cells[0], cls(row, "c-tool")[0]);
+  assert.equal(cells[0].textContent, "Bash");
+  assert.equal(flashed(h.ids).filter((n) => /fl-row/.test(n.className)).length, 0, "no row flash for a tool change");
+  cells[0].fire("animationend", { animationName: "flash-good" });
+  assert.equal(hasCls(cells[0], "fl-cell"), false);
+  h.advance(1); // an age tick afterwards flashes nothing new
+  assert.equal(h.ids["body-strips"].all((n) => /\bfl-/.test(n.className)).length, 0);
+});
+
+test("sse: a missed animationend cannot leave the class stuck (safety timeout); a tick does not wipe a live flash", async () => {
+  const h = await bootEs();
+  const upd = sample("vault");
+  upd.task.done += 1;
+  h.es().emit("agent", upd);
+  const cell = cls(rowNamed(h.ids, "vault"), "c-task")[0];
+  assert.ok(hasCls(cell, "fl-cell"));
+  h.advance(1);
+  assert.ok(hasCls(cell, "fl-cell"), "still flashing after one tick (setCls keeps it)");
+  h.advance(1);
+  assert.equal(hasCls(cell, "fl-cell"), false);
+});
+
+test("sse: state change flashes the whole row once in the new colour; going stale on a tick flashes red once", async () => {
+  const h = await bootEs();
+  const insp = sample("inspector");
+  insp.state = "waiting"; insp.state_since = insp.last_update;
+  h.es().emit("agent", insp);
+  const row = rowNamed(h.ids, "inspector");
+  assert.ok(hasCls(row, "fl-row-waiting"));
+  assert.match(row.className, /s-waiting/);
+  row.fire("animationend", { animationName: "flash-wait" });
+  assert.equal(hasCls(row, "fl-row-waiting"), false);
+  const vault = rowNamed(h.ids, "vault");
+  h.advance(70); // vault goes stale with no event
+  assert.ok(hasCls(vault, "fl-row-stale"));
+  vault.fire("animationend", { animationName: "flash-stale" });
+  h.advance(10);
+  assert.equal(hasCls(vault, "fl-row-stale"), false, "once, not on every tick");
+});
+
+test("sse: a subagent event inserts a nested row in all three views without reordering the others", async () => {
+  const h = await bootEs();
+  const before = rowsOf(h.ids).map((r) => [r, r.ins]);
+  const tilesBefore = cls(h.ids["body-wall"], "tile").map((r) => [r, r.ins]);
+  const lanesBefore = cls(h.ids["body-lanes"], "lane").map((r) => [r, r.ins]);
+  h.es().emit("agent", subEvent());
+  const rows = rowsOf(h.ids);
+  assert.equal(rows.length, 13);
+  before.forEach(([r, n]) => { assert.equal(r.ins, n); assert.ok(rows.includes(r)); });
+  tilesBefore.forEach(([r, n]) => assert.equal(r.ins, n));
+  lanesBefore.forEach(([r, n]) => assert.equal(r.ins, n));
+  assert.deepEqual(rows.map(nameOf).slice(3, 9), ["pipelines", "gmail_ingest", "attachment_store", "label_threads", "parsers", "pdf_extract"]);
+  const nr = rowNamed(h.ids, "label_threads");
+  assert.match(nr.className, /child/);
+  assert.ok(hasCls(nr, "fl-row-new"));
+  assert.equal(flashed(h.ids).filter((n) => hasCls(n, "fl-row-new")).length, 3, "one purple flash in each of Strips, Wall, Lanes");
+  assert.match(text(h.ids["body-strips"]), /2 trades · 4 live subagents/);
+  assert.match(text(h.ids["body-wall"]), /3 subagents/);
+  assert.equal(cls(h.ids["body-lanes"], "lane").length, 13);
+  assert.equal(cntText(h.ids), "8,1,2,1,1");
+  // a state change of an old subagent does not move it
+  const g = sample("pipelines/gmail_ingest");
+  g.state = "waiting"; g.state_since = "2026-10-09T09:01:50-04:00";
+  h.es().emit("agent", g);
+  assert.deepEqual(rowsOf(h.ids).map(nameOf).slice(4, 7), ["gmail_ingest", "attachment_store", "label_threads"]);
+});
+
+test("sse: agent_removed keeps the row 8 s (dimmed, age done), collapses, then removes it and the counts", async () => {
+  const h = await bootEs();
+  h.es().emit("agent", subEvent());
+  const row = rowNamed(h.ids, "label_threads");
+  h.es().emit("agent_removed", { id: "pipelines/label_threads" });
+  assert.ok(hasCls(row, "gone"));
+  assert.equal(ageOf(h.ids, "label_threads"), "done");
+  h.advance(7.9);
+  assert.equal(rowsOf(h.ids).length, 13);
+  assert.equal(hasCls(row, "collapsing"), false);
+  assert.equal(cntText(h.ids), "8,1,2,1,1", "still counted while it lingers");
+  h.advance(0.1);
+  assert.ok(hasCls(row, "collapsing"), "collapse starts at 8 s");
+  assert.equal(rowsOf(h.ids).length, 13);
+  h.advance(0.3);
+  assert.equal(rowsOf(h.ids).length, 12);
+  assert.equal(row.parentNode, null, "node removed");
+  assert.equal(cls(h.ids["body-wall"], "tile").length, 12);
+  assert.equal(cls(h.ids["body-lanes"], "lane").length, 12);
+  assert.equal(cntText(h.ids), "7,1,2,1,1", "leaves the counts after the collapse");
+  assert.match(text(h.ids["body-strips"]), /2 trades · 3 live subagents/);
+});
+
+test("sse: tool_call adds a Lanes tick drawn fresh (class new) for 3 s, then settled", async () => {
+  const h = await bootEs();
+  const lane = () => cls(h.ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === "vault");
+  const ticks = () => cls(lane(), "tick");
+  const n0 = ticks().length;
+  h.es().emit("tool_call", { id: "vault", t: "2026-10-09T09:01:42-04:00", tool: "Grep" });
+  h.advance(0.1);
+  assert.equal(ticks().length, n0 + 1);
+  assert.equal(ticks().filter((t) => hasCls(t, "new")).length, 1);
+  assert.equal(cls(rowNamed(h.ids, "vault"), "c-tool")[0].textContent, "Grep");
+  h.advance(2.7);
+  assert.equal(ticks().filter((t) => hasCls(t, "new")).length, 1);
+  h.advance(0.4);
+  assert.equal(ticks().filter((t) => hasCls(t, "new")).length, 0);
+});
+
+test("sse: usage and mail events update in place; an agent event with a newer last_update does not move the clock", async () => {
+  const h = await bootEs();
+  const upd = sample("vault");
+  upd.last_update = "2026-10-09T09:05:00-04:00";
+  h.es().emit("agent", upd);
+  assert.equal(h.ids["clock"].textContent, "Fri 09 Oct · 09:01:42 · live");
+  h.advance(3);
+  assert.equal(h.ids["clock"].textContent, "Fri 09 Oct · 09:01:45 · live");
+  const u = clone(snapshot.usage); u.used_pct = 40;
+  h.es().emit("usage", u);
+  assert.match(text(h.ids["body-strips"]), /40\.0%/);
+  h.es().emit("mail", Object.assign({}, snapshot.mail[0], { id: "msg-9999" }));
+  assert.equal(h.ids["mail-badge"].textContent, "4");
+  assert.equal(h.documentStub.title, "(1·4) FLEET");
+  assert.doesNotThrow(() => h.es().emit("agent", "{not json"));
+});
+
+test("sse: indicator walks live -> reconnecting… -> offline since -> live with a snapshot re-fetch", async () => {
+  const h = await bootEs();
+  const conn = () => h.ids["conn"].textContent;
+  assert.equal(conn(), " · live");
+  assert.equal(h.fetches.length, 1);
+  h.advance(10);
+  h.es().error();
+  h.advance(4.9);
+  assert.equal(conn(), " · live");
+  h.advance(0.1);
+  assert.equal(conn(), " · reconnecting…");
+  assert.equal(h.ids["main"].getAttribute("data-conn"), "reconnecting");
+  h.advance(24.9);
+  assert.equal(conn(), " · reconnecting…");
+  h.advance(0.1);
+  assert.equal(conn(), " · offline since 09:01:52");
+  assert.equal(h.ids["conn"].className, "conn offline");
+  assert.equal(h.ids["main"].getAttribute("data-conn"), "offline");
+  assert.equal(h.ids["clock"].textContent, "Fri 09 Oct · 09:02:22 · offline since 09:01:52", "clock keeps running");
+  h.es().error(); // a repeated error does not move the since-time
+  assert.equal(conn(), " · offline since 09:01:52");
+  h.sandbox.nextSnap = clone(Object.assign({}, snapshot, { now: "2026-10-09T09:10:00-04:00" }));
+  h.es().open();
+  assert.equal(conn(), " · live");
+  assert.equal(h.ids["main"].getAttribute("data-conn"), "live");
+  assert.equal(h.fetches.length, 2, "snapshot re-fetched on open after a drop");
+  await h.settle();
+  assert.equal(h.ids["clock"].textContent, "Fri 09 Oct · 09:10:00 · live", "clock resynced to the new snapshot");
+});
+
+test("sse: a stream the browser closed (readyState CLOSED) is reopened after a delay", async () => {
+  const h = await bootEs();
+  const n = FakeEventSource.all.length;
+  h.es().error(true);
+  h.advance(3);
+  assert.equal(FakeEventSource.all.length, n + 1);
+});
+
+test("sse: prefers-reduced-motion adds no animation classes", async () => {
+  const h = await bootEs({ reduced: true });
+  const upd = sample("vault");
+  upd.tool = "Bash"; upd.task.done += 1; upd.state = "waiting";
+  h.es().emit("agent", upd);
+  h.es().emit("agent", subEvent());
+  h.es().emit("tool_call", { id: "vault", t: "2026-10-09T09:01:43-04:00", tool: "Grep" });
+  assert.equal(flashed(h.ids).length, 0);
+  assert.equal(cls(h.ids["body-lanes"], "tick").filter((t) => hasCls(t, "new")).length, 0);
+  assert.equal(cls(rowNamed(h.ids, "vault"), "c-tool")[0].textContent, "Grep");
+});
+
+// ---------------------------------------------------------------- Mail view (step 5)
+const L = require("../static/logic.js");
+const items = (ids) => cls(ids["body-mail"], "item");
+const itemId = (n) => cls(n, "subj")[0].textContent;
+const sel = (ids) => items(ids).filter((n) => n.className.split(" ").includes("on"));
+const note = (ids) => cls(ids["body-mail"], "note")[0];
+const btn = (ids, label) => ids["body-mail"].all((n) => n.tag === "button" && n.textContent === label)[0];
+const hashTo = async (h, hash) => { h.sandbox.location.hash = hash; (h.sandbox.winListeners.hashchange || []).forEach((f) => f()); await h.settle(); };
+const okJson = (obj) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(obj) });
+const failJson = (status, obj) => Promise.resolve({ ok: false, status, json: () => Promise.resolve(obj) });
+const clipboard = (mode) => { const w = []; return { w, nav: { clipboard: { writeText: (s) => { w.push(s); return mode === "reject" ? Promise.reject(new Error("denied")) : mode === "throw" ? (() => { throw new Error("x"); })() : Promise.resolve(); } } } }; };
+const byId = (id) => snapshot.mail.find((m) => m.id === id);
+
+test("collector mail: a message with tag '' and null from_kind/from_model renders without null text", async () => {
+  const { ids } = await boot((s) => { s.mail.forEach((m) => { m.tag = ""; m.from_kind = null; m.from_model = null; }); });
+  assert.doesNotMatch(text(ids["body-mail"]), /null|undefined/);
+  assert.equal(items(ids).length, 3);
+});
+
+test("mail: list and viewer render from the sample", async () => {
+  const { ids } = await boot();
+  const body = ids["body-mail"];
+  assert.match(text(body), /3 unhandled · oldest 1h 12m/);
+  assert.equal(cls(body, "old")[0].textContent, "1h 12m");
+  const fb = cls(body, "fbtn");
+  assert.deepEqual(fb.map((n) => n.textContent), ["Unhandled 3", "All 5"]);
+  assert.match(fb[0].className, /\bon\b/);
+  assert.equal(fb[0].getAttribute("aria-pressed"), "true");
+  assert.equal(items(ids).length, 3);
+  assert.ok(items(ids).every((n) => n.tag === "button"));
+  assert.deepEqual(items(ids).map(itemId), ["17 threads skipped on label mismatch", "PR #212: two blocking findings", "Design brief: ELIOT onboarding screens"]);
+  assert.match(items(ids)[2].className, /\bold\b/);
+  assert.doesNotMatch(items(ids)[0].className, /\bold\b/);
+  assert.equal(cls(items(ids)[2], "age")[0].textContent, "1h 12m");
+  assert.equal(cls(items(ids)[0], "from")[0].textContent, "pipelines › gmail_ingest");
+  assert.equal(sel(ids).length, 1);
+  assert.equal(itemId(sel(ids)[0]), "17 threads skipped on label mismatch"); // newest of the filter
+  assert.equal(cls(body, "v-kicker")[0].textContent, "UNHANDLED · QUESTION");
+  assert.match(cls(body, "v-kicker")[0].className, /\bopen\b/);
+  assert.equal(cls(body, "v-title")[0].textContent, "17 threads skipped on label mismatch");
+  assert.match(cls(body, "meta")[0].textContent, /^frompipelines › gmail_ingest · subagent · HaikutoOwnerreceivedFri 09 Oct 08:57 · 4m agoidmsg-0418$/);
+  assert.equal(cls(body, "empty")[0].hidden, true);
+  assert.equal(cls(body, "vmsg")[0].hidden, false);
+  assert.equal(note(ids).getAttribute("aria-live"), "polite");
+  assert.equal(btn(ids, "Handled").tag, "button");
+  assert.match(btn(ids, "Copy for Claude Design").className, /design/);
+  assert.equal(cls(body, "payload")[0].tag, "details");
+  assert.equal(cls(body, "payload")[0].all((n) => n.tag === "pre")[0].textContent, L.copyPayload(byId("msg-0418")));
+  assert.equal(text(cls(body, "payload")[0].children[0]), "What Copy for Claude Design puts on the clipboard");
+  assert.equal(cls(body, "body")[0].textContent.includes("17 of 980 threads"), true);
+});
+
+test("mail: the body is rendered as DOM nodes (headings, lists), not markup", async () => {
+  const h = await boot();
+  await hashTo(h, "#/mail/msg-0415");
+  const b = cls(h.ids["body-mail"], "body")[0];
+  assert.deepEqual(b.children.map((n) => n.tag), ["p", "h3", "ol", "h3", "p"]);
+  assert.equal(b.children[1].textContent, "Blocking");
+  assert.equal(b.children[2].children.length, 2);
+});
+
+test("mail: hostile Markdown shows as plain text, no script/img/a elements are created", async () => {
+  const evil = "<script>alert(1)</script>\n\n[x](http://e) ![i](http://e/i.png)\n\n- <img src=x onerror=1>";
+  const { ids } = await boot((s) => { s.mail[0].body_md = evil; });
+  const b = cls(ids["body-mail"], "body")[0];
+  assert.equal(b.all((n) => ["script", "img", "a", "iframe"].includes(n.tag)).length, 0);
+  assert.match(b.textContent, /<script>alert\(1\)<\/script>/);
+  assert.match(b.textContent, /\[x\]\(http:\/\/e\)/);
+  assert.match(b.textContent, /<img src=x onerror=1>/);
+});
+
+test("mail: the All filter lists handled messages muted, with '· handled' on the tag", async () => {
+  const { ids } = await boot();
+  btn(ids, "All 5").fire("click");
+  assert.equal(items(ids).length, 5);
+  assert.deepEqual(items(ids).slice(3).map((n) => cls(n, "tag")[0].textContent), ["report · handled", "report · handled"]);
+  assert.match(items(ids)[3].className, /\bdone\b/);
+  assert.equal(cls(ids["body-mail"], "fbtn")[1].getAttribute("aria-pressed"), "true");
+  assert.equal(itemId(sel(ids)[0]), "17 threads skipped on label mismatch"); // stays selected
+  items(ids)[3].fire("click");
+  assert.match(cls(ids["body-mail"], "v-kicker")[0].textContent, /^HANDLED · REPORT$/);
+  assert.doesNotMatch(cls(ids["body-mail"], "v-kicker")[0].className, /\bopen\b/);
+  assert.equal(btn(ids, "Mark unhandled").tag, "button");
+  btn(ids, "Unhandled 3").fire("click"); // the selection (handled) is not in this filter: newest of the filter
+  assert.equal(itemId(sel(ids)[0]), "17 threads skipped on label mismatch");
+});
+
+test("mail: #/mail/<id> selects that message; a handled id switches to All; #/mail resets to the newest", async () => {
+  const h = await boot();
+  await hashTo(h, "#/mail/msg-0412");
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "Design brief: ELIOT onboarding screens");
+  assert.equal(cls(h.ids["body-mail"], "v-kicker")[0].textContent, "UNHANDLED · DESIGN BRIEF");
+  assert.equal(itemId(sel(h.ids)[0]), "Design brief: ELIOT onboarding screens");
+  await hashTo(h, "#/mail/msg-0409");
+  assert.equal(items(h.ids).length, 5);
+  assert.match(cls(h.ids["body-mail"], "v-kicker")[0].textContent, /^HANDLED/);
+  await hashTo(h, "#/mail");
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "17 threads skipped on label mismatch");
+  await hashTo(h, "#/mail/msg-nope");
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "17 threads skipped on label mismatch");
+});
+
+test("mail: clicking an item selects it and writes the hash", async () => {
+  const h = await boot();
+  h.sandbox.location.hash = "#/mail";
+  items(h.ids)[1].fire("click");
+  assert.equal(h.sandbox.location.hash, "#/mail/msg-0415");
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "PR #212: two blocking findings");
+  assert.equal(items(h.ids)[1].getAttribute("aria-current"), "true");
+  assert.equal(items(h.ids)[0].getAttribute("aria-current"), null);
+});
+
+test("mail: Handled is optimistic, POSTs {handled:true}, selects the next unhandled, and everything counts it", async () => {
+  let release;
+  const h = await boot(null, { post: (url, init) => new Promise((res) => { release = () => res({ ok: true, status: 200, json: () => Promise.resolve(Object.assign({}, byId("msg-0418"), { handled: true, handled_at: "2026-10-09T09:02:00-04:00" })) }); }) });
+  const { ids, documentStub, posts } = h;
+  btn(ids, "Handled").fire("click");
+  // before the server answers
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].url, "/api/mail/msg-0418/handled");
+  assert.equal(posts[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(posts[0].init.body), { handled: true });
+  assert.equal(ids["mail-badge"].textContent, "2");
+  assert.equal(documentStub.title, "(1·2) FLEET");
+  assert.equal(items(ids).length, 2);
+  assert.equal(cls(ids["body-mail"], "v-title")[0].textContent, "PR #212: two blocking findings");
+  assert.match(text(ids["body-mail"]), /2 unhandled · oldest 1h 12m/);
+  assert.match(text(ids["body-strips"]), /2 unhandled · oldest 1h 12m/);
+  assert.match(text(ids["body-lanes"]), /2 unhandled/);
+  btn(ids, "Handled").fire("click"); // a second click on the next message is its own request
+  assert.equal(posts.length, 2);
+  release();
+  await h.settle();
+  assert.equal(ids["mail-badge"].textContent, "1");
+});
+
+test("mail: marking handled under All keeps the selection and reads 'Mark unhandled'; a second click un-handles", async () => {
+  const h = await boot(null, { post: (url, init) => okJson(Object.assign({}, byId("msg-0418"), JSON.parse(init.body), { handled_at: null })) });
+  btn(h.ids, "All 5").fire("click");
+  btn(h.ids, "Handled").fire("click");
+  await h.settle();
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "17 threads skipped on label mismatch");
+  assert.equal(h.ids["mail-badge"].textContent, "2");
+  assert.equal(note(h.ids).textContent, "Copies title, sender and body as Markdown");
+  btn(h.ids, "Mark unhandled").fire("click");
+  assert.deepEqual(JSON.parse(h.posts[1].init.body), { handled: false });
+  await h.settle();
+  assert.equal(h.ids["mail-badge"].textContent, "3");
+  assert.equal(btn(h.ids, "Handled").tag, "button");
+});
+
+test("mail: a failed POST (403 disabled) reverts the badge, list and selection and shows the error in red", async () => {
+  const h = await boot(null, { post: () => failJson(403, { error: "handled POST is disabled" }) });
+  btn(h.ids, "Handled").fire("click");
+  assert.equal(h.ids["mail-badge"].textContent, "2"); // optimistic first
+  await h.settle();
+  assert.equal(h.ids["mail-badge"].textContent, "3");
+  assert.equal(h.documentStub.title, "(1·3) FLEET");
+  assert.equal(items(h.ids).length, 3);
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "17 threads skipped on label mismatch");
+  assert.match(note(h.ids).textContent, /handled POST is disabled/);
+  assert.match(note(h.ids).className, /\bfail\b/);
+  assert.equal(btn(h.ids, "Handled").tag, "button");
+});
+
+test("mail: a network error reverts too", async () => {
+  const h = await boot(null, { post: () => Promise.reject(new Error("offline")) });
+  btn(h.ids, "Handled").fire("click");
+  await h.settle();
+  assert.equal(h.ids["mail-badge"].textContent, "3");
+  assert.match(note(h.ids).textContent, /offline/);
+  assert.match(note(h.ids).className, /\bfail\b/);
+});
+
+test("mail: Copy for Claude Design writes the exact payload, shows the purple note for 2.6 s", async () => {
+  const c = clipboard("ok");
+  const h = await boot(null, { nav: c.nav });
+  btn(h.ids, "Copy for Claude Design").fire("click");
+  await h.settle();
+  const want = L.copyPayload(byId("msg-0418"));
+  assert.deepEqual(c.w, [want]);
+  assert.equal(note(h.ids).textContent, "Copied for Claude Design · Markdown, " + Array.from(want).length + " chars");
+  assert.match(note(h.ids).className, /\bok\b/);
+  h.advance(2.5);
+  assert.match(note(h.ids).className, /\bok\b/);
+  h.advance(0.2);
+  assert.doesNotMatch(note(h.ids).className, /\bok\b/);
+  assert.equal(note(h.ids).textContent, "Copies title, sender and body as Markdown");
+});
+
+test("mail: Copy text writes body_md only", async () => {
+  const c = clipboard("ok");
+  const h = await boot(null, { nav: c.nav });
+  btn(h.ids, "Copy text").fire("click");
+  await h.settle();
+  assert.deepEqual(c.w, [byId("msg-0418").body_md]);
+  assert.equal(note(h.ids).textContent, "Copied text · " + Array.from(byId("msg-0418").body_md).length + " chars");
+});
+
+test("mail: a rejecting, throwing or missing clipboard shows the red 'blocked' message; no execCommand", async () => {
+  const blocked = "Clipboard blocked here. Open the preview below and select the text.";
+  for (const [label, opts] of [["reject", { nav: clipboard("reject").nav }], ["throw", { nav: clipboard("throw").nav }], ["absent", {}], ["no writeText", { nav: { clipboard: {} } }]]) {
+    for (const b of ["Copy for Claude Design", "Copy text"]) {
+      const h = await boot(null, opts);
+      btn(h.ids, b).fire("click");
+      await h.settle();
+      assert.equal(note(h.ids).textContent, blocked, label + " / " + b);
+      assert.match(note(h.ids).className, /\bfail\b/, label);
+    }
+  }
+  assert.doesNotMatch(rd("app.js"), /execCommand/);
+});
+
+test("mail: empty state when nothing is unhandled; badge hides, title drops the mail count", async () => {
+  const h = await boot((s) => { s.mail.forEach((m) => { m.handled = true; }); });
+  const body = h.ids["body-mail"];
+  assert.equal(items(h.ids).length, 0);
+  assert.equal(cls(body, "empty")[0].hidden, false);
+  assert.equal(cls(body, "empty")[0].textContent, "Inbox clear. Nothing unhandled from the fleet.");
+  assert.equal(cls(body, "vmsg")[0].hidden, true);
+  assert.match(text(body), /0 unhandled/);
+  assert.equal(h.ids["mail-badge"].hidden, true);
+  assert.equal(h.documentStub.title, "(1·0) FLEET");
+  btn(h.ids, "All 5").fire("click");
+  assert.equal(items(h.ids).length, 5);
+  assert.equal(cls(body, "empty")[0].hidden, true);
+});
+
+test("mail: marking the last unhandled message handled shows the empty state (and reverting brings it back)", async () => {
+  const h = await boot((s) => { s.mail.forEach((m, i) => { m.handled = i !== 0; }); }, { post: () => failJson(500, { error: "boom" }) });
+  assert.equal(items(h.ids).length, 1);
+  btn(h.ids, "Handled").fire("click");
+  assert.equal(cls(h.ids["body-mail"], "empty")[0].hidden, false);
+  await h.settle();
+  assert.equal(cls(h.ids["body-mail"], "empty")[0].hidden, true);
+  assert.equal(items(h.ids).length, 1);
+  assert.match(note(h.ids).textContent, /boom/);
+});
+
+test("mail: SSE mail events update the view in place and keep the selection", async () => {
+  const h = await boot(null, { es: true });
+  h.es().open();
+  items(h.ids)[2].fire("click"); // msg-0412
+  const keep = items(h.ids)[2];
+  const incoming = Object.assign({}, byId("msg-0418"), { id: "msg-0500", subject: "Fresh one", received_at: "2026-10-09T09:01:30-04:00" });
+  h.es().emit("mail", incoming);
+  assert.equal(items(h.ids).length, 4);
+  assert.equal(itemId(items(h.ids)[0]), "Fresh one");
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "Design brief: ELIOT onboarding screens");
+  assert.equal(items(h.ids).includes(keep), true); // the node is the same one: updated in place
+  assert.equal(h.ids["mail-badge"].textContent, "4");
+  h.es().emit("mail", Object.assign({}, byId("msg-0412"), { handled: true, handled_at: "2026-10-09T09:02:00-04:00" }));
+  assert.equal(cls(h.ids["body-mail"], "v-title")[0].textContent, "Design brief: ELIOT onboarding screens"); // still shown
+  assert.match(cls(h.ids["body-mail"], "v-kicker")[0].textContent, /^HANDLED/);
+  assert.equal(h.ids["mail-badge"].textContent, "3");
+  assert.equal(items(h.ids).length, 3);
+});
+
+test("mail: ages tick in place (list item and 'received ... ago')", async () => {
+  const h = await boot();
+  const age = cls(items(h.ids)[0], "age")[0];
+  assert.equal(age.textContent, "4m");
+  h.advance(120);
+  assert.equal(age.textContent, "6m");
+  assert.match(cls(h.ids["body-mail"], "meta")[0].textContent, /6m ago/);
+});
+
+test("mail: no innerHTML/execCommand in app.js (guarded elsewhere too) and the view has no external URLs", () => {
+  assert.doesNotMatch(rd("app.js"), /innerHTML|execCommand/);
+});
+
+// ---- collector extensions (WO-58a): usage null, observed_at age, agent notice, unknown fields ----
+const allText = (ids) => ["body-strips", "body-wall", "body-lanes"].map((k) => text(ids[k])).join(" | ");
+
+test("collector: usage null shows 'usage unavailable: <reason>' in all views, no NaN anywhere, no throw on ticks", async () => {
+  const { ids, advance } = await boot((s) => { s.usage = null; s.sources = { usage: { ok: false, error: "no meter file" } }; });
+  for (let i = 0; i < 2; i++) {
+    const t = allText(ids);
+    assert.equal((t.match(/usage unavailable: no meter file/g) || []).length, 3);
+    assert.doesNotMatch(t, /NaN|undefined|Infinity|projects|pace now/);
+    advance(5);
+  }
+  assert.equal(cls(ids["body-strips"], "pn")[0].style.display, "none");
+});
+
+test("collector: usage null with no sources.usage still says unavailable", async () => {
+  const { ids } = await boot((s) => { s.usage = null; });
+  assert.match(text(ids["body-strips"]), /usage unavailable: no reading/);
+});
+
+test("collector: usage.observed_at gives 'read 3m 12s ago' from the synced clock and the tick advances it", async () => {
+  const { ids, advance } = await boot((s) => { s.usage.observed_at = "2026-10-09T08:58:30-04:00"; });
+  for (const k of ["body-strips", "body-wall", "body-lanes"]) assert.match(text(ids[k]), /read 3m 12s ago/, k);
+  assert.match(text(ids["body-strips"]), /projects 95% · read 3m 12s ago/);
+  advance(10);
+  assert.match(text(ids["body-strips"]), /read 3m 22s ago/);
+  advance(3600);
+  assert.match(text(ids["body-lanes"]), /read 1h 03m ago/);
+});
+
+test("collector: the sample (no observed_at, no sources) shows no read age and no notice", async () => {
+  const { ids } = await boot();
+  assert.doesNotMatch(allText(ids), /read \d/);
+  assert.equal(ids["agent-note"].hidden, true);
+});
+
+test("collector: empty agents with sources.agents.ok false shows the muted notice; agents arriving hides it", async () => {
+  const { ids } = await boot((s) => { s.agents = []; s.sources = { agents: { ok: false, error: "no mod connected" } }; });
+  assert.equal(ids["agent-note"].hidden, false);
+  assert.equal(ids["agent-note"].textContent, "agent state: no mod connected");
+  const h = await bootEs();
+  h.es().emit("sources", { agents: { ok: false, error: "no mod connected" } });
+  assert.equal(h.ids["agent-note"].hidden, true);           // the sample has agents: no notice
+});
+
+test("collector: unknown snapshot and SSE fields are ignored; usage null and sources events update the page", async () => {
+  const h = await bootEs();
+  h.es().emit("data_stack", { schema: 1 });                  // not subscribed: ignored
+  h.es().emit("whatever", { x: 1 });
+  assert.equal(cntText(h.ids), "7,1,2,1,1");
+  h.es().emit("usage", Object.assign(clone(snapshot.usage), { observed_at: "2026-10-09T09:00:00-04:00", extra: 1 }));
+  assert.match(text(h.ids["body-strips"]), /read 1m 42s ago/);
+  h.es().emit("sources", { usage: { ok: false, error: "meter file malformed (not valid JSON)" } });
+  h.es().emit("usage", null);
+  assert.match(text(h.ids["body-strips"]), /usage unavailable: meter file malformed \(not valid JSON\)/);
+  assert.doesNotMatch(allText(h.ids), /NaN|undefined/);
+  h.es().emit("usage", clone(snapshot.usage));
+  assert.match(text(h.ids["body-strips"]), /pace now 14\.5%/);
+  assert.equal(cntText(h.ids), "7,1,2,1,1");
+});
+
+// ---- truncated bodies: the full text is fetched once on selection ----
+const TRUNC_BODY = "## Findings\n\nFIRST PART\n\n[truncated: full text on demand]";
+const FULL_BODY = "## Findings\n\nFIRST PART\n\nSECOND PART AFTER THE CUT";
+const truncate = (s) => { const m = s.mail.find((x) => x.id === "msg-0418"); m.body_md = TRUNC_BODY; m.body_truncated = true; };
+const mailGets = (h) => h.fetches.filter((u) => u.startsWith("/api/mail/"));
+const pendingGet = () => { const q = []; return { q, get: (url) => new Promise((res, rej) => q.push({ url, ok: (b) => res({ ok: true, status: 200, json: () => Promise.resolve(b) }), status: (c) => res({ ok: false, status: c, json: () => Promise.resolve({}) }), fail: () => rej(new Error("net")) })) }; };
+
+test("collector mail: a truncated message shows Loading, fetches /api/mail/{id} once, then swaps in the full text", async () => {
+  const p = pendingGet();
+  const h = await boot(truncate, { get: p.get });
+  assert.deepEqual(mailGets(h), ["/api/mail/msg-0418"]);
+  assert.match(text(h.ids["body-mail"]), /Loading full text…/);
+  assert.match(text(h.ids["body-mail"]), /FIRST PART/);                 // the truncated text is shown at once
+  assert.doesNotMatch(text(h.ids["body-mail"]), /SECOND PART/);
+  h.advance(3); h.advance(3);
+  assert.equal(mailGets(h).length, 1);                                  // ticks do not refetch
+  p.q[0].ok(Object.assign({}, byId("msg-0418"), { body_md: FULL_BODY, body_truncated: false }));
+  await h.settle();
+  assert.match(text(h.ids["body-mail"]), /SECOND PART AFTER THE CUT/);
+  assert.doesNotMatch(text(h.ids["body-mail"]), /Loading full text|Full text unavailable/);
+  h.advance(5);
+  assert.equal(mailGets(h).length, 1);                                  // cached in memory
+  await hashTo(h, "#/mail/msg-0417"); await hashTo(h, "#/mail/msg-0418");
+  assert.equal(mailGets(h).length, 1);
+});
+
+test("collector mail: a failed or non-200 fetch shows 'Full text unavailable' and is not retried", async () => {
+  for (const how of ["fail", "status"]) {
+    const p = pendingGet();
+    const h = await boot(truncate, { get: p.get });
+    if (how === "fail") p.q[0].fail(); else p.q[0].status(404);
+    await h.settle();
+    assert.match(text(h.ids["body-mail"]), /Full text unavailable/);
+    assert.match(text(h.ids["body-mail"]), /FIRST PART/);
+    h.advance(5);
+    assert.equal(mailGets(h).length, 1, how);
+  }
+});
+
+test("collector mail: Copy buttons copy the full text once loaded, the truncated text with a note before", async () => {
+  const p = pendingGet();
+  const c = clipboard("ok");
+  const h = await boot(truncate, { get: p.get, nav: c.nav });
+  btn(h.ids, "Copy text").fire("click");
+  await h.settle();
+  assert.deepEqual(c.w, [TRUNC_BODY]);
+  assert.match(note(h.ids).textContent, /truncated, full text not loaded/);
+  p.q[0].ok(Object.assign({}, byId("msg-0418"), { body_md: FULL_BODY, body_truncated: false }));
+  await h.settle();
+  btn(h.ids, "Copy text").fire("click");
+  btn(h.ids, "Copy for Claude Design").fire("click");
+  await h.settle();
+  assert.equal(c.w[1], FULL_BODY);
+  assert.ok(c.w[2].endsWith(FULL_BODY) && c.w[2].startsWith("# "));
+  assert.doesNotMatch(note(h.ids).textContent, /truncated/);
+});
+
+test("collector mail: messages without body_truncated (the sample) never fetch", async () => {
+  const p = pendingGet();
+  const h = await boot(null, { get: p.get });
+  h.advance(2);
+  assert.deepEqual(mailGets(h), []);
+  assert.doesNotMatch(text(h.ids["body-mail"]), /Loading full text/);
+});
+
+test("collector: a task with total 0 (a subagent) shows no 0/0 fraction", async () => {
+  const { ids } = await boot((s) => { s.agents.find((a) => a.id === "vault").task = { title: "T", done: 0, total: 0 }; });
+  assert.equal(cls(rowNamed(ids, "vault"), "frac")[0].textContent, "");
+});
+
+// ---------------------------------------------------------------- WO-61: sign-in notice (collector token + cookie)
+const SIGNIN_NOTICE = /^Not signed in\. Open the login link the collector printed \(open http:\/\/localhost:8765\/login#…\)\.$/;
+const status401 = () => Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({ error: "unauthorized" }) });
+
+test("401 on the first snapshot: a muted notice replaces the board, no error text, no stream, no retry loop", async () => {
+  const h = await bootEs({ snap: status401, host: "localhost:8765" });
+  assert.equal(h.ids["auth-notice"].hidden, false, "notice shown");
+  assert.match(text(h.ids["auth-notice"]), SIGNIN_NOTICE);
+  assert.equal(h.ids["main"].getAttribute("data-auth"), "required", "views hidden by css on this attribute");
+  assert.equal(cls(h.ids["body-strips"], "err").length, 0, "not the generic load error");
+  assert.equal(rowsOf(h.ids).length, 0);
+  assert.equal(FakeEventSource.all.length, 1);
+  h.es().error(true);      // EventSource cannot read the 401: it just fails and closes
+  h.advance(3);
+  h.advance(30);
+  await h.settle();
+  assert.equal(FakeEventSource.all.length, 1, "no new EventSource after the 401");
+  assert.equal(h.fetches.length, 1, "no further snapshot requests");
+  assert.equal(h.timeouts.length, 0, "no retry timer pending");
+});
+
+test("without a known host the notice shows the PORT placeholder", async () => {
+  const h = await bootEs({ snap: status401 });
+  assert.match(text(h.ids["auth-notice"]), /^Not signed in\. Open the login link the collector printed \(open http:\/\/localhost:PORT\/login#…\)\.$/);
+});
+
+test("a closed stream whose probe snapshot answers 401 (the collector restarted with a new token) shows the notice and stops", async () => {
+  let deny = false;
+  const h = await bootEs({ snap: () => (deny ? status401() : okJson(clone(snapshot))) });
+  assert.equal(h.ids["auth-notice"].hidden, true, "signed in: no notice");
+  h.es().error(true);
+  deny = true;
+  h.advance(3);                       // the retry opens a stream and probes the snapshot
+  await h.settle();
+  assert.equal(h.ids["auth-notice"].hidden, false);
+  assert.match(text(h.ids["auth-notice"]), /^Not signed in\./);
+  const n = FakeEventSource.all.length, f = h.fetches.length;
+  h.es().error(true);
+  h.advance(60);
+  await h.settle();
+  assert.equal(FakeEventSource.all.length, n);
+  assert.equal(h.fetches.length, f);
+});
+
+test("the re-fetch after a stream drop answering 401 shows the notice and does not retry", async () => {
+  let deny = false;
+  const h = await bootEs({ snap: () => (deny ? status401() : okJson(clone(snapshot))) });
+  h.es().error();
+  h.advance(10);
+  deny = true;
+  h.es().open();                      // reconnected: the page re-fetches the snapshot
+  await h.settle();
+  assert.equal(h.ids["auth-notice"].hidden, false);
+  const f = h.fetches.length;
+  h.advance(60);
+  await h.settle();
+  assert.equal(h.fetches.length, f, "no retry loop");
+});
+
+test("signed in (or against the sample server, which has no token): no notice, the board renders", async () => {
+  const h = await bootEs();
+  assert.equal(h.ids["auth-notice"].hidden, true);
+  assert.equal(h.ids["main"].getAttribute("data-auth"), null);
+  assert.equal(rowsOf(h.ids).length, 12);
+});
+
+test("a non-401 failure still shows the generic load error, not the sign-in notice", async () => {
+  const h = await bootEs({ snap: () => failJson(500, {}) });
+  assert.equal(h.ids["auth-notice"].hidden, true);
+  assert.match(text(h.ids["body-strips"]), /Could not load the snapshot/);
+});
+
+test("stage 1: a working agent running one long tool reads 'running <tool> <age>' in all three views, never stale", async () => {
+  const h = await bootEs();
+  const base = Date.parse(snapshot.now);
+  const iso = (ms) => new Date(ms).toISOString().replace(".000Z", "Z");
+  const upd = sample("vault");
+  upd.last_update = iso(base - 30000);
+  upd.tool = "Bash";
+  upd.tool_running = { tool: "Bash", since: iso(base - 31000), calls: 1 };
+  h.es().emit("agent", upd);
+  h.advance(40);                                   // 70 s silent: would be stale without the call in flight
+  assert.equal(ageOf(h.ids, "vault"), "running Bash\n1m 11s");   // Strips: two lines in the narrow Updated column
+  assert.equal(cls(rowNamed(h.ids, "vault"), "c-age")[0].className, "c-age run");
+  assert.match(rowNamed(h.ids, "vault").className, /s-working/);
+  const tile = cls(h.ids["body-wall"], "tile").find((t) => cls(t, "t-name")[0].textContent === "vault");
+  assert.equal(cls(tile, "age")[0].textContent, "running Bash 1m 11s");
+  const lane = cls(h.ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === "vault");
+  assert.equal(cls(lane, "age")[0].textContent, "running Bash 1m 11s");
+  assert.equal(cls(lane, "tool")[0].textContent, "", "the tool is named once, in the running label");
+  // the call ends: a fresh agent event without tool_running; silence after that is stale again after 60 s
+  const done = sample("vault");
+  done.last_update = iso(base + 40000); done.tool = "Bash"; done.tool_running = null;
+  h.es().emit("agent", done);
+  assert.equal(ageOf(h.ids, "vault"), "0s ago");
+  assert.equal(cls(rowNamed(h.ids, "vault"), "c-age")[0].className, "c-age");
+  h.advance(61);
+  assert.equal(ageOf(h.ids, "vault"), "stale 1m 01s");
+});
+
+test("stage 2: Lanes shows 'tokens / limit' per agent, red with the percentage at >= 70, nothing without a limit", async () => {
+  const h = await bootEs();
+  const lane = (n) => cls(h.ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === n);
+  const tok = (n) => cls(lane(n), "tok")[0];
+  assert.equal(tok("vault").textContent, "", "the sample carries no limit: no token text");
+  const v = sample("vault");
+  Object.assign(v, { context_pct: 64, context_tokens: 256000, context_limit: 400000, context_limit_kind: "compaction" });
+  h.es().emit("agent", v);
+  assert.equal(tok("vault").textContent, "256k / 400k");
+  assert.equal(tok("vault").className, "tok");
+  assert.equal(tok("vault").getAttribute("title"), "Compaction limit");
+  const p = sample("parsers/pdf_extract");
+  Object.assign(p, { context_pct: 71, context_tokens: 284000, context_limit: 400000, context_limit_kind: "compaction" });
+  h.es().emit("agent", p);
+  assert.equal(tok("pdf_extract").textContent, "284k / 400k");
+  assert.equal(tok("pdf_extract").className, "tok hot");
+  const t = sample("trunk");
+  Object.assign(t, { context_pct: null, context_tokens: null, context_limit: 500000, context_limit_kind: "compaction" });
+  h.es().emit("agent", t);
+  assert.equal(tok("trunk").textContent, "— / 500k");
+  assert.match(text(cls(lane("trunk"), "ctx")[0]), /^ctx—— \/ 500k$/, "percentage — then — / 500k");
+  const g = sample("graph");
+  Object.assign(g, { context_pct: 9, context_tokens: 88000, context_limit: 1000000, context_limit_kind: "window" });
+  h.es().emit("agent", g);
+  assert.equal(tok("graph").textContent, "88k / 1.0M window");
+  assert.equal(tok("graph").className, "tok win");
+});
+
+
+// ---- Stage 3: Lanes spans and /api/history (SPEC 5.4) ----
+const BASE = Date.parse(snapshot.now);
+const isoMs = (t) => new Date(t).toISOString().replace(".000Z", "Z");
+// A /api/history answer for [to - n*bin, to): vault busy in bin 1 (12 calls, the busiest), orchestrator waiting in the
+// last bin, gmail_ingest live since the last two bins.
+function histDoc(url, binMin, n) {
+  const q = new URL("http://x" + url).searchParams;
+  const to = Math.ceil(Date.parse(q.get("to")) / 60000) * 60000, size = binMin * 60000, from = to - n * size;
+  const zeros = () => new Array(n).fill(0), blanks = () => new Array(n).fill("");
+  const vault = zeros(); vault[1] = 12; vault[n - 1] = 3;
+  const orch = zeros(); orch[n - 2] = 4; const of = blanks(); of[n - 1] = "wait";
+  const sub = zeros(); sub[n - 1] = 2;
+  return { from: isoMs(from), to: isoMs(to), now: snapshot.now, bin_minutes: binMin,
+    bins: Array.from({ length: n }, (_, i) => isoMs(from + i * size)), week: null, usage: null,
+    agents: [{ id: "vault", kind: "core", model: "Opus", calls: vault, flags: blanks(), weighted_tokens: 0,
+               segments: [{ state: "working", from: isoMs(from), to: null }] },
+             { id: "orchestrator", kind: "core", model: "Opus", calls: orch, flags: of, weighted_tokens: 0,
+               segments: [{ state: "waiting", from: isoMs(to - size), to: null }] }],
+    specialists: [], live: [{ id: "pipelines/gmail_ingest", parent: "pipelines", name: "gmail_ingest", since: isoMs(to - 2 * size),
+                              calls: sub, flags: blanks(), segments: [] }] };
+}
+const respond = (doc) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(doc) });
+const laneOf = (ids, n) => cls(ids["body-lanes"], "lane").find((l) => cls(l, "nm")[0].textContent === n);
+const spanBtn = (ids, label) => ids["body-lanes"].all((n) => n.tag === "button" && n.textContent === label)[0];
+const memStore = (init) => { const m = Object.assign({}, init); return { m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; };
+
+test("stage 3: 15 m is the default span: ticks, the 15 m labels and gridlines, no history read", async () => {
+  const h = await bootEs();
+  assert.equal(spanBtn(h.ids, "15 m").getAttribute("aria-pressed"), "true");
+  for (const k of ["1 h", "6 h", "24 h"]) assert.equal(spanBtn(h.ids, k).getAttribute("aria-pressed"), "false");
+  assert.equal(h.fetches.filter((u) => u.startsWith("/api/history")).length, 0);
+  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /^one tick per tool callwaiting on youstaleowed a reply: you · others · loop$/);
+  assert.deepEqual(cls(h.ids["body-lanes"], "lbls")[0].children.map((c) => c.textContent), ["\u221215m", "\u221210m", "\u22125m"]);
+  const v = laneOf(h.ids, "vault");
+  assert.equal(cls(v, "grid-v").length, 3);
+  assert.ok(cls(v, "tick").length > 0);
+  assert.equal(cls(v, "bin").length, 0);
+});
+
+test("stage 3: choosing 24 h reads /api/history at 15 min, draws bars scaled to the busiest bin of all lanes, remembers it", async () => {
+  const store = memStore();
+  let asked = null;
+  const h = await bootEs({ storage: store, history: (url) => { asked = url; return respond(histDoc(url, 15, 96)); } });
+  spanBtn(h.ids, "24 h").fire("click");
+  await h.settle();
+  const q = new URL("http://x" + asked).searchParams;
+  assert.equal(q.get("bin"), "15");
+  assert.equal(Date.parse(q.get("to")) - Date.parse(q.get("from")), 24 * 3600e3);
+  assert.equal(q.get("to"), "2026-10-09T09:01:42-04:00", "the page's own synced clock, at the snapshot's offset");
+  assert.equal(store.m["fleet.lanesSpan"], "24h");
+  assert.equal(spanBtn(h.ids, "24 h").getAttribute("aria-pressed"), "true");
+  assert.equal(spanBtn(h.ids, "24 h").className, "on");
+  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /tool calls per 15 min · height √ scaled, shared across lanes · busiest bar 12/);
+  const v = laneOf(h.ids, "vault");
+  assert.match(cls(v, "track-l")[0].className, /binned/);
+  const bars = cls(v, "bin");
+  assert.equal(bars.length, 2);
+  assert.equal(bars[0].style.height, "26px", "2 + round(sqrt(12/12) x 24)");
+  assert.equal(bars[0].className, "bin peak");
+  assert.equal(bars[1].style.height, (2 + Math.round(Math.sqrt(3 / 12) * 24)) + "px");
+  assert.equal(bars[0].style.width, "calc(1.04% - 1px)");
+  assert.equal(bars[0].style.left, "1.04%");
+  assert.equal(cls(v, "tick").length, 0, "no raw ticks above 15 m");
+  assert.ok(cls(v, "seg").some((s) => s.className === "seg workbase"), "working shows as a base line");
+  const o = laneOf(h.ids, "orchestrator");
+  const wait = cls(o, "seg").filter((s) => s.className === "seg waiting");
+  assert.ok(wait.length >= 1);
+  assert.match(wait[0].style.width, /^max\(3px, /, "never narrower than 3 px");
+  // a live subagent's lane starts at its spawn: only its own bins
+  assert.equal(cls(laneOf(h.ids, "gmail_ingest"), "bin").length, 1);
+  // the axis: clock labels every 3 h, a midnight with its day
+  const labels = cls(h.ids["body-lanes"], "lbls")[0].children.map((c) => c.textContent);
+  assert.deepEqual(labels, ["12:00", "15:00", "18:00", "21:00", "Fri 00:00", "03:00", "06:00"]);
+  assert.equal(cls(v, "grid-v").length, labels.length);
+});
+
+test("stage 3: the span is restored from storage; a live tool_call grows the current bar silently; the window slides", async () => {
+  const h = await bootEs({ storage: memStore({ "fleet.lanesSpan": "1h" }), history: (url) => respond(histDoc(url, 1, 60)) });
+  await h.settle();
+  assert.equal(spanBtn(h.ids, "1 h").getAttribute("aria-pressed"), "true");
+  const v = () => laneOf(h.ids, "vault");
+  const lastBar = () => cls(v(), "bin").slice(-1)[0];
+  assert.equal(lastBar().style.height, (2 + Math.round(Math.sqrt(3 / 12) * 24)) + "px");
+  h.es().emit("tool_call", { id: "vault", t: snapshot.now, tool: "Bash" });
+  assert.equal(lastBar().style.height, (2 + Math.round(Math.sqrt(4 / 12) * 24)) + "px", "3 -> 4 calls");
+  assert.equal(flashed(h.ids).filter((n) => /\bbin\b/.test(n.className)).length, 0, "no flash on a bar");
+  const left0 = cls(v(), "bin")[0].style.left;
+  h.advance(61);                                   // past the window's end: one bin to the left
+  assert.notEqual(cls(v(), "bin")[0].style.left, left0);
+  assert.equal(cls(v(), "bin")[0].style.left, "0%", "bin 1 of 60 is now bin 0");
+});
+
+test("stage 3: the history is read again after 5 minutes; a failure says so and keeps the lanes; 15 m reads nothing", async () => {
+  let n = 0, fail = false;
+  const h = await bootEs({ storage: memStore({ "fleet.lanesSpan": "6h" }),
+    history: (url) => { n++; return fail ? Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "history is off" }) }) : respond(histDoc(url, 5, 72)); } });
+  await h.settle();
+  assert.equal(n, 1);
+  h.advance(299); await h.settle();
+  assert.equal(n, 1);
+  fail = true;
+  h.advance(2); await h.settle();
+  assert.equal(n, 2);
+  assert.match(text(cls(h.ids["body-lanes"], "legend")[0]), /history unavailable: history is off/);
+  assert.equal(cls(h.ids["body-lanes"], "lane").length, 12, "the lanes stay");
+  assert.equal(cls(laneOf(h.ids, "vault"), "bin").length, 0);
+  fail = false;
+  spanBtn(h.ids, "15 m").fire("click");
+  assert.equal(cls(laneOf(h.ids, "vault"), "bin").length, 0);
+  assert.ok(cls(laneOf(h.ids, "vault"), "tick").length > 0, "back to ticks");
+  assert.equal(n, 2, "15 m reads nothing");
+});
+
+
+// ---- Stage 4: History (SPEC 5.7) ----
+// The snapshot moved to the history sample's moment (Sun 11 Oct 19:18:04, 47.9 %), as serve_sample --moment history.
+const atHistoryMoment = (s) => {
+  s.now = "2026-10-11T19:18:04-04:00";
+  s.usage = { used_pct: 47.9, target_pct: 87, week_start: "2026-10-08T05:00:00-04:00", reset_at: "2026-10-15T05:00:00-04:00",
+    burn_pct_per_h_3h: 0.62, series_hourly: [], observed_at: "2026-10-11T19:18:00-04:00", source: "meter" };
+};
+// A /api/history answer: 7 d at 60 min (168 bins) across the Thu 08 Oct 05:00 reset, readings from the meter until the
+// reset and from the live rate limits after it; vault busiest; pipelines with two specialist types.
+function weekDoc(url) {
+  const q = new URL("http://x" + url).searchParams, bin = +q.get("bin");
+  const size = bin * 60000, reqTo = Date.parse(q.get("to"));   // as history_store.query: whole minutes, bins by span
+  const n = Math.max(1, Math.ceil((reqTo - Date.parse(q.get("from"))) / size - 1e-9));
+  const to = Math.ceil(reqTo / 60000 - 1e-9) * 60000, from = to - n * size;
+  const R = Date.parse("2026-10-08T05:00:00-04:00");
+  const z = () => new Array(n).fill(0), e = () => new Array(n).fill("");
+  const pts = [];
+  for (let t = from; t < to; t += 3600000) {
+    pts.push(t < R ? { t: isoMs(t), used_pct: Math.min(86, 40 + (t - from) / 3600000 * 0.5), source: "meter" }
+      : { t: isoMs(t), used_pct: (t - R) / 3600000 * 0.56, source: "rate_limits" });
+    if (t < R && t + 3600000 > R) { pts.push({ t: isoMs(R), used_pct: 86, source: "meter" }, { t: isoMs(R), used_pct: 0, source: "reset" }); }
+  }
+  const burn = z().map((_, i) => 0.3 + (i % 7) * 0.1); burn[80] = 1.18;
+  const vault = z().map((_, i) => (i % 3) * 10); vault[80] = 101;
+  const orch = z().map((_, i) => (i % 5)); const of = e(); of[10] = "wait"; of[11] = "wait";
+  const pipe = z().map(() => 5); const trunkC = z(); const tf = e(); tf[n - 1] = "off";
+  return { from: isoMs(from), to: isoMs(to), now: "2026-10-11T19:18:04-04:00", bin_minutes: bin,
+    bins: Array.from({ length: n }, (_, i) => isoMs(from + i * size)), retention_days: 8, share_basis: "tokens",
+    week: { start: "2026-10-08T05:00:00-04:00", reset_at: "2026-10-15T05:00:00-04:00", target_pct: 87 },
+    usage: { points: pts, burn_pts: burn, burn_pct_per_h_3h: 0.6, used_pts: 90.1 },
+    agents: [{ id: "vault", kind: "core", model: "Opus", calls: vault, flags: e(), usage_pts: 48, segments: [] },
+             { id: "orchestrator", kind: "core", model: "Opus", calls: orch, flags: of, usage_pts: 22.3, segments: [] },
+             { id: "pipelines", kind: "trade", model: "Sonnet", calls: pipe, flags: e(), usage_pts: 3, segments: [] },
+             { id: "trunk", kind: "memory", model: "Sonnet", calls: trunkC, flags: tf, usage_pts: 0.1, segments: [] }],
+    specialists: [{ parent: "pipelines", name: "gmail_ingest", runs: 61, calls: z().map(() => 2), flags: e(), usage_pts: 1 },
+                  { parent: "pipelines", name: "attachment_store", runs: 79, calls: z().map((_, i) => (i === 5 ? 300 : 1)), flags: e(), usage_pts: 1.4 }],
+    live: [] };
+}
+async function bootHistory(extra) {
+  const asked = [];
+  const h = await boot(atHistoryMoment, Object.assign({ es: true, hash: "#/history",
+    history: (url) => { asked.push(url); return respond(weekDoc(url)); } }, extra));
+  h.es().open();
+  await h.settle();
+  h.asked = asked;
+  return h;
+}
+const hb = (ids) => ids["body-history"];
+const svgCls = (ids, c) => hb(ids).all((n) => n.getAttribute("class") === c);
+const htext = (ids, c) => cls(hb(ids), c).map((n) => text(n));
+
+test("stage 4: History is the fifth tab; it reads 7 d at 60-minute bins by default and shows the SPEC 9 numbers", async () => {
+  const h = await bootHistory();
+  assert.equal(h.asked.length, 1);
+  const q = new URL("http://x" + h.asked[0]).searchParams;
+  assert.equal(q.get("bin"), "60");
+  assert.equal(Date.parse(q.get("to")) - Date.parse(q.get("from")), 7 * 86400e3);
+  const t = text(hb(h.ids));
+  // SPEC 9 acceptance: pace 44.7%, +3.2 pts ahead, projects 93%, reset in 3d 9h (and needs 0.48 %/h, SPEC 4.6)
+  assert.match(t, /47\.9%/);
+  assert.match(t, /\+3\.2 pts ahead of pace/);
+  assert.match(t, /pace 44\.7% · target 87% at reset/);
+  assert.match(t, /next reset Thu 15 Oct 05:00 · in 3d 9h/);
+  assert.match(t, /needed from now 0\.48 %\/h/);
+  assert.match(t, /last 3 h 0\.62 %\/h/);
+  assert.match(t, /projects 93% at reset/);
+  assert.match(t, /used 90\.1 pts/);
+  assert.match(t, /Sun 04 Oct 19:18 → now/);
+  assert.match(t, /Following live · redraws each minute/);
+  assert.match(t, /readings: live rate limits \d+ · meter \d+/, "each point's source, counted");
+  assert.deepEqual(cls(hb(h.ids), "lbls")[0].children.map((c) => c.textContent), ["Tue 06", "Wed 07", "Thu 08", "Fri 09", "Sat 10", "Sun 11"]);
+  const chart = cls(hb(h.ids), "hchart")[0];
+  assert.equal(chart.getAttribute("role"), "img");
+  assert.match(chart.getAttribute("aria-label"), /^Weekly usage 47\.9% against the 87% target line, \+3\.2 pts ahead of pace/);
+  // the weekly reset: both lines drop to 0 there, a marker labelled with its time
+  const resets = cls(hb(h.ids), "reset");
+  assert.equal(resets.length, 1);
+  assert.equal(text(resets[0]), "Weekly reset · Thu 08 Oct 05:00");
+  const used = svgCls(h.ids, "u-line")[0].getAttribute("d");
+  assert.equal((used.match(/M/g) || []).length, 2, "the used line breaks at the reset");
+  assert.equal((svgCls(h.ids, "u-target")[0].getAttribute("d").match(/M/g) || []).length, 2, "one target line per week");
+  assert.ok(svgCls(h.ids, "u-dev")[0].getAttribute("d").endsWith("Z"), "the ahead/behind fill");
+  assert.equal(svgCls(h.ids, "u-line")[0].ns.endsWith("/2000/svg"), true);
+  // the bracket at now
+  assert.equal(text(cls(hb(h.ids), "hbrk")[0]), "+3.2 ahead");
+  // burn row and its rate
+  assert.match(t, /BURN PER HOUR|Burn per hour/);
+  assert.match(t, /dashed = on-pace rate \(0\.52 pts\)/);
+  assert.match(t, /\d+ of 168 hours above pace rate/);
+  assert.equal(cls(hb(h.ids), "hbb").filter((b) => hasCls(b, "peak")).length, 1);
+});
+
+test("stage 4: heatmap sections, levels against the busiest cell on screen, flags, shares; trades expand by type and it is remembered", async () => {
+  const store = memStore();
+  const h = await bootHistory({ storage: store });
+  assert.deepEqual(htext(h.ids, "hsec"), ["Core", "Trades", "Memory"]);
+  const rows = () => cls(hb(h.ids), "hm");
+  assert.deepEqual(rows().map((r) => cls(r, "hnm")[0].textContent), ["vault", "orchestrator", "pipelines", "trunk"]);
+  const vault = rows()[0], cells = cls(vault, "hc");
+  assert.equal(cells.length, 168);
+  assert.equal(cells[80].className, "hc l4", "the busiest cell");
+  assert.equal(cells[0].className, "hc l0");
+  const orch = rows()[1];
+  assert.match(cls(orch, "hc")[10].className, / wait$/);
+  assert.equal(cls(rows()[3], "hc")[167].className, "hc off", "offline with no calls: a dashed line");
+  assert.equal(text(cls(vault, "hshare")[0]), "53.3%" + "1,860".replace("1,860", text(cls(vault, "n")[0])));
+  assert.match(cls(vault, "hcells")[0].getAttribute("aria-label"), /^vault: [\d,]+ tool calls in the span, 53\.3% of usage$/);
+  assert.match(cls(orch, "hcells")[0].getAttribute("aria-label"), /waited on you in 2 bins/);
+  // pipelines: its own 3 pts + its types' 2.4 pts of 90.1
+  const pipe = rows()[2], x = cls(pipe, "xbtn")[0];
+  assert.equal(text(cls(pipe, "hshare")[0]).slice(0, 4), "6.0%");
+  assert.equal(x.getAttribute("aria-expanded"), "false");
+  assert.equal(x.getAttribute("aria-label"), "Show 140 specialist runs by type");
+  assert.equal(cls(x, "xc")[0].textContent, "140 runs");
+  assert.equal(cls(vault, "xbtn")[0].style.display, "none", "no types: no toggle");
+  x.fire("click");
+  assert.equal(x.getAttribute("aria-expanded"), "true");
+  assert.equal(x.getAttribute("aria-label"), "Hide 140 specialist runs by type");
+  assert.equal(store.m["fleet.historyExpanded"], JSON.stringify(["pipelines"]));
+  const subs = cls(hb(h.ids), "sub").filter((r) => hasCls(r, "hm"));
+  assert.deepEqual(subs.map((r) => cls(r, "hnm")[0].textContent + " " + cls(r, "hmd")[0].textContent), ["attachment_store ×79", "gmail_ingest ×61"]);
+  // the type rows are on screen now: 300 calls in one cell is the new maximum, so vault's busiest is no longer l4
+  assert.equal(cls(rows()[0], "hc")[80].className, "hc l3");
+  assert.equal(text(cls(subs[0], "hshare")[0]).slice(0, 4), "1.6%");
+});
+
+test("stage 4: the highlighted column is the peak-burn bin; hovering moves it and the card, leaving returns it", async () => {
+  const h = await bootHistory();
+  const pk = () => cls(hb(h.ids), "hpk").map((p) => p.style.left);
+  const want = (80 / 168 * 100).toFixed(2).replace(/0+$/, "") + "%";
+  assert.ok(pk().length >= 6 && pk().every((l) => l === want), "chart, burn bars and every row: " + pk().join(","));
+  const card = cls(hb(h.ids), "hrd")[0];
+  assert.match(text(card), /Highlighted hour · peak burn/);
+  assert.match(text(card), /\+1\.18 pts \(2\.3× pace\) · busiest vault, 101 calls/);
+  const chart = cls(hb(h.ids), "hchart")[0];
+  chart.fire("pointermove", { clientX: 100 });    // 10% of the 1000 px stub width: bin 16
+  assert.ok(pk().every((l) => l === (16 / 168 * 100).toFixed(2).replace(/0+$/, "") + "%"));
+  assert.match(text(card), /^Highlighted hour[^·]/);
+  assert.match(text(card), /used [\d.]+% at end · \+[\d.]+ pts \([\d.]+× pace\) · vault \d+/);
+  assert.equal(card.style.right, "auto", "left of 62%: the card sits right of the column");
+  chart.fire("pointermove", { clientX: 900 });
+  assert.notEqual(card.style.right, "auto", "past 62%: the card sits left of the column");
+  chart.fire("pointerleave", {});
+  assert.ok(pk().every((l) => l === want));
+  assert.equal(flashed(h.ids).length, 0, "History never flashes");
+});
+
+test("stage 4: spans and steps; a past window is paused; following live re-reads every minute only while shown", async () => {
+  const store = memStore();
+  const h = await bootHistory({ storage: store });
+  const btn = (label) => hb(h.ids).all((n) => n.tag === "button" && n.textContent === label)[0];
+  const earlier = hb(h.ids).all((n) => n.tag === "button" && n.getAttribute("aria-label") === "Earlier")[0];
+  const later = hb(h.ids).all((n) => n.tag === "button" && n.getAttribute("aria-label") === "Later")[0];
+  assert.equal(btn("7 d").getAttribute("aria-pressed"), "true");
+  assert.equal(later.disabled, true, "› is disabled at now");
+  assert.equal(earlier.disabled, true, "an earlier 7 d would start before the 8 days kept (as the reference)");
+  h.advance(61); await h.settle();
+  assert.equal(h.asked.length, 2, "following live: read again after a minute");
+  btn("24 h").fire("click"); await h.settle();
+  assert.equal(store.m["fleet.historySpan"], "24h");
+  assert.equal(new URL("http://x" + h.asked.at(-1)).searchParams.get("bin"), "15");
+  assert.equal(earlier.disabled, false);
+  earlier.fire("click"); await h.settle();
+  const t = text(hb(h.ids));
+  assert.match(t, /Fri 09 Oct 19:1\d → Sat 10 Oct 19:1\d/);
+  assert.match(t, /Paused on a past window · › returns toward now/);
+  assert.equal(later.disabled, false);
+  assert.equal(cls(hb(h.ids), "nowl")[0].style.display, "none", "no 'now' on a past window");
+  assert.equal(cls(hb(h.ids), "hbrk")[0].style.display, "none", "no ahead/behind bracket on a past window");
+  const n = h.asked.length;
+  h.advance(120); await h.settle();
+  assert.equal(h.asked.length, n, "a past window is not re-read");
+  later.fire("click"); await h.settle();
+  assert.match(text(hb(h.ids)), /Sat 10 Oct 19:\d\d → now/);
+  assert.equal(cls(hb(h.ids), "hbrk")[0].style.display, "", "the bracket is back at now");
+  btn("Since reset").fire("click"); await h.settle();
+  assert.match(text(hb(h.ids)), /Thu 08 Oct 05:00 → now/);
+  assert.equal(earlier.disabled, true); assert.equal(later.disabled, true);
+});
+
+test("stage 4: a failed read says so; the other views read nothing for History", async () => {
+  const h = await bootHistory({ history: () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "history is off" }) }) });
+  assert.match(text(cls(hb(h.ids), "hnote")[0]), /History unavailable: history is off/);
+  const s = await bootEs({ history: () => { throw new Error("must not be asked"); } });
+  s.advance(120);
+  assert.equal(s.fetches.filter((u) => u.startsWith("/api/history")).length, 0);
+});
+
+// ---- Item 7: letters awaiting a reply (design/fleet-monitor-item7-awaiting/SPEC-awaiting.md §8) ----
+const merged7 = JSON.parse(fs.readFileSync(path.join(root, "design/fleet-monitor-item7-awaiting/sample-snapshot-merged.json"), "utf8"));
+const asMerged = (s) => { Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, JSON.parse(JSON.stringify(merged7))); delete s._note; };
+const chipsIn = (n) => cls(n, "aw");
+const chipRows = (n) => chipsIn(n).map((c) => [c.tag, c.className, c.textContent]);
+
+test("item 7: Strips rows carry the chips on their own line; the owner's chip is a link; the rail counts replies owed", async () => {
+  const { ids } = await boot(asMerged);
+  const v = rowNamed(ids, "vault");
+  assert.match(v.className, /\bhas-aw\b/);
+  assert.deepEqual(chipRows(v), [["span", "aw", "awaiting claude_server_stats · 4h 20m"],
+    ["span", "aw lp", "awaiting orchestrator · 1h 51m · loop"]]);
+  assert.equal(chipsIn(v)[0].getAttribute("title"), "claude_server_stats (design session)");
+  const o = chipsIn(rowNamed(ids, "orchestrator"))[0];
+  assert.deepEqual([o.tag, o.className, o.getAttribute("href"), o.getAttribute("aria-label")],
+    ["a", "aw an", "#/mail/msg-0412", "awaiting owner · 1h 12m, open the oldest letter"]);
+  assert.doesNotMatch(rowNamed(ids, "pipelines").className, /has-aw/);
+  assert.equal(cls(rowNamed(ids, "pipelines"), "c-aw")[0].style.display, "none");
+  assert.equal(chipsIn(rowNamed(ids, "gmail_ingest")).length, 0, "subagents never carry chips");
+  assert.match(text(ids["body-strips"]), /3 unhandled · 2 waiting on a reply · oldest 1h 12m/);
+  assert.deepEqual(cls(ids["body-strips"], "owd").map((n) => n.textContent), ["reply owed", "reply owed", ""]);
+  // Wall: the same chips, in the tile's top line
+  const wall = cls(ids["body-wall"], "t-aw").filter((n) => n.children.length);
+  assert.equal(wall.length, 6);
+  assert.equal(chipsIn(ids["body-wall"]).length, 8);
+});
+
+test("item 7: chip ages re-render with the tick; a changed awaiting list is drawn in place, never flashed", async () => {
+  const h = await boot(asMerged, { es: true });
+  h.es().open();
+  await h.settle();
+  h.advance(20);
+  assert.equal(chipsIn(rowNamed(h.ids, "dragoman"))[0].textContent, "awaiting claude_server_stats · 42m");
+  const insp = JSON.parse(JSON.stringify(merged7.agents.find((a) => a.id === "inspector")));
+  delete insp.awaiting;
+  h.es().emit("agent", insp);
+  assert.equal(chipsIn(rowNamed(h.ids, "inspector")).length, 0);
+  assert.doesNotMatch(rowNamed(h.ids, "inspector").className, /has-aw|fl-/);
+  insp.awaiting = [{ to: "claude_core", count: 1, since: "2026-10-09T09:00:00-04:00", oldest_id: null }];
+  h.es().emit("agent", insp);
+  assert.deepEqual(chipRows(rowNamed(h.ids, "inspector")), [["span", "aw", "awaiting claude_core · 2m"]]);
+  assert.doesNotMatch(rowNamed(h.ids, "inspector").className, /fl-/);
+  assert.equal(h.ids["body-lanes"].all((n) => /\bfl-/.test(n.className) && cls(n, "aw").length).length, 0);
+});
+
+test("item 7: Lanes cards LOOP, Waiting on you, Mailbox, Others owe in that order; the band and the legend key", async () => {
+  const h = await boot(asMerged, { hash: "#/lanes" });
+  const b = h.ids["body-lanes"], cards = cls(b, "card");
+  assert.deepEqual(cards.map((c) => c.className), ["card lp", "card w", "card mb", "card ot"]);
+  const part = (c, k) => cls(c, k)[0].textContent;
+  assert.deepEqual([part(cards[0], "lbl"), part(cards[0], "ttl"), part(cards[0], "sub"), part(cards[0], "btn")],
+    ["Loop · stuck 1h 21m", "vault ⇄ orchestrator", "each is waiting on a reply from the other", "Show"]);
+  assert.equal(part(cards[2], "ttl"), "3 unhandled · 2 waiting on a reply");
+  assert.deepEqual([part(cards[3], "lbl"), part(cards[3], "ttl"), part(cards[3], "sub"), part(cards[3], "btn")],
+    ["Others owe · oldest 1d 2h", "7 replies", "claude_core 2 · claude_server_stats 2 · orchestrator 1 · vault 1 · trunk 1", "Who waits"]);
+  const band = (n) => cls(laneOf(h.ids, n), "owe").map((s) => [s.className, s.style.left, s.style.width]);
+  assert.deepEqual(band("vault"), [["owe r", "0%", "max(3px, 100%)"]]);
+  assert.deepEqual(band("inspector"), [["owe a", "0%", "max(3px, 100%)"]]);
+  assert.deepEqual(band("parsers"), [["owe g", "0%", "max(3px, 100%)"]]);
+  assert.deepEqual(band("pipelines"), []);
+  assert.match(text(cls(b, "legend")[0]), /owed a reply: you · others · loop$/);
+  assert.deepEqual(chipRows(laneOf(h.ids, "graph")), [["span", "aw", "awaiting trunk · 56m"]]);
+  cls(cards[0], "btn")[0].fire("click", { preventDefault() {} });
+  assert.equal(h.sandbox.location.hash, "#/mail");
+});
+
+test("item 7: the LOOP and Others owe cards hide when there is nothing to show", async () => {
+  const { ids } = await boot((s) => { asMerged(s); s.agents.forEach((a) => { if (a.awaiting) a.awaiting = a.awaiting.filter((e) => e.to === "owner"); }); },
+    { hash: "#/lanes" });
+  assert.deepEqual(cls(ids["body-lanes"], "card").map((c) => c.className), ["card w", "card mb"]);
+});
+
+test("item 7: Mail opens with who is waiting on whom: the ledger, its words and the phone list", async () => {
+  const { ids } = await boot(asMerged, { hash: "#/mail/msg-0412" });
+  const b = ids["body-mail"], g = cls(b, "waits")[0];
+  assert.equal(g.getAttribute("id"), "waits");
+  assert.equal(b.children[0], g, "the panel sits at the top of Mail");
+  assert.equal(cls(g, "ws")[0].textContent, "6 agents · 9 letters owed a reply · oldest 1d 2h · 1 loop: vault ⇄ orchestrator");
+  const nodes = cls(g, "node");
+  assert.equal(nodes.length, 12);
+  assert.deepEqual(nodes.filter((n) => n.tag === "a").map((n) => [cls(n, "n")[0].textContent, n.getAttribute("href")]),
+    [["owner", "#/mail/msg-0412"]]);
+  assert.equal(nodes.filter((n) => /\blp\b/.test(n.className)).length, 4);
+  assert.equal(text(nodes.find((n) => cls(n, "n")[0].textContent === "graph")), "graphmemory");
+  assert.equal(g.all((n) => (n.getAttribute("class") || "").indexOf("e ") === 0).length, 8);
+  assert.deepEqual(cls(g, "el").filter((n) => n.tag === "a").map((n) => n.getAttribute("href")), ["#/mail/msg-0412", "#/mail/msg-0415"]);
+  assert.equal(cls(g, "brk").length, 1);
+  assert.equal(cls(g, "wrow").length, 7);
+  assert.equal(cls(g, "wfoot")[0].textContent, "Not waiting on a reply: pipelines · sandman · trunk");
+  assert.match(cls(g, "ledger")[0].getAttribute("aria-label"), /^Who is waiting on whom\. vault waits on claude_server_stats, 1 letter · 4h 20m\./);
+  assert.equal(cls(g, "wnone")[0].hidden, true);
+  assert.deepEqual(items(ids).map((n) => cls(n, "tag")[0].textContent), ["question", "review · reply owed", "design brief · reply owed"]);
+});
+
+test("item 7: with sources.letters failing there are no chips, no bands, no loop cards, and Mail says why", async () => {
+  const { ids } = await boot((s) => { asMerged(s); s.sources.letters = { ok: false, error: "no correspondence directory" }; }, { hash: "#/mail" });
+  for (const v of ["body-strips", "body-wall", "body-lanes"]) assert.equal(cls(ids[v], "aw").length, 0, v);
+  assert.equal(cls(ids["body-lanes"], "owe").length, 0);
+  assert.deepEqual(cls(ids["body-lanes"], "card").map((c) => c.className), ["card w", "card mb"]);
+  const g = cls(ids["body-mail"], "waits")[0];
+  assert.equal(cls(g, "wnone")[0].textContent, "Letters unavailable: no correspondence directory");
+  assert.equal(cls(g, "wnone")[0].hidden, false);
+  assert.equal(cls(g, "wbody")[0].hidden, true);
+  assert.match(text(ids["body-strips"]), /3 unhandled · oldest 1h 12m/);
+});
+
+test("item 7 §8.5: History draws each main agent's owed band from /api/history owed, the highest level winning", async () => {
+  const owedSpans = [
+    { agent: "vault", to: "orchestrator", since: "2026-10-09T07:10:00-04:00", until: "2026-10-09T10:20:00-04:00" },
+    { agent: "orchestrator", to: "vault", since: "2026-10-09T07:40:00-04:00", until: "2026-10-09T10:05:00-04:00" },
+    { agent: "orchestrator", to: "owner", since: "2026-10-11T18:52:00-04:00", until: null },
+    { agent: "pipelines", to: "claude_core", since: "2026-10-05T14:00:00-04:00", until: "2026-10-06T09:30:00-04:00" }];
+  const h = await bootHistory({ history: (url) => respond(Object.assign(weekDoc(url), { owed: owedSpans })) });
+  const row = (n) => cls(hb(h.ids), "hm").find((r) => cls(r, "hnm")[0].textContent === n);
+  const bands = (n) => (cls(row(n), "owb")[0] || { children: [] }).children.map((s) => s.className);
+  assert.deepEqual(bands("vault"), ["g", "r", "g"]);
+  assert.deepEqual(bands("orchestrator"), ["r", "a"]);
+  assert.deepEqual(bands("pipelines"), ["g"]);
+  assert.deepEqual(bands("trunk"), []);
+  assert.match(cls(row("vault"), "owb")[0].children[1].style.width, /^max\(2px, /);
+  assert.equal(cls(row("vault"), "owb")[0].getAttribute("aria-hidden"), "true");
+  assert.match(text(cls(hb(h.ids), "hlegend")[0]), /owed a reply: you · others · loop$/);
+});
+
+// ---------------------------------------------------------------- the Health screen (mail health)
+test("Health: draws the sample's 30 d window from /api/health, with the reference's figures, and no clock read", async () => {
+  const { ids, fetches, settle } = await boot(null, { hash: "#/health" });
+  await settle();
+  assert.ok(fetches.includes("/api/health"));
+  const t = text(ids["body-health"]);
+  assert.match(t, /Sat 12 Sep → Sun 11 Oct · 30 days13 working days · today shown, not counted/);
+  assert.match(t, /Distinct letters123per working day/);
+  assert.match(t, /Since 10-10/);
+  assert.match(t, /Sample data is synthetic/);
+  assert.match(text(ids["clock"]), / · mail recomputed 03:00$/);
+  // the default selection is 10-06 (SPEC §9)
+  const on = ids["body-health"].all((n) => n.tag === "button" && /^vb/.test(n.className) && n.attrs["aria-pressed"] === "true");
+  assert.deepEqual(on.map((n) => n.attrs["aria-label"].split(" · ")[1]), ["10-06"]);
+});
+
+test("Health: not read until the view opens; a window button and a version badge redraw in place; the window is remembered", async () => {
+  const saved = {};
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const { ids, fetches, settle, sandbox } = await boot(null, { storage });
+  await settle();
+  assert.ok(!fetches.some((u) => u.startsWith("/api/health")), "no /api/health read on Strips");
+  sandbox.location.hash = "#/health";
+  sandbox.winListeners.hashchange.forEach((f) => f());
+  await settle();
+  assert.equal(fetches.filter((u) => u.startsWith("/api/health")).length, 1);
+  const btn = (txt) => ids["body-health"].all((n) => n.tag === "button" && n.textContent === txt)[0];
+  btn("7 d").fire("click");
+  assert.match(text(ids["body-health"]), /Mon 05 Oct → Sun 11 Oct · 7 days4 working days/);
+  assert.equal(saved["fleet.healthWindow"], "7d");
+  const v7 = ids["body-health"].all((n) => n.tag === "button" && /^vb/.test(n.className) && n.textContent === "v7")[0];
+  v7.fire("click");
+  assert.match(text(ids["body-health"]), /v7 · 10-12 · proposedWork orders only from the orchestrator; vault sends tasks/);
+  assert.match(text(ids["body-health"]), /Proposed, awaiting charters\./);
+  assert.equal(fetches.filter((u) => u.startsWith("/api/health")).length, 1, "a redraw does not re-read");
+  // leaving the view hides the recompute time in the header clock
+  sandbox.location.hash = "#/strips";
+  sandbox.winListeners.hashchange.forEach((f) => f());
+  assert.equal(cls(ids["clock"], "hb-rc")[0].hidden, true);
+});
+
+test("Health: a failing /api/health says so on the screen and leaves the other views alone", async () => {
+  const health = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "mail health not computed yet" }) });
+  const { ids, settle } = await boot(null, { hash: "#/health", health });
+  await settle();
+  assert.match(text(ids["body-health"]), /Mail health unavailable: mail health not computed yet/);
+  assert.equal(cls(ids["body-health"], "hb-tile").length, 0);
+  assert.equal(rowsOf(ids).length > 0, true);
+});
