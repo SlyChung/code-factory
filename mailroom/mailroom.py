@@ -1,0 +1,622 @@
+"""mailroom: a remote MCP server for file-based agent correspondence.
+
+Gives claude.ai design sessions (or anything else that speaks MCP) hands on the
+correspondence folders of one or more code factories, following the protocol in
+each factory's correspondence/README.md:
+
+  * a letter is YYYY-MM-DD-<sender>-<slug>.md with the bold header block
+  * <sender> is always the signer's own name; the server builds the name itself
+  * nothing is ever edited, overwritten or deleted
+  * moving a letter into your OWN handled/ is the only change a recipient makes
+  * a package (folder) travels with its cover letter of the same name
+  * every letter is followed by a poke (here: tmux send-keys, when configured)
+
+Config: JSON file given by MAILROOM_CONFIG (default ./mailroom.json).
+Secret:  MAILROOM_SECRET, used as the first URL path segment: /<secret>/mcp
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Optional, Union
+from zoneinfo import ZoneInfo
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
+
+# ---------------------------------------------------------------- protocol
+
+ASKING_FOR_STEMS = (
+    "a fix in your repo",
+    "a decision",
+    "awareness, no action",
+    "a reply",
+    "a vault update",
+    "a work package",
+    "an inspection",
+)
+# Stems this connector never sends: work packages come only from vault/orchestrator,
+# inspections only from orchestrator/vault (README, "Asking for" table).
+FORBIDDEN_STEMS = ("a work package", "an inspection")
+
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]*$")
+LETTER_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9_]+-[a-z0-9][a-z0-9-]*\.md$")
+MAX_BODY = 64 * 1024        # "No large output. Link to a path instead."
+MAX_READ = 256 * 1024
+HEADER_LINES = 8            # what the Stop hook quotes; enough to triage
+
+
+@dataclass
+class Project:
+    name: str
+    root: Path
+    senders: list[str]                       # glob patterns: mailboxes this connector may sign as / handle
+    poke_map: dict[str, str] = field(default_factory=dict)   # mailbox -> tmux target
+    no_poke: list[str] = field(default_factory=list)          # glob patterns: never poke (claude.ai sessions, owner)
+    vault: Optional[Path] = None             # read-only; None = no vault tools for this project
+    vault_exclude: list[str] = field(default_factory=list)  # glob patterns on vault-relative paths
+
+    def may_act_as(self, mailbox: str) -> bool:
+        return any(fnmatch.fnmatchcase(mailbox, p) for p in self.senders)
+
+    def skips_poke(self, mailbox: str) -> bool:
+        return any(fnmatch.fnmatchcase(mailbox, p) for p in self.no_poke)
+
+
+@dataclass
+class Config:
+    host: str
+    port: int
+    public_hosts: list[str]
+    timezone: str
+    projects: dict[str, Project]
+    tmux_bin: str = "tmux"
+
+
+def load_config(path: str) -> Config:
+    raw = json.loads(Path(path).read_text())
+    projects = {}
+    for name, p in raw["projects"].items():
+        if not NAME_RE.match(name):
+            raise SystemExit(f"bad project name {name!r}")
+        root = Path(p["root"]).expanduser().resolve()
+        if not root.is_dir():
+            raise SystemExit(f"project {name}: root {root} is not a directory")
+        poke = p.get("poke", {})
+        vault = None
+        if p.get("vault"):
+            vault = Path(p["vault"]).expanduser().resolve()
+            if not vault.is_dir():
+                raise SystemExit(f"project {name}: vault {vault} is not a directory")
+        projects[name] = Project(
+            name=name,
+            root=root,
+            senders=list(p.get("senders", ["owner", "claude_*"])),
+            poke_map=dict(poke.get("map", {})),
+            no_poke=list(poke.get("skip", ["owner", "claude_*"])),
+            vault=vault,
+            vault_exclude=list(p.get("vault_exclude", [])),
+        )
+    return Config(
+        host=raw.get("host", "127.0.0.1"),
+        port=int(raw.get("port", 8765)),
+        public_hosts=list(raw.get("public_hosts", [])),
+        timezone=raw.get("timezone", "Europe/Paris"),
+        projects=projects,
+        tmux_bin=raw.get("tmux_bin", "tmux"),
+    )
+
+
+CONFIG = load_config(os.environ.get("MAILROOM_CONFIG", "mailroom.json"))
+TZ = ZoneInfo(CONFIG.timezone)
+
+
+class MailError(ToolError):
+    """A refusal the caller should read and act on."""
+
+
+# ---------------------------------------------------------------- helpers
+
+def _project(name: str) -> Project:
+    p = CONFIG.projects.get(name)
+    if p is None:
+        raise MailError(f"unknown project {name!r}; known: {sorted(CONFIG.projects)}")
+    return p
+
+
+def _inside(base: Path, target: Path) -> Path:
+    """Resolve target and refuse anything that escapes base (symlinks included)."""
+    real = target.resolve()
+    base_real = base.resolve()
+    if real != base_real and base_real not in real.parents:
+        raise MailError("path escapes the allowed folder")
+    return real
+
+
+def _mailboxes(p: Project) -> list[str]:
+    """`ls` is the authority (README, Layout). Underscore and dot dirs are not mailboxes."""
+    return sorted(
+        d.name for d in p.root.iterdir()
+        if d.is_dir() and not d.name.startswith(("_", ".")) and NAME_RE.match(d.name)
+    )
+
+
+def _mailbox_dir(p: Project, mailbox: str) -> Path:
+    if not NAME_RE.match(mailbox):
+        raise MailError(f"bad mailbox name {mailbox!r}")
+    d = p.root / mailbox
+    if not d.is_dir():
+        raise MailError(f"no mailbox {mailbox!r} in project {p.name}; ls shows: {_mailboxes(p)}")
+    return _inside(p.root, d)
+
+
+def _slugify(text: str, limit: int = 70) -> str:
+    s = text.lower()
+    s = re.sub(r"[’'`]", "", s)
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    if len(s) > limit:
+        s = s[:limit].rsplit("-", 1)[0]
+    return s or "letter"
+
+
+def _one_line(text: str, limit: int = 200) -> str:
+    """For header fields and pokes: no newlines, no control characters."""
+    t = re.sub(r"[\x00-\x1f\x7f]+", " ", text).strip()
+    return t[:limit]
+
+
+def _head(path: Path, n: int = HEADER_LINES) -> list[str]:
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as f:
+            out = []
+            for line in f:
+                line = line.rstrip("\n")
+                if line.strip():
+                    out.append(line[:300])
+                if len(out) >= n:
+                    break
+            return out
+    except OSError:
+        return []
+
+
+def _poke(p: Project, mailbox: str, text: str) -> str:
+    if p.skips_poke(mailbox):
+        return "not poked: this mailbox is read by a person or a claude.ai session, not a tmux agent"
+    target = p.poke_map.get(mailbox, mailbox)
+    tmux = CONFIG.tmux_bin
+    try:
+        has = subprocess.run([tmux, "has-session", "-t", f"={target.split(':')[0]}"],
+                             capture_output=True, timeout=5)
+        if has.returncode != 0:
+            return f"POKE OWED: no tmux session {target!r} is running; poke when it next starts"
+        subprocess.run([tmux, "send-keys", "-t", target, "-l", text], check=True,
+                       capture_output=True, timeout=5)
+        time.sleep(0.3)   # let the TUI take the text before Enter
+        subprocess.run([tmux, "send-keys", "-t", target, "Enter"], check=True,
+                       capture_output=True, timeout=5)
+        return f"poked tmux:{target}"
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"POKE OWED: tmux failed ({e.__class__.__name__}); poke {target!r} by hand"
+
+
+# ---------------------------------------------------------------- server
+
+INSTRUCTIONS = """\
+Correspondence for the owner's code factories (file-based agent mail). Every tool takes
+`project` (a factory name; call list_projects). Protocol, from correspondence/README.md:
+- Sign as YOUR OWN session name (`sender`). Never as another agent.
+- `asking_for` must begin with one of: a fix in your repo | a decision |
+  awareness, no action | a reply | a vault update (to vault only).
+  Work packages and inspections are never sent from here.
+- Say what you want the reader to do near the top; anchor claims with path:line.
+- A reply goes in the ORIGINAL SENDER's mailbox, with in_reply_to = mailbox/filename.
+- Letters are never edited or deleted. A correction is a new letter.
+- handled() moves a letter from YOUR inbox to your handled/ ONLY after you have acted on it.
+  Reply first if a reply was asked for. Never file a letter just to empty the inbox.
+- No secrets, credentials or personal data in letters.
+Vault: vault_list / vault_read / vault_search read the factory's vault live and read-only.
+Only the vault agent changes the vault; if a page is wrong, write to vault.
+"""
+
+mcp = MCPServer("mailroom", instructions=INSTRUCTIONS, version="0.1.0")
+
+
+@mcp.tool()
+def list_projects() -> dict:
+    """List the factories this mailroom serves, and which mailboxes this connector may sign as."""
+    return {
+        name: {"senders_allowed": p.senders, "mailboxes": _mailboxes(p)}
+        for name, p in CONFIG.projects.items()
+    }
+
+
+@mcp.tool()
+def list_mailboxes(project: str) -> list[dict]:
+    """Every mailbox in a factory with how many items are outstanding (sitting at its root)."""
+    p = _project(project)
+    out = []
+    for m in _mailboxes(p):
+        d = p.root / m
+        letters = [f for f in d.iterdir() if f.is_file() and f.suffix == ".md" and f.name != "README.md"]
+        out.append({"mailbox": m, "outstanding": len(letters)})
+    return out
+
+
+@mcp.tool()
+def list_mail(project: str, mailbox: str, include_handled: bool = False, limit: int = 50) -> dict:
+    """Outstanding letters in a mailbox (newest first), each with its first header lines for triage.
+
+    A folder is a package; it has only arrived once its cover letter (same name + .md) sits beside it.
+    Set include_handled to also list the newest items in handled/.
+    """
+    p = _project(project)
+    d = _mailbox_dir(p, mailbox)
+    limit = max(1, min(limit, 200))
+
+    def scan(dirpath: Path) -> list[dict]:
+        items = []
+        names = {e.name for e in dirpath.iterdir()}
+        for e in sorted(dirpath.iterdir(), key=lambda x: x.name, reverse=True):
+            if e.name in ("handled", "README.md") or e.name.startswith("."):
+                continue
+            if e.is_file() and e.suffix == ".md":
+                item = {"name": e.name, "bytes": e.stat().st_size, "head": _head(e)}
+                if e.stem in names and (dirpath / e.stem).is_dir():
+                    item["package"] = e.stem + "/"
+                items.append(item)
+            elif e.is_dir() and (e.name + ".md") not in names:
+                items.append({"name": e.name + "/", "package_without_cover_letter": True,
+                              "note": "not yet arrived (no cover letter at the root); may still change"})
+            if len(items) >= limit:
+                break
+        return items
+
+    result = {"mailbox": mailbox, "outstanding": scan(d)}
+    if include_handled and (d / "handled").is_dir():
+        result["handled"] = [{"name": i["name"]} for i in scan(d / "handled")]
+    return result
+
+
+@mcp.tool()
+def read_letter(project: str, mailbox: str, name: str) -> dict:
+    """Read one letter (or a file inside a package) from any mailbox.
+
+    `name` is relative to the mailbox, e.g. "2026-10-18-vault-wo-84-which-github-repository.md",
+    "handled/<file>.md", or "<package-folder>/<file>". A folder name lists its files instead.
+    """
+    p = _project(project)
+    d = _mailbox_dir(p, mailbox)
+    target = _inside(d, d / name)
+    if target.is_dir():
+        files = sorted(str(f.relative_to(d)) for f in target.rglob("*") if f.is_file())
+        return {"folder": str(target.relative_to(d)), "files": files[:500]}
+    if not target.is_file():
+        raise MailError(f"no such letter: {mailbox}/{name}")
+    data = target.read_bytes()
+    if b"\x00" in data[:4096]:
+        raise MailError("binary file; open it on the server instead")
+    return {
+        "path": f"{mailbox}/{target.relative_to(d)}",
+        "truncated": len(data) > MAX_READ,
+        "text": data[:MAX_READ].decode("utf-8", errors="replace"),
+    }
+
+
+@mcp.tool()
+def send_letter(
+    project: str,
+    sender: str,
+    to: Union[str, list[str]],
+    subject: str,
+    asking_for: str,
+    body: str,
+    component: Optional[str] = None,
+    in_reply_to: Optional[str] = None,
+    wo: Optional[int] = None,
+    slug: Optional[str] = None,
+    poke: bool = True,
+) -> dict:
+    """File a letter in one or more inboxes, then poke each recipient.
+
+    sender:      your own session name (must have a mailbox, e.g. claude_core).
+    to:          a mailbox, or a list (one letter filed in each, e.g. ["orchestrator", "vault"]).
+                 Parsers/pipelines/graph are addressed by type; name the part in `component`.
+    asking_for:  begins with a README stem, prose may follow ("a reply, by Friday").
+    in_reply_to: mailbox/filename of the letter you are answering.
+    wo:          work-order number; puts wo-NN at the front of the filename slug.
+    slug:        optional filename slug; otherwise built from the subject.
+    body:        markdown, no header block (the server writes it). Keep it short; link paths.
+    """
+    p = _project(project)
+
+    # --- who is signing
+    if not NAME_RE.match(sender) or not p.may_act_as(sender):
+        raise MailError(f"{sender!r} is not a name this connector may sign as; allowed: {p.senders}")
+    _mailbox_dir(p, sender)   # replies come back here, so it must exist
+
+    # --- recipients
+    recipients = [to] if isinstance(to, str) else list(to)
+    recipients = list(dict.fromkeys(r.strip() for r in recipients if r.strip()))
+    if not recipients:
+        raise MailError("no recipient")
+    for r in recipients:
+        if r == "everybody":
+            raise MailError("everybody/ holds edit-in-place broadcasts, not letters; not sent from here")
+        _mailbox_dir(p, r)
+
+    # --- fields
+    subject = _one_line(subject)
+    asking_for = _one_line(asking_for, 300)
+    if not subject:
+        raise MailError("subject is required")
+    stem = next((s for s in ASKING_FOR_STEMS if asking_for.lower().startswith(s)), None)
+    if stem is None:
+        raise MailError(f"asking_for must begin with one of: {list(ASKING_FOR_STEMS)}")
+    if stem in FORBIDDEN_STEMS:
+        raise MailError(f"'{stem}' is never sent from a design session; send the goal to vault instead")
+    if stem == "a vault update" and recipients != ["vault"]:
+        raise MailError("'a vault update' goes to vault only")
+    if len(body.encode()) > MAX_BODY:
+        raise MailError(f"body over {MAX_BODY // 1024} KB; put large output in a repo and link the path")
+    if in_reply_to:
+        in_reply_to = _one_line(in_reply_to, 300)
+        _inside(p.root, p.root / in_reply_to)
+    if component:
+        component = _one_line(component, 80)
+
+    # --- filename: YYYY-MM-DD-<sender>-<slug>.md
+    today = datetime.now(TZ).strftime("%Y-%m-%d")
+    s = _slugify(slug or subject)
+    if wo is not None and not s.startswith(f"wo-{wo}-"):
+        s = f"wo-{int(wo)}-{s}"
+    base = f"{today}-{sender}-{s}"
+
+    header = [
+        f"**From:** {sender}",
+        f"**To:** {', '.join(recipients)}",
+    ]
+    if component:
+        header.append(f"**Component:** {component}")   # immediately after To: (README)
+    header += [
+        f"**Date:** {today}",
+        f"**Subject:** {subject}",
+        f"**Asking for:** {asking_for}",
+    ]
+    if in_reply_to:
+        header.append(f"**In reply to:** {in_reply_to}")
+    text = "\n".join(header) + "\n\n" + body.strip() + "\n"
+
+    # --- file it: exclusive create, never overwrite
+    filed = []
+    for r in recipients:
+        d = p.root / r
+        name = base + ".md"
+        n = 2
+        while True:
+            path = d / name
+            try:
+                with path.open("x", encoding="utf-8") as f:
+                    f.write(text)
+                break
+            except FileExistsError:
+                name = f"{base}-{n}.md"
+                n += 1
+                if n > 50:
+                    raise MailError("could not find a free filename")
+        entry = {"mailbox": r, "file": f"{r}/{name}"}
+        if poke:
+            note = _one_line(f"New mail from {sender}: {subject} -- correspondence/{r}/{name}", 400)
+            entry["poke"] = _poke(p, r, note)
+        else:
+            entry["poke"] = "POKE OWED: poke=False was passed"
+        filed.append(entry)
+
+    return {"filed": filed, "name": name if len(recipients) == 1 else base + ".md"}
+
+
+@mcp.tool()
+def handled(project: str, mailbox: str, letter: str) -> dict:
+    """Move a letter you have ACTED ON from your inbox to your own handled/ folder.
+
+    mailbox: your own mailbox (the one you sign as). Only your own inbox can be handled.
+    letter:  the filename at the mailbox root. If a package folder of the same name sits beside
+             it, the folder moves with it. Never edits, never overwrites. Reply first if one was asked.
+    """
+    p = _project(project)
+    if not p.may_act_as(mailbox):
+        raise MailError(f"you may only handle your own inbox; this connector acts as {p.senders}")
+    d = _mailbox_dir(p, mailbox)
+
+    letter = letter.strip().rstrip("/")
+    if "/" in letter or "\\" in letter:
+        raise MailError("give the filename at the mailbox root, not a path")
+    if not letter.endswith(".md"):
+        letter += ".md"
+    if letter == "README.md":
+        raise MailError("README.md is not a letter")
+    src = _inside(d, d / letter)
+    if not src.is_file():
+        raise MailError(f"{mailbox}/{letter} is not outstanding (already handled, or misspelt)")
+
+    hd = d / "handled"
+    hd.mkdir(exist_ok=True)          # every inbox has a handled/ (README, Layout)
+    moves = [(src, hd / letter)]
+    pkg = d / src.stem
+    if pkg.is_dir():
+        moves.append((_inside(d, pkg), hd / src.stem))
+
+    clash = [str(dst.relative_to(p.root)) for _, dst in moves if dst.exists()]
+    if clash:
+        raise MailError(f"already present in handled/, nothing moved: {clash}")
+
+    done = []
+    for s_, dst in moves:
+        os.rename(s_, dst)           # same filesystem: atomic, no copy
+        done.append(f"{mailbox}/handled/{dst.name}{'/' if dst.is_dir() else ''}")
+    return {"moved": done}
+
+
+# ---------------------------------------------------------------- vault (read-only)
+
+TEXT_EXT = {".md", ".txt", ".json", ".jsonl", ".yaml", ".yml", ".csv", ".toml", ".canvas", ".base"}
+MAX_SEARCH_FILE = 2 * 1024 * 1024
+
+
+def _vault(p: Project) -> Path:
+    if p.vault is None:
+        raise MailError(f"project {p.name} has no vault configured")
+    return p.vault
+
+
+def _hidden(v: Path, f: Path, p: Project) -> bool:
+    rel = f.relative_to(v)
+    if any(part.startswith(".") for part in rel.parts):     # .obsidian, .git, .trash
+        return True
+    r = rel.as_posix()
+    return any(fnmatch.fnmatchcase(r, g) for g in p.vault_exclude)
+
+
+def _vault_files(v: Path, p: Project, under: Path):
+    for f in sorted(under.rglob("*")):
+        if f.is_file() and f.suffix.lower() in TEXT_EXT and not _hidden(v, f, p):
+            yield f
+
+
+def _resolve_note(v: Path, p: Project, ref: str) -> Path:
+    """A path relative to the vault, or an Obsidian note name ("Fleet Naming", "[[Fleet Naming]]")."""
+    ref = ref.strip().strip("[]").split("|")[0].split("#")[0].strip()
+    direct = v / ref
+    for cand in (direct, direct.with_name(direct.name + ".md")):
+        if cand.is_file():
+            real = _inside(v, cand)
+            if _hidden(v, real, p):
+                raise MailError("that file is excluded")
+            return real
+    stem = Path(ref).name.lower()
+    hits = [f for f in _vault_files(v, p, v) if f.stem.lower() == stem or f.name.lower() == stem]
+    if len(hits) == 1:
+        return hits[0]
+    if not hits:
+        raise MailError(f"no vault note {ref!r}; try vault_search")
+    raise MailError(f"{ref!r} is ambiguous: {[str(h.relative_to(v)) for h in hits[:20]]}")
+
+
+@mcp.tool()
+def vault_list(project: str, path: str = "", depth: int = 2) -> dict:
+    """Browse a factory's vault (read-only, live from disk). `path` is a folder inside the vault;
+    `depth` how many levels to show (1-4). Shows each note's size and last-modified time."""
+    p = _project(project)
+    v = _vault(p)
+    base = _inside(v, v / path) if path else v
+    if not base.is_dir():
+        raise MailError(f"not a vault folder: {path!r}")
+    depth = max(1, min(depth, 4))
+    out = []
+    for f in sorted(base.rglob("*")):
+        rel = f.relative_to(base)
+        if len(rel.parts) > depth or _hidden(v, f, p):
+            continue
+        if f.is_dir():
+            out.append(rel.as_posix() + "/")
+        elif f.suffix.lower() in TEXT_EXT:
+            st = f.stat()
+            out.append(f"{rel.as_posix()}  ({st.st_size} B, {datetime.fromtimestamp(st.st_mtime, TZ):%Y-%m-%d %H:%M})")
+        if len(out) >= 1000:
+            out.append("... truncated; narrow `path`")
+            break
+    return {"vault_folder": base.relative_to(v).as_posix() or ".", "entries": out}
+
+
+@mcp.tool()
+def vault_read(project: str, note: str, start_line: int = 1, max_lines: int = 2000) -> dict:
+    """Read one vault note, live. `note` is a vault-relative path ("03 Registers/shared/Moved Paths.md")
+    or just a note name as Obsidian links it ("Moved Paths", "[[Fleet Naming]]")."""
+    p = _project(project)
+    v = _vault(p)
+    f = _resolve_note(v, p, note)
+    if f.suffix.lower() not in TEXT_EXT:
+        raise MailError("not a text note")
+    lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+    start = max(1, start_line)
+    chunk = lines[start - 1:start - 1 + max(1, min(max_lines, 5000))]
+    text = "\n".join(chunk)
+    if len(text.encode()) > MAX_READ:
+        text = text.encode()[:MAX_READ].decode("utf-8", errors="ignore")
+    st = f.stat()
+    return {
+        "path": f.relative_to(v).as_posix(),
+        "modified": f"{datetime.fromtimestamp(st.st_mtime, TZ):%Y-%m-%d %H:%M}",
+        "lines": f"{start}-{start + len(chunk) - 1} of {len(lines)}",
+        "text": text,
+    }
+
+
+@mcp.tool()
+def vault_search(project: str, query: str, path: str = "", regex: bool = False, limit: int = 60) -> dict:
+    """Search the vault's text (case-insensitive), live. Returns path:line and the matching line.
+    Note names also match. Use `path` to search one folder; `regex` for a regular expression."""
+    p = _project(project)
+    v = _vault(p)
+    base = _inside(v, v / path) if path else v
+    try:
+        pat = re.compile(query if regex else re.escape(query), re.IGNORECASE)
+    except re.error as e:
+        raise MailError(f"bad regex: {e}")
+    limit = max(1, min(limit, 300))
+    names, hits, files_hit = [], [], set()
+    for f in _vault_files(v, p, base):
+        rel = f.relative_to(v).as_posix()
+        if pat.search(f.stem):
+            names.append(rel)
+        if f.stat().st_size > MAX_SEARCH_FILE or len(hits) >= limit:
+            continue
+        try:
+            for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if pat.search(line):
+                    hits.append(f"{rel}:{i}: {line.strip()[:240]}")
+                    files_hit.add(rel)
+                    if len(hits) >= limit:
+                        break
+        except OSError:
+            continue
+    return {"note_names": names[:50], "matches": hits, "files": len(files_hit),
+            "truncated": len(hits) >= limit}
+
+
+# ---------------------------------------------------------------- run
+
+def main() -> None:
+    secret = os.environ.get("MAILROOM_SECRET", "")
+    if len(secret) < 24 or not re.fullmatch(r"[A-Za-z0-9_-]+", secret):
+        raise SystemExit("set MAILROOM_SECRET to 24+ url-safe characters (openssl rand -hex 24)")
+    allowed = [f"127.0.0.1:{CONFIG.port}", f"localhost:{CONFIG.port}", "127.0.0.1", "localhost"]
+    allowed += CONFIG.public_hosts
+    security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=allowed,
+        allowed_origins=[f"https://{h}" for h in CONFIG.public_hosts] + ["https://claude.ai"],
+    )
+    mcp.run(
+        transport="streamable-http",
+        host=CONFIG.host,
+        port=CONFIG.port,
+        streamable_http_path=f"/{secret}/mcp",
+        stateless_http=True,
+        json_response=True,
+        transport_security=security,
+    )
+
+
+if __name__ == "__main__":
+    main()

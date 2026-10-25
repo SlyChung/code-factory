@@ -1,0 +1,26 @@
+{
+  "host": "127.0.0.1",
+  "port": 8765,
+  "public_hosts": ["mailhost.YOUR-TAILNET.ts.net"],
+  "timezone": "Europe/Paris",
+  "projects": {
+    "eliot": {
+      "root": "~/Projects/ELIOT/correspondence",
+      "senders": ["owner", "claude_*"],
+      "poke": {
+        "skip": ["owner", "claude_*"],
+        "map": {
+          "vault": "vault",
+          "orchestrator": "orchestrator",
+          "inspector": "inspector",
+          "trunk": "trunk",
+          "graph": "graph",
+          "dragoman": "dragoman",
+          "sandman": "sandman",
+          "pipelines": "pipelines",
+          "parsers": "parsers"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+[Unit]
+Description=mailroom - MCP server for factory correspondence
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Run as owner so letters are owned like the agents' own, and so tmux pokes
+# reach owner's tmux server (/tmp/tmux-<uid>/default). Do not set PrivateTmp.
+User=owner
+WorkingDirectory=~/mailroom
+EnvironmentFile=~/mailroom/mailroom.env
+Environment=MAILROOM_CONFIG=~/mailroom/mailroom.json
+ExecStart=~/miniconda3/envs/mailroom/bin/python ~/mailroom/mailroom.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
