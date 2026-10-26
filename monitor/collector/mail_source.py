@@ -9,7 +9,7 @@ import re
 import stat
 import threading
 
-import agent_ingest
+import factory_site as site  # noqa: E402
 
 NAME_RE = re.compile(r"[A-Za-z0-9._-]+\.md")
 MAX_READ = 256 * 1024
@@ -108,7 +108,7 @@ def build_message(stem, text, mtime, handled, tz):
         except ValueError:
             received = mt
     token = re.match(r"[A-Za-z_]+", sender)
-    kind = agent_ingest.ROSTER.get(token.group(0).lower()) if token else None
+    kind = site.SITE.roster.get(token.group(0).lower()) if token else None
     return {"id": stem, "from": sender, "from_name": sender, "from_kind": kind, "from_model": None,
             "subject": subject, "tag": first_words(plain(found.get("asking", ""), 200), 40),
             "received_at": received.isoformat(), "handled": handled,

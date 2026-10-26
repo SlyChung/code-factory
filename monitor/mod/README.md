@@ -1,8 +1,8 @@
-# eliot-fleet-monitor (mod)
+# factory-fleet-monitor (mod)
 
 A small, content-free Claude Code mod (a plugin whose JavaScript hooks run inside Claude Code) that
-reports one agent's state to the fleet-monitor collector. **Status: built and unit-tested with a stub
-host; NOT loaded anywhere** (independent review, WO-59, comes first).
+reports one agent's state to the fleet-monitor collector. It is loaded into every agent's session by
+`bin/factory-up` when `launcher.plugin_dirs` names it (`"<kit>/monitor/mod"`).
 
 ## What it sends (wire protocol v1.3)
 
@@ -28,7 +28,7 @@ Every message passes a whitelist validator (`lib/messages.js`); keys outside the
 ### Context limit (v1.3)
 
 `session.measure` gives `context.tokens` and `context.window` (the model's window). The agents run to per-agent
-compaction windows (400k; 500k on trunk), which can be smaller than the window. The engine exposes that window through
+compaction windows (400k; 500k on some agents), which can be smaller than the window. The engine exposes that window through
 `$.session.usage({ breakdown: 'summary' })` (`summary` estimates locally and sends no request; `full` is never used):
 `context.breakdown.rawMaxTokens` is "the model's limit, or a smaller compaction window", and
 `breakdown.autocompactSource` says which (`auto` = the model's own limit; `env`, `settings`, `clientdata`, `experiment`,
@@ -56,14 +56,14 @@ own title (what the harness shows as the task), cut to 80 characters.
 - Every hook returns `next(e)` untouched; none answers, rewrites, delays or throws. Work is queued and done off the chain.
 - `tool.check` is never hooked.
 - Reads no files, spawns no processes. Failed sends are silent; the queue is bounded (64, oldest dropped); retry backoff 1, 2, 4, 8, 16, 30 s (cap).
-- Agent name: `ELIOT_AGENT` if in {vault, orchestrator, inspector, pipelines, parsers, dragoman, sandman, trunk, graph}; else the first path component of the session cwd relative to the ELIOT root (`daemons/<x>` gives `<x>`), if in that set. Otherwise the mod is **completely silent** (no request is made). The ELIOT root is `$.plugin.root` minus `/monitor/mod`.
-- Socket: `ELIOT_MONITOR_SOCKET`, else `$XDG_RUNTIME_DIR/eliot-monitor/mod.sock`, else `~/.local/state/eliot-monitor/mod.sock` (must fit ~100 bytes).
+- Agent name: `FACTORY_AGENT` (set by `bin/factory-up`) if it is a roster stem, `^[a-z][a-z0-9_]{0,63}$`; else the first path component of the session cwd relative to the root (`daemons/<x>` gives `<x>`), if it is a stem and not `monitor`. Otherwise the mod is **completely silent** (no request is made). The root is `$.plugin.root` minus `/monitor/mod`. The mod keeps no roster: a stem the factory does not have is refused by the collector (400 on its `hello`) and gets no row.
+- Socket: `FACTORY_MONITOR_SOCKET` (set by `bin/factory-up` from `monitor.socket`, expanded, when `monitor.enabled`), else `$XDG_RUNTIME_DIR/factory-monitor/mod.sock`, else `~/.local/state/factory-monitor/mod.sock` (must fit ~100 bytes).
 
 ## Transport: HTTP over the Unix socket (accepted by the coordinator; collector converted to v1.1)
 
 The mod environment has no Node and no raw socket. The only route to a Unix socket is
 `$.http.fetch(url, { socketPath })`: one HTTP request per call. Each batch of NDJSON lines is sent as
-`POST http://eliot-monitor/v1/events`, `content-type: application/x-ndjson`, body <= 64 KB and <= 200 lines
+`POST http://factory-monitor/v1/events` (the host name is never checked; the socket is the address), `content-type: application/x-ndjson`, body <= 64 KB and <= 200 lines
 (larger batches are split into several requests), each line <= 4096 bytes. There is no persistent
 connection; identity is the `session` on every line.
 
@@ -91,10 +91,10 @@ what keeps a session alive, and an IDLE session (no hook events) will not send p
 (it still appears at once, from `session.start`). A session with a tool call in flight is given 30 minutes at the
 collector instead of 5 (collector `RUNNING_TIMEOUT`), because one long tool produces no hook event until it ends.
 
-## Loading it (the owner does this, after WO-59)
+## Loading it
 
-One line in `~/bin/eliot-up.sh`: `export CLAUDE_CODE_PLUGIN_DIRS=~/Projects/ELIOT/monitor/mod`
-(colon-separated if others exist). It is not loaded now because the review has not happened.
+`bin/factory-up` exports `CLAUDE_CODE_PLUGIN_DIRS` from `launcher.plugin_dirs` (colon-separated; `<kit>/...` is inside
+the kit), with `FACTORY_AGENT` and `FACTORY_MONITOR_SOCKET`, in the command each agent's tmux session runs.
 Layout is the required one: `.claude-plugin/plugin.json`, `hooks/hooks.json` -> `./register.js`,
 `lib/*.js`. `package.json` (`"type":"module"`, no dependencies) exists so `node --test` can import the same files.
 `claude plugin validate mod/` passes (one warning: no author).
@@ -125,7 +125,7 @@ Other `$` calls: `$.agent.list` (subagent description, type, status), `$.session
 ## Not available / different from the protocol's assumptions
 
 - No raw socket (see above).
-- (Corrected for the installed build, WO-58 follow-up.) Events inside a subagent's loop carry `agentId`, the same id as `classic.SubagentStart`'s `agent_id`, and `$.agent.list()` gives its `description`, `type`, `status` and `parentId`. So subagent tool calls, task lists and usage ARE attributed (protocol v1.2 `subagent` field), and `subagent_start` carries the description as `task`.
+- (Corrected for the installed build.) Events inside a subagent's loop carry `agentId`, the same id as `classic.SubagentStart`'s `agent_id`, and `$.agent.list()` gives its `description`, `type`, `status` and `parentId`. So subagent tool calls, task lists and usage ARE attributed (protocol v1.2 `subagent` field), and `subagent_start` carries the description as `task`.
 - A subagent nested under another is sent flat (its own id; no parent is sent). An `agentId` that `$.agent.list()` does not name (engine forks such as compaction) is never sent.
 - Removal: `SubagentStop` sends `subagent_stop`; so does a status of `completed`, `failed` or `killed` (or the list no longer naming a row it named before), checked on hook events (at most once a second), after a subagent's `turn.complete` (plus one recheck 2 s later) and on each ping. The collector also drops a subagent with no event of its own for the session timeout.
 - A subagent's tokens are summed from its `turn.step` usage (one request each) and, for a turn with no step seen, from `turn.complete`; they never enter the parent's count. Its `context_pct` is its latest request's input size over the main loop's context window (`session.measure`, else 200000): an estimate, since the subagent's own model window is not known.

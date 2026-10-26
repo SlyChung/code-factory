@@ -5,7 +5,7 @@ import json
 import os
 import unittest
 
-from _collector_support import (REPO, Clock, Http, Tree, agent_ingest, collector, ev, hello, post, wait_for)
+from _collector_support import (REPO, Clock, Http, Tree, agent_ingest, collector, ev, factory_site, hello, post, wait_for)
 
 AGENT_KEYS = {"id", "name", "kind", "parent", "model", "state", "task", "tool", "tool_running", "context_pct", "context_tokens", "context_limit", "context_limit_kind", "last_update",
               "state_since", "waiting_message_id", "history"}
@@ -30,7 +30,7 @@ class Served(unittest.TestCase):
         self.addCleanup(self.t.close)
         self.clock = Clock()
         self.t.write_meter()
-        self.t.write_eliot(stdout='{"schema": 1, "stats": {}}')
+        self.t.write_status(stdout='{"schema": 1, "stats": {}}')
         self.app = self.t.app(clock=self.clock)
         self.ing = agent_ingest.IngestServer(self.app.fleet, self.t.sock)
         self.ing.start()
@@ -43,8 +43,8 @@ class Shape(Served):
     def test_snapshot_shape_matches_spec_3(self):
         st, snap = self.http.get_json("/api/snapshot")
         self.assertEqual(st, 200)
-        self.assertEqual(set(snap), {"now", "agents", "usage", "mail", "data_stack", "sources"})
-        self.assertEqual([a["id"] for a in snap["agents"]], list(agent_ingest.ROSTER))   # seeded, all offline
+        self.assertEqual(set(snap), {"now", "factory", "agents", "usage", "mail", "data_stack", "sources"})
+        self.assertEqual([a["id"] for a in snap["agents"]], list(factory_site.SITE.roster))   # seeded, all offline
         self.assertEqual({a["state"] for a in snap["agents"]}, {"offline"})
         self.assertEqual(snap["mail"], [])
         self.assertEqual(set(snap["usage"]), USAGE_KEYS)
@@ -60,7 +60,7 @@ class Shape(Served):
     def test_agent_objects_match_spec_3_2(self):
         self.assertEqual(post(self.t.sock, hello("orchestrator", "Opus"), ev("state", state="waiting"),
                               ev("subagent_start", subagent="s", name="label_threads")), 204)
-        self.assertTrue(wait_for(lambda: len(self.app.fleet.agents()) == len(agent_ingest.ROSTER) + 1))
+        self.assertTrue(wait_for(lambda: len(self.app.fleet.agents()) == len(factory_site.SITE.roster) + 1))
         _, snap = self.http.get_json("/api/snapshot")
         a = next(x for x in snap["agents"] if x["id"] == "orchestrator")
         sub = next(x for x in snap["agents"] if x["kind"] == "subagent")
@@ -76,7 +76,7 @@ class Shape(Served):
 
     def test_unavailable_usage_and_data_stack(self):
         os.unlink(self.t.meter)
-        self.t.write_eliot(exit_code=2)
+        self.t.write_status(exit_code=2)
         self.app.data_src.fetched = None
         _, snap = self.http.get_json("/api/snapshot")
         self.assertIsNone(snap["usage"])
@@ -88,7 +88,7 @@ class Shape(Served):
 
     def test_data_stack_endpoint_is_the_document(self):
         text = '{"z": 1, "a": {"y": [1, 2], "b": null}}'
-        self.t.write_eliot(stdout=text)
+        self.t.write_status(stdout=text)
         self.app.data_src.fetched = None
         st, _, raw = self.http.request("GET", "/api/data-stack")
         self.assertEqual(st, 200)
@@ -108,7 +108,7 @@ class Shape(Served):
         self.assertEqual(collector.HOST, "127.0.0.1")
 
     def test_real_static_dir_is_served_by_default(self):
-        app = collector.App(self.t.meter, eliot_argv=[], clock=self.clock)
+        app = collector.App(self.t.meter, status_argv=[], clock=self.clock)
         self.assertEqual(app.static, os.path.join(REPO, "static"))
         h = Http(app)
         self.addCleanup(h.close)

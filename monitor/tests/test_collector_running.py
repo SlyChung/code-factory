@@ -20,12 +20,12 @@ class Base(unittest.TestCase):
         self.events = []
         self.fleet = agent_ingest.Fleet(lambda e, d: self.events.append((e, json.loads(json.dumps(d)))),
                                         lambda ts: "T%.0f" % ts, clock=lambda: self.t)
-        self.send(line("hello", agent="parsers", model="Sonnet"), line("state", state="working"))
+        self.send(line("hello", agent="parcels", model="Sonnet"), line("state", state="working"))
 
     def send(self, *lines):
         return self.fleet.ingest(list(lines))
 
-    def agent(self, aid="parsers"):
+    def agent(self, aid="parcels"):
         return {a["id"]: a for a in self.fleet.agents()}[aid]
 
     def drained(self):
@@ -107,10 +107,10 @@ class Subagent(Base):
     def test_a_tagged_call_runs_on_the_subagent_row_only(self):
         self.send(line("subagent_start", subagent="a", name="Explore"))
         self.send(line("tool", tool="WebFetch", call=5, subagent="a"))
-        self.assertEqual(self.agent("parsers/Explore")["tool_running"]["tool"], "WebFetch")
+        self.assertEqual(self.agent("parcels/Explore")["tool_running"]["tool"], "WebFetch")
         self.assertIsNone(self.agent()["tool_running"])
         self.send(line("tool_done", call=5, subagent="a"))
-        self.assertIsNone(self.agent("parsers/Explore")["tool_running"])
+        self.assertIsNone(self.agent("parcels/Explore")["tool_running"])
 
     def test_tool_done_for_an_unknown_tag_is_dropped(self):
         self.send(line("tool_done", call=5, subagent="nope"))
@@ -137,7 +137,7 @@ class Timeout(Base):
         self.send(line("subagent_start", subagent="a", name="Explore"), line("tool", tool="Bash", call=2, subagent="a"))
         self.t += agent_ingest.SESSION_TIMEOUT + 60
         self.fleet.sweep()
-        self.assertIn("parsers/Explore", {a["id"] for a in self.fleet.agents()})
+        self.assertIn("parcels/Explore", {a["id"] for a in self.fleet.agents()})
         self.assertEqual(self.agent()["state"], "working")
 
 

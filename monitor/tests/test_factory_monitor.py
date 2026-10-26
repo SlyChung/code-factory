@@ -1,6 +1,6 @@
-"""tools/eliot-monitor.sh: one command starts the collector in a detached tmux session and prints the login line.
-The collector is always a stub (ELIOT_COLLECTOR_PY) and tmux is always a private server (`tmux -L <unique name>` through
-ELIOT_MONITOR_TMUX_SOCKET, with TMUX_TMPDIR in a temp dir). The real collector and the live `eliot-monitor` session are
+"""tools/factory-monitor.sh: one command starts the collector in a detached tmux session and prints the login line.
+The collector is always a stub (FACTORY_COLLECTOR_PY) and tmux is always a private server (`tmux -L <unique name>` through
+FACTORY_MONITOR_TMUX_SOCKET, with TMUX_TMPDIR in a temp dir). The real collector and the live monitor session are
 never touched. The token is a fake, random per test."""
 import glob
 import os
@@ -14,8 +14,10 @@ import time
 import unittest
 
 from _collector_support import REPO
+import _samples
 
-SCRIPT = os.path.join(REPO, "tools", "eliot-monitor.sh")
+SCRIPT = os.path.join(REPO, "tools", "factory-monitor.sh")
+SESSION = _samples.TOY_NAME.lower() + "-monitor"   # monitor.tmux_session's default: <slug>-monitor
 HAVE_TMUX = shutil.which("tmux") is not None
 
 STUB_TEMPLATE = """import os, sys, time
@@ -55,18 +57,21 @@ def run_on_tty(argv, env, cwd, timeout=40):
 
 
 @unittest.skipUnless(HAVE_TMUX, "tmux is not installed")
-class EliotMonitor(unittest.TestCase):
+class FactoryMonitor(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="eml-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.sock = "eliot-monitor-test-%d-%s" % (os.getpid(), secrets.token_hex(3))
+        self.sock = "factory-monitor-test-%d-%s" % (os.getpid(), secrets.token_hex(3))
         self.addCleanup(self.kill_server)
         self.token = "FAKE" + secrets.token_urlsafe(24)
         self.count = os.path.join(self.tmp, "starts")
         self.work = os.path.join(self.tmp, "cwd")      # the client's cwd: where a `tmux -v` log would land
         os.mkdir(self.work)
-        self.env = dict(os.environ, ELIOT_MONITOR_TMUX_SOCKET=self.sock, TMUX_TMPDIR=self.tmp,
-                        ELIOT_MONITOR_WAIT_SECONDS="6")
+        toml = os.path.join(self.tmp, "factory.toml")
+        with open(toml, "w") as f:
+            f.write(_samples.toy_factory_toml(self.tmp))
+        self.env = dict(os.environ, FACTORY_MONITOR_TMUX_SOCKET=self.sock, TMUX_TMPDIR=self.tmp,
+                        FACTORY_MONITOR_WAIT_SECONDS="6", FACTORY_TOML=toml)
         self.env.pop("TMUX", None)
 
     def kill_server(self):
@@ -79,7 +84,7 @@ class EliotMonitor(unittest.TestCase):
         pre = ("print('open http://localhost:1/login#' + %r[::-1], flush=True)\n" % self.token[::-1]) if login else ""
         with open(path, "w") as f:
             f.write(STUB_TEMPLATE.format(count=self.count, body=pre + body))
-        self.env["ELIOT_COLLECTOR_PY"] = path
+        self.env["FACTORY_COLLECTOR_PY"] = path
 
     def starts(self):
         try:
@@ -102,7 +107,7 @@ class EliotMonitor(unittest.TestCase):
         self.stub("time.sleep(60)")
         link_dir = os.path.join(self.tmp, "bin")
         os.mkdir(link_dir)
-        link = os.path.join(link_dir, "eliot-monitor")
+        link = os.path.join(link_dir, "factory-monitor")
         os.symlink(SCRIPT, link)
         rc, out = run_on_tty([link], self.env, self.work)
         self.assertEqual(rc, 0, out)
@@ -115,7 +120,7 @@ class EliotMonitor(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.login_lines(out), ["open http://localhost:1/login#" + self.token])
         self.assertEqual(self.starts(), 1)
-        self.assertEqual(self.tmux("has-session", "-t", "=eliot-monitor").returncode, 0)
+        self.assertEqual(self.tmux("has-session", "-t", "=" + SESSION).returncode, 0)
 
     def test_second_run_is_already_running_with_same_url_and_one_process(self):
         self.stub("time.sleep(60)")
@@ -129,7 +134,7 @@ class EliotMonitor(unittest.TestCase):
         self.assertEqual(self.starts(), 1)
         panes = self.tmux("list-panes", "-a", "-F", "#{pane_pid}").stdout.split()
         self.assertEqual(len(panes), 1)
-        # the tmux server's own argv also names the stub (-e ELIOT_COLLECTOR_PY=...), so anchor on the interpreter
+        # the tmux server's own argv also names the stub (-e FACTORY_COLLECTOR_PY=...), so anchor on the interpreter
         stubs = subprocess.run(["pgrep", "-fc", "^python3 " + os.path.join(self.tmp, "stub.py")],
                                capture_output=True, text=True)
         self.assertEqual(stubs.stdout.strip(), "1")
@@ -143,23 +148,23 @@ class EliotMonitor(unittest.TestCase):
         self.assertIn("STUB-STARTED", out)       # the rest of the pane output is reported
         self.assertIn("status 3", out)
         self.assertNotIn("\n\n\n", out)          # no run of pane-padding blank lines
-        self.assertEqual(self.tmux("has-session", "-t", "=eliot-monitor").returncode, 1)   # session cleared
+        self.assertEqual(self.tmux("has-session", "-t", "=" + SESSION).returncode, 1)   # session cleared
         self.assertEqual(self.starts(), 1)
 
     def test_no_login_line_in_time_fails(self):
         self.stub("time.sleep(60)", login=False)
-        self.env["ELIOT_MONITOR_WAIT_SECONDS"] = "1"
+        self.env["FACTORY_MONITOR_WAIT_SECONDS"] = "1"
         rc, out = self.run_script()
         self.assertNotEqual(rc, 0, out)
         self.assertIn("no login line", out)
-        self.assertEqual(self.tmux("has-session", "-t", "=eliot-monitor").returncode, 1)
+        self.assertEqual(self.tmux("has-session", "-t", "=" + SESSION).returncode, 1)
 
     def test_dead_session_is_cleared_before_fresh_start(self):
         self.stub("time.sleep(60)")
         self.assertEqual(self.run_script()[0], 0)
-        self.tmux("respawn-pane", "-k", "-t", "=eliot-monitor:", "exit 7")     # collector dies, session stays
+        self.tmux("respawn-pane", "-k", "-t", "=" + SESSION + ":", "exit 7")     # collector dies, session stays
         deadline = time.time() + 5
-        while time.time() < deadline and not self.tmux("list-panes", "-t", "=eliot-monitor:", "-F",
+        while time.time() < deadline and not self.tmux("list-panes", "-t", "=" + SESSION + ":", "-F",
                                                         "#{pane_dead}").stdout.startswith("1"):
             time.sleep(0.1)
         rc, out = self.run_script()
@@ -186,7 +191,7 @@ class EliotMonitor(unittest.TestCase):
             self.assertIn(b"not a terminal", r.stderr)
             self.assertEqual(stdout, b"")
         self.assertEqual(self.starts(), 0)
-        self.assertNotEqual(self.tmux("has-session", "-t", "=eliot-monitor").returncode, 0)
+        self.assertNotEqual(self.tmux("has-session", "-t", "=" + SESSION).returncode, 0)
 
     def test_token_reaches_no_file_argv_environ_or_tmux_log(self):
         self.stub("time.sleep(60)")

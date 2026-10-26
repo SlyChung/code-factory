@@ -44,9 +44,9 @@ Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; wi
 
 ## M6 · Mailroom and monitor
 
-- [ ] ELIOT's paths, hosts and project list become settings; secrets only from the environment.
-- [ ] Their existing tests still green; no behaviour change.
-- [ ] Note, don't build: the mailroom poke fix (F4) and Tailscale Serve for the monitor. The owner decides when.
+- [x] ELIOT's paths, hosts and project list become settings; secrets only from the environment.
+- [x] Their existing tests still green; no behaviour change.
+- [x] Note, don't build: the mailroom poke fix (F4) and Tailscale Serve for the monitor. The owner decides when.
 
 ## M7 · Showable
 

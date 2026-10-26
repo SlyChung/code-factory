@@ -5,7 +5,7 @@ What is read, and nothing else:
   * the NAMES and SIZES of the `.md` letter files in every mailbox folder directly under the correspondence root and its
     handled/ folder, _frozen/ and everybody/ included (a file is a letter when its name is YYYY-MM-DD-<sender>-<slug>.md;
     folders inside a mailbox and symlinks are left out). Words are bytes / 6.3, so no letter is opened for them;
-  * for the letters in owner/ (and owner/handled/) only, the `**Asking for:**` header line, through the item 7 header
+  * for the letters in <owner>/ (and <owner>/handled/) only, the `**Asking for:**` header line, through the item 7 header
     reader (letters_source.read_headers: the header block only, never the body). It is classified at once into one of
     four kinds; the line itself is never kept;
   * two vault files: `03 Registers/shared/Moved Paths.md` (old agent names -> new ones) and
@@ -15,7 +15,7 @@ What is served: counts per day and per group, word counts as numbers, work order
 last dates, design session names (only when they are mailbox names; any other sender counts under one fixed key) and the upgrade entries vault writes for this screen. Never a
 slug, a subject, an ask line, a path or a body. Nothing about a letter is logged or put in an exception message.
 
-The mail figures are recomputed nightly (RECOMPUTE_AT, local time) and at startup; the open items in owner/ (one folder
+The mail figures are recomputed nightly (RECOMPUTE_AT, local time) and at startup; the open items in <owner>/ (one folder
 listing) on every collector pass. The open count is recorded per day in the history store; its last value of a day is
 that day's end-of-day count. Standard library only."""
 import datetime
@@ -25,15 +25,13 @@ import stat
 import threading
 import time
 
-import agent_ingest
 import letters_source
+import factory_site as site  # noqa: E402
 
-GROUPS = ("vault", "orchestrator", "inspector", "trades", "daemons", "design", "owner")
-KIND_GROUP = {"trade": "trades", "daemon": "daemons", "memory": "daemons"}   # core agents are groups of their own
-NOT_A_GROUP = ("_frozen", "everybody")   # counted in every total, no routing column (SPEC §10.4)
-FROZEN = "_frozen"
+# The routing groups, in column order. The last is the owner's mailbox (site.SITE.owner), so groups() builds the tuple.
+CORE_GROUPS = ("vault", "orchestrator", "inspector")
+KIND_GROUP = {"trade": "trades"}   # core agents are groups of their own (by type); any other kind counts with daemons
 HANDLED = "handled"
-OWNER = "owner"
 BYTES_PER_WORD = 6.3
 WORKING_DAY_FILES = 20
 CAP_WORDS = 400
@@ -44,13 +42,19 @@ MAX_VAULT_BYTES = 2 * 1024 * 1024
 ASK_KINDS = ("hands", "decision", "awareness", "none")
 METRIC_IDS = ("dist", "files", "words", "median", "over", "ack", "copy", "toA", "decShare", "handsShare", "wA", "woFile",
               "perWO", "sameDay", "released", "orch", "plan", "t2t", "insp")   # static/health-logic.js METRICS
-MOVED_PATHS = os.path.join("03 Registers", "shared", "Moved Paths.md")
+MOVED_PATHS = os.path.join("03 Registers", "shared", "Moved Paths.md")     # defaults; vault.moved_paths / decision_log
 DECISION_LOG = os.path.join("01 Method", "shared", "Decision Log.md")
 
 LETTER_RE = re.compile(r"^(\d{4}-\d\d-\d\d)-(.+)\.md$")
 DATE_RE = re.compile(r"(\d{4}-\d\d-\d\d)")
 NAME_RE = re.compile(r"[a-z0-9_]{1,64}")
-WO_RE = re.compile(r"(?<![a-z0-9])wo-(\d{1,6})(?![0-9])", re.I)
+
+
+def wo_re():
+    """A work-order number in a letter's slug: <mail.wo_prefix>-<digits>, any case."""
+    return re.compile(r"(?<![a-z0-9])%s-(\d{1,6})(?![0-9])" % re.escape(site.SITE.wo_prefix.lower()), re.I)
+
+
 ACK_RE = re.compile(r"received|acknowledg|noted|thanks|accepted|logged|recorded|confirmed", re.I)
 HANDS_RE = re.compile(r"\b(?:run|install|sudo|chattr|edit|create|restart|cron|config)", re.I)
 DECISION_RE = re.compile(r"\b(?:choices?|decide[sd]?|approve[sd]?|rulings?|answer(?:s|ed)?|which|whether|yes)\b", re.I)
@@ -103,21 +107,34 @@ def parse_name(name, known, aliases):
     return m.group(1), _alias(who, aliases), rest[len(who) + 1:]
 
 
+def groups():
+    """The routing groups in column order: vault, orchestrator, inspector, trades, daemons, design, the owner."""
+    return CORE_GROUPS + ("trades", "daemons", "design", site.SITE.owner)
+
+
+def not_a_group():
+    """Mailboxes counted in every total with no routing column (SPEC §10.4): the frozen and broadcast folders."""
+    return site.SITE.excluded
+
+
 def group_of(name, roster):
-    """vault | orchestrator | inspector | trades | daemons | design | owner: a name that is neither on the roster nor
-    owner is a design session (SPEC §10.2)."""
-    if name == OWNER:
-        return OWNER
+    """vault | orchestrator | inspector | trades | daemons | design | <owner>: a name that is neither on the roster nor
+    the owner is a design session (SPEC §10.2). A core agent's group is its type."""
+    if name == site.SITE.owner:
+        return site.SITE.owner
     kind = roster.get(name)
     if kind is None:
         return "design"
-    return KIND_GROUP.get(kind, name)
+    if kind == "core":
+        kind_type = site.SITE.types.get(name, name)
+        return kind_type if kind_type in CORE_GROUPS else "daemons"
+    return KIND_GROUP.get(kind, "daemons")
 
 
 def parse_moved_paths(text, roster):
     """Old -> new agent names from the Moved Paths register: lines `old → new` (or -> / =>), or table rows whose first
     two cells are the old and the new path. A path counts by its last segment; a pair counts only when the new name
-    is a roster agent or owner (renames of anything else do not matter here)."""
+    is a roster agent or the owner (renames of anything else do not matter here)."""
     def leaf(cell):
         s = cell.replace("`", "").replace("*", "").strip().strip("/").lower()
         s = s.rsplit("/", 1)[-1].strip()
@@ -135,7 +152,7 @@ def parse_moved_paths(text, roster):
             else:
                 continue
         old, new = leaf(pair[0]), leaf(pair[1])
-        if old and new and old != new and (new in roster or new == OWNER):
+        if old and new and old != new and (new in roster or new == site.SITE.owner):
             out[old] = new
     return out
 
@@ -212,7 +229,7 @@ class Letter:
         self.key = (date, sender, hash(slug))         # a distinct letter: (date, sender, slug); the slug is not kept
         self.words = size / BYTES_PER_WORD
         self.ack = bool(ACK_RE.search(slug))
-        self.wos = tuple(sorted({int(n) for n in WO_RE.findall(slug)}))
+        self.wos = tuple(sorted({int(n) for n in wo_re().findall(slug)}))
 
 
 def _median(values):
@@ -232,8 +249,9 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
     MAX_DAYS back) to today. opens: {YYYY-MM-DD: (open, oldest)}; a day without one reads null. mailboxes: the mailbox
     names (default: the boxes the letters sit in); a `ds` key is served only when it is one, else it is counted under
     UNKNOWN_SENDER and the fragment is dropped. -> (days, wos)."""
-    roster = agent_ingest.ROSTER if roster is None else roster
+    roster = site.SITE.roster if roster is None else roster
     opens = opens or {}
+    GROUPS = groups()
     gi = {g: i for i, g in enumerate(GROUPS)}
     boxes = {L.box for L in letters} if mailboxes is None else set(mailboxes)
     first = today - datetime.timedelta(days=MAX_DAYS)
@@ -260,12 +278,12 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
         for L in ls:
             s = gi[group_of(L.sender, roster)]
             snd[s] += 1
-            if L.box == FROZEN:
+            if L.box == site.SITE.excluded[0]:
                 frz = True
-            r = None if L.box in NOT_A_GROUP else gi[group_of(L.box, roster)]
+            r = None if L.box in not_a_group() else gi[group_of(L.box, roster)]
             if r is not None:
                 mx[s * 7 + r] += 1
-            if L.box == OWNER:
+            if L.box == site.SITE.owner:
                 to_a += 1
                 w_a += L.words
                 ask[ASK_KINDS.index(L.ask or "none")] += 1
@@ -348,7 +366,7 @@ def _read_small(path):
 
 
 def _ask_line(path):
-    """The `Asking for:` value of one letter in owner/, through the item 7 header reader (header block only)."""
+    """The `Asking for:` value of one letter in <owner>/, through the item 7 header reader (header block only)."""
     h = letters_source.read_headers(path)
     if h is None:
         return None
@@ -363,27 +381,32 @@ class HealthSource:
 
     def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=()):
         self.root, self.tz, self.vault, self.store, self.clock = root, tz, vault, store, clock
-        self.roster = agent_ingest.ROSTER if roster is None else roster
+        self._roster = roster
         self.exclude = set(exclude)
         self.lock = threading.Lock()
-        self._asks = {}          # (handled, name) -> (size, mtime_ns, kind): owner/ letters already classified
+        self._asks = {}          # (handled, name) -> (size, mtime_ns, kind): <owner>/ letters already classified
         self._opens = {}         # YYYY-MM-DD -> (open, oldest), this run's own readings
         self.doc = None
         self.computed_on = None  # the local date of the last full compute
         self._status = {"ok": False, "error": "not computed yet"}
 
+
+    @property
+    def roster(self):
+        """The roster given at construction, else the factory's (site.SITE.roster), read when used."""
+        return site.SITE.roster if self._roster is None else self._roster
     def _now(self):
         return datetime.datetime.fromtimestamp(self.clock(), self.tz)
 
     # -------------------------------------------------------------- the open items (every pass)
     def poll_open(self):
-        """List the top of owner/: (open, oldest days) for today, kept for the day and given to the history store.
-        -> (open, oldest) or None when owner/ cannot be listed."""
+        """List the top of <owner>/: (open, oldest days) for today, kept for the day and given to the history store.
+        -> (open, oldest) or None when <owner>/ cannot be listed."""
         now = self._now()
         today = now.date()
         n, oldest = 0, None
         try:
-            with os.scandir(os.path.join(self.root, OWNER)) as it:
+            with os.scandir(os.path.join(self.root, site.SITE.owner)) as it:
                 for e in it:
                     if e.name.startswith(".") or not e.name.endswith(".md") or not e.is_file(follow_symlinks=False):
                         continue
@@ -451,18 +474,18 @@ class HealthSource:
         return out
 
     def compute(self):
-        """The full recompute: read the vault files, list every mailbox, classify owner/'s new letters. -> the doc."""
+        """The full recompute: read the vault files, list every mailbox, classify <owner>/'s new letters. -> the doc."""
         now = self._now()
         today = now.date()
         src = {"ok": True, "letters": 0, "mailboxes": 0, "skipped": 0, "aliases": 0, "moved_paths": "missing",
                "decision_log": "missing", "upgrades": 0, "unknown_moves": 0, "skipped_entries": 0}
         aliases, ups = {}, []
         if self.vault:
-            text = _read_small(os.path.join(self.vault, MOVED_PATHS))
+            text = _read_small(os.path.join(self.vault, site.SITE.moved_paths or MOVED_PATHS))
             if text is not None:
                 aliases = parse_moved_paths(text, self.roster)
                 src["moved_paths"], src["aliases"] = "ok", len(aliases)
-            text = _read_small(os.path.join(self.vault, DECISION_LOG))
+            text = _read_small(os.path.join(self.vault, site.SITE.decision_log or DECISION_LOG))
             if text is not None:
                 ups, counts = parse_decision_log(text)
                 src["decision_log"], src["upgrades"] = "ok", counts["entries"]
@@ -474,11 +497,11 @@ class HealthSource:
                 self._status = {"ok": False, "error": "no correspondence directory"}
                 self.computed_on = today
             return self.doc
-        names = set(self.roster) | {OWNER} | set(aliases) | {b.lower() for b in boxes if b not in NOT_A_GROUP}
+        names = set(self.roster) | {site.SITE.owner} | set(aliases) | {b.lower() for b in boxes if b not in not_a_group()}
         known = sorted(names, key=len, reverse=True)
         letters, asks_seen = [], {}
         for box in boxes:
-            mailbox = _alias(box.lower(), aliases) if box not in NOT_A_GROUP else box
+            mailbox = _alias(box.lower(), aliases) if box not in not_a_group() else box
             for handled in (False, True):
                 path = os.path.join(self.root, box, *([HANDLED] if handled else []))
                 if handled:
@@ -496,7 +519,7 @@ class HealthSource:
                     if sender in self.exclude or mailbox in self.exclude:
                         continue
                     kind = None
-                    if mailbox == OWNER:
+                    if mailbox == site.SITE.owner:
                         key = (handled, name)
                         prev = self._asks.get(key)
                         if prev is not None and prev[0] == size and prev[1] == mtime_ns:
@@ -508,8 +531,8 @@ class HealthSource:
             src["mailboxes"] += 1
         src["letters"] = len(letters)
         days, wos = build_days(letters, today, self.roster,
-                               mailboxes={_alias(b.lower(), aliases) for b in boxes if b not in NOT_A_GROUP})
-        doc = {"groups": list(GROUPS), "days": days, "wos": wos, "upgrades": ups,
+                               mailboxes={_alias(b.lower(), aliases) for b in boxes if b not in not_a_group()})
+        doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups,
                "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}
         with self.lock:
             self._asks = asks_seen
@@ -547,19 +570,29 @@ class HealthSource:
 def main(argv=None):
     """Print the /api/health document for a correspondence tree (counts only), e.g. for the with/without graph check:
 
-        python3 collector/health_source.py CORRESPONDENCE --vault VAULT [--without graph] > health.json
+        python3 collector/health_source.py [--config FACTORY_TOML] [CORRESPONDENCE] [--vault VAULT] [--without NAME]
+
+    The roster, owner and time zone come from the factory's settings, as the collector reads them; CORRESPONDENCE and
+    --vault default to its correspondence folder and vault.
     """
     import argparse
     import json
     import sys
     import usage_source
     ap = argparse.ArgumentParser(description="print the mail health document (counts only)")
-    ap.add_argument("correspondence")
+    ap.add_argument("correspondence", nargs="?", default=None)
+    ap.add_argument("--config", default=None, help="factory.toml (default: $FACTORY_TOML, else the one beside the kit)")
     ap.add_argument("--vault", default=None)
     ap.add_argument("--without", action="append", default=[], metavar="NAME",
                     help="leave out the letters sent by or to NAME (repeatable)")
     args = ap.parse_args(argv)
-    hs = HealthSource(args.correspondence, usage_source.display_tz()[0], vault=args.vault, exclude=args.without)
+    try:
+        config = site.load_config(args.config)
+    except Exception as e:     # the settings are required, as for the collector
+        sys.exit("cannot read the factory's settings: %s" % e)
+    site.use(site.from_config(config))
+    hs = HealthSource(args.correspondence or config.correspondence, usage_source.display_tz()[0],
+                      vault=args.vault or config.vault_dir, exclude=args.without)
     hs.compute()
     hs.poll_open()
     st, doc = hs.document()

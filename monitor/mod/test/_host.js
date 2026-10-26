@@ -1,22 +1,22 @@
 // Stub host: a fake `$`, a fake `on`, and a manual clock. Not a test file.
 import { register } from '../hooks/register.js';
 
-export const ROOT = '/home/u/ELIOT';
+export const ROOT = '/srv/u/Toyworks';
 export const CANARY = 'CANARY_SECRET';
 
 export function makeHost({
-  cwd = `${ROOT}/pipelines/status`, env = {}, model = 'claude-opus-4-1', fetch, realTimers = false,
+  cwd = `${ROOT}/pipeworks/status`, env = {}, model = 'claude-opus-4-1', fetch, realTimers = false,
   pluginRoot = `${ROOT}/monitor/mod`, agents = [], usage,
 } = {}) {
   const calls = [];
   const usageCalls = [];
   let nowMs = 1000000;
   const timers = [];
-  const e0 = { HOME: '/home/u', XDG_RUNTIME_DIR: '/run/user/1000', ...env };
+  const e0 = { HOME: '/srv/u', XDG_RUNTIME_DIR: '/run/user/1000', ...env };
   const defaultFetch = async () => { return { ok: true, status: 200, headers: {}, text: '' }; };
   const doFetch = fetch || defaultFetch;
   const $ = {
-    plugin: { name: 'eliot-fleet-monitor', root: pluginRoot },
+    plugin: { name: 'factory-fleet-monitor', root: pluginRoot },
     env: { get: async (n) => e0[n] },
     session: {
       cwd: async () => cwd, model: async () => model,
@@ -73,7 +73,7 @@ export function makeHost({
 
 /** Events shaped per the type files, with CANARY in every content field. */
 export const EVENTS = {
-  'session.start': { cwd: `${ROOT}/pipelines`, surface: 'terminal', isInteractive: true },
+  'session.start': { cwd: `${ROOT}/pipeworks`, surface: 'terminal', isInteractive: true },
   'turn.start': { text: CANARY, turnId: 't1' },
   'tool.call:Bash': { tool: 'Bash', tool_use_id: 'u1', command: CANARY, description: CANARY },
   'tool.call:Read': { tool: 'Read', tool_use_id: 'u2', file_path: `/x/${CANARY}` },

@@ -26,7 +26,7 @@ draft: M4-M6 settle the final names as each part is made to read it.
 | `name` | required | `"ELIOT"` | fence banner, mailroom, monitor title, letters |
 | `slug` | lowercased `name` | `"eliot"` | env prefix, state dirs, tmux session of the monitor, cookie name |
 | `root` | required | `"~/Projects/ELIOT"` | every part (today: `ELIOT_ROOT`, `FLEET_ROOT`, script-relative guesses) |
-| `timezone` | required | `"Europe/Paris"` | mailroom dates, monitor reset times, capcheck cutoff |
+| `timezone` | `"UTC"` (M6; drafted as required) | `"Europe/Paris"` | mailroom dates, monitor reset times, capcheck cutoff |
 | `data_dir` | `"data"` | `"data"` | never read by agents; fleet-seal's scope; the fence's no-go |
 | `kit_release` | required | `"v9"` | pinned release; written by `fleet-apply kit vN` |
 
@@ -119,7 +119,7 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 | `stop_timeout_seconds` | 15 | 15 |
 | `claude_args` | `""` | `""` |
 | `plugin_dirs` | `["<kit>/monitor/mod"]` when the monitor is on | the mod |
-| `agent_env_var` | `"FACTORY_AGENT"` | `ELIOT_AGENT` today; the mod reads both until C |
+| `agent_env_var` | `"FACTORY_AGENT"` | `ELIOT_AGENT` today; ELIOT's live mod reads it until C. The kit's mod reads `FACTORY_AGENT` only (a literal: the mod cannot read a setting), so keep the default |
 | `env_log_dir` | `"$TMPDIR/<slug>-env-logs"` | `/tmp/eliot-env-logs` |
 | `env_stamp` | `".factory-env-complete"` | `.eliot-env-complete` today |
 
@@ -191,20 +191,20 @@ it); the `session_files` key of the M1 draft is dropped.
 
 ## `[mailroom]`
 
-The project map is the factory itself; a mailroom serving several factories reads several `factory.toml`
-files (`projects = [...]`). Host-side settings stay in the instance's `mailroom.json` until M6 decides.
+Decided M6: what belongs to the server stays in the instance's `mailroom.json` (`host`, `port`,
+`public_hosts`, `timezone`, `tmux_bin`, the project list), because one mailroom serves several factories.
+A project there is `{"factory": "<path>/factory.toml"}` and takes the rest from this table. The secret
+comes only from the environment (`MAILROOM_SECRET`); the service's interpreter is a placeholder in the unit
+template. Reading `factory.toml` needs Python 3.11+, so the mailroom's environment moves to 3.11+ at
+conversion; the explicit project form still runs on 3.10.
 
 | Key | Default | ELIOT |
 | --- | --- | --- |
-| `host` | `"127.0.0.1"` | same |
-| `port` | 8765 | 8765 |
-| `public_hosts` | `[]` | instance only, never in the kit |
-| `secret_env` | `"MAILROOM_SECRET"` | same |
-| `tmux_bin` | `"tmux"` | same |
 | `senders` | `["<owner.mailbox>", "claude_*"]` | `["owner", "claude_*"]` |
-| `poke_skip` | same as `senders` | same |
+| `poke_skip` | same as `senders`; plus every agent with `poke = false` | same |
 | `vault_exclude` | `[]` | `[]` |
-| `service_python` | required for the unit | the `mailroom` conda env |
+
+`project.timezone` dates the letters when `mailroom.json` sets no `timezone`.
 
 ## `[monitor]`
 
@@ -215,7 +215,7 @@ files (`projects = [...]`). Host-side settings stay in the instance's `mailroom.
 | `bind` | `"127.0.0.1"` | same |
 | `cookie_name` | `"<slug>_monitor"` | `eliot_monitor` |
 | `tmux_session` | `"<slug>-monitor"` | `eliot-monitor` |
-| `socket` | `"$XDG_RUNTIME_DIR/<slug>-monitor/mod.sock"` | same shape |
+| `socket` | `"$XDG_RUNTIME_DIR/<slug>-monitor/mod.sock"` | same shape. `factory-up` exports it, expanded, to every agent as `FACTORY_MONITOR_SOCKET` when `enabled` |
 | `history_db` | `"$XDG_STATE_HOME/<slug>-monitor/history.sqlite3"` | same shape |
 | `status_cmd` | none | `"pipelines/status/bin/eliot status --json"` |
 | `title` | `"FLEET"` | same |
@@ -226,6 +226,10 @@ files (`projects = [...]`). Host-side settings stay in the instance's `mailroom.
 | `model_weights` | `{opus=5, fable=5, sonnet=3, haiku=1, default=3}` | same |
 
 The usage target the monitor draws is `gate.threshold`; it no longer keeps its own 87.
+
+`socket` and `history_db` expand `~` and `$VARS`; an unset `$XDG_RUNTIME_DIR` or `$XDG_STATE_HOME` becomes
+`~/.local/state`. The collector sends the page `title`, `pace_tolerance`, the owner and the roster (kinds, table order)
+as the snapshot's `factory` block; `model_weights` weigh the history's token usage.
 
 ## `[ops]` (the `fleet-*` commands)
 

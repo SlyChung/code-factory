@@ -6,7 +6,7 @@ import socket
 import stat
 import unittest
 
-from _collector_support import (Clock, Tree, agent_ingest, collector, ev, hello, post, request)
+from _collector_support import (Clock, Tree, agent_ingest, collector, ev, factory_site, hello, post, request)
 
 NDJSON = {"Content-Type": "application/x-ndjson"}
 
@@ -79,7 +79,7 @@ class Lines(Base):
         t_seed = self.clock.t
         self.clock.t += 10
         self.assertEqual(self.post(hello()), 204)
-        a = self.agents()["pipelines"]
+        a = self.agents()["pipeworks"]
         self.assertEqual((a["kind"], a["parent"], a["model"], a["state"]), ("trade", None, "Opus", "idle"))
         t_idle = a["state_since"]
         self.clock.t += 30
@@ -88,7 +88,7 @@ class Lines(Base):
         self.clock.t += 5
         self.post(ev("tool", tool="Bash"), ev("task", title="Ingest the archive", done=6, total=9),
                   ev("context", context_pct=22, tokens={"input": 1200, "output": 340, "junk": 1}))
-        a = self.agents()["pipelines"]
+        a = self.agents()["pipeworks"]
         iso = self.app.iso
         self.assertEqual((a["tool"], a["context_pct"]), ("Bash", 22))
         self.assertEqual(a["task"], {"title": "Ingest the archive", "done": 6, "total": 9})
@@ -109,24 +109,24 @@ class Lines(Base):
                     ev("state", "has space", state="working"), ev("state", "x" * 65, state="working"),
                     ev("state", "a/b", state="working"), ev("state", 5, state="working")):
             self.assertEqual(request(self.t.sock, body=json.dumps(bad).encode() + b"\n")[0], 204, bad)
-        self.assertEqual(self.agents()["pipelines"]["state"], "idle")
+        self.assertEqual(self.agents()["pipeworks"]["state"], "idle")
         self.assertEqual(self.fleet.status()["dropped"], 5)
 
     def test_history_keeps_the_last_15_minutes_only(self):
         self.post(hello(), ev("state", state="working"), ev("tool", tool="Read"))
         self.clock.t += 20 * 60
         self.post(ev("state", state="waiting"))
-        h = self.agents()["pipelines"]["history"]
+        h = self.agents()["pipeworks"]["history"]
         self.assertEqual(h["tool_calls"], [])
         self.assertEqual([s["state"] for s in h["segments"]], ["working", "waiting"])
 
     def test_ping_touches_last_seen_never_last_update(self):
         self.post(hello(), ev("state", state="working"))
-        lu = self.agents()["pipelines"]["last_update"]
+        lu = self.agents()["pipeworks"]["last_update"]
         for _ in range(3):
             self.clock.t += 100
             self.assertEqual(self.post(ev("ping")), 204)
-        self.assertEqual(self.agents()["pipelines"]["last_update"], lu)
+        self.assertEqual(self.agents()["pipeworks"]["last_update"], lu)
         self.assertEqual(self.fleet.sessions["s1"].last_seen, self.clock.t)
         self.drained()
         self.post(ev("ping"))
@@ -147,25 +147,35 @@ class Lines(Base):
         st, _, body = request(self.t.sock, body=b"\n".join(bad + [good]) + b"\n")
         self.assertEqual((st, body), (204, b""))
         self.assertEqual(self.fleet.status()["dropped"], len(bad))
-        self.assertEqual(self.agents()["pipelines"]["state"], "working")
+        self.assertEqual(self.agents()["pipeworks"]["state"], "working")
+
+    def test_a_name_off_the_roster_is_dropped_with_its_session(self):
+        # the mod sends any roster-shaped stem it resolves; only the factory's roster gets a row. The hello is refused
+        # (400: the mod never resends the batch) and the session stays unknown (409 for what follows)
+        before = set(self.agents())
+        self.assertEqual(self.post(hello(agent="nope", session="s9"), ev("state", session="s9", state="working")), 400)
+        self.assertEqual(self.post(ev("state", session="s9", state="working")), 409)
+        self.assertEqual(set(self.agents()), before)
+        self.assertNotIn("nope", self.agents())
+        self.assertEqual(self.fleet.status()["dropped"], 1)
 
     def test_oversize_line_is_dropped_the_rest_applies(self):
         self.post(hello())
         big = b'{"v":1,"event":"tool","session":"s1","tool":"' + b"A" * 5000 + b'"}'
         self.assertEqual(self.post(big, ev("tool", tool="ok")), 204)
-        self.assertEqual(self.agents()["pipelines"]["tool"], "ok")
+        self.assertEqual(self.agents()["pipeworks"]["tool"], "ok")
         self.assertEqual(self.fleet.status()["dropped"], 1)
         edge = b'{"v":1,"event":"tool","session":"s1","tool":"x"}'
         edge += b" " * (4096 - len(edge))
         self.assertEqual(self.post(edge), 204)
-        self.assertEqual(self.agents()["pipelines"]["tool"], "x")
+        self.assertEqual(self.agents()["pipeworks"]["tool"], "x")
         self.assertEqual(self.fleet.status()["dropped"], 1)
 
     def test_unknown_keys_discarded_text_cleaned_and_capped(self):
         self.post(hello())
         self.post({"v": 1, "event": "tool", "session": "s1", "tool": "Bash", "cmd": "rm -rf /", "parent": "q"})
         self.post(ev("task", title="a\x1b[31mb\nc‮d", done=1, total=2, secret="x", waiting_message_id="msg-1"))
-        a = self.agents()["pipelines"]
+        a = self.agents()["pipeworks"]
         self.assertEqual((a["tool"], a["task"]["title"]), ("Bash", "a[31mbcd"))
         self.assertIsNone(a["waiting_message_id"])
         for word in ("rm -rf", "secret"):
@@ -174,10 +184,10 @@ class Lines(Base):
         self.assertEqual(len(agent_ingest.parse_line(json.dumps(ev("tool", tool="y" * 100)).encode())[1]["tool"]), 64)
 
     def test_roster_kinds(self):
-        self.assertEqual(agent_ingest.ROSTER, {"vault": "core", "orchestrator": "core", "inspector": "core",
-                                               "pipelines": "trade", "parsers": "trade", "dragoman": "daemon",
-                                               "sandman": "daemon", "trunk": "memory", "graph": "memory"})
-        for name, kind in agent_ingest.ROSTER.items():
+        self.assertEqual(factory_site.SITE.roster, {"vault": "core", "orchestrator": "core", "inspector": "core",
+                                                    "pipeworks": "trade", "parcels": "trade", "dragline": "daemon",
+                                                    "sandpit": "daemon", "trove": "memory", "graph": "memory"})
+        for name, kind in factory_site.SITE.roster.items():
             self.post(hello(name, session="s-" + name))
             self.assertEqual(self.agents()[name]["kind"], kind)
 
@@ -187,25 +197,25 @@ class Lines(Base):
         self.assertIn("tool_call", names)
         self.assertIn("agent", names)
         self.post(ev("subagent_stop", subagent="x1"))
-        self.assertIn(("agent_removed", {"id": "pipelines/gmail_ingest"}), self.drained())
+        self.assertIn(("agent_removed", {"id": "pipeworks/gmail_ingest"}), self.drained())
 
 
 class Subagents(Base):
     def test_object_ids_cap_and_heartbeat(self):
-        self.post(hello("parsers", "Sonnet"), ev("subagent_start", subagent="a", name="pdf_extract"))
-        s = self.agents()["parsers/pdf_extract"]
-        self.assertEqual((s["kind"], s["parent"], s["state"], s["model"], s["task"]), ("subagent", "parsers", "working", "Sonnet", None))
-        self.assertEqual([a["id"] for a in self.fleet.agents() if a["id"].startswith("parsers")], ["parsers", "parsers/pdf_extract"])
+        self.post(hello("parcels", "Sonnet"), ev("subagent_start", subagent="a", name="pdf_extract"))
+        s = self.agents()["parcels/pdf_extract"]
+        self.assertEqual((s["kind"], s["parent"], s["state"], s["model"], s["task"]), ("subagent", "parcels", "working", "Sonnet", None))
+        self.assertEqual([a["id"] for a in self.fleet.agents() if a["id"].startswith("parcels")], ["parcels", "parcels/pdf_extract"])
         self.post(ev("subagent_start", subagent="b", name="pdf_extract"))
-        self.assertIn("parsers/pdf_extract~2", self.agents())
+        self.assertIn("parcels/pdf_extract~2", self.agents())
         for i in range(agent_ingest.MAX_SUBAGENTS + 3):
             self.post(ev("subagent_start", subagent="k%d" % i, name="n%d" % i))
         self.assertEqual(len([a for a in self.fleet.agents() if a["kind"] == "subagent"]), agent_ingest.MAX_SUBAGENTS)
         self.clock.t += 40
         self.drained()
         self.post(ev("tool", tool="Bash"))
-        self.assertEqual(self.agents()["parsers/pdf_extract"]["last_update"], self.app.iso(self.clock.t))
-        self.assertTrue(any(e == "agent" and d["id"] == "parsers/pdf_extract" for e, d in self.drained()))
+        self.assertEqual(self.agents()["parcels/pdf_extract"]["last_update"], self.app.iso(self.clock.t))
+        self.assertTrue(any(e == "agent" and d["id"] == "parcels/pdf_extract" for e, d in self.drained()))
 
 
 class Lifecycle(Base):
@@ -214,11 +224,11 @@ class Lifecycle(Base):
         self.drained()
         self.clock.t += 50
         self.post(ev("bye"))
-        a = self.agents()["pipelines"]
+        a = self.agents()["pipeworks"]
         self.assertEqual((a["state"], a["tool"], a["state_since"]), ("offline", None, self.app.iso(self.clock.t)))
-        self.assertNotIn("pipelines/w", self.agents())
+        self.assertNotIn("pipeworks/w", self.agents())
         ev_ = self.drained()
-        self.assertIn(("agent_removed", {"id": "pipelines/w"}), ev_)
+        self.assertIn(("agent_removed", {"id": "pipeworks/w"}), ev_)
         self.assertEqual([d["state"] for e, d in ev_ if e == "agent"][-1], "offline")
         self.assertEqual(self.fleet.status(), {"ok": False, "error": "no mod connected"})
         self.assertEqual(self.post(ev("state", state="idle")), 409)     # the session is gone: it must say hello again
@@ -230,9 +240,9 @@ class Lifecycle(Base):
         self.assertEqual(self.fleet.sweep(), 0)               # exactly 300 s is still alive
         self.clock.t += 1
         self.assertEqual(self.fleet.sweep(), 1)
-        self.assertEqual(self.agents()["pipelines"]["state"], "offline")
-        self.assertNotIn("pipelines/w", self.agents())
-        self.assertIn(("agent_removed", {"id": "pipelines/w"}), self.drained())
+        self.assertEqual(self.agents()["pipeworks"]["state"], "offline")
+        self.assertNotIn("pipeworks/w", self.agents())
+        self.assertIn(("agent_removed", {"id": "pipeworks/w"}), self.drained())
         self.assertEqual(self.post(ev("ping")), 409)
         self.assertEqual(agent_ingest.SESSION_TIMEOUT, 300.0)
         self.assertEqual(agent_ingest.SWEEP_INTERVAL, 15.0)
@@ -244,14 +254,14 @@ class Lifecycle(Base):
         ing = agent_ingest.IngestServer(self.fleet, os.path.join(self.t.root, "s2", "m.sock"), sweep_interval=0.05)
         ing.start()
         self.addCleanup(ing.close)
-        self.assertTrue(wait_for(lambda: self.agents()["pipelines"]["state"] == "offline"))
+        self.assertTrue(wait_for(lambda: self.agents()["pipeworks"]["state"] == "offline"))
 
     def test_two_sessions_merge_and_one_timing_out_leaves_the_other(self):
         self.post(hello(session="A"), hello(session="B"))
         self.assertEqual(self.fleet.status()["sessions"], 2)
 
         def state():
-            return self.agents()["pipelines"]["state"]
+            return self.agents()["pipeworks"]["state"]
         self.post(ev("state", "A", state="idle"), ev("state", "B", state="waiting"))
         self.assertEqual(state(), "waiting")
         self.post(ev("state", "A", state="working"))
@@ -272,16 +282,16 @@ class Lifecycle(Base):
     def test_reconnect_after_offline_and_rehello(self):
         self.post(hello(), ev("bye"))
         self.post(hello(model="Haiku"))
-        self.assertEqual((self.agents()["pipelines"]["state"], self.agents()["pipelines"]["model"]), ("idle", "Haiku"))
+        self.assertEqual((self.agents()["pipeworks"]["state"], self.agents()["pipeworks"]["model"]), ("idle", "Haiku"))
         self.assertEqual(self.post(hello(model="Sonnet")), 204)       # a repeated hello is harmless
-        self.assertEqual(self.agents()["pipelines"]["model"], "Sonnet")
+        self.assertEqual(self.agents()["pipeworks"]["model"], "Sonnet")
         self.assertEqual(self.post(hello("vault")), 204)              # same session, other agent: dropped
         self.assertEqual(self.agents()["vault"]["state"], "offline")         # no session took vault over
 
     def test_no_mod_connected(self):
         snap = self.app.snapshot()
         # the whole roster is seeded as offline: a silent agent shows "no heartbeat" instead of vanishing
-        self.assertEqual([a["id"] for a in snap["agents"]], list(agent_ingest.ROSTER))
+        self.assertEqual([a["id"] for a in snap["agents"]], list(factory_site.SITE.roster))
         self.assertTrue(all(a["state"] == "offline" and a["task"] is None and a["tool"] is None for a in snap["agents"]))
         self.assertEqual(snap["sources"]["agents"], {"ok": False, "error": "no mod connected"})
 
@@ -331,9 +341,9 @@ class SocketFile(unittest.TestCase):
         old = os.environ.get("XDG_RUNTIME_DIR")
         try:
             os.environ["XDG_RUNTIME_DIR"] = "/run/user/1234"
-            self.assertEqual(collector.default_socket_path(), "/run/user/1234/eliot-monitor/mod.sock")
+            self.assertEqual(collector.default_socket_path(), "/run/user/1234/factory-monitor/mod.sock")
             del os.environ["XDG_RUNTIME_DIR"]
-            self.assertTrue(collector.default_socket_path().endswith("/.local/state/eliot-monitor/mod.sock"))
+            self.assertTrue(collector.default_socket_path().endswith("/.local/state/factory-monitor/mod.sock"))
         finally:
             if old is None:
                 os.environ.pop("XDG_RUNTIME_DIR", None)

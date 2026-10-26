@@ -7,7 +7,7 @@
   Vault      Moved Paths and the Decision Log's factory: lines (SPEC §10.3, §10.6)
   Schedule   the nightly recompute, open items every pass and per day in the history store
   Served     GET /api/health through the collector (login, range, 503 when off)
-  Privacy    what is read (names and sizes; only owner/'s header block) and that no slug, ask line, body, Decision
+  Privacy    what is read (names and sizes; only amelia/'s header block) and that no slug, ask line, body, Decision
              Log text or path reaches /api/health, the history file or stderr
 
 Temp dirs only; the real correspondence tree and vault are never touched."""
@@ -21,8 +21,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from _collector_support import REPO, Clock, Http, Tree, usage_source
+from _collector_support import REPO, Clock, Http, Tree, factory_site, usage_source
 
+import _samples
 import health_source as hs  # noqa: E402  (collector/ is on sys.path via _collector_support)
 import history_store as history_store_mod  # noqa: E402
 import letters_source  # noqa: E402
@@ -30,14 +31,14 @@ import letters_source  # noqa: E402
 TZ = datetime.timezone(datetime.timedelta(hours=-4))
 NOON = datetime.datetime(2026, 10, 12, 12, 0, tzinfo=TZ).timestamp()        # the sample's "today at noon"
 SAMPLE = os.path.join(REPO, "design", "fleet-monitor-mail-health", "sample-mail-health.json")
-TRADES, DAEMONS = ("pipelines", "parsers"), ("trunk", "dragoman", "sandman", "graph")
+TRADES, DAEMONS = ("pipeworks", "parcels"), ("trove", "dragline", "sandpit", "graph")
 ASK_LINE = {"hands": "please run the install script", "decision": "which option do you approve",
             "awareness": "for your information"}
 
 
 def load_sample():
-    with open(SAMPLE, encoding="utf-8") as f:
-        return json.load(f)
+    """The design sample, in the toy factory's names (tests/_samples.py)."""
+    return _samples.load("fleet-monitor-mail-health", "sample-mail-health.json")
 
 
 def write(path, text="x", size=None):
@@ -50,7 +51,7 @@ def write(path, text="x", size=None):
     return path
 
 
-def owner_letter(sender, kind, body="Body."):
+def amelia_letter(sender, kind, body="Body."):
     lines = ["**From:** %s" % sender, "**Subject:** S"]
     if kind != "none":
         lines.append("**Asking for:** %s" % ASK_LINE[kind])
@@ -60,11 +61,11 @@ def owner_letter(sender, kind, body="Body."):
 def sample_tree(root):
     """Build a correspondence tree from the sample. Per day: the routing matrix gives (sender group, mailbox group)
     files, the rest of each group's sent files go to everybody/, design sessions split by `ds`; work-order, ack and
-    copy slugs give wo / woTD / woOrch, ack and dist; owner/'s letters carry an Asking for line of their kind; the
-    9 newest-first owner/ letters from 10-05 on stay at the top (open 9, oldest 7 d at 10-12), the rest go to handled/.
+    copy slugs give wo / woTD / woOrch, ack and dist; amelia/'s letters carry an Asking for line of their kind; the
+    9 newest-first amelia/ letters from 10-05 on stay at the top (open 9, oldest 7 d at 10-12), the rest go to handled/.
     -> {day: {"woOrch": what the tree can give}}."""
     d = load_sample()
-    notes, owner = {}, []
+    notes, amelia = {}, []
     for r in d["days"]:
         day = "2026-" + r["d"]
         from_q = {k: v[0] for k, v in r["ds"].items()}
@@ -80,7 +81,7 @@ def sample_tree(root):
         rr = [0, 0, 0]
 
         def agent(g, i):
-            name = hs.GROUPS[g]
+            name = hs.groups()[g]
             if name == "trades":
                 return TRADES[i % 2]
             if name == "daemons":
@@ -109,14 +110,14 @@ def sample_tree(root):
         assert len(pick) == r["wo"], day
         for i in pick:
             flags[i] = "wo"
-        free = [i for i in range(len(files)) if flags[i] is None and files[i][1] != "owner"]
+        free = [i for i in range(len(files)) if flags[i] is None and files[i][1] != "amelia"]
         for i in free[:r["ack"]]:
             flags[i] = "ack"
         # copies: same sender, same kind of slug (plain, wo, ack), a different (mailbox, handled) slot
         need = r["files"] - r["dist"]
         pools = {}
         for i in range(len(files)):
-            if files[i][1] != "owner":
+            if files[i][1] != "amelia":
                 pools.setdefault((files[i][0], flags[i] or ""), []).append(i)
         head = list(range(len(files)))
         handled = [False] * len(files)
@@ -141,19 +142,19 @@ def sample_tree(root):
         ai = 0
         for i, (snd, box) in enumerate(files):
             f, h = flags[i], head[i]
-            slug = "wo-%d-task-%d" % (100 + h, h) if f == "wo" else "received-%d" % h if f == "ack" else "note-%d" % h
+            slug = "job-%d-task-%d" % (100 + h, h) if f == "wo" else "received-%d" % h if f == "ack" else "note-%d" % h
             name = "%s-%s-%s.md" % (day, snd, slug)
-            if box == "owner":
-                owner.append((day, name, owner_letter(snd, kinds[ai])))
+            if box == "amelia":
+                amelia.append((day, name, amelia_letter(snd, kinds[ai])))
                 ai += 1
                 continue
             write(os.path.join(root, box, *(["handled"] if handled[i] else []), name), "Body.\n")
         assert ai == len(kinds), day
         notes[day] = {"woOrch": n_orch, "dist": r["dist"] + need, "wd": r["wd"]}
-    owner.sort(key=lambda a: a[0], reverse=True)
-    top = [a for a in owner if a[0] >= "2026-10-05"][:8] + [a for a in owner if a[0] == "2026-10-05"][-1:]
-    for day, name, text in owner:
-        write(os.path.join(root, "owner", *([] if (day, name, text) in top else ["handled"]), name), text)
+    amelia.sort(key=lambda a: a[0], reverse=True)
+    top = [a for a in amelia if a[0] >= "2026-10-05"][:8] + [a for a in amelia if a[0] == "2026-10-05"][-1:]
+    for day, name, text in amelia:
+        write(os.path.join(root, "amelia", *([] if (day, name, text) in top else ["handled"]), name), text)
     return notes
 
 
@@ -176,6 +177,28 @@ class Base(unittest.TestCase):
         src = self.source(**kw)
         src.compute()
         return {r["d"]: r for r in src.doc["days"]}
+
+
+class CommandLine(Base):
+    def test_the_document_is_built_for_the_factory_in_the_settings(self):
+        self.put("vault/2026-10-09-orchestrator-a.md")
+        toml = os.path.join(self.tmp, "factory.toml")
+        with open(toml, "w") as h:
+            h.write(_samples.toy_factory_toml(self.tmp))
+        out = io.StringIO()
+        before = factory_site.SITE
+        self.addCleanup(factory_site.use, before)
+        factory_site.use(factory_site.Site())     # nothing known until the settings are read
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(hs.main(["--config", toml]), 0)
+        doc = json.loads(out.getvalue())
+        self.assertEqual(doc["groups"][-1], _samples.TOY_OWNER)
+        self.assertEqual(list(factory_site.SITE.roster), [r[0] for r in _samples.TOY_ROSTER])
+
+    def test_unreadable_settings_exit_with_the_reason(self):
+        with self.assertRaises(SystemExit) as e:
+            hs.main(["--config", os.path.join(self.tmp, "missing.toml"), self.root])
+        self.assertIn("cannot read the factory's settings", str(e.exception.code))
 
 
 class RoundTrip(Base):
@@ -221,22 +244,22 @@ class RoundTrip(Base):
 
 class Rules(Base):
     def test_sender_is_the_longest_known_name_else_up_to_the_next_dash(self):
-        known = sorted(["vault", "vault_agent", "claude_core", "owner", "orchestrator"], key=len, reverse=True)
-        al = {"vault_agent": "vault"}
-        self.assertEqual(hs.parse_name("2026-10-09-vault_agent-plan-x.md", known, al), ("2026-10-09", "vault", "plan-x"))
-        self.assertEqual(hs.parse_name("2026-10-09-claude_core-a-b.md", known, al), ("2026-10-09", "claude_core", "a-b"))
+        known = sorted(["vault", "vault_prior", "claude_alpha", "amelia", "orchestrator"], key=len, reverse=True)
+        al = {"vault_prior": "vault"}
+        self.assertEqual(hs.parse_name("2026-10-09-vault_prior-plan-x.md", known, al), ("2026-10-09", "vault", "plan-x"))
+        self.assertEqual(hs.parse_name("2026-10-09-claude_alpha-a-b.md", known, al), ("2026-10-09", "claude_alpha", "a-b"))
         self.assertEqual(hs.parse_name("2026-10-09-claude_new-a.md", known, al), ("2026-10-09", "claude_new", "a"))
         self.assertEqual(hs.parse_name("2026-10-09-vaultish-a.md", known, al), ("2026-10-09", "vaultish", "a"))
-        self.assertEqual(hs.parse_name("2026-10-09-owner.md", known, al), ("2026-10-09", "owner", ""))
+        self.assertEqual(hs.parse_name("2026-10-09-amelia.md", known, al), ("2026-10-09", "amelia", ""))
         for bad in ("README.md", "notes.md", "2026-13-01-vault-x.md", "2026-10-09-vault-x.txt", "2026-10-09.md"):
             self.assertIsNone(hs.parse_name(bad, known, al), bad)
 
     def test_groups(self):
-        self.assertEqual([hs.group_of(n, letters_source.agent_ingest.ROSTER) for n in
-                          ("vault", "orchestrator", "inspector", "pipelines", "parsers", "dragoman", "sandman", "trunk",
-                           "graph", "owner", "claude_core")],
+        self.assertEqual([hs.group_of(n, factory_site.SITE.roster) for n in
+                          ("vault", "orchestrator", "inspector", "pipeworks", "parcels", "dragline", "sandpit", "trove",
+                           "graph", "amelia", "claude_alpha")],
                          ["vault", "orchestrator", "inspector", "trades", "trades", "daemons", "daemons", "daemons",
-                          "daemons", "owner", "design"])
+                          "daemons", "amelia", "design"])
 
     def test_ask_kinds(self):
         self.assertEqual([hs.ask_kind(x) for x in (None, "", "  ", "please run the backup", "add a cron line",
@@ -246,16 +269,16 @@ class Rules(Base):
                           "awareness", "awareness"])
 
     def test_words_from_size_median_cap_and_copies(self):
-        # three distinct letters; one copied into two more mailbox slots (top of trunk, vault/handled)
+        # three distinct letters; one copied into two more mailbox slots (top of trove, vault/handled)
         self.put("vault/2026-10-09-orchestrator-a.md", size=630)          # 100 words
-        self.put("trunk/2026-10-09-orchestrator-a.md", size=630)
+        self.put("trove/2026-10-09-orchestrator-a.md", size=630)
         self.put("vault/handled/2026-10-09-orchestrator-a.md", size=630)
         self.put("vault/2026-10-09-inspector-b.md", size=2527)            # 401.1 words: over the cap
         self.put("inspector/2026-10-09-vault-c.md", size=2520)            # 400 words: not over
         d = self.days()["2026-10-09"]
         self.assertEqual((d["files"], d["dist"], d["words"], d["over"], d["wl"], d["med"]),
                          (5, 3, 100 + 401 + 400, 1, [100, 100, 100, 400, 401], 100))
-        self.put("pipelines/2026-10-09-orchestrator-d.md", size=63 * 50)  # 500 words: an even count of files
+        self.put("pipeworks/2026-10-09-orchestrator-d.md", size=63 * 50)  # 500 words: an even count of files
         self.assertEqual(self.days()["2026-10-09"]["med"], 250)
 
     def test_frozen_and_everybody_count_everywhere_but_the_matrix(self):
@@ -280,13 +303,13 @@ class Rules(Base):
         self.assertEqual(src.doc["sources"]["mail"]["skipped"], 1)    # README.md: a .md that is not a letter
 
     def test_work_orders_released_and_same_day(self):
-        self.put("pipelines/2026-10-09-orchestrator-wo-12-build.md")
-        self.put("trunk/2026-10-09-vault-wo-12-note.md")
-        self.put("vault/2026-10-10-pipelines-wo-12-done.md")
-        self.put("vault/handled/2026-10-10-pipelines-wo-12-done.md")      # a copy: one distinct letter
-        self.put("pipelines/2026-10-10-orchestrator-wo-7-x.md")
-        self.put("pipelines/2026-10-10-orchestrator-two-wo-3-and-wo-4.md")
-        self.put("pipelines/2026-10-10-orchestrator-swo-9.md")             # not wo-NN
+        self.put("pipeworks/2026-10-09-orchestrator-job-12-build.md")
+        self.put("trove/2026-10-09-vault-job-12-note.md")
+        self.put("vault/2026-10-10-pipeworks-job-12-done.md")
+        self.put("vault/handled/2026-10-10-pipeworks-job-12-done.md")      # a copy: one distinct letter
+        self.put("pipeworks/2026-10-10-orchestrator-job-7-x.md")
+        self.put("pipeworks/2026-10-10-orchestrator-two-job-3-and-job-4.md")
+        self.put("pipeworks/2026-10-10-orchestrator-swo-9.md")             # not wo-NN
         src = self.source()
         src.compute()
         days = {r["d"]: r for r in src.doc["days"]}
@@ -299,31 +322,31 @@ class Rules(Base):
 
     def test_acknowledgements_design_sessions_and_old_names(self):
         os.makedirs(os.path.join(self.vault, "03 Registers", "shared"))
-        write(os.path.join(self.vault, hs.MOVED_PATHS), "| Old | New |\n|---|---|\n| `vault_agent/` | `vault/` |\n")
+        write(os.path.join(self.vault, hs.MOVED_PATHS), "| Old | New |\n|---|---|\n| `vault_prior/` | `vault/` |\n")
         self.put("vault/2026-10-09-orchestrator-thanks-for-it.md")
         self.put("vault/2026-10-09-orchestrator-plan.md")
-        self.put("claude_core/2026-10-09-vault_agent-brief.md")
-        self.put("vault/2026-10-09-claude_core-reply.md")
+        self.put("claude_alpha/2026-10-09-vault_prior-brief.md")
+        self.put("vault/2026-10-09-claude_alpha-reply.md")
         self.put("orchestrator/2026-10-09-claude_new-hello.md")
         d = self.days(vault=self.vault)["2026-10-09"]
         self.assertEqual(d["ack"], 1)
-        self.assertEqual(d["ds"], {"claude_core": [1, 1], hs.UNKNOWN_SENDER: [1, 0]})   # claude_new has no mailbox
-        self.assertEqual(d["snd"], [1, 2, 0, 0, 0, 2, 0])                 # vault_agent is vault
+        self.assertEqual(d["ds"], {"claude_alpha": [1, 1], hs.UNKNOWN_SENDER: [1, 0]})   # claude_new has no mailbox
+        self.assertEqual(d["snd"], [1, 2, 0, 0, 0, 2, 0])                 # vault_prior is vault
         self.assertEqual(d["mx"][0 * 7 + 5], 1)                            # vault -> design
 
     def test_ds_serves_only_mailbox_names_and_counts_an_unknown_sender_under_one_fixed_key(self):
         self.put("vault/2026-10-09-orchestrator-a.md")
-        self.put("claude_core/2026-10-09-vault-b.md")
-        self.put("vault/2026-10-09-claude_core-c.md")                      # a known mailbox as sender: its own name
+        self.put("claude_alpha/2026-10-09-vault-b.md")
+        self.put("vault/2026-10-09-claude_alpha-c.md")                      # a known mailbox as sender: its own name
         before = self.days()["2026-10-09"]
         self.put("graph/2026-10-09-zqfragmentx-note.md")                   # the probe: a sender fragment, no such mailbox
         self.put("vault/2026-10-09-zqfragmenty-note.md")
         src = self.source()
         src.compute()
         d = {r["d"]: r for r in src.doc["days"]}["2026-10-09"]
-        self.assertEqual(d["ds"].get("claude_core"), [1, 1])
+        self.assertEqual(d["ds"].get("claude_alpha"), [1, 1])
         self.assertEqual(d["ds"][hs.UNKNOWN_SENDER], [2, 0])
-        self.assertEqual(sorted(d["ds"]), sorted(["claude_core", hs.UNKNOWN_SENDER]))
+        self.assertEqual(sorted(d["ds"]), sorted(["claude_alpha", hs.UNKNOWN_SENDER]))
         text = json.dumps(src.document()[1])
         self.assertNotIn("zqfragment", text)
         self.assertNotIn("zqfragment", json.dumps(src.doc))
@@ -336,11 +359,11 @@ class Rules(Base):
     def test_the_fixed_ds_key_cannot_be_a_mailbox_name(self):
         self.assertIsNone(letters_source.MAILBOX_RE.fullmatch(hs.UNKNOWN_SENDER))
 
-    def test_owner_asks_words_and_working_days(self):
-        self.put("owner/2026-10-09-vault-a.md", owner_letter("vault", "hands"))
-        self.put("owner/handled/2026-10-09-orchestrator-b.md", owner_letter("orchestrator", "decision"))
-        self.put("owner/2026-10-09-inspector-c.md", owner_letter("inspector", "awareness"))
-        self.put("owner/2026-10-09-trunk-d.md", owner_letter("trunk", "none"))
+    def test_amelia_asks_words_and_working_days(self):
+        self.put("amelia/2026-10-09-vault-a.md", amelia_letter("vault", "hands"))
+        self.put("amelia/handled/2026-10-09-orchestrator-b.md", amelia_letter("orchestrator", "decision"))
+        self.put("amelia/2026-10-09-inspector-c.md", amelia_letter("inspector", "awareness"))
+        self.put("amelia/2026-10-09-trove-d.md", amelia_letter("trove", "none"))
         for i in range(16):
             self.put("vault/2026-10-09-orchestrator-n%d.md" % i)
         for i in range(19):
@@ -351,8 +374,8 @@ class Rules(Base):
         d = days["2026-10-09"]
         self.assertEqual((d["toA"], d["ask"], d["files"], d["wd"]), (4, [1, 1, 1, 1], 20, True))
         size = sum(os.path.getsize(os.path.join(self.root, p)) for p in (
-            "owner/2026-10-09-vault-a.md", "owner/handled/2026-10-09-orchestrator-b.md", "owner/2026-10-09-inspector-c.md",
-            "owner/2026-10-09-trunk-d.md"))
+            "amelia/2026-10-09-vault-a.md", "amelia/handled/2026-10-09-orchestrator-b.md", "amelia/2026-10-09-inspector-c.md",
+            "amelia/2026-10-09-trove-d.md"))
         self.assertEqual(d["wA"], round(size / 6.3))
         self.assertEqual((days["2026-10-10"]["files"], days["2026-10-10"]["wd"]), (0, False))   # a day without mail
         self.assertFalse(days["2026-10-11"]["wd"])                                              # 19 files
@@ -366,9 +389,9 @@ class Rules(Base):
         self.assertEqual(sorted(self.days()), ["2026-10-11", "2026-10-12"])
 
     def test_without_drops_letters_from_and_to_a_name(self):
-        self.put("graph/2026-10-11-trunk-a.md")
-        self.put("trunk/2026-10-11-graph-b.md")
-        self.put("trunk/2026-10-11-vault-c.md")
+        self.put("graph/2026-10-11-trove-a.md")
+        self.put("trove/2026-10-11-graph-b.md")
+        self.put("trove/2026-10-11-vault-c.md")
         self.assertEqual(self.days()["2026-10-11"]["files"], 3)
         self.assertEqual(self.days(exclude=("graph",))["2026-10-11"]["files"], 1)
 
@@ -381,12 +404,12 @@ class Rules(Base):
 
 class Vault(Base):
     def test_moved_paths_arrows_and_tables(self):
-        roster = letters_source.agent_ingest.ROSTER
-        text = ("# Moved Paths\n\n- `_claude_docs/vault_agent/` → `vault/` (2026-10-10)\n"
-                "- memory_trunk -> trunk\n| dragoman_daemon | dragoman | 10-10 |\n| sandman_daemon/ | sandman/ |\n"
+        roster = factory_site.SITE.roster
+        text = ("# Moved Paths\n\n- `_old_docs/vault_prior/` → `vault/` (2026-10-10)\n"
+                "- memory_trove -> trove\n| dragline_daemon | dragline | 10-10 |\n| sandpit_daemon/ | sandpit/ |\n"
                 "- `01 Method/old.md` → `01 Method/new.md`\n- random_tool → other_tool\n| Old | New |\n")
-        self.assertEqual(hs.parse_moved_paths(text, roster), {"vault_agent": "vault", "memory_trunk": "trunk",
-                                                              "dragoman_daemon": "dragoman", "sandman_daemon": "sandman"})
+        self.assertEqual(hs.parse_moved_paths(text, roster), {"vault_prior": "vault", "memory_trove": "trove",
+                                                              "dragline_daemon": "dragline", "sandpit_daemon": "sandpit"})
 
     def test_decision_log_factory_lines(self):
         text = "\n".join([
@@ -432,7 +455,7 @@ class Vault(Base):
         m = src.doc["sources"]["mail"]
         self.assertEqual((m["moved_paths"], m["decision_log"], m["upgrades"]), ("missing", "missing", 0))
         write(os.path.join(self.vault, hs.DECISION_LOG), "## 2026-10-10\n- factory: A | B | kind: mail | moves: x, words\n")
-        write(os.path.join(self.vault, hs.MOVED_PATHS), "- vault_agent → vault\n")
+        write(os.path.join(self.vault, hs.MOVED_PATHS), "- vault_prior → vault\n")
         src.compute()
         m = src.doc["sources"]["mail"]
         self.assertEqual((m["moved_paths"], m["aliases"], m["decision_log"], m["upgrades"], m["unknown_moves"]),
@@ -457,14 +480,14 @@ class Schedule(Base):
     def test_open_items_every_pass_and_per_day_in_the_history(self):
         store = history_store_mod.HistoryStore(":memory:", lambda ts: str(ts), clock=self.clock)
         self.addCleanup(store.close)
-        self.put("owner/2026-10-05-vault-a.md", owner_letter("vault", "hands"))
-        self.put("owner/2026-10-11-vault-b.md", owner_letter("vault", "decision"))
-        self.put("owner/handled/2026-10-01-vault-c.md", owner_letter("vault", "decision"))
+        self.put("amelia/2026-10-05-vault-a.md", amelia_letter("vault", "hands"))
+        self.put("amelia/2026-10-11-vault-b.md", amelia_letter("vault", "decision"))
+        self.put("amelia/handled/2026-10-01-vault-c.md", amelia_letter("vault", "decision"))
         src = self.source(store=store)
         src.poll()
         self.assertEqual(store.mail_opens(), {"2026-10-12": (2, 7)})
-        os.rename(os.path.join(self.root, "owner", "2026-10-05-vault-a.md"),
-                  os.path.join(self.root, "owner", "handled", "2026-10-05-vault-a.md"))
+        os.rename(os.path.join(self.root, "amelia", "2026-10-05-vault-a.md"),
+                  os.path.join(self.root, "amelia", "handled", "2026-10-05-vault-a.md"))
         self.clock.t += 3600
         src.poll()                                                        # not due: the open count still moves
         self.assertEqual(store.mail_opens(), {"2026-10-12": (1, 1)})
@@ -483,14 +506,14 @@ class Schedule(Base):
         src2.compute()
         self.assertEqual(src2.document()[1]["days"][-2]["open"], 1)
 
-    def test_no_letters_in_owner_reads_zero(self):
-        os.makedirs(os.path.join(self.root, "owner"))
+    def test_no_letters_in_amelia_reads_zero(self):
+        os.makedirs(os.path.join(self.root, "amelia"))
         self.assertEqual(self.source().poll_open(), (0, 0))
         self.assertIsNone(hs.HealthSource(os.path.join(self.tmp, "gone"), TZ, clock=self.clock).poll_open())
 
     def test_the_range(self):
         for d in ("2026-10-09", "2026-10-10", "2026-10-11"):
-            self.put("vault/%s-orchestrator-wo-%s-a.md" % (d, d[-1]))
+            self.put("vault/%s-orchestrator-job-%s-a.md" % (d, d[-1]))
         src = self.source()
         src.compute()
         st, doc = src.document("from=2026-10-10&to=2026-10-11")
@@ -507,7 +530,7 @@ class Served(unittest.TestCase):
         self.t.write_meter()
         self.corr = os.path.join(self.t.root, "correspondence")
         write(os.path.join(self.corr, "vault", "2026-10-11-orchestrator-a.md"))
-        write(os.path.join(self.corr, "owner", "2026-10-11-vault-b.md"), owner_letter("vault", "decision"))
+        write(os.path.join(self.corr, "amelia", "2026-10-11-vault-b.md"), amelia_letter("vault", "decision"))
         self.vault = os.path.join(self.t.root, "vault")
         write(os.path.join(self.vault, hs.DECISION_LOG), "- 2026-10-10 factory: A | B | kind: baseline\n")
         self.clock = Clock(NOON)
@@ -523,7 +546,7 @@ class Served(unittest.TestCase):
         self.assertEqual((doc["days"][0]["toA"], doc["days"][0]["ask"]), (1, [0, 1, 0, 0]))
         self.assertEqual((doc["days"][-1]["open"], doc["days"][-1]["oldest"]), (1, 1))
         self.assertEqual([u["short"] for u in doc["upgrades"]], ["A"])
-        self.assertEqual(doc["groups"], list(hs.GROUPS))
+        self.assertEqual(doc["groups"], list(hs.groups()))
         self.assertEqual(h.get_json("/api/health?from=2026-10-12")[1]["days"][0]["d"], "2026-10-12")
         self.assertEqual(h.get_json("/api/health?from=bad")[0], 400)
         snap = app.snapshot()
@@ -557,13 +580,13 @@ class Privacy(Base):
         self.vault = os.path.join(self.tmp, "PATH-CANARY", "vault")
         body = "**Subject:** SUBJ-CANARY\n\nBODY-CANARY " + "z" * 3000 + "\n"
         self.put("vault/2026-10-11-orchestrator-SLUG-CANARY-a.md", "**Asking for:** ASK-CANARY run it\n" + body)
-        self.put("claude_core/2026-10-11-vault-SLUG-CANARY-wo-5.md", body)
-        self.put("owner/2026-10-11-inspector-SLUG-CANARY-b.md",
+        self.put("claude_alpha/2026-10-11-vault-SLUG-CANARY-job-5.md", body)
+        self.put("amelia/2026-10-11-inspector-SLUG-CANARY-b.md",
                  "**From:** inspector\n**Subject:** SUBJ-CANARY\n**Asking for:** ASK-CANARY which one\n\nBODY-CANARY\n")
         self.put("_frozen/2026-10-11-vault-SLUG-CANARY-c.md", body)
         write(os.path.join(self.vault, hs.DECISION_LOG),
               "## 2026-10-10\nLOG-CANARY a decision that is not for this screen\n- factory: Move | Fleet move | kind: baseline\n")
-        write(os.path.join(self.vault, hs.MOVED_PATHS), "LOG-CANARY\n- vault_agent → vault\n")
+        write(os.path.join(self.vault, hs.MOVED_PATHS), "LOG-CANARY\n- vault_prior → vault\n")
 
     def check(self, text, where):
         for c in CANARIES:
@@ -589,7 +612,7 @@ class Privacy(Base):
             src.compute()
             src.poll_open()
         letters_opened = [p for p in opened if p.startswith(self.root)]
-        self.assertEqual(letters_opened, [os.path.join(self.root, "owner", "2026-10-11-inspector-SLUG-CANARY-b.md")])
+        self.assertEqual(letters_opened, [os.path.join(self.root, "amelia", "2026-10-11-inspector-SLUG-CANARY-b.md")])
         self.assertEqual(sorted(p for p in opened if p.startswith(self.vault)),
                          sorted(os.path.join(self.vault, p) for p in (hs.MOVED_PATHS, hs.DECISION_LOG)))
         self.assertLessEqual(sum(reads), letters_source.CHUNK * 2)        # the header block, not the letter
@@ -633,8 +656,8 @@ class Privacy(Base):
         vault = os.path.join(t.root, "PATH-CANARY", "vault")
         shutil.copytree(self.root, corr)
         shutil.copytree(self.vault, vault)
-        cmd = [sys.executable, os.path.join(REPO, "collector", "collector.py"), "--port", "0", "--eliot-root", t.root,
-               "--meter", t.meter, "--eliot-cmd", t.eliot, "--socket", t.sock, "--correspondence", corr, "--vault", vault,
+        cmd = [sys.executable, os.path.join(REPO, "collector", "collector.py"), "--port", "0", "--config", t.factory_toml(),
+               "--meter", t.meter, "--status-cmd", t.status, "--socket", t.sock, "--correspondence", corr, "--vault", vault,
                "--no-history", "--poll-interval", "0.2"]
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=t.root)
         killer = threading.Timer(30, p.kill)

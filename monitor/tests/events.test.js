@@ -3,8 +3,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const L = require("../static/logic.js");
+const S = require("./_samples.js");   // the toy factory and the design samples translated into it
 
-const snap = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "design", "fleet-monitor-handoff", "sample-snapshot.json"), "utf8"));
+const snap = S.load("fleet-monitor-handoff", "sample-snapshot.json");
+L.configure(S.factory());
 const NOW = Date.parse(snap.now);
 const byId = (s, id) => s.agents.find((a) => a.id === id);
 const ag = (over) => Object.assign({ id: "x", name: "x", kind: "core", parent: null, model: "Opus", state: "working",
@@ -17,16 +19,16 @@ test("applyEvent agent: upsert by id keeps position, appends new, never mutates 
   assert.equal(JSON.stringify(snap), before);
   assert.equal(s2.agents.length, 12);
   assert.equal(s2.agents[0].tool, "Bash");
-  const s3 = L.applyEvent(s2, "agent", ag({ id: "pipelines/new", kind: "subagent", parent: "pipelines" }));
+  const s3 = L.applyEvent(s2, "agent", ag({ id: "pipeworks/new", kind: "subagent", parent: "pipeworks" }));
   assert.equal(s3.agents.length, 13);
-  assert.equal(s3.agents[12].id, "pipelines/new");
+  assert.equal(s3.agents[12].id, "pipeworks/new");
   assert.equal(L.applyEvent(snap, "agent", { name: "no id" }), snap);
 });
 
 test("applyEvent agent_removed: drops the agent; unknown id is a no-op (identity)", () => {
-  const s2 = L.applyEvent(snap, "agent_removed", { id: "pipelines/gmail_ingest" });
+  const s2 = L.applyEvent(snap, "agent_removed", { id: "pipeworks/gmail_ingest" });
   assert.equal(s2.agents.length, 11);
-  assert.equal(byId(s2, "pipelines/gmail_ingest"), undefined);
+  assert.equal(byId(s2, "pipeworks/gmail_ingest"), undefined);
   assert.equal(L.applyEvent(snap, "agent_removed", { id: "nope" }), snap);
 });
 
@@ -108,11 +110,11 @@ test("removalPhase: linger 8 s, collapse 300 ms, then gone", () => {
 });
 
 test("sections: spawn order wins over state_since, so a state change does not reorder subagents", () => {
-  const agents = snap.agents.map((a) => (a.id === "pipelines/gmail_ingest" ? Object.assign({}, a, { state_since: snap.now }) : a));
+  const agents = snap.agents.map((a) => (a.id === "pipeworks/gmail_ingest" ? Object.assign({}, a, { state_since: snap.now }) : a));
   const ids = (s) => s.find((x) => x.key === "trades").items.map((i) => i.agent.id);
-  assert.deepEqual(ids(L.sections(agents)).slice(0, 3), ["pipelines", "pipelines/attachment_store", "pipelines/gmail_ingest"]);
-  const spawn = { "pipelines/gmail_ingest": 1, "pipelines/attachment_store": 2 };
-  assert.deepEqual(ids(L.sections(agents, { spawn })).slice(0, 3), ["pipelines", "pipelines/gmail_ingest", "pipelines/attachment_store"]);
+  assert.deepEqual(ids(L.sections(agents)).slice(0, 3), ["pipeworks", "pipeworks/attachment_store", "pipeworks/gmail_ingest"]);
+  const spawn = { "pipeworks/gmail_ingest": 1, "pipeworks/attachment_store": 2 };
+  assert.deepEqual(ids(L.sections(agents, { spawn })).slice(0, 3), ["pipeworks", "pipeworks/gmail_ingest", "pipeworks/attachment_store"]);
 });
 
 test("formatTimeAt: HH:MM:SS at a fixed offset", () => {

@@ -6,6 +6,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const sdir = path.join(root, "static");
 const read = (p) => fs.readFileSync(p, "utf8");
+const S = require("./_samples.js");   // the toy factory and the design samples translated into it
 
 test("no http(s) URLs in index.html, app.css, app.js, health.js, health-logic.js", () => {
   for (const f of ["index.html", "app.css", "app.js", "health.js", "health-logic.js"]) {
@@ -42,9 +43,12 @@ test("login.html asset URLs are absolute /static/ URLs, each an existing file, a
   checkAbsolute("login.html", refs);
 });
 
-test("tokens.css is byte-identical to the design copy", () => {
+test("tokens.css is byte-identical to the design copy but for the owner in one comment", () => {
   const a = fs.readFileSync(path.join(sdir, "tokens.css"));
-  const b = fs.readFileSync(path.join(root, "design/fleet-monitor-handoff/static/tokens.css"));
+  // the design copy names its factory's owner in one comment; the page's says "the owner" there
+  const owner = S.sampleNames().owner, Owner = owner.charAt(0).toUpperCase() + owner.slice(1);
+  const b = Buffer.from(fs.readFileSync(path.join(root, "design/fleet-monitor-handoff/static/tokens.css"), "utf8")
+    .replace("needs " + Owner + "'s input", "needs the owner's input"));
   assert.ok(a.equals(b));
 });
 

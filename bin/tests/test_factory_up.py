@@ -77,7 +77,7 @@ import json, os, sys
 var = os.environ.get("FAKE_AGENT_VAR", "FACTORY_AGENT")
 open(os.path.join(os.environ["FAKE_SB"], "claude.log"), "a").write(json.dumps({
     "argv": sys.argv[1:], "cwd": os.getcwd(), "agent": os.environ.get(var),
-    "plugins": os.environ.get("CLAUDE_CODE_PLUGIN_DIRS")}) + "\n")
+    "plugins": os.environ.get("CLAUDE_CODE_PLUGIN_DIRS"), "socket": os.environ.get("FACTORY_MONITOR_SOCKET")}) + "\n")
 '''
 
 ROSTER = """
@@ -123,7 +123,7 @@ class Sandbox(unittest.TestCase):
         self.toml = os.path.join(self.sb, "factory.toml")
         self.write_toml()
 
-    def write_toml(self, launcher="", roster=ROSTER):
+    def write_toml(self, launcher="", roster=ROSTER, extra=""):
         with open(self.toml, "w") as h:
             h.write(textwrap.dedent('''\
                 [project]
@@ -141,7 +141,7 @@ class Sandbox(unittest.TestCase):
                 stop_timeout_seconds = 1
                 env_log_dir = "%s"
                 %s
-                ''') % (self.root, os.path.join(self.sb, "logs"), launcher) + roster)
+                ''') % (self.root, os.path.join(self.sb, "logs"), launcher) + extra + roster)
 
     def make_env(self, name, complete=True):
         d = os.path.join(self.sb, "envs", name)
@@ -151,7 +151,7 @@ class Sandbox(unittest.TestCase):
 
     def run_up(self, *args, **env):
         e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb)
-        for inherited in ("CLAUDE_ARGS", "CLAUDE_CODE_PLUGIN_DIRS", "CREATE_ENVS"):
+        for inherited in ("CLAUDE_ARGS", "CLAUDE_CODE_PLUGIN_DIRS", "CREATE_ENVS", "FACTORY_MONITOR_SOCKET"):
             e.pop(inherited, None)
         e.update(env)
         r = subprocess.run(["bash", FACTORY_UP] + list(args), capture_output=True, text=True, env=e, timeout=120)
@@ -204,6 +204,19 @@ class TestUp(Sandbox):
         got = self.launched()["builders"]
         kit = os.path.dirname(BIN)
         self.assertEqual(got["plugins"], os.path.join(kit, "monitor", "mod") + ":" + os.path.join(os.path.realpath(self.root), "plugins", "extra"))
+
+    def test_the_monitor_socket_is_injected_expanded(self):
+        self.run_up("up", "builders", XDG_RUNTIME_DIR=os.path.join(self.sb, "run"))
+        self.assertEqual(self.launched()["builders"]["socket"], os.path.join(self.sb, "run", "toy-monitor", "mod.sock"))
+        self.write_toml(extra='[monitor]\nsocket = "~/sockets/$TOY_SOCK.sock"\n\n')
+        self.run_up("up", "orchestrator", HOME=os.path.join(self.sb, "home"), TOY_SOCK="mod")
+        self.assertEqual(self.launched()["orchestrator"]["socket"], os.path.join(self.sb, "home", "sockets", "mod.sock"))
+
+    def test_no_monitor_socket_when_the_monitor_is_off(self):
+        self.write_toml(extra='[monitor]\nenabled = false\n\n')
+        self.run_up("up", "builders")
+        self.assertIsNone(self.launched()["builders"]["socket"])
+        self.assertEqual(self.launched()["builders"]["agent"], "builders")
 
     def test_no_plugin_dirs_sets_no_variable(self):
         self.run_up("up", "builders")

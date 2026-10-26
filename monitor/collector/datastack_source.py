@@ -1,4 +1,4 @@
-"""Data stack: the stdout JSON document of `eliot status --json`, passed through untouched.
+"""Data stack: the stdout JSON document of the factory's status command (monitor.status_cmd), passed through untouched.
 
 The command is run without a shell, with a timeout, at most once per CACHE_SECONDS (the result of a failure is
 cached for the same time, so a broken command is not retried faster than a working one). The document is parsed
@@ -15,8 +15,9 @@ MAX_OUTPUT = 4 * 1024 * 1024
 
 
 class DataStackSource:
-    def __init__(self, argv, clock=time.monotonic, timeout=TIMEOUT, cache_seconds=CACHE_SECONDS):
+    def __init__(self, argv, clock=time.monotonic, timeout=TIMEOUT, cache_seconds=CACHE_SECONDS, cwd=None):
         self.argv = list(argv)
+        self.cwd = cwd             # project.root: a relative status command is the factory's own
         self.clock = clock
         self.timeout = timeout
         self.cache_seconds = cache_seconds
@@ -41,7 +42,8 @@ class DataStackSource:
         self.runs += 1
         try:
             p = subprocess.run(self.argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL, timeout=self.timeout, check=False)
+                               stderr=subprocess.DEVNULL, timeout=self.timeout, check=False,
+                               cwd=self.cwd)
         except subprocess.TimeoutExpired:
             return None, {"ok": False, "error": "timeout after %gs" % self.timeout}
         except (OSError, ValueError) as e:

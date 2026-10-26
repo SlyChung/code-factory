@@ -1,4 +1,4 @@
-"""Usage and data-stack sources of the collector (WO-58a). Temp dirs only; the only program run is a fake script."""
+"""Usage and data-stack sources of the collector . Temp dirs only; the only program run is a fake script."""
 import datetime
 import json
 import os
@@ -183,11 +183,11 @@ class DataStack(unittest.TestCase):
         self.mono = Clock(1000.0)
 
     def src(self, **kw):
-        return datastack_source.DataStackSource([self.t.eliot], clock=self.mono, **kw)
+        return datastack_source.DataStackSource([self.t.status], clock=self.mono, **kw)
 
     def test_passthrough_keeps_every_key_and_the_order(self):
         text = '{"zeta": 1, "schema": 1, "stats": {"b": {"title": "B", "value": null, "error": {"code": "x"}}, "a": {"value": [3, 1, 2]}}, "généré": "ü", "empty": {}}'
-        self.t.write_eliot(stdout=text)
+        self.t.write_status(stdout=text)
         doc, src = self.src().get()
         self.assertEqual(src, {"ok": True})
         self.assertEqual(doc, json.loads(text))
@@ -197,7 +197,7 @@ class DataStack(unittest.TestCase):
 
     def test_snapshot_and_endpoint_carry_it_untouched(self):
         text = '{"z": [1, {"y": 2, "x": 1}], "a": "é"}'
-        self.t.write_eliot(stdout=text)
+        self.t.write_status(stdout=text)
         app = self.t.app()
         snap = app.snapshot()
         self.assertEqual(snap["data_stack"], json.loads(text))
@@ -213,7 +213,7 @@ class DataStack(unittest.TestCase):
             "empty": dict(stdout=""),
         }
         for name, kw in cases.items():
-            self.t.write_eliot(**kw)
+            self.t.write_status(**kw)
             doc, src = self.src().get()
             self.assertIsNone(doc, name)
             self.assertEqual(set(src), {"ok", "error"}, name)
@@ -226,7 +226,7 @@ class DataStack(unittest.TestCase):
         self.assertNotIn(self.t.root, src["error"])
 
     def test_timeout(self):
-        self.t.write_eliot(stdout="{}", sleep=5)
+        self.t.write_status(stdout="{}", sleep=5)
         s = self.src(timeout=0.5)
         doc, src = s.get()
         self.assertIsNone(doc)
@@ -244,7 +244,7 @@ class DataStack(unittest.TestCase):
         self.mono.t += 2
         s.get()
         self.assertEqual(self.t.runs(), 2)
-        self.t.write_eliot(exit_code=1)       # a failure is cached for the same window
+        self.t.write_status(exit_code=1)       # a failure is cached for the same window
         self.mono.t += 31
         s.get()
         s.get()
@@ -253,10 +253,10 @@ class DataStack(unittest.TestCase):
 
     def test_only_the_fake_script_runs_and_no_shell(self):
         s = self.src()
-        self.assertEqual(s.argv, [self.t.eliot])
-        self.assertTrue(self.t.eliot.startswith(self.t.root))
+        self.assertEqual(s.argv, [self.t.status])
+        self.assertTrue(self.t.status.startswith(self.t.root))
         # a "command" with shell metacharacters is one argv item, not interpreted
-        evil = datastack_source.DataStackSource([self.t.eliot + "; touch " + os.path.join(self.t.root, "pwned")], clock=self.mono)
+        evil = datastack_source.DataStackSource([self.t.status + "; touch " + os.path.join(self.t.root, "pwned")], clock=self.mono)
         self.assertIsNone(evil.get()[0])
         self.assertFalse(os.path.exists(os.path.join(self.t.root, "pwned")))
 
@@ -265,11 +265,48 @@ class DataStack(unittest.TestCase):
         self.assertIsNone(doc)
         self.assertEqual(src["error"], "no command configured")
 
-    def test_default_command_parsing_uses_the_eliot_root(self):
+    def test_defaults_are_left_to_the_settings(self):
         ap = collector.build_parser().parse_args([])
-        self.assertEqual(ap.port, 8765)
-        self.assertIsNone(ap.eliot_cmd)
+        self.assertIsNone(ap.port)          # monitor.port
+        self.assertIsNone(ap.status_cmd)    # monitor.status_cmd
+        self.assertIsNone(ap.config)        # $FACTORY_TOML, else factory.toml beside the kit
         self.assertFalse(ap.enable_handled)
+
+    def test_settings_reach_the_collector_before_it_starts(self):
+        import contextlib
+        import io
+        import factory_site
+        import health_source
+        import history_store
+        saved = (factory_site.SITE, collector.COOKIE_NAME, health_source.RECOMPUTE_AT, health_source.WORKING_DAY_FILES,
+                 history_store.MODEL_WEIGHT, history_store.DEFAULT_MODEL_WEIGHT)
+
+        def restore():
+            factory_site.use(saved[0])
+            collector.COOKIE_NAME, health_source.RECOMPUTE_AT, health_source.WORKING_DAY_FILES = saved[1:4]
+            history_store.MODEL_WEIGHT, history_store.DEFAULT_MODEL_WEIGHT = saved[4:]
+        self.addCleanup(restore)
+        t = Tree()
+        self.addCleanup(t.close)
+        toml = t.factory_toml(extra='\n[monitor]\ntitle = "TOYS"\ncookie_name = "toy_cookie"\ntmux_session = "toy-mon"\n'
+                                    'recompute_at = "04:30"\nworking_day_files = 7\npace_tolerance = 2.5\n'
+                                    'model_weights = {opus = 4, haiku = 2, default = 1}\n')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            collector.main(["--config", toml, "--print-tmux-session"])
+        self.assertEqual(out.getvalue(), "toy-mon\n")
+        with self.assertRaises(SystemExit):      # stops at the argument checks, after the settings are applied
+            collector.main(["--config", toml, "--poll-interval", "0"])
+        self.assertEqual(collector.COOKIE_NAME, "toy_cookie")
+        self.assertEqual((health_source.RECOMPUTE_AT, health_source.WORKING_DAY_FILES), ((4, 30), 7))
+        self.assertEqual((history_store.MODEL_WEIGHT, history_store.DEFAULT_MODEL_WEIGHT), ({"Opus": 4.0, "Haiku": 2.0}, 1.0))
+        block = factory_site.SITE.block()
+        self.assertEqual((block["title"], block["pace_tolerance"], block["owner"]["mailbox"]), ("TOYS", 2.5, "amelia"))
+
+    def test_unreadable_settings_stop_the_collector_with_the_reason(self):
+        with self.assertRaises(SystemExit) as e:
+            collector.main(["--config", "/nonexistent/factory.toml"])
+        self.assertIn("cannot read the factory's settings", str(e.exception.code))
 
 
 class PollBroadcast(unittest.TestCase):
@@ -298,7 +335,7 @@ class PollBroadcast(unittest.TestCase):
         ev = self.drain(sub)
         self.assertEqual([e for e, _ in ev], ["usage"])
         self.assertEqual(ev[0][1]["used_pct"], 12)
-        self.t.write_eliot(stdout='{"schema": 2}')
+        self.t.write_status(stdout='{"schema": 2}')
         app.poll_once()
         ev = self.drain(sub)
         self.assertEqual([e for e, _ in ev], ["data_stack"])

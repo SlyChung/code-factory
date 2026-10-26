@@ -5,7 +5,7 @@ import { startServer, nodeFetch, sleep, until } from './_server.js';
 import { Transport, chunkLines, MAX_LINES } from '../lib/transport.js';
 import * as M from '../lib/messages.js';
 
-const mk = (srv, extra = {}) => makeHost({ realTimers: true, env: { ELIOT_MONITOR_SOCKET: srv.sock }, fetch: nodeFetch, ...extra });
+const mk = (srv, extra = {}) => makeHost({ realTimers: true, env: { FACTORY_MONITOR_SOCKET: srv.sock }, fetch: nodeFetch, ...extra });
 
 test('(f) a real Unix socket server receives the exact expected lines in order (session on every line)', async () => {
   const srv = await startServer();
@@ -23,7 +23,7 @@ test('(f) a real Unix socket server receives the exact expected lines in order (
     const s = m[0].session;
     assert.match(s, /^[0-9a-f]{24}$/);
     assert.deepEqual(m, [
-      { v: 1, event: 'hello', session: s, agent: 'pipelines', model: 'Opus' },
+      { v: 1, event: 'hello', session: s, agent: 'pipeworks', model: 'Opus' },
       { v: 1, event: 'state', session: s, state: 'idle' },
       { v: 1, event: 'context', session: s, tokens: { input: 0, output: 0 }, context_limit: 160000, context_limit_kind: 'compaction' },
       { v: 1, event: 'rate_limit', session: s, window: 'seven_day', pct: 9 },
@@ -44,7 +44,7 @@ test('(f) a real Unix socket server receives the exact expected lines in order (
 
 test('(f) collector absent is silent; appearing later it gets hello first', async () => {
   const srv = await startServer(); const sock = srv.sock; srv.close();
-  const h = makeHost({ realTimers: true, env: { ELIOT_MONITOR_SOCKET: sock }, fetch: nodeFetch });
+  const h = makeHost({ realTimers: true, env: { FACTORY_MONITOR_SOCKET: sock }, fetch: nodeFetch });
   const [r] = await h.fire('turn.start', EVENTS['turn.start'], async (x) => x);
   assert.equal(r, EVENTS['turn.start']);
   await sleep(200);
@@ -134,7 +134,7 @@ test('batches split at 200 lines and 64 KB; the reference server accepts every p
 test('reference server enforces its limits (413 oversize/too many lines, 400 junk, 409 unknown session)', async () => {
   const srv = await startServer();
   try {
-    const post = (body, headers = { 'content-type': 'application/x-ndjson' }) => nodeFetch('http://eliot-monitor/v1/events', { method: 'POST', headers, body, socketPath: srv.sock });
+    const post = (body, headers = { 'content-type': 'application/x-ndjson' }) => nodeFetch('http://factory-monitor/v1/events', { method: 'POST', headers, body, socketPath: srv.sock });
     const l = (o) => JSON.stringify({ v: 1, session: 's', ...o }) + '\n';
     assert.equal((await post(l({ event: 'ping' }))).status, 409);
     assert.equal((await post(l({ event: 'hello', agent: 'vault' }) + l({ event: 'ping' }))).status, 204);

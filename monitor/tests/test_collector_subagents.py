@@ -3,7 +3,7 @@ a fake clock; nothing opens a socket, a file or the real collector."""
 import json
 import unittest
 
-from _collector_support import agent_ingest
+from _collector_support import agent_ingest, factory_site
 
 S = "sess1"
 
@@ -31,7 +31,7 @@ class Base(unittest.TestCase):
         out, self.events = self.events, []
         return out
 
-    def start(self, agent="pipelines", subs=(("a", "Explore", "Scan the inbox"),)):
+    def start(self, agent="pipeworks", subs=(("a", "Explore", "Scan the inbox"),)):
         self.send(line("hello", agent=agent, model="Sonnet"))
         for wire, name, task in subs:
             kw = {"task": task} if task is not None else {}
@@ -41,10 +41,10 @@ class Base(unittest.TestCase):
 class Seeding(Base):
     def test_the_whole_roster_starts_offline_with_no_session(self):
         a = self.fleet.agents()
-        self.assertEqual([x["id"] for x in a], list(agent_ingest.ROSTER))
+        self.assertEqual([x["id"] for x in a], list(factory_site.SITE.roster))
         for x in a:
             self.assertEqual((x["state"], x["task"], x["tool"], x["context_pct"], x["parent"]), ("offline", None, None, None, None))
-            self.assertEqual(x["kind"], agent_ingest.ROSTER[x["id"]])
+            self.assertEqual(x["kind"], factory_site.SITE.roster[x["id"]])
             self.assertEqual(x["history"]["segments"], [{"state": "offline", "from": "T1700000000", "to": None}])
             self.assertEqual(x["history"]["tool_calls"], [])
         self.assertEqual(self.fleet.status(), {"ok": False, "error": "no mod connected"})
@@ -56,10 +56,10 @@ class Seeding(Base):
         v = self.agents()["vault"]
         self.assertEqual((v["state"], v["model"]), ("idle", "Opus"))
         self.assertEqual([s["state"] for s in v["history"]["segments"]], ["offline", "idle"])
-        self.assertEqual(self.agents()["trunk"]["state"], "offline")      # an agent with no session stays offline
+        self.assertEqual(self.agents()["trove"]["state"], "offline")      # an agent with no session stays offline
         self.send(line("bye"))
         self.assertEqual(self.agents()["vault"]["state"], "offline")
-        self.assertEqual(len(self.fleet.agents()), len(agent_ingest.ROSTER))
+        self.assertEqual(len(self.fleet.agents()), len(factory_site.SITE.roster))
 
 
 class Routing(Base):
@@ -74,38 +74,38 @@ class Routing(Base):
                   line("task", title="Read the inbox", done=1, total=3, subagent="a"),
                   line("context", context_pct=9, tokens={"input": 1800, "output": 20}, subagent="a"))
         a = self.agents()
-        p, s = a["pipelines"], a["pipelines/Explore"]
+        p, s = a["pipeworks"], a["pipeworks/Explore"]
         self.assertEqual((p["tool"], p["task"], p["context_pct"], p["tokens"]),
                          ("Bash", {"title": "Parent task", "done": 1, "total": 2}, 40, {"input": 9000, "output": 100}))
         self.assertEqual((s["tool"], s["context_pct"], s["tokens"]), ("Grep", 9, {"input": 1800, "output": 20}))
         self.assertEqual(s["task"], {"title": "Read the inbox", "done": 1, "total": 3})
-        self.assertEqual((s["kind"], s["parent"], s["state"]), ("subagent", "pipelines", "working"))
+        self.assertEqual((s["kind"], s["parent"], s["state"]), ("subagent", "pipeworks", "working"))
         self.assertEqual(s["history"]["tool_calls"], ["T%.0f" % self.t])
         self.assertEqual(len(p["history"]["tool_calls"]), 1, "the parent's Lanes history holds only its own call")
         sse = self.drained()
-        self.assertIn(("tool_call", {"id": "pipelines/Explore", "t": "T%.0f" % self.t, "tool": "Grep"}), sse)
-        self.assertEqual([d["id"] for e, d in sse if e == "tool_call"], ["pipelines/Explore"])
+        self.assertIn(("tool_call", {"id": "pipeworks/Explore", "t": "T%.0f" % self.t, "tool": "Grep"}), sse)
+        self.assertEqual([d["id"] for e, d in sse if e == "tool_call"], ["pipeworks/Explore"])
 
     def test_description_becomes_the_initial_task_and_a_bad_one_keeps_the_row(self):
         self.start(subs=(("a", "Explore", "x" * 200), ("b", "Plan", None)))
         a = self.agents()
-        self.assertEqual(a["pipelines/Explore"]["task"], {"title": "x" * 80, "done": 0, "total": 0})
-        self.assertIsNone(a["pipelines/Plan"]["task"])
+        self.assertEqual(a["pipeworks/Explore"]["task"], {"title": "x" * 80, "done": 0, "total": 0})
+        self.assertIsNone(a["pipeworks/Plan"]["task"])
         self.send(line("subagent_start", subagent="c", name="Review", task=""))             # unusable text: row kept
         self.send(line("subagent_start", subagent="d", name="Review2", task=17))
-        self.assertIsNone(self.agents()["pipelines/Review"]["task"])
-        self.assertIn("pipelines/Review2", self.agents())
+        self.assertIsNone(self.agents()["pipeworks/Review"]["task"])
+        self.assertIn("pipeworks/Review2", self.agents())
         self.assertEqual(self.fleet.status()["dropped"], 0)
 
     def test_a_tag_the_session_never_started_is_dropped_and_the_parent_untouched(self):
         self.start()
         self.send(line("state", state="working"))
-        before = self.agents()["pipelines"]
+        before = self.agents()["pipeworks"]
         self.assertEqual(self.send(line("tool", tool="Read", subagent="ghost"),
                                    line("task", title="t", done=0, total=1, subagent="ghost"),
                                    line("context", context_pct=5, subagent="ghost")), "ok")
         self.assertEqual(self.fleet.status()["dropped"], 3)
-        self.assertEqual(self.agents()["pipelines"], before)
+        self.assertEqual(self.agents()["pipeworks"], before)
         self.assertEqual(len([x for x in self.fleet.agents() if x["kind"] == "subagent"]), 1)
 
     def test_an_unusable_tag_drops_the_line_instead_of_landing_on_the_parent(self):
@@ -114,78 +114,78 @@ class Routing(Base):
         for bad in ("", 5, None, ["a"], "x" * 65):
             self.send(line("tool", tool="Read", subagent=bad))
         self.assertEqual(self.fleet.status()["dropped"], 5)
-        self.assertIsNone(self.agents()["pipelines"]["tool"])
+        self.assertIsNone(self.agents()["pipeworks"]["tool"])
 
     def test_the_tag_is_not_accepted_on_other_events(self):
         self.start()
         self.send(line("state", state="working", subagent="a"), line("ping", subagent="a"))
-        self.assertEqual(self.agents()["pipelines"]["state"], "working")      # applied to the parent: the tag is discarded
-        self.assertIsNone(self.agents()["pipelines/Explore"]["tool"])
+        self.assertEqual(self.agents()["pipeworks"]["state"], "working")      # applied to the parent: the tag is discarded
+        self.assertIsNone(self.agents()["pipeworks/Explore"]["tool"])
 
     def test_model_is_the_parents_when_the_subagents_is_not_known(self):
         self.start()
-        self.assertEqual(self.agents()["pipelines/Explore"]["model"], "Sonnet")
+        self.assertEqual(self.agents()["pipeworks/Explore"]["model"], "Sonnet")
 
     def test_nested_subagents_are_flat_under_the_top_level_agent(self):
         self.start(subs=(("a", "Explore", "outer"), ("b", "Explore", "inner, spawned by a")))
         self.send(line("tool", tool="Read", subagent="b"))
         a = self.agents()
-        self.assertEqual({a[k]["parent"] for k in a if a[k]["kind"] == "subagent"}, {"pipelines"})
-        self.assertEqual(sorted(k for k in a if a[k]["kind"] == "subagent"), ["pipelines/Explore", "pipelines/Explore~2"])
-        self.assertEqual(a["pipelines/Explore~2"]["tool"], "Read")
+        self.assertEqual({a[k]["parent"] for k in a if a[k]["kind"] == "subagent"}, {"pipeworks"})
+        self.assertEqual(sorted(k for k in a if a[k]["kind"] == "subagent"), ["pipeworks/Explore", "pipeworks/Explore~2"])
+        self.assertEqual(a["pipeworks/Explore~2"]["tool"], "Read")
 
     def test_subagent_tool_history_is_pruned_to_15_minutes(self):
         self.start()
         self.send(line("tool", tool="Read", subagent="a"))
         self.t += 20 * 60
         self.send(line("tool", tool="Grep", subagent="a"))
-        self.assertEqual(self.agents()["pipelines/Explore"]["history"]["tool_calls"], ["T%.0f" % self.t])
+        self.assertEqual(self.agents()["pipeworks/Explore"]["history"]["tool_calls"], ["T%.0f" % self.t])
 
 
 class DerivedParent(Base):
     def test_idle_parent_with_live_subagents_reads_working_agent_xN(self):
         self.start(subs=(("a", "Explore", "one"),))
-        p = self.agents()["pipelines"]
+        p = self.agents()["pipeworks"]
         self.assertEqual((p["state"], p["tool"]), ("working", "Agent"))
         self.send(line("subagent_start", subagent="b", name="Plan"))
-        p = self.agents()["pipelines"]
+        p = self.agents()["pipeworks"]
         self.assertEqual((p["state"], p["tool"]), ("working", "Agent ×2"))
         self.assertEqual(p["history"]["segments"][-1]["state"], "working")     # Lanes shows it too
         self.send(line("subagent_stop", subagent="a"))
-        self.assertEqual(self.agents()["pipelines"]["tool"], "Agent")
+        self.assertEqual(self.agents()["pipeworks"]["tool"], "Agent")
         self.send(line("subagent_stop", subagent="b"))
-        p = self.agents()["pipelines"]
+        p = self.agents()["pipeworks"]
         self.assertEqual(p["state"], "idle")
 
     def test_it_does_not_override_a_working_or_waiting_parent(self):
         self.start()
         self.send(line("state", state="working"), line("tool", tool="Bash"))
-        self.assertEqual((self.agents()["pipelines"]["state"], self.agents()["pipelines"]["tool"]), ("working", "Bash"))
+        self.assertEqual((self.agents()["pipeworks"]["state"], self.agents()["pipeworks"]["tool"]), ("working", "Bash"))
         self.send(line("state", state="waiting"))
-        self.assertEqual(self.agents()["pipelines"]["state"], "waiting")
+        self.assertEqual(self.agents()["pipeworks"]["state"], "waiting")
         self.send(line("state", state="idle"))
-        self.assertEqual((self.agents()["pipelines"]["state"], self.agents()["pipelines"]["tool"]), ("working", "Agent"))
+        self.assertEqual((self.agents()["pipeworks"]["state"], self.agents()["pipeworks"]["tool"]), ("working", "Agent"))
 
     def test_it_is_not_a_new_state_and_other_agents_are_unaffected(self):
         self.start()
-        self.send(line("hello", session="s2", agent="parsers"))
-        self.assertEqual(self.agents()["parsers"]["state"], "idle")
-        self.assertEqual(self.agents()["trunk"]["state"], "offline")
-        self.assertIn(self.agents()["pipelines"]["state"], agent_ingest.STATES)
+        self.send(line("hello", session="s2", agent="parcels"))
+        self.assertEqual(self.agents()["parcels"]["state"], "idle")
+        self.assertEqual(self.agents()["trove"]["state"], "offline")
+        self.assertIn(self.agents()["pipeworks"]["state"], agent_ingest.STATES)
 
     def test_parent_tokens_exclude_its_subagents(self):
         self.start()
         self.send(line("context", context_pct=30, tokens={"input": 5000, "output": 50}),
                   line("context", context_pct=70, tokens={"input": 90000, "output": 900}, subagent="a"))
         a = self.agents()
-        self.assertEqual((a["pipelines"]["tokens"], a["pipelines"]["context_pct"]), ({"input": 5000, "output": 50}, 30))
-        self.assertEqual((a["pipelines/Explore"]["tokens"], a["pipelines/Explore"]["context_pct"]), ({"input": 90000, "output": 900}, 70))
+        self.assertEqual((a["pipeworks"]["tokens"], a["pipeworks"]["context_pct"]), ({"input": 5000, "output": 50}, 30))
+        self.assertEqual((a["pipeworks/Explore"]["tokens"], a["pipeworks/Explore"]["context_pct"]), ({"input": 90000, "output": 900}, 70))
 
     def test_parent_last_update_follows_subagent_activity(self):
         self.start()
         self.t += 100
         self.send(line("tool", tool="Read", subagent="a"))
-        self.assertEqual(self.agents()["pipelines"]["last_update"], "T%.0f" % self.t)
+        self.assertEqual(self.agents()["pipeworks"]["last_update"], "T%.0f" % self.t)
 
 
 class Removal(Base):
@@ -193,9 +193,9 @@ class Removal(Base):
         self.start()
         self.drained()
         self.send(line("subagent_stop", subagent="a"))
-        self.assertIn(("agent_removed", {"id": "pipelines/Explore"}), self.drained())
-        self.assertNotIn("pipelines/Explore", self.agents())
-        self.assertEqual(self.agents()["pipelines"]["state"], "idle")
+        self.assertIn(("agent_removed", {"id": "pipeworks/Explore"}), self.drained())
+        self.assertNotIn("pipeworks/Explore", self.agents())
+        self.assertEqual(self.agents()["pipeworks"]["state"], "idle")
 
     def test_a_subagent_with_no_event_of_its_own_for_the_session_timeout_is_removed(self):
         self.start(subs=(("a", "Explore", "quiet"), ("b", "Plan", "busy")))
@@ -207,14 +207,14 @@ class Removal(Base):
         self.drained()
         self.t = self.fleet.sessions[S].subs["b"].seen + agent_ingest.SESSION_TIMEOUT
         self.assertEqual(self.fleet.sweep(), 0)
-        self.assertIn("pipelines/Plan", self.agents(), "exactly the timeout is still alive")
+        self.assertIn("pipeworks/Plan", self.agents(), "exactly the timeout is still alive")
         self.t += 1
         self.send(line("ping"))                    # the session itself is alive; only b has been silent
         self.assertEqual(self.fleet.sweep(), 0, "no session closed")
         ev = self.drained()
-        self.assertIn(("agent_removed", {"id": "pipelines/Plan"}), ev)
-        self.assertNotIn("pipelines/Plan", self.agents())
-        self.assertIn("pipelines/Explore", self.agents())          # a spoke recently
+        self.assertIn(("agent_removed", {"id": "pipeworks/Plan"}), ev)
+        self.assertNotIn("pipeworks/Plan", self.agents())
+        self.assertIn("pipeworks/Explore", self.agents())          # a spoke recently
         self.assertEqual(self.fleet.sweep(), 0)
 
     def test_pings_and_the_parents_activity_do_not_keep_a_silent_subagent_alive(self):
@@ -224,7 +224,7 @@ class Removal(Base):
         self.t += 150
         self.send(line("ping"))
         self.fleet.sweep()
-        self.assertNotIn("pipelines/Explore", self.agents())
+        self.assertNotIn("pipeworks/Explore", self.agents())
         self.assertEqual(self.fleet.status()["sessions"], 1)
 
     def test_a_timed_out_parent_session_still_removes_its_rows(self):
@@ -232,15 +232,15 @@ class Removal(Base):
         self.drained()
         self.t += agent_ingest.SESSION_TIMEOUT + 1
         self.assertEqual(self.fleet.sweep(), 1)
-        self.assertIn(("agent_removed", {"id": "pipelines/Explore"}), self.drained())
-        self.assertEqual(self.agents()["pipelines"]["state"], "offline")
+        self.assertIn(("agent_removed", {"id": "pipeworks/Explore"}), self.drained())
+        self.assertEqual(self.agents()["pipeworks"]["state"], "offline")
 
     def test_tagged_events_after_removal_are_dropped(self):
         self.start()
         self.send(line("subagent_stop", subagent="a"))
         self.send(line("tool", tool="Read", subagent="a"))
         self.assertEqual(self.fleet.status()["dropped"], 1)
-        self.assertIsNone(self.agents()["pipelines"]["tool"])
+        self.assertIsNone(self.agents()["pipeworks"]["tool"])
 
 
 class DataRule(Base):
@@ -249,7 +249,7 @@ class DataRule(Base):
 
     def test_unlisted_keys_never_reach_an_object_or_an_event(self):
         P, D, X = "PROMPT-CANARY", "DESCRIPTION-CANARY", "ARGUMENT-CANARY"
-        self.send(line("hello", agent="pipelines", model="Sonnet", prompt=P, description=D))
+        self.send(line("hello", agent="pipeworks", model="Sonnet", prompt=P, description=D))
         self.send(line("subagent_start", subagent="a", name="Explore", task="Allowed text", prompt=P, description=D, args=X))
         self.send(line("tool", tool="Bash", subagent="a", prompt=P, description=D, command=X, input={"command": X}, file_path=X))
         self.send(line("task", title="Allowed title", done=0, total=1, subagent="a", prompt=P, description=D, args=X))
@@ -293,10 +293,10 @@ class DataRule(Base):
 
 
 class Acceptance(Base):
-    """pipelines spawns two subagents in parallel, one in the background, and one is interrupted."""
+    """pipeworks spawns two subagents in parallel, one in the background, and one is interrupted."""
 
     def test_two_parallel_subagents_one_interrupted(self):
-        self.send(line("hello", agent="pipelines", model="Opus"), line("state", state="working"),
+        self.send(line("hello", agent="pipeworks", model="Opus"), line("state", state="working"),
                   line("context", context_pct=37, tokens={"input": 52000, "output": 3100}))
         self.send(line("tool", tool="Agent"))
         t_spawn = self.t
@@ -306,25 +306,25 @@ class Acceptance(Base):
         self.send(line("state", state="idle"))
         a = self.agents()
         self.assertLess(self.t - t_spawn, 1.0, "both rows appear within 1 s of the spawn")
-        self.assertEqual({a[k]["parent"] for k in a if a[k]["kind"] == "subagent"}, {"pipelines"})
-        self.assertEqual((a["pipelines"]["state"], a["pipelines"]["tool"]), ("working", "Agent ×2"))
+        self.assertEqual({a[k]["parent"] for k in a if a[k]["kind"] == "subagent"}, {"pipeworks"})
+        self.assertEqual((a["pipeworks"]["state"], a["pipeworks"]["tool"]), ("working", "Agent ×2"))
         self.send(line("tool", tool="Grep", subagent="fg"), line("context", context_pct=8, tokens={"input": 16000, "output": 400}, subagent="fg"))
         self.send(line("tool", tool="Bash", subagent="bg"), line("task", title="Move threads", done=1, total=4, subagent="bg"),
                   line("context", context_pct=11, tokens={"input": 22000, "output": 650}, subagent="bg"))
         a = self.agents()
-        self.assertEqual((a["pipelines/Explore"]["tool"], a["pipelines/Explore"]["context_pct"]), ("Grep", 8))
-        self.assertEqual((a["pipelines/general-purpose"]["tool"], a["pipelines/general-purpose"]["task"]["title"]), ("Bash", "Move threads"))
-        self.assertEqual(a["pipelines"]["tokens"], {"input": 52000, "output": 3100}, "the parent's tokens exclude the subagents'")
-        for k in ("pipelines/Explore", "pipelines/general-purpose"):
+        self.assertEqual((a["pipeworks/Explore"]["tool"], a["pipeworks/Explore"]["context_pct"]), ("Grep", 8))
+        self.assertEqual((a["pipeworks/general-purpose"]["tool"], a["pipeworks/general-purpose"]["task"]["title"]), ("Bash", "Move threads"))
+        self.assertEqual(a["pipeworks"]["tokens"], {"input": 52000, "output": 3100}, "the parent's tokens exclude the subagents'")
+        for k in ("pipeworks/Explore", "pipeworks/general-purpose"):
             self.assertEqual(len(a[k]["history"]["tool_calls"]), 1, "Lanes shows its tick")
         self.drained()
         self.send(line("subagent_stop", subagent="bg"))                       # interrupted
         a = self.agents()
-        self.assertEqual((a["pipelines"]["state"], a["pipelines"]["tool"]), ("working", "Agent"))
+        self.assertEqual((a["pipeworks"]["state"], a["pipeworks"]["tool"]), ("working", "Agent"))
         self.send(line("subagent_stop", subagent="fg"))
-        self.assertEqual(self.agents()["pipelines"]["state"], "idle")
+        self.assertEqual(self.agents()["pipeworks"]["state"], "idle")
         removed = sorted(d["id"] for e, d in self.drained() if e == "agent_removed")
-        self.assertEqual(removed, ["pipelines/Explore", "pipelines/general-purpose"])
+        self.assertEqual(removed, ["pipeworks/Explore", "pipeworks/general-purpose"])
 
 
 if __name__ == "__main__":

@@ -6,11 +6,13 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const H = require("../static/health-logic.js");
+const S = require("./_samples.js");   // the toy factory and the design samples translated into it
+H.configure(S.factory());
 
 const PKG = path.join(__dirname, "..", "design", "fleet-monitor-mail-health");
-const ref = (f) => fs.readFileSync(path.join(PKG, "reference", f), "utf8");
+const ref = (f) => S.text("fleet-monitor-mail-health", "reference", f);
 function sample() {
-  const d = JSON.parse(fs.readFileSync(path.join(PKG, "sample-mail-health.json"), "utf8"));
+  const d = S.load("fleet-monitor-mail-health", "sample-mail-health.json");
   const full = (x) => "2026-" + x;
   d.days.forEach((r) => { r.d = full(r.d); if (r.open === 0 && r.oldest === 0) { r.open = null; r.oldest = null; } });
   d.wos.forEach((w) => { w.a = full(w.a); w.b = full(w.b); });
@@ -30,9 +32,9 @@ test("§7 the three audit periods: every figure of the SPEC table", () => {
     ["134", "166", "19%", "96k", "593 words", "73%", "8.1%", "58%", "30%", "4", "12", "0%", "—"],
     ["118", "124", "5%", "38k", "302 words", "25%", "0.6%", "79%", "21%", "6", "7", "50%", "4"],
     ["102", "159", "36%", "33k", "273 words", "22%", "2.1%", "44%", "13%", "17", "39", "65%", "4"]]);
-  // letters to the owner per working day: 47 / 9, 49 / 4 (the table's 12.2; the reference card shows 12.3), 25 / 3
+  // letters to Amelia per working day: 47 / 9, 49 / 4 (the table's 12.2; the reference card shows 12.3), 25 / 3
   assert.deepEqual(rows.map((st) => H.value("toA", st)), [47 / 9, 12.25, 25 / 3]);
-  // ask kinds over every complete day, in board order hands, decision, awareness, none; words to the owner per mail day
+  // ask kinds over every complete day, in board order hands, decision, awareness, none; words to Amelia per mail day
   assert.deepEqual(rows.map((st) => H.asksOf(st.all)), [[3, 29, 17, 0], [18, 45, 9, 7], [12, 9, 4, 2]]);
   assert.deepEqual(rows.map((st) => H.value("wA", st)), [9500, 6100, 2200]);
   assert.deepEqual(rows.slice(1).map((st) => f("released", st)), ["87%", "58%"]);
@@ -79,9 +81,9 @@ test("§4.2-4.4 the daily panel: stretches, side numbers, senders, inbox key, op
   assert.deepEqual(["files", "dist", "copy", "words", "median", "over"].map((id) => f(id, st)), ["153", "123", "20%", "64k", "525 words", "49%"]);
   assert.equal(H.chartTop(cols, [(r) => r.files, (r) => r.dist]), 250);
   assert.equal(H.senders(P, W, cols, 100).map((x) => x.short + " " + x.shareText).join(", "),
-    "vault 27%, orch 30%, insp 1%, trades 20%, daemons 10%, design 8%, owner 4%");
+    "vault 27%, orch 30%, insp 1%, trades 20%, daemons 10%, design 8%, amelia 4%");
   const ib = H.inbox(P, W);
-  assert.equal(ib.key.map((k) => k[1] + " " + k[2]).join(" · "), "all letters to the owner 141 · hands 34 · decision 74 · awareness 24 · no ask line 9");
+  assert.equal(ib.key.map((k) => k[1] + " " + k[2]).join(" · "), "all letters to Amelia 141 · hands 34 · decision 74 · awareness 24 · no ask line 9");
   assert.deepEqual([H.fmt(ib.toA, "dec1"), H.fmt(ib.wA, "k1")], ["8.1", "6.3k"]);
   // days before recording started show ·; amber from an oldest item of 4 days
   assert.equal(H.openRow(cols).map((o) => o.text + (o.amber ? "*" : "")).join(" "),
@@ -104,11 +106,11 @@ test("§4.6 routing: matrix levels, released, orchestrator, plan, trade to trade
   const want = [...html.matchAll(/<span class="cl ([^"]*)" role="cell"[^>]*>([^<]*)</g)].map((m) => [m[2], m[1].split(" ").filter((c) => c !== "out").join(" ")]);
   assert.deepEqual(R.cells.map((c) => [c.text, c.level ? "l" + c.level : "z"]), want);
   const S = H.sessions(P, H.windowOf(P, "30d"));
-  assert.equal(S.head, "3 sessions · 639 letter files, 30% of all mail · any mailbox not on the roster and not owner");
+  assert.equal(S.head, "3 sessions · 639 letter files, 30% of all mail · any mailbox not on the roster and not amelia");
   assert.deepEqual(S.rows.map((o) => [o.name, o.isNew, o.from, o.to, o.lastText]),
-    [["claude_core", false, 96, 270, "today"], ["claude_server_stats", false, 73, 167, "today"], ["claude_graph", true, 7, 26, "today"]]);
+    [["claude_alpha", false, 96, 270, "today"], ["claude_sigma", false, 73, 167, "today"], ["claude_gamma", true, 7, 26, "today"]]);
   assert.equal(H.sessions(P, H.windowOf(P, "all")).head.slice(0, 40), "3 sessions · 787 letter files, 30% of al");
-  assert.ok(H.sessions(P, H.windowOf(P, "all")).rows.find((o) => o.name === "claude_graph").isNew, "graph first wrote inside All too");
+  assert.ok(H.sessions(P, H.windowOf(P, "all")).rows.find((o) => o.name === "claude_gamma").isNew, "graph first wrote inside All too");
 });
 
 test("§4.7 conventions and work orders", () => {
@@ -130,7 +132,7 @@ test("§4.8 upgrades: v1..v7 by date, default selection 10-06, and every card st
   assert.deepEqual([v4.kicker, v4.beforeText, v4.afterText, v4.state], ["v4 · 10-06 · factory upgrade",
     "09-29, 09-30, 10-02, 10-05 · 4 working days", "10-06 · 1 working day (next marker 10-07)", "thin"]);
   assert.deepEqual(v4.rows.map((r) => [r.label, r.before, r.after, r.change, r.tone]), [
-    ["Letters to the owner per working day", "12.3", "9.0", "▼ −27%", "good"], ["Decision share of his mail", "57%", "22%", "▼ −61%", "good"]]);
+    ["Letters to Amelia per working day", "12.3", "9.0", "▼ −27%", "good"], ["Decision share of the owner's mail", "57%", "22%", "▼ −61%", "good"]]);
   const v1 = card("2026-09-28");
   assert.deepEqual([v1.beforeText, v1.afterText, v1.state], ["09-17, 09-21, 09-22, 09-24 · 4 working days", "09-29, 09-30, 10-02, 10-05 · 4 working days", "normal"]);
   assert.deepEqual(v1.rows.map((r) => [r.before, r.after, r.change]), [["101k", "38k", "▼ −62%"], ["593 words", "302 words", "▼ −49%"], ["7.6%", "0.6%", "▼ −92%"]]);
@@ -167,7 +169,7 @@ test("tools/health_report.js prints the §7 table from a document (the §10.5 wi
     const out = require("../tools/health_report.js").table(file);
     for (const row of ["| Working days | 9 | 4 | 3 |", "| Distinct letters per working day | 134 | 118 | 102 |",
       "| Copy share | 19% | 5% | 36% |", "| Ask kinds: decision / hands / awareness / none | 29 / 3 / 17 / 0 | 45 / 18 / 9 / 7 | 9 / 12 / 4 / 2 |",
-      "| Words to the owner per mail day | 9.5k | 6.1k | 2.2k |", "| Letters to the owner per working day | 5.2 (5.22) | 12.3 (12.25) | 8.3 (8.33) |"]) {
+      "| Words to Amelia per mail day | 9.5k | 6.1k | 2.2k |", "| Letters to Amelia per working day | 5.2 (5.22) | 12.3 (12.25) | 8.3 (8.33) |"]) {
       assert.ok(out.includes(row), row);
     }
   } finally {

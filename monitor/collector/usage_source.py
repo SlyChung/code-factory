@@ -11,21 +11,24 @@ import tempfile
 import threading
 import time
 
+import factory_site as site  # noqa: E402
+
 DEFAULT_THRESHOLD = 87.0   # same default as _tools/write_fence/usage_gate.py
 MAX_FILE = 65536           # bytes read from the meter / threshold file
 HOUR = 3600
 BURN_WINDOW = 3 * HOUR
-FALLBACK_OFFSET = datetime.timezone(datetime.timedelta(hours=-5), "UTC-05:00")
+FALLBACK_OFFSET = datetime.timezone.utc
 SAME_WEEK = HOUR             # reset times this close are the same week (the meter's and the engine's may differ a little)
 
 
 def display_tz():
-    """(tzinfo, note). Europe/Paris via zoneinfo; a fixed UTC-05:00 (no DST) when the system has no tz data."""
+    """(tzinfo, note). The factory's time zone (project.timezone) via zoneinfo; UTC when the system has no tz data for it."""
+    name = site.SITE.timezone
     try:
         from zoneinfo import ZoneInfo
-        return ZoneInfo("Europe/Paris"), None
+        return ZoneInfo(name), None
     except Exception:  # ZoneInfoNotFoundError, ImportError, ...
-        return FALLBACK_OFFSET, "no tz data: fixed UTC-05:00 offset used"
+        return FALLBACK_OFFSET, "no tz data for %s: UTC used" % name
 
 
 def iso(ts, tz):
@@ -52,6 +55,15 @@ def parse_meter(text):
     if resets <= 0 or seen <= 0:
         raise ValueError("a timestamp is not positive")
     return {"used_percentage": used, "resets_at": resets, "observed_at": seen}
+
+
+def valid_threshold(value):
+    """value when it is a number in 1..100 (gate.threshold from factory.toml), else None."""
+    try:
+        value = _number(value)
+    except ValueError:
+        return None
+    return value if 1 <= value <= 100 else None
 
 
 def read_threshold(path):
@@ -86,8 +98,11 @@ def _clean_num(v):
 
 
 class UsageSource:
-    def __init__(self, meter_path, threshold_path=None, series_file=None, clock=time.time, tz=None, history=None):
+    def __init__(self, meter_path, threshold_path=None, series_file=None, clock=time.time, tz=None, history=None,
+                 threshold=None):
+        """threshold: the factory's gate.threshold; when it is a number in 1..100 it is the target and the file is not read."""
         self.meter_path = meter_path
+        self.threshold = valid_threshold(threshold) if threshold is not None else None
         self.threshold_path = threshold_path or os.path.join(os.path.dirname(meter_path), "threshold")
         self.series_file = series_file
         self.clock = clock
@@ -208,7 +223,7 @@ class UsageSource:
                 self.history.record_usage(seen, used, origin, resets)
             except Exception:
                 pass
-        target = read_threshold(self.threshold_path)
+        target = self.threshold if self.threshold is not None else read_threshold(self.threshold_path)
         usage = {
             "used_pct": _clean_num(used),
             "target_pct": _clean_num(target),

@@ -5,8 +5,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const L = require("../static/logic.js");
+const S = require("./_samples.js");   // the toy factory and the design samples translated into it
 
-const snap = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "design/fleet-monitor-handoff/sample-snapshot.json"), "utf8"));
+const snap = S.load("fleet-monitor-handoff", "sample-snapshot.json");
+L.configure(S.factory());
 const NOW = Date.parse(snap.now);
 const ids = (v) => v.items.map((i) => i.msg.id);
 
@@ -75,7 +77,7 @@ test("copyPayload: exact template for the sample's first message", () => {
     "# " + m.subject + "\n\nFrom: " + m.from_name + " (" + m.from_kind + " · " + m.from_model + ")\n" +
     "Received: Fri 09 Oct 08:57 · " + m.id + "\n\n" + m.body_md);
   assert.equal(L.copyPayload(m).split("\n").slice(0, 5).join("\n"),
-    "# 17 threads skipped on label mismatch\n\nFrom: pipelines › gmail_ingest (subagent · Haiku)\nReceived: Fri 09 Oct 08:57 · msg-0418\n");
+    "# 17 threads skipped on label mismatch\n\nFrom: pipeworks › gmail_ingest (subagent · Haiku)\nReceived: Fri 09 Oct 08:57 · msg-0418\n");
 });
 
 test("formatReceived: uses the string's own wall clock, not the offset or the browser zone", () => {

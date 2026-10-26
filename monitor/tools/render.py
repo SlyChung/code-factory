@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Render the fleet-monitor page headlessly (WO-62) and capture screenshots.
+"""Render the fleet-monitor page headlessly and capture screenshots.
 
     .venv-render/bin/python tools/render.py [--out tests/renders]
 
 Starts tools/serve_sample.py in-process on 127.0.0.1 port 0, drives the system Chromium with Playwright
-(no browser download; override the executable with ELIOT_RENDER_CHROMIUM), and writes the 12 PNGs the design
+(no browser download; override the executable with FACTORY_RENDER_CHROMIUM), and writes the 12 PNGs the design
 package ships ({strips,wall,lanes,mail}-{desktop-dark,desktop-light}, *-phone-dark), taken with the replay paused
 (a huge replay interval), plus after-replay-strips-desktop-dark.png taken with a short replay interval right after
 the scripted subagent appears, plus the SCENARIO_SHOTS (simulator scenarios played through the real collector Fleet).
@@ -30,13 +30,13 @@ ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import serve_sample  # noqa: E402
 
-CHROMIUM = os.environ.get("ELIOT_RENDER_CHROMIUM", "/usr/bin/chromium-browser")
+CHROMIUM = os.environ.get("FACTORY_RENDER_CHROMIUM", "/usr/bin/chromium-browser")
 PLACEHOLDER = "-- --- -- · --:--:--"
 VIEWS = ("strips", "wall", "lanes", "mail")
 # (name suffix, width, viewport height, theme). Package PNGs are full-page at device scale factor 1.
 SHOTS = (("desktop-dark", 1440, 900, "dark"), ("desktop-light", 1440, 900, "light"), ("phone-dark", 390, 844, "dark"))
 # Computed font-size (px) of the open Mail message title, by capture width: the package's .v-title is 28 px,
-# 23 px under 820 px. A tag rule such as `.view h2` outranking `.v-title` makes this 13 px (WO-62 finding).
+# 23 px under 820 px. A tag rule such as `.view h2` outranking `.v-title` makes this 13 px (a finding of the first render run).
 TITLE_PX = {1440: "28px", 390: "23px"}
 PAUSED_INTERVAL = 3600.0   # replay effectively paused: the first scripted event would come an hour in
 AFTER_INTERVAL = 2.0       # short replay: the subagent appears at step 6, i.e. ~12 s

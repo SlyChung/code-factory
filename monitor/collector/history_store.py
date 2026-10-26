@@ -8,7 +8,7 @@ What is kept, and nothing else:
   runs      one row per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome
   tasks     agent task title / done / total changes, and runs.title: ONLY with keep_titles (collector flag, default off)
   usage_samples  weekly usage readings: time, percent used, source ("rate_limits" | "meter"), the week's reset time
-  mail_open mail health: per local day, the open items at the top of owner/ and the oldest one's age in days (two
+  mail_open mail health: per local day, the open items at the top of the owner's mailbox and the oldest one's age in days (two
             numbers a day, not pruned)
   meta      schema version and the last flush time
 
@@ -27,6 +27,8 @@ import stat
 import threading
 import time
 
+import factory_site as site  # noqa: E402
+
 SCHEMA_VERSION = 4            # 2: usage_samples (stage 4); 3: owed (item 7); 4: mail_open (mail health)
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
 PRUNE_EVERY = 3600.0         # seconds between retention passes
@@ -44,16 +46,16 @@ USAGE_EVERY = 60.0           # seconds: at most one usage reading kept per minut
 POINT_EVERY = 300.0          # /api/history usage.points: at most one per 5 minutes (SPEC 3.6), plus the reset points
 BURN_WINDOW = 3 * 3600.0
 SAME_WEEK = 3600.0           # reset times this close are the same week (the meter's and the engine's may differ a little)
-ROSTER = ("vault", "orchestrator", "inspector", "pipelines", "parsers", "dragoman", "sandman", "trunk", "graph")
 
 
 class HistoryRefused(Exception):
     pass
 
 
-def default_path():
+def default_path(folder="factory-monitor"):
+    """$XDG_STATE_HOME/<folder>/history.sqlite3, else ~/.local/state/<folder>/...; the collector passes monitor.history_db."""
     base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
-    return os.path.join(base, "eliot-monitor", "history.sqlite3")
+    return os.path.join(base, folder, "history.sqlite3")
 
 
 def _ts(iso):
@@ -342,7 +344,7 @@ class HistoryStore:
                                      (key[0], key[1], t0)))
 
     def record_mail_open(self, day, n, oldest):
-        """Mail health: the open items at the top of owner/ on a local day (YYYY-MM-DD), as last seen; the last value of a
+        """Mail health: the open items at the top of the owner's mailbox on a local day (YYYY-MM-DD), as last seen; the last value of a
         day is its end-of-day count. Two numbers per day; kept past the retention (the Health screen reads every day)."""
         with self.lock:
             self.ops.append(("INSERT INTO mail_open(day, open, oldest) VALUES (?, ?, ?) "
@@ -549,7 +551,8 @@ class HistoryStore:
             return out
 
         tops = [aid for aid in meta if meta[aid][0] != "subagent"]
-        tops = [r for r in ROSTER if r in tops] + sorted(t for t in tops if t not in ROSTER)
+        roster = list(site.SITE.roster)
+        tops = [r for r in roster if r in tops] + sorted(t for t in tops if t not in roster)
         agents = [{"id": aid, "kind": meta[aid][0], "model": meta[aid][3], "calls": series([aid]), "flags": flags([aid]),
                    "weighted_tokens": weight_by.get(aid, 0), "segments": segments([aid])} for aid in tops]
 

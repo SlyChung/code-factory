@@ -81,6 +81,20 @@ DEFAULTS = {
         "seal_bin": "/usr/local/sbin/fleet-seal",
         "update_window_hours": 2,
     },
+    "mailroom": {
+        "vault_exclude": [],
+    },
+    "monitor": {
+        "enabled": True,
+        "port": 8766,
+        "bind": "127.0.0.1",
+        "status_cmd": None,
+        "title": "FLEET",
+        "recompute_at": "03:00",
+        "working_day_files": 20,
+        "pace_tolerance": 1.0,
+        "model_weights": {"opus": 5, "fable": 5, "sonnet": 3, "haiku": 1, "default": 3},
+    },
 }
 
 # Model and context by agent type (the BRIEF's defaults); an [agents.<stem>] table may override either.
@@ -140,7 +154,15 @@ class Config:
         self.ops.setdefault("seal_root", self.data_dir + "/primary")
         self.ops.setdefault("update_window", self.layout["tools_dir"] + "/fleet/update-window.json")
         self.mail = dict(data.get("mail", {}))
-        self.monitor = dict(data.get("monitor", {}))
+        self.timezone = project.get("timezone", "UTC")
+        self.mailroom = self.section(data, "mailroom")
+        self.mailroom.setdefault("senders", [self.owner_mailbox, "claude_*"])
+        self.mailroom.setdefault("poke_skip", list(self.mailroom["senders"]))
+        self.monitor = self.section(data, "monitor")
+        self.monitor.setdefault("cookie_name", "%s_monitor" % self.slug)
+        self.monitor.setdefault("tmux_session", "%s-monitor" % self.slug)
+        self.monitor.setdefault("socket", "$XDG_RUNTIME_DIR/%s-monitor/mod.sock" % self.slug)
+        self.monitor.setdefault("history_db", "$XDG_STATE_HOME/%s-monitor/history.sqlite3" % self.slug)
 
         # agents: one table per stem
         agents = data.get("agents")
@@ -164,7 +186,11 @@ class Config:
                 raise ConfigError("%s: agents.%s.dir is empty" % (self.path, stem))
             model, context = TYPE_DEFAULTS[kind]
             env = entry.get("env", "auto" if kind in ("trade", "specialist") else "-")
+            aliases = entry.get("aliases", [])
+            if not isinstance(aliases, list) or not all(isinstance(x, str) and x for x in aliases):
+                raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))
             self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also),
+                                     kind=entry.get("kind", kind), aliases=list(aliases),
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=int(entry.get("context", context)),
                                      env=env, poke=bool(entry.get("poke", True)))

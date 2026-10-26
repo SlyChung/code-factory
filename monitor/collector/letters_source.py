@@ -18,7 +18,7 @@ import stat
 import threading
 import time
 
-import agent_ingest
+import factory_site as site  # noqa: E402
 
 MAX_HEADER_LINES = 40          # SPEC §2: at most the first 40 lines
 MAX_HEADER_BYTES = 8192        # and never more than this many bytes, whatever the line lengths
@@ -26,14 +26,10 @@ CHUNK = 256                    # bytes per read: the most that is ever read past
 MAX_VALUE = 300                # characters of a header value looked at
 MAX_LINE = 1024                # bytes: a longer line is not a header line (and ends the header block)
 MAX_LETTERS = 20000            # letters known at once, every mailbox together; past this a letter is skipped
-EXCLUDED = ("_frozen", "everybody")
 HANDLED = "handled"
-OWNER = "owner"
-ALIASES = {"vault_agent": "vault", "memory_trunk": "trunk", "dragoman_daemon": "dragoman", "sandman_daemon": "sandman"}
 MAILBOX_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 HEADER_RE = re.compile(r"^\*\*([^*\r\n]{1,40}?):\*\*(.*)$")
 FILE_SENDER_RE = re.compile(r"^\d{4}-\d\d-\d\d-([^-]+)-")
-FOR_OWNER_RE = re.compile(r",\s*for\s+owner\W*$", re.I)
 SENDER_CUT_RE = re.compile(r",|\s*\(")
 USED = ("from", "asking for", "decision needed", "status", "in reply to", "supersedes")
 
@@ -114,12 +110,12 @@ def sender_of(headers, name):
     if values:
         v = _bare(values[0])
         s = SENDER_CUT_RE.split(v, 1)[0].strip().lower()
-        return ALIASES.get(s, s) or None, bool(FOR_OWNER_RE.search(v))
+        return site.SITE.aliases.get(s, s) or None, bool(site.SITE.for_owner_re().search(v))
     m = FILE_SENDER_RE.match(name)
     if not m:
         return None, False
     s = m.group(1).lower()
-    return ALIASES.get(s, s), False
+    return site.SITE.aliases.get(s, s), False
 
 
 def ask_of(headers):
@@ -229,12 +225,17 @@ class LettersSource:
     def __init__(self, root, tz, mailboxes=None, roster=None, clock=time.time):
         self.root, self.tz, self.clock = root, tz, clock
         self.only = None if mailboxes is None else list(mailboxes)
-        self.roster = agent_ingest.ROSTER if roster is None else roster
+        self._roster = roster
         self.lock = threading.Lock()
         self._cache = {}       # (mailbox, handled, name) -> (size, mtime_ns, Letter | None)
         self._first = {}       # rel -> epoch of the letter's time when first seen (§6: an edit does not reset it)
         self.last = None       # the last scan's result
         self._status = {"ok": False, "error": "not scanned yet"}
+
+    @property
+    def roster(self):
+        """The roster given at construction, else the factory's (site.SITE.roster), read when used."""
+        return site.SITE.roster if self._roster is None else self._roster
 
     def _iso(self, t):
         return datetime.datetime.fromtimestamp(t, self.tz).replace(microsecond=0).isoformat()
@@ -243,7 +244,7 @@ class LettersSource:
         out = []
         with os.scandir(self.root) as it:
             for e in it:
-                if e.name in EXCLUDED or e.name.startswith(".") or not MAILBOX_RE.fullmatch(e.name):
+                if e.name in site.SITE.excluded or e.name.startswith(".") or not MAILBOX_RE.fullmatch(e.name):
                     continue
                 if e.is_dir(follow_symlinks=False):
                     out.append(e.name)
@@ -309,8 +310,8 @@ class LettersSource:
     def scan(self):
         """Rescan. -> the result (also kept as .last): mailboxes (watched), awaiting {agent: [{to, count, since,
         oldest_file}]}, fleet (the same as Agent.awaiting lists, §7: oldest_id is the Mail id, the file name without
-        .md, of the oldest owed letter to owner, else null), asks {"owner/<name>": bool} for the unhandled letters in
-        owner/, verdicts {rel: why} for every letter in a watched mailbox, edges, loops, letters, skipped."""
+        .md, of the oldest owed letter to the owner, else null), asks {"<owner>/<name>": bool} for the unhandled letters in
+        the owner's mailbox, verdicts {rel: why} for every letter in a watched mailbox, edges, loops, letters, skipped."""
         try:
             boxes = self._mailboxes()
         except OSError:
@@ -338,6 +339,7 @@ class LettersSource:
         return res
 
     def _judge(self, letters, watched, first):
+        owner = site.SITE.owner
         by_box = {}
         for L in letters:
             by_box.setdefault(L.mailbox, []).append(L)
@@ -355,18 +357,18 @@ class LettersSource:
         for (agent, to), ls in groups.items():
             ls.sort(key=lambda L: (first[L.rel], L.name))
             since = first[ls[0].rel]
-            mail = next((L.name[:-3] for L in ls if L.name.endswith(".md")), None) if to == OWNER else None
+            mail = next((L.name[:-3] for L in ls if L.name.endswith(".md")), None) if to == owner else None
             awaiting.setdefault(agent, []).append({"to": to, "count": len(ls), "since": since,
-                                                   "oldest_file": ls[0].rel if to == OWNER else None,
+                                                   "oldest_file": ls[0].rel if to == owner else None,
                                                    "oldest_id": mail})
             edges.append({"from": agent, "to": to, "count": len(ls), "since": since})
         for rows in awaiting.values():
-            rows.sort(key=lambda r: (r["to"] != OWNER, r["since"], r["to"]))
-        edges.sort(key=lambda e: (e["to"] != OWNER, e["since"], e["from"], e["to"]))
+            rows.sort(key=lambda r: (r["to"] != owner, r["since"], r["to"]))
+        edges.sort(key=lambda e: (e["to"] != owner, e["since"], e["from"], e["to"]))
         for rows in awaiting.values():
             for r in rows:
                 r["since"] = self._iso(r["since"])
-        asks = {L.rel: verdicts[L.rel] == "owed" for L in letters if L.mailbox == OWNER and not L.handled
+        asks = {L.rel: verdicts[L.rel] == "owed" for L in letters if L.mailbox == owner and not L.handled
                 and L.mailbox in watched}
         return {"mailboxes": watched, "asks": asks, "verdicts": verdicts, "loops": find_loops(edges, self.roster),
                 "awaiting": {a: [{k: r[k] for k in ("to", "count", "since", "oldest_file")} for r in rows]
@@ -376,6 +378,7 @@ class LettersSource:
                           for a, rows in awaiting.items()}}
 
     def _verdict(self, L, by_box, first):
+        owner = site.SITE.owner
         if L.handled:
             return "handled"
         if L.sender not in self.roster:
@@ -384,7 +387,7 @@ class LettersSource:
             return L.ask
         R, S = L.mailbox, L.sender
         for X in by_box.get(S, ()):                         # §5.2: a reply from R in S/ or S/handled/
-            by_r = X.sender == R or (R == OWNER and (X.for_owner or X.sender == OWNER))
+            by_r = X.sender == R or (R == owner and (X.for_owner or X.sender == owner))
             if by_r and names_letter(X.replies, R, L.name):
                 return "answered"
         for X in by_box.get(R, ()):                         # §5.3: a later letter from S in R supersedes it
@@ -405,5 +408,5 @@ def empty(watched):
 
 
 def owed_mail_ids(res):
-    """The Mail ids (file names without .md) of the letters in owner/ that are owed a reply: Message.asks (§7)."""
+    """The Mail ids (file names without .md) of the letters in the owner's mailbox that are owed a reply: Message.asks (§7)."""
     return {rel.split("/", 1)[1][:-3] for rel, owed in res["asks"].items() if owed and rel.endswith(".md")}

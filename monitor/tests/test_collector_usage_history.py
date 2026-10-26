@@ -36,7 +36,7 @@ class RateLimitIngest(unittest.TestCase):
         self.fleet.ingest([line("hello", agent="vault"), line("rate_limit", window="seven_day", pct=47.9,
                                                              resets_at="2026-10-15T09:00:00Z")])
         self.t += 30
-        self.fleet.ingest([line("hello", agent="pipelines", session="s2"),
+        self.fleet.ingest([line("hello", agent="pipeworks", session="s2"),
                            line("rate_limit", session="s2", window="seven_day", pct=48.1)])
         r = self.fleet.seven_day()
         self.assertEqual((r["pct"], r["resets_at"], r["at"]), (48.1, None, self.t))
@@ -179,16 +179,16 @@ class UsageInHistory(unittest.TestCase):
         h = self.h
         h.observe("agent", {"id": "vault", "kind": "core", "model": "Opus", "state": "working", "last_update": iso(T),
                             "tokens": {"input": 0, "output": 0}})
-        h.observe("agent", {"id": "pipelines", "kind": "trade", "model": "Haiku", "state": "working", "last_update": iso(T),
+        h.observe("agent", {"id": "pipeworks", "kind": "trade", "model": "Haiku", "state": "working", "last_update": iso(T),
                             "tokens": {"input": 0, "output": 0}})
-        h.observe("tool_call", {"id": "pipelines", "t": iso(T)})
+        h.observe("tool_call", {"id": "pipeworks", "t": iso(T)})
         d = h.query(RESETS, RESETS + 2 * 3600, 60)
         self.assertEqual(d["share_basis"], "calls", "no token figure moved yet")
         self.assertEqual([a["usage_pts"] for a in d["agents"]], [0.0, 5.5], "5.5 pts used after the reset, all by calls")
         self.now[0] = T + 60
         h.observe("agent", {"id": "vault", "kind": "core", "model": "Opus", "state": "working", "last_update": iso(T + 60),
                             "tokens": {"input": 3000, "output": 0}})       # 3000 x Opus 5 = 15000
-        h.observe("agent", {"id": "pipelines", "kind": "trade", "model": "Haiku", "state": "working", "last_update": iso(T + 60),
+        h.observe("agent", {"id": "pipeworks", "kind": "trade", "model": "Haiku", "state": "working", "last_update": iso(T + 60),
                             "tokens": {"input": 5000, "output": 0}})      # 5000 x Haiku 1 = 5000
         d = h.query(RESETS, RESETS + 2 * 3600, 60)
         self.assertEqual(d["share_basis"], "tokens")

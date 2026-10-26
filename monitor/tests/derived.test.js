@@ -3,8 +3,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const L = require("../static/logic.js");
+const S = require("./_samples.js");   // the toy factory and the design samples translated into it
 
-const snap = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "design", "fleet-monitor-handoff", "sample-snapshot.json"), "utf8"));
+const snap = S.load("fleet-monitor-handoff", "sample-snapshot.json");
+L.configure(S.factory());
 const NOW = Date.parse(snap.now);
 const byId = (id) => snap.agents.find((a) => a.id === id);
 const ag = (over) => Object.assign({ id: "x", name: "x", kind: "core", parent: null, model: "Opus", state: "idle",
@@ -14,9 +16,9 @@ const ids = (sec) => sec.items.map((i) => i.agent.id);
 test("displayState: the five states against the sample at snapshot.now", () => {
   assert.equal(L.displayState(byId("vault"), NOW), "working");
   assert.equal(L.displayState(byId("orchestrator"), NOW), "waiting");
-  assert.equal(L.displayState(byId("parsers"), NOW), "idle");
-  assert.equal(L.displayState(byId("parsers/pdf_extract"), NOW), "stale");
-  assert.equal(L.displayState(byId("trunk"), NOW), "offline");
+  assert.equal(L.displayState(byId("parcels"), NOW), "idle");
+  assert.equal(L.displayState(byId("parcels/pdf_extract"), NOW), "stale");
+  assert.equal(L.displayState(byId("trove"), NOW), "offline");
 });
 
 test("displayState: stale boundary is strictly more than 60s, working only", () => {
@@ -46,17 +48,17 @@ test("sections: sample order, nesting and header text", () => {
   const s = L.sections(snap.agents);
   assert.deepEqual(s.map((x) => x.title), ["Core", "Trades", "Daemons", "Memory"]);
   assert.deepEqual(ids(s[0]), ["vault", "orchestrator", "inspector"]);
-  assert.deepEqual(ids(s[1]), ["pipelines", "pipelines/gmail_ingest", "pipelines/attachment_store", "parsers", "parsers/pdf_extract"]);
+  assert.deepEqual(ids(s[1]), ["pipeworks", "pipeworks/gmail_ingest", "pipeworks/attachment_store", "parcels", "parcels/pdf_extract"]);
   assert.deepEqual(s[1].items.map((i) => i.nested), [false, true, true, false, true]);
-  assert.deepEqual(ids(s[2]), ["dragoman", "sandman"]);
-  assert.deepEqual(ids(s[3]), ["trunk", "graph"]);
+  assert.deepEqual(ids(s[2]), ["dragline", "sandpit"]);
+  assert.deepEqual(ids(s[3]), ["trove", "graph"]);
   assert.deepEqual(s.map((x) => x.text), ["3 agents", "2 trades · 3 live subagents", "2 agents", "2 agents"]);
 });
 
 test("sections: merged view joins Daemons and Memory", () => {
   const s = L.sections(snap.agents, { merge: true });
   assert.deepEqual(s.map((x) => x.title), ["Core", "Trades", "Daemons & memory"]);
-  assert.deepEqual(ids(s[2]), ["dragoman", "sandman", "trunk", "graph"]);
+  assert.deepEqual(ids(s[2]), ["dragline", "sandpit", "trove", "graph"]);
   assert.equal(s[2].text, "4 agents");
 });
 
@@ -70,12 +72,12 @@ test("sections: input order does not matter, input is not mutated", () => {
 test("sections: subagents ordered by state_since, ties by name", () => {
   const t = (s) => new Date(NOW - s * 1000).toISOString();
   const agents = [
-    ag({ id: "pipelines", name: "pipelines", kind: "trade" }),
-    ag({ id: "pipelines/c", name: "c", kind: "subagent", parent: "pipelines", state_since: t(10) }),
-    ag({ id: "pipelines/b", name: "b", kind: "subagent", parent: "pipelines", state_since: t(100) }),
-    ag({ id: "pipelines/a", name: "a", kind: "subagent", parent: "pipelines", state_since: t(10) }),
+    ag({ id: "pipeworks", name: "pipeworks", kind: "trade" }),
+    ag({ id: "pipeworks/c", name: "c", kind: "subagent", parent: "pipeworks", state_since: t(10) }),
+    ag({ id: "pipeworks/b", name: "b", kind: "subagent", parent: "pipeworks", state_since: t(100) }),
+    ag({ id: "pipeworks/a", name: "a", kind: "subagent", parent: "pipeworks", state_since: t(10) }),
   ];
-  assert.deepEqual(ids(L.sections(agents)[0]), ["pipelines", "pipelines/b", "pipelines/a", "pipelines/c"]);
+  assert.deepEqual(ids(L.sections(agents)[0]), ["pipeworks", "pipeworks/b", "pipeworks/a", "pipeworks/c"]);
 });
 
 test("sections: unknown agents go after the known ones, alphabetically, in their kind's section", () => {
@@ -88,10 +90,10 @@ test("sections: unknown agents go after the known ones, alphabetically, in their
   ]);
   const s = L.sections(agents);
   assert.deepEqual(ids(s[0]), ["vault", "orchestrator", "inspector", "alpha", "zeta"]);
-  assert.deepEqual(ids(s[1]).filter((i) => !i.includes("/")), ["pipelines", "parsers", "beta", "yarn"]);
+  assert.deepEqual(ids(s[1]).filter((i) => !i.includes("/")), ["pipeworks", "parcels", "beta", "yarn"]);
   assert.deepEqual(ids(s[1]).slice(-2), ["yarn", "yarn/s"]);
-  assert.deepEqual(ids(s[2]), ["dragoman", "sandman", "aaa", "omega"]);
-  assert.deepEqual(ids(s[3]), ["trunk", "graph", "lore"]);
+  assert.deepEqual(ids(s[2]), ["dragline", "sandpit", "aaa", "omega"]);
+  assert.deepEqual(ids(s[3]), ["trove", "graph", "lore"]);
   assert.equal(s[1].text, "4 trades · 4 live subagents");
 });
 
@@ -108,8 +110,8 @@ test("sections: orphan subagent stays in Trades un-nested; unknown kind goes to 
 });
 
 test("sections: singular header text", () => {
-  const s = L.sections([ag({ id: "vault", name: "vault" }), ag({ id: "pipelines", name: "pipelines", kind: "trade" }),
-    ag({ id: "pipelines/g", name: "g", kind: "subagent", parent: "pipelines" })]);
+  const s = L.sections([ag({ id: "vault", name: "vault" }), ag({ id: "pipeworks", name: "pipeworks", kind: "trade" }),
+    ag({ id: "pipeworks/g", name: "g", kind: "subagent", parent: "pipeworks" })]);
   assert.equal(s[0].text, "1 agent");
   assert.equal(s[1].text, "1 trade · 1 live subagent");
 });
@@ -125,8 +127,8 @@ test("ages: format and per-state text at snapshot.now", () => {
   assert.equal(L.ageText(byId("orchestrator"), NOW, "strips"), "waiting 6m 40s");
   assert.equal(L.ageText(byId("orchestrator"), NOW, "wall"), "6m 40s");
   assert.equal(L.ageText(byId("orchestrator"), NOW, "lanes"), "for 6m 40s");
-  assert.equal(L.ageText(byId("parsers/pdf_extract"), NOW, "strips"), "stale 1m 34s");
-  assert.equal(L.ageText(byId("trunk"), NOW, "strips"), "seen 2h 14m ago");
+  assert.equal(L.ageText(byId("parcels/pdf_extract"), NOW, "strips"), "stale 1m 34s");
+  assert.equal(L.ageText(byId("trove"), NOW, "strips"), "seen 2h 14m ago");
   assert.equal(L.ageText(byId("vault"), NOW, "strips"), "3s ago");
   assert.equal(L.ageText(byId("vault"), NOW, "wall"), "3s");
 });
@@ -165,13 +167,13 @@ test("timeline: window positions, waiting segment, stale gap, offline, ticks", (
   near(orch.segments[1].left, 55.5);
   near(orch.segments[1].width, 44.5);
   assert.ok(orch.ticks.length > 0 && orch.ticks.every((t) => t >= 0 && t <= 100));
-  const pdf = L.timeline(byId("parsers/pdf_extract"), NOW);
+  const pdf = L.timeline(byId("parcels/pdf_extract"), NOW);
   assert.deepEqual(pdf.segments.map((s) => s.kind), ["working", "stale"]);
   near(pdf.segments[0].left, 24);
   near(pdf.segments[1].left, 89.6);
   near(pdf.segments[1].left + pdf.segments[1].width, 100);
-  assert.deepEqual(L.timeline(byId("trunk"), NOW).segments.map((s) => s.kind), ["offline"]);
-  assert.deepEqual(L.timeline(byId("parsers"), NOW).segments.map((s) => s.kind), ["working"]);
+  assert.deepEqual(L.timeline(byId("trove"), NOW).segments.map((s) => s.kind), ["offline"]);
+  assert.deepEqual(L.timeline(byId("parcels"), NOW).segments.map((s) => s.kind), ["working"]);
   assert.deepEqual(L.timeline(ag({}), NOW), { segments: [], ticks: [] });
 });
 
@@ -222,7 +224,7 @@ test("moving clock: working agents flip to stale at the right second; counts alw
 });
 
 test("moving clock: ages at the sample's own now and ten seconds later (SPEC 9 bullet 3)", () => {
-  const pdf = byId("parsers/pdf_extract"), orch = byId("orchestrator");
+  const pdf = byId("parcels/pdf_extract"), orch = byId("orchestrator");
   assert.equal(L.ageText(pdf, NOW, "strips"), "stale 1m 34s");
   assert.equal(L.ageText(orch, NOW, "strips"), "waiting 6m 40s");
   assert.equal(L.ageText(pdf, NOW + 10000, "strips"), "stale 1m 44s");
@@ -315,7 +317,7 @@ test("pace: reset label comes from the ISO string's wall-clock fields, not the b
     ["-e", "const L=require(process.argv[1]);console.log(L.pace({used_pct:1,target_pct:87,week_start:'2026-10-08T05:00:00-04:00',reset_at:'2026-10-15T05:00:00-04:00'},Date.parse('2026-10-09T09:01:42-04:00')).resetText)", require.resolve("../static/logic.js")],
     { env: Object.assign({}, process.env, { TZ: tz }) }).toString().trim();
   assert.equal(run("Pacific/Auckland"), "Thu 05:00");
-  assert.equal(run("America/Los_Angeles"), "Thu 05:00");
+  assert.equal(run("PST8PDT"), "Thu 05:00");
 });
 
 test("pace: footer values of the sample are unchanged by the edge-case work", () => {
@@ -487,7 +489,7 @@ test("history: cell levels, burn geometry (the reference's 0.52-pt rate), readou
   assert.deepEqual([1, 5, 15, 60].map((b) => L.formatRate(L.burnGeometry([], b, 87).rate)), ["0.009", "0.043", "0.13", "0.52"]);
   const doc = { from: "2026-10-08T12:18:00-04:00", bin_minutes: 60, week: { target_pct: 87 },
     usage: { burn_pts: [1.18], points: [{ t: "2026-10-08T13:00:00-04:00", used_pct: 4.2, source: "meter" }] },
-    agents: [{ id: "vault", calls: [101] }, { id: "inspector", calls: [12] }, { id: "dragoman", calls: [0] }] };
+    agents: [{ id: "vault", calls: [101] }, { id: "inspector", calls: [12] }, { id: "dragline", calls: [0] }] };
   const ro = L.historyReadout(doc, 0, -240);
   assert.equal(ro.range, "Thu 08 Oct 12:18–13:18");
   assert.equal(ro.peakText, "+1.18 pts (2.3× pace) · busiest vault, 101 calls");
@@ -514,17 +516,17 @@ test("history: the chart breaks both lines at a reset and knows each week's targ
 test("history: rows by section; a trade's share includes its types; type rows only when open; the shared maximum", () => {
   const doc = { usage: { used_pts: 10 }, share_basis: "calls",
     agents: [{ id: "vault", kind: "core", model: "Opus", calls: [5, 1], flags: ["", ""], usage_pts: 5 },
-             { id: "pipelines", kind: "trade", model: "Sonnet", calls: [1, 1], flags: ["", "wait"], usage_pts: 1 },
+             { id: "pipeworks", kind: "trade", model: "Sonnet", calls: [1, 1], flags: ["", "wait"], usage_pts: 1 },
              { id: "x", kind: "weird", calls: [0, 0], flags: ["", ""], usage_pts: 0 }],
-    specialists: [{ parent: "pipelines", name: "a", runs: 2, calls: [9, 0], flags: ["", ""], usage_pts: 1 },
-                  { parent: "pipelines", name: "b", runs: 7, calls: [0, 1], flags: ["", ""], usage_pts: 2 }] };
+    specialists: [{ parent: "pipeworks", name: "a", runs: 2, calls: [9, 0], flags: ["", ""], usage_pts: 1 },
+                  { parent: "pipeworks", name: "b", runs: 7, calls: [0, 1], flags: ["", ""], usage_pts: 2 }] };
   const shut = L.historyRows(doc, {});
-  assert.deepEqual(shut.rows.map((r) => r.type === "section" ? "#" + r.title : r.name), ["#Core", "vault", "#Trades", "pipelines", "#Other", "x"]);
+  assert.deepEqual(shut.rows.map((r) => r.type === "section" ? "#" + r.title : r.name), ["#Core", "vault", "#Trades", "pipeworks", "#Other", "x"]);
   const p = shut.rows[3];
   assert.deepEqual([p.runs, p.types, p.share, p.open, p.total], [9, 2, 0.4, false, 2]);
   assert.equal(shut.max, 5);
   assert.equal(shut.basis, "calls");
-  const open = L.historyRows(doc, { pipelines: true });
+  const open = L.historyRows(doc, { pipeworks: true });
   assert.deepEqual(open.rows.filter((r) => r.type === "spec").map((r) => r.name + "x" + r.runs + "@" + r.share), ["bx7@0.2", "ax2@0.1"]);
   assert.equal(open.max, 9, "an open type row counts toward the maximum");
 });

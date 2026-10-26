@@ -8,7 +8,7 @@ import stat
 import tempfile
 import unittest
 
-from _collector_support import REPO, Clock, Http, Tree, collector
+from _collector_support import REPO, Clock, Http, Tree, collector, factory_site
 
 import history_store as H
 
@@ -103,7 +103,7 @@ class FileRules(Base):
         old = os.environ.get("XDG_STATE_HOME")
         os.environ["XDG_STATE_HOME"] = "/x/state"
         try:
-            self.assertEqual(H.default_path(), "/x/state/eliot-monitor/history.sqlite3")
+            self.assertEqual(H.default_path(), "/x/state/factory-monitor/history.sqlite3")
         finally:
             if old is None:
                 del os.environ["XDG_STATE_HOME"]
@@ -118,7 +118,7 @@ class DataRule(Base):
         task = {"title": self.CANARY, "done": 1, "total": 3}
         store.observe("agent", agent(task=task, tool="SecretToolName", tokens={"input": 10, "output": 1}))
         store.observe("tool_call", {"id": "vault", "t": iso(T0), "tool": "SecretToolName"})
-        store.observe("agent", agent("pipelines/Explore", kind="subagent", parent="pipelines", task=task,
+        store.observe("agent", agent("pipeworks/Explore", kind="subagent", parent="pipeworks", task=task,
                                      tool="SecretToolName"))
         self.at(T0 + 30)
         store.observe("agent", agent(task=task, tool="SecretToolName", tokens={"input": 2010, "output": 101}, t=T0 + 30))
@@ -128,7 +128,7 @@ class DataRule(Base):
         d = self.dump()
         self.assertNotIn(self.CANARY, d, "task titles stay off disk unless the flag is set")
         self.assertNotIn("SecretToolName", d, "tool names are never kept")
-        self.assertIn("pipelines/Explore", d)
+        self.assertIn("pipeworks/Explore", d)
         self.assertIn("vault", d)
 
     def test_task_titles_only_with_the_flag(self):
@@ -180,7 +180,7 @@ class Retention(Base):
 class Restart(Base):
     def test_a_restart_closes_what_was_left_open_at_the_last_flush(self):
         self.store.observe("agent", agent())
-        self.store.observe("agent", agent("pipelines/Explore", kind="subagent", parent="pipelines"))
+        self.store.observe("agent", agent("pipeworks/Explore", kind="subagent", parent="pipeworks"))
         self.at(T0 + 40)
         self.store.flush()
         self.store.close()
@@ -250,36 +250,36 @@ class Query(Base):
         self.assertEqual(set(d["agents"][0]["flags"]), {""})
 
     def test_roster_order_and_identity(self):
-        for a in ("graph", "pipelines", "vault"):
-            self.store.observe("agent", agent(a, kind="trade" if a == "pipelines" else "core", model="Sonnet"))
+        for a in ("graph", "pipeworks", "vault"):
+            self.store.observe("agent", agent(a, kind="trade" if a == "pipeworks" else "core", model="Sonnet"))
         d = self.q(T0, T0 + 60, 1)
-        self.assertEqual([a["id"] for a in d["agents"]], ["vault", "pipelines", "graph"])
+        self.assertEqual([a["id"] for a in d["agents"]], ["vault", "pipeworks", "graph"])
         self.assertEqual(d["agents"][1]["kind"], "trade")
         self.assertEqual(d["agents"][1]["model"], "Sonnet")
 
     def test_specialists_group_by_parent_and_name_and_live_rows_start_at_spawn(self):
         s = self.store
-        sub = lambda aid, t: agent(aid, kind="subagent", parent="pipelines", model="Haiku", t=t)
-        s.observe("agent", sub("pipelines/Explore", T0))
-        s.observe("tool_call", {"id": "pipelines/Explore", "t": iso(T0)})
+        sub = lambda aid, t: agent(aid, kind="subagent", parent="pipeworks", model="Haiku", t=t)
+        s.observe("agent", sub("pipeworks/Explore", T0))
+        s.observe("tool_call", {"id": "pipeworks/Explore", "t": iso(T0)})
         self.at(T0 + 120)
-        s.observe("agent_removed", {"id": "pipelines/Explore"})
+        s.observe("agent_removed", {"id": "pipeworks/Explore"})
         self.at(T0 + 300)
-        s.observe("agent", sub("pipelines/Explore", T0 + 300))            # a second run, same type
-        s.observe("agent", sub("pipelines/Explore~2", T0 + 300))          # and a parallel one
+        s.observe("agent", sub("pipeworks/Explore", T0 + 300))            # a second run, same type
+        s.observe("agent", sub("pipeworks/Explore~2", T0 + 300))          # and a parallel one
         for t in (T0 + 310, T0 + 320):
-            s.observe("tool_call", {"id": "pipelines/Explore", "t": iso(t)})
-        s.observe("tool_call", {"id": "pipelines/Explore~2", "t": iso(T0 + 330)})
+            s.observe("tool_call", {"id": "pipeworks/Explore", "t": iso(t)})
+        s.observe("tool_call", {"id": "pipeworks/Explore~2", "t": iso(T0 + 330)})
         self.at(T0 + 600)
         d = self.q(T0, T0 + 600, 5)
         self.assertEqual(len(d["specialists"]), 2, "Explore and Explore~2 rows")
         ex = [g for g in d["specialists"] if g["name"] == "Explore"][0]
-        self.assertEqual((ex["parent"], ex["runs"], ex["calls"]), ("pipelines", 2, [1, 2]))
+        self.assertEqual((ex["parent"], ex["runs"], ex["calls"]), ("pipeworks", 2, [1, 2]))
         self.assertEqual([(r["outcome"], r["calls"]) for r in ex["run_list"]], [("done", 1), ("live", 2)])
         live = {r["id"]: r for r in d["live"]}
-        self.assertEqual(sorted(live), ["pipelines/Explore", "pipelines/Explore~2"])
-        self.assertEqual(live["pipelines/Explore"]["calls"], [0, 2], "only its own run: from its spawn")
-        self.assertEqual(live["pipelines/Explore"]["since"], iso(T0 + 300))
+        self.assertEqual(sorted(live), ["pipeworks/Explore", "pipeworks/Explore~2"])
+        self.assertEqual(live["pipeworks/Explore"]["calls"], [0, 2], "only its own run: from its spawn")
+        self.assertEqual(live["pipeworks/Explore"]["since"], iso(T0 + 300))
 
     def test_weighted_tokens(self):
         s = self.store
@@ -324,7 +324,7 @@ class Endpoint(unittest.TestCase):
         self.assertEqual(len(d["bins"]), 60)
         self.assertEqual(set(d["week"]), {"start", "reset_at", "target_pct"})
         ids = [a["id"] for a in d["agents"]]
-        self.assertEqual(ids, list(H.ROSTER), "the seeded roster is in the history from the start")
+        self.assertEqual(ids, list(factory_site.SITE.roster), "the seeded roster is in the history from the start")
         self.assertEqual(set(d["agents"][0]), {"id", "kind", "model", "calls", "flags", "weighted_tokens", "usage_pts", "segments"})
         self.assertEqual(d["agents"][0]["segments"][0]["state"], "offline")
 

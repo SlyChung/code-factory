@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Fleet monitor collector (WO-58a): the real server behind the page in static/.
+"""Fleet monitor collector: the real server behind the page in static/.
 
-    python3 collector/collector.py [--port 8765] [--meter PATH] [--eliot-cmd CMD] [--socket PATH] ...
+    python3 collector/collector.py [--config FACTORY_TOML] [--port N] [--meter PATH] [--status-cmd CMD] [--socket PATH] ...
+
+Every default comes from the factory's factory.toml ([monitor], [gate], [owner], [agents.*], [layout]), read through
+the kit's hooks/factory_config.py: --config, else $FACTORY_TOML, else factory.toml beside the kit. Flags override it.
 
 Binds 127.0.0.1 only. GET only (plus the disabled-by-default POST /api/mail/{id}/handled). Writes nothing but its
 own Unix socket file, the history database (--history-db, metadata only, mode 0600, outside the repository; off with
 --no-history) and, if --series-file is given, that file. Standard library only. See collector/README.md.
 
-/api/* and /events need the login cookie (WO-61): the token is made at start, printed once on stdout and kept in memory.
+/api/* and /events need the login cookie: the token is made at start, printed once on stdout and kept in memory.
 """
 import argparse
 import hmac
@@ -37,6 +40,7 @@ import health_source     # noqa: E402
 import history_store     # noqa: E402
 import letters_source    # noqa: E402
 import usage_source      # noqa: E402
+import factory_site as site  # noqa: E402
 
 REPO = os.path.realpath(os.path.join(HERE, ".."))
 DEFAULT_STATIC = os.path.join(REPO, "static")
@@ -45,7 +49,7 @@ PING_INTERVAL = 15.0
 POLL_INTERVAL = 30.0
 SUBSCRIBER_QUEUE = 1000
 HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
-COOKIE_NAME = "eliot_monitor"
+COOKIE_NAME = "factory_monitor"   # main() sets monitor.cookie_name
 LOGIN_MAX_BODY = 1024
 REQUEST_TIMEOUT = 10.0   # seconds a client may stall while sending a request (line, headers or body); not applied to /events
 
@@ -86,16 +90,19 @@ class Subscriber:
 class App:
     """The collector's state and sources. No networking here except through the injected pieces."""
 
-    def __init__(self, meter_path, threshold_path=None, eliot_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
+    def __init__(self, meter_path, threshold_path=None, status_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
-                 mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None):
+                 mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
+                 threshold=None, status_cwd=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
         self.static = os.path.realpath(static_dir)
         self.handled_enabled = handled_enabled
-        self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock, history=history)
-        self.data_src = datastack_source.DataStackSource(eliot_argv or [],clock=mono, cache_seconds=data_stack_cache)
+        self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock, history=history,
+                                                  threshold=threshold)
+        self.data_src = datastack_source.DataStackSource(status_argv or [], clock=mono, cache_seconds=data_stack_cache,
+                                                         cwd=status_cwd)
         # history: a history_store.HistoryStore (or None). It sees every fleet event before the page does.
         self.history = history
         self.fleet = agent_ingest.Fleet(self._fleet_event, self.iso, clock=clock)
@@ -112,7 +119,7 @@ class App:
         # Item 7: letters awaiting a reply, from the header lines of the letters under letters_dir (the correspondence
         # root). None = off: no `awaiting`, every message's `asks` is false, no sources.letters.
         self.letters = None
-        self._asks = set()          # Mail ids of the letters in owner/ that are owed a reply
+        self._asks = set()          # Mail ids of the letters in the owner's mailbox that are owed a reply
         if letters_dir:
             self.letters = letters_source.LettersSource(letters_dir, self.usage_src.tz, mailboxes=awaiting_mailboxes,
                                                         clock=clock)
@@ -152,7 +159,7 @@ class App:
         return 200, doc
 
     def poll_health(self):
-        """Mail health: the open items in owner/ every pass, the full recompute nightly (and once at start)."""
+        """Mail health: the open items in the owner's mailbox every pass, the full recompute nightly (and once at start)."""
         if self.health is not None:
             self.health.poll()
 
@@ -234,7 +241,7 @@ class App:
             sources["mail"] = self.mail.status()
         if self.letters is not None:
             sources["letters"] = self.letters.status()
-        return {"now": self.iso(self.clock()), "agents": self.fleet.agents(), "usage": usage,
+        return {"now": self.iso(self.clock()), "factory": site.SITE.block(), "agents": self.fleet.agents(), "usage": usage,
                 "mail": self.messages(),
                 "data_stack": data_stack, "sources": sources}
 
@@ -537,23 +544,35 @@ class Server(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-def default_socket_path():
+def expand_runtime(path):
+    """A setting's path with ~ and $VARS expanded; $XDG_RUNTIME_DIR and $XDG_STATE_HOME fall back to ~/.local/state when
+    unset (so a socket or database never lands in a relative folder)."""
+    fallback = os.path.join(os.path.expanduser("~"), ".local", "state")
+    for var in ("XDG_RUNTIME_DIR", "XDG_STATE_HOME"):
+        if not os.environ.get(var):
+            path = path.replace("${%s}" % var, fallback).replace("$%s" % var, fallback)
+    return os.path.expanduser(os.path.expandvars(path))
+
+
+def default_socket_path(folder="factory-monitor"):
     run = os.environ.get("XDG_RUNTIME_DIR")
     if run:
-        return os.path.join(run, "eliot-monitor", "mod.sock")
-    return os.path.join(os.path.expanduser("~"), ".local", "state", "eliot-monitor", "mod.sock")
+        return os.path.join(run, folder, "mod.sock")
+    return os.path.join(os.path.expanduser("~"), ".local", "state", folder, "mod.sock")
 
 
 def build_parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--eliot-root", help="the ELIOT root (default: the parent of this repository)")
-    ap.add_argument("--meter", help="usage meter.json (default <ELIOT>/_tools/write_fence/usage/meter.json)")
-    ap.add_argument("--eliot-cmd", help="command printing the data-stack JSON (default <ELIOT>/pipelines/status/bin/eliot status --json)")
-    ap.add_argument("--socket", help="Unix socket for the mod (default $XDG_RUNTIME_DIR/eliot-monitor/mod.sock)")
+    ap.add_argument("--config", metavar="FACTORY_TOML", help="the factory's settings (default $FACTORY_TOML, else "
+                    "factory.toml beside the kit)")
+    ap.add_argument("--port", type=int, default=None, help="default monitor.port")
+    ap.add_argument("--meter", help="usage meter.json (default gate.meter_file)")
+    ap.add_argument("--status-cmd", help="command printing the data-stack JSON, run from project.root (default "
+                    "monitor.status_cmd; none: no data stack)")
+    ap.add_argument("--socket", help="Unix socket for the mod (default monitor.socket)")
     ap.add_argument("--series-file", help="persist the hourly usage series here (atomic write; off by default)")
-    ap.add_argument("--history-db", help="the history database (default $XDG_STATE_HOME/eliot-monitor/history.sqlite3, "
-                    "else ~/.local/state/eliot-monitor/history.sqlite3; must be outside the repository)")
+    ap.add_argument("--history-db", help="the history database (default monitor.history_db; must be outside the "
+                    "repository)")
     ap.add_argument("--history-retention-days", type=float, default=history_store.DEFAULT_RETENTION_DAYS, metavar="DAYS",
                     help="delete history older than this (default %(default)g)")
     ap.add_argument("--history-task-titles", action="store_true",
@@ -562,33 +581,57 @@ def build_parser():
     ap.add_argument("--static-dir", default=DEFAULT_STATIC, help=argparse.SUPPRESS)
     ap.add_argument("--poll-interval", type=float, default=POLL_INTERVAL, metavar="SECONDS")
     ap.add_argument("--enable-handled", action="store_true", help="enable POST /api/mail/{id}/handled (answers 501 for a known id, 404 otherwise: the move is not built)")
-    ap.add_argument("--mail-dir", help="the letters for the owner (default <ELIOT>/correspondence/owner/; read-only; *.md here are "
-                    "unhandled, *.md in handled/ are handled)")
+    ap.add_argument("--mail-dir", help="the letters for the owner (default <correspondence>/<owner.mailbox>/; read-only; "
+                    "*.md here are unhandled, *.md in handled/ are handled)")
     ap.add_argument("--correspondence", metavar="DIR",
-                    help="the correspondence root for letters awaiting a reply (item 7; default <ELIOT>/correspondence/; "
+                    help="the correspondence root for letters awaiting a reply (item 7; default layout.correspondence; "
                          "read-only, header lines only)")
     ap.add_argument("--awaiting-mailboxes", metavar="LIST", default=None,
                     help="comma-separated mailboxes to judge as owed (default: every folder under the correspondence root "
-                         "except _frozen and everybody); the others are still read for replies")
+                         "except the frozen and broadcast folders); the others are still read for replies")
     ap.add_argument("--no-awaiting", action="store_true", help="do not read letters for awaiting replies (item 7 off)")
     ap.add_argument("--vault", metavar="DIR",
-                    help="the vault root, for the Health screen's upgrades and old names (its 01 Method/shared/Decision Log.md "
-                         "and 03 Registers/shared/Moved Paths.md; default <ELIOT>/_claude_docs/_claude_docs/; read-only)")
+                    help="the vault root, for the Health screen's upgrades and old names (its vault.decision_log and "
+                         "vault.moved_paths pages; default layout.vault; read-only)")
+    ap.add_argument("--print-tmux-session", action="store_true",
+                    help="print monitor.tmux_session from the factory's settings and exit (for tools/factory-monitor.sh)")
     ap.add_argument("--no-health", action="store_true",
                     help="do not compute mail health (the Health screen; GET /api/health answers 503)")
     return ap
 
 
 def main(argv=None):
+    global COOKIE_NAME
     args = build_parser().parse_args(argv)
-    root = os.path.realpath(args.eliot_root) if args.eliot_root else os.path.realpath(os.path.join(REPO, ".."))
-    meter = args.meter or os.path.join(root, "_tools", "write_fence", "usage", "meter.json")
-    cmd = args.eliot_cmd or (shlex.quote(os.path.join(root, "pipelines", "status", "bin", "eliot")) + " status --json")
-    sock = args.socket or default_socket_path()
-    mail_dir = args.mail_dir or os.path.join(root, "correspondence", "owner")
-    letters_dir = None if args.no_awaiting else (args.correspondence or os.path.join(root, "correspondence"))
-    health_dir = None if args.no_health else (args.correspondence or os.path.join(root, "correspondence"))
-    vault_dir = args.vault or os.path.join(root, "_claude_docs", "_claude_docs")
+    try:
+        config = site.load_config(args.config)
+    except Exception as e:     # factory_config.ConfigError and anything below it: the settings are required
+        sys.exit("cannot read the factory's settings: %s" % e)
+    site.use(site.from_config(config))
+    mon = config.monitor
+    if args.print_tmux_session:
+        print(mon["tmux_session"])
+        return
+    COOKIE_NAME = mon["cookie_name"]
+    host = mon.get("bind") or HOST
+    port = args.port if args.port is not None else int(mon["port"])
+    recompute = re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)", str(mon.get("recompute_at", "")))
+    if recompute:
+        health_source.RECOMPUTE_AT = (int(recompute.group(1)), int(recompute.group(2)))
+    health_source.WORKING_DAY_FILES = int(mon.get("working_day_files", health_source.WORKING_DAY_FILES))
+    weights = dict(mon.get("model_weights") or {})     # by model family, lower case; "default" for any other
+    if "default" in weights:
+        history_store.DEFAULT_MODEL_WEIGHT = float(weights.pop("default"))
+    if weights:
+        history_store.MODEL_WEIGHT = {k.capitalize(): float(v) for k, v in weights.items()}
+    meter = args.meter or config.at_root(config.gate["meter_file"])
+    cmd = args.status_cmd if args.status_cmd is not None else (mon.get("status_cmd") or "")
+    sock = args.socket or expand_runtime(mon["socket"])
+    correspondence = args.correspondence or config.correspondence
+    mail_dir = args.mail_dir or os.path.join(config.correspondence, config.owner_mailbox)
+    letters_dir = None if args.no_awaiting else correspondence
+    health_dir = None if args.no_health else correspondence
+    vault_dir = args.vault or config.vault_dir
     boxes = None
     if args.awaiting_mailboxes is not None:
         boxes = [b.strip() for b in args.awaiting_mailboxes.split(",") if b.strip()]
@@ -603,20 +646,21 @@ def main(argv=None):
     if not args.no_history:
         tz_iso = usage_source.UsageSource(meter).iso
         try:
-            history = history_store.HistoryStore(args.history_db or history_store.default_path(), tz_iso,
+            history = history_store.HistoryStore(args.history_db or expand_runtime(mon["history_db"]), tz_iso,
                                                  retention_days=args.history_retention_days,
                                                  keep_titles=args.history_task_titles, repo=REPO)
         except (history_store.HistoryRefused, OSError, history_store.sqlite3.Error) as e:
             sys.exit("cannot open the history database: %s" % e)
-    app = App(meter, eliot_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,
+    app = App(meter, status_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,
               handled_enabled=args.enable_handled, mail_dir=mail_dir, token=token, history=history,
-              letters_dir=letters_dir, awaiting_mailboxes=boxes, health_dir=health_dir, vault_dir=vault_dir)
+              letters_dir=letters_dir, awaiting_mailboxes=boxes, health_dir=health_dir, vault_dir=vault_dir,
+              threshold=config.gate.get("threshold"), status_cwd=config.root)
     ingest = agent_ingest.IngestServer(app.fleet, sock)
     try:
         ingest.start()
     except (agent_ingest.SocketRefused, OSError) as e:
         sys.exit("cannot start the agent socket: %s" % e)
-    srv = Server((HOST, args.port), app)
+    srv = Server((host, port), app)
     threading.Thread(target=app.poll_loop, args=(args.poll_interval,), daemon=True).start()
     threading.Thread(target=app.mail_loop, daemon=True).start()
     if history is not None:
@@ -636,7 +680,7 @@ def main(argv=None):
         health = ("%d letter files, %d upgrades, %d old names" % (src.get("letters", 0), src.get("upgrades", 0),
                                                                   src.get("aliases", 0)) if st["ok"] else st["error"])
     print("serving on http://localhost:%d (bound %s); meter %s; socket %s; history %s; letters %s; health %s; handled POST %s"
-          % (srv.server_address[1], HOST, meter, sock,
+          % (srv.server_address[1], host, meter, sock,
              "off" if history is None else "%s (%g days%s)" % (history.path, args.history_retention_days,
                                                               ", with task titles" if args.history_task_titles else ""),
              letters, health, "enabled (answers 501/404)" if args.enable_handled else "disabled"), flush=True)

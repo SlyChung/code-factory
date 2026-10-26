@@ -1,5 +1,5 @@
 """Shared helpers for tests/test_collector_*.py. Everything lives under temp dirs; the only program ever executed is a
-fake `eliot` script written into one of them. Nothing here touches the real meter, trunk, data or eliot."""
+fake status script written into one of them. Nothing here touches the real meter, data or status command."""
 import calendar
 import datetime
 import http.client
@@ -19,12 +19,18 @@ sys.path.insert(0, os.path.join(REPO, "collector"))
 import agent_ingest      # noqa: E402,F401
 import collector         # noqa: E402,F401
 import datastack_source  # noqa: E402,F401
+import factory_site      # noqa: E402,F401
 import usage_source      # noqa: E402,F401
+
+import _samples          # noqa: E402
+
+# Every collector test runs against the toy factory (tests/_samples.py); a test that needs another site sets its own.
+factory_site.use(_samples.toy_site())
 
 # A fake token for tests (the real one is random and printed once at start). Not a secret.
 TOKEN = "test-token-NOT-A-REAL-SECRET-0123456789abcdefghij"
 
-# 2026-10-15 05:00 Europe/Paris (CEST, UTC-4) = 09:00 UTC
+# 2026-10-15 05:00 in the toy factory's zone (CEST, UTC-4) = 09:00 UTC
 RESETS = calendar.timegm((2026, 10, 15, 9, 0, 0))
 
 
@@ -41,7 +47,7 @@ class Clock:
 
 
 class Tree:
-    """A temp dir with a meter dir, a fake eliot script and a short socket dir."""
+    """A temp dir with a meter dir, a fake status script and a short socket dir."""
 
     def __init__(self):
         self.root = tempfile.mkdtemp(prefix="fmc-")
@@ -50,14 +56,14 @@ class Tree:
         self.meter = os.path.join(self.meter_dir, "meter.json")
         self.threshold = os.path.join(self.meter_dir, "threshold")
         self.counter = os.path.join(self.root, "runs")
-        self.eliot = os.path.join(self.root, "fake-eliot")
+        self.status = os.path.join(self.root, "fake-status")
         self.static = os.path.join(self.root, "static")
         os.mkdir(self.static)
         with open(os.path.join(self.static, "index.html"), "w") as h:
             h.write("<!doctype html><title>t</title>")
         self.sockdir = os.path.join(self.root, "s")
         self.sock = os.path.join(self.sockdir, "mod.sock")
-        self.write_eliot(stdout='{"schema": 1}')
+        self.write_status(stdout='{"schema": 1}')
 
     def close(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -69,14 +75,21 @@ class Tree:
         with open(self.meter, "w") as h:
             h.write(raw)
 
-    def write_eliot(self, stdout="", exit_code=0, sleep=0, stderr=""):
-        """A fake `eliot`: counts its runs in a file, prints `stdout` bytes-for-bytes, exits with exit_code."""
+    def write_status(self, stdout="", exit_code=0, sleep=0, stderr=""):
+        """A fake status command: counts its runs in a file, prints `stdout` bytes-for-bytes, exits with exit_code."""
         body = ("#!%s\nimport sys, time\nopen(%r, 'a').write('x')\n" % (sys.executable, self.counter)
                 + ("time.sleep(%r)\n" % sleep if sleep else "")
                 + "sys.stderr.write(%r)\nsys.stdout.write(%r)\nsys.exit(%d)\n" % (stderr, stdout, exit_code))
-        with open(self.eliot, "w") as h:
+        with open(self.status, "w") as h:
             h.write(body)
-        os.chmod(self.eliot, 0o755)
+        os.chmod(self.status, 0o755)
+
+    def factory_toml(self, **kw):
+        """A toy factory.toml rooted at this tree (tests/_samples.py) -> its path, for --config."""
+        path = os.path.join(self.root, "factory.toml")
+        with open(path, "w") as h:
+            h.write(_samples.toy_factory_toml(self.root, meter=self.meter, **kw))
+        return path
 
     def runs(self):
         try:
@@ -86,7 +99,7 @@ class Tree:
             return 0
 
     def app(self, clock=None, **kw):
-        kw.setdefault("eliot_argv", [self.eliot])
+        kw.setdefault("status_argv", [self.status])
         kw.setdefault("static_dir", self.static)
         kw.setdefault("token", TOKEN)
         return collector.App(self.meter, clock=clock or Clock(), **kw)
@@ -194,5 +207,5 @@ def ev(event, session="s1", **kw):
     return d
 
 
-def hello(agent="pipelines", model="Opus", session="s1"):
+def hello(agent="pipeworks", model="Opus", session="s1"):
     return ev("hello", session, agent=agent, model=model)

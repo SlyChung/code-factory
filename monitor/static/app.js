@@ -1445,7 +1445,7 @@
     m.title = el("h2", "v-title");
     var dl = el("dl", "meta");
     m.dFrom = el("dd"); m.dReceived = el("dd"); m.dId = el("dd");
-    append(dl, [el("dt", null, "from"), m.dFrom, el("dt", null, "to"), el("dd", null, "the owner"),
+    append(dl, [el("dt", null, "from"), m.dFrom, el("dt", null, "to"), el("dd", null, L.owner().name),
       el("dt", null, "received"), m.dReceived, el("dt", null, "id"), m.dId]);
     append(head, [m.kicker, m.title, dl]);
     var actions = el("div", "actions");
@@ -1560,7 +1560,7 @@
       else { setStyle(d, "right", "0"); setStyle(d, "left", "auto"); setStyle(d, "width", "20%"); }
       if (n.you && d._kind === "a.node") {
         attr(d, "href", "#/mail/" + encodeURIComponent(firstOwnerId(w)));
-        attr(d, "aria-label", "owner, you owe " + w.ownerOwed + (w.ownerOwed === 1 ? " reply" : " replies") + "; open the oldest");
+        attr(d, "aria-label", L.owner().mailbox + ", you owe " + w.ownerOwed + (w.ownerOwed === 1 ? " reply" : " replies") + "; open the oldest");
       }
     });
     syncSpans(g.heads, geo.edges, "ah", function (d, e) {
@@ -1798,6 +1798,11 @@
   }
 
   function onSnapshot(snap) {
+    L.configure(snap.factory);    // the roster's order and the owner's name; a snapshot without the block keeps what was set
+    if (snap.factory && typeof snap.factory.pace_tolerance === "number" && snap.factory.pace_tolerance >= 0) {
+      PACE_TOLERANCE_PTS = snap.factory.pace_tolerance;
+    }
+    if (window.HealthLogic) window.HealthLogic.configure(snap.factory);
     var base = Date.parse(snap.now);
     var off = L.isoOffsetMinutes(snap.now);
     if (isNaN(base)) throw new Error("snapshot.now is not an ISO time");

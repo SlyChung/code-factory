@@ -31,7 +31,7 @@ load_settings() {
   out="$(python3 "$HELPER" settings)" || return 1
   while IFS=$'\t' read -r k v; do
     case "$k" in
-      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX)
+      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX|MONITOR_SOCKET)
         printf -v "$k" '%s' "$v" ;;
       *) warn "unexpected setting from the helper: $k"; return 1 ;;
     esac
@@ -206,6 +206,10 @@ start_one() {
     cmd="$cmd && export CLAUDE_CODE_PLUGIN_DIRS=$(printf '%q' "$PLUGIN_DIRS")"
   fi
   cmd="$cmd && export $AGENT_VAR=$(printf '%q' "$name")"
+  # The monitor's mod reports on this socket (monitor.socket, expanded); none when the monitor is off.
+  if [ -n "$MONITOR_SOCKET" ]; then
+    cmd="$cmd && export FACTORY_MONITOR_SOCKET=$(printf '%q' "$MONITOR_SOCKET")"
+  fi
   # The line ends with launcher.claude_args, then -c when asked, then the CLAUDE_ARGS environment variable
   # verbatim: it is shell text, so a quoted prompt in it reaches claude as one argument.
   cmd="$cmd && claude -n $(printf '%q' "$name") --model $(printf '%q' "$model") $CLAUDE_ARGS_CONF${CONTINUE:+ -c} ${CLAUDE_ARGS:-}"

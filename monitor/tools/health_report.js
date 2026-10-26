@@ -17,20 +17,24 @@ const PERIODS = [["before rebuild", "2026-09-07", "2026-09-27"], ["rebuild week"
 const ROWS = [["Working days", (st) => String(st.wd.length)], ["Distinct letters per working day", "dist"],
   ["Letter files per working day", "files"], ["Copy share", "copy"], ["Words of mail per working day", "words"],
   ["Median letter", "median"], ["Over the cap", "over"], ["Acknowledgements", "ack"],
-  ["Letters to the owner per working day", (st) => H.fmt(H.value("toA", st), "dec1") + " (" + round2(H.value("toA", st)) + ")"],
+  ["Letters to {owner} per working day", (st) => H.fmt(H.value("toA", st), "dec1") + " (" + round2(H.value("toA", st)) + ")"],
   ["Ask kinds: decision / hands / awareness / none", (st) => { const a = H.asksOf(st.all); return [a[1], a[0], a[2], a[3]].join(" / "); }],
-  ["Words to the owner per mail day", "wA"], ["Orchestrator on the letter", "orch"], ["Plan traffic", "plan"],
+  ["Words to {owner} per mail day", "wA"], ["Orchestrator on the letter", "orch"], ["Plan traffic", "plan"],
   ["Trade to trade (period total)", "t2t"], ["Inspector activity (period total)", "insp"], ["WO in filename", "woFile"],
   ["Letters per work order (median)", "perWO"], ["Work released by the orchestrator", "released"]];
 
 function round2(v) { return v === null || v === undefined ? "—" : String(Math.round(v * 100) / 100); }
 
 function table(file) {
-  const P = H.prepare(JSON.parse(fs.readFileSync(file, "utf8")));
+  const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+  const P = H.prepare(doc);
+  // the owner is the document's last routing group
+  const mailbox = Array.isArray(doc.groups) && doc.groups.length ? String(doc.groups[doc.groups.length - 1]) : "owner";
+  const owner = mailbox.charAt(0).toUpperCase() + mailbox.slice(1);
   const sets = PERIODS.map((p) => H.setOf(P, P.complete.filter((r) => r.d >= p[1] && r.d <= p[2])));
   const out = ["## " + path.basename(file), "", "| Metric | " + PERIODS.map((p) => p[0]).join(" | ") + " |", "|---|---|---|---|"];
   for (const [label, f] of ROWS) {
-    out.push("| " + label + " | " + sets.map((st) => (typeof f === "function" ? f(st) : H.fmt(H.value(f, st), H.METRICS[f].fmt))).join(" | ") + " |");
+    out.push("| " + label.replace("{owner}", owner) + " | " + sets.map((st) => (typeof f === "function" ? f(st) : H.fmt(H.value(f, st), H.METRICS[f].fmt))).join(" | ") + " |");
   }
   return out.join("\n");
 }

@@ -16,7 +16,7 @@ test('session.start alone sends hello + idle at once, with no timer ever firing'
   await h.fire('session.start', EVENTS['session.start']);
   await settle();
   assert.deepEqual(h.msgs().map((m) => [m.event, m.state]), [['hello', undefined], ['state', 'idle'], ['context', undefined], ['rate_limit', undefined]]);
-  assert.equal(h.msgs()[0].agent, 'pipelines');
+  assert.equal(h.msgs()[0].agent, 'pipeworks');
   // stage 2: the limit is known before any token is (the page shows "— / 160k")
   const c = h.msgs()[2];
   assert.deepEqual([c.context_pct, c.context_tokens, c.context_limit, c.context_limit_kind], [undefined, undefined, 160000, 'compaction']);

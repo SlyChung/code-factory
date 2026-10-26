@@ -6,12 +6,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const L = require("../static/logic.js");
+const S = require("./_samples.js");   // the toy factory and the design samples translated into it
 
 const PKG = path.join(__dirname, "..", "design", "fleet-monitor-item7-awaiting");
-const merged = JSON.parse(fs.readFileSync(path.join(PKG, "sample-snapshot-merged.json"), "utf8"));
-const owed = JSON.parse(fs.readFileSync(path.join(PKG, "sample-history-owed.json"), "utf8"));
+const merged = S.load("fleet-monitor-item7-awaiting", "sample-snapshot-merged.json");
+L.configure(S.factory());
+const owed = S.load("fleet-monitor-item7-awaiting", "sample-history-owed.json");
 const NOW = Date.parse(merged.now);
-const ref = (f) => fs.readFileSync(path.join(PKG, "reference", f), "utf8");
+const ref = (f) => S.text("fleet-monitor-item7-awaiting", "reference", f);
 const agent = (id) => merged.agents.find((a) => a.id === id);
 
 test("§8.1 age: truncated, days past 24 h (26 h 59 m reads 1d 2h)", () => {
@@ -23,18 +25,18 @@ test("§8.6 the graph's words for the sample are the reference's", () => {
   const w = L.waits(merged, NOW), t = L.waitsText(w);
   assert.equal(t.head, "6 agents · 9 letters owed a reply · oldest 1d 2h");
   assert.equal(t.loops, " · 1 loop: vault ⇄ orchestrator");
-  assert.equal(t.foot, "Not waiting on a reply: pipelines · sandman · trunk");
+  assert.equal(t.foot, "Not waiting on a reply: pipeworks · sandpit · trove");
   const aria = /role="img" aria-label="([^"]+)"/.exec(ref("mail-waits.html"))[1];
   assert.equal(t.aria, aria);
   assert.deepEqual(t.rows.map((r) => [r.cls, r.l, r.r, r.href]), [
     ["loop", "vault ⇄ orchestrator", "loop · 1h 21m", null],
-    ["session", "vault → claude_server_stats", "1 letter · 4h 20m", null],
-    ["you", "orchestrator → owner", "1 letter · 1h 12m", "#/mail/msg-0412"],
-    ["you", "inspector → owner", "1 letter · 22m", "#/mail/msg-0415"],
-    ["session", "parsers → claude_core", "2 letters · 1d 2h", null],
-    ["session", "dragoman → claude_server_stats", "1 letter · 41m", null],
-    ["agent", "graph → trunk", "1 letter · 56m", null]]);
-  assert.deepEqual(w.owers, ["owner", "claude_core", "claude_server_stats", "vault", "orchestrator", "trunk"]);
+    ["session", "vault → claude_sigma", "1 letter · 4h 20m", null],
+    ["you", "orchestrator → amelia", "1 letter · 1h 12m", "#/mail/msg-0412"],
+    ["you", "inspector → amelia", "1 letter · 22m", "#/mail/msg-0415"],
+    ["session", "parcels → claude_alpha", "2 letters · 1d 2h", null],
+    ["session", "dragline → claude_sigma", "1 letter · 41m", null],
+    ["agent", "graph → trove", "1 letter · 56m", null]]);
+  assert.deepEqual(w.owers, ["amelia", "claude_alpha", "claude_sigma", "vault", "orchestrator", "trove"]);
   assert.equal(w.ownerOwed, 2);
   assert.deepEqual(w.loops.map((l) => [l.members, l.title, L.formatOwedAge(l.ageSec), l.sub]),
     [[["vault", "orchestrator"], "vault ⇄ orchestrator", "1h 21m", "each is waiting on a reply from the other"]]);
@@ -52,32 +54,32 @@ test("§8.6 ledger geometry is the reference's: paths, node tops, bracket, heigh
   assert.deepEqual(g.edges.map((e) => [e.cls, e.y1, e.label]), labels);
 });
 
-test("§8.1 chips: text, colour class, links only to the owner, loop titles, ×count", () => {
+test("§8.1 chips: text, colour class, links only to Amelia, loop titles, ×count", () => {
   const w = L.waits(merged, NOW);
   const c = (id) => L.chips(agent(id), w, merged).map((x) => [x.cls, x.text, x.href, x.title, x.aria]);
   assert.deepEqual(c("vault"), [
-    ["aw", "awaiting claude_server_stats · 4h 20m", null, "claude_server_stats (design session)", null],
+    ["aw", "awaiting claude_sigma · 4h 20m", null, "claude_sigma (design session)", null],
     ["aw lp", "awaiting orchestrator · 1h 51m · loop", null, "orchestrator (agent) · orchestrator is also waiting on vault", null]]);
   assert.deepEqual(c("orchestrator"), [
-    ["aw an", "awaiting owner · 1h 12m", "#/mail/msg-0412", null, "awaiting owner · 1h 12m, open the oldest letter"],
+    ["aw an", "awaiting amelia · 1h 12m", "#/mail/msg-0412", null, "awaiting amelia · 1h 12m, open the oldest letter"],
     ["aw lp", "awaiting vault · 1h 21m · loop", null, "vault (agent) · vault is also waiting on orchestrator", null]]);
-  assert.deepEqual(c("parsers").map((x) => x[1]), ["awaiting claude_core ×2 · 1d 2h"]);
-  assert.deepEqual(c("graph").map((x) => x[3]), ["trunk (agent)"]);
-  assert.deepEqual(c("pipelines"), []);
+  assert.deepEqual(c("parcels").map((x) => x[1]), ["awaiting claude_alpha ×2 · 1d 2h"]);
+  assert.deepEqual(c("graph").map((x) => x[3]), ["trove (agent)"]);
+  assert.deepEqual(c("pipeworks"), []);
   // the reference pages carry the same chip texts
-  for (const t of ["awaiting claude_server_stats · 4h 20m", "awaiting orchestrator · 1h 51m · loop", "awaiting owner · 22m",
-    "awaiting claude_core ×2 · 1d 2h", "awaiting trunk · 56m"]) assert.ok(ref("strips-awaiting.html").includes(t), t);
+  for (const t of ["awaiting claude_sigma · 4h 20m", "awaiting orchestrator · 1h 51m · loop", "awaiting amelia · 22m",
+    "awaiting claude_alpha ×2 · 1d 2h", "awaiting trove · 56m"]) assert.ok(ref("strips-awaiting.html").includes(t), t);
 });
 
 test("§8.1 at most two chips, then +N with the rest in its title; subagents and a failing source show none", () => {
   const s = JSON.parse(JSON.stringify(merged));
   s.agents.find((a) => a.id === "vault").awaiting.push(
-    { to: "claude_core", count: 1, since: "2026-10-09T08:00:00-04:00", oldest_id: null },
-    { to: "trunk", count: 3, since: "2026-10-09T08:30:00-04:00", oldest_id: null });
+    { to: "claude_alpha", count: 1, since: "2026-10-09T08:00:00-04:00", oldest_id: null },
+    { to: "trove", count: 3, since: "2026-10-09T08:30:00-04:00", oldest_id: null });
   const v = L.chips(s.agents.find((a) => a.id === "vault"), L.waits(s, NOW), s);
-  assert.deepEqual(v.map((x) => x.text), ["awaiting claude_server_stats · 4h 20m", "awaiting orchestrator · 1h 51m · loop", "+2"]);
-  assert.equal(v[2].title, "awaiting claude_core · 1h 01m\nawaiting trunk ×3 · 31m");
-  const sub = Object.assign({}, agent("pipelines/gmail_ingest"), { awaiting: [{ to: "owner", count: 1, since: merged.now, oldest_id: "x" }] });
+  assert.deepEqual(v.map((x) => x.text), ["awaiting claude_sigma · 4h 20m", "awaiting orchestrator · 1h 51m · loop", "+2"]);
+  assert.equal(v[2].title, "awaiting claude_alpha · 1h 01m\nawaiting trove ×3 · 31m");
+  const sub = Object.assign({}, agent("pipeworks/gmail_ingest"), { awaiting: [{ to: "amelia", count: 1, since: merged.now, oldest_id: "x" }] });
   assert.deepEqual(L.chips(sub, L.waits(s, NOW), s), []);
   s.sources.letters = { ok: false, error: "no correspondence directory" };
   const w = L.waits(s, NOW);
@@ -85,10 +87,10 @@ test("§8.1 at most two chips, then +N with the rest in its title; subagents and
   assert.deepEqual(L.chips(s.agents.find((a) => a.id === "vault"), w, s), []);
 });
 
-test("§8.2 Others owe: every non-the owner letter, owers by count then by age", () => {
+test("§8.2 Others owe: every non-Amelia letter, owers by count then by age", () => {
   const o = L.othersOwe(L.waits(merged, NOW));
   assert.deepEqual([o.total, L.formatOwedAge(o.oldestSec), o.text],
-    [7, "1d 2h", "claude_core 2 · claude_server_stats 2 · orchestrator 1 · vault 1 · trunk 1"]);
+    [7, "1d 2h", "claude_alpha 2 · claude_sigma 2 · orchestrator 1 · vault 1 · trove 1"]);
   assert.ok(ref("lanes-awaiting.html").includes(o.text));
 });
 
@@ -96,9 +98,9 @@ test("§8.2 Lanes band: the highest level open wins; vault is grey from 04:41 an
   const w = L.waits(merged, NOW), isAgent = (n) => w.rank[n] !== undefined;
   const b = L.owedBands(L.awaitingSpans(merged), NOW - 6 * 3600000, NOW, NOW, isAgent);
   assert.deepEqual(b.vault, [{ left: 27.778, width: 49.528, level: 1, cls: "g" }, { left: 77.306, width: 22.694, level: 3, cls: "r" }]);
-  assert.deepEqual(b.orchestrator, [{ left: 77.306, width: 22.694, level: 3, cls: "r" }]);   // the loop outranks the owner
+  assert.deepEqual(b.orchestrator, [{ left: 77.306, width: 22.694, level: 3, cls: "r" }]);   // the loop outranks Amelia
   assert.deepEqual(b.inspector, [{ left: 93.889, width: 6.111, level: 2, cls: "a" }]);
-  assert.equal(b.pipelines, undefined);
+  assert.equal(b.pipeworks, undefined);
   const b15 = L.owedBands(L.awaitingSpans(merged), NOW - 15 * 60000, NOW, NOW, isAgent);
   for (const id of ["vault", "orchestrator"]) assert.deepEqual(b15[id], [{ left: 0, width: 100, level: 3, cls: "r" }]);
   // the reference draws the same 15 m bands
@@ -123,14 +125,14 @@ test("§8.5 History bands from the owed spans: the reference's positions over 7 
   assert.ok(checked >= 6, "every main agent row with a band was compared (" + checked + ")");
 });
 
-test("§8.6 a longer cycle reads a → b → c → a; the owner is never in a loop", () => {
+test("§8.6 a longer cycle reads a → b → c → a; Amelia is never in a loop", () => {
   const s = JSON.parse(JSON.stringify(merged));
   s.agents.forEach((a) => { delete a.awaiting; });
-  const set = (id, to) => { s.agents.find((a) => a.id === id).awaiting = [{ to, count: 1, since: "2026-10-09T08:00:00-04:00", oldest_id: to === "owner" ? "m" : null }]; };
-  set("vault", "orchestrator"); set("orchestrator", "inspector"); set("inspector", "vault"); set("trunk", "owner");
+  const set = (id, to) => { s.agents.find((a) => a.id === id).awaiting = [{ to, count: 1, since: "2026-10-09T08:00:00-04:00", oldest_id: to === "amelia" ? "m" : null }]; };
+  set("vault", "orchestrator"); set("orchestrator", "inspector"); set("inspector", "vault"); set("trove", "amelia");
   const w = L.waits(s, NOW);
   assert.deepEqual(w.loops.map((l) => [l.title, l.sub]), [["vault → orchestrator → inspector → vault", "each is waiting on the next"]]);
-  assert.equal(w.edges.find((e) => e.to === "owner").loop, false);
+  assert.equal(w.edges.find((e) => e.to === "amelia").loop, false);
   assert.equal(L.ledger(w).brackets.length, 1);
 });
 
@@ -139,6 +141,6 @@ test("§8.6 nobody waiting: no edges, no graph", () => {
   s.agents.forEach((a) => { delete a.awaiting; });
   const w = L.waits(s, NOW);
   assert.deepEqual([w.edges.length, w.waiting.length, w.letters, w.ownerOwed], [0, 0, 0, 0]);
-  assert.deepEqual(w.owers, ["owner"]);                   // the owner's node is always there; the page hides an empty graph
+  assert.deepEqual(w.owers, ["amelia"]);                   // Amelia's node is always there; the page hides an empty graph
   assert.equal(w.notWaiting.length, 9);
 });

@@ -10,6 +10,6 @@ if [ ! -t 1 ]; then
 fi
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# ELIOT_COLLECTOR_PY exists ONLY so tests can substitute a stub collector. Do not set it otherwise.
-collector="${ELIOT_COLLECTOR_PY:-$here/../collector/collector.py}"
+# FACTORY_COLLECTOR_PY exists ONLY so tests can substitute a stub collector. Do not set it otherwise.
+collector="${FACTORY_COLLECTOR_PY:-$here/../collector/collector.py}"
 exec python3 "$collector" "$@"

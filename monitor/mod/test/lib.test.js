@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveAgent, resolveSocketPath, rootFromPluginRoot, modelLabel, ALLOWED } from '../lib/names.js';
+import { resolveAgent, resolveSocketPath, rootFromPluginRoot, modelLabel, STEM } from '../lib/names.js';
 import { clean, cleanTitle } from '../lib/sanitize.js';
 import * as M from '../lib/messages.js';
 import { BoundedQueue } from '../lib/queue.js';
@@ -8,27 +8,36 @@ import { backoffMs } from '../lib/backoff.js';
 import { StateMachine } from '../lib/state.js';
 import { TaskTracker } from '../lib/tasks.js';
 
-const R = '/h/ELIOT';
-test('agent name: env wins when allowed, ignored when not', () => {
-  assert.equal(resolveAgent({ envAgent: 'sandman', cwd: `${R}/vault`, root: R }), 'sandman');
-  assert.equal(resolveAgent({ envAgent: 'bogus', cwd: `${R}/vault/x`, root: R }), 'vault');
+const R = '/h/Toyworks';
+test('agent name: env wins when a stem, ignored when not', () => {
+  assert.equal(resolveAgent({ envAgent: 'sandpit', cwd: `${R}/vault`, root: R }), 'sandpit');
+  for (const bad of ['Bogus', '9lives', 'a-b', 'a.b', '../vault', '', 'x'.repeat(65), 42, null]) {
+    assert.equal(resolveAgent({ envAgent: bad, cwd: `${R}/vault/x`, root: R }), 'vault', String(bad));
+  }
+  assert.equal(resolveAgent({ envAgent: 'x'.repeat(64), cwd: `${R}/vault`, root: R }), 'x'.repeat(64));
 });
-test('agent name: first component, daemons/<x>, unmapped and outside are null', () => {
-  assert.equal(resolveAgent({ cwd: `${R}/pipelines/status`, root: R }), 'pipelines');
-  assert.equal(resolveAgent({ cwd: `${R}/daemons/trunk/src`, root: R }), 'trunk');
-  assert.equal(resolveAgent({ cwd: `${R}/daemons/nope`, root: R }), null);
+test('agent name: first component, daemons/<x>; the kit, non-stems and outside are null', () => {
+  assert.equal(resolveAgent({ cwd: `${R}/pipeworks/status`, root: R }), 'pipeworks');
+  assert.equal(resolveAgent({ cwd: `${R}/daemons/trove/src`, root: R }), 'trove');
+  // a stem off the roster is sent; the collector drops it (tests/test_collector_ingest.py)
+  assert.equal(resolveAgent({ cwd: `${R}/daemons/nope`, root: R }), 'nope');
+  assert.equal(resolveAgent({ cwd: `${R}/daemons`, root: R }), null);
+  assert.equal(resolveAgent({ cwd: `${R}/Docs/x`, root: R }), null);
   assert.equal(resolveAgent({ cwd: `${R}/monitor/mod`, root: R }), null);
   assert.equal(resolveAgent({ cwd: R, root: R }), null);
   assert.equal(resolveAgent({ cwd: '/elsewhere/vault', root: R }), null);
   assert.equal(resolveAgent({ cwd: `${R}x/vault`, root: R }), null);
-  for (const a of ALLOWED) assert.equal(resolveAgent({ cwd: `${R}/${a}`, root: R }), a);
+  for (const a of ['vault', 'orchestrator', 'inspector', 'pipeworks', 'parcels', 'graph']) {
+    assert.ok(STEM.test(a));
+    assert.equal(resolveAgent({ cwd: `${R}/${a}`, root: R }), a);
+  }
 });
 test('root from plugin dir; socket path precedence and length cap; model label', () => {
-  assert.equal(rootFromPluginRoot('/a/ELIOT/monitor/mod'), '/a/ELIOT');
+  assert.equal(rootFromPluginRoot('/a/Toyworks/monitor/mod'), '/a/Toyworks');
   assert.equal(rootFromPluginRoot('/elsewhere/mod'), null);
   assert.equal(resolveSocketPath({ envSocket: '/s.sock', xdgRuntimeDir: '/run/u', home: '/h' }), '/s.sock');
-  assert.equal(resolveSocketPath({ xdgRuntimeDir: '/run/u', home: '/h' }), '/run/u/eliot-monitor/mod.sock');
-  assert.equal(resolveSocketPath({ home: '/h' }), '/h/.local/state/eliot-monitor/mod.sock');
+  assert.equal(resolveSocketPath({ xdgRuntimeDir: '/run/u', home: '/h' }), '/run/u/factory-monitor/mod.sock');
+  assert.equal(resolveSocketPath({ home: '/h' }), '/h/.local/state/factory-monitor/mod.sock');
   assert.equal(resolveSocketPath({}), null);
   assert.equal(resolveSocketPath({ envSocket: '/' + 'a'.repeat(120) }), null);
   assert.equal(modelLabel('claude-opus-4-1'), 'Opus');

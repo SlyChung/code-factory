@@ -11,7 +11,10 @@ each factory's correspondence/README.md:
   * a package (folder) travels with its cover letter of the same name
   * every letter is followed by a poke (here: tmux send-keys, when configured)
 
-Config: JSON file given by MAILROOM_CONFIG (default ./mailroom.json).
+Config: JSON file given by MAILROOM_CONFIG (default ./mailroom.json). It holds what belongs to this server
+         (host, port, public_hosts, timezone, tmux_bin) and its projects. A project is either
+         {"factory": "<path to factory.toml>"}, whose settings come from that file (Python 3.11+), or the
+         explicit form {"root", "senders", "poke": {"skip", "map"}, "vault", "vault_exclude"}.
 Secret:  MAILROOM_SECRET, used as the first URL path segment: /<secret>/mcp
 """
 
@@ -62,7 +65,7 @@ class Project:
     root: Path
     senders: list[str]                       # glob patterns: mailboxes this connector may sign as / handle
     poke_map: dict[str, str] = field(default_factory=dict)   # mailbox -> tmux target
-    no_poke: list[str] = field(default_factory=list)          # glob patterns: never poke (claude.ai sessions, owner)
+    no_poke: list[str] = field(default_factory=list)          # glob patterns: never poke (claude.ai sessions, the owner)
     vault: Optional[Path] = None             # read-only; None = no vault tools for this project
     vault_exclude: list[str] = field(default_factory=list)  # glob patterns on vault-relative paths
 
@@ -83,12 +86,49 @@ class Config:
     tmux_bin: str = "tmux"
 
 
+KIT = Path(__file__).resolve().parent.parent
+
+
+def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
+    """A project entry in the explicit form, read from a factory's factory.toml; and that factory's timezone.
+    The settings: layout.correspondence (root), layout.vault, mailroom.senders / poke_skip / vault_exclude, and
+    every agent with poke = false added to the skip list. A mailbox is poked at the tmux session of its name."""
+    import sys
+    hooks = str(KIT / "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    try:
+        import factory_config
+        config = factory_config.load(str(Path(toml_path).expanduser()))
+    except ImportError as e:      # tomllib: Python 3.11+
+        raise SystemExit(f"project {name}: reading factory.toml needs Python 3.11+ ({e})")
+    except ValueError as e:       # factory_config.ConfigError
+        raise SystemExit(f"project {name}: {e}")
+    m = config.mailroom
+    quiet = [stem for stem, a in config.agents.items() if not a["poke"]]
+    return {
+        "root": config.correspondence,
+        "senders": list(m["senders"]),
+        "poke": {"skip": list(m["poke_skip"]) + quiet},
+        "vault": config.vault_dir,
+        "vault_exclude": list(m["vault_exclude"]),
+    }, config.timezone
+
+
 def load_config(path: str) -> Config:
     raw = json.loads(Path(path).read_text())
     projects = {}
+    zones = []
     for name, p in raw["projects"].items():
         if not NAME_RE.match(name):
             raise SystemExit(f"bad project name {name!r}")
+        if "factory" in p:
+            if set(p) != {"factory"}:
+                raise SystemExit(f"project {name}: a factory project takes its settings from factory.toml only")
+            p, zone = from_factory(name, p["factory"])
+            zones.append(zone)
+        if "senders" not in p:
+            raise SystemExit(f"project {name}: no senders (the mailboxes this connector may sign as)")
         root = Path(p["root"]).expanduser().resolve()
         if not root.is_dir():
             raise SystemExit(f"project {name}: root {root} is not a directory")
@@ -101,9 +141,9 @@ def load_config(path: str) -> Config:
         projects[name] = Project(
             name=name,
             root=root,
-            senders=list(p.get("senders", ["owner", "claude_*"])),
+            senders=list(p["senders"]),
             poke_map=dict(poke.get("map", {})),
-            no_poke=list(poke.get("skip", ["owner", "claude_*"])),
+            no_poke=list(poke.get("skip", p["senders"])),
             vault=vault,
             vault_exclude=list(p.get("vault_exclude", [])),
         )
@@ -111,7 +151,7 @@ def load_config(path: str) -> Config:
         host=raw.get("host", "127.0.0.1"),
         port=int(raw.get("port", 8765)),
         public_hosts=list(raw.get("public_hosts", [])),
-        timezone=raw.get("timezone", "Europe/Paris"),
+        timezone=raw.get("timezone", zones[0] if zones else "UTC"),
         projects=projects,
         tmux_bin=raw.get("tmux_bin", "tmux"),
     )
@@ -213,7 +253,7 @@ def _poke(p: Project, mailbox: str, text: str) -> str:
 # ---------------------------------------------------------------- server
 
 INSTRUCTIONS = """\
-Correspondence for the owner's code factories (file-based agent mail). Every tool takes
+Correspondence for code factories (file-based agent mail). Every tool takes
 `project` (a factory name; call list_projects). Protocol, from correspondence/README.md:
 - Sign as YOUR OWN session name (`sender`). Never as another agent.
 - `asking_for` must begin with one of: a fix in your repo | a decision |
@@ -292,7 +332,7 @@ def list_mail(project: str, mailbox: str, include_handled: bool = False, limit: 
 def read_letter(project: str, mailbox: str, name: str) -> dict:
     """Read one letter (or a file inside a package) from any mailbox.
 
-    `name` is relative to the mailbox, e.g. "2026-10-18-vault-wo-84-which-github-repository.md",
+    `name` is relative to the mailbox, e.g. "2026-10-18-vault-which-repository.md",
     "handled/<file>.md", or "<package-folder>/<file>". A folder name lists its files instead.
     """
     p = _project(project)
@@ -329,9 +369,9 @@ def send_letter(
 ) -> dict:
     """File a letter in one or more inboxes, then poke each recipient.
 
-    sender:      your own session name (must have a mailbox, e.g. claude_core).
+    sender:      your own session name (must have a mailbox, e.g. claude_design).
     to:          a mailbox, or a list (one letter filed in each, e.g. ["orchestrator", "vault"]).
-                 Parsers/pipelines/graph are addressed by type; name the part in `component`.
+                 A trade's components are addressed through the trade; name the part in `component`.
     asking_for:  begins with a README stem, prose may follow ("a reply, by Friday").
     in_reply_to: mailbox/filename of the letter you are answering.
     wo:          work-order number; puts wo-NN at the front of the filename slug.

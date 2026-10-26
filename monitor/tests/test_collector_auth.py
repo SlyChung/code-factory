@@ -1,5 +1,5 @@
-"""WO-61 part 1: the bearer-style token and cookie login. Everything is a temp dir and 127.0.0.1:0; the subprocess test
-starts the real collector.py with every path pointed into a temp dir (never the real meter, mail tree or eliot)."""
+"""the bearer-style token and cookie login. Everything is a temp dir and 127.0.0.1:0; the subprocess test
+starts the real collector.py with every path pointed into a temp dir (never the real meter, mail tree or status command)."""
 import contextlib
 import http.client
 import io
@@ -47,7 +47,7 @@ class AuthBase(unittest.TestCase):
         self.t = Tree()
         self.addCleanup(self.t.close)
         self.t.write_meter()
-        self.t.write_eliot(stdout='{"schema": 1, "stats": {}}')
+        self.t.write_status(stdout='{"schema": 1, "stats": {}}')
         self.clock = Clock()
         self.app = self.t.app(clock=self.clock, token=self.token, static_dir=collector.DEFAULT_STATIC)
         self.ing = agent_ingest.IngestServer(self.app.fleet, self.t.sock)
@@ -95,11 +95,11 @@ class NoCookie(AuthBase):
             self.assertEqual(body, f.read())
 
     def test_unix_socket_ingest_needs_no_cookie(self):
-        self.assertEqual(post(self.t.sock, hello("trunk", "Opus"), ev("state", state="working")), 204)
+        self.assertEqual(post(self.t.sock, hello("trove", "Opus"), ev("state", state="working")), 204)
         self.assertTrue(wait_for(lambda: self.app.fleet.status().get("ok") is True))
         self.signed_in()
-        trunk = [x for x in self.http.get_json("/api/snapshot")[1]["agents"] if x["id"] == "trunk"]
-        self.assertEqual([x["state"] for x in trunk], ["working"])
+        trove = [x for x in self.http.get_json("/api/snapshot")[1]["agents"] if x["id"] == "trove"]
+        self.assertEqual([x["state"] for x in trove], ["working"])
 
 
 class Login(AuthBase):
@@ -160,7 +160,7 @@ class Login(AuthBase):
         st, h, body = self.login_post(json.dumps({"token": self.token}).encode())
         self.assertEqual((st, body), (204, b""))
         parts = [x.strip() for x in h["set-cookie"].split(";")]
-        self.assertEqual(parts, ["eliot_monitor=" + self.token, "HttpOnly", "SameSite=Strict", "Path=/"])
+        self.assertEqual(parts, ["factory_monitor=" + self.token, "HttpOnly", "SameSite=Strict", "Path=/"])
         self.assertEqual(h["cache-control"], "no-store")
         self.assertNotIn("location", h)
 
@@ -198,9 +198,9 @@ class WithCookie(AuthBase):
         c = self.http.cookie
         self.assertEqual(self.http.request("GET", "/api/snapshot", headers={"Cookie": "a=b; " + c + "; z=y"})[0], 200)
         self.assertEqual(self.http.request("GET", "/api/snapshot", headers={"Cookie": c.replace("=", '="') + '"'})[0], 200)
-        for bad in ("eliot_monitor=wrong", "eliot_monitor=", "eliot_monitor", "garbage", ";;;", "=", 'eliot_monitor="',
-                    "ELIOT_MONITOR=" + self.token, "x_eliot_monitor=" + self.token, "eliot_monitor=" + self.token + "x",
-                    "eliot_monitor=tökén", "\x01\x02=\x03", "a b c"):
+        for bad in ("factory_monitor=wrong", "factory_monitor=", "factory_monitor", "garbage", ";;;", "=", 'factory_monitor="',
+                    "FACTORY_MONITOR=" + self.token, "x_factory_monitor=" + self.token, "factory_monitor=" + self.token + "x",
+                    "factory_monitor=tökén", "\x01\x02=\x03", "a b c"):
             st, _, body = self.http.request("GET", "/api/snapshot", headers={"Cookie": bad})
             self.assertEqual(st, 401, repr(bad))
             self.assertEqual(json.loads(body), UNAUTHORIZED)
@@ -239,7 +239,7 @@ class WithCookie(AuthBase):
         self.assertEqual(h2.request("GET", "/api/snapshot")[0], 200)
 
     def test_two_apps_never_share_a_token(self):
-        toks = {collector.App(self.t.meter, eliot_argv=[]).token for _ in range(5)}
+        toks = {collector.App(self.t.meter, status_argv=[]).token for _ in range(5)}
         self.assertEqual(len(toks), 5)
         self.assertTrue(all(len(t) >= 43 for t in toks))
 
@@ -312,8 +312,8 @@ class RealProcess(unittest.TestCase):
         mail = os.path.join(t.root, "mail")
         os.mkdir(mail)
         t.write_meter()
-        cmd = [sys.executable, COLLECTOR_PY, "--port", "0", "--eliot-root", t.root, "--meter", t.meter,
-               "--eliot-cmd", t.eliot, "--socket", t.sock, "--mail-dir", mail,
+        cmd = [sys.executable, COLLECTOR_PY, "--port", "0", "--config", t.factory_toml(), "--meter", t.meter,
+               "--status-cmd", t.status, "--socket", t.sock, "--mail-dir", mail,
                "--history-db", os.path.join(t.root, "state", "history.sqlite3")]   # never the real ~/.local/state
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=t.root)
         killer = threading.Timer(30, p.kill)

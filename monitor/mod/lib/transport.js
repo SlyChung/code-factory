@@ -11,7 +11,7 @@
 import { BoundedQueue } from './queue.js';
 import { backoffMs } from './backoff.js';
 
-export const ENDPOINT = 'http://eliot-monitor/v1/events';
+export const ENDPOINT = 'http://factory-monitor/v1/events';
 export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_LINES = 200;
 export const RETRY_FLOOR_MS = 1000;   // while failing: at most one event-driven retry per this long

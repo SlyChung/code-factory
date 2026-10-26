@@ -21,8 +21,8 @@ TZ, _ = usage_source.display_tz()
 
 LETTER = """# Relabel finished
 
-**From:** pipelines
-**To:** owner
+**From:** pipeworks
+**To:** amelia
 **Date:** 2026-10-08
 **Subject:** Relabel finished: SUBJ-CANARY-1
 **Asking for:** a decision on the **archive naming** convention before we proceed further today
@@ -36,7 +36,7 @@ class MailBase(unittest.TestCase):
     def setUp(self):
         self.t = Tree()
         self.addCleanup(self.t.close)
-        self.mail = os.path.join(self.t.root, "correspondence", "owner")
+        self.mail = os.path.join(self.t.root, "correspondence", "amelia")
         self.handled = os.path.join(self.mail, "handled")
         os.makedirs(self.handled)
         os.makedirs(os.path.join(self.t.root, "vault"))
@@ -63,7 +63,7 @@ class Parsing(MailBase):
         by = {m["id"]: m for m in s.messages()}
         self.assertEqual(set(by), {"2026-10-08-relabel", "old-one"})
         m = by["2026-10-08-relabel"]
-        self.assertEqual((m["from"], m["from_name"], m["from_kind"], m["from_model"]), ("pipelines", "pipelines", "trade", None))
+        self.assertEqual((m["from"], m["from_name"], m["from_kind"], m["from_model"]), ("pipeworks", "pipeworks", "trade", None))
         self.assertEqual(m["subject"], "Relabel finished: SUBJ-CANARY-1")
         self.assertEqual(m["tag"], "a decision on the archive naming")
         self.assertEqual(m["received_at"], "2026-10-08T13:45:10-04:00")      # the Date line + the mtime's time of day
@@ -83,7 +83,7 @@ class Parsing(MailBase):
         self.assertEqual({m["received_at"] for m in s.messages()}, {"2026-10-09T13:45:10-04:00"})
 
     def test_headers_only_from_the_first_15_lines_and_unknown_senders(self):
-        self.put("late.md", "\n" * 20 + "**From:** pipelines\n**Subject:** hidden\n")
+        self.put("late.md", "\n" * 20 + "**From:** pipeworks\n**Subject:** hidden\n")
         self.put("who.md", "**From:** someone-else (guest)\n**Subject:** S\n")
         self.put("sub.md", "**From:** `orchestrator`\n**Subject:** [link](http://x) _em_\n**Asking for:**\n")
         s = self.src()
@@ -402,7 +402,7 @@ class Served(MailBase):
                     st = os.lstat(os.path.join(d, f))
                     out[os.path.join(d, f)] = (st.st_size, st.st_mtime_ns)
             return out
-        self.http.get_json("/api/snapshot")      # the fake eliot's own run counter appears in the temp root here
+        self.http.get_json("/api/snapshot")      # the fake status command's own run counter appears in the temp root here
         before = listing()
         self.http.get_json("/api/snapshot")
         self.http.request("GET", "/api/data-stack")
@@ -430,7 +430,7 @@ class Privacy(MailBase):
             app.poll_mail()
 
             def boom():
-                raise RuntimeError("SUBJ-CANARY-1 BODY-CANARY-1 pipelines")
+                raise RuntimeError("SUBJ-CANARY-1 BODY-CANARY-1 pipeworks")
             app.mail.refresh = boom                                    # an exception that quotes a letter
             t = threading.Thread(target=app.mail_loop, args=(0.01,), daemon=True)
             t.start()
@@ -439,18 +439,18 @@ class Privacy(MailBase):
             t.join(2)
         out = err.getvalue()
         self.assertIn("mail poll failed: RuntimeError", out)
-        for word in ("CANARY", "Relabel", "pipelines", "archive naming"):
+        for word in ("CANARY", "Relabel", "pipeworks", "archive naming"):
             self.assertNotIn(word, out)
         os.chmod(unreadable, 0o600)
 
-    def test_default_mail_dir_is_owner_under_the_eliot_root(self):
+    def test_default_mail_dir_comes_from_the_settings(self):
         ap = collector.build_parser().parse_args([])
         self.assertIsNone(ap.mail_dir)
         self.assertEqual(collector.mail_source.NAME_RE.pattern, "[A-Za-z0-9._-]+\\.md")
 
 
 def letter(body_bytes_total=None, body="", extra=""):
-    head = "**From:** pipelines\n**Date:** 2026-10-08\n**Subject:** S\n"
+    head = "**From:** pipeworks\n**Date:** 2026-10-08\n**Subject:** S\n"
     if body_bytes_total is not None:
         body = "x" * (body_bytes_total - len(head.encode()))
     return head + extra + body
@@ -490,7 +490,7 @@ class Bodies(MailBase):
 
     def test_unhandled_cap_and_capped_flag(self):
         for i in range(205):
-            self.put("u%03d.md" % i, "**From:** pipelines\n**Subject:** s\n", mtime=MTIME + i)
+            self.put("u%03d.md" % i, "**From:** pipeworks\n**Subject:** s\n", mtime=MTIME + i)
         s = self.src()
         s.refresh()
         msgs = s.messages()
@@ -504,7 +504,7 @@ class BodiesServed(MailBase):
     def setUp(self):
         super().setUp()
         self.t.write_meter()
-        self.big = "**From:** pipelines\n**Date:** 2026-10-08\n**Subject:** Big BIGSUBJ\n\n" + "".join(
+        self.big = "**From:** pipeworks\n**Date:** 2026-10-08\n**Subject:** Big BIGSUBJ\n\n" + "".join(
             "line %05d BODYCANARY\n" % i for i in range(1500))
         self.put("big-one.md", self.big)
         self.put("small.md", "**From:** vault\n**Subject:** tiny\n")

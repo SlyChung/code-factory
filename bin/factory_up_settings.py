@@ -43,6 +43,21 @@ def log_dir(value):
     return os.path.expanduser(os.path.expandvars(value))
 
 
+def runtime_path(value):
+    """monitor.socket with ~ and $VARS expanded; $XDG_RUNTIME_DIR and $XDG_STATE_HOME fall back to ~/.local/state when
+    unset, as the collector expands it, so both ends name the same socket."""
+    fallback = os.path.join(os.path.expanduser("~"), ".local", "state")
+    for var in ("XDG_RUNTIME_DIR", "XDG_STATE_HOME"):
+        if not os.environ.get(var):
+            value = value.replace("${%s}" % var, fallback).replace("$%s" % var, fallback)
+    return os.path.expanduser(os.path.expandvars(value))
+
+
+def monitor_socket(config):
+    """The monitor's socket for the agents' mod, or "" when the monitor is off."""
+    return runtime_path(config.monitor["socket"]) if config.monitor.get("enabled") else ""
+
+
 def settings(config):
     launcher = config.launcher
     return [
@@ -57,6 +72,7 @@ def settings(config):
         ("LOGDIR", log_dir(launcher["env_log_dir"])),
         ("PY_VERSION", config.naming["python"]),
         ("ENV_PREFIX", config.naming["env_prefix"]),
+        ("MONITOR_SOCKET", monitor_socket(config)),
     ]
 
 

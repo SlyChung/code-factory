@@ -1,38 +1,48 @@
-# Fleet monitor collector (WO-58a)
+# Fleet monitor collector
 
-The real server behind `static/`. Python 3.10+, standard library only. Binds **127.0.0.1 only**, serves GET only
+The real server behind `static/`. Python 3.11+ (it reads `factory.toml` with `tomllib`), standard library only. Binds **127.0.0.1 only**, serves GET only
 (plus a disabled POST), writes nothing except its own Unix socket file, the history database (below; `--no-history`
 turns it off; item 7 adds owed spans to it, mail health the open items per day) and, if given, `--series-file`.
 It emits the SPEC 3 contract directly (no `normalize()` shim).
 
-    python3 collector/collector.py [--port 8765] [--eliot-root DIR] [--meter PATH] [--eliot-cmd CMD]
+    python3 collector/collector.py [--config FACTORY_TOML] [--port N] [--meter PATH] [--status-cmd CMD]
                                    [--socket PATH] [--series-file PATH] [--poll-interval 30] [--enable-handled]
                                    [--history-db PATH] [--history-retention-days 7] [--history-task-titles] [--no-history]
                                    [--correspondence DIR] [--awaiting-mailboxes LIST] [--no-awaiting]
-                                   [--vault DIR] [--no-health]
+                                   [--vault DIR] [--no-health] [--print-tmux-session]
+
+Every factory-specific value comes from the factory's settings, `factory.toml` (`--config`, else `$FACTORY_TOML`, else
+the one beside the kit; read with `hooks/factory_config.py`). A flag given on the command line overrides its setting.
+The collector exits 1 with the reason when the settings cannot be read.
 
 Open the login link the collector prints at start (see "Sign-in" below). The Host header must be `localhost:PORT` or
 `127.0.0.1:PORT`, else 421.
 
 | Option | Default |
 |---|---|
-| `--eliot-root` | the parent of this repository |
-| `--meter` | `<ELIOT>/_tools/write_fence/usage/meter.json` (the `threshold` file is read from the same directory) |
-| `--eliot-cmd` | `<ELIOT>/pipelines/status/bin/eliot status --json` (split with shlex, run without a shell) |
-| `--socket` | `$XDG_RUNTIME_DIR/eliot-monitor/mod.sock`, else `~/.local/state/eliot-monitor/mod.sock` |
+| `--config` | `$FACTORY_TOML`, else `factory.toml` beside the kit |
+| `--port` | `monitor.port` (8766); the bind address is `monitor.bind` (127.0.0.1) |
+| `--meter` | `gate.meter_file` under `project.root` (the `threshold` file is read from the same directory unless `gate.threshold` is set) |
+| `--status-cmd` | `monitor.status_cmd` (split with shlex, run without a shell, from `project.root`); none: no data stack |
+| `--socket` | `monitor.socket` (`$XDG_RUNTIME_DIR/<slug>-monitor/mod.sock`; `~/.local/state` when the variable is unset) |
 | `--series-file` | none (series kept in memory only) |
 | `--poll-interval` | 30 s (SSE `usage` / `data_stack` / `sources` pushes, only when something changed) |
 | `--enable-handled` | off |
-| `--mail-dir` | `<ELIOT>/correspondence/owner/` |
-| `--history-db` | `$XDG_STATE_HOME/eliot-monitor/history.sqlite3`, else `~/.local/state/eliot-monitor/history.sqlite3` (must be outside this repository) |
+| `--mail-dir` | `<correspondence>/<owner.mailbox>/` |
+| `--history-db` | `monitor.history_db` (`$XDG_STATE_HOME/<slug>-monitor/history.sqlite3`; must be outside this repository) |
 | `--history-retention-days` | 7 |
 | `--history-task-titles` | off: no task or run title is written to disk |
 | `--no-history` | history on (`GET /api/history` answers 503 when off) |
-| `--correspondence` | `<ELIOT>/correspondence/` (item 7: letters awaiting a reply; header lines only) |
-| `--awaiting-mailboxes` | every folder under `--correspondence` except `_frozen/` and `everybody/` (comma-separated list; for tests) |
-| `--no-awaiting` | item 7 on (off: no `awaiting`, every `asks` false, no `sources.letters`, no owed spans) |
-| `--vault` | `<ELIOT>/_claude_docs/_claude_docs/` (mail health: its `01 Method/shared/Decision Log.md` and `03 Registers/shared/Moved Paths.md`, read-only) |
+| `--correspondence` | `layout.correspondence` under `project.root` (letters awaiting a reply; header lines only) |
+| `--awaiting-mailboxes` | every folder under `--correspondence` except the frozen folder (`layout.frozen`) and the broadcast mailbox (`layout.broadcast`) (comma-separated list; for tests) |
+| `--no-awaiting` | letters awaiting a reply on (off: no `awaiting`, every `asks` false, no `sources.letters`, no owed spans) |
+| `--vault` | `layout.vault` under `project.root` (mail health: its decision log and moved-paths register, `vault.decision_log` and `vault.moved_paths`, read-only) |
 | `--no-health` | mail health on (off: `GET /api/health` answers 503; `--correspondence` is its letters root too, also with `--no-awaiting`) |
+| `--print-tmux-session` | print `monitor.tmux_session` and exit (for `tools/factory-monitor.sh`) |
+
+Other settings: the cookie is `monitor.cookie_name` (`<slug>_monitor`); times are shown in `project.timezone` (UTC when
+unset or without tz data); `monitor.recompute_at` and `monitor.working_day_files` drive mail health; the roster, its
+kinds and old names are the `[agents.*]` tables (the millwright is left out); the owner is `owner.mailbox`.
 
 ## Endpoints
 
@@ -42,7 +52,7 @@ answers 501 `{"error":"handled move not implemented"}` and an unknown id 404, ch
 `handled/` is a separate reviewed change; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
 A slow SSE client whose queue overflows is disconnected, so the page re-syncs from the snapshot.
 
-## Sign-in (WO-61 part 1)
+## Sign-in
 
 `/api/*` (except `POST /api/login`) and `/events` need a cookie. `GET /`, `GET /login` and `/static/*` do not (the page
 itself shows a "Not signed in" notice when `/api/snapshot` answers 401). The Unix-socket ingest is not cookie-protected.
@@ -63,7 +73,7 @@ itself shows a "Not signed in" notice when `/api/snapshot` answers 401). The Uni
 - `POST /api/login`: the Host check first (421); `Content-Length` is required (411 without; 400 if not a number) and at
   most 1 KB (413); the body must be a JSON object with a string `token` (400 otherwise); the comparison is
   `hmac.compare_digest` on UTF-8 bytes; a match answers `204` with
-  `Set-Cookie: eliot_monitor=<token>; HttpOnly; SameSite=Strict; Path=/`, anything else `401 {"error":"unauthorized"}`
+  `Set-Cookie: <cookie_name>=<token>; HttpOnly; SameSite=Strict; Path=/`, anything else `401 {"error":"unauthorized"}`
   with no cookie. A 204 plus the page's `location.replace('/')` is used rather than a redirect from the server, because
   the POST comes from `fetch`.
 - A request to a protected route without the right cookie gets `401 {"error":"unauthorized"}` (a malformed `Cookie`
@@ -72,7 +82,7 @@ itself shows a "Not signed in" notice when `/api/snapshot` answers 401). The Uni
 - A restart makes a new token, so a cookie from an earlier run gets 401 until the new link is opened.
 - `SameSite=Strict` does NOT separate this collector from other localhost ports: `localhost:8765` and any other
   `localhost:<port>` are the same site (cookies are keyed by host, not port), so the browser sends the cookie to ANY
-  localhost service, and any such service can also overwrite a cookie named `eliot_monitor`. `SameSite` and `HttpOnly`
+  localhost service, and any such service can also overwrite a cookie of the same name. `SameSite` and `HttpOnly`
   only limit cross-site pages and page scripts; they give no protection against other local services. That is the same
   trust boundary as "any process running as the owner".
 - A client that stalls while sending a request (mid-line, mid-headers or mid-body) is disconnected after 10 s
@@ -84,7 +94,7 @@ Start it with `tools/start-collector.sh [collector options]`. The token is print
 a file" holds only while stdout stays off disk. The script refuses to start (exit 1, reason on stderr, before Python
 runs) unless stdout is a terminal, so a redirect to a file or a pipe is refused; it does not try to tell logged from
 unlogged output. Otherwise it `exec`s `python3 collector/collector.py` with the arguments unchanged and sets no flags of
-its own (never `--enable-handled`). The `ELIOT_COLLECTOR_PY` variable replaces the collector path and is for tests only.
+its own (never `--enable-handled`). The `FACTORY_COLLECTOR_PY` variable replaces the collector path and is for tests only.
 
 Out of scope: `tmux pipe-pane` or terminal logging can still record the line; the script cannot see either, and
 avoiding them stays the owner's. Terminal scrollback and the address bar are residual by design.
@@ -105,13 +115,14 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   the current week, so it survives a restart (`--series-file` still works, as before, when there is no history).
 - **Usage** (SPEC 3.3): `--meter` is re-read on every snapshot and poll. Validation is `usage_gate.parse_meter`'s
   (finite numbers, not bool or string, 0..100, positive times). `reset_at` = `resets_at` rendered in
-  Europe/Paris (zoneinfo; with no tz data a fixed UTC-05:00 is used and `sources.usage.note` says so);
+  `project.timezone` (zoneinfo; with no tz data UTC is used and `sources.usage.note` says so);
   `week_start` = `reset_at` minus 7 days as an instant; nothing about the weekday or hour is assumed.
-  `target_pct` = the number in `threshold` (re-read; default 87 when missing or outside 1..100).
+  `target_pct` = `gate.threshold` when set, else the number in `threshold` (re-read; default 87 when missing or
+  outside 1..100).
   `series_hourly`: one sample per hour, stamped with the reading's own `observed_at`, plus the first successful read;
   cleared when `resets_at` changes. `burn_pct_per_h_3h`: least-squares slope of the samples in the last 3 h
   (relative to now), `null` below 2 samples. Meter missing or malformed: `usage` is `null` and `sources.usage` says why.
-- **Data stack**: stdout JSON of `--eliot-cmd`, 20 s timeout, run at most once per 30 s (failures are cached for the
+- **Data stack**: stdout JSON of `--status-cmd`, 20 s timeout, run at most once per 30 s (failures are cached for the
   same window), passed through with no key added, removed or reordered. Failure: `data_stack: null`,
   `sources.data_stack = {"ok": false, "error": "..."}` (exit status, timeout, not valid JSON; never the command's output).
   No UI for it.
@@ -121,7 +132,7 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   file. A file is read up to 256 KB (then `\n\n[truncated]`); unreadable files are skipped silently. Fields: `id` =
   filename stem; `from` / `from_name` = the `**From:**` line (markdown stripped, 64 chars); `subject` = `**Subject:**`
   (200 chars; `(no subject)` when absent); `received_at` = the `**Date:**` day (YYYY-MM-DD) plus the time of day of
-  the file's mtime in Europe/Paris, or the mtime alone when Date is missing or invalid; `handled_at` = the mtime
+  the file's mtime in `project.timezone`, or the mtime alone when Date is missing or invalid; `handled_at` = the mtime
   for handled files, else `null`; `tag` = the first words of `**Asking for:**` up to 40 chars, else `""`;
   `from_kind` from the roster when the sender's first word is a roster name, else `null`; `from_model` is always `null`
   (nothing in a letter says it). Headers are looked for in the first 15 lines only. **Snapshot size: every unhandled
@@ -158,9 +169,9 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   whether the letter asks, and the base names it replies to or supersedes; never a subject, an ask, a body or a value.
   The owed and answered rules are §3-5 of the spec (a `Status:` without "no reply owed" counts as an ask; a letter
   supersedes only an earlier-or-same-time one). Results:
-  - `agent.awaiting` (roster agents only, never subagents): `[{"to", "count", "since", "oldest_id"}]`, `owner` first,
+  - `agent.awaiting` (roster agents only, never subagents): `[{"to", "count", "since", "oldest_id"}]`, the owner first,
     then oldest; absent when nothing is owed. `since` is the oldest owed letter's mtime as first seen (an edit does not
-    reset it); `oldest_id` is the Mail id (file name without `.md`) of the oldest owed letter in `owner/`, else `null`.
+    reset it); `oldest_id` is the Mail id (file name without `.md`) of the oldest owed letter in `<owner>/`, else `null`.
     An `agent` event goes out only for an agent whose list changed.
   - `message.asks` (every Mail message): `true` when the letter is owed a reply and not handled. A message whose `asks`
     changes is sent again as a `mail` event.
@@ -178,22 +189,22 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
     `everybody/` included) and in its `handled/` folder. A letter is a file named `YYYY-MM-DD-<sender>-<slug>.md`; other
     `.md` files are counted in `skipped`; folders inside a mailbox (report bundles), symlinks and dot files are left
     out. Words are bytes ÷ 6.3, so no letter is opened for them;
-  - for the letters in `owner/` (and `owner/handled/`) only, the `**Asking for:**` line, through item 7's header reader
+  - for the letters in `<owner>/` (and `<owner>/handled/`) only, the `**Asking for:**` line, through item 7's header reader
     (header block only, at most 40 lines / 8 KB, never the body). It is classified at once (hands: run, install, sudo,
     chattr, edit, create, restart, cron, config; decision: choice, decide, approve, ruling, answer, which, whether, yes;
     none: no line; else awareness) and only the kind is kept. Unchanged letters are not read again;
   - `--vault`'s `03 Registers/shared/Moved Paths.md` (lines `old → new` or table rows `| old | new |`; a pair counts when
-    the new name is a roster agent or owner) and `01 Method/shared/Decision Log.md` (only lines with `factory:`, in the
+    the new name is a roster agent or the owner) and `01 Method/shared/Decision Log.md` (only lines with `factory:`, in the
     grammar `factory: <short> | <full name> | kind: mail | baseline | not mail (<reason>) | moves: <ids> | status:
     proposed | in force`, dated by a `YYYY-MM-DD` before `factory:` on the line, else by the last dated heading above).
 
-  The sender is the longest known name (roster, owner, old names, mailbox names) the part after the date starts with,
-  else the text up to the next `-`; old names are mapped. A name that is neither on the roster nor owner is a design
-  session. A distinct letter is one (date, sender, slug). Groups: vault, orchestrator, inspector, trades (pipelines,
-  parsers), daemons (dragoman, sandman, trunk, graph), design, owner; `_frozen/` and `everybody/` count in every total
-  but have no routing column. A working day is a complete day with at least 20 letter files; today never is.
+  The sender is the longest known name (roster, the owner, old names, mailbox names) the part after the date starts with,
+  else the text up to the next `-`; old names are mapped. A name that is neither on the roster nor the owner is a design
+  session. A distinct letter is one (date, sender, slug). Groups: vault, orchestrator, inspector, trades (the `trade` agents),
+  daemons (every other agent), design, the owner's mailbox; the frozen and broadcast folders count in every total
+  but have no routing column. A working day is a complete day with at least `monitor.working_day_files` (20) letter files; today never is.
   **Refresh:** the mail figures are recomputed at start and nightly at 03:00 local time (`recomputed_at`); the open items
-  at the top of `owner/` (one folder listing) on every poll, recorded per day in the history store (`mail_open`; the
+  at the top of `<owner>/` (one folder listing) on every poll, recorded per day in the history store (`mail_open`; the
   last reading of a day is its end-of-day count; days before the first reading read `null`).
 
   `GET /api/health` (cookie required; 503 when off or before the first compute; 400 on a bad range): `{groups, days,
@@ -225,7 +236,7 @@ as the page does. **Metadata only:**
 | `runs` | per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome (`live`, `done`; `unknown` when the collector stopped mid-run) |
 | `tasks`, `runs.title` | task titles (and done/total) **only with `--history-task-titles`** (off by default) |
 | `owed` | item 7: agent, recipient mailbox, since, until (null while open) for each period an agent is owed a letter reply |
-| `mail_open` | mail health: per local day, the open items at the top of `owner/` and the oldest one's age in days (not pruned: two numbers a day) |
+| `mail_open` | mail health: per local day, the open items at the top of `<owner>/` and the oldest one's age in days (not pruned: two numbers a day) |
 
 No prompt, argument, result, answer, tool name, path or mail is written. The file is created **mode 0600** in a directory
 created 0700 (a group/other-accessible directory, a symlink or a non-file in its place, or a path inside this repository
@@ -297,8 +308,10 @@ control characters removed and is truncated to the cap.
 | `rate_limit` | (v1.3, stage 4) `window` (only `seven_day`), `pct` (number 0..100, kept to one decimal), optional `resets_at` (ISO with offset): the account's weekly usage as the engine reports it |
 | `bye` | none |
 
-Roster (the collector alone decides kind, parent, order): vault, orchestrator, inspector = core; pipelines, parsers =
-trade; dragoman, sandman = daemon; trunk, graph = memory. Subagents: `kind: subagent`, `parent` = the agent,
+Roster (the collector alone decides kind, parent, order): the `[agents.*]` tables in table order, the millwright left
+out; types vault, orchestrator and inspector are `core`, else the agent's `kind` (default: its type: `trade`; a
+specialist sets `daemon` or `memory`). A `hello` for a name off the roster is refused (400) and gets no row.
+`snapshot.factory` = `{name, title, owner: {name, mailbox}, roster: [{name, kind}]}`, for the page's labels and order. Subagents: `kind: subagent`, `parent` = the agent,
 `id` = `<agent>/<name>` (`~2` suffix on a clash), at most 32 per agent, model inherited from the parent.
 A session is dead on `bye` or when no accepted line (ping included) arrived for 300 s (`SESSION_TIMEOUT`, swept every
 15 s); its subagents are removed with `agent_removed`; an agent with no live session is `offline`. Parallel sessions of
@@ -337,7 +350,7 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
 ## Extensions to SPEC 3
 
 - `usage.observed_at` (ISO): the meter reading's own time, so the page shows `read 3m 12s ago` and never an estimate.
-- `snapshot.data_stack` (and SSE `data_stack`, `GET /api/data-stack`): the `eliot status --json` document, for a future panel.
+- `snapshot.data_stack` (and SSE `data_stack`, `GET /api/data-stack`): the status command's JSON document, for a future panel.
 - `snapshot.sources` (and SSE `sources`): per source `{ok, error?}`, so the page can say why `usage` is `null` or `agents` is empty.
 - `message.body_truncated` (boolean) with `body_md` cut to 8 KB in snapshots and `mail` events; the page fetches
   `GET /api/mail/{id}` once when a truncated message is shown (muted `Loading full text…` / `Full text unavailable`).
@@ -346,7 +359,7 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
 - `agent.context_tokens`, `agent.context_limit` (SPEC 3.2) and `agent.context_limit_kind` (v1.3 extension: `compaction`
   = the session's compaction window, `window` = the model's context window because no compaction window was reported),
   each `null` when unknown. They come from the mod, not from collector config: `context_limit` is per agent (400 000 for
-  most, 500 000 for trunk in the fleet's own settings). A context line without `context_pct` reads as unknown (not the
+  most, 500 000 for some agents in the fleet's own settings). A context line without `context_pct` reads as unknown (not the
   last value). An agent keeps its last reported limit after its session ends, so an offline agent still shows
   `— / 500k`; its tokens are `null`. A subagent row has its own tokens and its parent session's limit.
 - `agent.tool_running` (v1.3): `{"tool", "since", "calls"}` or `null`, see "Tool calls in flight". The page keeps a
@@ -362,7 +375,7 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
 ## Not done
 
 No move of a letter into `handled/` (POST answers 501); no persistent install (systemd or cron is the owner's); no data-stack panel; no
-rate limit on ingest beyond the size limits; never run against the real meter, `eliot` or mod in this work order.
+rate limit on ingest beyond the size limits; never run against the real meter, status command or mod in tests.
 
 ## Tests
 
@@ -375,10 +388,10 @@ The simulator (`tools/serve_sample.py --scenario subagents`) plays the two-subag
 Item 7: `tests/test_letters_fixtures.py` scans the package's `fixtures/correspondence` (file times from `mtimes.json`,
 at `now.txt`) and must give exactly `expected.json` and `expected-all.json`; `tests/test_collector_letters.py` holds
 the other rules, the headers-only read, the served fields, owed spans, and the wire-content rule (no letter body, no
-subject outside `owner/`, no ask text and no path in `/api/snapshot`, `/events`, stderr, stdout or the history file).
+subject outside `<owner>/`, no ask text and no path in `/api/snapshot`, `/events`, stderr, stdout or the history file).
 
 Mail health: `tests/test_health_source.py` rebuilds a correspondence tree from the package's `sample-mail-health.json`
 and checks that the scanner gives back every per-day field a letter tree determines; it also holds the rules, the vault
-files, the schedule, `GET /api/health`, and the privacy checks (only names, sizes and `owner/`'s header block are read;
+files, the schedule, `GET /api/health`, and the privacy checks (only names, sizes and `<owner>/`'s header block are read;
 no slug, ask line, body, Decision Log text or path in `/api/health`, stdout, stderr or the history file).
 `tests/health.test.js` checks the page's figures against the reference pages and SPEC §7.

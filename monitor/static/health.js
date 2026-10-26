@@ -189,13 +189,14 @@
   function colLeft(cols, d) { var i = cols.findIndex(function (c) { return c.d === d; }); return i < 0 ? null : i / cols.length; }
   function daily(P, W, cols, sel, cmp) {
     var sec = el("section", "hb-panel hb-daily");
-    sec.setAttribute("aria-label", "Daily mail and the owner's inbox");
+    var inboxTitle = "Daily mail and " + H.owner().name + "'s inbox";
+    sec.setAttribute("aria-label", inboxTitle);
     var legend = append(el("div", "hb-legend"), [
       append(el("span"), [el("i", "lk files"), txt("letter files")]), append(el("span"), [el("i", "lk dist"), txt("distinct letters")]),
       append(el("span"), [el("i", "lk nw"), txt("not a working day")]), append(el("span"), [el("i", "lk era"), txt("average per working day between versions")]),
       sel ? append(el("span"), [el("i", "sw af"), txt(H.mmdd(sel.d) + ": after")]) : null,
       sel ? append(el("span"), [el("i", "sw b4"), txt("before")]) : null]);
-    append(sec, [append(el("div", "hb-ph"), [el("h2", null, "Daily mail and the owner's inbox"),
+    append(sec, [append(el("div", "hb-ph"), [el("h2", null, inboxTitle),
       el("span", null, "One column per day. Grey days had fewer than 20 letter files and are not in any average."), legend])]);
     var tb = el("div", "hb-tbody");
     var n = cols.length;
@@ -257,7 +258,7 @@
     mail.setAttribute("aria-label", "Letter files per day, " + H.longDay(W.from) + " to " + H.longDay(W.to) + ". " + H.fmt(files, "int") + " per working day.");
     hits(mail, cols, "mail", function (r) {
       return [["letter files", r.files], ["distinct letters", r.dist], ["words of mail", H.kfmt(r.words || 0)],
-        ["median letter", (r.med || 0) + " words"], ["letters to the owner", r.toA]];
+        ["median letter", (r.med || 0) + " words"], ["letters to " + H.owner().name, r.toA]];
     });
     tb.appendChild(hrow(lab([el("span", "k", "Letter files per day"), el("span", "big", H.fmt(files, "int")),
       el("span", "sub", "per working day · " + H.fmt(H.value("dist", set), "int") + " distinct · copy share " + H.fmt(H.value("copy", set), "pct")),
@@ -306,13 +307,13 @@
     yLabels(inb, itop, "int");
     hits(inb, cols, "inbox", function (r) {
       var a = r.ask || [0, 0, 0, 0];
-      return [["letters to the owner", r.toA], ["hands", a[0]], ["decision", a[1]], ["awareness", a[2]], ["no ask line", a[3]],
-        ["words to the owner", H.kfmt(r.wA || 0)], ["open at end of day", r.open === null || r.open === undefined ? "·" : r.open + (r.oldest ? " · oldest " + r.oldest + " d" : "")]];
+      return [["letters to " + H.owner().name, r.toA], ["hands", a[0]], ["decision", a[1]], ["awareness", a[2]], ["no ask line", a[3]],
+        ["words to " + H.owner().name, H.kfmt(r.wA || 0)], ["open at end of day", r.open === null || r.open === undefined ? "·" : r.open + (r.oldest ? " · oldest " + r.oldest + " d" : "")]];
     });
     var now = P.today || P.complete[P.complete.length - 1];
     var oldest = now && now.oldest;
-    tb.appendChild(hrow(lab([el("span", "k", "Letters to the owner"), el("span", "big", H.fmt(ib.toA, "dec1")),
-      el("span", "sub", "per working day · " + H.fmt(ib.wA, "k1") + " words per day with mail to him")]), inb,
+    tb.appendChild(hrow(lab([el("span", "k", "Letters to " + H.owner().name), el("span", "big", H.fmt(ib.toA, "dec1")),
+      el("span", "sub", "per working day · " + H.fmt(ib.wA, "k1") + " words per day with any")]), inb,
       append(el("div", "hb-side"), [el("span", "k", "Open now"), el("span", "big amb", now && now.open !== null && now.open !== undefined ? String(now.open) : "—"),
         oldest ? append(el("span"), [txt("oldest "), el("span", "amb", oldest + " d"), txt(", from " + H.longDay(H.addDays(now.d, -oldest)))]) : null,
         append(el("span"), [txt("asks in window "), el("b", null, ib.kinds[0] + " hands · " + ib.kinds[1] + " decision · " + ib.kinds[2] + " awareness · " + ib.kinds[3] + " none")])])));

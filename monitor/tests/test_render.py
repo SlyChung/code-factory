@@ -14,7 +14,7 @@ try:
 except ImportError:
     HAVE_PLAYWRIGHT = False
 
-CHROMIUM = os.environ.get("ELIOT_RENDER_CHROMIUM", "/usr/bin/chromium-browser")
+CHROMIUM = os.environ.get("FACTORY_RENDER_CHROMIUM", "/usr/bin/chromium-browser")
 
 EXPECTED = sorted(
     ["%s-%s.png" % (v, s) for v in ("strips", "wall", "lanes", "mail") for s in ("desktop-dark", "desktop-light", "phone-dark")]
@@ -33,7 +33,7 @@ EXPECTED = sorted(
 
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not importable (use .venv-render/bin/python)")
-@unittest.skipUnless(os.path.exists(CHROMIUM), "chromium executable %s not found (set ELIOT_RENDER_CHROMIUM)" % CHROMIUM)
+@unittest.skipUnless(os.path.exists(CHROMIUM), "chromium executable %s not found (set FACTORY_RENDER_CHROMIUM)" % CHROMIUM)
 class RenderTest(unittest.TestCase):
     def test_render_is_clean_and_writes_every_png(self):
         import render  # imports serve_sample; needs no playwright until render_all runs

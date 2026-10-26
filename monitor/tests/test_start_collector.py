@@ -1,5 +1,5 @@
 """tools/start-collector.sh: refuses unless stdout is a terminal, else execs the collector. The collector is always a
-stub (ELIOT_COLLECTOR_PY); the real collector is never started. Temp dir only."""
+stub (FACTORY_COLLECTOR_PY); the real collector is never started. Temp dir only."""
 import os
 import pty
 import select
@@ -24,7 +24,7 @@ class StartCollector(unittest.TestCase):
         with open(self.stub, "w") as f:
             f.write("import sys\nwith open(%r, 'w') as f:\n    f.write(' '.join(sys.argv[1:]))\nprint(%r)\nprint(%r)\n"
                     % (self.started, MARKER, FAKE_TOKEN))
-        self.env = dict(os.environ, ELIOT_COLLECTOR_PY=self.stub)
+        self.env = dict(os.environ, FACTORY_COLLECTOR_PY=self.stub)
 
     def test_file_stdout_refused(self):
         out = os.path.join(self.tmp.name, "out.txt")

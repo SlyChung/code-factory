@@ -54,6 +54,41 @@ feed that shape to the kit's scanner in a test.
 **Default:** capture the exact payload of the next live refusal (the hook would need to log it, which is a
 change to the live fence and the owner's), then fix in the kit's scanner with a test.
 
+### Q5 · The mailroom's poke types the caller's text into a terminal (F4; noted M6, 2026-10-25)
+
+**What happens.** After filing a letter, the mailroom types `New mail from <sender>: <subject> -- <path>`
+into the recipient's tmux pane with `send-keys -l`, then Enter. The subject is the caller's text: a design
+session's words arrive in an agent's prompt as if typed there. `-l` stops key names from being read, but not
+the words themselves.
+
+**Until decided:** unchanged (M6 is "no behaviour change"). **Default if approved:** the poke names only the
+path (`New mail: correspondence/<box>/<file>`), which the agent then reads as a letter; the subject stays in
+the file. One function in `mailroom/mailroom.py`, a test, and the same change in `fleet-agent-new`'s poke.
+
+### Q6 · Serving the monitor over Tailscale (noted M6, 2026-10-25)
+
+**Today:** the collector binds `127.0.0.1` and is viewed over an SSH tunnel, behind a login token printed
+once on the owner's terminal. **The option:** `tailscale serve` in front of it (HTTPS on the tailnet, no
+tunnel), keeping the bind and the token. That's a change to a running service and the machine's network
+setup, so it's the owner's call, and the tailnet name stays instance config (`public_hosts`-style), never
+in the kit. Not built.
+
+### Q7 · The monitor's design package names the first project (noted M6, 2026-10-25; for M7)
+
+**What is there.** `monitor/design/` is the approved design: specs, sample snapshots, screenshots and a zip,
+marked "do not edit". Its text holds 962 deny-list hits in 83 of 91 files (57 more are binary, not
+scanned): 645 project and agent names, 267 the owner's name, 48 work-order and decision numbers, 2 time
+zones, 0 local literals. The screenshots show the same names. Everything else in `monitor/` is clean, and
+the tests read the samples through a translation, so nothing depends on the names staying.
+
+**Until decided:** left as it is, and excluded from the deny-list scan (`tests/test_agents.py`). M7's sweep
+must find nothing in any commit, so this has to be decided before then.
+
+**Options:** (1) keep `design/` out of the kit: it stays with ELIOT, and the tests carry their own invented
+samples. (2) Regenerate the samples and screenshots with invented names, and rewrite the specs' examples.
+(3) Rewrite in the history sweep only the text, and drop the binaries. **Default:** 1. It is a record of
+ELIOT's design work, not part of the kit, and it is the cheapest to keep honest.
+
 ## Closed
 
 - **Fix orders' stem** (M3, 2026-10-25): the inspector's fix order to the orchestrator is `a work package`,

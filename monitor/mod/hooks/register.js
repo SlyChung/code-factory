@@ -13,8 +13,8 @@ let calls = 0;   // tool calls started in this module load
 
 function io($) {
   return {
-    agentEnv: () => $.env.get('ELIOT_AGENT'),
-    socketEnv: () => $.env.get('ELIOT_MONITOR_SOCKET'),
+    agentEnv: () => $.env.get('FACTORY_AGENT'),
+    socketEnv: () => $.env.get('FACTORY_MONITOR_SOCKET'),
     xdgRuntimeDir: () => $.env.get('XDG_RUNTIME_DIR'),
     home: () => $.env.get('HOME'),
     cwd: () => $.session.cwd(),

@@ -1,0 +1,82 @@
+"""The factory the collector watches: its owner, its roster and their kinds, old names, time zone and title.
+
+Every value comes from the factory's factory.toml (from_config, through the kit's hooks/factory_config.py); the
+collector installs it once at start with use(). The sources read SITE at call time, never a copy taken at import.
+The defaults below are generic: an owner mailbox "owner", no roster, UTC.
+
+Monitor kinds (the page's sections): an agent's `kind` in factory.toml, else its type. The vault, orchestrator and
+inspector types are `core`; a trade is `trade`; `daemon` and `memory` are kinds a factory gives its specialists.
+The millwright is not part of the fleet and is left out.
+"""
+import os
+import re
+import sys
+
+CORE_TYPES = ("vault", "orchestrator", "inspector")
+LEFT_OUT = ("millwright",)
+KIT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+
+
+class Site:
+    def __init__(self, owner="owner", owner_name=None, roster=(), aliases=None, timezone="UTC", title="FLEET",
+                 excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
+                 pace_tolerance=1.0):
+        """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
+        self.owner = owner
+        self.owner_name = owner_name or owner[:1].upper() + owner[1:]
+        self.roster = {stem: kind for stem, kind, _ in roster}          # stem -> monitor kind, in table order
+        self.types = {stem: kind_type for stem, _, kind_type in roster}  # stem -> factory type
+        self.aliases = dict(aliases or {})
+        self.timezone = timezone
+        self.title = title
+        self.excluded = tuple(excluded)
+        self.wo_prefix = wo_prefix
+        self.decision_log = decision_log
+        self.moved_paths = moved_paths
+        self.name = name
+        self.pace_tolerance = pace_tolerance
+
+    def for_owner_re(self):
+        """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
+        return re.compile(r",\s*for\s+%s\W*$" % re.escape(self.owner), re.I)
+
+    def block(self):
+        """The `factory` block of the snapshot: what the page needs to name and order things."""
+        return {"name": self.name, "title": self.title, "owner": {"name": self.owner_name, "mailbox": self.owner},
+                "roster": [{"name": s, "kind": k} for s, k in self.roster.items()], "pace_tolerance": self.pace_tolerance}
+
+
+SITE = Site()
+
+
+def use(site):
+    global SITE
+    SITE = site
+    return site
+
+
+def monitor_kind(entry):
+    kind = entry.get("kind") or entry["type"]
+    return "core" if kind in CORE_TYPES else kind
+
+
+def from_config(config):
+    """A Site from a factory_config.Config."""
+    roster = [(stem, monitor_kind(a), a["type"]) for stem, a in config.agents.items() if a["type"] not in LEFT_OUT]
+    aliases = {old: stem for stem, a in config.agents.items() for old in a.get("aliases", ())}
+    vault = config.vault or {}
+    return Site(owner=config.owner_mailbox, owner_name=config.owner, roster=roster, aliases=aliases,
+                timezone=config.timezone, title=config.monitor.get("title") or "FLEET",
+                excluded=(config.layout["frozen"], config.layout["broadcast"]),
+                wo_prefix=config.mail.get("wo_prefix", "WO"),
+                decision_log=vault.get("decision_log"), moved_paths=vault.get("moved_paths"), name=config.name,
+                pace_tolerance=float(config.monitor.get("pace_tolerance", 1.0)))
+
+
+def load_config(path=None):
+    """The factory's settings through the kit's hooks/factory_config.py ($FACTORY_TOML, else beside the kit)."""
+    hooks = os.path.join(KIT, "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    import factory_config
+    return factory_config.load(path)

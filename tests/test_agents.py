@@ -29,7 +29,10 @@ CHARTER_WORDS = 1500  # a charter loads at session start
 ALARM = "A broken import gives you no rules at all and nothing says so."
 
 # Folders that must carry nothing project-specific. Each milestone adds its own.
-GENERIC_DIRS = ("agents", "method", "mail", "hooks", "bin")
+GENERIC_DIRS = ("agents", "method", "mail", "hooks", "bin", "mailroom", "monitor")
+# The monitor's design package is a read-only record of the approved design, with the first project's
+# sample data in it; M7's history sweep decides its fate (docs/build/OPEN.md, Q7).
+GENERIC_EXCLUDE = (":(exclude)monitor/design",)
 
 
 def words(path):
@@ -187,7 +190,7 @@ class TestDenylist(unittest.TestCase):
         # What git would commit: tracked files and new ones not ignored. A build artefact such as a .pyc
         # carries the absolute path it was compiled at, and is never committed.
         listed = subprocess.run(["git", "-C", str(REPO), "ls-files", "--cached", "--others", "--exclude-standard", "--"]
-                                + list(GENERIC_DIRS), capture_output=True, text=True, check=True).stdout.splitlines()
+                                + list(GENERIC_DIRS) + list(GENERIC_EXCLUDE), capture_output=True, text=True, check=True).stdout.splitlines()
         self.assertTrue(listed)
         for rel in listed:
             p = REPO / rel

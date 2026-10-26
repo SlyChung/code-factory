@@ -1,27 +1,28 @@
 #!/usr/bin/env python3
-"""Dev server for the fleet monitor front end (WO-57 steps 2 and 4).
+"""Dev server for the fleet monitor front end.
 
 Serves static/ at / and /static/..., GET /api/snapshot returns
-design/fleet-monitor-handoff/sample-snapshot.json untouched, and GET /events is a FAKE SSE source that replays a
+design/fleet-monitor-handoff/sample-snapshot.json untouched but for a `factory` block appended as its last key (the
+samples' roster and owner, read from the samples themselves, which the page names and orders things by), and GET /events is a FAKE SSE source that replays a
 scripted, deterministic sequence of SPEC 3.5 events built from that sample. Binds 127.0.0.1 only.
 Writes no file, ever.
 
     python3 tools/serve_sample.py [--port 8765] [--replay-interval 3] [--enable-handled] [--scenario subagents]
 
-POST /api/mail/{id}/handled (WO-57 step 5) is BUILT but OFF by default: without --enable-handled it answers
+POST /api/mail/{id}/handled is BUILT but OFF by default: without --enable-handled it answers
 403 {"error": "handled POST is disabled"} and changes nothing. With it, a body {"handled": true|false} updates the
 message IN MEMORY (handled, handled_at), answers the updated message, makes /api/snapshot reflect it, and
 broadcasts a `mail` event to every connected /events client. Errors: 404 unknown id, 400 bad JSON or body, 413 body
 over 1 KB. Restarting the server restores the sample's own state (the file is never modified).
 
---scenario subagents (WO-58 follow-up) replaces the scripted replay with the subagent acceptance run: `pipelines`
+--scenario subagents replaces the scripted replay with the subagent acceptance run: the sample's first trade
 spawns two subagents in parallel, one in the background, and one is interrupted. The events are NOT hand-written:
 the scenario feeds protocol v1.2 wire lines to the real collector Fleet (collector/agent_ingest.py) under a fake
 clock and streams what it emits, so the page shows what the collector would send. It plays once per connection;
 reconnect to see it again. --replay-interval scales its timing (3 = the nominal speed).
 
 --scenario long-tool (stage 1) plays one long tool call the same way (protocol v1.3 wire lines through the real Fleet):
-`parsers` started `Bash` 130 s before the page opened and has sent nothing since, so it reads "running Bash 2m 10s"
+the sample's second trade started `Bash` 130 s before the page opened and has sent nothing since, so it reads "running Bash 2m 10s"
 (working, not stale) beside the sample's stale `pdf_extract`; 20 s in, the call ends and the agent goes idle.
 
 --moment history (stage 4) serves the snapshot at the history sample's moment: every time in the sample snapshot
@@ -47,7 +48,7 @@ as having no record; ?from=YYYY-MM-DD&to=YYYY-MM-DD narrows the days. --moment h
 times) so the clock reads Mon 12 Oct 12:00:00, the moment the Health references show. SYNTHETIC: counts only.
 
 --scenario context (stage 2) gives every sample agent its context as "tokens / limit": the token figures of the v2
-Lanes reference (vault 256k / 400k ... trunk — / 500k) are sent as protocol v1.3 `context` lines through the real
+Lanes reference (vault 256k / 400k ... the first memory agent — / 500k) are sent as protocol v1.3 `context` lines through the real
 Fleet, and the `context_*` fields the Fleet builds are laid onto copies of the sample's agents, sent once as `agent`
 events (the sample itself carries no tokens and no limits). Nothing else about the agents changes.
 
@@ -79,6 +80,7 @@ ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, os.path.join(ROOT, "collector"))
 _bytecode, sys.dont_write_bytecode = sys.dont_write_bytecode, True   # this tool writes no file, not even a .pyc
 import agent_ingest  # noqa: E402  (stdlib only; used by the subagent scenario)
+import factory_site  # noqa: E402  (stdlib only; the sample's factory: its roster, owner and old names)
 import history_store  # noqa: E402  (stdlib only; GET /api/history from an in-memory store)
 import health_source  # noqa: E402  (stdlib only; the ?from=&to= range of GET /api/health, as the collector)
 sys.dont_write_bytecode = _bytecode
@@ -91,13 +93,12 @@ OWED_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-item7-awaiting", "sam
 HEALTH_SAMPLE = os.path.join(ROOT, "design", "fleet-monitor-mail-health", "sample-mail-health.json")
 HEALTH_MOMENT = "2026-10-12T12:00:00-04:00"     # the mail health sample's "today at noon" (--moment health)
 HEALTH_RECOMPUTED = "2026-10-12T03:00:00-04:00"  # its nightly recompute
-# The v2 package's sample uses the pre-rename names (design/README.md); the board uses the live roster's.
-RENAME = {"vault_agent": "vault", "pipeline": "pipelines", "parser": "parsers", "memory_trunk": "trunk"}
+SAMPLE_ZONE = "EST5EDT"   # the samples' offsets (UTC-4 in summer, UTC-5 in winter): the zone they were drawn in
 HOST = "127.0.0.1"
 
 REPLAY_INTERVAL = 3.0  # seconds between scripted events, and the quiet time before the first (--replay-interval)
 PING_INTERVAL = 15.0   # seconds between ": ping" comment lines (SPEC 3.5)
-NEW_SUBAGENT_ID = "pipelines/label_threads"  # the subagent that appears and is later removed (not in the sample)
+NEW_SUBAGENT = "label_threads"   # the subagent of the first trade that appears and is later removed (not in the sample)
 NEW_MAIL_ID = "msg-0419"                      # the message that arrives (not in the sample); re-sent each loop
 REQUEST_TIMEOUT = 10.0                        # seconds a client may stall while sending a request; not applied to /events
 MAX_BODY = 1024                               # bytes; a larger POST body gets 413
@@ -131,6 +132,52 @@ def load_sample(awaiting=False):
     return snap
 
 
+def sample_roster():
+    """[(name, kind)] of the sample snapshot's top-level agents, in order: the factory the samples were drawn for. The
+    scenarios name agents by place in it: three core agents, two trades, two daemons, two memory agents."""
+    return [(a["name"], a["kind"]) for a in load_sample()["agents"] if a.get("kind") != "subagent"]
+
+
+def sample_owner():
+    """The owner's mailbox in the samples: the last routing group of the mail health sample."""
+    with open(HEALTH_SAMPLE, "rb") as f:
+        return json.loads(f.read().decode("utf-8"))["groups"][-1]
+
+
+ROSTER = [name for name, _ in sample_roster()]
+TRADE_A, TRADE_B, DAEMON_A, DAEMON_B, MEMORY_A, MEMORY_B = ROSTER[3:9]
+NEW_SUBAGENT_ID = TRADE_A + "/" + NEW_SUBAGENT
+
+
+def old_names(roster):
+    """The history sample's pre-rename names (design/README.md), by rule: <name>_agent, memory_<name> and <name>_daemon
+    were <name>, and a plural name was once singular."""
+    out = {}
+    for name in roster:
+        out.update({name + "_agent": name, "memory_" + name: name, name + "_daemon": name})
+        if name.endswith("s"):
+            out[name[:-1]] = name
+    return out
+
+
+def sample_site():
+    """The samples' factory as a collector site: the board then names and orders things exactly as the samples do."""
+    roster = [(name, kind, name if kind == "core" else "trade" if kind == "trade" else "specialist")
+              for name, kind in sample_roster()]
+    owner = sample_owner()
+    return factory_site.Site(owner=owner, roster=roster, aliases=old_names(ROSTER), timezone=SAMPLE_ZONE)
+
+
+RENAME = old_names(ROSTER)   # the v2 package's history sample uses the pre-rename names; the board uses the roster's
+
+
+def with_factory(raw):
+    """The sample file's bytes with the samples' factory block appended as the last key; the rest byte for byte."""
+    block = json.dumps(sample_site().block(), ensure_ascii=False).encode("utf-8")
+    end = raw.rstrip().rfind(b"}")
+    return raw[:end].rstrip() + b',\n  "factory": ' + block + b"\n}\n"
+
+
 def frame(event, data):
     """One SSE message: `event:` and a single-line `data:` (compact JSON), ended by a blank line."""
     return "event: %s\ndata: %s\n\n" % (event, json.dumps(data, separators=(",", ":"), ensure_ascii=False))
@@ -151,17 +198,17 @@ def build_script(sample):
         return agent
 
     def tool_change(now):
-        a = touched(get("pipelines/gmail_ingest"), now, tool="Read")
+        a = touched(get(TRADE_A + "/gmail_ingest"), now, tool="Read")
         a["history"]["tool_calls"].append(now)
         return [("tool_call", {"id": a["id"], "t": now, "tool": "Read"}), ("agent", a)]
 
     def task_done(now):
-        a = get("pipelines/attachment_store")
+        a = get(TRADE_A + "/attachment_store")
         a["task"]["done"] += 1
         return [("agent", touched(a, now))]
 
     def context_crosses_70(now):
-        return [("agent", touched(get("pipelines"), now, context_pct=72))]
+        return [("agent", touched(get(TRADE_A), now, context_pct=72))]
 
     mem = {}  # the instants the working -> waiting and appear steps happened, for the steps that follow them
 
@@ -180,8 +227,8 @@ def build_script(sample):
         return [("agent", touched(a, now, state_since=now))]
 
     def new_subagent(now, tool, context_pct, done):
-        a = get("pipelines/gmail_ingest")
-        a.update({"id": NEW_SUBAGENT_ID, "name": "label_threads", "parent": "pipelines", "kind": "subagent",
+        a = get(TRADE_A + "/gmail_ingest")
+        a.update({"id": NEW_SUBAGENT_ID, "name": NEW_SUBAGENT, "parent": TRADE_A, "kind": "subagent",
                   "state": "working", "tool": tool, "context_pct": context_pct, "state_since": mem["sub_since"],
                   "last_update": now, "waiting_message_id": None,
                   "task": {"title": "Relabel skipped threads archive-2026-10 to archive/2026-10", "done": done, "total": 4},
@@ -233,19 +280,20 @@ def build_script(sample):
 
 
 SCENARIOS = ("subagents", "long-tool", "context")
-# (agent id, context_tokens or None, context_limit) as the v2 Lanes reference shows them; graph is not in the reference
+# (agent id, context_tokens or None, context_limit) as the v2 Lanes reference shows them; the second memory agent is
+# not in the reference
 CONTEXT_FIGURES = (("vault", 256000, 400000), ("orchestrator", 164000, 400000), ("inspector", 112000, 400000),
-                   ("pipelines", 148000, 400000), ("pipelines/gmail_ingest", 88000, 400000),
-                   ("pipelines/attachment_store", 60000, 400000), ("parsers", 48000, 400000),
-                   ("parsers/pdf_extract", 284000, 400000), ("dragoman", 36000, 400000), ("sandman", 76000, 400000),
-                   ("trunk", None, 500000), ("graph", 124000, 400000))
+                   (TRADE_A, 148000, 400000), (TRADE_A + "/gmail_ingest", 88000, 400000),
+                   (TRADE_A + "/attachment_store", 60000, 400000), (TRADE_B, 48000, 400000),
+                   (TRADE_B + "/pdf_extract", 284000, 400000), (DAEMON_A, 36000, 400000), (DAEMON_B, 76000, 400000),
+                   (MEMORY_A, None, 500000), (MEMORY_B, 124000, 400000))
 CONTEXT_KEYS = ("context_pct", "context_tokens", "context_limit", "context_limit_kind")
 
 
 def build_subagent_scenario(sample, scale=1.0):
-    """The WO-58 follow-up acceptance run as a timeline of (seconds after connect, event, data).
+    """The subagent acceptance run as a timeline of (seconds after connect, event, data).
 
-    `pipelines` spawns two subagents in parallel (A in the foreground, B in the background) while its own loop then
+    The first trade spawns two subagents in parallel (A in the foreground, B in the background) while its own loop then
     goes idle; A and B update on their own; B is interrupted; A finishes. Each line is a protocol v1.2 wire line
     fed to the real collector Fleet under a fake clock, so the events are exactly what the collector would emit.
     Nothing here reads the real clock or the network."""
@@ -260,10 +308,10 @@ def build_subagent_scenario(sample, scale=1.0):
 
     def at(t, *lines):
         now[0] = t * scale
-        fleet.ingest([json.dumps(dict(v=1, session="sim-pipelines", **ln)).encode("utf-8") for ln in lines])
+        fleet.ingest([json.dumps(dict(v=1, session="sim-" + TRADE_A, **ln)).encode("utf-8") for ln in lines])
 
     A, B = "sim-a", "sim-b"
-    at(0.5, {"event": "hello", "agent": "pipelines", "model": "Sonnet"}, {"event": "state", "state": "working"},
+    at(0.5, {"event": "hello", "agent": TRADE_A, "model": "Sonnet"}, {"event": "state", "state": "working"},
        {"event": "context", "context_pct": 37, "tokens": {"input": 52000, "output": 3100}})
     at(1.0, {"event": "tool", "tool": "Agent"})
     at(1.3, {"event": "subagent_start", "subagent": A, "name": "Explore", "task": "Scan the inbox for receipts"},
@@ -301,9 +349,9 @@ def build_long_tool_scenario(sample, scale=1.0):
 
     def at(t, *lines):
         now[0] = t * scale
-        fleet.ingest([json.dumps(dict(v=1, session="sim-parsers", **ln)).encode("utf-8") for ln in lines])
+        fleet.ingest([json.dumps(dict(v=1, session="sim-" + TRADE_B, **ln)).encode("utf-8") for ln in lines])
 
-    at(-131, {"event": "hello", "agent": "parsers", "model": "Sonnet"}, {"event": "state", "state": "working"},
+    at(-131, {"event": "hello", "agent": TRADE_B, "model": "Sonnet"}, {"event": "state", "state": "working"},
        {"event": "task", "title": "Re-extract the Q3 statements", "done": 2, "total": 5})
     at(-130, {"event": "tool", "tool": "Bash", "call": 1})
     at(20, {"event": "tool_done", "call": 1})
@@ -332,7 +380,7 @@ def build_context_scenario(sample, scale=1.0):
             send(sid, {"event": "hello", "agent": top}, ctx)
         else:
             send(sid, {"event": "subagent_start", "subagent": sub, "name": sub}, dict(ctx, subagent=sub))
-    send("sim-trunk", {"event": "bye"})                      # trunk is offline in the sample: its last limit stays
+    send("sim-" + MEMORY_A, {"event": "bye"})   # the first memory agent is offline in the sample: its last limit stays
     built = {a["id"]: a for a in fleet.agents()}
     out = []
     for a in sample["agents"]:
@@ -484,10 +532,10 @@ def load_sample_history(sample, week=False, owed=False):
         segments, calls, runs, samples = _tile_week(doc, frm, size, shift, segments, calls, runs, samples, ts)
         usage = usage + [(m - k * 1440, a, w) for k in range(1, 8) for m, a, w in usage]
     owed_rows = []
-    if owed:     # item 7: the package's owed spans, on the same clock as the sample history. graph (memory, after trunk,
+    if owed:     # item 7: the package's owed spans, on the same clock as the sample history. The second memory agent (after the first,
         # SPEC-awaiting §8.8) is not in the set-two sample; it gets a row, idle over the window, so its band shows.
-        agents.append(("graph", "memory", None, "graph", "Sonnet"))
-        segments.append(("graph", "idle", frm - 8 * 86400, None))
+        agents.append((MEMORY_B, "memory", None, MEMORY_B, "Sonnet"))
+        segments.append((MEMORY_B, "idle", frm - 8 * 86400, None))
         with open(OWED_HISTORY, "rb") as f:
             for o in json.loads(f.read().decode("utf-8"))["owed"]:
                 owed_rows.append((o["agent"], o["to"], ts(o["since"]), None if o["until"] is None else ts(o["until"])))
@@ -776,14 +824,15 @@ class Server(ThreadingHTTPServer):
             return 400, {"error": str(e)}
 
     def snapshot_bytes(self):
-        """The sample file byte for byte until a message has been marked; then the same JSON with those messages
-        updated. The file on disk is never written."""
+        """The sample file byte for byte (plus the factory block, with_factory) until a message has been marked; then
+        the same JSON with those messages updated. The file on disk is never written."""
         with self.lock:
             marks = dict(self.handled)
         if not marks and self.moment == "snapshot" and not self.awaiting:
             with open(SNAPSHOT, "rb") as f:
-                return f.read()
+                return with_factory(f.read())
         snap = copy.deepcopy(self.sample)
+        snap["factory"] = sample_site().block()
         for m in snap["mail"]:
             if m["id"] in marks:
                 m.update(marks[m["id"]])
@@ -879,6 +928,7 @@ def main(argv=None):
     ap.add_argument("--history-week", action="store_true",
                     help="extend the 24-hour sample history back over 8 days with SYNTHETIC repeats (7 d / Since reset)")
     args = ap.parse_args(argv)
+    factory_site.use(sample_site())    # the collector code it runs (Fleet, history, health) names things as the samples do
     if not args.replay_interval > 0:
         ap.error("--replay-interval must be greater than 0")
     extra = {"scenario": args.scenario} if args.scenario else {}

@@ -13,8 +13,22 @@ sys.dont_write_bytecode = True  # the test must not leave __pycache__ behind
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import serve_sample  # noqa: E402
+import factory_site  # noqa: E402  (collector/ is on sys.path via serve_sample)
 
 SNAP = os.path.join(ROOT, "design", "fleet-monitor-handoff", "sample-snapshot.json")
+S = serve_sample   # the samples' agents by place: S.TRADE_A, S.TRADE_B, S.MEMORY_A, ...
+_before = None
+
+
+def setUpModule():
+    """The dev server runs the collector's code with the samples' own factory (as its main() does)."""
+    global _before
+    _before = factory_site.SITE
+    factory_site.use(serve_sample.sample_site())
+
+
+def tearDownModule():
+    factory_site.use(_before)
 
 
 class ServeSampleTest(unittest.TestCase):
@@ -48,8 +62,8 @@ class ServeSampleTest(unittest.TestCase):
         self.assertEqual(status, 200)
         with open(SNAP, "rb") as f:
             raw = f.read()
-        self.assertEqual(body, raw)
-        self.assertEqual(json.loads(body), json.loads(raw))
+        self.assertEqual(body, serve_sample.with_factory(raw))   # the file byte for byte, then the factory block
+        self.assertEqual(json.loads(body), dict(json.loads(raw), factory=serve_sample.sample_site().block()))
 
     def test_root_is_index_html(self):
         status, body = self.get("/")
@@ -147,7 +161,7 @@ class EventsTest(unittest.TestCase):
         event, data = parse_event(read_message(f))
         self.assertEqual(event, "tool_call")           # the first step of the script
         self.assertEqual(set(data), {"id", "t", "tool"})
-        self.assertEqual(data["id"], "pipelines/gmail_ingest")
+        self.assertEqual(data["id"], S.TRADE_A + "/gmail_ingest")
         sample = serve_sample.load_sample()
         self.assertTrue(data["t"] > sample["now"] or data["t"][:10] == sample["now"][:10])  # sample.now-relative, same offset
         self.assertTrue(data["t"].endswith("-04:00"))
@@ -169,17 +183,17 @@ class EventsTest(unittest.TestCase):
                 by_id.setdefault(d["id"], []).append(d)
         old = {a["id"]: a for a in sample["agents"]}
         # a tool change, task.done incrementing, context_pct crossing 70
-        self.assertNotEqual(by_id["pipelines/gmail_ingest"][0]["tool"], old["pipelines/gmail_ingest"]["tool"])
-        self.assertEqual(by_id["pipelines/attachment_store"][0]["task"]["done"], old["pipelines/attachment_store"]["task"]["done"] + 1)
-        self.assertLess(old["pipelines"]["context_pct"], 70)
-        self.assertGreaterEqual(by_id["pipelines"][0]["context_pct"], 70)
+        self.assertNotEqual(by_id[S.TRADE_A + "/gmail_ingest"][0]["tool"], old[S.TRADE_A + "/gmail_ingest"]["tool"])
+        self.assertEqual(by_id[S.TRADE_A + "/attachment_store"][0]["task"]["done"], old[S.TRADE_A + "/attachment_store"]["task"]["done"] + 1)
+        self.assertLess(old[S.TRADE_A]["context_pct"], 70)
+        self.assertGreaterEqual(by_id[S.TRADE_A][0]["context_pct"], 70)
         # working -> waiting and back
         self.assertEqual([a["state"] for a in by_id["inspector"][:2]], ["waiting", "working"])
-        # a subagent appears under pipelines (new id) and is then removed
+        # a subagent appears under the first trade (new id) and is then removed
         new_id = serve_sample.NEW_SUBAGENT_ID
         self.assertNotIn(new_id, old)
         first = by_id[new_id][0]
-        self.assertEqual((first["kind"], first["parent"]), ("subagent", "pipelines"))
+        self.assertEqual((first["kind"], first["parent"]), ("subagent", S.TRADE_A))
         names = [n for n, _ in events]
         self.assertLess(names.index("agent"), names.index("agent_removed"))
         self.assertIn(("agent_removed", {"id": new_id}), events)
@@ -190,7 +204,7 @@ class EventsTest(unittest.TestCase):
         self.assertFalse(mail["handled"])
         # the last step restores what the loop changed, so the next loop starts from the sample
         last = {d["id"]: d for n, d in steps[-1](stamp) if n == "agent"}
-        for aid in ("pipelines/gmail_ingest", "pipelines/attachment_store", "pipelines", "inspector"):
+        for aid in (S.TRADE_A + "/gmail_ingest", S.TRADE_A + "/attachment_store", S.TRADE_A, "inspector"):
             for key in ("tool", "context_pct", "state", "task", "state_since"):
                 self.assertEqual(last[aid][key], old[aid][key], (aid, key))
 
@@ -307,7 +321,7 @@ class HandledPostTest(unittest.TestCase):
 
     def test_disabled_by_default_answers_403_and_changes_nothing(self):
         with open(SNAP, "rb") as f:
-            raw = f.read()
+            raw = serve_sample.with_factory(f.read())
         srv = self.serve()
         self.assertFalse(srv.handled_enabled)
         port = srv.server_address[1]
@@ -424,7 +438,7 @@ class HandledPostTest(unittest.TestCase):
         self.assertTrue(self.mail(srv.server_address[1], "msg-0412")["handled"])
         srv2 = self.serve(handled_enabled=True)
         with open(SNAP, "rb") as f:
-            self.assertEqual(snapshot(srv2.server_address[1]), f.read())
+            self.assertEqual(snapshot(srv2.server_address[1]), serve_sample.with_factory(f.read()))
 
     def test_replayed_mail_can_be_marked_and_stays_marked_across_loops(self):
         srv = self.serve(handled_enabled=True)
@@ -471,9 +485,9 @@ class HandledPostTest(unittest.TestCase):
 
 
 class SubagentScenarioTest(unittest.TestCase):
-    """--scenario subagents: the WO-58 follow-up acceptance run, played through the real collector Fleet."""
+    """--scenario subagents: the subagent acceptance run, played through the real collector Fleet."""
 
-    SUBS = ("pipelines/Explore", "pipelines/general-purpose")
+    SUBS = (S.TRADE_A + "/Explore", S.TRADE_A + "/general-purpose")
 
     def serve(self, **kw):
         srv = serve_sample.make_server(0, **kw)
@@ -492,11 +506,11 @@ class SubagentScenarioTest(unittest.TestCase):
         for t, e, d in tl:
             if e == "agent" and d["id"] in self.SUBS:
                 rows.setdefault(d["id"], (t, d))
-        # both rows appear, nested under pipelines, within 1 s of the spawn
+        # both rows appear, nested under the first trade, within 1 s of the spawn
         self.assertEqual(sorted(rows), sorted(self.SUBS))
         for t, d in rows.values():
             self.assertLess(t - spawn, 1.0)
-            self.assertEqual((d["kind"], d["parent"], d["state"]), ("subagent", "pipelines", "working"))
+            self.assertEqual((d["kind"], d["parent"], d["state"]), ("subagent", S.TRADE_A, "working"))
         # each row's task, tool and usage update on their own, and Lanes gets its tool ticks
         for sub in self.SUBS:
             mine = [d for t, e, d in tl if e == "agent" and d["id"] == sub]
@@ -507,7 +521,7 @@ class SubagentScenarioTest(unittest.TestCase):
             self.assertGreaterEqual(len(ticks), 2, "Lanes ticks for " + sub)
             self.assertEqual(len(mine[-1]["history"]["tool_calls"]), len(ticks))
         # while its own loop is idle the parent reads working / Agent x2, and its tokens are its own
-        parents = [d for t, e, d in tl if e == "agent" and d["id"] == "pipelines"]
+        parents = [d for t, e, d in tl if e == "agent" and d["id"] == S.TRADE_A]
         during = [d for d in parents if d["tool"] == "Agent ×2"]
         self.assertTrue(during and all(d["state"] == "working" for d in during))
         self.assertEqual({json.dumps(d["tokens"]) for d in parents if d.get("tokens")},
@@ -515,8 +529,8 @@ class SubagentScenarioTest(unittest.TestCase):
         # one is interrupted first (the parent drops to Agent), then the other ends and the parent is idle
         removed = [(t, d["id"]) for t, e, d in tl if e == "agent_removed"]
         self.assertEqual(sorted(i for _, i in removed), sorted(self.SUBS))
-        self.assertEqual(removed[0][1], "pipelines/general-purpose")
-        between = [d for t, e, d in tl if e == "agent" and d["id"] == "pipelines" and removed[0][0] <= t < removed[1][0]]
+        self.assertEqual(removed[0][1], S.TRADE_A + "/general-purpose")
+        between = [d for t, e, d in tl if e == "agent" and d["id"] == S.TRADE_A and removed[0][0] <= t < removed[1][0]]
         self.assertTrue(between and all(d["tool"] == "Agent" and d["state"] == "working" for d in between))
         self.assertEqual(parents[-1]["state"], "idle")
         # the page's 8 s linger (SPEC 4.4) is unchanged by this work
@@ -585,8 +599,8 @@ class LongToolScenarioTest(unittest.TestCase):
         before = json.dumps(sample, sort_keys=True)
         tl = serve_sample.build_long_tool_scenario(sample)
         self.assertEqual(json.dumps(sample, sort_keys=True), before)
-        parsers = [(t, d) for t, e, d in tl if e == "agent" and d["id"] == "parsers"]
-        at_open = [d for t, d in parsers if t <= 0][-1]
+        second_trade = [(t, d) for t, e, d in tl if e == "agent" and d["id"] == S.TRADE_B]
+        at_open = [d for t, d in second_trade if t <= 0][-1]
         self.assertEqual(at_open["state"], "working")
         self.assertEqual(at_open["tool_running"]["tool"], "Bash")
         now = datetime.datetime.fromisoformat(sample["now"])
@@ -594,7 +608,7 @@ class LongToolScenarioTest(unittest.TestCase):
         last = datetime.datetime.fromisoformat(at_open["last_update"])
         self.assertEqual((now - since).total_seconds(), 130)
         self.assertGreater((now - last).total_seconds(), 60, "silent for over 60 s when the page opens")
-        after = [d for t, d in parsers if t > 0]
+        after = [d for t, d in second_trade if t > 0]
         self.assertIsNone(after[0]["tool_running"], "the call ends")
         self.assertEqual(after[-1]["state"], "idle")
         self.assertEqual([e for t, e, d in tl if e == "tool_call"], ["tool_call"], "one call, counted once")
@@ -616,8 +630,8 @@ class ContextScenarioTest(unittest.TestCase):
         got = {d["id"]: d for t, e, d in tl if e == "agent"}
         self.assertEqual(sorted(got), sorted(a["id"] for a in sample["agents"]))
         self.assertEqual([got["vault"][k] for k in serve_sample.CONTEXT_KEYS], [64, 256000, 400000, "compaction"])
-        self.assertEqual([got["parsers/pdf_extract"][k] for k in serve_sample.CONTEXT_KEYS], [71, 284000, 400000, "compaction"])
-        self.assertEqual([got["trunk"][k] for k in serve_sample.CONTEXT_KEYS], [None, None, 500000, "compaction"])
+        self.assertEqual([got[S.TRADE_B + "/pdf_extract"][k] for k in serve_sample.CONTEXT_KEYS], [71, 284000, 400000, "compaction"])
+        self.assertEqual([got[S.MEMORY_A][k] for k in serve_sample.CONTEXT_KEYS], [None, None, 500000, "compaction"])
         for a in sample["agents"]:
             rest = {k: v for k, v in got[a["id"]].items() if k not in serve_sample.CONTEXT_KEYS}
             self.assertEqual(rest, {k: v for k, v in a.items() if k not in serve_sample.CONTEXT_KEYS}, a["id"])
@@ -670,7 +684,7 @@ class HistoryEndpointTest(unittest.TestCase):
             self.assertEqual((b["calls"], b["flags"], b["runs"]), (g["calls"], g["flags"], g["runs"]), g["name"])
             self.assertEqual([r["outcome"] for r in b["run_list"]], [r["outcome"] for r in g["run_list"]])
         self.assertEqual(sorted(x["id"] for x in d["live"]),
-                         ["parsers/pdf_extract", "pipelines/attachment_store", "pipelines/gmail_ingest"],
+                         [S.TRADE_B + "/pdf_extract", S.TRADE_A + "/attachment_store", S.TRADE_A + "/gmail_ingest"],
                          "the snapshot's live subagents")
 
     def test_the_lanes_spans_and_the_week(self):
@@ -713,7 +727,7 @@ class HistoryMomentTest(unittest.TestCase):
         srv = serve_sample.make_server(0)
         try:
             with open(serve_sample.SNAPSHOT, "rb") as f:
-                self.assertEqual(srv.snapshot_bytes(), f.read())
+                self.assertEqual(srv.snapshot_bytes(), serve_sample.with_factory(f.read()))
         finally:
             srv.server_close()
         with self.assertRaises(ValueError):
@@ -748,10 +762,10 @@ class AwaitingSampleTest(unittest.TestCase):
         with open(serve_sample.AWAITING_SNAPSHOT, encoding="utf-8") as f:
             merged = json.load(f)
         merged.pop("_note")
-        self.assertEqual(snap, merged)
+        self.assertEqual(snap, dict(merged, factory=serve_sample.sample_site().block()))
         ag = {a["id"]: a for a in snap["agents"]}
-        self.assertEqual([e["to"] for e in ag["orchestrator"]["awaiting"]], ["owner", "vault"])
-        self.assertEqual((ag["graph"]["kind"], [a["id"] for a in snap["agents"]][-2:]), ("memory", ["trunk", "graph"]))
+        self.assertEqual([e["to"] for e in ag["orchestrator"]["awaiting"]], [serve_sample.sample_owner(), "vault"])
+        self.assertEqual((ag[S.MEMORY_B]["kind"], [a["id"] for a in snap["agents"]][-2:]), ("memory", [S.MEMORY_A, S.MEMORY_B]))
         self.assertEqual(snap["sources"]["letters"]["ok"], True)
 
     def test_owed_spans_at_the_history_moment(self):
@@ -768,13 +782,13 @@ class AwaitingSampleTest(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertEqual(sorted((o["agent"], o["to"], o["since"], o["until"]) for o in d["owed"]),
                          sorted((o["agent"], o["to"], o["since"], o["until"]) for o in owed))   # same clock: a whole-minute shift of 0
-        self.assertEqual([a["id"] for a in d["agents"]][-2:], ["trunk", "graph"])
+        self.assertEqual([a["id"] for a in d["agents"]][-2:], [S.MEMORY_A, S.MEMORY_B])
         self.assertEqual(orch["awaiting"][0]["since"], "2026-10-11T18:06:04-04:00")   # moved with the snapshot: still 1h 12m old
 
     def test_without_awaiting_nothing_changes(self):
         srv = serve_sample.make_server(0, moment="history")
         try:
-            self.assertNotIn("graph", [r[0] for r in srv.history.db.execute("SELECT id FROM agents")])
+            self.assertNotIn(S.MEMORY_B, [r[0] for r in srv.history.db.execute("SELECT id FROM agents")])
             self.assertEqual(srv.history.db.execute("SELECT COUNT(*) FROM owed").fetchone()[0], 0)
         finally:
             srv.server_close()

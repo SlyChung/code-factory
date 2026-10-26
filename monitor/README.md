@@ -2,8 +2,13 @@
 
 A live dashboard for the Claude Code agent fleet: one web page, plain HTML, CSS and vanilla JS, served
 by a small collector and viewed over an SSH tunnel. The approved design and spec are in `design/`
-(do not edit). WO-57 builds the front end against `design/fleet-monitor-handoff/sample-snapshot.json`
-only; nothing is live and nothing talks to a collector yet.
+(do not edit; its samples were drawn for one particular factory). The front end was built against
+`design/fleet-monitor-handoff/sample-snapshot.json`; the collector (`collector/`) serves the same shapes live, and takes
+every factory-specific value (roster, owner, paths, port, socket, session names) from `factory.toml`.
+
+The page names the owner and orders each section by the snapshot's `factory` block
+(`{name, title, owner: {name, mailbox}, roster: [{name, kind}]}`); without one it keeps the three core roles in their
+usual order, everyone else by name, and calls the owner "owner".
 
 ## Layout
 
@@ -18,7 +23,7 @@ only; nothing is live and nothing talks to a collector yet.
 
 ## Run the sample server
 
-From the repo root (Python 3.10+, stdlib only):
+From the repo root (Python 3.11+, stdlib only):
 
     python3 tools/serve_sample.py            # http://localhost:8765
     python3 tools/serve_sample.py --port 9000
@@ -50,11 +55,11 @@ history store too, so `/api/history` returns `owed`.
 The collector reads the header lines of letters in every mailbox under `correspondence/` (collector/README.md, "Letters
 awaiting a reply") and gives each agent an `awaiting` list. The page shows, beside the state and never instead of it:
 
-- **Chips** (Strips, Wall, Lanes): `awaiting owner · 1h 12m` in amber (a link to the oldest letter), `awaiting
-  claude_core ×2 · 1d 2h` in grey (a span titled with the mailbox and its kind), and `· loop` in red on an agent to
+- **Chips** (Strips, Wall, Lanes): `awaiting <owner> · 1h 12m` in amber (a link to the oldest letter), `awaiting
+  claude_alpha ×2 · 1d 2h` in grey (a span titled with the mailbox and its kind), and `· loop` in red on an agent to
   agent edge whose recipient waits back. At most two, then `+N`. Always on their own line; never striped, never flashed.
 - **Lanes**: a 3 px band along the bottom of each track from the oldest owed letter to now, coloured moment by moment by
-  the highest level open (loop > the owner > other); the "Needs you" strip gains LOOP cards first and an Others owe card
+  the highest level open (loop > owner > other); the "Needs you" strip gains LOOP cards first and an Others owe card
   last, and the Mailbox card counts the replies the owner owes.
 - **Mail**: "Who is waiting on whom" at the top, the ledger (waiters left in roster order, the owner first on the right,
   then design sessions, then agents), loops flagged red with a bracket; under 820 px a list. List items and the Strips
@@ -91,7 +96,7 @@ null` on the days it marks as having no record, and `recomputed_at` 03:00, whate
 Each `/events` connection gets its own replay: quiet for one interval, then one scripted step per interval,
 forever, plus a `: ping` comment every 15 s. Steps, in order: a `tool_call` + `agent` changing a tool; `task.done`
 +1; `context_pct` crossing 70; a working -> waiting -> working state change; a subagent appearing under
-`pipelines`; its progress; a `usage` update; a new `mail` message; `agent_removed` for the subagent; then a reset
+the sample's first trade; its progress; a `usage` update; a new `mail` message; `agent_removed` for the subagent; then a reset
 step that puts the touched agents and usage back to the sample and re-stamps `last_update` on the agents that
 were working (age-only changes, so nothing flashes and the board does not drift stale). Each loop starts from the
 sample's state. Timestamps are `sample.now` plus seconds since the connection opened, so they agree with the
@@ -107,12 +112,12 @@ Stopping the server (or the connection) in the browser's network panel shows `re
     python3 tools/serve_sample.py --scenario context       # every agent's context as tokens / limit (protocol v1.3)
 
 Each scenario feeds wire lines to the real collector `Fleet` (`collector/agent_ingest.py`) under a fake clock and
-streams what it emits, once per `/events` connection. `long-tool`: `parsers` started `Bash` 130 s before the page
+streams what it emits, once per `/events` connection. `long-tool`: the sample's second trade started `Bash` 130 s before the page
 opened and has sent nothing since, so it reads `running Bash 2m 10s` and stays Working (the sample's `pdf_extract`
-beside it is still `stale 1m 34s`); 20 s in, the call ends and `parsers` goes idle.
+beside it is still `stale 1m 34s`); 20 s in, the call ends and it goes idle.
 
 `context`: the sample carries no tokens or limits, so this gives each sample agent the v2 Lanes reference's figures
-(`vault 256k / 400k` … `trunk — / 500k`) as v1.3 `context` lines through the real `Fleet`, and lays the context fields
+(`vault 256k / 400k` … the first memory agent `— / 500k`) as v1.3 `context` lines through the real `Fleet`, and lays the context fields
 it builds onto copies of the sample's agents (sent once as `agent` events; nothing else changes).
 
 ## Context as tokens / limit (Lanes, SPEC 5.4)
@@ -176,8 +181,9 @@ unavailable: …` and the lanes stay. Below 820 px the axis and the timelines ar
 
 Dev data: the v2 sample history is at 15-minute resolution, so the dev server spreads each bin's calls evenly over its
 15 minutes: the 1 h and 6 h bars are flatter than real minute data. Its times are moved (by whole minutes) so its `now`
-is the snapshot's, and its names mapped to the live roster (`vault_agent` → `vault`, `pipeline` → `pipelines`, `parser`
-→ `parsers`, `memory_trunk` → `trunk`); `graph` has no sample history. A test checks that the store gives back the
+is the snapshot's, and its pre-rename names mapped to the snapshot's roster by rule (`<name>_agent`, `memory_<name>` and
+`<name>_daemon` were `<name>`; a plural name was once singular); the second memory agent has no sample history. The
+dev server reads the samples' roster and owner from the samples themselves and serves them as the `factory` block. A test checks that the store gives back the
 sample's calls, flags, segments and runs exactly at its own 15-minute bins.
 
 ## Running tool (`tool_running`, collector protocol v1.3)
@@ -247,15 +253,19 @@ the top of `app.js`.
 
 ## One command to start the monitor
 
-    tools/eliot-monitor.sh [collector args]
+    tools/factory-monitor.sh [collector args]
 
-Runs `tools/start-collector.sh` in a detached tmux session named `eliot-monitor` and prints the
+Runs `tools/start-collector.sh` in a detached tmux session named by `monitor.tmux_session` (default `<slug>-monitor`,
+read through `collector.py --print-tmux-session`, so `--config` among the arguments counts) and prints the
 `open http://localhost:PORT/login#<token>` line on your terminal. Run it again and it prints `already running` and the
 same line, re-read from the pane (never a second collector). If the collector dies or prints no login line within 8 s it
 exits non-zero, prints the pane output with the token line removed, and kills the session. It refuses unless stdout is
 a terminal. The token lives only in tmux's scrollback (server memory); it is never written to a file, the environment or
-a command line. `tmux attach -t eliot-monitor` shows the collector; stop it with `tmux kill-session -t eliot-monitor`.
-Tests use a private tmux server and a stub collector (`tests/test_eliot_monitor.py`).
+a command line. `tmux attach -t <session>` shows the collector; stop it with `tmux kill-session -t <session>`.
+Tests use a private tmux server, a stub collector and a toy `factory.toml` (`tests/test_factory_monitor.py`).
+
+Tests never name a real factory: they run against a toy one (`tests/_samples.py`, `tests/_samples.js`), and read the
+design samples through a translation that maps the samples' names, found from the samples' own structure, onto it.
 
 ## Tests
 

@@ -2,7 +2,8 @@
 with each file's time set from fixtures/mtimes.json (git keeps no mtimes), give exactly fixtures/expected.json (three
 mailboxes) and fixtures/expected-all.json (every mailbox, with the vault ⇄ orchestrator loop).
 
-The fixtures are copied into a temp dir first; the package itself is never touched."""
+The fixtures are copied into a temp dir first, translated into the toy factory's names (tests/_samples.py); the
+package itself is never touched."""
 import datetime
 import json
 import os
@@ -11,6 +12,7 @@ import tempfile
 import unittest
 
 from _collector_support import REPO
+import _samples
 
 import letters_source  # noqa: E402  (collector/ is on sys.path via _collector_support)
 
@@ -29,8 +31,7 @@ REASONS = (
 
 
 def load(name):
-    with open(os.path.join(PKG, name), encoding="utf-8") as f:
-        return json.load(f)
+    return _samples.load("fleet-monitor-item7-awaiting", "fixtures", name)
 
 
 def verdict_for(reason):
@@ -45,7 +46,7 @@ class Fixtures(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="letters-fixtures-")
         cls.root = os.path.join(cls.tmp, "correspondence")
-        shutil.copytree(os.path.join(PKG, "correspondence"), cls.root)
+        _samples.copy_tree(os.path.join(PKG, "correspondence"), cls.root)
         for rel, iso in load("mtimes.json").items():
             t = datetime.datetime.fromisoformat(iso).timestamp()
             os.utime(os.path.join(cls.root, *rel.split("/")), (t, t))
@@ -73,28 +74,28 @@ class Fixtures(unittest.TestCase):
             self.assertEqual(res["verdicts"].get(rel), verdict_for(reason), rel)
         owed = sorted(rel for rel, v in res["verdicts"].items() if v == "owed")
         self.assertEqual(owed, sorted([
-            "owner/2026-10-09-orchestrator-design-brief-onboarding.md",
-            "owner/2026-10-09-inspector-pr-212-two-blocking-findings.md",
-            "claude_core/2026-10-08-parsers-ocr-engine-choice.md",
-            "claude_core/2026-10-08-parsers-ocr-fallback-order.md",
-            "claude_server_stats/2026-10-09-vault-schema-v13-review.md",
-            "claude_server_stats/2026-10-09-dragoman-attachments",
+            "amelia/2026-10-09-orchestrator-design-brief-onboarding.md",
+            "amelia/2026-10-09-inspector-pr-212-two-blocking-findings.md",
+            "claude_alpha/2026-10-08-parcels-ocr-engine-choice.md",
+            "claude_alpha/2026-10-08-parcels-ocr-fallback-order.md",
+            "claude_sigma/2026-10-09-vault-schema-v13-review.md",
+            "claude_sigma/2026-10-09-dragline-attachments",
         ]))
         # vault/ and orchestrator/ are read for the reply rule only: no verdict, no edge.
-        self.assertFalse([rel for rel in res["verdicts"] if rel.split("/")[0] in ("vault", "orchestrator", "trunk")])
+        self.assertFalse([rel for rel in res["verdicts"] if rel.split("/")[0] in ("vault", "orchestrator", "trove")])
 
     def test_every_mailbox_gives_expected_all_json(self):
         exp = load("expected-all.json")
         res = self.scan(None)
-        self.assertEqual(res["mailboxes"], ["owner", "claude_core", "claude_server_stats", "orchestrator", "trunk",
+        self.assertEqual(res["mailboxes"], ["amelia", "claude_alpha", "claude_sigma", "orchestrator", "trove",
                                             "vault"])
         self.assertEqual(res["awaiting"], exp["awaiting"])
         self.assertEqual(res["loops"], exp["loops"])
 
-    def test_awaiting_lists_owner_first_then_oldest(self):
+    def test_awaiting_lists_amelia_first_then_oldest(self):
         res = self.scan(None)
         for agent, rows in res["awaiting"].items():
-            keys = [(r["to"] != "owner", r["since"]) for r in rows]
+            keys = [(r["to"] != "amelia", r["since"]) for r in rows]
             self.assertEqual(keys, sorted(keys), agent)
 
 

@@ -17,7 +17,7 @@ class Stalls(unittest.TestCase):
         self.t = Tree()
         self.addCleanup(self.t.close)
         self.t.write_meter()
-        self.t.write_eliot(stdout='{"schema": 1, "stats": {}}')
+        self.t.write_status(stdout='{"schema": 1, "stats": {}}')
         self.app = self.t.app(clock=Clock())
         self.http = Http(self.app, ping_interval=0.3)   # logs in with the default timeout, then the server is replaced
         self.addCleanup(self.http.close)

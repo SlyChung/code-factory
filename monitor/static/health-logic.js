@@ -2,8 +2,10 @@
 // No DOM. Browser: window.HealthLogic; node: module.exports. Metric definitions are the Dashboard Handoff's.
 (function () {
   "use strict";
+  // The routing groups; the last is the owner's mailbox (configure), "owner" until a factory block arrives.
   var GROUPS = ["vault", "orchestrator", "inspector", "trades", "daemons", "design", "owner"];
   var SHORT = { vault: "vault", orchestrator: "orch", inspector: "insp", trades: "trades", daemons: "daemons", design: "design", owner: "owner" };
+  var OWNER = { mailbox: "owner", name: "Owner" };
   var FLEET = [0, 1, 2, 3, 4];               // §6: between fleet agents = vault, orchestrator, inspector, trades, daemons & memory
   var BEFORE_WD = 4;                          // §4.8 / §4.1: up to 4 working days on each side
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -78,7 +80,7 @@
 
   // ---------------------------------------------------------------- metrics
   // Each metric over a set of day records. wd: the working days of the set; all: every complete day of the set (§6:
-  // ask kinds, shares of his mail, words to the owner, routing and work released use every complete day).
+  // ask kinds, shares of the owner's mail, words to the owner, routing and work released use every complete day).
   function mxSum(list) {
     var m = new Array(49).fill(0);
     list.forEach(function (r) { (r.mx || []).forEach(function (v, i) { m[i] += v || 0; }); });
@@ -119,10 +121,10 @@
     over: { label: "Over the 400-word cap", better: "lower", f: function (s) { return ratio(sum(s.wd, function (r) { return r.over; }), sum(s.wd, function (r) { return r.files; })); }, fmt: "pct" },
     ack: { label: "Acknowledgements", better: "lower", f: function (s) { return ratio(sum(s.wd, function (r) { return r.ack; }), sum(s.wd, function (r) { return r.files; })); }, fmt: "pct1" },
     copy: { label: "Copy share", better: "lower", f: function (s) { var f = sum(s.wd, function (r) { return r.files; }); return f ? 1 - sum(s.wd, function (r) { return r.dist; }) / f : null; }, fmt: "pct" },
-    toA: { label: "Letters to the owner per working day", better: "lower", f: function (s) { return ratio(sum(s.wd, function (r) { return r.toA; }), s.wd.length); }, fmt: "dec1" },
-    decShare: { label: "Decision share of his mail", better: "lower", f: function (s) { var k = asksOf(s.cmp ? s.wd : s.all); return ratio(k[1], k[0] + k[1] + k[2] + k[3]); }, fmt: "pct" },
-    handsShare: { label: "Hands share of his mail", better: "neither", f: function (s) { var k = asksOf(s.cmp ? s.wd : s.all); return ratio(k[0], k[0] + k[1] + k[2] + k[3]); }, fmt: "pct" },
-    wA: { label: "Words to the owner per day with mail to him", better: "lower", f: function (s) { var d = (s.cmp ? s.wd : s.all).filter(function (r) { return r.toA > 0; }); return ratio(sum(d, function (r) { return r.wA; }), d.length); }, fmt: "k1" },
+    toA: { label: "Letters to {owner} per working day", better: "lower", f: function (s) { return ratio(sum(s.wd, function (r) { return r.toA; }), s.wd.length); }, fmt: "dec1" },
+    decShare: { label: "Decision share of the owner's mail", better: "lower", f: function (s) { var k = asksOf(s.cmp ? s.wd : s.all); return ratio(k[1], k[0] + k[1] + k[2] + k[3]); }, fmt: "pct" },
+    handsShare: { label: "Hands share of the owner's mail", better: "neither", f: function (s) { var k = asksOf(s.cmp ? s.wd : s.all); return ratio(k[0], k[0] + k[1] + k[2] + k[3]); }, fmt: "pct" },
+    wA: { label: "Words to {owner} per day with any", better: "lower", f: function (s) { var d = (s.cmp ? s.wd : s.all).filter(function (r) { return r.toA > 0; }); return ratio(sum(d, function (r) { return r.wA; }), d.length); }, fmt: "k1" },
     woFile: { label: "WO in filename", better: "higher", f: function (s) { return ratio(sum(s.wd, function (r) { return r.wo; }), sum(s.wd, function (r) { return r.files; })); }, fmt: "pct" },
     perWO: { label: "Letters per work order", better: "lower", f: function (s) { return medianOf(s.wos.map(function (w) { return w.l; })); }, fmt: "int" },
     sameDay: { label: "Same-day close", better: "higher", f: function (s) { return ratio(s.wos.filter(function (w) { return w.a === w.b; }).length, s.wos.length); }, fmt: "pct" },
@@ -196,8 +198,8 @@
   var TILES = [
     { id: "dist", key: "Distinct letters", unit: "per working day", better: "lower", day: function (r) { return r.dist; }, scale: "int" },
     { id: "words", key: "Words of mail", unit: "per working day", better: "lower", day: function (r) { return r.words; }, scale: "k" },
-    { id: "toA", key: "Letters to the owner", unit: "per working day", better: "lower", day: function (r) { return r.toA; }, scale: "int" },
-    { id: "handsShare", key: "Hands share of his mail", better: "neither", day: function (r) { var k = r.ask || []; var t = (k[0] || 0) + (k[1] || 0) + (k[2] || 0) + (k[3] || 0); return t ? k[0] / t : null; }, scale: "pct" },
+    { id: "toA", key: "Letters to {owner}", unit: "per working day", better: "lower", day: function (r) { return r.toA; }, scale: "int" },
+    { id: "handsShare", key: "Hands share of the owner's mail", better: "neither", day: function (r) { var k = r.ask || []; var t = (k[0] || 0) + (k[1] || 0) + (k[2] || 0) + (k[3] || 0); return t ? k[0] / t : null; }, scale: "pct" },
     { id: "open", key: "Open items", better: "lower", day: function (r) { return r.open; }, scale: "int", amber: true },
     { id: "released", key: "Work released by the orchestrator", better: "higher", day: function (r) { return r.woTD ? r.woOrch / r.woTD : null; }, scale: "pct", target: 1, lead: true }
   ];
@@ -364,7 +366,7 @@
     var mailDays = W.days.filter(function (r) { return r.toA > 0; });
     return { total: tot, kinds: k, toA: value("toA", setOf(P, W.days, false)),
       wA: ratio(sum(mailDays, function (r) { return r.wA; }), mailDays.length),
-      key: [["tot", "all letters to the owner", tot], ["hands", "hands", k[0]], ["dec", "decision", k[1]], ["aw", "awareness", k[2]], ["none", "no ask line", k[3]]] };
+      key: [["tot", "all letters to " + OWNER.name, tot], ["hands", "hands", k[0]], ["dec", "decision", k[1]], ["aw", "awareness", k[2]], ["none", "no ask line", k[3]]] };
   }
   function openRow(cols) {
     return cols.map(function (r) {
@@ -388,7 +390,7 @@
     return { cells: cells, between: btw, released: value("released", s), woTD: woTD,
       orch: value("orch", s), plan: value("plan", s), t2t: value("t2t", s), insp: value("insp", s) };
   }
-  // §4.6: every design session found (anything not on the roster and not owner), NEW when its first letter falls in
+  // §4.6: every design session found (anything not on the roster and not the owner), NEW when its first letter falls in
   // the window.
   function sessions(P, W) {
     var first = {}, last = {}, rows = {};
@@ -417,7 +419,7 @@
     var designFiles = tot.from + tot.to;       // letters from a session plus letters to one
     return { rows: list, total: tot,
       head: list.length + (list.length === 1 ? " session" : " sessions") + " · " + thousands(designFiles) + " letter files, " +
-        (files ? Math.round(designFiles / files * 100) : 0) + "% of all mail · any mailbox not on the roster and not owner" };
+        (files ? Math.round(designFiles / files * 100) : 0) + "% of all mail · any mailbox not on the roster and not " + OWNER.mailbox };
   }
   function conventions(P, W) {
     var s = setOf(P, W.days, false), wos = woIn(P, W.from, W.to), filesWd = sum(W.wd, function (r) { return r.files; });
@@ -510,7 +512,27 @@
     return P.wos.filter(function (w) { return set[w.a]; });
   }
 
-  var api = { GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
+  // The labels that name the owner, as written ("{owner}"), so configure can name them again.
+  var NAMED = [];
+  [METRICS.toA, METRICS.wA].forEach(function (m) { NAMED.push([m, "label", m.label]); });
+  TILES.forEach(function (t) { if (t.key.indexOf("{owner}") !== -1) NAMED.push([t, "key", t.key]); });
+  function nameOwner() { NAMED.forEach(function (n) { n[0][n[1]] = n[2].replace("{owner}", OWNER.name); }); }
+  nameOwner();
+
+  // factory: the snapshot's `factory` block ({owner: {mailbox, name}}). GROUPS and SHORT change in place.
+  function configure(factory) {
+    var o = factory && factory.owner;
+    if (!o || typeof o.mailbox !== "string" || !o.mailbox) return;
+    delete SHORT[GROUPS[GROUPS.length - 1]];
+    OWNER.mailbox = o.mailbox;
+    OWNER.name = typeof o.name === "string" && o.name ? o.name : o.mailbox.charAt(0).toUpperCase() + o.mailbox.slice(1);
+    GROUPS[GROUPS.length - 1] = o.mailbox;
+    SHORT[o.mailbox] = o.mailbox;
+    nameOwner();
+  }
+  function owner() { return { mailbox: OWNER.mailbox, name: OWNER.name }; }
+
+  var api = { configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
     prepare: prepare, windowOf: windowOf, windowLabel: windowLabel, setOf: setOf, value: value, fmt: fmt, change: change,
     niceTop: niceTop, scaleText: scaleText, tiles: tiles, headlineText: headlineText, sparkline: sparkline, columns: columns,
     xOf: xOf, badges: badges, stretches: stretches, freezes: freezes, status: status, axis: axis, series: series,

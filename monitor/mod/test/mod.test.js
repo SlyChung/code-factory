@@ -43,7 +43,7 @@ test('(b) no key outside the table, and the canary never reaches the wire', asyn
     assert.ok(!JSON.stringify(c).includes('/x/'));
     assert.ok(!JSON.stringify(c).includes(h.$.plugin.root));
   }
-  assert.ok(!h.rawBodies().join('').includes('pipelines/status')); // cwd never sent
+  assert.ok(!h.rawBodies().join('').includes('pipeworks/status')); // cwd never sent
 });
 
 test('(c) tool.check is never hooked; only the listed events are', () => {
@@ -79,7 +79,7 @@ test('(c) failing socket and hostile $ never throw into the chain', async () => 
 });
 
 test('(d) silent when the agent name is unresolvable: no fetch, no socket', async () => {
-  for (const cwd of ['/tmp/elsewhere', '/home/u/ELIOT', '/home/u/ELIOT/monitor/mod', '/home/u/ELIOT/daemons/unknown']) {
+  for (const cwd of ['/tmp/elsewhere', '/srv/u/Toyworks', '/srv/u/Toyworks/monitor/mod', '/srv/u/Toyworks/daemons/Not-A-Stem', '/srv/u/Toyworks/daemons']) {
     const h = makeHost({ cwd });
     await fireAll(h);
     assert.equal(h.calls.length, 0, cwd);
@@ -92,8 +92,8 @@ test('(d) silent when the agent name is unresolvable: no fetch, no socket', asyn
   assert.equal(wrongPlugin.calls.length, 0);
 });
 
-test('(d) ELIOT_AGENT override and ELIOT_MONITOR_SOCKET are honoured', async () => {
-  const h = makeHost({ cwd: '/tmp/elsewhere', env: { ELIOT_AGENT: 'graph', ELIOT_MONITOR_SOCKET: '/tmp/x.sock' } });
+test('(d) FACTORY_AGENT override and FACTORY_MONITOR_SOCKET are honoured', async () => {
+  const h = makeHost({ cwd: '/tmp/elsewhere', env: { FACTORY_AGENT: 'graph', FACTORY_MONITOR_SOCKET: '/tmp/x.sock' } });
   await h.fire('turn.start', EVENTS['turn.start']); await h.pump();
   assert.equal(h.calls[0].socketPath, '/tmp/x.sock');
   assert.equal(h.msgs()[0].agent, 'graph');
@@ -132,7 +132,7 @@ test('state transitions and message content for a normal turn', async () => {
   await step('session.measure', EVENTS['session.measure']);
   await step('turn.complete', EVENTS['turn.complete']);
   const m = h.msgs();
-  assert.equal(m[0].event, 'hello'); assert.equal(m[0].agent, 'pipelines'); assert.equal(m[0].model, 'Opus');
+  assert.equal(m[0].event, 'hello'); assert.equal(m[0].agent, 'pipeworks'); assert.equal(m[0].model, 'Opus');
   assert.equal(m[1].event, 'state');
   // session.start sends hello + idle at once; then the turn
   assert.deepEqual(m.filter((x) => x.event === 'state').map((x) => x.state), ['idle', 'working', 'waiting', 'idle']);

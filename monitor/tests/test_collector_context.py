@@ -40,23 +40,23 @@ class Fields(Base):
         self.assertEqual(self.ctx(self.agent("vault")), (64, 256000, 400000, "compaction"))
 
     def test_a_limit_without_tokens_reads_as_unknown_not_as_the_last_value(self):
-        self.send(line("hello", agent="trunk"), line("context", context_pct=40, tokens=TOK, context_tokens=200000,
+        self.send(line("hello", agent="trove"), line("context", context_pct=40, tokens=TOK, context_tokens=200000,
                                                      context_limit=500000, context_limit_kind="compaction"))
         self.send(line("context", tokens=TOK, context_limit=500000, context_limit_kind="compaction"))   # compacted
-        self.assertEqual(self.ctx(self.agent("trunk")), (None, None, 500000, "compaction"))
+        self.assertEqual(self.ctx(self.agent("trove")), (None, None, 500000, "compaction"))
 
     def test_window_kind_and_a_v1_2_line_without_limit(self):
         self.send(line("hello", agent="graph"), line("context", context_pct=25, tokens=TOK, context_tokens=50000,
                                                      context_limit=200000, context_limit_kind="window"))
         self.assertEqual(self.ctx(self.agent("graph")), (25, 50000, 200000, "window"))
-        self.send(line("hello", agent="sandman", session="s2"), line("context", session="s2", context_pct=19, tokens=TOK))
-        self.assertEqual(self.ctx(self.agent("sandman")), (19, None, None, None))
+        self.send(line("hello", agent="sandpit", session="s2"), line("context", session="s2", context_pct=19, tokens=TOK))
+        self.assertEqual(self.ctx(self.agent("sandpit")), (19, None, None, None))
 
     def test_an_offline_agent_keeps_its_last_limit_and_no_tokens(self):
-        self.send(line("hello", agent="trunk"), line("context", context_pct=10, tokens=TOK, context_tokens=50000,
+        self.send(line("hello", agent="trove"), line("context", context_pct=10, tokens=TOK, context_tokens=50000,
                                                      context_limit=500000, context_limit_kind="compaction"))
         self.send(line("bye"))
-        a = self.agent("trunk")
+        a = self.agent("trove")
         self.assertEqual(a["state"], "offline")
         self.assertEqual(self.ctx(a), (None, None, 500000, "compaction"), "the design's  — / 500k")
 
@@ -65,11 +65,11 @@ class Fields(Base):
         self.assertEqual(self.ctx(a), (None, None, None, None))
 
     def test_a_subagent_row_has_its_own_tokens_and_limit(self):
-        self.send(line("hello", agent="pipelines"), line("subagent_start", subagent="a", name="Explore"),
+        self.send(line("hello", agent="pipeworks"), line("subagent_start", subagent="a", name="Explore"),
                   line("context", context_pct=2, tokens=TOK, subagent="a", context_tokens=20000, context_limit=1000000,
                        context_limit_kind="window"))
-        self.assertEqual(self.ctx(self.agent("pipelines/Explore")), (2, 20000, 1000000, "window"))
-        self.assertEqual(self.ctx(self.agent("pipelines")), (None, None, None, None), "never the parent's")
+        self.assertEqual(self.ctx(self.agent("pipeworks/Explore")), (2, 20000, 1000000, "window"))
+        self.assertEqual(self.ctx(self.agent("pipeworks")), (None, None, None, None), "never the parent's")
 
     def test_invalid_lines_are_dropped(self):
         self.send(line("hello", agent="vault"))

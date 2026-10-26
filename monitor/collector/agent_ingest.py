@@ -18,6 +18,8 @@ import time
 import unicodedata
 from urllib.parse import urlsplit
 
+import factory_site as site  # noqa: E402
+
 SESSION_TIMEOUT = 300.0       # a session with no accepted line (ping included) for this long is dead
 RUNNING_TIMEOUT = 1800.0      # ...unless a tool call of it is in flight (v1.3): one long tool sends nothing until it ends
 MAX_RUNNING = 32              # tool calls in flight remembered per row (oldest forgotten first)
@@ -36,12 +38,7 @@ SUB_EMIT_EVERY = 10.0         # seconds; a live subagent's heartbeat event is se
 REQUEST_TIMEOUT = 10.0        # a client that stalls while sending a request is cut off
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
-ROSTER = {   # agent name -> kind (SPEC 4.2); order is the fixed section order
-    "vault": "core", "orchestrator": "core", "inspector": "core",
-    "pipelines": "trade", "parsers": "trade",
-    "dragoman": "daemon", "sandman": "daemon",
-    "trunk": "memory", "graph": "memory",
-}
+# The roster (agent name -> kind, SPEC 4.2; its order is the fixed section order) is the factory's: site.SITE.roster.
 STATES = ("working", "idle", "waiting")
 PREC = {"working": 3, "waiting": 2, "idle": 1}
 
@@ -256,7 +253,7 @@ class Fleet:
         """Every roster agent starts as `offline`, so one that never says hello shows "no heartbeat" instead of
         being missing. The first hello takes the row over; a bye or a timeout puts it back."""
         now = self.clock()
-        for order, (name, kind) in enumerate(ROSTER.items()):
+        for order, (name, kind) in enumerate(site.SITE.roster.items()):
             rec = self.recs[name] = _Rec(name, kind, order, now)
             rec.segments.append({"state": "offline", "from": now, "to": None})
 
@@ -444,7 +441,7 @@ class Fleet:
 
     def _open(self, f, now):
         agent = f["agent"]
-        kind = ROSTER.get(agent)
+        kind = site.SITE.roster.get(agent)
         if kind is None:
             self.dropped += 1
             return "bad"
@@ -462,7 +459,7 @@ class Fleet:
             self.dropped += 1
             return "ok"
         if rec is None:
-            rec = self.recs[agent] = _Rec(agent, kind, list(ROSTER).index(agent), now)
+            rec = self.recs[agent] = _Rec(agent, kind, list(site.SITE.roster).index(agent), now)
         s = _Session(f["session"], agent, now)
         rec.sessions[s.sid] = s
         self.sessions[s.sid] = s
