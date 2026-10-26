@@ -24,8 +24,6 @@ America/[A-Z][a-z]
 \bDL-\d+
 
 # [personal]
-# Absent from every file of every commit (tests/check_history.py), not only the generic folders.
-# the owner, by first name (the commits' author name keeps it; nothing else does)
-\bowner\b
-# the owner's home folder layout
-Projects
+# Personal shapes are never committed, not even as a pattern: a pattern in this file would be found in
+# this file. They live with the literals in .denylist.local and the FACTORY_DENYLIST secret (first name,
+# home folder layout, home zone, host name, sleep window), and every one is checked against every commit.
