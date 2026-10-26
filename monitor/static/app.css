@@ -16,7 +16,7 @@ a { color: var(--good); }
 .right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .clock { color: var(--muted); font-family: var(--font-mono); font-size: 14px; }
 .conn.offline { color: var(--bad); font-weight: 600; }
-/* SPEC 3.5: after 30 s without the stream the data stays but dims; the top bar keeps its full contrast */
+/* after 30 s without the stream the data stays but dims; the top bar keeps its full contrast */
 main { transition: opacity .3s; }
 main[data-conn="offline"] { opacity: .6; }
 .theme-btn { min-height: 44px; min-width: 64px; padding: 0 12px; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 0; font-family: var(--font-cond); font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -45,7 +45,7 @@ main { padding: 0; }
 .track, .trk { position: relative; overflow: hidden; background: var(--track); }
 .fill, .fl { position: absolute; left: 0; top: 0; bottom: 0; background: var(--good); }
 
-/* reserved graph slots (SPEC 5.6) */
+/* reserved graph slots */
 .graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; padding: 26px var(--gutter) 32px; }
 .slot { border: 1px dashed var(--line2); min-height: 200px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13.5px; }
 .slot b { font-family: var(--font-cond); color: var(--fg); font-size: 14px; letter-spacing: .1em; text-transform: uppercase; }
@@ -248,7 +248,7 @@ main { padding: 0; }
 .lanes { padding: 0 var(--gutter); }
 .axis, .lane { display: grid; grid-template-columns: 230px minmax(0, 1fr) 440px; column-gap: 20px; align-items: center; }
 .axis { padding: 6px 0; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line2); }
-/* SPEC 5.4 axis row: span control | legend over time labels | CURRENT (as reference/lanes*.html) */
+/* axis row: span control | legend over time labels | CURRENT (as reference/lanes*.html) */
 .axis { padding: 8px 0 6px; align-items: end; }
 .spanctl { display: flex; flex-direction: column; gap: 4px; }
 .spanctl .k { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
@@ -321,7 +321,7 @@ main { padding: 0; }
 .lane.s-offline .st, .lane.s-offline .who .nm, .lane.s-offline .task { color: var(--off); }
 .lane.hl { outline: 2px solid var(--good); outline-offset: -2px; }
 
-/* ---------------- Change highlighting (SPEC 6) ----------------
+/* ---------------- Change highlighting ----------------
    app.js adds one of these classes and removes it on animationend (with a safety timeout), once per change.
    The flash is an overlay (::after) so it fades to the element's own background, never to "transparent" under it,
    and it cannot clash with the waiting pulse/breathe animations that live on the element itself.
@@ -339,7 +339,7 @@ main { padding: 0; }
 /* A new Lanes tick: full height in --fg for 3 s, then the normal purple tick (the class is removed by app.js). */
 .tick.new { top: 0; height: 30px; background: var(--fg); }
 
-/* SPEC 4.4: a finished subagent lingers dimmed, then closes its height over 300 ms and the node is removed. */
+/* a finished subagent lingers dimmed, then closes its height over 300 ms and the node is removed. */
 .gone { opacity: .55; }
 @keyframes collapse-row {
   from { max-height: 400px; }
@@ -388,7 +388,7 @@ main { padding: 0; }
   #view-lanes .pace { grid-template-columns: auto minmax(0, 1fr); }
 }
 
-/* ---------------- History (SPEC 5.7, reference/history*.html). A reading screen: nothing here animates. ---------------- */
+/* ---------------- History (reference/history*.html). A reading screen: nothing here animates. ---------------- */
 #view-history { font-family: var(--font-sans); font-size: 15px; }
 #view-history .hbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 14px var(--gutter); border-bottom: 1px solid var(--line); }
 #view-history .hsegc { display: flex; border: 1px solid var(--line2); }
@@ -511,7 +511,7 @@ main { padding: 0; }
   #view-history .hrd { display: none; }
 }
 
-/* ---------------- Mail (SPEC 5.5) ---------------- */
+/* ---------------- Mail ---------------- */
 .mail { display: flex; flex-wrap: wrap; align-items: stretch; }
 .list { flex: 1 1 340px; max-width: 440px; min-height: calc(100vh - 77px); background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
 .sum { padding: 14px 16px 4px; font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
@@ -574,7 +574,7 @@ main[data-auth="required"] > .view { display: none; }
   .view .v-title { font-size: 23px; }
 }
 
-/* ---------------- Item 7: letters awaiting a reply (design/fleet-monitor-item7-awaiting, SPEC-awaiting §8) ----------------
+/* ---------------- Item 7: letters awaiting a reply ----------------
    amber = needs the owner, grey = someone else's queue, red = a loop. Never striped (stripes are the live "waiting on you"
    state) and never animated. */
 .aw { position: relative; display: inline-flex; align-items: center; max-width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: 12.5px; font-weight: 400; line-height: 1.35; letter-spacing: 0; text-transform: none; padding: 2px 7px; border: 1px solid var(--line2); border-radius: 0; color: var(--muted); background: var(--row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
@@ -668,7 +668,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
   .wbody { padding: 0; }
 }
 
-/* ---------------- Health (mail health, design/fleet-monitor-mail-health, SPEC-mail-health). A reading screen: nothing
+/* ---------------- Health (mail health). A reading screen: nothing
    animates. Sender colours are identity colours (§4.3), validated for both themes. ---------------- */
 #view-health { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #9085e9; --s5: #d55181; --s6: #008300; --s7: #c98500;
   --bar: #8a8a94; --bar2: #45454d; font-family: var(--font-sans); font-size: 15px; padding: 0; }

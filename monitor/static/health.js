@@ -1,4 +1,4 @@
-// The Health screen (design/fleet-monitor-mail-health/SPEC-mail-health.md). Reads GET /api/health and draws it with
+// The Health screen. Reads GET /api/health and draws it with
 // createElement / createElementNS only (no markup strings). A reading screen: nothing animates. app.js calls
 // FleetHealth.show() when the view opens and FleetHealth.tick() once a second while it is shown.
 (function () {

@@ -1,14 +1,14 @@
-// Item 7, letters awaiting a reply (design/fleet-monitor-item7-awaiting/SPEC-awaiting.md §8): the pure functions in
-// static/logic.js against the package's own sample (sample-snapshot-merged.json, sample-history-owed.json) and the
+// Item 7, letters awaiting a reply: the pure functions in
+// static/logic.js against the awaiting sample (sample-snapshot-merged.json, sample-history-owed.json) and the
 // numbers its reference pages show.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const L = require("../static/logic.js");
-const S = require("./_samples.js");   // the toy factory and the design samples translated into it
+const S = require("./_samples.js");   // the toy factory and its sample data (monitor/samples/)
 
-const PKG = path.join(__dirname, "..", "design", "fleet-monitor-item7-awaiting");
+const PKG = path.join(__dirname, "..", "samples", "fleet-monitor-item7-awaiting");
 const merged = S.load("fleet-monitor-item7-awaiting", "sample-snapshot-merged.json");
 L.configure(S.factory());
 const owed = S.load("fleet-monitor-item7-awaiting", "sample-history-owed.json");

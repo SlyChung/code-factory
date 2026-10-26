@@ -446,6 +446,102 @@ def retire_body(argv, ctx):
     run_steps(steps, args.apply)
 
 
+# ---------------------------------------------------------------- factory-init
+
+RULES_STUB = """# The rules of {project}
+
+The factory's shared rules are the kit's: `{kit}/method/how-the-factory-works.md`. This page holds what is
+true in this project and in no other. The vault keeps it.
+"""
+
+MAY_DO_STUB = """# What an agent may do without asking, in {project}
+
+The kit's list is `{kit}/method/may-do-without-asking.md`. Additions and exceptions for this project go here.
+The vault keeps it.
+"""
+
+
+def plan_init(config):
+    """Every file a factory's agents need, for each one that is missing. -> (steps, kept): steps as plan_new's; kept lists
+    what exists and is left alone. Nothing is ever overwritten."""
+    steps, kept = [], []
+
+    def exists(path, folder=False):
+        return None if (os.path.isdir(path) if folder else os.path.isfile(path)) else "missing"
+
+    def write(path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "x", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+
+    def file_step(label, path, text):
+        if os.path.exists(path):
+            kept.append(path)
+        else:
+            steps.append((label, lambda p=path, t=text: write(p, t), lambda p=path: exists(p)))
+
+    def folder_step(label, path):
+        if os.path.isdir(path):
+            kept.append(path)
+        else:
+            steps.append((label, lambda p=path: os.makedirs(p, exist_ok=True), lambda p=path: exists(p, True)))
+
+    folder_step("the vault's roots folder %s" % config.roots, config.roots)
+    for key, stub in (("rules_page", RULES_STUB), ("may_do_page", MAY_DO_STUB)):
+        page = config.vault.get(key)
+        if page:
+            file_step("vault.%s, a stub" % key, os.path.join(config.vault_dir, page), stub.format(project=config.name, kit=KIT))
+    for box in (config.owner_mailbox, config.layout["broadcast"]):
+        folder_step("mailbox %s" % box, os.path.join(config.correspondence, box))
+    for stem, entry in config.agents.items():
+        kind = entry["type"]
+        directory = config.at_root(entry["dir"])
+        values = values_for(config, stem, kind, directory, entry["model"], entry["context"])
+        folder_step("%s: directory %s" % (stem, directory), directory)
+        file_step("%s: CLAUDE.md" % stem, os.path.join(directory, "CLAUDE.md"), fill_text(template(kind, "CLAUDE.md"), values))
+        settings = json.dumps(fill_json(template(kind, "settings.template.json"), values), indent=2) + "\n"
+        file_step("%s: .claude/settings.json" % stem, os.path.join(directory, ".claude", "settings.json"), settings)
+        if kind == "trade":
+            file_step("%s: .claude/agents/crew.md" % stem, os.path.join(directory, ".claude", "agents", "crew.md"), template("trade", "crew.md"))
+        folder_step("%s: mailbox with %s/" % (stem, config.layout["handled"]),
+                    os.path.join(config.correspondence, stem, config.layout["handled"]))
+        file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(template("overlay.md"), values))
+    return steps, kept
+
+
+def init_main(argv):
+    """factory-init [--apply]: no run log (a new factory has nowhere to keep one yet), the same CLAUDECODE refusal."""
+    if "CLAUDECODE" in os.environ:
+        print("factory-init: refused: CLAUDECODE is set: this runs only from the owner's own shell", file=sys.stderr)
+        return 2
+    if [a for a in argv if a != "--apply"]:
+        print("factory-init: refused: usage: factory-init [--apply]", file=sys.stderr)
+        return 2
+    sys.path.insert(0, os.path.join(KIT, "hooks"))
+    import factory_config
+    try:
+        config = factory_config.load()
+    except factory_config.ConfigError as problem:
+        print("factory-init: error: the factory's settings cannot be read (%s)" % problem, file=sys.stderr)
+        return 1
+    try:
+        steps, kept = plan_init(config)
+        print("factory-init %s at %s" % (config.name, config.root))
+        for path in kept:
+            print("   kept %s" % path)
+        if not steps:
+            print("nothing to do: every file is in place")
+            return 0
+        run_steps(steps, "--apply" in argv)
+    except lib().Failed as failure:
+        print("factory-init: error: %s" % failure, file=sys.stderr)
+        return 1
+    except KeyError as name:
+        print("factory-init: error: a template uses an unknown placeholder %s" % name, file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(script, body):
     sys.path.insert(0, BIN)
     return lib().run_script(script, sys.argv[1:], body)

@@ -73,22 +73,6 @@ tunnel), keeping the bind and the token. That's a change to a running service an
 setup, so it's the owner's call, and the tailnet name stays instance config (`public_hosts`-style), never
 in the kit. Not built.
 
-### Q7 · The monitor's design package names the first project (noted M6, 2026-10-25; for M7)
-
-**What is there.** `monitor/design/` is the approved design: specs, sample snapshots, screenshots and a zip,
-marked "do not edit". Its text holds 962 deny-list hits in 83 of 91 files (57 more are binary, not
-scanned): 645 project and agent names, 267 the owner's name, 48 work-order and decision numbers, 2 time
-zones, 0 local literals. The screenshots show the same names. Everything else in `monitor/` is clean, and
-the tests read the samples through a translation, so nothing depends on the names staying.
-
-**Until decided:** left as it is, and excluded from the deny-list scan (`tests/test_agents.py`). M7's sweep
-must find nothing in any commit, so this has to be decided before then.
-
-**Options:** (1) keep `design/` out of the kit: it stays with ELIOT, and the tests carry their own invented
-samples. (2) Regenerate the samples and screenshots with invented names, and rewrite the specs' examples.
-(3) Rewrite in the history sweep only the text, and drop the binaries. **Default:** 1. It is a record of
-ELIOT's design work, not part of the kit, and it is the cheapest to keep honest.
-
 ## Closed
 
 - **Fix orders' stem** (M3, 2026-10-25): the inspector's fix order to the orchestrator is `a work package`,
@@ -97,3 +81,7 @@ ELIOT's design work, not part of the kit, and it is the cheapest to keep honest.
   withdraws the orchestrator's old right to change the fence. Nobody writes `factory.toml`, the kit's
   `hooks/`, the installed `fence.hook_dir` or the update window; the orchestrator keeps only other agents'
   settings and roots. Changes to the fence arrive as kit releases, installed by the owner (`fleet-apply kit`).
+- **Q7 · The monitor's design package** (M6 → closed M7, 2026-10-25): The owner chose to remove
+  `monitor/design/` from the kit. The tests and the sample server read invented samples in
+  `monitor/samples/` (35 files, 0 deny-list hits); the 53 renders that showed real names are deleted and
+  made on demand; the deny-list scan covers all of `monitor/`; the history sweep drops both from every commit.

@@ -2,9 +2,9 @@
 """Dev server for the fleet monitor front end.
 
 Serves static/ at / and /static/..., GET /api/snapshot returns
-design/fleet-monitor-handoff/sample-snapshot.json untouched but for a `factory` block appended as its last key (the
+samples/fleet-monitor-handoff/sample-snapshot.json untouched but for a `factory` block appended as its last key (the
 samples' roster and owner, read from the samples themselves, which the page names and orders things by), and GET /events is a FAKE SSE source that replays a
-scripted, deterministic sequence of SPEC 3.5 events built from that sample. Binds 127.0.0.1 only.
+scripted, deterministic sequence of events built from that sample. Binds 127.0.0.1 only.
 Writes no file, ever.
 
     python3 tools/serve_sample.py [--port 8765] [--replay-interval 3] [--enable-handled] [--scenario subagents]
@@ -28,7 +28,7 @@ the sample's second trade started `Bash` 130 s before the page opened and has se
 --moment history (stage 4) serves the snapshot at the history sample's moment: every time in the sample snapshot
 (agents, their 15-minute histories, mail) moved so its `now` is Sun 11 Oct 19:18:04, and its usage replaced by the
 history sample's (47.9 %, burn 0.62 %/h, the hourly series from its points). The two samples are of the same simulated
-fleet at different moments (SPEC 3), so this is the moment the Lanes and History references show, and where the SPEC's
+fleet at different moments, so this is the moment the Lanes and History references show, and where the
 History acceptance numbers hold (pace 44.7 %, +3.2 pts ahead, projects 93 %, needs 0.48 %/h, reset in 3d 9h). Without
 it the snapshot is served byte for byte, as before.
 
@@ -37,13 +37,13 @@ calls, segments and runs are repeated a day earlier each time, and the weekly us
 time-of-day shape: the current week from 0 at its start up to the sample's first reading, the previous week from 0 up to
 88 % at the reset. SYNTHETIC: for screenshots and trying the History view, not data.
 
---awaiting (item 7) serves the item 7 package's sample-snapshot-merged.json instead: the base sample with every agent's
-`awaiting` list, each message's `asks` and sources.letters merged in (SPEC-awaiting §8.8), at Fri 09 Oct 09:01:42. With
---moment history its times move like the base sample's, and the history store also holds the package's
+--awaiting (item 7) serves the item 7 sample, sample-snapshot-merged.json, instead: the base sample with every agent's
+`awaiting` list, each message's `asks` and sources.letters merged in, at Fri 09 Oct 09:01:42. With
+--moment history its times move like the base sample's, and the history store also holds the
 sample-history-owed.json owed spans (moved by the same whole minutes), so /api/history returns `owed`.
 
-GET /api/health (mail health) serves the mail health package's sample-mail-health.json, 07 Sep to Mon 12 Oct noon, with
-full dates (SPEC-mail-health §10.1), `sample: true`, `recomputed_at` 03:00 and `open: null` on the days the sample marks
+GET /api/health (mail health) serves the mail health sample, sample-mail-health.json, 07 Sep to Mon 12 Oct noon, with
+full dates, `sample: true`, `recomputed_at` 03:00 and `open: null` on the days the sample marks
 as having no record; ?from=YYYY-MM-DD&to=YYYY-MM-DD narrows the days. --moment health moves the snapshot (and its usage
 times) so the clock reads Mon 12 Oct 12:00:00, the moment the Health references show. SYNTHETIC: counts only.
 
@@ -86,18 +86,18 @@ import health_source  # noqa: E402  (stdlib only; the ?from=&to= range of GET /a
 sys.dont_write_bytecode = _bytecode
 
 STATIC = os.path.join(ROOT, "static")
-SNAPSHOT = os.path.join(ROOT, "design", "fleet-monitor-handoff", "sample-snapshot.json")
-SAMPLE_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-handoff-v2", "sample-history.json")
-AWAITING_SNAPSHOT = os.path.join(ROOT, "design", "fleet-monitor-item7-awaiting", "sample-snapshot-merged.json")
-OWED_HISTORY = os.path.join(ROOT, "design", "fleet-monitor-item7-awaiting", "sample-history-owed.json")
-HEALTH_SAMPLE = os.path.join(ROOT, "design", "fleet-monitor-mail-health", "sample-mail-health.json")
+SNAPSHOT = os.path.join(ROOT, "samples", "fleet-monitor-handoff", "sample-snapshot.json")
+SAMPLE_HISTORY = os.path.join(ROOT, "samples", "fleet-monitor-handoff-v2", "sample-history.json")
+AWAITING_SNAPSHOT = os.path.join(ROOT, "samples", "fleet-monitor-item7-awaiting", "sample-snapshot-merged.json")
+OWED_HISTORY = os.path.join(ROOT, "samples", "fleet-monitor-item7-awaiting", "sample-history-owed.json")
+HEALTH_SAMPLE = os.path.join(ROOT, "samples", "fleet-monitor-mail-health", "sample-mail-health.json")
 HEALTH_MOMENT = "2026-10-12T12:00:00-04:00"     # the mail health sample's "today at noon" (--moment health)
 HEALTH_RECOMPUTED = "2026-10-12T03:00:00-04:00"  # its nightly recompute
 SAMPLE_ZONE = "EST5EDT"   # the samples' offsets (UTC-4 in summer, UTC-5 in winter): the zone they were drawn in
 HOST = "127.0.0.1"
 
 REPLAY_INTERVAL = 3.0  # seconds between scripted events, and the quiet time before the first (--replay-interval)
-PING_INTERVAL = 15.0   # seconds between ": ping" comment lines (SPEC 3.5)
+PING_INTERVAL = 15.0   # seconds between ": ping" comment lines
 NEW_SUBAGENT = "label_threads"   # the subagent of the first trade that appears and is later removed (not in the sample)
 NEW_MAIL_ID = "msg-0419"                      # the message that arrives (not in the sample); re-sent each loop
 REQUEST_TIMEOUT = 10.0                        # seconds a client may stall while sending a request; not applied to /events
@@ -150,11 +150,11 @@ NEW_SUBAGENT_ID = TRADE_A + "/" + NEW_SUBAGENT
 
 
 def old_names(roster):
-    """The history sample's pre-rename names (design/README.md), by rule: <name>_agent, memory_<name> and <name>_daemon
-    were <name>, and a plural name was once singular."""
+    """The history sample's names from before the agents were renamed, by rule: <name>_prior, memory_<name> and
+    <name>_daemon were <name>, and a plural name was once singular."""
     out = {}
     for name in roster:
-        out.update({name + "_agent": name, "memory_" + name: name, name + "_daemon": name})
+        out.update({name + "_prior": name, "memory_" + name: name, name + "_daemon": name})
         if name.endswith("s"):
             out[name[:-1]] = name
     return out
@@ -168,7 +168,7 @@ def sample_site():
     return factory_site.Site(owner=owner, roster=roster, aliases=old_names(ROSTER), timezone=SAMPLE_ZONE)
 
 
-RENAME = old_names(ROSTER)   # the v2 package's history sample uses the pre-rename names; the board uses the roster's
+RENAME = old_names(ROSTER)   # the history sample uses the pre-rename names; the board uses the roster's
 
 
 def with_factory(raw):
@@ -422,7 +422,7 @@ def moved(sample, new, usage=False):
 
 
 def load_health(path=HEALTH_SAMPLE):
-    """The mail health package's sample as /api/health serves it (SPEC-mail-health §10.1): its MM-DD dates made full
+    """The mail health sample as /api/health serves it: its MM-DD dates made full
     2026 dates, a day whose open items read 0 with oldest 0 made `open: null` (no record: the sample writes 0 where the
     collector has none), `sample: true` and the nightly recompute time."""
     with open(path, "rb") as f:
@@ -468,8 +468,8 @@ def at_history_moment(sample):
 
 def load_sample_history(sample, week=False, owed=False):
     """An in-memory history store (the collector's own HistoryStore, so GET /api/history runs the real query) holding
-    the v2 package's sample-history.json: moved in time so its `now` is the snapshot's `now`, to the minute (the two samples are of
-    the same simulated fleet, SPEC 3), names mapped to the live roster (RENAME). The sample has calls per 15-minute bin;
+    the sample-history.json sample: moved in time so its `now` is the snapshot's `now`, to the minute (the two samples are of
+    the same simulated fleet), names mapped to the live roster (RENAME). The sample has calls per 15-minute bin;
     each bin's calls are spread evenly over its 15 minutes. Specialist runs become subagent rows `<parent>/<name>`
     working from start to end; a specialist bin flagged stale or wait becomes such a segment over the bin's last minute.
     Returns (store, doc): the doc is the sample with its times moved (stage 4 reads its usage points). Nothing is
@@ -532,8 +532,8 @@ def load_sample_history(sample, week=False, owed=False):
         segments, calls, runs, samples = _tile_week(doc, frm, size, shift, segments, calls, runs, samples, ts)
         usage = usage + [(m - k * 1440, a, w) for k in range(1, 8) for m, a, w in usage]
     owed_rows = []
-    if owed:     # item 7: the package's owed spans, on the same clock as the sample history. The second memory agent (after the first,
-        # SPEC-awaiting §8.8) is not in the set-two sample; it gets a row, idle over the window, so its band shows.
+    if owed:     # item 7: the sample owed spans, on the same clock as the sample history. The second memory agent (after the first)
+        # is not in the set-two sample; it gets a row, idle over the window, so its band shows.
         agents.append((MEMORY_B, "memory", None, MEMORY_B, "Sonnet"))
         segments.append((MEMORY_B, "idle", frm - 8 * 86400, None))
         with open(OWED_HISTORY, "rb") as f:
@@ -806,7 +806,7 @@ class Server(ThreadingHTTPServer):
         self.history, self.history_sample = load_sample_history(self.sample, week=history_week, owed=awaiting)
 
     def history_doc(self, query):
-        """GET /api/history (SPEC 3.6) from the in-memory sample history: the collector's own query code."""
+        """GET /api/history from the in-memory sample history: the collector's own query code."""
         try:
             doc = self.history.query(*history_store.parse_request(query))
         except ValueError as e:

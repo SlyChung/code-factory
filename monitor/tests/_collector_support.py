@@ -30,7 +30,7 @@ factory_site.use(_samples.toy_site())
 # A fake token for tests (the real one is random and printed once at start). Not a secret.
 TOKEN = "test-token-NOT-A-REAL-SECRET-0123456789abcdefghij"
 
-# 2026-10-15 05:00 in the toy factory's zone (CEST, UTC-4) = 09:00 UTC
+# 2026-10-15 05:00 in the toy factory's zone (UTC-4, summer time) = 09:00 UTC
 RESETS = calendar.timegm((2026, 10, 15, 9, 0, 0))
 
 

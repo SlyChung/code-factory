@@ -83,7 +83,7 @@
     return lu !== null && nowMs - lu > STALE_MS;
   }
 
-  // SPEC 4.1. An unrecognised raw state is treated as "offline" so every agent is counted exactly once.
+  // An unrecognised raw state is treated as "offline" so every agent is counted exactly once.
   // A working agent silent for more than 60 s is stale, unless a tool call of it is still in flight: one long tool
   // sends nothing until it ends, so it is working (see longRun).
   function displayState(agent, nowMs) {
@@ -105,7 +105,7 @@
   function byName(a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); }
   function sinceKey(a) { var t = ms(a.state_since); return t === null ? Infinity : t; }
   function bySince(a, b) { var d = sinceKey(a) - sinceKey(b); return d !== 0 && !isNaN(d) ? d : byName(a, b); }
-  // Subagent order is by first appearance (SPEC 4.2). state_since moves on every state change, so ordering on it
+  // Subagent order is by first appearance. state_since moves on every state change, so ordering on it
   // would reorder rows; opts.spawn maps id -> ms of the first appearance and wins over state_since when present.
   function bySpawn(spawn) {
     if (!spawn) return bySince;
@@ -124,7 +124,7 @@
 
   function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
 
-  // SPEC 4.2. Returns [{key, title, text, items:[{agent, nested}]}]. opts.merge joins Daemons and Memory
+  // Returns [{key, title, text, items:[{agent, nested}]}]. opts.merge joins Daemons and Memory
   // under "Daemons & memory" (Wall and Lanes). Empty sections are omitted.
   // Subagents nest under their parent (matched on id, else name) wherever it is; a subagent whose parent
   // is not in the list is kept, un-nested, at the end of Trades (its kind's section).
@@ -189,14 +189,14 @@
     return out;
   }
 
-  // SPEC 4.3. Each agent counted once, by display state.
+  // Each agent counted once, by display state.
   function counts(agents, nowMs) {
     var c = { working: 0, waiting: 0, idle: 0, stale: 0, offline: 0 };
     (agents || []).forEach(function (a) { c[displayState(a, nowMs)]++; });
     return c;
   }
 
-  // SPEC 5.4 token format: under 1 M as "256k", at or above 1 M as "1.0M"; unknown as "—".
+  // token format: under 1 M as "256k", at or above 1 M as "1.0M"; unknown as "—".
   function formatTokens(n) {
     if (typeof n !== "number" || !isFinite(n) || n < 0) return "\u2014";
     var k = Math.round(n / 1000);
@@ -205,7 +205,7 @@
     return k + "k";
   }
 
-  // The context of one agent (SPEC 3.2, 5.4; collector protocol v1.3): the percentage (context_pct, else tokens / limit),
+  // The context of one agent (collector protocol v1.3): the percentage (context_pct, else tokens / limit),
   // whether it is hot (>= 70), and the "tokens / limit" text. The limit comes from the agent (never a constant here);
   // kind "window" means no compaction limit was reported and the model's context window is shown, labelled so.
   function contextOf(agent) {
@@ -222,7 +222,7 @@
     };
   }
 
-  // SPEC 4.5 format.
+  // format.
   function formatAge(sec) {
     sec = Math.max(0, Math.floor(sec));
     if (sec < 60) return sec + "s";
@@ -272,7 +272,7 @@
     return DAYS[d.getUTCDay()] + " " + m[4] + ":" + m[5];
   }
 
-  // SPEC 4.6. tolerance (pts) defaults to PACE_TOLERANCE; app.js passes its own constant.
+  // tolerance (pts) defaults to PACE_TOLERANCE; app.js passes its own constant.
   // Edge cases: an unparsable or non-positive week span gives elapsed 0; "now" past reset_at (the week rolled
   // over before the next snapshot) clamps elapsed to 1 and hours_left to 0, so no NaN and no negative duration;
   // hours_left <= 0 gives required null (no division); projected is null until elapsed >= 0.05.
@@ -321,7 +321,7 @@
       " \u00b7 " + pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
   }
 
-  // SPEC 5.4 timeline. Positions are percentages of the 15-minute window ending at nowMs.
+  // timeline. Positions are percentages of the 15-minute window ending at nowMs.
   function timeline(agent, nowMs) {
     var start = nowMs - WINDOW_MS;
     var st = displayState(agent, nowMs);
@@ -355,7 +355,7 @@
     return out;
   }
 
-  // ---- Stage 3: Lanes spans (SPEC 5.4) ----
+  // ---- Stage 3: Lanes spans ----
   // key -> {ms, bin (minutes; null = raw ticks), every (label step, minutes), label: text on the button}
   var LANE_SPANS = {
     "15m": { ms: 15 * 60000, bin: null, label: "15 m" },
@@ -364,7 +364,7 @@
     "24h": { ms: 24 * 3600000, bin: 15, every: 180, label: "24 h" }
   };
   var LANE_SPAN_KEYS = ["15m", "1h", "6h", "24h"];
-  var EDGE_LEFT_PCT = 3;     // SPEC 5.4: labels closer than 3% to an edge are dropped
+  var EDGE_LEFT_PCT = 3;     // labels closer than 3% to an edge are dropped
   var EDGE_RIGHT_PCT = 92;   // ... the reference also keeps clear of the pinned "now" (its 18:00 at 94.6% is absent)
 
   function spanOf(key) { return LANE_SPANS[key] ? key : "15m"; }
@@ -393,7 +393,7 @@
     return "tool calls per " + sp.bin + " min \u00b7 height \u221a scaled, shared across lanes \u00b7 busiest bar " + (busiest | 0);
   }
 
-  // SPEC 5.4 bar height (px) for a bin, 0 for an empty bin.
+  // bar height (px) for a bin, 0 for an empty bin.
   function binHeight(calls, max) {
     if (!(calls > 0) || !(max > 0)) return 0;
     return 2 + Math.round(Math.sqrt(calls / max) * 24);
@@ -438,7 +438,7 @@
     return out;
   }
 
-  // ---- Stage 4: History (SPEC 5.7) ----
+  // ---- Stage 4: History ----
   var HISTORY_SPANS = {
     "1h": { ms: 3600000, bin: 1, lanes: "1h", label: "1 h" },
     "6h": { ms: 6 * 3600000, bin: 5, lanes: "6h", label: "6 h" },
@@ -489,7 +489,7 @@
     return formatDayTime(startMs, offsetMin) + "\u2013" + pad(e.getUTCHours()) + ":" + pad(e.getUTCMinutes());
   }
 
-  // SPEC 5.7 cell level: f = sqrt(calls / max) -> l0 (0), l1 (< .30), l2 (< .55), l3 (< .80), l4.
+  // cell level: f = sqrt(calls / max) -> l0 (0), l1 (< .30), l2 (< .55), l3 (< .80), l4.
   function heatLevel(calls, max) {
     if (!(calls > 0) || !(max > 0)) return "l0";
     var f = Math.sqrt(calls / max);
@@ -507,7 +507,7 @@
     return v;
   }
 
-  // SPEC 5.7 row 1 as paths in a 1000 x 100 box (y = 100 - %): the used line, the target line of every week the window
+  // row 1 as paths in a 1000 x 100 box (y = 100 - %): the used line, the target line of every week the window
   // touches (0 % at its start to target_pct at its reset; earlier weeks are known from the reset points), and the
   // deviation fill between them; the reset markers. week: {start, reset_at, target_pct} (the current week).
   function chartGeometry(doc, fromMs, toMs) {
@@ -549,7 +549,7 @@
       targetAt: function (t) { var w = weekOf(t); return w ? tgt(t, w) : null; } };
   }
 
-  // SPEC 5.7 row 2: on-pace rate (points per bin), bar heights (% of the taller of the peak and the rate), the peak.
+  // row 2: on-pace rate (points per bin), bar heights (% of the taller of the peak and the rate), the peak.
   function burnGeometry(burn, binMinutes, target) {
     var rate = (typeof target === "number" ? target : 87) / 10080 * binMinutes;
     var peak = -1, max = 0, above = 0;
@@ -564,7 +564,7 @@
   // The on-pace rate as the references print it: 0.52, 0.13, 0.043, 0.009 (three decimals below 0.1).
   function formatRate(r) { return r < 0.1 ? r.toFixed(3) : r.toFixed(2); }
 
-  // The heatmap's rows (SPEC 5.7): sections in roster order, each trade with its specialist types (by run count),
+  // The heatmap's rows: sections in roster order, each trade with its specialist types (by run count),
   // shares of the span's used points (a trade's own row includes its types), call totals, and the shared cell maximum
   // over every row on screen (expanded type rows included).
   var HISTORY_SECTIONS = [["core", "Core"], ["trade", "Trades"], ["daemon", "Daemons"], ["memory", "Memory"]];
@@ -626,11 +626,11 @@
   }
 
   // ---- Step 4: SSE events, connection state, change highlighting, subagent removal ----
-  var CONTEXT_HOT = 70;      // SPEC 4.1 / 6: context_pct at or above this is red; crossing it flashes the cell
-  var RECONNECT_MS = 5000;   // SPEC 3.5: disconnected this long -> "reconnecting..."
-  var OFFLINE_MS = 30000;    // SPEC 3.5: disconnected this long -> "offline since HH:MM:SS", data dims
-  var LINGER_MS = 8000;      // SPEC 4.4: a removed subagent's row stays this long
-  var COLLAPSE_MS = 300;     // SPEC 4.4: then collapses over this long
+  var CONTEXT_HOT = 70;      // context_pct at or above this is red; crossing it flashes the cell
+  var RECONNECT_MS = 5000;   // disconnected this long -> "reconnecting..."
+  var OFFLINE_MS = 30000;    // disconnected this long -> "offline since HH:MM:SS", data dims
+  var LINGER_MS = 8000;      // a removed subagent's row stays this long
+  var COLLAPSE_MS = 300;     // then collapses over this long
 
   function copyAssign(a, b) { var o = {}, k; for (k in a) o[k] = a[k]; for (k in b) o[k] = b[k]; return o; }
   function indexById(list, id) {
@@ -638,7 +638,7 @@
     return -1;
   }
 
-  // Apply one SSE event (SPEC 3.5) to a snapshot and return the NEW snapshot; the input is never mutated.
+  // Apply one SSE event to a snapshot and return the NEW snapshot; the input is never mutated.
   // An unknown event name, malformed data or an unknown agent id returns the same snapshot object (identity),
   // so a caller can tell "nothing changed" with ===.
   //   agent          upsert by id (an unknown id is appended)
@@ -693,7 +693,7 @@
     return snap;
   }
 
-  // SPEC 3.5 indicator: how long the stream has been down (ms; null or <= 0 when it is up) -> the state.
+  // indicator: how long the stream has been down (ms; null or <= 0 when it is up) -> the state.
   // < 5 s live (a blip is not shown), 5 s up to 30 s reconnecting, 30 s and more offline (data dims).
   function connectionState(disconnectedMs) {
     var d = typeof disconnectedMs === "number" && disconnectedMs > 0 ? disconnectedMs : 0;
@@ -708,7 +708,7 @@
     return pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
   }
 
-  // SPEC 4.4 timeline of a removed subagent, from the moment agent_removed arrived:
+  // timeline of a removed subagent, from the moment agent_removed arrived:
   //   0 .. 8 s "linger" (dimmed, age reads "done"), 8 s .. 8.3 s "collapse" (height closes), after that "gone".
   function removalPhase(elapsedMs) {
     var e = typeof elapsedMs === "number" && elapsedMs > 0 ? elapsedMs : 0;
@@ -717,12 +717,12 @@
     return "gone";
   }
 
-  // The row colour a display state flashes in (SPEC 6): purple working, amber waiting, red stale; none otherwise.
+  // The row colour a display state flashes in: purple working, amber waiting, red stale; none otherwise.
   function rowFlash(displayStateName) {
     return displayStateName === "working" || displayStateName === "waiting" || displayStateName === "stale" ? displayStateName : null;
   }
 
-  // SPEC 6. What flashes when `prev` becomes `next`, evaluated at nowMs. Returns {cells, row}:
+  // What flashes when `prev` becomes `next`, evaluated at nowMs. Returns {cells, row}:
   //   cells  subset of ["tool", "task", "context"] in that order: tool changed (to anything, including none);
   //          task.done went up (both tasks present); context_pct crossed up through 70 (both values present)
   //   row    "working" | "waiting" | "stale" when the DISPLAY state changed to that, else null
@@ -754,7 +754,7 @@
     return DAYS[d.getUTCDay()] + " " + m[3] + " " + MONTHS[+m[2] - 1] + " " + m[4] + ":" + m[5];
   }
 
-  // SPEC 5.5 "Copy for Claude Design" payload, exact.
+  // The "Copy for Claude Design" payload, exact.
   // The known parts of "kind · model": the collector sends null where the sender is not in its roster.
   function fromParts(msg) {
     return [msg.from_kind, msg.from_model].filter(function (x) { return x !== null && x !== undefined && x !== ""; });
@@ -881,7 +881,7 @@
     return blocks;
   }
 
-  // ================================================================ Item 7: letters awaiting a reply (SPEC-awaiting)
+  // ================================================================ Item 7: letters awaiting a reply
   // Everything here is derived from each agent's `awaiting` list; nothing is new on the wire but that list,
   // message.asks and sources.letters.
   var OWED_LEVEL = { other: 1, you: 2, loop: 3 };       // §8.2: the highest level open at a moment wins

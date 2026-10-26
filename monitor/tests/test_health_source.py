@@ -1,10 +1,10 @@
-"""Mail health (SPEC-mail-health, the handoff's definitions): collector/health_source.py and GET /api/health.
+"""Mail health: collector/health_source.py and GET /api/health.
 
-  RoundTrip  a correspondence tree built from the package's sample-mail-health.json gives back, through the real
+  RoundTrip  a correspondence tree built from sample-mail-health.json gives back, through the real
              scanner, every per-day field a letter tree determines (the sample is synthetic: see its docstring)
   Rules      sender parsing, groups, words from size, median, the cap, copies, _frozen / everybody, work orders,
              ask kinds, working days
-  Vault      Moved Paths and the Decision Log's factory: lines (SPEC §10.3, §10.6)
+  Vault      Moved Paths and the Decision Log's factory: lines
   Schedule   the nightly recompute, open items every pass and per day in the history store
   Served     GET /api/health through the collector (login, range, 503 when off)
   Privacy    what is read (names and sizes; only amelia/'s header block) and that no slug, ask line, body, Decision
@@ -30,7 +30,7 @@ import letters_source  # noqa: E402
 
 TZ = datetime.timezone(datetime.timedelta(hours=-4))
 NOON = datetime.datetime(2026, 10, 12, 12, 0, tzinfo=TZ).timestamp()        # the sample's "today at noon"
-SAMPLE = os.path.join(REPO, "design", "fleet-monitor-mail-health", "sample-mail-health.json")
+SAMPLE = os.path.join(REPO, "samples", "fleet-monitor-mail-health", "sample-mail-health.json")
 TRADES, DAEMONS = ("pipeworks", "parcels"), ("trove", "dragline", "sandpit", "graph")
 ASK_LINE = {"hands": "please run the install script", "decision": "which option do you approve",
             "awareness": "for your information"}
@@ -237,7 +237,7 @@ class RoundTrip(Base):
         off = [r["d"] for r in raw["days"] if got["2026-" + r["d"]]["dist"] != r["dist"]]
         self.assertEqual(off, ["09-11", "09-26", "10-03", "10-04", "10-07", "10-08", "10-09"])
         self.assertFalse(any(r["wd"] for r in raw["days"] if r["d"] in off))
-        self.assertEqual((got["2026-10-12"]["open"], got["2026-10-12"]["oldest"]), (9, 7))   # SPEC §7: 9, from 10-05
+        self.assertEqual((got["2026-10-12"]["open"], got["2026-10-12"]["oldest"]), (9, 7))   # 9, from 10-05
         src_mail = doc["sources"]["mail"]
         self.assertEqual((src_mail["ok"], src_mail["letters"], src_mail["skipped"]), (True, sum(r["files"] for r in raw["days"]), 0))
 

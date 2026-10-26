@@ -1,4 +1,4 @@
-"""Mail health (design/fleet-monitor-mail-health/SPEC-mail-health.md, the handoff's definitions): per-day counts of the
+"""Mail health (the Health screen): per-day counts of the
 fleet's letters, the work orders they name, and the factory upgrades from the vault's Decision Log.
 
 What is read, and nothing else:
@@ -64,7 +64,7 @@ QUERY_DATE_RE = re.compile(r"^\d{4}-\d\d-\d\d$")
 
 # ------------------------------------------------------------------ the rules
 def ask_kind(line):
-    """The handoff's keyword classifier: hands, then decision, else awareness; a missing line is none."""
+    """The keyword classifier: hands, then decision, else awareness; a missing line is none."""
     if line is None or not line.strip():
         return "none"
     if HANDS_RE.search(line):
@@ -85,7 +85,7 @@ def _alias(name, aliases):
 
 def parse_name(name, known, aliases):
     """A letter's file name -> (date, sender, slug), or None when it is not YYYY-MM-DD-<sender>-<slug>.md. The sender is
-    the longest known name the part after the date starts with (SPEC §10.2), else the text up to the next "-"; old
+    the longest known name the part after the date starts with, else the text up to the next "-"; old
     names are mapped to new ones."""
     m = LETTER_RE.match(name)
     if not m:
@@ -113,13 +113,13 @@ def groups():
 
 
 def not_a_group():
-    """Mailboxes counted in every total with no routing column (SPEC §10.4): the frozen and broadcast folders."""
+    """Mailboxes counted in every total with no routing column: the frozen and broadcast folders."""
     return site.SITE.excluded
 
 
 def group_of(name, roster):
     """vault | orchestrator | inspector | trades | daemons | design | <owner>: a name that is neither on the roster nor
-    the owner is a design session (SPEC §10.2). A core agent's group is its type."""
+    the owner is a design session. A core agent's group is its type."""
     if name == site.SITE.owner:
         return site.SITE.owner
     kind = roster.get(name)
@@ -158,7 +158,7 @@ def parse_moved_paths(text, roster):
 
 
 def parse_decision_log(text):
-    """The `factory:` lines of the Decision Log (SPEC §10.6):
+    """The `factory:` lines of the Decision Log:
 
         factory: <short name> | <full name> | kind: mail | baseline | not mail (<reason>) | moves: <ids> | status: proposed | in force
 
@@ -245,7 +245,7 @@ UNKNOWN_SENDER = "unknown sender"   # the one `ds` key for a sender fragment tha
 
 
 def build_days(letters, today, roster=None, opens=None, mailboxes=None):
-    """The per-day records of SPEC §5 from Letter objects. today: a date; days run from the first letter (at most
+    """The per-day records of from Letter objects. today: a date; days run from the first letter (at most
     MAX_DAYS back) to today. opens: {YYYY-MM-DD: (open, oldest)}; a day without one reads null. mailboxes: the mailbox
     names (default: the boxes the letters sit in); a `ds` key is served only when it is one, else it is counted under
     UNKNOWN_SENDER and the fragment is dropped. -> (days, wos)."""
@@ -377,7 +377,7 @@ def _ask_line(path):
 class HealthSource:
     """root: the correspondence root; vault: the vault root (Moved Paths, Decision Log), or None; store: the history
     store (open items per day), or None. exclude: names whose letters (sent by or to them) are left out, for the
-    with/without check of SPEC §10.5."""
+    with/without check (one sender's effect on the figures)."""
 
     def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=()):
         self.root, self.tz, self.vault, self.store, self.clock = root, tz, vault, store, clock

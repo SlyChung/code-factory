@@ -1,4 +1,4 @@
-// Mail health (design/fleet-monitor-mail-health/SPEC-mail-health.md): pure functions over the /api/health document.
+// Mail health: pure functions over the /api/health document.
 // No DOM. Browser: window.HealthLogic; node: module.exports. Metric definitions are the Dashboard Handoff's.
 (function () {
   "use strict";
@@ -13,7 +13,7 @@
   var DAY_MS = 86400000;
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
-  // Dates are "YYYY-MM-DD" (SPEC §10.1); arithmetic at UTC midnight, so no timezone enters.
+  // Dates are "YYYY-MM-DD"; arithmetic at UTC midnight, so no timezone enters.
   function dms(d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)); }
   function dstr(t) { var x = new Date(t); return x.getUTCFullYear() + "-" + pad(x.getUTCMonth() + 1) + "-" + pad(x.getUTCDate()); }
   function addDays(d, n) { return dstr(dms(d) + n * DAY_MS); }

@@ -29,10 +29,9 @@ CHARTER_WORDS = 1500  # a charter loads at session start
 ALARM = "A broken import gives you no rules at all and nothing says so."
 
 # Folders that must carry nothing project-specific. Each milestone adds its own.
-GENERIC_DIRS = ("agents", "method", "mail", "hooks", "bin", "mailroom", "monitor")
-# The monitor's design package is a read-only record of the approved design, with the first project's
-# sample data in it; M7's history sweep decides its fate (docs/build/OPEN.md, Q7).
-GENERIC_EXCLUDE = (":(exclude)monitor/design",)
+GENERIC_DIRS = ("agents", "method", "mail", "hooks", "bin", "mailroom", "monitor", "examples", "skills", ".github",
+                "README.md", "docs/README.md", "docs/field-guide.md", "docs/architecture.md", "docs/fleet-ops.md",
+                "docs/upgrade-toml.md", "docs/examples")
 
 
 def words(path):
@@ -40,20 +39,9 @@ def words(path):
 
 
 def deny_patterns():
-    """Committed shapes, plus literal values from the local file and the CI secret."""
-    pats = []
-    for line in (REPO / "tests" / "denylist.txt").read_text().splitlines():
-        if line.strip() and not line.lstrip().startswith("#"):
-            pats.append(re.compile(line.strip(), re.IGNORECASE))
-    literals = []
-    local = REPO / ".denylist.local"
-    if local.exists():
-        literals += local.read_text().splitlines()
-    literals += os.environ.get("FACTORY_DENYLIST", "").splitlines()
-    for lit in literals:
-        if lit.strip() and not lit.lstrip().startswith("#"):
-            pats.append(re.compile(re.escape(lit.strip()), re.IGNORECASE))
-    return pats
+    """Committed shapes, plus literal values from the local file and the CI secret (tests/denylist.py)."""
+    import denylist
+    return denylist.patterns()
 
 
 def template_files():
@@ -190,7 +178,7 @@ class TestDenylist(unittest.TestCase):
         # What git would commit: tracked files and new ones not ignored. A build artefact such as a .pyc
         # carries the absolute path it was compiled at, and is never committed.
         listed = subprocess.run(["git", "-C", str(REPO), "ls-files", "--cached", "--others", "--exclude-standard", "--"]
-                                + list(GENERIC_DIRS) + list(GENERIC_EXCLUDE), capture_output=True, text=True, check=True).stdout.splitlines()
+                                + list(GENERIC_DIRS), capture_output=True, text=True, check=True).stdout.splitlines()
         self.assertTrue(listed)
         for rel in listed:
             p = REPO / rel

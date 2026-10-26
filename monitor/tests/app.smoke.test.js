@@ -8,10 +8,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const S = require("./_samples.js");   // the toy factory and the design samples translated into it
+const S = require("./_samples.js");   // the toy factory and its sample data (monitor/samples/)
 
 const root = path.join(__dirname, "..");
-// the sample as the collector would send it for the toy factory: translated, with the factory block
+// the sample as the collector would send it for the toy factory: with the factory block
 const snapshot = Object.assign(S.load("fleet-monitor-handoff", "sample-snapshot.json"), { factory: S.factory() });
 // the sample's design brief (its subject names the factory it was drawn for)
 const BRIEF = snapshot.mail.find((m) => m.subject.startsWith("Design brief: ")).subject;
@@ -158,7 +158,7 @@ test("app.js renders all three views from the sample without error", async () =>
   assert.match(text(ids["body-strips"]), /pace now 14\.5% · target 87% · reset Thu 05:00 \(5d 19h\) · projects 95%/);
   assert.match(text(ids["body-strips"]), /\+1\.3 pts ahead of pace/);
   for (const v of ["body-strips", "body-wall", "body-lanes"]) {
-    assert.equal(cls(ids[v], "slot").length, 0, "SPEC 5.6: the reserved usage-graph slots are gone (History has the graphs)");
+    assert.equal(cls(ids[v], "slot").length, 0, "the reserved usage-graph slots are gone (History has the graphs)");
     assert.doesNotMatch(text(ids[v]), /RESERVED|Weekly consumption|Burn rate per hour/);
   }
   assert.equal(cls(ids["body-strips"], "msg").length, 3);
@@ -1050,7 +1050,7 @@ test("stage 2: Lanes shows 'tokens / limit' per agent, red with the percentage a
 });
 
 
-// ---- Stage 3: Lanes spans and /api/history (SPEC 5.4) ----
+// ---- Stage 3: Lanes spans and /api/history ----
 const BASE = Date.parse(snapshot.now);
 const isoMs = (t) => new Date(t).toISOString().replace(".000Z", "Z");
 // A /api/history answer for [to - n*bin, to): vault busy in bin 1 (12 calls, the busiest), orchestrator waiting in the
@@ -1164,7 +1164,7 @@ test("stage 3: the history is read again after 5 minutes; a failure says so and 
 });
 
 
-// ---- Stage 4: History (SPEC 5.7) ----
+// ---- Stage 4: History ----
 // The snapshot moved to the history sample's moment (Sun 11 Oct 19:18:04, 47.9 %), as serve_sample --moment history.
 const atHistoryMoment = (s) => {
   s.now = "2026-10-11T19:18:04-04:00";
@@ -1215,14 +1215,14 @@ const hb = (ids) => ids["body-history"];
 const svgCls = (ids, c) => hb(ids).all((n) => n.getAttribute("class") === c);
 const htext = (ids, c) => cls(hb(ids), c).map((n) => text(n));
 
-test("stage 4: History is the fifth tab; it reads 7 d at 60-minute bins by default and shows the SPEC 9 numbers", async () => {
+test("stage 4: History is the fifth tab; it reads 7 d at 60-minute bins by default and shows the numbers", async () => {
   const h = await bootHistory();
   assert.equal(h.asked.length, 1);
   const q = new URL("http://x" + h.asked[0]).searchParams;
   assert.equal(q.get("bin"), "60");
   assert.equal(Date.parse(q.get("to")) - Date.parse(q.get("from")), 7 * 86400e3);
   const t = text(hb(h.ids));
-  // SPEC 9 acceptance: pace 44.7%, +3.2 pts ahead, projects 93%, reset in 3d 9h (and needs 0.48 %/h, SPEC 4.6)
+  // acceptance: pace 44.7%, +3.2 pts ahead, projects 93%, reset in 3d 9h (and needs 0.48 %/h)
   assert.match(t, /47\.9%/);
   assert.match(t, /\+3\.2 pts ahead of pace/);
   assert.match(t, /pace 44\.7% · target 87% at reset/);
@@ -1352,7 +1352,7 @@ test("stage 4: a failed read says so; the other views read nothing for History",
   assert.equal(s.fetches.filter((u) => u.startsWith("/api/history")).length, 0);
 });
 
-// ---- Item 7: letters awaiting a reply (design/fleet-monitor-item7-awaiting/SPEC-awaiting.md §8) ----
+// ---- Item 7: letters awaiting a reply ----
 const merged7 = Object.assign(S.load("fleet-monitor-item7-awaiting", "sample-snapshot-merged.json"), { factory: S.factory() });
 const asMerged = (s) => { Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, JSON.parse(JSON.stringify(merged7))); delete s._note; };
 const chipsIn = (n) => cls(n, "aw");
@@ -1487,7 +1487,7 @@ test("Health: draws the sample's 30 d window from /api/health, with the referenc
   assert.match(t, /Since 10-10/);
   assert.match(t, /Sample data is synthetic/);
   assert.match(text(ids["clock"]), / · mail recomputed 03:00$/);
-  // the default selection is 10-06 (SPEC §9)
+  // the default selection is 10-06
   const on = ids["body-health"].all((n) => n.tag === "button" && /^vb/.test(n.className) && n.attrs["aria-pressed"] === "true");
   assert.deepEqual(on.map((n) => n.attrs["aria-label"].split(" · ")[1]), ["10-06"]);
 });

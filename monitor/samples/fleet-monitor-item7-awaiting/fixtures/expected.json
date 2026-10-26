@@ -1,0 +1,102 @@
+{
+ "now": "2026-10-09T09:01:42-04:00",
+ "mailboxes": [
+  "amelia",
+  "claude_alpha",
+  "claude_sigma"
+ ],
+ "awaiting": {
+  "orchestrator": [
+   {
+    "to": "amelia",
+    "count": 1,
+    "since": "2026-10-09T07:49:42-04:00",
+    "oldest_file": "amelia/2026-10-09-orchestrator-design-brief-onboarding.md"
+   }
+  ],
+  "inspector": [
+   {
+    "to": "amelia",
+    "count": 1,
+    "since": "2026-10-09T08:39:42-04:00",
+    "oldest_file": "amelia/2026-10-09-inspector-pr-212-two-blocking-findings.md"
+   }
+  ],
+  "parcels": [
+   {
+    "to": "claude_alpha",
+    "count": 2,
+    "since": "2026-10-08T06:02:10-04:00",
+    "oldest_file": null
+   }
+  ],
+  "vault": [
+   {
+    "to": "claude_sigma",
+    "count": 1,
+    "since": "2026-10-09T04:41:42-04:00",
+    "oldest_file": null
+   }
+  ],
+  "dragline": [
+   {
+    "to": "claude_sigma",
+    "count": 1,
+    "since": "2026-10-09T08:20:00-04:00",
+    "oldest_file": null
+   }
+  ]
+ },
+ "not_owed": {
+  "amelia/2026-10-09-pipeworks-17-threads-skipped.md": "Status: no reply owed",
+  "amelia/2026-10-08-sandpit-nightly-compaction.md": "ask is 'nothing'",
+  "amelia/handled/2026-10-08-trove-crontab-question.md": "filed in handled/",
+  "amelia/2026-10-08-vault_prior-approve-index-format.md": "answered: reply 'for Amelia' in vault/ names it; old sender name maps to vault",
+  "amelia/2026-10-09-trove-no-headers.md": "no ask header: not owed, no guessing",
+  "claude_alpha/2026-10-08-graph-ledger-path-v1.md": "superseded by the v2 letter from the same sender",
+  "claude_alpha/2026-10-09-graph-ledger-path-v2.md": "ask is 'nothing'",
+  "claude_alpha/2026-10-09-claude_beta-handoff.md": "sender is a design session, not a roster agent: skipped",
+  "claude_sigma/2026-10-09-orchestrator-job-70-brief.md": "answered: reply in orchestrator/handled/ names it"
+ },
+ "asks": {
+  "amelia/2026-10-09-orchestrator-design-brief-onboarding.md": true,
+  "amelia/2026-10-09-inspector-pr-212-two-blocking-findings.md": true,
+  "amelia/2026-10-09-pipeworks-17-threads-skipped.md": false,
+  "amelia/2026-10-08-sandpit-nightly-compaction.md": false,
+  "amelia/2026-10-08-vault_prior-approve-index-format.md": false,
+  "amelia/2026-10-09-trove-no-headers.md": false
+ },
+ "edges": [
+  {
+   "from": "orchestrator",
+   "to": "amelia",
+   "count": 1,
+   "since": "2026-10-09T07:49:42-04:00"
+  },
+  {
+   "from": "inspector",
+   "to": "amelia",
+   "count": 1,
+   "since": "2026-10-09T08:39:42-04:00"
+  },
+  {
+   "from": "parcels",
+   "to": "claude_alpha",
+   "count": 2,
+   "since": "2026-10-08T06:02:10-04:00"
+  },
+  {
+   "from": "vault",
+   "to": "claude_sigma",
+   "count": 1,
+   "since": "2026-10-09T04:41:42-04:00"
+  },
+  {
+   "from": "dragline",
+   "to": "claude_sigma",
+   "count": 1,
+   "since": "2026-10-09T08:20:00-04:00"
+  }
+ ],
+ "note": "Run with --awaiting-mailboxes amelia,claude_alpha,claude_sigma. Set each file's mtime from mtimes.json before scanning (git does not keep mtimes). vault/ and orchestrator/ hold replies only and are read for the reply rule (SPEC \u00a75.2), not as watched mailboxes."
+}

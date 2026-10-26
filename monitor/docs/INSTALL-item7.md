@@ -51,7 +51,7 @@ cd tests && python3 -m unittest -v test_collector_letters.HeadersOnly test_colle
 - `WireContent`: letters carrying canaries in body, subject, `Asking for`, `Decision needed`, file name and path;
   none appears in `/api/snapshot`, `/events`, stderr (including the request log and a failing scan), the real
   process's stdout/stderr, or the history file.
-- `test_letters_fixtures`: the package's fixtures, translated to the tests' toy factory, give exactly `expected.json`
+- `test_letters_fixtures`: the sample fixtures (the tests' toy factory) give exactly `expected.json`
   and `expected-all.json`.
 
 Expected: every test `ok`. Reply to the monitor's owner and the owner with approved or the findings.

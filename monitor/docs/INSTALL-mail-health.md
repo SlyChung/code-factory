@@ -49,7 +49,7 @@ cd tests && python3 -m unittest -v test_health_source.Privacy test_health_source
 - `Privacy`: only the owner's letters are opened, and only their header block (two 256-byte reads at most); an
   unchanged letter is not opened again; canaries in slugs, subjects, ask lines, bodies, the decision log and the path
   never reach `/api/health`, the history file, stderr, or the real process's stdout and stderr.
-- `RoundTrip`: a letter tree built from the package sample gives back the sample's per-day figures.
+- `RoundTrip`: a letter tree built from the sample gives back the sample's per-day figures.
 - `DataRule`: the history schema has no column that could hold text from a letter.
 
 Expected: every test `ok`. Reply to the monitor's owner and the owner with approved or the findings.

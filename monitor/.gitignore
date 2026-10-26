@@ -3,3 +3,4 @@ node_modules/
 .claude/
 .venv-render/
 mod/tsconfig.json
+tests/renders/*.png

@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""factory-init [--apply]
+Renders every agent's files from the kit's templates for the factory in factory.toml: each agent's CLAUDE.md,
+.claude/settings.json, crew (trades), mailbox and overlay, the owner's and the broadcast mailboxes, and stubs for the
+vault's rules pages. A dry run unless --apply; never overwrites a file; every step read back. The steps are in
+fleetagent.py."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fleetagent  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(fleetagent.init_main(sys.argv[1:]))

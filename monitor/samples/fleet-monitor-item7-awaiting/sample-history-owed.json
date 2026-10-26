@@ -1,0 +1,120 @@
+{
+ "_note": "Example of the owed spans the collector records for History (SPEC-awaiting \u00a78.5): metadata only. Sent in /api/history as \"owed\". Matches reference/history-awaiting*.html (now Sun 11 Oct 19:18).",
+ "now": "2026-10-11T19:18:00-04:00",
+ "owed": [
+  {
+   "agent": "orchestrator",
+   "to": "amelia",
+   "since": "2026-10-05T10:12:00-04:00",
+   "until": "2026-10-05T11:40:00-04:00"
+  },
+  {
+   "agent": "orchestrator",
+   "to": "amelia",
+   "since": "2026-10-06T22:30:00-04:00",
+   "until": "2026-10-07T08:05:00-04:00"
+  },
+  {
+   "agent": "orchestrator",
+   "to": "amelia",
+   "since": "2026-10-08T13:00:00-04:00",
+   "until": "2026-10-08T14:20:00-04:00"
+  },
+  {
+   "agent": "orchestrator",
+   "to": "amelia",
+   "since": "2026-10-09T07:49:00-04:00",
+   "until": "2026-10-09T11:30:00-04:00"
+  },
+  {
+   "agent": "orchestrator",
+   "to": "amelia",
+   "since": "2026-10-10T21:40:00-04:00",
+   "until": "2026-10-11T08:15:00-04:00"
+  },
+  {
+   "agent": "orchestrator",
+   "to": "amelia",
+   "since": "2026-10-11T18:52:00-04:00",
+   "until": null
+  },
+  {
+   "agent": "orchestrator",
+   "to": "vault",
+   "since": "2026-10-09T07:40:00-04:00",
+   "until": "2026-10-09T10:05:00-04:00"
+  },
+  {
+   "agent": "vault",
+   "to": "orchestrator",
+   "since": "2026-10-09T07:10:00-04:00",
+   "until": "2026-10-09T10:20:00-04:00"
+  },
+  {
+   "agent": "vault",
+   "to": "claude_sigma",
+   "since": "2026-10-06T09:00:00-04:00",
+   "until": "2026-10-06T13:30:00-04:00"
+  },
+  {
+   "agent": "vault",
+   "to": "claude_sigma",
+   "since": "2026-10-09T04:41:00-04:00",
+   "until": "2026-10-09T16:00:00-04:00"
+  },
+  {
+   "agent": "inspector",
+   "to": "amelia",
+   "since": "2026-10-07T16:00:00-04:00",
+   "until": "2026-10-07T17:10:00-04:00"
+  },
+  {
+   "agent": "inspector",
+   "to": "amelia",
+   "since": "2026-10-09T08:39:00-04:00",
+   "until": "2026-10-09T09:40:00-04:00"
+  },
+  {
+   "agent": "inspector",
+   "to": "amelia",
+   "since": "2026-10-11T14:10:00-04:00",
+   "until": "2026-10-11T15:02:00-04:00"
+  },
+  {
+   "agent": "pipeworks",
+   "to": "claude_alpha",
+   "since": "2026-10-05T14:00:00-04:00",
+   "until": "2026-10-06T09:30:00-04:00"
+  },
+  {
+   "agent": "parcels",
+   "to": "claude_alpha",
+   "since": "2026-10-08T06:02:00-04:00",
+   "until": "2026-10-10T12:30:00-04:00"
+  },
+  {
+   "agent": "graph",
+   "to": "claude_alpha",
+   "since": "2026-10-08T10:00:00-04:00",
+   "until": "2026-10-09T06:00:00-04:00"
+  },
+  {
+   "agent": "graph",
+   "to": "trove",
+   "since": "2026-10-09T08:05:00-04:00",
+   "until": "2026-10-09T09:30:00-04:00"
+  },
+  {
+   "agent": "dragline",
+   "to": "claude_sigma",
+   "since": "2026-10-09T08:20:00-04:00",
+   "until": "2026-10-09T13:00:00-04:00"
+  },
+  {
+   "agent": "trove",
+   "to": "amelia",
+   "since": "2026-10-07T23:00:00-04:00",
+   "until": "2026-10-08T07:30:00-04:00"
+  }
+ ]
+}

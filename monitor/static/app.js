@@ -4,17 +4,17 @@
   var root = document.documentElement;
   var KEY_VIEW = "fleet.view", KEY_THEME = "fleet.theme", KEY_SPAN = "fleet.lanesSpan";
   var KEY_HSPAN = "fleet.historySpan", KEY_HOPEN = "fleet.historyExpanded";
-  var PACE_TOLERANCE_PTS = 1.0; // SPEC 4.6: within +-this many points of pace_now counts as "on pace"
-  var TICK_MS = 1000;           // SPEC 4.5: ages, stale, counts and pace are re-derived once per second
-  var FLASH_SAFETY_MS = 1500;   // SPEC 6 flashes last 1.2 s; a flash class is force-removed after this if animationend never came
-  var TICK_NEW_MS = 3000;       // SPEC 6: a new Lanes tick is drawn in --fg for this long, then settles to purple
+  var PACE_TOLERANCE_PTS = 1.0; // within +-this many points of pace_now counts as "on pace"
+  var TICK_MS = 1000;           // ages, stale, counts and pace are re-derived once per second
+  var FLASH_SAFETY_MS = 1500;   // flashes last 1.2 s; a flash class is force-removed after this if animationend never came
+  var TICK_NEW_MS = 3000;       // a new Lanes tick is drawn in --fg for this long, then settles to purple
   var RETRY_MS = 3000;          // reopen the stream this long after the browser gave up on it (readyState CLOSED)
-  var COPY_NOTE_MS = 2600;      // SPEC 5.5: the copy result stays this long
-  var HISTORY_REFRESH_MS = 5 * 60000; // SPEC 5.4: a long Lanes span is re-read from /api/history this often
-  var HISTORY_VIEW_MS = 60000;        // SPEC 5.7: the History view, following live, re-reads and redraws this often
-  var READOUT_FLIP_PCT = 62;          // SPEC 5.7: the readout card sits left of the column past this much of the width
+  var COPY_NOTE_MS = 2600;      // the copy result stays this long
+  var HISTORY_REFRESH_MS = 5 * 60000; // a long Lanes span is re-read from /api/history this often
+  var HISTORY_VIEW_MS = 60000;        // the History view, following live, re-reads and redraws this often
+  var READOUT_FLIP_PCT = 62;          // the readout card sits left of the column past this much of the width
   var MAIL_HINT = "Copies title, sender and body as Markdown";
-  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources"]; // SPEC 3.5 (ping is a comment line) + collector README: sources
+  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources"]; // ping is a comment line; sources: collector README
 
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -53,7 +53,7 @@
     Object.keys(map).forEach(function (k) { if (!keep[k]) delete map[k]; });
   }
 
-  // ---- Change highlighting (SPEC 6): add a class, remove it on animationend, with a safety timeout ----
+  // ---- Change highlighting: add a class, remove it on animationend, with a safety timeout ----
   function reduced() {
     try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
   }
@@ -83,7 +83,7 @@
   }
 
   // Per-snapshot / per-event state used by the highlighting and the subagent lifecycle.
-  var spawnAt = {};    // id -> ms of first appearance: the order of subagents under a parent (SPEC 4.2)
+  var spawnAt = {};    // id -> ms of first appearance: the order of subagents under a parent
   var shown = {};      // id -> display state last drawn, to see working -> stale happen on a tick
   var removing = {};   // id -> {t0, phase, timers}: subagents that got agent_removed and are lingering/collapsing
   var freshTicks = {}; // id -> [{t, until}]: Lanes ticks drawn in --fg until `until` (monotonic ms)
@@ -163,7 +163,7 @@
     setText(clockTime, L.formatClockAt(now, cur.offsetMin));
   }
 
-  // ---- Connection indicator (SPEC 3.5) ----
+  // ---- Connection indicator ----
   // conn.lostAt: monotonic ms when the stream dropped (null while it is up). conn.lostClock: the synced
   // "now" at that moment, shown as "offline since HH:MM:SS".
   var conn = { es: null, lostAt: null, lostClock: null, timers: [], retry: null };
@@ -210,7 +210,7 @@
     attr(track, "aria-valuenow", Math.round(v));
     setW(fill, v);
   }
-  // SPEC 4.4: a subagent that got agent_removed stays 8 s dimmed with "done" for its age, then collapses.
+  // a subagent that got agent_removed stays 8 s dimmed with "done" for its age, then collapses.
   function rmClass(id) {
     var rm = removing[id];
     if (!rm) return "";
@@ -241,9 +241,9 @@
     };
   }
 
-  // SPEC 5.6: the reserved "Weekly consumption" and "Burn rate per hour" slots are gone; both graphs are on History.
+  // the reserved "Weekly consumption" and "Burn rate per hour" slots are gone; both graphs are on History.
 
-  // Item 7 (SPEC-awaiting §8.1): the "awaiting" chips. W is the whole who-waits-on-whom picture, derived once per render
+  // Item 7: the "awaiting" chips. W is the whole who-waits-on-whom picture, derived once per render
   // from every agent's `awaiting` (renderAll). Chips never flash; their ages re-render with the tick like every age.
   var W = null;
   function syncChips(host, list) {
@@ -340,9 +340,9 @@
     r.cval = el("span");
     r.ctx = append(el("div", "c-ctx"), [r.ctrack, r.cval]);
     r.age = el("div", "c-age");
-    r.aw = el("div", "c-aw");                    // item 7: the chip line, a second grid row (SPEC-awaiting §8.3)
+    r.aw = el("div", "c-aw");                    // item 7: the chip line, a second grid row
     append(r.root, [r.state, r.name, r.model, r.task, r.tool, r.ctx, r.age, r.aw]);
-    r.cells = { tool: r.tool, task: r.task, context: r.ctx }; // what a SPEC 6 cell flash lands on
+    r.cells = { tool: r.tool, task: r.task, context: r.ctx }; // what a cell flash lands on
     s.rows[a.id] = r;
     return r;
   }
@@ -628,7 +628,7 @@
     attr(l.attn, "aria-label", "Needs you");
     l.host = el("section", "lanes");
     attr(l.host, "aria-label", "Agents");
-    // SPEC 5.4 axis row: the span control, then the legend over the time labels, then CURRENT.
+    // axis row: the span control, then the legend over the time labels, then CURRENT.
     var axis = el("div", "axis");
     var ctl = el("div", "seg-ctl");
     attr(ctl, "role", "group"); attr(ctl, "aria-label", "Timeline span");
@@ -715,7 +715,7 @@
     progressBar(o.ctrk, o.cfill, m.ctxW, "Context used");
     setCls(o.cval, m.ctxHot ? "hot" : "");
     setText(o.cval, m.ctxText);
-    // SPEC 5.4: "256k / 400k" against the agent's own limit; red with the percentage at >= 70 %
+    // "256k / 400k" against the agent's own limit; red with the percentage at >= 70 %
     setText(o.tok, m.cx.tokText);
     setCls(o.tok, "tok" + (m.ctxHot ? " hot" : "") + (m.cx.limitKind === "window" ? " win" : ""));
     attr(o.tok, "title", m.cx.title);
@@ -727,7 +727,7 @@
       syncSpans(o.segs, tl.segments, "seg ", function (d, s2) {
         setCls(d, "seg " + s2.kind); setLeft(d, r2(s2.left)); setW(d, r2(s2.width));
       });
-      // SPEC 6: a tool call that just arrived is drawn full height in --fg (class "new") and settles after 3 s.
+      // a tool call that just arrived is drawn full height in --fg (class "new") and settles after 3 s.
       // Ticks are matched to their time, not their index: the window slides, so indexes shift.
       var tt = L.tickTimes(a, now);
       syncSpans(o.ticks, tl.ticks, "tick", function (d, p, i) {
@@ -736,7 +736,7 @@
       });
       return;
     }
-    // SPEC 5.4 long spans: one bottom-anchored bar per bin (height by the square root of calls over the busiest bin of
+    // long spans: one bottom-anchored bar per bin (height by the square root of calls over the busiest bin of
     // all lanes, the busiest in --fg), a 2 px base line while working, and waiting / stale / offline overlays at least
     // 3 px wide. A new call makes the current bar grow, silently.
     setCls(o.tl, "track-l binned");
@@ -783,7 +783,7 @@
     setTimeout(function () { o.hl = false; o.root.classList.remove("hl"); }, 1600);
   }
 
-  // "Needs you" (SPEC 5.4 + item 7 §8.2), in this order: one LOOP card per loop, Waiting on you, Mailbox (with how
+  // "Needs you", in this order: one LOOP card per loop, Waiting on you, Mailbox (with how
   // many letters the owner owes a reply), Others owe (every owed letter not owed by the owner; hidden at zero).
   function showWaits() {
     location.hash = "#/mail";
@@ -874,7 +874,7 @@
     }
   }
 
-  // ---------------------------------------------------------------- Lanes spans (SPEC 5.4) and /api/history
+  // ---------------------------------------------------------------- Lanes spans and /api/history
   // hist: the last /api/history read for the current long span: {key, fromMs, binMs, n, nowMs (the collector's now at
   // the read), readAt (monotonic), rows: id -> {calls, flags, segments, sinceMs}, state: "loading" | "ok" | "fail", error}.
   // Live tool_call events add to the current bin; the window slides a whole bin at a time as the clock passes its end.
@@ -945,7 +945,7 @@
     });
     if (hist.fromMs === from) hist.fromMs = L.slideBins(from, hist.binMs, new Array(hist.n).fill(0), new Array(hist.n).fill(""), now).fromMs;
   }
-  // SPEC 6: a live call adds 1 to the current bar (it grows silently).
+  // a live call adds 1 to the current bar (it grows silently).
   function histCall(id, t) {
     if (!hist || hist.state !== "ok" || isNaN(t)) return;
     slideHistory(t);
@@ -1030,7 +1030,7 @@
     renderAttn(l, snap, now);
   }
 
-  // ---------------------------------------------------------------- History (SPEC 5.7)
+  // ---------------------------------------------------------------- History
   // A reading screen: no flash and no animation. Data comes from /api/history for the chosen window; following live, it
   // is read again and redrawn silently every minute (nodes are reused, so expanded rows and the scroll position stay).
   var SVG_NS = "http:" + "//www.w3.org/2000/svg"; // split: static.test.js forbids URL literals here (a namespace, not a request)
@@ -1124,7 +1124,7 @@
     h.rowsHost = el("div", "hrows");
     append(sec, [h.note, urow, brow, arow, h.rowsHost]);
     append(body, [bar, sec]);
-    // SPEC 5.7: the highlighted column follows the pointer (or a tap) over the chart, the burn bars and every row.
+    // the highlighted column follows the pointer (or a tap) over the chart, the burn bars and every row.
     [h.chart, h.burn].forEach(function (n) { hoverOn(n); });
     return h;
   }
@@ -1236,7 +1236,7 @@
     setText(h.sNeed, live && p && p.required !== null ? p.required.toFixed(2) + " %/h" : "\u2014");
     var b3 = live && u ? u.burn_pct_per_h_3h : d.usage && d.usage.burn_pct_per_h_3h;
     setText(h.s3, b3 === null || b3 === undefined ? "\u2014" : Number(b3).toFixed(2) + " %/h");
-    setShow(h.projRow, !!(p && p.projected !== null));   // SPEC 9: History shows "projects 93%"
+    setShow(h.projRow, !!(p && p.projected !== null));   // History shows "projects 93%"
     setText(h.sProj, p && p.projected !== null ? Math.round(p.projected) + "%" : "");
     // reset markers, the now edge and the ahead/behind bracket
     syncSpans(h.resets, geo.resets, "hmk reset", function (dn, r) {
@@ -1383,7 +1383,7 @@
     else { setStyle(h.rd, "right", "auto"); setStyle(h.rd, "left", "calc(" + r2(edge) + "% + 10px)"); }
   }
 
-  // ---------------------------------------------------------------- Mail (SPEC 5.5)
+  // ---------------------------------------------------------------- Mail
   var mail = null; // the built DOM, made on the first render
   function mailMsg(snap, id) {
     var list = snap.mail || [];
@@ -1712,7 +1712,7 @@
         });
       });
   }
-  // Handled / Mark unhandled: optimistic, POSTed, reverted with a red message on any failure (SPEC 5.5).
+  // Handled / Mark unhandled: optimistic, POSTed, reverted with a red message on any failure.
   function toggleHandled() {
     if (!cur || mailSel === null) return;
     var id = mailSel, prev = mailMsg(cur.snap, id);
@@ -1738,7 +1738,7 @@
     });
   }
 
-  // Copy buttons: navigator.clipboard.writeText only. No legacy-API fallback (SPEC 5.5).
+  // Copy buttons: navigator.clipboard.writeText only. No legacy-API fallback.
   function copyMail(kind) {
     var msg = cur && mailSel !== null ? mailMsg(cur.snap, mailSel) : null;
     if (!msg) return;
@@ -1787,7 +1787,7 @@
   }
   function renderCur() { if (cur) renderAll(cur.snap, nowMs()); }
 
-  // Flash the changed nodes of one agent in every view that has it (SPEC 6).
+  // Flash the changed nodes of one agent in every view that has it.
   function applyFlashes(id, diff, appeared) {
     [strips && strips.rows[id], wall && wall.tiles[id], lanes && lanes.lanes[id]].forEach(function (o) {
       if (!o) return;
@@ -1819,13 +1819,13 @@
     });
     Object.keys(spawnAt).forEach(function (k) { if (!known[k]) delete spawnAt[k]; });
     renderAll(snap, base); // delta is 0 here: the page shows the snapshot's own moment
-    if (L.LANE_SPANS[lanesSpan].bin) loadHistory(); // SPEC 3.5: a long span is re-read with every snapshot
+    if (L.LANE_SPANS[lanesSpan].bin) loadHistory(); // a long span is re-read with every snapshot
     if (viewIs("history")) loadHistoryView();
     var queued = pending; pending = [];
     queued.forEach(function (e) { onEvent(e[0], e[1]); });
   }
 
-  // ---- SSE events (SPEC 3.5) ----
+  // ---- SSE events ----
   function findAgent(snap, id) {
     for (var i = 0; i < snap.agents.length; i++) if (snap.agents[i].id === id) return snap.agents[i];
     return null;
@@ -1861,7 +1861,7 @@
     if (diff) applyFlashes(id, diff, appeared);
   }
 
-  // SPEC 4.4. The row stays 8 s (dimmed, age "done"), collapses over 300 ms, then leaves the snapshot and the counts.
+  // The row stays 8 s (dimmed, age "done"), collapses over 300 ms, then leaves the snapshot and the counts.
   function startRemoval(id) {
     if (!cur || removing[id] || !findAgent(cur.snap, id)) return;
     var rm = removing[id] = { t0: mono(), phase: "linger", timers: [] };

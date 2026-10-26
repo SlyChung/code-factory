@@ -1,4 +1,4 @@
-"""Letters awaiting a reply (SPEC-awaiting §1-7): which agent is owed a letter reply, by whom, since when.
+"""Letters awaiting a reply: which agent is owed a letter reply, by whom, since when.
 
 Reads the HEADER LINES of letters only. In every mailbox folder directly under the correspondence root (except _frozen/
 and everybody/) and its handled/ folder, each letter is opened without following a symlink and read in CHUNK-byte
@@ -20,7 +20,7 @@ import time
 
 import factory_site as site  # noqa: E402
 
-MAX_HEADER_LINES = 40          # SPEC §2: at most the first 40 lines
+MAX_HEADER_LINES = 40          # at most the first 40 lines
 MAX_HEADER_BYTES = 8192        # and never more than this many bytes, whatever the line lengths
 CHUNK = 256                    # bytes per read: the most that is ever read past the header block
 MAX_VALUE = 300                # characters of a header value looked at
@@ -397,7 +397,7 @@ class LettersSource:
 
     # -------------------------------------------------------------- what the collector sends
     def status(self):
-        """sources.letters (SPEC-awaiting §7): counts, or a fixed error text. Never a path."""
+        """sources.letters: counts, or a fixed error text. Never a path."""
         with self.lock:
             return dict(self._status)
 

@@ -1,5 +1,5 @@
 """Collector history on disk (stage 3): the store's file rules, what it keeps (metadata only; titles behind a flag),
-retention, restart recovery, the /api/history aggregation (SPEC 3.6) and the HTTP endpoint. Temp dirs only."""
+retention, restart recovery, the /api/history aggregation and the HTTP endpoint. Temp dirs only."""
 import datetime
 import json
 import os
@@ -206,7 +206,7 @@ class Query(Base):
             self.assertEqual(d["to"], iso(T0 + 60), "the window ends on the minute at or after `to`")
 
     def test_a_span_that_is_not_whole_bins_starts_at_its_start(self):
-        """Since reset (SPEC 5.7): the bins start at the reset, so a bin boundary is the reset; the last bin may reach
+        """Since reset: the bins start at the reset, so a bin boundary is the reset; the last bin may reach
         past now (the reference reads Thu 08 Oct 19:00-20:00 from a 05:00 reset)."""
         reset = T0 - 50 * 3600 - 7 * 60          # 50 h 7 min ago, on a whole minute
         now = T0 + 25

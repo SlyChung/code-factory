@@ -1,0 +1,72 @@
+{
+ "now": "2026-10-09T09:01:42-04:00",
+ "mailboxes": "all (every folder under correspondence/ except _frozen and everybody)",
+ "awaiting": {
+  "inspector": [
+   {
+    "to": "amelia",
+    "count": 1,
+    "since": "2026-10-09T08:39:42-04:00",
+    "oldest_file": "amelia/2026-10-09-inspector-pr-212-two-blocking-findings.md"
+   }
+  ],
+  "orchestrator": [
+   {
+    "to": "amelia",
+    "count": 1,
+    "since": "2026-10-09T07:49:42-04:00",
+    "oldest_file": "amelia/2026-10-09-orchestrator-design-brief-onboarding.md"
+   },
+   {
+    "to": "vault",
+    "count": 1,
+    "since": "2026-10-09T07:40:00-04:00",
+    "oldest_file": null
+   }
+  ],
+  "parcels": [
+   {
+    "to": "claude_alpha",
+    "count": 2,
+    "since": "2026-10-08T06:02:10-04:00",
+    "oldest_file": null
+   }
+  ],
+  "dragline": [
+   {
+    "to": "claude_sigma",
+    "count": 1,
+    "since": "2026-10-09T08:20:00-04:00",
+    "oldest_file": null
+   }
+  ],
+  "vault": [
+   {
+    "to": "claude_sigma",
+    "count": 1,
+    "since": "2026-10-09T04:41:42-04:00",
+    "oldest_file": null
+   },
+   {
+    "to": "orchestrator",
+    "count": 1,
+    "since": "2026-10-09T07:10:00-04:00",
+    "oldest_file": null
+   }
+  ],
+  "graph": [
+   {
+    "to": "trove",
+    "count": 1,
+    "since": "2026-10-09T08:05:00-04:00",
+    "oldest_file": null
+   }
+  ]
+ },
+ "loops": [
+  [
+   "orchestrator",
+   "vault"
+  ]
+ ]
+}

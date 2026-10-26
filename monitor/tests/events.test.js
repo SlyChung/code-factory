@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const L = require("../static/logic.js");
-const S = require("./_samples.js");   // the toy factory and the design samples translated into it
+const S = require("./_samples.js");   // the toy factory and its sample data (monitor/samples/)
 
 const snap = S.load("fleet-monitor-handoff", "sample-snapshot.json");
 L.configure(S.factory());

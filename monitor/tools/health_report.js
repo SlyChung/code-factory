@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Mail health: the SPEC-mail-health §7 table (the handoff's baselines) for the three audit periods, from an /api/health
+// Mail health: the table (the baselines) for the three audit periods, from an /api/health
 // document, computed by the page's own static/health-logic.js. Counts only.
 //
 //   python3 collector/health_source.py CORRESPONDENCE --vault VAULT > health.json
 //   python3 collector/health_source.py CORRESPONDENCE --vault VAULT --without graph > health-no-graph.json
 //   node tools/health_report.js health.json health-no-graph.json
 //
-// One column block per document, so the with/without graph check of SPEC §10.5 reads side by side.
+// One column block per document, so the with/without graph check of reads side by side.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");

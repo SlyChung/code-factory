@@ -40,7 +40,7 @@ class UsageMapping(unittest.TestCase):
         self.assertIsNone(u["burn_pct_per_h_3h"])
 
     def test_week_start_is_an_instant_not_a_wall_clock_week(self):
-        # reset 2026-11-05 05:00 CET (after the fall-back); 7 days earlier is 06:00 CEST, not 05:00
+        # reset 2026-11-05 05:00 in winter time (after the fall-back); 7 days earlier is 06:00 summer time, not 05:00
         self.t.write_meter(resets=epoch(2026, 11, 5, 10, 0))
         u, _ = self.poll()
         self.assertEqual(u["reset_at"], "2026-11-05T05:00:00-05:00")

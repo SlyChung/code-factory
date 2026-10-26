@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const L = require("../static/logic.js");
-const S = require("./_samples.js");   // the toy factory and the design samples translated into it
+const S = require("./_samples.js");   // the toy factory and its sample data (monitor/samples/)
 
 const snap = S.load("fleet-monitor-handoff", "sample-snapshot.json");
 L.configure(S.factory());
@@ -145,7 +145,7 @@ test("mailbox: sample has three unhandled, oldest first, oldest over an hour", (
   assert.equal(none.oldestText, null);
 });
 
-test("pace: sample numbers (SPEC 9: pace 14.5, +1.3 ahead, projects 95, Thu 05:00, 5d 19h)", () => {
+test("pace: sample numbers (pace 14.5, +1.3 ahead, projects 95, Thu 05:00, 5d 19h)", () => {
   const p = L.pace(snap.usage, NOW);
   assert.equal(p.paceNow.toFixed(1), "14.5");
   assert.equal(p.label, "+1.3 pts ahead of pace");
@@ -223,7 +223,7 @@ test("moving clock: working agents flip to stale at the right second; counts alw
   assert.equal(L.displayState(byId("vault"), at(57.001)), "stale");
 });
 
-test("moving clock: ages at the sample's own now and ten seconds later (SPEC 9 bullet 3)", () => {
+test("moving clock: ages at the sample's own now and ten seconds later", () => {
   const pdf = byId("parcels/pdf_extract"), orch = byId("orchestrator");
   assert.equal(L.ageText(pdf, NOW, "strips"), "stale 1m 34s");
   assert.equal(L.ageText(orch, NOW, "strips"), "waiting 6m 40s");
@@ -368,7 +368,7 @@ test("running tool: a malformed tool_running is ignored (stale rule applies)", (
   assert.equal(L.runningOf(ag({ tool_running: { tool: "Read", since: ago(5), calls: 3 } })).calls, 3);
 });
 
-// ---- Stage 2: context as tokens / limit (SPEC 3.2, 5.4) ----
+// ---- Stage 2: context as tokens / limit ----
 test("formatTokens: k under 1 M, one-decimal M at or above, dash when unknown", () => {
   assert.equal(L.formatTokens(256000), "256k");
   assert.equal(L.formatTokens(88000), "88k");
@@ -407,7 +407,7 @@ test("contextOf: the limit is never a constant in the page", () => {
   assert.doesNotMatch(src, /\b(400000|500000|400e3|500e3|4e5|5e5)\b/);
 });
 
-// ---- Stage 3: Lanes spans (SPEC 5.4) ----
+// ---- Stage 3: Lanes spans ----
 test("axisLabels: the reference's labels for every span at Sun 11 Oct 19:18 (-04:00)", () => {
   const now = Date.parse("2026-10-11T19:18:00-04:00");
   const lab = (k) => L.axisLabels(k, now - L.LANE_SPANS[k].ms, now, -240).map((x) => x.text + "@" + x.pct.toFixed(3));
@@ -455,7 +455,7 @@ test("spanSegments: history up to its read, live 15-minute history after, stale 
   assert.deepEqual(sub.map((s) => s.kind + ":" + s.left.toFixed(1)), ["workbase:83.3"], "a subagent's lane starts at its spawn");
 });
 
-// ---- Stage 4: History (SPEC 5.7) ----
+// ---- Stage 4: History ----
 test("history: route, spans, windows and the reference's day labels", () => {
   assert.deepEqual(L.parseRoute("#/history"), { view: "history", id: null });
   assert.equal(L.historySpanOf("nope"), "7d");

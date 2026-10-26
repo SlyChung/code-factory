@@ -3,7 +3,7 @@
 The real server behind `static/`. Python 3.11+ (it reads `factory.toml` with `tomllib`), standard library only. Binds **127.0.0.1 only**, serves GET only
 (plus a disabled POST), writes nothing except its own Unix socket file, the history database (below; `--no-history`
 turns it off; item 7 adds owed spans to it, mail health the open items per day) and, if given, `--series-file`.
-It emits the SPEC 3 contract directly (no `normalize()` shim).
+It emits the contract directly (no `normalize()` shim).
 
     python3 collector/collector.py [--config FACTORY_TOML] [--port N] [--meter PATH] [--status-cmd CMD]
                                    [--socket PATH] [--series-file PATH] [--poll-interval 30] [--enable-handled]
@@ -47,7 +47,7 @@ kinds and old names are the `[agents.*]` tables (the millwright is left out); th
 ## Endpoints
 
 `GET /`, `/static/...`, `/api/snapshot`, `/api/mail/{id}` (full text of one letter), `/api/data-stack` (the document, or 503 with the source error),
-`/api/history?from=ISO&to=ISO&bin=N` (SPEC 3.6, below), `/api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]` (mail health, below), `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
+`/api/history?from=ISO&to=ISO&bin=N` (below), `/api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]` (mail health, below), `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
 answers 501 `{"error":"handled move not implemented"}` and an unknown id 404, changing nothing (the move into
 `handled/` is a separate reviewed change; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
 A slow SSE client whose queue overflows is disconnected, so the page re-syncs from the snapshot.
@@ -113,7 +113,7 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   sources may differ by seconds), so switching source does not clear the series. Every new reading is also written to the
   history database (`usage_samples`, at most one a minute per source); at start the hourly series is restored from it for
   the current week, so it survives a restart (`--series-file` still works, as before, when there is no history).
-- **Usage** (SPEC 3.3): `--meter` is re-read on every snapshot and poll. Validation is `usage_gate.parse_meter`'s
+- **Usage**: `--meter` is re-read on every snapshot and poll. Validation is `usage_gate.parse_meter`'s
   (finite numbers, not bool or string, 0..100, positive times). `reset_at` = `resets_at` rendered in
   `project.timezone` (zoneinfo; with no tz data UTC is used and `sources.usage.note` says so);
   `week_start` = `reset_at` minus 7 days as an instant; nothing about the weekday or hour is assumed.
@@ -126,7 +126,7 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   same window), passed through with no key added, removed or reordered. Failure: `data_stack: null`,
   `sources.data_stack = {"ok": false, "error": "..."}` (exit status, timeout, not valid JSON; never the command's output).
   No UI for it.
-- **Mail** (SPEC 3.4, read-only): `--mail-dir/*.md` (not recursive) are `handled: false`; `--mail-dir/handled/*.md` are
+- **Mail** (read-only): `--mail-dir/*.md` (not recursive) are `handled: false`; `--mail-dir/handled/*.md` are
   `handled: true`. Nothing else under correspondence is read (no other mailbox, README, dotfile, subdirectory or
   symlink, including a symlinked `handled/`); names must match `[A-Za-z0-9._-]+\.md` and the file must be a regular
   file. A file is read up to 256 KB (then `\n\n[truncated]`); unreadable files are skipped silently. Fields: `id` =
@@ -158,7 +158,7 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   handled files counted, not only the visible ones) or `{"ok": false, "error": "no mail directory"}`.
 - **Agents**: the mod's events, below. No mod, `agents` is the seeded roster, all `offline`, and `sources.agents` is
   `{"ok": false, "error": "no mod connected"}` (plus `dropped` when above 0).
-- **Letters awaiting a reply** (item 7, `design/fleet-monitor-item7-awaiting/SPEC-awaiting.md` §1-7;
+- **Letters awaiting a reply** (item 7;
   `collector/letters_source.py`, read-only): every poll interval (30 s) the collector lists every mailbox folder directly
   under `--correspondence` except `_frozen/`, `everybody/`, dot folders and symlinks, and its `handled/` folder, and reads
   the **header lines only** of each letter (a `*.md` file, or a letter folder's `README.md`): at most the first 40 lines,
@@ -183,8 +183,8 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   `letters scan failed: <exception type>` only, and the startup line shows counts (`letters 7 mailboxes, 41 letters`).
   `--awaiting-mailboxes` limits which mailboxes are judged as owed; the others are still read for the reply rule.
 
-- **Mail health** (the Health screen; `design/fleet-monitor-mail-health/SPEC-mail-health.md` and the handoff's
-  definitions; `collector/health_source.py`, read-only). What is read:
+- **Mail health** (the Health screen;
+  `collector/health_source.py`, read-only). What is read:
   - the **names and sizes** of the `*.md` files directly in every folder under `--correspondence` (`_frozen/` and
     `everybody/` included) and in its `handled/` folder. A letter is a file named `YYYY-MM-DD-<sender>-<slug>.md`; other
     `.md` files are counted in `skipped`; folders inside a mailbox (report bundles), symlinks and dot files are left
@@ -218,8 +218,7 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   shows counts (`health 2,617 letter files, 7 upgrades, 4 old names`).
 
   `python3 collector/health_source.py CORRESPONDENCE --vault VAULT [--without NAME]` prints the same document once (counts
-  only; `--without graph` leaves out graph's letters, both ways), and `node tools/health_report.js FILE...` prints the
-  SPEC §7 table from it, for the with/without graph check (SPEC §10.5).
+  only; `--without graph` leaves out graph's letters, both ways), and `node tools/health_report.js FILE...` prints the table from it, for the with/without graph check.
 
 ## History (stage 3: `--history-db`, `GET /api/history`)
 
@@ -247,7 +246,7 @@ is invented for the gap). Several sessions of one agent share its `tokens` figur
 weighted tokens are an approximation when sessions run in parallel.
 
 `GET /api/history?from=ISO&to=ISO&bin=N` (cookie required; `bin` 1, 5, 15 or 60; at most 10 days and 2400 bins; else
-400): the SPEC 3.6 document. The window ends on the whole minute at or after `to` and holds the bins the span needs
+400): the document. The window ends on the whole minute at or after `to` and holds the bins the span needs
 (1 h at 1 min is 60, 6 h at 5 min 72, 24 h at 15 min 96, 7 d at 60 min 168), counted back from there; `from`, `to`,
 `bins` say exactly which. `agents` (roster order; `calls`, `flags`, `segments`, plus `weighted_tokens`), `specialists`
 (runs grouped by parent + name; `runs`, `calls`, `flags`, `run_list`, `weighted_tokens`), and two extensions: `live`
@@ -257,7 +256,7 @@ Lanes) and `week` (`start`, `reset_at`, `target_pct` from the meter, or `null`).
 (Since reset) starts on the minute at or before `from`, so a bin boundary is the reset itself and the last bin may reach
 past `to`. `retention_days` (extension) lets the page disable stepping to a window the history no longer covers.
 
-**Owed spans (item 7, SPEC-awaiting §8.5):** each letters scan opens a span for an (agent, mailbox) pair that became owed
+**Owed spans (item 7):** each letters scan opens a span for an (agent, mailbox) pair that became owed
 (at its oldest owed letter's time, never before the end of that pair's previous span) and closes the span of a pair that
 is no longer owed. After a restart, a span the last run left open stays open while its letters are still owed, and is
 closed at the last run's last flush if they were answered meanwhile. `/api/history` returns the spans that overlap the
@@ -267,12 +266,12 @@ retention period.
 **Weekly usage in `/api/history` (stage 4):** `usage` = `{points, burn_pts, burn_pct_per_h_3h, used_pts}`. `points`: the
 readings in the window at most one per 5 minutes, each `{t, used_pct, source}` (`meter`, `rate_limits`); where a weekly
 reset falls inside the window two points are written at the reset, the old week's last value and `0` with source
-`reset` (SPEC 3.6). `burn_pts`: per bin, the sum of the rises between consecutive readings that end in it (a reset is a
+`reset`. `burn_pts`: per bin, the sum of the rises between consecutive readings that end in it (a reset is a
 drop, not a burn; the reading before the window anchors the first bin). `used_pts`: their sum. `burn_pct_per_h_3h`: the
 slope of the current week's readings in the last 3 h. Each `agents[]` and `specialists[]` row has `usage_pts` = `used_pts`
 × its weighted tokens / all rows' weighted tokens (a trade's own row covers the trade only; its specialist types report
 their own); with no token figure in the span the share is by tool calls instead and `share_basis` is `"calls"` (else
-`"tokens"`), as SPEC 10's fallback.
+`"tokens"`).
 
 ## Ingest wire protocol v1.3
 
@@ -345,9 +344,9 @@ before and is never "running".
 
 A live subagent's `last_update` follows its
 parent's activity (throttled to one event per 10 s) so the page does not mark it stale. SSE: `agent`, `tool_call`,
-`agent_removed` as SPEC 3.5.
+`agent_removed` as for any agent.
 
-## Extensions to SPEC 3
+## Extensions to the snapshot contract
 
 - `usage.observed_at` (ISO): the meter reading's own time, so the page shows `read 3m 12s ago` and never an estimate.
 - `snapshot.data_stack` (and SSE `data_stack`, `GET /api/data-stack`): the status command's JSON document, for a future panel.
@@ -356,7 +355,7 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
   `GET /api/mail/{id}` once when a truncated message is shown (muted `Loading full text…` / `Full text unavailable`).
 - Request logging: stderr gets `METHOD STATUS` only (for example `GET 200`), never a path, query, id, header or body.
 - `agent.tokens` `{input, output}` (optional): session token totals from the mod.
-- `agent.context_tokens`, `agent.context_limit` (SPEC 3.2) and `agent.context_limit_kind` (v1.3 extension: `compaction`
+- `agent.context_tokens`, `agent.context_limit` and `agent.context_limit_kind` (v1.3 extension: `compaction`
   = the session's compaction window, `window` = the model's context window because no compaction window was reported),
   each `null` when unknown. They come from the mod, not from collector config: `context_limit` is per agent (400 000 for
   most, 500 000 for some agents in the fleet's own settings). A context line without `context_pct` reads as unknown (not the
@@ -367,7 +366,7 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
   as `running <tool> <age>` (time since the oldest call in flight began). With no call in flight the stale rule is
   unchanged: `working` and silent for more than 60 s.
 - `usage` may be `null` (SSE `usage` with `null` data likewise); a task with `total` 0 means "no count" (no fraction shown).
-- Item 7 (SPEC-awaiting §7): `agent.awaiting`, `message.asks`, `sources.letters` and `/api/history` `owed`, see
+- Item 7: `agent.awaiting`, `message.asks`, `sources.letters` and `/api/history` `owed`, see
   "Letters awaiting a reply" and "Owed spans". There is no new SSE event.
 - Mail health: `GET /api/health`, see "Mail health". No SSE event: the page reads it when the Health screen opens and
   every 10 minutes while it is shown.
@@ -385,13 +384,13 @@ rate limit on ingest beyond the size limits; never run against the real meter, s
 
 The simulator (`tools/serve_sample.py --scenario subagents`) plays the two-subagent acceptance run through the real `Fleet`.
 
-Item 7: `tests/test_letters_fixtures.py` scans the package's `fixtures/correspondence` (file times from `mtimes.json`,
+Item 7: `tests/test_letters_fixtures.py` scans the sample `fixtures/correspondence` (file times from `mtimes.json`,
 at `now.txt`) and must give exactly `expected.json` and `expected-all.json`; `tests/test_collector_letters.py` holds
 the other rules, the headers-only read, the served fields, owed spans, and the wire-content rule (no letter body, no
 subject outside `<owner>/`, no ask text and no path in `/api/snapshot`, `/events`, stderr, stdout or the history file).
 
-Mail health: `tests/test_health_source.py` rebuilds a correspondence tree from the package's `sample-mail-health.json`
+Mail health: `tests/test_health_source.py` rebuilds a correspondence tree from `sample-mail-health.json`
 and checks that the scanner gives back every per-day field a letter tree determines; it also holds the rules, the vault
 files, the schedule, `GET /api/health`, and the privacy checks (only names, sizes and `<owner>/`'s header block are read;
 no slug, ask line, body, Decision Log text or path in `/api/health`, stdout, stderr or the history file).
-`tests/health.test.js` checks the page's figures against the reference pages and SPEC §7.
+`tests/health.test.js` checks the page's figures against the reference pages' audit table.

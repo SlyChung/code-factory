@@ -1,4 +1,4 @@
-"""Fleet history on disk (stage 3): the minute-level record behind GET /api/history (SPEC 2.1, 3.6).
+"""Fleet history on disk (stage 3): the minute-level record behind GET /api/history.
 
 What is kept, and nothing else:
   agents    id, kind, parent, name, model (the row's identity as the collector built it)
@@ -33,8 +33,8 @@ SCHEMA_VERSION = 4            # 2: usage_samples (stage 4); 3: owed (item 7); 4:
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
 PRUNE_EVERY = 3600.0         # seconds between retention passes
 DEFAULT_RETENTION_DAYS = 7.0
-STALE_SECONDS = 60.0         # SPEC 4.1, as the page: working and silent for longer, with no tool call in flight
-BINS = (1, 5, 15, 60)        # SPEC 3.6 bin sizes, minutes
+STALE_SECONDS = 60.0         # as the page: working and silent for longer, with no tool call in flight
+BINS = (1, 5, 15, 60)        # bin sizes, minutes
 MAX_BINS = 2400              # a 7-day request at 5-minute bins is 2016
 MAX_SPAN_DAYS = 10
 OUTPUT_WEIGHT = 5            # an output token weighs this many input tokens
@@ -43,7 +43,7 @@ DEFAULT_MODEL_WEIGHT = 3.0
 STATES = ("working", "waiting", "idle", "stale", "offline")
 FLAG_RANK = {"waiting": (3, "wait"), "stale": (2, "stale"), "offline": (1, "off")}
 USAGE_EVERY = 60.0           # seconds: at most one usage reading kept per minute (same source and week)
-POINT_EVERY = 300.0          # /api/history usage.points: at most one per 5 minutes (SPEC 3.6), plus the reset points
+POINT_EVERY = 300.0          # /api/history usage.points: at most one per 5 minutes, plus the reset points
 BURN_WINDOW = 3 * 3600.0
 SAME_WEEK = 3600.0           # reset times this close are the same week (the meter's and the engine's may differ a little)
 
@@ -88,7 +88,7 @@ def parse_request(query):
 
 
 def display_state(agent, now):
-    """As the page's displayState (SPEC 4.1, collector protocol v1.3 tool_running)."""
+    """As the page's displayState (collector protocol v1.3 tool_running)."""
     st = agent.get("state")
     if st == "working":
         lu = _ts(agent.get("last_update"))
@@ -217,7 +217,7 @@ class HistoryStore:
             self.observe("agent", a)
 
     def observe(self, event, data):
-        """One SSE event as the collector broadcasts it (SPEC 3.5). Never raises."""
+        """One SSE event as the collector broadcasts it. Never raises."""
         try:
             with self.lock:
                 now = self.clock()
@@ -323,7 +323,7 @@ class HistoryStore:
                              (float(t), float(used_pct), str(source), float(resets_at))))
 
     def record_owed(self, pairs):
-        """Item 7 (SPEC-awaiting §8.5): the (agent, mailbox) pairs owed a reply right now, {(agent, mailbox): since
+        """Item 7: the (agent, mailbox) pairs owed a reply right now, {(agent, mailbox): since
         epoch}. A pair that appears opens a span at its oldest letter's time; one that disappears closes its span now.
         Metadata only: two names and two times."""
         with self.lock:
@@ -450,7 +450,7 @@ class HistoryStore:
             self.db.executemany("INSERT INTO owed(agent, recipient, t0, t1) VALUES (?, ?, ?, ?)", owed)
             self.db.execute("COMMIT")
 
-    # ------------------------------------------------------------------ reading (SPEC 3.6)
+    # ------------------------------------------------------------------ reading
     def query(self, frm, to, bin_minutes):
         """The agents / specialists / live parts of a /api/history response for [frm, to) in bins of bin_minutes. A span
         of whole bins ends on the whole minute at or after `to`, counted back; any other span starts on the minute at or
@@ -573,7 +573,7 @@ class HistoryStore:
 
         # Weekly usage in the window (stage 4): points with their source, the reset drop, burn per bin, the span's total.
         usage = self._usage(sample_rows, last3, frm, to, n, size)
-        # usage_pts (SPEC 3.6, 5.7): each row's share of the points used in the span, by weighted tokens; a trade's own
+        # usage_pts: each row's share of the points used in the span, by weighted tokens; a trade's own
         # row covers the trade only, its specialists report their own. With no token figure at all: by tool calls.
         for g in specialists:
             g["weighted_tokens"] = sum(weight_by.get(i, 0) for i in groups[(g["parent"], g["name"])]["ids"])

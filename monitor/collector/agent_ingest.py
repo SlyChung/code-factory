@@ -1,4 +1,4 @@
-"""Agent state ingest: the mod's wire protocol v1.3 (HTTP/1.1 over a Unix socket, see README.md) and the SPEC 3.2
+"""Agent state ingest: the mod's wire protocol v1.3 (HTTP/1.1 over a Unix socket, see README.md) and the snapshot's
 Agent objects.
 
 Allowlist, not blocklist: every line is validated field by field; keys outside the table are discarded, and a line
@@ -38,7 +38,7 @@ SUB_EMIT_EVERY = 10.0         # seconds; a live subagent's heartbeat event is se
 REQUEST_TIMEOUT = 10.0        # a client that stalls while sending a request is cut off
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
-# The roster (agent name -> kind, SPEC 4.2; its order is the fixed section order) is the factory's: site.SITE.roster.
+# The roster (agent name -> kind; its order is the fixed section order) is the factory's: site.SITE.roster.
 STATES = ("working", "idle", "waiting")
 PREC = {"working": 3, "waiting": 2, "idle": 1}
 

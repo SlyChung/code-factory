@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet Monitor · Mail</title>
+<!-- Static reference render of the approved design (graph=ledger). Sample data, no JS: controls do not work here. -->
+<link rel="stylesheet" href="../static/fonts/plex.css">
+<style>
+body{margin:0}
+a{color:#a98cf0}a:hover{color:#c4b0f7}
+.ml{--bg:#0a0a0b;--panel:#131315;--row:#151517;--row2:#101012;--line:#26262a;--line2:#3d3d44;--fg:#ececef;--muted:#9c9ca5;--work:#a98cf0;--wait:#ffb22e;--red:#e5484d;--off:#5c5c64;
+  min-height:100vh;background:var(--bg);color:var(--fg);font-family:"IBM Plex Sans","Helvetica Neue",sans-serif;font-size:15px;line-height:1.4}
+.ml.light{--bg:#ececee;--panel:#ffffff;--row:#ffffff;--row2:#f5f5f7;--line:#d9d9de;--line2:#adadb5;--fg:#111114;--muted:#53535c;--work:#6b3fd4;--wait:#a86500;--red:#c41f2e;--off:#8e8e96}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.cond{font-family:"IBM Plex Sans Condensed","Arial Narrow",sans-serif}
+.hdr{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;flex-direction:column;gap:2px}
+.brand b{font-family:"IBM Plex Mono",monospace;font-size:18px;letter-spacing:.08em}
+.brand span{color:var(--muted);font-size:12px;font-family:"IBM Plex Mono",monospace}
+.sum{padding:14px 16px 2px;font-family:"IBM Plex Sans Condensed",sans-serif;font-size:15px;color:var(--muted)}
+.sum b{color:var(--fg)}
+.sum .old{color:var(--wait);font-weight:600}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:16px 28px;padding:16px 28px;border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-family:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;font-size:24px;font-weight:700;letter-spacing:.02em}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}
+.tab{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid transparent;color:var(--muted);font-family:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;font-size:15.5px;font-weight:600;letter-spacing:normal;text-decoration:none}
+.tab:hover{color:var(--fg)}
+.tab.on{background:var(--row);color:var(--fg);border-color:var(--line);box-shadow:inset 0 -2px 0 var(--work)}
+.tab .badge{font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:600;background:var(--wait);color:#1c1300;padding:1px 7px}
+.clock{margin-left:auto;color:var(--muted);font-family:"IBM Plex Mono",monospace;font-size:14px}
+.mail{display:flex;flex-wrap:wrap;align-items:stretch}
+.list{flex:1 1 340px;max-width:440px;min-height:calc(100vh - 77px);background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.filters{display:flex;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.fbtn{min-height:44px;padding:0 14px;background:transparent;border:0;color:var(--muted);font-family:"IBM Plex Sans Condensed",sans-serif;font-weight:600;font-size:14px;letter-spacing:.04em;cursor:pointer}
+.fbtn.on{color:var(--fg);background:var(--row2);box-shadow:inset 0 -2px 0 var(--work)}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;padding:14px 16px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.item:hover{background:var(--row2)}
+.item.on{background:color-mix(in oklab,var(--work) 16%,var(--panel))}
+.item .from{font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .age{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--muted);text-align:right}
+.item.old .age{color:var(--wait);font-weight:600}
+.item .subj{grid-column:1 / -1;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .tag{grid-column:1 / -1;font-family:"IBM Plex Sans Condensed",sans-serif;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.item.done .from,.item.done .subj{color:var(--muted)}
+.viewer{flex:999 1 560px;min-width:0;padding:24px 36px 48px;display:flex;flex-direction:column;gap:18px}
+.v-kicker{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:12.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.v-kicker.open{color:var(--wait)}
+.v-title{margin:0;font-size:28px;font-weight:600;line-height:1.2;text-wrap:pretty}
+.meta{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;font-family:"IBM Plex Mono",monospace;font-size:13px}
+.meta dt{color:var(--muted)}
+.meta dd{margin:0}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.btn{min-height:44px;padding:0 18px;background:transparent;border:1px solid var(--line2);color:var(--fg);font-family:"IBM Plex Sans Condensed",sans-serif;font-weight:600;font-size:15px;letter-spacing:.02em;cursor:pointer}
+.btn:hover{border-color:var(--fg)}
+.btn.primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.btn.design{border-color:var(--work);color:var(--work)}
+.note{font-size:13.5px;color:var(--muted)}
+.note.ok{color:var(--work);font-weight:600}
+.note.fail{color:var(--red);font-weight:600}
+.body{max-width:72ch;font-size:16.5px;line-height:1.55}
+.b-h{margin:20px 0 8px;font-family:"IBM Plex Sans Condensed",sans-serif;font-size:13.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.b-p{margin:0 0 12px}
+.b-li{display:grid;grid-template-columns:28px minmax(0,1fr);margin:0 0 6px}
+.b-li .mk{color:var(--muted);font-family:"IBM Plex Mono",monospace}
+.payload{max-width:80ch;border:1px solid var(--line)}
+.payload summary{padding:12px 14px;cursor:pointer;color:var(--muted);font-family:"IBM Plex Sans Condensed",sans-serif;font-weight:600;letter-spacing:.04em}
+.payload pre{margin:0;padding:14px 16px;border-top:1px solid var(--line);background:var(--row2);white-space:pre-wrap;font-family:"IBM Plex Mono",monospace;font-size:13px;line-height:1.5;max-height:340px;overflow:auto}
+.empty{padding:80px 0;color:var(--muted);font-size:17px}
+.item .owd{color:var(--wait);font-weight:700}
+/* who is waiting on whom */
+.waits{margin:20px 28px 0;border:1px solid var(--line);background:var(--panel)}
+.wh{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.wk{margin:0;font-family:"IBM Plex Sans Condensed",sans-serif;font-size:13.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+.ws{font-size:13.5px;color:var(--muted)}
+.ws .lpn{color:var(--red);font-weight:700}
+.wkey{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
+.wkey i{display:inline-block;width:18px;height:0;vertical-align:4px;margin-right:6px;border-top:2px solid var(--muted)}
+.wkey .k-you{border-top-color:var(--wait)}.wkey .k-ses{border-top-style:dashed}.wkey .k-lp{border-top:3px solid var(--red)}
+.wbody{padding:18px 22px 8px}
+.wnone{padding:22px;color:var(--muted)}
+.wfoot{margin:0;padding:4px 22px 14px;font-size:12.5px;color:var(--muted)}
+.wlist{display:none}
+.ledger{position:relative;margin-left:18px}
+.lh{position:absolute;top:0;font-family:"IBM Plex Sans Condensed",sans-serif;font-size:11.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.edges{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
+.e{fill:none;stroke:var(--muted);stroke-width:1.75px;vector-effect:non-scaling-stroke}
+.e.you{stroke:var(--wait)}.e.session{stroke-dasharray:5 4}.e.loop{stroke:var(--red);stroke-width:2.75px}
+.node{position:absolute;box-sizing:border-box;height:40px;display:flex;flex-direction:column;justify-content:center;padding:0 12px;background:var(--row);border:1px solid var(--line2);min-width:0;color:var(--fg);text-decoration:none}
+.node .n{font-family:"IBM Plex Mono",monospace;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node .k{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.node.you{border:2px solid var(--wait);height:52px}
+.node.you .k{color:var(--wait)}
+a.node.you:hover{background:color-mix(in oklab,var(--wait) 10%,var(--row));color:var(--fg)}
+.node.lp{border:2px solid var(--red)}
+.node .k .l{color:var(--red);font-weight:700}
+.ah{position:absolute;width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:9px solid var(--muted)}
+.ah.you{border-left-color:var(--wait)}.ah.loop{border-left-color:var(--red)}
+.el{position:absolute;transform:translateY(-50%);font-family:"IBM Plex Mono",monospace;font-size:12px;padding:1px 6px;background:var(--panel);white-space:nowrap;color:var(--muted);text-decoration:none}
+a.el.you{color:var(--wait)}a.el.you:hover{color:var(--wait);text-decoration:underline}
+.el.loop{color:var(--red);font-weight:600}
+.brk{position:absolute;left:-16px;width:8px;border:2px solid var(--red);border-right:0;box-sizing:border-box}
+.ring svg{display:block;width:100%;max-width:1000px;height:auto;margin:0 auto;overflow:visible}
+.rn rect{fill:var(--row);stroke:var(--line2);stroke-width:1px}
+.rn.you rect{stroke:var(--wait);stroke-width:2px}
+.rn.lp rect{stroke:var(--red);stroke-width:2px}
+.rn.faint{opacity:.45}.rn.faint rect{stroke-dasharray:4 3}
+.rn .n{font-family:"IBM Plex Mono",monospace;font-size:13.5px;font-weight:600;fill:var(--fg);text-anchor:middle}
+.rn .k{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:10px;letter-spacing:.12em;fill:var(--muted);text-anchor:middle}
+.rn.you .k{fill:var(--wait)}.rn.lp .k{fill:var(--red);font-weight:700}
+.re{fill:none;stroke:var(--muted);stroke-width:1.75px}
+.re.you{stroke:var(--wait)}.re.session{stroke-dasharray:5 4}.re.loop{stroke:var(--red);stroke-width:2.75px}
+.ra{fill:var(--muted)}.ra.you{fill:var(--wait)}.ra.loop{fill:var(--red)}
+.rl rect{fill:var(--panel)}
+.rl text{font-family:"IBM Plex Mono",monospace;font-size:12px;fill:var(--muted);text-anchor:middle}
+.rl.you text{fill:var(--wait)}.rl.loop text{fill:var(--red);font-weight:600}
+.rtag rect{fill:var(--red)}
+.rtag text{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:12px;font-weight:700;letter-spacing:.14em;fill:#ffffff;text-anchor:middle}
+.rc{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:11px;letter-spacing:.2em;fill:var(--line2);text-anchor:middle}
+.wrow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-bottom:1px solid var(--line);font-family:"IBM Plex Mono",monospace;font-size:13px;text-decoration:none;color:var(--muted)}
+.wrow .l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wrow .r{flex:none}
+.wrow.you{color:var(--wait)}
+.wrow.loop{color:var(--red);font-weight:600;background:color-mix(in oklab,var(--red) 8%,var(--panel))}
+@media (max-width:820px){
+  .waits{margin:14px 14px 0}
+  .wkey{margin-left:0}
+  .ledger,.ring{display:none}
+  .wlist{display:block}
+  .wbody{padding:0}
+  .top{padding:12px 14px}.clock{margin-left:0}
+  .list{max-width:none;min-height:0;border-right:0}
+  .viewer{padding:18px 14px 32px}
+  .v-title{font-size:23px}
+}
+</style>
+</head>
+<body>
+
+
+<div class="ml">
+  <header class="top">
+    <h1>FLEET</h1>
+    <nav class="tabs" aria-label="Views"><a class="tab" href="strips-awaiting.html">Strips</a><a class="tab" href="wall-awaiting.html">Wall</a><a class="tab" href="lanes-awaiting.html">Lanes</a><a class="tab" href="history-awaiting.html">History</a><a class="tab on" href="mail-waits.html" aria-current="page">Mail <span class="badge">3</span></a></nav>
+    <span class="clock">Fri 09 Oct · 09:01:42 · live</span>
+  </header>
+
+  <section class="waits" id="waits" aria-labelledby="waits-h">
+    <div class="wh">
+      <h2 class="wk" id="waits-h">Who is waiting on whom</h2>
+      <span class="ws">6 agents · 9 letters owed a reply · oldest 1d 2h<span class="lpn"> · 1 loop: vault ⇄ orchestrator</span></span>
+      <div class="wkey" aria-label="Key">
+        <span><i class="k-you"></i>owed by you</span>
+        <span><i class="k-ses"></i>owed by a design session</span>
+        <span><i></i>owed by an agent</span>
+        <span><i class="k-lp"></i>loop</span>
+      </div>
+    </div>
+    
+    
+      <div class="wbody">
+        
+          <div class="ledger" style="height: 380px" role="img" aria-label="Who is waiting on whom. vault waits on claude_sigma, 1 letter · 4h 20m. vault waits on orchestrator, loop · 1 letter · 1h 51m. orchestrator waits on amelia, 1 letter · 1h 12m. orchestrator waits on vault, loop · 1 letter · 1h 21m. inspector waits on amelia, 1 letter · 22m. parcels waits on claude_alpha, 2 letters · 1d 2h. dragline waits on claude_sigma, 1 letter · 41m. graph waits on trove, 1 letter · 56m">
+            <span class="lh" style="left: 0">Waiting</span>
+            <span class="lh" style="right: 0">Owes a reply</span>
+            <svg class="edges" viewBox="0 0 1000 380" preserveAspectRatio="none" aria-hidden="true">
+              <path class="e session" d="M180 41 C440 41 540 165 800 165"></path><path class="e loop" d="M180 59 C440 59 540 282 800 282"></path><path class="e you" d="M180 97 C440 97 540 51 800 51"></path><path class="e loop" d="M180 115 C440 115 540 226 800 226"></path><path class="e you" d="M180 162 C440 162 540 61 800 61"></path><path class="e session" d="M180 218 C440 218 540 114 800 114"></path><path class="e session" d="M180 274 C440 274 540 175 800 175"></path><path class="e agent" d="M180 330 C440 330 540 338 800 338"></path>
+            </svg>
+            <span class="brk" style="top: 40px; height: 76px" title="Loop: vault ⇄ orchestrator"></span>
+            <div class="node lp" style="left: 0; width: 18%; top: 30px"><span class="n">vault</span><span class="k">CORE<span class="l"> · loop</span></span></div><div class="node lp" style="left: 0; width: 18%; top: 86px"><span class="n">orchestrator</span><span class="k">CORE<span class="l"> · loop</span></span></div><div class="node" style="left: 0; width: 18%; top: 142px"><span class="n">inspector</span><span class="k">CORE</span></div><div class="node" style="left: 0; width: 18%; top: 198px"><span class="n">parcels</span><span class="k">TRADE</span></div><div class="node" style="left: 0; width: 18%; top: 254px"><span class="n">dragline</span><span class="k">DAEMON</span></div><div class="node" style="left: 0; width: 18%; top: 310px"><span class="n">graph</span><span class="k">CODE</span></div>
+            
+              <a class="node you" href="mail-waits.html#/mail/msg-0412" style="right: 0; width: 20%; top: 30px" aria-label="amelia, you owe 2 replies; open the oldest"><span class="n">amelia</span><span class="k">YOU · 2 owed</span></a>
+              
+            
+              
+              <div class="node" style="right: 0; width: 20%; top: 94px"><span class="n">claude_alpha</span><span class="k">DESIGN SESSION</span></div>
+            
+              
+              <div class="node" style="right: 0; width: 20%; top: 150px"><span class="n">claude_sigma</span><span class="k">DESIGN SESSION</span></div>
+            
+              
+              <div class="node lp" style="right: 0; width: 20%; top: 206px"><span class="n">vault</span><span class="k">CORE<span class="l"> · loop</span></span></div>
+            
+              
+              <div class="node lp" style="right: 0; width: 20%; top: 262px"><span class="n">orchestrator</span><span class="k">CORE<span class="l"> · loop</span></span></div>
+            
+              
+              <div class="node" style="right: 0; width: 20%; top: 318px"><span class="n">trove</span><span class="k">MEMORY</span></div>
+            
+            <span class="ah session" style="left: calc(80% - 9px); top: 160px"></span><span class="ah loop" style="left: calc(80% - 9px); top: 277px"></span><span class="ah you" style="left: calc(80% - 9px); top: 46px"></span><span class="ah loop" style="left: calc(80% - 9px); top: 221px"></span><span class="ah you" style="left: calc(80% - 9px); top: 56px"></span><span class="ah session" style="left: calc(80% - 9px); top: 109px"></span><span class="ah session" style="left: calc(80% - 9px); top: 170px"></span><span class="ah agent" style="left: calc(80% - 9px); top: 333px"></span>
+            
+              
+              <span class="el session" style="left: calc(18% + 10px); top: 41px">1 letter · 4h 20m</span>
+            
+              
+              <span class="el loop" style="left: calc(18% + 10px); top: 59px">loop · 1 letter · 1h 51m</span>
+            
+              <a class="el you" href="mail-waits.html#/mail/msg-0412" style="left: calc(18% + 10px); top: 97px">1 letter · 1h 12m</a>
+              
+            
+              
+              <span class="el loop" style="left: calc(18% + 10px); top: 115px">loop · 1 letter · 1h 21m</span>
+            
+              <a class="el you" href="mail-waits.html#/mail/msg-0415" style="left: calc(18% + 10px); top: 162px">1 letter · 22m</a>
+              
+            
+              
+              <span class="el session" style="left: calc(18% + 10px); top: 218px">2 letters · 1d 2h</span>
+            
+              
+              <span class="el session" style="left: calc(18% + 10px); top: 274px">1 letter · 41m</span>
+            
+              
+              <span class="el agent" style="left: calc(18% + 10px); top: 330px">1 letter · 56m</span>
+            
+          </div>
+        
+        
+        <div class="wlist">
+          
+            
+            <div class="wrow loop"><span class="l">vault ⇄ orchestrator</span><span class="r">loop · 1h 21m</span></div>
+          
+            
+            <div class="wrow session"><span class="l">vault → claude_sigma</span><span class="r">1 letter · 4h 20m</span></div>
+          
+            <a class="wrow you" href="mail-waits.html#/mail/msg-0412"><span class="l">orchestrator → amelia</span><span class="r">1 letter · 1h 12m</span></a>
+            
+          
+            <a class="wrow you" href="mail-waits.html#/mail/msg-0415"><span class="l">inspector → amelia</span><span class="r">1 letter · 22m</span></a>
+            
+          
+            
+            <div class="wrow session"><span class="l">parcels → claude_alpha</span><span class="r">2 letters · 1d 2h</span></div>
+          
+            
+            <div class="wrow session"><span class="l">dragline → claude_sigma</span><span class="r">1 letter · 41m</span></div>
+          
+            
+            <div class="wrow agent"><span class="l">graph → trove</span><span class="r">1 letter · 56m</span></div>
+          
+        </div>
+      </div>
+      <p class="wfoot">Not waiting on a reply: pipeworks · sandpit · trove</p>
+    
+  </section>
+
+  <div class="mail">
+    <section class="list" aria-label="Inbox">
+      <span class="sum"><b>3</b> unhandled · oldest <span class="old">1h 12m</span></span>
+      <div class="filters">
+        <button class="fbtn on" type="button">Unhandled 3</button>
+        <button class="fbtn" type="button">All 5</button>
+      </div>
+      
+        <button class="item" type="button">
+          <span class="from">pipeworks › gmail_ingest</span>
+          <span class="age">4m</span>
+          <span class="subj">17 threads skipped on label mismatch</span>
+          <span class="tag">question</span>
+        </button>
+      
+        <button class="item" type="button">
+          <span class="from">inspector</span>
+          <span class="age">22m</span>
+          <span class="subj">PR #212: two blocking findings</span>
+          <span class="tag">review<span class="owd"> · reply owed</span></span>
+        </button>
+      
+        <button class="item on old" type="button">
+          <span class="from">orchestrator</span>
+          <span class="age">1h 12m</span>
+          <span class="subj">Design brief: TOYWORKS onboarding screens</span>
+          <span class="tag">design brief<span class="owd"> · reply owed</span></span>
+        </button>
+      
+    </section>
+
+    <section class="viewer" aria-label="Message">
+      
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <span class="v-kicker open">Unhandled · design brief</span>
+          <h2 class="v-title">Design brief: TOYWORKS onboarding screens</h2>
+          <dl class="meta" style="margin: 4px 0 0">
+            <dt>from</dt><dd>orchestrator · core · Opus</dd>
+            <dt>to</dt><dd>Amelia</dd>
+            <dt>received</dt><dd>Fri 09 Oct 07:49 · 1h 12m ago</dd>
+            <dt>id</dt><dd>msg-0412</dd>
+          </dl>
+        </div>
+        <div class="actions">
+          <button class="btn primary" type="button">Handled</button>
+          <button class="btn design" type="button">Copy for Claude Design</button>
+          <button class="btn" type="button">Copy text</button>
+          <span class="note" aria-live="polite">Copies title, sender and body as Markdown</span>
+        </div>
+        <div class="body">
+          
+            <div>
+              
+              <p class="b-p">Three first-run screens that introduce TOYWORKS and get the vault connected. Hand back a canvas with one artboard per screen.</p>
+              
+            </div>
+          
+            <div>
+              <h3 class="b-h">Screens</h3>
+              
+              
+            </div>
+          
+            <div>
+              
+              
+              <div class="b-li"><span class="mk">1.</span><span>Welcome: one sentence on what TOYWORKS does, and a Continue button.</span></div>
+            </div>
+          
+            <div>
+              
+              
+              <div class="b-li"><span class="mk">2.</span><span>Connect vault: path field for the Obsidian vault with valid, missing and read-only states, plus Skip for now.</span></div>
+            </div>
+          
+            <div>
+              
+              
+              <div class="b-li"><span class="mk">3.</span><span>Choose agents: toggles for vault_prior, inspector and dragline, one line each on what they do.</span></div>
+            </div>
+          
+            <div>
+              <h3 class="b-h">Constraints</h3>
+              
+              
+            </div>
+          
+            <div>
+              
+              
+              <div class="b-li"><span class="mk">–</span><span>Desktop first; must work at 390px wide.</span></div>
+            </div>
+          
+            <div>
+              
+              
+              <div class="b-li"><span class="mk">–</span><span>Dark by default. Red, black, grey and purple.</span></div>
+            </div>
+          
+            <div>
+              
+              
+              <div class="b-li"><span class="mk">–</span><span>Plain sentences, no marketing copy.</span></div>
+            </div>
+          
+            <div>
+              <h3 class="b-h">Open question</h3>
+              
+              
+            </div>
+          
+            <div>
+              
+              <p class="b-p">Should Choose agents be skippable on first run, or required before the vault syncs?</p>
+              
+            </div>
+          
+        </div>
+        <details class="payload">
+          <summary>What Copy for Claude Design puts on the clipboard</summary>
+          <pre># Design brief: TOYWORKS onboarding screens
+
+From: orchestrator (core · Opus)
+Received: Fri 09 Oct 07:49 · msg-0412
+
+Three first-run screens that introduce TOYWORKS and get the vault connected. Hand back a canvas with one artboard per screen.
+
+## Screens
+
+1. Welcome: one sentence on what TOYWORKS does, and a Continue button.
+2. Connect vault: path field for the Obsidian vault with valid, missing and read-only states, plus Skip for now.
+3. Choose agents: toggles for vault_prior, inspector and dragline, one line each on what they do.
+
+## Constraints
+
+- Desktop first; must work at 390px wide.
+- Dark by default. Red, black, grey and purple.
+- Plain sentences, no marketing copy.
+
+## Open question
+
+Should Choose agents be skippable on first run, or required before the vault syncs?</pre>
+        </details>
+      
+      
+    </section>
+  </div>
+</div>
+
+</body>
+</html>

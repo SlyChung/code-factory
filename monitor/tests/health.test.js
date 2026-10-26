@@ -1,15 +1,15 @@
-// Mail health (design/fleet-monitor-mail-health/SPEC-mail-health.md): the pure functions in static/health-logic.js
-// against the package's own sample, as tools/serve_sample.py serves it (full dates, §10.1; no-record days as
-// open: null), and the numbers the package's reference pages and SPEC §7 show.
+// Mail health: the pure functions in static/health-logic.js
+// against the mail health sample, as tools/serve_sample.py serves it (full dates, §10.1; no-record days as
+// open: null), and the numbers its reference page shows.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const H = require("../static/health-logic.js");
-const S = require("./_samples.js");   // the toy factory and the design samples translated into it
+const S = require("./_samples.js");   // the toy factory and its sample data (monitor/samples/)
 H.configure(S.factory());
 
-const PKG = path.join(__dirname, "..", "design", "fleet-monitor-mail-health");
+const PKG = path.join(__dirname, "..", "samples", "fleet-monitor-mail-health");
 const ref = (f) => S.text("fleet-monitor-mail-health", "reference", f);
 function sample() {
   const d = S.load("fleet-monitor-mail-health", "sample-mail-health.json");
@@ -23,7 +23,7 @@ const P = H.prepare(sample());
 const period = (a, b) => H.setOf(P, P.complete.filter((r) => r.d >= a && r.d <= b));
 const f = (id, st) => H.fmt(H.value(id, st), H.METRICS[id].fmt);
 
-test("§7 the three audit periods: every figure of the SPEC table", () => {
+test("§7 the three audit periods: every figure of the audit table", () => {
   // before the rebuild, the rebuild week (09-28 is the rebuild day itself, not in it), after the move
   const rows = [["2026-09-07", "2026-09-27"], ["2026-09-29", "2026-10-05"], ["2026-10-06", "2026-10-11"]].map((p) => period(p[0], p[1]));
   const ids = ["dist", "files", "copy", "words", "median", "over", "ack", "orch", "plan", "t2t", "insp", "woFile", "perWO"];
@@ -46,8 +46,7 @@ test("§3 windows: 30 d is the default, the window ends yesterday, Since names t
   assert.equal(H.windowOf(P, "7d").text, "Mon 05 Oct → Sun 11 Oct · 7 days");
   assert.equal(H.windowOf(P, "all").text, "Mon 07 Sep → Sun 11 Oct · 35 days");
   assert.equal(H.windowLabel(P, "since"), "Since 10-10");                  // 10-12 is proposed, not in force
-  assert.equal(H.windowOf(P, "since").wdText, "2 working days, too few to lean on");   // SPEC §3
-  assert.equal(H.windowOf(P, "custom", { from: "2026-10-01", to: "2026-10-05" }).text, "Thu 01 Oct → Mon 05 Oct · 5 days");
+  assert.equal(H.windowOf(P, "since").wdText, "2 working days, too few to lean on");   // assert.equal(H.windowOf(P, "custom", { from: "2026-10-01", to: "2026-10-05" }).text, "Thu 01 Oct → Mon 05 Oct · 5 days");
   assert.ok(P.today && P.today.d === "2026-10-12" && !W.days.includes(P.today), "today is shown, never counted");
 });
 

@@ -1,4 +1,4 @@
-"""Item 7, letters awaiting a reply (SPEC-awaiting): the rules beyond the fixtures, the headers-only read, what the
+"""Item 7, letters awaiting a reply: the rules beyond the fixtures, the headers-only read, what the
 collector serves (awaiting, asks, sources.letters, owed spans) and the wire-content rule: no letter body, no subject
 outside amelia/, no Asking for / Decision needed text and no path in /api/snapshot, /events or any log.
 
@@ -29,7 +29,7 @@ import letters_source  # noqa: E402
 TZ = datetime.timezone(datetime.timedelta(hours=-4))
 T0 = epoch(2026, 10, 9, 12, 0, 0)          # 08:00 at -04:00
 COLLECTOR_PY = os.path.join(REPO, "collector", "collector.py")
-PKG = os.path.join(REPO, "design", "fleet-monitor-item7-awaiting", "fixtures")
+PKG = os.path.join(REPO, "samples", "fleet-monitor-item7-awaiting", "fixtures")
 
 
 def letter(sender=None, ask=None, decision=None, status=None, reply=None, supersedes=None, subject="S", body="Body.",
@@ -290,7 +290,7 @@ class HeadersOnly(Base):
 
 
 def fixture_tree(dst):
-    """The package's fixtures with their mtimes, translated into the toy factory, as in test_letters_fixtures."""
+    """The sample fixtures with their mtimes, as in test_letters_fixtures."""
     _samples.copy_tree(os.path.join(PKG, "correspondence"), dst)
     for rel, iso in _samples.load("fleet-monitor-item7-awaiting", "fixtures", "mtimes.json").items():
             t = datetime.datetime.fromisoformat(iso).timestamp()
@@ -421,7 +421,7 @@ CANARIES = ("BODY-CANARY", "SUBJ-CANARY", "ASK-CANARY", "DECISION-CANARY", "SLUG
 
 
 class WireContent(unittest.TestCase):
-    """SPEC-awaiting §9 and §10: what item 7 reads never reaches /api/snapshot, /events, the request log or stderr."""
+    """what item 7 reads never reaches /api/snapshot, /events, the request log or stderr."""
 
     def setUp(self):
         self.t = Tree()

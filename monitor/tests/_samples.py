@@ -1,24 +1,17 @@
-"""The toy factory the tests run against, and the design samples translated into it.
+"""The toy factory the tests run against, and the sample data drawn for it (monitor/samples/).
 
-The samples in design/ are read-only and were drawn for a real factory. Tests never name that factory's agents or
-owner: the names are read from the samples' own structure and mapped, position for position, onto the toy factory's:
-  * the roster: the top-level agents of design/fleet-monitor-handoff/sample-snapshot.json, in order -> TOY_ROSTER
-  * the owner: the last routing group of design/fleet-monitor-mail-health/sample-mail-health.json -> TOY_OWNER
-  * design sessions: every claude_<name> mailbox or sender across the samples, sorted -> TOY_SESSIONS, in order
-  * old names: <stem>_agent -> <toy stem>_prior; compounds such as memory_<stem> or <stem>_daemon follow the stem
-translate() applies the map to text, to file names, and to decoded JSON (keys and strings). copy_tree() copies a
-sample folder with its file names and contents translated.
+The samples are the monitor's reference data: snapshots, histories, the mail health document, the letters-awaiting
+fixtures and the reference pages' markup, all in the toy factory's names. Tests and tools/serve_sample.py read them;
+nothing writes them. load() decodes one; copy_tree() copies a sample folder (keeping file times).
 """
-import functools
 import json
 import os
-import re
 import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.realpath(os.path.join(HERE, ".."))
-DESIGN = os.path.join(REPO, "design")
+SAMPLES = os.path.join(REPO, "samples")
 sys.path.insert(0, os.path.join(REPO, "collector"))
 
 import factory_site  # noqa: E402
@@ -63,73 +56,17 @@ def toy_factory_toml(root, correspondence="correspondence", vault="vault", meter
     return "\n".join(lines) + extra
 
 
-def _load(*parts):
-    with open(os.path.join(DESIGN, *parts), encoding="utf-8") as f:
-        return json.load(f)
-
-
-SESSION_RE = re.compile(r"(?<![A-Za-z0-9_])claude_[a-z][a-z0-9_]*[a-z0-9]")
-
-
-@functools.lru_cache(maxsize=1)
-def sample_names():
-    """(roster stems, owner, design sessions) as the samples have them."""
-    snap = _load("fleet-monitor-handoff", "sample-snapshot.json")
-    roster = [a["name"] for a in snap["agents"] if a.get("kind") != "subagent"]
-    owner = _load("fleet-monitor-mail-health", "sample-mail-health.json")["groups"][-1]
-    sessions = set()
-    for base, _, files in os.walk(DESIGN):
-        for name in files:
-            path = os.path.join(base, name)
-            sessions.update(SESSION_RE.findall(os.path.relpath(path, DESIGN)))
-            if name.endswith((".json", ".md")):
-                with open(path, encoding="utf-8", errors="replace") as f:
-                    sessions.update(SESSION_RE.findall(f.read()))
-    return tuple(roster), owner, tuple(sorted(sessions))
-
-
-@functools.lru_cache(maxsize=1)
-def name_map():
-    """[(compiled pattern, replacement)] from the samples' names to the toy factory's, longest first."""
-    roster, owner, sessions = sample_names()
-    if len(roster) != len(TOY_ROSTER) or len(sessions) > len(TOY_SESSIONS):
-        raise AssertionError("the samples' roster (%d) or design sessions (%d) do not fit the toy factory"
-                             % (len(roster), len(sessions)))
-    pairs = list(zip(sessions, TOY_SESSIONS))
-    pairs += [(old + "_agent", toy[0] + "_prior") for old, toy in zip(roster, TOY_ROSTER)]
-    pairs += [(old, toy[0]) for old, toy in zip(roster, TOY_ROSTER) if old != toy[0]]
-    pairs += [(owner, TOY_OWNER), (owner[:1].upper() + owner[1:], TOY_OWNER_NAME)]
-    pairs.sort(key=lambda p: -len(p[0]))
-    return [(re.compile(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(old)), new) for old, new in pairs]
-
-
-def translate(value):
-    """Text, or decoded JSON (dict keys and strings), with the samples' names replaced by the toy factory's."""
-    if isinstance(value, str):
-        for pattern, new in name_map():
-            value = pattern.sub(new, value)
-        return value
-    if isinstance(value, dict):
-        return {translate(k): translate(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [translate(v) for v in value]
-    return value
+def path(*parts):
+    """A sample file's path under monitor/samples/."""
+    return os.path.join(SAMPLES, *parts)
 
 
 def load(*parts):
-    """A design sample, decoded and translated."""
-    return translate(_load(*parts))
+    """A sample, decoded."""
+    with open(path(*parts), encoding="utf-8") as f:
+        return json.load(f)
 
 
 def copy_tree(src, dst):
-    """Copy a sample folder with file and folder names and file contents translated."""
-    for base, dirs, files in os.walk(src):
-        rel = os.path.relpath(base, src)
-        out = os.path.join(dst, translate(rel)) if rel != "." else dst
-        os.makedirs(out, exist_ok=True)
-        for name in files:
-            with open(os.path.join(base, name), encoding="utf-8") as f:
-                text = f.read()
-            with open(os.path.join(out, translate(name)), "w", encoding="utf-8") as f:
-                f.write(translate(text))
-            shutil.copystat(os.path.join(base, name), os.path.join(out, translate(name)))
+    """Copy a sample folder, keeping file times."""
+    shutil.copytree(src, dst, dirs_exist_ok=True)

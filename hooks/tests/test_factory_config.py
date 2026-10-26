@@ -62,6 +62,13 @@ class TestDefaults(ConfigCase):
         c = self.load(root="~")
         self.assertEqual(c.root, os.path.realpath(os.path.expanduser("~")))
 
+    def test_a_relative_root_is_read_from_the_file_s_folder(self):
+        os.makedirs(os.path.join(self.sb, "tree"))
+        c = self.load(root=".")
+        self.assertEqual(c.root, os.path.realpath(self.sb))
+        c = self.load(root="tree")
+        self.assertEqual(c.root, os.path.realpath(os.path.join(self.sb, "tree")))
+
     def test_env_var_names_the_file(self):
         self.load()
         old = os.environ.get(factory_config.ENV)

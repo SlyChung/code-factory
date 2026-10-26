@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet Monitor · Health (lines)</title>
+<!-- Static reference render of the approved design (span=30d, charts=lines). Sample data, no JS: controls do not work here. -->
+<link rel="stylesheet" href="../static/fonts/plex.css">
+<style>
+body{margin:0}
+a{color:#a98cf0}a:hover{color:#c4b0f7}
+.hl{--bg:#0a0a0b;--lane:#151517;--lane2:#111113;--line:#26262a;--line2:#3d3d44;--fg:#ececef;--muted:#9c9ca5;--work:#a98cf0;--wait:#ffb22e;--red:#e5484d;--off:#5c5c64;--track:#26262b;--bar:#8a8a94;--bar2:#45454d;--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#9085e9;--s5:#d55181;--s6:#008300;--s7:#c98500;
+  min-height:100vh;background:var(--bg);color:var(--fg);font-family:"IBM Plex Sans","Helvetica Neue",sans-serif;font-size:15px;line-height:1.35}
+.hl.light{--bg:#ececee;--lane:#ffffff;--lane2:#f6f6f8;--line:#d9d9de;--line2:#adadb5;--fg:#111114;--muted:#53535c;--work:#6b3fd4;--wait:#a86500;--red:#c41f2e;--off:#8e8e96;--track:#e1e1e6;--bar:#6e6e78;--bar2:#c4c4cc;--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#6250d6;--s5:#e87ba4;--s6:#008300;--s7:#eda100}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:16px 28px;padding:16px 28px;border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-family:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;font-size:24px;font-weight:700;letter-spacing:.02em}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}
+.tab{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid transparent;color:var(--muted);font-family:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;font-size:15.5px;font-weight:600;text-decoration:none}
+.tab:hover{color:var(--fg)}
+.tab.on{background:var(--lane);color:var(--fg);border-color:var(--line);box-shadow:inset 0 -2px 0 var(--work)}
+.tab .badge{font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:600;background:var(--wait);color:#1c1300;padding:1px 7px}
+.clock{margin-left:auto;color:var(--muted);font-family:"IBM Plex Mono",monospace;font-size:14px}
+/* window bar */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:14px 28px;border-bottom:1px solid var(--line)}
+.segc{display:flex;flex-wrap:wrap;border:1px solid var(--line2)}
+.segc button{min-width:44px;min-height:44px;padding:0 14px;border:0;border-right:1px solid var(--line2);background:transparent;color:var(--muted);font-family:"IBM Plex Mono",monospace;font-size:13.5px;cursor:pointer}
+.segc button:last-child{border-right:0}
+.segc button:hover{color:var(--fg)}
+.segc button.on{background:var(--lane);color:var(--fg);box-shadow:inset 0 -2px 0 var(--work)}
+.cust{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.cust select{min-height:44px;padding:0 10px;background:var(--lane);color:var(--fg);border:1px solid var(--line2);border-radius:0;font-family:"IBM Plex Mono",monospace;font-size:13px}
+.win{display:flex;flex-direction:column;gap:2px}
+.win b{font-family:"IBM Plex Mono",monospace;font-size:14px;font-weight:500}
+.win span{font-size:12.5px;color:var(--muted)}
+.win .thin{color:var(--fg);font-weight:700}
+.src{margin-left:auto;font-size:12px;color:var(--muted);max-width:340px;text-align:right}
+/* headline tiles */
+.strip{padding:18px 28px 6px}
+.sh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:10px}
+.sh h2,.ph h2{margin:0;font-family:"IBM Plex Sans Condensed",sans-serif;font-size:13.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+.sh span,.ph span{font-size:13px;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;gap:4px;min-width:0;padding:14px 16px 12px;background:var(--lane);border:1px solid var(--line)}
+.tile.amb{border-color:var(--wait)}
+.tile.lead{border-color:var(--line2)}
+.tk{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);min-height:30px}
+.tv{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.tv b{font-family:"IBM Plex Mono",monospace;font-size:34px;font-weight:700;line-height:1.05}
+.tile.amb .tv b{color:var(--wait)}
+.tv span{font-size:13px;color:var(--muted)}
+.tn{font-size:12px;color:var(--muted)}
+.td{font-family:"IBM Plex Mono",monospace;font-size:12.5px;font-weight:700}
+.td.good{color:var(--work)}.td.bad{color:var(--red)}.td.flat{color:var(--muted);font-weight:500}
+.spk{display:block;width:100%;height:34px;margin-top:4px;overflow:visible}
+.spk .sl{fill:none;stroke:var(--fg);stroke-width:1.75px;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.spk .tg{fill:none;stroke:var(--muted);stroke-width:1px;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+.spk .um{stroke:var(--line2);stroke-width:1px;vector-effect:non-scaling-stroke}
+.dots{position:relative;height:0}
+.dot{position:absolute;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;background:var(--fg)}
+.sx{display:flex;justify-content:space-between;font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--muted)}
+/* time panels */
+.panel{margin:18px 28px 0;border:1px solid var(--line);background:var(--lane2)}
+.ph{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.legend{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:12px;color:var(--muted)}
+.legend .sw{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px}
+.ramp{display:inline-flex;align-items:center;gap:2px}
+.ramp i{display:block;width:12px;height:12px}
+.tbody{padding:8px 18px 14px}
+.hrow{display:grid;grid-template-columns:200px minmax(0,1fr) 230px;column-gap:20px;align-items:stretch}
+.lab{display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:0}
+.k{font-size:11.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.sub{font-size:12.5px;color:var(--muted)}
+.big{font-family:"IBM Plex Mono",monospace;font-size:26px;font-weight:700;line-height:1.1}
+.big.amb{color:var(--wait)}
+.side{display:flex;flex-direction:column;justify-content:center;gap:5px;font-size:12.5px;color:var(--muted);min-width:0}
+.side b{color:var(--fg);font-family:"IBM Plex Mono",monospace;font-weight:500}
+.side .amb{color:var(--wait);font-weight:700}
+.plot{position:relative;min-width:0}
+.lane{height:66px}
+.mlane{position:absolute;inset:0}
+.flag{position:absolute;transform:translateX(-1px);white-space:nowrap;font-size:11.5px;line-height:18px;padding:0 6px 0 5px;border-left:2px solid var(--muted);background:var(--lane2);color:var(--muted);cursor:pointer;font-family:inherit;text-align:left;border-top:0;border-right:0;border-bottom:0}
+.flag b{font-family:"IBM Plex Mono",monospace;font-weight:500;margin-right:5px;color:var(--fg)}
+.flag.other{border-left:2px dashed var(--off);color:var(--off)}.flag.other b{color:var(--off)}
+.flag.base{border-left-width:3px;border-left-color:var(--fg)}
+.flag.prop{border-left:2px dashed var(--work)}
+.flag.sel{color:var(--fg);font-weight:700;border-left-color:var(--work);box-shadow:inset 0 -2px 0 var(--work)}
+.flag.sel b{color:var(--work)}
+.ch{position:relative;border-left:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.ch.mail{height:190px}.ch.inbox{height:120px}
+.hg{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.yl{position:absolute;left:4px;transform:translateY(-50%);font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted);background:var(--lane2);padding:0 3px;z-index:2}
+.col{position:absolute;bottom:0;display:flex;flex-direction:column-reverse;gap:2px}
+.col i{display:block;flex:none;min-height:0}
+.col .dist{background:var(--bar)}
+.col .copy{background:var(--bar2)}
+.col.nw .dist{background:var(--bar2)}.col.nw .copy{background:var(--track)}
+.col.today i{background:repeating-linear-gradient(135deg,var(--bar) 0 2px,transparent 2px 5px)!important;box-shadow:inset 0 0 0 1px var(--bar)}
+.col .hands{background:var(--wait)}
+.col .dec{background:color-mix(in oklab,var(--wait) 42%,var(--lane2))}
+.col .aw{background:var(--line2)}
+.col .none{background:transparent;box-shadow:inset 0 0 0 1.5px var(--red)}
+.col.today .hands,.col.today .dec,.col.today .aw{opacity:.55}
+.frz{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,color-mix(in oklab,var(--muted) 16%,transparent) 0 2px,transparent 2px 7px)}
+.frz > span{position:absolute;top:4px;left:50%;transform:translateX(-50%);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);background:var(--lane2);padding:0 3px;white-space:nowrap}
+.mk{position:absolute;top:0;bottom:0;width:0;border-left:1px solid color-mix(in oklab,var(--fg) 55%,transparent);z-index:1;pointer-events:none}
+.mk.other{border-left:1px dashed var(--off)}
+.mk.base{border-left:2px solid var(--fg)}
+.mk.prop{border-left:1px dashed var(--work)}
+.mk.sel{border-left:2px solid var(--work)}
+.wb{position:absolute;top:0;bottom:0;pointer-events:none}
+.wb.b4{background:color-mix(in oklab,var(--muted) 12%,transparent)}
+.wb.af{background:color-mix(in oklab,var(--work) 14%,transparent)}
+.hov{position:absolute;top:0;bottom:0;background:color-mix(in oklab,var(--fg) 7%,transparent);outline:1px solid color-mix(in oklab,var(--fg) 35%,transparent);pointer-events:none;z-index:1}
+.hits{position:absolute;inset:0;display:grid;z-index:3}
+.hit{display:block;min-width:0;padding:0;margin:0;border:0;background:transparent;cursor:crosshair}
+.hit:focus-visible{outline:2px solid var(--work);outline-offset:-2px}
+.tip{position:absolute;top:8px;z-index:4;width:250px;padding:10px 12px;background:var(--lane);border:1px solid var(--line2);font-size:12.5px;line-height:1.45;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.tip b{display:block;font-family:"IBM Plex Mono",monospace;font-size:12.5px;margin-bottom:3px}
+.tip .r{display:flex;justify-content:space-between;gap:10px;color:var(--muted)}
+.tip .r span:last-child{font-family:"IBM Plex Mono",monospace;color:var(--fg)}
+.tip .nc{color:var(--muted);font-style:italic}
+.cells{position:relative;display:grid;column-gap:1px;height:22px}
+.c{min-width:0;background:var(--lane)}
+.c.l1{background:color-mix(in oklab,var(--work) 22%,var(--lane))}
+.c.l2{background:color-mix(in oklab,var(--work) 45%,var(--lane))}
+.c.l3{background:color-mix(in oklab,var(--work) 70%,var(--lane))}
+.c.l4{background:var(--work)}
+.c.nw{opacity:.45}
+.c.today{background:repeating-linear-gradient(135deg,color-mix(in oklab,var(--work) 45%,var(--lane)) 0 2px,var(--lane) 2px 5px)}
+.hm{min-height:28px;align-items:center}
+.hm .nm{flex:none;font-family:"IBM Plex Mono",monospace;font-weight:700;font-size:13.5px;white-space:nowrap}
+.hm .who{display:flex;align-items:baseline;gap:8px;min-width:0}
+.hm .md{min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.share{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+.share .trk{flex:1;height:6px;background:var(--track);position:relative}
+.share .fl{position:absolute;left:0;top:0;bottom:0;background:var(--muted)}
+.share b{font-family:"IBM Plex Mono",monospace;font-weight:500;color:var(--fg);min-width:44px;text-align:right}
+.nums{position:relative;height:20px;font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--muted)}
+.nums > span{position:absolute;top:2px;transform:translateX(-50%)}
+.nums > span.amb{color:var(--wait);font-weight:700}
+.ticks{position:relative;height:38px;font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--muted)}
+.ticks > span{position:absolute;top:4px;transform:translateX(-50%);white-space:nowrap;text-align:center;line-height:1.25}
+.ticks > span.nw{opacity:.6}
+.ticks .ta,.ticks .tb{display:block;font-weight:inherit;line-height:1.25}
+.ticks .now{color:var(--fg);font-weight:700}
+.sec{padding:14px 0 4px;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.colh{font-size:11.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);align-self:end;padding-bottom:4px}
+/* routing + conventions */
+.duo{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;margin:18px 28px 0}
+.duo .panel{margin:0}
+.rbody{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:22px;padding:16px 18px 18px}
+.mx{display:grid;grid-template-columns:96px repeat(7,minmax(0,1fr));gap:2px;font-family:"IBM Plex Mono",monospace;font-size:12px}
+.mx .sm{display:none}
+.mx .ax{display:flex;align-items:center;color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mx .cx{justify-content:center;font-size:11px;padding-bottom:4px;align-items:flex-end;height:30px;text-align:center;white-space:normal;line-height:1.1}
+.mx .cl{display:flex;align-items:center;justify-content:center;height:34px;background:var(--lane);color:var(--fg)}
+.mx .cl.l1{background:color-mix(in oklab,var(--work) 22%,var(--lane))}
+.mx .cl.l2{background:color-mix(in oklab,var(--work) 45%,var(--lane))}
+.mx .cl.l3{background:color-mix(in oklab,var(--work) 70%,var(--lane));color:#0a0a0b}
+.mx .cl.l4{background:var(--work);color:#0a0a0b}
+.hl.light .mx .cl.l3,.hl.light .mx .cl.l4{color:#ffffff}
+.mx .cl.z{color:var(--off)}
+.mx .cl.out{box-shadow:inset 0 0 0 1px var(--line2)}
+.mxk{margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
+.mxk .sw{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px;box-shadow:inset 0 0 0 1px var(--line2)}
+.rn{display:flex;flex-direction:column;gap:12px}
+.rel{padding:12px 14px;border:1px solid var(--line2);background:var(--lane)}
+.rel .tv b{font-size:30px}
+.tgt{position:relative;height:8px;margin:8px 0 6px;background:var(--track)}
+.tgt i{position:absolute;left:0;top:0;bottom:0;background:var(--work)}
+.tgt s{position:absolute;right:0;top:-4px;bottom:-4px;border-left:2px solid var(--fg)}
+.rl{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
+.rl span:first-child{color:var(--muted)}
+.rl b{font-family:"IBM Plex Mono",monospace;font-weight:500;font-size:15px}
+.rl em{font-style:normal;font-size:11.5px;color:var(--muted);margin-left:6px}
+.cv{padding:6px 18px 16px}
+.cr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.cr:last-child{border-bottom:0}
+.cr .n{font-size:14px}
+.cr b{font-family:"IBM Plex Mono",monospace;font-size:17px;font-weight:700;text-align:right}
+.cr .ctx{grid-column:1 / -1;font-size:12px;color:var(--muted)}
+.cr .mini{grid-column:1 / -1;position:relative;height:4px;background:var(--track);margin-top:4px}
+.cr .mini i{position:absolute;left:0;top:0;bottom:0;background:var(--muted)}
+/* upgrades */
+.ug{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:0}
+.ulist{border-right:1px solid var(--line)}
+.ui{display:grid;grid-template-columns:92px minmax(0,1fr);gap:2px 14px;width:100%;padding:12px 18px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;position:relative}
+.ui:last-child{border-bottom:0}
+.ui:hover{background:var(--lane)}
+.ui.sel{background:color-mix(in oklab,var(--work) 14%,var(--lane2));box-shadow:inset 3px 0 0 var(--work)}
+.ui .dt{font-family:"IBM Plex Mono",monospace;font-size:13.5px;font-weight:700;grid-row:1 / span 2}
+.ui .nmu{font-size:14.5px}
+.ui .mv{font-size:12px;color:var(--muted)}
+.ui .tg{display:inline-block;margin-left:6px;font-family:"IBM Plex Sans Condensed",sans-serif;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line2);padding:0 5px}
+.ui .tg.prop{color:var(--work);border-color:var(--work)}
+.ui.other .dt,.ui.other .nmu{color:var(--muted)}
+.card{padding:16px 22px 20px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.ck{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:12.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.ct{margin:0;font-size:20px;font-weight:600;line-height:1.25;text-wrap:pretty}
+.cwin{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:13px}
+.cwin dt{color:var(--muted)}
+.cwin dd{margin:0;font-family:"IBM Plex Mono",monospace;font-size:12.5px}
+.cwin .sw{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+.sw.b4{background:color-mix(in oklab,var(--muted) 35%,var(--lane))}.sw.af{background:color-mix(in oklab,var(--work) 45%,var(--lane))}
+.ba{display:flex;flex-direction:column;font-size:14px}
+.ba .bar0,.ba .brw{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:12px;align-items:baseline}
+.ba .bar0{padding:6px 0;border-bottom:1px solid var(--line2);font-family:"IBM Plex Sans Condensed",sans-serif;font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.ba .brw{padding:10px 0;border-bottom:1px solid var(--line)}
+.ba span:not(:first-child){text-align:right}
+.ba .brw span:not(:first-child){font-family:"IBM Plex Mono",monospace}
+.ba .good{color:var(--work);font-weight:700}.ba .bad{color:var(--red);font-weight:700}.ba .flat{color:var(--muted)}
+.warn{font-size:12.5px;color:var(--muted);border-left:3px solid var(--line2);padding:2px 0 2px 10px}
+.warn b{color:var(--fg)}
+.cempty{color:var(--muted);font-size:14px;line-height:1.5}
+.foot{margin:18px 28px 0;padding-bottom:40px;font-size:12px;color:var(--muted)}
+
+/* sparkline scale */
+.spw{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:6px;margin-top:6px}
+.spy{display:flex;flex-direction:column;justify-content:space-between;height:40px;font-family:"IBM Plex Mono",monospace;font-size:10.5px;line-height:1;color:var(--muted);text-align:right;transform:translateY(-1px)}
+.spb{position:relative;height:40px;border-left:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.spb .gt{position:absolute;left:0;right:0;top:0;border-top:1px dashed var(--line)}
+.spb svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.spb .sl{fill:none;stroke:var(--fg);stroke-width:1.75px;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.spb .tg{fill:none;stroke:var(--muted);stroke-width:1px;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+.spb .dot{position:absolute;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;background:var(--fg)}
+.spb .dot.last{width:7px;height:7px;margin:-3.5px 0 0 -3.5px;background:var(--work)}
+.sx{grid-column:2;display:flex;justify-content:space-between;margin-top:3px;font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--muted)}
+/* version badges */
+.vb{position:absolute;transform:translateX(-50%);min-width:26px;height:20px;padding:0 5px;border:1px solid color-mix(in oklab,var(--fg) 55%,transparent);background:var(--lane);color:var(--fg);font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:600;line-height:18px;cursor:pointer;z-index:2}
+.vb:hover{border-color:var(--fg)}
+.vb.other{border-style:dashed;border-color:var(--off);color:var(--off)}
+.vb.base{border:2px solid var(--fg);line-height:16px}
+.vb.prop{border-style:dashed;border-color:var(--work);color:var(--work)}
+.vb.sel{background:var(--work);border-color:var(--work);color:#0a0a0b}
+.hl.light .vb.sel{color:#ffffff}
+.mk{border-left-width:2px}
+.mk.other{border-left:1px dashed var(--off)}
+.era{position:absolute;height:0;border-top:2px solid var(--fg);z-index:2;pointer-events:none}
+.era::before,.era::after{content:"";position:absolute;top:-5px;height:8px;border-left:2px solid var(--fg)}
+.era::before{left:0}.era::after{right:0}
+.era{opacity:.8}
+.erow{height:30px}
+.eb{position:absolute;top:20px;height:0;border-top:2px solid var(--fg)}
+.eb::before,.eb::after{content:"";position:absolute;top:-5px;height:8px;border-left:2px solid var(--fg)}
+.eb::before{left:1px}.eb::after{right:1px}
+.eb > span{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);white-space:nowrap;font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:700;color:var(--fg);background:var(--lane2);padding:0 5px}
+.uk{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:2px 18px;padding:8px 0 4px}
+.uk button{display:grid;grid-template-columns:34px 44px minmax(0,1fr);align-items:baseline;gap:8px;min-height:30px;padding:4px 6px;border:0;background:transparent;color:var(--fg);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.uk button:hover{background:var(--lane)}
+.uk button.sel{background:color-mix(in oklab,var(--work) 14%,var(--lane2));box-shadow:inset 2px 0 0 var(--work)}
+.uk .v{font-family:"IBM Plex Mono",monospace;font-weight:700}
+.uk .d{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted)}
+.uk .other{color:var(--muted)}
+.uk .t{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-left:6px}
+.uk .t.prop{color:var(--work)}
+.ui .vv{font-family:"IBM Plex Mono",monospace;font-weight:700;margin-right:8px;color:var(--muted)}
+/* line charts */
+.lc{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:2;pointer-events:none}
+.ln{fill:none;stroke-width:2px;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.ln.files{stroke:var(--fg)}.ln.dist{stroke:var(--muted);stroke-dasharray:5 3}
+.ln.tot{stroke:var(--fg);stroke-width:1.5px;stroke-dasharray:2 3}
+.ln.hands{stroke:var(--wait)}.ln.dec{stroke:var(--wait);stroke-dasharray:6 3;opacity:.75}.ln.aw{stroke:var(--muted);stroke-width:1.75px}.ln.none{stroke:var(--red)}
+.pt{position:absolute;width:6px;height:6px;margin:-3px 0 0 -3px;z-index:3;pointer-events:none;background:var(--c,var(--fg))}
+.pt.nw{background:var(--lane2);box-shadow:inset 0 0 0 1.5px var(--c,var(--muted));opacity:.8}
+.pt.td{background:transparent;box-shadow:inset 0 0 0 1.5px var(--c,var(--fg))}
+.ch.snd{height:220px}
+.dl{position:absolute;left:0;transform:translateY(-50%);display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px;color:var(--fg)}
+.dl i{display:block;width:14px;height:3px;background:var(--c)}
+.dl b{font-family:"IBM Plex Mono",monospace;font-weight:500;color:var(--muted)}
+.sidel{position:relative}
+.lgs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
+.lgs i{display:inline-block;width:16px;height:3px;margin-right:6px;vertical-align:3px;background:var(--c)}
+.lgs i.dsh{background:repeating-linear-gradient(90deg,var(--c) 0 5px,transparent 5px 8px)}
+.lgi{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;padding:2px 0 8px;font-size:12.5px;color:var(--muted)}
+.lgk{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.lgk svg{width:26px;height:10px;overflow:visible}
+.lgk .ln{vector-effect:none;stroke-width:2.5px}
+.lgk b{font-family:"IBM Plex Mono",monospace;font-weight:500;color:var(--fg)}
+.lgk .bx-hands{fill:var(--wait)}.lgk .bx-dec{fill:color-mix(in oklab,var(--wait) 42%,var(--lane2))}.lgk .bx-aw{fill:var(--line2)}.lgk .bx-none{fill:none;stroke:var(--red);stroke-width:1.5px}.lgk .bx-tot{fill:none;stroke:var(--fg);stroke-width:1.5px;stroke-dasharray:2 2}
+/* design sessions */
+.dsx{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.dsh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:6px}
+.dsh .k{font-size:12px}
+.dsh span:last-child{font-size:12.5px;color:var(--muted)}
+.dst{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));font-size:13px}
+.dst > span + span{padding-left:12px}
+.dst > span{padding:7px 0;border-bottom:1px solid var(--line)}
+.dst .hd{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border-bottom-color:var(--line2)}
+.dst .nm{font-family:"IBM Plex Mono",monospace;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dst .n,.dst .hd.n{font-family:"IBM Plex Mono",monospace;text-align:right}
+.dst .hd.n{font-family:"IBM Plex Sans Condensed",sans-serif}
+.dst .tot{font-weight:700;border-bottom:0}
+.dst .new{font-family:"IBM Plex Sans Condensed",sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.1em;color:var(--work);margin-left:6px}
+@media (max-width:1180px){
+  .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .duo{grid-template-columns:minmax(0,1fr)}
+  .hrow{grid-template-columns:170px minmax(0,1fr) 190px}
+}
+@media (max-width:820px){
+  .top,.bar{padding-left:14px;padding-right:14px}.clock{margin-left:0}
+  .src{margin-left:0;text-align:left}
+  .strip{padding:14px 14px 4px}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .tile{padding:12px}
+  .tv b{font-size:26px}
+  .panel,.duo{margin-left:14px;margin-right:14px}
+  .tbody{padding:6px 10px 12px}
+  .hrow{grid-template-columns:minmax(0,1fr)}
+  .side,.colh,.nums,.share,.hrow > div:empty{display:none}
+  .lab{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;gap:2px 10px;padding:12px 0 6px}
+  .lab .sub{display:none}.lab .big{font-size:18px}
+  .hm{min-height:0;row-gap:2px;padding-top:4px}
+  .mx .lg{display:none}.mx .sm{display:inline}
+  .lane{height:46px}.vb{min-width:22px;font-size:10.5px;padding:0 3px}
+  .uk button{grid-template-columns:28px 40px minmax(0,1fr)}
+  .dst{font-size:12px}
+  .sidel{display:block!important;height:auto!important}.dl{position:static;transform:none;display:inline-flex;margin:4px 12px 0 0}
+  .ch.snd{height:180px}
+  .eb.nr > span{display:none}.eb > span{font-size:10.5px}
+  .ch.mail{height:150px}.ch.inbox{height:100px}
+  .hm .md{display:none}.hm .nm{font-size:11.5px}
+  .tip{width:200px}
+  .ticks > span.mid{display:none}
+  .rbody{grid-template-columns:minmax(0,1fr);padding:12px 10px 14px}
+  .mx{grid-template-columns:54px repeat(7,minmax(0,1fr))}
+  .mx .cx{font-size:9.5px;height:26px}.mx .cl{height:30px;font-size:11px}
+  .ug{grid-template-columns:minmax(0,1fr)}
+  .ulist{border-right:0;border-bottom:1px solid var(--line)}
+  .ui{padding:10px 12px}
+  .card{padding:14px 12px 16px}
+  .cv{padding:4px 12px 12px}
+  .frz > span{display:none}
+  .legend{margin-left:0}
+  .foot{margin:16px 14px 0;padding-bottom:28px}
+}
+</style>
+</head>
+<body>
+
+
+<div class="hl">
+  <header class="top">
+    <h1>FLEET</h1>
+    <nav class="tabs" aria-label="Views"><a class="tab" href="strips-awaiting.html">Strips</a><a class="tab" href="wall-awaiting.html">Wall</a><a class="tab" href="lanes-awaiting.html">Lanes</a><a class="tab" href="history-awaiting.html">History</a><a class="tab" href="mail-waits.html">Mail <span class="badge">3</span></a><a class="tab on" href="health.html" aria-current="page">Health</a></nav>
+    <span class="clock">Mon 12 Oct · 12:00:00 · mail recomputed 03:00</span>
+  </header>
+
+  <div class="bar">
+    <div class="segc" role="group" aria-label="Window">
+      <button class="" type="button" aria-pressed="false">7 d</button><button class="on" type="button" aria-pressed="true">30 d</button><button class="" type="button" aria-pressed="false">All</button><button class="" type="button" aria-pressed="false">Since 10-10</button><button class="" type="button" aria-pressed="false">Custom</button>
+    </div>
+    
+    <div class="win"><b>Sat 12 Sep → Sun 11 Oct · 30 days</b><span class="">13 working days · today shown, not counted</span></div>
+    <span class="src">From the mailboxes the collector already reads. Numbers only: no letter text, no ask lines, no titles.</span>
+  </div>
+
+  <section class="strip" aria-labelledby="strip-h">
+    <div class="sh"><h2 id="strip-h">Headline</h2><span>Values are for the window; sparklines show the last 14 days, working days only. Change compares the 2 working days since the last upgrade in force (10-10, fleet move) with the 4 before it.</span></div>
+    <div class="tiles">
+      
+        <div class="tile">
+          <span class="tk">Distinct letters</span>
+          <span class="tv"><b>123</b><span>per working day</span></span>
+          <span class="tn">on 13 working days</span>
+          <span class="td good">▼ −13% since 10-10</span>
+          <div class="spw" aria-hidden="true">
+            <span class="spy"><span>200</span><span>100</span><span>0</span></span>
+            <div class="spb">
+              <span class="gt"></span>
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="tg" d=""></path><path class="sl" d="M7.69 42.00L15.38 40.00L30.77 41.00L53.85 41.00L61.54 47.50L92.31 53.50L100.00 46.00"></path></svg>
+              <span class="dot" style="left: 7.69%; top: 42%"></span><span class="dot" style="left: 15.38%; top: 40%"></span><span class="dot" style="left: 30.77%; top: 41%"></span><span class="dot" style="left: 53.85%; top: 41%"></span><span class="dot" style="left: 61.54%; top: 47.5%"></span><span class="dot" style="left: 92.31%; top: 53.5%"></span><span class="dot last" style="left: 100%; top: 46%"></span>
+            </div>
+            <span class="sx"><span>09-28</span><span>last 108</span><span>10-11</span></span>
+          </div>
+        </div>
+      
+        <div class="tile">
+          <span class="tk">Words of mail</span>
+          <span class="tv"><b>64k</b><span>per working day</span></span>
+          <span class="tn">on 13 working days</span>
+          <span class="td good">▼ −11% since 10-10</span>
+          <div class="spw" aria-hidden="true">
+            <span class="spy"><span>50k</span><span>25k</span><span>0</span></span>
+            <div class="spb">
+              <span class="gt"></span>
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="tg" d=""></path><path class="sl" d="M7.69 23.95L15.38 25.31L30.77 22.43L53.85 24.32L61.54 33.17L92.31 41.52L100.00 27.31"></path></svg>
+              <span class="dot" style="left: 7.69%; top: 23.95%"></span><span class="dot" style="left: 15.38%; top: 25.31%"></span><span class="dot" style="left: 30.77%; top: 22.43%"></span><span class="dot" style="left: 53.85%; top: 24.32%"></span><span class="dot" style="left: 61.54%; top: 33.17%"></span><span class="dot" style="left: 92.31%; top: 41.52%"></span><span class="dot last" style="left: 100%; top: 27.31%"></span>
+            </div>
+            <span class="sx"><span>09-28</span><span>last 36k</span><span>10-11</span></span>
+          </div>
+        </div>
+      
+        <div class="tile">
+          <span class="tk">Letters to Amelia</span>
+          <span class="tv"><b>8.1</b><span>per working day</span></span>
+          <span class="tn">on 13 working days</span>
+          <span class="td good">▼ −35% since 10-10</span>
+          <div class="spw" aria-hidden="true">
+            <span class="spy"><span>20</span><span>10</span><span>0</span></span>
+            <div class="spb">
+              <span class="gt"></span>
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="tg" d=""></path><path class="sl" d="M7.69 55.00L15.38 30.00L30.77 35.00L53.85 35.00L61.54 55.00L92.31 55.00L100.00 65.00"></path></svg>
+              <span class="dot" style="left: 7.69%; top: 55%"></span><span class="dot" style="left: 15.38%; top: 30%"></span><span class="dot" style="left: 30.77%; top: 35%"></span><span class="dot" style="left: 53.85%; top: 35%"></span><span class="dot" style="left: 61.54%; top: 55%"></span><span class="dot" style="left: 92.31%; top: 55%"></span><span class="dot last" style="left: 100%; top: 65%"></span>
+            </div>
+            <span class="sx"><span>09-28</span><span>last 7</span><span>10-11</span></span>
+          </div>
+        </div>
+      
+        <div class="tile">
+          <span class="tk">Hands share of his mail</span>
+          <span class="tv"><b>24%</b><span>of 141 asks</span></span>
+          <span class="tn">on 13 working days</span>
+          <span class="td flat">▲ +53% since 10-10</span>
+          <div class="spw" aria-hidden="true">
+            <span class="spy"><span>100%</span><span>50%</span><span>0</span></span>
+            <div class="spb">
+              <span class="gt"></span>
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="tg" d=""></path><path class="sl" d="M7.69 66.67L15.38 71.43L30.77 76.92L53.85 84.62L61.54 44.44L92.31 66.67L100.00 42.86"></path></svg>
+              <span class="dot" style="left: 7.69%; top: 66.67%"></span><span class="dot" style="left: 15.38%; top: 71.43%"></span><span class="dot" style="left: 30.77%; top: 76.92%"></span><span class="dot" style="left: 53.85%; top: 84.62%"></span><span class="dot" style="left: 61.54%; top: 44.44%"></span><span class="dot" style="left: 92.31%; top: 66.67%"></span><span class="dot last" style="left: 100%; top: 42.86%"></span>
+            </div>
+            <span class="sx"><span>09-28</span><span>last 57%</span><span>10-11</span></span>
+          </div>
+        </div>
+      
+        <div class="tile amb">
+          <span class="tk">Open items</span>
+          <span class="tv"><b>9</b><span>7 d oldest</span></span>
+          <span class="tn">now · oldest from Mon 05 Oct</span>
+          <span class="td flat">no change since 10-10</span>
+          <div class="spw" aria-hidden="true">
+            <span class="spy"><span>10</span><span>5</span><span>0</span></span>
+            <div class="spb">
+              <span class="gt"></span>
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="tg" d=""></path><path class="sl" d="M7.69 100.00L15.38 100.00L30.77 100.00L53.85 70.00L61.54 10.00L92.31 10.00L100.00 20.00"></path></svg>
+              <span class="dot" style="left: 7.69%; top: 100%"></span><span class="dot" style="left: 15.38%; top: 100%"></span><span class="dot" style="left: 30.77%; top: 100%"></span><span class="dot" style="left: 53.85%; top: 70%"></span><span class="dot" style="left: 61.54%; top: 10%"></span><span class="dot" style="left: 92.31%; top: 10%"></span><span class="dot last" style="left: 100%; top: 20%"></span>
+            </div>
+            <span class="sx"><span>09-28</span><span>last 8</span><span>10-11</span></span>
+          </div>
+        </div>
+      
+        <div class="tile lead">
+          <span class="tk">Work released by the orchestrator</span>
+          <span class="tv"><b>73%</b><span>target 100%</span></span>
+          <span class="tn">on 13 working days</span>
+          <span class="td bad">▼ −29% since 10-10</span>
+          <div class="spw" aria-hidden="true">
+            <span class="spy"><span>100%</span><span>50%</span><span>0</span></span>
+            <div class="spb">
+              <span class="gt"></span>
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="tg" d="M0 0.00L100 0.00"></path><path class="sl" d="M7.69 14.29L15.38 12.20L30.77 10.26L53.85 14.29L61.54 42.00L92.31 44.44L100.00 43.40"></path></svg>
+              <span class="dot" style="left: 7.69%; top: 14.29%"></span><span class="dot" style="left: 15.38%; top: 12.2%"></span><span class="dot" style="left: 30.77%; top: 10.26%"></span><span class="dot" style="left: 53.85%; top: 14.29%"></span><span class="dot" style="left: 61.54%; top: 42%"></span><span class="dot" style="left: 92.31%; top: 44.44%"></span><span class="dot last" style="left: 100%; top: 43.4%"></span>
+            </div>
+            <span class="sx"><span>09-28</span><span>last 57%</span><span>10-11</span></span>
+          </div>
+        </div>
+      
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="daily-h">
+    <div class="ph">
+      <h2 id="daily-h">Daily mail and Amelia's inbox</h2>
+      <span>One column per day. Grey days had fewer than 20 letter files and are not in any average.</span>
+      <div class="legend">
+        
+        
+        <span class="lgs"><span><i style="--c: var(--fg)"></i>letter files</span><span><i class="dsh" style="--c: var(--muted)"></i>distinct letters</span></span>
+        <span><i class="sw" style="box-shadow: inset 0 0 0 1.5px var(--muted)"></i>not a working day</span>
+        
+        <span><i class="sw" style="height: 0; border-top: 2px solid var(--fg); vertical-align: 3px"></i>average per working day between versions</span>
+        <span><i class="sw" style="background: color-mix(in oklab,var(--work) 14%,transparent); box-shadow: inset 0 0 0 1px var(--work)"></i>10-06: after</span>
+        <span><i class="sw" style="background: color-mix(in oklab,var(--muted) 18%,transparent); box-shadow: inset 0 0 0 1px var(--line2)"></i>before</span>
+      </div>
+    </div>
+    <div class="tbody">
+      <div class="hrow">
+        <div class="lab"><span class="k">Versions</span><span class="sub">upgrades listed below the chart</span></div>
+        <div class="plot lane">
+          <div class="mlane">
+            <button class="vb" type="button" style="left: 51.613%; top: 4px" title="v1 · 09-28 · Rebuild: review after merge, caps, write only when blocked or done" aria-label="v1 · 09-28 · Rebuild: review after merge, caps, write only when blocked or done" aria-pressed="false">v1</button><button class="vb other" type="button" style="left: 54.839%; top: 28px" title="v2 · 09-29 · Write fence installed (safety, not mail)" aria-label="v2 · 09-29 · Write fence installed (safety, not mail)" aria-pressed="false">v2</button><button class="vb other" type="button" style="left: 74.194%; top: 4px" title="v3 · 10-05 · Usage gate at 87% (usage, not mail)" aria-label="v3 · 10-05 · Usage gate at 87% (usage, not mail)" aria-pressed="false">v3</button><button class="vb sel" type="button" style="left: 77.419%; top: 28px" title="v4 · 10-06 · No reversible asks to Amelia; the done-or-blocked digest" aria-label="v4 · 10-06 · No reversible asks to Amelia; the done-or-blocked digest" aria-pressed="true">v4</button><button class="vb" type="button" style="left: 80.645%; top: 4px" title="v5 · 10-07 · WO numbers in filenames; supersede instead of resend" aria-label="v5 · 10-07 · WO numbers in filenames; supersede instead of resend" aria-pressed="false">v5</button><button class="vb base" type="button" style="left: 90.323%; top: 4px" title="v6 · 10-10 · Fleet move: names, envs, folders" aria-label="v6 · 10-10 · Fleet move: names, envs, folders" aria-pressed="false">v6</button><button class="vb prop" type="button" style="left: 96.774%; top: 4px" title="v7 · 10-12 · Work orders only from the orchestrator; vault sends tasks (proposed, awaiting charters)" aria-label="v7 · 10-12 · Work orders only from the orchestrator; vault sends tasks (proposed, awaiting charters)" aria-pressed="false">v7</button>
+          </div>
+        </div>
+        <div></div>
+      </div>
+
+      <div class="hrow">
+        <div class="lab"><span class="sub">average per working day between versions</span></div>
+        <div class="plot erow"><span class="eb" style="left: 0%; width: 51.613%" title="Average letter files per working day, 09-12 to 09-27 (6 working days)"><span>169/day</span></span><span class="eb" style="left: 51.613%; width: 25.806%" title="Average letter files per working day, 09-28 to 10-05 (4 working days)"><span>124/day</span></span><span class="eb nr" style="left: 77.419%; width: 3.226%" title="Average letter files per working day, 10-06 to 10-06 (1 working days)"><span>163/day</span></span><span class="eb nr" style="left: 90.323%; width: 6.452%" title="Average letter files per working day, 10-10 to 10-11 (2 working days)"><span>157/day</span></span></div>
+        <div></div>
+      </div>
+      <div class="hrow">
+        <div class="lab">
+          <span class="k">Letter files per day</span>
+          <span class="big">153</span>
+          <span class="sub">per working day · 123 distinct · copy share 20%</span>
+          <span class="sub">64k words of mail per working day</span>
+        </div>
+        <div class="plot ch mail" role="img" aria-label="Letter files per day, Sat 12 Sep to Sun 11 Oct. 153 per working day.">
+          <span class="hg" style="top: 50%"></span><span class="hg" style="top: 0%"></span>
+          <span class="frz" style="left: 80.645%; width: 9.677%"><span>freeze</span></span>
+          <span class="wb b4" style="left: 54.839%; width: 22.581%"></span><span class="wb af" style="left: 77.419%; width: 3.226%"></span>
+          
+          <span class="mk" style="left: 51.613%"></span><span class="mk other" style="left: 54.839%"></span><span class="mk other" style="left: 74.194%"></span><span class="mk sel" style="left: 77.419%"></span><span class="mk" style="left: 80.645%"></span><span class="mk base" style="left: 90.323%"></span><span class="mk prop" style="left: 96.774%"></span>
+          
+            <svg class="lc" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="ln dist" d="M80.65 53.20L112.90 47.60L177.42 32.00L306.45 40.40L338.71 49.20L403.23 50.40L564.52 53.60L596.77 52.00L661.29 52.80L758.06 52.80L790.32 58.00L919.35 62.80L951.61 56.80"></path><path class="ln files" d="M80.65 42.40L112.90 35.20L177.42 16.00L306.45 26.00L338.71 36.80L403.23 38.40L564.52 51.60L596.77 49.20L661.29 50.40L758.06 50.40L790.32 34.80L919.35 42.00L951.61 32.40"></path></svg>
+            <span class="pt nw" style="left: 1.613%; top: 96.8%; --c: var(--fg)"></span><span class="pt nw" style="left: 4.839%; top: 94.8%; --c: var(--fg)"></span><span class="pt" style="left: 8.065%; top: 42.4%; --c: var(--fg)"></span><span class="pt" style="left: 11.29%; top: 35.2%; --c: var(--fg)"></span><span class="pt nw" style="left: 14.516%; top: 98%; --c: var(--fg)"></span><span class="pt" style="left: 17.742%; top: 16%; --c: var(--fg)"></span><span class="pt nw" style="left: 20.968%; top: 97.6%; --c: var(--fg)"></span><span class="pt nw" style="left: 24.194%; top: 97.6%; --c: var(--fg)"></span><span class="pt nw" style="left: 27.419%; top: 98%; --c: var(--fg)"></span><span class="pt" style="left: 30.645%; top: 26%; --c: var(--fg)"></span><span class="pt" style="left: 33.871%; top: 36.8%; --c: var(--fg)"></span><span class="pt nw" style="left: 37.097%; top: 95.6%; --c: var(--fg)"></span><span class="pt" style="left: 40.323%; top: 38.4%; --c: var(--fg)"></span><span class="pt nw" style="left: 43.548%; top: 94.8%; --c: var(--fg)"></span><span class="pt nw" style="left: 46.774%; top: 98%; --c: var(--fg)"></span><span class="pt nw" style="left: 50%; top: 95.6%; --c: var(--fg)"></span><span class="pt nw" style="left: 53.226%; top: 96.4%; --c: var(--fg)"></span><span class="pt" style="left: 56.452%; top: 51.6%; --c: var(--fg)"></span><span class="pt" style="left: 59.677%; top: 49.2%; --c: var(--fg)"></span><span class="pt nw" style="left: 62.903%; top: 96%; --c: var(--fg)"></span><span class="pt" style="left: 66.129%; top: 50.4%; --c: var(--fg)"></span><span class="pt nw" style="left: 69.355%; top: 94.8%; --c: var(--fg)"></span><span class="pt nw" style="left: 72.581%; top: 95.6%; --c: var(--fg)"></span><span class="pt" style="left: 75.806%; top: 50.4%; --c: var(--fg)"></span><span class="pt" style="left: 79.032%; top: 34.8%; --c: var(--fg)"></span><span class="pt nw" style="left: 82.258%; top: 98%; --c: var(--fg)"></span><span class="pt nw" style="left: 85.484%; top: 98.4%; --c: var(--fg)"></span><span class="pt nw" style="left: 88.71%; top: 97.6%; --c: var(--fg)"></span><span class="pt" style="left: 91.935%; top: 42%; --c: var(--fg)"></span><span class="pt" style="left: 95.161%; top: 32.4%; --c: var(--fg)"></span><span class="pt td" style="left: 98.387%; top: 71.6%; --c: var(--fg)"></span>
+          
+          <span class="era" style="left: 0%; width: 51.613%; top: 32.47%" title="Average letter files per working day, 09-12 to 09-27 (6 working days)"></span><span class="era" style="left: 51.613%; width: 25.806%; top: 50.4%" title="Average letter files per working day, 09-28 to 10-05 (4 working days)"></span><span class="era" style="left: 77.419%; width: 3.226%; top: 34.8%" title="Average letter files per working day, 10-06 to 10-06 (1 working days)"></span><span class="era" style="left: 90.323%; width: 6.452%; top: 37.2%" title="Average letter files per working day, 10-10 to 10-11 (2 working days)"></span>
+          
+          <span class="yl" style="top: 50%">125</span><span class="yl" style="top: 0%">250</span>
+          <div class="hits" style="grid-template-columns: repeat(31, minmax(0, 1fr))"><button class="hit" type="button" aria-label="Sat 12 Sep, not a working day: 8 letter files, 6 distinct, 4.4k words"></button><button class="hit" type="button" aria-label="Sun 13 Sep, not a working day: 13 letter files, 11 distinct, 8.0k words"></button><button class="hit" type="button" aria-label="Mon 14 Sep: 144 letter files, 117 distinct, 82k words"></button><button class="hit" type="button" aria-label="Tue 15 Sep: 162 letter files, 131 distinct, 100k words"></button><button class="hit" type="button" aria-label="Wed 16 Sep, not a working day: 5 letter files, 4 distinct, 3.1k words"></button><button class="hit" type="button" aria-label="Thu 17 Sep: 210 letter files, 170 distinct, 130k words"></button><button class="hit" type="button" aria-label="Fri 18 Sep, not a working day: 6 letter files, 5 distinct, 2.9k words"></button><button class="hit" type="button" aria-label="Sat 19 Sep, not a working day: 6 letter files, 5 distinct, 3.6k words"></button><button class="hit" type="button" aria-label="Sun 20 Sep, not a working day: 5 letter files, 4 distinct, 2.6k words"></button><button class="hit" type="button" aria-label="Mon 21 Sep: 185 letter files, 149 distinct, 105k words"></button><button class="hit" type="button" aria-label="Tue 22 Sep: 158 letter files, 127 distinct, 87k words"></button><button class="hit" type="button" aria-label="Wed 23 Sep, not a working day: 11 letter files, 9 distinct, 5.7k words"></button><button class="hit" type="button" aria-label="Thu 24 Sep: 154 letter files, 124 distinct, 82k words"></button><button class="hit" type="button" aria-label="Fri 25 Sep, not a working day: 13 letter files, 11 distinct, 7.0k words"></button><button class="hit" type="button" aria-label="Sat 26 Sep, not a working day: 5 letter files, 4 distinct, 2.9k words"></button><button class="hit" type="button" aria-label="Sun 27 Sep, not a working day: 11 letter files, 9 distinct, 6.0k words"></button><button class="hit" type="button" aria-label="Mon 28 Sep, not a working day: 9 letter files, 9 distinct, 4.1k words"></button><button class="hit" type="button" aria-label="Tue 29 Sep: 121 letter files, 116 distinct, 38k words"></button><button class="hit" type="button" aria-label="Wed 30 Sep: 127 letter files, 120 distinct, 37k words"></button><button class="hit" type="button" aria-label="Thu 01 Oct, not a working day: 10 letter files, 10 distinct, 2.7k words"></button><button class="hit" type="button" aria-label="Fri 02 Oct: 124 letter files, 118 distinct, 39k words"></button><button class="hit" type="button" aria-label="Sat 03 Oct, not a working day: 13 letter files, 12 distinct, 4.2k words"></button><button class="hit" type="button" aria-label="Sun 04 Oct, not a working day: 11 letter files, 10 distinct, 3.2k words"></button><button class="hit" type="button" aria-label="Mon 05 Oct: 124 letter files, 118 distinct, 38k words"></button><button class="hit" type="button" aria-label="Tue 06 Oct: 163 letter files, 105 distinct, 33k words"></button><button class="hit" type="button" aria-label="Wed 07 Oct, not a working day: 5 letter files, 4 distinct, 1.4k words"></button><button class="hit" type="button" aria-label="Thu 08 Oct, not a working day: 4 letter files, 3 distinct, 1.1k words"></button><button class="hit" type="button" aria-label="Fri 09 Oct, not a working day: 6 letter files, 4 distinct, 1.4k words"></button><button class="hit" type="button" aria-label="Sat 10 Oct: 145 letter files, 93 distinct, 29k words"></button><button class="hit" type="button" aria-label="Sun 11 Oct: 169 letter files, 108 distinct, 36k words"></button><button class="hit" type="button" aria-label="Mon 12 Oct, today so far: 71 letter files, 52 distinct, 16k words"></button></div>
+          
+        </div>
+        <div class="side">
+          <span class="k">In this window</span>
+          <span>median letter <b>525 words</b></span>
+          <span>over the 400-word cap <b>49%</b></span>
+          <span>letter files <b>2,127</b> on <b>30</b> days</span>
+        </div>
+      </div>
+
+      
+      
+      <div class="hrow" style="margin-top: 16px">
+        <div class="lab"><span class="k">Sent by</span><span class="sub">letter files per working day, by sender group; the label shows each group's share</span></div>
+        <div class="plot ch snd" role="img" aria-label="Letter files per day by sender group: vault 27%, orch 30%, trades 20%, daemons 10%, design 8%, amelia 4%, insp 1%">
+          <span class="hg" style="top: 50%"></span><span class="hg" style="top: 0%"></span>
+          <span class="frz" style="left: 80.645%; width: 9.677%"></span>
+          <span class="wb b4" style="left: 54.839%; width: 22.581%"></span><span class="wb af" style="left: 77.419%; width: 3.226%"></span>
+          <span class="mk" style="left: 51.613%"></span><span class="mk other" style="left: 54.839%"></span><span class="mk other" style="left: 74.194%"></span><span class="mk sel" style="left: 77.419%"></span><span class="mk" style="left: 80.645%"></span><span class="mk base" style="left: 90.323%"></span><span class="mk prop" style="left: 96.774%"></span>
+          <svg class="lc" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="ln" d="M80.65 61.00L112.90 52.00L177.42 35.00L306.45 45.00L338.71 51.00L403.23 53.00L564.52 76.00L596.77 70.00L661.29 70.00L758.06 72.00L790.32 58.00L919.35 62.00L951.61 56.00" style="stroke: var(--s1)"></path><path class="ln" d="M80.65 56.00L112.90 54.00L177.42 39.00L306.45 50.00L338.71 55.00L403.23 56.00L564.52 53.00L596.77 49.00L661.29 56.00L758.06 49.00L790.32 63.00L919.35 66.00L951.61 60.00" style="stroke: var(--s2)"></path><path class="ln" d="M80.65 99.00L112.90 99.00L177.42 99.00L306.45 99.00L338.71 99.00L403.23 99.00L564.52 99.00L596.77 100.00L661.29 100.00L758.06 100.00L790.32 94.00L919.35 96.00L951.61 95.00" style="stroke: var(--s3)"></path><path class="ln" d="M80.65 71.00L112.90 71.00L177.42 60.00L306.45 66.00L338.71 71.00L403.23 72.00L564.52 78.00L596.77 79.00L661.29 77.00L758.06 77.00L790.32 58.00L919.35 63.00L951.61 60.00" style="stroke: var(--s4)"></path><path class="ln" d="M80.65 86.00L112.90 81.00L177.42 80.00L306.45 76.00L338.71 85.00L403.23 85.00L564.52 88.00L596.77 89.00L661.29 87.00L758.06 91.00L790.32 84.00L919.35 87.00L951.61 83.00" style="stroke: var(--s5)"></path><path class="ln" d="M80.65 88.00L112.90 88.00L177.42 85.00L306.45 86.00L338.71 87.00L403.23 87.00L564.52 88.00L596.77 89.00L661.29 90.00L758.06 90.00L790.32 86.00L919.35 86.00L951.61 84.00" style="stroke: var(--s6)"></path><path class="ln" d="M80.65 95.00L112.90 93.00L177.42 92.00L306.45 93.00L338.71 94.00L403.23 94.00L564.52 97.00L596.77 97.00L661.29 96.00L758.06 97.00L790.32 94.00L919.35 95.00L951.61 93.00" style="stroke: var(--s7)"></path></svg>
+          <span class="pt" style="left: 8.065%; top: 61%; --c: var(--s1)"></span><span class="pt" style="left: 11.29%; top: 52%; --c: var(--s1)"></span><span class="pt" style="left: 17.742%; top: 35%; --c: var(--s1)"></span><span class="pt" style="left: 30.645%; top: 45%; --c: var(--s1)"></span><span class="pt" style="left: 33.871%; top: 51%; --c: var(--s1)"></span><span class="pt" style="left: 40.323%; top: 53%; --c: var(--s1)"></span><span class="pt" style="left: 56.452%; top: 76%; --c: var(--s1)"></span><span class="pt" style="left: 59.677%; top: 70%; --c: var(--s1)"></span><span class="pt" style="left: 66.129%; top: 70%; --c: var(--s1)"></span><span class="pt" style="left: 75.806%; top: 72%; --c: var(--s1)"></span><span class="pt" style="left: 79.032%; top: 58%; --c: var(--s1)"></span><span class="pt" style="left: 91.935%; top: 62%; --c: var(--s1)"></span><span class="pt" style="left: 95.161%; top: 56%; --c: var(--s1)"></span><span class="pt td" style="left: 98.387%; top: 82%; --c: var(--s1)"></span><span class="pt" style="left: 8.065%; top: 56%; --c: var(--s2)"></span><span class="pt" style="left: 11.29%; top: 54%; --c: var(--s2)"></span><span class="pt" style="left: 17.742%; top: 39%; --c: var(--s2)"></span><span class="pt" style="left: 30.645%; top: 50%; --c: var(--s2)"></span><span class="pt" style="left: 33.871%; top: 55%; --c: var(--s2)"></span><span class="pt" style="left: 40.323%; top: 56%; --c: var(--s2)"></span><span class="pt" style="left: 56.452%; top: 53%; --c: var(--s2)"></span><span class="pt" style="left: 59.677%; top: 49%; --c: var(--s2)"></span><span class="pt" style="left: 66.129%; top: 56%; --c: var(--s2)"></span><span class="pt" style="left: 75.806%; top: 49%; --c: var(--s2)"></span><span class="pt" style="left: 79.032%; top: 63%; --c: var(--s2)"></span><span class="pt" style="left: 91.935%; top: 66%; --c: var(--s2)"></span><span class="pt" style="left: 95.161%; top: 60%; --c: var(--s2)"></span><span class="pt td" style="left: 98.387%; top: 82%; --c: var(--s2)"></span><span class="pt" style="left: 8.065%; top: 99%; --c: var(--s3)"></span><span class="pt" style="left: 11.29%; top: 99%; --c: var(--s3)"></span><span class="pt" style="left: 17.742%; top: 99%; --c: var(--s3)"></span><span class="pt" style="left: 30.645%; top: 99%; --c: var(--s3)"></span><span class="pt" style="left: 33.871%; top: 99%; --c: var(--s3)"></span><span class="pt" style="left: 40.323%; top: 99%; --c: var(--s3)"></span><span class="pt" style="left: 56.452%; top: 99%; --c: var(--s3)"></span><span class="pt" style="left: 59.677%; top: 100%; --c: var(--s3)"></span><span class="pt" style="left: 66.129%; top: 100%; --c: var(--s3)"></span><span class="pt" style="left: 75.806%; top: 100%; --c: var(--s3)"></span><span class="pt" style="left: 79.032%; top: 94%; --c: var(--s3)"></span><span class="pt" style="left: 91.935%; top: 96%; --c: var(--s3)"></span><span class="pt" style="left: 95.161%; top: 95%; --c: var(--s3)"></span><span class="pt td" style="left: 98.387%; top: 98%; --c: var(--s3)"></span><span class="pt" style="left: 8.065%; top: 71%; --c: var(--s4)"></span><span class="pt" style="left: 11.29%; top: 71%; --c: var(--s4)"></span><span class="pt" style="left: 17.742%; top: 60%; --c: var(--s4)"></span><span class="pt" style="left: 30.645%; top: 66%; --c: var(--s4)"></span><span class="pt" style="left: 33.871%; top: 71%; --c: var(--s4)"></span><span class="pt" style="left: 40.323%; top: 72%; --c: var(--s4)"></span><span class="pt" style="left: 56.452%; top: 78%; --c: var(--s4)"></span><span class="pt" style="left: 59.677%; top: 79%; --c: var(--s4)"></span><span class="pt" style="left: 66.129%; top: 77%; --c: var(--s4)"></span><span class="pt" style="left: 75.806%; top: 77%; --c: var(--s4)"></span><span class="pt" style="left: 79.032%; top: 58%; --c: var(--s4)"></span><span class="pt" style="left: 91.935%; top: 63%; --c: var(--s4)"></span><span class="pt" style="left: 95.161%; top: 60%; --c: var(--s4)"></span><span class="pt td" style="left: 98.387%; top: 83%; --c: var(--s4)"></span><span class="pt" style="left: 8.065%; top: 86%; --c: var(--s5)"></span><span class="pt" style="left: 11.29%; top: 81%; --c: var(--s5)"></span><span class="pt" style="left: 17.742%; top: 80%; --c: var(--s5)"></span><span class="pt" style="left: 30.645%; top: 76%; --c: var(--s5)"></span><span class="pt" style="left: 33.871%; top: 85%; --c: var(--s5)"></span><span class="pt" style="left: 40.323%; top: 85%; --c: var(--s5)"></span><span class="pt" style="left: 56.452%; top: 88%; --c: var(--s5)"></span><span class="pt" style="left: 59.677%; top: 89%; --c: var(--s5)"></span><span class="pt" style="left: 66.129%; top: 87%; --c: var(--s5)"></span><span class="pt" style="left: 75.806%; top: 91%; --c: var(--s5)"></span><span class="pt" style="left: 79.032%; top: 84%; --c: var(--s5)"></span><span class="pt" style="left: 91.935%; top: 87%; --c: var(--s5)"></span><span class="pt" style="left: 95.161%; top: 83%; --c: var(--s5)"></span><span class="pt td" style="left: 98.387%; top: 93%; --c: var(--s5)"></span><span class="pt" style="left: 8.065%; top: 88%; --c: var(--s6)"></span><span class="pt" style="left: 11.29%; top: 88%; --c: var(--s6)"></span><span class="pt" style="left: 17.742%; top: 85%; --c: var(--s6)"></span><span class="pt" style="left: 30.645%; top: 86%; --c: var(--s6)"></span><span class="pt" style="left: 33.871%; top: 87%; --c: var(--s6)"></span><span class="pt" style="left: 40.323%; top: 87%; --c: var(--s6)"></span><span class="pt" style="left: 56.452%; top: 88%; --c: var(--s6)"></span><span class="pt" style="left: 59.677%; top: 89%; --c: var(--s6)"></span><span class="pt" style="left: 66.129%; top: 90%; --c: var(--s6)"></span><span class="pt" style="left: 75.806%; top: 90%; --c: var(--s6)"></span><span class="pt" style="left: 79.032%; top: 86%; --c: var(--s6)"></span><span class="pt" style="left: 91.935%; top: 86%; --c: var(--s6)"></span><span class="pt" style="left: 95.161%; top: 84%; --c: var(--s6)"></span><span class="pt td" style="left: 98.387%; top: 94%; --c: var(--s6)"></span><span class="pt" style="left: 8.065%; top: 95%; --c: var(--s7)"></span><span class="pt" style="left: 11.29%; top: 93%; --c: var(--s7)"></span><span class="pt" style="left: 17.742%; top: 92%; --c: var(--s7)"></span><span class="pt" style="left: 30.645%; top: 93%; --c: var(--s7)"></span><span class="pt" style="left: 33.871%; top: 94%; --c: var(--s7)"></span><span class="pt" style="left: 40.323%; top: 94%; --c: var(--s7)"></span><span class="pt" style="left: 56.452%; top: 97%; --c: var(--s7)"></span><span class="pt" style="left: 59.677%; top: 97%; --c: var(--s7)"></span><span class="pt" style="left: 66.129%; top: 96%; --c: var(--s7)"></span><span class="pt" style="left: 75.806%; top: 97%; --c: var(--s7)"></span><span class="pt" style="left: 79.032%; top: 94%; --c: var(--s7)"></span><span class="pt" style="left: 91.935%; top: 95%; --c: var(--s7)"></span><span class="pt" style="left: 95.161%; top: 93%; --c: var(--s7)"></span><span class="pt td" style="left: 98.387%; top: 97%; --c: var(--s7)"></span>
+          
+          <span class="yl" style="top: 50%">50</span><span class="yl" style="top: 0%">100</span>
+          <div class="hits" style="grid-template-columns: repeat(31, minmax(0, 1fr))"><button class="hit" type="button" aria-label="Sat 12 Sep: vault 3, orchestrator 2, inspector 0, trades 1, daemons &amp; memory 1, design sessions 1, amelia 0"></button><button class="hit" type="button" aria-label="Sun 13 Sep: vault 4, orchestrator 4, inspector 0, trades 2, daemons &amp; memory 1, design sessions 1, amelia 1"></button><button class="hit" type="button" aria-label="Mon 14 Sep: vault 39, orchestrator 44, inspector 1, trades 29, daemons &amp; memory 14, design sessions 12, amelia 5"></button><button class="hit" type="button" aria-label="Tue 15 Sep: vault 48, orchestrator 46, inspector 1, trades 29, daemons &amp; memory 19, design sessions 12, amelia 7"></button><button class="hit" type="button" aria-label="Wed 16 Sep: vault 1, orchestrator 2, inspector 0, trades 1, daemons &amp; memory 1, design sessions 0, amelia 0"></button><button class="hit" type="button" aria-label="Thu 17 Sep: vault 65, orchestrator 61, inspector 1, trades 40, daemons &amp; memory 20, design sessions 15, amelia 8"></button><button class="hit" type="button" aria-label="Fri 18 Sep: vault 2, orchestrator 2, inspector 0, trades 1, daemons &amp; memory 1, design sessions 0, amelia 0"></button><button class="hit" type="button" aria-label="Sat 19 Sep: vault 3, orchestrator 1, inspector 0, trades 1, daemons &amp; memory 1, design sessions 0, amelia 0"></button><button class="hit" type="button" aria-label="Sun 20 Sep: vault 2, orchestrator 1, inspector 0, trades 1, daemons &amp; memory 1, design sessions 0, amelia 0"></button><button class="hit" type="button" aria-label="Mon 21 Sep: vault 55, orchestrator 50, inspector 1, trades 34, daemons &amp; memory 24, design sessions 14, amelia 7"></button><button class="hit" type="button" aria-label="Tue 22 Sep: vault 49, orchestrator 45, inspector 1, trades 29, daemons &amp; memory 15, design sessions 13, amelia 6"></button><button class="hit" type="button" aria-label="Wed 23 Sep: vault 3, orchestrator 3, inspector 0, trades 2, daemons &amp; memory 1, design sessions 1, amelia 1"></button><button class="hit" type="button" aria-label="Thu 24 Sep: vault 47, orchestrator 44, inspector 1, trades 28, daemons &amp; memory 15, design sessions 13, amelia 6"></button><button class="hit" type="button" aria-label="Fri 25 Sep: vault 4, orchestrator 3, inspector 0, trades 3, daemons &amp; memory 1, design sessions 1, amelia 1"></button><button class="hit" type="button" aria-label="Sat 26 Sep: vault 2, orchestrator 1, inspector 0, trades 1, daemons &amp; memory 1, design sessions 0, amelia 0"></button><button class="hit" type="button" aria-label="Sun 27 Sep: vault 4, orchestrator 3, inspector 0, trades 2, daemons &amp; memory 1, design sessions 1, amelia 0"></button><button class="hit" type="button" aria-label="Mon 28 Sep: vault 2, orchestrator 4, inspector 0, trades 1, daemons &amp; memory 1, design sessions 1, amelia 0"></button><button class="hit" type="button" aria-label="Tue 29 Sep: vault 24, orchestrator 47, inspector 1, trades 22, daemons &amp; memory 12, design sessions 12, amelia 3"></button><button class="hit" type="button" aria-label="Wed 30 Sep: vault 30, orchestrator 51, inspector 0, trades 21, daemons &amp; memory 11, design sessions 11, amelia 3"></button><button class="hit" type="button" aria-label="Thu 01 Oct: vault 2, orchestrator 4, inspector 0, trades 2, daemons &amp; memory 1, design sessions 1, amelia 0"></button><button class="hit" type="button" aria-label="Fri 02 Oct: vault 30, orchestrator 44, inspector 0, trades 23, daemons &amp; memory 13, design sessions 10, amelia 4"></button><button class="hit" type="button" aria-label="Sat 03 Oct: vault 4, orchestrator 5, inspector 0, trades 2, daemons &amp; memory 1, design sessions 1, amelia 0"></button><button class="hit" type="button" aria-label="Sun 04 Oct: vault 3, orchestrator 4, inspector 0, trades 2, daemons &amp; memory 1, design sessions 1, amelia 0"></button><button class="hit" type="button" aria-label="Mon 05 Oct: vault 28, orchestrator 51, inspector 0, trades 23, daemons &amp; memory 9, design sessions 10, amelia 3"></button><button class="hit" type="button" aria-label="Tue 06 Oct: vault 42, orchestrator 37, inspector 6, trades 42, daemons &amp; memory 16, design sessions 14, amelia 6"></button><button class="hit" type="button" aria-label="Wed 07 Oct: vault 2, orchestrator 1, inspector 0, trades 1, daemons &amp; memory 1, design sessions 0, amelia 0"></button><button class="hit" type="button" aria-label="Thu 08 Oct: vault 2, orchestrator 1, inspector 0, trades 1, daemons &amp; memory 0, design sessions 0, amelia 0"></button><button class="hit" type="button" aria-label="Fri 09 Oct: vault 2, orchestrator 1, inspector 0, trades 1, daemons &amp; memory 1, design sessions 1, amelia 0"></button><button class="hit" type="button" aria-label="Sat 10 Oct: vault 38, orchestrator 34, inspector 4, trades 37, daemons &amp; memory 13, design sessions 14, amelia 5"></button><button class="hit" type="button" aria-label="Sun 11 Oct: vault 44, orchestrator 40, inspector 5, trades 40, daemons &amp; memory 17, design sessions 16, amelia 7"></button><button class="hit" type="button" aria-label="Mon 12 Oct: vault 18, orchestrator 18, inspector 2, trades 17, daemons &amp; memory 7, design sessions 6, amelia 3"></button></div>
+          
+        </div>
+        <div class="side sidel" style="display: block">
+          <span class="dl" style="top: 42%; --c: var(--s1)"><i></i>vault<b>27%</b></span><span class="dl" style="top: 51%; --c: var(--s2)"><i></i>orch<b>30%</b></span><span class="dl" style="top: 60%; --c: var(--s4)"><i></i>trades<b>20%</b></span><span class="dl" style="top: 69%; --c: var(--s5)"><i></i>daemons<b>10%</b></span><span class="dl" style="top: 78%; --c: var(--s6)"><i></i>design<b>8%</b></span><span class="dl" style="top: 87%; --c: var(--s7)"><i></i>amelia<b>4%</b></span><span class="dl" style="top: 96%; --c: var(--s3)"><i></i>insp<b>1%</b></span>
+        </div>
+      </div>
+      
+
+      <div class="hrow" style="margin-top: 18px">
+        <div></div>
+        <div class="lgi" aria-label="Key">
+          <span class="lgk"><svg viewBox="0 0 26 10" aria-hidden="true"><path class="ln tot" d="M1 5H25"></path></svg>all letters to Amelia<b>141</b></span><span class="lgk"><svg viewBox="0 0 26 10" aria-hidden="true"><path class="ln hands" d="M1 5H25"></path></svg>hands<b>34</b></span><span class="lgk"><svg viewBox="0 0 26 10" aria-hidden="true"><path class="ln dec" d="M1 5H25"></path></svg>decision<b>74</b></span><span class="lgk"><svg viewBox="0 0 26 10" aria-hidden="true"><path class="ln aw" d="M1 5H25"></path></svg>awareness<b>24</b></span><span class="lgk"><svg viewBox="0 0 26 10" aria-hidden="true"><path class="ln none" d="M1 5H25"></path></svg>no ask line<b>9</b></span>
+        </div>
+        <div></div>
+      </div>
+      <div class="hrow">
+        <div class="lab">
+          <span class="k">Letters to Amelia</span>
+          <span class="big">8.1</span>
+          <span class="sub">per working day · 6.3k words per day with mail to him</span>
+        </div>
+        <div class="plot ch inbox" role="img" aria-label="Letters to Amelia per day by ask kind. 8.1 per working day.">
+          <span class="hg" style="top: 50%"></span><span class="hg" style="top: 0%"></span>
+          <span class="frz" style="left: 80.645%; width: 9.677%"></span>
+          <span class="wb b4" style="left: 54.839%; width: 22.581%"></span><span class="wb af" style="left: 77.419%; width: 3.226%"></span>
+          
+          
+            <svg class="lc" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="ln aw" d="M80.65 95.00L112.90 95.00L177.42 85.00L306.45 90.00L338.71 90.00L403.23 95.00L564.52 100.00L596.77 95.00L661.29 85.00L758.06 90.00L790.32 95.00L919.35 95.00L951.61 90.00"></path><path class="ln none" d="M80.65 100.00L112.90 100.00L177.42 100.00L306.45 100.00L338.71 100.00L403.23 100.00L564.52 100.00L596.77 100.00L661.29 85.00L758.06 100.00L790.32 95.00L919.35 100.00L951.61 100.00"></path><path class="ln dec" d="M80.65 85.00L112.90 80.00L177.42 90.00L306.45 90.00L338.71 85.00L403.23 75.00L564.52 70.00L596.77 55.00L661.29 80.00L758.06 55.00L790.32 90.00L919.35 75.00L951.61 95.00"></path><path class="ln hands" d="M80.65 100.00L112.90 100.00L177.42 100.00L306.45 100.00L338.71 95.00L403.23 95.00L564.52 85.00L596.77 80.00L661.29 85.00L758.06 90.00L790.32 75.00L919.35 85.00L951.61 80.00"></path><path class="ln tot" d="M80.65 80.00L112.90 75.00L177.42 75.00L306.45 80.00L338.71 70.00L403.23 65.00L564.52 55.00L596.77 30.00L661.29 35.00L758.06 35.00L790.32 55.00L919.35 55.00L951.61 65.00"></path></svg>
+            <span class="pt nw" style="left: 1.613%; top: 100%; --c: var(--fg)"></span><span class="pt nw" style="left: 4.839%; top: 100%; --c: var(--fg)"></span><span class="pt" style="left: 8.065%; top: 80%; --c: var(--fg)"></span><span class="pt" style="left: 11.29%; top: 75%; --c: var(--fg)"></span><span class="pt nw" style="left: 14.516%; top: 100%; --c: var(--fg)"></span><span class="pt" style="left: 17.742%; top: 75%; --c: var(--fg)"></span><span class="pt nw" style="left: 20.968%; top: 100%; --c: var(--fg)"></span><span class="pt nw" style="left: 24.194%; top: 95%; --c: var(--fg)"></span><span class="pt nw" style="left: 27.419%; top: 100%; --c: var(--fg)"></span><span class="pt" style="left: 30.645%; top: 80%; --c: var(--fg)"></span><span class="pt" style="left: 33.871%; top: 70%; --c: var(--fg)"></span><span class="pt nw" style="left: 37.097%; top: 100%; --c: var(--fg)"></span><span class="pt" style="left: 40.323%; top: 65%; --c: var(--fg)"></span><span class="pt nw" style="left: 43.548%; top: 100%; --c: var(--fg)"></span><span class="pt nw" style="left: 46.774%; top: 95%; --c: var(--fg)"></span><span class="pt nw" style="left: 50%; top: 100%; --c: var(--fg)"></span><span class="pt nw" style="left: 53.226%; top: 90%; --c: var(--fg)"></span><span class="pt" style="left: 56.452%; top: 55%; --c: var(--fg)"></span><span class="pt" style="left: 59.677%; top: 30%; --c: var(--fg)"></span><span class="pt nw" style="left: 62.903%; top: 50%; --c: var(--fg)"></span><span class="pt" style="left: 66.129%; top: 35%; --c: var(--fg)"></span><span class="pt nw" style="left: 69.355%; top: 45%; --c: var(--fg)"></span><span class="pt nw" style="left: 72.581%; top: 55%; --c: var(--fg)"></span><span class="pt" style="left: 75.806%; top: 35%; --c: var(--fg)"></span><span class="pt" style="left: 79.032%; top: 55%; --c: var(--fg)"></span><span class="pt nw" style="left: 82.258%; top: 95%; --c: var(--fg)"></span><span class="pt nw" style="left: 85.484%; top: 95%; --c: var(--fg)"></span><span class="pt nw" style="left: 88.71%; top: 100%; --c: var(--fg)"></span><span class="pt" style="left: 91.935%; top: 55%; --c: var(--fg)"></span><span class="pt" style="left: 95.161%; top: 65%; --c: var(--fg)"></span><span class="pt td" style="left: 98.387%; top: 80%; --c: var(--fg)"></span>
+          
+          <span class="mk" style="left: 51.613%"></span><span class="mk other" style="left: 54.839%"></span><span class="mk other" style="left: 74.194%"></span><span class="mk sel" style="left: 77.419%"></span><span class="mk" style="left: 80.645%"></span><span class="mk base" style="left: 90.323%"></span><span class="mk prop" style="left: 96.774%"></span>
+          
+          <span class="yl" style="top: 50%">10</span><span class="yl" style="top: 0%">20</span>
+          <div class="hits" style="grid-template-columns: repeat(31, minmax(0, 1fr))"><button class="hit" type="button" aria-label="Sat 12 Sep: 0 letters to Amelia, 0 hands, 0 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Sun 13 Sep: 0 letters to Amelia, 0 hands, 0 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Mon 14 Sep: 4 letters to Amelia, 0 hands, 3 decision, 1 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Tue 15 Sep: 5 letters to Amelia, 0 hands, 4 decision, 1 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Wed 16 Sep: 0 letters to Amelia, 0 hands, 0 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Thu 17 Sep: 5 letters to Amelia, 0 hands, 2 decision, 3 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Fri 18 Sep: 0 letters to Amelia, 0 hands, 0 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Sat 19 Sep: 1 letters to Amelia, 1 hands, 0 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Sun 20 Sep: 0 letters to Amelia, 0 hands, 0 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Mon 21 Sep: 4 letters to Amelia, 0 hands, 2 decision, 2 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Tue 22 Sep: 6 letters to Amelia, 1 hands, 3 decision, 2 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Wed 23 Sep: 0 letters to Amelia, 0 hands, 0 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Thu 24 Sep: 7 letters to Amelia, 1 hands, 5 decision, 1 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Fri 25 Sep: 0 letters to Amelia, 0 hands, 0 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Sat 26 Sep: 1 letters to Amelia, 0 hands, 1 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Sun 27 Sep: 0 letters to Amelia, 0 hands, 0 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Mon 28 Sep: 2 letters to Amelia, 1 hands, 0 decision, 1 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Tue 29 Sep: 9 letters to Amelia, 3 hands, 6 decision, 0 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Wed 30 Sep: 14 letters to Amelia, 4 hands, 9 decision, 1 awareness, 0 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Thu 01 Oct: 10 letters to Amelia, 0 hands, 7 decision, 1 awareness, 2 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Fri 02 Oct: 13 letters to Amelia, 3 hands, 4 decision, 3 awareness, 3 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Sat 03 Oct: 11 letters to Amelia, 3 hands, 5 decision, 2 awareness, 1 with no ask line; 0 open at end of day"></button><button class="hit" type="button" aria-label="Sun 04 Oct: 9 letters to Amelia, 3 hands, 5 decision, 0 awareness, 1 with no ask line; 2 open at end of day"></button><button class="hit" type="button" aria-label="Mon 05 Oct: 13 letters to Amelia, 2 hands, 9 decision, 2 awareness, 0 with no ask line; 3 open at end of day"></button><button class="hit" type="button" aria-label="Tue 06 Oct: 9 letters to Amelia, 5 hands, 2 decision, 1 awareness, 1 with no ask line; 9 open at end of day"></button><button class="hit" type="button" aria-label="Wed 07 Oct: 1 letters to Amelia, 0 hands, 0 decision, 0 awareness, 1 with no ask line; 8 open at end of day"></button><button class="hit" type="button" aria-label="Thu 08 Oct: 1 letters to Amelia, 0 hands, 1 decision, 0 awareness, 0 with no ask line; 7 open at end of day"></button><button class="hit" type="button" aria-label="Fri 09 Oct: 0 letters to Amelia, 0 hands, 0 decision, 0 awareness, 0 with no ask line; 7 open at end of day"></button><button class="hit" type="button" aria-label="Sat 10 Oct: 9 letters to Amelia, 3 hands, 5 decision, 1 awareness, 0 with no ask line; 9 open at end of day"></button><button class="hit" type="button" aria-label="Sun 11 Oct: 7 letters to Amelia, 4 hands, 1 decision, 2 awareness, 0 with no ask line; 8 open at end of day"></button><button class="hit" type="button" aria-label="Mon 12 Oct: 4 letters to Amelia, 0 hands, 3 decision, 1 awareness, 0 with no ask line; 9 open at end of day"></button></div>
+          
+        </div>
+        <div class="side">
+          <span class="k">Open now</span>
+          <span class="big amb">9</span>
+          <span>oldest <span class="amb">7 d</span>, from Mon 05 Oct</span>
+          <span>asks in window <b>34 hands · 74 decision · 24 awareness · 9 none</b></span>
+        </div>
+      </div>
+      <div class="hrow">
+        <div class="lab"><span class="sub">open at end of day</span></div>
+        <div class="nums" aria-hidden="true"><span class="" style="left: 1.613%">·</span><span class="" style="left: 4.839%">·</span><span class="" style="left: 8.065%">·</span><span class="" style="left: 11.29%">·</span><span class="" style="left: 14.516%">·</span><span class="" style="left: 17.742%">·</span><span class="" style="left: 20.968%">·</span><span class="" style="left: 24.194%">·</span><span class="" style="left: 27.419%">·</span><span class="" style="left: 30.645%">·</span><span class="" style="left: 33.871%">·</span><span class="" style="left: 37.097%">·</span><span class="" style="left: 40.323%">·</span><span class="" style="left: 43.548%">·</span><span class="" style="left: 46.774%">·</span><span class="" style="left: 50%">·</span><span class="" style="left: 53.226%">·</span><span class="" style="left: 56.452%">·</span><span class="" style="left: 59.677%">·</span><span class="" style="left: 62.903%">·</span><span class="" style="left: 66.129%">·</span><span class="" style="left: 69.355%">·</span><span class="" style="left: 72.581%">2</span><span class="" style="left: 75.806%">3</span><span class="" style="left: 79.032%">9</span><span class="" style="left: 82.258%">8</span><span class="" style="left: 85.484%">7</span><span class="amb" style="left: 88.71%">7</span><span class="amb" style="left: 91.935%">9</span><span class="amb" style="left: 95.161%">8</span><span class="amb" style="left: 98.387%">9</span></div>
+        <div></div>
+      </div>
+      <div class="hrow">
+        <div></div>
+        <div class="ticks" aria-hidden="true"><span class="" style="left: 8.065%"><b class="ta">Mon</b><b class="tb">09-14</b></span><span class="" style="left: 30.645%"><b class="ta">Mon</b><b class="tb">09-21</b></span><span class="nw" style="left: 53.226%"><b class="ta">Mon</b><b class="tb">09-28</b></span><span class="" style="left: 75.806%"><b class="ta">Mon</b><b class="tb">10-05</b></span><span class="now" style="left: 98.387%"><b class="ta">today</b><b class="tb">10-12</b></span></div>
+        <div></div>
+      </div>
+      <div class="hrow">
+        <div class="lab" style="justify-content: flex-start; padding-top: 12px"><span class="k">Upgrades</span><span class="sub">in this window, by version</span></div>
+        <div class="uk"><button class="" type="button" aria-pressed="false"><span class="v">v1</span><span class="d">09-28</span><span class="">Rebuild: review after merge, caps, write only when blocked or done</span></button><button class="" type="button" aria-pressed="false"><span class="v">v2</span><span class="d">09-29</span><span class="other">Write fence installed<span class="t">safety, not mail</span></span></button><button class="" type="button" aria-pressed="false"><span class="v">v3</span><span class="d">10-05</span><span class="other">Usage gate at 87%<span class="t">usage, not mail</span></span></button><button class="sel" type="button" aria-pressed="true"><span class="v">v4</span><span class="d">10-06</span><span class="">No reversible asks to Amelia; the done-or-blocked digest</span></button><button class="" type="button" aria-pressed="false"><span class="v">v5</span><span class="d">10-07</span><span class="">WO numbers in filenames; supersede instead of resend</span></button><button class="" type="button" aria-pressed="false"><span class="v">v6</span><span class="d">10-10</span><span class="">Fleet move: names, envs, folders<span class="t">new baseline</span></span></button><button class="" type="button" aria-pressed="false"><span class="v">v7</span><span class="d">10-12</span><span class="">Work orders only from the orchestrator; vault sends tasks<span class="t prop">proposed</span></span></button></div>
+        <div></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="duo">
+    <section class="panel" aria-labelledby="route-h">
+      <div class="ph"><h2 id="route-h">Routing health</h2><span>who writes to whom · letter files · 13 working days · 09-12 → 10-11</span></div>
+      <div class="rbody">
+        <div>
+          <div class="mx" role="table" aria-label="Letter files by sender group (rows) and recipient mailbox group (columns) in this window">
+            <span class="ax cx" role="columnheader">from ↓ to →</span>
+            <span class="ax cx" role="columnheader">vault</span><span class="ax cx" role="columnheader">orch</span><span class="ax cx" role="columnheader">insp</span><span class="ax cx" role="columnheader">trades</span><span class="ax cx" role="columnheader">daemons</span><span class="ax cx" role="columnheader">design</span><span class="ax cx" role="columnheader">amelia</span>
+            
+              <span class="ax" role="rowheader"><span class="lg">vault</span><span class="sm">vault</span></span>
+              <span class="cl z out" role="cell" title="vault → vault: 0 letter files">·</span><span class="cl l4 out" role="cell" title="vault → orchestrator: 192 letter files">192</span><span class="cl l1 out" role="cell" title="vault → inspector: 2 letter files">2</span><span class="cl l3 out" role="cell" title="vault → trades: 173 letter files">173</span><span class="cl l2 out" role="cell" title="vault → daemons &amp; memory: 65 letter files">65</span><span class="cl l3" role="cell" title="vault → design sessions: 111 letter files">111</span><span class="cl l1" role="cell" title="vault → amelia: 41 letter files">41</span>
+            
+              <span class="ax" role="rowheader"><span class="lg">orchestrator</span><span class="sm">orch</span></span>
+              <span class="cl l3 out" role="cell" title="orchestrator → vault: 126 letter files">126</span><span class="cl z out" role="cell" title="orchestrator → orchestrator: 0 letter files">·</span><span class="cl l1 out" role="cell" title="orchestrator → inspector: 1 letter files">1</span><span class="cl l4 out" role="cell" title="orchestrator → trades: 309 letter files">309</span><span class="cl l2 out" role="cell" title="orchestrator → daemons &amp; memory: 98 letter files">98</span><span class="cl l2" role="cell" title="orchestrator → design sessions: 58 letter files">58</span><span class="cl l1" role="cell" title="orchestrator → amelia: 44 letter files">44</span>
+            
+              <span class="ax" role="rowheader"><span class="lg">inspector</span><span class="sm">insp</span></span>
+              <span class="cl l1 out" role="cell" title="inspector → vault: 4 letter files">4</span><span class="cl l1 out" role="cell" title="inspector → orchestrator: 3 letter files">3</span><span class="cl z out" role="cell" title="inspector → inspector: 0 letter files">·</span><span class="cl l1 out" role="cell" title="inspector → trades: 13 letter files">13</span><span class="cl l1 out" role="cell" title="inspector → daemons &amp; memory: 2 letter files">2</span><span class="cl z" role="cell" title="inspector → design sessions: 0 letter files">·</span><span class="cl z" role="cell" title="inspector → amelia: 0 letter files">·</span>
+            
+              <span class="ax" role="rowheader"><span class="lg">trades</span><span class="sm">trades</span></span>
+              <span class="cl l3 out" role="cell" title="trades → vault: 137 letter files">137</span><span class="cl l2 out" role="cell" title="trades → orchestrator: 55 letter files">55</span><span class="cl l1 out" role="cell" title="trades → inspector: 29 letter files">29</span><span class="cl l1 out" role="cell" title="trades → trades: 9 letter files">9</span><span class="cl l1 out" role="cell" title="trades → daemons &amp; memory: 9 letter files">9</span><span class="cl l3" role="cell" title="trades → design sessions: 154 letter files">154</span><span class="cl l1" role="cell" title="trades → amelia: 29 letter files">29</span>
+            
+              <span class="ax" role="rowheader"><span class="lg">daemons</span><span class="sm">daemons</span></span>
+              <span class="cl l2 out" role="cell" title="daemons &amp; memory → vault: 81 letter files">81</span><span class="cl l1 out" role="cell" title="daemons &amp; memory → orchestrator: 35 letter files">35</span><span class="cl z out" role="cell" title="daemons &amp; memory → inspector: 0 letter files">·</span><span class="cl l1 out" role="cell" title="daemons &amp; memory → trades: 8 letter files">8</span><span class="cl z out" role="cell" title="daemons &amp; memory → daemons &amp; memory: 0 letter files">·</span><span class="cl l2" role="cell" title="daemons &amp; memory → design sessions: 74 letter files">74</span><span class="cl l1" role="cell" title="daemons &amp; memory → amelia: 16 letter files">16</span>
+            
+              <span class="ax" role="rowheader"><span class="lg">design</span><span class="sm">design</span></span>
+              <span class="cl l2" role="cell" title="design sessions → vault: 52 letter files">52</span><span class="cl l1" role="cell" title="design sessions → orchestrator: 37 letter files">37</span><span class="cl z" role="cell" title="design sessions → inspector: 0 letter files">·</span><span class="cl l1" role="cell" title="design sessions → trades: 38 letter files">38</span><span class="cl l1" role="cell" title="design sessions → daemons &amp; memory: 13 letter files">13</span><span class="cl l1" role="cell" title="design sessions → design sessions: 25 letter files">25</span><span class="cl l1" role="cell" title="design sessions → amelia: 11 letter files">11</span>
+            
+              <span class="ax" role="rowheader"><span class="lg">amelia</span><span class="sm">amelia</span></span>
+              <span class="cl l1" role="cell" title="amelia → vault: 14 letter files">14</span><span class="cl l1" role="cell" title="amelia → orchestrator: 18 letter files">18</span><span class="cl z" role="cell" title="amelia → inspector: 0 letter files">·</span><span class="cl z" role="cell" title="amelia → trades: 0 letter files">·</span><span class="cl z" role="cell" title="amelia → daemons &amp; memory: 0 letter files">·</span><span class="cl l1" role="cell" title="amelia → design sessions: 41 letter files">41</span><span class="cl z" role="cell" title="amelia → amelia: 0 letter files">·</span>
+            
+          </div>
+          <div class="mxk"><span class="ramp" aria-hidden="true">fewer&nbsp;<i class="c l1"></i><i class="c l2"></i><i class="c l3"></i><i class="c l4"></i>&nbsp;more</span><span><i class="sw"></i>outlined: between fleet agents</span></div>
+          <div class="dsx">
+            <div class="dsh"><span class="k">Design sessions</span><span>3 sessions · 639 letter files, 30% of all mail · any mailbox not on the roster and not amelia</span></div>
+            <div class="dst" role="table" aria-label="Letters with each design session">
+              <span class="hd" role="columnheader">Session</span><span class="hd n" role="columnheader">From it</span><span class="hd n" role="columnheader">To it</span><span class="hd n" role="columnheader">Last letter</span>
+              <span class="nm" role="cell">claude_alpha</span><span class="n" role="cell">96</span><span class="n" role="cell">270</span><span class="n" role="cell">today</span><span class="nm" role="cell">claude_sigma</span><span class="n" role="cell">73</span><span class="n" role="cell">167</span><span class="n" role="cell">today</span><span class="nm" role="cell">claude_gamma<span class="new">NEW</span></span><span class="n" role="cell">7</span><span class="n" role="cell">26</span><span class="n" role="cell">today</span><span class="nm tot" role="cell">all sessions</span><span class="n tot" role="cell">176</span><span class="n tot" role="cell">463</span><span class="n tot" role="cell"></span>
+            </div>
+          </div>
+        </div>
+        <div class="rn">
+          <div class="rel">
+            <span class="tk" style="min-height: 0">Work released by the orchestrator</span>
+            <span class="tv"><b>73%</b><span>of 317 work-order letters to trades and daemons</span></span>
+            <div class="tgt" aria-hidden="true"><i style="width: 73.2%"></i><s></s></div>
+            <span class="tn">The 10-12 rule makes this 100%. It is proposed, awaiting charters, so the gap is not yet a breach.</span>
+          </div>
+          <div>
+            <div class="rl"><span>Orchestrator on the letter</span><b>61%<em>of 1,351 between agents</em></b></div>
+            <div class="rl"><span>Plan traffic</span><b>24%</b></div>
+            <div class="rl"><span>Trade to trade</span><b>26<em>letters</em></b></div>
+            <div class="rl"><span>Inspector activity</span><b>54<em>letters</em></b></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="conv-h">
+      <div class="ph"><h2 id="conv-h">Conventions and work orders</h2><span>13 working days · 09-12 → 10-11</span></div>
+      <div class="cv">
+        
+          <div class="cr"><span class="n">WO in filename</span><b>28%</b><span class="mini" aria-hidden="true"><i style="width: 28.1%"></i></span><span class="ctx">of 1,986 letter files on working days</span></div>
+        
+          <div class="cr"><span class="n">Letters per work order</span><b>4</b><span class="mini" aria-hidden="true"><i style="width: 40%"></i></span><span class="ctx">median of 37 work orders opened in this window</span></div>
+        
+          <div class="cr"><span class="n">Same-day close</span><b>57%</b><span class="mini" aria-hidden="true"><i style="width: 56.8%"></i></span><span class="ctx">orders whose first and last letters share a date</span></div>
+        
+          <div class="cr"><span class="n">Copy share</span><b>20%</b><span class="mini" aria-hidden="true"><i style="width: 19.6%"></i></span><span class="ctx">1 − distinct letters ÷ letter files</span></div>
+        
+          <div class="cr"><span class="n">Acknowledgements</span><b>4.6%</b><span class="mini" aria-hidden="true"><i style="width: 4.6%"></i></span><span class="ctx">slugs like received, noted, thanks, logged</span></div>
+        
+      </div>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="ug-h">
+    <div class="ph"><h2 id="ug-h">Upgrades</h2><span>from the Decision Log's <span class="mono">factory:</span> entries · each compared on up to 4 working days either side</span></div>
+    <div class="ug">
+      <div class="ulist">
+        
+          <button class="ui" type="button" aria-pressed="false">
+            <span class="dt"><span class="vv">v7</span>10-12</span>
+            <span class="nmu">Work orders only from the orchestrator; vault sends tasks<span class="tg prop">proposed</span></span>
+            <span class="mv">should move: work released by the orchestrator · plan traffic</span>
+          </button>
+        
+          <button class="ui" type="button" aria-pressed="false">
+            <span class="dt"><span class="vv">v6</span>10-10</span>
+            <span class="nmu">Fleet move: names, envs, folders<span class="tg">new baseline</span></span>
+            <span class="mv">sets a new baseline; bounds its neighbours' windows</span>
+          </button>
+        
+          <button class="ui" type="button" aria-pressed="false">
+            <span class="dt"><span class="vv">v5</span>10-07</span>
+            <span class="nmu">WO numbers in filenames; supersede instead of resend</span>
+            <span class="mv">should move: wo in filename · letters per work order</span>
+          </button>
+        
+          <button class="ui sel" type="button" aria-pressed="true">
+            <span class="dt"><span class="vv">v4</span>10-06</span>
+            <span class="nmu">No reversible asks to Amelia; the done-or-blocked digest</span>
+            <span class="mv">should move: letters to amelia per working day · decision share of his mail</span>
+          </button>
+        
+          <button class="ui other" type="button" aria-pressed="false">
+            <span class="dt"><span class="vv">v3</span>10-05</span>
+            <span class="nmu">Usage gate at 87%<span class="tg">usage, not mail</span></span>
+            <span class="mv">not drawn into comparisons</span>
+          </button>
+        
+          <button class="ui other" type="button" aria-pressed="false">
+            <span class="dt"><span class="vv">v2</span>09-29</span>
+            <span class="nmu">Write fence installed<span class="tg">safety, not mail</span></span>
+            <span class="mv">not drawn into comparisons</span>
+          </button>
+        
+          <button class="ui" type="button" aria-pressed="false">
+            <span class="dt"><span class="vv">v1</span>09-28</span>
+            <span class="nmu">Rebuild: review after merge, caps, write only when blocked or done</span>
+            <span class="mv">should move: words of mail per working day · median letter · acknowledgements</span>
+          </button>
+        
+      </div>
+      <div class="card" aria-live="polite">
+        <span class="ck">v4 · 10-06 · factory upgrade</span>
+        <h3 class="ct">No reversible asks to Amelia; the done-or-blocked digest</h3>
+        <dl class="cwin">
+          <dt><i class="sw b4"></i>Before</dt><dd>09-29, 09-30, 10-02, 10-05 · 4 working days</dd>
+          <dt><i class="sw af"></i>After</dt><dd>10-06 · 1 working day (next marker 10-07)</dd>
+        </dl>
+        
+          <div class="ba" role="table" aria-label="Before and after">
+            <div class="bar0" role="row"><span role="columnheader">Should move</span><span role="columnheader">Before</span><span role="columnheader">After</span><span role="columnheader">Change</span></div>
+            <div class="brw" role="row"><span role="cell">Letters to Amelia per working day</span><span role="cell">12.3</span><span role="cell">9.0</span><span class="good" role="cell">▼ −27%</span></div><div class="brw" role="row"><span role="cell">Decision share of his mail</span><span role="cell">57%</span><span role="cell">22%</span><span class="good" role="cell">▼ −61%</span></div>
+          </div>
+        
+        
+        <p class="warn">Thin: the after side rests on 1 working day. Read the change as a hint, not a result.</p>
+      </div>
+    </div>
+  </section>
+  <p class="foot">Sample data is synthetic. Its period averages reproduce the 10-12 audit. A working day is a complete day with at least 20 letter files; today is left out until it ends. Words = file bytes ÷ 6.3.</p>
+</div>
+
+</body>
+</html>

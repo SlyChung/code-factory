@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import serve_sample  # noqa: E402
 import factory_site  # noqa: E402  (collector/ is on sys.path via serve_sample)
 
-SNAP = os.path.join(ROOT, "design", "fleet-monitor-handoff", "sample-snapshot.json")
+SNAP = os.path.join(ROOT, "samples", "fleet-monitor-handoff", "sample-snapshot.json")
 S = serve_sample   # the samples' agents by place: S.TRADE_A, S.TRADE_B, S.MEMORY_A, ...
 _before = None
 
@@ -79,7 +79,7 @@ class ServeSampleTest(unittest.TestCase):
         for p in ("/static/../../etc/passwd", "/static/../README.md", "/static/%2e%2e/README.md",
                   "/static/..%2f..%2fetc/passwd", "/static/%2e%2e%2f%2e%2e%2fetc%2fpasswd",
                   "/static//etc/passwd", "/static/..\\README.md", "/../etc/passwd",
-                  "/static/fonts/../../design/README.md"):
+                  "/static/fonts/../../samples/fleet-monitor-handoff/sample-snapshot.json"):
             status, body = self.get(p)
             self.assertIn(status, (400, 404), p)
             self.assertNotIn(b"root:", body, p)
@@ -533,7 +533,7 @@ class SubagentScenarioTest(unittest.TestCase):
         between = [d for t, e, d in tl if e == "agent" and d["id"] == S.TRADE_A and removed[0][0] <= t < removed[1][0]]
         self.assertTrue(between and all(d["tool"] == "Agent" and d["state"] == "working" for d in between))
         self.assertEqual(parents[-1]["state"], "idle")
-        # the page's 8 s linger (SPEC 4.4) is unchanged by this work
+        # the page's 8 s linger is unchanged by this work
         with open(os.path.join(ROOT, "static", "logic.js"), encoding="utf-8") as h:
             self.assertIn("var LINGER_MS = 8000;", h.read())
 
@@ -663,7 +663,7 @@ class HistoryEndpointTest(unittest.TestCase):
         return r.status, body
 
     def test_the_store_gives_back_sample_history_exactly(self):
-        """SPEC/README build step 5: check the history storage against sample-history.json."""
+        """Check the history storage against sample-history.json."""
         from urllib.parse import quote
         moved = self.srv.history_sample
         st, d = self.get("from=%s&to=%s&bin=15" % (quote(moved["from"]), quote(moved["to"])))
@@ -751,7 +751,7 @@ class HistoryMomentTest(unittest.TestCase):
 
 
 class AwaitingSampleTest(unittest.TestCase):
-    """--awaiting (item 7): the package's merged sample, and its owed spans in /api/history at the history moment."""
+    """--awaiting (item 7): the merged sample, and its owed spans in /api/history at the history moment."""
 
     def test_serves_the_merged_sample(self):
         srv = serve_sample.make_server(0, awaiting=True)
@@ -795,7 +795,7 @@ class AwaitingSampleTest(unittest.TestCase):
 
 
 class HealthEndpointTest(unittest.TestCase):
-    """GET /api/health (mail health): the package's sample with full dates (SPEC-mail-health §10.1), and --moment health."""
+    """GET /api/health (mail health): the sample with full dates, and --moment health."""
 
     @classmethod
     def setUpClass(cls):

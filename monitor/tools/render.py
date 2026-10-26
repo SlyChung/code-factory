@@ -4,8 +4,8 @@
     .venv-render/bin/python tools/render.py [--out tests/renders]
 
 Starts tools/serve_sample.py in-process on 127.0.0.1 port 0, drives the system Chromium with Playwright
-(no browser download; override the executable with FACTORY_RENDER_CHROMIUM), and writes the 12 PNGs the design
-package ships ({strips,wall,lanes,mail}-{desktop-dark,desktop-light}, *-phone-dark), taken with the replay paused
+(no browser download; override the executable with FACTORY_RENDER_CHROMIUM), and writes 12 base PNGs
+({strips,wall,lanes,mail}-{desktop-dark,desktop-light}, *-phone-dark), taken with the replay paused
 (a huge replay interval), plus after-replay-strips-desktop-dark.png taken with a short replay interval right after
 the scripted subagent appears, plus the SCENARIO_SHOTS (simulator scenarios played through the real collector Fleet).
 
@@ -35,7 +35,7 @@ PLACEHOLDER = "-- --- -- · --:--:--"
 VIEWS = ("strips", "wall", "lanes", "mail")
 # (name suffix, width, viewport height, theme). Package PNGs are full-page at device scale factor 1.
 SHOTS = (("desktop-dark", 1440, 900, "dark"), ("desktop-light", 1440, 900, "light"), ("phone-dark", 390, 844, "dark"))
-# Computed font-size (px) of the open Mail message title, by capture width: the package's .v-title is 28 px,
+# Computed font-size (px) of the open Mail message title, by capture width: the desktop .v-title is 28 px,
 # 23 px under 820 px. A tag rule such as `.view h2` outranking `.v-title` makes this 13 px (a finding of the first render run).
 TITLE_PX = {1440: "28px", 390: "23px"}
 PAUSED_INTERVAL = 3600.0   # replay effectively paused: the first scripted event would come an hour in
@@ -56,7 +56,7 @@ SCENARIO_SHOTS += tuple(("context-lanes-%s.png" % sfx, "context", "lanes", w, h,
 # Lanes at the long spans (stage 3), from the sample snapshot and the sample history: (file, span button text)
 SPAN_SHOTS = (("lanes-1h-desktop-dark.png", "1 h"), ("lanes-6h-desktop-dark.png", "6 h"), ("lanes-24h-desktop-dark.png", "24 h"))
 BINS_READY = "() => document.querySelectorAll('#view-lanes .bin').length > 0"
-# History (stage 4), as the package's history screenshots: served with --moment history --history-week (the snapshot at
+# History (stage 4): served with --moment history --history-week (the snapshot at
 # Sun 11 Oct 19:18:04, the sample history extended over the week). (file, span button text or None for the 7 d default,
 # width, height, theme)
 HISTORY_SHOTS = (("history-desktop-dark.png", None, 1440, 900, "dark"), ("history-desktop-light.png", None, 1440, 900, "light"),
@@ -66,7 +66,7 @@ HISTORY_SHOTS = (("history-desktop-dark.png", None, 1440, 900, "dark"), ("histor
 HISTORY_READY = ("(label) => document.querySelectorAll('#view-history .hc').length > 0 && "
                  "(!label || (document.querySelector('#view-history .hsegc button.on') || {}).textContent === label) && "
                  "!document.querySelector('#view-history .hnote:not([hidden])')")
-# Item 7 (letters awaiting a reply), as the item 7 package's screenshots: served with --awaiting (the merged sample at
+# Item 7 (letters awaiting a reply): served with --awaiting (the merged sample at
 # Fri 09 Oct 09:01:42; History with --moment history --history-week and the sample owed spans).
 # (file, route, span button text or None, width, height, theme, history moment?)
 AWAITING_SHOTS = tuple(("%s-%s.png" % (f, sfx), route, None, w, h, theme, hist)
@@ -83,9 +83,9 @@ AWAITING_READY = {
     "mail": "() => document.querySelectorAll('#view-mail .node').length === 12 && document.querySelectorAll('#view-mail .wrow').length === 7",
     "history": "() => document.querySelectorAll('#view-history .hc').length > 0 && document.querySelectorAll('#view-history .owb > span').length > 0",
 }
-# Mail health (the Health screen), as the mail health package's screenshots: served with --moment health (the clock at
-# Mon 12 Oct 12:00:00, /api/health from the package sample). The package's 7 d screenshot has v7 (the proposed 10-12 rule)
-# selected and its All screenshot v1, so those shots click that badge; the others keep the default selection (10-06). (file, window button text or None, version badge to click or None, width, height, theme)
+# Mail health (the Health screen): served with --moment health (the clock at
+# Mon 12 Oct 12:00:00, /api/health from the sample). The 7 d shot has v7 (the proposed 10-12 rule)
+# selected and the All shot v1, so those shots click that badge; the others keep the default selection (10-06). (file, window button text or None, version badge to click or None, width, height, theme)
 HEALTH_SHOTS = tuple(("health-%s.png" % sfx, None, None, w, h, theme) for sfx, w, h, theme in SHOTS) + (
     ("health-7d-desktop-dark.png", "7 d", "v7", 1440, 900, "dark"), ("health-all-desktop-dark.png", "All", "v1", 1440, 900, "dark"))
 HEALTH_READY = ("(label) => { const b = document.querySelector('#view-health .hb-segc button.on'); "

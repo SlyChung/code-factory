@@ -1,4 +1,4 @@
-"""The collector's HTTP surface: snapshot shape (SPEC 3), SSE, Host/POST/traversal guards, and that serving writes
+"""The collector's HTTP surface: snapshot shape, SSE, Host/POST/traversal guards, and that serving writes
 nothing. Servers are bound to 127.0.0.1:0 inside the test and torn down after."""
 import http.client
 import json

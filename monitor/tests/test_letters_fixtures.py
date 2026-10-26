@@ -1,9 +1,9 @@
-"""Item 7 acceptance (SPEC-awaiting §10, first box): the package's correspondence fixtures, scanned at fixtures/now.txt
+"""Item 7 acceptance (first box): the sample correspondence fixtures, scanned at fixtures/now.txt
 with each file's time set from fixtures/mtimes.json (git keeps no mtimes), give exactly fixtures/expected.json (three
 mailboxes) and fixtures/expected-all.json (every mailbox, with the vault ⇄ orchestrator loop).
 
-The fixtures are copied into a temp dir first, translated into the toy factory's names (tests/_samples.py); the
-package itself is never touched."""
+The fixtures (samples/, in the toy factory's names: tests/_samples.py) are copied into a temp dir first; the
+samples themselves are never touched."""
 import datetime
 import json
 import os
@@ -16,7 +16,7 @@ import _samples
 
 import letters_source  # noqa: E402  (collector/ is on sys.path via _collector_support)
 
-PKG = os.path.join(REPO, "design", "fleet-monitor-item7-awaiting", "fixtures")
+PKG = os.path.join(REPO, "samples", "fleet-monitor-item7-awaiting", "fixtures")
 
 # expected.json explains each letter that is not owed in words; these are the scanner's verdicts for those words.
 REASONS = (

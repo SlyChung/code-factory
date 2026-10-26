@@ -1,9 +1,8 @@
 # Fleet Monitor
 
 A live dashboard for the Claude Code agent fleet: one web page, plain HTML, CSS and vanilla JS, served
-by a small collector and viewed over an SSH tunnel. The approved design and spec are in `design/`
-(do not edit; its samples were drawn for one particular factory). The front end was built against
-`design/fleet-monitor-handoff/sample-snapshot.json`; the collector (`collector/`) serves the same shapes live, and takes
+by a small collector and viewed over an SSH tunnel. The sample data in `samples/` (a toy factory) is what
+the tests and the dev server use; the collector (`collector/`) serves the same shapes live, and takes
 every factory-specific value (roster, owner, paths, port, socket, session names) from `factory.toml`.
 
 The page names the owner and orders each section by the snapshot's `factory` block
@@ -15,11 +14,12 @@ usual order, everyone else by name, and calls the owner "owner".
 - `static/index.html`, `static/app.css`, `static/app.js`: the page
 - `static/logic.js`: pure logic, no DOM (browser `window.FleetLogic`, node `module.exports`)
 - `static/health.js`, `static/health-logic.js`: the Health screen (mail health) and its pure logic (`window.HealthLogic`)
-- `static/tokens.css`: copied verbatim from `design/fleet-monitor-handoff/static/tokens.css`
+- `static/tokens.css`: the page's design tokens (colours, type, spacing)
 - `static/fonts/plex.css`: self-hosted IBM Plex (provided separately)
 - `tools/serve_sample.py`: stdlib-only dev server (127.0.0.1 only, writes no file) for the sample data
 - `tests/`: node built-in tests (`tests/*.test.js`) and python unittest (`tests/test_*.py`)
-- `design/`: the design package, read-only
+- `samples/`: sample snapshots, histories, the mail health document, the letters-awaiting fixtures and the
+  reference pages' markup, all for a toy factory; read by the tests and `tools/serve_sample.py`, written by nothing
 
 ## Run the sample server
 
@@ -29,8 +29,8 @@ From the repo root (Python 3.11+, stdlib only):
     python3 tools/serve_sample.py --port 9000
 
 It serves `static/` at `/` and `/static/...`, and `GET /api/snapshot` returns
-`design/fleet-monitor-handoff/sample-snapshot.json` unchanged. `GET /api/history` answers from
-`design/fleet-monitor-handoff-v2/sample-history.json` loaded into the collector's own history store in memory (see
+`samples/fleet-monitor-handoff/sample-snapshot.json` unchanged. `GET /api/history` answers from
+`samples/fleet-monitor-handoff-v2/sample-history.json` loaded into the collector's own history store in memory (see
 "Lanes spans" below). It binds 127.0.0.1 only, writes nothing,
 refuses path traversal, and answers nothing else except the handled POST below (off by default). Open
 `http://localhost:PORT/` and use the Strips / Wall / Lanes / History / Mail tabs.
@@ -39,18 +39,18 @@ refuses path traversal, and answers nothing else except the handled POST below (
 
 `--moment history` serves the snapshot moved to the history sample's moment (every agent and mail time shifted by the
 same amount; usage from the history sample: 47.9 %), the moment the Lanes and History references show and where the
-SPEC 9 History numbers hold. `--history-week` extends the 24-hour sample history back over 8 days with SYNTHETIC repeats
+History acceptance numbers hold. `--history-week` extends the 24-hour sample history back over 8 days with SYNTHETIC repeats
 (the same day, and a usage curve with the sample's time-of-day shape), for the 7 d and Since reset spans. Without the
 flags the snapshot is the file byte for byte.
 
     python3 tools/serve_sample.py --awaiting                                       # item 7 at Fri 09 Oct 09:01:42
     python3 tools/serve_sample.py --awaiting --moment history --history-week       # item 7 History bands
 
-`--awaiting` serves `design/fleet-monitor-item7-awaiting/sample-snapshot-merged.json` (every agent's `awaiting`, each
+`--awaiting` serves `samples/fleet-monitor-item7-awaiting/sample-snapshot-merged.json` (every agent's `awaiting`, each
 message's `asks`, `sources.letters`); with `--moment history` its owed spans (`sample-history-owed.json`) are in the
 history store too, so `/api/history` returns `owed`.
 
-## Letters awaiting a reply (item 7, `design/fleet-monitor-item7-awaiting/SPEC-awaiting.md`)
+## Letters awaiting a reply (item 7)
 
 The collector reads the header lines of letters in every mailbox under `correspondence/` (collector/README.md, "Letters
 awaiting a reply") and gives each agent an `awaiting` list. The page shows, beside the state and never instead of it:
@@ -69,7 +69,7 @@ awaiting a reply") and gives each agent an `awaiting` list. The page shows, besi
 With `sources.letters.ok` false there are no chips or bands, and Mail says why. Everything is derived on the page from
 `awaiting` (`static/logic.js`: `waits`, `chips`, `owedBands`, `ledger`); loops are found there too.
 
-## Mail health (`#/health`, `design/fleet-monitor-mail-health/SPEC-mail-health.md`)
+## Mail health (`#/health`)
 
 The sixth screen. It reads `GET /api/health` (collector/README.md, "Mail health") when it opens and every 10 minutes
 while shown; nothing animates. A window bar (7 d · 30 d (default) · All · Since the last upgrade in force · Custom; the
@@ -80,13 +80,12 @@ charts), routing (the who-writes-to-whom matrix, design sessions, work released 
 conventions, and the upgrades list with its before/after card (normal, thin, proposed, no day, baseline, not mail). The
 header clock adds `· mail recomputed 03:00` while the screen is shown. Today is drawn hatched and counted nowhere.
 
-`static/health-logic.js` holds every figure (pure, tested in `tests/health.test.js` against the reference pages and the
-SPEC §7 table); `static/health.js` draws with `createElement` only. Counts only: no letter text, ask line or slug
+`static/health-logic.js` holds every figure (pure, tested in `tests/health.test.js` against the reference pages and the table); `static/health.js` draws with `createElement` only. Counts only: no letter text, ask line or slug
 anywhere, tooltips and accessible names included.
 
     python3 tools/serve_sample.py --moment health        # the clock at Mon 12 Oct 12:00:00, as the Health references
 
-`GET /api/health` on the dev server serves the package's `sample-mail-health.json` (SYNTHETIC) with full dates, `open:
+`GET /api/health` on the dev server serves `samples/fleet-monitor-mail-health/sample-mail-health.json` (SYNTHETIC) with full dates, `open:
 null` on the days it marks as having no record, and `recomputed_at` 03:00, whatever the moment.
 
 ## Fake SSE replay (`GET /events`, dev only)
@@ -120,7 +119,7 @@ beside it is still `stale 1m 34s`); 20 s in, the call ends and it goes idle.
 (`vault 256k / 400k` … the first memory agent `— / 500k`) as v1.3 `context` lines through the real `Fleet`, and lays the context fields
 it builds onto copies of the sample's agents (sent once as `agent` events; nothing else changes).
 
-## Context as tokens / limit (Lanes, SPEC 5.4)
+## Context as tokens / limit (Lanes)
 
 Lanes' current column reads `ctx ▬▬ 64%  256k / 400k`: the agent's `context_tokens` over its own `context_limit` (from
 the collector, never a constant in the page). Under 1 M tokens show as `256k`, from 1 M as `1.0M`; unknown tokens as
@@ -129,7 +128,7 @@ known, the percentage is tokens / limit. `context_limit_kind: "window"` (no comp
 ` window`; hovering the text says which limit it is. With no limit at all (the sample, an older collector) no token text
 is shown. The current column is 440 px (360 px under 1100 px), its context meter 236 px (200 px), as in the reference.
 
-## History (`#/history`, SPEC 5.7)
+## History (`#/history`)
 
 A reading screen; nothing on it flashes or animates. Toolbar: the span control `1 h · 6 h · 24 h · 7 d · Since reset`
 (default 7 d, remembered as `fleet.historySpan`), `‹` / `›` (Earlier / Later: one span at a time; `›` disabled at now,
@@ -160,9 +159,9 @@ returns toward now`) and the legend. Rows share one time axis (`230px | 1fr | 22
   place: the expanded rows and the scroll position stay. Below 820 px the share column and the card are hidden, the
   usage labels go above a full-width 190 px chart.
 
-The reserved "Weekly consumption" and "Burn rate per hour" slots are gone from Strips, Wall and Lanes (SPEC 5.6).
+The reserved "Weekly consumption" and "Burn rate per hour" slots are gone from Strips, Wall and Lanes.
 
-## Lanes spans (SPEC 5.4: 15 m · 1 h · 6 h · 24 h)
+## Lanes spans (15 m · 1 h · 6 h · 24 h)
 
 The axis row holds the span control (`SPAN`, four ≥ 44 px buttons with `aria-pressed`, the active one underlined in
 purple; remembered in `localStorage` as `fleet.lanesSpan`), the legend (`one tick per tool call`, or `tool calls per N
@@ -191,7 +190,7 @@ sample's calls, flags, segments and runs exactly at its own 15-minute bins.
 A `working` agent silent for more than 60 s is stale, unless the collector says a tool call of it is still in flight
 (`agent.tool_running`): then it stays Working and its age reads `running <tool> <age>` (time since that call began), in
 Strips (on two lines, the Updated column is 92 px), Wall and Lanes (where the separate tool text is left empty so the
-tool is named once). The design package has no such label; it takes the age slot and the age's muted style.
+tool is named once). There is no separate label for it; it takes the age slot and the age's muted style.
 
 ## Mail view (`#/mail`, `#/mail/<id>`)
 

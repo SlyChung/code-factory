@@ -1,0 +1,32 @@
+# Toyworks: the kit's example factory. Every name and number in it is invented.
+# docs/build/factory.toml.md lists every key and its default.
+
+[project]
+name = "Toyworks"
+root = "."              # relative: the folder holding this file
+timezone = "UTC"
+
+[owner]
+name = "Owner"
+mailbox = "owner"
+
+[layout]
+vault = "vault"
+
+[vault]
+tiers = ["specs"]
+rules_page = "rules.md"
+may_do_page = "may-do.md"
+
+[monitor]
+enabled = false
+
+[agents.vault]
+type = "vault"
+dir = "vault"
+
+[agents.orchestrator]
+type = "orchestrator"
+
+[agents.inspector]
+type = "inspector"

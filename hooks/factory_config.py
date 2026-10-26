@@ -126,7 +126,9 @@ class Config:
         project = self.table(data, "project")
         self.name = self.text(project, "name", "project")
         self.slug = project.get("slug") or self.name.lower()
-        self.root = os.path.realpath(os.path.expanduser(self.text(project, "root", "project")))
+        # a relative root is read from the folder holding this file, so a factory can move as one tree
+        root = os.path.expanduser(self.text(project, "root", "project"))
+        self.root = os.path.realpath(os.path.join(os.path.dirname(self.path), root))
         owner = self.table(data, "owner")
         self.owner = self.text(owner, "name", "owner")
         self.owner_mailbox = owner.get("mailbox") or self.owner.lower()

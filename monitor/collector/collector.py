@@ -145,7 +145,7 @@ class App:
                 sys.stderr.write("history tick failed: %s\n" % type(e).__name__)
 
     def history_doc(self, query):
-        """GET /api/history?from=ISO&to=ISO&bin=N (SPEC 3.6). -> (status, body)."""
+        """GET /api/history?from=ISO&to=ISO&bin=N. -> (status, body)."""
         if self.history is None:
             return 503, {"error": "history is off"}
         try:

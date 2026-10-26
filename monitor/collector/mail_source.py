@@ -1,4 +1,4 @@
-"""Read-only mail source (SPEC 3.4): the letters addressed to the owner, as files.
+"""Read-only mail source: the letters addressed to the owner, as files.
 
 `<mail_dir>/*.md` (not recursive) are unhandled, `<mail_dir>/handled/*.md` are handled. Nothing else in the tree is
 read: no other subdirectory, no README, no dotfile, no symlink. Nothing is ever written. Nothing about a letter (body,
@@ -89,7 +89,7 @@ def read_capped(path):
 
 
 def build_message(stem, text, mtime, handled, tz):
-    """The Message object (SPEC 3.4) for one letter. Headers are looked for in the first HEADER_LINES lines only."""
+    """The Message object for one letter. Headers are looked for in the first HEADER_LINES lines only."""
     found = {}
     for line in text.split("\n")[:HEADER_LINES]:
         for key, rx in _FIELD.items():

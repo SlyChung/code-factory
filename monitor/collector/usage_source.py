@@ -1,4 +1,4 @@
-"""Weekly usage (SPEC 3.3) from the usage gate's meter file, or, preferred whenever a live session reports it, from
+"""Weekly usage from the usage gate's meter file, or, preferred whenever a live session reports it, from
 the engine's own rate limit (the mod's v1.3 `rate_limit`, seven_day). Read-only; nothing here writes except the
 optional series file (and, through the history store's callbacks, the history database). The meter is re-read on
 every poll. Nothing about the reset weekday or hour is assumed: week_start and reset_at come from the reading's own

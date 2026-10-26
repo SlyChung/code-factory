@@ -29,7 +29,7 @@ LETTER = """# Relabel finished
 
 Body text BODY-CANARY-1 with `code`.
 """
-MTIME = epoch(2026, 10, 9, 17, 45, 10)      # 13:45:10 CEST
+MTIME = epoch(2026, 10, 9, 17, 45, 10)      # 13:45:10 in the toy zone (UTC-4, summer time)
 
 
 class MailBase(unittest.TestCase):

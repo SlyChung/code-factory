@@ -6,7 +6,6 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const sdir = path.join(root, "static");
 const read = (p) => fs.readFileSync(p, "utf8");
-const S = require("./_samples.js");   // the toy factory and the design samples translated into it
 
 test("no http(s) URLs in index.html, app.css, app.js, health.js, health-logic.js", () => {
   for (const f of ["index.html", "app.css", "app.js", "health.js", "health-logic.js"]) {
@@ -43,13 +42,19 @@ test("login.html asset URLs are absolute /static/ URLs, each an existing file, a
   checkAbsolute("login.html", refs);
 });
 
-test("tokens.css is byte-identical to the design copy but for the owner in one comment", () => {
-  const a = fs.readFileSync(path.join(sdir, "tokens.css"));
-  // the design copy names its factory's owner in one comment; the page's says "the owner" there
-  const owner = S.sampleNames().owner, Owner = owner.charAt(0).toUpperCase() + owner.slice(1);
-  const b = Buffer.from(fs.readFileSync(path.join(root, "design/fleet-monitor-handoff/static/tokens.css"), "utf8")
-    .replace("needs " + Owner + "'s input", "needs the owner's input"));
-  assert.ok(a.equals(b));
+test("every CSS custom property the page uses is defined (tokens.css, or the stylesheet that uses it)", () => {
+  const files = fs.readdirSync(sdir).filter((f) => /\.(css|js|html)$/.test(f));
+  const css = files.filter((f) => f.endsWith(".css")).map((f) => read(path.join(sdir, f))).join("\n");
+  const defined = new Set([...css.matchAll(/(--[A-Za-z0-9_-]+)\s*:/g)].map((m) => m[1]));
+  const tokens = read(path.join(sdir, "tokens.css"));
+  assert.ok([...tokens.matchAll(/(--[A-Za-z0-9_-]+)\s*:/g)].length > 10, "tokens.css defines the palette");
+  const missing = new Set();
+  for (const f of files) {
+    for (const m of read(path.join(sdir, f)).matchAll(/var\(\s*(--[A-Za-z0-9_-]+)\s*([,)])/g)) {
+      if (m[2] === ")" && !defined.has(m[1])) missing.add(f + ": " + m[1]);
+    }
+  }
+  assert.deepEqual([...missing], []);
 });
 
 test("app.css: every .v-title rule is scoped under .view so the tag rule `.view h2` cannot outrank it", () => {

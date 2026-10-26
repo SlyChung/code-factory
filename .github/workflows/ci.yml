@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: tmux (the monitor's launcher test drives a private tmux server)
+        run: sudo apt-get install -y --no-install-recommends tmux
+      - name: kit tests (hooks, commands, mailroom, the toy factory, the deny-list over the generic folders)
+        env:
+          FACTORY_DENYLIST: ${{ secrets.FACTORY_DENYLIST }}
+        run: python -m unittest discover -s tests
+      - name: monitor (python)
+        working-directory: monitor
+        run: python -m unittest discover -s tests
+      - name: monitor (page)
+        working-directory: monitor
+        run: node --test tests/
+      - name: monitor (mod)
+        working-directory: monitor/mod
+        run: node --test test/
+
+  history:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: no personal value in any commit
+        env:
+          FACTORY_DENYLIST: ${{ secrets.FACTORY_DENYLIST }}
+        run: |
+          if [ -z "$FACTORY_DENYLIST" ]; then echo "::warning::FACTORY_DENYLIST is not set: only the committed shapes are checked"; fi
+          python tests/check_history.py
+
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks over the whole history
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git --redact --no-banner -v .

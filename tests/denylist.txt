@@ -15,13 +15,17 @@ _claude_docs
 \bparsers\b
 observation chain
 \b(weather|price|calend[ae]r|drop|email|location|activity_watch)_(pipeline|parser)\b
-# the owner, by first name (already public as the commits' author name)
-\bowner\b
-# machines, homes and places
+# machines and places
 /home/[a-z]
-Projects
 \.ts\.net\b
 America/[A-Z][a-z]
 # the first project's numbered history
 \bWO-\d+
 \bDL-\d+
+
+# [personal]
+# Absent from every file of every commit (tests/check_history.py), not only the generic folders.
+# the owner, by first name (the commits' author name keeps it; nothing else does)
+\bowner\b
+# the owner's home folder layout
+Projects

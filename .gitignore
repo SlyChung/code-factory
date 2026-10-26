@@ -27,3 +27,6 @@ Thumbs.db
 
 # this machine's session settings for the millwright (fence lane, model); never part of the kit
 .claude/settings.local.json
+
+# the history sweep's backup: the old history, personal values included; never committed
+*.bundle
