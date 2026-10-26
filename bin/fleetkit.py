@@ -33,6 +33,8 @@ KIT = os.path.dirname(BIN)
 RELEASE = re.compile(r"^v[0-9]{1,4}$")
 CHECKS = ("first_line", "contains", "settings_hook", "exists")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
+# the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
+FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote")
 
 
 
@@ -50,6 +52,7 @@ def placeholders(config, stem):
         "type": agent["type"],
         "dir": config.at_root(agent["dir"]),
         "root": config.root,
+        "config": config.path,
         "kit": KIT,
         "hooks": os.path.join(KIT, "hooks"),
         "roots": config.roots,
@@ -186,12 +189,15 @@ def managed_settings(config):
     deny = []
     for name in FLEET_COMMANDS:
         deny += ["Bash(%s)" % name, "Bash(%s:*)" % name]
+    for sub in FACTORY_SUBCOMMANDS:
+        deny += ["Bash(factory %s)" % sub, "Bash(factory %s:*)" % sub]
     deny += ["Bash(sudo fleet-seal:*)", "Bash(sudo %s:*)" % config.ops["seal_bin"]]
-    pattern = r"fleet-(apply|repo-new|env-promote|seal)(?![A-Za-z0-9_-])"
+    pattern = (r"fleet-(apply|repo-new|env-promote|seal)(?![A-Za-z0-9_-])"
+               r"|(?<![A-Za-z0-9_.-])factory\s+(%s)(?![A-Za-z0-9_-])" % "|".join(FACTORY_SUBCOMMANDS))
     refusal = ("python3 -c 'import sys,json,re;d=json.load(sys.stdin);c=str((d.get(\"tool_input\") or {}).get(\"command\",\"\"));"
                "sys.exit(2 if d.get(\"tool_name\")==\"Bash\" and re.search(r\"%s\",c) else 0)' || "
                "{ echo 'REFUSED: no agent may run a fleet command (%s). They are for the owner alone.' >&2; exit 2; }"
-               % (pattern, ", ".join(FLEET_COMMANDS)))
+               % (pattern, ", ".join(FLEET_COMMANDS + tuple("factory " + s for s in FACTORY_SUBCOMMANDS))))
     return {
         "permissions": {"deny": deny},
         "hooks": {

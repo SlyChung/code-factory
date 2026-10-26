@@ -45,6 +45,7 @@ mailbox = "owner"
 
 [layout]
 vault = "vault"
+correspondence = "correspondence"
 
 [vault]
 rules_page = "rules.md"
@@ -89,11 +90,16 @@ class Factory(unittest.TestCase):
                 h.write(text)
             os.chmod(path, 0o755)
 
-    def run_cmd(self, name, *args):
-        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-        env.update(FACTORY_TOML=self.toml, FAKE_CALLS=self.calls, FAKE_SESSIONS=self.sessions, FAKE_ENVS=self.envs,
+    def run_cmd(self, name, *args, cwd=None, answers="", toml=True):
+        """Run a command in bin/ as the owner would, from the project root unless cwd says otherwise. answers is what is
+        typed at its questions (none: stdin is closed). toml=False leaves $FACTORY_TOML unset, so it is found."""
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
+        env.update(FAKE_CALLS=self.calls, FAKE_SESSIONS=self.sessions, FAKE_ENVS=self.envs,
                    PATH=self.fakes + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
-        r = subprocess.run([sys.executable, os.path.join(BIN, name)] + list(args), capture_output=True, text=True, env=env, timeout=60)
+        if toml:
+            env["FACTORY_TOML"] = self.toml
+        r = subprocess.run([sys.executable, os.path.join(BIN, name)] + list(args), capture_output=True, text=True, env=env,
+                           cwd=cwd or self.root, input=answers, timeout=60)
         return r.returncode, r.stdout + r.stderr
 
     def P(self, rel):
@@ -142,6 +148,49 @@ class NewTests(Factory):
         self.assertTrue(all(name.endswith("-owner-agent-new-readers.md") for name in letters), letters)
         self.assertIn("poke owed to keeper", out)
         self.assertIn("environment toyworks_readers: not yet", out)
+
+    def test_the_new_stem_joins_the_vault_audiences_and_reads_its_own_folder(self):
+        code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
+        self.assertEqual(code, 0, out)
+        with open(self.toml, "rb") as h:
+            self.assertIn("readers", tomllib.load(h)["vault"]["audiences"])
+        dirs = json.loads(self.read("readers/.claude/settings.json"))["permissions"]["additionalDirectories"]
+        self.assertIn(self.P("vault/public/readers"), dirs)
+        self.assertIn(self.P("vault/public/shared"), dirs)
+
+    def test_an_existing_audiences_list_keeps_its_entries(self):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace('tiers = ["public"]', 'tiers = ["public"]\naudiences = [\n  "shared",\n  "builders",\n]'))
+        code, out = self.run_cmd("fleet-agent-new", "specialist", "store", "--dir", "store", "--apply")
+        self.assertEqual(code, 0, out)
+        with open(self.toml, "rb") as h:
+            self.assertEqual(tomllib.load(h)["vault"]["audiences"], ["shared", "builders", "store"])
+
+    def test_factory_new_defaults_to_here_and_asks_first(self):
+        os.makedirs(self.P("readers"))
+        code, out = self.run_cmd("factory", "new", "trade", cwd=self.P("readers"), answers="n\n", toml=False)
+        self.assertEqual(code, 2, out)
+        self.assertIn("name       readers\n   directory  %s" % self.P("readers"), out)
+        self.assertIn("Right? [Y/n]", out)
+        self.assertNotIn("readers", self.agents())
+        code, out = self.run_cmd("factory", "new", "trade", cwd=self.P("readers"), answers="\n", toml=False)
+        self.assertEqual(code, 0, out)
+        self.assertIn("dry run", out)
+        code, out = self.run_cmd("factory", "new", "trade", "--yes", "--apply", cwd=self.P("readers"), toml=False)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Right?", out)
+        self.assertEqual(self.agents()["readers"], {"type": "trade", "dir": "readers"})
+        self.assertIn("\tfactory new\t", self.log())
+
+    def test_a_named_dir_gives_the_name_and_explicit_ones_ask_nothing(self):
+        code, out = self.run_cmd("factory", "new", "specialist", "--dir", "lib/store", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("new specialist store in %s" % self.P("lib/store"), out)
+        code, out = self.run_cmd("factory", "new", "specialist", "shop", "--dir", "lib/store")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Right?", out)
 
     def test_specialist_has_no_crew_and_model_override_is_recorded(self):
         code, out = self.run_cmd("fleet-agent-new", "specialist", "store", "--dir", "store", "--model", "opus", "--apply")
@@ -209,7 +258,8 @@ class NewTests(Factory):
                           (("trade", "out", "--dir", "/tmp"), "not inside the project root"),
                           (("trade", "vaulty", "--dir", "vault/x"), "overlaps"),
                           (("inspector", "x", "--dir", "x"), "usage"),
-                          (("trade", "nodir"), "usage")):
+                          (("trade", "nodir"), "no answer"),        # the directory defaults to here: asked, unanswered
+                          (("trade",), "no answer")):
             code, out = self.run_cmd("fleet-agent-new", *(args + ("--apply",)))
             self.assertEqual(code, 2, "%s: %s" % (args, out))
             self.assertIn(why, out, args)

@@ -13,7 +13,7 @@ flowchart LR
     mailroom[mailroom<br/>MCP server]
     subgraph factory[a factory: factory.toml]
       direction TB
-      mail[(correspondence/<br/>one mailbox per agent)]
+      mail[(mail/<br/>one mailbox per agent)]
       vaultdir[(vault/<br/>specs, records, overlays)]
       vault[vault]
       orch[orchestrator]
@@ -25,7 +25,7 @@ flowchart LR
       direction TB
       charters[agents/ charters<br/>method/ rules]
       hooks[hooks/<br/>fence · gate · drain · caps]
-      bin[bin/<br/>factory-up · factory-init · fleet-*]
+      bin[bin/factory<br/>init · new · up · apply]
       monitor[monitor<br/>collector · page · mod]
     end
     managed[[managed settings<br/>root-owned]]
@@ -56,7 +56,8 @@ Each agent's working directory holds a one-line `CLAUDE.md`:
 
 and a `.claude/settings.json` rendered from `agents/<type>/settings.template.json`: the model, the context
 size, the inbox drain on Stop, the usage meter on the status line, and the folders the agent may read.
-`factory-init` and `fleet-agent-new` render both. The fence is not in these files: it is in the managed
+`factory init` and `factory new` render both, and the settings name the factory's `factory.toml`
+(`FACTORY_TOML`), so every hook reads the same file. The fence is not in these files: it is in the managed
 settings, which no agent can edit, so it binds every session on the machine.
 
 ## The parts
@@ -67,18 +68,18 @@ settings, which no agent can edit, so it binds every session on the machine.
 | Usage gate | `hooks/usage_gate/` | inside the fence; the status line writes the meter | the meter |
 | Inbox drain | `hooks/drain_inbox/` | after every turn (Stop hook) | the agent's mailbox |
 | Page caps | `hooks/capcheck/` | the vault's pre-commit | the vault's pages |
-| Launcher | `bin/factory-up` | when the owner runs it | `[agents.*]`, `[launcher]` |
-| Fleet commands | `bin/fleet-*`, `bin/factory-init` | when the owner runs them; never inside a session | `factory.toml`, the registry |
+| The owner's command | `bin/factory` (`install.sh` links it onto PATH); the scripts behind it in `bin/` | when the owner runs it; never inside a session | `factory.toml`, the registry |
+| Launcher | `bin/factory-up`, as `factory up`, `down`, `status` | when the owner runs it | `[agents.*]`, `[launcher]` |
 | Mailroom | `mailroom/` | a service | its `mailroom.json`, each factory's `factory.toml` |
 | Monitor | `monitor/` | a collector in tmux, a page in a browser, a mod in each session | `factory.toml`, the mail, the meter, the mod's events |
 
 ## A kit release
 
-The kit changes only in its own repository. A project takes release `vN` with `fleet-apply kit vN`: the kit
+The kit changes only in its own repository. A project takes release `vN` with `factory apply kit vN`: the kit
 checks out the tag, the managed settings and the seal command are reinstalled if they changed, and if the
 release lists changes to agents' files (`upgrades/vN.toml`, see `upgrade-toml.md`), the fence opens an
 **update window**: for two hours the millwright may write exactly those files. It makes the changes and
-reports; `fleet-apply kit verify` reads each one back and closes the window.
+reports; `factory verify` reads each one back and closes the window.
 
 ## Settings
 

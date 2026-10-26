@@ -33,7 +33,7 @@ class GateCase(unittest.TestCase):
     def write_toml(self, gate=""):
         with open(self.toml, "w") as h:
             h.write('[project]\nname = "Toy"\nroot = "%s"\n\n[owner]\nname = "Owner"\n\n'
-                    '[layout]\nvault = "vault"\ntools_dir = "tools"\n\n[gate]\n%s\n'
+                    '[layout]\nvault = "vault"\ncorrespondence = "correspondence"\ntools_dir = "tools"\n\n[gate]\n%s\n'
                     '[agents.orchestrator]\ntype = "orchestrator"\n' % (os.path.join(self.sb, "root"), gate))
 
     def set_meter(self, value):

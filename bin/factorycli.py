@@ -1,0 +1,82 @@
+"""factorycli.py -- `factory <command>`: the one command install.sh puts on the owner's PATH. Standard library only.
+
+Each command is one of the kit's own, by its old name in bin/; the old names keep working as aliases until a factory is
+converted. Before running any command but `init`, `factory` finds the factory's settings when $FACTORY_TOML is not set:
+the folder it is run in, or the nearest parent, that holds a factory.toml or a subfolder whose factory.toml names that
+folder as its root (fleetagent.find_factory). Found nowhere, the command reads factory.toml beside the kit, as before.
+"""
+import os
+import sys
+
+BIN = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, BIN)
+
+# command -> (the script in bin/ that does it, the arguments it is given first)
+SCRIPTS = {
+    "up": ("factory-up", ["up"]),
+    "down": ("factory-up", ["down"]),
+    "restart": ("factory-up", ["restart"]),
+    "status": ("factory-up", ["status"]),
+    "envs": ("factory-up", ["envs"]),
+    "attach": ("factory-up", ["attach"]),
+    "apply": ("fleet-apply", []),
+    "verify": ("fleet-apply", ["kit", "verify"]),
+    "repo-new": ("fleet-repo-new", []),
+    "env-promote": ("fleet-env-promote", []),
+}
+
+USAGE = """usage: factory <command> [arguments]
+
+  init [--yes] [--dry-run]          ask the setup questions, then write factory.toml and every agent's files
+  new <trade|specialist> [name] [--dir D] [--apply]
+                                    add an agent (directory: here; name: the directory's); a dry run unless --apply
+  retire <name> [--apply]           retire one; nothing is deleted
+  up | down | restart | status | envs | attach [agent...]
+                                    the agents' tmux sessions
+  apply kit vN | apply <repo>       install a kit release, or one repository's cron block or units
+  verify                            read a kit release back and close its update window
+  repo-new | env-promote ...        a repository under a trade; a rebuilt conda environment
+
+Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
+
+
+def locate():
+    """Set $FACTORY_TOML for the command from where it is run, unless it is set already."""
+    if os.environ.get("FACTORY_TOML"):
+        return
+    import fleetagent
+    found = fleetagent.find_factory(os.getcwd())
+    if found:
+        os.environ["FACTORY_TOML"] = found
+
+
+def run(command, argv, prog=None):
+    """Run one command; -> its exit code. prog names it in messages and the run log (an alias passes its old name)."""
+    import fleetagent
+    if command in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0
+    if command == "init":
+        return fleetagent.init_main(argv, prog or "factory init")
+    if command not in SCRIPTS and command not in ("new", "retire"):
+        print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
+        return 2
+    try:
+        locate()
+    except fleetagent.lib().Failed as failure:
+        print("%s: error: %s" % (prog or "factory " + command, failure), file=sys.stderr)
+        return 1
+    if command == "new":
+        return fleetagent.main(prog or "factory new", fleetagent.new_body, argv)
+    if command == "retire":
+        return fleetagent.main(prog or "factory retire", fleetagent.retire_body, argv)
+    script, first = SCRIPTS[command]
+    path = os.path.join(BIN, script)
+    os.execv(path, [path] + first + list(argv))
+
+
+def main(argv):
+    if not argv:
+        print(USAGE, file=sys.stderr)
+        return 2
+    return run(argv[0], argv[1:])

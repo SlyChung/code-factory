@@ -53,7 +53,7 @@ def config_text(root=ROOT, threshold="87", fence="", gate=True, agents=None, pro
     gate=False leaves out the whole [gate] table; agents overrides one agent's extra lines ({stem: [lines]})."""
     lines = ['[project]', 'name = "%s"' % (project or NAME), 'root = "%s"' % root, '',
              '[owner]', 'name = "Owner"', 'mailbox = "%s"' % OWNER_BOX, '',
-             '[layout]', 'vault = "%s"' % VAULT_DIR, '',
+             '[layout]', 'vault = "%s"' % VAULT_DIR, 'correspondence = "correspondence"', '',
              '[vault]', 'rules_page = "rules.md"', '',
              '[fence]', 'hook_dir = "%s"' % HOOK_DIR, 'harness_timeout_seconds = 10'] + ([fence] if fence else []) + ['']
     if gate:

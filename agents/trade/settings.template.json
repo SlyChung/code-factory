@@ -1,5 +1,8 @@
 {
   "model": "{{model}}",
+  "env": {
+    "FACTORY_TOML": "{{config}}"
+  },
   "autoCompactWindow": "{{context}}",
   "permissions": {
     "additionalDirectories": [

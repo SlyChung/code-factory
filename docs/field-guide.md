@@ -23,7 +23,7 @@ The kit's `method/how-the-factory-works.md` is the rulebook every agent loads.
 ## A goal, end to end
 
 1. You and a design session agree a goal: "a function that lists every part lighter than a given weight,
-   with tests". The session sends it to `correspondence/vault/` as a letter asking for a vault update.
+   with tests". The session sends it to `mail/vault/` as a letter asking for a vault update.
 2. The vault splits it into tasks, decides the order, records the decision, and sends the tasks to the
    orchestrator.
 3. The orchestrator reads the code, writes a numbered work order for the trade that owns `widgets`, and
@@ -55,22 +55,22 @@ sender **pokes** the recipient: one line typed into its tmux session, so it read
 
 | You want to | Run |
 | --- | --- |
-| Start or stop the agents, or see who's running | `bin/factory-up up`, `down`, `status`, `attach <agent>` |
-| Set up a new factory's agents | `bin/factory-init`, then `--apply` |
-| Add or retire a trade or specialist | `bin/fleet-agent-new`, `bin/fleet-agent-retire` |
-| Install a kit release (and the fence) | `bin/fleet-apply kit vN`, later `kit verify` |
-| Install a repository's cron jobs or services | `bin/fleet-apply <repo>` |
-| Make repositories, swap a rebuilt environment, seal data | `bin/fleet-repo-new`, `fleet-env-promote`, `fleet-seal` |
+| Start or stop the agents, or see who's running | `factory up`, `down`, `status`, `attach <agent>` |
+| Set up a new factory | `factory init` (it asks; `--yes` takes every default) |
+| Add or retire a trade or specialist | `factory new trade` from its folder, `factory retire <name>` |
+| Install a kit release (and the fence) | `factory apply kit vN`, later `factory verify` |
+| Install a repository's cron jobs or services | `factory apply <repo>` |
+| Make repositories, swap a rebuilt environment, seal data | `factory repo-new`, `factory env-promote`, `fleet-seal` |
 | Watch the factory | the monitor (`monitor/README.md`) |
 | Talk to it from a chat window | the mailroom (`mailroom/README.md`) |
 
-Every one of these refuses to run inside a Claude Code session: they're yours alone. Every one prints what
-it will do and changes nothing without `--apply` or a `y`.
+`install.sh` puts `factory` on your PATH. Every one of these refuses to run inside a Claude Code session:
+they're yours alone. Every one prints what it will do and changes nothing without `--apply` or a `y`.
 
 ## When something goes wrong
 
 - **An agent is stuck or confused:** read its last letters and its pane (`tmux attach -t <agent>`). Restart
-  it with `bin/factory-up restart <agent>`; its overlay and mail bring it back up to speed.
+  it with `factory restart <agent>`; its overlay and mail bring it back up to speed.
 - **An agent says the fence refused something it needs:** the refusal names the rule. If the rule is
   wrong, that's a problem with the kit: a letter to the `issues` mailbox, and the millwright looks at it.
 - **The factory stopped:** check the usage meter (`hooks/usage_gate/meter_status.py`). Agents resume when

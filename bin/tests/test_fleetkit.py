@@ -50,6 +50,7 @@ mailbox = "owner"
 
 [layout]
 vault = "vault"
+correspondence = "correspondence"
 
 [ops]
 managed_settings = "{root}/etc/managed-settings.json"
@@ -201,6 +202,20 @@ class ApplyTests(Kit):
         with open(self.P("data/primary/fleet-ops/fleet-ops.log")) as h:
             last = h.read().strip().splitlines()[-1].split("\t")
         self.assertEqual((last[1], last[4]), ("fleet-apply", "ok"))
+
+    def test_the_managed_settings_refuse_the_owner_commands_by_either_name(self):
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        with open(self.P("etc/managed-settings.json")) as h:
+            managed = json.load(h)
+        self.assertIn("Bash(factory apply:*)", managed["permissions"]["deny"])
+        refusal = managed["hooks"]["PreToolUse"][1]["hooks"][0]["command"]
+        for command, want in (("factory apply kit v3", 2), ("cd x && ~/.local/bin/factory verify", 2),
+                              ("factory repo-new jobs alpha", 2), ("fleet-apply kit v3", 2), ("factory status", 0),
+                              ("factory new trade", 0), ("ls factory/apply", 0), ("git log -- factory", 0)):
+            payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+            r = subprocess.run(["sh", "-c", refusal], input=payload, capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, want, "%s: %s" % (command, r.stderr))
 
     def test_the_window_lets_the_millwright_write_the_listed_files(self):
         code, out = self.kit_cmd("v1", "--yes")

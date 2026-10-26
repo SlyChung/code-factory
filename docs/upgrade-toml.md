@@ -1,10 +1,10 @@
 # The release manifest: `upgrades/vN.toml`
 
 A kit release that changes files in the agents' directories ships a manifest naming each change. The owner
-runs `fleet-apply kit vN`; it reads the manifest **from the tag**, so what is installed is what was tagged.
+runs `factory apply kit vN` (`fleet-apply kit vN`, its old name, works too); it reads the manifest **from the tag**, so what is installed is what was tagged.
 If the manifest lists changes, the fence opens an **update window**: for `ops.update_window_hours`, the
 millwright may write exactly the listed files and nothing else. The millwright is started with the job, makes
-the changes, reports to the owner, and ends. The owner then runs `fleet-apply kit verify`, which reads every
+the changes, reports to the owner, and ends. The owner then runs `factory verify` (`fleet-apply kit verify`), which reads every
 change back and closes the window, pass or fail.
 
 A release without a manifest, or with no `[[change]]`, installs without a window.

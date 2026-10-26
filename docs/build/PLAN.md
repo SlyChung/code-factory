@@ -63,6 +63,22 @@ Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; wi
       GitHub's no-reply addresses stay.
       **Check:** the deny-list finds nothing in any commit.
 
+## M7b · One command (the owner, 2026-10-26)
+
+No change to the vault's structure, the overlays' content, the charters, `method/` or `mail/`.
+
+- [x] `install.sh` puts one `factory` command on PATH (a link to the checkout); the commands become
+      `factory init|new|retire|up|down|status|apply kit vN|verify`; the old names stay as aliases until C.
+- [x] `factory init` asks seven questions with defaults in brackets, writes `<factory>/factory.toml`, prints
+      the plan and asks `Create? [Y/n]`; `--yes` for tests and CI; never overwrites; refuses inside a session.
+- [x] The vault, orchestrator and inspector are implicit in the config loader; a table only overrides them;
+      a second is a config error; `layout.correspondence` defaults to `mail`.
+- [x] `factory new trade|specialist`: `--dir` defaults to here, the name to its basename; both shown and
+      confirmed before the dry run.
+- [x] Bug: `fleet-agent-new` adds the new stem to `vault.audiences` (a test that failed on the old code first).
+- [x] The toy factory and its README: `install.sh` → `factory init --yes` → `factory new trade`; the README
+      test still runs every block as written. **Check:** all suites green.
+
 ## M8 · Push
 
 - [ ] the owner creates the private `code-factory` repository and pushes. Tag `v9`.

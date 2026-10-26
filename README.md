@@ -16,8 +16,9 @@ fleet before it runs through your weekly limit.
 It grew out of running one such factory for a month, and is cut from it: the roles, the mail protocol, the
 fence and the commands are the ones that held up.
 
-**Start here:** [examples/toy-factory/](examples/toy-factory/) builds a four-agent factory around two tiny
-repositories, step by step. Then the [field guide](docs/field-guide.md) for what happens on site, and the
+**Start here:** `./install.sh` puts one command, `factory`, on your PATH. Then
+[examples/toy-factory/](examples/toy-factory/) builds a four-agent factory around two tiny repositories, step
+by step. Then the [field guide](docs/field-guide.md) for what happens on site, and the
 [architecture](docs/architecture.md) for how the parts fit.
 
 ## Requirements
@@ -38,7 +39,7 @@ repositories, step by step. Then the [field guide](docs/field-guide.md) for what
 | `method/` | the rules every agent loads: roles, done, testing, failure modes, naming, what agents decide alone |
 | `mail/` | the mail protocol and letter templates |
 | `hooks/` | the write fence, the usage gate, the inbox drain, the page-size check, and the settings reader |
-| `bin/` | `factory-up` (the launcher), `factory-init`, and the owner's `fleet-*` commands |
+| `bin/` | `factory`, the owner's one command, and the scripts behind it |
 | `mailroom/` | an MCP server, so a chat session can read and send the fleet's mail |
 | `monitor/` | a live dashboard: a collector, a page, and a mod in every session |
 | `examples/` | the toy factory |
@@ -47,14 +48,27 @@ repositories, step by step. Then the [field guide](docs/field-guide.md) for what
 
 ## A factory
 
-A factory is a folder beside the kit with one `factory.toml`: the project's name and root, the owner, where
-the vault and the mail live, and one `[agents.<name>]` table per agent with its type and directory. Every
-part of the kit reads it; nothing project-specific lives in the kit. The settings reference is
-[docs/build/factory.toml.md](docs/build/factory.toml.md).
+A factory lives in your project, never in the kit. `factory init`, run in the project's folder, asks seven
+questions (each with a default: Enter takes it) and writes `factory/factory.toml`: the project's name, the
+owner, where the vault, the factory's own agents and the mail live, and the timezone. Every factory has a
+vault, an orchestrator and an inspector; `factory new trade` and `factory new specialist` add the rest, one
+`[agents.<name>]` table each. Every part of the kit reads that one file; nothing project-specific lives in
+the kit. The settings reference is [docs/build/factory.toml.md](docs/build/factory.toml.md).
+
+| `factory ...` | What it does |
+| --- | --- |
+| `init` | set up a factory: the questions, `factory.toml`, the three core agents |
+| `new trade` / `new specialist` | add an agent for the folder you're in |
+| `retire <name>` | retire one; nothing is deleted |
+| `up`, `down`, `status`, `attach <agent>` | the agents' tmux sessions |
+| `apply kit vN`, `verify` | install a kit release and the fence; read it back |
+
+Every command finds the factory from any folder inside the project. Each prints what it will do first, and
+none runs inside a Claude Code session.
 
 ## How it changes
 
-- **The kit changes only here.** A project takes release `vN` with `fleet-apply kit vN`; `CHANGELOG.md`
+- **The kit changes only here.** A project takes release `vN` with `factory apply kit vN`; `CHANGELOG.md`
   numbers the releases.
 - **Agents never edit the kit.** They write to an `issues` mailbox; the **millwright**, an agent started
   for the job, diagnoses faults and installs releases.

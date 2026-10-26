@@ -1,5 +1,6 @@
 """The toy factory starts from its README alone: every ```sh block of examples/toy-factory/README.md runs, in order,
-in a temporary folder, with fake tmux and conda first on PATH, and the factory that results passes the kit's checks.
+in a temporary folder with its own HOME (install.sh links `factory` there), fake tmux and conda first on PATH and no
+git identity, and the factory that results passes the kit's checks.
 """
 import json
 import os
@@ -7,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,8 +32,13 @@ class ToyFactory(unittest.TestCase):
             with open(os.path.join(fakes, name), "w") as h:
                 h.write(text)
             os.chmod(os.path.join(fakes, name), 0o755)
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
-        env.update(KIT=REPO, PATH=fakes + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
+        home = os.path.join(self.tmp, "home")
+        os.makedirs(home)
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML", "FACTORY_BIN_DIR")}
+        env.update(KIT=REPO, HOME=home, USER="owner", TZ="UTC", GIT_CONFIG_NOSYSTEM="1",
+                   GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), XDG_CONFIG_HOME=os.path.join(home, ".config"),
+                   PATH=fakes + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
+        self.env = env
         with open(README) as h:
             blocks = sh_blocks(h.read())
         self.assertGreaterEqual(len(blocks), 4)
@@ -43,8 +50,8 @@ class ToyFactory(unittest.TestCase):
         r = self.run_
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
         self.assertIn("workshop", r.stdout)
-        for stem, directory in (("vault", "vault"), ("orchestrator", "orchestrator"), ("inspector", "inspector"),
-                                ("workshop", "workshop")):
+        for stem, directory in (("vault", "vault"), ("orchestrator", "factory/orchestrator"),
+                                ("inspector", "factory/inspector"), ("workshop", "workshop")):
             claude_md = os.path.join(self.root, directory, "CLAUDE.md")
             with open(claude_md) as h:
                 first = h.readline().strip()
@@ -56,25 +63,28 @@ class ToyFactory(unittest.TestCase):
             with open(os.path.join(self.root, directory, ".claude", "settings.json")) as h:
                 settings = h.read()
             self.assertNotIn("{{", settings)
-            json.loads(settings)
-            self.assertTrue(os.path.isdir(os.path.join(self.root, "correspondence", stem, "handled")), stem)
+            self.assertEqual(json.loads(settings)["env"]["FACTORY_TOML"], os.path.join(self.root, "factory", "factory.toml"))
+            self.assertTrue(os.path.isdir(os.path.join(self.root, "mail", stem, "handled")), stem)
         for repo in ("widgets", "gadgets"):
             with open(os.path.join(self.root, "workshop", repo, "CLAUDE.md")) as h:
                 self.assertEqual(h.readline().strip(), "# " + repo)
-        self.assertTrue(os.path.isfile(os.path.join(self.root, "vault", "rules.md")))
-        self.assertEqual(len(os.listdir(os.path.join(self.root, "correspondence", "vault"))), 2)  # handled/ and the letter
+        self.assertEqual(len(os.listdir(os.path.join(self.root, "mail", "vault"))), 2)  # handled/ and the letter
+        with open(os.path.join(self.root, "factory", "factory.toml"), "rb") as h:
+            data = tomllib.load(h)
+        self.assertEqual(data["project"]["name"], "toyworks")
+        self.assertEqual(data["agents"], {"workshop": {"type": "trade", "dir": "workshop"}})
+        self.assertIn("workshop", data["vault"]["audiences"])
 
     def test_init_twice_changes_nothing(self):
         self.assertEqual(self.run_.returncode, 0, self.run_.stderr[-2000:])
-        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-        env["FACTORY_TOML"] = os.path.join(self.root, "factory.toml")
-        r = subprocess.run([os.path.join(REPO, "bin", "factory-init"), "--apply"], env=env, capture_output=True, text=True, timeout=60)
+        r = subprocess.run([os.path.join(REPO, "bin", "factory"), "init", "--yes"], cwd=self.root, env=self.env,
+                           capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("nothing to do", r.stdout)
 
     def test_init_refuses_inside_an_agent_session(self):
-        env = dict(os.environ, CLAUDECODE="1", FACTORY_TOML=os.path.join(self.root, "factory.toml"))
-        r = subprocess.run([os.path.join(REPO, "bin", "factory-init"), "--apply"], env=env, capture_output=True, text=True, timeout=60)
+        r = subprocess.run([os.path.join(REPO, "bin", "factory"), "init", "--yes"], cwd=self.root, env=dict(self.env, CLAUDECODE="1"),
+                           capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 2, r.stderr)
 
 

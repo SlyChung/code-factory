@@ -51,16 +51,18 @@ def load_config():
 
 # ---------------------------------------------------------------- templates
 
-def values_for(config, stem, kind, directory, model, context):
-    """Every {{placeholder}} the templates use (agents/README.md lists them)."""
+def values_for(config, stem, kind, directory, model, context, own_audience=False):
+    """Every {{placeholder}} the templates use (agents/README.md lists them). own_audience: the stem is about to join
+    vault.audiences (a new agent), so its own folders are read as if it had."""
     vault = config.vault
-    audiences = vault.get("audiences", ["shared"])
+    audiences = list(vault.get("audiences", ["shared"])) + ([stem] if own_audience else [])
     read_dirs = [os.path.join(config.vault_dir, tier, folder) for tier in vault.get("tiers", [])
                  for folder in (["shared"] + ([stem] if stem in audiences else []))]
     entry = config.agents.get(stem, {})
     return {
         "stem": stem, "type": kind, "dir": directory,
         "project": config.name, "root": config.root, "kit": KIT, "release": config.kit_release or "unreleased",
+        "config": config.path,
         "owner": config.owner, "owner_mailbox": config.owner_mailbox,
         "vault": config.vault_dir, "roots": config.roots, "correspondence": config.correspondence,
         "rules_page": os.path.join(config.vault_dir, vault.get("rules_page", "")),
@@ -168,6 +170,62 @@ def agent_table(stem, kind, rel_dir, model, context, type_model, type_context):
     return "\n".join(lines) + "\n"
 
 
+def add_audience(text, stem):
+    """factory.toml's text with stem appended to vault.audiences (made as ["shared", stem] when absent, the default
+    plus the stem). Unchanged when the stem is already there. edit_config checks the result loads."""
+    lines = text.split("\n")
+    header = re.compile(r"^\s*\[\[?([^\[\]]+)\]\]?\s*(#.*)?$")
+    start = next((i for i, line in enumerate(lines) if (m := header.match(line)) and m.group(1).strip() == "vault"), None)
+    new_line = 'audiences = ["shared", "%s"]' % stem
+    if start is None:
+        return text.rstrip("\n") + "\n\n[vault]\n" + new_line + "\n"
+    end = next((i for i in range(start + 1, len(lines)) if header.match(lines[i])), len(lines))
+    key = next((i for i in range(start + 1, end) if re.match(r"^\s*audiences\s*=", lines[i])), None)
+    if key is None:
+        lines.insert(start + 1, new_line)
+        return "\n".join(lines)
+    offset = sum(len(line) + 1 for line in lines[:key])
+    open_at = text.index("[", offset + lines[key].index("="))
+    depth, close_at, quote, comment = 0, None, None, False
+    for i in range(open_at, len(text)):
+        c = text[i]
+        if comment:
+            comment = c != "\n"
+        elif quote:
+            quote = None if c == quote else quote
+        elif c == "#":
+            comment = True
+        elif c in "\"'":
+            quote = c
+        elif c == "[":
+            depth += 1
+        elif c == "]":
+            depth -= 1
+            if depth == 0:
+                close_at = i
+                break
+    if close_at is None:
+        return text
+    import tomllib
+    try:
+        if stem in tomllib.loads("a = " + text[open_at:close_at + 1])["a"]:
+            return text
+    except tomllib.TOMLDecodeError:
+        return text
+    inner = text[open_at + 1:close_at]
+    body, tail = inner.rstrip(), inner[len(inner.rstrip()):]
+    if "\n" in inner:
+        head, last = body.rsplit("\n", 1) if "\n" in body else ("", body)
+        indent = last[:len(last) - len(last.lstrip())] or "  "
+        code, note = (last.split("#", 1)[0].rstrip(), "  #" + last.split("#", 1)[1]) if "#" in last else (last.rstrip(), "")
+        if code.strip() and not code.endswith(","):
+            last = code + "," + note
+        body = (head + "\n" if "\n" in body else "") + last + "\n" + indent + '"%s",' % stem
+    else:
+        body = '"%s"' % stem if not body.strip() else body + ("" if body.endswith(",") else ",") + ' "%s"' % stem
+    return text[:open_at + 1] + body + tail + text[close_at:]
+
+
 def edit_config(config, change):
     """Rewrite factory.toml through change(text) -> text, atomically, and check the result still loads."""
     import factory_config
@@ -232,7 +290,7 @@ def poke(config, to, subject, path):
 def plan_new(config, kind, stem, directory, adopt, model, context):
     """-> list of (label, do, check) steps, after every refusal has run. do() makes the change; check() -> None or problem."""
     type_model, type_context = sys.modules["factory_config"].TYPE_DEFAULTS[kind]
-    values = values_for(config, stem, kind, directory, model, context)
+    values = values_for(config, stem, kind, directory, model, context, own_audience=True)
     import_line = fill_text(template(kind, "CLAUDE.md").split("\n", 1)[0], dict(values, roots=config.roots))
     claude_md = os.path.join(directory, "CLAUDE.md")
     if os.path.exists(claude_md):
@@ -312,9 +370,11 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
         entry = loaded.agents.get(stem)
         if not entry or entry["type"] != kind or loaded.at_root(entry["dir"]) != directory:
             return "the agent's table is not as written"
+        if stem not in loaded.vault.get("audiences", []):
+            return "the stem is not in vault.audiences"
         return None
-    steps.append(("9  [agents.%s] in factory.toml: lane, launcher entry, monitor roster" % stem,
-                  lambda: edit_config(config, lambda text: text.rstrip("\n") + "\n" + table), has_agent))
+    steps.append(("9  [agents.%s] in factory.toml: lane, launcher entry, monitor roster; %s joins vault.audiences" % (stem, stem),
+                  lambda: edit_config(config, lambda text: add_audience(text, stem).rstrip("\n") + "\n" + table), has_agent))
     declared = [d for d in DECLARATIONS if os.path.exists(os.path.join(directory, d))]
     if declared and shutil.which("conda"):
         def make_env():
@@ -362,27 +422,49 @@ def run_steps(steps, apply):
         raise lib().Failed("%d step(s) did not read back: %s" % (len(problems), "; ".join("%s (%s)" % p for p in problems)))
 
 
+def ask(question, default, prompt=None):
+    """One terminal question: the default in brackets, Enter takes it. No answer at all (stdin closed) is a refusal."""
+    try:
+        answer = input(prompt or "%s [%s]: " % (question, default)).strip()
+    except EOFError:
+        print()
+        lib().refuse("no answer to %r (run in a terminal, or pass --yes to take every default)" % question)
+    return answer or default
+
+
+def confirm(question):
+    """A yes or no, yes by default: `<question> [Y/n] `."""
+    return ask(question, "y", "%s [Y/n] " % question).lower() in ("y", "yes")
+
+
 def new_body(argv, ctx):
+    """factory new <trade|specialist> [name] [--dir D]: the directory defaults to the current one and the name to the
+    directory's last part; when either was taken by default, both are shown for a yes (or --yes) before the dry run."""
     refuse = lib().refuse
-    parser = lib().Parser(prog="fleet-agent-new", add_help=False)
+    parser = lib().Parser(prog="factory new", add_help=False)
     parser.add_argument("type", choices=TYPES)
-    parser.add_argument("name")
-    parser.add_argument("--dir", required=True)
+    parser.add_argument("name", nargs="?")
+    parser.add_argument("--dir")
     parser.add_argument("--adopt", action="store_true")
     parser.add_argument("--model")
     parser.add_argument("--context", type=int)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--yes", action="store_true")
     args = parser.parse_args(argv)
     config = load_config()
     import factory_config
     type_model, type_context = factory_config.TYPE_DEFAULTS[args.type]
-    directory = config.at_root(args.dir)
-    directory = os.path.realpath(directory)
-    check_free(config, args.name, directory)
+    directory = os.path.realpath(os.path.abspath(os.path.expanduser(args.dir or os.getcwd())))
+    name = args.name or os.path.basename(directory)
+    if (args.name is None or args.dir is None) and not args.yes:
+        print("new %s\n   name       %s\n   directory  %s" % (args.type, name, directory))
+        if not confirm("Right?"):
+            refuse("not confirmed: name it with `factory new %s <name> --dir <directory>`" % args.type)
+    check_free(config, name, directory)
     if args.context is not None and args.context <= 0:
         refuse("--context must be a positive number")
-    steps = plan_new(config, args.type, args.name, directory, args.adopt, args.model or type_model, args.context or type_context)
-    print("fleet-agent-new %s %s in %s" % (args.type, args.name, directory))
+    steps = plan_new(config, args.type, name, directory, args.adopt, args.model or type_model, args.context or type_context)
+    print("new %s %s in %s" % (args.type, name, directory))
     print("   1  the name is free: agents, mailboxes, tmux sessions, environments, lanes")
     run_steps(steps, args.apply)
 
@@ -391,7 +473,7 @@ def new_body(argv, ctx):
 
 def retire_body(argv, ctx):
     refuse = lib().refuse
-    parser = lib().Parser(prog="fleet-agent-retire", add_help=False)
+    parser = lib().Parser(prog="factory retire", add_help=False)
     parser.add_argument("name")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
@@ -403,7 +485,7 @@ def retire_body(argv, ctx):
     if entry["type"] not in TYPES:
         refuse("%s is a %s; only trades and specialists are retired by this command" % (stem, entry["type"]))
     if stem in tmux_sessions():
-        refuse("%s is running; stop it first (factory-up down %s)" % (stem, stem))
+        refuse("%s is running; stop it first (factory down %s)" % (stem, stem))
     mailbox = os.path.join(config.correspondence, stem)
     frozen = os.path.join(config.correspondence, config.layout["frozen"], stem)
     if os.path.lexists(frozen):
@@ -442,11 +524,11 @@ def retire_body(argv, ctx):
             done["path"] = file_letter(config, to, "agent-retired-%s" % stem.replace("_", "-"), "Retired: %s" % stem, asking, body)
             print("   " + poke(config, to, "Retired: %s" % stem, done["path"]))
         steps.append(("letter to %s" % to, send, lambda done=done: None if os.path.isfile(done.get("path", "")) else "missing"))
-    print("fleet-agent-retire %s" % stem)
+    print("retire %s" % stem)
     run_steps(steps, args.apply)
 
 
-# ---------------------------------------------------------------- factory-init
+# ---------------------------------------------------------------- factory init
 
 RULES_STUB = """# The rules of {project}
 
@@ -509,39 +591,205 @@ def plan_init(config):
     return steps, kept
 
 
-def init_main(argv):
-    """factory-init [--apply]: no run log (a new factory has nowhere to keep one yet), the same CLAUDECODE refusal."""
+def find_factory(start, walk=True):
+    """The factory.toml for a folder: its own factory.toml, else the one in a subfolder whose project.root is this folder;
+    with walk, the same for each parent in turn. None when there is none. Two candidates at one level is an error."""
+    import glob
+    import tomllib
+    here = os.path.realpath(start)
+    while True:
+        own = os.path.join(here, "factory.toml")
+        if os.path.isfile(own):
+            return own
+        found = []
+        for path in sorted(glob.glob(os.path.join(glob.escape(here), "*", "factory.toml"))):
+            try:
+                with open(path, "rb") as handle:
+                    root = tomllib.load(handle)["project"]["root"]
+            except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError):
+                continue
+            if isinstance(root, str) and os.path.realpath(os.path.join(os.path.dirname(path), os.path.expanduser(root))) == here:
+                found.append(path)
+        if len(found) > 1:
+            raise lib().Failed("%s holds more than one factory (%s); set FACTORY_TOML to choose" % (here, ", ".join(found)))
+        if found:
+            return found[0]
+        parent = os.path.dirname(here)
+        if not walk or parent == here:
+            return None
+        here = parent
+
+
+def system_timezone():
+    """The machine's zone name: $TZ when it names one, else /etc/timezone, else where /etc/localtime points, else UTC."""
+    tz = os.environ.get("TZ", "").lstrip(":")
+    if "/" in tz and not tz.startswith("/"):
+        return tz
+    try:
+        with open("/etc/timezone", encoding="utf-8") as handle:
+            zone = handle.readline().strip()
+        if zone:
+            return zone
+    except OSError:
+        pass
+    target = os.path.realpath("/etc/localtime")
+    return target.split("zoneinfo/", 1)[1] if "zoneinfo/" in target else "UTC"
+
+
+def git_user_name():
+    try:
+        r = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def as_folder(answer):
+    """A folder relative to the project: no spaces (an import path with one fails silently), never outside it."""
+    folder = os.path.normpath(answer.strip())
+    if not folder or os.path.isabs(folder) or folder.split(os.sep)[0] == ".." or any(c.isspace() for c in folder):
+        return None
+    return folder
+
+
+def as_zone(answer):
+    import zoneinfo
+    try:
+        zoneinfo.ZoneInfo(answer)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+        return None
+    return answer
+
+
+def as_mailbox(answer):
+    return answer if re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", answer) else None
+
+
+def init_answers(cwd, yes):
+    """The seven questions, each with its default in brackets; --yes takes every default without asking."""
+    owner_default = git_user_name() or os.environ.get("USER") or "owner"
+    answers = {}
+    questions = (
+        ("name", "Project name", lambda a: os.path.basename(cwd), lambda v: v.strip() or None),
+        ("owner", "Owner name", lambda a: owner_default, lambda v: v.strip() or None),
+        ("mailbox", "Owner mailbox", lambda a: re.sub(r"[^a-z0-9_.-]+", "_", a["owner"].lower()).strip("_") or "owner", as_mailbox),
+        ("vault", "Vault folder", lambda a: "vault", as_folder),
+        ("factory", "Factory folder", lambda a: "factory", as_folder),
+        ("mail", "Mail folder", lambda a: "mail", as_folder),
+        ("timezone", "Timezone", lambda a: system_timezone(), as_zone),
+    )
+    for key, question, default, check in questions:
+        fallback = default(answers)
+        while True:
+            value = check(fallback if yes else ask(question, fallback))
+            if value is not None:
+                break
+            if yes:
+                lib().refuse("the default for %r, %r, will not do; run without --yes and answer it" % (question, fallback))
+            print("   that will not do: %s" % {"vault": "a folder inside the project, no spaces",
+                                                 "factory": "a folder inside the project, no spaces",
+                                                 "mail": "a folder inside the project, no spaces",
+                                                 "timezone": "a zone name such as Europe/Paris or UTC",
+                                                 "mailbox": "lowercase letters, digits, _ . or -"}.get(key, "it cannot be empty"))
+        answers[key] = value
+    return answers
+
+
+def toml_string(value):
+    return json.dumps(value, ensure_ascii=False)
+
+
+def init_toml(cwd, a):
+    """factory.toml for the answers: only what was asked, and the line that says where the rest is documented."""
+    root = os.path.relpath(cwd, os.path.join(cwd, a["factory"]))
+    slug = re.sub(r"[^a-z0-9]+", "_", a["name"].lower()).strip("_") or "factory"
+    lines = ["# The factory's settings. Every key and its default: the kit's docs/build/factory.toml.md.",
+             "# The vault, the orchestrator and the inspector are always there; a table such as [agents.orchestrator]",
+             "# only changes their defaults. `factory new trade` adds a table for each trade or specialist.",
+             "", "[project]", "name = %s" % toml_string(a["name"])]
+    if slug != a["name"].lower():
+        lines.append("slug = %s" % toml_string(slug))
+    lines += ["root = %s" % toml_string(root), "timezone = %s" % toml_string(a["timezone"]),
+              "", "[owner]", "name = %s" % toml_string(a["owner"]), "mailbox = %s" % toml_string(a["mailbox"]),
+              "", "[layout]", "vault = %s" % toml_string(a["vault"]), "factory = %s" % toml_string(a["factory"]),
+              "correspondence = %s" % toml_string(a["mail"]), ""]
+    return "\n".join(lines)
+
+
+def init_main(argv, prog="factory init"):
+    """factory init [--yes] [--dry-run]: asks the questions (or takes --yes's defaults), writes factory.toml in the factory
+    folder, then every agent's files; prints the whole plan and asks before creating anything. When the folder already
+    has a factory (FACTORY_TOML, or found here), its settings are used and nothing is asked. Never overwrites a file.
+    No run log (a new factory has nowhere to keep one yet); the same CLAUDECODE refusal as every owner's command."""
     if "CLAUDECODE" in os.environ:
-        print("factory-init: refused: CLAUDECODE is set: this runs only from the owner's own shell", file=sys.stderr)
+        print("%s: refused: CLAUDECODE is set: this runs only from the owner's own shell" % prog, file=sys.stderr)
         return 2
-    if [a for a in argv if a != "--apply"]:
-        print("factory-init: refused: usage: factory-init [--apply]", file=sys.stderr)
+    unknown = [a for a in argv if a not in ("--yes", "--dry-run")]
+    if unknown:
+        print("%s: refused: usage: %s [--yes] [--dry-run] (not %s)" % (prog, prog, " ".join(unknown)), file=sys.stderr)
         return 2
+    yes, dry = "--yes" in argv, "--dry-run" in argv
     sys.path.insert(0, os.path.join(KIT, "hooks"))
     import factory_config
+    import tomllib
+    cwd = os.path.realpath(os.getcwd())
     try:
-        config = factory_config.load()
-    except factory_config.ConfigError as problem:
-        print("factory-init: error: the factory's settings cannot be read (%s)" % problem, file=sys.stderr)
-        return 1
-    try:
-        steps, kept = plan_init(config)
-        print("factory-init %s at %s" % (config.name, config.root))
+        existing = os.environ.get(factory_config.ENV) or find_factory(cwd, walk=False)
+        steps = []
+        if existing:
+            config = factory_config.load(existing)
+            print("%s: the factory at %s; its settings are used, nothing is asked" % (prog, config.path))
+        else:
+            if any(c.isspace() for c in cwd):
+                lib().refuse("%s has a space in its path; an agent's import line through it would fail without a word" % cwd)
+            answers = init_answers(cwd, yes)
+            path = os.path.join(cwd, answers["factory"], "factory.toml")
+            text = init_toml(cwd, answers)
+            config = factory_config.Config(tomllib.loads(text), path)
+
+            def write_toml():
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "x", encoding="utf-8", newline="\n") as handle:
+                    handle.write(text)
+
+            def toml_loads():
+                try:
+                    factory_config.load(path)
+                except factory_config.ConfigError as problem:
+                    return str(problem)
+                return None
+            steps.append(("factory.toml in %s" % os.path.dirname(path), write_toml, toml_loads))
+        more, kept = plan_init(config)
+        steps += more
+        print("%s: %s, owner %s, at %s" % (prog, config.name, config.owner, config.root))
+        if not existing:
+            print("   %s will say:\n%s" % (path, "".join("      " + line + "\n" for line in text.splitlines() if line)))
         for path in kept:
             print("   kept %s" % path)
         if not steps:
             print("nothing to do: every file is in place")
             return 0
-        run_steps(steps, "--apply" in argv)
-    except lib().Failed as failure:
-        print("factory-init: error: %s" % failure, file=sys.stderr)
+        for label, _, _ in steps:
+            print("   " + label)
+        if dry:
+            print("dry run: nothing changed.")
+            return 0
+        if not yes and not confirm("Create?"):
+            print("nothing created.")
+            return 0
+        run_steps(steps, True)
+    except lib().Refused as refusal:
+        print("%s: refused: %s" % (prog, refusal), file=sys.stderr)
+        return 2
+    except (lib().Failed, factory_config.ConfigError) as failure:
+        print("%s: error: %s" % (prog, failure), file=sys.stderr)
         return 1
     except KeyError as name:
-        print("factory-init: error: a template uses an unknown placeholder %s" % name, file=sys.stderr)
+        print("%s: error: a template uses an unknown placeholder %s" % (prog, name), file=sys.stderr)
         return 1
     return 0
 
 
-def main(script, body):
+def main(script, body, argv=None):
     sys.path.insert(0, BIN)
-    return lib().run_script(script, sys.argv[1:], body)
+    return lib().run_script(script, sys.argv[1:] if argv is None else argv, body)

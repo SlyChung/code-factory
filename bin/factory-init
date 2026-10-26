@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""factory-init [--apply]
-Renders every agent's files from the kit's templates for the factory in factory.toml: each agent's CLAUDE.md,
-.claude/settings.json, crew (trades), mailbox and overlay, the owner's and the broadcast mailboxes, and stubs for the
-vault's rules pages. A dry run unless --apply; never overwrites a file; every step read back. The steps are in
-fleetagent.py."""
+"""factory-init [--apply]: the old name of `factory init`, kept until conversion. Without --apply it shows the plan
+for every default (`factory init --yes --dry-run`); with it, it makes them (`factory init --yes`)."""
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import fleetagent  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import factorycli  # noqa: E402
 
 if __name__ == "__main__":
-    sys.exit(fleetagent.init_main(sys.argv[1:]))
+    argv = sys.argv[1:]
+    translated = ["--yes"] + ([] if "--apply" in argv else ["--dry-run"]) + [a for a in argv if a != "--apply"]
+    sys.exit(factorycli.run("init", translated, prog="factory-init"))

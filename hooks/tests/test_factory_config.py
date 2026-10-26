@@ -30,7 +30,7 @@ class TestDefaults(ConfigCase):
         c = self.load()
         self.assertEqual(c.slug, "toy")
         self.assertEqual(c.owner_mailbox, "owner")
-        self.assertEqual(c.correspondence, os.path.join(os.path.realpath(self.sb), "correspondence"))
+        self.assertEqual(c.correspondence, os.path.join(os.path.realpath(self.sb), "mail"))
         self.assertEqual(c.roots, os.path.join(os.path.realpath(self.sb), "docs", "vault", "_roots"))
         self.assertEqual(c.gate["threshold"], 87)
         self.assertEqual(c.gate["meter_file"], "_tools/usage/meter.json")
@@ -52,6 +52,32 @@ class TestDefaults(ConfigCase):
         c = self.load('[agents.orch]\ntype = "orchestrator"\n[agents.b]\ntype = "trade"\n')
         self.assertEqual(c.orchestrator, "orch")
         self.assertEqual(c.gate["escalate_to"], "orch")
+
+    def test_the_three_core_agents_are_always_there(self):
+        c = self.load("")
+        self.assertEqual(list(c.agents), ["vault", "orchestrator", "inspector"])
+        self.assertEqual([c.agents[s]["dir"] for s in c.agents], ["docs/vault", "orchestrator", "inspector"])
+        self.assertEqual((c.vault_stem, c.orchestrator, c.inspector), ("vault", "orchestrator", "inspector"))
+        self.assertEqual(c.agents["vault"]["model"], "opus")
+        self.assertTrue(c.agents["vault"]["all_correspondence"])
+
+    def test_core_agents_live_in_the_factory_folder(self):
+        os.makedirs(os.path.join(self.sb, "factory"))
+        self.path = os.path.join(self.sb, "factory", "factory.toml")
+        c = self.load("", root="..")
+        self.assertEqual(c.layout["factory"], "factory")
+        self.assertEqual(c.at_root(c.agents["orchestrator"]["dir"]), os.path.join(os.path.realpath(self.sb), "factory", "orchestrator"))
+        self.assertEqual(c.agents["inspector"]["dir"], "factory/inspector")
+
+    def test_a_core_table_only_overrides_its_defaults(self):
+        c = self.load('[agents.orchestrator]\nmodel = "opus"\n[agents.keeper]\ntype = "vault"\ndir = "k"\n'
+                      '[agents.b]\ntype = "trade"\n')
+        self.assertEqual(list(c.agents), ["inspector", "orchestrator", "keeper", "b"])
+        self.assertEqual(c.agents["orchestrator"]["type"], "orchestrator")
+        self.assertEqual(c.agents["orchestrator"]["model"], "opus")
+        self.assertEqual(c.agents["orchestrator"]["dir"], "orchestrator")
+        self.assertEqual(c.vault_stem, "keeper")
+        self.assertNotIn("vault", c.agents)
 
     def test_paths_relative_to_root_and_absolute(self):
         c = self.load()
@@ -88,8 +114,8 @@ class TestRefusals(ConfigCase):
             self.load(agents)
         self.assertIn(fragment, str(caught.exception))
 
-    def test_no_agents(self):
-        self.assertRefused("", "no [agents")
+    def test_a_core_default_stem_taken_by_another_type(self):
+        self.assertRefused('[agents.inspector]\ntype = "trade"\n', "give the inspector a table of its own")
 
     def test_unknown_type(self):
         self.assertRefused('[agents.x]\ntype = "wizard"\n', "type is 'wizard'")
@@ -102,6 +128,10 @@ class TestRefusals(ConfigCase):
 
     def test_two_orchestrators(self):
         self.assertRefused('[agents.a]\ntype = "orchestrator"\n[agents.b]\ntype = "orchestrator"\n', "more than one orchestrator")
+
+    def test_a_second_vault_or_inspector(self):
+        self.assertRefused('[agents.vault]\n[agents.b]\ntype = "vault"\n', "more than one vault (vault, b)")
+        self.assertRefused('[agents.a]\ntype = "inspector"\n[agents.b]\ntype = "inspector"\n', "more than one inspector")
 
     def test_missing_required_keys(self):
         for text, fragment in (('[owner]\nname = "O"\n', "[project]"),

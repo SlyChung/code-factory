@@ -2,8 +2,9 @@
 #
 # factory-up — starts, stops and reports the factory's agents, one tmux session each.
 #
-# The roster is the [agents.<stem>] tables of factory.toml, in their order (factory_up_settings.py reads
-# them; FACTORY_TOML points at the file, else the one beside the kit). One stem per agent:
+# The roster is the agents of factory.toml: any of the vault, orchestrator and inspector it leaves out first,
+# then its [agents.<stem>] tables in their order (factory_up_settings.py reads them; FACTORY_TOML points at
+# the file, else the one beside the kit; `factory up` finds it). One stem per agent:
 #   directory = tmux session = `claude -n <stem>` = mailbox = the table's name
 #   conda env = <naming.env_prefix><stem> (env = "auto"), none (env = "-"), or the env the table names
 #

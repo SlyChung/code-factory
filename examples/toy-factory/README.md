@@ -9,20 +9,29 @@ You need Python 3.11+, git and tmux; Claude Code to start the agents; conda only
 environment (these two don't). Run everything from your own shell, not from inside a Claude Code session:
 the factory commands refuse to run inside one.
 
-## 1. Copy it out of the kit
+## 1. Install the command
 
-The factory is its own tree, beside the kit, never inside it. `KIT` is where you cloned the kit.
+`KIT` is where you cloned the kit. `install.sh` puts one command, `factory`, on your PATH: a link to the
+kit's `bin/factory`, in `~/.local/bin` unless you say otherwise. Nothing else is installed.
+
+```sh
+"$KIT/install.sh"
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+The second line is only for a shell that doesn't already have `~/.local/bin` on its PATH; `install.sh`
+tells you when it doesn't.
+
+## 2. Copy the project out of the kit
+
+The project is its own tree, never inside the kit.
 
 ```sh
 cp -R "$KIT/examples/toy-factory" toyworks
 cd toyworks
-export FACTORY_TOML="$PWD/factory.toml"
 ```
 
-`factory.toml` is the whole configuration: the project, the owner (you), where the vault and the mail
-live, and one table per agent. `root = "."` means the folder holding the file.
-
-## 2. Make the two repositories
+## 3. Make the two repositories
 
 Each component is its own git repository inside its trade's folder.
 
@@ -35,48 +44,69 @@ for repo in workshop/widgets workshop/gadgets; do
 done
 ```
 
-## 3. Render the agents
-
-`factory-init` writes each agent's `CLAUDE.md` (one line importing its overlay), its
-`.claude/settings.json`, its mailbox and its overlay page in the vault (`vault/_roots/<agent>.md`, which
-imports the kit's charter for its type). It is a dry run until `--apply`, and it never overwrites a file.
+## 4. Set up the factory
 
 ```sh
-"$KIT/bin/factory-init"
-"$KIT/bin/factory-init" --apply
+factory init --yes
 ```
 
-## 4. Add the trade
+Without `--yes`, `factory init` asks seven questions, each with its answer in brackets: Enter takes it.
 
-A trade is added with one command, which also gives each repository under it a component page and writes
-the new agent into `factory.toml`. The vault and the orchestrator each get a letter about it.
+| Question | Default |
+| --- | --- |
+| project name | this folder's name, `toyworks` |
+| owner name (you) | `git config user.name`, else your login |
+| owner mailbox | the owner name, lowercased |
+| vault folder | `vault` |
+| factory folder | `factory` |
+| mail folder | `mail` |
+| timezone | the machine's |
+
+Then it prints the whole plan and asks `Create? [Y/n]`. It writes `factory/factory.toml`, the whole
+configuration, and the three agents every factory has. Each agent gets a `CLAUDE.md` (one line importing its
+overlay), a `.claude/settings.json` and a mailbox in `mail/`. Each also gets an overlay page in the vault,
+`vault/_roots/<agent>.md`, which imports the kit's charter for its type. The vault lives in `vault/`; the
+orchestrator and the inspector in `factory/`. `factory init` never overwrites a file: run it again and it
+makes only what is missing.
+
+## 5. Add the trade
+
+A trade is added with one command, run from its folder: the folder is the trade's, and its name is the
+trade's name. The command also gives each repository under it a component page and writes the new agent into
+`factory/factory.toml`. The vault and the orchestrator each get a letter about it.
 
 ```sh
-"$KIT/bin/fleet-agent-new" trade workshop --dir workshop
-"$KIT/bin/fleet-agent-new" trade workshop --dir workshop --apply
-"$KIT/bin/factory-up" status
+cd workshop
+factory new trade --yes
+factory new trade --yes --apply
+factory status
+cd ..
 ```
+
+Without `--yes` it shows the name and the folder it took and asks before going on. Without `--apply` it is
+a dry run: it prints every step and changes nothing. Every `factory` command finds the factory from any
+folder inside the project.
 
 Now fill in what is yours: what each overlay says the agent owns (`vault/_roots/*.md`), and the two
 component pages (`workshop/*/CLAUDE.md`). The vault agent can do it for you once it runs.
 
-## 5. Put up the fence
+## 6. Put up the fence
 
 The write fence keeps each agent in its own lane. It is a hook in Claude Code's **managed settings**, which
 no agent can edit, so installing it needs `sudo`, once, from a release of the kit:
 
 ```text
-"$KIT/bin/fleet-apply" kit vN        # vN: the newest release in the kit's CHANGELOG.md
+factory apply kit vN        # vN: the newest release in the kit's CHANGELOG.md
 ```
 
 That checks out the release, shows the managed settings it will install and asks before anything changes
 (`docs/upgrade-toml.md`). Until the fence is installed, nothing stops an agent writing outside its lane: try
 the agents only on a machine where that doesn't matter.
 
-## 6. Start it
+## 7. Start it
 
 ```text
-"$KIT/bin/factory-up" up
+factory up
 tmux attach -t vault
 ```
 
@@ -84,4 +114,4 @@ Each agent runs in its own tmux session. Give the factory its first goal as a le
 protocol in `$KIT/mail/PROTOCOL.md` (the templates are in `$KIT/mail/templates/`), for example: "a
 `widgets` function that lists every part lighter than a given weight, with tests". The vault turns it into
 a task for the orchestrator, the orchestrator into a work order for `workshop`, and the inspector samples
-what merges. `"$KIT/bin/factory-up" down` stops them all.
+what merges. `factory down` stops them all.

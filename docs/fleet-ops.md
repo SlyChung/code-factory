@@ -1,5 +1,8 @@
 # Fleet ops commands
 
+`factory apply`, `factory repo-new` and `factory env-promote` run the first three of these under their old
+names, which keep working; the managed settings refuse both names to every agent.
+
 Four commands that turn the recurring "needs your hands" install letters into one command each, with
 mechanical checks in place of a diff review. Nothing runs unless the owner types the command.
 

@@ -6,6 +6,10 @@ It never writes anything. A missing file, a TOML error or a missing required key
 caller decides what that means (the fence refuses, the statusline prints "??", the drain reports and lets
 the turn end).
 
+Every factory has exactly one vault, one orchestrator and one inspector, whether or not the file names them: an
+agent the file leaves out is added with its type as its stem (the vault in layout.vault, the orchestrator and the
+inspector in layout.factory). A table of one of those types only overrides its defaults; a second is an error.
+
 Where the file is: $FACTORY_TOML if set, else `factory.toml` beside the kit (the kit is this file's
 parent's parent). Paths inside it are relative to `project.root` unless absolute; `~` expands.
 """
@@ -16,11 +20,12 @@ import tomllib
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = "FACTORY_TOML"
 TYPES = ("vault", "orchestrator", "inspector", "trade", "specialist", "millwright")
+CORE = ("vault", "orchestrator", "inspector")  # one of each in every factory, named or not
 
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
 DEFAULTS = {
     "layout": {
-        "correspondence": "correspondence",
+        "correspondence": "mail",
         "broadcast": "everybody",
         "handled": "handled",
         "frozen": "_frozen",
@@ -136,6 +141,8 @@ class Config:
         # sections with defaults
         self.layout = self.section(data, "layout")
         self.layout["vault"] = self.text(self.table(data, "layout"), "vault", "layout")
+        # the factory's own folder (the orchestrator's and the inspector's homes): by default the one holding this file
+        self.layout.setdefault("factory", os.path.relpath(os.path.dirname(self.path), self.root))
         self.vault = dict(data.get("vault", {}))
         self.fence = self.section(data, "fence")
         self.fence.setdefault("hook_dir", self.layout["tools_dir"] + "/write_fence")
@@ -166,24 +173,42 @@ class Config:
         self.monitor.setdefault("socket", "$XDG_RUNTIME_DIR/%s-monitor/mod.sock" % self.slug)
         self.monitor.setdefault("history_db", "$XDG_STATE_HOME/%s-monitor/history.sqlite3" % self.slug)
 
-        # agents: one table per stem
-        agents = data.get("agents")
-        if not isinstance(agents, dict) or not agents:
-            raise ConfigError("%s: no [agents.<stem>] tables" % self.path)
+        # agents: one table per stem, plus the core agents the file leaves out
+        agents = data.get("agents", {})
+        if not isinstance(agents, dict):
+            raise ConfigError("%s: agents is not a table of [agents.<stem>] tables" % self.path)
         pattern = re.compile(r"^(?:%s)$" % data.get("naming", {}).get("stem_pattern", "[a-z][a-z0-9_]{0,63}"))
-        self.agents = {}
+        core_dirs = {"vault": self.layout["vault"],
+                     "orchestrator": os.path.normpath(os.path.join(self.layout["factory"], "orchestrator")),
+                     "inspector": os.path.normpath(os.path.join(self.layout["factory"], "inspector"))}
+        tables = {}
         for stem, entry in agents.items():
             if not isinstance(entry, dict):
                 raise ConfigError("%s: agents.%s is not a table" % (self.path, stem))
-            if not pattern.match(stem):
-                raise ConfigError("%s: agent stem %r does not match naming.stem_pattern" % (self.path, stem))
-            kind = entry.get("type")
+            kind = entry.get("type", stem if stem in CORE else None)
             if kind not in TYPES:
                 raise ConfigError("%s: agents.%s.type is %r; expected one of %s" % (self.path, stem, kind, ", ".join(TYPES)))
+            tables[stem] = dict(entry, type=kind)
+        for kind in CORE:
+            named = [s for s, e in tables.items() if e["type"] == kind]
+            if len(named) > 1:
+                raise ConfigError("%s: more than one %s (%s)" % (self.path, kind, ", ".join(named)))
+        implicit = {}
+        for kind in CORE:
+            if not any(e["type"] == kind for e in tables.values()):
+                if kind in tables:
+                    raise ConfigError("%s: the %s's default stem %r is a %s here; give the %s a table of its own"
+                                      % (self.path, kind, kind, tables[kind]["type"], kind))
+                implicit[kind] = {"type": kind}
+        self.agents = {}
+        for stem, entry in list(implicit.items()) + list(tables.items()):
+            kind = entry["type"]
+            if not pattern.match(stem):
+                raise ConfigError("%s: agent stem %r does not match naming.stem_pattern" % (self.path, stem))
             also = entry.get("also_dirs", [])
             if not isinstance(also, list) or not all(isinstance(x, str) and x for x in also):
                 raise ConfigError("%s: agents.%s.also_dirs is not a list of paths" % (self.path, stem))
-            directory = entry.get("dir", stem)
+            directory = entry.get("dir", core_dirs.get(kind, stem))
             if not isinstance(directory, str) or not directory:
                 raise ConfigError("%s: agents.%s.dir is empty" % (self.path, stem))
             model, context = TYPE_DEFAULTS[kind]
@@ -197,10 +222,8 @@ class Config:
                                      model=entry.get("model", model), context=int(entry.get("context", context)),
                                      env=env, poke=bool(entry.get("poke", True)))
         self.ops.setdefault("trades_dirs", [a["dir"] for a in self.agents.values() if a["type"] == "trade"])
-        orchestrators = [s for s, a in self.agents.items() if a["type"] == "orchestrator"]
-        if len(orchestrators) > 1:
-            raise ConfigError("%s: more than one orchestrator (%s)" % (self.path, ", ".join(orchestrators)))
-        self.orchestrator = orchestrators[0] if orchestrators else None
+        self.vault_stem, self.orchestrator, self.inspector = (
+            next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
         self.gate.setdefault("escalate_to", self.orchestrator)
 
     @staticmethod

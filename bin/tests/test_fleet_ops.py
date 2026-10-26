@@ -736,10 +736,10 @@ class TestRepoNew(Sandbox):
         self.assertEqual(self.run_script("fleet-repo-new", "jobs", "alpha").returncode, 0)
 
     def test_the_stem_pattern_comes_from_the_config(self):
-        self.config["naming"] = {"stem_pattern": "[a-z]{1,8}"}
+        self.config["naming"] = {"stem_pattern": "[a-z]{1,12}"}
         self.save_config()
         self.refused("jobs", "beta_2")       # an underscore and a digit: fine by default, not by this pattern
-        self.refused("jobs", "toolongname")
+        self.refused("jobs", "waytoolongname")
         self.assertEqual(self.run_script("fleet-repo-new", "jobs", "beta").returncode, 0)
 
 
@@ -1072,8 +1072,8 @@ class TestConfig(Sandbox):
     def test_a_broken_or_incomplete_factory_toml_stops_with_exit_1(self):
         write(self.toml, "[project\nname = ")
         self.assert_nothing_done(self.run_script("fleet-repo-new", "daemons", "zzz"))
-        write(self.toml, '[project]\nname = "Toyshop"\nroot = "%s"\n[owner]\nname = "Owner"\n[layout]\nvault = "v"\n' % self.root)
-        self.assert_nothing_done(self.run_script("fleet-repo-new", "daemons", "zzz"))  # no [agents.<stem>]
+        write(self.toml, '[project]\nname = "Toyshop"\nroot = "%s"\n[owner]\nname = "Owner"\n[layout]\nvault = "v"\ncorrespondence = "correspondence"\n[agents.a]\ntype = "vault"\n[agents.b]\ntype = "vault"\n' % self.root)
+        self.assert_nothing_done(self.run_script("fleet-repo-new", "daemons", "zzz"))  # two vaults
 
     def test_the_run_log_path_comes_from_the_config(self):
         self.config["ops"]["run_log"] = "logs/ops/runs.tsv"

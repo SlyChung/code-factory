@@ -6,7 +6,9 @@ draft: M4-M6 settle the final names as each part is made to read it.
 ## Ground rules
 
 - **One file per factory, outside the kit.** ELIOT's sits beside this folder (`ELIOT/factory.toml`), so
-  pulling a release never overwrites it. The kit ships a commented example and the toy factory's.
+  pulling a release never overwrites it. `factory init` (M7b) writes a new factory's in its factory folder,
+  `<project>/factory/factory.toml`, with `root = ".."`. Settings files are found by `$FACTORY_TOML`, which
+  every agent's settings set; the `factory` command finds it from the folder it is run in.
 - **Paths are relative to `project.root`** unless absolute. `~` and `$HOME` expand.
 - **No secrets.** A secret is named by its environment variable (`*_env` keys); its value lives in an env
   file outside git. No hosts beyond loopback in the kit's examples.
@@ -41,11 +43,12 @@ draft: M4-M6 settle the final names as each part is made to read it.
 
 | Key | Default | ELIOT | Used by |
 | --- | --- | --- | --- |
-| `correspondence` | `"correspondence"` | same | fence, drain, mailroom, monitor, capcheck |
+| `correspondence` | `"mail"` (M7b; was `"correspondence"`) | `"correspondence"`: ELIOT's file must say so | fence, drain, mailroom, monitor, capcheck |
 | `broadcast` | `"everybody"` | same | fence, drain, monitor, mailroom (reserved name) |
 | `handled` | `"handled"` | same | fence, drain, capcheck |
 | `frozen` | `"_frozen"` | same | drain, monitor, `fleet-agent-retire` |
 | `vault` | required | `"_claude_docs/_claude_docs"` | vault agent's dir, mailroom vault tools, monitor health, capcheck |
+| `factory` | the folder holding `factory.toml`, relative to the root | `"."` | the orchestrator's and the inspector's default dirs (`<factory>/orchestrator`, `<factory>/inspector`) |
 | `roots_dir` | `"_roots"` | same | overlays (vault side), fence's protected paths |
 | `tools_dir` | `"_tools"` | same | where the kit's hooks are linked for this factory |
 
@@ -56,7 +59,7 @@ The vault's own structure; the vault agent and capcheck read it, the kit never w
 | Key | Default | ELIOT |
 | --- | --- | --- |
 | `tiers` | none | `["00 Meta", "01 Method", "02 Specs", "03 Registers", "04 Open Questions", "05 Failure Modes"]` |
-| `audiences` | `["shared"]` | `["shared", "pipelines", "parsers", "graph"]` (one per trade) |
+| `audiences` | `["shared"]` | `["shared", "pipelines", "parsers", "graph"]` (one per trade; `factory new` adds the new stem) |
 | `rules_page` | required | `"01 Method/shared/How the Fleet Works.md"` |
 | `may_do_page` | required | `"03 Registers/shared/What You May Do Without Asking.md"` |
 | `index_page` | none | `"00 Meta/Documentation Index.md"` |
@@ -70,10 +73,18 @@ The vault's own structure; the vault agent and capcheck read it, the kit never w
 One table per agent. Replaces `agents.conf`, the policy's `agents`, `install.sh`'s list, the monitor's
 `ROSTER`, the mailroom's poke map and the five `settings.json` model lines.
 
+**The core three are implicit (M7b).** Every factory has exactly one vault, one orchestrator and one
+inspector. One the file leaves out is added with its type as its stem: the vault in `layout.vault`, the
+orchestrator in `<layout.factory>/orchestrator`, the inspector in `<layout.factory>/inspector`. A table of
+one of those types only overrides those defaults (its `type` may be left out when the table is named for it,
+`[agents.orchestrator]`); a second of any of them is a config error, and so is a core type's default stem
+taken by another type. Agents the file leaves out come first in the roster. ELIOT names all three with their
+`dir`s, so nothing changes for it.
+
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `type` | required | `vault`, `orchestrator`, `inspector`, `trade`, `specialist`, `millwright` |
-| `dir` | `"<stem>"` | working directory and fence lane |
+| `type` | required, except in a table named `vault`, `orchestrator` or `inspector` | `vault`, `orchestrator`, `inspector`, `trade`, `specialist`, `millwright` |
+| `dir` | `"<stem>"`; the core three: as above | working directory and fence lane |
 | `also_dirs` | `[]` | further lanes the agent owns |
 | `env` | `"auto"` for trade/specialist, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for vault, `sonnet` otherwise |

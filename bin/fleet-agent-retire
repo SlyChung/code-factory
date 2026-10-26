@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """fleet-agent-retire <name> [--apply]
-Retires a trade or specialist without deleting anything: a dry run unless --apply, then every step read back."""
+The old name of `factory retire`, kept until conversion. Retires a trade or specialist without deleting anything: a dry
+run unless --apply, then every step read back."""
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import fleetagent  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import factorycli  # noqa: E402
 
 if __name__ == "__main__":
-    sys.exit(fleetagent.main("fleet-agent-retire", fleetagent.retire_body))
+    sys.exit(factorycli.run("retire", sys.argv[1:], prog="fleet-agent-retire"))

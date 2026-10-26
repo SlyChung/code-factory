@@ -30,7 +30,7 @@ ALARM = "A broken import gives you no rules at all and nothing says so."
 
 # Folders that must carry nothing project-specific. Each milestone adds its own.
 GENERIC_DIRS = ("agents", "method", "mail", "hooks", "bin", "mailroom", "monitor", "examples", "skills", ".github",
-                "README.md", "docs/README.md", "docs/field-guide.md", "docs/architecture.md", "docs/fleet-ops.md",
+                "README.md", "install.sh", "docs/README.md", "docs/field-guide.md", "docs/architecture.md", "docs/fleet-ops.md",
                 "docs/upgrade-toml.md", "docs/examples")
 
 

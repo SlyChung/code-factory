@@ -43,6 +43,7 @@ as `"{{vault_read_dirs}}"`, expands to that many strings.
 | --- | --- |
 | `{{stem}}` `{{type}}` `{{dir}}` | the agent's table name, `type`, and `dir` (absolute) |
 | `{{project}}` `{{root}}` | `project.name`, `project.root` (absolute) |
+| `{{config}}` | the `factory.toml` itself (absolute): every agent's hooks find it through `FACTORY_TOML` |
 | `{{kit}}` `{{release}}` | the kit checkout (absolute), `project.kit_release` |
 | `{{owner}}` `{{owner_mailbox}}` | `owner.name`, `owner.mailbox` |
 | `{{vault}}` `{{roots}}` | `layout.vault`, and `layout.vault` + `layout.roots_dir`, absolute |

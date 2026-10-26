@@ -60,6 +60,7 @@ mailbox = "owner"
 
 [layout]
 vault = "vault"
+correspondence = "correspondence"
 
 [mailroom]
 vault_exclude = ["private/*"]

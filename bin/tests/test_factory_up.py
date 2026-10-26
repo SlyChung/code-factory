@@ -107,8 +107,10 @@ class Sandbox(unittest.TestCase):
         self.sb = tempfile.mkdtemp(prefix="factory_up_")
         self.addCleanup(shutil.rmtree, self.sb, True)
         self.root = os.path.join(self.sb, "root")
-        for d in ("docs/vault", "orchestrator", "builders", "store", "kit"):
+        for d in ("docs/vault", "builders", "store", "kit"):
             os.makedirs(os.path.join(self.root, d))
+        for d in ("orchestrator", "inspector"):  # core agents default to the folder holding factory.toml
+            os.makedirs(os.path.join(self.sb, d))
         os.makedirs(os.path.join(self.sb, "envs"))
         os.makedirs(os.path.join(self.sb, "condabase", "etc", "profile.d"))
         open(os.path.join(self.sb, "condabase", "etc", "profile.d", "conda.sh"), "w").write(
@@ -135,6 +137,7 @@ class Sandbox(unittest.TestCase):
 
                 [layout]
                 vault = "docs/vault"
+                correspondence = "correspondence"
 
                 [launcher]
                 stagger_seconds = 0
@@ -177,8 +180,8 @@ class TestUp(Sandbox):
     def test_bare_up_starts_the_roster_in_table_order_without_the_millwright(self):
         code, out, err = self.run_up("up")
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.sessions(), ["vault", "orchestrator", "builders", "store"])
-        self.assertEqual([c["agent"] for c in self.lines("claude.log")], ["vault", "orchestrator", "builders", "store"])
+        self.assertEqual(self.sessions(), ["inspector", "vault", "orchestrator", "builders", "store"])
+        self.assertEqual([c["agent"] for c in self.lines("claude.log")], ["inspector", "vault", "orchestrator", "builders", "store"])
 
     def test_the_millwright_starts_by_name(self):
         self.run_up("up", "millwright")
@@ -323,7 +326,7 @@ class TestDownAndStatus(Sandbox):
 
     def test_status_states(self):
         self.up("vault", "store")
-        shutil.rmtree(os.path.join(self.root, "orchestrator"))
+        shutil.rmtree(os.path.join(self.sb, "orchestrator"))
         code, out, err = self.run_up("status")
         rows = {l.split()[0]: l for l in out.splitlines()[1:]}
         self.assertEqual(rows["vault"].split()[1], "up")
