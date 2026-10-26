@@ -1,0 +1,39 @@
+{
+  "model": "{{model}}",
+  "autoCompactWindow": "{{context}}",
+  "permissions": {
+    "additionalDirectories": [
+      "{{correspondence}}",
+      "{{vault_read_dirs}}"
+    ],
+    "allow": [
+      "Bash(git commit *)",
+      "Agent(crew)",
+      "{{allow}}"
+    ],
+    "deny": [
+      "Bash(git commit -a*)",
+      "Bash(git commit --all*)",
+      "{{deny}}"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{hooks}}/drain_inbox/drain-inbox.sh {{stem}}",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  },
+  "crossSessionInbound": "accept",
+  "statusLine": {
+    "type": "command",
+    "command": "python3 {{hooks}}/usage_gate/statusline_meter.py",
+    "refreshInterval": 60
+  }
+}

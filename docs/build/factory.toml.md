@@ -58,6 +58,7 @@ The vault's own structure; the vault agent and capcheck read it, the kit never w
 | `tiers` | none | `["00 Meta", "01 Method", "02 Specs", "03 Registers", "04 Open Questions", "05 Failure Modes"]` |
 | `audiences` | `["shared"]` | `["shared", "pipelines", "parsers", "graph"]` (one per trade) |
 | `rules_page` | required | `"01 Method/shared/How the Fleet Works.md"` |
+| `may_do_page` | required | `"03 Registers/shared/What You May Do Without Asking.md"` |
 | `index_page` | none | `"00 Meta/Documentation Index.md"` |
 | `component_map` | none | `"01 Method/shared/Component Map.md"` |
 | `decision_log` | none | `"01 Method/shared/Decision Log.md"` (monitor Health) |
@@ -81,6 +82,8 @@ One table per agent. Replaces `agents.conf`, the policy's `agents`, `install.sh`
 | `poke` | `true` | mailroom may wake it in tmux |
 | `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
+| `allow` | `[]` | extra permission allow rules for this agent's settings (ELIOT's inspector: `Edit(<correspondence>/vault/*)`) |
+| `deny` | `[]` | extra deny rules, added to `vault.deny_pages` |
 
 ELIOT's nine, with today's values (models and contexts as their `settings.json` set them; the BRIEF's
 defaults would change orchestrator and inspector to 400k, which is a C-phase change, not v1's):

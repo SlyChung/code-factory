@@ -1,7 +1,15 @@
 {
+  "model": "{{model}}",
+  "autoCompactWindow": "{{context}}",
   "permissions": {
     "additionalDirectories": [
-      "~/Projects/ELIOT/correspondence"
+      "{{correspondence}}"
+    ],
+    "allow": [
+      "{{allow}}"
+    ],
+    "deny": [
+      "{{deny}}"
     ]
   },
   "hooks": {
@@ -10,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/Projects/ELIOT/_tools/drain-inbox.sh vault",
+            "command": "{{hooks}}/drain_inbox/drain-inbox.sh {{stem}}",
             "timeout": 20
           }
         ]
@@ -18,11 +26,9 @@
     ]
   },
   "crossSessionInbound": "accept",
-  "autoCompactWindow": 400000,
-  "model": "opus",
   "statusLine": {
     "type": "command",
-    "command": "python3 $HOME/Projects/ELIOT/_tools/write_fence/statusline_meter.py",
+    "command": "python3 {{hooks}}/usage_gate/statusline_meter.py",
     "refreshInterval": 60
   }
 }

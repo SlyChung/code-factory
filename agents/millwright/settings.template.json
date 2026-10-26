@@ -1,0 +1,20 @@
+{
+  "model": "{{model}}",
+  "autoCompactWindow": "{{context}}",
+  "permissions": {
+    "additionalDirectories": [
+      "{{root}}"
+    ],
+    "allow": [
+      "{{allow}}"
+    ],
+    "deny": [
+      "{{deny}}"
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "python3 {{hooks}}/usage_gate/statusline_meter.py",
+    "refreshInterval": 60
+  }
+}

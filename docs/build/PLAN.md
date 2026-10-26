@@ -16,11 +16,11 @@ Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; wi
 
 ## M2 · Base agents
 
-- [ ] `agents/<type>/charter.md` for vault, orchestrator, inspector, trade, specialist, millwright: generic, under 2,000 words each.
-- [ ] `agents/<type>/settings.json` templates with the default models and context windows from the BRIEF.
-- [ ] `agents/<type>/CLAUDE.md`: one import line. `agents/component/CLAUDE.md` and `agents/trade/crew.md`.
-- [ ] `docs/build/overlays/<agent>.md` for each ELIOT agent: what ELIOT's overlay must say once the base is generic. For the vault to adopt; you don't edit the vault.
-- [ ] **Check:** the deny-list finds no ELIOT name, path, host or person under `agents/`.
+- [x] `agents/<type>/charter.md` for vault, orchestrator, inspector, trade, specialist, millwright: generic, under 2,000 words each.
+- [x] `agents/<type>/settings.template.json` templates (renamed from `settings.json`: the fence refuses that name; the owner, 2026-10-25) with the default models and context windows from the BRIEF.
+- [x] `agents/<type>/CLAUDE.md`: one import line. `agents/component/CLAUDE.md` and `agents/trade/crew.md`.
+- [x] `docs/build/overlays/<agent>.md` for each ELIOT agent: what ELIOT's overlay must say once the base is generic. For the vault to adopt; you don't edit the vault.
+- [x] **Check:** the deny-list finds no ELIOT name, path, host or person under `agents/`.
 
 ## M3 · Method and mail
 

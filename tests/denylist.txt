@@ -1,0 +1,27 @@
+# Terms that must not appear in the kit's generic folders. One regular expression per line, matched
+# case-insensitively. Literal personal values never go here: they live in the untracked .denylist.local
+# and, in CI, in the FACTORY_DENYLIST secret, one per line.
+
+# the first project, its agents, sessions and components
+\beliot\b
+_claude_docs
+\bvault_agent\b
+\bmemory_trunk\b
+\bclaude_(core|server_stats|graph|epochs)\b
+\btrunk\b
+\bdragoman\b
+\bsandman\b
+\bpipelines\b
+\bparsers\b
+observation chain
+\b(weather|price|calend[ae]r|drop|email|location|activity_watch)_(pipeline|parser)\b
+# the owner, by first name (already public as the commits' author name)
+\bowner\b
+# machines, homes and places
+/home/[a-z]
+Projects
+\.ts\.net\b
+America/[A-Z][a-z]
+# the first project's numbered history
+\bWO-\d+
+\bDL-\d+

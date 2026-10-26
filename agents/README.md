@@ -1,17 +1,78 @@
-# agents
+# Agents
 
-One base model per agent type. A project's agent is a base plus a short overlay kept in the project's vault.
+One base per agent type. A project's agent is the base plus a short overlay the project keeps in its vault.
 
-| Folder | Type | Holds |
+| Folder | Type | How many | Files |
+| --- | --- | --- | --- |
+| `vault/` | vault | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
+| `orchestrator/` | orchestrator | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
+| `inspector/` | inspector | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
+| `trade/` | trade | one per group of similar repos | charter, `settings.template.json`, `CLAUDE.md`, `crew.md` |
+| `specialist/` | specialist | one per repo with its own identity | charter, `settings.template.json`, `CLAUDE.md` |
+| `millwright/` | millwright | spawned for a job, gone when done | charter, `settings.template.json`, `CLAUDE.md` |
+| `component/` | component | one per repo inside a trade | `CLAUDE.md` only |
+| `overlay.md` | — | one per agent, kept in the vault | the overlay template |
+
+## How an agent loads its rules
+
+```
+<agent dir>/CLAUDE.md          @<vault>/<roots_dir>/<stem>.md      one line
+<vault>/<roots_dir>/<stem>.md  @<kit>/agents/<type>/charter.md     first line of the overlay
+                               then: this factory's facts, then the project's own rules for this agent
+<kit>/agents/<type>/charter.md the type's rules, the same in every factory
+```
+
+A component's `CLAUDE.md` is its own description and loads when work happens in its repository. A
+specialist's `CLAUDE.md` is both: the import line first, then its repository's own description.
+
+**Two constraints, both silent when broken:**
+
+1. **An import pulls in a whole file.** One agent, one overlay; a page describing two agents gives both
+   agents each other's rules.
+2. **A space in an import path does not resolve, and nothing says so.** The kit, the roots folder and
+   every imported page sit on paths with no spaces. An agent whose import fails has no rules and looks
+   normal; every charter ends with a section that says so, so a missing section is the alarm.
+
+## Templates
+
+Every file here except the charters is a template. `fleet-agent-new` fills it from `factory.toml`; nothing
+else writes them. A placeholder is `{{name}}`. A placeholder that is a whole JSON string in an array, such
+as `"{{vault_read_dirs}}"`, expands to that many strings.
+
+| Placeholder | From `factory.toml` |
+| --- | --- |
+| `{{stem}}` `{{type}}` `{{dir}}` | the agent's table name, `type`, and `dir` (absolute) |
+| `{{project}}` `{{root}}` | `project.name`, `project.root` (absolute) |
+| `{{kit}}` `{{release}}` | the kit checkout (absolute), `project.kit_release` |
+| `{{owner}}` `{{owner_mailbox}}` | `owner.name`, `owner.mailbox` |
+| `{{vault}}` `{{roots}}` | `layout.vault`, and `layout.vault` + `layout.roots_dir`, absolute |
+| `{{correspondence}}` | `layout.correspondence`, absolute |
+| `{{rules_page}}` `{{may_do_page}}` | `vault.rules_page`, `vault.may_do_page`, absolute |
+| `{{model}}` `{{context}}` | the agent's `model` and `context`, else the type's default |
+| `{{hooks}}` | the hooks folder this factory runs (`layout.tools_dir`, absolute) |
+| `{{orchestrator}}` | the stem of the factory's orchestrator |
+| `{{vault_read_dirs}}` | each vault tier's `shared/` folder and the agent's own audience folder |
+| `{{allow}}` `{{deny}}` | the agent's extra permission rules (`agents.<stem>.allow`, `.deny`, `vault.deny_pages`) |
+
+## Defaults by type
+
+From the BRIEF. A project changes them per agent in `factory.toml`.
+
+| Type | Model | Context |
 | --- | --- | --- |
-| `vault/` | one per factory: plans, keeps the records | `charter.md`, `settings.json`, `CLAUDE.md` |
-| `orchestrator/` | one per factory: grounds tasks into work orders | `charter.md`, `settings.json`, `CLAUDE.md` |
-| `inspector/` | one per factory: samples merged work | `charter.md`, `settings.json`, `CLAUDE.md` |
-| `trade/` | one per group of similar repos; spawns crews | `charter.md`, `settings.json`, `CLAUDE.md`, `crew.md` |
-| `specialist/` | long-lived, one repo with its own identity | `charter.md`, `settings.json`, `CLAUDE.md` |
-| `component/` | a repo inside a trade | `CLAUDE.md` |
-| `millwright/` | spawned to install releases, diagnose the factory and report bugs | `charter.md`, `settings.json`, `CLAUDE.md` |
+| vault | opus | 400000 |
+| orchestrator | sonnet | 400000 |
+| inspector | sonnet | 400000 |
+| trade | sonnet | 500000 |
+| specialist | sonnet | 400000 |
+| millwright | sonnet | 400000 |
+| crew | the trade's | — |
 
-Seeded from ELIOT: the vault's `CLAUDE.md`, and `_roots/` orchestrator, inspector, pipelines (as the trade)
-and sandman (as the specialist), with each agent's settings. The `CLAUDE.md` templates, `crew.md` and the
-component base are written after the first push.
+**Settings templates are `settings.template.json`, never `settings.json`:** a placeholder file must not be
+mistaken for a live one, and the write fence refuses that name. `fleet-agent-new` writes the filled copy to
+`<agent dir>/.claude/settings.json`.
+
+## Where the hooks come from
+
+The write fence runs from managed settings, once per machine, not from these files. Each agent's settings
+carry the two per-agent entries: the inbox drain at `Stop` and the usage meter as the status line.
