@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+"""Tests for factory-up. Standard library only.
+
+Every case builds a sandbox: a factory.toml naming a temporary root, agent directories, and fake `tmux`,
+`conda` and `claude` first on PATH. The fake tmux keeps its sessions in a file and runs the command text
+sent to a session with bash, so the fake claude logs exactly the arguments and variables a real one would
+get. Nothing real is started.
+"""
+import json
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import textwrap
+import unittest
+
+BIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FACTORY_UP = os.path.join(BIN, "factory-up")
+
+FAKE_TMUX = r'''#!/usr/bin/env python3
+import json, os, subprocess, sys
+sb = os.environ["FAKE_SB"]
+sessions_file = os.path.join(sb, "sessions")
+log = os.path.join(sb, "tmux.log")
+def sessions():
+    return open(sessions_file).read().split() if os.path.exists(sessions_file) else []
+def save(names):
+    open(sessions_file, "w").write("".join(n + "\n" for n in names))
+args = sys.argv[1:]
+open(log, "a").write(json.dumps(args) + "\n")
+cmd = args[0] if args else ""
+def target():
+    return args[args.index("-t") + 1].rstrip(":")
+if cmd == "list-sessions":
+    for n in sessions():
+        print(n)
+elif cmd == "new-session":
+    save(sessions() + [args[args.index("-s") + 1]])
+elif cmd == "send-keys":
+    name, text = target(), args[args.index("-t") + 2]
+    behaviour = os.environ.get("FAKE_EXIT", "clean")
+    if text == "/exit":
+        if behaviour == "clean":
+            save([n for n in sessions() if n != name])
+    elif text != "Escape":
+        subprocess.run(["bash", "-c", text], env=dict(os.environ, FAKE_SESSION=name))
+elif cmd == "display-message":
+    print(os.environ.get("FAKE_PANE", "claude"))
+elif cmd == "kill-session":
+    save([n for n in sessions() if n != target()])
+'''
+
+FAKE_CONDA = r'''#!/usr/bin/env python3
+import json, os, sys
+sb = os.environ["FAKE_SB"]
+envs = os.path.join(sb, "envs")
+args = sys.argv[1:]
+open(os.path.join(sb, "conda.log"), "a").write(json.dumps(args) + "\n")
+def name():
+    return args[args.index("-n") + 1]
+if args[:2] == ["info", "--base"]:
+    print(os.path.join(sb, "condabase"))
+elif args[:2] == ["env", "list"]:
+    for n in sorted(os.listdir(envs)):
+        print(n + "  " + os.path.join(envs, n))
+elif args[:1] == ["run"] and "printenv" in args:
+    print(os.path.join(envs, name()))
+elif args[:1] == ["create"]:
+    os.makedirs(os.path.join(envs, name()))
+elif args[:2] == ["env", "remove"]:
+    import shutil; shutil.rmtree(os.path.join(envs, name()))
+'''
+
+FAKE_CLAUDE = r'''#!/usr/bin/env python3
+import json, os, sys
+var = os.environ.get("FAKE_AGENT_VAR", "FACTORY_AGENT")
+open(os.path.join(os.environ["FAKE_SB"], "claude.log"), "a").write(json.dumps({
+    "argv": sys.argv[1:], "cwd": os.getcwd(), "agent": os.environ.get(var),
+    "plugins": os.environ.get("CLAUDE_CODE_PLUGIN_DIRS")}) + "\n")
+'''
+
+ROSTER = """
+[agents.vault]
+type = "vault"
+dir = "docs/vault"
+
+[agents.orchestrator]
+type = "orchestrator"
+
+[agents.builders]
+type = "trade"
+
+[agents.store]
+type = "specialist"
+env = "-"
+model = "opus"
+
+[agents.millwright]
+type = "millwright"
+dir = "kit"
+"""
+
+
+class Sandbox(unittest.TestCase):
+    def setUp(self):
+        self.sb = tempfile.mkdtemp(prefix="factory_up_")
+        self.addCleanup(shutil.rmtree, self.sb, True)
+        self.root = os.path.join(self.sb, "root")
+        for d in ("docs/vault", "orchestrator", "builders", "store", "kit"):
+            os.makedirs(os.path.join(self.root, d))
+        os.makedirs(os.path.join(self.sb, "envs"))
+        os.makedirs(os.path.join(self.sb, "condabase", "etc", "profile.d"))
+        open(os.path.join(self.sb, "condabase", "etc", "profile.d", "conda.sh"), "w").write(
+            'conda() { if [ "$1" = activate ]; then export FAKE_ENV="$2"; else command conda "$@"; fi; }\n')
+        fakes = os.path.join(self.sb, "fakebin")
+        os.makedirs(fakes)
+        for name, text in (("tmux", FAKE_TMUX), ("conda", FAKE_CONDA), ("claude", FAKE_CLAUDE)):
+            path = os.path.join(fakes, name)
+            open(path, "w").write(text)
+            os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
+        self.path = fakes + os.pathsep + os.environ["PATH"]
+        self.toml = os.path.join(self.sb, "factory.toml")
+        self.write_toml()
+
+    def write_toml(self, launcher="", roster=ROSTER):
+        with open(self.toml, "w") as h:
+            h.write(textwrap.dedent('''\
+                [project]
+                name = "Toy"
+                root = "%s"
+
+                [owner]
+                name = "Owner"
+
+                [layout]
+                vault = "docs/vault"
+
+                [launcher]
+                stagger_seconds = 0
+                stop_timeout_seconds = 1
+                env_log_dir = "%s"
+                %s
+                ''') % (self.root, os.path.join(self.sb, "logs"), launcher) + roster)
+
+    def make_env(self, name, complete=True):
+        d = os.path.join(self.sb, "envs", name)
+        os.makedirs(d)
+        if complete:
+            open(os.path.join(d, ".factory-env-complete"), "w").write("built\n")
+
+    def run_up(self, *args, **env):
+        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb)
+        for inherited in ("CLAUDE_ARGS", "CLAUDE_CODE_PLUGIN_DIRS", "CREATE_ENVS"):
+            e.pop(inherited, None)
+        e.update(env)
+        r = subprocess.run(["bash", FACTORY_UP] + list(args), capture_output=True, text=True, env=e, timeout=120)
+        return r.returncode, r.stdout, r.stderr
+
+    def lines(self, name):
+        path = os.path.join(self.sb, name)
+        return [json.loads(l) for l in open(path)] if os.path.exists(path) else []
+
+    def sessions(self):
+        path = os.path.join(self.sb, "sessions")
+        return open(path).read().split() if os.path.exists(path) else []
+
+    def launched(self):
+        return {c["agent"]: c for c in self.lines("claude.log")}
+
+
+class TestUp(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.make_env("toy_builders")
+
+    def test_bare_up_starts_the_roster_in_table_order_without_the_millwright(self):
+        code, out, err = self.run_up("up")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sessions(), ["vault", "orchestrator", "builders", "store"])
+        self.assertEqual([c["agent"] for c in self.lines("claude.log")], ["vault", "orchestrator", "builders", "store"])
+
+    def test_the_millwright_starts_by_name(self):
+        self.run_up("up", "millwright")
+        self.assertEqual(self.sessions(), ["millwright"])
+
+    def test_each_agent_runs_in_its_dir_with_its_name_and_model(self):
+        self.run_up("up")
+        got = self.launched()
+        self.assertEqual(got["vault"]["cwd"], os.path.join(os.path.realpath(self.root), "docs", "vault"))
+        self.assertEqual(got["vault"]["argv"][:4], ["-n", "vault", "--model", "opus"])
+        self.assertEqual(got["builders"]["argv"][:4], ["-n", "builders", "--model", "sonnet"])
+        self.assertEqual(got["store"]["argv"][:4], ["-n", "store", "--model", "opus"])
+
+    def test_the_env_is_activated_for_an_agent_that_has_one(self):
+        self.run_up("up", "builders", "store")
+        sent = [a[a.index("-t") + 2] for a in self.lines("tmux.log") if a[0] == "send-keys"]
+        self.assertIn("conda activate toy_builders", sent[0])
+        self.assertNotIn("conda activate", sent[1])
+
+    def test_agent_variable_and_plugin_dirs_are_injected(self):
+        self.write_toml('agent_env_var = "TOY_AGENT"\nplugin_dirs = ["<kit>/monitor/mod", "plugins/extra"]\n')
+        self.run_up("up", "builders", FAKE_AGENT_VAR="TOY_AGENT")
+        got = self.launched()["builders"]
+        kit = os.path.dirname(BIN)
+        self.assertEqual(got["plugins"], os.path.join(kit, "monitor", "mod") + ":" + os.path.join(os.path.realpath(self.root), "plugins", "extra"))
+
+    def test_no_plugin_dirs_sets_no_variable(self):
+        self.run_up("up", "builders")
+        self.assertIsNone(self.launched()["builders"]["plugins"])
+        self.assertEqual(self.launched()["builders"]["agent"], "builders")
+
+    def test_claude_args_setting_then_continue_then_the_environment_override(self):
+        self.write_toml('claude_args = "--verbose"\n')
+        self.run_up("up", "-c", "store", CLAUDE_ARGS="'do the job, then stop'")
+        self.assertEqual(self.launched()["store"]["argv"],
+                         ["-n", "store", "--model", "opus", "--verbose", "-c", "do the job, then stop"])
+
+    def test_a_quoted_prompt_reaches_claude_as_one_argument(self):
+        self.run_up("up", "millwright", CLAUDE_ARGS="'install release 9; read upgrade.toml'")
+        self.assertEqual(self.launched()["millwright"]["argv"][-1], "install release 9; read upgrade.toml")
+
+    def test_already_up_is_skipped(self):
+        open(os.path.join(self.sb, "sessions"), "w").write("store\n")
+        code, out, err = self.run_up("up", "store")
+        self.assertIn("=  store already up", out)
+        self.assertEqual(self.lines("claude.log"), [])
+
+    def test_a_missing_directory_is_loud(self):
+        shutil.rmtree(os.path.join(self.root, "store"))
+        code, out, err = self.run_up("up", "store")
+        self.assertEqual(code, 1)
+        self.assertIn("store: directory does not exist", err)
+
+    def test_an_unknown_name_is_refused(self):
+        code, out, err = self.run_up("up", "nobody")
+        self.assertEqual(code, 1)
+        self.assertIn("no agent in", err)
+
+
+class TestEnvs(Sandbox):
+    def test_an_incomplete_env_refuses_to_start(self):
+        self.make_env("toy_builders", complete=False)
+        code, out, err = self.run_up("up", "builders")
+        self.assertEqual(code, 1)
+        self.assertIn("INCOMPLETE", err)
+        self.assertIn("builders: not started", err)
+        self.assertEqual(self.sessions(), [])
+
+    def test_a_missing_env_is_built_at_the_floor(self):
+        code, out, err = self.run_up("up", "builders")
+        self.assertEqual(code, 0, err)
+        creates = [a for a in self.lines("conda.log") if a[:1] == ["create"]]
+        self.assertEqual(creates, [["create", "-y", "-n", "toy_builders", "python=3.10"]])
+        self.assertTrue(os.path.exists(os.path.join(self.sb, "envs", "toy_builders", ".factory-env-complete")))
+
+    def test_create_envs_off_refuses_a_missing_env(self):
+        code, out, err = self.run_up("up", "builders", CREATE_ENVS="0")
+        self.assertEqual(code, 1)
+        self.assertIn("missing and CREATE_ENVS=0", err)
+
+    def test_envs_reports_the_three_states_and_no_env(self):
+        self.make_env("toy_builders", complete=False)
+        self.write_toml(roster=ROSTER + '\n[agents.readers]\ntype = "trade"\n')
+        os.makedirs(os.path.join(self.root, "readers"))
+        code, out, err = self.run_up("envs")
+        rows = {l.split()[0]: l.split()[-1] for l in out.splitlines()[1:]}
+        self.assertEqual(rows["builders"], "INCOMPLETE")
+        self.assertEqual(rows["readers"], "missing")
+        self.assertEqual(rows["store"], "env)")
+        self.make_env("toy_readers")
+        rows = {l.split()[0]: l.split()[-1] for l in self.run_up("envs")[1].splitlines()[1:]}
+        self.assertEqual(rows["readers"], "complete")
+
+    def test_envs_repair_rebuilds_an_incomplete_env(self):
+        self.make_env("toy_builders", complete=False)
+        code, out, err = self.run_up("envs", "--repair", "builders")
+        self.assertEqual(code, 0, err)
+        self.assertIn(["env", "remove", "-y", "-n", "toy_builders"], self.lines("conda.log"))
+        self.assertTrue(os.path.exists(os.path.join(self.sb, "envs", "toy_builders", ".factory-env-complete")))
+
+    def test_the_stamp_name_is_a_setting(self):
+        self.write_toml('env_stamp = ".toy-done"\n')
+        self.make_env("toy_builders")  # carries the default stamp, not .toy-done
+        code, out, err = self.run_up("up", "builders")
+        self.assertEqual(code, 1)
+        self.assertIn("no .toy-done", err)
+
+
+class TestDownAndStatus(Sandbox):
+    def up(self, *names):
+        open(os.path.join(self.sb, "sessions"), "w").write("".join(n + "\n" for n in names))
+
+    def test_down_clean(self):
+        self.up("store")
+        code, out, err = self.run_up("down", "store")
+        self.assertEqual(code, 0)
+        self.assertIn("x  store stopped (clean)", out)
+
+    def test_down_killed_is_reported_and_exits_2(self):
+        self.up("store")
+        code, out, err = self.run_up("down", "store", FAKE_EXIT="stuck")
+        self.assertEqual(code, 2)
+        self.assertIn("X  store KILLED after 1s", out)
+        self.assertIn("killed rather than exiting cleanly", err)
+        self.assertEqual(self.sessions(), [])
+
+    def test_down_already_down(self):
+        self.assertIn("=  store already down", self.run_up("down", "store")[1])
+
+    def test_status_states(self):
+        self.up("vault", "store")
+        shutil.rmtree(os.path.join(self.root, "orchestrator"))
+        code, out, err = self.run_up("status")
+        rows = {l.split()[0]: l for l in out.splitlines()[1:]}
+        self.assertEqual(rows["vault"].split()[1], "up")
+        self.assertEqual(rows["builders"].split()[1], "down")
+        self.assertIn("<MISSING>", rows["orchestrator"])
+        self.assertIn("millwright", rows)
+        code, out, err = self.run_up("status", "store", FAKE_PANE="bash")
+        self.assertEqual(out.splitlines()[1].split()[1], "shell(!)")
+
+
+class TestSettings(Sandbox):
+    def test_unreadable_settings_exit_1_with_the_reason(self):
+        open(self.toml, "w").write("[project\n")
+        code, out, err = self.run_up("status")
+        self.assertEqual(code, 1)
+        self.assertIn("cannot read the factory's settings", err)
+
+    def test_a_missing_factory_toml_exits_1(self):
+        code, out, err = self.run_up("status", FACTORY_TOML=os.path.join(self.sb, "absent.toml"))
+        self.assertEqual(code, 1)
+
+    def test_help_works_without_settings(self):
+        code, out, err = self.run_up("--help", FACTORY_TOML=os.path.join(self.sb, "absent.toml"))
+        self.assertEqual(code, 0)
+        self.assertIn("usage: factory-up", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

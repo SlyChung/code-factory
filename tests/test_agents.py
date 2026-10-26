@@ -29,7 +29,7 @@ CHARTER_WORDS = 1500  # a charter loads at session start
 ALARM = "A broken import gives you no rules at all and nothing says so."
 
 # Folders that must carry nothing project-specific. Each milestone adds its own.
-GENERIC_DIRS = ("agents", "method", "mail", "hooks")
+GENERIC_DIRS = ("agents", "method", "mail", "hooks", "bin")
 
 
 def words(path):

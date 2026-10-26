@@ -26,19 +26,6 @@ still refuses to send it (unchanged).
 **What the answer touches:** `mail/PROTOCOL.md` (the stem table), possibly `agents/inspector/charter.md`,
 and for option 3 `mailroom/mailroom.py` and `tests/test_method_mail.py` (the stems must match).
 
-### Q2 · Who may write the fence's policy, now that it is factory.toml (raised M4, 2026-10-25)
-
-**The conflict.** ELIOT's fence let the orchestrator write `policy.json` and the hook folder. ELIOT's "What
-You May Do Without Asking" says fence policy edits are the owner's. In the kit the policy is `factory.toml`,
-which also holds the gate threshold, the caps and the mailroom's senders, so the old privilege would grow.
-
-**Until decided (the kit's default, M4):** nobody writes `factory.toml` or the kit's `hooks/` folder, the
-orchestrator included (`FENCE_FILES`). The orchestrator keeps its exception for the installed hook folder
-(`fence.hook_dir`), other agents' settings and their roots. Narrower than today; one edit in `hook.py` to
-widen.
-
-**Options:** keep the default; or give the orchestrator `factory.toml` back (today's reach, and more).
-
 ### Q3 · `git rm` of a settings file passes the fence (raised M2, confirmed M4)
 
 **What happens.** The scanner reads `git rm <path>` as a change to the repository root, never as deleting
@@ -58,6 +45,11 @@ command text in isolation, the kit's scanner reports no write at all. So the cau
 I can reconstruct it (the exact payload the harness passes, or the working directory). Not reproduced, so
 not fixed.
 
+**M5: a reproducing shape.** A quoted heredoc (`python3 - <<'EOF'`) whose body held a shell script as
+Python string text, including `case "$1 $2" in`, was refused `[UNRESOLVED]`: "the command name `$1` is
+computed at run time". So the live scanner reads a quoted heredoc's body as commands. The next step is to
+feed that shape to the kit's scanner in a test.
+
 **Until decided:** nothing changes; the millwright writes such text with the Write and Edit tools.
 **Default:** capture the exact payload of the next live refusal (the hook would need to log it, which is a
 change to the live fence and the owner's), then fix in the kit's scanner with a test.
@@ -66,3 +58,7 @@ change to the live fence and the owner's), then fix in the kit's scanner with a 
 
 - **Fix orders' stem** (M3, 2026-10-25): the inspector's fix order to the orchestrator is `a work package`,
   beside the vault's tasks and the orchestrator's work orders. The owner.
+- **Q2 · Who may write the fence's policy** (M4 → closed M5, 2026-10-25): settled by the BRIEF, which
+  withdraws the orchestrator's old right to change the fence. Nobody writes `factory.toml`, the kit's
+  `hooks/`, the installed `fence.hook_dir` or the update window; the orchestrator keeps only other agents'
+  settings and roots. Changes to the fence arrive as kit releases, installed by the owner (`fleet-apply kit`).

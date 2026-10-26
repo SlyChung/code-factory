@@ -1,20 +1,23 @@
 #!/usr/bin/python3
 """fleet-env-promote <env> [--rollback]: replace a live conda env with a rebuilt one, keeping the old as <env>__prev.
 
-Runs the rebuild_envs.py rehearsal (kept as <env>__rebuild) and refuses unless it is green, refuses while any
-process runs from the live env's python, then swaps with `conda rename`. --rollback puts <env>__prev back.
-The owner runs this; no agent may. Exit 0 ok, 2 refused, 1 error.
+Runs the rebuild rehearsal (ops.rebuild_script under ops.rebuild_python; kept as <env>__rebuild) and refuses
+unless it is green, refuses while any process runs from the live env's python, then swaps with `conda rename`.
+--rollback puts <env>__prev back. The env must be one an [agents.<stem>] table names, and the rebuilt one
+must run naming.python. The owner runs this; no agent may. Exit 0 ok, 2 refused, 1 error.
 """
 import json
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import fleetlib as lib  # noqa: E402
 
-ENV_NAME = re.compile(r"eliot_[a-z0-9]+(?:_[a-z0-9]+)*")
-PYTHON_312 = "/usr/bin/python3.12"  # rebuild_envs.py needs tomllib
+
+def fleet_envs():
+    """The env names the factory's agents run in: <naming.env_prefix><stem>, or an agent's own env setting."""
+    config = lib.config()
+    return sorted(name for name in (config.env_name(stem) for stem in config.agents) if name)
 
 
 def conda(*args):
@@ -90,19 +93,22 @@ def promote(env, allow_missing_editables):
         lib.refuse("there is no live env %s" % live)
     refuse_if_running(live, env)
 
-    script = os.path.join(lib.eliot_root(), "orchestrator", "work", "env-rebuild", "rebuild_envs.py")
-    python = os.environ.get("FLEET_PYTHON312") or PYTHON_312
+    config = lib.config()
+    if not config.ops.get("rebuild_script"):
+        lib.refuse("factory.toml sets no ops.rebuild_script: there is no rehearsal to run")
+    script = config.at_root(config.ops["rebuild_script"])
+    python = config.ops["rebuild_python"]
     print("rehearsal: %s %s build --only %s --keep (this takes a while)" % (python, script, env))
     rehearsal = lib.sh([python, script, "build", "--only", env, "--keep"])
     print(rehearsal.stdout, end="")
     if rehearsal.returncode != 0:
-        lib.refuse("the rehearsal for %s is not green (rebuild_envs.py exit %d)" % (env, rehearsal.returncode))
+        lib.refuse("the rehearsal for %s is not green (%s exit %d)" % (env, os.path.basename(script), rehearsal.returncode))
     if not os.path.isdir(rebuilt):
         raise lib.Failed("the rehearsal passed but %s was not kept" % rebuilt)
 
-    version = python_version(rebuilt)
-    if not version.startswith("Python 3.10."):
-        lib.refuse("the rebuilt env is %r, not Python 3.10 (Fleet Naming); %s is left in place" % (version, rebuilt))
+    version, wanted = python_version(rebuilt), config.naming["python"]
+    if not version.startswith("Python %s." % wanted):
+        lib.refuse("the rebuilt env is %r, not Python %s (naming.python); %s is left in place" % (version, wanted, rebuilt))
     missing = sorted(editables(live) - editables(rebuilt))
     if missing and not allow_missing_editables:
         lib.refuse("the live env has editable installs the rebuilt one lacks (%s); a cron line may import them. "
@@ -145,8 +151,8 @@ def body(argv, ctx):
     parser.add_argument("--rollback", action="store_true")
     parser.add_argument("--allow-missing-editables", action="store_true")
     args = parser.parse_args(argv)
-    if not ENV_NAME.fullmatch(args.env) or "__" in args.env:
-        lib.refuse("%r is not a fleet env name (eliot_<stem>)" % args.env)
+    if "__" in args.env or args.env not in fleet_envs():
+        lib.refuse("%r is not an env any agent in factory.toml runs in (%s<stem>)" % (args.env, lib.config().naming["env_prefix"]))
     if args.rollback:
         rollback(args.env)
     else:

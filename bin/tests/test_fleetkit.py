@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""Tests for `fleet-apply kit vN` and `fleet-apply kit verify` (bin/fleetkit.py).
+
+Each test copies the kit's bin/, hooks/ and agents/ into a throwaway git repository inside a throwaway factory, tags
+releases there, and runs that copy's fleet-apply with $FACTORY_TOML pointing at the factory's settings. A fake `sudo`
+first on PATH performs `install` as a plain copy into the test's own directories (the managed settings and the seal
+command are settings), and the copy's factory-up is replaced by a fake that logs how it was called. Nothing live is
+touched.
+
+    python3 -m unittest discover -s bin/tests -p 'test_fleetkit.py'
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.dirname(HERE)
+KIT = os.path.dirname(BIN)
+
+FAKE_SUDO = """#!/usr/bin/python3
+import os, shutil, sys
+open(os.environ["FAKE_CALLS"], "a").write("sudo " + " ".join(sys.argv[1:]) + "\\n")
+args = sys.argv[1:]
+assert args[0] == "install" and args[args.index("-m") + 1] in ("0644", "0755"), args
+if os.path.exists(os.environ["FAKE_SUDO_FAIL"]):
+    sys.exit(1)
+os.makedirs(os.path.dirname(args[-1]), exist_ok=True)
+shutil.copyfile(args[-2], args[-1])
+"""
+
+FAKE_UP = """#!/usr/bin/python3
+import json, os, sys
+open(os.environ["FAKE_CALLS"], "a").write("factory-up " + json.dumps([sys.argv[1:], os.environ.get("CLAUDE_ARGS")]) + "\\n")
+"""
+
+CONFIG = """[project]
+name = "Toyworks"
+root = "{root}"
+kit_release = "v0"
+
+[owner]
+name = "Owner"
+mailbox = "owner"
+
+[layout]
+vault = "vault"
+
+[ops]
+managed_settings = "{root}/etc/managed-settings.json"
+seal_bin = "{root}/sbin/fleet-seal"
+
+[agents.keeper]
+type = "vault"
+dir = "vault"
+
+[agents.builders]
+type = "trade"
+dir = "builders"
+
+[agents.readers]
+type = "trade"
+dir = "readers"
+
+[agents.wright]
+type = "millwright"
+dir = "kit"
+"""
+
+MANIFEST = """release = "{release}"
+
+[[change]]
+what = "trades import the new charter"
+agents = "type:trade"
+path = "{{dir}}/CLAUDE.md"
+check = "first_line"
+expect = "@{{roots}}/{{stem}}.md"
+
+[[change]]
+what = "the vault's settings run the drain"
+agents = "keeper"
+path = "{{dir}}/.claude/settings.json"
+check = "settings_hook"
+event = "Stop"
+expect = "{{hooks}}/drain_inbox/drain-inbox.sh {{stem}}"
+"""
+
+
+class Kit(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="fleetkit-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.root = os.path.join(self.tmp, "toyworks")
+        self.kit = os.path.join(self.root, "kit")
+        self.fakes = os.path.join(self.tmp, "fakes")
+        self.calls = os.path.join(self.tmp, "calls.txt")
+        self.toml = os.path.join(self.root, "factory.toml")
+        ignore = shutil.ignore_patterns("tests", "__pycache__")
+        for part in ("bin", "hooks", "agents"):
+            shutil.copytree(os.path.join(KIT, part), os.path.join(self.kit, part), ignore=ignore)
+        with open(os.path.join(self.kit, "bin", "factory-up"), "w") as h:
+            h.write(FAKE_UP)
+        for d in ("vault/_roots", "builders", "readers", "data/primary/fleet-ops"):
+            os.makedirs(self.P(d), exist_ok=True)
+        open(self.P("data/primary/fleet-ops/fleet-ops.log"), "w").close()
+        with open(self.toml, "w") as h:
+            h.write("# the toy factory\n" + CONFIG.format(root=self.root))
+        os.makedirs(self.fakes)
+        with open(os.path.join(self.fakes, "sudo"), "w") as h:
+            h.write(FAKE_SUDO)
+        os.chmod(os.path.join(self.fakes, "sudo"), 0o755)
+        self.git("init", "-q", "-b", "main")
+        self.commit("v1", manifest=True)
+
+    def P(self, rel):
+        return os.path.join(self.root, rel)
+
+    def git(self, *args):
+        r = subprocess.run(["git", "-C", self.kit, "-c", "user.name=t", "-c", "user.email=t@example.invalid"] + list(args),
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def commit(self, release, manifest=False, text=None):
+        if manifest:
+            os.makedirs(os.path.join(self.kit, "upgrades"), exist_ok=True)
+            with open(os.path.join(self.kit, "upgrades", release + ".toml"), "w") as h:
+                h.write(text if text is not None else MANIFEST.format(release=release))
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", release, "--allow-empty")
+        self.git("tag", release)
+
+    def kit_cmd(self, *args, stdin="", env_extra=None):
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        env.update(FACTORY_TOML=self.toml, FAKE_CALLS=self.calls, FAKE_SUDO_FAIL=os.path.join(self.tmp, "sudo-fails"),
+                   PATH=self.fakes + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
+        env.update(env_extra or {})
+        r = subprocess.run([sys.executable, os.path.join(self.kit, "bin", "fleet-apply"), "kit"] + list(args),
+                           input=stdin, capture_output=True, text=True, env=env, timeout=120)
+        return r.returncode, r.stdout + r.stderr
+
+    def release(self):
+        with open(self.toml, "rb") as h:
+            return tomllib.load(h)["project"].get("kit_release")
+
+    def window(self):
+        with open(self.P("_tools/fleet/update-window.json")) as h:
+            return json.load(h)
+
+    def calls_text(self):
+        try:
+            with open(self.calls) as h:
+                return h.read()
+        except FileNotFoundError:
+            return ""
+
+    def do_the_changes(self):
+        """What the millwright would do inside the window."""
+        for stem in ("builders", "readers"):
+            with open(self.P(stem + "/CLAUDE.md"), "w") as h:
+                h.write("@%s/%s.md\n" % (self.P("vault/_roots"), stem))
+        os.makedirs(self.P("vault/.claude"), exist_ok=True)
+        command = "%s/drain_inbox/drain-inbox.sh keeper" % os.path.join(self.kit, "hooks")
+        with open(self.P("vault/.claude/settings.json"), "w") as h:
+            json.dump({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": command}]}]}}, h)
+
+
+class ApplyTests(Kit):
+    def test_install_opens_the_window_and_starts_the_millwright(self):
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.release(), "v1")
+        with open(self.toml) as h:
+            self.assertTrue(h.read().startswith("# the toy factory\n"), "comments are kept")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "v1^{commit}"))
+        window = self.window()
+        self.assertEqual(window["agent"], "wright")
+        self.assertEqual(window["release"], "v1")
+        self.assertEqual(sorted(window["paths"]), sorted([self.P("builders/CLAUDE.md"), self.P("readers/CLAUDE.md"),
+                                                          self.P("vault/.claude/settings.json")]))
+        self.assertAlmostEqual(window["expires_at"] - time.time(), 2 * 3600, delta=120)
+        with open(self.P("etc/managed-settings.json")) as h:
+            managed = json.load(h)
+        fence = managed["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        self.assertIn(os.path.join(self.kit, "hooks/write_fence/hook.py"), fence)
+        self.assertIn("--managed", fence)
+        self.assertIn("Bash(fleet-apply:*)", managed["permissions"]["deny"])
+        with open(self.P("sbin/fleet-seal")) as h:
+            seal = h.read()
+        self.assertIn('SEAL_ROOT = "%s"' % self.P("data/primary"), seal)
+        self.assertNotIn("@SEAL_ROOT@", seal)
+        calls = self.calls_text()
+        self.assertEqual(calls.count("sudo install"), 2, calls)
+        self.assertIn('factory-up [["up", "wright"]', calls)
+        self.assertIn("upgrades/v1.toml", calls)
+        with open(self.P("data/primary/fleet-ops/fleet-ops.log")) as h:
+            last = h.read().strip().splitlines()[-1].split("\t")
+        self.assertEqual((last[1], last[4]), ("fleet-apply", "ok"))
+
+    def test_the_window_lets_the_millwright_write_the_listed_files(self):
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        hook = os.path.join(self.kit, "hooks", "write_fence", "hook.py")
+        scratch = os.path.join(self.tmp, "scratch")
+        os.makedirs(scratch)
+        meter = self.P("_tools/usage/meter.json")
+        os.makedirs(os.path.dirname(meter))
+        with open(meter, "w") as h:
+            json.dump({"used_percentage": 1, "resets_at": time.time() + 9999, "observed_at": time.time()}, h)
+
+        def fence(agent, path):
+            payload = {"tool_name": "Write", "tool_input": {"file_path": path, "content": "x"}, "cwd": self.root}
+            return subprocess.run([sys.executable, hook, "--agent", agent, "--config", self.toml, "--tmp-dir", scratch],
+                                  input=json.dumps(payload), capture_output=True, text=True, timeout=60).returncode
+        self.assertEqual(fence("wright", self.P("builders/CLAUDE.md")), 0)
+        self.assertEqual(fence("wright", self.P("builders/notes.md")), 2)
+        self.assertEqual(fence("readers", self.P("builders/CLAUDE.md")), 2)
+        self.assertEqual(fence("wright", self.P("_tools/fleet/update-window.json")), 2)
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(fence("wright", self.P("builders/CLAUDE.md")), 2, "verify closes the window")
+
+    def test_unchanged_root_parts_are_not_reinstalled(self):
+        self.commit("v2")  # no manifest: no window, no millwright
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+        self.assertEqual(self.kit_cmd("verify")[0], 0)
+        open(self.calls, "w").close()
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("unchanged", out)
+        self.assertIn("no manifest changes", out)
+        self.assertEqual(self.calls_text(), "")
+        self.assertEqual(self.release(), "v2")
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+
+    def test_without_yes_it_asks(self):
+        code, out = self.kit_cmd("v1", stdin="n\n")
+        self.assertEqual(code, 2, out)
+        self.assertIn("not confirmed", out)
+        self.assertEqual(self.release(), "v0")
+        code, out = self.kit_cmd("v1", stdin="y\n")
+        self.assertEqual(code, 0, out)
+
+    def test_refusals_change_nothing(self):
+        cases = [(("v9", "--yes"), "no release v9"), (("1", "--yes"), "usage"), (("v1", "v2"), "usage"),
+                 ((), "usage"), (("verify", "x"), "usage"), (("verify",), "no update window")]
+        for args, why in cases:
+            code, out = self.kit_cmd(*args)
+            self.assertEqual(code, 2, "%s: %s" % (args, out))
+            self.assertIn(why, out, args)
+        with open(os.path.join(self.kit, "bin", "README.md"), "a") as h:
+            h.write("dirty\n")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual((code, "uncommitted" in out), (2, True), out)
+        self.assertEqual(self.release(), "v0")
+        self.assertEqual(self.calls_text(), "")
+
+    def test_inside_an_agent_session_refused(self):
+        code, out = self.kit_cmd("v1", "--yes", env_extra={"CLAUDECODE": "1"})
+        self.assertEqual(code, 2, out)
+        self.assertEqual(self.release(), "v0")
+
+    def test_bad_manifests_refused_before_anything_changes(self):
+        bad = {
+            "v2": 'release = "v3"\n',
+            "v3": 'release = "v3"\n[[change]]\nwhat = "x"\npath = "{dir}/a"\ncheck = "guess"\nexpect = "x"\n',
+            "v4": 'release = "v4"\n[[change]]\nwhat = "x"\npath = "{nope}/a"\ncheck = "exists"\n',
+            "v5": 'release = "v5"\n[[change]]\nwhat = "x"\npath = "/etc/passwd"\ncheck = "exists"\n',
+            "v6": 'release = "v6"\n[[change]]\nwhat = "x"\npath = "{root}/factory.toml"\ncheck = "exists"\n',
+            "v7": 'release = "v7"\n[[change]]\nwhat = "x"\npath = "{hooks}/write_fence/hook.py"\ncheck = "exists"\n',
+            "v8": 'release = "v8"\n[[change]]\nwhat = "x"\nagents = "ghost"\npath = "{dir}/a"\ncheck = "exists"\n',
+            "v9": 'release = "v9"\n[[change]]\nwhat = "x"\npath = "{dir}/a"\ncheck = "settings_hook"\nexpect = "x"\n',
+            "v10": 'release = [\n',
+        }
+        for release, text in bad.items():
+            self.commit(release, manifest=True, text=text)
+        for release, why in (("v2", "says release"), ("v3", "check must be"), ("v4", "unknown placeholder"),
+                             ("v5", "outside the project root"), ("v6", "never opened"), ("v7", "never opened"),
+                             ("v8", "no agent or type"), ("v9", "needs an event"), ("v10", "does not parse")):
+            code, out = self.kit_cmd(release, "--yes")
+            self.assertEqual(code, 2, "%s: %s" % (release, out))
+            self.assertIn(why, out, release)
+        self.assertEqual(self.release(), "v0")
+        self.assertEqual(self.calls_text(), "")
+
+    def test_an_open_window_blocks_the_next_release(self):
+        self.commit("v2")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual((code, "already open" in out), (2, True), out)
+
+    def test_sudo_failure_is_an_error(self):
+        open(os.path.join(self.tmp, "sudo-fails"), "w").close()
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 1, out)
+        self.assertIn("sudo install", out)
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+
+
+class VerifyTests(Kit):
+    def test_verify_passes_when_every_change_is_in_place(self):
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count("  ok "), 3, out)
+        self.assertIn("window closed", out)
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+
+    def test_verify_names_each_failure_and_still_closes(self):
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+        with open(self.P("readers/CLAUDE.md"), "w") as h:
+            h.write("@somewhere/else.md\n")
+        os.remove(self.P("etc/managed-settings.json"))
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL readers", out)
+        self.assertIn("managed settings differ", out)
+        self.assertIn("2 check(s) failed", out)
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+
+    def test_verify_closes_an_unreadable_window(self):
+        os.makedirs(self.P("_tools/fleet"))
+        with open(self.P("_tools/fleet/update-window.json"), "w") as h:
+            h.write("{nope")
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+
+
+if __name__ == "__main__":
+    unittest.main()

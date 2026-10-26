@@ -20,6 +20,7 @@ import importlib.util
 import json
 import os
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -32,7 +33,7 @@ BASH_SCAN_PIN = "51bc3ffc3a1a33d2"
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 RULES = {
     "FAIL_CLOSED": "the fence could not decide (bad stdin, policy, import, or a bug): it refuses",
-    "FENCE_FILES": "no agent writes a settings.json / settings.local.json, the hook directory or factory.toml (orchestrator excepted for other agents' roots and settings, and the hook directory)",
+    "FENCE_FILES": "no agent writes a settings.json / settings.local.json, the hook directory, factory.toml or the update window (orchestrator excepted for other agents' roots and settings; the millwright for what an open update window lists)",
     "OWN_ROOT": "the orchestrator never writes its own root, its own .claude/ or its own root page",
     "OUT_OF_LANE": "an agent writes only its own repo, its own mailbox, letters into inboxes, broadcasts and working files",
     "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
@@ -101,7 +102,10 @@ class Fence:
         self.hook_dirs = {config.at_root(config.fence["hook_dir"]), os.path.realpath(here)}
         # protected from every agent, the orchestrator included: the kit's hooks and the factory's settings
         self.kit_hooks = os.path.realpath(os.path.dirname(here))
-        self.policy_files = {config.path}
+        # the update window: a file only the owner writes (fleet-apply kit), naming what the millwright may write
+        self.window_file = config.at_root(config.ops["update_window"])
+        self.policy_files = {config.path, self.window_file}
+        self._window = "unread"
         self.roots_dir = config.roots
         self.orchestrator = config.orchestrator
         self.is_orch = agent == config.orchestrator
@@ -118,6 +122,26 @@ class Fence:
             info = usage_gate.state(self.config.at_root(g["meter_file"]), g["threshold"], self.now)
             self._gate = None if info["state"] == "ok" else info
         return self._gate
+
+    def window_paths(self):
+        """The paths an open update window lets this agent write, as a set of real paths; empty when no window is
+        open for it. A window is open while now < expires_at. A missing, unreadable or malformed window file is a
+        closed window: the fence then judges as it always does."""
+        if self._window == "unread":
+            self._window = set()
+            if self.config.agents[self.agent]["type"] != "millwright":
+                return self._window
+            try:
+                with open(self.window_file, encoding="utf-8") as handle:
+                    window = json.load(handle)
+                now = self.now if self.now is not None else time.time()
+                expires = window["expires_at"]
+                if (isinstance(window, dict) and window.get("agent") == self.agent and isinstance(window.get("paths"), list)
+                        and isinstance(expires, (int, float)) and not isinstance(expires, bool) and now < expires):
+                    self._window = {os.path.realpath(self.config.at_root(p)) for p in window["paths"] if isinstance(p, str) and p}
+            except (OSError, ValueError, KeyError, TypeError):
+                self._window = set()
+        return self._window
 
     def gate_refusal_text(self, info):
         escalate = self.config.gate["escalate_to"]
@@ -158,6 +182,12 @@ class Fence:
         info = self.gate()
         if info and not self.is_new_letter(literal, real, op, makes_directory):
             raise Refusal("USAGE_GATE", self.gate_refusal_text(info))
+        # 0b. an open update window: the millwright writes exactly the listed paths (a file, never a folder below it),
+        # settings files included. factory.toml, the window file and the kit's hooks are never listable (fleetkit refuses
+        # them), and are refused here even if a window lists them.
+        protected = any(x in self.policy_files or self.under(x, self.kit_hooks) for x in (literal, real))
+        if not protected and op != "delete" and not makes_directory and real in self.window_paths():
+            return
         # 1. the orchestrator's own root, never writable, not even by it
         if self.is_orch:
             own_page = os.path.join(self.roots_dir, self.orchestrator + ".md")
@@ -173,7 +203,7 @@ class Fence:
             if self.is_orch and not protected and self.orchestrator_exception(real, literal):
                 return
             raise Refusal("FENCE_FILES", "%s is a settings file, the hook directory or factory.toml; lane missed: no lane covers it%s" % (
-                real, "" if not self.is_orch else " (the orchestrator may write only OTHER agents' settings, roots, and the hook files)"))
+                real, "" if not self.is_orch else " (the orchestrator may write only OTHER agents' settings and roots)"))
         # 3. the orchestrator's privilege over other agents' roots
         if self.is_orch and (any(os.path.basename(real) == "CLAUDE.md" and self.under(real, r) for r in self.other_repos)
                              or (self.under(real, self.roots_dir) and real != os.path.join(self.roots_dir, self.orchestrator + ".md"))):
@@ -213,9 +243,8 @@ class Fence:
         return len(parts) >= 3 and parts[0].startswith(self.mem_slug) and parts[1] == "memory"
 
     def orchestrator_exception(self, real, literal):
-        """The one privilege: other agents' settings, and the hook files."""
-        if any(self.under(real, d) for d in self.hook_dirs):
-            return True
+        """The one privilege: other agents' settings. Its old right to change the fence (the hook files) is
+        withdrawn: the fence is the owner's, installed by fleet-apply kit."""
         if os.path.basename(real) in SETTINGS_NAMES and os.path.basename(os.path.dirname(real)) == ".claude":
             return any(self.under(real, r) for r in self.other_repos)
         return False

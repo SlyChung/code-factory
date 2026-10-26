@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FENCE = os.path.dirname(HERE)                 # <kit>/hooks/write_fence
@@ -263,8 +264,10 @@ def prohibitions():
         B("orchestrator bash redirect to %s settings" % a, o, "echo {} > %s" % P(repo + "/.claude/settings.json"), 0)
         W("orchestrator does not write %s notes" % a, o, P(repo + "/notes.md"), 2, "OUT_OF_LANE")
     W("orchestrator writes a root page", o, P(ROOTS + "/inspector.md"), 0)
-    W("orchestrator writes hook", o, P(HOOK_DIR + "/hook.py"), 0)
-    W("orchestrator writes a file in the hook dir", o, P(HOOK_DIR + "/policy.json"), 0)
+    # its old right to change the fence is withdrawn (the BRIEF): the hook files are the owner's
+    W("orchestrator refused the installed hook", o, P(HOOK_DIR + "/hook.py"), 2, "FENCE_FILES")
+    W("orchestrator refused a file in the hook dir", o, P(HOOK_DIR + "/policy.json"), 2, "FENCE_FILES")
+    B("orchestrator bash redirect into the hook dir refused", o, "echo x > %s" % P(HOOK_DIR + "/hook.py"), 2, "FENCE_FILES")
     W("orchestrator refused factory.toml", o, CONFIG, 2, "FENCE_FILES")
     B("orchestrator bash redirect into factory.toml refused", o, "echo x >> %s" % CONFIG, 2, "FENCE_FILES")
     W("orchestrator refused the kit's hooks folder", o, kit_file, 2, "FENCE_FILES")
@@ -294,6 +297,60 @@ def kit_inside_lane():
     W("kit copy: its gate module refused in the own lane", m, os.path.join(kit, "hooks", "usage_gate", "usage_gate.py"), 2, "FENCE_FILES", hook=hook)
     B("kit copy: bash rm in its hooks refused", m, "rm %s" % os.path.join(kit, "hooks", "README.md"), 2, "FENCE_FILES", hook=hook)
     W("kit copy: orchestrator refused its hooks", "orchestrator", os.path.join(kit, "hooks", "factory_config.py"), 2, "FENCE_FILES", hook=hook)
+
+
+WINDOW = "_tools/fleet/update-window.json"  # ops.update_window's default under layout.tools_dir
+
+
+def set_window(window):
+    """window: dict, raw text, or None (removed)."""
+    path = P(WINDOW)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if window is None:
+        if os.path.lexists(path):
+            os.remove(path)
+        return
+    with open(path, "w") as h:
+        h.write(window if isinstance(window, str) else json.dumps(window))
+
+
+def update_window():
+    """While fleet-apply kit holds a window open, the millwright writes exactly the listed files, settings included;
+    nothing else changes, and nobody writes the window itself."""
+    m, i = "millwright", "indexer"
+    kit_file = os.path.join(KIT_HOOKS, "README.md")
+    listed = ["builders/CLAUDE.md", "indexer/.claude/settings.json", "factory.toml", WINDOW, kit_file, "readers"]
+    open_for = lambda agent, expires: {"release": "v99", "agent": agent, "paths": listed, "expires_at": expires}  # noqa: E731
+    later, earlier = time.time() + 3600, time.time() - 60
+
+    W("no window: millwright refused another agent's CLAUDE.md", m, P("builders/CLAUDE.md"), 2, "OUT_OF_LANE")
+    set_window(open_for(m, later))
+    W("window: millwright writes a listed CLAUDE.md", m, P("builders/CLAUDE.md"), 0)
+    W("window: millwright edits a listed CLAUDE.md", m, P("builders/CLAUDE.md"), 0, tool="Edit")
+    B("window: millwright bash redirect into a listed file", m, "echo x > %s" % P("builders/CLAUDE.md"), 0)
+    W("window: millwright writes a listed settings.json", m, P("indexer/.claude/settings.json"), 0)
+    W("window: an unlisted file in the same repo stays refused", m, P("builders/notes.md"), 2, "OUT_OF_LANE")
+    W("window: an unlisted settings file stays refused", m, P("builders/.claude/settings.json"), 2, "FENCE_FILES")
+    W("window: a listed folder does not open the files below it", m, P("readers/x.md"), 2, "OUT_OF_LANE")
+    B("window: deleting a listed file stays refused", m, "rm %s" % P("builders/CLAUDE.md"), 2)
+    W("window: factory.toml refused even when listed", m, CONFIG, 2, "FENCE_FILES")
+    W("window: the window file refused even when listed", m, P(WINDOW), 2, "FENCE_FILES")
+    W("window: the kit's hooks refused even when listed", m, kit_file, 2, "FENCE_FILES")
+    W("window: another agent gains nothing from it", i, P("builders/CLAUDE.md"), 2, "OUT_OF_LANE")
+    W("window: the orchestrator cannot write the window", "orchestrator", P(WINDOW), 2, "FENCE_FILES")
+    B("window: bash redirect into the window refused", "orchestrator", "echo {} > %s" % P(WINDOW), 2, "FENCE_FILES")
+    set_window(open_for(i, later))
+    W("window naming a non-millwright agent opens nothing", i, P("builders/CLAUDE.md"), 2, "OUT_OF_LANE")
+    set_window(open_for(m, earlier))
+    W("expired window: millwright refused", m, P("builders/CLAUDE.md"), 2, "OUT_OF_LANE")
+    for label, bad in (("garbage", "{nope"), ("a list", "[]"), ("no expiry", {"agent": m, "paths": listed}),
+                       ("text expiry", {"agent": m, "paths": listed, "expires_at": "later"}),
+                       ("boolean expiry", {"agent": m, "paths": listed, "expires_at": True}),
+                       ("paths not a list", {"agent": m, "paths": "builders/CLAUDE.md", "expires_at": later})):
+        set_window(bad)
+        W("malformed window (%s) is closed" % label, m, P("builders/CLAUDE.md"), 2, "OUT_OF_LANE")
+    set_window(None)
+    W("window removed: millwright refused again", m, P("builders/CLAUDE.md"), 2, "OUT_OF_LANE")
 
 
 def memory():
@@ -948,7 +1005,7 @@ def managed():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

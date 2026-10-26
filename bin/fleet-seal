@@ -1,12 +1,14 @@
 #!/usr/bin/python3 -I
-"""fleet-seal <path>: make one file or directory under ELIOT/data/primary/ append-only. There is no way back here.
+"""fleet-seal <path>: make one file or directory under the seal root append-only. There is no way back here.
 
 Runs as root through one sudoers line for its absolute path (/usr/local/sbin/fleet-seal). Its installed copy
-must be root-owned, mode 0755, outside every agent's write reach. It imports nothing from this repository.
+must be root-owned, mode 0755, outside every agent's write reach. It imports nothing from the kit and reads no
+settings file: SEAL_ROOT and LOG_PATH below are filled in when the owner renders the installed copy
+(fleetlib.render_seal). This template, with its placeholders still in, refuses every call.
 
-Accepts a path only if it has no `..`, lies under the data/primary directory of the user who ran sudo, and
-no component of it below data/primary is a symlink. The path is walked with O_NOFOLLOW descriptors and the
-flag is set on the descriptor of the inode that was checked, so a swap after the check changes nothing.
+Accepts a path only if it has no `..`, lies under SEAL_ROOT, and no component of it below SEAL_ROOT is a
+symlink. The path is walked with O_NOFOLLOW descriptors and the flag is set on the descriptor of the inode
+that was checked, so a swap after the check changes nothing.
 The append-only flag (FS_APPEND_FL) is added with the ioctl chattr itself uses; the flag is never cleared here.
 Exit 0 ok, 2 refused, 1 error.
 """
@@ -25,8 +27,8 @@ from datetime import datetime, timezone
 FS_IOC_GETFLAGS = 0x80086601
 FS_IOC_SETFLAGS = 0x40086602
 FS_APPEND_FL = 0x00000020
-DATA_RELATIVE = ("Documents", "Projects", "ELIOT", "data", "primary")
-LOG_PARTS = ("fleet-ops", "fleet-ops.log")
+SEAL_ROOT = "@SEAL_ROOT@"
+LOG_PATH = "@LOG_PATH@"
 LSATTR = "/usr/bin/lsattr"
 
 
@@ -38,20 +40,29 @@ class Failed(Exception):
     pass
 
 
+def rendered(seal_root, log_path):
+    """True when both paths were filled in: absolute, normalised, and the log strictly below the seal root."""
+    for path in (seal_root, log_path):
+        if not path.startswith("/") or "@" in path or os.path.normpath(path) != path:
+            return False
+    return log_path.startswith(seal_root.rstrip("/") + "/")
+
+
 def log_line(args, status):
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     status = re.sub(r"\s+", " ", str(status)).strip()[:300]
     return "\t".join([stamp, "fleet-seal", json.dumps(list(args)), "-", status]) + "\n"
 
 
-def append_log(data_root, line, uid, gid):
-    """Append one line to <data_root>/fleet-ops/fleet-ops.log without following a symlink, as root.
+def append_log(seal_root, log_path, line, uid, gid):
+    """Append one line to log_path (below seal_root) without following a symlink, as root.
 
     A directory or file this creates is handed to the user who ran sudo, so that user's own scripts can still append.
     """
-    fd = os.open(data_root, os.O_RDONLY | os.O_DIRECTORY)
+    parts = [p for p in log_path[len(seal_root.rstrip("/")) + 1:].split("/") if p]
+    fd = os.open(seal_root, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        for part in LOG_PARTS[:-1]:
+        for part in parts[:-1]:
             try:
                 os.mkdir(part, 0o755, dir_fd=fd)
                 os.chown(part, uid, gid, dir_fd=fd, follow_symlinks=False)
@@ -62,10 +73,10 @@ def append_log(data_root, line, uid, gid):
             fd = child
         existed = True
         try:
-            os.stat(LOG_PARTS[-1], dir_fd=fd, follow_symlinks=False)
+            os.stat(parts[-1], dir_fd=fd, follow_symlinks=False)
         except FileNotFoundError:
             existed = False
-        out = os.open(LOG_PARTS[-1], os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644, dir_fd=fd)
+        out = os.open(parts[-1], os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644, dir_fd=fd)
         try:
             if not existed:
                 os.fchown(out, uid, gid)
@@ -76,8 +87,8 @@ def append_log(data_root, line, uid, gid):
         os.close(fd)
 
 
-def open_checked(path, data_root):
-    """-> (fd, kind) of the checked inode, or raise Refused. data_root is the directory the path must be under."""
+def open_checked(path, seal_root):
+    """-> (fd, kind) of the checked inode, or raise Refused. seal_root is the directory the path must be under."""
     if not isinstance(path, str) or not path:
         raise Refused("no path given")
     if "\0" in path:
@@ -87,19 +98,19 @@ def open_checked(path, data_root):
     absolute = path if path.startswith("/") else os.path.join(os.getcwd(), path)
     absolute = os.path.normpath(absolute) if ".." not in absolute.split("/") else absolute
     try:
-        real_root = os.path.realpath(data_root)
+        real_root = os.path.realpath(seal_root)
         if not os.path.isdir(real_root):
-            raise Refused("%s does not exist" % data_root)
+            raise Refused("%s does not exist" % seal_root)
     except OSError as error:
-        raise Refused("cannot read %s: %s" % (data_root, error))
-    for base in (data_root.rstrip("/"), real_root.rstrip("/")):
+        raise Refused("cannot read %s: %s" % (seal_root, error))
+    for base in (seal_root.rstrip("/"), real_root.rstrip("/")):
         if absolute.startswith(base + "/"):
             parts = [p for p in absolute[len(base) + 1:].split("/") if p]
             break
     else:
-        raise Refused("%s is not under %s" % (path, data_root))
+        raise Refused("%s is not under %s" % (path, seal_root))
     if not parts:
-        raise Refused("that is data/primary itself, not something under it")
+        raise Refused("that is the seal root itself, not something under it")
     fd = os.open(real_root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         for index, part in enumerate(parts):
@@ -144,8 +155,8 @@ def lsattr_of(path, command=LSATTR):
     return (result.stdout + result.stderr).strip()
 
 
-def seal(path, data_root, setter=add_append_only, lister=lsattr_of):
-    fd, kind = open_checked(path, data_root)
+def seal(path, seal_root, setter=add_append_only, lister=lsattr_of):
+    fd, kind = open_checked(path, seal_root)
     try:
         try:
             setter(fd)
@@ -156,29 +167,30 @@ def seal(path, data_root, setter=add_append_only, lister=lsattr_of):
     return lister(path)
 
 
-def main(argv=None, environ=None, geteuid=os.geteuid, home_of=None, setter=add_append_only, lister=lsattr_of):
+def main(argv=None, environ=None, geteuid=os.geteuid, setter=add_append_only, lister=lsattr_of):
     argv = list(sys.argv[1:] if argv is None else argv)
     environ = os.environ if environ is None else environ
-    home_of = home_of or (lambda user: pwd.getpwnam(user).pw_dir)
-    data_root, ids, code, status = None, (0, 0), 0, "ok"
+    ready = rendered(SEAL_ROOT, LOG_PATH)
+    ids, code, status = None, 0, "ok"
     user = environ.get("SUDO_USER")
     try:
         if user and user != "root":
             try:
                 record = pwd.getpwnam(user)
                 ids = (record.pw_uid, record.pw_gid)
-                data_root = os.path.join(home_of(user), *DATA_RELATIVE)
             except KeyError:
-                data_root = None
+                ids = None
         if "CLAUDECODE" in environ:
             raise Refused("CLAUDECODE is set: this runs only from the owner's own shell")
+        if not ready:
+            raise Refused("this copy's SEAL_ROOT and LOG_PATH were never filled in: install a rendered copy")
         if geteuid() != 0:
             raise Refused("run it through sudo, as the sudoers line allows")
-        if data_root is None:
+        if ids is None:
             raise Refused("SUDO_USER is not set to a known user: run it with sudo from the owner's own account")
         if len(argv) != 1 or argv[0].startswith("-"):
-            raise Refused("usage: fleet-seal <path under data/primary>  (one path; there are no options)")
-        listing = seal(argv[0], data_root, setter, lister)
+            raise Refused("usage: fleet-seal <path under %s>  (one path; there are no options)" % SEAL_ROOT)
+        listing = seal(argv[0], SEAL_ROOT, setter, lister)
         print("sealed: " + argv[0])
         print(listing)
     except Refused as refusal:
@@ -190,9 +202,9 @@ def main(argv=None, environ=None, geteuid=os.geteuid, home_of=None, setter=add_a
     except Exception as unexpected:
         print("fleet-seal: error: %s: %s" % (type(unexpected).__name__, unexpected), file=sys.stderr)
         code, status = 1, "error: %s: %s" % (type(unexpected).__name__, unexpected)
-    if data_root is not None:
+    if ready and ids is not None:
         try:
-            append_log(data_root, log_line(argv, status), *ids)
+            append_log(SEAL_ROOT, LOG_PATH, log_line(argv, status), *ids)
         except OSError as error:
             print("fleet-seal: could not append to the run log (%s)" % error, file=sys.stderr)
             code = code or 1

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Tests for fleet-apply, fleet-repo-new, fleet-env-promote, fleet-seal and the managed-settings rule (WO-160).
+"""Tests for fleet-apply, fleet-repo-new, fleet-env-promote, fleet-seal and fleetlib.
 
-Nothing live is touched: every script runs against a throwaway ELIOT tree under a temp directory, with a fake
-`crontab`, `conda` and `systemctl` first on PATH and HOME pointing into the temp directory. fleet-seal is driven
-through main() with a stub in place of the ioctl. The tests clear CLAUDECODE in the environment they build for
-the scripts (this suite is meant to run inside an agent session, where it is set) and test the refusal on its own.
+Nothing live is touched: every script runs against a throwaway factory tree under a temp directory, read
+through a sandbox factory.toml ($FACTORY_TOML), with a fake `crontab`, `conda` and `systemctl` first on PATH
+and HOME pointing into the temp directory. A stand-in crontab installer speaks the dry-run report format the
+checks read. fleet-seal is driven through main() of a rendered copy, with a stub in place of the ioctl. The
+tests clear CLAUDECODE in the environment they build for the scripts (this suite is meant to run inside an
+agent session, where it is set) and test the refusal on its own.
 
-    python3 tests/test_fleet_ops.py
+    python3 -m unittest discover -s bin/tests
 """
 import errno
 import hashlib
@@ -21,20 +23,23 @@ import stat
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 import warnings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.dirname(HERE)
-REAL_ROOT = os.path.abspath(os.path.join(WORK, "..", "..", ".."))
+KIT = os.path.dirname(WORK)
 PY = "/usr/bin/python3"
+sys.path.insert(0, WORK)
+import fleetlib  # noqa: E402
+import factory_config  # noqa: E402  (fleetlib put <kit>/hooks on the path)
 
 
-def load(name):
-    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), os.path.join(WORK, name))
+def load(name, path=None):
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), path or os.path.join(WORK, name))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, WORK)
     loader.exec_module(module)
     return module
 
@@ -62,6 +67,25 @@ def write(path, text, mode=None):
         handle.write(text)
     if mode:
         os.chmod(path, mode)
+
+
+def toml_value(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(toml_value(v) for v in value) + "]"
+    return json.dumps(value)
+
+
+def toml_text(tables):
+    out = []
+    for name, table in tables.items():
+        out.append("[%s]" % name)
+        out += ["%s = %s" % (key, toml_value(value)) for key, value in table.items()]
+        out.append("")
+    return "\n".join(out)
 
 
 FAKE_CRONTAB = """#!/bin/sh
@@ -117,47 +141,112 @@ print("every env rebuilds green" if rc == 0 else "1 env(s) did not rebuild green
 sys.exit(rc)
 """
 
+# A stand-in for a repo's crontab installer: dry run by default, --apply writes through `crontab -`.
+FAKE_INSTALLER = r'''#!/usr/bin/python3
+import re, subprocess, sys
+BEGIN = re.compile(r"^#\s*>>>\s*(\S+)\s*>>>\s*$")
+END = re.compile(r"^#\s*<<<\s*(\S+)\s*<<<\s*$")
+deploy = open("deploy_crontab.txt").read().splitlines()
+start = next(i for i, l in enumerate(deploy) if BEGIN.match(l))
+stop = next(i for i, l in enumerate(deploy) if END.match(l))
+block = deploy[start:stop + 1]
+name = BEGIN.match(block[0]).group(1)
+listed = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+table = listed.stdout.splitlines() if listed.returncode == 0 else []
+outside, current, inside, at = [], [], False, None
+for line in table:
+    b, e = BEGIN.match(line), END.match(line)
+    if b and b.group(1) == name:
+        inside, at = True, len(outside) if at is None else at
+        current.append(line)
+    elif e and e.group(1) == name and inside:
+        inside = False
+        current.append(line)
+    else:
+        (current if inside else outside).append(line)
+jobs = [l for l in outside if l.strip() and not l.lstrip().startswith("#")]
+print("pipe        : " + name)
+print("removing %d line(s):" % len(current))
+for l in current:
+    print("  - " + l)
+print("installing %d line(s):" % len(block))
+for l in block:
+    print("  + " + l)
+print("preserved job line(s) belonging to other pipes: %d" % len(jobs))
+for l in jobs:
+    print("    " + l)
+print()
+if "--apply" in sys.argv:
+    at = len(outside) if at is None else at
+    subprocess.run(["crontab", "-"], input="\n".join(outside[:at] + block + outside[at:]) + "\n", text=True, check=True)
+    print("applied")
+'''
+
+TRADES = ["daemons", "jobs", "feeds"]
+
 
 class Sandbox(unittest.TestCase):
-    """A throwaway ELIOT tree, a fake HOME, and fake crontab/conda/systemctl first on PATH."""
+    """A throwaway factory tree and its factory.toml, a fake HOME, and fake crontab/conda/systemctl first on PATH."""
 
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="fleet-ops-test-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.home = os.path.join(self.tmp, "home")
-        self.root = os.path.join(self.tmp, "eliot")
+        self.root = os.path.join(self.tmp, "toyshop")
         self.bin = os.path.join(self.tmp, "bin")
         self.conda_base = os.path.join(self.tmp, "conda")
         self.crontab = os.path.join(self.tmp, "crontab.txt")
         self.calls = os.path.join(self.tmp, "calls.txt")
+        self.toml = os.path.join(self.tmp, "factory.toml")
+        self.installer = os.path.join(self.tmp, "install_crontab.py")
         for path in (self.home, self.root, self.bin, os.path.join(self.conda_base, "envs")):
             os.makedirs(path)
         write(os.path.join(self.bin, "crontab"), FAKE_CRONTAB, 0o755)
         write(os.path.join(self.bin, "conda"), FAKE_CONDA, 0o755)
         write(os.path.join(self.bin, "systemctl"), FAKE_SYSTEMCTL, 0o755)
+        write(self.installer, FAKE_INSTALLER)
         self.env = {
-            "PATH": "%s:/usr/bin:/bin" % self.bin, "HOME": self.home, "FLEET_ROOT": self.root,
+            "PATH": "%s:/usr/bin:/bin" % self.bin, "HOME": self.home, "FACTORY_TOML": self.toml,
             "FAKE_CRONTAB": self.crontab, "FAKE_CALLS": self.calls, "FAKE_CONDA_BASE": self.conda_base,
             "FAKE_REBUILD_RC": os.path.join(self.tmp, "rebuild_rc"), "FAKE_ENV_PYTHON_SRC": os.path.join(self.tmp, "envpython"),
             "FAKE_REBUILT_VERSION": os.path.join(self.tmp, "rebuilt_version"),
             "FAKE_REBUILT_EDITABLES": os.path.join(self.tmp, "rebuilt_editables"),
-            "FLEET_PYTHON312": PY, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C.UTF-8",
         }
         self.assertNotIn("CLAUDECODE", self.env)  # cleared on purpose; test_claudecode sets it
         write(self.env["FAKE_ENV_PYTHON_SRC"], FAKE_ENV_PYTHON)
         self.assertEqual(shutil.which("crontab", path=self.env["PATH"]), os.path.join(self.bin, "crontab"))
-        self.registry = {"format": 1, "crontab_installer": {"version": 1, "sha256": "", "accepted_variants": []},
-                         "trades": ["daemons", "pipelines", "parsers"], "repos": {}}
-        for trade in self.registry["trades"]:
+        self.config = {
+            "project": {"name": "Toyshop", "slug": "toy", "root": self.root},
+            "owner": {"name": "Owner"},
+            "layout": {"vault": "vault"},
+            "ops": {"rebuild_script": "_tools/env-rebuild/rebuild_envs.py"},
+            "agents.x": {"type": "trade", "dir": "daemons"},
+            "agents.y": {"type": "trade", "dir": "jobs"},
+            "agents.z": {"type": "trade", "dir": "feeds"},
+            "agents.nolive": {"type": "specialist"},
+            "agents.keeper": {"type": "vault", "dir": "vault"},
+        }
+        self.save_config()
+        self.registry = {"format": 1, "crontab_installer": {"version": 1, "sha256": "", "accepted_variants": []}, "repos": {}}
+        for trade in TRADES:
             os.makedirs(os.path.join(self.root, trade))
         self.log = os.path.join(self.root, "data", "primary", "fleet-ops", "fleet-ops.log")
         self.save_registry()
 
     # -- helpers
+    def save_config(self):
+        write(self.toml, toml_text(self.config))
+
+    def use_config(self, module=fleetlib):
+        """Point an in-process fleetlib at the sandbox's settings (the scripts' subprocesses read $FACTORY_TOML)."""
+        module._CONFIG = factory_config.load(self.toml)
+        self.addCleanup(setattr, module, "_CONFIG", None)
+
     def save_registry(self):
-        write(os.path.join(self.root, "orchestrator", "work", "fleet-ops", "registry.json"), json.dumps(self.registry))
+        write(os.path.join(self.root, "_tools", "fleet", "registry.json"), json.dumps(self.registry))
 
     def run_script(self, name, *args, stdin="", env_extra=None, drop=()):
         env = dict(self.env, **(env_extra or {}))
@@ -171,10 +260,11 @@ class Sandbox(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 
-    def log_lines(self):
-        if not os.path.exists(self.log):
+    def log_lines(self, path=None):
+        path = path or self.log
+        if not os.path.exists(path):
             return []
-        return [line.rstrip("\n").split("\t") for line in open(self.log)]
+        return [line.rstrip("\n").split("\t") for line in open(path)]
 
     def last_status(self):
         return self.log_lines()[-1][4]
@@ -182,14 +272,11 @@ class Sandbox(unittest.TestCase):
     def calls_text(self):
         return open(self.calls).read() if os.path.exists(self.calls) else ""
 
-    def make_pipe(self, name, jobs, installer=None, block=None, trade="pipelines", module="mod"):
-        """A git repo on main with a copy of the real canonical installer, a marked block, and an importable module."""
+    def make_pipe(self, name, jobs, installer=None, block=None, trade="jobs", module="mod"):
+        """A git repo on main with the stand-in installer, a marked block, and an importable module."""
         repo = os.path.join(self.root, trade, name)
         os.makedirs(os.path.join(repo, "tools"))
-        source = installer or os.path.join(REAL_ROOT, "pipelines", "weather_pipeline", "tools", "install_crontab.py")
-        if not os.path.exists(source):
-            self.skipTest("the canonical installer copy is not on this machine")
-        shutil.copy(source, os.path.join(repo, "tools", "install_crontab.py"))
+        shutil.copy(installer or self.installer, os.path.join(repo, "tools", "install_crontab.py"))
         block = block or name
         lines = ["# >>> %s >>>" % block, "# Managed by test"] + jobs + ["# <<< %s <<<" % block]
         write(os.path.join(repo, "deploy_crontab.txt"), "# header\n\n" + "\n".join(lines) + "\n")
@@ -211,7 +298,7 @@ class Sandbox(unittest.TestCase):
 # ---------------------------------------------------------------------------------------------- fleet-apply
 
 class TestApplyGuards(Sandbox):
-    """Review Focus 2: dirty tree, detached HEAD, HEAD that is not the requested SHA -> refused before any dry run."""
+    """Dirty tree, detached HEAD, HEAD that is not the requested SHA -> refused before any dry run."""
 
     def setUp(self):
         super().setUp()
@@ -249,7 +336,7 @@ class TestApplyGuards(Sandbox):
         self.assert_refused_before_dry_run(self.run_script("fleet-apply", self.key), "not main")
 
     def test_unregistered_repo(self):
-        self.assert_refused_before_dry_run(self.run_script("fleet-apply", "pipelines/nope"), "not in the registry")
+        self.assert_refused_before_dry_run(self.run_script("fleet-apply", "jobs/nope"), "not in the registry")
 
     def test_requested_sha_matches_and_prefix_works(self):
         result = self.run_script("fleet-apply", self.key, "--commit", self.head[:10])
@@ -313,7 +400,7 @@ class TestApplyCrontab(Sandbox):
         self.assertEqual(self.run_script("fleet-apply", key).returncode, 0)
 
     def test_a_variant_accepted_for_one_repo_is_refused_in_another(self):
-        """Vault's 10-23 ruling: the variant is accepted for the repos that list it, and no others."""
+        """A variant is accepted for the repos that list it, and no others."""
         repo_a, key_a = self.make_pipe("pipe_a", [])
         repo_b, key_b = self.make_pipe("pipe_b", [])
         for repo, name in ((repo_a, "pipe_a"), (repo_b, "pipe_b")):
@@ -406,7 +493,8 @@ class TestCronLinePolicy(Sandbox):
     def setUp(self):
         super().setUp()
         self.fa = load("fleet-apply")
-        self.repo = os.path.join(self.root, "pipelines", "p")
+        self.use_config()
+        self.repo = os.path.join(self.root, "jobs", "p")
         os.makedirs(os.path.join(self.repo, "mod"))
         os.makedirs(os.path.join(self.repo, "src", "pkg"))
         os.makedirs(os.path.join(self.repo, "tools"))
@@ -463,27 +551,18 @@ class TestCronLinePolicy(Sandbox):
         os.symlink(outside, os.path.join(self.repo, "logs"))
         self.assertTrue(any("outside the repo" in p for p in self.check(self.py("-m mod >> logs/a.log 2>&1"))))
 
-    def test_every_real_block_in_the_registry_passes(self):
-        """Read-only: the shapes in the live deploy_crontab.txt files are the ones the policy has to accept."""
-        registry = json.load(slurp_file(os.path.join(WORK, "registry.json")))
-        seen = 0
-        for key, entry in registry["repos"].items():
-            for step in entry.get("steps", [entry]):
-                path = os.path.join(REAL_ROOT, key, "deploy_crontab.txt")
-                if step["kind"] != "crontab" or not os.path.exists(path):
-                    continue
-                _, block = self.fa.split_table(open(path).read().splitlines(), step["block"])
-                for line in block:
-                    if self.fa.is_job(line):
-                        seen += 1
-                        self.assertEqual(self.fa.check_cron_line(line, os.path.join(REAL_ROOT, key), os.path.expanduser("~")), [], (key, line))
-        if not seen:
-            self.skipTest("no live deploy_crontab.txt on this machine")
+    def test_the_envs_dir_comes_from_the_config(self):
+        self.config["ops"]["conda_envs_dir"] = "/opt/condas/envs"
+        self.save_config()
+        self.use_config()
+        self.assertEqual(self.check(self.py("-m mod >> logs/a.log 2>&1", interp="/opt/condas/envs/e/bin/python3")), [])
+        problems = self.check(self.py("-m mod >> logs/a.log 2>&1"))  # ~/miniconda3/envs is no longer the place
+        self.assertTrue(any("neither under /opt/condas/envs/" in p for p in problems), problems)
 
 
 class TestApplyUnits(Sandbox):
     def make_unit_repo(self, apply_mode=None):
-        repo = os.path.join(self.root, "pipelines", "unit_repo")
+        repo = os.path.join(self.root, "jobs", "unit_repo")
         write(os.path.join(repo, "install.sh"),
               '#!/bin/sh\necho "unit plan"\nif [ "${1:-}" = "--apply" ]; then echo applied > applied.marker; echo wrote; fi\n', 0o755)
         write(os.path.join(repo, ".gitignore"), "applied.marker\n")
@@ -491,7 +570,7 @@ class TestApplyUnits(Sandbox):
         entry = {"kind": "unit:sh install.sh", "units": ["unit-*.timer"]}
         if apply_mode:
             entry["apply"] = apply_mode
-        self.registry["repos"]["pipelines/unit_repo"] = entry
+        self.registry["repos"]["jobs/unit_repo"] = entry
         self.save_registry()
         return repo
 
@@ -502,7 +581,7 @@ class TestApplyUnits(Sandbox):
 
     def test_declined_unit_install_applies_nothing(self):
         repo = self.make_unit_repo()
-        result = self.run_script("fleet-apply", "pipelines/unit_repo", stdin="n\n")
+        result = self.run_script("fleet-apply", "jobs/unit_repo", stdin="n\n")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("NOT VERIFIED: repo-specific installer", result.stdout)
         self.assertIn("unit plan", result.stdout)
@@ -511,12 +590,12 @@ class TestApplyUnits(Sandbox):
 
     def test_confirmed_and_yes_flag_apply_and_show_status(self):
         repo = self.make_unit_repo()
-        self.assertEqual(self.run_script("fleet-apply", "pipelines/unit_repo", stdin="").returncode, 2)  # no answer = no
+        self.assertEqual(self.run_script("fleet-apply", "jobs/unit_repo", stdin="").returncode, 2)  # no answer = no
         self.assertFalse(os.path.exists(os.path.join(repo, "applied.marker")))
-        self.assertEqual(self.run_script("fleet-apply", "pipelines/unit_repo", stdin="y\n").returncode, 0)
+        self.assertEqual(self.run_script("fleet-apply", "jobs/unit_repo", stdin="y\n").returncode, 0)
         self.assertTrue(os.path.exists(os.path.join(repo, "applied.marker")))
         os.remove(os.path.join(repo, "applied.marker"))
-        result = self.run_script("fleet-apply", "pipelines/unit_repo", "--yes")
+        result = self.run_script("fleet-apply", "jobs/unit_repo", "--yes")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(os.path.exists(os.path.join(repo, "applied.marker")))
         self.assertIn("systemctl --user status --no-pager unit-*.timer", self.calls_text())
@@ -524,18 +603,18 @@ class TestApplyUnits(Sandbox):
     def test_unit_repo_is_also_held_to_the_git_checks(self):
         repo = self.make_unit_repo()
         write(os.path.join(repo, "dirty.txt"), "x")
-        result = self.run_script("fleet-apply", "pipelines/unit_repo", "--yes")
+        result = self.run_script("fleet-apply", "jobs/unit_repo", "--yes")
         self.assertEqual(result.returncode, 2)
         self.assertFalse(os.path.exists(os.path.join(repo, "applied.marker")))
 
     def test_run_printed_commands_stops_at_the_marker(self):
-        repo = os.path.join(self.root, "pipelines", "printer")
+        repo = os.path.join(self.root, "jobs", "printer")
         write(os.path.join(repo, "print.sh"), "#!/bin/sh\necho 'touch before.marker'\necho '# Check.'\necho 'touch after.marker'\n", 0o755)
         write(os.path.join(repo, ".gitignore"), "*.marker\n")
         self.git_init(repo)
-        self.registry["repos"]["pipelines/printer"] = {"kind": "unit:sh print.sh", "apply": "run-printed-until:# Check.", "units": []}
+        self.registry["repos"]["jobs/printer"] = {"kind": "unit:sh print.sh", "apply": "run-printed-until:# Check.", "units": []}
         self.save_registry()
-        self.assertEqual(self.run_script("fleet-apply", "pipelines/printer", "--yes").returncode, 0)
+        self.assertEqual(self.run_script("fleet-apply", "jobs/printer", "--yes").returncode, 0)
         self.assertTrue(os.path.exists(os.path.join(repo, "before.marker")))
         self.assertFalse(os.path.exists(os.path.join(repo, "after.marker")))
 
@@ -553,6 +632,47 @@ class TestApplyUnits(Sandbox):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn(self.good_job(repo), open(self.crontab).read())
         self.assertTrue(os.path.exists(os.path.join(repo, "units.marker")))
+
+
+class TestApplyFromConfig(Sandbox):
+    def test_installer_path_and_registry_path_come_from_the_config(self):
+        self.config["ops"].update(installer_path="ops/cron_install.py", registry="elsewhere/reg.json")
+        self.save_config()
+        repo, key = self.make_pipe("pipe_a", [])
+        os.makedirs(os.path.join(repo, "ops"))
+        self.git(repo, "mv", "tools/install_crontab.py", "ops/cron_install.py")
+        write(os.path.join(repo, "deploy_crontab.txt"), "# >>> pipe_a >>>\n%s\n# <<< pipe_a <<<\n" % self.good_job(repo))
+        self.git(repo, "commit", "-q", "-am", "moved")
+        self.assertEqual(self.run_script("fleet-apply", key).returncode, 1)  # the registry is not at its new place yet
+        write(os.path.join(self.root, "elsewhere", "reg.json"), json.dumps(self.registry))
+        result = self.run_script("fleet-apply", key)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn(self.good_job(repo), open(self.crontab).read())
+
+    def test_kit_dispatch_runs_under_the_same_guards_and_log(self):
+        result = self.run_script("fleet-apply", "kit", "--no-such-option")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("fleet-apply: refused:", result.stderr)
+        line = self.log_lines()[-1]
+        self.assertEqual((line[1], json.loads(line[2])), ("fleet-apply", ["kit", "--no-such-option"]))
+        self.assertTrue(line[4].startswith("refused:"), line)
+        self.assertNotIn("not in the registry", result.stderr)  # it never reached the repo flow
+
+    def test_kit_dispatch_hands_fleetkit_the_rest_and_the_config(self):
+        fa = load("fleet-apply")
+        self.use_config()
+        seen = []
+        stub = types.ModuleType("fleetkit")
+        stub.body = lambda argv, ctx, config: seen.append((argv, ctx, config))
+        real = sys.modules.get("fleetkit")
+        sys.modules["fleetkit"] = stub
+        self.addCleanup(lambda: sys.modules.pop("fleetkit") if real is None else sys.modules.__setitem__("fleetkit", real))
+        ctx = fleetlib.Context()
+        fa.body(["kit", "v9", "--dry-run"], ctx)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][0], ["v9", "--dry-run"])
+        self.assertIs(seen[0][1], ctx)
+        self.assertEqual(seen[0][2].root, self.root)
 
 
 # ---------------------------------------------------------------------------------------------- fleet-repo-new
@@ -584,7 +704,7 @@ class TestRepoNew(Sandbox):
 
     def test_review_focus_5_bad_name_creates_nothing_even_for_the_good_names(self):
         for bad in ("Upper", "has space", "dash-name", "1lead", "", "a/b", "..", ".hidden", "x" * 65, "ünï"):
-            self.refused("pipelines", "good_one", bad, "good_two")
+            self.refused("jobs", "good_one", bad, "good_two")
 
     def test_review_focus_5_existing_directory_creates_nothing(self):
         os.makedirs(os.path.join(self.root, "daemons", "taken"))
@@ -592,7 +712,7 @@ class TestRepoNew(Sandbox):
         self.assertFalse(os.path.exists(os.path.join(self.root, "daemons", "fresh")))
 
     def test_a_name_that_exists_in_another_trade_or_at_the_root_is_refused(self):
-        os.makedirs(os.path.join(self.root, "pipelines", "elsewhere"))
+        os.makedirs(os.path.join(self.root, "jobs", "elsewhere"))
         os.makedirs(os.path.join(self.root, "rootrepo"))
         self.refused("daemons", "elsewhere")
         self.refused("daemons", "rootrepo")
@@ -608,6 +728,20 @@ class TestRepoNew(Sandbox):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(self.root, "daemons", "alpha")))
 
+    def test_trades_default_to_the_trade_agents_dirs_and_an_explicit_list_wins(self):
+        self.assertEqual(factory_config.load(self.toml).ops["trades_dirs"], TRADES)
+        self.config["ops"]["trades_dirs"] = ["jobs"]
+        self.save_config()
+        self.refused("daemons", "alpha")
+        self.assertEqual(self.run_script("fleet-repo-new", "jobs", "alpha").returncode, 0)
+
+    def test_the_stem_pattern_comes_from_the_config(self):
+        self.config["naming"] = {"stem_pattern": "[a-z]{1,8}"}
+        self.save_config()
+        self.refused("jobs", "beta_2")       # an underscore and a digit: fine by default, not by this pattern
+        self.refused("jobs", "toolongname")
+        self.assertEqual(self.run_script("fleet-repo-new", "jobs", "beta").returncode, 0)
+
 
 # ---------------------------------------------------------------------------------------------- fleet-env-promote
 
@@ -615,12 +749,12 @@ class TestEnvPromote(Sandbox):
     def setUp(self):
         super().setUp()
         self.envs = os.path.join(self.conda_base, "envs")
-        self.live = os.path.join(self.envs, "eliot_x")
+        self.live = os.path.join(self.envs, "toy_x")
         os.makedirs(os.path.join(self.live, "bin"))
         shutil.copy(self.env["FAKE_ENV_PYTHON_SRC"], os.path.join(self.live, "bin", "python"))
         os.chmod(os.path.join(self.live, "bin", "python"), 0o755)
         write(os.path.join(self.live, "marker"), "old")
-        write(os.path.join(self.root, "orchestrator", "work", "env-rebuild", "rebuild_envs.py"), FAKE_REBUILD, 0o755)
+        write(os.path.join(self.root, "_tools", "env-rebuild", "rebuild_envs.py"), FAKE_REBUILD, 0o755)
         self.procs = []
         self.addCleanup(self.stop_procs)
 
@@ -640,76 +774,101 @@ class TestEnvPromote(Sandbox):
         return open(os.path.join(self.envs, name, "marker")).read()
 
     def test_success_keeps_old_as_prev_and_rollback_restores_it(self):
-        result = self.run_script("fleet-env-promote", "eliot_x")
+        result = self.run_script("fleet-env-promote", "toy_x")
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        self.assertEqual(self.marker("eliot_x"), "rebuilt")
-        self.assertEqual(self.marker("eliot_x__prev"), "old")
-        self.assertFalse(os.path.exists(os.path.join(self.envs, "eliot_x__rebuild")))
-        self.assertIn("build --only eliot_x --keep", self.calls_text())
+        self.assertEqual(self.marker("toy_x"), "rebuilt")
+        self.assertEqual(self.marker("toy_x__prev"), "old")
+        self.assertFalse(os.path.exists(os.path.join(self.envs, "toy_x__rebuild")))
+        self.assertIn("build --only toy_x --keep", self.calls_text())
         self.assertEqual(self.last_status(), "ok")
-        back = self.run_script("fleet-env-promote", "eliot_x", "--rollback")
+        back = self.run_script("fleet-env-promote", "toy_x", "--rollback")
         self.assertEqual(back.returncode, 0, back.stderr)
-        self.assertEqual(self.marker("eliot_x"), "old")
-        self.assertEqual(self.marker("eliot_x__rolledback"), "rebuilt")
-        self.assertFalse(os.path.exists(os.path.join(self.envs, "eliot_x__prev")))
+        self.assertEqual(self.marker("toy_x"), "old")
+        self.assertEqual(self.marker("toy_x__rolledback"), "rebuilt")
+        self.assertFalse(os.path.exists(os.path.join(self.envs, "toy_x__prev")))
 
     def test_review_focus_4_running_process_is_refused_and_named(self):
         proc = self.start_from(self.live)
-        result = self.run_script("fleet-env-promote", "eliot_x")
+        result = self.run_script("fleet-env-promote", "toy_x")
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("PID %d" % proc.pid, result.stderr)
-        self.assertEqual(self.marker("eliot_x"), "old")
+        self.assertEqual(self.marker("toy_x"), "old")
         self.assertNotIn("rebuild", self.calls_text(), "refused before the rehearsal")
         self.assertIn("PID %d" % proc.pid, self.last_status())
         self.assertTrue(self.last_status().startswith("refused:"))
 
     def test_rollback_also_refuses_while_a_process_runs(self):
-        os.makedirs(os.path.join(self.envs, "eliot_x__prev", "bin"))
+        os.makedirs(os.path.join(self.envs, "toy_x__prev", "bin"))
         proc = self.start_from(self.live)
-        result = self.run_script("fleet-env-promote", "eliot_x", "--rollback")
+        result = self.run_script("fleet-env-promote", "toy_x", "--rollback")
         self.assertEqual(result.returncode, 2)
         self.assertIn("PID %d" % proc.pid, result.stderr)
-        self.assertEqual(self.marker("eliot_x"), "old")
+        self.assertEqual(self.marker("toy_x"), "old")
 
     def test_a_process_in_the_prev_or_another_env_does_not_block(self):
-        other = os.path.join(self.envs, "eliot_y")
+        other = os.path.join(self.envs, "toy_y")
         os.makedirs(os.path.join(other, "bin"))
         self.start_from(other)
-        self.assertEqual(self.run_script("fleet-env-promote", "eliot_x").returncode, 0)
+        self.assertEqual(self.run_script("fleet-env-promote", "toy_x").returncode, 0)
 
     def test_rehearsal_not_green_is_refused_and_the_live_env_is_untouched(self):
         write(self.env["FAKE_REBUILD_RC"], "1")
-        result = self.run_script("fleet-env-promote", "eliot_x")
+        result = self.run_script("fleet-env-promote", "toy_x")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("not green", result.stderr)
-        self.assertEqual(self.marker("eliot_x"), "old")
+        self.assertEqual(self.marker("toy_x"), "old")
         self.assertNotIn("rename", self.calls_text())
 
     def test_rebuilt_env_must_be_python_3_10(self):
         write(self.env["FAKE_REBUILT_VERSION"], "Python 3.12.3\n")
-        result = self.run_script("fleet-env-promote", "eliot_x")
+        result = self.run_script("fleet-env-promote", "toy_x")
         self.assertEqual(result.returncode, 2)
         self.assertIn("not Python 3.10", result.stderr)
-        self.assertEqual(self.marker("eliot_x"), "old")
+        self.assertEqual(self.marker("toy_x"), "old")
 
     def test_editable_installs_the_rebuilt_env_lacks_are_refused_unless_allowed(self):
-        write(os.path.join(self.live, "editables.json"), json.dumps([{"name": "price_pipeline"}]))
-        result = self.run_script("fleet-env-promote", "eliot_x")
+        write(os.path.join(self.live, "editables.json"), json.dumps([{"name": "widget_feed"}]))
+        result = self.run_script("fleet-env-promote", "toy_x")
         self.assertEqual(result.returncode, 2)
-        self.assertIn("price-pipeline", result.stderr)
-        self.assertEqual(self.marker("eliot_x"), "old")
-        self.assertEqual(self.run_script("fleet-env-promote", "eliot_x", "--allow-missing-editables").returncode, 0)
+        self.assertIn("widget-feed", result.stderr)
+        self.assertEqual(self.marker("toy_x"), "old")
+        self.assertEqual(self.run_script("fleet-env-promote", "toy_x", "--allow-missing-editables").returncode, 0)
 
     def test_bad_names_and_missing_prev(self):
-        for name in ("price_pipeline", "eliot_x__prev", "ELIOT_x", "eliot_"):
+        for name in ("widget_feed", "toy_x__prev", "TOY_x", "toy_", "toy_keeper"):
             self.assertEqual(self.run_script("fleet-env-promote", name).returncode, 2, name)
-        self.assertEqual(self.run_script("fleet-env-promote", "eliot_x", "--rollback").returncode, 2)  # no __prev
-        self.assertEqual(self.run_script("fleet-env-promote", "eliot_nolive").returncode, 2)
+        self.assertEqual(self.run_script("fleet-env-promote", "toy_x", "--rollback").returncode, 2)  # no __prev
+        self.assertEqual(self.run_script("fleet-env-promote", "toy_nolive").returncode, 2)
 
     def test_a_second_promote_replaces_the_older_prev(self):
-        self.assertEqual(self.run_script("fleet-env-promote", "eliot_x").returncode, 0)
-        self.assertEqual(self.run_script("fleet-env-promote", "eliot_x").returncode, 0)
-        self.assertEqual(self.marker("eliot_x__prev"), "rebuilt")
+        self.assertEqual(self.run_script("fleet-env-promote", "toy_x").returncode, 0)
+        self.assertEqual(self.run_script("fleet-env-promote", "toy_x").returncode, 0)
+        self.assertEqual(self.marker("toy_x__prev"), "rebuilt")
+
+    def test_env_names_and_python_come_from_the_config(self):
+        self.config["naming"] = {"env_prefix": "shop_", "python": "3.12"}
+        self.config["agents.y"]["env"] = "-"
+        self.config["agents.z"]["env"] = "toy_x"     # an agent may name its env outright
+        self.save_config()
+        refused = self.run_script("fleet-env-promote", "shop_y")
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("shop_<stem>", refused.stderr)
+        write(self.env["FAKE_REBUILT_VERSION"], "Python 3.12.3\n")
+        result = self.run_script("fleet-env-promote", "toy_x")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        write(self.env["FAKE_REBUILT_VERSION"], "Python 3.10.14\n")
+        again = self.run_script("fleet-env-promote", "toy_x")
+        self.assertEqual(again.returncode, 2)
+        self.assertIn("not Python 3.12", again.stderr)
+
+    def test_no_rebuild_script_in_the_config_is_refused_before_anything_runs(self):
+        del self.config["ops"]["rebuild_script"]
+        self.save_config()
+        result = self.run_script("fleet-env-promote", "toy_x")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("ops.rebuild_script", result.stderr)
+        self.assertNotIn("rebuild", self.calls_text())
+        self.assertEqual(self.marker("toy_x"), "old")
 
 
 # ---------------------------------------------------------------------------------------------- fleet-seal
@@ -717,8 +876,11 @@ class TestEnvPromote(Sandbox):
 class TestSeal(Sandbox):
     def setUp(self):
         super().setUp()
-        self.fs = load("fleet-seal")
-        self.data = os.path.join(self.home, "Documents", "Projects", "ELIOT", "data", "primary")
+        self.data = os.path.join(self.root, "data", "primary")
+        rendered = fleetlib.render_seal(slurp(os.path.join(WORK, "fleet-seal")), self.data,
+                                        os.path.join(self.data, "fleet-ops", "fleet-ops.log"))
+        write(os.path.join(self.tmp, "sealcopy", "fleet-seal"), rendered)
+        self.fs = load("fleet-seal", os.path.join(self.tmp, "sealcopy", "fleet-seal"))
         os.makedirs(os.path.join(self.data, "graph"))
         write(os.path.join(self.data, "graph", "chain.log"), "x")
         write(os.path.join(self.tmp, "outside.txt"), "x")
@@ -729,11 +891,11 @@ class TestSeal(Sandbox):
     def stub_setter(self, fd):
         self.sealed.append(os.fstat(fd).st_ino)
 
-    def main(self, *args, environ=None):
+    def main(self, *args, environ=None, module=None):
         env = {"SUDO_USER": self.user}
         env.update(environ or {})
-        return self.fs.main(list(args), environ=env, geteuid=lambda: 0, home_of=lambda user: self.home,
-                            setter=self.stub_setter, lister=lambda path: "----a--------- " + path)
+        return (module or self.fs).main(list(args), environ=env, geteuid=lambda: 0,
+                                        setter=self.stub_setter, lister=lambda path: "----a--------- " + path)
 
     def refused(self, path, fragment=None):
         code = self.main(path)
@@ -756,14 +918,14 @@ class TestSeal(Sandbox):
     def test_review_focus_1_dotdot_is_refused(self):
         self.refused(os.path.join(self.data, "graph", "..", "graph", "chain.log"))
         self.refused(os.path.join(self.data, "..", "primary", "graph"))
-        self.refused(os.path.join(self.data, os.pardir, os.pardir, os.path.relpath(self.tmp, self.home), "outside.txt"))
+        self.refused(os.path.join(self.data, os.pardir, os.pardir, os.pardir, "outside.txt"))
 
-    def test_review_focus_1_outside_data_primary_is_refused(self):
+    def test_review_focus_1_outside_the_seal_root_is_refused(self):
         self.refused(os.path.join(self.tmp, "outside.txt"))
         self.refused("/etc/passwd")
         self.refused(self.data + "_sibling/x")
         self.refused(os.path.join(os.path.dirname(self.data), "other.txt"))
-        self.refused(self.data)                                    # data/primary itself
+        self.refused(self.data)                                    # the seal root itself
         self.refused(os.path.join(self.data, "missing.log"))      # does not exist
         self.refused("")
 
@@ -781,16 +943,21 @@ class TestSeal(Sandbox):
 
     def test_refuses_unless_root_and_without_sudo_user(self):
         env = {"SUDO_USER": self.user}
-        self.assertEqual(self.fs.main([self.data + "/graph"], environ=env, geteuid=lambda: 1000, home_of=lambda u: self.home,
-                                      setter=self.stub_setter), 2)
-        self.assertEqual(self.fs.main([self.data + "/graph"], environ={}, geteuid=lambda: 0, home_of=lambda u: self.home,
-                                      setter=self.stub_setter), 2)
+        self.assertEqual(self.fs.main([self.data + "/graph"], environ=env, geteuid=lambda: 1000, setter=self.stub_setter), 2)
+        self.assertEqual(self.fs.main([self.data + "/graph"], environ={}, geteuid=lambda: 0, setter=self.stub_setter), 2)
         self.assertEqual(self.sealed, [])
 
     def test_claudecode_set_is_refused_and_logged(self):
         self.assertEqual(self.main(os.path.join(self.data, "graph", "chain.log"), environ={"CLAUDECODE": "1"}), 2)
         self.assertEqual(self.sealed, [])
         self.assertIn("CLAUDECODE", open(os.path.join(self.data, "fleet-ops", "fleet-ops.log")).read())
+
+    def test_the_unrendered_template_refuses_every_call_and_writes_nothing(self):
+        template = load("fleet-seal")
+        self.assertEqual((template.SEAL_ROOT, template.LOG_PATH), ("@SEAL_ROOT@", "@LOG_PATH@"))
+        self.assertEqual(self.main(os.path.join(self.data, "graph", "chain.log"), module=template), 2)
+        self.assertEqual(self.sealed, [])
+        self.assertFalse(os.path.exists(os.path.join(self.data, "fleet-ops")))
 
     def test_source_has_no_path_that_clears_the_flag(self):
         source = open(os.path.join(WORK, "fleet-seal")).read()
@@ -803,7 +970,8 @@ class TestSeal(Sandbox):
         self.assertRegex(code, r"buffer\[0\] = buffer\[0\] \| FS_APPEND_FL")
         self.assertEqual(self.fs.FS_APPEND_FL, 0x20)
         self.assertTrue(source.startswith("#!/usr/bin/python3 -I\n"))
-        self.assertNotIn("import fleetlib", source)                # root code imports nothing from the repo
+        for name in ("fleetlib", "factory_config", "tomllib", "factory.toml"):
+            self.assertNotIn(name, code)                           # root code imports and reads nothing of the kit's
 
     def test_getflags_constant_against_a_real_file(self):
         """Read-only: FS_IOC_GETFLAGS is what chattr's lsattr uses; the constant must work on a real filesystem."""
@@ -824,19 +992,47 @@ class TestSeal(Sandbox):
             os.close(fd)
 
     def test_log_line_has_the_same_shape_as_the_other_scripts(self):
-        import fleetlib
         mine = self.fs.log_line(["/x"], "refused: why").rstrip("\n").split("\t")
         theirs = fleetlib.log_line("fleet-seal", ["/x"], None, "refused: why").rstrip("\n").split("\t")
         self.assertEqual(len(mine), 5)
         self.assertEqual(mine[1:], theirs[1:])
 
 
+class TestRenderSeal(unittest.TestCase):
+    def setUp(self):
+        self.template = slurp(os.path.join(WORK, "fleet-seal"))
+
+    def test_fills_in_both_paths_and_nothing_else(self):
+        text = fleetlib.render_seal(self.template, "/srv/data/primary", "/srv/data/primary/ops/run.log")
+        self.assertIn('SEAL_ROOT = "/srv/data/primary"\n', text)
+        self.assertIn('LOG_PATH = "/srv/data/primary/ops/run.log"\n', text)
+        self.assertNotIn("@SEAL_ROOT@", text)
+        self.assertNotIn("@LOG_PATH@", text)
+        self.assertEqual(len(text.splitlines()), len(self.template.splitlines()))
+        compile(text, "fleet-seal", "exec")
+
+    def test_refuses_paths_it_cannot_put_safely_into_the_source(self):
+        cases = [("srv/data", "/srv/data/log"), ("/srv/data", "log/x"), ('/srv/da"ta', '/srv/da"ta/log'),
+                 ("/srv/data", "/srv/data/l'og"), ("/srv/da\nta", "/srv/da\nta/log"), ("/srv/data", "/srv/data/a\\b"),
+                 ("/srv/data/", "/srv/data/log"), ("/srv/./data", "/srv/data/log"), ("/srv/data", "/srv/other/log"),
+                 ("/srv/data", "/srv/data"), ("/srv/data", "/srv/database/log"), ("/srv/@x", "/srv/@x/log"), ("", "/x/log")]
+        for root, log in cases:
+            with self.assertRaises(fleetlib.Refused, msg=(root, log)):
+                fleetlib.render_seal(self.template, root, log)
+
+    def test_refuses_a_template_without_exactly_one_of_each_placeholder(self):
+        with self.assertRaises(fleetlib.Refused):
+            fleetlib.render_seal(self.template.replace('LOG_PATH = "@LOG_PATH@"', ""), "/srv/d", "/srv/d/log")
+        with self.assertRaises(fleetlib.Refused):
+            fleetlib.render_seal(self.template + '\nSEAL_ROOT = "@SEAL_ROOT@"\n', "/srv/d", "/srv/d/log")
+
+
 # ---------------------------------------------------------------------------------------------- shared rules
 
 SCRIPTS = {
-    "fleet-apply": ["pipelines/pipe_a"],
+    "fleet-apply": ["jobs/pipe_a"],
     "fleet-repo-new": ["daemons", "zzz"],
-    "fleet-env-promote": ["eliot_x"],
+    "fleet-env-promote": ["toy_x"],
     "fleet-seal": ["/nonexistent"],
 }
 
@@ -844,7 +1040,7 @@ SCRIPTS = {
 class TestClaudeCode(Sandbox):
     def test_every_script_refuses_with_claudecode_set_and_changes_nothing(self):
         write(self.crontab, "# untouched\n")
-        os.makedirs(os.path.join(self.conda_base, "envs", "eliot_x", "bin"))
+        os.makedirs(os.path.join(self.conda_base, "envs", "toy_x", "bin"))
         for name, args in SCRIPTS.items():
             before = (open(self.crontab).read(), sorted(os.listdir(os.path.join(self.root, "daemons"))),
                       sorted(os.listdir(os.path.join(self.conda_base, "envs"))))
@@ -857,6 +1053,48 @@ class TestClaudeCode(Sandbox):
             self.assertEqual(self.calls_text(), "", name)
         refused = [line for line in self.log_lines() if line[4].startswith("refused: CLAUDECODE")]
         self.assertEqual([line[1] for line in refused], ["fleet-apply", "fleet-repo-new", "fleet-env-promote"])  # seal has no user to log under
+
+
+class TestConfig(Sandbox):
+    def assert_nothing_done(self, result):
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("settings cannot be read", result.stderr)
+        self.assertIn("nothing was done", result.stderr)
+        self.assertFalse(os.path.exists(self.log))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "daemons", "zzz")))
+        self.assertEqual(self.calls_text(), "")
+
+    def test_a_missing_factory_toml_stops_every_command_with_exit_1(self):
+        for name, args in SCRIPTS.items():
+            if name != "fleet-seal":
+                self.assert_nothing_done(self.run_script(name, *args, env_extra={"FACTORY_TOML": os.path.join(self.tmp, "nope.toml")}))
+
+    def test_a_broken_or_incomplete_factory_toml_stops_with_exit_1(self):
+        write(self.toml, "[project\nname = ")
+        self.assert_nothing_done(self.run_script("fleet-repo-new", "daemons", "zzz"))
+        write(self.toml, '[project]\nname = "Toyshop"\nroot = "%s"\n[owner]\nname = "Owner"\n[layout]\nvault = "v"\n' % self.root)
+        self.assert_nothing_done(self.run_script("fleet-repo-new", "daemons", "zzz"))  # no [agents.<stem>]
+
+    def test_the_run_log_path_comes_from_the_config(self):
+        self.config["ops"]["run_log"] = "logs/ops/runs.tsv"
+        self.save_config()
+        self.assertEqual(self.run_script("fleet-repo-new", "daemons", "zzz").returncode, 0)
+        lines = self.log_lines(os.path.join(self.root, "logs", "ops", "runs.tsv"))
+        self.assertEqual([(l[1], l[4]) for l in lines], [("fleet-repo-new", "ok")])
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_fleetlib_reads_every_value_from_the_config(self):
+        self.config["ops"].update(system_python="/opt/py/bin/python3", conda_envs_dir="~/envs", registry="/abs/reg.json")
+        self.save_config()
+        self.use_config()
+        self.assertEqual(fleetlib.root(), self.root)
+        self.assertEqual(fleetlib.log_path(), os.path.join(self.root, "data", "primary", "fleet-ops", "fleet-ops.log"))
+        self.assertEqual(fleetlib.registry_path(), "/abs/reg.json")
+        self.assertEqual(fleetlib.system_python(), "/opt/py/bin/python3")
+        self.assertEqual(fleetlib.envs_dir(self.home), os.path.join(self.home, "envs"))
+        self.assertEqual(fleetlib.trades(), TRADES)
+        self.assertTrue(fleetlib.stem_pattern().fullmatch("a_b2"))
+        self.assertFalse(fleetlib.stem_pattern().fullmatch("A"))
 
 
 class TestRunLog(Sandbox):
@@ -899,87 +1137,36 @@ class TestRunLog(Sandbox):
         self.assertFalse(os.path.exists(os.path.join(self.root, "daemons", "never")))
 
 
-# ---------------------------------------------------------------------------------------------- registry, settings, files
+# ---------------------------------------------------------------------------------------------- registry and files
+
+EXAMPLE_REGISTRY = os.path.join(KIT, "docs", "examples", "fleet-registry.json")
+OWN_FILES = [os.path.join(WORK, name) for name in list(SCRIPTS) + ["fleetlib.py"]] + [
+    EXAMPLE_REGISTRY, os.path.join(KIT, "docs", "fleet-ops.md")]
+
 
 class TestShippedFiles(unittest.TestCase):
-    def test_registry_canonical_hash_is_the_weather_pipeline_copy(self):
-        registry = json.load(slurp_file(os.path.join(WORK, "registry.json")))
-        path = os.path.join(REAL_ROOT, registry["crontab_installer"]["canonical_repo"], "tools", "install_crontab.py")
-        if not os.path.exists(path):
-            self.skipTest("not on this machine")
-        self.assertEqual(sha(path), registry["crontab_installer"]["sha256"])
-
-    def test_registry_shape(self):
-        registry = json.load(slurp_file(os.path.join(WORK, "registry.json")))
-        self.assertEqual(registry["trades"], ["daemons", "pipelines", "parsers"])
+    def test_example_registry_shape(self):
+        registry = json.load(slurp_file(EXAMPLE_REGISTRY))
+        self.assertEqual(registry["format"], 1)
+        self.assertRegex(registry["crontab_installer"]["sha256"], r"^[0-9a-f]{64}$")
+        self.assertNotIn("trades", registry)  # the trade folders are ops.trades_dirs in factory.toml
         for key, entry in registry["repos"].items():
             self.assertFalse(key.startswith("/"), key)
             for step in entry.get("steps", [entry]):
                 self.assertTrue(step["kind"] == "crontab" or step["kind"].startswith("unit:"), key)
-        self.assertNotIn("/home/", slurp(os.path.join(WORK, "registry.json")))
+        self.assertNotIn("/home/", slurp(EXAMPLE_REGISTRY))
 
-    def test_no_absolute_home_path_crlf_or_secret_in_any_shipped_file(self):
-        for directory, _, files in os.walk(WORK):
-            if "__pycache__" in directory:
-                continue
-            for name in files:
-                if name.endswith(".pyc"):
-                    continue
-                data = slurp(os.path.join(directory, name), "rb")
-                self.assertNotIn(b"\r", data, name)
-                if name != "test_fleet_ops.py":
-                    self.assertNotIn(b"/home/", data, name)
+    def test_no_absolute_home_path_or_crlf_in_any_shipped_file(self):
+        for path in OWN_FILES:
+            data = slurp(path, "rb")
+            self.assertNotIn(b"\r", data, path)
+            self.assertNotIn(b"/home/", data, path)
 
     def test_scripts_are_executable_and_use_the_system_python(self):
         for name in SCRIPTS:
             path = os.path.join(WORK, name)
             self.assertTrue(os.stat(path).st_mode & stat.S_IXUSR, name)
             self.assertTrue(slurp(path).splitlines()[0].startswith("#!/usr/bin/python3"), name)
-
-
-class TestManagedSettings(unittest.TestCase):
-    def setUp(self):
-        self.settings = json.load(slurp_file(os.path.join(WORK, "managed-settings.json")))
-        self.hooks = self.settings["hooks"]["PreToolUse"]
-
-    def test_carries_the_wo60_fence_hook_unchanged(self):
-        path = os.path.join(WORK, "..", "managed-fence", "managed-settings.json")
-        wo60 = json.load(slurp_file(path))
-        self.assertEqual(self.hooks[0], wo60["hooks"]["PreToolUse"][0])
-        self.assertEqual(set(self.settings), {"permissions", "hooks"})
-        self.assertEqual(set(self.settings["hooks"]), {"PreToolUse"})
-
-    def run_hook(self, payload, raw=None):
-        command = self.hooks[1]["hooks"][0]["command"]
-        return subprocess.run(["sh", "-c", command], input=raw if raw is not None else json.dumps(payload), capture_output=True, text=True)
-
-    def bash(self, command):
-        return self.run_hook({"tool_name": "Bash", "tool_input": {"command": command}})
-
-    def test_matcher_and_deny_list(self):
-        self.assertEqual(self.hooks[1]["matcher"], "Bash")
-        deny = self.settings["permissions"]["deny"]
-        for name in ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal"):
-            self.assertIn("Bash(%s:*)" % name, deny)
-            self.assertIn("Bash(%s)" % name, deny)
-
-    def test_refuses_every_way_of_naming_a_fleet_command(self):
-        for command in ("fleet-apply trunk", "fleet-repo-new daemons x", "fleet-env-promote eliot_x --rollback",
-                        "sudo fleet-seal /x", "sudo /usr/local/sbin/fleet-seal /x", "cd /tmp && fleet-apply graph",
-                        "~/.local/bin/fleet-apply graph", "bash -c 'fleet-apply graph'", "echo y | fleet-apply graph --yes",
-                        "FOO=1 fleet-seal x", "python3 /w/fleet-ops/fleet-apply graph", "fleet-apply"):
-            result = self.bash(command)
-            self.assertEqual(result.returncode, 2, command)
-            self.assertIn("REFUSED", result.stderr)
-
-    def test_lets_ordinary_commands_through(self):
-        for command in ("ls", "git add work/fleet-ops", "python3 work/fleet-ops/tests/test_fleet_ops.py", "git commit -m 'fleet-ops scripts'",
-                        "cat registry.json", "echo fleet-sealed fleet-applying"):
-            self.assertEqual(self.bash(command).returncode, 0, command)
-        self.assertEqual(self.run_hook({"tool_name": "Read", "tool_input": {"file_path": "/x/fleet-apply"}}).returncode, 0)
-
-    def test_fails_closed_on_a_payload_it_cannot_read(self):
-        self.assertEqual(self.run_hook(None, raw="not json").returncode, 2)
 
 
 if __name__ == "__main__":

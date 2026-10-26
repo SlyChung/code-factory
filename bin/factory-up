@@ -1,72 +1,89 @@
 #!/usr/bin/env bash
 #
-# eliot-agents.sh — fleet runner for ELIOT
+# factory-up — starts, stops and reports the factory's agents, one tmux session each.
 #
-# Naming standard (the owner, 2026-10-05):
-#   repo dir = tmux session = `claude -n <name>` = correspondence/<name>/ = column 1 of agents.conf
-#   conda env = eliot_<name>
+# The roster is the [agents.<stem>] tables of factory.toml, in their order (factory_up_settings.py reads
+# them; FACTORY_TOML points at the file, else the one beside the kit). One stem per agent:
+#   directory = tmux session = `claude -n <stem>` = mailbox = the table's name
+#   conda env = <naming.env_prefix><stem> (env = "auto"), none (env = "-"), or the env the table names
 #
-# Python 3.10 is a fleet CONSTRAINT, not a default. Reason on record in the vault:
-# local LLM tooling must stay viable for the AI capability on the roadmap. Do not
-# bump PY_VERSION here to work around a package; a repo that cannot run on 3.10 is
-# a finding to resolve, not a reason to move the target.
+# Every new env is built at naming.python, the factory's floor. Do not raise it here to work around a
+# package; a repository that cannot run on the floor is a finding to resolve.
+#
+# The millwright is spawned for a job, not run standing: a bare `up` leaves it out; `up millwright` starts it.
 #
 # Commands: up | down | restart | status | envs | attach
 #
 set -uo pipefail
 
-ELIOT_ROOT="${ELIOT_ROOT:-$HOME/Projects/ELIOT}"
-CONF="${CONF:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/agents.conf}"
-STAGGER="${STAGGER:-2}"
-STOP_TIMEOUT="${STOP_TIMEOUT:-15}"
-ENV_PREFIX="${ENV_PREFIX:-eliot_}"
-PY_VERSION="${PY_VERSION:-3.10}"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HELPER="$HERE/factory_up_settings.py"
 CREATE_ENVS="${CREATE_ENVS:-1}"
-LOGDIR="${LOGDIR:-${TMPDIR:-/tmp}/eliot-env-logs}"
-
-# Marker written inside an env only after it is FULLY built (create + requirements).
-# Its absence means "exists but incomplete" and is treated as an error, not as ready.
-STAMP=".eliot-env-complete"
 
 die()  { printf '!! %s\n' "$*" >&2; exit 1; }
 warn() { printf '!! %s\n' "$*" >&2; }
 
+# ---------------------------------------------------------------- settings
+
+# Read NAME<TAB>value lines into the fixed set of names below. Nothing from the file is evaluated.
+load_settings() {
+  local out k v
+  out="$(python3 "$HELPER" settings)" || return 1
+  while IFS=$'\t' read -r k v; do
+    case "$k" in
+      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX)
+        printf -v "$k" '%s' "$v" ;;
+      *) warn "unexpected setting from the helper: $k"; return 1 ;;
+    esac
+  done <<< "$out"
+  ROSTER="$(python3 "$HELPER" roster)" || return 1
+}
+
+# Every name given must be in the roster. Checked here, in the main shell: `selected` runs inside a
+# process substitution, where a `die` ends only that subshell and the command would carry on.
+check_names() {
+  local w name rest found
+  for w in "$@"; do
+    case "$w" in -c|--create|--repair) continue ;; esac
+    found=0
+    while IFS=$'\t' read -r name rest; do
+      [ "$w" = "$name" ] && found=1
+    done < <(roster)
+    [ "$found" -eq 1 ] || die "no agent in $CONFIG is named: $w"
+  done
+}
+
 # ---------------------------------------------------------------- roster
 
-# Emits: name<TAB>dir<TAB>envspec   (comments and blank lines stripped,
-# $ELIOT_ROOT expanded literally — no eval, so a conf line cannot run code)
-roster() {
-  [ -f "$CONF" ] || die "roster not found: $CONF"
-  local name dir spec
-  while read -r name dir spec _; do
-    [ -n "${name:-}" ] || continue
-    case "$name" in \#*) continue ;; esac
-    dir="${dir//\$ELIOT_ROOT/$ELIOT_ROOT}"
-    dir="${dir//\$\{ELIOT_ROOT\}/$ELIOT_ROOT}"
-    printf '%s\t%s\t%s\n' "$name" "$dir" "${spec:-auto}"
-  done < <(sed -e 's/#.*//' "$CONF")
-}
+# Emits: name<TAB>dir<TAB>env<TAB>model<TAB>type, env "-" when none.
+roster() { [ -n "$ROSTER" ] && printf '%s\n' "$ROSTER"; }
 
-# Filter the roster to the names given on the command line (all of it if none).
+# Filter the roster to the names given (all of it if none). With BARE_UP=1 and no names, the
+# millwright is left out.
 selected() {
-  if [ "$#" -eq 0 ]; then roster; return; fi
-  local want="$*" name dir spec hit=0
-  while IFS=$'\t' read -r name dir spec; do
-    for w in $want; do
-      if [ "$w" = "$name" ]; then printf '%s\t%s\t%s\n' "$name" "$dir" "$spec"; hit=1; fi
-    done
-  done < <(roster)
-  [ "$hit" -eq 1 ] || die "no agent in $CONF matches: $want"
+  local name dir env model type hit=0
+  if [ "$#" -eq 0 ]; then
+    while IFS=$'\t' read -r name dir env model type; do
+      [ "${BARE_UP:-0}" = "1" ] && [ "$type" = "millwright" ] && continue
+      printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$dir" "$env" "$model" "$type"
+    done < <(roster)
+    return
+  fi
+  local w
+  for w in "$@"; do
+    local found=0
+    while IFS=$'\t' read -r name dir env model type; do
+      if [ "$w" = "$name" ]; then
+        printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$dir" "$env" "$model" "$type"
+        found=1; hit=1
+      fi
+    done < <(roster)
+    [ "$found" -eq 1 ] || die "no agent in $CONFIG is named: $w"
+  done
+  [ "$hit" -eq 1 ] || die "no agent matches: $*"
 }
 
-env_for() {
-  local name="$1" spec="$2"
-  case "$spec" in
-    ""|auto) printf '%s%s' "$ENV_PREFIX" "$name" ;;
-    -)       printf '' ;;
-    *)       printf '%s' "$spec" ;;
-  esac
-}
+env_of() { [ "$1" = "-" ] && printf '' || printf '%s' "$1"; }
 
 # ---------------------------------------------------------------- conda
 
@@ -93,7 +110,7 @@ env_complete() {
 # Build an env from the repo's declarations. Returns non-zero on ANY failure,
 # and leaves no completion marker, so a half-built env is never mistaken for ready.
 build_env() {
-  local env="$1" dir="$2" log="$LOGDIR/$env.log"
+  local env="$1" dir="$2" log="$LOGDIR/$1.log"
   mkdir -p "$LOGDIR"
   : > "$log"
 
@@ -132,13 +149,13 @@ build_env() {
 #   missing   -> build it (if CREATE_ENVS)
 #   exists but incomplete -> ERROR. Never silently accepted.
 ensure_env() {
-  local env="$1" dir="$2"
+  local env="$1" dir="$2" name="$3"
   [ -n "$env" ] || return 0
 
   if env_exists "$env"; then
     if env_complete "$env"; then return 0; fi
     warn "$env: exists but is INCOMPLETE (no $STAMP). Its last build failed partway."
-    warn "$env: fix with  $(basename "$0") envs --repair $(basename "$dir")   — refusing to start on it."
+    warn "$env: fix with  $(basename "$0") envs --repair $name   — refusing to start on it."
     return 1
   fi
 
@@ -152,8 +169,8 @@ ensure_env() {
 
 # ---------------------------------------------------------------- tmux
 
-# Targets, deliberately without tmux's `=` exact-match prefix: it is rejected on PANE targets by the
-# tmux on this server (`send-keys -t =vault` -> "can't find pane"), and silently differs by version.
+# Targets, deliberately without tmux's `=` exact-match prefix: it is rejected on PANE targets by some
+# tmux versions (`send-keys -t =name` -> "can't find pane"), and silently differs by version.
 # Instead: exact matching is done here, by comparing against the session list, and pane targets use the
 # `<session>:` form (that session's current window), which every tmux accepts. A bare session name is
 # safe for session targets because tmux resolves an exact name before trying it as a prefix.
@@ -166,15 +183,14 @@ is_shell() {
 }
 
 start_one() {
-  local name="$1" dir="$2" env="$3"
+  local name="$1" dir="$2" env="$3" model="$4"
 
-  # Fail loudly on a missing directory. The old eliot-up.sh did this and it was
-  # the right behaviour: a roster pointing at a path that does not exist means
-  # the rename has not happened yet, and silently skipping hides that.
+  # Fail loudly on a missing directory: a roster pointing at a path that does not exist means a
+  # rename has not happened yet, and silently skipping hides that.
   [ -d "$dir" ] || { warn "$name: directory does not exist: $dir"; return 1; }
 
   if session_up "$name"; then printf '=  %s already up\n' "$name"; return 0; fi
-  ensure_env "$env" "$dir" || { warn "$name: not started"; return 1; }
+  ensure_env "$env" "$dir" "$name" || { warn "$name: not started"; return 1; }
 
   local cmd; cmd="cd $(printf '%q' "$dir")"
   if [ -n "$env" ]; then
@@ -183,16 +199,16 @@ start_one() {
   fi
   # Variables that must reach the agent are injected into the command string, not exported here.
   # `tmux new-session` hands a new shell the tmux SERVER's environment, not this script's, and the
-  # server keeps whatever it was started with. With a server already running -- which it is, as soon
-  # as one agent or the monitor is up -- an `export` in eliot-up.sh never crosses. Putting it in the
-  # command the shell actually runs is the only form that works without killing the tmux server.
-  for v in CLAUDE_CODE_PLUGIN_DIRS; do
-    if [ -n "${!v:-}" ]; then
-      cmd="$cmd && export $v=$(printf '%q' "${!v}")"
-    fi
-  done
-  cmd="$cmd && export ELIOT_AGENT=$(printf '%q' "$name")"
-  cmd="$cmd && claude -n $(printf '%q' "$name") ${CLAUDE_ARGS:-}"
+  # server keeps whatever it was started with. With a server already running an `export` here never
+  # crosses. Putting it in the command the shell actually runs is the only form that works without
+  # killing the tmux server.
+  if [ -n "$PLUGIN_DIRS" ]; then
+    cmd="$cmd && export CLAUDE_CODE_PLUGIN_DIRS=$(printf '%q' "$PLUGIN_DIRS")"
+  fi
+  cmd="$cmd && export $AGENT_VAR=$(printf '%q' "$name")"
+  # The line ends with launcher.claude_args, then -c when asked, then the CLAUDE_ARGS environment variable
+  # verbatim: it is shell text, so a quoted prompt in it reaches claude as one argument.
+  cmd="$cmd && claude -n $(printf '%q' "$name") --model $(printf '%q' "$model") $CLAUDE_ARGS_CONF${CONTINUE:+ -c} ${CLAUDE_ARGS:-}"
 
   tmux new-session -d -s "$name" -c "$dir" || { warn "$name: tmux new-session failed"; return 1; }
   # send-keys rather than passing the command to new-session, deliberately: the
@@ -202,8 +218,7 @@ start_one() {
   printf '>  %s up%s\n' "$name" "${env:+  (env $env)}"
 }
 
-# Stop one agent. Reports CLEAN and KILLED distinctly — the old version printed
-# the same line either way, so a hard kill was invisible.
+# Stop one agent. Reports CLEAN and KILLED distinctly, so a hard kill is never invisible.
 # Exit: 0 clean, 2 killed, 1 error.
 stop_one() {
   local name="$1"
@@ -233,23 +248,21 @@ stop_one() {
 # ---------------------------------------------------------------- commands
 
 cmd_up() {
-  local cont=0
-  if [ "${1:-}" = "-c" ]; then cont=1; shift; fi
-  [ "$cont" -eq 1 ] && export CLAUDE_ARGS="${CLAUDE_ARGS:-} -c"
+  CONTINUE=""
+  if [ "${1:-}" = "-c" ]; then shift; CONTINUE=1; fi
 
-  local name dir spec env rc=0 first=1
-  while IFS=$'\t' read -r name dir spec; do
-    env="$(env_for "$name" "$spec")"
+  local name dir env model type rc=0 first=1
+  while IFS=$'\t' read -r name dir env model type; do
     [ "$first" -eq 1 ] || sleep "$STAGGER"
     first=0
-    start_one "$name" "$dir" "$env" || rc=1
-  done < <(selected "$@")
+    start_one "$name" "$dir" "$(env_of "$env")" "$model" || rc=1
+  done < <(BARE_UP=1 selected "$@")
   return "$rc"
 }
 
 cmd_down() {
-  local name dir spec rc=0 r
-  while IFS=$'\t' read -r name dir spec; do
+  local name dir env model type rc=0 r
+  while IFS=$'\t' read -r name dir env model type; do
     stop_one "$name"; r=$?
     [ "$r" -eq 0 ] || rc="$r"
   done < <(selected "$@")
@@ -258,20 +271,19 @@ cmd_down() {
 }
 
 cmd_restart() {
-  [ "$#" -gt 0 ] || die "restart needs agent names (use after a _roots/ page changes)"
+  [ "$#" -gt 0 ] || die "restart needs agent names (use after an overlay or charter changes)"
   cmd_down "$@"; sleep 1; cmd_up "$@"
 }
 
 cmd_status() {
-  local name dir spec env st
+  local name dir env model type st
   printf '%-14s %-10s %-22s %s\n' AGENT STATE ENV DIR
-  while IFS=$'\t' read -r name dir spec; do
-    env="$(env_for "$name" "$spec")"
+  while IFS=$'\t' read -r name dir env model type; do
     if ! session_up "$name"; then st="down"
     elif is_shell "$(pane_cmd "$name")"; then st="shell(!)"
     else st="up"; fi
     printf '%-14s %-10s %-22s %s%s\n' \
-      "$name" "$st" "${env:--}" "$dir" "$([ -d "$dir" ] || printf '  <MISSING>')"
+      "$name" "$st" "$env" "$dir" "$([ -d "$dir" ] || printf '  <MISSING>')"
   done < <(selected "$@")
 }
 
@@ -282,10 +294,10 @@ cmd_envs() {
     --repair) repair=1; shift ;;
   esac
 
-  local name dir spec env state rc=0
+  local name dir env model type state rc=0
   printf '%-14s %-22s %s\n' AGENT ENV STATE
-  while IFS=$'\t' read -r name dir spec; do
-    env="$(env_for "$name" "$spec")"
+  while IFS=$'\t' read -r name dir env model type; do
+    env="$(env_of "$env")"
     if   [ -z "$env" ];              then state="n/a (no env)"
     elif env_complete "$env";        then state="complete"
     elif env_exists   "$env";        then state="INCOMPLETE"
@@ -295,6 +307,7 @@ cmd_envs() {
     if [ -n "$env" ]; then
       if [ "$repair" -eq 1 ] && [ "$state" = "INCOMPLETE" ]; then
         printf '   removing and rebuilding %s\n' "$env"
+        mkdir -p "$LOGDIR"
         conda env remove -y -n "$env" >>"$LOGDIR/$env.log" 2>&1
         build_env "$env" "$dir" || rc=1
       elif [ "$create" -eq 1 ] && [ "$state" = "missing" ]; then
@@ -315,25 +328,31 @@ usage() {
   cat <<EOF
 usage: $(basename "$0") <command> [args]
 
-  up [-c] [names...]      start agents (skips ones already up; -c continues last conversation)
+  up [-c] [names...]      start agents (skips ones already up; -c continues the last conversation;
+                          with no names, every agent but the millwright)
   down [names...]         /exit then close the session; reports clean vs KILLED
-  restart <names...>      use after a _roots/ page changes
+  restart <names...>      use after an overlay or a charter changes
   status [names...]       up / down / shell(!) per agent, and flags missing directories
   envs [--create|--repair] [names...]
                           expected env vs actual: complete / INCOMPLETE / missing
   attach <name>
 
-roster: $CONF
-root:   $ELIOT_ROOT
-python: $PY_VERSION (fleet constraint — see header)
-logs:   $LOGDIR
+settings: ${CONFIG:-factory.toml (not read)}
+root:     ${ROOT:-}
+python:   ${PY_VERSION:-} (the factory's floor for new envs)
+logs:     ${LOGDIR:-}
 EOF
 }
 
 main() {
+  local c="${1:-}"; [ "$#" -gt 0 ] && shift
+  case "$c" in
+    ""|-h|--help|help) load_settings 2>/dev/null; usage; return 0 ;;
+  esac
+  load_settings || exit 1
+  check_names "$@"
   command -v tmux  >/dev/null || die "tmux not found"
   command -v conda >/dev/null || warn "conda not found — only no-env agents can start"
-  local c="${1:-}"; [ "$#" -gt 0 ] && shift
   case "$c" in
     up)      cmd_up      "$@" ;;
     down)    cmd_down    "$@" ;;
@@ -341,7 +360,6 @@ main() {
     status)  cmd_status  "$@" ;;
     envs)    cmd_envs    "$@" ;;
     attach)  cmd_attach  "$@" ;;
-    ""|-h|--help|help) usage ;;
     *) usage; die "unknown command: $c" ;;
   esac
 }

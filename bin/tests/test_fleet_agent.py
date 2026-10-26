@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Tests for fleet-agent-new and fleet-agent-retire.
+
+Each test builds a throwaway factory tree with its own factory.toml ($FACTORY_TOML), fake `tmux` and `conda` first on
+PATH (they log their calls and report what the test sets), and runs the commands as the owner would, with CLAUDECODE
+cleared. Nothing live is touched.
+
+    python3 -m unittest discover -s bin/tests -p 'test_fleet_agent.py'
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.dirname(HERE)
+KIT = os.path.dirname(BIN)
+
+FAKE_TMUX = """#!/bin/sh
+echo "tmux $*" >> "$FAKE_CALLS"
+case "$1" in
+  list-sessions) [ -f "$FAKE_SESSIONS" ] && cat "$FAKE_SESSIONS" || exit 1 ;;
+esac
+"""
+
+FAKE_CONDA = """#!/bin/sh
+echo "conda $*" >> "$FAKE_CALLS"
+case "$1 $2" in
+  "env list") printf '{"envs": ['; [ -f "$FAKE_ENVS" ] && sed 's/.*/"&"/' "$FAKE_ENVS" | paste -sd, - | tr -d '\\n'; printf ']}' ;;
+  "create -y") echo "/envs/$4" >> "$FAKE_ENVS" ;;
+esac
+"""
+
+CONFIG = """[project]
+name = "Toyworks"
+root = "{root}"
+
+[owner]
+name = "Owner"
+mailbox = "owner"
+
+[layout]
+vault = "vault"
+
+[vault]
+rules_page = "rules.md"
+may_do_page = "may-do.md"
+tiers = ["public"]
+agent_folders = ["notes"]
+
+[agents.keeper]
+type = "vault"
+dir = "vault"
+
+[agents.boss]
+type = "orchestrator"
+dir = "boss"
+
+[agents.builders]
+type = "trade"
+dir = "builders"
+"""
+
+
+class Factory(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="fleet-agent-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.root = os.path.join(self.tmp, "toyworks")
+        self.fakes = os.path.join(self.tmp, "fakes")
+        self.calls = os.path.join(self.tmp, "calls.txt")
+        self.sessions = os.path.join(self.tmp, "sessions.txt")
+        self.envs = os.path.join(self.tmp, "envs.txt")
+        self.toml = os.path.join(self.root, "factory.toml")
+        for d in ("vault/_roots", "vault/public/shared", "boss", "builders", "correspondence/keeper", "correspondence/boss",
+                  "correspondence/owner", "data/primary/fleet-ops"):
+            os.makedirs(os.path.join(self.root, d))
+        open(os.path.join(self.root, "data/primary/fleet-ops/fleet-ops.log"), "w").close()
+        with open(self.toml, "w") as h:
+            h.write(CONFIG.format(root=self.root))
+        os.makedirs(self.fakes)
+        for name, text in (("tmux", FAKE_TMUX), ("conda", FAKE_CONDA)):
+            path = os.path.join(self.fakes, name)
+            with open(path, "w") as h:
+                h.write(text)
+            os.chmod(path, 0o755)
+
+    def run_cmd(self, name, *args):
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        env.update(FACTORY_TOML=self.toml, FAKE_CALLS=self.calls, FAKE_SESSIONS=self.sessions, FAKE_ENVS=self.envs,
+                   PATH=self.fakes + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
+        r = subprocess.run([sys.executable, os.path.join(BIN, name)] + list(args), capture_output=True, text=True, env=env, timeout=60)
+        return r.returncode, r.stdout + r.stderr
+
+    def P(self, rel):
+        return os.path.join(self.root, rel)
+
+    def read(self, rel):
+        with open(self.P(rel)) as h:
+            return h.read()
+
+    def agents(self):
+        with open(self.toml, "rb") as h:
+            return tomllib.load(h).get("agents", {})
+
+    def log(self):
+        return self.read("data/primary/fleet-ops/fleet-ops.log")
+
+
+class NewTests(Factory):
+    def test_dry_run_changes_nothing(self):
+        code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers")
+        self.assertEqual(code, 0, out)
+        self.assertIn("dry run", out)
+        self.assertFalse(os.path.exists(self.P("readers")))
+        self.assertNotIn("readers", self.agents())
+        self.assertIn("\tfleet-agent-new\t", self.log())
+
+    def test_apply_makes_every_part_and_reads_back(self):
+        code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("FAIL", out)
+        self.assertEqual(self.read("readers/CLAUDE.md").split("\n", 1)[0], "@%s/readers.md" % self.P("vault/_roots"))
+        settings = json.loads(self.read("readers/.claude/settings.json"))
+        self.assertEqual(settings["model"], "sonnet")
+        self.assertIn(self.P("correspondence"), settings["permissions"]["additionalDirectories"])
+        self.assertIn(self.P("vault/public/shared"), settings["permissions"]["additionalDirectories"])
+        self.assertNotIn("{{", json.dumps(settings))
+        self.assertTrue(os.path.isfile(self.P("readers/.claude/agents/crew.md")))
+        self.assertTrue(os.path.isdir(self.P("correspondence/readers/handled")))
+        overlay = self.read("vault/_roots/readers.md")
+        self.assertEqual(overlay.split("\n", 1)[0], "@%s/agents/trade/charter.md" % KIT)
+        self.assertNotIn("{{", overlay)
+        self.assertTrue(os.path.isdir(self.P("vault/notes/readers")))
+        self.assertEqual(self.agents()["readers"], {"type": "trade", "dir": "readers"})
+        letters = os.listdir(self.P("correspondence/keeper")) + os.listdir(self.P("correspondence/boss"))
+        self.assertEqual(len(letters), 2)
+        self.assertTrue(all(name.endswith("-owner-agent-new-readers.md") for name in letters), letters)
+        self.assertIn("poke owed to keeper", out)
+        self.assertIn("environment toyworks_readers: not yet", out)
+
+    def test_specialist_has_no_crew_and_model_override_is_recorded(self):
+        code, out = self.run_cmd("fleet-agent-new", "specialist", "store", "--dir", "store", "--model", "opus", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(os.path.exists(self.P("store/.claude/agents/crew.md")))
+        self.assertEqual(self.agents()["store"], {"type": "specialist", "dir": "store", "model": "opus"})
+        self.assertEqual(json.loads(self.read("store/.claude/settings.json"))["model"], "opus")
+
+    def test_environment_made_when_code_is_declared(self):
+        os.makedirs(self.P("readers"))
+        with open(self.P("readers/requirements.txt"), "w") as h:
+            h.write("")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ok   10 environment toyworks_readers at Python 3.10", out)
+        with open(self.calls) as h:
+            self.assertIn("conda create -y -n toyworks_readers python=3.10", h.read())
+
+    def test_running_session_is_poked(self):
+        with open(self.sessions, "w") as h:
+            h.write("boss\n")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn("poked boss", out)
+        with open(self.calls) as h:
+            self.assertIn("send-keys -t boss:", h.read())
+
+    def test_component_page_in_each_repository(self):
+        os.makedirs(self.P("readers/alpha/.git"))
+        os.makedirs(self.P("readers/beta/.git"))
+        with open(self.P("readers/beta/CLAUDE.md"), "w") as h:
+            h.write("kept\n")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.read("readers/alpha/CLAUDE.md").startswith("# alpha\n"))
+        self.assertEqual(self.read("readers/beta/CLAUDE.md"), "kept\n")
+
+    def test_existing_claude_md_stops_without_adopt_and_is_kept_with_it(self):
+        os.makedirs(self.P("readers"))
+        with open(self.P("readers/CLAUDE.md"), "w") as h:
+            h.write("old rules\n")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
+        self.assertEqual(code, 2, out)
+        self.assertIn("old rules", out)
+        self.assertNotIn("readers", self.agents())
+        code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--adopt", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read("readers/CLAUDE.md"), "@%s/readers.md\n\nold rules\n" % self.P("vault/_roots"))
+
+    def test_refusals_change_nothing(self):
+        os.makedirs(self.P("correspondence/_frozen/ghost"))
+        with open(self.sessions, "w") as h:
+            h.write("busy\n")
+        with open(self.envs, "w") as h:
+            h.write("/envs/toyworks_conda\n")
+        before = self.read("factory.toml")
+        for args, why in ((("trade", "builders", "--dir", "elsewhere"), "already an agent"),
+                          (("trade", "ghost", "--dir", "ghost"), "taken"),
+                          (("trade", "busy", "--dir", "busy"), "tmux session"),
+                          (("trade", "conda", "--dir", "conda"), "conda environment"),
+                          (("trade", "everybody", "--dir", "x"), "reserved"),
+                          (("trade", "Bad-Name", "--dir", "x"), "not a stem"),
+                          (("trade", "inner", "--dir", "builders/inner"), "overlaps builders"),
+                          (("trade", "wide", "--dir", "."), "not inside the project root"),
+                          (("trade", "out", "--dir", "/tmp"), "not inside the project root"),
+                          (("trade", "vaulty", "--dir", "vault/x"), "overlaps"),
+                          (("inspector", "x", "--dir", "x"), "usage"),
+                          (("trade", "nodir"), "usage")):
+            code, out = self.run_cmd("fleet-agent-new", *(args + ("--apply",)))
+            self.assertEqual(code, 2, "%s: %s" % (args, out))
+            self.assertIn(why, out, args)
+        self.assertEqual(self.read("factory.toml"), before)
+
+    def test_existing_settings_or_overlay_refused(self):
+        os.makedirs(self.P("readers/.claude"))
+        with open(self.P("readers/.claude/settings.json"), "w") as h:
+            h.write("{}")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
+        self.assertEqual((code, "never merges" in out), (2, True), out)
+        with open(self.P("vault/_roots/store.md"), "w") as h:
+            h.write("x")
+        code, out = self.run_cmd("fleet-agent-new", "specialist", "store", "--dir", "store", "--apply")
+        self.assertEqual((code, "overlay" in out), (2, True), out)
+
+    def test_refused_inside_an_agent_session(self):
+        env = dict(os.environ, CLAUDECODE="1", FACTORY_TOML=self.toml)
+        r = subprocess.run([sys.executable, os.path.join(BIN, "fleet-agent-new"), "trade", "x", "--dir", "x", "--apply"],
+                           capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertFalse(os.path.exists(self.P("x")))
+
+
+class RetireTests(Factory):
+    def test_retire_freezes_and_comments_out(self):
+        os.makedirs(self.P("correspondence/builders/handled"))
+        code, out = self.run_cmd("fleet-agent-retire", "builders")
+        self.assertEqual(code, 0, out)
+        self.assertIn("dry run", out)
+        self.assertIn("builders", self.agents())
+        code, out = self.run_cmd("fleet-agent-retire", "builders", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("builders", self.agents())
+        self.assertTrue(os.path.isdir(self.P("correspondence/_frozen/builders/handled")))
+        self.assertFalse(os.path.exists(self.P("correspondence/builders")))
+        self.assertTrue(os.path.isdir(self.P("builders")), "the agent's directory is never deleted")
+        self.assertRegex(self.read("factory.toml"), r"# retired \d{4}-\d\d-\d\d: \[agents\.builders\]")
+        self.assertEqual(len(os.listdir(self.P("correspondence/keeper"))), 1)
+        self.assertEqual(len(os.listdir(self.P("correspondence/boss"))), 1)
+
+    def test_retire_refusals(self):
+        with open(self.sessions, "w") as h:
+            h.write("builders\n")
+        code, out = self.run_cmd("fleet-agent-retire", "builders", "--apply")
+        self.assertEqual((code, "is running" in out), (2, True), out)
+        code, out = self.run_cmd("fleet-agent-retire", "boss", "--apply")
+        self.assertEqual((code, "only trades and specialists" in out), (2, True), out)
+        code, out = self.run_cmd("fleet-agent-retire", "nobody", "--apply")
+        self.assertEqual(code, 2, out)
+        self.assertIn("builders", self.agents())
+
+
+if __name__ == "__main__":
+    unittest.main()

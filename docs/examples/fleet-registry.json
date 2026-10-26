@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "crontab_installer": {
+    "version": 1,
+    "canonical_repo": "jobs/nightly_report",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "accepted_variants": []
+  },
+  "repos": {
+    "jobs/nightly_report": {"kind": "crontab", "block": "nightly_report"},
+    "jobs/feed_mirror": {
+      "kind": "crontab",
+      "block": "feed_mirror",
+      "accepted_variants": ["1111111111111111111111111111111111111111111111111111111111111111"]
+    },
+    "daemons/queue_watcher": {
+      "kind": "unit:sh tools/install_units.sh --dry-run",
+      "units": ["queue-watcher.service"]
+    },
+    "archive_keeper": {
+      "steps": [
+        {"kind": "crontab", "block": "archive_keeper"},
+        {"kind": "unit:sh tools/print_units.sh {ROOT}", "apply": "run-printed-until:# Check.", "units": ["archive-*.timer"]}
+      ]
+    }
+  }
+}

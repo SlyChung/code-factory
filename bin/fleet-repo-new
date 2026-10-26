@@ -2,7 +2,8 @@
 """fleet-repo-new <trade> <name> [<name> ...]: create new repositories under a trade folder.
 
 Every name is checked before any is created. For each: mkdir, git init -b main, an empty first commit
-"<name>: empty first commit". The owner runs this; no agent may. Exit 0 ok, 2 refused, 1 error.
+"<name>: empty first commit". The trade folders are ops.trades_dirs in factory.toml and a name must match
+naming.stem_pattern. The owner runs this; no agent may. Exit 0 ok, 2 refused, 1 error.
 """
 import os
 import shutil
@@ -12,17 +13,17 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import fleetlib as lib  # noqa: E402
 
 
-def check(trade, names, root, registry):
-    trades = registry.get("trades", [])
+def check(trade, names, root, trades):
+    stem = lib.stem_pattern()
     if trade not in trades:
-        lib.refuse("%r is not a trade folder (registry trades: %s)" % (trade, ", ".join(trades)))
+        lib.refuse("%r is not a trade folder (ops.trades_dirs: %s)" % (trade, ", ".join(trades)))
     trade_dir = os.path.join(root, trade)
     if not os.path.isdir(trade_dir) or os.path.islink(trade_dir):
         lib.refuse("trade folder %s does not exist" % trade_dir)
     seen = set()
     for name in names:
-        if not lib.STEM.fullmatch(name):
-            lib.refuse("%r is not a Fleet Naming stem (lowercase letters, digits, underscores; starts with a letter; nothing else)" % name)
+        if not stem.fullmatch(name):
+            lib.refuse("%r is not a stem (naming.stem_pattern %s)" % (name, stem.pattern))
         if name in seen:
             lib.refuse("%r is given twice" % name)
         seen.add(name)
@@ -52,8 +53,7 @@ def body(argv, ctx):
     parser.add_argument("trade")
     parser.add_argument("names", nargs="+")
     args = parser.parse_args(argv)
-    root = lib.eliot_root()
-    trade_dir = check(args.trade, args.names, root, lib.load_registry())
+    trade_dir = check(args.trade, args.names, lib.root(), lib.trades())
     made = []
     for name in args.names:
         try:

@@ -59,6 +59,38 @@ DEFAULTS = {
         "combined_extra": [],
         "spec_tier": None,
     },
+    "naming": {
+        "stem_pattern": "[a-z][a-z0-9_]{0,63}",
+        "python": "3.10",
+    },
+    "launcher": {
+        "stagger_seconds": 2,
+        "stop_timeout_seconds": 15,
+        "claude_args": "",
+        "plugin_dirs": [],
+        "agent_env_var": "FACTORY_AGENT",
+        "env_stamp": ".factory-env-complete",
+    },
+    "ops": {
+        "system_python": "/usr/bin/python3",
+        "rebuild_python": "/usr/bin/python3",
+        "conda_envs_dir": "~/miniconda3/envs",
+        "installer_path": "tools/install_crontab.py",
+        "rebuild_script": None,
+        "managed_settings": "/etc/claude-code/managed-settings.json",
+        "seal_bin": "/usr/local/sbin/fleet-seal",
+        "update_window_hours": 2,
+    },
+}
+
+# Model and context by agent type (the BRIEF's defaults); an [agents.<stem>] table may override either.
+TYPE_DEFAULTS = {
+    "vault": ("opus", 400000),
+    "orchestrator": ("sonnet", 400000),
+    "inspector": ("sonnet", 400000),
+    "trade": ("sonnet", 500000),
+    "specialist": ("sonnet", 400000),
+    "millwright": ("sonnet", 400000),
 }
 
 
@@ -96,6 +128,19 @@ class Config:
         self.drain = self.section(data, "drain")
         self.drain.setdefault("state_dir", "$XDG_STATE_HOME/%s-drain" % self.slug)
         self.caps = self.section(data, "caps")
+        self.data_dir = project.get("data_dir", "data")
+        self.kit_release = project.get("kit_release")
+        self.naming = self.section(data, "naming")
+        self.naming.setdefault("env_prefix", self.slug + "_")
+        self.launcher = self.section(data, "launcher")
+        self.launcher.setdefault("env_log_dir", "$TMPDIR/%s-env-logs" % self.slug)
+        self.ops = self.section(data, "ops")
+        self.ops.setdefault("registry", self.layout["tools_dir"] + "/fleet/registry.json")
+        self.ops.setdefault("run_log", self.data_dir + "/primary/fleet-ops/fleet-ops.log")
+        self.ops.setdefault("seal_root", self.data_dir + "/primary")
+        self.ops.setdefault("update_window", self.layout["tools_dir"] + "/fleet/update-window.json")
+        self.mail = dict(data.get("mail", {}))
+        self.monitor = dict(data.get("monitor", {}))
 
         # agents: one table per stem
         agents = data.get("agents")
@@ -117,8 +162,13 @@ class Config:
             directory = entry.get("dir", stem)
             if not isinstance(directory, str) or not directory:
                 raise ConfigError("%s: agents.%s.dir is empty" % (self.path, stem))
+            model, context = TYPE_DEFAULTS[kind]
+            env = entry.get("env", "auto" if kind in ("trade", "specialist") else "-")
             self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also),
-                                     all_correspondence=bool(entry.get("all_correspondence", kind == "vault")))
+                                     all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
+                                     model=entry.get("model", model), context=int(entry.get("context", context)),
+                                     env=env, poke=bool(entry.get("poke", True)))
+        self.ops.setdefault("trades_dirs", [a["dir"] for a in self.agents.values() if a["type"] == "trade"])
         orchestrators = [s for s, a in self.agents.items() if a["type"] == "orchestrator"]
         if len(orchestrators) > 1:
             raise ConfigError("%s: more than one orchestrator (%s)" % (self.path, ", ".join(orchestrators)))
@@ -148,6 +198,13 @@ class Config:
         """An absolute path for a setting: relative to project.root unless absolute; ~ and $VARS expand."""
         expanded = os.path.expanduser(os.path.expandvars(path))
         return os.path.normpath(expanded if os.path.isabs(expanded) else os.path.join(self.root, expanded))
+
+    def env_name(self, stem):
+        """The conda environment an agent runs in, or None: `auto` is <naming.env_prefix><stem>, `-` is none."""
+        spec = self.agents[stem]["env"]
+        if spec in ("", "-"):
+            return None
+        return self.naming["env_prefix"] + stem if spec == "auto" else spec
 
     @property
     def correspondence(self):

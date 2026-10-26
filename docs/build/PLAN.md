@@ -36,11 +36,11 @@ Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; wi
 
 ## M5 · Commands
 
-- [ ] `bin/factory-up`: starts the roster from `factory.toml` in tmux, with the kit's plugin line.
-- [ ] `bin/fleet-agent-new` and `bin/fleet-agent-retire`: the 13 steps in the BRIEF, dry run by default, read-back after.
-- [ ] `bin/fleet-apply kit vN` and `kit verify`: root-owned parts, the update window, spawning the millwright; `upgrade.toml` format in `docs/`.
-- [ ] The four WO-160 commands folded in under `bin/`.
-- [ ] Tests run against a throwaway factory tree, never against ELIOT.
+- [x] `bin/factory-up`: starts the roster from `factory.toml` in tmux, with the kit's plugin line.
+- [x] `bin/fleet-agent-new` and `bin/fleet-agent-retire`: the 13 steps in the BRIEF, dry run by default, read-back after.
+- [x] `bin/fleet-apply kit vN` and `kit verify`: root-owned parts, the update window, spawning the millwright; `upgrade.toml` format in `docs/`.
+- [x] The four WO-160 commands folded in under `bin/`.
+- [x] Tests run against a throwaway factory tree, never against ELIOT.
 
 ## M6 · Mailroom and monitor
 
