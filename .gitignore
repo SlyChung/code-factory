@@ -7,6 +7,7 @@ id_rsa*
 id_ed25519*
 mailroom.env
 mailroom.json
+.denylist.local
 *token*
 data/
 *.log

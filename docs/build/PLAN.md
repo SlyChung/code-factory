@@ -58,6 +58,8 @@ Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; wi
       `monitor/` histories, files and commit messages, for the sleep window, times of day tied to the owner,
       locations, email addresses, people's names and `~`. Each becomes an invented value or a
       setting; history rewritten once, locally. PROGRESS lists replacements by kind, never by value.
+      In the same rewrite, the owner's personal author and committer email becomes his GitHub no-reply
+      address on every commit, imported ones included; names unchanged.
       **Check:** the deny-list finds nothing in any commit.
 
 ## M8 · Push
