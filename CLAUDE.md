@@ -9,8 +9,8 @@ in `agents/millwright/charter.md`, which you write in M2.
 
 ## Start of every session
 
-1. Read `docs/build/BRIEF.md` (what and why), `docs/build/PLAN.md` (milestones and where you are) and
-   the last 30 lines of `docs/build/PROGRESS.md`.
+1. Read `docs/build/BRIEF.md` (what and why), `docs/build/PLAN.md` (milestones and where you are),
+   the last 30 lines of `docs/build/PROGRESS.md` and `docs/build/OPEN.md` (what the owner has parked).
 2. Read `docs/build/SOURCES.md` before opening anything in ELIOT.
 3. Say in one line which milestone you're on and what's next, then work.
 
