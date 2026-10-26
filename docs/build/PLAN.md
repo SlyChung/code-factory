@@ -59,7 +59,8 @@ Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; wi
       locations, email addresses, people's names and `~`. Each becomes an invented value or a
       setting; history rewritten once, locally. PROGRESS lists replacements by kind, never by value.
       In the same rewrite, the owner's personal author and committer email becomes his GitHub no-reply
-      address on every commit, imported ones included; names unchanged.
+      (the repo's `user.email`) on every commit, imported ones included; names unchanged; Claude's and
+      GitHub's no-reply addresses stay.
       **Check:** the deny-list finds nothing in any commit.
 
 ## M8 · Push
