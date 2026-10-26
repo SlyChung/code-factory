@@ -1,0 +1,242 @@
+# `factory.toml`: draft schema
+
+M1, 2026-10-25. Every setting the inventory found (`INVENTORY.md`), with ELIOT's value as the example. A
+draft: M4-M6 settle the final names as each part is made to read it.
+
+## Ground rules
+
+- **One file per factory, outside the kit.** ELIOT's sits beside this folder (`ELIOT/factory.toml`), so
+  pulling a release never overwrites it. The kit ships a commented example and the toy factory's.
+- **Paths are relative to `project.root`** unless absolute. `~` and `$HOME` expand.
+- **No secrets.** A secret is named by its environment variable (`*_env` keys); its value lives in an env
+  file outside git. No hosts beyond loopback in the kit's examples.
+- **One stem per agent** (Fleet Naming §1): the agent's table name is its directory's last part, tmux session,
+  `claude -n` name, mailbox and fence lane.
+- **Defaults are the kit's.** A key left out takes the default in the table; ELIOT's value is shown where it
+  differs or matters.
+- **How it's read (proposed; the owner to confirm).** Python 3.10 has no `tomllib`. `fleet-apply` compiles
+  `factory.toml` to `factory.json` (read back, then frozen like today's `policy.json`), and every hook and
+  tool reads the JSON with the standard library on any Python. The compiler uses `tomllib` where present and
+  a small bundled reader on 3.10. Hooks never parse TOML at call time.
+
+## `[project]`
+
+| Key | Default | ELIOT | Used by |
+| --- | --- | --- | --- |
+| `name` | required | `"ELIOT"` | fence banner, mailroom, monitor title, letters |
+| `slug` | lowercased `name` | `"eliot"` | env prefix, state dirs, tmux session of the monitor, cookie name |
+| `root` | required | `"~/Projects/ELIOT"` | every part (today: `ELIOT_ROOT`, `FLEET_ROOT`, script-relative guesses) |
+| `timezone` | required | `"Europe/Paris"` | mailroom dates, monitor reset times, capcheck cutoff |
+| `data_dir` | `"data"` | `"data"` | never read by agents; fleet-seal's scope; the fence's no-go |
+| `kit_release` | required | `"v9"` | pinned release; written by `fleet-apply kit vN` |
+
+## `[owner]`
+
+| Key | Default | ELIOT | Used by |
+| --- | --- | --- | --- |
+| `name` | required | `"the owner"` | charters' "ask the owner", monitor labels, mailroom instructions |
+| `mailbox` | lowercased `name` | `"owner"` | drain, gate refusal, monitor Mail view, mailroom senders |
+
+## `[layout]`
+
+| Key | Default | ELIOT | Used by |
+| --- | --- | --- | --- |
+| `correspondence` | `"correspondence"` | same | fence, drain, mailroom, monitor, capcheck |
+| `broadcast` | `"everybody"` | same | fence, drain, monitor, mailroom (reserved name) |
+| `handled` | `"handled"` | same | fence, drain, capcheck |
+| `frozen` | `"_frozen"` | same | drain, monitor, `fleet-agent-retire` |
+| `vault` | required | `"_claude_docs/_claude_docs"` | vault agent's dir, mailroom vault tools, monitor health, capcheck |
+| `roots_dir` | `"_roots"` | same | overlays (vault side), fence's protected paths |
+| `tools_dir` | `"_tools"` | same | where the kit's hooks are linked for this factory |
+
+## `[vault]`
+
+The vault's own structure; the vault agent and capcheck read it, the kit never writes it.
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `tiers` | none | `["00 Meta", "01 Method", "02 Specs", "03 Registers", "04 Open Questions", "05 Failure Modes"]` |
+| `audiences` | `["shared"]` | `["shared", "pipelines", "parsers", "graph"]` (one per trade) |
+| `rules_page` | required | `"01 Method/shared/How the Fleet Works.md"` |
+| `index_page` | none | `"00 Meta/Documentation Index.md"` |
+| `component_map` | none | `"01 Method/shared/Component Map.md"` |
+| `decision_log` | none | `"01 Method/shared/Decision Log.md"` (monitor Health) |
+| `moved_paths` | none | `"03 Registers/shared/Moved Paths.md"` (monitor Health) |
+| `deny_pages` | `[]` | `["03 Registers/Where This Is Going and What Gates It.md"]` (orchestrator, inspector) |
+
+## `[agents.<stem>]`
+
+One table per agent. Replaces `agents.conf`, the policy's `agents`, `install.sh`'s list, the monitor's
+`ROSTER`, the mailroom's poke map and the five `settings.json` model lines.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `type` | required | `vault`, `orchestrator`, `inspector`, `trade`, `specialist`, `millwright` |
+| `dir` | `"<stem>"` | working directory and fence lane |
+| `also_dirs` | `[]` | further lanes the agent owns |
+| `env` | `"auto"` for trade/specialist, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
+| `model` | by type (BRIEF) | `opus` for vault, `sonnet` otherwise |
+| `context` | by type (BRIEF) | 400000; 500000 for a trade |
+| `all_correspondence` | `true` for vault | may write any mailbox |
+| `poke` | `true` | mailroom may wake it in tmux |
+| `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
+| `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
+
+ELIOT's nine, with today's values (models and contexts as their `settings.json` set them; the BRIEF's
+defaults would change orchestrator and inspector to 400k, which is a C-phase change, not v1's):
+
+```toml
+[agents.vault]        type = "vault";        dir = "_claude_docs/_claude_docs"; model = "opus"; context = 400000
+[agents.orchestrator] type = "orchestrator"; context = 500000
+[agents.inspector]    type = "inspector";    context = 500000
+[agents.pipelines]    type = "trade";        also_dirs = ["monitor"]
+[agents.parsers]      type = "trade"
+[agents.graph]        type = "trade";        kind = "memory"
+[agents.trunk]        type = "specialist";   kind = "memory"
+[agents.dragoman]     type = "specialist";   dir = "daemons/dragoman"; kind = "daemon"
+[agents.sandman]      type = "specialist";   dir = "daemons/sandman";  env = "-"; kind = "daemon"
+[agents.millwright]   type = "millwright";   dir = "factory"; poke = false
+```
+
+(Shown one per line for reading; real TOML puts each key on its own line.)
+
+## `[naming]`
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `stem_pattern` | `"[a-z][a-z0-9_]{0,63}"` | same |
+| `env_prefix` | `"<slug>_"` | `"eliot_"` |
+| `python` | `"3.10"` | same (fleet-wide floor, with its recorded reason) |
+
+## `[launcher]` (`factory-up`)
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `stagger_seconds` | 2 | 2 |
+| `stop_timeout_seconds` | 15 | 15 |
+| `claude_args` | `""` | `""` |
+| `plugin_dirs` | `["<kit>/monitor/mod"]` when the monitor is on | the mod |
+| `agent_env_var` | `"FACTORY_AGENT"` | `ELIOT_AGENT` today; the mod reads both until C |
+| `env_log_dir` | `"$TMPDIR/<slug>-env-logs"` | `/tmp/eliot-env-logs` |
+| `env_stamp` | `".factory-env-complete"` | `.eliot-env-complete` today |
+
+## `[fence]`
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `banner` | `"<name> write fence"` | `"ELIOT write fence"` |
+| `system_temp` | `"/tmp"` | same |
+| `memory_projects_dir` | `".claude/projects"` | same |
+| `timeout_seconds` | 5 | 5 (inner) |
+| `harness_timeout_seconds` | 10 | 10 |
+| `bash_scan_sha256_prefix` | the kit's, per release | `"8a4e5eac8ec7b824"` (matches the seeded copy) |
+
+The protected paths (hook dir, policy, compiled config, roots) are derived, not set.
+
+## `[gate]` (usage gate)
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `threshold` | 87 | 87 (today a file, `usage/threshold`) |
+| `stop_margin` | 5 | 5 (orchestrator holds at threshold - 5) |
+| `hold_seconds` | 600 | 600 |
+| `meter_file` | `"<tools_dir>/usage/meter.json"` | `_tools/write_fence/usage/meter.json` |
+| `escalate_to` | the `orchestrator`-type agent | `orchestrator` |
+
+## `[drain]` (inbox drain)
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `max_listed` | 8 | 8 |
+| `max_surfaced` | 25 | 25 |
+| `broadcast_days` | 7 | 7 |
+| `header_lines` | 10 | 10 |
+| `state_dir` | `"$XDG_STATE_HOME/<slug>-drain"` | `eliot-drain` |
+| `timeout_seconds` | 20 | 20 |
+
+## `[caps]` (capcheck)
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `session_start` | 1500 | 1500 |
+| `combined` | 4000 | 4000 |
+| `live_page` | 2000 | 2000 |
+| `spec_page` | 12000 | 12000 |
+| `letter` | 400 | 400 (also quoted by the drain) |
+| `letter_cutoff` | none | `"2026-09-28T20:04"` |
+| `index_prose_max` | 3 | 3 |
+| `exempt_top` | `[]` | `["97 Component Records", "98 Retired", "99 Archive", "Claude outputs", "survey"]` |
+| `exempt_dirs` | `[".git", ".claude", "tools", "archive", "handled"]` | same |
+| `session_files` | `["CLAUDE.md", "<roots_dir>/*.md", "README.md"]` | plus `CODE_STYLE_V3.md` |
+
+## `[mail]`
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `wo_prefix` | `"WO"` | same |
+| `decision_prefix` | `"DL"` | same |
+| `design_sessions` | `["claude_*"]` | same (claude_core, claude_server_stats, claude_graph, claude_epochs) |
+| `issues_project` | `"factory"` | the mailroom project that holds the `issues` mailbox |
+
+## `[mailroom]`
+
+The project map is the factory itself; a mailroom serving several factories reads several `factory.toml`
+files (`projects = [...]`). Host-side settings stay in the instance's `mailroom.json` until M6 decides.
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `host` | `"127.0.0.1"` | same |
+| `port` | 8765 | 8765 |
+| `public_hosts` | `[]` | instance only, never in the kit |
+| `secret_env` | `"MAILROOM_SECRET"` | same |
+| `tmux_bin` | `"tmux"` | same |
+| `senders` | `["<owner.mailbox>", "claude_*"]` | `["owner", "claude_*"]` |
+| `poke_skip` | same as `senders` | same |
+| `vault_exclude` | `[]` | `[]` |
+| `service_python` | required for the unit | the `mailroom` conda env |
+
+## `[monitor]`
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `enabled` | `true` | yes |
+| `port` | 8766 | collector default 8765, the mailroom's default too; ELIOT's live ports are instance config, not read. The kit's defaults must differ |
+| `bind` | `"127.0.0.1"` | same |
+| `cookie_name` | `"<slug>_monitor"` | `eliot_monitor` |
+| `tmux_session` | `"<slug>-monitor"` | `eliot-monitor` |
+| `socket` | `"$XDG_RUNTIME_DIR/<slug>-monitor/mod.sock"` | same shape |
+| `history_db` | `"$XDG_STATE_HOME/<slug>-monitor/history.sqlite3"` | same shape |
+| `status_cmd` | none | `"pipelines/status/bin/eliot status --json"` |
+| `title` | `"FLEET"` | same |
+| `health_groups` | from agent types plus `design` and the owner | `vault, orchestrator, inspector, trades, daemons, design, owner` |
+| `recompute_at` | `"03:00"` | same |
+| `working_day_files` | 20 | 20 |
+| `pace_tolerance` | 1.0 | 1.0 |
+| `model_weights` | `{opus=5, fable=5, sonnet=3, haiku=1, default=3}` | same |
+
+The usage target the monitor draws is `gate.threshold`; it no longer keeps its own 87.
+
+## `[ops]` (the `fleet-*` commands)
+
+| Key | Default | ELIOT |
+| --- | --- | --- |
+| `registry` | `"<tools_dir>/fleet/registry.json"` | `orchestrator/work/fleet-ops/registry.json` today |
+| `run_log` | `"<data_dir>/primary/fleet-ops/fleet-ops.log"` | same |
+| `trades_dirs` | the trade agents' `dir`s | `["pipelines", "parsers", "daemons"]` |
+| `system_python` | `"/usr/bin/python3"` | same |
+| `rebuild_python` | `"/usr/bin/python3.12"` | same |
+| `conda_envs_dir` | `"~/miniconda3/envs"` | same |
+| `installer_path` | `"tools/install_crontab.py"` | same |
+| `seal_root` | `"<data_dir>/primary"` | same |
+| `managed_settings` | `"/etc/claude-code/managed-settings.json"` | same |
+| `seal_bin` | `"/usr/local/sbin/fleet-seal"` | same |
+
+`registry.json` (repos, installer pins, unit names) stays a separate per-project file: it is project data
+the fleet-ops tests pin by hash, not a setting.
+
+## Not settings
+
+- **Owner's personal values** (sleep window, data paths inside `data/`): never in `factory.toml` or the kit.
+- **Test-only environment hooks** (`ELIOT_COLLECTOR_PY`, `ELIOT_MONITOR_TMUX_SOCKET`, `ELIOT_GATE_NOW`, ...):
+  renamed to `FACTORY_*` in their milestone, kept as env.
+- **Per-run tokens** (the monitor's login token): generated at start, never stored.

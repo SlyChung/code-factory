@@ -10,9 +10,9 @@ Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; wi
 
 ## M1 · Inventory
 
-- [ ] `docs/build/INVENTORY.md`: every seeded file, one row each: generic, ELIOT-specific, or dead; what
+- [x] `docs/build/INVENTORY.md`: every seeded file, one row each: generic, ELIOT-specific, or dead; what
       becomes a setting; what becomes overlay text. No edits to seeded files in this milestone.
-- [ ] Draft `factory.toml` schema in `docs/build/factory.toml.md`: every setting the inventory found, with ELIOT's value as the example.
+- [x] Draft `factory.toml` schema in `docs/build/factory.toml.md`: every setting the inventory found, with ELIOT's value as the example.
 
 ## M2 · Base agents
 
