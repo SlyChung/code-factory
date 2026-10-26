@@ -52,7 +52,13 @@ Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; wi
 
 - [ ] `examples/toy-factory/`: a `factory.toml` and two tiny repos with invented data; starts from the README alone.
 - [ ] README rewritten for a stranger; `docs/` field guide and architecture drawing.
-- [ ] CI: tests, secret scan, deny-list on every pull request.
+- [ ] CI: tests, secret scan, deny-list on every pull request. The deny-list carries every sweep pattern:
+      shapes in the repository, literal personal values only in a CI secret and an untracked local file.
+- [ ] History sweep (the owner, 2026-10-25), last before M8: the seed commit and the imported `mailroom/` and
+      `monitor/` histories, files and commit messages, for the sleep window, times of day tied to the owner,
+      locations, email addresses, people's names and `~`. Each becomes an invented value or a
+      setting; history rewritten once, locally. PROGRESS lists replacements by kind, never by value.
+      **Check:** the deny-list finds nothing in any commit.
 
 ## M8 · Push
 

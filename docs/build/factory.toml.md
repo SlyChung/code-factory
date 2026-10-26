@@ -14,10 +14,10 @@ draft: M4-M6 settle the final names as each part is made to read it.
   `claude -n` name, mailbox and fence lane.
 - **Defaults are the kit's.** A key left out takes the default in the table; ELIOT's value is shown where it
   differs or matters.
-- **How it's read (proposed; the owner to confirm).** Python 3.10 has no `tomllib`. `fleet-apply` compiles
-  `factory.toml` to `factory.json` (read back, then frozen like today's `policy.json`), and every hook and
-  tool reads the JSON with the standard library on any Python. The compiler uses `tomllib` where present and
-  a small bundled reader on 3.10. Hooks never parse TOML at call time.
+- **How it's read (the owner, 2026-10-25).** Every kit tool (hooks, commands, collector, mailroom) reads
+  `factory.toml` directly with the standard library's `tomllib`, so the kit's own tools need **Python 3.11
+  or later** (`ops.system_python` must be one). No generated JSON copy. Agents' project environments stay
+  on 3.10 (`naming.python`); the two are separate.
 
 ## `[project]`
 

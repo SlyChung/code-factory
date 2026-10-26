@@ -23,6 +23,13 @@ settings after the first push.
 | `examples/` | a toy factory with invented data |
 | `docs/` | the field guide and architecture |
 
+## Requirements
+
+- **Python 3.11 or later for the kit's own tools** (hooks, commands, collector, mailroom): they read
+  `factory.toml` with the standard library's `tomllib`. Agents' project environments stay on Python 3.10;
+  the kit never runs inside them.
+- Claude Code, git and tmux on the machine that runs the fleet; conda for agents' environments.
+
 ## How it changes
 
 - **The kit changes only in Claude Code cloud sessions.** You merge; a project pulls the release with

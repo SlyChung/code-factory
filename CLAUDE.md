@@ -42,7 +42,8 @@ content never.**
   never `git add -A` after the seed. **Never push**; pushing is the owner's step at M8.
 - **Tests are real.** Every hook and command gets tests; report the real exit code and counts, name every
   skip. Red means you don't commit.
-- **Python 3.10** for anything new, standard library first. The collector is stdlib-only; keep it that way.
+- **Python 3.11+** for the kit's own tools, standard library first: they read `factory.toml` with
+  `tomllib`, never a generated copy. Agents' environments stay on 3.10. The collector is stdlib-only; keep it that way.
 - **Caps:** a charter or method page under 2,000 words; a session-start file (this one included) under 1,500.
 - **Generic means generic.** No ELIOT name, path, person, host or address in `agents/`, `method/`, `mail/`,
   `hooks/` or `bin/`. Anything project-specific becomes a setting in `factory.toml` or goes into
