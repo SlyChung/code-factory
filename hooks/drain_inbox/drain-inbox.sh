@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# drain-inbox.sh — ELIOT Stop hook.
+# drain-inbox.sh — the factory's Stop hook.
 #
 # Keeps an agent working while it has unread correspondence, so nobody has to
 # tell it to check its mail.
 #
-# Install one copy at:  ${ELIOT}/_tools/drain-inbox.sh
-# Reference it per repo in .claude/settings.json, passing the AGENT NAME:
+# Each agent's settings call it with the agent's stem:
 #
-#   "command": "${HOME}/Projects/ELIOT/_tools/drain-inbox.sh price_parser"
+#   "command": "<kit>/hooks/drain_inbox/drain-inbox.sh <stem>"
 #
-# The agent name is passed explicitly rather than inferred from cwd, because
-# vault_agent's root is not named after it and calender_pipeline is misspelled
-# on purpose.
+# The stem is passed explicitly rather than inferred from cwd, because an
+# agent's directory need not be named after it.
+#
+# Its settings come from factory.toml (drain_settings.py; FACTORY_TOML points at
+# the file, else the one beside the kit).
 #
 # Contract with Claude Code:
 #   exit 0  -> allow the agent to end its turn
@@ -31,29 +32,31 @@ if [ -z "$AGENT" ]; then
   exit 0
 fi
 
-ELIOT_ROOT="${ELIOT_ROOT:-$HOME/Projects/ELIOT}"
-INBOX="$ELIOT_ROOT/correspondence/$AGENT"
-BROADCAST="$ELIOT_ROOT/correspondence/everybody"
-
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/eliot-drain"
-
-MAX_LISTED=8           # messages quoted per continuation
-MAX_SURFACED=25        # hard ceiling per session, against a runaway loop
-BROADCAST_DAYS=7       # only surface recently-touched broadcasts
+# INBOX BROADCAST BROADCAST_NAME HANDLED_NAME FROZEN STATE_DIR KIT RULES_PAGE, and the numbers:
+# MAX_LISTED (messages quoted per continuation), MAX_SURFACED (hard ceiling per session, against a
+# runaway loop), BROADCAST_DAYS (only surface recently-touched broadcasts), HEADER_LINES, LETTER_CAP.
+# Unreadable settings must not trap the agent in a turn it cannot end (it cannot fix them), so they
+# are reported and the stop proceeds: exit 1, which Claude Code shows and does not block on.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if ! SETTINGS="$(python3 "$HERE/drain_settings.py" "$AGENT")"; then
+  echo "drain-inbox: the factory's settings could not be read; mail was not checked. Tell the owner." >&2
+  exit 1
+fi
+eval "$SETTINGS"
 
 payload="$(cat)"
 
-# WO-31. While the weekly-usage gate is shut the write fence lets an agent write only new letters, so it cannot move mail
+# While the weekly-usage gate is shut the write fence lets an agent write only new letters, so it cannot move mail
 # to handled/. Waking it over unread mail would burn the usage the gate exists to save. So hold the mail: say so in one
 # line, record nothing in the ledger (the mail surfaces once the gate opens), and never block the turn's end.
 # Only GATED stands down. A missing, malformed or unreadable meter, or no meter_status.py at all, leaves the hook as it was.
-# The decision is usage_gate.py's, through meter_status.py; this hook reads no meter itself. ELIOT_GATE_NOW is for tests.
-GATE_STATUS="$(python3 "$ELIOT_ROOT/_tools/write_fence/meter_status.py" --root "$ELIOT_ROOT" ${ELIOT_GATE_NOW:+--now "$ELIOT_GATE_NOW"} 2>/dev/null || true)"
+# The decision is usage_gate.py's, through meter_status.py; this hook reads no meter itself. FACTORY_GATE_NOW is for tests.
+GATE_STATUS="$(python3 "$KIT/hooks/usage_gate/meter_status.py" ${FACTORY_GATE_NOW:+--now "$FACTORY_GATE_NOW"} 2>/dev/null || true)"
 case "$GATE_STATUS" in
   GATED\ *)
     gate_pct="${GATE_STATUS#*used=}"
     gate_pct="${gate_pct%%%*}"
-    echo "Fleet stopped at ${gate_pct}%: mail held until it resumes." >&2
+    echo "Factory stopped at ${gate_pct}%: mail held until it resumes." >&2
     exit 0
     ;;
 esac
@@ -85,20 +88,19 @@ if [ "${surfaced_count:-0}" -ge "$MAX_SURFACED" ]; then
   exit 0
 fi
 
-# An inbox that does not exist must be LOUD. Delegation Policy §7: an inbox exists
-# before its agent, "or its first message has nowhere to go". Exiting 0 here meant a
-# mis-named or unprovisioned agent simply never appeared to have mail — no error, no
-# bounce, nothing to notice. Three agents were unaddressable for two weeks that way.
+# An inbox that does not exist must be LOUD. An inbox exists before its agent, or its
+# first message has nowhere to go (mail/PROTOCOL.md). Exiting 0 here meant a mis-named
+# or unprovisioned agent simply never appeared to have mail — no error, no bounce,
+# nothing to notice. Agents have gone unaddressable for weeks that way.
 # A retired agent's mailbox is archived, not deleted. That is a THIRD state, and it
 # must not look like the second: "retired" and "never provisioned" have the same
 # symptom -- no directory -- and opposite correct responses. Retired: let it stop.
-FROZEN="$ELIOT_ROOT/correspondence/_frozen/$AGENT"
 if [ ! -d "$INBOX" ] && [ -d "$FROZEN" ]; then
   {
     echo "drain-inbox: '$AGENT' is retired. Its mailbox is archived at:"
     echo "  $FROZEN"
     echo
-    echo "Mail for this component now goes to its TYPE agent -- Decision Log DL-046."
+    echo "Mail for it now goes to the agent that took over its work."
     echo "Nothing is owed here. End your turn."
   } >&2
   exit 0
@@ -108,9 +110,9 @@ if [ ! -d "$INBOX" ]; then
   {
     echo "drain-inbox: NO INBOX at $INBOX for agent '$AGENT'."
     echo
-    echo "An inbox exists before its agent — Delegation Policy §7. Either the agent name"
+    echo "An inbox exists before its agent (mail/PROTOCOL.md). Either the agent name"
     echo "passed to this hook is wrong, or the directory was never created."
-    echo "Create '$INBOX' and '$INBOX/handled', or fix the name in .claude/settings.json."
+    echo "Create '$INBOX' and '$INBOX/$HANDLED_NAME', or fix the name in the agent's settings."
   } >&2
   exit 2
 fi
@@ -119,7 +121,7 @@ new_mail=()
 new_bcast=()
 
 # Outstanding mail is exactly the *.md files at the top level of the inbox.
-# handled/ is the finished pile. There is no status field, by design.
+# The handled folder is the finished pile. There is no status field, by design.
 while IFS= read -r f; do
   [ -e "$f" ] || continue
   grep -qxF "mail:$(basename "$f")" "$SEEN" && continue
@@ -146,33 +148,36 @@ for f in ${new_bcast[@]+"${new_bcast[@]}"}; do echo "bcast:$(basename "$f"):$(st
 emit_headers() {
   # The header block is universal: **From:** appears within the first lines of
   # every message file. Quote it verbatim; do not parse "Asking for:" as a closed
-  # set — the corpus holds ~160 distinct strings in that field.
+  # set — what follows the stem is free prose.
   #
-  # Widened 8 -> 10 on 2026-09-20. The envelope gained a **Component:** field
-  # (DL-046), and four already-filed letters carry header blocks of eight or more
-  # lines, one reaching eleven. At 8 the extra field pushed "Asking for:" out of
-  # the quote — the one field a recipient triages on, lost with no symptom.
+  # HEADER_LINES must reach "Asking for:" in every real header block, the one
+  # field a recipient triages on. Too few loses it with no symptom: a factory's
+  # default went from 8 to 10 when a Component: field was added.
   local f="$1"
   echo "--- $f"
-  sed -n '1,10p' "$f" | sed 's/^/    /'
+  sed -n "1,${HEADER_LINES}p" "$f" | sed 's/^/    /'
   echo
 }
 
 {
   echo "UNREAD CORRESPONDENCE — $total item(s) for ${AGENT}."
   echo
-  echo "Fleet rules: How the Fleet Works.md (01 Method/shared). Handle correspondence only."
+  if [ -n "$RULES_PAGE" ]; then
+    echo "Factory rules: $KIT/method/how-the-factory-works.md, and in the vault $RULES_PAGE. Handle correspondence only."
+  else
+    echo "Factory rules: $KIT/method/how-the-factory-works.md. Handle correspondence only."
+  fi
   echo
   echo "  1. Read each file listed below, in full, at the path given."
   echo "  2. Act on what is addressed to you. Where a letter and a covering"
   echo "     message differ, the letter governs."
   echo "  3. Write only when you are blocked or done. No acknowledgements, no"
-  echo "     status updates, no thanks. 400 words maximum. A letter is filed in"
+  echo "     status updates, no thanks. $LETTER_CAP words maximum. A letter is filed in"
   echo "     the recipient's directory and followed by a one-line SendMessage poke."
-  echo "  4. Once you have acted, move the letter to handled/. Never edit or"
+  echo "  4. Once you have acted, move the letter to $HANDLED_NAME/. Never edit or"
   echo "     delete a letter you did not write."
-  echo "  5. Broadcasts in everybody/ are edited in place by anyone and are"
-  echo "     never moved to handled/. Read them; do not file them."
+  echo "  5. Broadcasts in $BROADCAST_NAME/ are edited in place by anyone and are"
+  echo "     never moved to $HANDLED_NAME/. Read them; do not file them."
   echo
   echo "Anything still in your directory afterwards is outstanding by design."
   echo "When nothing is left to act on, end your turn normally."
@@ -210,19 +215,3 @@ emit_headers() {
 } >&2
 
 exit 2
-
-# ---------------------------------------------------------------------------
-# Structured alternative, if exit 2 + stderr does not behave as expected on
-# 2.1.276. Replace the block above with a stdout JSON document and exit 0:
-#
-#   printf '%s\n' "$(jq -n --arg r "$instructions" '{
-#     hookSpecificOutput: {
-#       hookEventName: "Stop",
-#       permissionDecision: "block",
-#       permissionDecisionReason: $r
-#     }}')"
-#   exit 0
-#
-# Precedence between the exit code and this JSON is not documented. Test one,
-# do not emit both.
-# ---------------------------------------------------------------------------

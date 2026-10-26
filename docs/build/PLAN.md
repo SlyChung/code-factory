@@ -30,9 +30,9 @@ Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; wi
 
 ## M4 · Hooks
 
-- [ ] Write fence, inbox drain, usage gate and capcheck read their settings from `factory.toml`; behaviour unchanged.
-- [ ] Tests for each, including: the fence refuses outside a lane and fails closed on bad config; the drain blocks a stop with unread mail; the gate stops at its threshold and treats a missing meter as stopped.
-- [ ] **Check:** all tests green, real counts in PROGRESS.
+- [x] Write fence, inbox drain, usage gate and capcheck read their settings from `factory.toml`; behaviour unchanged.
+- [x] Tests for each, including: the fence refuses outside a lane and fails closed on bad config; the drain blocks a stop with unread mail; the gate stops at its threshold and treats a missing meter as stopped.
+- [x] **Check:** all tests green, real counts in PROGRESS.
 
 ## M5 · Commands
 

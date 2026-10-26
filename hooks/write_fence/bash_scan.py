@@ -1,9 +1,9 @@
 """
-bash_scan.py -- a best-effort reader of Bash command text for the ELIOT enforcement hook.
+bash_scan.py -- a best-effort reader of Bash command text for the factory's write fence.
 
 What it is for
-    Spec [[Enforcement Hook]] section 4 says it plainly: "Bash sees command text, not
-    the files a command opens." This module reads the command text and reports the
+    The fence's rule says it plainly: "Bash sees command text, not the files a command
+    opens." (decision.py below is the fence's hook.py, which took over its role.) This module reads the command text and reports the
     paths that text NAMES as things to be read, written, created, deleted or searched.
     decision.py then puts each named path through the same rules the file tools get.
 

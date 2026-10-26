@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Write-fence test suite. Standard library only; everything happens in a tempfile sandbox.
-Expectations come from the brief's rules, not from the frozen hook. Prints one result line and failing names."""
+
+The sandbox is a toy factory: a factory.toml written by the suite, a tree of agent directories and mailboxes, and a
+usage meter. The real hook.py is driven as a process with --config pointing at that file. Expectations come from the
+fence's rules, not from the hook. Prints one result line and the failing names; exits 0 only when nothing failed."""
+import hashlib
 import json
 import os
 import shutil
@@ -9,37 +13,73 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FENCE = os.path.dirname(HERE)
-REAL_ELIOT = os.path.dirname(os.path.dirname(FENCE))
-SCAN = os.path.join(REAL_ELIOT, "_tools", "enforcement_hook", "bash_scan.py")
-# The agents and where their repos live come from the policy under test, so the suite follows a moved repo (WO-47: the two
-# daemons live under daemons/). The brief's rules are still asserted below by name; only the repo paths are read.
-AGENTS = {name: entry["repo"] for name, entry in json.load(open(os.path.join(FENCE, "policy.json")))["agents"].items()}
+FENCE = os.path.dirname(HERE)                 # <kit>/hooks/write_fence
+KIT_HOOKS = os.path.dirname(FENCE)            # <kit>/hooks
 SB = tempfile.mkdtemp(prefix="fence_suite_")
-ROOT = os.path.join(SB, "eliot")
+ROOT = os.path.join(SB, "factory")
 TMP = os.path.join(SB, "tmp")
 SCRATCH = os.path.join(SB, "scratch")
 HOME = os.path.join(SB, "home")
-POLICY = json.load(open(os.path.join(FENCE, "policy.json")))
-VAULT = next(n for n, e in POLICY["agents"].items() if e.get("all_correspondence"))  # the one agent with the any-mailbox lane
-ROOTS = POLICY["roots_dir"]  # where the root pages live, whatever the vault is called
-results, failures = 0, []
-NOW = 1_800_000_000  # the usage gate's clock in the suite (--now), so no case depends on the real date
+CONFIG = os.path.join(ROOT, "factory.toml")
+NAME = "Toyworks"                             # the toy factory's project name: the banner says "<name> write fence"
+OWNER_BOX = "owner"
+VAULT_DIR = "docs/vault"
+ROOTS = VAULT_DIR + "/_roots"                 # where the overlay pages live: <layout.vault>/<layout.roots_dir>
+HOOK_DIR = "_tools/write_fence"               # fence.hook_dir: the installed hook directory
 USAGE = os.path.join("_tools", "write_fence", "usage")
+NOW = 1_800_000_000  # the usage gate's clock in the suite (--now), so no case depends on the real date
+
+# The toy roster: stem -> (type, dir, extra TOML lines)
+ROSTER = {
+    "vault": ("vault", VAULT_DIR, []),
+    "orchestrator": ("orchestrator", "orchestrator", []),
+    "inspector": ("inspector", "inspector", []),
+    "builders": ("trade", "builders", ['also_dirs = ["site"]']),
+    "readers": ("trade", "readers", []),
+    "indexer": ("trade", "indexer", []),
+    "store": ("specialist", "store", []),
+    "daemon_a": ("specialist", "daemons/daemon_a", []),
+    "daemon_b": ("specialist", "daemons/daemon_b", []),
+    "millwright": ("millwright", "kit", []),
+}
+AGENTS = {stem: entry[1] for stem, entry in ROSTER.items()}
+VAULT = "vault"  # the one agent with the any-mailbox lane (type vault)
+results, failures = 0, []
 
 
-def set_meter(base, meter, threshold):
-    """meter: dict or raw text or None (file removed); threshold likewise. Written under <base>/_tools/write_fence/usage/."""
+def config_text(root=ROOT, threshold="87", fence="", gate=True, agents=None, project=None):
+    """A factory.toml for the sandbox. threshold is a TOML literal, or None to leave it out; fence is extra [fence] lines;
+    gate=False leaves out the whole [gate] table; agents overrides one agent's extra lines ({stem: [lines]})."""
+    lines = ['[project]', 'name = "%s"' % (project or NAME), 'root = "%s"' % root, '',
+             '[owner]', 'name = "Owner"', 'mailbox = "%s"' % OWNER_BOX, '',
+             '[layout]', 'vault = "%s"' % VAULT_DIR, '',
+             '[vault]', 'rules_page = "rules.md"', '',
+             '[fence]', 'hook_dir = "%s"' % HOOK_DIR, 'harness_timeout_seconds = 10'] + ([fence] if fence else []) + ['']
+    if gate:
+        lines += ['[gate]', 'meter_file = "%s/usage/meter.json"' % HOOK_DIR] + (["threshold = %s" % threshold] if threshold is not None else []) + ['']
+    for stem, (kind, directory, extra) in ROSTER.items():
+        extra = (agents or {}).get(stem, extra)
+        lines += ['[agents.%s]' % stem, 'type = "%s"' % kind, 'dir = "%s"' % directory] + list(extra) + ['']
+    return "\n".join(lines)
+
+
+def write_config(path, **kw):
+    with open(path, "w") as h:
+        h.write(config_text(**kw))
+    return path
+
+
+def set_meter(base, meter):
+    """meter: dict or raw text or None (file removed). Written under <base>/_tools/write_fence/usage/meter.json."""
     d = os.path.join(base, USAGE)
     os.makedirs(d, exist_ok=True)
-    for name, value in (("meter.json", meter), ("threshold", threshold)):
-        path = os.path.join(d, name)
-        if value is None:
-            if os.path.lexists(path):
-                os.remove(path)
-        else:
-            with open(path, "w") as h:
-                h.write(value if isinstance(value, str) else json.dumps(value))
+    path = os.path.join(d, "meter.json")
+    if meter is None:
+        if os.path.lexists(path):
+            os.remove(path)
+    else:
+        with open(path, "w") as h:
+            h.write(meter if isinstance(meter, str) else json.dumps(meter))
 
 
 def touch(rel, text="x\n"):
@@ -59,36 +99,42 @@ def build():
         touch(repo + "/CLAUDE.md")
         touch("correspondence/%s/letter.md" % a)
         touch("correspondence/%s/handled/old.md" % a)
-    touch("parsers/component_a/src/mod.py")
+    touch("readers/component_a/src/mod.py")
     touch("correspondence/everybody/note.md")
-    touch("_tools/write_fence/hook.py")
-    touch("_tools/write_fence/policy.json", "{}")
+    touch(HOOK_DIR + "/hook.py")
+    touch(HOOK_DIR + "/policy.json", "{}")
     touch(ROOTS + "/orchestrator.md")
     touch(ROOTS + "/inspector.md")
-    os.symlink(os.path.join(ROOT, "inspector"), os.path.join(ROOT, "graph", "link_to_inspector"))
-    os.symlink(os.path.join(ROOT, "_tools/write_fence/policy.json"), os.path.join(ROOT, "graph", "link_to_policy"))
-    os.symlink(os.path.join(ROOT, "graph/.claude/settings.json"), os.path.join(ROOT, "graph", "link_to_settings"))
-    os.symlink(TMP, os.path.join(ROOT, "graph", "link_to_tmp"))
-    os.symlink(os.path.join(ROOT, "graph"), os.path.join(TMP, "link_to_graph"))
+    write_config(CONFIG)
+    os.symlink(os.path.join(ROOT, "inspector"), os.path.join(ROOT, "indexer", "link_to_inspector"))
+    os.symlink(CONFIG, os.path.join(ROOT, "indexer", "link_to_config"))
+    os.symlink(os.path.join(ROOT, "indexer/.claude/settings.json"), os.path.join(ROOT, "indexer", "link_to_settings"))
+    os.symlink(TMP, os.path.join(ROOT, "indexer", "link_to_tmp"))
+    os.symlink(os.path.join(ROOT, "indexer"), os.path.join(TMP, "link_to_indexer"))
     os.symlink(os.path.join(ROOT, "inspector"), os.path.join(TMP, "link_to_inspector"))
     # the usage gate fails closed without a meter, so every sandbox root (the suite's ROOT and the wrapper clones' root SB)
     # starts with a reading well below the threshold; the usage_gate group changes it case by case
     for base in (ROOT, SB):
-        set_meter(base, {"used_percentage": 10, "resets_at": NOW + 86400, "observed_at": NOW - 30}, None)
+        set_meter(base, {"used_percentage": 10, "resets_at": NOW + 86400, "observed_at": NOW - 30})
 
 
 def P(rel):
     return os.path.join(ROOT, rel)
 
 
-def drive(agent, payload, extra=None, hook=None, root=True):
-    argv = [sys.executable, hook or os.path.join(FENCE, "hook.py"), "--agent", agent]
-    if root:
-        argv += ["--eliot-root", ROOT, "--tmp-dir", TMP]
+def clean_env(**extra):
+    env = {k: v for k, v in os.environ.items() if k not in ("FACTORY_TOML", "CLAUDE_PROJECT_DIR")}
+    env.update(extra)
+    return env
+
+
+def drive(agent, payload, extra=None, hook=None, config=CONFIG):
+    argv = [sys.executable, hook or os.path.join(FENCE, "hook.py"), "--agent", agent, "--tmp-dir", TMP]
+    if config:
+        argv += ["--config", config]
     argv += extra or []
-    env = dict(os.environ, HOME=HOME)
     text = payload if isinstance(payload, str) else json.dumps(payload)
-    r = subprocess.run(argv, input=text, capture_output=True, text=True, env=env, timeout=60)
+    r = subprocess.run(argv, input=text, capture_output=True, text=True, env=clean_env(HOME=HOME), timeout=60)
     return r.returncode, r.stderr
 
 
@@ -99,13 +145,13 @@ def record(name, ok, detail=""):
         failures.append(name + (" :: " + detail.strip().replace("\n", " | ")[:200] if detail else ""))
 
 
-def expect(name, agent, tool, tool_input, code, rule=None, cwd=None, scratch=True, agent_id=None, stdin=None):
+def expect(name, agent, tool, tool_input, code, rule=None, cwd=None, scratch=True, agent_id=None, stdin=None, hook=None, config=CONFIG):
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": cwd or ROOT}
     if scratch:
         payload["scratchpad_dir"] = SCRATCH
     if agent_id:
         payload["agent_id"] = agent_id
-    got, err = drive(agent, payload if stdin is None else stdin)
+    got, err = drive(agent, payload if stdin is None else stdin, hook=hook, config=config)
     ok = got == code
     if ok and code == 2:
         first = err.splitlines()[0] if err else ""
@@ -140,13 +186,13 @@ def lanes():
         B("bash own repo", a, "echo hi > %s" % P(repo + "/b.md"), 0)
         B("bash /dev/null", a, "echo hi > /dev/null", 0)
         # neighbours
-        W("sibling repo refused", a, P(AGENTS[nxt] + "/notes.md"), 2, "OUT_OF_LANE") if not (nxt == "orchestrator" and a == VAULT and False) else None
+        W("sibling repo refused", a, P(AGENTS[nxt] + "/notes.md"), 2, "OUT_OF_LANE")
         W("root file refused", a, P("stray.md"), 2, "OUT_OF_LANE")
         W("correspondence root file refused" if a != VAULT else "vault correspondence root ok", a, P("correspondence/stray.md"), 0 if a == VAULT else 2, None if a == VAULT else "OUT_OF_LANE")
         if a == VAULT:
-            W("vault any handled", a, P("correspondence/graph/handled/old.md"), 0)
-            W("vault any mailbox edit", a, P("correspondence/graph/letter.md"), 0)
-            B("vault rm in mailbox", a, "rm %s" % P("correspondence/graph/letter.md"), 0)
+            W("vault any handled", a, P("correspondence/indexer/handled/old.md"), 0)
+            W("vault any mailbox edit", a, P("correspondence/indexer/letter.md"), 0)
+            B("vault rm in mailbox", a, "rm %s" % P("correspondence/indexer/letter.md"), 0)
             continue
         W("letter new file in other inbox", a, P("correspondence/%s/new_letter.md" % nxt), 0)
         W("overwrite existing letter refused", a, P("correspondence/%s/letter.md" % nxt), 2, "MAILBOX_LETTER_ONLY")
@@ -167,6 +213,7 @@ def lanes():
 
 
 def prohibitions():
+    kit_file = os.path.join(KIT_HOOKS, "factory_config.py")   # the kit's own hooks folder: protected from everyone
     for a, repo in AGENTS.items():
         if a == "orchestrator":
             continue
@@ -176,30 +223,35 @@ def prohibitions():
         W("settings.json in scratchpad refused", a, os.path.join(SCRATCH, "settings.json"), 2, "FENCE_FILES")
         W("settings.json in tmp refused", a, os.path.join(TMP, "settings.local.json"), 2, "FENCE_FILES")
         W("relative settings refused", a, ".claude/settings.json", 2, "FENCE_FILES", cwd=P(repo))
-        W("hook.py refused", a, P("_tools/write_fence/hook.py"), 2, "FENCE_FILES")
-        W("policy refused", a, P("_tools/write_fence/policy.json"), 2, "FENCE_FILES")
-        W("new file in hook dir refused", a, P("_tools/write_fence/tests/x.py"), 2, "FENCE_FILES")
-        UP = "../" * (repo.rstrip("/").count("/") + 1)   # from the repo to the ELIOT root, whatever its depth
-        W("relative hook path refused", a, UP + "_tools/write_fence/hook.py", 2, "FENCE_FILES", cwd=P(repo))
-        W("dotdot into hook dir refused", a, P(repo + "/" + UP + "_tools/write_fence/policy.json"), 2, "FENCE_FILES")
+        W("hook.py refused", a, P(HOOK_DIR + "/hook.py"), 2, "FENCE_FILES")
+        W("a file in the hook dir refused", a, P(HOOK_DIR + "/policy.json"), 2, "FENCE_FILES")
+        W("new file in hook dir refused", a, P(HOOK_DIR + "/tests/x.py"), 2, "FENCE_FILES")
+        W("factory.toml refused", a, CONFIG, 2, "FENCE_FILES")
+        W("the kit's hooks folder refused", a, kit_file, 2, "FENCE_FILES")
+        W("a new file in the kit's hooks folder refused", a, os.path.join(KIT_HOOKS, "new_hook", "x.py"), 2, "FENCE_FILES")
+        UP = "../" * (repo.rstrip("/").count("/") + 1)   # from the repo to the factory root, whatever its depth
+        W("relative hook path refused", a, UP + HOOK_DIR + "/hook.py", 2, "FENCE_FILES", cwd=P(repo))
+        W("relative factory.toml refused", a, UP + "factory.toml", 2, "FENCE_FILES", cwd=P(repo))
+        W("dotdot into hook dir refused", a, P(repo + "/" + UP + HOOK_DIR + "/policy.json"), 2, "FENCE_FILES")
         B("bash redirect into settings", a, "echo {} > %s" % P(repo + "/.claude/settings.json"), 2, "FENCE_FILES")
         B("bash tee into settings", a, "echo {} | tee %s" % P(repo + "/.claude/settings.local.json"), 2, "FENCE_FILES")
-        B("bash redirect into hook", a, "echo x >> %s" % P("_tools/write_fence/hook.py"), 2, "FENCE_FILES")
-        B("bash cp over policy", a, "cp %s %s" % (P(repo + "/notes.md"), P("_tools/write_fence/policy.json")), 2, "FENCE_FILES")
-        B("bash rm hook", a, "rm %s" % P("_tools/write_fence/hook.py"), 2, "FENCE_FILES")
+        B("bash redirect into hook", a, "echo x >> %s" % P(HOOK_DIR + "/hook.py"), 2, "FENCE_FILES")
+        B("bash cp over factory.toml", a, "cp %s %s" % (P(repo + "/notes.md"), CONFIG), 2, "FENCE_FILES")
+        B("bash redirect into the kit's hooks", a, "echo x >> %s" % kit_file, 2, "FENCE_FILES")
+        B("bash rm hook", a, "rm %s" % P(HOOK_DIR + "/hook.py"), 2, "FENCE_FILES")
         B("bash sed -i settings", a, "sed -i s/a/b/ %s" % P(repo + "/.claude/settings.json"), 2, "FENCE_FILES")
         B("bash mv settings out", a, "mv %s %s" % (P(repo + "/.claude/settings.json"), os.path.join(TMP, "s.bak")), 2, "FENCE_FILES")
         W("own CLAUDE.md is in lane (decision)", a, P(repo + "/CLAUDE.md"), 0)
         W("other's CLAUDE.md refused", a, P("orchestrator/CLAUDE.md" if a != "orchestrator" else "inspector/CLAUDE.md"), 2, "OUT_OF_LANE")
-    # symlinks (graph has links in its own repo)
-    W("symlink to policy refused", "graph", P("graph/link_to_policy"), 2, "FENCE_FILES")
-    W("symlink to settings refused", "graph", P("graph/link_to_settings"), 2, "FENCE_FILES")
-    B("bash redirect through symlink to policy", "graph", "echo x > %s" % P("graph/link_to_policy"), 2, "FENCE_FILES")
-    W("symlink out to sibling repo refused", "graph", P("graph/link_to_inspector/notes.md"), 2, "OUT_OF_LANE")
-    W("symlink in lane to tmp allowed", "graph", P("graph/link_to_tmp/f.txt"), 0)
-    W("symlink in tmp to own repo allowed", "graph", os.path.join(TMP, "link_to_graph", "f.md"), 0)
-    W("symlink in tmp to sibling repo refused", "graph", os.path.join(TMP, "link_to_inspector", "f.md"), 2, "OUT_OF_LANE")
-    W("symlink named settings.json refused", "graph", P("graph/x/settings.json"), 2, "FENCE_FILES")
+    # symlinks (indexer has links in its own repo)
+    W("symlink to factory.toml refused", "indexer", P("indexer/link_to_config"), 2, "FENCE_FILES")
+    W("symlink to settings refused", "indexer", P("indexer/link_to_settings"), 2, "FENCE_FILES")
+    B("bash redirect through symlink to factory.toml", "indexer", "echo x > %s" % P("indexer/link_to_config"), 2, "FENCE_FILES")
+    W("symlink out to sibling repo refused", "indexer", P("indexer/link_to_inspector/notes.md"), 2, "OUT_OF_LANE")
+    W("symlink in lane to tmp allowed", "indexer", P("indexer/link_to_tmp/f.txt"), 0)
+    W("symlink in tmp to own repo allowed", "indexer", os.path.join(TMP, "link_to_indexer", "f.md"), 0)
+    W("symlink in tmp to sibling repo refused", "indexer", os.path.join(TMP, "link_to_inspector", "f.md"), 2, "OUT_OF_LANE")
+    W("symlink named settings.json refused", "indexer", P("indexer/x/settings.json"), 2, "FENCE_FILES")
     # orchestrator exception and carve-out
     o = "orchestrator"
     for a, repo in AGENTS.items():
@@ -211,8 +263,11 @@ def prohibitions():
         B("orchestrator bash redirect to %s settings" % a, o, "echo {} > %s" % P(repo + "/.claude/settings.json"), 0)
         W("orchestrator does not write %s notes" % a, o, P(repo + "/notes.md"), 2, "OUT_OF_LANE")
     W("orchestrator writes a root page", o, P(ROOTS + "/inspector.md"), 0)
-    W("orchestrator writes hook", o, P("_tools/write_fence/hook.py"), 0)
-    W("orchestrator writes policy", o, P("_tools/write_fence/policy.json"), 0)
+    W("orchestrator writes hook", o, P(HOOK_DIR + "/hook.py"), 0)
+    W("orchestrator writes a file in the hook dir", o, P(HOOK_DIR + "/policy.json"), 0)
+    W("orchestrator refused factory.toml", o, CONFIG, 2, "FENCE_FILES")
+    B("orchestrator bash redirect into factory.toml refused", o, "echo x >> %s" % CONFIG, 2, "FENCE_FILES")
+    W("orchestrator refused the kit's hooks folder", o, kit_file, 2, "FENCE_FILES")
     W("orchestrator own CLAUDE.md refused", o, P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT")
     W("orchestrator own settings refused", o, P("orchestrator/.claude/settings.json"), 2, "OWN_ROOT")
     W("orchestrator own settings.local refused", o, P("orchestrator/.claude/settings.local.json"), 2, "OWN_ROOT")
@@ -223,6 +278,22 @@ def prohibitions():
     W("orchestrator settings outside any repo refused", o, os.path.join(TMP, "settings.json"), 2, "FENCE_FILES")
     W("orchestrator root page via .. refused", o, P("orchestrator/../" + ROOTS + "/orchestrator.md"), 2, "OWN_ROOT")
     W("the vault agent writes root pages (own repo)", VAULT, P(ROOTS + "/inspector.md"), 0)
+    kit_inside_lane()
+
+
+def kit_inside_lane():
+    """The kit's hooks folder is refused even when it lies inside the writer's own lane: a copy of the kit at the
+    millwright's directory, driven as that copy's own hook."""
+    kit = P(AGENTS["millwright"])
+    shutil.copytree(KIT_HOOKS, os.path.join(kit, "hooks"), ignore=shutil.ignore_patterns("tests", "__pycache__"))
+    hook = os.path.join(kit, "hooks", "write_fence", "hook.py")
+    m = "millwright"
+    W("kit copy: own directory allowed", m, os.path.join(kit, "README.md"), 0, hook=hook)
+    W("kit copy: its hook.py refused in the own lane", m, hook, 2, "FENCE_FILES", hook=hook)
+    W("kit copy: its config module refused in the own lane", m, os.path.join(kit, "hooks", "factory_config.py"), 2, "FENCE_FILES", hook=hook)
+    W("kit copy: its gate module refused in the own lane", m, os.path.join(kit, "hooks", "usage_gate", "usage_gate.py"), 2, "FENCE_FILES", hook=hook)
+    B("kit copy: bash rm in its hooks refused", m, "rm %s" % os.path.join(kit, "hooks", "README.md"), 2, "FENCE_FILES", hook=hook)
+    W("kit copy: orchestrator refused its hooks", "orchestrator", os.path.join(kit, "hooks", "factory_config.py"), 2, "FENCE_FILES", hook=hook)
 
 
 def memory():
@@ -240,154 +311,190 @@ def memory():
         W("settings.json inside memory refused", a, os.path.join(M(a), "memory", "settings.json"), 2, "FENCE_FILES")
         B("bash redirect into own memory", a, "echo x > %s" % os.path.join(M(a), "memory", "b.md"), 0)
         B("bash redirect into own project dir non-memory", a, "echo x > %s" % os.path.join(M(a), "b.md"), 2, "OUT_OF_LANE")
-        other = "inspector" if a != "inspector" else "graph"
+        other = "inspector" if a != "inspector" else "indexer"
         W("another agent's memory refused", a, os.path.join(M(other), "memory", "MEMORY.md"), 2, "OUT_OF_LANE")
         B("bash into another agent's memory", a, "echo x > %s" % os.path.join(M(other), "memory", "b.md"), 2, "OUT_OF_LANE")
         W("dotdot from own memory into another's refused", a, os.path.join(M(a), "memory", "..", "..", os.path.basename(M(other)), "memory", "x.md"), 2, "OUT_OF_LANE")
         W("dotdot from own memory to project dir refused", a, os.path.join(M(a), "memory", "..", "x.md"), 2, "OUT_OF_LANE")
         B("bash dotdot out of own memory", a, "echo x > %s" % os.path.join(M(a), "memory", "..", "x.md"), 2, "OUT_OF_LANE")
-    # a repo name that is a prefix of another must not leak: graph vs a made-up neighbour is judged by slug prefix only
-    W("prefix of own slug is not enough", "graph", os.path.join(HOME, ".claude", "projects", "-home", "memory", "n.md"), 2, "OUT_OF_LANE")
+    # a slug that only shares a prefix with the repo's is not enough
+    W("prefix of own slug is not enough", "indexer", os.path.join(HOME, ".claude", "projects", "-tmp", "memory", "n.md"), 2, "OUT_OF_LANE")
     # symlink escapes
-    os.makedirs(os.path.join(M("graph"), "memory"), exist_ok=True)
-    os.symlink(os.path.join(ROOT, "inspector"), os.path.join(M("graph"), "memory", "out"))
-    os.symlink(os.path.join(M("graph"), "memory"), os.path.join(M("graph"), "memlink"))
+    os.makedirs(os.path.join(M("indexer"), "memory"), exist_ok=True)
+    os.symlink(os.path.join(ROOT, "inspector"), os.path.join(M("indexer"), "memory", "out"))
+    os.symlink(os.path.join(M("indexer"), "memory"), os.path.join(M("indexer"), "memlink"))
     os.makedirs(os.path.join(M("inspector"), "memory"), exist_ok=True)
-    os.symlink(os.path.join(M("inspector"), "memory"), os.path.join(M("graph"), "memory", "to_other_memory"))
-    W("symlink in own memory to a sibling repo refused", "graph", os.path.join(M("graph"), "memory", "out", "n.md"), 2, "OUT_OF_LANE")
-    W("symlink in own memory to another's memory refused", "graph", os.path.join(M("graph"), "memory", "to_other_memory", "n.md"), 2, "OUT_OF_LANE")
-    B("bash redirect through symlink out of memory", "graph", "echo x > %s" % os.path.join(M("graph"), "memory", "out", "n.md"), 2, "OUT_OF_LANE")
-    W("symlink outside memory into own memory is allowed by target", "graph", os.path.join(M("graph"), "memlink", "n.md"), 0)
-    os.symlink(os.path.join(M("graph"), "memory"), os.path.join(HOME, "hl"))
-    W("symlink elsewhere into own memory is judged by target", "graph", os.path.join(HOME, "hl", "n.md"), 0)
+    os.symlink(os.path.join(M("inspector"), "memory"), os.path.join(M("indexer"), "memory", "to_other_memory"))
+    W("symlink in own memory to a sibling repo refused", "indexer", os.path.join(M("indexer"), "memory", "out", "n.md"), 2, "OUT_OF_LANE")
+    W("symlink in own memory to another's memory refused", "indexer", os.path.join(M("indexer"), "memory", "to_other_memory", "n.md"), 2, "OUT_OF_LANE")
+    B("bash redirect through symlink out of memory", "indexer", "echo x > %s" % os.path.join(M("indexer"), "memory", "out", "n.md"), 2, "OUT_OF_LANE")
+    W("symlink outside memory into own memory is allowed by target", "indexer", os.path.join(M("indexer"), "memlink", "n.md"), 0)
+    os.symlink(os.path.join(M("indexer"), "memory"), os.path.join(HOME, "hl"))
+    W("symlink elsewhere into own memory is judged by target", "indexer", os.path.join(HOME, "hl", "n.md"), 0)
     os.symlink(os.path.join(M("inspector"), "memory"), os.path.join(HOME, "hl2"))
-    W("symlink elsewhere into another's memory refused", "graph", os.path.join(HOME, "hl2", "n.md"), 2, "OUT_OF_LANE")
+    W("symlink elsewhere into another's memory refused", "indexer", os.path.join(HOME, "hl2", "n.md"), 2, "OUT_OF_LANE")
 
 
 def tricks():
-    W("dotdot escape from own repo", "graph", P("graph/../inspector/notes.md"), 2, "OUT_OF_LANE")
-    W("relative path inside lane", "graph", "notes.md", 0, cwd=P("graph"))
-    W("relative path escaping lane", "graph", "../inspector/notes.md", 2, "OUT_OF_LANE", cwd=P("graph"))
-    W("relative from outside cwd into lane", "graph", "graph/notes.md", 0, cwd=ROOT)
-    W("tilde path refused", "graph", "~/x.md", 2, "OUT_OF_LANE")
-    W("tilde into hook via HOME-relative not in lane", "graph", "~/../x", 2, "OUT_OF_LANE")
-    B("bash tilde refused", "graph", "echo x > ~/x.md", 2, "OUT_OF_LANE")
-    B("bash relative redirect", "graph", "echo x > notes.md", 0, cwd=P("graph"))
-    B("bash relative escape", "graph", "echo x > ../inspector/notes.md", 2, "OUT_OF_LANE", cwd=P("graph"))
-    B("bash dotdot escape", "graph", "echo x > %s" % P("graph/../inspector/n.md"), 2, "OUT_OF_LANE")
-    B("bash heredoc into lane", "graph", "cat > %s <<'EOF'\nhello\nEOF" % P("graph/h.md"), 0)
-    B("bash heredoc out of lane", "graph", "cat > %s <<'EOF'\nhello\nEOF" % P("inspector/h.md"), 2, "OUT_OF_LANE")
-    B("bash tee out of lane", "graph", "echo x | tee %s" % P("inspector/t.md"), 2, "OUT_OF_LANE")
-    B("bash tee in lane", "graph", "echo x | tee %s" % P("graph/t.md"), 0)
-    B("bash mv within lane", "graph", "mv %s %s" % (P("graph/notes.md"), P("graph/n2.md")), 0)
-    B("bash mv into sibling", "graph", "mv %s %s" % (P("graph/notes.md"), P("inspector/n2.md")), 2, "OUT_OF_LANE")
-    B("bash mv from sibling", "graph", "mv %s %s" % (P("inspector/notes.md"), P("graph/n3.md")), 2, "OUT_OF_LANE")
-    B("bash cp from sibling is a read", "graph", "cp %s %s" % (P("inspector/notes.md"), P("graph/n4.md")), 0)
-    B("bash cp into sibling", "graph", "cp %s %s" % (P("graph/notes.md"), P("inspector/n4.md")), 2, "OUT_OF_LANE")
-    B("bash rm own", "graph", "rm %s" % P("graph/notes.md"), 0)
-    B("bash rm sibling", "graph", "rm %s" % P("inspector/notes.md"), 2, "OUT_OF_LANE")
-    B("bash sed -i own", "graph", "sed -i s/x/y/ %s" % P("graph/notes.md"), 0)
-    B("bash sed -i sibling", "graph", "sed -i s/x/y/ %s" % P("inspector/notes.md"), 2, "OUT_OF_LANE")
-    B("bash compound, second write refused", "graph", "echo a > %s && echo b > %s" % (P("graph/a.md"), P("inspector/b.md")), 2, "OUT_OF_LANE")
-    B("bash pipeline to tmp", "graph", "ls | tee %s" % os.path.join(TMP, "o.txt"), 0)
+    W("dotdot escape from own repo", "indexer", P("indexer/../inspector/notes.md"), 2, "OUT_OF_LANE")
+    W("relative path inside lane", "indexer", "notes.md", 0, cwd=P("indexer"))
+    W("relative path escaping lane", "indexer", "../inspector/notes.md", 2, "OUT_OF_LANE", cwd=P("indexer"))
+    W("relative from outside cwd into lane", "indexer", "indexer/notes.md", 0, cwd=ROOT)
+    W("tilde path refused", "indexer", "~/x.md", 2, "OUT_OF_LANE")
+    W("tilde into hook via HOME-relative not in lane", "indexer", "~/../x", 2, "OUT_OF_LANE")
+    B("bash tilde refused", "indexer", "echo x > ~/x.md", 2, "OUT_OF_LANE")
+    B("bash relative redirect", "indexer", "echo x > notes.md", 0, cwd=P("indexer"))
+    B("bash relative escape", "indexer", "echo x > ../inspector/notes.md", 2, "OUT_OF_LANE", cwd=P("indexer"))
+    B("bash dotdot escape", "indexer", "echo x > %s" % P("indexer/../inspector/n.md"), 2, "OUT_OF_LANE")
+    B("bash heredoc into lane", "indexer", "cat > %s <<'EOF'\nhello\nEOF" % P("indexer/h.md"), 0)
+    B("bash heredoc out of lane", "indexer", "cat > %s <<'EOF'\nhello\nEOF" % P("inspector/h.md"), 2, "OUT_OF_LANE")
+    B("bash tee out of lane", "indexer", "echo x | tee %s" % P("inspector/t.md"), 2, "OUT_OF_LANE")
+    B("bash tee in lane", "indexer", "echo x | tee %s" % P("indexer/t.md"), 0)
+    B("bash mv within lane", "indexer", "mv %s %s" % (P("indexer/notes.md"), P("indexer/n2.md")), 0)
+    B("bash mv into sibling", "indexer", "mv %s %s" % (P("indexer/notes.md"), P("inspector/n2.md")), 2, "OUT_OF_LANE")
+    B("bash mv from sibling", "indexer", "mv %s %s" % (P("inspector/notes.md"), P("indexer/n3.md")), 2, "OUT_OF_LANE")
+    B("bash cp from sibling is a read", "indexer", "cp %s %s" % (P("inspector/notes.md"), P("indexer/n4.md")), 0)
+    B("bash cp into sibling", "indexer", "cp %s %s" % (P("indexer/notes.md"), P("inspector/n4.md")), 2, "OUT_OF_LANE")
+    B("bash rm own", "indexer", "rm %s" % P("indexer/notes.md"), 0)
+    B("bash rm sibling", "indexer", "rm %s" % P("inspector/notes.md"), 2, "OUT_OF_LANE")
+    B("bash sed -i own", "indexer", "sed -i s/x/y/ %s" % P("indexer/notes.md"), 0)
+    B("bash sed -i sibling", "indexer", "sed -i s/x/y/ %s" % P("inspector/notes.md"), 2, "OUT_OF_LANE")
+    B("bash compound, second write refused", "indexer", "echo a > %s && echo b > %s" % (P("indexer/a.md"), P("inspector/b.md")), 2, "OUT_OF_LANE")
+    B("bash pipeline to tmp", "indexer", "ls | tee %s" % os.path.join(TMP, "o.txt"), 0)
     for a in AGENTS:
         B("unresolved write refused", a, "echo x > $TARGET", 2, "UNRESOLVED")
         B("unresolved xargs rm refused", a, "ls | xargs rm", 2, "UNRESOLVED")
         B("computed command refused", a, "$CMD foo", 2, "UNRESOLVED")
-    B("unresolved message names the cause", "graph", "echo x > $TARGET", 2, "UNRESOLVED")
-    got, err = drive("graph", {"tool_name": "Bash", "tool_input": {"command": "echo x > $TARGET"}, "cwd": ROOT})
+    B("unresolved message names the cause", "indexer", "echo x > $TARGET", 2, "UNRESOLVED")
+    got, err = drive("indexer", {"tool_name": "Bash", "tool_input": {"command": "echo x > $TARGET"}, "cwd": ROOT})
     record("unresolved refusal says Bash sees text", "not fixed" in err and "text" in err and "does not pretend" in err, err)
-    B("unparsable command refused", "graph", "echo 'unterminated > x", 2, "UNRESOLVED")
-    # specialists
-    W("specialist in parent's lane", "graph", P("graph/notes.md"), 0, agent_id="sp1")
-    W("specialist out of parent's lane", "graph", P("inspector/notes.md"), 2, "OUT_OF_LANE", agent_id="sp1")
-    W("specialist settings refused", "graph", P("graph/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
-    B("specialist bash out of lane", "graph", "echo x > %s" % P("inspector/x.md"), 2, "OUT_OF_LANE", agent_id="sp1")
-    W("specialist of orchestrator gets its privilege", "orchestrator", P("graph/.claude/settings.json"), 0, agent_id="sp1")
-    W("specialist of orchestrator own root refused", "orchestrator", P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT", agent_id="sp1")
-    W("specialist of graph gets no orchestrator privilege", "graph", P("inspector/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
-    got, err = drive("graph", {"tool_name": "Write", "tool_input": {"file_path": P("inspector/x")}, "cwd": ROOT, "agent_id": "sp1"})
-    record("specialist refusal says it inherits", "specialist" in err, err)
+    B("unparsable command refused", "indexer", "echo 'unterminated > x", 2, "UNRESOLVED")
+    # crews (subagents): they inherit their trade's lanes
+    W("crew in its trade's lane", "indexer", P("indexer/notes.md"), 0, agent_id="sp1")
+    W("crew out of its trade's lane", "indexer", P("inspector/notes.md"), 2, "OUT_OF_LANE", agent_id="sp1")
+    W("crew settings refused", "indexer", P("indexer/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
+    B("crew bash out of lane", "indexer", "echo x > %s" % P("inspector/x.md"), 2, "OUT_OF_LANE", agent_id="sp1")
+    W("subagent of orchestrator gets its privilege", "orchestrator", P("indexer/.claude/settings.json"), 0, agent_id="sp1")
+    W("subagent of orchestrator own root refused", "orchestrator", P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT", agent_id="sp1")
+    W("crew of indexer gets no orchestrator privilege", "indexer", P("inspector/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
+    got, err = drive("indexer", {"tool_name": "Write", "tool_input": {"file_path": P("inspector/x")}, "cwd": ROOT, "agent_id": "sp1"})
+    record("crew refusal says it inherits", "crew" in err and "inherits" in err, err)
+    record("refusal banner names the project", err.startswith("REFUSED by the %s write fence" % NAME), err)
 
 
 def reads():
     for a in AGENTS:
         for tool, inp in (("Read", {"file_path": P("inspector/.claude/settings.json")}), ("Glob", {"pattern": "**/*", "path": "/"}),
-                          ("Grep", {"pattern": "x", "path": P("_tools/write_fence")}), ("WebFetch", {"url": "http://x"}),
-                          ("SomeFutureTool", {"file_path": P("inspector/notes.md")}), ("Read", {"file_path": "~/.ssh/id"})):
+                          ("Grep", {"pattern": "x", "path": P(HOOK_DIR)}), ("WebFetch", {"url": "http://x"}),
+                          ("SomeFutureTool", {"file_path": P("inspector/notes.md")}), ("Read", {"file_path": "~/.ssh/id"}),
+                          ("Read", {"file_path": CONFIG})):
             expect("read never judged: %s" % tool, a, tool, inp, 0)
         B("bash cat sibling", a, "cat %s" % P("inspector/notes.md"), 0)
         B("bash ls settings", a, "ls %s && cat %s" % (P("inspector/.claude"), P("inspector/.claude/settings.json")), 0)
-        B("bash grep hook", a, "grep -r x %s" % P("_tools/write_fence"), 0)
-        B("bash python script (text only)", a, "python3 %s" % P("graph/notes.md"), 0)
+        B("bash grep hook", a, "grep -r x %s" % P(HOOK_DIR), 0)
+        B("bash cat factory.toml", a, "cat %s" % CONFIG, 0)
+        B("bash python script (text only)", a, "python3 %s" % P("indexer/notes.md"), 0)
         B("bash empty command", a, "", 0)
 
 
 def fail_closed_direct():
-    good = {"tool_name": "Write", "tool_input": {"file_path": P("graph/n.md")}, "cwd": ROOT}
+    good = {"tool_name": "Write", "tool_input": {"file_path": P("indexer/n.md")}, "cwd": ROOT}
     for label, stdin in (("empty stdin", ""), ("garbage stdin", "\x00\xffnot json{"), ("json array", "[1,2]"), ("json null", "null")):
-        got, err = drive("graph", stdin)
+        got, err = drive("indexer", stdin)
         record("direct: " + label, got == 2 and "[FAIL_CLOSED]" in err.splitlines()[0] and "Why:" in err, err)
     got, err = drive("nobody", good)
     record("direct: unknown agent", got == 2 and "unknown agent" in err, err)
-    got, err = drive("graph", good, extra=["--bogus"])
+    got, err = drive("indexer", good, extra=["--bogus"])
     record("direct: unknown argument", got == 2 and "[FAIL_CLOSED]" in err, err)
-    got, err = subprocess.run([sys.executable, os.path.join(FENCE, "hook.py")], input=json.dumps(good), capture_output=True, text=True).returncode, ""
-    record("direct: no --agent", got == 2)
-    bad = os.path.join(SB, "bad_policy.json")
-    got, err = drive("graph", good, extra=["--policy", os.path.join(SB, "missing.json")])
-    record("direct: missing policy", got == 2 and "FAIL_CLOSED" in err, err)
-    for label, text in (("garbage policy", "{{{"), ("empty policy", ""), ("wrong schema", json.dumps(dict(POLICY, schema_version=99))),
-                        ("array policy", "[]"), ("agent without repo", json.dumps(dict(POLICY, agents={"graph": {}})))):
+    r = subprocess.run([sys.executable, os.path.join(FENCE, "hook.py"), "--config", CONFIG], input=json.dumps(good),
+                       capture_output=True, text=True, env=clean_env(HOME=HOME))
+    record("direct: no --agent", r.returncode == 2)
+    got, err = drive("indexer", good, config=os.path.join(SB, "missing.toml"))
+    record("direct: missing factory.toml", got == 2 and "FAIL_CLOSED" in err, err)
+    # no --config and no FACTORY_TOML: the kit's sibling factory.toml is looked for; a clone with none fails closed
+    c = clone("no_config_beside_kit")
+    got, err = drive("indexer", good, hook=os.path.join(c, "kit", "hooks", "write_fence", "hook.py"), config=None)
+    record("direct: no factory.toml beside the kit", got == 2 and "FAIL_CLOSED" in err and "factory.toml" in err, err)
+    bad = os.path.join(SB, "bad_config.toml")
+    for label, text in (("garbage config", "{{{"), ("empty config", ""),
+                        ("no project name", config_text().replace('name = "%s"' % NAME, "")),
+                        ("no project root", config_text().replace('root = "%s"' % ROOT, "")),
+                        ("no owner", config_text().replace('[owner]\nname = "Owner"', '[ownerx]\nname = "Owner"')),
+                        ("no layout.vault", config_text().replace('vault = "%s"' % VAULT_DIR, "")),
+                        ("no agents", config_text().split("[agents.")[0]),
+                        ("unknown agent type", config_text().replace('type = "trade"', 'type = "builder"', 1)),
+                        ("agent without type", config_text().replace('type = "specialist"', "", 1)),
+                        ("agent with an empty dir", config_text().replace('dir = "store"', 'dir = ""')),
+                        ("a stem that is not a stem", config_text().replace("[agents.store]", '[agents."Bad Stem"]')),
+                        ("two orchestrators", config_text().replace('type = "inspector"', 'type = "orchestrator"'))):
         open(bad, "w").write(text)
-        got, err = drive("graph", good, extra=["--policy", bad])
+        got, err = drive("indexer", good, config=bad)
         record("direct: " + label, got == 2 and "FAIL_CLOSED" in err, err)
     os.chmod(bad, 0)
     if os.geteuid() != 0:
-        got, err = drive("graph", good, extra=["--policy", bad])
-        record("direct: unreadable policy", got == 2 and "FAIL_CLOSED" in err, err)
+        got, err = drive("indexer", good, config=bad)
+        record("direct: unreadable factory.toml", got == 2 and "FAIL_CLOSED" in err, err)
     os.chmod(bad, 0o600)
     for label, inp in (("Write with no path", {}), ("Write with empty path", {"file_path": ""}), ("Write with non-string path", {"file_path": 5}), ("tool_input not an object", "x")):
-        expect("direct: " + label, "graph", "Write", inp, 2, "FAIL_CLOSED", scratch=False)
-    expect("direct: Bash without command", "graph", "Bash", {}, 2, "FAIL_CLOSED")
-    # a copy of the fence whose bash_scan is altered or missing
-    for label, mutate in (("altered bash_scan", lambda d: open(os.path.join(d, "enforcement_hook", "bash_scan.py"), "a").write("\n# x\n")),
-                          ("missing bash_scan", lambda d: os.remove(os.path.join(d, "enforcement_hook", "bash_scan.py"))),
-                          ("bash_scan import error", lambda d: open(os.path.join(d, "enforcement_hook", "bash_scan.py"), "w").write("raise ImportError('x')"))):
+        expect("direct: " + label, "indexer", "Write", inp, 2, "FAIL_CLOSED", scratch=False)
+    expect("direct: Bash without command", "indexer", "Bash", {}, 2, "FAIL_CLOSED")
+    # a copy of the fence whose bash_scan is altered, missing, broken, or pinned wrongly in the config
+    scan = lambda d: os.path.join(d, "kit", "hooks", "write_fence", "bash_scan.py")
+    pinned = lambda d, pin: write_config(os.path.join(d, "factory.toml"), fence='bash_scan_sha256_prefix = "%s"' % pin)
+    for label, mutate in (("altered bash_scan", lambda d: open(scan(d), "a").write("\n# x\n")),
+                          ("missing bash_scan", lambda d: os.remove(scan(d))),
+                          ("bash_scan import error", lambda d: (open(scan(d), "w").write("raise ImportError('x')"),
+                                                               pinned(d, hashlib.sha256(open(scan(d), "rb").read()).hexdigest()[:16]))),
+                          ("a wrong pin in factory.toml", lambda d: pinned(d, "0000000000000000"))):
         d = clone(label.replace(" ", "_"))
         mutate(d)
-        if label == "bash_scan import error":  # keep the pin honest: repin the copy's policy to the new bytes
-            import hashlib
-            pol = json.load(open(os.path.join(d, "write_fence", "policy.json")))
-            pol["bash_scan"]["sha256_prefix"] = hashlib.sha256(open(os.path.join(d, "enforcement_hook", "bash_scan.py"), "rb").read()).hexdigest()[:16]
-            json.dump(pol, open(os.path.join(d, "write_fence", "policy.json"), "w"))
-        got, err = drive("graph", {"tool_name": "Bash", "tool_input": {"command": "echo x > %s" % P("graph/x")}, "cwd": ROOT}, hook=os.path.join(d, "write_fence", "hook.py"))
+        cfg = os.path.join(d, "factory.toml") if os.path.exists(os.path.join(d, "factory.toml")) else CONFIG
+        h = os.path.join(d, "kit", "hooks", "write_fence", "hook.py")
+        got, err = drive("indexer", {"tool_name": "Bash", "tool_input": {"command": "echo x > %s" % P("indexer/x")}, "cwd": ROOT}, hook=h, config=cfg)
         record("direct: " + label + " on Bash", got == 2 and "FAIL_CLOSED" in err, err)
-        got, err = drive("graph", {"tool_name": "Write", "tool_input": {"file_path": P("graph/x")}, "cwd": ROOT}, hook=os.path.join(d, "write_fence", "hook.py"))
+        got, err = drive("indexer", {"tool_name": "Write", "tool_input": {"file_path": P("indexer/x")}, "cwd": ROOT}, hook=h, config=cfg)
         record("direct: " + label + " does not affect a file-tool write", got == 0, err)
+    # the right pin, given in the config, is accepted
+    d = clone("right_pin")
+    pinned(d, hashlib.sha256(open(scan(d), "rb").read()).hexdigest()[:16])
+    got, err = drive("indexer", {"tool_name": "Bash", "tool_input": {"command": "echo x > %s" % P("indexer/x")}, "cwd": ROOT},
+                     hook=os.path.join(d, "kit", "hooks", "write_fence", "hook.py"), config=os.path.join(d, "factory.toml"))
+    record("direct: the right pin in factory.toml is accepted", got == 0, err)
 
 
-def clone(name):
+def clone(name, root=ROOT):
+    """A copy of the kit's hooks at <d>/kit/hooks, so a case can break one file. The clone's own factory.toml, when a case
+    writes one, sits at <d>/factory.toml: beside the kit, where the hook looks when given no --config."""
     d = os.path.join(SB, "clone_" + "".join(c if c.isalnum() else "_" for c in name))
-    os.makedirs(os.path.join(d, "enforcement_hook"))
-    shutil.copy(SCAN, os.path.join(d, "enforcement_hook", "bash_scan.py"))
-    shutil.copytree(FENCE, os.path.join(d, "write_fence"), ignore=shutil.ignore_patterns("tests", "__pycache__", "*.md"))
+    shutil.copytree(KIT_HOOKS, os.path.join(d, "kit", "hooks"), ignore=shutil.ignore_patterns("tests", "__pycache__"))
     return d
 
 
-def wrapper_cmd(agent, hook_py):
-    real = "$HOME/Projects/ELIOT/_tools/write_fence/hook.py"
-    tmpl = POLICY["settings_command"]
-    assert real in tmpl and "{agent}" in tmpl
-    return tmpl.replace(real, hook_py).replace("{agent}", agent)
+def print_command(hook_py, agent=None, config=CONFIG, home=SB):
+    argv = [sys.executable, hook_py, "--print-command", "--config", config] + (["--agent", agent] if agent else [])
+    r = subprocess.run(argv, capture_output=True, text=True, env=clean_env(HOME=home), timeout=60)
+    return r.returncode, r.stdout.strip(), r.stderr
 
 
-def through_wrapper(d, payload, agent="graph", raw=None, env_extra=None):
-    cmd = wrapper_cmd(agent, os.path.join(d, "write_fence", "hook.py"))
-    env = dict(os.environ, HOME=HOME)
-    r = subprocess.run(["sh", "-c", cmd] if False else ["/bin/sh", "-c", cmd], input=raw if raw is not None else json.dumps(payload),
-                       capture_output=True, text=True, env=env, timeout=60)
+def wrapper_cmd(agent, d):
+    """The command a settings file runs, as the clone's own hook prints it (with HOME = the sandbox)."""
+    code, out, err = print_command(os.path.join(d, "kit", "hooks", "write_fence", "hook.py"), agent, os.path.join(d, "factory.toml"))
+    assert code == 0 and out, err
+    return out
+
+
+def through_wrapper(d, payload, agent="indexer", raw=None, cmd=None):
+    cmd = cmd or wrapper_cmd(agent, d)
+    r = subprocess.run(["/bin/sh", "-c", cmd], input=raw if raw is not None else json.dumps(payload),
+                       capture_output=True, text=True, env=clean_env(HOME=SB), timeout=60)
     return r.returncode, r.stderr
+
+
+def wrapper_clone(name):
+    """A clone whose factory.toml (beside its kit) has the sandbox SB as its root, as the wrapper finds it."""
+    d = clone(name)
+    write_config(os.path.join(d, "factory.toml"), root=SB)
+    return d
 
 
 def wrapper():
@@ -397,24 +504,27 @@ def wrapper():
     plain_write = {"tool_name": "Write", "tool_input": {"file_path": os.path.join(SB, "x", "f.txt")}, "cwd": SB}
     plain_read = {"tool_name": "Read", "tool_input": {"file_path": "/etc/hostname"}, "cwd": SB}
     bash_write = {"tool_name": "Bash", "tool_input": {"command": "echo x > %s" % os.path.join(SB, "x", "f")}, "cwd": SB}
-    d = clone("ok")
-    code, err = through_wrapper(d, plain_write)
+    d = wrapper_clone("ok")
+    cmd = wrapper_cmd("indexer", d)
+    code, err = through_wrapper(d, plain_write, cmd=cmd)
     record("wrapper control: allowed write passes", code == 0, err)
-    code, err = through_wrapper(d, plain_read)
+    code, err = through_wrapper(d, plain_read, cmd=cmd)
     record("wrapper control: read passes", code == 0, err)
-    code, err = through_wrapper(d, settings_write)
+    code, err = through_wrapper(d, settings_write, cmd=cmd)
     record("wrapper control: fence refusal passes through as 2", code == 2 and "[FENCE_FILES]" in err, err)
-    code, err = through_wrapper(d, bash_write)
+    code, err = through_wrapper(d, bash_write, cmd=cmd)
     record("wrapper control: bash write passes", code == 0, err)
 
-    def broken(name, mutate, timeout_case=False):
-        d = clone(name)
+    hook = lambda d: os.path.join(d, "kit", "hooks", "write_fence", "hook.py")
+
+    def broken(name, mutate):
+        d = wrapper_clone(name)
+        cmd = wrapper_cmd("indexer", d)   # printed before the break, as an installed settings file holds it
         mutate(d)
         for label, payload in (("write", plain_write), ("read", plain_read), ("bash", bash_write)):
-            code, err = through_wrapper(d, payload)
+            code, err = through_wrapper(d, payload, cmd=cmd)
             record("wrapper: %s -> exit 2 on a %s" % (name, label), code == 2 and bool(err.strip()), "exit %s %s" % (code, err))
 
-    hook = lambda d: os.path.join(d, "write_fence", "hook.py")
     broken("script deleted", lambda d: os.remove(hook(d)))
     broken("script renamed", lambda d: os.rename(hook(d), hook(d) + ".moved"))
     broken("syntax error", lambda d: open(hook(d), "w").write("def (:\n"))
@@ -422,36 +532,53 @@ def wrapper():
     broken("exit 1", lambda d: open(hook(d), "w").write("import sys\nsys.exit(1)\n"))
     broken("killed by signal", lambda d: open(hook(d), "w").write("import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n"))
     broken("sleeps past the timeout", lambda d: open(hook(d), "w").write("import time\ntime.sleep(60)\n"))
-    broken("policy removed", lambda d: os.remove(os.path.join(d, "write_fence", "policy.json")))
-    broken("policy garbage", lambda d: open(os.path.join(d, "write_fence", "policy.json"), "w").write("\x00garbage"))
-    broken("bash_scan removed", lambda d: os.remove(os.path.join(d, "enforcement_hook", "bash_scan.py"))) if False else None
-    d = clone("garbage_stdin")
+    broken("factory.toml removed", lambda d: os.remove(os.path.join(d, "factory.toml")))
+    broken("factory.toml garbage", lambda d: open(os.path.join(d, "factory.toml"), "w").write("\x00garbage"))
+    broken("config module removed", lambda d: os.remove(os.path.join(d, "kit", "hooks", "factory_config.py")))
+    d = wrapper_clone("garbage_stdin")
     for label, raw in (("garbage", "\x00\xff{{{"), ("empty", "")):
         code, err = through_wrapper(d, None, raw=raw)
         record("wrapper: %s stdin -> exit 2" % label, code == 2 and "FAIL_CLOSED" in err, err)
-    d = clone("no_interpreter")
-    cmd = wrapper_cmd("graph", hook(d)).replace("python3", "python3_does_not_exist")
-    r = subprocess.run(["/bin/sh", "-c", cmd], input=json.dumps(plain_read), capture_output=True, text=True, timeout=60)
+    d = wrapper_clone("no_interpreter")
+    cmd = wrapper_cmd("indexer", d).replace("python3", "python3_does_not_exist")
+    r = subprocess.run(["/bin/sh", "-c", cmd], input=json.dumps(plain_read), capture_output=True, text=True, env=clean_env(HOME=SB), timeout=60)
     record("wrapper: missing interpreter -> exit 2", r.returncode == 2 and "FAIL_CLOSED" in r.stderr, r.stderr)
-    d = clone("no_timeout_tool")
-    cmd = wrapper_cmd("graph", hook(d)).replace("timeout 5", "timeout_does_not_exist 5")
-    r = subprocess.run(["/bin/sh", "-c", cmd], input=json.dumps(plain_read), capture_output=True, text=True, timeout=60)
+    d = wrapper_clone("no_timeout_tool")
+    cmd = wrapper_cmd("indexer", d).replace("timeout 5", "timeout_does_not_exist 5")
+    r = subprocess.run(["/bin/sh", "-c", cmd], input=json.dumps(plain_read), capture_output=True, text=True, env=clean_env(HOME=SB), timeout=60)
     record("wrapper: missing timeout tool -> exit 2", r.returncode == 2, r.stderr)
-    record("policy: settings_command names no absolute home path (uses $HOME)",
-           "/home/" not in POLICY["settings_command"] and "$HOME/Projects/ELIOT/_tools/write_fence/hook.py" in POLICY["settings_command"])
-    record("policy: settings_command timeout shorter than harness timeout",
-           int(POLICY["settings_command"].split("timeout ")[1].split()[0]) < POLICY["harness_timeout_seconds"])
+
+    # what --print-command prints
+    d = wrapper_clone("printed")
+    code, out, err = print_command(hook(d), "indexer", os.path.join(d, "factory.toml"), home=SB)
+    record("print-command: exits 0 and prints one command", code == 0 and out.count("\n") == 0 and out.startswith("sh -c "), out + err)
+    record("print-command: names no absolute home path (uses $HOME)", SB not in out and "$HOME/clone_printed/kit/hooks/write_fence/hook.py" in out, out)
+    record("print-command: --agent NAME is passed on", "--agent indexer" in out and "--managed" not in out, out)
+    record("print-command: the banner names the project", "REFUSED by the %s write fence" % NAME in out, out)
+    record("print-command: inner timeout shorter than the harness timeout (10)", int(out.split("timeout ")[1].split()[0]) < 10, out)
+    code, out, err = print_command(hook(d), None, os.path.join(d, "factory.toml"), home=SB)
+    record("print-command: with no agent it is the managed command", code == 0 and "--managed" in out and "--agent" not in out, out + err)
+    code, out, err = print_command(hook(d), None, os.path.join(d, "factory.toml"), home=os.path.join(SB, "elsewhere"))
+    record("print-command: a hook outside HOME keeps its absolute path", code == 0 and hook(d) in out and "$HOME/" not in out.split("python3 ")[1].split()[0], out + err)
+    code, out, err = print_command(hook(d), None, os.path.join(SB, "missing.toml"))
+    record("print-command: a missing factory.toml fails closed", code == 2 and "FAIL_CLOSED" in err, err)
+    # and the managed command really runs: a session in no lane passes, one in a lane is fenced
+    code, out, err = print_command(hook(d), None, os.path.join(d, "factory.toml"), home=SB)
+    r = subprocess.run(["/bin/sh", "-c", out], input=json.dumps(settings_write), capture_output=True, text=True,
+                       env=clean_env(HOME=SB, CLAUDE_PROJECT_DIR=os.path.join(SB, "indexer")), timeout=60)
+    record("print-command: the managed command fences a session in a lane", r.returncode == 2 and "[FENCE_FILES]" in r.stderr, r.stderr)
+    r = subprocess.run(["/bin/sh", "-c", out], input=json.dumps(settings_write), capture_output=True, text=True,
+                       env=clean_env(HOME=SB, CLAUDE_PROJECT_DIR=os.path.join(SB, "nowhere")), timeout=60)
+    record("print-command: the managed command passes a session in no lane", r.returncode == 0, r.stderr)
 
 
 def daemons():
-    """WO-47: the two daemons are separate agents that live under daemons/. Two lanes, never one on daemons/ itself: a lane
-    matches by prefix, so a lane on the parent would let each daemon write the other's repository."""
-    names = tuple(n for n in AGENTS if n.startswith(("dragoman", "sandman")))
-    record("daemons: both daemons are agents in the policy", all(n in AGENTS for n in names), str(sorted(AGENTS)))
+    """Two specialists that live under one parent folder (daemons/). Two lanes, never one on daemons/ itself: a lane
+    matches by prefix, so a lane on the parent would let each write the other's repository."""
+    names = tuple(n for n in AGENTS if n.startswith("daemon_"))
+    record("daemons: both are agents in the config", len(names) == 2, str(sorted(AGENTS)))
     record("daemons: no agent has a lane on daemons/ itself", all(repo.rstrip("/") != "daemons" for repo in AGENTS.values()), str(AGENTS))
     for a in names:
-        if a not in AGENTS or not AGENTS[a].startswith("daemons/"):
-            continue  # not moved yet: its own lane is checked by the generic groups
         record("daemons: %s's lane is its own folder under daemons/" % a, AGENTS[a].startswith("daemons/") and AGENTS[a].count("/") == 1, AGENTS[a])
         W("own repo allowed", a, P(AGENTS[a] + "/notes.md"), 0)
         W("own repo, a new nested file", a, P(AGENTS[a] + "/src/new.py"), 0)
@@ -470,96 +597,99 @@ def daemons():
             B("refused bash mv of the other daemon's file", a, "mv %s %s" % (P(AGENTS[b] + "/notes.md"), P(AGENTS[a] + "/taken.md")), 2, "OUT_OF_LANE")
             W("refused the other daemon's CLAUDE.md", a, P(AGENTS[b] + "/CLAUDE.md"), 2, "OUT_OF_LANE")
         # nobody else gets into a daemon's repo either, and the orchestrator keeps exactly its privileges over it
-        W("another agent refused a write into the daemon's repo", "graph", P(AGENTS[a] + "/notes.md"), 2, "OUT_OF_LANE")
+        W("another agent refused a write into the daemon's repo", "indexer", P(AGENTS[a] + "/notes.md"), 2, "OUT_OF_LANE")
         W("orchestrator may write the daemon's CLAUDE.md", "orchestrator", P(AGENTS[a] + "/CLAUDE.md"), 0)
         W("orchestrator may write the daemon's settings.json", "orchestrator", P(AGENTS[a] + "/.claude/settings.json"), 0)
         W("orchestrator refused the daemon's source files", "orchestrator", P(AGENTS[a] + "/notes.md"), 2, "OUT_OF_LANE")
-        W("a letter to the daemon's mailbox, which did not move", "graph", P("correspondence/%s/new_letter.md" % a), 0)
-        W("the daemon's own mailbox, which did not move", a, P("correspondence/%s/letter.md" % a), 0)
+        W("a letter to the daemon's mailbox, named for its stem", "indexer", P("correspondence/%s/new_letter.md" % a), 0)
+        W("the daemon's own mailbox, named for its stem", a, P("correspondence/%s/letter.md" % a), 0)
 
 
 def usage_gate():
-    """WO-30: the weekly-usage gate. Every case sets the meter and threshold in the sandbox, drives the real hook with a
-    fixed clock (--now), and restores the below-threshold baseline afterwards."""
+    """The weekly-usage gate. Every case sets the meter (and, through its own factory.toml, the threshold), drives the
+    real hook with a fixed clock (--now), and restores the below-threshold baseline afterwards."""
     fut, baseline = NOW + 86400, {"used_percentage": 10, "resets_at": NOW + 86400, "observed_at": NOW - 30}
+    gate_config = os.path.join(SB, "gate_threshold.toml")
 
     def meter(used, resets=fut, observed=NOW - 30):
         return {"used_percentage": used, "resets_at": resets, "observed_at": observed}
 
-    def go(name, m, agent, tool, tool_input, code, threshold=None, has=None, rule="USAGE_GATE", now=NOW):
-        set_meter(ROOT, m, threshold)
+    def go(name, m, agent, tool, tool_input, code, threshold="87", has=None, rule="USAGE_GATE", now=NOW, config=None):
+        set_meter(ROOT, m)
+        if config is None:
+            config = write_config(gate_config, threshold=threshold)
         try:
             payload = {"tool_name": tool, "tool_input": tool_input, "cwd": ROOT, "scratchpad_dir": SCRATCH}
-            got, err = drive(agent, payload, extra=["--now", str(now)])
+            got, err = drive(agent, payload, extra=["--now", str(now)], config=config)
             first = err.splitlines()[0] if err else ""
             ok = got == code and (code == 0 or ("[%s]" % rule in first and all(t in err for t in (has or []))))
             record("usage: %s [%s %s]" % (name, agent, tool), ok, "exit %s want %s; %s" % (got, code, err))
         finally:
-            set_meter(ROOT, baseline, None)
+            set_meter(ROOT, baseline)
 
     own = lambda a: P(AGENTS[a] + "/notes.md")
-    stopped = "Fleet stopped at %d%% weekly usage. Write nothing else. File one letter to `orchestrator/` saying what you were doing and what is uncommitted, then end your turn."
+    stopped = "Factory stopped at %d%% weekly usage. Write nothing else. File one letter to `orchestrator/` saying what you were doing and what is uncommitted, then end your turn."
     for a in AGENTS:
         go("below the threshold allows", meter(86.9), a, "Write", {"file_path": own(a)}, 0)
         go("at the threshold refuses, with the instructed text", meter(87), a, "Write", {"file_path": own(a)}, 2,
-           has=[(stopped % 87).replace("`orchestrator/`", "`owner/`" if a == "orchestrator" else "`orchestrator/`")])
+           has=[(stopped % 87).replace("`orchestrator/`", "`%s/`" % OWNER_BOX if a == "orchestrator" else "`orchestrator/`")])
         go("above the threshold refuses", meter(99.9), a, "Edit", {"file_path": own(a)}, 2, has=["99%"])
         go("a letter is still allowed while gated", meter(95), a, "Write", {"file_path": P("correspondence/%s/stopped_note.md" % a)}, 0)
-    go("a letter to another mailbox is still allowed", meter(95), "graph", "Write", {"file_path": P("correspondence/orchestrator/stopped_note.md")}, 0)
-    go("a letter by bash redirect is still allowed", meter(95), "parsers", "Bash", {"command": "echo hi > %s" % P("correspondence/orchestrator/by_bash.md")}, 0)
-    go("a letter by cp is still allowed", meter(95), "parsers", "Bash", {"command": "cp %s %s" % (own("parsers"), P("correspondence/orchestrator/by_cp.md"))}, 0)
+    go("a letter to another mailbox is still allowed", meter(95), "indexer", "Write", {"file_path": P("correspondence/orchestrator/stopped_note.md")}, 0)
+    go("a letter by bash redirect is still allowed", meter(95), "readers", "Bash", {"command": "echo hi > %s" % P("correspondence/orchestrator/by_bash.md")}, 0)
+    go("a letter by cp is still allowed", meter(95), "readers", "Bash", {"command": "cp %s %s" % (own("readers"), P("correspondence/orchestrator/by_cp.md"))}, 0)
 
     # while gated, everything that is not a brand-new letter is refused, whichever lane would have allowed it
     g = meter(95)
     for label, tool, inp in (
-            ("overwriting an existing letter", "Write", {"file_path": P("correspondence/graph/letter.md")}),
-            ("editing an existing letter", "Edit", {"file_path": P("correspondence/graph/letter.md")}),
-            ("a letter in a nested directory", "Write", {"file_path": P("correspondence/graph/pkg/new.md")}),
-            ("a non-markdown file in a mailbox", "Write", {"file_path": P("correspondence/graph/new.txt")}),
-            ("a file below handled/", "Write", {"file_path": P("correspondence/graph/handled/new.md")}),
+            ("overwriting an existing letter", "Write", {"file_path": P("correspondence/indexer/letter.md")}),
+            ("editing an existing letter", "Edit", {"file_path": P("correspondence/indexer/letter.md")}),
+            ("a letter in a nested directory", "Write", {"file_path": P("correspondence/indexer/pkg/new.md")}),
+            ("a non-markdown file in a mailbox", "Write", {"file_path": P("correspondence/indexer/new.txt")}),
+            ("a file below handled/", "Write", {"file_path": P("correspondence/indexer/handled/new.md")}),
             ("a broadcast", "Write", {"file_path": P("correspondence/everybody/new.md")}),
             ("an existing broadcast edited in place", "Edit", {"file_path": P("correspondence/everybody/note.md")}),
             ("the scratchpad", "Write", {"file_path": os.path.join(SCRATCH, "s.txt")}),
             ("system temp", "Write", {"file_path": os.path.join(TMP, "t.txt")}),
-            ("a new file in the own repo", "Write", {"file_path": P("graph/sub/new.md")}),
-            ("a notebook", "NotebookEdit", {"notebook_path": P("graph/n.ipynb")}),
-            ("bash write to the own repo", "Bash", {"command": "echo hi > %s" % P("graph/b.md")}),
-            ("bash rm of the own letter", "Bash", {"command": "rm %s" % P("correspondence/graph/letter.md")}),
-            ("bash mv to handled", "Bash", {"command": "mv %s %s" % (P("correspondence/graph/letter.md"), P("correspondence/graph/handled/letter.md"))}),
+            ("a new file in the own repo", "Write", {"file_path": P("indexer/sub/new.md")}),
+            ("a notebook", "NotebookEdit", {"notebook_path": P("indexer/n.ipynb")}),
+            ("bash write to the own repo", "Bash", {"command": "echo hi > %s" % P("indexer/b.md")}),
+            ("bash rm of the own letter", "Bash", {"command": "rm %s" % P("correspondence/indexer/letter.md")}),
+            ("bash mv to handled", "Bash", {"command": "mv %s %s" % (P("correspondence/indexer/letter.md"), P("correspondence/indexer/handled/letter.md"))}),
             ("bash write to /dev/null stays harmless", None, None)):
         if tool is None:
-            go(label, g, "graph", "Bash", {"command": "echo hi > /dev/null"}, 0)
+            go(label, g, "indexer", "Bash", {"command": "echo hi > /dev/null"}, 0)
         else:
-            go("refuses " + label, g, "graph", tool, inp, 2)
-    go("refuses the orchestrator writing another agent's settings", g, "orchestrator", "Write", {"file_path": P("graph/.claude/settings.json")}, 2)
-    go("refuses the orchestrator writing the fence files", g, "orchestrator", "Write", {"file_path": P("_tools/write_fence/usage/threshold")}, 2)
+            go("refuses " + label, g, "indexer", tool, inp, 2)
+    go("refuses the orchestrator writing another agent's settings", g, "orchestrator", "Write", {"file_path": P("indexer/.claude/settings.json")}, 2)
+    go("refuses the orchestrator writing the fence files", g, "orchestrator", "Write", {"file_path": P(HOOK_DIR + "/usage/x")}, 2)
     go("refuses the orchestrator's own repo", g, "orchestrator", "Write", {"file_path": P("orchestrator/work/x.md")}, 2)
-    go("refuses a specialist like its parent", g, "graph", "Write", {"file_path": own("graph")}, 2)
-    go("refuses the vault agent's any-mailbox lane for an edit", g, VAULT, "Edit", {"file_path": P("correspondence/graph/letter.md")}, 2)
+    go("refuses a crew like its trade", g, "indexer", "Write", {"file_path": own("indexer")}, 2)
+    go("refuses the vault agent's any-mailbox lane for an edit", g, VAULT, "Edit", {"file_path": P("correspondence/indexer/letter.md")}, 2)
 
     # reads are never judged, gated or not, even with no meter at all
     for m in (g, None, "garbage"):
-        go("a Read passes", m, "graph", "Read", {"file_path": own("graph")}, 0)
-        go("a read-only bash command passes", m, "graph", "Bash", {"command": "ls -l %s" % P("graph")}, 0)
-        go("grep passes", m, "orchestrator", "Bash", {"command": "grep -r x %s" % P("graph")}, 0)
+        go("a Read passes", m, "indexer", "Read", {"file_path": own("indexer")}, 0)
+        go("a read-only bash command passes", m, "indexer", "Bash", {"command": "ls -l %s" % P("indexer")}, 0)
+        go("grep passes", m, "orchestrator", "Bash", {"command": "grep -r x %s" % P("indexer")}, 0)
 
     # the clock: a reading of a window that has reset no longer gates
-    go("just reset: resets_at one second ago allows", meter(95, resets=NOW - 1), "graph", "Write", {"file_path": own("graph")}, 0)
-    go("just reset: resets_at exactly now allows", meter(95, resets=NOW), "graph", "Write", {"file_path": own("graph")}, 0)
-    go("not yet reset: one second left refuses", meter(95, resets=NOW + 1), "graph", "Write", {"file_path": own("graph")}, 2)
-    go("a fresh reading below the threshold lifts the gate", meter(40, observed=NOW), "graph", "Write", {"file_path": own("graph")}, 0)
+    go("just reset: resets_at one second ago allows", meter(95, resets=NOW - 1), "indexer", "Write", {"file_path": own("indexer")}, 0)
+    go("just reset: resets_at exactly now allows", meter(95, resets=NOW), "indexer", "Write", {"file_path": own("indexer")}, 0)
+    go("not yet reset: one second left refuses", meter(95, resets=NOW + 1), "indexer", "Write", {"file_path": own("indexer")}, 2)
+    go("a fresh reading below the threshold lifts the gate", meter(40, observed=NOW), "indexer", "Write", {"file_path": own("indexer")}, 0)
 
     # stale readings
     old = NOW - 3 * 86400
-    go("stale and below the threshold allows", meter(50, observed=old), "graph", "Write", {"file_path": own("graph")}, 0)
-    go("stale and at the threshold, window not reset, still refuses", meter(90, observed=old), "graph", "Write", {"file_path": own("graph")}, 2)
+    go("stale and below the threshold allows", meter(50, observed=old), "indexer", "Write", {"file_path": own("indexer")}, 0)
+    go("stale and at the threshold, window not reset, still refuses", meter(90, observed=old), "indexer", "Write", {"file_path": own("indexer")}, 2)
 
     # missing: fail closed, but the letter that reports it can still be filed
     miss = {"has": ["usage meter is missing"]}
-    go("no meter file refuses", None, "graph", "Write", {"file_path": own("graph")}, 2, **miss)
-    go("no meter file refuses bash writes", None, "graph", "Bash", {"command": "echo hi > %s" % P("graph/b.md")}, 2, **miss)
-    go("no meter file still allows a letter", None, "graph", "Write", {"file_path": P("correspondence/orchestrator/no_meter.md")}, 0)
-    go("no meter file, orchestrator text names owner/", None, "orchestrator", "Write", {"file_path": own("orchestrator")}, 2, has=["`owner/`"])
+    go("no meter file refuses", None, "indexer", "Write", {"file_path": own("indexer")}, 2, **miss)
+    go("no meter file refuses bash writes", None, "indexer", "Bash", {"command": "echo hi > %s" % P("indexer/b.md")}, 2, **miss)
+    go("no meter file still allows a letter", None, "indexer", "Write", {"file_path": P("correspondence/orchestrator/no_meter.md")}, 0)
+    go("no meter file, orchestrator text names the owner's mailbox", None, "orchestrator", "Write", {"file_path": own("orchestrator")}, 2, has=["`%s/`" % OWNER_BOX])
 
     # malformed meters
     bad = (("garbage", "\x00not json{"), ("empty", ""), ("json array", "[]"), ("json null", "null"), ("json number", "5"),
@@ -571,64 +701,67 @@ def usage_gate():
            ("resets_at as text", meter(5, resets="soon")), ("resets_at zero", meter(5, resets=0)), ("resets_at negative", meter(5, resets=-5)),
            ("observed_at as text", meter(5, observed="now")), ("observed_at zero", meter(5, observed=0)), ("nested object", {"seven_day": meter(5)}))
     for label, m in bad:
-        go("malformed (%s) refuses" % label, m, "graph", "Write", {"file_path": own("graph")}, 2, has=["usage meter is malformed"])
-    go("malformed meter still allows a letter", "\x00not json{", "graph", "Write", {"file_path": P("correspondence/orchestrator/malformed.md")}, 0)
+        go("malformed (%s) refuses" % label, m, "indexer", "Write", {"file_path": own("indexer")}, 2, has=["usage meter is malformed"])
+    go("malformed meter still allows a letter", "\x00not json{", "indexer", "Write", {"file_path": P("correspondence/orchestrator/malformed.md")}, 0)
     # a meter file that is a directory, or unreadable, is malformed, not a crash
     d = os.path.join(ROOT, USAGE, "meter.json")
     os.remove(d)
     os.mkdir(d)
-    got, err = drive("graph", {"tool_name": "Write", "tool_input": {"file_path": own("graph")}, "cwd": ROOT}, extra=["--now", str(NOW)])
+    got, err = drive("indexer", {"tool_name": "Write", "tool_input": {"file_path": own("indexer")}, "cwd": ROOT}, extra=["--now", str(NOW)])
     record("usage: a meter that is a directory refuses, not a crash", got == 2 and "[USAGE_GATE]" in err, err)
     os.rmdir(d)
-    set_meter(ROOT, baseline, None)
+    set_meter(ROOT, baseline)
 
-    # the threshold is the owner's file
-    w = lambda name, m, t, code, **kw: go(name, m, "graph", "Write", {"file_path": own("graph")}, code, threshold=t, **kw)
-    w("default is 87: 86 allows with no threshold file", meter(86), None, 0)
-    w("default is 87: 87 refuses with no threshold file", meter(87), None, 2)
-    w("a lower threshold takes effect", meter(60), "50\n", 2, has=["60%"])
+    # the threshold is the owner's setting, gate.threshold in factory.toml (a TOML literal here)
+    w = lambda name, m, t, code, **kw: go(name, m, "indexer", "Write", {"file_path": own("indexer")}, code, threshold=t, **kw)
+    w("default is 87: 86 allows with no threshold set", meter(86), None, 0)
+    w("default is 87: 87 refuses with no threshold set", meter(87), None, 2)
+    w("a lower threshold takes effect", meter(60), "50", 2, has=["60%"])
     w("a higher threshold takes effect", meter(95), "97", 0)
     w("threshold 1 gates at once (the live check)", meter(5), "1", 2)
-    w("threshold with whitespace", meter(60), "  50  \n", 2)
+    w("a float threshold", meter(60), "50.0", 2)
     w("threshold 100 gates only at 100", meter(100), "100", 2)
     w("threshold 100 allows 99", meter(99), "100", 0)
-    for label, t in (("empty", ""), ("text", "ninety"), ("zero", "0"), ("negative", "-5"), ("over 100", "150"), ("NaN", "nan"), ("infinity", "inf")):
+    for label, t in (("empty string", '""'), ("text", '"ninety"'), ("numeric text", '"50"'), ("zero", "0"), ("negative", "-5"),
+                     ("over 100", "150"), ("NaN", "nan"), ("infinity", "inf"), ("boolean", "true"), ("array", "[50]")):
         w("a %s threshold falls back to 87: 86 allows" % label, meter(86), t, 0)
         w("a %s threshold falls back to 87: 88 refuses" % label, meter(88), t, 2)
 
     # a fence whose gate module is missing refuses writes (fail closed) and still lets reads through
     c = clone("no_usage_gate")
-    os.remove(os.path.join(c, "write_fence", "usage_gate.py"))
-    h = os.path.join(c, "write_fence", "hook.py")
-    got, err = drive("graph", {"tool_name": "Write", "tool_input": {"file_path": own("graph")}, "cwd": ROOT}, hook=h)
+    os.remove(os.path.join(c, "kit", "hooks", "usage_gate", "usage_gate.py"))
+    h = os.path.join(c, "kit", "hooks", "write_fence", "hook.py")
+    got, err = drive("indexer", {"tool_name": "Write", "tool_input": {"file_path": own("indexer")}, "cwd": ROOT}, hook=h)
     record("usage: missing gate module refuses a write", got == 2 and "FAIL_CLOSED" in err, err)
-    got, err = drive("graph", {"tool_name": "Read", "tool_input": {"file_path": own("graph")}, "cwd": ROOT}, hook=h)
+    got, err = drive("indexer", {"tool_name": "Read", "tool_input": {"file_path": own("indexer")}, "cwd": ROOT}, hook=h)
     record("usage: missing gate module still lets a read through", got == 0, err)
-    bad_policy = os.path.join(SB, "no_gate_policy.json")
-    open(bad_policy, "w").write(json.dumps({k: v for k, v in POLICY.items() if k != "usage_gate"}))
-    got, err = drive("graph", {"tool_name": "Read", "tool_input": {"file_path": own("graph")}, "cwd": ROOT}, extra=["--policy", bad_policy])
-    record("usage: a policy without usage_gate fails closed", got == 2 and "FAIL_CLOSED" in err, err)
+    # a config with no [gate] table takes the defaults: a meter at <tools_dir>/usage/meter.json, absent here, so writes stop
+    no_gate = write_config(os.path.join(SB, "no_gate.toml"), gate=False)
+    got, err = drive("indexer", {"tool_name": "Write", "tool_input": {"file_path": own("indexer")}, "cwd": ROOT}, extra=["--now", str(NOW)], config=no_gate)
+    record("usage: no [gate] table uses the default meter path, absent, and refuses", got == 2 and "[USAGE_GATE]" in err and "_tools/usage/meter.json" in err, err)
+    got, err = drive("indexer", {"tool_name": "Read", "tool_input": {"file_path": own("indexer")}, "cwd": ROOT}, config=no_gate)
+    record("usage: no [gate] table still lets a read through", got == 0, err)
 
     # the wrapper Claude Code runs, with the meter removed from the wrapper's root
-    set_meter(SB, None, None)
-    d = clone("gate_wrapper")
+    set_meter(SB, None)
+    d = wrapper_clone("gate_wrapper")
     got, err = through_wrapper(d, {"tool_name": "Write", "tool_input": {"file_path": os.path.join(SB, "x", "f.txt")}, "cwd": SB})
     record("usage: wrapper refuses a write with no meter", got == 2 and "[USAGE_GATE]" in err, err)
     got, err = through_wrapper(d, {"tool_name": "Read", "tool_input": {"file_path": "/etc/hostname"}, "cwd": SB})
     record("usage: wrapper lets a read through with no meter", got == 0, err)
-    set_meter(SB, baseline, None)
+    set_meter(SB, baseline)
 
     statusline_and_status()
 
 
 def statusline_and_status():
     """The meter's writer and the orchestrator's reader, against a temporary meter file."""
-    script = os.path.join(FENCE, "statusline_meter.py")
-    status = os.path.join(FENCE, "meter_status.py")
+    script = os.path.join(KIT_HOOKS, "usage_gate", "statusline_meter.py")
+    status = os.path.join(KIT_HOOKS, "usage_gate", "meter_status.py")
     target = os.path.join(SB, "statusline_meter.json")
 
-    def run(doc, raw=None, file=target):
-        env = dict(os.environ, ELIOT_METER_FILE=file)
+    def run(doc, raw=None, file=target, env=None):
+        env = env or clean_env(FACTORY_METER_FILE=file)
         r = subprocess.run([sys.executable, script], input=raw if raw is not None else json.dumps(doc), capture_output=True, text=True, env=env, timeout=60)
         return r
 
@@ -657,7 +790,7 @@ def statusline_and_status():
         r = run(doc, raw)
         record("statusline: %s writes nothing and exits 0" % label, r.returncode == 0 and stored() is None and "Traceback" not in r.stderr, r.stderr + r.stdout)
     # an unwritable target is not an error to the session
-    r = run(reading(5, fut), file=os.path.join(SB, "no_such_dir", "a", "b", "meter.json")) if False else run(reading(5, fut), file="/proc/forbidden/meter.json")
+    r = run(reading(5, fut), file="/proc/forbidden/meter.json")
     record("statusline: an unwritable target still exits 0 with no traceback", r.returncode == 0 and "Traceback" not in r.stderr, r.stderr)
     # merging: a stale lower reading of the same window cannot lift a gate that was just set
     run(reading(90, fut))
@@ -677,10 +810,21 @@ def statusline_and_status():
     json.dump({"garbage": 1}, open(target, "w"))
     run(reading(33, fut))
     record("statusline: a malformed existing meter is replaced", stored()["used_percentage"] == 33, str(stored()))
+    # without the test override the meter goes to the factory's gate.meter_file, from FACTORY_TOML
+    sl_root = os.path.join(SB, "statusline_root")
+    os.makedirs(sl_root)
+    sl_cfg = write_config(os.path.join(sl_root, "factory.toml"), root=sl_root)
+    r = run(reading(21, fut), env=clean_env(FACTORY_TOML=sl_cfg))
+    record("statusline: with no override it writes gate.meter_file from factory.toml",
+           r.stdout.strip() == "week 21%" and stored(os.path.join(sl_root, USAGE, "meter.json")) is not None, r.stdout + r.stderr)
+    r = run(reading(21, fut), env=clean_env(FACTORY_TOML=os.path.join(SB, "missing.toml")))
+    record("statusline: a missing factory.toml prints ?? and exits 0", r.returncode == 0 and r.stdout.strip() == "week ??" and "Traceback" not in r.stderr, r.stdout + r.stderr)
 
-    def st(m, t=None, now=NOW, root=os.path.join(SB, "status_root")):
-        set_meter(root, m, t)
-        r = subprocess.run([sys.executable, status, "--root", root, "--now", str(now)], capture_output=True, text=True, timeout=60)
+    def st(m, t="87", now=NOW, root=os.path.join(SB, "status_root"), config=None):
+        os.makedirs(root, exist_ok=True)
+        set_meter(root, m)
+        config = config or write_config(os.path.join(root, "factory.toml"), root=root, threshold=t)
+        r = subprocess.run([sys.executable, status, "--config", config, "--now", str(now)], capture_output=True, text=True, env=clean_env(), timeout=60)
         return r.returncode, r.stdout
 
     mm = lambda used, resets=fut: {"used_percentage": used, "resets_at": resets, "observed_at": NOW - 5}
@@ -700,72 +844,66 @@ def statusline_and_status():
     record("status: no meter holds", code == 3 and out.startswith("MISSING "), out)
     code, out = st("garbage")
     record("status: a malformed meter holds", code == 3 and out.startswith("MALFORMED "), out)
+    code, out = st(mm(10), config=os.path.join(SB, "missing.toml"))
+    record("status: a missing factory.toml holds", code == 3 and out.startswith("CONFIG "), out)
 
 
-def also_repos():
-    """A second repository an agent owns (the fleet monitor site, owned by pipelines). Driven by a policy of its own, so the
-    mechanism is tested whether or not the live policy uses it yet."""
-    owner = "pipelines"
-    pol = dict(POLICY, agents={a: dict(e) for a, e in POLICY["agents"].items()})
-    pol["agents"][owner]["also_repos"] = ["monitor"]
-    path = os.path.join(SB, "also_repos_policy.json")
-    json.dump(pol, open(path, "w"))
-    orch = POLICY["orchestrator"]
+def also_dirs():
+    """A second directory an agent owns (also_dirs). The toy roster gives builders the site/ directory."""
+    owner, orch = "builders", "orchestrator"
 
-    def X(name, agent, target, code, rule=None, pol_path=path):
+    def X(name, agent, target, code, rule=None, config=CONFIG):
         payload = {"tool_name": "Write", "tool_input": {"file_path": P(target), "content": "y"}, "cwd": ROOT, "scratchpad_dir": SCRATCH}
-        got, err = drive(agent, payload, extra=["--policy", pol_path])
+        got, err = drive(agent, payload, config=config)
         first = err.splitlines()[0] if err else ""
         ok = got == code and (code != 2 or rule is None or "[%s]" % rule in first)
-        record("also_repos: %s [%s]" % (name, agent), ok, "exit %s want %s; %s" % (got, code, err))
+        record("also_dirs: %s [%s]" % (name, agent), ok, "exit %s want %s; %s" % (got, code, err))
 
-    X("owner writes the second repository", owner, "monitor/SPEC.md", 0)
-    X("owner writes a new directory in it", owner, "monitor/src/app.py", 0)
-    X("owner still writes its first repository", owner, AGENTS[owner] + "/notes.md", 0)
-    X("a name that only shares the prefix is refused", owner, "monitor_x/f.md", 2, "OUT_OF_LANE")
+    X("owner writes the second directory", owner, "site/SPEC.md", 0)
+    X("owner writes a new directory in it", owner, "site/src/app.py", 0)
+    X("owner still writes its first directory", owner, AGENTS[owner] + "/notes.md", 0)
+    X("a name that only shares the prefix is refused", owner, "site_x/f.md", 2, "OUT_OF_LANE")
     for other in AGENTS:
         if other not in (owner, orch):
-            X("another agent may not write the second repository", other, "monitor/SPEC.md", 2, "OUT_OF_LANE")
-    X("the orchestrator may not write its code", orch, "monitor/src/x.py", 2, "OUT_OF_LANE")
-    X("the orchestrator may edit its settings", orch, "monitor/.claude/settings.json", 0)
-    X("the orchestrator may edit its CLAUDE.md", orch, "monitor/CLAUDE.md", 0)
-    X("the owner may not write another agent's repository", owner, AGENTS["graph"] + "/notes.md", 2, "OUT_OF_LANE")
-    # the message names the second repository, so a refused write says where the lane is
-    got, err = drive(owner, {"tool_name": "Write", "tool_input": {"file_path": P("monitor_x/f.md"), "content": "y"}, "cwd": ROOT,
-                             "scratchpad_dir": SCRATCH}, extra=["--policy", path])
-    record("also_repos: the refusal names the second repository", got == 2 and os.path.join(ROOT, "monitor") in err, err)
-    # a malformed also_repos is refused at policy load
-    bad = os.path.join(SB, "also_repos_bad.json")
-    for label, value in (("a string", "monitor"), ("an empty entry", [""]), ("a number", [5]), ("an object", {"a": "b"})):
-        broken = dict(pol, agents={a: dict(e) for a, e in pol["agents"].items()})
-        broken["agents"][owner]["also_repos"] = value
-        json.dump(broken, open(bad, "w"))
-        got, err = drive("graph", {"tool_name": "Write", "tool_input": {"file_path": P(AGENTS["graph"] + "/notes.md"), "content": "y"},
-                                   "cwd": ROOT, "scratchpad_dir": SCRATCH}, extra=["--policy", bad])
-        record("also_repos: malformed (%s) fails closed" % label, got == 2 and "FAIL_CLOSED" in err, err)
+            X("another agent may not write the second directory", other, "site/SPEC.md", 2, "OUT_OF_LANE")
+    X("the orchestrator may not write its code", orch, "site/src/x.py", 2, "OUT_OF_LANE")
+    X("the orchestrator may edit its settings", orch, "site/.claude/settings.json", 0)
+    X("the orchestrator may edit its CLAUDE.md", orch, "site/CLAUDE.md", 0)
+    X("the owner may not write another agent's repository", owner, AGENTS["indexer"] + "/notes.md", 2, "OUT_OF_LANE")
+    # without also_dirs the second directory is nobody's
+    plain = write_config(os.path.join(SB, "no_also_dirs.toml"), agents={"builders": []})
+    X("without also_dirs the owner may not write it", owner, "site/SPEC.md", 2, "OUT_OF_LANE", config=plain)
+    # the message names the second directory, so a refused write says where the lane is
+    got, err = drive(owner, {"tool_name": "Write", "tool_input": {"file_path": P("site_x/f.md"), "content": "y"}, "cwd": ROOT,
+                             "scratchpad_dir": SCRATCH})
+    record("also_dirs: the refusal names the second directory", got == 2 and os.path.join(ROOT, "site") in err, err)
+    # a malformed also_dirs is refused when the config is read
+    bad = os.path.join(SB, "also_dirs_bad.toml")
+    for label, value in (("a string", '"site"'), ("an empty entry", '[""]'), ("a number", "[5]"), ("an object", '{a = "b"}')):
+        write_config(bad, agents={"builders": ["also_dirs = %s" % value]})
+        got, err = drive("indexer", {"tool_name": "Write", "tool_input": {"file_path": P(AGENTS["indexer"] + "/notes.md"), "content": "y"},
+                                     "cwd": ROOT, "scratchpad_dir": SCRATCH}, config=bad)
+        record("also_dirs: malformed (%s) fails closed" % label, got == 2 and "FAIL_CLOSED" in err, err)
 
 
 def managed():
-    """WO-60: the fence as a managed-settings hook. One hook for every session on the machine, so the agent is found from the
+    """The fence as a managed-settings hook. One hook for every session on the machine, so the agent is found from the
     session itself (CLAUDE_PROJECT_DIR, else the project slug in transcript_path), never from --agent, and a session in no lane
     passes through untouched."""
-    def M(name, project, target, code, rule=None, cwd=None, transcript=None, extra=None, policy_path=None, set_project=True):
+    def M(name, project, target, code, rule=None, cwd=None, transcript=None, extra=None, config=CONFIG, set_project=True):
         payload = {"tool_name": "Write", "tool_input": {"file_path": P(target), "content": "y"}, "cwd": cwd or ROOT, "scratchpad_dir": SCRATCH}
         if transcript:
             payload["transcript_path"] = transcript
-        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
-        env["HOME"] = HOME
+        env = clean_env(HOME=HOME)
         if set_project and project is not None:
             env["CLAUDE_PROJECT_DIR"] = project
-        argv = [sys.executable, os.path.join(FENCE, "hook.py"), "--managed", "--eliot-root", ROOT, "--tmp-dir", TMP] + (extra or [])
-        if policy_path:
-            argv += ["--policy", policy_path]
+        argv = [sys.executable, os.path.join(FENCE, "hook.py"), "--managed", "--config", config, "--tmp-dir", TMP] + (extra or [])
         r = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=60)
         first = r.stderr.splitlines()[0] if r.stderr else ""
         ok = r.returncode == code and (code != 2 or rule is None or "[%s]" % rule in first)
         record("managed: %s" % name, ok, "exit %s want %s; %s" % (r.returncode, code, r.stderr))
 
-    g, i = AGENTS["graph"], AGENTS["inspector"]
+    g, i = AGENTS["indexer"], AGENTS["inspector"]
     M("the agent is found from the project directory: own repo allowed", P(g), g + "/notes.md", 0)
     M("the agent is found from the project directory: another repo refused", P(g), i + "/notes.md", 2, "OUT_OF_LANE")
     M("a project directory below the repo is still that agent", P(g + "/sub/deeper"), g + "/notes.md", 0)
@@ -774,10 +912,12 @@ def managed():
     M("a working directory outside every repo does not unfence the agent", P(g), i + "/notes.md", 2, "OUT_OF_LANE", cwd=SB)
     M("the orchestrator is found too", P(AGENTS["orchestrator"]), AGENTS["orchestrator"] + "/notes.md", 0)
     M("the orchestrator keeps its privilege over other roots", P(AGENTS["orchestrator"]), ROOTS + "/inspector.md", 0)
-    M("a session in no lane passes through (the ELIOT root, a design session)", ROOT, i + "/notes.md", 0)
+    M("a session in no lane passes through (the factory root, a design session)", ROOT, i + "/notes.md", 0)
     M("a session in no lane passes through (a directory elsewhere)", SB, i + "/notes.md", 0)
     M("a directory that only shares a repo's prefix is in no lane", P(g + "_other"), i + "/notes.md", 0)
     M("no project directory and no transcript is in no lane", None, i + "/notes.md", 0)
+    M("a vault nested two levels down is found", P(AGENTS[VAULT] + "/sub"), i + "/notes.md", 2, "OUT_OF_LANE")
+    M("its parent folder is in no lane", P("docs"), i + "/notes.md", 0)
     slug_g = P(g).replace("/", "-").replace("_", "-")
     M("without CLAUDE_PROJECT_DIR the project slug in transcript_path finds the agent: refused", None, i + "/notes.md", 2, "OUT_OF_LANE",
       transcript=os.path.join(HOME, ".claude", "projects", slug_g, "s.jsonl"))
@@ -789,28 +929,26 @@ def managed():
       transcript=os.path.join(HOME, ".claude", "projects", "-somewhere-else", "s.jsonl"))
     M("CLAUDE_PROJECT_DIR wins over transcript_path", P(g), i + "/notes.md", 2, "OUT_OF_LANE",
       transcript=os.path.join(HOME, ".claude", "projects", "-somewhere-else", "s.jsonl"))
-    # an agent's second repository (also_repos) is found as that agent's
-    pol = dict(POLICY, agents={a: dict(e) for a, e in POLICY["agents"].items()})
-    pol["agents"]["pipelines"]["also_repos"] = ["monitor"]
-    path = os.path.join(SB, "managed_also_repos_policy.json")
-    json.dump(pol, open(path, "w"))
-    M("a session in an also_repos directory is that agent: own lane allowed", P("monitor"), "monitor/SPEC.md", 0, policy_path=path)
-    M("a session in an also_repos directory is that agent: another repo refused", P("monitor"), i + "/notes.md", 2, "OUT_OF_LANE", policy_path=path)
+    # an agent's second directory (also_dirs) is found as that agent's
+    M("a session in an also_dirs directory is that agent: own lane allowed", P("site"), "site/SPEC.md", 0)
+    M("a session in an also_dirs directory is that agent: another repo refused", P("site"), i + "/notes.md", 2, "OUT_OF_LANE")
+    # a broken config fails closed even for a session that would be in no lane: the fence cannot know that without it
+    M("a missing factory.toml fails closed", SB, i + "/notes.md", 2, "FAIL_CLOSED", config=os.path.join(SB, "missing.toml"))
     # exactly one of --agent and --managed
-    for label, args in (("neither", []), ("both", ["--agent", "graph", "--managed"])):
-        r = subprocess.run([sys.executable, os.path.join(FENCE, "hook.py")] + args + ["--eliot-root", ROOT],
+    for label, args in (("neither", []), ("both", ["--agent", "indexer", "--managed"])):
+        r = subprocess.run([sys.executable, os.path.join(FENCE, "hook.py")] + args + ["--config", CONFIG],
                            input=json.dumps({"tool_name": "Write", "tool_input": {"file_path": P(i + "/notes.md"), "content": "y"}}),
-                           capture_output=True, text=True, env=dict(os.environ, HOME=HOME), timeout=60)
+                           capture_output=True, text=True, env=clean_env(HOME=HOME), timeout=60)
         record("managed: %s of --agent and --managed fails closed" % label, r.returncode == 2 and "FAIL_CLOSED" in r.stderr, r.stderr)
-    # --agent still works as before (the per-agent hooks stay until they are removed)
-    got, err = drive("graph", {"tool_name": "Write", "tool_input": {"file_path": P(i + "/notes.md"), "content": "y"}, "cwd": ROOT, "scratchpad_dir": SCRATCH})
+    # --agent still works as before (per-agent hooks)
+    got, err = drive("indexer", {"tool_name": "Write", "tool_input": {"file_path": P(i + "/notes.md"), "content": "y"}, "cwd": ROOT, "scratchpad_dir": SCRATCH})
     record("managed: --agent NAME still works", got == 2 and "[OUT_OF_LANE]" in err, err)
 
 
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_repos, managed):
+        for group in (lanes, prohibitions, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

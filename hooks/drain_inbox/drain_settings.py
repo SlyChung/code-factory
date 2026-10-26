@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""
+drain_settings.py -- prints the inbox drain's settings as shell assignments, for drain-inbox.sh to eval.
+
+Usage: drain_settings.py AGENT
+Each line is NAME=<shell-quoted value>, so the values can carry spaces and quotes safely. Reads factory.toml
+as factory_config finds it ($FACTORY_TOML, else beside the kit). On any problem it prints the reason on stderr
+and exits 1; the drain then lets the turn end and says why.
+"""
+import os
+import shlex
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import factory_config  # noqa: E402
+
+
+def state_dir(value):
+    """drain.state_dir, with $XDG_STATE_HOME falling back to ~/.local/state as the XDG spec says."""
+    if "$XDG_STATE_HOME" in value and not os.environ.get("XDG_STATE_HOME"):
+        value = value.replace("$XDG_STATE_HOME", os.path.join(os.path.expanduser("~"), ".local", "state"))
+    return os.path.expanduser(os.path.expandvars(value))
+
+
+def settings(config, agent):
+    corr = config.correspondence
+    drain = config.drain
+    return {
+        "INBOX": os.path.join(corr, agent),
+        "BROADCAST": os.path.join(corr, config.layout["broadcast"]),
+        "BROADCAST_NAME": config.layout["broadcast"],
+        "HANDLED_NAME": config.layout["handled"],
+        "FROZEN": os.path.join(corr, config.layout["frozen"], agent),
+        "STATE_DIR": state_dir(drain["state_dir"]),
+        "MAX_LISTED": int(drain["max_listed"]),
+        "MAX_SURFACED": int(drain["max_surfaced"]),
+        "BROADCAST_DAYS": int(drain["broadcast_days"]),
+        "HEADER_LINES": int(drain["header_lines"]),
+        "LETTER_CAP": int(config.caps["letter"]),
+        "RULES_PAGE": config.vault.get("rules_page", ""),
+        "KIT": factory_config.KIT,
+    }
+
+
+def main(argv):
+    if len(argv) != 1 or not argv[0]:
+        print("usage: drain_settings.py AGENT", file=sys.stderr)
+        return 1
+    try:
+        config = factory_config.load()
+        values = settings(config, argv[0])
+    except (factory_config.ConfigError, KeyError, TypeError, ValueError) as problem:
+        print("drain-inbox: cannot read the factory's settings: %s" % problem, file=sys.stderr)
+        return 1
+    for name, value in values.items():
+        print("%s=%s" % (name, shlex.quote(str(value))))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

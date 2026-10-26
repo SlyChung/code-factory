@@ -132,15 +132,18 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 | `memory_projects_dir` | `".claude/projects"` | same |
 | `timeout_seconds` | 5 | 5 (inner) |
 | `harness_timeout_seconds` | 10 | 10 |
-| `bash_scan_sha256_prefix` | the kit's, per release | `"8a4e5eac8ec7b824"` (matches the seeded copy) |
+| `bash_scan_sha256_prefix` | the kit's pin, `BASH_SCAN_PIN` in `hook.py` | unset (M4 changed the scanner's docstring, so the seeded `8a4e5eac8ec7b824` no longer matches) |
+| `hook_dir` | `"<tools_dir>/write_fence"` | `"_tools/write_fence"` (the installed fence; the orchestrator may write it) |
 
-The protected paths (hook dir, policy, compiled config, roots) are derived, not set.
+Protected from every agent, the orchestrator included (M4): `factory.toml` itself and the kit's `hooks/`
+folder. Protected with the orchestrator's exception: `hook_dir`, the hook's own folder, other agents'
+settings and roots. The policy file is gone: the lanes are `[agents.*]`.
 
 ## `[gate]` (usage gate)
 
 | Key | Default | ELIOT |
 | --- | --- | --- |
-| `threshold` | 87 | 87 (today a file, `usage/threshold`) |
+| `threshold` | 87 | 87 (was the file `usage/threshold`; a missing or out-of-range value takes 87) |
 | `stop_margin` | 5 | 5 (orchestrator holds at threshold - 5) |
 | `hold_seconds` | 600 | 600 |
 | `meter_file` | `"<tools_dir>/usage/meter.json"` | `_tools/write_fence/usage/meter.json` |
@@ -170,7 +173,11 @@ The protected paths (hook dir, policy, compiled config, roots) are derived, not 
 | `index_prose_max` | 3 | 3 |
 | `exempt_top` | `[]` | `["97 Component Records", "98 Retired", "99 Archive", "Claude outputs", "survey"]` |
 | `exempt_dirs` | `[".git", ".claude", "tools", "archive", "handled"]` | same |
-| `session_files` | `["CLAUDE.md", "<roots_dir>/*.md", "README.md"]` | plus `CODE_STYLE_V3.md` |
+| `combined_extra` | `[]` | `["_roots/CODE_STYLE_V3.md"]`: pages, relative to the vault, counted with every roots page |
+| `spec_tier` | none | `"02 Specs"`: the folder whose pages take `spec_page` |
+
+Session-start files are the vault's `CLAUDE.md` and every page in its roots folder (M4, as capcheck had
+it); the `session_files` key of the M1 draft is dropped.
 
 ## `[mail]`
 

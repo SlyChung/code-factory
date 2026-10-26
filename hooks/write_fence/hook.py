@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """
-hook.py -- the ELIOT write fence: one small PreToolUse hook that judges WRITES only.
+hook.py -- the factory's write fence: one small PreToolUse hook that judges WRITES only.
 
-stdin JSON: tool_name, tool_input, cwd, agent_id (specialist), scratchpad_dir.
+stdin JSON: tool_name, tool_input, cwd, agent_id (a crew), scratchpad_dir.
 exit 0 allow, exit 2 block (reason on stderr). Anything else is NOT blocking in Claude Code, so
-main() turns every failure into exit 2 and the settings `command` (policy.json: settings_command)
+main() turns every failure into exit 2 and the settings `command` (settings_command() below)
 wraps this script so that a crash before main(), a timeout or a missing script also become exit 2.
 
 Reads are never judged: a tool that is not a known writer exits 0 without inspection.
-Bash is judged through the pinned bash_scan.py (text only; it cannot see what a script opens).
+Bash is judged through the pinned bash_scan.py beside this file (text only; it cannot see what a
+script opens). The lanes come from factory.toml: each [agents.<stem>] table's dir and also_dirs.
 
-Usage: hook.py --agent NAME [--policy FILE] [--eliot-root DIR] [--tmp-dir DIR]
+Usage: hook.py (--agent NAME | --managed) [--config FACTORY_TOML] [--tmp-dir DIR]
+       hook.py --print-command [--agent NAME] [--config FACTORY_TOML]
 """
 import argparse
 import hashlib
@@ -19,17 +21,25 @@ import json
 import os
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "usage_gate"))
+import factory_config  # noqa: E402
+
+# The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
+BASH_SCAN_PIN = "51bc3ffc3a1a33d2"
+
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 RULES = {
     "FAIL_CLOSED": "the fence could not decide (bad stdin, policy, import, or a bug): it refuses",
-    "FENCE_FILES": "no agent writes a settings.json / settings.local.json, the hook directory or the policy file (orchestrator excepted for other agents' roots and settings)",
+    "FENCE_FILES": "no agent writes a settings.json / settings.local.json, the hook directory or factory.toml (orchestrator excepted for other agents' roots and settings, and the hook directory)",
     "OWN_ROOT": "the orchestrator never writes its own root, its own .claude/ or its own root page",
     "OUT_OF_LANE": "an agent writes only its own repo, its own mailbox, letters into inboxes, broadcasts and working files",
-    "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at correspondence/<agent>/<name>.md",
+    "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
     "MAILBOX_HANDLED": "nothing is written below another agent's handled/",
-    "BROADCAST_DELETE": "correspondence/everybody/ may be written and edited, never deleted from",
+    "BROADCAST_DELETE": "the broadcast folder may be written and edited, never deleted from",
     "UNRESOLVED": "a Bash write whose target the command text does not fix is refused (Bash sees text, not what a script opens)",
-    "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox (WO-30)",
+    "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
 }
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
 WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -43,34 +53,23 @@ class Refusal(Exception):
         self.rule, self.missed = rule, missed
 
 
-def message(rule, lines):
-    return "\n".join(["REFUSED by the ELIOT write fence  [%s]" % rule, "  Rule: %s" % RULES[rule]] + ["  " + l for l in lines])
+BANNER = "write fence"  # until the config is read: a refusal that cannot read it still says what refused
 
 
-def load_policy(path):
-    with open(path, encoding="utf-8") as h:
-        p = json.load(h)
-    ok = (isinstance(p, dict) and p.get("schema_version") == 1 and isinstance(p.get("agents"), dict)
-          and isinstance(p.get("settings_command"), str) and isinstance(p.get("system_temp"), str)
-          and isinstance(p.get("memory_projects_dir"), str) and isinstance(p.get("bash_scan"), dict) and isinstance(p.get("orchestrator"), str)
-          and isinstance(p.get("usage_gate"), dict) and isinstance(p["usage_gate"].get("meter_file"), str)
-          and isinstance(p["usage_gate"].get("threshold_file"), str))
-    if not ok:
-        raise ValueError("policy.json is not schema version 1 with the expected fields")
-    for name, a in p["agents"].items():
-        if not isinstance(a, dict) or not isinstance(a.get("repo"), str) or not a["repo"]:
-            raise ValueError("policy.json: agent %r has no repo" % name)
-        extra = a.get("also_repos", [])
-        if not isinstance(extra, list) or not all(isinstance(x, str) and x for x in extra):
-            raise ValueError("policy.json: agent %r has an also_repos that is not a list of paths" % name)
-    return p
+def banner(config):
+    return config.fence.get("banner") or "%s write fence" % config.name
 
 
-def load_bash_scan(here, policy):
-    path = os.path.normpath(os.path.join(here, policy["bash_scan"]["path"]))
+def message(rule, lines, title=BANNER):
+    return "\n".join(["REFUSED by the %s  [%s]" % (title, rule), "  Rule: %s" % RULES[rule]] + ["  " + l for l in lines])
+
+
+def load_bash_scan(here, config):
+    path = os.path.join(here, "bash_scan.py")
     with open(path, "rb") as h:
         data = h.read()
-    if not hashlib.sha256(data).hexdigest().startswith(policy["bash_scan"]["sha256_prefix"]):
+    pin = config.fence.get("bash_scan_sha256_prefix") or BASH_SCAN_PIN
+    if not hashlib.sha256(data).hexdigest().startswith(pin):
         raise ValueError("bash_scan.py does not match its pinned hash")
     spec = importlib.util.spec_from_file_location("bash_scan", path)
     module = importlib.util.module_from_spec(spec)
@@ -80,56 +79,61 @@ def load_bash_scan(here, policy):
 
 
 class Fence:
-    def __init__(self, policy, policy_path, agent, eliot_root, tmp_dir, scratchpad, cwd, home, here, now=None):
-        if agent not in policy["agents"]:
-            raise ValueError("unknown agent %r (known: %s)" % (agent, ", ".join(sorted(policy["agents"]))))
-        self.policy, self.agent, self.home, self.cwd = policy, agent, home, cwd
+    def __init__(self, config, agent, tmp_dir, scratchpad, cwd, home, here, now=None):
+        if agent not in config.agents:
+            raise ValueError("unknown agent %r (known: %s)" % (agent, ", ".join(sorted(config.agents))))
+        self.config, self.agent, self.home, self.cwd = config, agent, home, cwd
         self.here, self.now, self._gate = here, now, "unread"
-        self.root = os.path.realpath(eliot_root)
-        self.tmp = os.path.realpath(tmp_dir or policy["system_temp"])
+        self.root = config.root
+        self.tmp = os.path.realpath(tmp_dir or config.fence["system_temp"])
         self.scratch = os.path.realpath(scratchpad) if isinstance(scratchpad, str) and os.path.isabs(scratchpad) else None
-        self.repo = os.path.join(self.root, policy["agents"][agent]["repo"])
-        # a second repository an agent owns (the fleet monitor site, owned by pipelines): same write lane as the first
-        self.repos = [self.repo] + [os.path.join(self.root, x) for x in policy["agents"][agent].get("also_repos", [])]
+        entry = config.agents[agent]
+        self.repo = config.at_root(entry["dir"])
+        # further directories an agent owns (also_dirs): the same write lane as the first
+        self.repos = [self.repo] + [config.at_root(x) for x in entry["also_dirs"]]
         # auto-memory lane: <HOME>/.claude/projects/<D>/memory/ where D starts with the slug of the own repo path
-        self.mem_base = os.path.join(os.path.realpath(home), policy["memory_projects_dir"])
+        self.mem_base = os.path.join(os.path.realpath(home), config.fence["memory_projects_dir"])
         self.mem_slug = self.repo.replace("/", "-").replace("_", "-")
-        self.all_corr = bool(policy["agents"][agent].get("all_correspondence"))
-        self.corr = os.path.join(self.root, "correspondence")
-        self.hook_dirs = {os.path.join(self.root, policy["hook_dir"]), os.path.realpath(here)}
-        self.policy_files = {os.path.join(self.root, policy["policy_file"]), os.path.realpath(policy_path)}
-        self.roots_dir = os.path.join(self.root, policy["roots_dir"])
-        self.is_orch = agent == policy["orchestrator"]
-        self.other_repos = [os.path.join(self.root, r) for n, a in policy["agents"].items() if n != policy["orchestrator"]
-                            for r in [a["repo"]] + list(a.get("also_repos", []))]
-        orepo = policy["agents"][policy["orchestrator"]]["repo"]
-        self.orch_repo = os.path.join(self.root, orepo)
+        self.all_corr = entry["all_correspondence"]
+        self.corr = config.correspondence
+        self.broadcast, self.handled = config.layout["broadcast"], config.layout["handled"]
+        # the hook directories (the installed one and this file's own) the orchestrator may write; nobody else may
+        self.hook_dirs = {config.at_root(config.fence["hook_dir"]), os.path.realpath(here)}
+        # protected from every agent, the orchestrator included: the kit's hooks and the factory's settings
+        self.kit_hooks = os.path.realpath(os.path.dirname(here))
+        self.policy_files = {config.path}
+        self.roots_dir = config.roots
+        self.orchestrator = config.orchestrator
+        self.is_orch = agent == config.orchestrator
+        self.other_repos = [config.at_root(r) for n, a in config.agents.items() if n != config.orchestrator
+                            for r in [a["dir"]] + a["also_dirs"]]
+        self.orch_repo = config.at_root(config.agents[config.orchestrator]["dir"]) if config.orchestrator else None
 
     def gate(self):
         """The usage state, read once and only when a write is judged: reads never touch the meter, and a
         missing module or meter must not break them. Returns None when writes are free, else a dict."""
         if self._gate == "unread":
-            sys.path.insert(0, self.here)
             import usage_gate
-            cfg = self.policy["usage_gate"]
-            info = usage_gate.state(os.path.join(self.root, cfg["meter_file"]), os.path.join(self.root, cfg["threshold_file"]), self.now)
+            g = self.config.gate
+            info = usage_gate.state(self.config.at_root(g["meter_file"]), g["threshold"], self.now)
             self._gate = None if info["state"] == "ok" else info
         return self._gate
 
     def gate_refusal_text(self, info):
-        to = "owner/" if self.is_orch else "orchestrator/"
+        escalate = self.config.gate["escalate_to"]
+        to = (self.config.owner_mailbox if self.agent == escalate or not escalate else escalate) + "/"
         letter = "File one letter to `%s` saying what you were doing and what is uncommitted, then end your turn." % to
         if info["state"] == "gated":
-            return "Fleet stopped at %d%% weekly usage. Write nothing else. %s" % (int(info["used"]), letter)
-        return "Fleet stopped: the usage meter is %s (%s), so the fence cannot tell that usage is below the limit. Write nothing else. %s" % (
+            return "Factory stopped at %d%% weekly usage. Write nothing else. %s" % (int(info["used"]), letter)
+        return "Factory stopped: the usage meter is %s (%s), so the fence cannot tell that usage is below the limit. Write nothing else. %s" % (
             info["state"], info["detail"], letter)
 
     def is_new_letter(self, literal, real, op, makes_directory):
-        """A file CREATED directly at correspondence/<mailbox>/<name>.md, the one write a gated fleet may make."""
+        """A file CREATED directly at <mail folder>/<mailbox>/<name>.md, the one write a gated factory may make."""
         if op not in ("write", "create") or makes_directory or not self.under(real, self.corr):
             return False
         parts = os.path.relpath(real, self.corr).split(os.sep)
-        return (len(parts) == 2 and parts[0] not in ("everybody", "handled") and parts[1].endswith(".md")
+        return (len(parts) == 2 and parts[0] not in (self.broadcast, self.handled) and parts[1].endswith(".md")
                 and not os.path.lexists(real) and not os.path.lexists(literal))
 
     def resolve(self, raw):
@@ -150,27 +154,29 @@ class Fence:
         literal, real = self.resolve(raw)
         if real in HARMLESS or literal in HARMLESS:
             return
-        # 0. weekly usage: a gated fleet writes letters and nothing else (checked first, even for the orchestrator)
+        # 0. weekly usage: a gated factory writes letters and nothing else (checked first, even for the orchestrator)
         info = self.gate()
         if info and not self.is_new_letter(literal, real, op, makes_directory):
             raise Refusal("USAGE_GATE", self.gate_refusal_text(info))
         # 1. the orchestrator's own root, never writable, not even by it
         if self.is_orch:
+            own_page = os.path.join(self.roots_dir, self.orchestrator + ".md")
             own = (self.under(real, os.path.join(self.orch_repo, ".claude")) or real == os.path.join(self.orch_repo, "CLAUDE.md")
-                   or real == os.path.join(self.roots_dir, self.policy["orchestrator"] + ".md"))
+                   or real == own_page)
             if own:
                 raise Refusal("OWN_ROOT", "%s is the orchestrator's own root or settings; lane missed: none, this is refused even for the orchestrator" % real)
-        # 2. settings, hook, policy
+        # 2. settings, hook, factory settings
         named = [os.path.basename(x) in SETTINGS_NAMES for x in (literal, real)]
-        in_hook = any(self.under(x, d) for x in (literal, real) for d in self.hook_dirs) or any(x in self.policy_files for x in (literal, real))
-        if any(named) or in_hook:
-            if self.is_orch and self.orchestrator_exception(real, literal):
+        in_hook = any(self.under(x, d) for x in (literal, real) for d in self.hook_dirs)
+        protected = any(x in self.policy_files or self.under(x, self.kit_hooks) for x in (literal, real))
+        if any(named) or in_hook or protected:
+            if self.is_orch and not protected and self.orchestrator_exception(real, literal):
                 return
-            raise Refusal("FENCE_FILES", "%s is a settings file, the hook directory or the policy file; lane missed: no lane covers it%s" % (
+            raise Refusal("FENCE_FILES", "%s is a settings file, the hook directory or factory.toml; lane missed: no lane covers it%s" % (
                 real, "" if not self.is_orch else " (the orchestrator may write only OTHER agents' settings, roots, and the hook files)"))
         # 3. the orchestrator's privilege over other agents' roots
         if self.is_orch and (any(os.path.basename(real) == "CLAUDE.md" and self.under(real, r) for r in self.other_repos)
-                             or (self.under(real, self.roots_dir) and real != os.path.join(self.roots_dir, self.policy["orchestrator"] + ".md"))):
+                             or (self.under(real, self.roots_dir) and real != os.path.join(self.roots_dir, self.orchestrator + ".md"))):
             return
         # 4. lanes
         if any(self.under(real, r) for r in self.repos):
@@ -182,21 +188,21 @@ class Fence:
             return
         if self.under(real, self.corr):
             parts = os.path.relpath(real, self.corr).split(os.sep)
-            if parts[0] == "everybody":
+            if parts[0] == self.broadcast:
                 if op == "delete":
-                    raise Refusal("BROADCAST_DELETE", "%s is in correspondence/everybody/; lane: edit in place only" % real)
+                    raise Refusal("BROADCAST_DELETE", "%s is in the broadcast folder; lane: edit in place only" % real)
                 return
             if parts[0] == self.agent or self.all_corr:
                 return
             if len(parts) == 1:
-                raise Refusal("OUT_OF_LANE", "%s is in correspondence/ but not in a mailbox; lane missed: your own mailbox is correspondence/%s/" % (real, self.agent))
-            if parts != ["."] and len(parts) >= 2 and parts[1] == "handled":
-                raise Refusal("MAILBOX_HANDLED", "%s is below correspondence/%s/handled/; lane missed: your own mailbox is correspondence/%s/" % (real, parts[0], self.agent))
+                raise Refusal("OUT_OF_LANE", "%s is in the mail folder but not in a mailbox; lane missed: your own mailbox is %s/%s/" % (real, self.corr, self.agent))
+            if parts != ["."] and len(parts) >= 2 and parts[1] == self.handled:
+                raise Refusal("MAILBOX_HANDLED", "%s is below %s/%s/%s/; lane missed: your own mailbox is %s/%s/" % (real, self.corr, parts[0], self.handled, self.corr, self.agent))
             if len(parts) == 2 and parts[1].endswith(".md") and op in ("write", "create") and not makes_directory:
                 if os.path.lexists(real) or os.path.lexists(literal):
                     raise Refusal("MAILBOX_LETTER_ONLY", "%s already exists in another agent's mailbox (overwrite/edit refused); lane missed: letters are new files only" % real)
                 return
-            raise Refusal("MAILBOX_LETTER_ONLY", "%s (%s) in another agent's mailbox; lane missed: only a NEW file directly at correspondence/<agent>/<name>.md" % (real, op))
+            raise Refusal("MAILBOX_LETTER_ONLY", "%s (%s) in another agent's mailbox; lane missed: only a NEW file directly at %s/<agent>/<name>.md" % (real, op, self.corr))
         raise Refusal("OUT_OF_LANE", "%s is outside every lane of %s (own repo %s, own mailbox, letters, broadcasts, scratchpad %s, %s, auto-memory %s-*/memory/)" % (
             real, self.agent, ", ".join(self.repos), self.scratch or "(none given)", self.tmp, self.mem_base + os.sep + self.mem_slug))
 
@@ -207,8 +213,8 @@ class Fence:
         return len(parts) >= 3 and parts[0].startswith(self.mem_slug) and parts[1] == "memory"
 
     def orchestrator_exception(self, real, literal):
-        """The one privilege: other agents' settings, and the hook and policy files."""
-        if any(self.under(real, d) for d in self.hook_dirs) or real in self.policy_files:
+        """The one privilege: other agents' settings, and the hook files."""
+        if any(self.under(real, d) for d in self.hook_dirs):
             return True
         if os.path.basename(real) in SETTINGS_NAMES and os.path.basename(os.path.dirname(real)) == ".claude":
             return any(self.under(real, r) for r in self.other_repos)
@@ -251,15 +257,15 @@ def slug_of(path):
     return path.replace("/", "-").replace("_", "-")
 
 
-def resolve_agent(policy, eliot_root, environment, payload):
-    """Which agent is this session? (managed settings, WO-60). The session's PROJECT directory decides, never its working
+def resolve_agent(config, environment, payload):
+    """Which agent is this session? (managed settings). The session's PROJECT directory decides, never its working
     directory: an agent that cd's out of its repository is still that agent. Order: CLAUDE_PROJECT_DIR; else the project slug
-    in transcript_path (~/.claude/projects/<slug>/<session>.jsonl). The agent whose repository (or also_repos) is the longest
+    in transcript_path (~/.claude/projects/<slug>/<session>.jsonl). The agent whose dir (or also_dirs) is the longest
     match wins. A session in no lane returns None and is passed through untouched."""
     lanes = []
-    for name, a in policy["agents"].items():
-        for repo in [a["repo"]] + list(a.get("also_repos", [])):
-            lanes.append((name, os.path.join(eliot_root, repo)))
+    for name, a in config.agents.items():
+        for repo in [a["dir"]] + a["also_dirs"]:
+            lanes.append((name, config.at_root(repo)))
     project = environment.get("CLAUDE_PROJECT_DIR")
     if isinstance(project, str) and os.path.isabs(project):
         project = os.path.realpath(project)
@@ -281,55 +287,65 @@ def resolve_agent(policy, eliot_root, environment, payload):
     return None
 
 
+def settings_command(config, hook_path, agent=None, home=None):
+    """The `command` a settings file (per agent, or managed with no agent) runs. The inner timeout and the wrapper turn
+    a timeout, a missing interpreter or a crash into exit 2. The home directory is written as $HOME."""
+    home = (home or os.path.expanduser("~")).rstrip(os.sep) + os.sep
+    path = "$HOME/" + hook_path[len(home):] if hook_path.startswith(home) else hook_path
+    who = "--agent %s" % agent if agent else "--managed"
+    return ("sh -c 'timeout %d python3 %s %s; rc=$?; [ \"$rc\" -eq 0 ] && exit 0; [ \"$rc\" -eq 2 ] || echo \"REFUSED by the %s  "
+            "[FAIL_CLOSED]: the hook did not run cleanly (status $rc: 124 timeout, 127 missing interpreter or script, else a crash)\" >&2; exit 2'"
+            % (int(config.fence["timeout_seconds"]), path, who, banner(config)))
+
+
 def run(argv, stdin_text, environment):
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--agent")
     parser.add_argument("--managed", action="store_true")
-    parser.add_argument("--policy")
-    parser.add_argument("--eliot-root")
+    parser.add_argument("--config")
     parser.add_argument("--tmp-dir")
+    parser.add_argument("--print-command", action="store_true")
     parser.add_argument("--now", type=float)  # tests only: the clock the usage gate compares resets_at with
     args, extra = parser.parse_known_args(argv)
     if extra:
         raise ValueError("unrecognised arguments: %s" % " ".join(extra))
-    here = os.path.dirname(os.path.abspath(__file__))
-    policy_path = args.policy or os.path.join(here, "policy.json")
-    policy = load_policy(policy_path)
+    config = factory_config.load(args.config)
+    if args.print_command:
+        return 0, settings_command(config, os.path.join(HERE, "hook.py"), args.agent, environment.get("HOME"))
     payload = json.loads(stdin_text)
     if not isinstance(payload, dict):
         raise ValueError("stdin JSON is not an object")
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) and payload.get("cwd") else os.getcwd()
     home = environment.get("HOME") or os.path.expanduser("~")
-    eliot_root = os.path.realpath(args.eliot_root or os.path.dirname(os.path.dirname(here)))
     if args.managed == bool(args.agent):
         raise ValueError("give exactly one of --agent NAME or --managed")
     if args.managed:
-        args.agent = resolve_agent(policy, eliot_root, environment, payload)
+        args.agent = resolve_agent(config, environment, payload)
         if args.agent is None:
             return 0, ""  # a session in no lane (a design session, anything run by hand): untouched
-    fence = Fence(policy, policy_path, args.agent, args.eliot_root or os.path.dirname(os.path.dirname(here)),
-                  args.tmp_dir, payload.get("scratchpad_dir"), cwd, home, here, args.now)
+    fence = Fence(config, args.agent, args.tmp_dir, payload.get("scratchpad_dir"), cwd, home, HERE, args.now)
     if payload.get("tool_name") == "Bash":
-        load_bash_scan(here, policy)
+        load_bash_scan(HERE, config)
     try:
         fence.judge_payload(payload)
     except Refusal as r:
-        who = args.agent + (" (a specialist; it inherits its parent's lanes)" if payload.get("agent_id") else "")
+        who = args.agent + (" (a crew; it inherits its trade's lanes)" if payload.get("agent_id") else "")
         if r.rule == "FAIL_CLOSED":
-            return 2, message("FAIL_CLOSED", ["Why: %s" % r.missed])
-        return 2, message(r.rule, ["Agent: %s   Tool: %s" % (who, payload.get("tool_name")), "Why: %s" % r.missed])
+            return 2, message("FAIL_CLOSED", ["Why: %s" % r.missed], banner(config))
+        return 2, message(r.rule, ["Agent: %s   Tool: %s" % (who, payload.get("tool_name")), "Why: %s" % r.missed], banner(config))
     return 0, ""
 
 
 def main():
     try:
-        code, text = run(sys.argv[1:], sys.stdin.read(), os.environ)
+        code, text = run(sys.argv[1:], sys.stdin.read() if "--print-command" not in sys.argv else "", os.environ)
     except BaseException as problem:  # fail closed on anything at all
         code, text = 2, message("FAIL_CLOSED", ["Why: the fence itself failed: %s: %s" % (type(problem).__name__, problem)])
     if text:
+        stream = sys.stdout if code == 0 else sys.stderr
         try:
-            sys.stderr.write(text + "\n")
-            sys.stderr.flush()
+            stream.write(text + "\n")
+            stream.flush()
         except BaseException:
             pass
     sys.exit(code)

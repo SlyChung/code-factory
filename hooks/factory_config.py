@@ -1,0 +1,175 @@
+"""
+factory_config.py -- reads a factory's `factory.toml` for the kit's hooks, with the kit's defaults.
+
+Every hook reads the same file the same way: this module. Standard library only (tomllib, so Python 3.11+).
+It never writes anything. A missing file, a TOML error or a missing required key raises ConfigError; each
+caller decides what that means (the fence refuses, the statusline prints "??", the drain reports and lets
+the turn end).
+
+Where the file is: $FACTORY_TOML if set, else `factory.toml` beside the kit (the kit is this file's
+parent's parent). Paths inside it are relative to `project.root` unless absolute; `~` expands.
+"""
+import os
+import re
+import tomllib
+
+KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENV = "FACTORY_TOML"
+TYPES = ("vault", "orchestrator", "inspector", "trade", "specialist", "millwright")
+
+# The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
+DEFAULTS = {
+    "layout": {
+        "correspondence": "correspondence",
+        "broadcast": "everybody",
+        "handled": "handled",
+        "frozen": "_frozen",
+        "roots_dir": "_roots",
+        "tools_dir": "_tools",
+    },
+    "fence": {
+        "system_temp": "/tmp",
+        "memory_projects_dir": ".claude/projects",
+        "timeout_seconds": 5,
+        "harness_timeout_seconds": 10,
+        "bash_scan_sha256_prefix": None,  # None: the kit's own pin, in hook.py
+    },
+    "gate": {
+        "threshold": 87,
+        "stop_margin": 5,
+        "hold_seconds": 600,
+    },
+    "drain": {
+        "max_listed": 8,
+        "max_surfaced": 25,
+        "broadcast_days": 7,
+        "header_lines": 10,
+        "timeout_seconds": 20,
+    },
+    "caps": {
+        "session_start": 1500,
+        "combined": 4000,
+        "live_page": 2000,
+        "spec_page": 12000,
+        "letter": 400,
+        "letter_cutoff": None,
+        "index_prose_max": 3,
+        "exempt_top": [],
+        "exempt_dirs": [".git", ".claude", "tools", "archive", "handled"],
+        "combined_extra": [],
+        "spec_tier": None,
+    },
+}
+
+
+class ConfigError(ValueError):
+    """The file is missing, is not TOML, or lacks something a hook needs."""
+
+
+def locate(explicit=None):
+    """The path to read: an explicit one, else $FACTORY_TOML, else factory.toml beside the kit."""
+    return explicit or os.environ.get(ENV) or os.path.join(os.path.dirname(KIT), "factory.toml")
+
+
+class Config:
+    """One factory's settings. Sections are plain dicts with the defaults filled in."""
+
+    def __init__(self, data, path):
+        self.path = os.path.realpath(path)
+        self.raw = data
+        project = self.table(data, "project")
+        self.name = self.text(project, "name", "project")
+        self.slug = project.get("slug") or self.name.lower()
+        self.root = os.path.realpath(os.path.expanduser(self.text(project, "root", "project")))
+        owner = self.table(data, "owner")
+        self.owner = self.text(owner, "name", "owner")
+        self.owner_mailbox = owner.get("mailbox") or self.owner.lower()
+
+        # sections with defaults
+        self.layout = self.section(data, "layout")
+        self.layout["vault"] = self.text(self.table(data, "layout"), "vault", "layout")
+        self.vault = dict(data.get("vault", {}))
+        self.fence = self.section(data, "fence")
+        self.fence.setdefault("hook_dir", self.layout["tools_dir"] + "/write_fence")
+        self.gate = self.section(data, "gate")
+        self.gate.setdefault("meter_file", self.layout["tools_dir"] + "/usage/meter.json")
+        self.drain = self.section(data, "drain")
+        self.drain.setdefault("state_dir", "$XDG_STATE_HOME/%s-drain" % self.slug)
+        self.caps = self.section(data, "caps")
+
+        # agents: one table per stem
+        agents = data.get("agents")
+        if not isinstance(agents, dict) or not agents:
+            raise ConfigError("%s: no [agents.<stem>] tables" % self.path)
+        pattern = re.compile(r"^(?:%s)$" % data.get("naming", {}).get("stem_pattern", "[a-z][a-z0-9_]{0,63}"))
+        self.agents = {}
+        for stem, entry in agents.items():
+            if not isinstance(entry, dict):
+                raise ConfigError("%s: agents.%s is not a table" % (self.path, stem))
+            if not pattern.match(stem):
+                raise ConfigError("%s: agent stem %r does not match naming.stem_pattern" % (self.path, stem))
+            kind = entry.get("type")
+            if kind not in TYPES:
+                raise ConfigError("%s: agents.%s.type is %r; expected one of %s" % (self.path, stem, kind, ", ".join(TYPES)))
+            also = entry.get("also_dirs", [])
+            if not isinstance(also, list) or not all(isinstance(x, str) and x for x in also):
+                raise ConfigError("%s: agents.%s.also_dirs is not a list of paths" % (self.path, stem))
+            directory = entry.get("dir", stem)
+            if not isinstance(directory, str) or not directory:
+                raise ConfigError("%s: agents.%s.dir is empty" % (self.path, stem))
+            self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also),
+                                     all_correspondence=bool(entry.get("all_correspondence", kind == "vault")))
+        orchestrators = [s for s, a in self.agents.items() if a["type"] == "orchestrator"]
+        if len(orchestrators) > 1:
+            raise ConfigError("%s: more than one orchestrator (%s)" % (self.path, ", ".join(orchestrators)))
+        self.orchestrator = orchestrators[0] if orchestrators else None
+        self.gate.setdefault("escalate_to", self.orchestrator)
+
+    @staticmethod
+    def table(data, name):
+        value = data.get(name)
+        if not isinstance(value, dict):
+            raise ConfigError("no [%s] table" % name)
+        return value
+
+    def text(self, table, key, section):
+        value = table.get(key)
+        if not isinstance(value, str) or not value:
+            raise ConfigError("%s: %s.%s is required" % (getattr(self, "path", "factory.toml"), section, key))
+        return value
+
+    @staticmethod
+    def section(data, name):
+        merged = dict(DEFAULTS.get(name, {}))
+        merged.update(data.get(name, {}) or {})
+        return merged
+
+    def at_root(self, path):
+        """An absolute path for a setting: relative to project.root unless absolute; ~ and $VARS expand."""
+        expanded = os.path.expanduser(os.path.expandvars(path))
+        return os.path.normpath(expanded if os.path.isabs(expanded) else os.path.join(self.root, expanded))
+
+    @property
+    def correspondence(self):
+        return self.at_root(self.layout["correspondence"])
+
+    @property
+    def vault_dir(self):
+        return self.at_root(self.layout["vault"])
+
+    @property
+    def roots(self):
+        return os.path.join(self.vault_dir, self.layout["roots_dir"])
+
+
+def load(path=None):
+    """Read and check a factory.toml. Raises ConfigError."""
+    where = locate(path)
+    try:
+        with open(where, "rb") as handle:
+            data = tomllib.load(handle)
+    except FileNotFoundError:
+        raise ConfigError("no factory.toml at %s (set %s to point at it)" % (where, ENV)) from None
+    except (OSError, tomllib.TOMLDecodeError) as problem:
+        raise ConfigError("%s cannot be read: %s" % (where, problem)) from None
+    return Config(data, where)

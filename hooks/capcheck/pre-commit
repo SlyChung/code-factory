@@ -1,20 +1,22 @@
 #!/bin/sh
-# Runs tools/capcheck.py on every commit. A commit is a vault write: The owner, 2026-09-28,
-# "commit every vault edit, at least once at the end of each task. Git replaces 99 Archive
-# from here on." Tracked here rather than in .git/hooks, with
-# git config core.hooksPath tools/hooks. If .git is ever rebuilt, that one command restores it.
+# Runs capcheck.py on every commit to the vault, and refuses the commit when a cap is broken.
+# The vault points git at this folder (git config core.hooksPath <kit>/hooks/capcheck), or links this
+# file into its own hooks folder; either way capcheck.py is found beside the real file.
 #
-# BLOCKING as of 2026-09-28, on the owner's instruction: "Switch capcheck to blocking once 3 and 4
-# are done." Both are done and every live page is under its cap. A commit that breaks one is
-# refused. To see what would break without committing: python3 tools/capcheck.py
-#
-# The caps: a live page 2,000 words - a page in 02 Specs 12,000 - a session-start file 1,500 -
-# a letter 400. The Documentation Index holds links and headings only.
+# The caps are the factory's ([caps] in factory.toml). To see what would break without committing:
+#   python3 <kit>/hooks/capcheck/capcheck.py
+# Settings that cannot be read refuse the commit too (exit 2): a check that cannot run is not a pass.
 
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-if ! python3 "$REPO_ROOT/tools/capcheck.py"; then
+HERE="$(dirname "$(readlink -f "$0")")"
+python3 "$HERE/capcheck.py"
+rc=$?
+if [ "$rc" -ne 0 ]; then
     echo "" >&2
-    echo "capcheck: commit REFUSED - the caps above are broken." >&2
-    echo "Trim the page, or move it to 98 Retired/ if it is history." >&2
+    if [ "$rc" -eq 2 ]; then
+        echo "capcheck: commit REFUSED - the factory's settings could not be read." >&2
+    else
+        echo "capcheck: commit REFUSED - the caps above are broken." >&2
+        echo "Trim the page, or move it to an exempt folder if it is history." >&2
+    fi
     exit 1
 fi

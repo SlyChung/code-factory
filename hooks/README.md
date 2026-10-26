@@ -1,8 +1,39 @@
 # hooks
 
-| Folder | What it does |
+The factory's enforcement: what keeps each agent in its lane, its inbox drained and its usage under the
+owner's limit. Every hook reads the factory's `factory.toml` through `factory_config.py` (Python 3.11+,
+standard library only), found at `$FACTORY_TOML` or beside the kit.
+
+| Folder | What it does | Runs as |
+| --- | --- | --- |
+| `write_fence/` | an agent writes only inside its lane; refuses when it cannot decide | PreToolUse hook, from managed settings (`hook.py --managed`) or per agent (`--agent STEM`) |
+| `usage_gate/` | stops new work at the owner's weekly usage threshold; a meter that cannot be read counts as stopped | inside the fence; `statusline_meter.py` writes the meter; `meter_status.py` is the orchestrator's read-only check |
+| `drain_inbox/` | an agent with unread mail cannot end its turn; holds the mail while the gate is shut | Stop hook, `drain-inbox.sh STEM` |
+| `capcheck/` | word caps on vault pages, specs, session-start files and letters | the vault's git pre-commit hook |
+| `factory_config.py` | reads `factory.toml` and fills the kit's defaults | imported by all of the above |
+
+## Settings each one reads
+
+| Hook | `factory.toml` |
 | --- | --- |
-| `write_fence/` | PreToolUse hook: an agent writes only inside its lane; fails closed |
-| `drain_inbox/` | Stop hook: an agent with unread mail can't end its turn |
-| `usage_gate/` | stops new work at the weekly usage threshold (path still to find; see `seed.sh`) |
-| `capcheck/` | pre-commit: word caps on pages, specs, session-start files and letters |
+| fence | `[project]`, `[owner]`, `[layout]`, `[agents.*]` (`dir`, `also_dirs`, `all_correspondence`, `type`), `[fence]`, `[gate]` |
+| gate | `gate.threshold`, `gate.stop_margin`, `gate.hold_seconds`, `gate.meter_file`, `gate.escalate_to` |
+| drain | `[layout]`, `[drain]`, `caps.letter`, `vault.rules_page` |
+| capcheck | `[layout]`, `vault.tiers`, `vault.index_page`, `[caps]` |
+
+## What fails how
+
+| Problem | Fence | Drain | Gate status | Capcheck |
+| --- | --- | --- | --- | --- |
+| `factory.toml` missing or broken | refuses every call (`FAIL_CLOSED`) | reports it, lets the turn end (exit 1) | `CONFIG`, hold (exit 3) | refuses the commit (exit 2) |
+| meter missing or malformed | only new letters may be written | mail surfaces as usual | `MISSING`/`MALFORMED`, hold | — |
+| hook crashes or times out | the settings wrapper turns it into a refusal | the stop proceeds | — | refuses the commit |
+
+The fence refuses rather than guess, because a fence that allows on error is no fence. The drain lets the
+turn end, because an agent cannot fix the factory's settings and would otherwise be trapped in its turn.
+
+## Tests
+
+`python3 -m unittest discover -s tests` at the kit's root runs all of them (`tests/test_hooks.py` gathers
+each `hooks/*/tests/` and runs `write_fence/tests/run_suite.py`, the fence's own suite, as a process). Every
+case builds a throwaway factory under a temporary folder; nothing real is read or written.

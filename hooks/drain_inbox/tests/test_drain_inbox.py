@@ -1,136 +1,268 @@
 #!/usr/bin/env python3
-"""WO-31 tests: the mail hook stands down while the usage gate is shut. Standard library only.
+"""Tests for the inbox drain (the Stop hook). Standard library only.
 
-Usage: test_drain_inbox.py [ELIOT_ROOT]
-  No argument: tests the staged hook and gate modules beside this file's parent (work/usage-gate/).
-  With an ELIOT_ROOT: tests that tree's installed _tools/drain-inbox.sh and _tools/write_fence/ modules instead.
-Every case builds a throwaway root, so nothing real is read or written. The clock is fixed (ELIOT_GATE_NOW).
+Every case builds a throwaway factory: a copy of the kit's hooks, a factory.toml naming a temporary root, a
+mail folder and a usage meter. The hook copy runs as a process, exactly as Claude Code runs it, so nothing
+real is read or written. The usage gate's clock is fixed (FACTORY_GATE_NOW).
+
+Usage: python3 -m unittest discover -s hooks/drain_inbox/tests   (or through tests/test_hooks.py)
 """
 import json
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
+import time
+import unittest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-STAGED = os.path.dirname(HERE)
-if len(sys.argv) > 1:
-    HOOK = os.path.join(sys.argv[1], "_tools", "drain-inbox.sh")
-    MODULES = os.path.join(sys.argv[1], "_tools", "write_fence")
-else:
-    HOOK = os.path.join(STAGED, "drain-inbox.sh")
-    MODULES = STAGED
+HOOKS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 NOW = 1_800_000_000
 FUT = NOW + 86400
-results, failures = 0, []
-SB = tempfile.mkdtemp(prefix="drain_gate_")
-
-
-def root_with(meter, threshold=None, modules=True, mail=True):
-    root = tempfile.mkdtemp(dir=SB)
-    os.makedirs(os.path.join(root, "correspondence", "graph", "handled"))
-    os.makedirs(os.path.join(root, "correspondence", "everybody"))
-    if mail:
-        with open(os.path.join(root, "correspondence", "graph", "2026-10-05-x-hello.md"), "w") as h:
-            h.write("**From:** x\n**To:** graph\n**Subject:** hello\n")
-    fence = os.path.join(root, "_tools", "write_fence")
-    os.makedirs(os.path.join(fence, "usage"))
-    if modules:
-        for name in ("usage_gate.py", "meter_status.py"):
-            shutil.copy(os.path.join(MODULES, name), fence)
-    for name, value in (("meter.json", meter), ("threshold", threshold)):
-        if value is not None:
-            with open(os.path.join(fence, "usage", name), "w") as h:
-                h.write(value if isinstance(value, str) else json.dumps(value))
-    return root
+AGENT = "builders"
 
 
 def reading(used, resets=FUT, observed=NOW - 30):
     return {"used_percentage": used, "resets_at": resets, "observed_at": observed}
 
 
-def run(root, session="s1", now=NOW):
-    # the hook's ledger lives in the state dir: one per root, so a case's earlier runs count and no other case's do
-    env = dict(os.environ, ELIOT_ROOT=root, XDG_STATE_HOME=os.path.join(root, "state"), HOME=SB)
-    env.pop("ELIOT_GATE_NOW", None)
-    if now is not None:
-        env["ELIOT_GATE_NOW"] = str(now)
-    r = subprocess.run(["bash", HOOK, "graph"], input=json.dumps({"session_id": session}), capture_output=True, text=True, env=env, timeout=60)
-    return r.returncode, r.stderr
+class Factory:
+    """A sandbox: kit copy at <sb>/kit, project root at <sb>/root, config at <sb>/factory.toml."""
+
+    def __init__(self, sb, meter, threshold=None, gate_module=True, mail=True, extra_toml=""):
+        self.sb = tempfile.mkdtemp(dir=sb)
+        self.kit = os.path.join(self.sb, "kit")
+        shutil.copytree(HOOKS, os.path.join(self.kit, "hooks"), ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        if not gate_module:
+            os.remove(os.path.join(self.kit, "hooks", "usage_gate", "meter_status.py"))
+        self.root = os.path.join(self.sb, "root")
+        self.inbox = os.path.join(self.root, "mail", AGENT)
+        os.makedirs(os.path.join(self.inbox, "handled"))
+        os.makedirs(os.path.join(self.root, "mail", "all"))
+        if mail:
+            self.letter("2026-10-05-other-hello.md", "**From:** other\n**To:** builders\n**Subject:** hello\n")
+        self.meter = os.path.join(self.root, "tools", "usage", "meter.json")
+        os.makedirs(os.path.dirname(self.meter))
+        if meter is not None:
+            self.set_meter(meter)
+        gate = "" if threshold is None else "threshold = %s\n" % threshold
+        self.toml = os.path.join(self.sb, "factory.toml")
+        with open(self.toml, "w") as h:
+            h.write(
+                '[project]\nname = "Toy"\nroot = "%s"\n\n[owner]\nname = "Owner"\n\n'
+                '[layout]\nvault = "docs/vault"\ncorrespondence = "mail"\nbroadcast = "all"\ntools_dir = "tools"\n\n'
+                '[vault]\nrules_page = "rules.md"\n\n[gate]\n%s\n'
+                '[agents.builders]\ntype = "trade"\n\n[agents.orchestrator]\ntype = "orchestrator"\n%s'
+                % (self.root, gate, extra_toml))
+
+    def letter(self, name, text, folder=None):
+        path = os.path.join(folder or self.inbox, name)
+        with open(path, "w") as h:
+            h.write(text)
+        return path
+
+    def set_meter(self, meter):
+        with open(self.meter, "w") as h:
+            h.write(meter if isinstance(meter, str) else json.dumps(meter))
+
+    def run(self, session="s1", agent=AGENT, now=NOW, toml=None):
+        env = dict(os.environ, FACTORY_TOML=toml or self.toml, XDG_STATE_HOME=os.path.join(self.sb, "state"), HOME=self.sb)
+        env.pop("FACTORY_GATE_NOW", None)
+        if now is not None:
+            env["FACTORY_GATE_NOW"] = str(now)
+        argv = ["bash", os.path.join(self.kit, "hooks", "drain_inbox", "drain-inbox.sh")] + ([agent] if agent else [])
+        r = subprocess.run(argv, input=json.dumps({"session_id": session}), capture_output=True, text=True, env=env, timeout=60)
+        return r.returncode, r.stderr
+
+    def snapshot(self):
+        """Every path under the mail folder, with its content: the drain must never change it."""
+        out = {}
+        for d, _, files in os.walk(os.path.join(self.root, "mail")):
+            for f in files:
+                p = os.path.join(d, f)
+                out[p] = open(p).read()
+        return out
 
 
-def check(name, ok, detail=""):
-    global results
-    results += 1
-    if not ok:
-        failures.append(name + (" :: " + detail.strip().replace("\n", " | ")[:240] if detail else ""))
+class DrainCase(unittest.TestCase):
+    def setUp(self):
+        self.sb = tempfile.mkdtemp(prefix="drain_")
+        self.addCleanup(shutil.rmtree, self.sb, True)
+
+    def factory(self, meter=reading(10), **kw):
+        return Factory(self.sb, meter, **kw)
 
 
-def main():
-    # gated, mail waiting: the turn ends, with the one line, and the mail is NOT recorded as seen
-    root = root_with(reading(95))
-    code, err = run(root)
-    check("gated with mail waiting: the turn ends (exit 0)", code == 0, err)
-    check("gated: one line, naming the percentage", err.strip() == "Fleet stopped at 95%: mail held until it resumes.", err)
-    check("gated: nothing surfaced", "UNREAD" not in err)
-    code, err = run(root, now=NOW)
-    check("gated again in the same session: still held, no ledger growth", code == 0 and "UNREAD" not in err, err)
-    # the gate opens in the same session (a fresh reading below the threshold): the held mail surfaces, so it was not marked seen
-    with open(os.path.join(root, "_tools", "write_fence", "usage", "meter.json"), "w") as h:
-        json.dump(reading(40, observed=NOW), h)
-    code, err = run(root)
-    check("gate opens: the held mail now surfaces (exit 2)", code == 2 and "UNREAD CORRESPONDENCE" in err and "hello" in err, err)
+class TestMail(DrainCase):
+    def test_unread_mail_blocks_the_stop_and_quotes_headers(self):
+        f = self.factory()
+        code, err = f.run()
+        self.assertEqual(code, 2, err)
+        self.assertIn("UNREAD CORRESPONDENCE", err)
+        self.assertIn("== Mail addressed to you (1) ==", err)
+        self.assertIn("**Subject:** hello", err)
 
-    # exact boundary and the clock
-    code, err = run(root_with(reading(87)))
-    check("at the threshold stands down", code == 0 and "Fleet stopped at 87%" in err, err)
-    code, err = run(root_with(reading(86.9)))
-    check("just below the threshold: held as now (exit 2)", code == 2 and "UNREAD" in err, err)
-    code, err = run(root_with(reading(95, resets=NOW)))
-    check("window reset exactly now: held as now", code == 2, err)
-    code, err = run(root_with(reading(95, resets=NOW + 1)))
-    check("one second before the reset: stands down", code == 0, err)
-    code, err = run(root_with(reading(95, observed=NOW - 3 * 86400)))
-    check("a stale reading at the threshold still stands down", code == 0 and "Fleet stopped at 95%" in err, err)
-    code, err = run(root_with(reading(50, observed=NOW - 3 * 86400)))
-    check("a stale reading below the threshold: held as now", code == 2, err)
+    def test_the_rules_lines_come_from_the_settings(self):
+        f = self.factory(extra_toml="\n[caps]\nletter = 250\n")
+        code, err = f.run()
+        self.assertIn("250 words maximum", err)
+        self.assertIn("in the vault rules.md", err)
+        self.assertIn("all/ are edited in place", err)
+        self.assertIn(os.path.join(f.kit, "method", "how-the-factory-works.md"), err)
 
-    # owner's threshold file
-    code, err = run(root_with(reading(60), threshold="50\n"))
-    check("a lower threshold file stands down at 60", code == 0 and "Fleet stopped at 60%" in err, err)
-    code, err = run(root_with(reading(95), threshold="97"))
-    check("a higher threshold file: held as now at 95", code == 2, err)
+    def test_a_second_stop_in_the_same_session_does_not_resurface(self):
+        f = self.factory()
+        self.assertEqual(f.run()[0], 2)
+        code, err = f.run()
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("UNREAD", err)
 
-    # fail-closed cases: NOT a stand-down; the hook holds mail exactly as before
-    code, err = run(root_with(None))
-    check("meter missing: mail held as now (exit 2)", code == 2 and "UNREAD CORRESPONDENCE" in err, err)
-    for label, bad in (("garbage", "\x00nope{"), ("empty", ""), ("array", "[]"), ("text used", reading("5")), ("over 100", reading(150))):
-        code, err = run(root_with(bad))
-        check("meter malformed (%s): mail held as now" % label, code == 2 and "UNREAD CORRESPONDENCE" in err, err)
-    code, err = run(root_with(reading(95), modules=False))
-    check("no meter_status.py installed: mail held as now", code == 2 and "UNREAD CORRESPONDENCE" in err, err)
+    def test_a_new_session_is_told_again(self):
+        f = self.factory()
+        f.run(session="s1")
+        self.assertEqual(f.run(session="s2")[0], 2)
 
-    # nothing to say when there is no mail, gated or not
-    code, err = run(root_with(reading(95), mail=False))
-    check("gated, no mail: exit 0", code == 0, err)
-    code, err = run(root_with(reading(10), mail=False))
-    check("open, no mail: exit 0 and silent", code == 0 and err.strip() == "", err)
+    def test_no_mail_is_silent(self):
+        code, err = self.factory(mail=False).run()
+        self.assertEqual((code, err.strip()), (0, ""))
 
-    # behaviour with the gate open is the old behaviour
-    code, err = run(root_with(reading(10)))
-    check("open with mail: blocks the stop and quotes the headers", code == 2 and "== Mail addressed to you (1) ==" in err and "**Subject:** hello" in err, err)
-    r10 = root_with(reading(10))
-    code, err = run(r10)
-    code2, err2 = run(r10)
-    check("open: a second pass in the same session does not re-surface", code == 2 and code2 == 0 and "UNREAD" not in err2, err2)
+    def test_handled_mail_is_not_outstanding(self):
+        f = self.factory(mail=False)
+        f.letter("2026-10-01-other-old.md", "**From:** other\n", folder=os.path.join(f.inbox, "handled"))
+        self.assertEqual(f.run()[0], 0)
 
-    shutil.rmtree(SB, ignore_errors=True)
-    print("drain-inbox gate tests: %d checks, %d failed" % (results, len(failures)))
-    for f in failures:
-        print("FAIL:", f)
-    sys.exit(1 if failures else 0)
+    def test_header_lines_setting_limits_the_quote(self):
+        f = self.factory(mail=False, extra_toml="\n[drain]\nheader_lines = 2\n")
+        f.letter("2026-10-05-other-x.md", "**From:** other\n**To:** builders\n**Subject:** third line\n")
+        code, err = f.run()
+        self.assertIn("**To:** builders", err)
+        self.assertNotIn("third line", err)
+
+    def test_max_listed_caps_the_quote(self):
+        f = self.factory(mail=False, extra_toml="\n[drain]\nmax_listed = 2\n")
+        for i in range(4):
+            f.letter("2026-10-0%d-other-n%d.md" % (i + 1, i), "**From:** other\n**Subject:** n%d\n" % i)
+        code, err = f.run()
+        self.assertEqual(code, 2)
+        self.assertIn("... and 2 more", err)
+        self.assertNotIn("**Subject:** n3", err)
+
+    def test_the_session_ceiling_lets_the_stop_through(self):
+        f = self.factory(mail=False, extra_toml="\n[drain]\nmax_surfaced = 2\n")
+        for i in range(3):
+            f.letter("2026-10-0%d-other-c%d.md" % (i + 1, i), "**From:** other\n")
+        self.assertEqual(f.run()[0], 2)
+        f.letter("2026-10-09-other-late.md", "**From:** other\n")
+        code, err = f.run()
+        self.assertEqual(code, 0, err)
+        self.assertIn("ceiling of 2", err)
+
+    def test_recent_broadcast_surfaces_and_an_old_one_does_not(self):
+        f = self.factory(mail=False)
+        bcast = os.path.join(f.root, "mail", "all")
+        f.letter("2026-10-05-vault-new.md", "**From:** vault\n**Subject:** fresh\n", folder=bcast)
+        old = f.letter("2026-01-01-vault-old.md", "**From:** vault\n**Subject:** stale\n", folder=bcast)
+        week_ago = time.time() - 30 * 86400
+        os.utime(old, (week_ago, week_ago))
+        code, err = f.run()
+        self.assertEqual(code, 2)
+        self.assertIn("fresh", err)
+        self.assertNotIn("stale", err)
+
+    def test_the_drain_never_writes_to_the_mail_folder(self):
+        f = self.factory()
+        before = f.snapshot()
+        f.run()
+        f.run()
+        self.assertEqual(f.snapshot(), before)
+
+
+class TestMissing(DrainCase):
+    def test_no_inbox_is_loud(self):
+        code, err = self.factory().run(agent="nobody")
+        self.assertEqual(code, 2)
+        self.assertIn("NO INBOX", err)
+
+    def test_a_retired_mailbox_lets_the_stop_through(self):
+        f = self.factory()
+        os.makedirs(os.path.join(f.root, "mail", "_frozen", "gone"))
+        code, err = f.run(agent="gone")
+        self.assertEqual(code, 0)
+        self.assertIn("is retired", err)
+
+    def test_no_agent_argument_lets_the_stop_through(self):
+        code, err = self.factory().run(agent=None)
+        self.assertEqual(code, 0)
+        self.assertIn("no agent name", err)
+
+    def test_unreadable_settings_report_and_do_not_block(self):
+        f = self.factory()
+        with open(f.toml, "w") as h:
+            h.write("[project\nbroken")
+        code, err = f.run()
+        self.assertEqual(code, 1, err)
+        self.assertIn("could not be read", err)
+        self.assertNotIn("UNREAD", err)
+
+    def test_a_missing_factory_toml_reports_and_does_not_block(self):
+        f = self.factory()
+        code, err = f.run(toml=os.path.join(f.sb, "absent.toml"))
+        self.assertEqual(code, 1, err)
+
+
+class TestGate(DrainCase):
+    """While the usage gate is shut, the drain holds the mail and lets the turn end."""
+
+    def test_gated_with_mail_ends_the_turn_with_one_line(self):
+        f = self.factory(reading(95))
+        code, err = f.run()
+        self.assertEqual(code, 0)
+        self.assertEqual(err.strip(), "Factory stopped at 95%: mail held until it resumes.")
+
+    def test_held_mail_is_not_marked_seen_and_surfaces_when_the_gate_opens(self):
+        f = self.factory(reading(95))
+        f.run()
+        code, err = f.run()
+        self.assertEqual(code, 0)
+        self.assertNotIn("UNREAD", err)
+        f.set_meter(reading(40, observed=NOW))
+        code, err = f.run()
+        self.assertEqual(code, 2)
+        self.assertIn("hello", err)
+
+    def test_boundaries_and_the_clock(self):
+        cases = [
+            ("at the threshold", reading(87), 0),
+            ("just below", reading(86.9), 2),
+            ("window reset exactly now", reading(95, resets=NOW), 2),
+            ("one second before the reset", reading(95, resets=NOW + 1), 0),
+            ("stale reading at the threshold", reading(95, observed=NOW - 3 * 86400), 0),
+            ("stale reading below", reading(50, observed=NOW - 3 * 86400), 2),
+        ]
+        for label, meter, want in cases:
+            with self.subTest(label):
+                self.assertEqual(self.factory(meter).run()[0], want)
+
+    def test_the_threshold_setting(self):
+        self.assertEqual(self.factory(reading(60), threshold=50).run()[0], 0)
+        self.assertEqual(self.factory(reading(95), threshold=97).run()[0], 2)
+
+    def test_an_unreadable_meter_does_not_stand_down(self):
+        cases = [("missing", None), ("garbage", "\x00nope{"), ("empty", ""), ("array", "[]"),
+                 ("text used", reading("5")), ("over 100", reading(150))]
+        for label, meter in cases:
+            with self.subTest(label):
+                code, err = self.factory(meter).run()
+                self.assertEqual(code, 2)
+                self.assertIn("UNREAD CORRESPONDENCE", err)
+
+    def test_no_meter_status_installed_does_not_stand_down(self):
+        code, err = self.factory(reading(95), gate_module=False).run()
+        self.assertEqual(code, 2)
+        self.assertIn("UNREAD CORRESPONDENCE", err)
+
+    def test_gated_with_no_mail(self):
+        self.assertEqual(self.factory(reading(95), mail=False).run()[0], 0)
 
 
 if __name__ == "__main__":
-    main()
+    unittest.main()

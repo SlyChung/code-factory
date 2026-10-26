@@ -5,6 +5,7 @@ Run from the repository root: python3 -m unittest discover -s tests
 import json
 import os
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -28,7 +29,7 @@ CHARTER_WORDS = 1500  # a charter loads at session start
 ALARM = "A broken import gives you no rules at all and nothing says so."
 
 # Folders that must carry nothing project-specific. Each milestone adds its own.
-GENERIC_DIRS = ("agents", "method", "mail")
+GENERIC_DIRS = ("agents", "method", "mail", "hooks")
 
 
 def words(path):
@@ -183,15 +184,20 @@ class TestDenylist(unittest.TestCase):
     def test_generic_folders_name_no_project_or_person(self):
         pats = deny_patterns()
         self.assertGreater(len(pats), 0)
-        for d in GENERIC_DIRS:
-            for p in (REPO / d).rglob("*"):
-                if not p.is_file():
-                    continue
-                for n, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
-                    for pat in pats:
-                        # Name the file, line and pattern number; never print a literal value.
-                        with self.subTest(file=str(p.relative_to(REPO)), line=n, pattern=pats.index(pat)):
-                            self.assertIsNone(pat.search(line))
+        # What git would commit: tracked files and new ones not ignored. A build artefact such as a .pyc
+        # carries the absolute path it was compiled at, and is never committed.
+        listed = subprocess.run(["git", "-C", str(REPO), "ls-files", "--cached", "--others", "--exclude-standard", "--"]
+                                + list(GENERIC_DIRS), capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertTrue(listed)
+        for rel in listed:
+            p = REPO / rel
+            if not p.is_file():
+                continue
+            for n, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
+                for pat in pats:
+                    # Name the file, line and pattern number; never print a literal value.
+                    with self.subTest(file=rel, line=n, pattern=pats.index(pat)):
+                        self.assertIsNone(pat.search(line))
 
 
 if __name__ == "__main__":
