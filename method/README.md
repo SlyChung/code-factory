@@ -1,5 +1,15 @@
 # method
 
-How a factory works, for every project. Seeded whole from ELIOT's vault so the cut to generic shows as a
-diff: How the Fleet Works, Failure Modes, Testing, Fleet Naming, What You May Do Without Asking, and the
-code style.
+The shared rules every agent in every factory reads. Each charter in `agents/` points here; a project adds
+its own rules on its rules page, named in each overlay.
+
+| Page | Covers |
+| --- | --- |
+| `how-the-factory-works.md` | who does what, done, parking, mail in brief, the factory itself. **Where another page disagrees, this one wins** |
+| `may-do-without-asking.md` | what any agent does without asking, and the short list that waits for the owner |
+| `testing.md` | what "tests green" must include |
+| `failure-modes.md` | a checklist of mistakes factories have made; read before reporting |
+| `naming.md` | one stem per agent across every namespace; the Python floor for agents' environments |
+| `code-style.md` | how code is written and presented |
+
+No file name here has a space: an import path with one fails silently.

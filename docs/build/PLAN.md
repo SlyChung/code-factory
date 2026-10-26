@@ -24,9 +24,9 @@ Tick a box when its check passes, and log it in PROGRESS. Work top to bottom; wi
 
 ## M3 · Method and mail
 
-- [ ] `method/`: generic How the Factory Works, Failure Modes, Testing, What You May Do Without Asking, naming rules, code style.
-- [ ] `mail/PROTOCOL.md` generic; letter templates (blocked, done, task, question, issue).
-- [ ] **Check:** deny-list clean under `method/` and `mail/`; caps pass.
+- [x] `method/`: generic How the Factory Works, Failure Modes, Testing, What You May Do Without Asking, naming rules, code style.
+- [x] `mail/PROTOCOL.md` generic; letter templates (blocked, done, task, question, issue).
+- [x] **Check:** deny-list clean under `method/` and `mail/`; caps pass.
 
 ## M4 · Hooks
 
