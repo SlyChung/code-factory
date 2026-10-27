@@ -34,7 +34,13 @@ class TestDefaults(ConfigCase):
         self.assertEqual(c.roots, os.path.join(os.path.realpath(self.sb), "docs", "vault", "_roots"))
         self.assertEqual(c.gate["threshold"], 87)
         self.assertEqual(c.gate["meter_file"], "_tools/usage/meter.json")
-        self.assertEqual(c.fence["hook_dir"], "_tools/write_fence")
+        self.assertEqual(c.fence["hook_dir"], "_tools/hooks/write_fence")
+        self.assertEqual(c.fence["pin_dir"], "_tools/hooks")
+        self.assertEqual(c.launcher["session_prefix"], c.slug + "-")
+        self.assertEqual(c.session("vault"), c.slug + "-vault")
+        self.assertEqual(c.monitor["tmux_session"], c.slug + "-monitor")
+        self.assertEqual(c.ops["dispatch_dir"], "/usr/local/lib/code-factory")
+        self.assertEqual(c.ops["seal_bin"], "/usr/local/sbin/fleet-seal-" + c.slug)
         self.assertEqual(c.drain["state_dir"], "$XDG_STATE_HOME/toy-drain")
         self.assertEqual(c.caps["letter"], 400)
 
@@ -119,6 +125,19 @@ class TestRefusals(ConfigCase):
 
     def test_unknown_type(self):
         self.assertRefused('[agents.x]\ntype = "wizard"\n', "type is 'wizard'")
+
+    def test_a_session_prefix_tmux_cannot_name(self):
+        for prefix in ("toy.", "toy:", "a b"):
+            self.assertRefused('[launcher]\nsession_prefix = "%s"\n' % prefix, "session_prefix")
+
+    def test_an_empty_session_prefix_keeps_bare_names(self):
+        c = self.load('[launcher]\nsession_prefix = ""\n')
+        self.assertEqual((c.session("vault"), c.monitor["tmux_session"]), ("vault", "monitor"))
+
+    def test_a_slug_tmux_cannot_name_gives_a_safe_default_prefix(self):
+        with open(self.path, "w") as h:
+            h.write((MINIMAL % (self.sb, "")).replace('name = "Toy"', 'name = "Toy"\nslug = "toy.works"'))
+        self.assertEqual(factory_config.load(self.path).session("vault"), "toy-works-vault")
 
     def test_bad_stem(self):
         self.assertRefused('[agents.Bad-Name]\ntype = "trade"\n', "naming.stem_pattern")

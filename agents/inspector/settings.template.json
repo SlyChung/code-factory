@@ -23,7 +23,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "{{hooks}}/drain_inbox/drain-inbox.sh {{stem}}",
+            "command": "{{hooks}}/drain_inbox/drain-inbox.sh --config {{config}} {{stem}}",
             "timeout": 20
           }
         ]
@@ -33,7 +33,7 @@
   "crossSessionInbound": "accept",
   "statusLine": {
     "type": "command",
-    "command": "python3 {{hooks}}/usage_gate/statusline_meter.py",
+    "command": "python3 {{hooks}}/usage_gate/statusline_meter.py --config {{config}}",
     "refreshInterval": 60
   }
 }

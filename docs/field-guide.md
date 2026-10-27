@@ -69,7 +69,7 @@ they're yours alone. Every one prints what it will do and changes nothing withou
 
 ## When something goes wrong
 
-- **An agent is stuck or confused:** read its last letters and its pane (`tmux attach -t <agent>`). Restart
+- **An agent is stuck or confused:** read its last letters and its pane (`factory attach <agent>`). Restart
   it with `factory restart <agent>`; its overlay and mail bring it back up to speed.
 - **An agent says the fence refused something it needs:** the refusal names the rule. If the rule is
   wrong, that's a problem with the kit: a letter to the `issues` mailbox, and the millwright looks at it.

@@ -9,6 +9,31 @@ change back and closes the window, pass or fail.
 
 A release without a manifest, or with no `[[change]]`, installs without a window.
 
+## One fence for every factory on the machine
+
+The managed settings hold one entry that is the same for every factory: the dispatcher,
+`<ops.dispatch_dir>/dispatch.py` (default `/usr/local/lib/code-factory/`). Beside it, root-owned like it, sits
+the registry `factories.json`: for each factory, by slug, its root, its `factory.toml`, its pinned fence and the
+release it runs. `factory apply kit vN`, in order, before anything changes:
+
+1. reads the registry and refuses if another factory has this one's slug at another root, if this root holds or
+   is held by another's, or if another uses this `ops.seal_bin`. An unreadable registry is refused too.
+2. pins the release's `hooks/` (read from the tag, tests left out) into `fence.pin_dir`, `<tools_dir>/hooks`,
+   replacing the old pin as one rename;
+3. installs (sudo) the dispatcher, unless the registry records a newer release's; then the registry with this
+   factory's entry added or updated and every other entry copied as found; then the managed settings, if they
+   differ. A managed fence entry from before the registry (one factory's own fence) is replaced; one that runs
+   a dispatcher in another folder is refused.
+
+For every tool call in every session on the machine, the dispatcher takes the session's project directory
+(`CLAUDE_PROJECT_DIR`, never the call's working directory) and finds the registered root that holds it,
+longest first. Under none: not a factory session, let through. Under one: that factory's own pinned fence
+runs, `hook.py --managed --strict --config <its factory.toml>`, so two factories on different releases each
+run their own. `--strict` refuses every write from a session under the root that is none of its agents (reads
+pass). The registry missing or unreadable, or the fence missing, slow or broken: refused.
+
+`factory verify` also checks the managed settings and this factory's registry entry and pin.
+
 ## Format
 
 ```toml
@@ -43,7 +68,7 @@ Placeholders in `path` and `expect`, filled per agent: `{stem}`, `{type}`, `{dir
 ## What a window never opens
 
 The manifest is refused, before anything changes, if a path lies outside `project.root`, or is
-`factory.toml`, the window file, anything in the kit, or anything under `project.data_dir`. The fence
+`factory.toml`, the window file, anything in the kit or the pinned hooks, or anything under `project.data_dir`. The fence
 refuses `factory.toml`, the window file and the kit's `hooks/` even if a window lists them. A window lists
 files: never a folder, never a delete. It opens only for an agent of type `millwright`, and closes at
 `expires_at` whether or not `verify` has run. While one is open, the next release is refused.

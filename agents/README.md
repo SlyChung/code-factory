@@ -43,14 +43,14 @@ as `"{{vault_read_dirs}}"`, expands to that many strings.
 | --- | --- |
 | `{{stem}}` `{{type}}` `{{dir}}` | the agent's table name, `type`, and `dir` (absolute) |
 | `{{project}}` `{{root}}` | `project.name`, `project.root` (absolute) |
-| `{{config}}` | the `factory.toml` itself (absolute): every agent's hooks find it through `FACTORY_TOML` |
+| `{{config}}` | the `factory.toml` itself (absolute): the drain and the status line take it as `--config`; `FACTORY_TOML` names it too |
 | `{{kit}}` `{{release}}` | the kit checkout (absolute), `project.kit_release` |
 | `{{owner}}` `{{owner_mailbox}}` | `owner.name`, `owner.mailbox` |
 | `{{vault}}` `{{roots}}` | `layout.vault`, and `layout.vault` + `layout.roots_dir`, absolute |
 | `{{correspondence}}` | `layout.correspondence`, absolute |
 | `{{rules_page}}` `{{may_do_page}}` | `vault.rules_page`, `vault.may_do_page`, absolute |
 | `{{model}}` `{{context}}` | the agent's `model` and `context`, else the type's default |
-| `{{hooks}}` | the hooks folder this factory runs (`layout.tools_dir`, absolute) |
+| `{{hooks}}` | the kit checkout's `hooks/` (absolute), where the drain and the status line run from; the fence runs from the factory's pin (`fence.pin_dir`) |
 | `{{orchestrator}}` | the stem of the factory's orchestrator |
 | `{{vault_read_dirs}}` | each vault tier's `shared/` folder and the agent's own audience folder |
 | `{{allow}}` `{{deny}}` | the agent's extra permission rules (`agents.<stem>.allow`, `.deny`, `vault.deny_pages`) |

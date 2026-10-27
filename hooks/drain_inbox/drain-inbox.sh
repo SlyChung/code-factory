@@ -6,13 +6,15 @@
 #
 # Each agent's settings call it with the agent's stem:
 #
-#   "command": "<kit>/hooks/drain_inbox/drain-inbox.sh <stem>"
+#   "command": "<kit>/hooks/drain_inbox/drain-inbox.sh --config <factory.toml> <stem>"
 #
 # The stem is passed explicitly rather than inferred from cwd, because an
 # agent's directory need not be named after it.
 #
-# Its settings come from factory.toml (drain_settings.py; FACTORY_TOML points at
-# the file, else the one beside the kit).
+# Its settings come from factory.toml (drain_settings.py): the --config file,
+# else FACTORY_TOML, else the one beside the kit. --config is exported as
+# FACTORY_TOML for the helpers, so nothing depends on Claude Code passing the
+# settings' env to hooks.
 #
 # Contract with Claude Code:
 #   exit 0  -> allow the agent to end its turn
@@ -26,6 +28,10 @@
 
 set -uo pipefail
 
+if [ "${1:-}" = "--config" ]; then
+  export FACTORY_TOML="${2:-}"
+  shift 2 2>/dev/null || shift $#
+fi
 AGENT="${1:-}"
 if [ -z "$AGENT" ]; then
   echo "drain-inbox: no agent name argument; allowing stop." >&2

@@ -12,8 +12,9 @@ draft: M4-M6 settle the final names as each part is made to read it.
 - **Paths are relative to `project.root`** unless absolute. `~` and `$HOME` expand.
 - **No secrets.** A secret is named by its environment variable (`*_env` keys); its value lives in an env
   file outside git. No hosts beyond loopback in the kit's examples.
-- **One stem per agent** (Fleet Naming §1): the agent's table name is its directory's last part, tmux session,
-  `claude -n` name, mailbox and fence lane.
+- **One stem per agent** (Fleet Naming §1): the agent's table name is its directory's last part, mailbox and
+  fence lane. Its tmux session and `claude -n` name are `launcher.session_prefix` + the stem (M7c), so two
+  factories on one machine never share a session.
 - **Defaults are the kit's.** A key left out takes the default in the table; ELIOT's value is shown where it
   differs or matters.
 - **How it's read (the owner, 2026-10-25).** Every kit tool (hooks, commands, collector, mailroom) reads
@@ -50,7 +51,7 @@ draft: M4-M6 settle the final names as each part is made to read it.
 | `vault` | required | `"_claude_docs/_claude_docs"` | vault agent's dir, mailroom vault tools, monitor health, capcheck |
 | `factory` | the folder holding `factory.toml`, relative to the root | `"."` | the orchestrator's and the inspector's default dirs (`<factory>/orchestrator`, `<factory>/inspector`) |
 | `roots_dir` | `"_roots"` | same | overlays (vault side), fence's protected paths |
-| `tools_dir` | `"_tools"` | same | where the kit's hooks are linked for this factory |
+| `tools_dir` | `"_tools"` | same | the factory's tools: the pinned hooks (`fence.pin_dir`), the meter, the update window |
 
 ## `[vault]`
 
@@ -133,6 +134,7 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 | `agent_env_var` | `"FACTORY_AGENT"` | `ELIOT_AGENT` today; ELIOT's live mod reads it until C. The kit's mod reads `FACTORY_AGENT` only (a literal: the mod cannot read a setting), so keep the default |
 | `env_log_dir` | `"$TMPDIR/<slug>-env-logs"` | `/tmp/eliot-env-logs` |
 | `env_stamp` | `".factory-env-complete"` | `.eliot-env-complete` today |
+| `session_prefix` | `"<slug>-"` (characters tmux cannot name become `-`) | `""`: ELIOT's sessions keep their bare names. Letters, digits, `_` and `-` only. Every agent's tmux session and `claude -n` name; read by `factory up`/`down`/`status`/`attach`, `factory new`'s and the mailroom's poke, and the monitor's own session |
 
 ## `[fence]`
 
@@ -144,10 +146,11 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 | `timeout_seconds` | 5 | 5 (inner) |
 | `harness_timeout_seconds` | 10 | 10 |
 | `bash_scan_sha256_prefix` | the kit's pin, `BASH_SCAN_PIN` in `hook.py` | unset (M4 changed the scanner's docstring, so the seeded `8a4e5eac8ec7b824` no longer matches) |
-| `hook_dir` | `"<tools_dir>/write_fence"` | `"_tools/write_fence"` (the installed fence: no agent writes it; the orchestrator's old right is withdrawn) |
+| `pin_dir` | `"<tools_dir>/hooks"` | default. `factory apply kit vN` writes the release's `hooks/` here (M7c); the dispatcher runs the fence from it, so the factory keeps its release whatever the kit checkout moves to |
+| `hook_dir` | `"<pin_dir>/write_fence"` | `"_tools/write_fence"` today; at C1 ELIOT drops it and takes the default (the installed fence: no agent writes it; the orchestrator's old right is withdrawn) |
 
 Protected from every agent, the orchestrator included (M4): `factory.toml` itself and the kit's `hooks/`
-folder. Since M5 also `hook_dir` and the update window (`ops.update_window`); the orchestrator's exception
+folder (and, for a pinned fence, the kit checkout's `hooks/` it came from). Since M5 also `hook_dir` and the update window (`ops.update_window`); the orchestrator's exception
 is only other agents' settings and roots. The policy file is gone: the lanes are `[agents.*]`. While an
 update window is open, the millwright may write exactly the files it lists (docs/upgrade-toml.md).
 
@@ -225,7 +228,7 @@ conversion; the explicit project form still runs on 3.10.
 | `port` | 8766 | collector default 8765, the mailroom's default too; ELIOT's live ports are instance config, not read. The kit's defaults must differ |
 | `bind` | `"127.0.0.1"` | same |
 | `cookie_name` | `"<slug>_monitor"` | `eliot_monitor` |
-| `tmux_session` | `"<slug>-monitor"` | `eliot-monitor` |
+| `tmux_session` | `"<launcher.session_prefix>monitor"` | `eliot-monitor`: ELIOT's file names it at C1, since its prefix is `""` |
 | `socket` | `"$XDG_RUNTIME_DIR/<slug>-monitor/mod.sock"` | same shape. `factory-up` exports it, expanded, to every agent as `FACTORY_MONITOR_SOCKET` when `enabled` |
 | `history_db` | `"$XDG_STATE_HOME/<slug>-monitor/history.sqlite3"` | same shape |
 | `status_cmd` | none | `"pipelines/status/bin/eliot status --json"` |
@@ -255,8 +258,9 @@ as the snapshot's `factory` block; `model_weights` weigh the history's token usa
 | `installer_path` | `"tools/install_crontab.py"` | same |
 | `seal_root` | `"<data_dir>/primary"` | same |
 | `rebuild_script` | none: `fleet-env-promote` refuses until set | ELIOT's rebuild rehearsal script |
-| `managed_settings` | `"/etc/claude-code/managed-settings.json"` | same; generated by `fleet-apply kit` |
-| `seal_bin` | `"/usr/local/sbin/fleet-seal"` | same; rendered and installed by `fleet-apply kit` |
+| `managed_settings` | `"/etc/claude-code/managed-settings.json"` | same; generated by `factory apply kit`, the same text for every factory on the machine |
+| `dispatch_dir` | `"/usr/local/lib/code-factory"` | default. Root-owned: the dispatcher (`dispatch.py`) and the registry of factories (`factories.json`); every factory on a machine names the same one |
+| `seal_bin` | `"/usr/local/sbin/fleet-seal-<slug>"` (M7c; was `fleet-seal`) | `"/usr/local/sbin/fleet-seal"`: ELIOT's file says so at C1. Its name must start with `fleet-seal`, which the managed settings refuse to every agent; one per factory, rendered and installed by `factory apply kit` |
 | `update_window` | `"<tools_dir>/fleet/update-window.json"` | same. The owner's file: no agent writes it |
 | `update_window_hours` | 2 | 2 |
 

@@ -73,6 +73,18 @@ tunnel), keeping the bind and the token. That's a change to a running service an
 setup, so it's the owner's call, and the tailnet name stays instance config (`public_hosts`-style), never
 in the kit. Not built.
 
+### Q8 · Only the fence is pinned per factory (noted M7c, 2026-10-26)
+
+**What happens.** `factory apply kit vN` pins the release's `hooks/` into each factory's `<tools_dir>/hooks`,
+and the dispatcher runs the fence from there. The drain and the status line still run from the kit checkout
+(`{{hooks}}` in the settings templates). Two factories that share one checkout and run different releases
+therefore run their own fence but the checkout's drain and status line: whichever release was applied last.
+
+**Until decided:** unchanged. Only the fence is pinned, as M7c asked. **The option:** `{{hooks}}` points at
+the pin, so every hook a factory runs is its own release's. The cost: a factory that hasn't run
+`factory apply` yet would have no drain until it does, so `factory init` would have to pin too. Its
+settings would change, so existing agents would get it through a release manifest.
+
 ## Closed
 
 - **Fix orders' stem** (M3, 2026-10-25): the inspector's fix order to the orchestrator is `a work package`,

@@ -83,7 +83,7 @@ DEFAULTS = {
         "installer_path": "tools/install_crontab.py",
         "rebuild_script": None,
         "managed_settings": "/etc/claude-code/managed-settings.json",
-        "seal_bin": "/usr/local/sbin/fleet-seal",
+        "dispatch_dir": "/usr/local/lib/code-factory",
         "update_window_hours": 2,
     },
     "mailroom": {
@@ -145,7 +145,9 @@ class Config:
         self.layout.setdefault("factory", os.path.relpath(os.path.dirname(self.path), self.root))
         self.vault = dict(data.get("vault", {}))
         self.fence = self.section(data, "fence")
-        self.fence.setdefault("hook_dir", self.layout["tools_dir"] + "/write_fence")
+        # the release's hooks, pinned for this factory by `factory apply kit vN`: the fence the dispatcher runs
+        self.fence.setdefault("pin_dir", self.layout["tools_dir"] + "/hooks")
+        self.fence.setdefault("hook_dir", self.fence["pin_dir"] + "/write_fence")
         self.gate = self.section(data, "gate")
         self.gate.setdefault("meter_file", self.layout["tools_dir"] + "/usage/meter.json")
         self.drain = self.section(data, "drain")
@@ -157,11 +159,16 @@ class Config:
         self.naming.setdefault("env_prefix", self.slug + "_")
         self.launcher = self.section(data, "launcher")
         self.launcher.setdefault("env_log_dir", "$TMPDIR/%s-env-logs" % self.slug)
+        # every agent's tmux session and `claude -n` name is <session_prefix><stem>, so two factories never share one
+        self.launcher.setdefault("session_prefix", re.sub(r"[^A-Za-z0-9_-]", "-", self.slug) + "-")
+        if not isinstance(self.launcher["session_prefix"], str) or not re.match(r"^[A-Za-z0-9_-]*$", self.launcher["session_prefix"]):
+            raise ConfigError("%s: launcher.session_prefix may hold only letters, digits, _ and -" % self.path)
         self.ops = self.section(data, "ops")
         self.ops.setdefault("registry", self.layout["tools_dir"] + "/fleet/registry.json")
         self.ops.setdefault("run_log", self.data_dir + "/primary/fleet-ops/fleet-ops.log")
         self.ops.setdefault("seal_root", self.data_dir + "/primary")
         self.ops.setdefault("update_window", self.layout["tools_dir"] + "/fleet/update-window.json")
+        self.ops.setdefault("seal_bin", "/usr/local/sbin/fleet-seal-%s" % self.slug)
         self.mail = dict(data.get("mail", {}))
         self.timezone = project.get("timezone", "UTC")
         self.mailroom = self.section(data, "mailroom")
@@ -169,7 +176,7 @@ class Config:
         self.mailroom.setdefault("poke_skip", list(self.mailroom["senders"]))
         self.monitor = self.section(data, "monitor")
         self.monitor.setdefault("cookie_name", "%s_monitor" % self.slug)
-        self.monitor.setdefault("tmux_session", "%s-monitor" % self.slug)
+        self.monitor.setdefault("tmux_session", self.launcher["session_prefix"] + "monitor")
         self.monitor.setdefault("socket", "$XDG_RUNTIME_DIR/%s-monitor/mod.sock" % self.slug)
         self.monitor.setdefault("history_db", "$XDG_STATE_HOME/%s-monitor/history.sqlite3" % self.slug)
 
@@ -249,6 +256,10 @@ class Config:
         """An absolute path for a setting: relative to project.root unless absolute; ~ and $VARS expand."""
         expanded = os.path.expanduser(os.path.expandvars(path))
         return os.path.normpath(expanded if os.path.isabs(expanded) else os.path.join(self.root, expanded))
+
+    def session(self, stem):
+        """The tmux session (and `claude -n` name) of an agent: launcher.session_prefix + stem."""
+        return self.launcher["session_prefix"] + stem
 
     def env_name(self, stem):
         """The conda environment an agent runs in, or None: `auto` is <naming.env_prefix><stem>, `-` is none."""

@@ -11,8 +11,12 @@ Reads are never judged: a tool that is not a known writer exits 0 without inspec
 Bash is judged through the pinned bash_scan.py beside this file (text only; it cannot see what a
 script opens). The lanes come from factory.toml: each [agents.<stem>] table's dir and also_dirs.
 
-Usage: hook.py (--agent NAME | --managed) [--config FACTORY_TOML] [--tmp-dir DIR]
+Usage: hook.py (--agent NAME | --managed [--strict]) [--config FACTORY_TOML] [--kit DIR] [--tmp-dir DIR]
        hook.py --print-command [--agent NAME] [--config FACTORY_TOML]
+
+--managed finds the agent from the session's project directory; a session in no lane is let through, or with --strict
+(the dispatcher's call, for a session under the factory's root) refused: it may read, never write. --kit names the kit
+checkout a pinned copy of this fence came from; its hooks/ are protected as this file's own folder is.
 """
 import argparse
 import hashlib
@@ -40,6 +44,7 @@ RULES = {
     "MAILBOX_HANDLED": "nothing is written below another agent's handled/",
     "BROADCAST_DELETE": "the broadcast folder may be written and edited, never deleted from",
     "UNRESOLVED": "a Bash write whose target the command text does not fix is refused (Bash sees text, not what a script opens)",
+    "NO_AGENT": "a session under a factory's root that is none of its agents writes nothing",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
 }
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
@@ -80,7 +85,7 @@ def load_bash_scan(here, config):
 
 
 class Fence:
-    def __init__(self, config, agent, tmp_dir, scratchpad, cwd, home, here, now=None):
+    def __init__(self, config, agent, tmp_dir, scratchpad, cwd, home, here, now=None, kit=None):
         if agent not in config.agents:
             raise ValueError("unknown agent %r (known: %s)" % (agent, ", ".join(sorted(config.agents))))
         self.config, self.agent, self.home, self.cwd = config, agent, home, cwd
@@ -100,8 +105,9 @@ class Fence:
         self.broadcast, self.handled = config.layout["broadcast"], config.layout["handled"]
         # the hook directories (the installed one and this file's own) the orchestrator may write; nobody else may
         self.hook_dirs = {config.at_root(config.fence["hook_dir"]), os.path.realpath(here)}
-        # protected from every agent, the orchestrator included: the kit's hooks and the factory's settings
-        self.kit_hooks = os.path.realpath(os.path.dirname(here))
+        # protected from every agent, the orchestrator included: the kit's hooks (this fence's own folder, and the
+        # checkout a pinned copy came from) and the factory's settings
+        self.kit_hooks = [os.path.realpath(os.path.dirname(here))] + ([os.path.realpath(os.path.join(kit, "hooks"))] if kit else [])
         # the update window: a file only the owner writes (fleet-apply kit), naming what the millwright may write
         self.window_file = config.at_root(config.ops["update_window"])
         self.policy_files = {config.path, self.window_file}
@@ -185,7 +191,7 @@ class Fence:
         # 0b. an open update window: the millwright writes exactly the listed paths (a file, never a folder below it),
         # settings files included. factory.toml, the window file and the kit's hooks are never listable (fleetkit refuses
         # them), and are refused here even if a window lists them.
-        protected = any(x in self.policy_files or self.under(x, self.kit_hooks) for x in (literal, real))
+        protected = any(x in self.policy_files or self.under(x, k) for x in (literal, real) for k in self.kit_hooks)
         if not protected and op != "delete" and not makes_directory and real in self.window_paths():
             return
         # 1. the orchestrator's own root, never writable, not even by it
@@ -198,7 +204,7 @@ class Fence:
         # 2. settings, hook, factory settings
         named = [os.path.basename(x) in SETTINGS_NAMES for x in (literal, real)]
         in_hook = any(self.under(x, d) for x in (literal, real) for d in self.hook_dirs)
-        protected = any(x in self.policy_files or self.under(x, self.kit_hooks) for x in (literal, real))
+        protected = any(x in self.policy_files or self.under(x, k) for x in (literal, real) for k in self.kit_hooks)
         if any(named) or in_hook or protected:
             if self.is_orch and not protected and self.orchestrator_exception(real, literal):
                 return
@@ -281,6 +287,22 @@ class Fence:
                 self.judge(dest, "create")
 
 
+class NoAgent(Fence):
+    """A session under a factory's root that is none of its agents (--managed --strict): every write is refused, reads
+    pass as they always do. Bash is still read, so a command that only reads runs."""
+
+    def __init__(self, config, cwd, home, tmp_dir):
+        self.config, self.cwd, self.home = config, cwd, home
+        self.tmp = os.path.realpath(tmp_dir or config.fence["system_temp"])
+
+    def judge(self, raw, op, makes_directory=False):
+        literal, real = self.resolve(raw)
+        if real in HARMLESS or literal in HARMLESS:
+            return
+        raise Refusal("NO_AGENT", "this session's project directory is under %s, the root of %s, but in no agent's lane; "
+                      "start it in an agent's directory, or outside the factory" % (self.config.root, self.config.name))
+
+
 def slug_of(path):
     """The directory name Claude Code gives a project under ~/.claude/projects/: separators and underscores become '-'."""
     return path.replace("/", "-").replace("_", "-")
@@ -331,7 +353,9 @@ def run(argv, stdin_text, environment):
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--agent")
     parser.add_argument("--managed", action="store_true")
+    parser.add_argument("--strict", action="store_true")
     parser.add_argument("--config")
+    parser.add_argument("--kit")
     parser.add_argument("--tmp-dir")
     parser.add_argument("--print-command", action="store_true")
     parser.add_argument("--now", type=float)  # tests only: the clock the usage gate compares resets_at with
@@ -348,17 +372,22 @@ def run(argv, stdin_text, environment):
     home = environment.get("HOME") or os.path.expanduser("~")
     if args.managed == bool(args.agent):
         raise ValueError("give exactly one of --agent NAME or --managed")
+    if args.strict and not args.managed:
+        raise ValueError("--strict goes with --managed")
     if args.managed:
         args.agent = resolve_agent(config, environment, payload)
-        if args.agent is None:
+        if args.agent is None and not args.strict:
             return 0, ""  # a session in no lane (a design session, anything run by hand): untouched
-    fence = Fence(config, args.agent, args.tmp_dir, payload.get("scratchpad_dir"), cwd, home, HERE, args.now)
+    if args.agent is None:
+        fence = NoAgent(config, cwd, home, args.tmp_dir)
+    else:
+        fence = Fence(config, args.agent, args.tmp_dir, payload.get("scratchpad_dir"), cwd, home, HERE, args.now, args.kit)
     if payload.get("tool_name") == "Bash":
         load_bash_scan(HERE, config)
     try:
         fence.judge_payload(payload)
     except Refusal as r:
-        who = args.agent + (" (a crew; it inherits its trade's lanes)" if payload.get("agent_id") else "")
+        who = (args.agent or "none") + (" (a crew; it inherits its trade's lanes)" if payload.get("agent_id") else "")
         if r.rule == "FAIL_CLOSED":
             return 2, message("FAIL_CLOSED", ["Why: %s" % r.missed], banner(config))
         return 2, message(r.rule, ["Agent: %s   Tool: %s" % (who, payload.get("tool_name")), "Why: %s" % r.missed], banner(config))

@@ -6,9 +6,10 @@ standard library only), found at `$FACTORY_TOML` or beside the kit.
 
 | Folder | What it does | Runs as |
 | --- | --- | --- |
-| `write_fence/` | an agent writes only inside its lane; refuses when it cannot decide | PreToolUse hook, from managed settings (`hook.py --managed`) or per agent (`--agent STEM`) |
+| `dispatch/` | the managed settings' one fence entry for every factory on the machine: finds the session's factory in the registry by its project directory and runs that factory's pinned fence | installed root-owned by `factory apply kit vN`; [docs/upgrade-toml.md](../docs/upgrade-toml.md) |
+| `write_fence/` | an agent writes only inside its lane; refuses when it cannot decide | PreToolUse hook: the dispatcher runs a factory's pinned copy (`hook.py --managed --strict --config`); per agent `--agent STEM` |
 | `usage_gate/` | stops new work at the owner's weekly usage threshold; a meter that cannot be read counts as stopped | inside the fence; `statusline_meter.py` writes the meter; `meter_status.py` is the orchestrator's read-only check |
-| `drain_inbox/` | an agent with unread mail cannot end its turn; holds the mail while the gate is shut | Stop hook, `drain-inbox.sh STEM` |
+| `drain_inbox/` | an agent with unread mail cannot end its turn; holds the mail while the gate is shut | Stop hook, `drain-inbox.sh --config FACTORY_TOML STEM` |
 | `capcheck/` | word caps on vault pages, specs, session-start files and letters | the vault's git pre-commit hook |
 | `factory_config.py` | reads `factory.toml` and fills the kit's defaults | imported by all of the above |
 

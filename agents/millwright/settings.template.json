@@ -17,7 +17,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "python3 {{hooks}}/usage_gate/statusline_meter.py",
+    "command": "python3 {{hooks}}/usage_gate/statusline_meter.py --config {{config}}",
     "refreshInterval": 60
   }
 }

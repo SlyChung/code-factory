@@ -134,6 +134,14 @@ class TestStatusline(GateCase):
         self.assertEqual((code, out), (0, "week 42%"))
         self.assertEqual(json.load(open(self.meter))["used_percentage"], 42)
 
+    def test_config_names_the_file_without_the_environment(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("FACTORY_TOML", "FACTORY_METER_FILE")}
+        r = subprocess.run([sys.executable, os.path.join(GATE, "statusline_meter.py"), "--config", self.toml],
+                           input=json.dumps({"rate_limits": {"seven_day": {"used_percentage": 42, "resets_at": FUT}}}),
+                           capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "week 42%"))
+        self.assertEqual(json.load(open(self.meter))["used_percentage"], 42)
+
     def test_no_rate_limits_writes_nothing(self):
         code, out = self.statusline({})
         self.assertEqual((code, out), (0, "week --"))

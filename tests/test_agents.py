@@ -115,7 +115,7 @@ class TestSettings(unittest.TestCase):
             text = (AGENTS / t / "settings.template.json").read_text()
             with self.subTest(type=t):
                 self.assertNotIn("_tools", text)
-                self.assertIn("{{hooks}}/usage_gate/statusline_meter.py", text)
+                self.assertIn("{{hooks}}/usage_gate/statusline_meter.py --config {{config}}", text)
 
     def test_drain_on_every_agent_with_a_mailbox(self):
         for t in TYPES:
@@ -125,7 +125,7 @@ class TestSettings(unittest.TestCase):
                     self.assertNotIn("hooks", s)
                 else:
                     cmd = s["hooks"]["Stop"][0]["hooks"][0]["command"]
-                    self.assertEqual(cmd, "{{hooks}}/drain_inbox/drain-inbox.sh {{stem}}")
+                    self.assertEqual(cmd, "{{hooks}}/drain_inbox/drain-inbox.sh --config {{config}} {{stem}}")
 
     def test_committers_cannot_commit_all(self):
         for t in ("trade", "specialist"):

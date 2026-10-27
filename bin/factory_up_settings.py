@@ -73,6 +73,7 @@ def settings(config):
         ("PY_VERSION", config.naming["python"]),
         ("ENV_PREFIX", config.naming["env_prefix"]),
         ("MONITOR_SOCKET", monitor_socket(config)),
+        ("SESSION_PREFIX", launcher["session_prefix"]),
     ]
 
 

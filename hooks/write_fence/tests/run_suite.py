@@ -991,6 +991,50 @@ def managed():
     M("a session in an also_dirs directory is that agent: another repo refused", P("site"), i + "/notes.md", 2, "OUT_OF_LANE")
     # a broken config fails closed even for a session that would be in no lane: the fence cannot know that without it
     M("a missing factory.toml fails closed", SB, i + "/notes.md", 2, "FAIL_CLOSED", config=os.path.join(SB, "missing.toml"))
+    # --strict, the dispatcher's call for a session under a registered root: one in no agent's lane writes nothing
+    S = ["--strict"]
+    M("strict: a session at the root in no lane is refused", ROOT, i + "/notes.md", 2, "NO_AGENT", extra=S)
+    M("strict: even writing in its own folder", P("docs"), "docs/notes.md", 2, "NO_AGENT", extra=S)
+    M("strict: even the temporary folder", ROOT, os.path.join(TMP, "x.md"), 2, "NO_AGENT", extra=S)
+    M("strict: /dev/null still passes", ROOT, "/dev/null", 0, extra=S)
+    M("strict: an agent's session is judged as always: allowed", P(g), g + "/notes.md", 0, extra=S)
+    M("strict: an agent's session is judged as always: refused", P(g), i + "/notes.md", 2, "OUT_OF_LANE", extra=S)
+    M("strict: no project directory and no transcript is refused", None, i + "/notes.md", 2, "NO_AGENT", extra=S)
+
+    def strict(name, tool, tool_input, code, rule=None):
+        env = clean_env(HOME=HOME, CLAUDE_PROJECT_DIR=ROOT)
+        r = subprocess.run([sys.executable, os.path.join(FENCE, "hook.py"), "--managed", "--strict", "--config", CONFIG, "--tmp-dir", TMP],
+                           input=json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": ROOT}),
+                           capture_output=True, text=True, env=env, timeout=60)
+        ok = r.returncode == code and (rule is None or "[%s]" % rule in r.stderr)
+        record("managed: strict: %s" % name, ok, "exit %s want %s; %s" % (r.returncode, code, r.stderr))
+    strict("Read passes", "Read", {"file_path": P(i + "/notes.md")}, 0)
+    strict("a Bash read passes", "Bash", {"command": "ls %s && cat %s" % (P(i), P(i + "/notes.md"))}, 0)
+    strict("a Bash write is refused", "Bash", {"command": "echo x > %s" % P("notes.md")}, 2, "NO_AGENT")
+    strict("an Edit is refused", "Edit", {"file_path": P(i + "/notes.md")}, 2, "NO_AGENT")
+    r = subprocess.run([sys.executable, os.path.join(FENCE, "hook.py"), "--agent", "indexer", "--strict", "--config", CONFIG],
+                       input=json.dumps({"tool_name": "Write", "tool_input": {"file_path": P(g + "/x.md")}}),
+                       capture_output=True, text=True, env=clean_env(HOME=HOME), timeout=60)
+    record("managed: --strict without --managed fails closed", r.returncode == 2 and "FAIL_CLOSED" in r.stderr, r.stderr)
+    # --kit: a pinned copy of the fence also protects the kit checkout it came from, even inside the writer's lane
+    pin = os.path.join(SB, "pin", "hooks")
+    if not os.path.isdir(pin):
+        shutil.copytree(KIT_HOOKS, pin, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+    kit = P(AGENTS["millwright"])
+    os.makedirs(os.path.join(kit, "hooks"), exist_ok=True)
+    pinned = os.path.join(pin, "write_fence", "hook.py")
+    for label, extra, code in (("without --kit the checkout is the millwright's lane", [], 0),
+                               ("with --kit its hooks are refused", ["--kit", kit], 2)):
+        payload = {"tool_name": "Write", "tool_input": {"file_path": os.path.join(kit, "hooks", "README.md"), "content": "y"},
+                   "cwd": kit, "scratchpad_dir": SCRATCH}
+        got, err = drive("millwright", payload, extra=extra, hook=pinned)
+        record("managed: pinned fence: %s" % label, got == code and (code == 0 or "[FENCE_FILES]" in err), err)
+    got, err = drive("millwright", {"tool_name": "Write", "tool_input": {"file_path": os.path.join(kit, "README.md"), "content": "y"},
+                                    "cwd": kit, "scratchpad_dir": SCRATCH}, extra=["--kit", kit], hook=pinned)
+    record("managed: pinned fence: the rest of the checkout stays the millwright's", got == 0, err)
+    got, err = drive("millwright", {"tool_name": "Write", "tool_input": {"file_path": os.path.join(pin, "factory_config.py"), "content": "y"},
+                                    "cwd": kit, "scratchpad_dir": SCRATCH}, hook=pinned)
+    record("managed: pinned fence: its own folder is refused", got == 2 and "[FENCE_FILES]" in err, err)
     # exactly one of --agent and --managed
     for label, args in (("neither", []), ("both", ["--agent", "indexer", "--managed"])):
         r = subprocess.run([sys.executable, os.path.join(FENCE, "hook.py")] + args + ["--config", CONFIG],

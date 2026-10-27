@@ -211,12 +211,19 @@ class NewTests(Factory):
 
     def test_running_session_is_poked(self):
         with open(self.sessions, "w") as h:
-            h.write("boss\n")
+            h.write("boss\nkeeper\n")  # another factory's bare-named keeper: not this factory's session
         code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
         self.assertEqual(code, 0, out)
-        self.assertIn("poked boss", out)
+        self.assertIn("poke owed to boss", out)
+        with open(self.sessions, "w") as h:
+            h.write("toyworks-boss\n")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "writers", "--dir", "writers", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn("poked toyworks-boss", out)
         with open(self.calls) as h:
-            self.assertIn("send-keys -t boss:", h.read())
+            calls = h.read()
+        self.assertIn("send-keys -t toyworks-boss:", calls)
+        self.assertNotIn("send-keys -t keeper:", calls)
 
     def test_component_page_in_each_repository(self):
         os.makedirs(self.P("readers/alpha/.git"))
@@ -243,7 +250,7 @@ class NewTests(Factory):
     def test_refusals_change_nothing(self):
         os.makedirs(self.P("correspondence/_frozen/ghost"))
         with open(self.sessions, "w") as h:
-            h.write("busy\n")
+            h.write("toyworks-busy\nfree\n")
         with open(self.envs, "w") as h:
             h.write("/envs/toyworks_conda\n")
         before = self.read("factory.toml")
@@ -303,7 +310,7 @@ class RetireTests(Factory):
 
     def test_retire_refusals(self):
         with open(self.sessions, "w") as h:
-            h.write("builders\n")
+            h.write("toyworks-builders\n")
         code, out = self.run_cmd("fleet-agent-retire", "builders", "--apply")
         self.assertEqual((code, "is running" in out), (2, True), out)
         code, out = self.run_cmd("fleet-agent-retire", "boss", "--apply")

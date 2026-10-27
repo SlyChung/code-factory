@@ -5,7 +5,8 @@
 # The roster is the agents of factory.toml: any of the vault, orchestrator and inspector it leaves out first,
 # then its [agents.<stem>] tables in their order (factory_up_settings.py reads them; FACTORY_TOML points at
 # the file, else the one beside the kit; `factory up` finds it). One stem per agent:
-#   directory = tmux session = `claude -n <stem>` = mailbox = the table's name
+#   directory = mailbox = the table's name; tmux session = `claude -n` name = <launcher.session_prefix><stem>
+#   (the prefix defaults to "<slug>-", so two factories on one machine never share a session)
 #   conda env = <naming.env_prefix><stem> (env = "auto"), none (env = "-"), or the env the table names
 #
 # Every new env is built at naming.python, the factory's floor. Do not raise it here to work around a
@@ -32,7 +33,7 @@ load_settings() {
   out="$(python3 "$HELPER" settings)" || return 1
   while IFS=$'\t' read -r k v; do
     case "$k" in
-      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX|MONITOR_SOCKET)
+      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX|MONITOR_SOCKET|SESSION_PREFIX)
         printf -v "$k" '%s' "$v" ;;
       *) warn "unexpected setting from the helper: $k"; return 1 ;;
     esac
@@ -178,19 +179,21 @@ ensure_env() {
 tmux_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null; }
 session_up()    { tmux_sessions | grep -qxF -- "$1"; }
 pane_cmd()      { tmux display-message -p -t "$1:" '#{pane_current_command}' 2>/dev/null; }
+session_of()    { printf '%s%s' "$SESSION_PREFIX" "$1"; }   # an agent's session, from its stem
 
 is_shell() {
   case "$1" in bash|sh|zsh|fish|dash|-bash|login) return 0 ;; *) return 1 ;; esac
 }
 
 start_one() {
-  local name="$1" dir="$2" env="$3" model="$4"
+  local name="$1" dir="$2" env="$3" model="$4" s
+  s="$(session_of "$name")"
 
   # Fail loudly on a missing directory: a roster pointing at a path that does not exist means a
   # rename has not happened yet, and silently skipping hides that.
   [ -d "$dir" ] || { warn "$name: directory does not exist: $dir"; return 1; }
 
-  if session_up "$name"; then printf '=  %s already up\n' "$name"; return 0; fi
+  if session_up "$s"; then printf '=  %s already up\n' "$name"; return 0; fi
   ensure_env "$env" "$dir" "$name" || { warn "$name: not started"; return 1; }
 
   local cmd; cmd="cd $(printf '%q' "$dir")"
@@ -213,38 +216,39 @@ start_one() {
   fi
   # The line ends with launcher.claude_args, then -c when asked, then the CLAUDE_ARGS environment variable
   # verbatim: it is shell text, so a quoted prompt in it reaches claude as one argument.
-  cmd="$cmd && claude -n $(printf '%q' "$name") --model $(printf '%q' "$model") $CLAUDE_ARGS_CONF${CONTINUE:+ -c} ${CLAUDE_ARGS:-}"
+  cmd="$cmd && claude -n $(printf '%q' "$s") --model $(printf '%q' "$model") $CLAUDE_ARGS_CONF${CONTINUE:+ -c} ${CLAUDE_ARGS:-}"
 
-  tmux new-session -d -s "$name" -c "$dir" || { warn "$name: tmux new-session failed"; return 1; }
+  tmux new-session -d -s "$s" -c "$dir" || { warn "$name: tmux new-session failed"; return 1; }
   # send-keys rather than passing the command to new-session, deliberately: the
   # shell outlives claude, so an exit shows as shell(!) in status instead of the
   # session vanishing and looking like it was never started.
-  tmux send-keys -t "$name:" "$cmd" C-m
+  tmux send-keys -t "$s:" "$cmd" C-m
   printf '>  %s up%s\n' "$name" "${env:+  (env $env)}"
 }
 
 # Stop one agent. Reports CLEAN and KILLED distinctly, so a hard kill is never invisible.
 # Exit: 0 clean, 2 killed, 1 error.
 stop_one() {
-  local name="$1"
-  session_up "$name" || { printf '=  %s already down\n' "$name"; return 0; }
+  local name="$1" s
+  s="$(session_of "$name")"
+  session_up "$s" || { printf '=  %s already down\n' "$name"; return 0; }
 
-  tmux send-keys -t "$name:" Escape 2>/dev/null
+  tmux send-keys -t "$s:" Escape 2>/dev/null
   sleep 0.3
-  tmux send-keys -t "$name:" "/exit" C-m 2>/dev/null
+  tmux send-keys -t "$s:" "/exit" C-m 2>/dev/null
 
   local i=0
   while [ "$i" -lt "$STOP_TIMEOUT" ]; do
-    session_up "$name" || { printf 'x  %s stopped (clean)\n' "$name"; return 0; }
-    if is_shell "$(pane_cmd "$name")"; then
-      tmux kill-session -t "$name" 2>/dev/null
+    session_up "$s" || { printf 'x  %s stopped (clean)\n' "$name"; return 0; }
+    if is_shell "$(pane_cmd "$s")"; then
+      tmux kill-session -t "$s" 2>/dev/null
       printf 'x  %s stopped (clean)\n' "$name"
       return 0
     fi
     sleep 1; i=$((i+1))
   done
 
-  tmux kill-session -t "$name" 2>/dev/null
+  tmux kill-session -t "$s" 2>/dev/null
   printf 'X  %s KILLED after %ss — did not exit on /exit\n' "$name" "$STOP_TIMEOUT"
   printf '   a kill can leave a working tree mid-write; check `git status` in its repo\n'
   return 2
@@ -284,8 +288,8 @@ cmd_status() {
   local name dir env model type st
   printf '%-14s %-10s %-22s %s\n' AGENT STATE ENV DIR
   while IFS=$'\t' read -r name dir env model type; do
-    if ! session_up "$name"; then st="down"
-    elif is_shell "$(pane_cmd "$name")"; then st="shell(!)"
+    if ! session_up "$(session_of "$name")"; then st="down"
+    elif is_shell "$(pane_cmd "$(session_of "$name")")"; then st="shell(!)"
     else st="up"; fi
     printf '%-14s %-10s %-22s %s%s\n' \
       "$name" "$st" "$env" "$dir" "$([ -d "$dir" ] || printf '  <MISSING>')"
@@ -325,8 +329,8 @@ cmd_envs() {
 
 cmd_attach() {
   [ "$#" -eq 1 ] || die "attach needs exactly one agent name"
-  session_up "$1" || die "$1 is not up"
-  tmux attach -t "$1"
+  session_up "$(session_of "$1")" || die "$1 is not up"
+  tmux attach -t "$(session_of "$1")"
 }
 
 usage() {
@@ -340,7 +344,7 @@ usage: $(basename "$0") <command> [args]
   status [names...]       up / down / shell(!) per agent, and flags missing directories
   envs [--create|--repair] [names...]
                           expected env vs actual: complete / INCOMPLETE / missing
-  attach <name>
+  attach <name>           the agent's session, <session prefix><name>
 
 settings: ${CONFIG:-factory.toml (not read)}
 root:     ${ROOT:-}

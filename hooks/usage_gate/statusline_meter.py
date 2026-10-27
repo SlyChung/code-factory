@@ -8,7 +8,8 @@ This script stores them, with the time they were observed, in the factory's gate
 short status line. It writes only when both fields are present and valid, writes atomically, and never exits
 non-zero or prints a traceback: a statusline that fails must not disturb the session it sits in.
 
-FACTORY_METER_FILE overrides the target (tests only). The factory.toml is found as factory_config finds it.
+Usage: statusline_meter.py [--config FACTORY_TOML]. FACTORY_METER_FILE overrides the target (tests only). Without
+--config the factory.toml is found as factory_config finds it.
 """
 import json
 import os
@@ -35,7 +36,8 @@ def main():
         hold = usage_gate.HOLD_SECONDS
         if not path:
             import factory_config
-            config = factory_config.load()
+            argv = sys.argv[1:]
+            config = factory_config.load(argv[1] if argv[:1] == ["--config"] and len(argv) == 2 else None)
             path = config.at_root(config.gate["meter_file"])
             hold = config.gate["hold_seconds"]
         try:

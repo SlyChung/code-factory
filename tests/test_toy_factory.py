@@ -63,7 +63,11 @@ class ToyFactory(unittest.TestCase):
             with open(os.path.join(self.root, directory, ".claude", "settings.json")) as h:
                 settings = h.read()
             self.assertNotIn("{{", settings)
-            self.assertEqual(json.loads(settings)["env"]["FACTORY_TOML"], os.path.join(self.root, "factory", "factory.toml"))
+            toml = os.path.join(self.root, "factory", "factory.toml")
+            self.assertEqual(json.loads(settings)["env"]["FACTORY_TOML"], toml)
+            self.assertIn("statusline_meter.py --config %s" % toml, settings)
+            if stem != "millwright":
+                self.assertIn("drain-inbox.sh --config %s %s" % (toml, stem), settings)
             self.assertTrue(os.path.isdir(os.path.join(self.root, "mail", stem, "handled")), stem)
         for repo in ("widgets", "gadgets"):
             with open(os.path.join(self.root, "workshop", repo, "CLAUDE.md")) as h:

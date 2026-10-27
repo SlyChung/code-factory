@@ -92,7 +92,8 @@ KIT = Path(__file__).resolve().parent.parent
 def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
     """A project entry in the explicit form, read from a factory's factory.toml; and that factory's timezone.
     The settings: layout.correspondence (root), layout.vault, mailroom.senders / poke_skip / vault_exclude, and
-    every agent with poke = false added to the skip list. A mailbox is poked at the tmux session of its name."""
+    every agent with poke = false added to the skip list. An agent's mailbox is poked at its tmux session,
+    launcher.session_prefix + its name, so two factories' agents of one name are never confused."""
     import sys
     hooks = str(KIT / "hooks")
     if hooks not in sys.path:
@@ -109,7 +110,7 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
     return {
         "root": config.correspondence,
         "senders": list(m["senders"]),
-        "poke": {"skip": list(m["poke_skip"]) + quiet},
+        "poke": {"skip": list(m["poke_skip"]) + quiet, "map": {stem: config.session(stem) for stem in config.agents}},
         "vault": config.vault_dir,
         "vault_exclude": list(m["vault_exclude"]),
     }, config.timezone

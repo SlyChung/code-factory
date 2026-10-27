@@ -10,20 +10,30 @@ Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
      expands inside the project root and outside what no window may open
   3. the plan is printed; `y` (or --yes) to go on
   4. the kit checks out vN (detached)
-  5. root-owned parts, each only if it differs from what is installed: the managed settings (the fence for
-     every session, and the refusal of the fleet commands), and the append-only seal command; both by sudo
-  6. project.kit_release in factory.toml becomes vN
-  7. if the manifest lists changes: the update window opens (ops.update_window, for ops.update_window_hours)
+  5. the release's hooks/ are pinned for this factory (fence.pin_dir, <tools_dir>/hooks): the fence it runs, whatever
+     release the kit checkout moves to later
+  6. root-owned parts, each only if it differs from what is installed, by sudo: the dispatcher and the registry of
+     factories in ops.dispatch_dir, the managed settings (one fixed entry for every factory on the machine: the
+     dispatcher; and the refusal of the fleet commands), and this factory's append-only seal command
+  7. project.kit_release in factory.toml becomes vN
+  8. if the manifest lists changes: the update window opens (ops.update_window, for ops.update_window_hours)
      and the millwright is started with its job
-`kit verify`: reads every listed change back, checks the installed managed settings, closes the window.
-The manifest format is docs/upgrade-toml.md.
+`kit verify`: reads every listed change back, checks the managed settings and this factory's registry entry, closes
+the window. The manifest format is docs/upgrade-toml.md.
+
+The registry (factories.json) maps each factory's slug to its root, its factory.toml and its pinned fence. A run adds
+or updates its own entry and copies every other entry as it found it. It refuses a second factory with the same slug,
+a root that overlaps another's, and a seal command another factory installed.
 """
+import io
 import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import tomllib
@@ -35,7 +45,10 @@ CHECKS = ("first_line", "contains", "settings_hook", "exists")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
 FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote")
-
+# the dispatcher's bound and the harness's: a factory's fence.timeout_seconds must stay under the first
+DISPATCH_TIMEOUT = 25
+HARNESS_TIMEOUT = 30
+PLAIN_PATH = re.compile(r"^/[A-Za-z0-9_./-]+$")
 
 
 def lib():
@@ -93,8 +106,10 @@ def selected(config, spec):
 
 
 def forbidden(config):
-    """What no update window may open: the factory's settings, the window itself, the kit, the owner's data."""
-    return [config.path, config.at_root(config.ops["update_window"]), os.path.realpath(KIT), config.at_root(config.data_dir)]
+    """What no update window may open: the factory's settings, the window itself, the kit, its pinned hooks, the owner's
+    data."""
+    return [config.path, config.at_root(config.ops["update_window"]), os.path.realpath(KIT), pin_dir(config),
+            config.at_root(config.data_dir)]
 
 
 def expand(config, manifest):
@@ -172,27 +187,34 @@ def read_back(change):
 
 # ---------------------------------------------------------------- root-owned parts
 
-def fence_module():
-    import importlib.util
-    path = os.path.join(KIT, "hooks", "write_fence", "hook.py")
-    spec = importlib.util.spec_from_file_location("factory_fence_hook", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def dispatch_dir(config):
+    return os.path.normpath(os.path.expanduser(config.ops["dispatch_dir"]))
+
+
+def registry_path(config):
+    return os.path.join(dispatch_dir(config), "factories.json")
+
+
+def pin_dir(config):
+    return config.at_root(config.fence["pin_dir"])
 
 
 def managed_settings(config):
-    """The managed settings every session on the machine loads: the fence (managed: it finds the agent from the session's
-    project directory), and the refusal of the fleet commands, which are the owner's alone."""
-    hook = os.path.join(KIT, "hooks", "write_fence", "hook.py")
-    fence = fence_module().settings_command(config, hook)
+    """The managed settings every session on the machine loads, the same for every factory on it (they name only
+    ops.dispatch_dir): the dispatcher, which finds the session's factory in the registry and runs that factory's own
+    fence; and the refusal of the fleet commands, which are the owner's alone. Any fleet-seal* name is refused, so every
+    factory's seal command is covered without naming it."""
+    dispatcher = os.path.join(dispatch_dir(config), "dispatch.py")
+    fence = ("sh -c 'timeout %d python3 %s; rc=$?; [ \"$rc\" -eq 0 ] && exit 0; [ \"$rc\" -eq 2 ] || echo \"REFUSED by the "
+             "factory fence dispatcher  [FAIL_CLOSED]: it did not run cleanly (status $rc: 124 timeout, 127 missing "
+             "interpreter or script, else a crash)\" >&2; exit 2'" % (DISPATCH_TIMEOUT, dispatcher))
     deny = []
     for name in FLEET_COMMANDS:
         deny += ["Bash(%s)" % name, "Bash(%s:*)" % name]
     for sub in FACTORY_SUBCOMMANDS:
         deny += ["Bash(factory %s)" % sub, "Bash(factory %s:*)" % sub]
-    deny += ["Bash(sudo fleet-seal:*)", "Bash(sudo %s:*)" % config.ops["seal_bin"]]
-    pattern = (r"fleet-(apply|repo-new|env-promote|seal)(?![A-Za-z0-9_-])"
+    deny += ["Bash(sudo fleet-seal:*)"]
+    pattern = (r"fleet-(apply|repo-new|env-promote)(?![A-Za-z0-9_-])|fleet-seal"
                r"|(?<![A-Za-z0-9_.-])factory\s+(%s)(?![A-Za-z0-9_-])" % "|".join(FACTORY_SUBCOMMANDS))
     refusal = ("python3 -c 'import sys,json,re;d=json.load(sys.stdin);c=str((d.get(\"tool_input\") or {}).get(\"command\",\"\"));"
                "sys.exit(2 if d.get(\"tool_name\")==\"Bash\" and re.search(r\"%s\",c) else 0)' || "
@@ -202,11 +224,136 @@ def managed_settings(config):
         "permissions": {"deny": deny},
         "hooks": {
             "PreToolUse": [
-                {"hooks": [{"type": "command", "command": fence, "timeout": int(config.fence["harness_timeout_seconds"])}]},
+                {"hooks": [{"type": "command", "command": fence, "timeout": HARNESS_TIMEOUT}]},
                 {"matcher": "Bash", "hooks": [{"type": "command", "command": refusal, "timeout": 10}]},
             ]
         },
     }
+
+
+def foreign_dispatcher(installed, ours):
+    """The dispatcher the installed managed settings run, when it is not `ours`; else None (ours, or none at all: the
+    fence entry of a single factory before the registry, which the first run replaces)."""
+    try:
+        entries = json.loads(installed).get("hooks", {}).get("PreToolUse", [])
+        commands = [h.get("command", "") for e in entries for h in e.get("hooks", [])]
+    except (ValueError, AttributeError, TypeError):
+        return None
+    for command in commands:
+        found = re.search(r"python3 (/\S*/dispatch\.py)", str(command))
+        if found and found.group(1) != ours:
+            return found.group(1)
+    return None
+
+
+# ---------------------------------------------------------------- the registry and the pinned hooks
+
+def read_registry(path):
+    """{"dispatcher": release, "factories": {slug: entry}}; empty when there is none yet. An unreadable one is refused:
+    it is rewritten only from what was read."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return {"factories": {}}
+    except (OSError, ValueError) as problem:
+        lib().refuse("the factory registry %s cannot be read (%s); nothing was changed" % (path, problem))
+    if not isinstance(data, dict) or not isinstance(data.get("factories"), dict):
+        lib().refuse("the factory registry %s has no factories table; nothing was changed" % path)
+    return data
+
+
+def registry_entry(config, release):
+    return {"root": config.root, "config": config.path, "fence": pin_dir(config), "kit": os.path.realpath(KIT),
+            "python": config.ops["system_python"], "timeout": int(config.fence["timeout_seconds"]),
+            "seal_bin": config.ops["seal_bin"], "release": release}
+
+
+def nested(a, b):
+    a, b = os.path.realpath(a), os.path.realpath(b)
+    return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
+
+
+def check_registry(registry, config):
+    """Refuses this factory beside the others: its slug is another root's, its root nests with another's, or its seal
+    command is another's."""
+    refuse = lib().refuse
+    for slug, entry in registry["factories"].items():
+        root = entry.get("root") if isinstance(entry, dict) else None
+        if not isinstance(root, str):
+            refuse("the factory registry's entry %s has no root; nothing was changed" % slug)
+        if slug == config.slug:
+            if os.path.realpath(root) != config.root:
+                refuse("another factory is registered as %s, at %s: give this one its own project.slug" % (slug, root))
+            continue
+        if nested(root, config.root):
+            refuse("this factory's root %s overlaps %s's, %s: two factories' roots never hold one another" % (config.root, slug, root))
+        if entry.get("seal_bin") == config.ops["seal_bin"]:
+            refuse("%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"]))
+
+
+def number(release):
+    return int(release[1:]) if isinstance(release, str) and RELEASE.match(release) else -1
+
+
+def release_hooks(release):
+    """{path inside hooks/: (bytes, mode)} of the release, read from its tag; tests and caches left out."""
+    r = subprocess.run(["git", "-C", KIT, "archive", "--format=tar", release, "hooks"], capture_output=True)
+    if r.returncode != 0:
+        raise lib().Failed("git archive %s hooks failed: %s" % (release, r.stderr.decode(errors="replace").strip()))
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tar:
+        for member in tar.getmembers():
+            parts = member.name.split("/")[1:]
+            if not member.isfile() or not parts or "tests" in parts or "__pycache__" in parts:
+                continue
+            files["/".join(parts)] = (tar.extractfile(member).read(), 0o755 if member.mode & 0o111 else 0o644)
+    return files
+
+
+def pinned_files(pin):
+    """What is pinned now, in release_hooks()'s form; None when nothing is."""
+    if not os.path.isdir(pin):
+        return None
+    files = {}
+    for base, dirs, names in os.walk(pin):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for name in names:
+            path = os.path.join(base, name)
+            with open(path, "rb") as handle:
+                files[os.path.relpath(path, pin)] = (handle.read(), 0o755 if os.stat(path).st_mode & 0o111 else 0o644)
+    return files
+
+
+def pin_hooks(pin, files):
+    """Replace the pinned tree as one rename: written beside it first, then swapped in, the old one removed. Anything
+    else found in the old tree goes with it."""
+    parent = os.path.dirname(pin)
+    os.makedirs(parent, exist_ok=True)
+    stage = tempfile.mkdtemp(prefix=".hooks-", dir=parent)
+    for rel, (data, mode) in files.items():
+        path = os.path.join(stage, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.write(data)
+        os.chmod(path, mode)
+    os.chmod(stage, 0o755)
+    old = None
+    if os.path.lexists(pin):
+        old = "%s.old-%d" % (pin, os.getpid())
+        os.rename(pin, old)
+    os.rename(stage, pin)
+    if old:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def python_ok(python):
+    """The interpreter the dispatcher runs this factory's fence with must have tomllib (3.11+)."""
+    try:
+        r = subprocess.run([python, "-c", "import tomllib"], capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.returncode == 0
 
 
 def installed_text(path):
@@ -226,6 +373,15 @@ def sudo_install(text, dest, mode):
         r = subprocess.run(["sudo", "install", "-o", "root", "-g", "root", "-m", mode, staged, dest])
         if r.returncode != 0:
             raise lib().Failed("sudo install of %s failed (exit %d)" % (dest, r.returncode))
+
+
+def sudo_folder(path):
+    """A root-owned folder (the dispatcher's), made by sudo when it is missing."""
+    if os.path.isdir(path):
+        return
+    r = subprocess.run(["sudo", "install", "-d", "-o", "root", "-g", "root", "-m", "0755", path])
+    if r.returncode != 0:
+        raise lib().Failed("sudo install -d %s failed (exit %d)" % (path, r.returncode))
 
 
 def seal_text(config):
@@ -343,16 +499,51 @@ def apply_release(argv, ctx, config):
     if os.path.exists(window_path(config)):
         refuse("an update window is already open (%s): run kit verify first" % window_path(config))
 
-    # 2. the manifest, from the tag, before anything changes
+    # 2. the manifest, from the tag, and the machine's other factories, before anything changes
     manifest = read_manifest_at(release)
     changes = expand(config, manifest) if manifest else []
     millwright = millwright_of(config) if changes else None
+    lib_dir, seal_bin, python = dispatch_dir(config), config.ops["seal_bin"], config.ops["system_python"]
+    if not PLAIN_PATH.match(lib_dir):
+        refuse("ops.dispatch_dir must be an absolute path of letters, digits and _ . / - (it is written into a command): %r" % lib_dir)
+    if not os.path.basename(seal_bin).startswith("fleet-seal"):
+        refuse("ops.seal_bin's name must start with fleet-seal, the name the managed settings refuse to every agent: %r" % seal_bin)
+    if not int(config.fence["timeout_seconds"]) < DISPATCH_TIMEOUT:
+        refuse("fence.timeout_seconds must be under %d, the dispatcher's own bound" % DISPATCH_TIMEOUT)
+    if not python_ok(python):
+        refuse("ops.system_python (%s) cannot import tomllib: the fence needs Python 3.11+" % python)
+    registry = read_registry(registry_path(config))
+    check_registry(registry, config)
     settings = json.dumps(managed_settings(config), indent=2) + "\n"
     managed_path = config.ops["managed_settings"]
-    settings_due = installed_text(managed_path) != settings
+    installed = installed_text(managed_path)
+    other = foreign_dispatcher(installed, os.path.join(lib_dir, "dispatch.py")) if installed else None
+    if other:
+        refuse("the managed settings run another dispatcher, %s: set ops.dispatch_dir to its folder" % other)
+    settings_due = installed != settings
+    hooks = release_hooks(release)
+    pin = pin_dir(config)
+    pin_due = pinned_files(pin) != hooks
+    dispatcher = hooks.get("dispatch/dispatch.py", (None,))[0]
+    if dispatcher is None:
+        refuse("release %s has no hooks/dispatch/dispatch.py" % release)
+    dispatcher_path = os.path.join(lib_dir, "dispatch.py")
+    newer = number(registry.get("dispatcher")) > number(release) and os.path.isfile(dispatcher_path)
+    dispatcher_due = not newer and installed_text(dispatcher_path) != dispatcher.decode("utf-8")
+    entry = registry_entry(config, release)
+    updated = dict(registry, factories=dict(registry["factories"], **{config.slug: entry}))
+    if not newer:
+        updated["dispatcher"] = release
+    registry_due = updated != registry or not os.path.isfile(registry_path(config))
+    others = sorted(s for s in registry["factories"] if s != config.slug)
 
     # 3. the plan
     print("kit %s (%s) at %s" % (release, ctx.commit, KIT))
+    print("  pinned hooks %s: %s" % (pin, ("pin %s" % release) if pin_due else "unchanged"))
+    print("  dispatcher %s: %s" % (dispatcher_path, "install (sudo)" if dispatcher_due else
+                                   ("kept at %s, newer" % registry["dispatcher"]) if newer else "unchanged"))
+    print("  registry %s: %s%s" % (registry_path(config), ("%s -> %s (sudo)" % (config.slug, release)) if registry_due else "unchanged",
+                                   ("; untouched: " + ", ".join(others)) if others else ""))
     print("  managed settings %s: %s" % (managed_path, "replace (sudo)" if settings_due else "unchanged"))
     print("  kit_release in %s: %s" % (config.path, release))
     if changes:
@@ -364,10 +555,19 @@ def apply_release(argv, ctx, config):
         print("  no manifest changes: no window, no millwright")
     confirm(yes, "Install %s?" % release)
 
-    # 4. check out, 5. root parts, 6. the release line, 7. the window
+    # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),
+    # 7. the release line, 8. the window
     out = git_ok("checkout", "--quiet", "--detach", release)
     if out.returncode != 0:
         raise lib().Failed("git checkout %s failed: %s" % (release, out.stderr.strip()))
+    if pin_due:
+        pin_hooks(pin, hooks)
+    if dispatcher_due or registry_due:
+        sudo_folder(lib_dir)
+    if dispatcher_due:
+        sudo_install(dispatcher.decode("utf-8"), dispatcher_path, "0644")
+    if registry_due:
+        sudo_install(json.dumps(updated, indent=1, sort_keys=True) + "\n", registry_path(config), "0644")
     if settings_due:
         sudo_install(settings, managed_path, "0644")
     seal = seal_text(config)
@@ -411,6 +611,17 @@ def verify(argv, ctx, config):
     if installed_text(config.ops["managed_settings"]) != json.dumps(managed_settings(config), indent=2) + "\n":
         print("  FAIL managed settings differ from this release's")
         failures.append("managed settings")
+    try:
+        with open(registry_path(config), encoding="utf-8") as handle:
+            mine = json.load(handle)["factories"][config.slug]
+    except (OSError, ValueError, KeyError, TypeError):
+        mine = None
+    if not release or mine != registry_entry(config, release):
+        print("  FAIL the registry's entry for %s is not this release's" % config.slug)
+        failures.append("registry")
+    elif not os.path.isfile(os.path.join(pin_dir(config), "write_fence", "hook.py")):
+        print("  FAIL no fence pinned at %s" % pin_dir(config))
+        failures.append("pinned hooks")
     os.remove(path)
     print("window closed")
     if failures:

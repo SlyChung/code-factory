@@ -180,20 +180,32 @@ class TestUp(Sandbox):
     def test_bare_up_starts_the_roster_in_table_order_without_the_millwright(self):
         code, out, err = self.run_up("up")
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.sessions(), ["inspector", "vault", "orchestrator", "builders", "store"])
+        self.assertEqual(self.sessions(), ["toy-inspector", "toy-vault", "toy-orchestrator", "toy-builders", "toy-store"])
         self.assertEqual([c["agent"] for c in self.lines("claude.log")], ["inspector", "vault", "orchestrator", "builders", "store"])
+
+    def test_the_session_prefix_is_a_setting_and_may_be_empty(self):
+        self.write_toml('session_prefix = ""\n')
+        self.run_up("up", "store")
+        self.assertEqual(self.sessions(), ["store"])
+        self.assertEqual(self.launched()["store"]["argv"][:2], ["-n", "store"])
+        self.write_toml('session_prefix = "lab_"\n')
+        self.run_up("up", "builders")
+        self.assertEqual(self.sessions(), ["store", "lab_builders"])
+        self.assertEqual(self.launched()["builders"]["agent"], "builders")
+        self.assertIn("builders", self.run_up("status", "builders")[1].splitlines()[1])
+        self.assertEqual(self.run_up("status", "builders")[1].splitlines()[1].split()[1], "up")
 
     def test_the_millwright_starts_by_name(self):
         self.run_up("up", "millwright")
-        self.assertEqual(self.sessions(), ["millwright"])
+        self.assertEqual(self.sessions(), ["toy-millwright"])
 
     def test_each_agent_runs_in_its_dir_with_its_name_and_model(self):
         self.run_up("up")
         got = self.launched()
         self.assertEqual(got["vault"]["cwd"], os.path.join(os.path.realpath(self.root), "docs", "vault"))
-        self.assertEqual(got["vault"]["argv"][:4], ["-n", "vault", "--model", "opus"])
-        self.assertEqual(got["builders"]["argv"][:4], ["-n", "builders", "--model", "sonnet"])
-        self.assertEqual(got["store"]["argv"][:4], ["-n", "store", "--model", "opus"])
+        self.assertEqual(got["vault"]["argv"][:4], ["-n", "toy-vault", "--model", "opus"])
+        self.assertEqual(got["builders"]["argv"][:4], ["-n", "toy-builders", "--model", "sonnet"])
+        self.assertEqual(got["store"]["argv"][:4], ["-n", "toy-store", "--model", "opus"])
 
     def test_the_env_is_activated_for_an_agent_that_has_one(self):
         self.run_up("up", "builders", "store")
@@ -230,14 +242,14 @@ class TestUp(Sandbox):
         self.write_toml('claude_args = "--verbose"\n')
         self.run_up("up", "-c", "store", CLAUDE_ARGS="'do the job, then stop'")
         self.assertEqual(self.launched()["store"]["argv"],
-                         ["-n", "store", "--model", "opus", "--verbose", "-c", "do the job, then stop"])
+                         ["-n", "toy-store", "--model", "opus", "--verbose", "-c", "do the job, then stop"])
 
     def test_a_quoted_prompt_reaches_claude_as_one_argument(self):
         self.run_up("up", "millwright", CLAUDE_ARGS="'install release 9; read upgrade.toml'")
         self.assertEqual(self.launched()["millwright"]["argv"][-1], "install release 9; read upgrade.toml")
 
     def test_already_up_is_skipped(self):
-        open(os.path.join(self.sb, "sessions"), "w").write("store\n")
+        open(os.path.join(self.sb, "sessions"), "w").write("toy-store\n")
         code, out, err = self.run_up("up", "store")
         self.assertIn("=  store already up", out)
         self.assertEqual(self.lines("claude.log"), [])
@@ -305,7 +317,7 @@ class TestEnvs(Sandbox):
 
 class TestDownAndStatus(Sandbox):
     def up(self, *names):
-        open(os.path.join(self.sb, "sessions"), "w").write("".join(n + "\n" for n in names))
+        open(os.path.join(self.sb, "sessions"), "w").write("".join("toy-" + n + "\n" for n in names))
 
     def test_down_clean(self):
         self.up("store")

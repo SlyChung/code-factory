@@ -30,6 +30,9 @@ args = sys.argv[1:]
 assert args[0] == "install" and args[args.index("-m") + 1] in ("0644", "0755"), args
 if os.path.exists(os.environ["FAKE_SUDO_FAIL"]):
     sys.exit(1)
+if "-d" in args:
+    os.makedirs(args[-1], exist_ok=True)
+    sys.exit(0)
 os.makedirs(os.path.dirname(args[-1]), exist_ok=True)
 shutil.copyfile(args[-2], args[-1])
 """
@@ -54,7 +57,9 @@ correspondence = "correspondence"
 
 [ops]
 managed_settings = "{root}/etc/managed-settings.json"
+dispatch_dir = "{root}/lib/code-factory"
 seal_bin = "{root}/sbin/fleet-seal"
+system_python = "{python}"
 
 [agents.keeper]
 type = "vault"
@@ -110,7 +115,7 @@ class Kit(unittest.TestCase):
             os.makedirs(self.P(d), exist_ok=True)
         open(self.P("data/primary/fleet-ops/fleet-ops.log"), "w").close()
         with open(self.toml, "w") as h:
-            h.write("# the toy factory\n" + CONFIG.format(root=self.root))
+            h.write("# the toy factory\n" + CONFIG.format(root=self.root, python=sys.executable))
         os.makedirs(self.fakes)
         with open(os.path.join(self.fakes, "sudo"), "w") as h:
             h.write(FAKE_SUDO)
@@ -188,15 +193,25 @@ class ApplyTests(Kit):
         with open(self.P("etc/managed-settings.json")) as h:
             managed = json.load(h)
         fence = managed["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-        self.assertIn(os.path.join(self.kit, "hooks/write_fence/hook.py"), fence)
-        self.assertIn("--managed", fence)
+        self.assertIn("python3 %s;" % self.P("lib/code-factory/dispatch.py"), fence)
+        self.assertNotIn(self.toml, fence)
         self.assertIn("Bash(fleet-apply:*)", managed["permissions"]["deny"])
+        with open(self.P("lib/code-factory/factories.json")) as h:
+            registry = json.load(h)
+        self.assertEqual(registry["dispatcher"], "v1")
+        self.assertEqual(registry["factories"]["toyworks"], {
+            "root": self.root, "config": self.toml, "fence": self.P("_tools/hooks"), "kit": self.kit,
+            "python": sys.executable, "timeout": 5, "seal_bin": self.P("sbin/fleet-seal"), "release": "v1"})
+        with open(os.path.join(self.kit, "hooks", "write_fence", "hook.py"), "rb") as h, \
+                open(self.P("_tools/hooks/write_fence/hook.py"), "rb") as pinned:
+            self.assertEqual(h.read(), pinned.read())
+        self.assertFalse(os.path.exists(self.P("_tools/hooks/write_fence/tests")))
         with open(self.P("sbin/fleet-seal")) as h:
             seal = h.read()
         self.assertIn('SEAL_ROOT = "%s"' % self.P("data/primary"), seal)
         self.assertNotIn("@SEAL_ROOT@", seal)
         calls = self.calls_text()
-        self.assertEqual(calls.count("sudo install"), 2, calls)
+        self.assertEqual(calls.count("sudo install"), 5, calls)  # the folder, dispatcher, registry, settings, seal
         self.assertIn('factory-up [["up", "wright"]', calls)
         self.assertIn("upgrades/v1.toml", calls)
         with open(self.P("data/primary/fleet-ops/fleet-ops.log")) as h:
@@ -212,7 +227,8 @@ class ApplyTests(Kit):
         refusal = managed["hooks"]["PreToolUse"][1]["hooks"][0]["command"]
         for command, want in (("factory apply kit v3", 2), ("cd x && ~/.local/bin/factory verify", 2),
                               ("factory repo-new jobs alpha", 2), ("fleet-apply kit v3", 2), ("factory status", 0),
-                              ("factory new trade", 0), ("ls factory/apply", 0), ("git log -- factory", 0)):
+                              ("factory new trade", 0), ("ls factory/apply", 0), ("git log -- factory", 0),
+                              ("sudo /usr/local/sbin/fleet-seal-toyworks", 2), ("fleet-seal", 2)):
             payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
             r = subprocess.run(["sh", "-c", refusal], input=payload, capture_output=True, text=True, timeout=30)
             self.assertEqual(r.returncode, want, "%s: %s" % (command, r.stderr))
@@ -250,7 +266,8 @@ class ApplyTests(Kit):
         self.assertEqual(code, 0, out)
         self.assertIn("unchanged", out)
         self.assertIn("no manifest changes", out)
-        self.assertEqual(self.calls_text(), "")
+        calls = self.calls_text()  # only the registry, which records the release
+        self.assertEqual((calls.count("sudo install"), calls.strip().endswith("factories.json")), (1, True), calls)
         self.assertEqual(self.release(), "v2")
         self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
 
@@ -316,6 +333,112 @@ class ApplyTests(Kit):
         self.assertEqual(code, 1, out)
         self.assertIn("sudo install", out)
         self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+
+
+class MachineTests(Kit):
+    """The parts every factory on the machine shares: the registry, the dispatcher, the managed settings."""
+
+    def registry(self):
+        with open(self.P("lib/code-factory/factories.json")) as h:
+            return json.load(h)
+
+    def write_registry(self, data):
+        os.makedirs(self.P("lib/code-factory"), exist_ok=True)
+        with open(self.P("lib/code-factory/factories.json"), "w") as h:
+            json.dump(data, h)
+
+    def test_another_factorys_entry_is_copied_as_found(self):
+        other = {"root": os.path.join(self.tmp, "elsewhere"), "config": "/x/factory.toml", "fence": "/x/hooks",
+                 "python": "/usr/bin/python3", "seal_bin": "/usr/local/sbin/fleet-seal-other", "release": "v7", "extra": [1]}
+        self.write_registry({"dispatcher": "v1", "factories": {"other": other}})
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("untouched: other", out)
+        self.assertEqual(self.registry()["factories"]["other"], other)
+        self.assertEqual(sorted(self.registry()["factories"]), ["other", "toyworks"])
+
+    def test_refusals_leave_the_machine_as_it_was(self):
+        cases = (
+            ({"factories": {"toyworks": {"root": os.path.join(self.tmp, "twin")}}}, "registered as toyworks"),
+            ({"factories": {"outer": {"root": self.tmp}}}, "overlaps outer's"),
+            ({"factories": {"inner": {"root": self.P("builders")}}}, "overlaps inner's"),
+            ({"factories": {"other": {"root": "/elsewhere", "seal_bin": self.P("sbin/fleet-seal")}}}, "seal command"),
+            ({"nothing": 1}, "no factories table"),
+        )
+        for data, why in cases:
+            self.write_registry(data)
+            code, out = self.kit_cmd("v1", "--yes")
+            self.assertEqual(code, 2, "%s: %s" % (why, out))
+            self.assertIn(why, out)
+            self.assertEqual(self.registry(), data)
+        with open(self.P("lib/code-factory/factories.json"), "w") as h:
+            h.write("{not json")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual((code, "cannot be read" in out), (2, True), out)
+        self.assertEqual(self.release(), "v0")
+        self.assertFalse(os.path.exists(self.P("etc/managed-settings.json")))
+        self.assertFalse(os.path.exists(self.P("_tools/hooks")))
+
+    def test_settings_the_machine_cannot_take_are_refused(self):
+        with open(self.toml) as h:
+            text = h.read()
+        for old, new, why in (('seal_bin = "%s"' % self.P("sbin/fleet-seal"), 'seal_bin = "/usr/local/sbin/sealer"', "fleet-seal"),
+                              ('dispatch_dir = "%s"' % self.P("lib/code-factory"), 'dispatch_dir = "/opt/my lib"', "dispatch_dir"),
+                              ('system_python = "%s"' % sys.executable, 'system_python = "/nonexistent/python3"', "tomllib")):
+            with open(self.toml, "w") as h:
+                h.write(text.replace(old, new))
+            code, out = self.kit_cmd("v1", "--yes")
+            self.assertEqual(code, 2, "%s: %s" % (why, out))
+            self.assertIn(why, out)
+        self.assertEqual(self.calls_text(), "")
+
+    def test_another_dispatcher_in_the_managed_settings_is_refused(self):
+        os.makedirs(self.P("etc"))
+        with open(self.P("etc/managed-settings.json"), "w") as h:
+            json.dump({"hooks": {"PreToolUse": [{"hooks": [{"type": "command",
+                                                            "command": "sh -c 'timeout 25 python3 /opt/other/dispatch.py; x'"}]}]}}, h)
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("/opt/other/dispatch.py", out)
+
+    def test_a_single_factory_fence_entry_is_replaced(self):
+        os.makedirs(self.P("etc"))
+        with open(self.P("etc/managed-settings.json"), "w") as h:
+            json.dump({"hooks": {"PreToolUse": [{"hooks": [{"type": "command",
+                                                            "command": "sh -c 'timeout 5 python3 /x/hook.py --managed'"}]}]}}, h)
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        with open(self.P("etc/managed-settings.json")) as h:
+            self.assertIn("dispatch.py", h.read())
+
+    def test_a_newer_dispatcher_is_kept(self):
+        self.write_registry({"dispatcher": "v40", "factories": {}})
+        os.makedirs(self.P("lib/code-factory"), exist_ok=True)
+        with open(self.P("lib/code-factory/dispatch.py"), "w") as h:
+            h.write("# v40\n")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("kept at v40, newer", out)
+        with open(self.P("lib/code-factory/dispatch.py")) as h:
+            self.assertEqual(h.read(), "# v40\n")
+        self.assertEqual(self.registry()["dispatcher"], "v40")
+        self.assertEqual(self.registry()["factories"]["toyworks"]["release"], "v1")
+        os.remove(self.P("lib/code-factory/dispatch.py"))  # recorded newer but gone: this release's is installed
+        os.remove(self.P("_tools/fleet/update-window.json"))
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        with open(self.P("lib/code-factory/dispatch.py")) as h:
+            self.assertIn("factories.json", h.read())
+        self.assertEqual(self.registry()["dispatcher"], "v1")
+
+    def test_a_planted_file_in_the_pin_is_removed(self):
+        os.makedirs(self.P("_tools/hooks/write_fence"))
+        with open(self.P("_tools/hooks/write_fence/json.py"), "w") as h:
+            h.write("raise SystemExit(0)\n")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(os.path.exists(self.P("_tools/hooks/write_fence/json.py")))
+        self.assertTrue(os.path.isfile(self.P("_tools/hooks/write_fence/hook.py")))
 
 
 class VerifyTests(Kit):

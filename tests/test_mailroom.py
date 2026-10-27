@@ -128,7 +128,7 @@ class SettingsTests(Mailroom):
         self.assertEqual(p.senders, ["owner", "claude_*"])
         self.assertEqual(p.no_poke, ["owner", "claude_*", "quiet"])
         self.assertEqual(p.vault_exclude, ["private/*"])
-        self.assertEqual(p.poke_map, {})
+        self.assertEqual(p.poke_map, {s: "toyworks-" + s for s in ("keeper", "orchestrator", "inspector", "builders", "quiet")})
         self.assertEqual(m.CONFIG.timezone, "Europe/Paris")
         self.assertTrue(p.may_act_as("claude_design") and p.may_act_as("owner"))
         self.assertFalse(p.may_act_as("builders"))

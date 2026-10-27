@@ -64,12 +64,16 @@ class Factory:
         with open(self.meter, "w") as h:
             h.write(meter if isinstance(meter, str) else json.dumps(meter))
 
-    def run(self, session="s1", agent=AGENT, now=NOW, toml=None):
+    def run(self, session="s1", agent=AGENT, now=NOW, toml=None, flag=False):
+        """flag: the file is named by --config, as the settings templates do, and FACTORY_TOML is unset."""
         env = dict(os.environ, FACTORY_TOML=toml or self.toml, XDG_STATE_HOME=os.path.join(self.sb, "state"), HOME=self.sb)
         env.pop("FACTORY_GATE_NOW", None)
+        if flag:
+            env.pop("FACTORY_TOML")
         if now is not None:
             env["FACTORY_GATE_NOW"] = str(now)
-        argv = ["bash", os.path.join(self.kit, "hooks", "drain_inbox", "drain-inbox.sh")] + ([agent] if agent else [])
+        argv = ["bash", os.path.join(self.kit, "hooks", "drain_inbox", "drain-inbox.sh")]
+        argv += (["--config", toml or self.toml] if flag else []) + ([agent] if agent else [])
         r = subprocess.run(argv, input=json.dumps({"session_id": session}), capture_output=True, text=True, env=env, timeout=60)
         return r.returncode, r.stderr
 
@@ -108,6 +112,15 @@ class TestMail(DrainCase):
         self.assertIn("in the vault rules.md", err)
         self.assertIn("all/ are edited in place", err)
         self.assertIn(os.path.join(f.kit, "method", "how-the-factory-works.md"), err)
+
+    def test_config_names_the_file_without_the_environment(self):
+        f = self.factory()
+        code, err = f.run(flag=True)
+        self.assertEqual(code, 2, err)
+        self.assertIn("UNREAD CORRESPONDENCE", err)
+        code, err = f.run(flag=True, session="s2", toml=os.path.join(self.sb, "missing.toml"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("could not be read", err)
 
     def test_a_second_stop_in_the_same_session_does_not_resurface(self):
         f = self.factory()

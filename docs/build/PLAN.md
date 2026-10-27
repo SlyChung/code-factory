@@ -79,6 +79,22 @@ No change to the vault's structure, the overlays' content, the charters, `method
 - [x] The toy factory and its README: `install.sh` → `factory init --yes` → `factory new trade`; the README
       test still runs every block as written. **Check:** all suites green.
 
+## M7c · Two factories on one machine (the owner, 2026-10-26)
+
+Same rules as M7b: no change to the vault's structure, the overlays' content, the charters, `method/` or `mail/`.
+
+- [x] `launcher.session_prefix`, default `"<slug>-"`: every agent's tmux session and `claude -n` name; read by
+      `factory up`/`attach`, the mailroom's poke, the monitor and `factory new`'s poke. Stems and mailboxes unchanged.
+- [x] One fence install for every factory: a fixed managed entry, the dispatcher, root-owned in `ops.dispatch_dir`
+      beside the registry (root → `factory.toml`, pinned fence). `factory apply kit vN` adds or updates only its own
+      entry; refuses a second slug or an overlapping root.
+- [x] The dispatcher finds the factory from `CLAUDE_PROJECT_DIR`, longest root first, never the hook's cwd, and runs
+      that factory's pinned fence with `--config`. Under no root: through. Under a root, no agent: refused. An
+      unreadable registry: refused. The drain and the status line take `--config` from the template.
+- [x] Tests: two toy factories on one machine (own HOME, fake sudo, tmux), on different pinned releases; each
+      written to fail on the old code first where it could.
+- [x] The toy README and `docs/upgrade-toml.md` describe the registry. **Check:** all suites green.
+
 ## M8 · Push
 
 - [ ] the owner creates the private `code-factory` repository and pushes. Tag `v9`.

@@ -93,24 +93,30 @@ component pages (`workshop/*/CLAUDE.md`). The vault agent can do it for you once
 ## 6. Put up the fence
 
 The write fence keeps each agent in its own lane. It is a hook in Claude Code's **managed settings**, which
-no agent can edit, so installing it needs `sudo`, once, from a release of the kit:
+no agent can edit, so installing it needs `sudo`, from a release of the kit:
 
 ```text
 factory apply kit vN        # vN: the newest release in the kit's CHANGELOG.md
 ```
 
-That checks out the release, shows the managed settings it will install and asks before anything changes
-(`docs/upgrade-toml.md`). Until the fence is installed, nothing stops an agent writing outside its lane: try
-the agents only on a machine where that doesn't matter.
+That checks out the release, copies its hooks into `_tools/hooks/` (Toyworks' own fence, which stays at this
+release until you apply another), and registers Toyworks in the machine's registry of factories,
+`/usr/local/lib/code-factory/factories.json`. The managed settings get one entry, the same for every factory
+on the machine: a small dispatcher that finds which factory a session belongs to from its project folder and
+runs that factory's fence. A second factory on the same machine registers the same way and never changes
+Toyworks' entry; two factories can't share a slug or nest one root in the other. The command shows every
+change and asks before any (`docs/upgrade-toml.md`). Until the fence is installed, nothing stops an agent
+writing outside its lane: try the agents only on a machine where that doesn't matter.
 
 ## 7. Start it
 
 ```text
 factory up
-tmux attach -t vault
+factory attach vault        # the tmux session toyworks-vault
 ```
 
-Each agent runs in its own tmux session. Give the factory its first goal as a letter to the vault, by the
+Each agent runs in its own tmux session, named after the project: `toyworks-vault`, `toyworks-workshop`
+(`launcher.session_prefix` in `factory.toml`), so a second factory's `vault` never collides with this one. Give the factory its first goal as a letter to the vault, by the
 protocol in `$KIT/mail/PROTOCOL.md` (the templates are in `$KIT/mail/templates/`), for example: "a
 `widgets` function that lists every part lighter than a given weight, with tests". The vault turns it into
 a task for the orchestrator, the orchestrator into a work order for `workshop`, and the inspector samples

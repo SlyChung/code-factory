@@ -143,8 +143,8 @@ def check_free(config, stem, directory):
             refuse("the mailbox name %s is taken (%s)" % (stem, box))
     if stem in (config.layout["broadcast"], config.owner_mailbox, config.layout["frozen"]):
         refuse("%s is a reserved mailbox name" % stem)
-    if stem in tmux_sessions():
-        refuse("a tmux session named %s is running" % stem)
+    if config.session(stem) in tmux_sessions():
+        refuse("a tmux session named %s is running" % config.session(stem))
     env = config.naming["env_prefix"] + stem
     if env in conda_envs():
         refuse("a conda environment named %s exists" % env)
@@ -276,13 +276,15 @@ def file_letter(config, to, slug, subject, asking, body):
 
 
 def poke(config, to, subject, path):
-    """The one-line notice; reports when it is owed instead (the session is not running)."""
-    if to not in tmux_sessions():
+    """The one-line notice in the agent's session (launcher.session_prefix + stem); reports when it is owed instead (the
+    session is not running)."""
+    session = config.session(to)
+    if session not in tmux_sessions():
         return "poke owed to %s (not running)" % to
     line = "New mail from %s: %s -- %s" % (config.owner_mailbox, subject, path)
-    subprocess.run(["tmux", "send-keys", "-t", to + ":", "-l", line], capture_output=True)
-    subprocess.run(["tmux", "send-keys", "-t", to + ":", "Enter"], capture_output=True)
-    return "poked %s" % to
+    subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", line], capture_output=True)
+    subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
+    return "poked %s" % session
 
 
 # ---------------------------------------------------------------- fleet-agent-new
@@ -484,7 +486,7 @@ def retire_body(argv, ctx):
         refuse("%s is not an agent in factory.toml" % stem)
     if entry["type"] not in TYPES:
         refuse("%s is a %s; only trades and specialists are retired by this command" % (stem, entry["type"]))
-    if stem in tmux_sessions():
+    if config.session(stem) in tmux_sessions():
         refuse("%s is running; stop it first (factory down %s)" % (stem, stem))
     mailbox = os.path.join(config.correspondence, stem)
     frozen = os.path.join(config.correspondence, config.layout["frozen"], stem)

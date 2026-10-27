@@ -11,7 +11,7 @@ mechanical checks in place of a diff review. Nothing runs unless the owner types
 | `bin/fleet-apply` | `fleet-apply <repo> [--commit SHA] [--yes]`: install one registered repo's cron block or units. `fleet-apply kit ...`: install a kit release (`bin/fleetkit.py`) |
 | `bin/fleet-repo-new` | `fleet-repo-new <trade> <name> [<name> ...]`: make repositories with an empty first commit |
 | `bin/fleet-env-promote` | `fleet-env-promote <env> [--rollback] [--allow-missing-editables]`: replace a live conda env with a rebuilt one |
-| `bin/fleet-seal` | `sudo /usr/local/sbin/fleet-seal <path>`: set append-only under the seal root. A template: the installed copy is rendered from it. Imports nothing from the kit |
+| `bin/fleet-seal` | `sudo /usr/local/sbin/fleet-seal-<slug> <path>` (`ops.seal_bin`, one per factory): set append-only under the seal root. A template: the installed copy is rendered from it. Imports nothing from the kit |
 | `bin/fleetlib.py` | Shared by the first three: the guards, the run log, the registry loader, the settings; `render_seal()` |
 | `bin/tests/test_fleet_ops.py` | `python3 -m unittest discover -s bin/tests` (fake `crontab`, `conda`, `systemctl`; a throwaway factory tree; nothing live) |
 | `docs/examples/fleet-registry.json` | An example registry with invented repositories |
