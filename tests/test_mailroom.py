@@ -210,5 +210,117 @@ class LetterTests(Mailroom):
         self.assertNotIn("secret.md", listing)
 
 
+NEVER = (".git/config", ".claude/settings.json", "node_modules/pkg/index.js", "__pycache__/x.pyc", "a.env", ".env",
+         ".env.local", "mailroom.env", "mailroom.json", ".denylist.local", "old.bundle", "cert.pem", "server.key",
+         "id_rsa", "id_rsa.pub", "id_ed25519", "id_ed25519.pub", "sub/.git/HEAD", "sub/deep/mailroom.json")
+
+
+class FileRootTests(Mailroom):
+    """files_list / files_read / files_search over a project's listed file roots: read-only, never the secrets."""
+
+    def setUp(self):
+        super().setUp()
+        self.served = os.path.join(self.tmp, "served")
+        self.outside = os.path.join(self.tmp, "outside")
+        for rel, text in [("README.md", "hello kit\nsecond line\n"), ("sub/notes.txt", "a note\nfind me here\n")] + \
+                         [(rel, "SECRETWORD\n") for rel in NEVER]:
+            path = os.path.join(self.served, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write(text)
+        with open(os.path.join(self.served, "image.bin"), "wb") as h:
+            h.write(b"PNG\x00\x01SECRETWORD\n")
+        os.makedirs(self.outside)
+        with open(os.path.join(self.outside, "away.md"), "w") as h:
+            h.write("SECRETWORD outside\n")
+        os.symlink(os.path.join(self.outside, "away.md"), os.path.join(self.served, "link.md"))
+        os.symlink(self.outside, os.path.join(self.served, "linkdir"))
+        os.symlink(os.path.join(self.served, ".git", "config"), os.path.join(self.served, "alias.txt"))
+        os.symlink(os.path.join(self.served, "sub", "notes.txt"), os.path.join(self.served, "inside.txt"))
+        self.m = self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {"kit": self.served}}}})
+
+    def refused(self, call, *args, **kwargs):
+        with self.assertRaises(self.m.MailError) as caught:
+            call("toyworks", "kit", *args, **kwargs)
+        return str(caught.exception)
+
+    def test_a_normal_list_read_and_search(self):
+        listing = self.m.files_list("toyworks", "kit")["entries"]
+        self.assertTrue(any(e.startswith("README.md  (") for e in listing), listing)
+        self.assertIn("sub/", listing)
+        self.assertTrue(any(e.startswith("sub/notes.txt  (") for e in listing), listing)
+        read = self.m.files_read("toyworks", "kit", "sub/notes.txt", start_line=2, max_lines=1)
+        self.assertEqual((read["text"], read["lines"], read["truncated"]), ("find me here", "2-2 of 2", False))
+        found = self.m.files_search("toyworks", "kit", "FIND ME")
+        self.assertEqual(found["matches"], ["inside.txt:2: find me here", "sub/notes.txt:2: find me here"])
+        self.assertEqual(self.m.files_search("toyworks", "kit", r"hel+o", regex=True)["matches"], ["README.md:1: hello kit"])
+        self.assertEqual(self.m.files_read("toyworks", "kit", "inside.txt")["text"], "a note\nfind me here")
+        self.assertEqual(self.m.list_projects()["toyworks"]["file_roots"], ["kit"])
+
+    def test_every_never_served_name_is_refused_by_all_three_like_a_missing_one(self):
+        missing = self.refused(self.m.files_read, "no-such.md")
+        self.assertEqual(missing, "no such file or folder: 'no-such.md'")
+        for rel in NEVER + ("alias.txt", ".git", "node_modules", "sub/.git", ".claude"):
+            want = "no such file or folder: %r" % rel
+            self.assertEqual(self.refused(self.m.files_read, rel), want, rel)
+            self.assertEqual(self.refused(self.m.files_list, rel), want, rel)
+            self.assertEqual(self.refused(self.m.files_search, "x", path=rel), want, rel)
+        everything = json.dumps(self.m.files_list("toyworks", "kit", depth=4))
+        for name in ("config", "settings.json", "node_modules", "pycache", ".env", "mailroom", "denylist", "bundle",
+                     "pem", ".key", "id_rsa", "id_ed25519", "HEAD", "alias.txt", "away.md"):
+            self.assertNotIn(name, everything, name)
+        self.assertEqual(self.m.files_search("toyworks", "kit", "SECRETWORD")["matches"], [])
+
+    def test_a_link_out_of_the_root_is_refused(self):
+        for rel in ("link.md", "linkdir", "linkdir/away.md"):
+            self.assertEqual(self.refused(self.m.files_read, rel), "no such file or folder: %r" % rel)
+            self.assertEqual(self.refused(self.m.files_list, rel), "no such file or folder: %r" % rel)
+        self.assertNotIn("link", json.dumps(self.m.files_list("toyworks", "kit")))
+
+    def test_dot_dot_and_absolute_paths_are_refused(self):
+        for rel in ("../outside/away.md", "sub/../README.md", ".."):
+            for call in (self.m.files_read, self.m.files_list):
+                self.assertIn("`..` is refused", self.refused(call, rel))
+            self.assertIn("`..` is refused", self.refused(self.m.files_search, "x", path=rel))
+        for rel in (os.path.join(self.served, "README.md"), "~/x"):
+            self.assertIn("relative to the root", self.refused(self.m.files_read, rel))
+
+    def test_an_unlisted_root_or_project_is_refused(self):
+        for call, args in ((self.m.files_list, ()), (self.m.files_read, ("README.md",)), (self.m.files_search, ("hello",))):
+            with self.assertRaises(self.m.MailError) as caught:
+                call("toyworks", "home", *args)
+            self.assertIn("serves no file root 'home'", str(caught.exception))
+            with self.assertRaises(self.m.MailError):
+                call("nowhere", "kit", *args)
+        bare = self.factory_project()
+        with self.assertRaises(bare.MailError):
+            bare.files_list("toyworks", "kit")
+
+    def test_binary_files_are_refused_and_skipped(self):
+        self.assertIn("binary", self.refused(self.m.files_read, "image.bin"))
+        self.assertEqual(self.m.files_search("toyworks", "kit", "PNG")["matches"], [])
+
+    def test_nothing_on_disk_changes(self):
+        def tree():
+            out = []
+            for base, dirs, files in os.walk(self.served):
+                for name in sorted(dirs + files):
+                    path = os.path.join(base, name)
+                    st = os.lstat(path)
+                    out.append((path, st.st_size, st.st_mtime_ns))
+            return sorted(out)
+        before = tree()
+        self.m.files_list("toyworks", "kit", depth=4)
+        self.m.files_read("toyworks", "kit", "README.md")
+        self.m.files_search("toyworks", "kit", "e")
+        self.assertEqual(tree(), before)
+
+    def test_a_root_that_is_not_a_folder_is_a_settings_error(self):
+        with self.assertRaises(SystemExit):
+            self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {"kit": os.path.join(self.tmp, "nope")}}}})
+        with self.assertRaises(SystemExit):
+            self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {"Bad Name": self.served}}}})
+
+
 if __name__ == "__main__":
     unittest.main()

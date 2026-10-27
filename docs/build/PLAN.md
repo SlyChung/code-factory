@@ -95,6 +95,12 @@ Same rules as M7b: no change to the vault's structure, the overlays' content, th
       written to fail on the old code first where it could.
 - [x] The toy README and `docs/upgrade-toml.md` describe the registry. **Check:** all suites green.
 
+## M7d · Read-only file tools in the mailroom (the owner's change order, 2026-10-27)
+
+- [x] `file_roots` per project in `mailroom.json`; `files_list`, `files_read`, `files_search`, modelled on the vault
+      tools; the never-served list answered as missing; `..` refused; links resolved and kept inside their root.
+      Tests for each refusal and for a normal read and search. Made in the kit's copy, `mailroom/`.
+
 ## M8 · Push
 
 - [ ] the owner creates the private `code-factory` repository and pushes. Tag `v9`.

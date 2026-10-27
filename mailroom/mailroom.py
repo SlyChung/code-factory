@@ -14,7 +14,8 @@ each factory's correspondence/README.md:
 Config: JSON file given by MAILROOM_CONFIG (default ./mailroom.json). It holds what belongs to this server
          (host, port, public_hosts, timezone, tmux_bin) and its projects. A project is either
          {"factory": "<path to factory.toml>"}, whose settings come from that file (Python 3.11+), or the
-         explicit form {"root", "senders", "poke": {"skip", "map"}, "vault", "vault_exclude"}.
+         explicit form {"root", "senders", "poke": {"skip", "map"}, "vault", "vault_exclude"}. Either may add
+         "file_roots": {"<name>": "<folder>"}, folders the files_* tools read (read-only); none unless listed.
 Secret:  MAILROOM_SECRET, used as the first URL path segment: /<secret>/mcp
 """
 
@@ -68,6 +69,7 @@ class Project:
     no_poke: list[str] = field(default_factory=list)          # glob patterns: never poke (claude.ai sessions, the owner)
     vault: Optional[Path] = None             # read-only; None = no vault tools for this project
     vault_exclude: list[str] = field(default_factory=list)  # glob patterns on vault-relative paths
+    file_roots: dict[str, Path] = field(default_factory=dict)  # name -> folder the files_* tools read; none unless listed
 
     def may_act_as(self, mailbox: str) -> bool:
         return any(fnmatch.fnmatchcase(mailbox, p) for p in self.senders)
@@ -123,8 +125,14 @@ def load_config(path: str) -> Config:
     for name, p in raw["projects"].items():
         if not NAME_RE.match(name):
             raise SystemExit(f"bad project name {name!r}")
+        file_roots = {}
+        for root_name, folder in (p.get("file_roots") or {}).items():
+            real = Path(folder).expanduser().resolve()
+            if not NAME_RE.match(root_name) or not real.is_dir():
+                raise SystemExit(f"project {name}: file root {root_name!r} must be a plain name and a folder ({real})")
+            file_roots[root_name] = real
         if "factory" in p:
-            if set(p) != {"factory"}:
+            if set(p) - {"factory", "file_roots"}:
                 raise SystemExit(f"project {name}: a factory project takes its settings from factory.toml only")
             p, zone = from_factory(name, p["factory"])
             zones.append(zone)
@@ -147,6 +155,7 @@ def load_config(path: str) -> Config:
             no_poke=list(poke.get("skip", p["senders"])),
             vault=vault,
             vault_exclude=list(p.get("vault_exclude", [])),
+            file_roots=file_roots,
         )
     return Config(
         host=raw.get("host", "127.0.0.1"),
@@ -268,6 +277,8 @@ Correspondence for code factories (file-based agent mail). Every tool takes
 - No secrets, credentials or personal data in letters.
 Vault: vault_list / vault_read / vault_search read the factory's vault live and read-only.
 Only the vault agent changes the vault; if a page is wrong, write to vault.
+Files: files_list / files_read / files_search read a project's listed file roots live and read-only
+(list_projects names them). Secrets, keys and .git are never served.
 """
 
 mcp = MCPServer("mailroom", instructions=INSTRUCTIONS, version="0.1.0")
@@ -277,7 +288,7 @@ mcp = MCPServer("mailroom", instructions=INSTRUCTIONS, version="0.1.0")
 def list_projects() -> dict:
     """List the factories this mailroom serves, and which mailboxes this connector may sign as."""
     return {
-        name: {"senders_allowed": p.senders, "mailboxes": _mailboxes(p)}
+        name: {"senders_allowed": p.senders, "mailboxes": _mailboxes(p), "file_roots": sorted(p.file_roots)}
         for name, p in CONFIG.projects.items()
     }
 
@@ -633,6 +644,170 @@ def vault_search(project: str, query: str, path: str = "", regex: bool = False, 
             continue
     return {"note_names": names[:50], "matches": hits, "files": len(files_hit),
             "truncated": len(hits) >= limit}
+
+
+# ---------------------------------------------------------------- file roots (read-only)
+
+# Never served by files_list / files_read / files_search, whatever the path: a folder of these names anywhere on the
+# path, or a name matching these patterns. A refused path gets the same answer as a missing one.
+NEVER_DIRS = (".git", ".claude", "node_modules", "__pycache__")
+NEVER_NAMES = ("*.env", ".env*", "mailroom.env", "mailroom.json", ".denylist.local", "*.bundle",
+               "*.pem", "*.key", "id_rsa*", "id_ed25519*")
+MAX_FILE = 32 * 1024 * 1024   # files_read refuses anything larger; files_search skips above MAX_SEARCH_FILE
+
+
+def _never(parts) -> bool:
+    for part in parts:
+        if part in NEVER_DIRS or any(fnmatch.fnmatchcase(part.lower(), g) for g in NEVER_NAMES):
+            return True
+    return False
+
+
+def _not_found(path: str) -> MailError:
+    return MailError(f"no such file or folder: {path!r}")
+
+
+def _file_root(p: Project, root: str) -> Path:
+    base = p.file_roots.get(root)
+    if base is None:
+        raise MailError(f"project {p.name} serves no file root {root!r}; listed: {sorted(p.file_roots)}")
+    return base
+
+
+def _served(base: Path, path: str) -> Path:
+    """The real path of `path` under the root, or a refusal. `..` is refused outright; a path that is never served, or
+    whose real path (links followed) leaves the root or is never served, is answered as missing."""
+    if not path or path in (".", "/"):
+        return base
+    if "\x00" in path or path.startswith(("/", "~")):
+        raise MailError("give a path relative to the root")
+    parts = [x for x in path.split("/") if x not in ("", ".")]
+    if ".." in parts:
+        raise MailError("`..` is refused")
+    if _never(parts):
+        raise _not_found(path)
+    real = (base / "/".join(parts)).resolve()
+    if real != base and base not in real.parents:
+        raise _not_found(path)
+    if _never(real.relative_to(base).parts) or not real.exists():
+        raise _not_found(path)
+    return real
+
+
+def _binary(f: Path) -> bool:
+    with open(f, "rb") as h:
+        return b"\x00" in h.read(8192)
+
+
+def _walk(base: Path, under: Path, depth: int = 0):
+    """(path, real path, is folder) for everything served below `under`, `depth` levels at most (0: no limit). Never
+    descends into a link; skips a link that leaves the root or lands on something never served."""
+    for top, dirs, files in os.walk(under, followlinks=False):
+        here = Path(top)
+        level = len(here.relative_to(under).parts) + 1
+        dirs[:] = sorted(d for d in dirs if not _never([d]))
+        for name in sorted(dirs) + sorted(files):
+            if _never([name]):
+                continue
+            f = here / name
+            real = f.resolve()
+            if (real != base and base not in real.parents) or _never(real.relative_to(base).parts) or not real.exists():
+                if name in dirs:
+                    dirs.remove(name)
+                continue
+            if f.is_symlink() and name in dirs:
+                dirs.remove(name)
+            if depth and level > depth:
+                continue
+            yield f, real, real.is_dir()
+        if depth and level >= depth:
+            dirs[:] = []
+
+
+@mcp.tool()
+def files_list(project: str, root: str, path: str = "", depth: int = 2) -> dict:
+    """Browse one of a project's file roots (read-only, live from disk). `root` is a name from the project's
+    file_roots; `path` a folder inside it; `depth` how many levels to show (1-4). Shows each file's size and
+    last-modified time."""
+    p = _project(project)
+    base = _file_root(p, root)
+    folder = _served(base, path)
+    if not folder.is_dir():
+        raise MailError(f"not a folder: {path!r}; read it with files_read")
+    out = []
+    for f, real, is_dir in _walk(base, folder, max(1, min(depth, 4))):
+        rel = f.relative_to(folder).as_posix()
+        if is_dir:
+            out.append(rel + "/")
+        else:
+            st = real.stat()
+            out.append(f"{rel}  ({st.st_size} B, {datetime.fromtimestamp(st.st_mtime, TZ):%Y-%m-%d %H:%M})")
+        if len(out) >= 1000:
+            out.append("... truncated; narrow `path`")
+            break
+    return {"root": root, "folder": folder.relative_to(base).as_posix() or ".", "entries": out}
+
+
+@mcp.tool()
+def files_read(project: str, root: str, path: str, start_line: int = 1, max_lines: int = 2000) -> dict:
+    """Read one text file from a project's file root, live, in a window of lines (at most 256 KB of text).
+    Binary files are refused."""
+    p = _project(project)
+    base = _file_root(p, root)
+    f = _served(base, path)
+    if f.is_dir():
+        raise MailError(f"a folder: {path!r}; browse it with files_list")
+    if not f.is_file():
+        raise _not_found(path)
+    if f.stat().st_size > MAX_FILE:
+        raise MailError("file too large to read here; use files_search")
+    if _binary(f):
+        raise MailError("binary file; not served")
+    lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+    start = max(1, start_line)
+    chunk = lines[start - 1:start - 1 + max(1, min(max_lines, 5000))]
+    data = "\n".join(chunk).encode()
+    st = f.stat()
+    return {
+        "root": root,
+        "path": f.relative_to(base).as_posix(),
+        "modified": f"{datetime.fromtimestamp(st.st_mtime, TZ):%Y-%m-%d %H:%M}",
+        "lines": f"{start}-{start + len(chunk) - 1} of {len(lines)}",
+        "truncated": len(data) > MAX_READ,
+        "text": data[:MAX_READ].decode("utf-8", errors="ignore"),
+    }
+
+
+@mcp.tool()
+def files_search(project: str, root: str, query: str, path: str = "", regex: bool = False, limit: int = 60) -> dict:
+    """Search the text files of a project's file root (case-insensitive), live. Returns path:line and the matching
+    line. Use `path` to search one folder; `regex` for a regular expression. Binary files are skipped."""
+    p = _project(project)
+    base = _file_root(p, root)
+    under = _served(base, path)
+    try:
+        pat = re.compile(query if regex else re.escape(query), re.IGNORECASE)
+    except re.error as e:
+        raise MailError(f"bad regex: {e}")
+    limit = max(1, min(limit, 300))
+    hits, files_hit = [], set()
+    found = [(under, under, False)] if under.is_file() else _walk(base, under)
+    for f, real, is_dir in found:
+        if is_dir or not real.is_file() or len(hits) >= limit:
+            continue
+        try:
+            if real.stat().st_size > MAX_SEARCH_FILE or _binary(real):
+                continue
+            rel = f.relative_to(base).as_posix()
+            for i, line in enumerate(real.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if pat.search(line):
+                    hits.append(f"{rel}:{i}: {line.strip()[:240]}")
+                    files_hit.add(rel)
+                    if len(hits) >= limit:
+                        break
+        except OSError:
+            continue
+    return {"root": root, "matches": hits, "files": len(files_hit), "truncated": len(hits) >= limit}
 
 
 # ---------------------------------------------------------------- run

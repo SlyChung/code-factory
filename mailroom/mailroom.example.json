@@ -5,7 +5,10 @@
   "timezone": "UTC",
   "projects": {
     "toyworks": {
-      "factory": "/srv/toyworks/factory.toml"
+      "factory": "/srv/toyworks/factory.toml",
+      "file_roots": {
+        "factory": "/srv/toyworks/factory"
+      }
     },
     "legacy": {
       "root": "/srv/legacy/correspondence",
