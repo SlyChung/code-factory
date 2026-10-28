@@ -26,15 +26,6 @@ still refuses to send it (unchanged).
 **What the answer touches:** `mail/PROTOCOL.md` (the stem table), possibly `agents/inspector/charter.md`,
 and for option 3 `mailroom/mailroom.py` and `tests/test_method_mail.py` (the stems must match).
 
-### Q3 · `git rm` of a settings file passes the fence (raised M2, confirmed M4)
-
-**What happens.** The scanner reads `git rm <path>` as a change to the repository root, never as deleting
-the named file, so the settings rule never fires: an agent could delete its own `.claude/settings.json`.
-Confirmed against the kit's scanner, read-only (M4). Plain `rm` of the same file is caught.
-
-**Until decided:** unchanged (M4 is "behaviour unchanged"). **Default if approved:** the scanner reports
-`git rm`'s operands as deletes, so the fence judges each one; the suite gains the cases. A tightening.
-
 ### Q4 · The live fence refuses some commands whose only "writes" are inside quoted text (raised M2, M4)
 
 **What happens.** Three times the live fence refused a command because text inside a quoted heredoc or a
@@ -53,17 +44,6 @@ feed that shape to the kit's scanner in a test.
 **Until decided:** nothing changes; the millwright writes such text with the Write and Edit tools.
 **Default:** capture the exact payload of the next live refusal (the hook would need to log it, which is a
 change to the live fence and the owner's), then fix in the kit's scanner with a test.
-
-### Q5 · The mailroom's poke types the caller's text into a terminal (F4; noted M6, 2026-10-25)
-
-**What happens.** After filing a letter, the mailroom types `New mail from <sender>: <subject> -- <path>`
-into the recipient's tmux pane with `send-keys -l`, then Enter. The subject is the caller's text: a design
-session's words arrive in an agent's prompt as if typed there. `-l` stops key names from being read, but not
-the words themselves.
-
-**Until decided:** unchanged (M6 is "no behaviour change"). **Default if approved:** the poke names only the
-path (`New mail: correspondence/<box>/<file>`), which the agent then reads as a letter; the subject stays in
-the file. One function in `mailroom/mailroom.py`, a test, and the same change in `fleet-agent-new`'s poke.
 
 ### Q6 · Serving the monitor over Tailscale (noted M6, 2026-10-25)
 
@@ -87,6 +67,17 @@ settings would change, so existing agents would get it through a release manifes
 
 ## Closed
 
+- **Q3 · `git rm` of a settings file passed the fence** (M2 → closed 2026-10-27, before M8): the default, on
+  claude_code_dev's word for the owner. The scanner reports `git rm`'s operands as deletes (`--cached` too; with
+  `-r` a folder), so the fence judges each one; a pathspec git matches itself (a quoted wildcard, `:` magic,
+  `--pathspec-from-file`) is refused as unresolved, and `-n` changes nothing. Deleting a folder now judges every
+  settings file, hook folder and factory file inside it first, so `git rm -r` and plain `rm -r` of a folder that
+  holds a settings file are both refused. Fence suite +21 cases, 12 of them failing on the old code first.
+- **Q5 · The mailroom's poke typed the caller's text into a terminal** (F4; M6 → closed 2026-10-27, before M8):
+  the default, on claude_code_dev's word for the owner. The poke types `New mail: <mail folder>/<box>/<file>`
+  and nothing else: the folder is the server's, the box a checked mailbox name, the file a slug. The subject stays
+  in the letter. Changed in `mailroom/mailroom.py` and in `factory new`'s poke; a test for each, with shell text
+  and a newline in the subject, failed on the old code first. The live `~/mailroom` is the owner's to update.
 - **Fix orders' stem** (M3, 2026-10-25): the inspector's fix order to the orchestrator is `a work package`,
   beside the vault's tasks and the orchestrator's work orders. The owner.
 - **Q2 · Who may write the fence's policy** (M4 → closed M5, 2026-10-25): settled by the BRIEF, which

@@ -101,14 +101,26 @@ Same rules as M7b: no change to the vault's structure, the overlays' content, th
       tools; the never-served list answered as missing; `..` refused; links resolved and kept inside their root.
       Tests for each refusal and for a normal read and search. Made in the kit's copy, `mailroom/`.
 
+## M7e · Before the push (claude_code_dev for the owner, 2026-10-27)
+
+- [x] Q3: `git rm`'s operands are deletes the fence judges; a folder's delete judges the protected files inside it.
+- [x] Q5: the poke names only the letter's path, in the mailroom and in `factory new`; the live diff for the owner.
+- [x] Q3 and Q5 closed in OPEN; CHANGELOG v9 written, with what ELIOT will see at conversion.
+- [x] v9 is tagged as the plain kit, no `upgrades/v9.toml` (claude_code_dev's decision, reversible); C1-C3 reworded.
+      **Check:** every suite green.
+
 ## M8 · Push
 
 - [ ] the owner creates the private `code-factory` repository and pushes. Tag `v9`.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished)
 
-- [ ] C1: ELIOT's `factory.toml` (beside this folder) and the overlay texts handed to the owner for the vault.
-- [ ] C2: `fleet-apply kit v9 --dry-run` against ELIOT lists every change; rollback written and tried on a copy.
-- [ ] C3: The owner stops the fleet and runs `fleet-apply kit v9`; you apply the manifest inside the window.
+- [ ] C1: ELIOT's `factory.toml` (beside this folder) and the overlay texts handed to the owner for the vault. And a
+      proposal to the owner: how ELIOT's conversion change list (its agents' import lines, settings, hook entries)
+      reaches an update window when v9 ships no manifest and no ELIOT name may enter the kit.
+- [ ] C2: `factory apply kit v9` is planned against ELIOT (registry, pinned hooks, dispatcher, managed settings,
+      seal) and the conversion change list is checked path by path; rollback written and tried on a copy.
+- [ ] C3: The owner stops the fleet, runs `factory apply kit v9`, and opens the window for the conversion change list
+      the way C1 settles; you apply it inside the window; `factory verify` reads it back.
 - [ ] C4: read back as on 10-10: the fence refuses outside every lane, the drain and gate work, every import resolves, the mailroom and monitor run from the kit.
 - [ ] C5: fleet restarted; rewrite `CLAUDE.md` down to the steady-state millwright charter.
