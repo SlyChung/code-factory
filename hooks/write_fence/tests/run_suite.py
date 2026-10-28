@@ -943,6 +943,37 @@ def also_dirs():
         record("also_dirs: malformed (%s) fails closed" % label, got == 2 and "FAIL_CLOSED" in err, err)
 
 
+def git_rm():
+    """git rm's operands are deletes the fence judges one by one (OPEN Q3, closed before M8), and deleting a folder
+    judges the protected files inside it, whatever deletes it."""
+    a, d = "indexer", P(AGENTS["indexer"])
+    touch(AGENTS["indexer"] + "/sub/.claude/settings.local.json", "{}")
+    touch(AGENTS["indexer"] + "/src/mod.py")
+    B("git rm of a settings file refused", a, "git rm .claude/settings.json", 2, "FENCE_FILES", cwd=d)
+    B("git rm --cached of a settings file refused", a, "git rm --cached .claude/settings.json", 2, "FENCE_FILES", cwd=d)
+    B("git rm -r of the folder holding one refused", a, "git rm -r .claude", 2, "FENCE_FILES", cwd=d)
+    B("git rm -r of a folder holding one deeper refused", a, "git rm -r -q -- sub", 2, "FENCE_FILES", cwd=d)
+    B("git rm -rf on the repository itself refused", a, "git rm -rf .", 2, "FENCE_FILES", cwd=d)
+    B("git -C <repo> rm of a settings file refused", a, "git -C %s rm .claude/settings.local.json" % d, 2, "FENCE_FILES")
+    B("git rm of an ordinary file in the own lane allowed", a, "git rm notes.md", 0, cwd=d)
+    B("git rm -r of an ordinary folder in the own lane allowed", a, "git rm -r src", 0, cwd=d)
+    B("git rm --cached of an ordinary file allowed", a, "git rm --cached notes.md", 0, cwd=d)
+    B("git rm of another repo's file refused", a, "git rm ../inspector/notes.md", 2, "OUT_OF_LANE", cwd=d)
+    B("git rm of a pathspec glob refused", a, "git rm '*.json'", 2, "UNRESOLVED", cwd=d)
+    B("git rm of pathspec magic refused", a, "git rm ':(glob)**/settings.json'", 2, "UNRESOLVED", cwd=d)
+    B("git rm --pathspec-from-file refused", a, "git rm --pathspec-from-file=list.txt", 2, "UNRESOLVED", cwd=d)
+    B("git rm -n changes nothing on disk: allowed", a, "git rm -n .claude/settings.json", 0, cwd=d)
+    B("plain rm -r of a folder holding a settings file refused", a, "rm -r %s" % P(AGENTS["indexer"] + "/sub"), 2, "FENCE_FILES")
+    B("plain rm -r of an ordinary folder allowed", a, "rm -r %s" % P(AGENTS["indexer"] + "/src"), 0)
+    B("rm of a link to a folder removes only the link: allowed", a, "rm %s" % P(AGENTS["indexer"] + "/link_to_tmp"), 0)
+    o = "orchestrator"
+    B("the orchestrator still may not remove another agent's .claude folder (out of lane, as before)", o,
+      "rm -r %s" % P(AGENTS["readers"] + "/.claude"), 2, "OUT_OF_LANE")
+    B("the orchestrator may still edit another agent's settings", o, "echo {} > %s" % P(AGENTS["readers"] + "/.claude/settings.json"), 0)
+    B("the orchestrator may not remove a folder holding its own settings", o, "rm -r %s" % P(AGENTS["orchestrator"]), 2)
+    B("a folder holding the hook directory refused", "vault", "rm -r %s" % P("_tools"), 2)
+
+
 def managed():
     """The fence as a managed-settings hook. One hook for every session on the machine, so the agent is found from the
     session itself (CLAUDE_PROJECT_DIR, else the project slug in transcript_path), never from --agent, and a session in no lane
@@ -1049,7 +1080,7 @@ def managed():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "usage_gate"))
 import factory_config  # noqa: E402
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "51bc3ffc3a1a33d2"
+BASH_SCAN_PIN = "35e6219dda57f7b5"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 RULES = {
@@ -51,6 +51,7 @@ SETTINGS_NAMES = ("settings.json", "settings.local.json")
 WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 WRITE_OPS = ("write", "create", "modify", "delete")
 HARMLESS = ("/dev/null", "/dev/stdout", "/dev/stderr")
+MAX_DELETE_WALK = 200000  # entries read below a folder being deleted, looking for settings files
 
 
 class Refusal(Exception):
@@ -194,6 +195,11 @@ class Fence:
         protected = any(x in self.policy_files or self.under(x, k) for x in (literal, real) for k in self.kit_hooks)
         if not protected and op != "delete" and not makes_directory and real in self.window_paths():
             return
+        # 0c. deleting a folder deletes what it holds: each protected file or folder below it is judged as a delete of
+        # its own first (a link is removed as itself, never followed)
+        if op == "delete" and os.path.isdir(literal) and not os.path.islink(literal):
+            for inner in self.protected_below(real):
+                self.judge(inner, "delete")
         # 1. the orchestrator's own root, never writable, not even by it
         if self.is_orch:
             own_page = os.path.join(self.roots_dir, self.orchestrator + ".md")
@@ -241,6 +247,20 @@ class Fence:
             raise Refusal("MAILBOX_LETTER_ONLY", "%s (%s) in another agent's mailbox; lane missed: only a NEW file directly at %s/<agent>/<name>.md" % (real, op, self.corr))
         raise Refusal("OUT_OF_LANE", "%s is outside every lane of %s (own repo %s, own mailbox, letters, broadcasts, scratchpad %s, %s, auto-memory %s-*/memory/)" % (
             real, self.agent, ", ".join(self.repos), self.scratch or "(none given)", self.tmp, self.mem_base + os.sep + self.mem_slug))
+
+    def protected_below(self, folder):
+        """Inside a folder being deleted: the hook folders and factory files it holds, and every settings file. Links are
+        not followed, as rm -r does not follow them. A folder too large to read in time fails closed."""
+        found = [p for p in list(self.hook_dirs) + self.kit_hooks + sorted(self.policy_files)
+                 if p != folder and self.under(p, folder) and os.path.lexists(p)]
+        seen = 0
+        for top, dirs, files in os.walk(folder):
+            seen += len(dirs) + len(files)
+            if seen > MAX_DELETE_WALK:
+                raise Refusal("FAIL_CLOSED", "%s holds more than %d entries; the fence cannot check it for settings files in time"
+                              % (folder, MAX_DELETE_WALK))
+            found += [os.path.join(top, name) for name in files if name in SETTINGS_NAMES]
+        return found
 
     def in_memory_lane(self, real):
         if not self.under(real, self.mem_base):

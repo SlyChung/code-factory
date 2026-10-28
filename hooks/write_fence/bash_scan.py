@@ -1438,7 +1438,27 @@ class Scanner:
             self.scan_copier("mv", rest, repo, recognized_move=False)
             return
 
+        if subcommand == "rm":
+            self.scan_git_rm(rest, repo)
+
         self.record_cwd("modify", repo, "git %s changes the repository at the working directory (or -C target)" % subcommand)
+
+    def scan_git_rm(self, args, repo):
+        """git rm's operands are deletes, each judged as `rm` would be (with -r, a folder and what it holds). --cached
+        too: the file leaves the repository at the next commit. A pathspec git matches itself (a wildcard after quoting,
+        `:` magic, --pathspec-from-file) is not fixed by the text. -n/--dry-run deletes nothing."""
+        options, operands = self.split_operands(args)
+        if any(word.raw in ("-n", "--dry-run") for word in options):
+            return
+        if any(word.raw.startswith("--pathspec-from-file") for word in options):
+            self.unresolve("delete", "git rm takes its paths from a file the text does not show")
+            return
+        recursive = any(word.raw == "-r" or (re.match(r"^-[a-zA-Z]+$", word.raw) and "r" in word.raw) for word in options)
+        for word in operands:
+            if word.text.startswith(":") or any(mark in word.text for mark in GLOB_CHARS):
+                self.unresolve("delete", "git rm pathspec `%s` is matched by git, not fixed by the command text" % word.raw)
+                continue
+            self.record("delete", word, repo, "git rm operand", recursive=recursive)
 
     def scan_tar(self, args, cwd):
         letters = ""
