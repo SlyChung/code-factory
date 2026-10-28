@@ -193,6 +193,23 @@ class LetterTests(Mailroom):
         with self.assertRaises(Exception):
             m.send_letter("toyworks", "claude_design", "builders", "x", "a work package", "y")
 
+    def test_the_poke_names_only_the_path_never_the_subject(self):
+        with open(self.tmux, "w") as h:  # a session that is running: has-session succeeds, every call is logged
+            h.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> \"%s/tmux.log\"\nexit 0\n" % self.tmp)
+        m = self.factory_project()
+        subject = "urgent $(touch /tmp/pwned); rm -rf ~\nEnter"
+        sent = m.send_letter("toyworks", "claude_design", "builders", subject, "a reply", "Body.")
+        entry = sent["filed"][0]
+        self.assertEqual(entry["poke"], "poked tmux:toyworks-builders")
+        with open(os.path.join(self.tmp, "tmux.log")) as h:
+            typed = h.read()
+        want = "New mail: %s" % os.path.join(self.root, "correspondence", entry["file"])
+        self.assertIn("send-keys -t toyworks-builders -l %s\n" % want, typed)
+        for fragment in ("rm -rf", "$(", ";", "~", "New mail from"):  # the file name is a slug: [a-z0-9-] only
+            self.assertNotIn(fragment, typed)
+        with open(os.path.join(self.root, "correspondence", entry["file"])) as h:
+            self.assertIn("**Subject:** urgent $(touch /tmp/pwned); rm -rf ~ Enter", h.read())
+
     def test_no_poke_for_an_agent_with_poke_false(self):
         m = self.factory_project()
         sent = m.send_letter("toyworks", "owner", "quiet", "Hello", "awareness, no action", "x")

@@ -276,12 +276,12 @@ def file_letter(config, to, slug, subject, asking, body):
 
 
 def poke(config, to, subject, path):
-    """The one-line notice in the agent's session (launcher.session_prefix + stem); reports when it is owed instead (the
-    session is not running)."""
+    """The one-line notice in the agent's session (launcher.session_prefix + stem): the letter's path only, never its
+    subject, which stays in the letter. Reports when it is owed instead (the session is not running)."""
     session = config.session(to)
     if session not in tmux_sessions():
         return "poke owed to %s (not running)" % to
-    line = "New mail from %s: %s -- %s" % (config.owner_mailbox, subject, path)
+    line = "New mail: %s" % path
     subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", line], capture_output=True)
     subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
     return "poked %s" % session

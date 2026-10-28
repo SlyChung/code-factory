@@ -468,8 +468,9 @@ def send_letter(
                     raise MailError("could not find a free filename")
         entry = {"mailbox": r, "file": f"{r}/{name}"}
         if poke:
-            note = _one_line(f"New mail from {sender}: {subject} -- correspondence/{r}/{name}", 400)
-            entry["poke"] = _poke(p, r, note)
+            # the path only: every part of it is the server's own (folder, mailbox name, slug), so nothing the caller
+            # wrote is typed into a terminal; the subject stays in the letter
+            entry["poke"] = _poke(p, r, f"New mail: {p.root / r / name}")
         else:
             entry["poke"] = "POKE OWED: poke=False was passed"
         filed.append(entry)

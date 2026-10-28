@@ -38,8 +38,3 @@ sudo systemctl daemon-reload && sudo systemctl enable --now mailroom
 
 `python3 -m unittest discover -s tests -p 'test_mailroom.py'` from the kit root (also in the kit's one test
 command). The `mcp` package is replaced by a stand-in, so the tests need only the standard library.
-
-## Not built yet
-
-- **The poke carries the caller's text** into the recipient's terminal (a subject line typed by tmux). The
-  fix is to type a fixed line naming only the letter's path. Noted, not built; the owner decides when.

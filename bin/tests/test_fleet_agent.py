@@ -291,6 +291,28 @@ class NewTests(Factory):
         self.assertFalse(os.path.exists(self.P("x")))
 
 
+class PokeTests(Factory):
+    def test_the_poke_names_only_the_path_never_the_subject(self):
+        from unittest import mock
+        sys.path.insert(0, BIN)
+        sys.path.insert(0, os.path.join(KIT, "hooks"))
+        import factory_config
+        import fleetagent
+        with open(self.sessions, "w") as h:
+            h.write("toyworks-boss\n")
+        path = self.P("correspondence/boss/2026-10-27-owner-x.md")
+        env = dict(os.environ, FAKE_CALLS=self.calls, FAKE_SESSIONS=self.sessions,
+                   PATH=self.fakes + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"))
+        with mock.patch.dict(os.environ, env, clear=True):
+            said = fleetagent.poke(factory_config.load(self.toml), "boss", "x $(touch /tmp/pwned); rm -rf ~\nEnter", path)
+        self.assertEqual(said, "poked toyworks-boss")
+        with open(self.calls) as h:
+            typed = h.read()
+        self.assertIn("send-keys -t toyworks-boss: -l New mail: %s\n" % path, typed)
+        for fragment in ("touch", "rm -rf", "$(", "New mail from"):
+            self.assertNotIn(fragment, typed)
+
+
 class RetireTests(Factory):
     def test_retire_freezes_and_comments_out(self):
         os.makedirs(self.P("correspondence/builders/handled"))
