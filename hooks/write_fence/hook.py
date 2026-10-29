@@ -47,6 +47,7 @@ RULES = {
     "NO_AGENT": "a session under a factory's root that is none of its agents writes nothing",
     "CONFORMANCE": "only the inspector writes the vault's conformance record (<vault>/Conformance/, its own repository)",
     "VAULT_GIT": "the vault never writes its repository's git hooks or config: what git runs there would read past the read hook",
+    "HOOKS_PATH": "core.hooksPath is the factory's (`factory apply` sets it): no agent changes it, and a repository's .git/config is changed only by git itself",
     "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/; nobody edits, moves or deletes one",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
 }
@@ -219,6 +220,10 @@ class Fence:
                     op == "delete" and any(self.under(g, real) for g in self.vault_git)):
                 raise Refusal("VAULT_GIT", "%s is the vault repository's git hooks or config; lane missed: none, git itself "
                               "writes the rest of .git/" % real)
+        # 0e. a repository's .git/config: git writes it, never an agent by hand (core.hooksPath carries the merge trigger)
+        if any(os.path.basename(x) == "config" and os.path.basename(os.path.dirname(x)) == ".git" for x in (literal, real)):
+            raise Refusal("HOOKS_PATH", "%s is a repository's git config; lane missed: change it with git commands, never "
+                          "core.hooksPath" % real)
         # 1. the orchestrator's own root, never writable, not even by it
         if self.is_orch:
             own_page = os.path.join(self.roots_dir, self.orchestrator + ".md")
@@ -318,6 +323,9 @@ class Fence:
             self.judge_bash(inp["command"])
 
     def judge_bash(self, command):
+        if "hookspath" in command.lower():
+            raise Refusal("HOOKS_PATH", "the command names core.hooksPath, which carries the factory's merge trigger; lane "
+                          "missed: none, no route to it is an agent's (git config, git -c, GIT_CONFIG_* or anything else)")
         bs = sys.modules["bash_scan"]
         try:
             scan = bs.scan_command(command, self.cwd, self.home, self.tmp)

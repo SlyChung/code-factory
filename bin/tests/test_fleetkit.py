@@ -35,6 +35,7 @@ if "-d" in args:
     sys.exit(0)
 os.makedirs(os.path.dirname(args[-1]), exist_ok=True)
 shutil.copyfile(args[-2], args[-1])
+os.chmod(args[-1], int(args[args.index("-m") + 1], 8))
 """
 
 FAKE_UP = """#!/usr/bin/python3
@@ -213,7 +214,9 @@ class ApplyTests(Kit):
         self.assertIn('SEAL_ROOT = "%s"' % self.P("data/primary"), seal)
         self.assertNotIn("@SEAL_ROOT@", seal)
         calls = self.calls_text()
-        self.assertEqual(calls.count("sudo install"), 5, calls)  # the folder, dispatcher, registry, settings, seal
+        # the folder, dispatcher, registry, settings, seal; then the merge trigger's two folders and its two hooks (V7)
+        self.assertEqual(calls.count("sudo install"), 9, calls)
+        self.assertEqual(calls.count("githooks/toyworks/post-"), 2, calls)
         self.assertIn('factory-up [["up", "wright"]', calls)
         self.assertIn("upgrades/v1.toml", calls)
         with open(self.P("data/primary/fleet-ops/fleet-ops.log")) as h:
@@ -448,6 +451,90 @@ class MachineTests(Kit):
 
 
 class VerifyTests(Kit):
+    # ------------------------------------------------------------ the merge trigger (V7)
+
+    def repo(self, rel, hook=None):
+        path = self.P(rel)
+        os.makedirs(path, exist_ok=True)
+        r = subprocess.run(["git", "init", "-q", "-b", "main", path], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        if hook:
+            with open(os.path.join(path, ".git", "hooks", hook), "w") as h:
+                h.write("#!/bin/sh\nexit 0\n")
+            os.chmod(os.path.join(path, ".git", "hooks", hook), 0o755)
+        return path
+
+    def hooks_path(self, repo):
+        r = subprocess.run(["git", "-C", repo, "config", "--local", "--get", "core.hooksPath"], capture_output=True, text=True)
+        return r.stdout.strip() or None
+
+    def test_the_merge_trigger_reaches_every_crew_repository_and_no_other(self):
+        crews = [self.repo("builders"), self.repo("readers/alpha"), self.repo("readers/beta")]
+        vault = self.repo("vault")
+        conformance = self.repo("vault/Conformance")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        folder = self.P("lib/code-factory/githooks/toyworks")
+        for repo in crews:
+            with self.subTest(repo=repo):
+                self.assertEqual(self.hooks_path(repo), folder)
+                self.assertIn("ok   merge trigger %s" % repo, out)
+        self.assertIsNone(self.hooks_path(vault))
+        self.assertIsNone(self.hooks_path(conformance))
+        for name in ("post-commit", "post-merge"):
+            path = os.path.join(folder, name)
+            with open(path) as h:
+                text = h.read()
+            self.assertTrue(os.access(path, os.X_OK), name)
+            self.assertIn("toyworks-inspector", text)
+            for repo in crews:
+                self.assertIn("%s) want=main" % repo, text)
+            self.assertNotIn(vault + ")", text)
+        self.assertIn("sudo install -o root -g root -m 0755", self.calls_text())
+
+    def test_a_trade_s_branch_is_the_one_its_hook_watches(self):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace('[agents.readers]\ntype = "trade"\ndir = "readers"\n',
+                                 '[agents.readers]\ntype = "trade"\ndir = "readers"\nbranch = "develop"\n'))
+        self.repo("readers")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        with open(self.P("lib/code-factory/githooks/toyworks/post-commit")) as h:
+            self.assertIn("%s) want=develop" % self.P("readers"), h.read())
+
+    def test_a_repository_with_hooks_of_its_own_or_a_hook_path_is_refused(self):
+        self.repo("builders", hook="pre-commit")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("git hooks of its own", out)
+        self.assertIsNone(self.hooks_path(self.P("builders")))
+        self.assertFalse(os.path.exists(self.P("lib/code-factory/githooks")))
+        os.remove(self.P("builders/.git/hooks/pre-commit"))
+        subprocess.run(["git", "-C", self.P("builders"), "config", "core.hooksPath", "/somewhere/else"], check=True)
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("/somewhere/else", out)
+
+    def test_a_repository_path_the_hook_cannot_carry_is_refused(self):
+        self.repo("readers/two words")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("two words", out)
+
+    def test_verify_reads_the_hook_paths_back(self):
+        builders = self.repo("builders")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+        subprocess.run(["git", "-C", builders, "config", "--unset", "core.hooksPath"], check=True)
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL merge trigger %s" % builders, out)
+
+    def calls_text(self):
+        with open(self.calls) as h:
+            return h.read()
+
     def test_verify_passes_when_every_change_is_in_place(self):
         self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
         self.do_the_changes()

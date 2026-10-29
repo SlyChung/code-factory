@@ -35,6 +35,13 @@ fence allows a Read, Grep, Glob, LS or Bash call, the factory's pinned read hook
 the same time limit. The registry entry says whether the release pins one (`"read": true`); an entry that says so
 with no read hook in its pin is refused, so a pin that loses its read hook does not quietly stop reading.
 
+**The merge trigger (v10).** `factory apply` also installs, by sudo, `post-commit` and `post-merge` in
+`<dispatch_dir>/githooks/<slug>/`, filled in with the inspector's session and each crew repository's tracked branch
+(`agents.<stem>.branch`, default `main`), and sets every crew repository's `core.hooksPath` to that folder; no hook
+file lives in a repository, and the vault and its `Conformance/` get none. A repository with git hooks of its own, or a
+hook path another factory set, is refused before anything changes. The write fence refuses any agent's command that
+names `core.hooksPath` and any hand edit of a `.git/config`.
+
 `factory verify` also checks the managed settings and this factory's registry entry and pin.
 
 ## Format

@@ -94,6 +94,7 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 | `context` | by type (BRIEF) | 400000; 500000 for a trade |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
+| `branch` | `"main"` | a trade's: the branch its repositories' merge trigger watches (v10); a commit or merge there pokes the inspector |
 | `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
 | `allow` | `[]` | extra permission allow rules for this agent's settings (ELIOT's inspector: `Edit(<correspondence>/vault/*)`) |

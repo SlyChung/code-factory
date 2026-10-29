@@ -14,12 +14,15 @@ Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
      release the kit checkout moves to later
   6. root-owned parts, each only if it differs from what is installed, by sudo: the dispatcher and the registry of
      factories in ops.dispatch_dir, the managed settings (one fixed entry for every factory on the machine: the
-     dispatcher; and the refusal of the fleet commands), and this factory's append-only seal command
+     dispatcher; and the refusal of the fleet commands), this factory's append-only seal command, and its merge
+     trigger (V7): post-commit and post-merge in <dispatch_dir>/githooks/<slug>/, made core.hooksPath of every
+     repository in every trade's crew (never the vault's) and read back. A repository with git hooks of its own, or a
+     hook path that is not this factory's, is refused before anything changes
   7. project.kit_release in factory.toml becomes vN
   8. if the manifest lists changes: the update window opens (ops.update_window, for ops.update_window_hours)
      and the millwright is started with its job
-`kit verify`: reads every listed change back, checks the managed settings and this factory's registry entry, closes
-the window. The manifest format is docs/upgrade-toml.md.
+`kit verify`: reads every listed change back, checks the managed settings, this factory's registry entry and every
+crew repository's hook path, closes the window. The manifest format is docs/upgrade-toml.md.
 
 The registry (factories.json) maps each factory's slug to its root, its factory.toml and its pinned fence. A run adds
 or updates its own entry and copies every other entry as it found it. It refuses a second factory with the same slug,
@@ -293,6 +296,79 @@ def check_registry(registry, config):
             refuse("%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"]))
 
 
+# ---------------------------------------------------------------- the merge trigger (V7)
+
+def trigger_dir(config):
+    return os.path.join(dispatch_dir(config), "githooks", config.slug)
+
+
+def crew_repositories(config):
+    """[(repository, branch)] for every repository in every trade's crew: a trade's folder (and each of its also_dirs)
+    when it is a repository, else each repository directly inside it. Never the vault or anything in it."""
+    vault = os.path.realpath(config.vault_dir)
+    found = []
+    for stem, agent in config.agents.items():
+        if agent["type"] != "trade":
+            continue
+        for folder in [agent["dir"]] + agent["also_dirs"]:
+            folder = os.path.realpath(config.at_root(folder))
+            if os.path.exists(os.path.join(folder, ".git")):
+                candidates = [folder]
+            elif os.path.isdir(folder):
+                candidates = sorted(os.path.join(folder, n) for n in os.listdir(folder)
+                                    if os.path.exists(os.path.join(folder, n, ".git")))
+            else:
+                candidates = []
+            for repo in candidates:
+                repo = os.path.realpath(repo)
+                if repo != vault and not repo.startswith(vault + os.sep) and repo not in [r for r, _ in found]:
+                    found.append((repo, agent["branch"]))
+    return found
+
+
+def hooks_path_of(repo):
+    r = subprocess.run(["git", "-C", repo, "config", "--local", "--get", "core.hooksPath"], capture_output=True, text=True)
+    return r.stdout.strip() or None
+
+
+def check_repositories(config, repos):
+    """Refuses, before anything changes, a repository the trigger cannot take: a path a hook cannot carry, git hooks of
+    its own (they would stop running), or a hook path that is not this factory's."""
+    ours = trigger_dir(config)
+    for repo, _ in repos:
+        if not PLAIN_PATH.match(repo):
+            lib().refuse("the repository %r has a path the merge trigger cannot carry (letters, digits and _ . / - only)" % repo)
+        own = os.path.join(repo, ".git", "hooks")
+        planted = sorted(n for n in os.listdir(own) if not n.endswith(".sample")) if os.path.isdir(own) else []
+        if planted:
+            lib().refuse("%s has git hooks of its own (%s): core.hooksPath would stop them running. Move them into the "
+                         "repository's own tooling, or retire them, then apply again" % (repo, ", ".join(planted)))
+        current = hooks_path_of(repo)
+        if current not in (None, ours):
+            lib().refuse("%s's core.hooksPath is %s, not this factory's: unset it, then apply again" % (repo, current))
+
+
+def trigger_text(config, template, repos):
+    session = config.session(config.inspector)
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", session):
+        lib().refuse("the inspector's session name %r cannot be written into the merge trigger" % session)
+    cases = "\n".join("  %s) want=%s ;;" % (repo, branch) for repo, branch in repos)
+    return template.replace("@SLUG@", config.slug).replace("@SESSION@", session).replace("@CASES@", cases)
+
+
+def set_hooks_paths(config, repos):
+    """Each repository's core.hooksPath to the trigger's folder, read back. -> the repositories that did not read back."""
+    ours, failed = trigger_dir(config), []
+    for repo, _ in repos:
+        if hooks_path_of(repo) != ours:
+            subprocess.run(["git", "-C", repo, "config", "--local", "core.hooksPath", ours], capture_output=True, text=True)
+        ok = hooks_path_of(repo) == ours
+        print("  %-4s merge trigger %s" % ("ok" if ok else "FAIL", repo))
+        if not ok:
+            failed.append(repo)
+    return failed
+
+
 def number(release):
     return int(release[1:]) if isinstance(release, str) and RELEASE.match(release) else -1
 
@@ -537,6 +613,12 @@ def apply_release(argv, ctx, config):
         updated["dispatcher"] = release
     registry_due = updated != registry or not os.path.isfile(registry_path(config))
     others = sorted(s for s in registry["factories"] if s != config.slug)
+    template = hooks.get("merge_trigger/hook.sh.in", (None,))[0]
+    repos = crew_repositories(config) if template is not None else []
+    check_repositories(config, repos)
+    trigger = trigger_text(config, template.decode("utf-8"), repos) if template is not None else None
+    trigger_due = trigger is not None and any(installed_text(os.path.join(trigger_dir(config), n)) != trigger
+                                              for n in ("post-commit", "post-merge"))
 
     # 3. the plan
     print("kit %s (%s) at %s" % (release, ctx.commit, KIT))
@@ -546,6 +628,9 @@ def apply_release(argv, ctx, config):
     print("  registry %s: %s%s" % (registry_path(config), ("%s -> %s (sudo)" % (config.slug, release)) if registry_due else "unchanged",
                                    ("; untouched: " + ", ".join(others)) if others else ""))
     print("  managed settings %s: %s" % (managed_path, "replace (sudo)" if settings_due else "unchanged"))
+    if trigger is not None:
+        print("  merge trigger %s: %s; core.hooksPath of %d crew repositories" % (
+            trigger_dir(config), "install (sudo)" if trigger_due else "unchanged", len(repos)))
     print("  kit_release in %s: %s" % (config.path, release))
     if changes:
         print("  update window for %s: %d change(s), %d file(s), %s hours" % (
@@ -574,6 +659,15 @@ def apply_release(argv, ctx, config):
     seal = seal_text(config)
     if installed_text(config.ops["seal_bin"]) != seal:
         sudo_install(seal, config.ops["seal_bin"], "0755")
+    if trigger is not None:
+        if trigger_due:
+            sudo_folder(os.path.dirname(trigger_dir(config)))
+            sudo_folder(trigger_dir(config))
+            for name in ("post-commit", "post-merge"):
+                sudo_install(trigger, os.path.join(trigger_dir(config), name), "0755")
+        failed = set_hooks_paths(config, repos)
+        if failed:
+            raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))
     set_release(config, release)
     if changes:
         window = write_window(config, release, millwright, changes, time.time())
@@ -624,6 +718,13 @@ def verify(argv, ctx, config):
     elif not os.path.isfile(os.path.join(pin_dir(config), "write_fence", "hook.py")):
         print("  FAIL no fence pinned at %s" % pin_dir(config))
         failures.append("pinned hooks")
+    for repo, _ in crew_repositories(config) if os.path.isdir(trigger_dir(config)) else []:
+        current = hooks_path_of(repo)
+        if current != trigger_dir(config):
+            print("  FAIL merge trigger %s: core.hooksPath is %s" % (repo, current or "unset"))
+            failures.append(repo)
+        else:
+            print("  ok   merge trigger %s" % repo)
     os.remove(path)
     print("window closed")
     if failures:

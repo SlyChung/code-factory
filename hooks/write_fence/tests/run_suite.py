@@ -1120,10 +1120,25 @@ def runs():
     W("runs: a request is a .md", "builders", P(q + "/2026-10-29-builders-clock-t2-x.sh"), 2, "RUNS")
 
 
+def hooks_path():
+    """V7: core.hooksPath is the factory's, set by `factory apply`: no agent changes it, by any route the text shows, and a
+    repository's .git/config is changed only by git itself."""
+    for cmd in ("git config core.hooksPath /tmp/x", "git -c core.hooksPath=/dev/null commit -m x",
+                "git config --unset core.hookspath", "git config --local --unset-all CORE.HOOKSPATH",
+                "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git commit -m x",
+                "env GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/x'\" git commit -m x"):
+        B("hooks path: %s" % cmd[:40], "builders", "cd %s && %s" % (P("builders"), cmd), 2, "HOOKS_PATH")
+    B("hooks path: the orchestrator neither", "orchestrator", "git -C %s config core.hooksPath x" % P("builders"), 2, "HOOKS_PATH")
+    W("hooks path: a trade never writes its .git/config", "builders", P("builders/.git/config"), 2, "HOOKS_PATH")
+    B("hooks path: nor by bash", "builders", "echo x >> %s" % P("builders/.git/config"), 2, "HOOKS_PATH")
+    B("hooks path: other git config is the trade's", "builders", "cd %s && git config user.name x" % P("builders"), 0)
+    W("hooks path: other .git files are git's own", "builders", P("builders/.git/COMMIT_EDITMSG"), 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

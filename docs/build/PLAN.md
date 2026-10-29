@@ -160,7 +160,7 @@ Charters come from the design package's Agent cards; every change to one is list
 
 ### V7 · The merge trigger (CO-27)
 
-- [ ] `core.hooksPath` on every crew repository, never the vault's (the owner, 2026-10-29: the inspector never reads
+- [x] `core.hooksPath` on every crew repository, never the vault's (the owner, 2026-10-29: the inspector never reads
       the vault's commits), read back by `factory verify`; a repository with hooks of its own refused; the hook pokes
       the inspector with the repository and the SHA, and the inspector checks the range since the last SHA it saw, so a
       lost poke is caught by the next; the merge check counts only requirements not on the pending list; tests on two

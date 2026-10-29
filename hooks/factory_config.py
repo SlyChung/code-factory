@@ -236,6 +236,9 @@ class Config:
                 raise ConfigError("%s: agents.%s.dir is empty" % (self.path, stem))
             model, context = TYPE_DEFAULTS[kind]
             env = entry.get("env", "auto" if kind == "trade" else "-")
+            branch = entry.get("branch", "main")
+            if not isinstance(branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch) or ".." in branch:
+                raise ConfigError("%s: agents.%s.branch %r is not a branch name (letters, digits, . _ / -)" % (self.path, stem, branch))
             aliases = entry.get("aliases", [])
             if not isinstance(aliases, list) or not all(isinstance(x, str) and x for x in aliases):
                 raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))
@@ -243,7 +246,7 @@ class Config:
                                      kind=entry.get("kind", kind), aliases=list(aliases),
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=int(entry.get("context", context)),
-                                     env=env, poke=bool(entry.get("poke", True)))
+                                     env=env, poke=bool(entry.get("poke", True)), branch=branch)
         self.ops.setdefault("trades_dirs", [a["dir"] for a in self.agents.values() if a["type"] == "trade"])
         self.vault_stem, self.orchestrator, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
