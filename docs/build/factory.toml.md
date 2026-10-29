@@ -84,10 +84,10 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `type` | required, except in a table named `vault`, `orchestrator` or `inspector` | `vault`, `orchestrator`, `inspector`, `trade`, `specialist`, `millwright` |
+| `type` | required, except in a table named `vault`, `orchestrator` or `inspector` | `vault`, `orchestrator`, `inspector`, `trade`, `millwright`. `specialist` is refused since v10: write `trade` (a crew of one repository) |
 | `dir` | `"<stem>"`; the core three: as above | working directory and fence lane |
 | `also_dirs` | `[]` | further lanes the agent owns |
-| `env` | `"auto"` for trade/specialist, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
+| `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for vault, `sonnet` otherwise |
 | `context` | by type (BRIEF) | 400000; 500000 for a trade |
 | `all_correspondence` | `true` for vault | may write any mailbox |
@@ -107,9 +107,9 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 [agents.pipelines]    type = "trade";        also_dirs = ["monitor"]
 [agents.parsers]      type = "trade"
 [agents.graph]        type = "trade";        kind = "memory"
-[agents.trunk]        type = "specialist";   kind = "memory"
-[agents.dragoman]     type = "specialist";   dir = "daemons/dragoman"; kind = "daemon"
-[agents.sandman]      type = "specialist";   dir = "daemons/sandman";  env = "-"; kind = "daemon"
+[agents.trunk]        type = "trade";        kind = "memory"
+[agents.dragoman]     type = "trade";        dir = "daemons/dragoman"; kind = "daemon"
+[agents.sandman]      type = "trade";        dir = "daemons/sandman";  env = "-"; kind = "daemon"
 [agents.millwright]   type = "millwright";   dir = "factory"; poke = false
 ```
 

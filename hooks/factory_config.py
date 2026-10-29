@@ -19,7 +19,7 @@ import tomllib
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = "FACTORY_TOML"
-TYPES = ("vault", "orchestrator", "inspector", "trade", "specialist", "millwright")
+TYPES = ("vault", "orchestrator", "inspector", "trade", "millwright")
 CORE = ("vault", "orchestrator", "inspector")  # one of each in every factory, named or not
 
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
@@ -108,7 +108,6 @@ TYPE_DEFAULTS = {
     "orchestrator": ("sonnet", 400000),
     "inspector": ("sonnet", 400000),
     "trade": ("sonnet", 500000),
-    "specialist": ("sonnet", 400000),
     "millwright": ("sonnet", 400000),
 }
 
@@ -193,6 +192,9 @@ class Config:
             if not isinstance(entry, dict):
                 raise ConfigError("%s: agents.%s is not a table" % (self.path, stem))
             kind = entry.get("type", stem if stem in CORE else None)
+            if kind == "specialist":
+                raise ConfigError('%s: agents.%s.type is "specialist", which v10 retired: a specialist is a trade whose crew '
+                                  'is one repository. Write type = "trade"' % (self.path, stem))
             if kind not in TYPES:
                 raise ConfigError("%s: agents.%s.type is %r; expected one of %s" % (self.path, stem, kind, ", ".join(TYPES)))
             tables[stem] = dict(entry, type=kind)
@@ -219,7 +221,7 @@ class Config:
             if not isinstance(directory, str) or not directory:
                 raise ConfigError("%s: agents.%s.dir is empty" % (self.path, stem))
             model, context = TYPE_DEFAULTS[kind]
-            env = entry.get("env", "auto" if kind in ("trade", "specialist") else "-")
+            env = entry.get("env", "auto" if kind == "trade" else "-")
             aliases = entry.get("aliases", [])
             if not isinstance(aliases, list) or not all(isinstance(x, str) and x for x in aliases):
                 raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))

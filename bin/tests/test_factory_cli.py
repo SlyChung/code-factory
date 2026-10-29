@@ -133,6 +133,17 @@ class InitTests(Project):
         code, out = self.run_factory("init", "--yes")
         self.assertEqual((code, "nothing to do" in out), (0, True), out)
 
+    def test_init_gives_a_listed_trade_its_four_subagents(self):
+        self.assertEqual(self.run_factory("init", "--yes")[0], 0)
+        os.makedirs(self.P("shop"))
+        with open(self.P("factory", "factory.toml"), "a") as h:
+            h.write('\n[agents.shop]\ntype = "trade"\ndir = "shop"\n')
+        code, out = self.run_factory("init", "--yes")
+        self.assertEqual(code, 0, out)
+        for name in ("test-maker", "implementation", "review", "triage"):
+            self.assertTrue(os.path.isfile(self.P("shop", ".claude", "agents", name + ".md")), out)
+        self.assertFalse(os.path.exists(self.P("shop", ".claude", "agents", "crew.md")))
+
     def test_refused_inside_an_agent_session(self):
         code, out = self.run_factory("init", "--yes", CLAUDECODE="1")
         self.assertEqual(code, 2, out)

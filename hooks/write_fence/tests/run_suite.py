@@ -38,9 +38,9 @@ ROSTER = {
     "builders": ("trade", "builders", ['also_dirs = ["site"]']),
     "readers": ("trade", "readers", []),
     "indexer": ("trade", "indexer", []),
-    "store": ("specialist", "store", []),
-    "daemon_a": ("specialist", "daemons/daemon_a", []),
-    "daemon_b": ("specialist", "daemons/daemon_b", []),
+    "store": ("trade", "store", []),
+    "daemon_a": ("trade", "daemons/daemon_a", []),
+    "daemon_b": ("trade", "daemons/daemon_b", []),
     "millwright": ("millwright", "kit", []),
 }
 AGENTS = {stem: entry[1] for stem, entry in ROSTER.items()}
@@ -480,7 +480,7 @@ def fail_closed_direct():
                         ("no layout.vault", config_text().replace('vault = "%s"' % VAULT_DIR, "")),
                         ("no agents", config_text().split("[agents.")[0]),
                         ("unknown agent type", config_text().replace('type = "trade"', 'type = "builder"', 1)),
-                        ("agent without type", config_text().replace('type = "specialist"', "", 1)),
+                        ("agent without type", config_text().replace('type = "trade"', "", 1)),
                         ("agent with an empty dir", config_text().replace('dir = "store"', 'dir = ""')),
                         ("a stem that is not a stem", config_text().replace("[agents.store]", '[agents."Bad Stem"]')),
                         ("two orchestrators", config_text().replace('type = "inspector"', 'type = "orchestrator"'))):
@@ -630,7 +630,7 @@ def wrapper():
 
 
 def daemons():
-    """Two specialists that live under one parent folder (daemons/). Two lanes, never one on daemons/ itself: a lane
+    """Two one-repository trades that live under one parent folder (daemons/). Two lanes, never one on daemons/ itself: a lane
     matches by prefix, so a lane on the parent would let each write the other's repository."""
     names = tuple(n for n in AGENTS if n.startswith("daemon_"))
     record("daemons: both are agents in the config", len(names) == 2, str(sorted(AGENTS)))

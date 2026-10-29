@@ -7,10 +7,9 @@ One base per agent type. A project's agent is the base plus a short overlay the 
 | `vault/` | vault | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
 | `orchestrator/` | orchestrator | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
 | `inspector/` | inspector | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
-| `trade/` | trade | one per group of similar repos | charter, `settings.template.json`, `CLAUDE.md`, `crew.md` |
-| `specialist/` | specialist | one per repo with its own identity | charter, `settings.template.json`, `CLAUDE.md` |
+| `trade/` | trade | one per crew: the repositories it answers for, one or several | charter, `settings.template.json`, `CLAUDE.md`, and its four subagents `test-maker.md`, `implementation.md`, `review.md`, `triage.md` |
 | `millwright/` | millwright | spawned for a job, gone when done | charter, `settings.template.json`, `CLAUDE.md` |
-| `component/` | component | one per repo inside a trade | `CLAUDE.md` only |
+| `component/` | repository | one per repository in a trade's crew | `CLAUDE.md` only: the repository's own description |
 | `overlay.md` | — | one per agent, kept in the vault | the overlay template |
 
 ## How an agent loads its rules
@@ -22,8 +21,9 @@ One base per agent type. A project's agent is the base plus a short overlay the 
 <kit>/agents/<type>/charter.md the type's rules, the same in every factory
 ```
 
-A component's `CLAUDE.md` is its own description and loads when work happens in its repository. A
-specialist's `CLAUDE.md` is both: the import line first, then its repository's own description.
+A repository's `CLAUDE.md` is its own description and loads when work happens in it. A trade whose crew is
+one repository works in that repository's folder, so its `CLAUDE.md` is both: the import line first, then
+the repository's own description (`factory new` writes it that way when the folder is a repository).
 
 **Two constraints, both silent when broken:**
 
@@ -65,9 +65,20 @@ From the BRIEF. A project changes them per agent in `factory.toml`.
 | orchestrator | sonnet | 400000 |
 | inspector | sonnet | 400000 |
 | trade | sonnet | 500000 |
-| specialist | sonnet | 400000 |
 | millwright | sonnet | 400000 |
-| crew | the trade's | — |
+
+## A trade's subagents
+
+**A trade's crew is the repositories it answers for; the work in them is done by four subagents**, which
+`factory new trade` copies into `<trade dir>/.claude/agents/` as they are. Each is spawned for one brief, has
+no mailbox, never commits and ends when it reports. The trade's settings allow exactly these four.
+
+| File | Job | Model | Tools |
+| --- | --- | --- | --- |
+| `test-maker.md` | one tagged test per requirement, failing on the current code, before any code | the trade's | the trade's |
+| `implementation.md` | the code, until the frozen tests pass; never edits them | the trade's | the trade's |
+| `review.md` | reads at length to answer a question or check a claim; changes nothing | the trade's | `Read`, `Grep`, `Glob` |
+| `triage.md` | whether one notice affects one repository | haiku | `Read`, `Grep`, `Glob` |
 
 **Settings templates are `settings.template.json`, never `settings.json`:** a placeholder file must not be
 mistaken for a live one, and the write fence refuses that name. `fleet-agent-new` writes the filled copy to

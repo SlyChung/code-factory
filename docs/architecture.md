@@ -18,8 +18,8 @@ flowchart LR
       vault[vault]
       orch[orchestrator]
       insp[inspector]
-      trades[trades and specialists<br/>each in its own repositories]
-      crews[crews]
+      trades[trades<br/>each answering for its crew of repositories]
+      crews[subagents<br/>test-maker, implementation, review, triage]
     end
     subgraph kit[the kit]
       direction TB

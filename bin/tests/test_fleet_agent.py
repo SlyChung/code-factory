@@ -109,6 +109,10 @@ class Factory(unittest.TestCase):
         with open(self.P(rel)) as h:
             return h.read()
 
+    def read_kit(self, rel):
+        with open(os.path.join(KIT, rel)) as h:
+            return h.read()
+
     def agents(self):
         with open(self.toml, "rb") as h:
             return tomllib.load(h).get("agents", {})
@@ -136,7 +140,9 @@ class NewTests(Factory):
         self.assertIn(self.P("correspondence"), settings["permissions"]["additionalDirectories"])
         self.assertIn(self.P("vault/public/shared"), settings["permissions"]["additionalDirectories"])
         self.assertNotIn("{{", json.dumps(settings))
-        self.assertTrue(os.path.isfile(self.P("readers/.claude/agents/crew.md")))
+        for name in ("test-maker", "implementation", "review", "triage"):
+            self.assertEqual(self.read("readers/.claude/agents/%s.md" % name), self.read_kit("agents/trade/%s.md" % name))
+        self.assertFalse(os.path.exists(self.P("readers/.claude/agents/crew.md")))
         self.assertTrue(os.path.isdir(self.P("correspondence/readers/handled")))
         overlay = self.read("vault/_roots/readers.md")
         self.assertEqual(overlay.split("\n", 1)[0], "@%s/agents/trade/charter.md" % KIT)
@@ -163,7 +169,7 @@ class NewTests(Factory):
             text = h.read()
         with open(self.toml, "w") as h:
             h.write(text.replace('tiers = ["public"]', 'tiers = ["public"]\naudiences = [\n  "shared",\n  "builders",\n]'))
-        code, out = self.run_cmd("fleet-agent-new", "specialist", "store", "--dir", "store", "--apply")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
         self.assertEqual(code, 0, out)
         with open(self.toml, "rb") as h:
             self.assertEqual(tomllib.load(h)["vault"]["audiences"], ["shared", "builders", "store"])
@@ -185,19 +191,44 @@ class NewTests(Factory):
         self.assertIn("\tfactory new\t", self.log())
 
     def test_a_named_dir_gives_the_name_and_explicit_ones_ask_nothing(self):
-        code, out = self.run_cmd("factory", "new", "specialist", "--dir", "lib/store", "--yes")
+        code, out = self.run_cmd("factory", "new", "trade", "--dir", "lib/store", "--yes")
         self.assertEqual(code, 0, out)
-        self.assertIn("new specialist store in %s" % self.P("lib/store"), out)
-        code, out = self.run_cmd("factory", "new", "specialist", "shop", "--dir", "lib/store")
+        self.assertIn("new trade store in %s" % self.P("lib/store"), out)
+        code, out = self.run_cmd("factory", "new", "trade", "shop", "--dir", "lib/store")
         self.assertEqual(code, 0, out)
         self.assertNotIn("Right?", out)
 
-    def test_specialist_has_no_crew_and_model_override_is_recorded(self):
-        code, out = self.run_cmd("fleet-agent-new", "specialist", "store", "--dir", "store", "--model", "opus", "--apply")
+    def test_model_override_is_recorded(self):
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--model", "opus", "--apply")
         self.assertEqual(code, 0, out)
-        self.assertFalse(os.path.exists(self.P("store/.claude/agents/crew.md")))
-        self.assertEqual(self.agents()["store"], {"type": "specialist", "dir": "store", "model": "opus"})
+        self.assertEqual(self.agents()["store"], {"type": "trade", "dir": "store", "model": "opus"})
         self.assertEqual(json.loads(self.read("store/.claude/settings.json"))["model"], "opus")
+
+    def test_specialist_is_refused_and_points_at_a_trade(self):
+        for name in ("fleet-agent-new", "factory"):
+            args = ("specialist", "store", "--dir", "store", "--apply")
+            code, out = self.run_cmd(name, *((("new",) + args) if name == "factory" else args))
+            with self.subTest(command=name):
+                self.assertEqual(code, 2, out)
+                self.assertIn("trade", out)
+                self.assertIn("one repository", out)
+                self.assertFalse(os.path.exists(self.P("store")))
+        self.assertNotIn("store", self.agents())
+
+    def test_a_trade_that_is_one_repository_carries_its_description(self):
+        # A crew of one: the trade's folder is the repository, so its CLAUDE.md is the import line, then the
+        # repository's own description. No second CLAUDE.md is written below it.
+        os.makedirs(self.P("store/.git"))
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("FAIL", out)
+        first, rest = self.read("store/CLAUDE.md").split("\n", 1)
+        self.assertEqual(first, "@%s/store.md" % self.P("vault/_roots"))
+        self.assertIn("# store\n", rest)
+        self.assertIn("## How to test it", rest)
+        self.assertNotIn("{{", rest)
+        for name in ("test-maker", "implementation", "review", "triage"):
+            self.assertTrue(os.path.isfile(self.P("store/.claude/agents/%s.md" % name)))
 
     def test_environment_made_when_code_is_declared(self):
         os.makedirs(self.P("readers"))
@@ -280,7 +311,7 @@ class NewTests(Factory):
         self.assertEqual((code, "never merges" in out), (2, True), out)
         with open(self.P("vault/_roots/store.md"), "w") as h:
             h.write("x")
-        code, out = self.run_cmd("fleet-agent-new", "specialist", "store", "--dir", "store", "--apply")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
         self.assertEqual((code, "overlay" in out), (2, True), out)
 
     def test_refused_inside_an_agent_session(self):
@@ -336,7 +367,7 @@ class RetireTests(Factory):
         code, out = self.run_cmd("fleet-agent-retire", "builders", "--apply")
         self.assertEqual((code, "is running" in out), (2, True), out)
         code, out = self.run_cmd("fleet-agent-retire", "boss", "--apply")
-        self.assertEqual((code, "only trades and specialists" in out), (2, True), out)
+        self.assertEqual((code, "only trades are retired" in out), (2, True), out)
         code, out = self.run_cmd("fleet-agent-retire", "nobody", "--apply")
         self.assertEqual(code, 2, out)
         self.assertIn("builders", self.agents())

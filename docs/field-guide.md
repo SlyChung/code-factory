@@ -12,8 +12,7 @@ directory and its own mailbox. They coordinate by letters, not by sharing a cont
 | **Architect** | a design session (claude.ai, through the mailroom) | Talks a goal through with you, then sends it to the vault with what must be true when it's done |
 | **Engineer** | the **vault** agent | Turns each goal into tasks, keeps the specs and the decision record, rules on what a spec means |
 | **General contractor** | the **orchestrator** | Grounds each task against the code, writes numbered work orders, sends each to the trade that owns the code, chases what stalls |
-| **Trades** | one agent per group of repositories | Build what they're sent, answer each other's questions directly, hire crews |
-| **Specialists** | one agent per single repository | Like a trade, for one repository, without crews |
+| **Trades** | one agent per crew: the repositories it answers for, one or several | Build what they're sent through four subagents (test-maker, implementation, review, triage), answer each other's questions directly |
 | **Crews** | subagents a trade starts per order | Do a piece of an order and report back to their trade. No mailbox; never commit |
 | **Inspector** | the inspector agent | Walks the finished work afterwards, samples what merged, sends fix orders. **Never blocks a merge** |
 | **Maintenance** | the **millwright** | Called in for a job on the factory itself: installs a kit release, diagnoses a fault. Never on the project |
@@ -28,7 +27,7 @@ The kit's `method/how-the-factory-works.md` is the rulebook every agent loads.
    orchestrator.
 3. The orchestrator reads the code, writes a numbered work order for the trade that owns `widgets`, and
    sends it.
-4. The trade builds it on a branch, with crews if it likes, runs the tests, merges, and writes `done`.
+4. The trade builds it on a branch through its subagents, runs the tests, merges, and writes `done`.
 5. The inspector samples the merge later. If something's wrong, a fix order goes to the orchestrator.
 6. You read about it in the orchestrator's daily digest, unless something needed you.
 
@@ -57,7 +56,7 @@ sender **pokes** the recipient: one line typed into its tmux session, so it read
 | --- | --- |
 | Start or stop the agents, or see who's running | `factory up`, `down`, `status`, `attach <agent>` |
 | Set up a new factory | `factory init` (it asks; `--yes` takes every default) |
-| Add or retire a trade or specialist | `factory new trade` from its folder, `factory retire <name>` |
+| Add or retire a trade | `factory new trade` from its folder, `factory retire <name>` |
 | Install a kit release (and the fence) | `factory apply kit vN`, later `factory verify` |
 | Install a repository's cron jobs or services | `factory apply <repo>` |
 | Make repositories, swap a rebuilt environment, seal data | `factory repo-new`, `factory env-promote`, `fleet-seal` |

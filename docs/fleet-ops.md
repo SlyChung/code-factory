@@ -32,7 +32,7 @@ command with exit 1 before any work.** Nothing is logged then, because the log's
 | `ops.run_log` | `<project.data_dir>/primary/fleet-ops/fleet-ops.log` | all three |
 | `ops.trades_dirs` | the `dir` of every `type = "trade"` agent | `fleet-repo-new` |
 | `naming.stem_pattern` | `[a-z][a-z0-9_]{0,63}` | `fleet-repo-new` |
-| `naming.env_prefix`, `[agents.<stem>].env` | `<slug>_`; `auto` for trades and specialists | `fleet-env-promote` |
+| `naming.env_prefix`, `[agents.<stem>].env` | `<slug>_`; `auto` for trades | `fleet-env-promote` |
 | `naming.python` | `3.10` | `fleet-env-promote` |
 | `ops.system_python` | `/usr/bin/python3` | `fleet-apply` runs the crontab installer with it |
 | `ops.installer_path` | `tools/install_crontab.py` | `fleet-apply`, inside each repo |

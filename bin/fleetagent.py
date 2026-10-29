@@ -1,16 +1,17 @@
-"""fleetagent.py -- `fleet-agent-new` and `fleet-agent-retire`: adding a trade or specialist to a factory, and retiring
+"""fleetagent.py -- `fleet-agent-new` and `fleet-agent-retire`: adding a trade to a factory, and retiring
 one, in one command each. Standard library only.
 
 Both are dry runs unless given --apply: they print every step, and with --apply they do each one and then read every one
 back. The owner runs them, like every fleet command (fleetlib.run_script: the CLAUDECODE refusal and the run log).
 
-fleet-agent-new <trade|specialist> <name> --dir <directory> [--adopt] [--model M] [--context N] [--apply]
+fleet-agent-new trade <name> --dir <directory> [--adopt] [--model M] [--context N] [--apply]
    1  the name is free: no agent, mailbox (live or frozen), tmux session or environment has it, and the directory is no
       other agent's lane
    2  the directory, made if missing
    3  the agent's CLAUDE.md (one import line); an existing one stops the run, unless --adopt adds the line on top.
-      Its .claude/settings.json from the type's template
-   4  a trade's crew definition, .claude/agents/crew.md
+      Its .claude/settings.json from the type's template. A trade whose directory is itself a repository (a crew of
+      one) gets the import line, then that repository's description from the component template
+   4  the trade's four subagent definitions, .claude/agents/<test-maker|implementation|review|triage>.md
    5  a component CLAUDE.md in each repository under the directory that has none
    6  the mailbox and its handled/ folder
    7  the overlay in the vault's roots folder, importing the kit's charter for the type
@@ -36,7 +37,10 @@ BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
 AGENTS = os.path.join(KIT, "agents")
 DECLARATIONS = ("environment.yml", "environment.yaml", "requirements.txt", "pyproject.toml", "setup.py")
-TYPES = ("trade", "specialist")
+TYPES = ("trade",)
+SUBAGENTS = ("test-maker", "implementation", "review", "triage")  # agents/trade/<name>.md, copied as they are
+SPECIALIST_GONE = ("v10 retired the specialist type: a specialist is a trade whose crew is one repository. "
+                   "Run `factory new trade` in that repository's folder")
 
 
 def lib():
@@ -335,6 +339,9 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     steps.append(("2  directory %s" % directory, lambda: os.makedirs(directory, exist_ok=True), lambda: exists(directory, True)))
     if existing is None:
         agent_md = fill_text(template(kind, "CLAUDE.md"), values)
+        if os.path.isdir(os.path.join(directory, ".git")):
+            agent_md = agent_md.rstrip("\n") + "\n\n" + fill_text(template("component", "CLAUDE.md"),
+                                                                 dict(values, component=os.path.basename(directory)))
         steps.append(("3  CLAUDE.md, importing the overlay", lambda: write(claude_md, agent_md), lambda: first_line_is(claude_md, import_line)))
     elif existing.split("\n", 1)[0] != import_line:
         def adopt_it():
@@ -345,8 +352,10 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     steps.append(("3  .claude/settings.json from the %s template (model %s, context %s)" % (kind, model, context),
                   lambda: write(settings_path, settings), lambda: exists(settings_path)))
     if kind == "trade":
-        crew = os.path.join(directory, ".claude", "agents", "crew.md")
-        steps.append(("4  .claude/agents/crew.md", lambda: write(crew, template("trade", "crew.md")), lambda: exists(crew)))
+        for name in SUBAGENTS:
+            path = os.path.join(directory, ".claude", "agents", name + ".md")
+            steps.append(("4  .claude/agents/%s.md" % name, lambda p=path, n=name: write(p, template("trade", n + ".md")),
+                          lambda p=path: exists(p)))
     for repo in repos:
         path = os.path.join(repo, "CLAUDE.md")
         page = fill_text(template("component", "CLAUDE.md"), dict(values, component=os.path.basename(repo)))
@@ -440,9 +449,11 @@ def confirm(question):
 
 
 def new_body(argv, ctx):
-    """factory new <trade|specialist> [name] [--dir D]: the directory defaults to the current one and the name to the
+    """factory new trade [name] [--dir D]: the directory defaults to the current one and the name to the
     directory's last part; when either was taken by default, both are shown for a yes (or --yes) before the dry run."""
     refuse = lib().refuse
+    if argv and argv[0] == "specialist":
+        refuse(SPECIALIST_GONE)
     parser = lib().Parser(prog="factory new", add_help=False)
     parser.add_argument("type", choices=TYPES)
     parser.add_argument("name", nargs="?")
@@ -485,7 +496,7 @@ def retire_body(argv, ctx):
     if entry is None:
         refuse("%s is not an agent in factory.toml" % stem)
     if entry["type"] not in TYPES:
-        refuse("%s is a %s; only trades and specialists are retired by this command" % (stem, entry["type"]))
+        refuse("%s is a %s; only trades are retired by this command" % (stem, entry["type"]))
     if config.session(stem) in tmux_sessions():
         refuse("%s is running; stop it first (factory down %s)" % (stem, stem))
     mailbox = os.path.join(config.correspondence, stem)
@@ -586,7 +597,9 @@ def plan_init(config):
         settings = json.dumps(fill_json(template(kind, "settings.template.json"), values), indent=2) + "\n"
         file_step("%s: .claude/settings.json" % stem, os.path.join(directory, ".claude", "settings.json"), settings)
         if kind == "trade":
-            file_step("%s: .claude/agents/crew.md" % stem, os.path.join(directory, ".claude", "agents", "crew.md"), template("trade", "crew.md"))
+            for name in SUBAGENTS:
+                file_step("%s: .claude/agents/%s.md" % (stem, name), os.path.join(directory, ".claude", "agents", name + ".md"),
+                          template("trade", name + ".md"))
         folder_step("%s: mailbox with %s/" % (stem, config.layout["handled"]),
                     os.path.join(config.correspondence, stem, config.layout["handled"]))
         file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(template("overlay.md"), values))
@@ -707,7 +720,7 @@ def init_toml(cwd, a):
     slug = re.sub(r"[^a-z0-9]+", "_", a["name"].lower()).strip("_") or "factory"
     lines = ["# The factory's settings. Every key and its default: the kit's docs/build/factory.toml.md.",
              "# The vault, the orchestrator and the inspector are always there; a table such as [agents.orchestrator]",
-             "# only changes their defaults. `factory new trade` adds a table for each trade or specialist.",
+             "# only changes their defaults. `factory new trade` adds a table for each trade.",
              "", "[project]", "name = %s" % toml_string(a["name"])]
     if slug != a["name"].lower():
         lines.append("slug = %s" % toml_string(slug))

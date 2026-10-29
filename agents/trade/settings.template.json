@@ -11,7 +11,10 @@
     ],
     "allow": [
       "Bash(git commit *)",
-      "Agent(crew)",
+      "Agent(test-maker)",
+      "Agent(implementation)",
+      "Agent(review)",
+      "Agent(triage)",
       "{{allow}}"
     ],
     "deny": [

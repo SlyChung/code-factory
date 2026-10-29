@@ -69,6 +69,9 @@ class ToyFactory(unittest.TestCase):
             if stem != "millwright":
                 self.assertIn("drain-inbox.sh --config %s %s" % (toml, stem), settings)
             self.assertTrue(os.path.isdir(os.path.join(self.root, "mail", stem, "handled")), stem)
+        for name in ("test-maker", "implementation", "review", "triage"):
+            self.assertTrue(os.path.isfile(os.path.join(self.root, "workshop", ".claude", "agents", name + ".md")), name)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "workshop", ".claude", "agents", "crew.md")))
         for repo in ("widgets", "gadgets"):
             with open(os.path.join(self.root, "workshop", repo, "CLAUDE.md")) as h:
                 self.assertEqual(h.readline().strip(), "# " + repo)

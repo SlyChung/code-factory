@@ -126,6 +126,13 @@ class TestRefusals(ConfigCase):
     def test_unknown_type(self):
         self.assertRefused('[agents.x]\ntype = "wizard"\n', "type is 'wizard'")
 
+    def test_the_specialist_type_is_gone(self):
+        # v10: a specialist is a trade whose crew is one repository. The message says what to write instead.
+        self.assertRefused('[agents.store]\ntype = "specialist"\n', 'type = "trade"')
+        self.assertRefused('[agents.store]\ntype = "specialist"\n', "one repository")
+        self.assertNotIn("specialist", factory_config.TYPES)
+        self.assertNotIn("specialist", factory_config.TYPE_DEFAULTS)
+
     def test_a_session_prefix_tmux_cannot_name(self):
         for prefix in ("toy.", "toy:", "a b"):
             self.assertRefused('[launcher]\nsession_prefix = "%s"\n' % prefix, "session_prefix")

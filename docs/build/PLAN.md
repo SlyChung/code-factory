@@ -111,9 +111,64 @@ Same rules as M7b: no change to the vault's structure, the overlays' content, th
 
 ## M8 · Push
 
-- [ ] the owner creates the private `code-factory` repository and pushes. Tag `v9`.
+- [x] the owner creates the private `code-factory` repository and pushes. Tag `v9`.
 
-## C · Conversion (after the owner says go; F5's one-line imports must be finished)
+## V · v10, draft 3 (claude_code_dev's V10-BRIEF for the owner, 2026-10-28)
+
+Built in a cloud session on a branch; the owner merges and tags. Each milestone's tests are written to fail on v9 first.
+Charters come from the design package's Agent cards; every change to one is listed in PROGRESS.
+
+### V1 · Agent types and subagents (CO-24, CO-25)
+
+- [x] `agents/specialist/` removed; `factory new specialist` and `type = "specialist"` fail, pointing at a trade with
+      one repository. A trade whose folder is itself a repository gets the import line and that repository's description.
+- [x] `agents/trade/crew.md` split into `test-maker.md` (the tagging rule), `implementation.md` (the frozen-files rule),
+      `review.md` (read-only tools) and `triage.md` (`model: haiku`); `factory new` and `factory init` write all four.
+- [x] The trade settings template allows `Agent(test-maker)`, `Agent(implementation)`, `Agent(review)`, `Agent(triage)`.
+- [x] "Component" and "crew" wording in `agents/README.md`, the BRIEF's table and the command docs: a trade's crew is its
+      repositories. **Check:** all suites green.
+
+### V2 · Charters (CO-07, CO-13, CO-20, CO-21, CO-26, CO-29)
+
+- [ ] The five charters from the Agent cards; `method/how-the-factory-works.md`, `mail/PROTOCOL.md`'s stem table and
+      `agents/README.md` in line; the BRIEF's type table.
+
+### V3 · Method and templates (CO-05, CO-14, CO-18, CO-19, CO-22, CO-23)
+
+- [ ] `method/spec-system.md`; `factory init`'s vault skeleton; the repository `CLAUDE.md` template's test command, tag
+      convention, `run:: owner` and spec links; the audience folders (`vault.tiers`, `vault.audiences`) retired.
+- [ ] The pending list (the owner, 2026-10-29: option A): a repository's not-yet-built requirement IDs live in one
+      file beside its tests, never in a test. A kit pytest plugin runs a listed test as strictly expected to fail (one
+      that starts passing turns the suite red), and a listed ID with no test is an error. A task's `replaces:` lets a
+      later task change a frozen requirement through the inspector.
+
+### V4 · Mail (CO-10)
+
+- [ ] Letter and run-request filenames carry the task ID; the drain, the mailroom and the poke handle it.
+
+### V5 · The read hook and lanes (CO-08, CO-11, CO-12)
+
+- [ ] The read hook (the vault code-blind, its Bash an allowed list: the owner, 2026-10-29; a trade reads only its
+      own overlay), installed root-owned like the fence; the inspector's and the vault's lanes; a read suite beside the
+      fence suite. Who commits `Conformance/` and whether the vault keeps scripts: OPEN Q9, Q10.
+
+### V6 · Run requests and the console (CO-09)
+
+- [ ] The queue, the format, `factory runs`, `factory run <id>`, `factory deny <id>`.
+
+### V7 · The merge trigger (CO-27)
+
+- [ ] `core.hooksPath` on every crew repository, never the vault's (the owner, 2026-10-29: the inspector never reads
+      the vault's commits), read back by `factory verify`; a repository with hooks of its own refused; the hook pokes
+      the inspector with the repository and the SHA, and the inspector checks the range since the last SHA it saw, so a
+      lost poke is caught by the next; the merge check counts only requirements not on the pending list; tests on two
+      toy factories.
+
+### V8 · Release
+
+- [ ] CHANGELOG v10, `upgrades/v10.toml`, all suites green with real counts, a pull request for the owner.
+
+## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v10)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder) and the overlay texts handed to the owner for the vault. And a
       proposal to the owner: how ELIOT's conversion change list (its agents' import lines, settings, hook entries)

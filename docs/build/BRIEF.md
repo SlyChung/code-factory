@@ -22,10 +22,9 @@ project's agent is the base plus a short overlay kept in its vault.
 | vault | one per factory | turns goals into tasks; keeps the records; rules on spec questions; never writes, numbers or releases work orders | Opus, 400k |
 | orchestrator | one per factory | grounds tasks against the code; writes, numbers and dispatches orders; the daily digest; only it issues a WO number | Sonnet, 400k |
 | inspector | one per factory | samples merged work; fix orders to the orchestrator; never blocks a merge | Sonnet, 400k |
-| trade | one per group of similar repos | builds what it's sent; picks its own crews; commits once the whole suite is green | Sonnet, 500k |
-| specialist | long-lived; one repo with its own identity | answers for its one repo; no crews | Sonnet, 400k |
-| crew | short-lived, spawned per order | a subagent definition (`trade/crew.md`), not a `CLAUDE.md`; no mailbox; never commits | the trade's |
-| component | a repo inside a trade | a `CLAUDE.md` template only: what it produces, how to test it, the specs that bind it, one line to the method page | — |
+| trade | one per crew: the repositories it answers for, one or several (v10: a specialist is a trade with a crew of one) | builds what it's sent through its subagents; commits once the whole suite is green | Sonnet, 500k |
+| subagents | short-lived, spawned per brief | four definitions (`trade/test-maker.md`, `implementation.md`, `review.md`, `triage.md`), not a `CLAUDE.md`; no mailbox; never commit | the trade's; triage haiku |
+| repository | one per repository in a trade's crew | a `CLAUDE.md` template only (`component/`): what it produces, how to test it, the specs that bind it, one line to the method page | — |
 | millwright | spawned when needed; ends when done | installs releases, diagnoses the factory, reports bugs; never authors kit changes | Sonnet, 400k |
 
 **An agent's `CLAUDE.md` is one import line** pointing at its overlay; the overlay's first line imports the
@@ -61,14 +60,14 @@ The orchestrator has no factory duties. Its old right to change the fence (2026-
 
 ## New agents in one command
 
-`fleet-agent-new trade <name> --dir <directory>` (or `specialist`). Dry run by default; prints every step,
+`fleet-agent-new trade <name> --dir <directory>` (v10: `specialist` is refused; a crew of one is a trade). Dry run by default; prints every step,
 then reads each back. The owner runs it, like every `fleet-*` command.
 
 1. Name free in mailboxes, tmux sessions, conda envs and fence lanes (one stem per agent).
 2. Directory made if missing; it becomes the working directory and the lane's root.
 3. Trade `CLAUDE.md` written there. If one exists, stop and show it; `--adopt` keeps it and adds the import
    line at the top.
-4. `.claude/agents/crew.md` written.
+4. `.claude/agents/crew.md` written (v10: the four subagents, `test-maker`, `implementation`, `review`, `triage`).
 5. A component `CLAUDE.md` in each repo under the directory that lacks one.
 6. Mailbox `correspondence/<name>/` with `handled/`.
 7. Overlay `_roots/<name>.md`, importing the kit's trade charter.

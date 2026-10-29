@@ -28,8 +28,9 @@ SCRIPTS = {
 USAGE = """usage: factory <command> [arguments]
 
   init [--yes] [--dry-run]          ask the setup questions, then write factory.toml and every agent's files
-  new <trade|specialist> [name] [--dir D] [--apply]
-                                    add an agent (directory: here; name: the directory's); a dry run unless --apply
+  new trade [name] [--dir D] [--apply]
+                                    add a trade, of one repository or several (directory: here; name: the
+                                    directory's); a dry run unless --apply
   retire <name> [--apply]           retire one; nothing is deleted
   up | down | restart | status | envs | attach [agent...]
                                     the agents' tmux sessions

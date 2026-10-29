@@ -12,7 +12,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 AGENTS = REPO / "agents"
 
-TYPES = ("vault", "orchestrator", "inspector", "trade", "specialist", "millwright")
+TYPES = ("vault", "orchestrator", "inspector", "trade", "millwright")
+# A trade's subagents (agents/trade/<name>.md), each spawned per brief; a trade's crew is its repositories.
+SUBAGENTS = ("test-maker", "implementation", "review", "triage")
 IMPORT_LINE = "@{{roots}}/{{stem}}.md"
 
 # The BRIEF's defaults, which agents/README.md must state.
@@ -21,7 +23,6 @@ DEFAULTS = {
     "orchestrator": ("sonnet", 400000),
     "inspector": ("sonnet", 400000),
     "trade": ("sonnet", 500000),
-    "specialist": ("sonnet", 400000),
     "millwright": ("sonnet", 400000),
 }
 
@@ -54,17 +55,22 @@ class TestLayout(unittest.TestCase):
             for name in ("charter.md", "CLAUDE.md", "settings.template.json"):
                 with self.subTest(type=t, file=name):
                     self.assertTrue((AGENTS / t / name).is_file())
-        self.assertTrue((AGENTS / "trade" / "crew.md").is_file())
+        for name in SUBAGENTS:
+            with self.subTest(subagent=name):
+                self.assertTrue((AGENTS / "trade" / (name + ".md")).is_file())
         self.assertTrue((AGENTS / "component" / "CLAUDE.md").is_file())
+
+    def test_no_specialist_type_and_no_crew_subagent(self):
+        # A specialist is a trade whose crew is one repository; "crew" names the repositories, not a subagent.
+        self.assertFalse((AGENTS / "specialist").exists())
+        self.assertFalse((AGENTS / "trade" / "crew.md").exists())
         self.assertTrue((AGENTS / "overlay.md").is_file())
 
     def test_agent_claude_md_is_one_import_line(self):
         for t in TYPES:
             lines = (AGENTS / t / "CLAUDE.md").read_text().splitlines()
             with self.subTest(type=t):
-                self.assertEqual(lines[0], IMPORT_LINE)
-                if t != "specialist":
-                    self.assertEqual(len(lines), 1, "only the specialist adds its description")
+                self.assertEqual(lines, [IMPORT_LINE])
 
     def test_overlay_imports_the_charter_first(self):
         first = (AGENTS / "overlay.md").read_text().splitlines()[0]
@@ -128,21 +134,30 @@ class TestSettings(unittest.TestCase):
                     self.assertEqual(cmd, "{{hooks}}/drain_inbox/drain-inbox.sh --config {{config}} {{stem}}")
 
     def test_committers_cannot_commit_all(self):
-        for t in ("trade", "specialist"):
+        for t in ("trade",):
             perms = self.load(t)["permissions"]
             with self.subTest(type=t):
                 self.assertIn("Bash(git commit *)", perms["allow"])
                 self.assertIn("Bash(git commit -a*)", perms["deny"])
                 self.assertIn("Bash(git commit --all*)", perms["deny"])
 
-    def test_only_the_trade_spawns_crews(self):
+    def test_only_the_trade_spawns_its_four_subagents(self):
         for t in TYPES:
             allow = self.load(t)["permissions"]["allow"]
+            agents = sorted(a for a in allow if a.startswith("Agent("))
             with self.subTest(type=t):
-                self.assertEqual("Agent(crew)" in allow, t == "trade")
+                expected = sorted("Agent(%s)" % n for n in SUBAGENTS) if t == "trade" else []
+                self.assertEqual(agents, expected)
 
 
 class TestReadme(unittest.TestCase):
+    def test_no_specialist_row(self):
+        text = (AGENTS / "README.md").read_text()
+        self.assertNotRegex(text, r"(?m)^\| `?specialist")
+        for name in SUBAGENTS:
+            with self.subTest(subagent=name):
+                self.assertIn("`%s.md`" % name, text)
+
     def test_defaults_table_matches_the_brief(self):
         text = (AGENTS / "README.md").read_text()
         for t, (model, ctx) in DEFAULTS.items():
@@ -161,14 +176,63 @@ class TestReadme(unittest.TestCase):
                 self.assertIn("{{%s}}" % name, readme)
 
 
-class TestCrew(unittest.TestCase):
+class TestSubagents(unittest.TestCase):
+    def front(self, name):
+        """-> ({key: value} from the front matter, the body)."""
+        text = (AGENTS / "trade" / (name + ".md")).read_text()
+        _, head, body = text.split("---", 2)
+        fields = {}
+        for line in head.strip().splitlines():
+            key, _, value = line.partition(":")
+            fields[key.strip()] = value.strip()
+        return fields, body
+
     def test_front_matter(self):
-        text = (AGENTS / "trade" / "crew.md").read_text()
-        head = text.split("---")[1]
-        self.assertIn("name: crew", head)
-        self.assertIn("model: inherit", head)
-        self.assertIn("omitClaudeMd: true", head)
-        self.assertIn("hooks: {}", head)
+        for name in SUBAGENTS:
+            fields, _ = self.front(name)
+            with self.subTest(subagent=name):
+                self.assertEqual(fields["name"], name)
+                self.assertTrue(fields["description"])
+                self.assertEqual(fields["model"], "haiku" if name == "triage" else "inherit")
+                self.assertEqual(fields["omitClaudeMd"], "true")
+                self.assertEqual(fields["hooks"], "{}")
+                self.assertTrue(fields["maxTurns"].isdigit())
+
+    def test_review_and_triage_cannot_write(self):
+        # A read-only subagent gets an explicit tool list with nothing in it that writes or runs a command.
+        for name in ("review", "triage"):
+            fields, _ = self.front(name)
+            with self.subTest(subagent=name):
+                tools = {t.strip() for t in fields.get("tools", "").split(",") if t.strip()}
+                self.assertTrue(tools, "an explicit tools list")
+                self.assertEqual(tools - {"Read", "Grep", "Glob"}, set())
+
+    def test_writers_have_tools_to_write(self):
+        for name in ("test-maker", "implementation"):
+            fields, _ = self.front(name)
+            with self.subTest(subagent=name):
+                self.assertNotIn("tools", fields, "inherits the trade's tools")
+
+    def test_test_maker_tags_every_test(self):
+        _, body = self.front("test-maker")
+        self.assertIn('@pytest.mark.req("', body)
+        self.assertRegex(body, r"(?i)no untagged test")
+        self.assertIn("run:: owner", body)
+        self.assertRegex(body, r"(?i)fails? on the current code")
+        self.assertRegex(body, r"(?i)existing behaviour")
+
+    def test_implementation_never_edits_a_frozen_test(self):
+        _, body = self.front("implementation")
+        self.assertRegex(body, r"(?i)frozen")
+        self.assertRegex(body, r"(?i)never (edit|change|touch)")
+        self.assertRegex(body, r"(?i)say so and stop")
+
+    def test_none_commits_or_writes_mail_or_the_vault(self):
+        for name in SUBAGENTS:
+            _, body = self.front(name)
+            with self.subTest(subagent=name):
+                self.assertRegex(body, r"(?i)never commit")
+                self.assertRegex(body, r"(?i)no mailbox")
 
 
 class TestDenylist(unittest.TestCase):

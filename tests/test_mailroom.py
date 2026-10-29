@@ -74,7 +74,7 @@ type = "trade"
 dir = "builders"
 
 [agents.quiet]
-type = "specialist"
+type = "trade"
 dir = "quiet"
 poke = false
 """

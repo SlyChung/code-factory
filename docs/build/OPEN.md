@@ -65,7 +65,42 @@ the pin, so every hook a factory runs is its own release's. The cost: a factory 
 `factory apply` yet would have no drain until it does, so `factory init` would have to pin too. Its
 settings would change, so existing agents would get it through a release manifest.
 
+### Q9 · Whether the vault keeps checking scripts under the read hook (raised V0, 2026-10-29)
+
+**The conflict.** The owner chose (2026-10-29) to enforce the vault's code-blindness with an allowed list for its
+Bash, since a script can read any file. The vault charter from the design package tells it to check its claims,
+"that includes your own checking scripts".
+
+**The options:** drop scripts from the vault, which checks its own pages with the file tools (one charter line
+changes); or run its scripts in a sandbox that sees only the vault and the mail folder (it keeps scripts; another
+root-owned kit piece, and the machine must support it).
+
+**Until decided (default):** drop scripts; the charter change is listed at V2. **What it touches:** V2's vault
+charter, V5's read hook.
+
+### Q10 · Who commits the vault's `Conformance/` folder (raised V0, 2026-10-29)
+
+**The conflict.** The vault is one git repository and its only editor is the vault, except `Conformance/`, which only
+the inspector writes. Two agents committing to one repository collide on its index and sweep up each other's files.
+
+**The options:** `Conformance/` is its own small repository inside the vault folder, ignored by the vault's and
+committed only by the inspector (one writer per repository; `factory init` makes one more repository); or the
+inspector writes and the vault's commits carry the folder (one repository; the vault commits files it didn't write,
+and conformance waits for its next commit).
+
+**Until decided (default):** its own repository. **What it touches:** V3's vault skeleton, V5's lanes.
+
 ## Closed
+
+- **The inspector and the vault's commits** (2026-10-29): the owner. The inspector never reads the vault's git
+  history and is never poked by a vault commit; it reads a spec section's current text when it judges a task. The
+  merge trigger (V7) is set on crew repositories only, and `factory apply` refuses the vault's.
+- **Red suites between a tests commit and its code** (2026-10-29): the owner, option A, with the guards the
+  millwright proposed. Not-yet-built requirement IDs live in a pending list beside the tests; a listed test runs as
+  strictly expected to fail, so it turns red the moment it passes; a listed ID with no test is an error; the
+  inspector refuses done while any of a task's IDs is listed. Built at V3 and V7.
+- **How the vault's code-blindness is enforced** (2026-10-29): the owner, option A. The read hook refuses `Read`,
+  `Grep` and `Glob` on crew repositories, and the vault's Bash is an allowed list; anything else is refused. Built at V5.
 
 - **Q3 · `git rm` of a settings file passed the fence** (M2 → closed 2026-10-27, before M8): the default, on
   claude_code_dev's word for the owner. The scanner reports `git rm`'s operands as deletes (`--cached` too; with
