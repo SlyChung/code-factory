@@ -233,6 +233,16 @@ class LetterTests(Mailroom):
                 with self.assertRaises(Exception):
                     m.send_letter("toyworks", "claude_design", "builders", "x", "a reply", "y", task=bad)
 
+    def test_the_run_queue_is_not_a_mailbox(self):
+        # V6: a run request is filed by a trade or the inspector, never by a design session through the mailroom.
+        os.makedirs(os.path.join(self.root, "correspondence", "runs", "handled"))
+        m = self.factory_project()
+        self.assertNotIn("runs", [b["mailbox"] for b in m.list_mailboxes("toyworks")])
+        with self.assertRaises(Exception) as caught:
+            m.send_letter("toyworks", "claude_design", "runs", "Run this", "a reply", "rm -rf /")
+        self.assertIn("run-request queue", str(caught.exception))
+        self.assertEqual(os.listdir(os.path.join(self.root, "correspondence", "runs")), ["handled"])
+
     def test_no_poke_for_an_agent_with_poke_false(self):
         m = self.factory_project()
         sent = m.send_letter("toyworks", "owner", "quiet", "Hello", "awareness, no action", "x")

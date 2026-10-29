@@ -140,7 +140,7 @@ def check_free(config, stem, directory):
     for box in (os.path.join(config.correspondence, stem), os.path.join(config.correspondence, config.layout["frozen"], stem)):
         if os.path.lexists(box):
             refuse("the mailbox name %s is taken (%s)" % (stem, box))
-    if stem in (config.layout["broadcast"], config.owner_mailbox, config.layout["frozen"]):
+    if stem in (config.layout["broadcast"], config.owner_mailbox, config.layout["frozen"], config.layout["runs"]):
         refuse("%s is a reserved mailbox name" % stem)
     if config.session(stem) in tmux_sessions():
         refuse("a tmux session named %s is running" % config.session(stem))
@@ -562,6 +562,8 @@ def plan_init(config):
                       add_ignore, has_ignore))
     for box in (config.owner_mailbox, config.layout["broadcast"]):
         folder_step("mailbox %s" % box, os.path.join(config.correspondence, box))
+    folder_step("the run-request queue %s/ with %s/" % (config.layout["runs"], config.layout["handled"]),
+                os.path.join(config.correspondence, config.layout["runs"], config.layout["handled"]))
     for stem, entry in config.agents.items():
         kind = entry["type"]
         directory = config.at_root(entry["dir"])

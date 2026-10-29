@@ -156,7 +156,7 @@ Charters come from the design package's Agent cards; every change to one is list
 
 ### V6 · Run requests and the console (CO-09)
 
-- [ ] The queue, the format, `factory runs`, `factory run <id>`, `factory deny <id>`.
+- [x] The queue, the format, `factory runs`, `factory run <id>`, `factory deny <id>`.
 
 ### V7 · The merge trigger (CO-27)
 

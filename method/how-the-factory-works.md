@@ -53,8 +53,10 @@ someone's work is unfinished.**
 ## Commands you may not run
 
 **A command you are not allowed to run (an install, CI, anything as root) is a run request to the owner,
-never a script.** One request is one purpose; its result, or the owner's reason for denying it, comes back
-as a letter. **Tell the orchestrator the order is held on it.**
+never a script:** a new file in the mail folder's `runs/`, in the shape of `mail/templates/run-request.md`,
+named as a letter is. One request is one purpose, one `cwd`, one `user`; the block is everything that runs. Its
+result, or the owner's reason for denying it, comes back as a letter, with the output's log path, never the
+output. **Tell the orchestrator the order is held on it.**
 
 ## Decide it yourself
 

@@ -41,6 +41,7 @@ answer tells the vault it is behind.
   everybody/       # broadcasts (layout.broadcast)
   <owner>/  vault/  orchestrator/  inspector/
   <trade>/  <design session>/
+  runs/            # run requests (layout.runs): not a mailbox; mail/templates/run-request.md
   _frozen/         # retired mailboxes; never written
 ```
 

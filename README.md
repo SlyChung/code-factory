@@ -62,6 +62,7 @@ the kit. The settings reference is [docs/build/factory.toml.md](docs/build/facto
 | `retire <name>` | retire one; nothing is deleted |
 | `up`, `down`, `status`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify` | install a kit release and the fence; read it back |
+| `runs`, `run <id>`, `deny <id> "<reason>"` | the commands agents asked you to run: read one exactly as it will run, then run it or say no |
 
 Every command finds the factory from any folder inside the project. Each prints what it will do first, and
 none runs inside a Claude Code session.

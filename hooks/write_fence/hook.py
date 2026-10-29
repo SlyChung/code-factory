@@ -47,6 +47,7 @@ RULES = {
     "NO_AGENT": "a session under a factory's root that is none of its agents writes nothing",
     "CONFORMANCE": "only the inspector writes the vault's conformance record (<vault>/Conformance/, its own repository)",
     "VAULT_GIT": "the vault never writes its repository's git hooks or config: what git runs there would read past the read hook",
+    "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/; nobody edits, moves or deletes one",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
 }
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
@@ -112,6 +113,7 @@ class Fence:
         self.all_corr = entry["all_correspondence"]
         self.corr = config.correspondence
         self.broadcast, self.handled = config.layout["broadcast"], config.layout["handled"]
+        self.runs = config.layout["runs"]
         # the hook directories (the installed one and this file's own) the orchestrator may write; nobody else may
         self.hook_dirs = {config.at_root(config.fence["hook_dir"]), os.path.realpath(here)}
         # protected from every agent, the orchestrator included: the kit's hooks (this fence's own folder, and the
@@ -247,6 +249,14 @@ class Fence:
             return
         if self.under(real, self.corr):
             parts = os.path.relpath(real, self.corr).split(os.sep)
+            if parts[0] == self.runs:
+                if (self.kind in ("trade", "inspector") and len(parts) == 2 and parts[1].endswith(".md")
+                        and op in ("write", "create") and not makes_directory
+                        and not os.path.lexists(real) and not os.path.lexists(literal)):
+                    return
+                raise Refusal("RUNS", "%s (%s) in the run-request queue; lane missed: %s" % (
+                    real, op, "a NEW .md directly at %s/%s/<name>.md" % (self.corr, self.runs)
+                    if self.kind in ("trade", "inspector") else "only trades and the inspector file run requests"))
             if parts[0] == self.broadcast:
                 if op == "delete":
                     raise Refusal("BROADCAST_DELETE", "%s is in the broadcast folder; lane: edit in place only" % real)

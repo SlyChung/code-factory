@@ -1097,10 +1097,33 @@ def conformance():
     W("lanes v5: a trade writes no conformance", "builders", P(conf + "/x.md"), 2, "OUT_OF_LANE")
 
 
+def runs():
+    """V6: the run-request queue, <mail>/runs/. A trade or the inspector files a new .md directly in it; nobody edits,
+    moves or deletes one, the vault included; handled/ is the owner's console's."""
+    q = "correspondence/runs"
+    os.makedirs(P(q + "/handled"), exist_ok=True)
+    with open(P(q + "/2026-10-29-builders-clock-t2-filed.md"), "w") as h:
+        h.write("filed\n")
+    for agent in ("builders", "inspector"):
+        W("runs: %s files a request" % agent, agent, P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), 0)
+    B("runs: a trade files one by bash", "builders", "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-10-29-builders-clock-t2-y.md"), 0)
+    for agent in ("vault", "orchestrator", "millwright"):
+        W("runs: %s files no request" % agent, agent, P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), 2, "RUNS")
+    filed = P(q + "/2026-10-29-builders-clock-t2-filed.md")
+    for agent in ("builders", "vault"):
+        W("runs: %s edits no filed request" % agent, agent, filed, 2, "RUNS", tool="Edit")
+        B("runs: %s deletes no filed request" % agent, agent, "rm %s" % filed, 2, "RUNS")
+        B("runs: %s moves no filed request" % agent, agent, "mv %s %s" % (filed, P(q + "/handled/x.md")), 2, "RUNS")
+    W("runs: nothing is written in handled/", "builders", P(q + "/handled/2026-10-29-builders-clock-t2-z.md"), 2, "RUNS")
+    W("runs: no subfolders", "builders", P(q + "/sub/x.md"), 2, "RUNS")
+    B("runs: no folders made", "builders", "mkdir %s" % P(q + "/new"), 2, "RUNS")
+    W("runs: a request is a .md", "builders", P(q + "/2026-10-29-builders-clock-t2-x.sh"), 2, "RUNS")
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

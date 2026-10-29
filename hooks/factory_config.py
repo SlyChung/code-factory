@@ -34,6 +34,7 @@ DEFAULTS = {
     "layout": {
         "correspondence": "mail",
         "broadcast": "everybody",
+        "runs": "runs",  # the run-request queue, a folder in the mail folder (V6)
         "handled": "handled",
         "frozen": "_frozen",
         "roots_dir": "_roots",
@@ -225,6 +226,8 @@ class Config:
             kind = entry["type"]
             if not pattern.match(stem):
                 raise ConfigError("%s: agent stem %r does not match naming.stem_pattern" % (self.path, stem))
+            if stem == self.layout["runs"]:
+                raise ConfigError("%s: agent stem %r is the run-request queue's folder (layout.runs)" % (self.path, stem))
             also = entry.get("also_dirs", [])
             if not isinstance(also, list) or not all(isinstance(x, str) and x for x in also):
                 raise ConfigError("%s: agents.%s.also_dirs is not a list of paths" % (self.path, stem))

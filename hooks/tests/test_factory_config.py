@@ -133,6 +133,10 @@ class TestRefusals(ConfigCase):
     def test_unknown_type(self):
         self.assertRefused('[agents.x]\ntype = "wizard"\n', "type is 'wizard'")
 
+    def test_no_agent_may_be_named_for_the_run_queue(self):
+        self.assertRefused('[agents.runs]\ntype = "trade"\n', "layout.runs")
+        self.assertEqual(self.load().layout["runs"], "runs")
+
     def test_the_audience_settings_are_retired(self):
         # v10: no audience folders; the read hook decides who reads what. A file that still sets one is refused.
         for key in ("tiers", "audiences", "agent_folders"):

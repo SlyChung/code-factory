@@ -76,6 +76,7 @@ class Project:
     vault: Optional[Path] = None             # read-only; None = no vault tools for this project
     vault_exclude: list[str] = field(default_factory=list)  # glob patterns on vault-relative paths
     file_roots: dict[str, Path] = field(default_factory=dict)  # name -> folder the files_* tools read; none unless listed
+    queue: str = "runs"                      # the run-request queue's folder (layout.runs): not a mailbox, never written here
 
     def may_act_as(self, mailbox: str) -> bool:
         return any(fnmatch.fnmatchcase(mailbox, p) for p in self.senders)
@@ -121,6 +122,7 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         "poke": {"skip": list(m["poke_skip"]) + quiet, "map": {stem: config.session(stem) for stem in config.agents}},
         "vault": config.vault_dir,
         "vault_exclude": list(m["vault_exclude"]),
+        "queue": config.layout["runs"],
     }, config.timezone
 
 
@@ -161,6 +163,7 @@ def load_config(path: str) -> Config:
             no_poke=list(poke.get("skip", p["senders"])),
             vault=vault,
             vault_exclude=list(p.get("vault_exclude", [])),
+            queue=str(p.get("queue", "runs")),
             file_roots=file_roots,
         )
     return Config(
@@ -200,16 +203,19 @@ def _inside(base: Path, target: Path) -> Path:
 
 
 def _mailboxes(p: Project) -> list[str]:
-    """`ls` is the authority (README, Layout). Underscore and dot dirs are not mailboxes."""
+    """`ls` is the authority (README, Layout). Underscore and dot dirs, and the run-request queue, are not mailboxes."""
     return sorted(
         d.name for d in p.root.iterdir()
-        if d.is_dir() and not d.name.startswith(("_", ".")) and NAME_RE.match(d.name)
+        if d.is_dir() and not d.name.startswith(("_", ".")) and NAME_RE.match(d.name) and d.name != p.queue
     )
 
 
 def _mailbox_dir(p: Project, mailbox: str) -> Path:
     if not NAME_RE.match(mailbox):
         raise MailError(f"bad mailbox name {mailbox!r}")
+    if mailbox == p.queue:
+        raise MailError(f"{mailbox}/ is the run-request queue, not a mailbox: only a trade or the inspector files a "
+                        "run request, and never through the mailroom")
     d = p.root / mailbox
     if not d.is_dir():
         raise MailError(f"no mailbox {mailbox!r} in project {p.name}; ls shows: {_mailboxes(p)}")

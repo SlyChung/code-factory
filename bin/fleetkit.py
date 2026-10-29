@@ -44,7 +44,7 @@ RELEASE = re.compile(r"^v[0-9]{1,4}$")
 CHECKS = ("first_line", "contains", "settings_hook", "exists")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
-FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote")
+FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny")
 # the dispatcher's bound and the harness's: a factory's fence.timeout_seconds must stay under the first
 DISPATCH_TIMEOUT = 25
 HARNESS_TIMEOUT = 30

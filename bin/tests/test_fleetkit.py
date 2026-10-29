@@ -226,11 +226,15 @@ class ApplyTests(Kit):
         with open(self.P("etc/managed-settings.json")) as h:
             managed = json.load(h)
         self.assertIn("Bash(factory apply:*)", managed["permissions"]["deny"])
+        for sub in ("run", "runs", "deny"):   # V6: the run console is the owner's too
+            self.assertIn("Bash(factory %s:*)" % sub, managed["permissions"]["deny"])
         refusal = managed["hooks"]["PreToolUse"][1]["hooks"][0]["command"]
         for command, want in (("factory apply kit v3", 2), ("cd x && ~/.local/bin/factory verify", 2),
                               ("factory repo-new jobs alpha", 2), ("fleet-apply kit v3", 2), ("factory status", 0),
                               ("factory new trade", 0), ("ls factory/apply", 0), ("git log -- factory", 0),
-                              ("sudo /usr/local/sbin/fleet-seal-toyworks", 2), ("fleet-seal", 2)):
+                              ("sudo /usr/local/sbin/fleet-seal-toyworks", 2), ("fleet-seal", 2),
+                              ("factory run 2026-10-29-shop-clock-t2-x", 2), ("factory runs", 2),
+                              ("echo ok; factory deny x 'no'", 2), ("cat runs/x.md", 0)):
             payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
             r = subprocess.run(["sh", "-c", refusal], input=payload, capture_output=True, text=True, timeout=30)
             self.assertEqual(r.returncode, want, "%s: %s" % (command, r.stderr))

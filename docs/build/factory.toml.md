@@ -45,6 +45,7 @@ draft: M4-M6 settle the final names as each part is made to read it.
 | Key | Default | ELIOT | Used by |
 | --- | --- | --- | --- |
 | `correspondence` | `"mail"` (M7b; was `"correspondence"`) | `"correspondence"`: ELIOT's file must say so | fence, drain, mailroom, monitor, capcheck |
+| `runs` | `"runs"` | same | the run-request queue, a folder in the mail folder (v10): fence, the console, mailroom (reserved name) |
 | `broadcast` | `"everybody"` | same | fence, drain, monitor, mailroom (reserved name) |
 | `handled` | `"handled"` | same | fence, drain, capcheck |
 | `frozen` | `"_frozen"` | same | drain, monitor, `fleet-agent-retire` |
