@@ -394,6 +394,21 @@ class TwoFactories(unittest.TestCase):
         sha = self.git(shop, "rev-parse", "HEAD").stdout.strip()
         self.assertEqual(self.pokes()[before:], [("beta-inspector:", "New merge: %s %s" % (shop, sha))])
 
+    def test_a_commit_from_a_linked_worktree_pokes_with_the_repository_s_own_path(self):
+        # the v10 review: show-toplevel names the worktree, which the hook did not know
+        shop = os.path.join(self.roots["alpha"], "shop")
+        worktree = os.path.join(self.tmp, "shop-worktree")
+        self.git(shop, "switch", "-q", "-c", "side")
+        self.git(shop, "worktree", "add", "-q", worktree, "main")
+        try:
+            before = len(self.pokes())
+            self.git(worktree, "commit", "-q", "--allow-empty", "-m", "from the worktree")
+            sha = self.git(worktree, "rev-parse", "HEAD").stdout.strip()
+            self.assertEqual(self.pokes()[before:], [("alpha-inspector:", "New merge: %s %s" % (shop, sha))])
+        finally:
+            self.git(shop, "worktree", "remove", "--force", worktree)
+            self.git(shop, "switch", "-q", "main")
+
     def test_a_vault_commit_pokes_no_one(self):
         before = len(self.pokes())
         self.git(os.path.join(self.roots["alpha"], "vault"), "commit", "-q", "--allow-empty", "-m", "a spec")

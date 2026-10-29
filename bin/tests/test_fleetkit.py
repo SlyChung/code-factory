@@ -527,6 +527,7 @@ class VerifyTests(Kit):
                 text = h.read()
             self.assertTrue(os.access(path, os.X_OK), name)
             self.assertIn("toyworks-inspector", text)
+            self.assertIn("timeout 2", text, "a hung tmux server never hangs a commit")
             for repo in crews:
                 self.assertIn("%s) want=main" % repo, text)
             self.assertNotIn(vault + ")", text)
