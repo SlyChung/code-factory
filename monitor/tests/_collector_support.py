@@ -188,7 +188,12 @@ def request(path, method="POST", url="/v1/events", body=b"", headers=None, lengt
             length = str(len(body))
         if length is not None:
             c.putheader("Content-Length", length)
-        c.endheaders(body)
+        # A refusal (411, 413) is written and the connection closed without reading the body, so the body's send can
+        # hit the closed socket. The reply is already in our buffer: read it. If none came, getresponse() raises.
+        try:
+            c.endheaders(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
         r = c.getresponse()
         return r.status, dict((k.lower(), v) for k, v in r.getheaders()), r.read()
     finally:
