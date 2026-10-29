@@ -20,6 +20,7 @@ PAGES = (
     "failure-modes.md",
     "naming.md",
     "code-style.md",
+    "spec-system.md",
 )
 TEMPLATES = ("done.md", "blocked.md", "task.md", "question.md", "issue.md")
 PAGE_WORDS = 2000  # a method page or the protocol
@@ -83,6 +84,46 @@ class TestMethod(unittest.TestCase):
             with self.subTest(page=p.name):
                 self.assertNotRegex(text, r"(?i)\bspawns? (a |its )?specialist")
                 self.assertNotRegex(text, r"(?i)specialist'?s? work is not done")
+
+
+class TestSpecSystem(unittest.TestCase):
+    """method/spec-system.md: how the spec and the board are written (V3, written ahead of V2's charters)."""
+
+    def setUp(self):
+        self.text = (METHOD / "spec-system.md").read_text()
+
+    def test_the_spec_is_the_manual_with_a_state_and_a_block_id_per_section(self):
+        for needle in ("state:: planned", "state:: built", "> [!pending]", "^clock-store-commits", "present tense"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_requirements_tests_and_owner_runs(self):
+        for needle in ('@pytest.mark.req("clock-t2-r1")', "existing=True", 'run="owner"', "run:: owner",
+                       "clock-t2-r1", "untagged"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_the_pending_list_and_replaces(self):
+        # The owner, 2026-10-29: unbuilt requirement IDs live in a list beside the tests, never in a test.
+        self.assertIn("pending-requirements.txt", self.text)
+        self.assertRegex(self.text, r"(?i)strict")
+        self.assertIn("replaces:", self.text)
+
+    def test_goals_tasks_chores_states_and_phases(self):
+        for needle in ("type: goal", "type: task", "type: chore", "waits_for:", "rank:", "proposed done", "held",
+                       "sign", "Board/Goals/", "Board/Tasks/", "Conformance/"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_the_vault_layout(self):
+        for folder in ("Home.md", "Rules.md", "Components.md", "Glossary.md", "Specs/", "Interfaces/", "Decisions/",
+                       "Questions/", "Design/", "_roots/"):
+            with self.subTest(folder=folder):
+                self.assertIn(folder, self.text)
+
+    def test_core_obsidian_only_and_generic(self):
+        self.assertNotRegex(self.text, r"(?i)requires? dataview")
+        self.assertNotRegex(self.text, r"\b(ELIOT|sandman|trunk|dragoman)\b")
 
 
 class TestProtocol(unittest.TestCase):
