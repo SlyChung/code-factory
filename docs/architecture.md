@@ -35,8 +35,9 @@ flowchart LR
   owner -- runs --> bin
   owner -- watches --> monitor
   mail <--> vault & orch & insp & trades
-  vault -- tasks --> orch -- work orders --> trades --> crews
-  insp -- fix orders --> orch
+  vault -- the board --> orch -- work orders --> trades --> crews
+  orch -- tests and tasks to judge --> insp
+  insp -- done or not --> vault
   vault --- vaultdir
   charters -. imported by every agent's overlay .-> vaultdir
   managed -- the fence on every write --> factory

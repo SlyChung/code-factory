@@ -8,28 +8,31 @@ directory and its own mailbox. They coordinate by letters, not by sharing a cont
 
 | On a building site | In the factory | What it does |
 | --- | --- | --- |
-| **Owner** | you | Sets goals. Decides what can't be undone, what touches your data, what costs money. Reads one digest a day |
+| **Owner** | you | Sets goals. Decides what can't be undone, what touches your data, what costs money. Signs off each phase. Reads the board, in the vault |
 | **Architect** | a design session (claude.ai, through the mailroom) | Talks a goal through with you, then sends it to the vault with what must be true when it's done |
-| **Engineer** | the **vault** agent | Turns each goal into tasks, keeps the specs and the decision record, rules on what a spec means |
-| **General contractor** | the **orchestrator** | Grounds each task against the code, writes numbered work orders, sends each to the trade that owns the code, chases what stalls |
+| **Engineer** | the **vault** agent | Writes each decision into the spec, the finished system's manual, and breaks it into goals and tasks with requirements on the board. Never reads the code |
+| **General contractor** | the **orchestrator** | Claims the next task off the board, grounds it against the code, writes numbered work orders carrying its requirements, releases the tests first and the code after, chases what stalls |
 | **Trades** | one agent per crew: the repositories it answers for, one or several | Build what they're sent through four subagents (test-maker, implementation, review, triage), answer each other's questions directly |
-| **Crews** | subagents a trade starts per order | Do a piece of an order and report back to their trade. No mailbox; never commit |
-| **Inspector** | the inspector agent | Walks the finished work afterwards, samples what merged, sends fix orders. **Never blocks a merge** |
+| **Subagents** | started by a trade per brief | Write the tests, write the code, read, or triage a notice, and report back to their trade. No mailbox; never commit |
+| **Inspector** | the inspector agent | Accepts the tests before any code, reruns them on every merge, and is the only one who can call a task done. **Never blocks a merge** |
 | **Maintenance** | the **millwright** | Called in for a job on the factory itself: installs a kit release, diagnoses a fault. Never on the project |
 
 The kit's `method/how-the-factory-works.md` is the rulebook every agent loads.
 
 ## A goal, end to end
 
-1. You and a design session agree a goal: "a function that lists every part lighter than a given weight,
-   with tests". The session sends it to `mail/vault/` as a letter asking for a vault update.
-2. The vault splits it into tasks, decides the order, records the decision, and sends the tasks to the
-   orchestrator.
-3. The orchestrator reads the code, writes a numbered work order for the trade that owns `widgets`, and
-   sends it.
-4. The trade builds it on a branch through its subagents, runs the tests, merges, and writes `done`.
-5. The inspector samples the merge later. If something's wrong, a fix order goes to the orchestrator.
-6. You read about it in the orchestrator's daily digest, unless something needed you.
+1. You and a design session agree a decision: "the widgets list every part lighter than a given weight".
+   The session sends it to `mail/vault/` as a letter asking for a vault update.
+2. The vault writes it into the spec as a planned section, and puts a task on the board with its
+   requirements, one testable sentence each.
+3. The orchestrator claims the task, reads the code, and sends the trade that owns `widgets` a numbered work
+   order carrying the requirements word for word.
+4. The trade's test-maker writes a tagged test per requirement, failing on today's code. The inspector
+   accepts them, and only then does the orchestrator release the code stage.
+5. The trade's implementation subagent writes the code until the frozen tests pass; the trade commits and
+   reports the SHA.
+6. The inspector checks the tests are unchanged and passing, confirms the task done, and the vault marks the
+   section built. You see it on the board, unless something needed you.
 
 Every step is a file in a mailbox. A letter has a header (from, to, date, subject, what it asks for) and a
 short body; `mail/PROTOCOL.md` has the rules and `mail/templates/` the shapes. After filing a letter the

@@ -130,7 +130,7 @@ Charters come from the design package's Agent cards; every change to one is list
 
 ### V2 · Charters (CO-07, CO-13, CO-20, CO-21, CO-26, CO-29)
 
-- [ ] The five charters from the Agent cards; `method/how-the-factory-works.md`, `mail/PROTOCOL.md`'s stem table and
+- [x] The five charters from the Agent cards; `method/how-the-factory-works.md`, `mail/PROTOCOL.md`'s stem table and
       `agents/README.md` in line; the BRIEF's type table.
 
 ### V3 · Method and templates (CO-05, CO-14, CO-18, CO-19, CO-22, CO-23)

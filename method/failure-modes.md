@@ -49,7 +49,7 @@ factory has already made.
 
 ## Claims about people
 
-- **An instruction can presume its recipient can receive one.** A terminated crew has no mailbox.
+- **An instruction can presume its recipient can receive one.** A finished subagent has no mailbox.
 - **Absorbed blame corrupts the record like deflected blame.** A correction accepted too completely costs
   what a refused one costs.
 - **Inferring inactivity from an empty mailbox** orders completed jobs redone. The mailbox says what is

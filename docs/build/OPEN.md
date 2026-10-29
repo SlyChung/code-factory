@@ -26,6 +26,12 @@ still refuses to send it (unchanged).
 **What the answer touches:** `mail/PROTOCOL.md` (the stem table), possibly `agents/inspector/charter.md`,
 and for option 3 `mailroom/mailroom.py` and `tests/test_method_mail.py` (the stems must match).
 
+**Draft 3 (V2, 2026-10-29).** The inspector no longer samples, so the protocol's line about its sample is
+gone: the stem now *informs, never directs what the inspector checks, never gates*. Draft 3 gives the
+orchestrator two requests to the inspector (a tests commit to accept, a task proposed done). **Until decided
+they go as `a reply`,** a question the inspector answers with its verdict, so the stem list does not change.
+Option 2, with the orchestrator as a sender, would fit them; option 3 would leave them on `a reply`.
+
 ### Q4 · The live fence refuses some commands whose only "writes" are inside quoted text (raised M2, M4)
 
 **What happens.** Three times the live fence refused a command because text inside a quoted heredoc or a

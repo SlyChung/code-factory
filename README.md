@@ -4,10 +4,10 @@ A kit for running a fleet of persistent Claude Code agents that build a software
 agent is a long-running Claude Code session in tmux with one job, its own working directory and its own
 mailbox:
 
-- a **vault** that plans and keeps the specs,
-- an **orchestrator** that turns plans into work orders,
+- a **vault** that keeps the spec and the board of work,
+- an **orchestrator** that turns the board's tasks into work orders,
 - **trades** that build, each answering for its crew: one repository or several,
-- an **inspector** that samples what merged.
+- an **inspector** that accepts the tests, reruns them on every merge, and alone calls a task done.
 
 They coordinate by letters in a shared folder, not by sharing a context. You, the owner, set the goals and
 decide what can't be undone. A write fence keeps every agent in its own lane, and a usage gate stops the

@@ -19,13 +19,13 @@ project's agent is the base plus a short overlay kept in its vault.
 
 | Type | How many | Base charter | Default model |
 | --- | --- | --- | --- |
-| vault | one per factory | turns goals into tasks; keeps the records; rules on spec questions; never writes, numbers or releases work orders | Opus, 400k |
-| orchestrator | one per factory | grounds tasks against the code; writes, numbers and dispatches orders; the daily digest; only it issues a WO number | Sonnet, 400k |
-| inspector | one per factory | samples merged work; fix orders to the orchestrator; never blocks a merge | Sonnet, 400k |
+| vault | one per factory | keeps the spec and the board (v10): writes decisions into the spec, breaks the gap into goals and tasks with requirements, the board's only writer; never reads code; never writes, numbers or releases work orders | Opus, 400k |
+| orchestrator | one per factory | claims tasks off the board, grounds them; writes, numbers and dispatches orders; releases the tests stage and holds the code stage; reports claims, holds and proposed done (v10: no digest); only it issues a WO number | Sonnet, 400k |
+| inspector | one per factory | accepts tests commits, reruns tests on every merge, rules on tasks proposed done; alone writes conformance and calls a task done (v10: no sampling, no fix orders); never blocks a merge | Sonnet, 400k |
 | trade | one per crew: the repositories it answers for, one or several (v10: a specialist is a trade with a crew of one) | builds what it's sent through its subagents; commits once the whole suite is green | Sonnet, 500k |
 | subagents | short-lived, spawned per brief | four definitions (`trade/test-maker.md`, `implementation.md`, `review.md`, `triage.md`), not a `CLAUDE.md`; no mailbox; never commit | the trade's; triage haiku |
 | repository | one per repository in a trade's crew | a `CLAUDE.md` template only (`component/`): what it produces, how to test it, the specs that bind it, one line to the method page | — |
-| millwright | spawned when needed; ends when done | installs releases, diagnoses the factory, reports bugs; never authors kit changes | Sonnet, 400k |
+| millwright | spawned when needed; ends when done | installs releases, diagnoses the factory, reports bugs; never authors kit changes, never writes the vault's content; no inbox | Sonnet, 400k |
 
 **An agent's `CLAUDE.md` is one import line** pointing at its overlay; the overlay's first line imports the
 kit's charter. **A component's `CLAUDE.md` is its own description.** Claude Code loads the trade's at session

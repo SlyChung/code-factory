@@ -118,6 +118,6 @@ factory attach vault        # the tmux session toyworks-vault
 Each agent runs in its own tmux session, named after the project: `toyworks-vault`, `toyworks-workshop`
 (`launcher.session_prefix` in `factory.toml`), so a second factory's `vault` never collides with this one. Give the factory its first goal as a letter to the vault, by the
 protocol in `$KIT/mail/PROTOCOL.md` (the templates are in `$KIT/mail/templates/`), for example: "a
-`widgets` function that lists every part lighter than a given weight, with tests". The vault turns it into
-a task for the orchestrator, the orchestrator into a work order for `workshop`, and the inspector samples
-what merges. `factory down` stops them all.
+`widgets` function that lists every part lighter than a given weight". The vault writes it into the spec
+and puts a task on the board; the orchestrator claims it and sends `workshop` a work order; the inspector
+accepts the tests before the code, and calls the task done. `factory down` stops them all.

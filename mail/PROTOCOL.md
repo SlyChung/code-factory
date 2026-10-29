@@ -40,13 +40,13 @@ answer tells the vault it is behind.
   README.md        # points here; the project's notes, kept by the vault
   everybody/       # broadcasts (layout.broadcast)
   <owner>/  vault/  orchestrator/  inspector/
-  <trade>/  <specialist>/  <design session>/
+  <trade>/  <design session>/
   _frozen/         # retired mailboxes; never written
 ```
 
 **Every mailbox has a `handled/` and is named for its agent's stem.** **`ls` is the authority,** not this
-listing. **A mailbox exists before its agent,** or the first letter has nowhere to go: `fleet-agent-new`
-makes it. **A crew has no mailbox;** mail is its trade's, because a disposable agent never holds a queue.
+listing. **A mailbox exists before its agent,** or the first letter has nowhere to go: `factory new`
+makes it. **A subagent has no mailbox;** mail is its trade's, because a disposable agent never holds a queue.
 
 **`To:` names the agent; the component a letter concerns goes in `Component:`, straight after `To:`.** The
 drain hook quotes only a letter's first lines, and `Asking for:` must stay inside them.
@@ -89,15 +89,21 @@ what a reader triages on; the prose after it is what they act on.
 | `awareness, no action` | you will hit this eventually; nothing to do today | anyone |
 | `a reply` | a question; say by when, if it matters | anyone |
 | `a vault update` | something landed and the documented picture is behind | anyone, **to the vault only** |
-| `a work package` | **work to be done:** a task (vault to orchestrator), a work order (orchestrator to a trade or specialist), a fix order (inspector to orchestrator) | **those three only** |
-| `an inspection` | something for the inspector to look at against its spec. **The inspector chooses its own sample;** this informs that choice, never directs it, never gates | the vault or the owner |
+| `a work package` | **work to be done:** a work order, to the trade that owns the code, carrying its requirements word for word: its tests stage, then, once the inspector has accepted the tests, its code stage | **the orchestrator only** |
+| `an inspection` | something for the inspector to weigh against the spec. **It informs; it never directs what the inspector checks, and never gates** | the vault or the owner |
 
-**Design sessions and the owner send goals and tasks to the vault under any stem but `a work package`;**
-the mailroom refuses it.
+**Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`;**
+the mailroom refuses it. **Tasks are not letters:** the vault posts them on the board, and the orchestrator
+claims them there.
+
+**Reports to the vault are `a vault update`, one letter each** (`mail/templates/report.md`): a claim, a hold, a
+clearing or a proposed done from the orchestrator; done or not done from the inspector. **The orchestrator's
+tests commits and proposed-done tasks go to the inspector as `a reply`,** a question it answers with its
+verdict.
 
 ### Refusing a job
 
-**A trade or specialist may refuse a work order:** one letter to the owner, `Asking for: a decision`, naming
+**A trade may refuse a work order:** one letter to the owner, `Asking for: a decision`, naming
 the order and the reasons, then take the next job. **A refusal never goes back to the agent that sent the
 job;** a contractor that hears its own appeals is not being checked.
 
@@ -123,16 +129,16 @@ changed; the earlier one stays as it was.
 **The file is the letter and the record; the poke is the delivery:**
 
 ```
-New mail from <sender>: <subject> -- <correspondence>/<mailbox>/<file>
+New mail: <correspondence>/<mailbox>/<file>
 ```
 
 - **Recipient running, idle or busy:** poke now. That completes the delivery.
 - **Recipient not running:** the poke is still owed when it next starts. **The obligation defers; it does
   not lapse.**
 
-**A send that reports success reached the session, not its agent.** No acknowledgement comes back, and none
-is expected: delivery shows as the letter moving to `handled/`. **Put nothing in the poke that is not in the
-letter;** where they differ, the letter governs.
+**The poke names the file and nothing else:** text typed into a session is read as if the owner typed it.
+**A send that reports success reached the session, not its agent;** delivery shows as the letter moving to
+`handled/`.
 
 ### The mailroom
 
@@ -163,11 +169,11 @@ turn is lost with a receipt attached.
 
 ## Reporting a commit
 
-**Every merged commit is reported in one letter, `To: orchestrator, vault`, filed in both inboxes with a
-poke each,** documentation included, after the commit exists. Batching is fine; omitting one is not. **Use
-`mail/templates/done.md`:** each of its fields is something the diff cannot recover. **A repository is
-authoritative about itself, the vault about the picture across repositories:** a decision is recorded in the
-repository and reported to the vault, never made in the vault.
+**Every merged commit is reported in one letter to the orchestrator, with a poke,** documentation
+included, after the commit exists. Batching is fine; omitting one is not. **Use `mail/templates/done.md`:**
+each of its fields is something the diff cannot recover. **The vault learns what landed from the orchestrator's
+reports and the inspector's verdicts, not from done letters.** A repository is authoritative about what exists,
+the spec about what is wanted; a trade's own choices are recorded in its repository and named in its report.
 
 ## Who decides
 

@@ -97,12 +97,58 @@ class TestCharters(unittest.TestCase):
             with self.subTest(type=t):
                 self.assertIn(ALARM, text.strip().splitlines()[-2] + text.strip().splitlines()[-1])
 
-    def test_says_crew_not_specialist_for_a_subagent(self):
-        # "specialist" names an agent type; a subagent is a crew.
-        for t in ("trade", "orchestrator"):
+    def test_no_specialist_and_no_crew_subagent(self):
+        # v10: a specialist is a trade with a crew of one; a crew is a trade's repositories, never a subagent.
+        for t in TYPES:
             text = (AGENTS / t / "charter.md").read_text()
             with self.subTest(type=t):
-                self.assertNotRegex(text, r"(?i)brief a specialist|choose[s]? (the|your own) specialist")
+                self.assertNotRegex(text, r"(?i)specialist")
+                self.assertNotRegex(text, r"(?i)\b(brief|spawn|choose|pick)s? (a|its|their|your own) crews?\b")
+                self.assertNotIn("fleet-", text, "the owner's commands are `factory ...` now")
+
+
+class TestDraft3Charters(unittest.TestCase):
+    """The roles of draft 3 (CO-07, CO-13, CO-20, CO-21, CO-26, CO-29)."""
+
+    def charter(self, t):
+        return (AGENTS / t / "charter.md").read_text()
+
+    def test_vault_keeps_the_spec_and_the_board(self):
+        text = self.charter("vault")
+        for needle in ("method/spec-system.md", "board", "requirements", "pending callout", "never read component code",
+                       "signs each one off", "conformance"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        self.assertNotRegex(text, r"(?i)send them to the orchestrator|checking scripts")
+
+    def test_orchestrator_claims_stages_and_reports(self):
+        text = self.charter("orchestrator")
+        for needle in ("claim", "word for word", "tests stage", "code stage", "propose the task done", "never write the board"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        self.assertNotRegex(text, r"(?i)digest|fix order")
+
+    def test_inspector_has_three_triggers_and_alone_calls_done(self):
+        text = self.charter("inspector")
+        for needle in ("A tests commit", "Every merge", "A task proposed done", "conformance", "pending list",
+                       "Only you can say a task is done", "never block a merge", "git history"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        self.assertNotRegex(text, r"(?i)\bsampl|fix order")
+
+    def test_trade_answers_for_its_crew_through_four_subagents(self):
+        text = self.charter("trade")
+        for needle in ("crew", "test-maker", "implementation", "review", "triage", "run request", "frozen",
+                       "pending list", "Report the commit SHA to the orchestrator"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        self.assertNotRegex(text, r"(?i)orchestrator(,| and) (the )?vault")
+
+    def test_millwright_has_no_inbox_and_reads_issues(self):
+        text = self.charter("millwright")
+        for needle in ("no inbox", "`issues`", "the read hook", "never write the vault's content"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
 
 
 class TestSettings(unittest.TestCase):

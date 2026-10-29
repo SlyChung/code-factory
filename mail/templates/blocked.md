@@ -4,6 +4,7 @@
 **Date:** YYYY-MM-DD
 **Subject:** Blocked on wo-N: one line on what stops it
 **Asking for:** a decision, and I have moved on to my next job
+**Task:** the task's ID, if the block holds one; tell the orchestrator it is held
 
 **Where it stopped:** `path:line`, the last green state and its commit, if any.
 **Why it is not mine to decide:** irreversible / the owner's data / costs money / a shared contract / a spec that contradicts the code or itself.

@@ -22,7 +22,7 @@ PAGES = (
     "code-style.md",
     "spec-system.md",
 )
-TEMPLATES = ("done.md", "blocked.md", "task.md", "question.md", "issue.md")
+TEMPLATES = ("done.md", "blocked.md", "work-order.md", "report.md", "question.md", "issue.md")
 PAGE_WORDS = 2000  # a method page or the protocol
 HEADER = ("**From:**", "**To:**", "**Date:**", "**Subject:**", "**Asking for:**")
 
@@ -84,6 +84,47 @@ class TestMethod(unittest.TestCase):
             with self.subTest(page=p.name):
                 self.assertNotRegex(text, r"(?i)\bspawns? (a |its )?specialist")
                 self.assertNotRegex(text, r"(?i)specialist'?s? work is not done")
+
+
+class TestDraft3(unittest.TestCase):
+    """The shared rules and the protocol say what draft 3's charters say (V2)."""
+
+    def page(self, rel):
+        return (REPO / rel).read_text()
+
+    def test_no_specialist_digest_or_fix_order_anywhere_shared(self):
+        for rel in [str(p.relative_to(REPO)) for p in METHOD.glob("*.md")] + ["mail/PROTOCOL.md", "mail/README.md"] + \
+                   [str(p.relative_to(REPO)) for p in (MAIL / "templates").glob("*.md")]:
+            text = self.page(rel)
+            with self.subTest(page=rel):
+                self.assertNotRegex(text, r"(?i)specialist|daily digest|fix order|Agent\(crew\)")
+                self.assertNotRegex(text, r"(?i)\bcrews? (has|have|is|are) (no|a) |a crew'?s work|brief a crew")
+
+    def test_who_does_what_is_draft_3(self):
+        text = self.page("method/how-the-factory-works.md")
+        for needle in ("board", "test-maker", "three triggers", "only the inspector", "never blocks a merge",
+                       "method/spec-system.md", "run request"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_done_reports_go_to_the_orchestrator_only(self):
+        for rel in ("method/how-the-factory-works.md", "mail/PROTOCOL.md", "mail/templates/done.md"):
+            text = self.page(rel)
+            with self.subTest(page=rel):
+                self.assertNotRegex(text, r"(?i)orchestrator, vault|both inboxes")
+
+    def test_a_work_package_is_a_work_order_only(self):
+        text = self.page("mail/PROTOCOL.md")
+        table = text.split("### Asking for", 1)[1].split("###", 1)[0]
+        row = next(l for l in table.splitlines() if l.startswith("| `a work package`"))
+        self.assertIn("work order", row)
+        self.assertRegex(row.rsplit("|", 2)[1], r"(?i)the orchestrator only")
+        self.assertNotRegex(row, r"(?i)\ba task\b")
+
+    def test_the_templates_carry_the_task_id(self):
+        for name in ("work-order.md", "report.md", "done.md", "blocked.md"):
+            with self.subTest(template=name):
+                self.assertIn("**Task:**", (MAIL / "templates" / name).read_text())
 
 
 class TestSpecSystem(unittest.TestCase):
