@@ -2,7 +2,8 @@
 
 A kit release that changes files in the agents' directories ships a manifest naming each change. The owner
 runs `factory apply kit vN` (`fleet-apply kit vN`, its old name, works too); it reads the manifest **from the tag**, so what is installed is what was tagged.
-If the manifest lists changes, the fence opens an **update window**: for `ops.update_window_hours`, the
+If the manifest lists changes not already in place (each is read back first, as `verify` reads it; a factory made at
+the release holds them all and needs no window, nor a millwright), the fence opens an **update window** for those: for `ops.update_window_hours`, the
 millwright may write exactly the listed files and nothing else. The millwright is started with the job, makes
 the changes, reports to the owner, and ends. The owner then runs `factory verify` (`fleet-apply kit verify`), which reads every
 change back and closes the window, pass or fail.

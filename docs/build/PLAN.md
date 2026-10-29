@@ -168,16 +168,20 @@ Charters come from the design package's Agent cards; every change to one is list
 
 ### V8 · Release
 
-- [ ] CHANGELOG v10, `upgrades/v10.toml`, all suites green with real counts, a pull request for the owner.
+- [x] CHANGELOG v10, `upgrades/v10.toml`, all suites green with real counts, a pull request for the owner.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v10)
 
-- [ ] C1: ELIOT's `factory.toml` (beside this folder) and the overlay texts handed to the owner for the vault. And a
-      proposal to the owner: how ELIOT's conversion change list (its agents' import lines, settings, hook entries)
-      reaches an update window when v9 ships no manifest and no ELIOT name may enter the kit.
-- [ ] C2: `factory apply kit v9` is planned against ELIOT (registry, pinned hooks, dispatcher, managed settings,
-      seal) and the conversion change list is checked path by path; rollback written and tried on a copy.
-- [ ] C3: The owner stops the fleet, runs `factory apply kit v9`, and opens the window for the conversion change list
-      the way C1 settles; you apply it inside the window; `factory verify` reads it back.
+- [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
+      `type = "trade"`; no `vault.tiers`, `audiences` or `agent_folders`; `branch` for a trade off `main`), and the
+      overlay texts handed to the owner for the vault. And a proposal to the owner: how ELIOT's own conversion change
+      list (its agents' import lines, its specialists' settings) reaches an update window, beside `upgrades/v10.toml`,
+      when no ELIOT name may enter the kit.
+- [ ] C2: `factory apply kit v10` is planned against ELIOT (registry, pinned hooks with the read hook, dispatcher,
+      managed settings, seal, the merge trigger on every crew repository, refused where a repository has hooks of its
+      own) and both change lists are checked path by path; rollback written and tried on a copy.
+- [ ] C3: The owner stops the fleet, runs `factory apply kit v10`, and opens the window for the change lists the way
+      C1 settles; you apply them inside the window; `factory verify` reads them back. The vault's own move into the
+      new layout is not here: it is the vault's chores on the board (CO-28).
 - [ ] C4: read back as on 10-10: the fence refuses outside every lane, the drain and gate work, every import resolves, the mailroom and monitor run from the kit.
 - [ ] C5: fleet restarted; rewrite `CLAUDE.md` down to the steady-state millwright charter.

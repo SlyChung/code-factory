@@ -19,8 +19,8 @@ Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
      repository in every trade's crew (never the vault's) and read back. A repository with git hooks of its own, or a
      hook path that is not this factory's, is refused before anything changes
   7. project.kit_release in factory.toml becomes vN
-  8. if the manifest lists changes: the update window opens (ops.update_window, for ops.update_window_hours)
-     and the millwright is started with its job
+  8. if the manifest lists changes not already in place: the update window opens (ops.update_window, for
+     ops.update_window_hours) for those only, and the millwright is started with its job
 `kit verify`: reads every listed change back, checks the managed settings, this factory's registry entry and every
 crew repository's hook path, closes the window. The manifest format is docs/upgrade-toml.md.
 
@@ -579,6 +579,9 @@ def apply_release(argv, ctx, config):
     # 2. the manifest, from the tag, and the machine's other factories, before anything changes
     manifest = read_manifest_at(release)
     changes = expand(config, manifest) if manifest else []
+    # a change already in place needs no window: a factory made at this release holds them all, millwright or not
+    in_place = [c for c in changes if read_back(c) is None]
+    changes = [c for c in changes if read_back(c) is not None]
     millwright = millwright_of(config) if changes else None
     lib_dir, seal_bin, python = dispatch_dir(config), config.ops["seal_bin"], config.ops["system_python"]
     if not PLAIN_PATH.match(lib_dir):
@@ -637,8 +640,12 @@ def apply_release(argv, ctx, config):
             millwright, len(changes), len({c["path"] for c in changes}), config.ops["update_window_hours"]))
         for c in changes:
             print("    %-14s %s  (%s)" % (c["agent"], c["path"], c["what"]))
+    elif in_place:
+        print("  %d change(s) already in place: no window, no millwright" % len(in_place))
     else:
         print("  no manifest changes: no window, no millwright")
+    if changes and in_place:
+        print("  %d change(s) already in place, left out of the window" % len(in_place))
     confirm(yes, "Install %s?" % release)
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),

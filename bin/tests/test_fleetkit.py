@@ -330,6 +330,26 @@ class ApplyTests(Kit):
         self.assertEqual(self.release(), "v0")
         self.assertEqual(self.calls_text(), "")
 
+    def test_changes_already_in_place_open_no_window(self):
+        # a factory made at the release already holds what its manifest installs: no window, so no millwright needed
+        self.do_the_changes()
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace('[agents.wright]\ntype = "millwright"\ndir = "kit"\n', ""))
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("3 change(s) already in place: no window", out)
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+        self.assertEqual(self.release(), "v1")
+
+    def test_only_the_changes_not_in_place_go_in_the_window(self):
+        self.do_the_changes()
+        with open(self.P("readers/CLAUDE.md"), "w") as h:
+            h.write("@somewhere/else.md\n")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(self.window()["paths"], [self.P("readers/CLAUDE.md")])
+
     def test_an_open_window_blocks_the_next_release(self):
         self.commit("v2")
         self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
