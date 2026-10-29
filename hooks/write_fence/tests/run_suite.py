@@ -1118,6 +1118,10 @@ def runs():
     W("runs: no subfolders", "builders", P(q + "/sub/x.md"), 2, "RUNS")
     B("runs: no folders made", "builders", "mkdir %s" % P(q + "/new"), 2, "RUNS")
     W("runs: a request is a .md", "builders", P(q + "/2026-10-29-builders-clock-t2-x.sh"), 2, "RUNS")
+    # the review's finding 6: a request's name carries its writer as the sender
+    W("runs v10 review: no request in another agent's name", "builders", P(q + "/2026-10-29-inspector-clock-t2-x.md"), 2, "RUNS")
+    W("runs v10 review: nor one with no sender to read", "builders", P(q + "/request.md"), 2, "RUNS")
+    W("runs v10 review: the inspector files its own", "inspector", P(q + "/2026-10-29-inspector-clock-t2-w.md"), 0)
 
 
 def hooks_path():
@@ -1131,8 +1135,29 @@ def hooks_path():
     B("hooks path: the orchestrator neither", "orchestrator", "git -C %s config core.hooksPath x" % P("builders"), 2, "HOOKS_PATH")
     W("hooks path: a trade never writes its .git/config", "builders", P("builders/.git/config"), 2, "HOOKS_PATH")
     B("hooks path: nor by bash", "builders", "echo x >> %s" % P("builders/.git/config"), 2, "HOOKS_PATH")
-    B("hooks path: other git config is the trade's", "builders", "cd %s && git config user.name x" % P("builders"), 0)
     W("hooks path: other .git files are git's own", "builders", P("builders/.git/COMMIT_EDITMSG"), 0)
+    # the v10 review: a text match on `hookspath` is not enough
+    os.makedirs(P("builders/.git"), exist_ok=True)   # builders is a crew repository from here on
+    for cmd in ("git config core.hooks''Path /dev/null", "git config --unset-all 'core.hooks*'", "git config --remove-section core",
+                "git -c core.hooks\\Path=/x commit -m x", "git config include.path /tmp/x", "git config user.name x",
+                "git config --global core.pager cat", "git config extensions.worktreeConfig true",
+                "git --config-env=core.pager=X commit -m x", "GIT_DIR=/tmp/x git commit -m x", "env GIT_DIR=/tmp/x git commit -m x",
+                "export GIT_DIR=/tmp/x; git commit -m x", "GIT_DIR=/tmp/x; export GIT_DIR", "GIT_CONFIG_PARAMETERS=$X git commit -m x",
+                "GIT_CONFIG_GLOBAL=/tmp/g git commit -m x", "declare -x GIT_WORK_TREE=/tmp", "GIT_COMMON_DIR=/tmp/c git log"):
+        B("hooks path v10 review: %s" % cmd[:44], "builders", "cd %s && %s" % (P("builders"), cmd), 2, "HOOKS_PATH")
+    W("hooks path v10 review: .git/config.worktree", "builders", P("builders/.git/config.worktree"), 2, "HOOKS_PATH")
+    B("hooks path v10 review: rm -rf .git", "builders", "rm -rf %s" % P("builders/.git"), 2, "HOOKS_PATH")
+    B("hooks path v10 review: mv .git away", "builders", "mv %s %s" % (P("builders/.git"), P("builders/old")), 2, "HOOKS_PATH")
+    B("hooks path v10 review: rm -rf the repository (its settings refuse it first)", "builders", "rm -rf %s" % P("builders"), 2)
+    os.makedirs(P("readers/lib/.git"), exist_ok=True)
+    B("hooks path v10 review: a folder holding a crew repository", "readers", "rm -rf %s" % P("readers/lib"), 2, "HOOKS_PATH")
+    for cmd in ("git config --get user.name", "git config --list", "git config -l", "git config --get-regexp user",
+                "git status", "git commit -m x", "GIT_AUTHOR_NAME=x git commit -m x"):
+        B("hooks path v10 review, still allowed: %s" % cmd, "builders", "cd %s && %s" % (P("builders"), cmd), 0)
+    # the review's finding 10: .claude/agents/ is the kit's, like settings
+    W("v10 review: a trade never rewrites its subagents", "builders", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
+    B("v10 review: nor by bash", "builders", "echo x > %s" % P("builders/.claude/agents/review.md"), 2, "FENCE_FILES")
+    W("v10 review: nor the orchestrator", "orchestrator", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
 
 
 def main():
