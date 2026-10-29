@@ -30,7 +30,7 @@ CHARTER_WORDS = 1500  # a charter loads at session start
 ALARM = "A broken import gives you no rules at all and nothing says so."
 
 # Folders that must carry nothing project-specific. Each milestone adds its own.
-GENERIC_DIRS = ("agents", "method", "mail", "hooks", "bin", "mailroom", "monitor", "examples", "skills", ".github",
+GENERIC_DIRS = ("agents", "method", "mail", "hooks", "bin", "testing", "mailroom", "monitor", "examples", "skills", ".github",
                 "README.md", "install.sh", "docs/README.md", "docs/field-guide.md", "docs/architecture.md", "docs/fleet-ops.md",
                 "docs/upgrade-toml.md", "docs/examples")
 
@@ -147,6 +147,18 @@ class TestDraft3Charters(unittest.TestCase):
     def test_millwright_has_no_inbox_and_reads_issues(self):
         text = self.charter("millwright")
         for needle in ("no inbox", "`issues`", "the read hook", "never write the vault's content"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+
+class TestRepositoryTemplate(unittest.TestCase):
+    """agents/component/CLAUDE.md: a repository's own page (V3): how its tests are run and tagged."""
+
+    def test_says_how_tests_are_run_and_tagged(self):
+        text = (AGENTS / "component" / "CLAUDE.md").read_text()
+        for needle in ("{{test_command}}", "PYTHONPATH={{kit}}/testing", "-p factory_req", '@pytest.mark.req("',
+                       "existing=True", 'run="owner"', "run:: owner", "pending-requirements.txt", "--run-owner",
+                       "untagged", "#^", "method/spec-system.md"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 

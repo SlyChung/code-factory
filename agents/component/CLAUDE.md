@@ -14,13 +14,26 @@ whom.)_
 {{test_command}}
 ```
 
-_(What green looks like: the count, and every test that is skipped and why. What the suite does not cover,
-and what must never run against real data.)_
+**Run with the kit's requirement plugin,** so the pending list and the tags are checked:
+`PYTHONPATH={{kit}}/testing python -m pytest -p factory_req`. What green looks like: the count, and every test
+that is skipped and why. _(What the suite does not cover, and what must never run against real data.)_
+
+- **Every test proves a requirement and is tagged with its ID:** `@pytest.mark.req("<task>-r<n>")`. One the code
+  already met when its test was written carries `existing=True`. **An untagged test is a finding,** not a
+  safety net; the plugin's summary names each one.
+- **A test that needs root, a network or real data** carries `run="owner"` (the requirement says
+  `run:: owner`). It is skipped here; the owner runs it with `--run-owner`, through a run request.
+- **`pending-requirements.txt`**, at the root, lists the requirement IDs whose tests are accepted and whose
+  code has not landed. A listed test is expected to fail; one that passes fails the suite. The tests stage
+  adds the IDs, the code stage takes them off. **A frozen test is never edited to make the list right.**
+
+How requirements and tests are written: `{{kit}}/method/spec-system.md`.
 
 ## The specs that bind it
 
-_(Links to the contract pages in the vault, by path. A rule that binds only this repository is written
-here, as a short list of things that are bugs.)_
+_(Links to the spec sections this repository builds, by block ID: `[[Page#^block-id]]`, and to the interface
+pages it implements. A rule that binds only this repository is written here, as a short list of things that
+are bugs.)_
 
 ## Not yours
 

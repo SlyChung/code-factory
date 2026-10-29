@@ -114,6 +114,7 @@ never touched to change it.
 - **The trade adds the IDs with the tests commit and takes them off with the code.** The inspector refuses a
   task done while any of its IDs is listed.
 - **On a merge, only a requirement that is not listed can break.**
+- **The kit's pytest plugin enforces all of this:** `testing/factory_req.py`, loaded with `-p factory_req`.
 
 **A later task that changes a frozen requirement says so:** `replaces: [clock-t2-r1]` on the task. Its tests
 stage may change or retire that test, through the inspector, and the old requirement is closed as replaced,

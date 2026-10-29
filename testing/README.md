@@ -1,0 +1,10 @@
+# testing
+
+Tools that run inside a project's repositories, in the agents' environments (Python 3.10, pytest).
+
+| File | What it is |
+| --- | --- |
+| `factory_req.py` | the pytest plugin for requirement-tagged tests and the pending list. Load it with `PYTHONPATH=<kit>/testing python -m pytest -p factory_req`; `--run-owner` also runs the tests marked `run="owner"`. Its docstring has the rules; `method/spec-system.md` says why |
+
+Its tests are the kit's `tests/test_factory_req.py`: real pytest sessions on throwaway repositories, on this
+interpreter or the one `FACTORY_PYTEST_PYTHON` names.
