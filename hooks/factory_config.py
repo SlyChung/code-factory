@@ -21,6 +21,13 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = "FACTORY_TOML"
 TYPES = ("vault", "orchestrator", "inspector", "trade", "millwright")
 CORE = ("vault", "orchestrator", "inspector")  # one of each in every factory, named or not
+# The vault's layout, the same in every factory (method/spec-system.md): `factory init` makes it, capcheck scopes by it.
+VAULT_PAGES = ("Home.md", "Rules.md", "Components.md", "Glossary.md")
+VAULT_FOLDERS = ("Specs", "Specs/Interfaces", "Board", "Board/Goals", "Board/Tasks", "Decisions", "Conformance",
+                 "Questions", "Design")
+VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md"}
+# [vault] keys v10 retired: the audience folders went with the read hook, which decides who reads what.
+VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
 DEFAULTS = {
@@ -142,7 +149,11 @@ class Config:
         self.layout["vault"] = self.text(self.table(data, "layout"), "vault", "layout")
         # the factory's own folder (the orchestrator's and the inspector's homes): by default the one holding this file
         self.layout.setdefault("factory", os.path.relpath(os.path.dirname(self.path), self.root))
-        self.vault = dict(data.get("vault", {}))
+        self.vault = dict(VAULT_DEFAULTS, **data.get("vault", {}))
+        for key in VAULT_RETIRED:
+            if key in self.vault:
+                raise ConfigError("%s: vault.%s was retired in v10: the vault has no audience folders, and the read hook "
+                                  "decides who reads what. Delete the line" % (self.path, key))
         self.fence = self.section(data, "fence")
         # the release's hooks, pinned for this factory by `factory apply kit vN`: the fence the dispatcher runs
         self.fence.setdefault("pin_dir", self.layout["tools_dir"] + "/hooks")

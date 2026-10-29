@@ -71,7 +71,7 @@ then reads each back. The owner runs it, like every `fleet-*` command.
 5. A component `CLAUDE.md` in each repo under the directory that lacks one.
 6. Mailbox `correspondence/<name>/` with `handled/`.
 7. Overlay `_roots/<name>.md`, importing the kit's trade charter.
-8. Vault folders `02 Specs/<name>/` and `04 Open Questions/<name>/`, new folders only.
+8. Vault folders `02 Specs/<name>/` and `04 Open Questions/<name>/`, new folders only (v10: none; the vault's layout is the kit's, and the read hook decides who reads what).
 9. Fence lane for the directory and the mailbox.
 10. Launcher entry in `factory.toml` (directory, model, context).
 11. Monitor's list of expected agents.

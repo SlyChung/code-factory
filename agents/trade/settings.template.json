@@ -7,7 +7,7 @@
   "permissions": {
     "additionalDirectories": [
       "{{correspondence}}",
-      "{{vault_read_dirs}}"
+      "{{vault}}"
     ],
     "allow": [
       "Bash(git commit *)",

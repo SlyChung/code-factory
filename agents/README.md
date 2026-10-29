@@ -35,9 +35,9 @@ the repository's own description (`factory new` writes it that way when the fold
 
 ## Templates
 
-Every file here except the charters is a template. `fleet-agent-new` fills it from `factory.toml`; nothing
-else writes them. A placeholder is `{{name}}`. A placeholder that is a whole JSON string in an array, such
-as `"{{vault_read_dirs}}"`, expands to that many strings.
+Every file here except the charters is a template. `factory new` and `factory init` fill them from
+`factory.toml`; nothing else writes them. A placeholder is `{{name}}`. A placeholder that is a whole JSON
+string in an array, such as `"{{allow}}"`, expands to that many strings.
 
 | Placeholder | From `factory.toml` |
 | --- | --- |
@@ -48,11 +48,10 @@ as `"{{vault_read_dirs}}"`, expands to that many strings.
 | `{{owner}}` `{{owner_mailbox}}` | `owner.name`, `owner.mailbox` |
 | `{{vault}}` `{{roots}}` | `layout.vault`, and `layout.vault` + `layout.roots_dir`, absolute |
 | `{{correspondence}}` | `layout.correspondence`, absolute |
-| `{{rules_page}}` `{{may_do_page}}` | `vault.rules_page`, `vault.may_do_page`, absolute |
+| `{{rules_page}}` `{{may_do_page}}` | `vault.rules_page`, `vault.may_do_page`, absolute (both `Rules.md` by default) |
 | `{{model}}` `{{context}}` | the agent's `model` and `context`, else the type's default |
 | `{{hooks}}` | the kit checkout's `hooks/` (absolute), where the drain and the status line run from; the fence runs from the factory's pin (`fence.pin_dir`) |
 | `{{orchestrator}}` | the stem of the factory's orchestrator |
-| `{{vault_read_dirs}}` | each vault tier's `shared/` folder and the agent's own audience folder |
 | `{{allow}}` `{{deny}}` | the agent's extra permission rules (`agents.<stem>.allow`, `.deny`, `vault.deny_pages`) |
 
 ## Defaults by type

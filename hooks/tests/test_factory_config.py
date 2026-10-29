@@ -43,6 +43,13 @@ class TestDefaults(ConfigCase):
         self.assertEqual(c.ops["seal_bin"], "/usr/local/sbin/fleet-seal-" + c.slug)
         self.assertEqual(c.drain["state_dir"], "$XDG_STATE_HOME/toy-drain")
         self.assertEqual(c.caps["letter"], 400)
+        # v10: the vault's layout is the kit's; the project's rules live on Rules.md unless it says otherwise.
+        self.assertEqual(c.vault["rules_page"], "Rules.md")
+        self.assertEqual(c.vault["may_do_page"], "Rules.md")
+        self.assertEqual(factory_config.VAULT_FOLDERS,
+                         ("Specs", "Specs/Interfaces", "Board", "Board/Goals", "Board/Tasks", "Decisions", "Conformance",
+                          "Questions", "Design"))
+        self.assertEqual(factory_config.VAULT_PAGES, ("Home.md", "Rules.md", "Components.md", "Glossary.md"))
 
     def test_an_agent_takes_its_stem_as_its_dir(self):
         c = self.load()
@@ -125,6 +132,18 @@ class TestRefusals(ConfigCase):
 
     def test_unknown_type(self):
         self.assertRefused('[agents.x]\ntype = "wizard"\n', "type is 'wizard'")
+
+    def test_the_audience_settings_are_retired(self):
+        # v10: no audience folders; the read hook decides who reads what. A file that still sets one is refused.
+        for key in ("tiers", "audiences", "agent_folders"):
+            with self.subTest(key=key):
+                with open(self.path, "w") as h:
+                    h.write('[project]\nname = "Toy"\nroot = "%s"\n[owner]\nname = "O"\n[layout]\nvault = "v"\n'
+                            '[vault]\n%s = ["shared"]\n' % (self.sb, key))
+                with self.assertRaises(factory_config.ConfigError) as caught:
+                    factory_config.load(self.path)
+                self.assertIn("vault.%s" % key, str(caught.exception))
+                self.assertIn("read hook", str(caught.exception))
 
     def test_the_specialist_type_is_gone(self):
         # v10: a specialist is a trade whose crew is one repository. The message says what to write instead.

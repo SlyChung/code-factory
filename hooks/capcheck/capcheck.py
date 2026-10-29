@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Fail if any live vault page breaks a size cap. The caps, the vault's tiers and the exemptions come from the
-factory's factory.toml ([caps], [layout], [vault]); the vault's pre-commit hook runs this on every commit.
+"""Fail if any live vault page breaks a size cap. The caps and the exemptions come from the factory's factory.toml
+([caps], [layout], [vault]), the vault's layout from the kit (factory_config.VAULT_PAGES and VAULT_FOLDERS); the vault's
+pre-commit hook runs this on every commit.
 
 Usage:  python3 capcheck.py [--letters] [--scope] [--config FACTORY_TOML]
 Exit 0 = every cap met. Exit 1 = at least one broken; each is printed. Exit 2 = the settings cannot be read.
 --letters ALSO checks letters in the mail folder written after caps.letter_cutoff (every letter when no
           cutoff is set); it does not restrict the run to letters.
---scope   prints which capped pages fall outside the vault's named tiers, so the scope is visible rather
-          than assumed.
+--scope   prints which capped pages fall outside the vault's layout, so the scope is visible rather than
+          assumed.
 
 What counts:
   session-start  the vault's CLAUDE.md and every page in its roots folder        caps.session_start
@@ -52,7 +53,7 @@ def cutoff_of(value):
 
 
 def check(config, letters=False):
-    """-> (broken lines, capped pages outside the named tiers)."""
+    """-> (broken lines, capped pages outside the vault's layout)."""
     caps = config.caps
     vault = config.vault_dir
     roots = config.roots
@@ -64,7 +65,8 @@ def check(config, letters=False):
     session = [p for p in session if os.path.isfile(p)]
     index_page = config.vault.get("index_page")
     index = os.path.join(vault, index_page) if index_page else None
-    named = tuple(config.vault.get("tiers", [])) + (roots_name,)
+    tops = {f.split("/")[0] for f in factory_config.VAULT_FOLDERS} | {roots_name}
+    in_layout = lambda r: r.split(os.sep)[0] in tops or r in factory_config.VAULT_PAGES  # noqa: E731
 
     # 1. session-start files
     for p in session:
@@ -93,7 +95,7 @@ def check(config, letters=False):
         cap = caps["spec_page"] if is_spec else caps["live_page"]
         if w > cap:
             bad.append("%-12s %5d > %d  %s" % ("spec" if is_spec else "live page", w, cap, r))
-            if not r.startswith(named):
+            if not in_layout(r):
                 outside.append(r)
 
     # 4. the index is a link list and nothing else
@@ -150,7 +152,7 @@ def main(argv):
     print("%d file(s) over cap" % len(bad))
     if "--scope" in argv:
         print()
-        print("capped pages outside the named tiers (%d):" % len(outside))
+        print("capped pages outside the vault's layout (%d):" % len(outside))
         for o in outside:
             print("  " + o)
     return 1 if bad else 0

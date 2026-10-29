@@ -50,8 +50,6 @@ correspondence = "correspondence"
 [vault]
 rules_page = "rules.md"
 may_do_page = "may-do.md"
-tiers = ["public"]
-agent_folders = ["notes"]
 
 [agents.keeper]
 type = "vault"
@@ -137,8 +135,7 @@ class NewTests(Factory):
         self.assertEqual(self.read("readers/CLAUDE.md").split("\n", 1)[0], "@%s/readers.md" % self.P("vault/_roots"))
         settings = json.loads(self.read("readers/.claude/settings.json"))
         self.assertEqual(settings["model"], "sonnet")
-        self.assertIn(self.P("correspondence"), settings["permissions"]["additionalDirectories"])
-        self.assertIn(self.P("vault/public/shared"), settings["permissions"]["additionalDirectories"])
+        self.assertEqual(settings["permissions"]["additionalDirectories"], [self.P("correspondence"), self.P("vault")])
         self.assertNotIn("{{", json.dumps(settings))
         for name in ("test-maker", "implementation", "review", "triage"):
             self.assertEqual(self.read("readers/.claude/agents/%s.md" % name), self.read_kit("agents/trade/%s.md" % name))
@@ -147,7 +144,8 @@ class NewTests(Factory):
         overlay = self.read("vault/_roots/readers.md")
         self.assertEqual(overlay.split("\n", 1)[0], "@%s/agents/trade/charter.md" % KIT)
         self.assertNotIn("{{", overlay)
-        self.assertTrue(os.path.isdir(self.P("vault/notes/readers")))
+        made = [os.path.relpath(os.path.join(d, n), self.P("vault")) for d, dirs, _ in os.walk(self.P("vault")) for n in dirs]
+        self.assertEqual(sorted(made), ["_roots", "public", "public/shared"], "no per-agent vault folders since v10")
         self.assertEqual(self.agents()["readers"], {"type": "trade", "dir": "readers"})
         letters = os.listdir(self.P("correspondence/keeper")) + os.listdir(self.P("correspondence/boss"))
         self.assertEqual(len(letters), 2)
@@ -155,24 +153,14 @@ class NewTests(Factory):
         self.assertIn("poke owed to keeper", out)
         self.assertIn("environment toyworks_readers: not yet", out)
 
-    def test_the_new_stem_joins_the_vault_audiences_and_reads_its_own_folder(self):
+    def test_factory_toml_gains_only_the_agent_s_table(self):
+        before = self.read("factory.toml")
         code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
         self.assertEqual(code, 0, out)
+        after = self.read("factory.toml")
+        self.assertTrue(after.startswith(before.rstrip("\n")), "nothing above the new table changes")
         with open(self.toml, "rb") as h:
-            self.assertIn("readers", tomllib.load(h)["vault"]["audiences"])
-        dirs = json.loads(self.read("readers/.claude/settings.json"))["permissions"]["additionalDirectories"]
-        self.assertIn(self.P("vault/public/readers"), dirs)
-        self.assertIn(self.P("vault/public/shared"), dirs)
-
-    def test_an_existing_audiences_list_keeps_its_entries(self):
-        with open(self.toml) as h:
-            text = h.read()
-        with open(self.toml, "w") as h:
-            h.write(text.replace('tiers = ["public"]', 'tiers = ["public"]\naudiences = [\n  "shared",\n  "builders",\n]'))
-        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
-        self.assertEqual(code, 0, out)
-        with open(self.toml, "rb") as h:
-            self.assertEqual(tomllib.load(h)["vault"]["audiences"], ["shared", "builders", "store"])
+            self.assertNotIn("audiences", tomllib.load(h)["vault"])
 
     def test_factory_new_defaults_to_here_and_asks_first(self):
         os.makedirs(self.P("readers"))
@@ -236,7 +224,7 @@ class NewTests(Factory):
             h.write("")
         code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
         self.assertEqual(code, 0, out)
-        self.assertIn("ok   10 environment toyworks_readers at Python 3.10", out)
+        self.assertIn("ok   9  environment toyworks_readers at Python 3.10", out)
         with open(self.calls) as h:
             self.assertIn("conda create -y -n toyworks_readers python=3.10", h.read())
 

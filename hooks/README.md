@@ -20,7 +20,7 @@ standard library only), found at `$FACTORY_TOML` or beside the kit.
 | fence | `[project]`, `[owner]`, `[layout]`, `[agents.*]` (`dir`, `also_dirs`, `all_correspondence`, `type`), `[fence]`, `[gate]` |
 | gate | `gate.threshold`, `gate.stop_margin`, `gate.hold_seconds`, `gate.meter_file`, `gate.escalate_to` |
 | drain | `[layout]`, `[drain]`, `caps.letter`, `vault.rules_page` |
-| capcheck | `[layout]`, `vault.tiers`, `vault.index_page`, `[caps]` |
+| capcheck | `[layout]`, `vault.index_page`, `[caps]`; the vault layout from `factory_config.VAULT_FOLDERS` |
 
 ## What fails how
 

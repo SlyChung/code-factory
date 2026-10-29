@@ -136,8 +136,9 @@ Charters come from the design package's Agent cards; every change to one is list
 ### V3 · Method and templates (CO-05, CO-14, CO-18, CO-19, CO-22, CO-23)
 
 - [x] `method/spec-system.md` (written first, since V2's vault charter names it).
-- [ ] `factory init`'s vault skeleton; the repository `CLAUDE.md` template's test command, tag
-      convention, `run:: owner` and spec links; the audience folders (`vault.tiers`, `vault.audiences`) retired.
+- [x] `factory init`'s vault skeleton (Conformance/ its own repository); the audience folders (`vault.tiers`,
+      `vault.audiences`, `vault.agent_folders`) retired.
+- [ ] The repository `CLAUDE.md` template's test command, tag convention, `run:: owner`, pending list and spec links.
 - [ ] The pending list (the owner, 2026-10-29: option A): a repository's not-yet-built requirement IDs live in one
       file beside its tests, never in a test. A kit pytest plugin runs a listed test as strictly expected to fail (one
       that starts passing turns the suite red), and a listed ID with no test is an error. A task's `replaces:` lets a

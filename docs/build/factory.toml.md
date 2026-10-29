@@ -55,14 +55,15 @@ draft: M4-M6 settle the final names as each part is made to read it.
 
 ## `[vault]`
 
-The vault's own structure; the vault agent and capcheck read it, the kit never writes it.
+The vault's own pages; the vault agent and capcheck read it, the kit never writes it. **Since v10 the vault's
+layout is the kit's** (`method/spec-system.md`; `factory_config.VAULT_PAGES` and `VAULT_FOLDERS`), so `tiers`,
+`audiences` and `agent_folders` are refused: the read hook decides who reads what.
 
 | Key | Default | ELIOT |
 | --- | --- | --- |
-| `tiers` | none | `["00 Meta", "01 Method", "02 Specs", "03 Registers", "04 Open Questions", "05 Failure Modes"]` |
-| `audiences` | `["shared"]` | `["shared", "pipelines", "parsers", "graph"]` (one per trade; `factory new` adds the new stem) |
-| `rules_page` | required | `"01 Method/shared/How the Fleet Works.md"` |
-| `may_do_page` | required | `"03 Registers/shared/What You May Do Without Asking.md"` |
+| `tiers`, `audiences`, `agent_folders` | retired in v10: refused | ELIOT's file drops them at C1 |
+| `rules_page` | `"Rules.md"` | `"01 Method/shared/How the Fleet Works.md"` until its vault moves to the new layout |
+| `may_do_page` | `"Rules.md"` | `"03 Registers/shared/What You May Do Without Asking.md"` until then |
 | `index_page` | none | `"00 Meta/Documentation Index.md"` |
 | `component_map` | none | `"01 Method/shared/Component Map.md"` |
 | `decision_log` | none | `"01 Method/shared/Decision Log.md"` (monitor Health) |
