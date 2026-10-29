@@ -8,8 +8,10 @@ with CLAUDECODE cleared. Requests run for real, as the test's user, in the test'
     python3 -m unittest discover -s bin/tests -p 'test_fleetruns.py'
 """
 import getpass
+import glob
 import json
 import os
+import stat
 import select
 import shutil
 import subprocess
@@ -32,7 +34,7 @@ esac
 """
 
 FAKE_SUDO = """#!/bin/sh
-echo "sudo $*" >> "$FAKE_CALLS"
+echo "sudo $*" >> "{calls}"
 [ "$1" = "-u" ] && shift 2
 [ "$1" = "--" ] && shift
 exec "$@"
@@ -82,7 +84,8 @@ class Console(unittest.TestCase):
         with open(self.toml, "w") as h:
             h.write(CONFIG.format(root=self.root))
         os.makedirs(self.fakes)
-        for name, text in (("tmux", FAKE_TMUX), ("sudo", FAKE_SUDO)):
+        # the fake sudo logs to a path written into it: the run's environment is bare, so it cannot carry one
+        for name, text in (("tmux", FAKE_TMUX), ("sudo", FAKE_SUDO.replace("{calls}", self.calls))):
             path = os.path.join(self.fakes, name)
             with open(path, "w") as h:
                 h.write(text)
@@ -195,11 +198,34 @@ class Refusals(Console):
                      sender="ghost")
 
     def test_output_and_notify(self):
+        # the v10 review: output is a file name in the console's own results folder, never a path
         good = dict(cwd=self.P("builders"), user=self.user)
-        self.refused(request(extra="output: /etc/results.txt\n", **good), "inside the factory")
-        open(self.P("builders/results.txt"), "w").close()
-        self.refused(request(extra="output: %s\n" % self.P("builders/results.txt"), **good), "already exists")
+        for value in ("/etc/results.txt", self.P("builders/results.txt"), "../x", "a/b", ".hidden", "x y"):
+            with self.subTest(output=value):
+                self.refused(request(extra="output: %s\n" % value, **good), "a file name")
+        os.makedirs(self.P("correspondence/runs/results"), exist_ok=True)
+        open(self.P("correspondence/runs/results/taken.txt"), "w").close()
+        self.refused(request(extra="output: taken.txt\n", **good), "already exists")
         self.refused(request(extra="notify: ghost\n", **good), "notify: ghost")
+
+    def test_a_nul_anywhere_is_refused(self):
+        self.refused(request(cwd=self.P("builders"), user=self.user, block="echo a\x00b\n"), "NUL")
+
+    def test_refusals_and_the_list_print_no_raw_control_characters(self):
+        rid, _ = self.file(request(cwd=self.P("builders"), user=self.user, purpose="tidy \x1b]52;c;cHduZWQ=\x07 up"))
+        code, out = self.factory("runs")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("\x1b", out)
+        self.assertIn("<U+001B", out)
+        bad, _ = self.file(request(cwd=self.P("builders") + "\x1b[2J", user=self.user), slug="odd-cwd")
+        code, out = self.factory("run", bad, answers="y\n")
+        self.assertEqual(code, 2, out)
+        self.assertNotIn("\x1b", out)
+        code, out = self.factory("deny", rid, "no \x1b[31m thanks")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("\x1b", out)
+        with open(self.P("correspondence/builders/" + self.mailbox("builders")[0])) as h:
+            self.assertNotIn("\x1b", h.read())
 
     def test_an_unknown_or_odd_id(self):
         for rid in ("2026-10-29-builders-nothing", "../factory/factory", "x/y"):
@@ -230,9 +256,14 @@ class Running(Console):
         self.assertIn("marker.txt", out, "it ran in the request's cwd")
         self.assertIn("exit 0", out)
         # the log holds the output; the request moved, unchanged, with its verdict beside it
-        log = self.P("data/primary/fleet-ops/runs/%s.log" % rid)
+        logs = glob.glob(self.P("data/primary/fleet-ops/runs/%s.*.log" % rid))
+        self.assertEqual(len(logs), 1, logs)
+        log = logs[0]
         with open(log) as h:
             logged = h.read()
+        # the v10 review: the log holds output, so only the owner reads it
+        self.assertEqual(stat.S_IMODE(os.stat(log).st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(log)).st_mode), 0o700)
         self.assertIn("hello from the run", logged)
         self.assertIn("exit 0", logged)
         self.assertFalse(os.path.exists(path))
@@ -273,7 +304,7 @@ class Running(Console):
         self.assertEqual(code, 2, out)
         self.assertNotIn("hello from the run", out.split("Run it?")[1])
         self.assertEqual(self.mailbox("builders"), [])
-        self.assertFalse(os.path.exists(self.P("data/primary/fleet-ops/runs/%s.log" % rid)))
+        self.assertEqual(glob.glob(self.P("data/primary/fleet-ops/runs/%s.*.log" % rid)), [])
 
     def test_a_failing_command_is_reported_with_its_exit_code(self):
         rid, _ = self.file(request(cwd=self.P("builders"), user=self.user, block="echo first\nfalse\necho never\n"))
@@ -290,7 +321,7 @@ class Running(Console):
                 rid, _ = self.file(request(cwd=self.P("builders"), user=user), slug="as-" + user)
                 code, out = self.factory("run", rid, answers="y\n")
                 self.assertEqual(code, 0, out)
-                self.assertIn("sudo -u %s -- bash --noprofile --norc -e -c" % user, self.calls_text())
+                self.assertRegex(self.calls_text(), r"sudo -u %s -- /\S*/bash --noprofile --norc -e -c" % user)
                 self.assertIn("hello from the run", out)
 
     def test_the_owner_s_own_user_runs_without_sudo(self):
@@ -330,20 +361,76 @@ class Running(Console):
         self.assertIn("changed since it was shown", out)
         self.assertNotIn("hello from the run", out.split("Run it?")[1])
         self.assertTrue(os.path.isfile(path))
-        self.assertFalse(os.path.exists(self.P("data/primary/fleet-ops/runs/%s.log" % rid)))
+        self.assertEqual(glob.glob(self.P("data/primary/fleet-ops/runs/%s.*.log" % rid)), [])
 
     def test_output_and_notify(self):
-        results = self.P("builders/results.txt")
+        results = self.P("correspondence/runs/results/clock-t2-results.txt")
         rid, _ = self.file(request(cwd=self.P("builders"), user=self.user, sender="builders",
-                                   extra="output: %s\nnotify: readers\n" % results))
+                                   extra="output: clock-t2-results.txt\nnotify: readers\n"))
         code, out = self.factory("run", rid, answers="y\n")
         self.assertEqual(code, 0, out)
         with open(results) as h:
             self.assertIn("hello from the run", h.read())
+        self.assertEqual(stat.S_IMODE(os.stat(results).st_mode), 0o600)
         self.assertEqual(len(self.mailbox("builders")), 1)
         self.assertEqual(len(self.mailbox("readers")), 1, "notify gets the letter too")
         with open(self.P("correspondence/readers/" + self.mailbox("readers")[0])) as h:
             self.assertIn(results, h.read())
+
+    def test_output_never_follows_a_link(self):
+        # the review swapped a folder for a link mid-run; the console opens its results folder and the file without
+        # following either, so a planted link fails the write instead of landing outside
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(outside)
+        os.makedirs(self.P("correspondence/runs"), exist_ok=True)
+        os.symlink(outside, self.P("correspondence/runs/results"))
+        rid, _ = self.file(request(cwd=self.P("builders"), user=self.user, extra="output: out.txt\n"))
+        code, out = self.factory("run", rid, answers="y\n")
+        self.assertNotEqual(code, 0, out)
+        self.assertEqual(os.listdir(outside), [])
+
+    def test_the_run_gets_a_bare_environment_and_no_terminal(self):
+        marker = os.path.join(self.tmp, "bash_env.sh")
+        with open(marker, "w") as h:
+            h.write("echo SOURCED-BASH-ENV\n")
+        rid, _ = self.file(request(cwd=self.P("builders"), user=self.user,
+                                   block="env | sort\nread line\necho got-a-line\n"))
+        env = dict(self.env(), BASH_ENV=marker, MARK_FROM_THE_OWNER="leaked")
+        r = subprocess.run([os.path.join(BIN, "factory"), "run", rid], capture_output=True, text=True, env=env,
+                           input="y\nsomething typed\n", cwd=self.root, timeout=60)
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, out)
+        ran = out.split("Run it?")[1]
+        self.assertNotIn("SOURCED-BASH-ENV", ran)
+        self.assertNotIn("MARK_FROM_THE_OWNER", ran)
+        self.assertNotIn("got-a-line", ran, "stdin is /dev/null, not the owner's terminal")
+        self.assertIn("exit 1", ran)
+
+    def test_sudo_in_the_block_is_flagged_and_its_cached_login_dropped(self):
+        rid, _ = self.file(request(cwd=self.P("builders"), user=self.user, block="sudo true\n"))
+        code, out = self.factory("run", rid, answers="y\n")
+        self.assertIn("runs sudo itself", out.split("Run it?")[0])
+        self.assertIn("sudo -k", self.calls_text())
+
+    def test_two_result_letters_of_one_name_both_arrive(self):
+        for sender, slug in (("builders", "same-slug"), ("readers", "same-slug")):
+            rid, _ = self.file(request(cwd=self.P("builders"), user=self.user, sender=sender, extra="notify: readers\n"),
+                               sender=sender, slug=slug)
+            code, out = self.factory("run", rid, answers="y\n")
+            self.assertEqual(code, 0, out)
+        self.assertEqual(len(self.mailbox("readers")), 2, self.mailbox("readers"))
+
+    def test_an_interrupted_run_can_run_again(self):
+        rid, path = self.file(request(cwd=self.P("builders"), user=self.user, block="kill -INT $PPID\nsleep 5\n"))
+        code, out = self.factory("run", rid, answers="y\n")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("interrupted", out)
+        self.assertTrue(os.path.isfile(path), "the request stays in the queue")
+        with open(path, "w") as h:
+            h.write(request(cwd=self.P("builders"), user=self.user))
+        code, out = self.factory("run", rid, answers="y\n")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(glob.glob(self.P("data/primary/fleet-ops/runs/%s.*.log" % rid))), 2)
 
     def test_a_request_with_no_work_order(self):
         rid, _ = self.file(request(cwd=self.P("builders"), user=self.user, wo="none"), wo=False)

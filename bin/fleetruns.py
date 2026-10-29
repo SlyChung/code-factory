@@ -16,7 +16,7 @@ A request is front matter and one command block, nothing else:
     user: root                      one user; root and any other user than the owner's go through sudo
     changes: what it changes on the machine
     undo: how to undo it, or none
-    output: /a/file/in/the/factory  optional: where the output is written too, a new file inside the factory
+    output: clock-t2-results.txt    optional: a file name; the output is written there too, in <queue>/results/
     notify: inspector               optional: an agent that gets the result letter too
     ---
 
@@ -26,16 +26,20 @@ A request is front matter and one command block, nothing else:
 
 `factory runs` lists the queue. `factory run <id>` refuses a request that is not exactly this shape; otherwise it shows the
 file verbatim, every character that is not plain printable ASCII written out by its code point, with the file's
-fingerprint, and asks. Before running it reads the file again and refuses if a byte changed. The output goes to the
-terminal and to <run log folder>/runs/<id>.log; the result letter to the sender (and notify) carries the exit code and
-the log's path, never the output, which may hold data. The request moves to the queue's handled/ unchanged, with its
-verdict beside it as <id>.verdict.md. `factory deny` does the same with `denied: <reason>` and runs nothing.
+fingerprint, and asks. Before running it reads the file again and refuses if a byte changed. The block runs with a bare
+environment, stdin from /dev/null, and sudo's cached login dropped first when the block runs sudo itself. The output
+goes to the terminal and to <run log folder>/runs/<id>.<time>.log (0600, in a 0700 folder), and to the named output file
+(0600, opened without following a link, in the console's own results folder); the result letter to the sender (and
+notify) carries the exit code and the log's path, never the output, which may hold data. The request moves to the
+queue's handled/ unchanged, its verdict written beside it first. `factory deny` does the same with `denied: <reason>`
+and runs nothing. Every field the console prints, and the reason it mails, goes through visible() (the v10 review).
 """
 import datetime
 import getpass
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unicodedata
@@ -46,6 +50,9 @@ FIELDS = ("task", "wo", "from", "purpose", "cwd", "user", "changes", "undo")
 OPTIONAL = ("output", "notify", "id")
 USER_RE = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 FENCE_RE = re.compile(r"^(```|~~~)[A-Za-z0-9_+-]*$")
+OUTPUT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+RUN_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+SUDO_RE = re.compile(r"(^|[\s;&|(`$])sudo(\s|$)")
 SENDER_TYPES = ("trade", "inspector")
 
 
@@ -62,6 +69,16 @@ class Invalid(Exception):
 
 def queue(config):
     return os.path.join(config.correspondence, config.layout["runs"])
+
+
+def results_dir(config):
+    """The console's own folder for named output: in the queue, where no agent writes (the fence's RUNS rule)."""
+    return os.path.join(queue(config), "results")
+
+
+def shown(text):
+    """A field as the console prints or mails it: every character that is not plain printable ASCII written out."""
+    return visible(str(text))[0]
 
 
 def path_of(config, rid):
@@ -82,6 +99,8 @@ def parse(config, path):
         raise Invalid("%s is not a run request's name (<date>-<sender>-<task>[-wo-<n>]-<slug>.md)" % name)
     with open(path, "rb") as handle:
         raw = handle.read()
+    if b"\0" in raw:
+        raise Invalid("the file holds a NUL byte")
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -144,13 +163,11 @@ def parse(config, path):
     if not USER_RE.fullmatch(fields["user"]):
         raise Invalid("user: %s: a request runs as one user" % fields["user"])
     if "output" in fields:
-        out = os.path.realpath(fields["output"]) if os.path.isabs(fields["output"]) else None
-        if out is None or not (out == config.root or out.startswith(config.root.rstrip(os.sep) + os.sep)):
-            raise Invalid("output: %s must be an absolute path inside the factory (%s)" % (fields["output"], config.root))
-        if os.path.lexists(out):
-            raise Invalid("output: %s already exists; the console never overwrites" % fields["output"])
-        if not os.path.isdir(os.path.dirname(out)):
-            raise Invalid("output: %s: its folder does not exist" % fields["output"])
+        if not OUTPUT_RE.fullmatch(fields["output"]):
+            raise Invalid("output: %s must be a file name (letters, digits, . _ -): the console writes it in %s"
+                          % (fields["output"], results_dir(config)))
+        if os.path.lexists(os.path.join(results_dir(config), fields["output"])):
+            raise Invalid("output: %s already exists in %s; the console never overwrites" % (fields["output"], results_dir(config)))
     if "notify" in fields and fields["notify"] not in config.agents:
         raise Invalid("notify: %s is not an agent" % fields["notify"])
     return {"fields": fields, "block": block, "named": named, "raw": raw, "id": name[:-3]}
@@ -188,8 +205,8 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
         rid, to, task, wo = req_or_sender
         to, about = [to], "run request"
     today = datetime.date.today().isoformat()
-    lines = ["**Request:** `%s`" % os.path.join(queue(config), config.layout["handled"], rid + ".md"),
-             "**Verdict:** %s" % verdict]
+    lines = ["**Request:** `%s`" % shown(os.path.join(queue(config), config.layout["handled"], rid + ".md")),
+             "**Verdict:** %s" % shown(verdict)]
     if log:
         lines.append("**Log:** `%s`" % log)
     if output:
@@ -201,9 +218,12 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
     for stem in to:
         box = os.path.join(config.correspondence, stem)
         os.makedirs(box, exist_ok=True)
-        path = os.path.join(box, mailnames.build(today, config.owner_mailbox, about, task=task, wo=wo))
+        name = mailnames.build(today, config.owner_mailbox, about, task=task, wo=wo)
+        path, n = os.path.join(box, name), 2
+        while os.path.lexists(path):
+            path, n = os.path.join(box, name[:-3] + "-%d.md" % n), n + 1
         header = ["**From:** %s" % config.owner_mailbox, "**To:** %s" % stem, "**Date:** %s" % today,
-                  "**Subject:** run request %s: %s" % (rid, verdict.split("\n")[0][:120]),
+                  "**Subject:** run request %s: %s" % (shown(rid), shown(verdict.split("\n")[0][:120])),
                   "**Asking for:** awareness, no action"] + (["**Task:** %s" % task] if task else [])
         with open(path, "x", encoding="utf-8") as handle:
             handle.write("\n".join(header) + "\n\n" + "\n".join(lines) + "\n")
@@ -216,14 +236,15 @@ def close(config, rid, verdict, print_fingerprint):
     """Move the request to the queue's handled/, unchanged, with <id>.verdict.md beside it."""
     handled = os.path.join(queue(config), config.layout["handled"])
     os.makedirs(handled, exist_ok=True)
-    dest = os.path.join(handled, rid + ".md")
-    if os.path.lexists(dest):
-        raise lib().Failed("%s already exists; the request is left in the queue" % dest)
-    os.rename(os.path.join(queue(config), rid + ".md"), dest)
+    base, n = rid, 2
+    while os.path.lexists(os.path.join(handled, base + ".md")) or os.path.lexists(os.path.join(handled, base + ".verdict.md")):
+        base, n = "%s-%d" % (rid, n), n + 1
+    dest = os.path.join(handled, base + ".md")
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    with open(os.path.join(handled, rid + ".verdict.md"), "x", encoding="utf-8") as handle:
+    with open(os.path.join(handled, base + ".verdict.md"), "x", encoding="utf-8") as handle:
         handle.write("**Verdict:** %s\n**When:** %s\n**By:** %s\n**Fingerprint:** %s\n"
-                     % (verdict, stamp, config.owner_mailbox, print_fingerprint or "-"))
+                     % (shown(verdict), stamp, config.owner_mailbox, print_fingerprint or "-"))
+    os.rename(os.path.join(queue(config), rid + ".md"), dest)
     return dest
 
 
@@ -242,10 +263,11 @@ def runs_body(argv, ctx):
         try:
             req = parse(config, os.path.join(folder, name))
         except Invalid as problem:
-            print("%s  invalid: %s" % (name[:-3], problem))
+            print(shown("%s  invalid: %s" % (name[:-3], problem)))
             continue
         f = req["fields"]
-        print("%s  %-14s %-12s %-4s %s" % (req["id"], f["task"], f["from"], "ROOT" if f["user"] == "root" else "", f["purpose"]))
+        print(shown("%s  %-14s %-12s %-4s %s" % (req["id"], f["task"], f["from"], "ROOT" if f["user"] == "root" else "",
+                                                f["purpose"])))
 
 
 def ask(question):
@@ -266,8 +288,8 @@ def run_body(argv, ctx):
     try:
         req = parse(config, path)
     except Invalid as problem:
-        lib().refuse("%s is not a request the console runs: %s. Deny it with a reason: factory deny %s \"<reason>\""
-                     % (rid, problem, rid))
+        lib().refuse(shown("%s is not a request the console runs: %s. Deny it with a reason: factory deny %s \"<reason>\""
+                           % (rid, problem, rid)))
     f, shown_print = req["fields"], fingerprint(req["raw"])
     text, odd = visible(req["raw"].decode("utf-8"))
     print("run request %s, fingerprint %s\n" % (rid, shown_print))
@@ -275,41 +297,57 @@ def run_body(argv, ctx):
     print()
     if odd:
         print("WARNING: %d characters that are not plain printable ASCII, written out above by code point." % odd)
-    print("It runs as %s in %s, with bash -e: it stops at the first line that fails.%s" % (
-        f["user"], f["cwd"], " Root asks for your password here." if f["user"] == "root" else ""))
+    owner = getpass.getuser()
+    print(shown("It runs as %s in %s, with bash -e: it stops at the first line that fails; a bare environment, stdin "
+                "from /dev/null.%s" % ("you (%s)" % owner if f["user"] == owner else f["user"], f["cwd"],
+                                       " Root asks for your password here." if f["user"] == "root" else "")))
+    runs_sudo = bool(SUDO_RE.search(req["block"]))
+    if runs_sudo:
+        print("WARNING: the block runs sudo itself. Your cached sudo login is dropped first (sudo -k), so it asks.")
     sys.stdout.flush()
     if not ask("Run it?"):
         lib().refuse("not run: the request stays in the queue")
     with open(path, "rb") as handle:
         if fingerprint(handle.read()) != shown_print:
             lib().refuse("%s changed since it was shown (fingerprint %s); nothing ran. Read it again with factory run %s"
-                         % (rid, shown_print, rid))
-    owner = getpass.getuser()
-    command = ["bash", "--noprofile", "--norc", "-e", "-c", req["block"]]
+                         % (shown(rid), shown_print, shown(rid)))
+    bash, sudo = shutil.which("bash") or "/bin/bash", shutil.which("sudo") or "/usr/bin/sudo"
+    command = [bash, "--noprofile", "--norc", "-e", "-c", req["block"]]
     if f["user"] != owner:
-        command = ["sudo", "-u", f["user"], "--"] + command
+        command = [sudo, "-u", f["user"], "--"] + command
+    environment = {"PATH": RUN_PATH, "HOME": os.path.expanduser("~"), "USER": owner, "LOGNAME": owner, "LANG": "C.UTF-8"}
     log_dir = os.path.join(os.path.dirname(lib().log_path()), "runs")
-    os.makedirs(log_dir, exist_ok=True)
-    log = os.path.join(log_dir, rid + ".log")
-    with open(log, "x", encoding="utf-8") as handle:
+    os.makedirs(log_dir, mode=0o700, exist_ok=True)
+    os.chmod(log_dir, 0o700)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    log = os.path.join(log_dir, "%s.%s.log" % (rid, stamp))
+    descriptor = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    captured = []
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
         handle.write("run request %s, fingerprint %s, as %s in %s\n--- the block\n%s\n--- output\n"
                      % (rid, shown_print, f["user"], f["cwd"], req["block"]))
-    captured = []
-    with open(log, "a", encoding="utf-8") as handle:
-        process = subprocess.Popen(command, cwd=f["cwd"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        for chunk in iter(lambda: process.stdout.readline(), b""):
-            line = chunk.decode("utf-8", "replace")
-            sys.stdout.write(line)
-            sys.stdout.flush()
-            handle.write(line)
-            captured.append(line)
-        code = process.wait()
+        handle.flush()
+        if runs_sudo:
+            subprocess.run([sudo, "-k"])
+        process = subprocess.Popen(command, cwd=f["cwd"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, env=environment)
+        try:
+            for chunk in iter(lambda: process.stdout.readline(), b""):
+                line = chunk.decode("utf-8", "replace")
+                sys.stdout.write(line)
+                sys.stdout.flush()
+                handle.write(line)
+                captured.append(line)
+            code = process.wait()
+        except KeyboardInterrupt:
+            process.terminate()
+            handle.write("--- interrupted\n")
+            lib().refuse("interrupted: the request stays in the queue; what ran so far is in %s" % log)
         handle.write("--- exit %d\n" % code)
     print("exit %d; log %s" % (code, log))
-    output = f.get("output")
-    if output:
-        with open(output, "x", encoding="utf-8") as handle:
-            handle.write("".join(captured))
+    output = None
+    if f.get("output"):
+        output = write_output(config, f["output"], "".join(captured))
         print("output written to %s" % output)
     verdict = "ran, exit %d" % code
     close(config, rid, verdict, shown_print)
@@ -318,11 +356,27 @@ def run_body(argv, ctx):
     ctx.commit = shown_print
 
 
+def write_output(config, name, text):
+    """The named output, in the console's results folder: the folder made if missing and opened without following a link,
+    the file created there, new, 0600, without following one either. -> its path."""
+    folder = results_dir(config)
+    if not os.path.lexists(folder):
+        os.makedirs(folder, mode=0o700)
+    directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        descriptor = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+    finally:
+        os.close(directory)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return os.path.join(folder, name)
+
+
 def deny_body(argv, ctx):
     if len(argv) != 2 or not argv[1].strip():
         lib().refuse('usage: factory deny <id> "<reason>"')
     config = lib().config()
-    rid, reason = argv[0], " ".join(argv[1].split())
+    rid, reason = argv[0], shown(" ".join(argv[1].split()))
     path = path_of(config, rid)
     with open(path, "rb") as handle:
         raw = handle.read()
@@ -337,7 +391,7 @@ def deny_body(argv, ctx):
         named = mailnames.parse(rid + ".md")
         sender = named["sender"] if named else None
         if sender not in config.agents:
-            print("the request's sender %s is no agent; no letter filed" % sender)
+            print(shown("the request's sender %s is no agent; no letter filed" % sender))
             return
         lines = file_result(config, (rid, sender, named["task"] if named else None, named["wo"] if named else None), verdict)
     else:
