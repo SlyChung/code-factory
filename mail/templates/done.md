@@ -23,4 +23,4 @@
 **Choices I made:** one line each, for anything one edit can undo.
 
 <!-- File this in the orchestrator's mailbox, then poke it. Name it
-     YYYY-MM-DD-{{stem}}-wo-N-done.md, or -commits.md for several. 400 words at most. -->
+     YYYY-MM-DD-{{stem}}-<task>-wo-N-done.md, or -commits.md for several. 400 words at most. -->

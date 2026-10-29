@@ -92,9 +92,9 @@ nothing produces its next turn except the poke. **One poke per inbox you file in
 means moving it to `handled/` and nothing else.** Never edit or delete a letter you did not write.
 **Where a letter and its poke differ, the letter governs.**
 
-**A letter about a work order carries its number in the filename,** straight after the sender:
-`YYYY-MM-DD-<sender>-wo-<n>-<slug>.md`; about two, both. **A letter with no work order carries none, and
-never a made-up one.**
+**A letter about a task carries its ID in the filename, and a work order's number after it:**
+`YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md`, so a hold on the board traces to its file. **A letter
+about neither carries neither, and never a made-up one.**
 
 **A changed request supersedes; it is not resent.** The superseding letter is new, names the letter it
 replaces and says what changed. The earlier letter stays exactly as it was.

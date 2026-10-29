@@ -186,6 +186,21 @@ class NewTests(Factory):
         self.assertEqual(code, 0, out)
         self.assertNotIn("Right?", out)
 
+    def test_the_letters_name_no_task_even_for_a_task_shaped_stem(self):
+        # V4: a letter's name may carry a task's ID after the sender; a slug never looks like one.
+        sys.path.insert(0, os.path.join(KIT, "hooks"))
+        import mailnames
+        code, out = self.run_cmd("fleet-agent-new", "trade", "t2_x", "--dir", "t2x", "--apply")
+        self.assertEqual(code, 0, out)
+        names = os.listdir(self.P("correspondence/keeper")) + os.listdir(self.P("correspondence/boss"))
+        self.assertEqual(len([n for n in names if n.endswith(".md")]), 2, names)
+        for name in names:
+            if name.endswith(".md"):
+                with self.subTest(name=name):
+                    parsed = mailnames.parse(name)
+                    self.assertIsNotNone(parsed)
+                    self.assertEqual((parsed["sender"], parsed["task"]), ("owner", None))
+
     def test_model_override_is_recorded(self):
         code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--model", "opus", "--apply")
         self.assertEqual(code, 0, out)

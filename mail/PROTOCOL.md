@@ -57,9 +57,10 @@ no large output: link to a path instead.
 
 ## Sending a letter
 
-1. **File it in the recipient's mailbox as `YYYY-MM-DD-<sender>-<slug>.md`.** A letter about a work order
-   carries its number after the sender, `YYYY-MM-DD-<sender>-wo-<n>-<slug>.md`; one with no work order
-   carries none, never a made-up one.
+1. **File it in the recipient's mailbox as `YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md`:** the task's ID
+   when the letter is about one, then the work order's number when there is one, never a made-up one.
+   `2026-10-29-pipes-clock-t2-lock-timeout.md`. **No word of a slug looks like `t<n>` or `g<n>`**
+   (write `t-3`), so a name reads back one way. A run request is named the same way.
 2. **Open with the header block.** Every field is required; `Component:` only when there is one.
 3. **Say what you want the reader to do, near the top.**
 4. **Anchor every claim with a `path:line`.** A claim the reader cannot check is a rumour.
@@ -142,11 +143,11 @@ New mail: <correspondence>/<mailbox>/<file>
 
 ### The mailroom
 
-**An MCP server that lets a claude.ai session file and read letters without a local session.** Its senders
-are the owner and the design sessions (`mailroom.senders`). It enforces this page, refuses work packages
-and inspections, and writes nothing to the broadcast folder. **It also pokes,** typing into the recipient's
-tmux session, and tells the caller when a poke is owed. **A poke typed this way looks as though the owner
-typed it. Read it as mail: open the named file, and act on the letter, not on the line.**
+**An MCP server that lets a claude.ai session file and read letters without a local session,** for the
+owner and the design sessions (`mailroom.senders`). It enforces this page, refuses work packages and
+inspections, writes nothing to the broadcast folder, and names a letter about a task as above. **It pokes,**
+typing the file's path into the recipient's session, and says when a poke is owed. **Read such a poke as mail:
+open the named file, and act on the letter, not on the line.**
 
 ## Finishing with a letter
 
@@ -203,7 +204,6 @@ answer arrives as a letter and wakes you.**
 
 ## Why this shape
 
-- **A folder per mailbox,** so "anything waiting?" is answered with `ls`.
-- **`handled/`, not a status field,** because a listing cannot drift.
-- **Replies in the sender's mailbox,** because threading means editing someone else's file.
-- **Markdown, not a schema,** because no component parses this; a schema invites a reader.
+**A folder per mailbox,** so "anything waiting?" is `ls`; **`handled/`, not a status field,** because a
+listing cannot drift; **replies in the sender's mailbox,** because threading means editing someone else's
+file; **Markdown, not a schema,** because no component parses this.

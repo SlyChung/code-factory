@@ -15,5 +15,5 @@
 
 **My default:** option N, because the reason. **If one edit can undo it, I take it unless told otherwise.**
 
-<!-- To the owner's mailbox for the owner's list; to the vault for a spec question; to the
+<!-- Named YYYY-MM-DD-{{stem}}-<task>-wo-N-<slug>.md when it holds a task. To the owner's mailbox for the owner's list; to the vault for a spec question; to the
      other agent for a question between two agents. Park this phase only, then take the next job. -->

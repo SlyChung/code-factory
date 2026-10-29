@@ -11,5 +11,5 @@
 **At commit:** for done or not done, the commit the tests ran at, and the conformance note.
 **Reasons:** for not done, each requirement that is not proven and why.
 
-<!-- One letter per report, filed in the vault's mailbox and poked. The vault changes the board's state only
+<!-- One letter per report, named YYYY-MM-DD-{{stem}}-<task>-<report>.md, filed in the vault's mailbox and poked. The vault changes the board's state only
      on a report like this one. 400 words at most. -->

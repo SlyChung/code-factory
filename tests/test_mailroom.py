@@ -210,6 +210,29 @@ class LetterTests(Mailroom):
         with open(os.path.join(self.root, "correspondence", entry["file"])) as h:
             self.assertIn("**Subject:** urgent $(touch /tmp/pwned); rm -rf ~ Enter", h.read())
 
+    def test_a_letter_about_a_task_carries_its_id(self):
+        # V4: <date>-<sender>-<task>[-wo-<n>]-<slug>.md, and a Task: line in the header.
+        with open(self.tmux, "w") as h:
+            h.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> \"%s/tmux.log\"\nexit 0\n" % self.tmp)
+        m = self.factory_project()
+        sent = m.send_letter("toyworks", "claude_design", "builders", "Lock timeout on t3", "a reply", "Body.",
+                             task="clock-t2", wo=7)
+        name = sent["name"]
+        self.assertRegex(name, r"^\d{4}-\d\d-\d\d-claude_design-clock-t2-wo-7-lock-timeout-on-t-3\.md$")
+        path = os.path.join(self.root, "correspondence", "builders", name)
+        with open(path) as h:
+            head = h.read().split("\n\n", 1)[0].splitlines()
+        self.assertEqual(head[-1], "**Task:** clock-t2")
+        self.assertEqual(head[-2], "**Asking for:** a reply")
+        with open(os.path.join(self.tmp, "tmux.log")) as h:
+            self.assertIn("-l New mail: %s\n" % path, h.read())
+        plain = m.send_letter("toyworks", "claude_design", "builders", "No task here", "a reply", "Body.", wo=8)
+        self.assertRegex(plain["name"], r"-claude_design-wo-8-no-task-here\.md$")
+        for bad in ("Clock-T2", "clock", "t2", "a-t1-t2", "clock-t2; rm -rf ~"):
+            with self.subTest(task=bad):
+                with self.assertRaises(Exception):
+                    m.send_letter("toyworks", "claude_design", "builders", "x", "a reply", "y", task=bad)
+
     def test_no_poke_for_an_agent_with_poke_false(self):
         m = self.factory_project()
         sent = m.send_letter("toyworks", "owner", "quiet", "Hello", "awareness, no action", "x")

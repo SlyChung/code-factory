@@ -105,6 +105,14 @@ class TestMail(DrainCase):
         self.assertIn("== Mail addressed to you (1) ==", err)
         self.assertIn("**Subject:** hello", err)
 
+    def test_a_letter_named_with_its_task_is_listed_by_name(self):
+        f = self.factory()
+        f.letter("2026-10-29-boss-clock-t2-lock-timeout.md", "**From:** boss\n**Subject:** lock\n**Asking for:** a reply\n")
+        code, err = f.run()
+        self.assertEqual(code, 2, err)
+        self.assertIn("2026-10-29-boss-clock-t2-lock-timeout.md", err)
+        self.assertIn("== Mail addressed to you (2) ==", err)
+
     def test_the_rules_lines_come_from_the_settings(self):
         f = self.factory(extra_toml="\n[caps]\nletter = 250\n")
         code, err = f.run()

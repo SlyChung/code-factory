@@ -20,4 +20,4 @@
 <!-- The tests stage first: one tagged test per requirement, failing on the current code, committed with the
      pending list, and the commit reported back. The code stage is a second letter about the same order,
      "the code stage", sent only once the inspector has accepted the tests. Name it
-     YYYY-MM-DD-{{orchestrator}}-wo-N-<slug>.md. 400 words at most. -->
+     YYYY-MM-DD-{{orchestrator}}-<task>-wo-N-<slug>.md. 400 words at most. -->

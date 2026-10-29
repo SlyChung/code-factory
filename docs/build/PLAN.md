@@ -146,7 +146,7 @@ Charters come from the design package's Agent cards; every change to one is list
 
 ### V4 · Mail (CO-10)
 
-- [ ] Letter and run-request filenames carry the task ID; the drain, the mailroom and the poke handle it.
+- [x] Letter and run-request filenames carry the task ID; the drain, the mailroom and the poke handle it.
 
 ### V5 · The read hook and lanes (CO-08, CO-11, CO-12)
 
