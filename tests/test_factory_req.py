@@ -97,12 +97,22 @@ class FactoryReq(unittest.TestCase):
         self.assertIn("clock-t9-r4", out)
         self.assertIn("no test", out)
 
-    def test_a_narrowed_run_only_warns_about_a_missing_id(self):
+    def test_naming_paths_does_not_switch_off_the_missing_id_check(self):
+        # the v10 review: `pytest .` or `pytest tests` turned the error into a note; only --req-partial does now
+        self.write("tests/test_other.py", "def test_other():\n    pass\n")
+        self.pending("clock-t2-r1", "clock-t9-r4")
+        for args in ((".",), ("tests",), ("tests/test_other.py",), ("-p", "no:randomly", "tests")):
+            with self.subTest(args=args):
+                code, out = self.run_pytest(*args)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("clock-t9-r4", out)
+
+    def test_a_partial_run_says_so_and_only_notes_a_missing_id(self):
         self.write("tests/test_other.py", "def test_other():\n    pass\n")
         self.pending("clock-t2-r1")
-        code, out = self.run_pytest("tests/test_other.py")
+        code, out = self.run_pytest("--req-partial", "tests/test_other.py")
         self.assertEqual(code, 0, out)
-        self.assertIn("not checked", out)
+        self.assertIn("not checked (a partial run, --req-partial)", out)
 
     def test_a_deselected_test_still_counts_as_there(self):
         self.pending("clock-t2-r1")

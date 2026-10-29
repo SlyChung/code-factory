@@ -12,8 +12,9 @@ never in a test, so a frozen test is never edited to change it.
 
 - A listed test runs as strictly expected to fail: the suite stays green while the code is unwritten, and a listed
   test that starts passing fails the suite, so the code cannot land without its ID coming off.
-- A listed ID with no test behind it is an error, unless the run was narrowed to some paths (then it is reported as
-  not checked). A test deselected with -k or -m still counts as there.
+- A listed ID with no test behind it is an error, whatever paths the run names; only --req-partial, a trade's quick
+  targeted run, makes it a note (the v10 review: naming `.` or `tests` switched it off). The inspector's runs and the
+  repository's own test command never pass it. A test deselected with -k or -m still counts as there.
 - A malformed or doubled line, a listed requirement marked existing, and a bad marker are errors.
 - The summary counts the tagged tests, the IDs and the pending ones, and names every untagged test.
 
@@ -34,6 +35,8 @@ def pytest_addoption(parser):
     group = parser.getgroup("factory_req", "requirement-tagged tests (the code factory)")
     group.addoption("--run-owner", action="store_true", default=False,
                     help='also run the tests marked run="owner": the ones that need root, a network or real data')
+    group.addoption("--req-partial", action="store_true", default=False,
+                    help="a partial run: a pending ID whose test was not collected is noted, not an error")
     parser.addini("pending_requirements", "the pending list, relative to the root directory", default=LIST)
 
 
@@ -80,15 +83,6 @@ def requirements_of(item):
     return found
 
 
-def narrowed(config):
-    """True when the run was given paths: then not every test was collected, and a missing ID cannot be judged."""
-    source = getattr(config, "args_source", None)
-    kind = getattr(getattr(pytest, "Config", None), "ArgsSource", None)
-    if source is not None and kind is not None:
-        return source == kind.ARGS
-    return any(not arg.startswith("-") for arg in config.invocation_params.args)
-
-
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(session, config, items):
     """Runs before -k and -m deselect anything, so every collected test counts."""
@@ -113,7 +107,7 @@ def pytest_collection_modifyitems(session, config, items):
             if run == "owner" and not run_owner:
                 item.add_marker(pytest.mark.skip(reason="run:: owner: %s needs the owner's run (--run-owner)" % rid))
     missing = [rid for rid in pending if rid not in state["ids"]]
-    if missing and narrowed(config):
+    if missing and config.getoption("req_partial"):
         state["unchecked"] = missing
     elif missing:
         raise pytest.UsageError("%s lists %s with no test behind it: a pending ID needs its test, or comes off the list"
@@ -131,4 +125,4 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     for nodeid in state["untagged"]:
         write("untagged: %s" % nodeid)
     if state["unchecked"]:
-        write("not checked (the run was narrowed to some paths): %s" % ", ".join(state["unchecked"]))
+        write("not checked (a partial run, --req-partial): %s" % ", ".join(state["unchecked"]))
