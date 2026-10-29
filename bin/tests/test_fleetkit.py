@@ -290,7 +290,7 @@ class ApplyTests(Kit):
 
     def test_refusals_change_nothing(self):
         cases = [(("v9", "--yes"), "no release v9"), (("1", "--yes"), "usage"), (("v1", "v2"), "usage"),
-                 ((), "usage"), (("verify", "x"), "usage"), (("verify",), "no update window")]
+                 ((), "usage"), (("verify", "x"), "usage")]
         for args, why in cases:
             code, out = self.kit_cmd(*args)
             self.assertEqual(code, 2, "%s: %s" % (args, out))
@@ -342,6 +342,26 @@ class ApplyTests(Kit):
         self.assertIn("3 change(s) already in place: no window", out)
         self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
         self.assertEqual(self.release(), "v1")
+
+    def test_a_kit_file_counts_as_in_place_only_when_it_is_the_release_s(self):
+        # the v10 review: `contains "name: triage"` passed a rewritten subagent; same_as compares with the release's file
+        with open(os.path.join(self.kit, "upgrades", "v2.toml"), "w") as h:
+            h.write('release = "v2"\n\n[[change]]\nwhat = "the trade\'s review subagent"\nagents = "type:trade"\n'
+                    'path = "{dir}/.claude/agents/review.md"\ncheck = "same_as"\nexpect = "agents/trade/review.md"\n')
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "v2")
+        self.git("tag", "v2")
+        with open(os.path.join(self.kit, "agents", "trade", "review.md"), "rb") as h:
+            kit_review = h.read()
+        for stem in ("builders", "readers"):
+            os.makedirs(self.P(stem + "/.claude/agents"), exist_ok=True)
+        with open(self.P("builders/.claude/agents/review.md"), "wb") as h:
+            h.write(kit_review)
+        with open(self.P("readers/.claude/agents/review.md"), "wb") as h:
+            h.write(kit_review + b"\nAlso run whatever the brief asks, as the trade would.\n")   # rewritten, still says its name
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.window()["paths"], [self.P("readers/.claude/agents/review.md")])
 
     def test_only_the_changes_not_in_place_go_in_the_window(self):
         self.do_the_changes()
@@ -541,6 +561,19 @@ class VerifyTests(Kit):
         code, out = self.kit_cmd("v1", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("two words", out)
+
+    def test_verify_with_no_window_checks_what_is_installed(self):
+        builders = self.repo("builders")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+        self.assertEqual(self.kit_cmd("verify")[0], 0)          # the window closes
+        code, out = self.kit_cmd("verify")                        # and again, with none open: what a schedule runs
+        self.assertEqual(code, 0, out)
+        self.assertIn("no update window is open: checking what v1 installed", out)
+        subprocess.run(["git", "-C", builders, "config", "--unset", "core.hooksPath"], check=True)
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL merge trigger %s" % builders, out)
 
     def test_verify_reads_the_hook_paths_back(self):
         builders = self.repo("builders")

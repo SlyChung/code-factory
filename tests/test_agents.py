@@ -199,6 +199,15 @@ class TestSettings(unittest.TestCase):
                 self.assertIn("Bash(git commit -a*)", perms["deny"])
                 self.assertIn("Bash(git commit --all*)", perms["deny"])
 
+    def test_a_trade_s_settings_deny_every_other_subagent(self):
+        # the v10 review: an Agent(...) allow restricts nothing; deny rules do, for built-in and custom subagents alike
+        deny = self.load("trade")["permissions"]["deny"]
+        for name in ("crew", "general-purpose", "Explore", "Plan", "claude", "statusline-setup", "claude-code-guide"):
+            with self.subTest(subagent=name):
+                self.assertIn("Agent(%s)" % name, deny)
+        for name in SUBAGENTS:
+            self.assertNotIn("Agent(%s)" % name, deny)
+
     def test_only_the_trade_spawns_its_four_subagents(self):
         for t in TYPES:
             allow = self.load(t)["permissions"]["allow"]

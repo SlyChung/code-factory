@@ -25,6 +25,15 @@ class TestManifests(unittest.TestCase):
         self.assertEqual(manifest["release"], "v10")
         self.assertTrue(manifest["change"])
 
+    def test_kit_files_are_checked_by_content_not_a_string_in_them(self):
+        with open(UPGRADES / "v10.toml", "rb") as h:
+            manifest = tomllib.load(h)
+        for change in manifest["change"]:
+            if "/.claude/agents/" in change["path"]:
+                with self.subTest(path=change["path"]):
+                    self.assertEqual(change["check"], "same_as")
+                    self.assertTrue((REPO / change["expect"]).is_file())
+
     def test_every_manifest_names_agents_by_type_only(self):
         for path in sorted(UPGRADES.glob("*.toml")):
             with open(path, "rb") as h:

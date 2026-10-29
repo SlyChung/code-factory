@@ -44,7 +44,7 @@ import tomllib
 BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
 RELEASE = re.compile(r"^v[0-9]{1,4}$")
-CHECKS = ("first_line", "contains", "settings_hook", "exists")
+CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
 FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny")
@@ -115,8 +115,20 @@ def forbidden(config):
             config.at_root(config.data_dir)]
 
 
-def expand(config, manifest):
-    """-> list of (path, check, expect, what). Refuses a malformed manifest or a path no window may open."""
+def kit_file(release, rel):
+    """A kit file's bytes as the release has them (`git show <tag>:<path>`), or the checkout's when release is None."""
+    if release is None:
+        with open(os.path.join(KIT, rel), "rb") as handle:
+            return handle.read()
+    r = subprocess.run(["git", "-C", KIT, "show", "%s:%s" % (release, rel)], capture_output=True)
+    if r.returncode != 0:
+        raise FileNotFoundError(rel)
+    return r.stdout
+
+
+def expand(config, manifest, release=None):
+    """-> list of (path, check, expect, what). Refuses a malformed manifest or a path no window may open. A same_as change's
+    expect is a kit file (agents/trade/review.md), read as the release has it: the file must be byte for byte that one."""
     refuse = lib().refuse
     changes = manifest.get("change", [])
     if not isinstance(changes, list):
@@ -147,7 +159,15 @@ def expand(config, manifest):
                 bad = os.path.realpath(bad)
                 if real == bad or real.startswith(bad + os.sep):
                     refuse("manifest: change %d: %s is never opened by an update window" % (n, path))
-            out.append({"path": path, "check": check, "expect": expect, "event": change.get("event"), "what": change["what"], "agent": stem})
+            item = {"path": path, "check": check, "expect": expect, "event": change.get("event"), "what": change["what"], "agent": stem}
+            if check == "same_as":
+                if os.path.isabs(expect) or ".." in expect.split("/"):
+                    refuse("manifest: change %d: same_as names a kit file by its path in the kit, not %r" % (n, expect))
+                try:
+                    item["want"] = kit_file(release, expect)
+                except (OSError, FileNotFoundError):
+                    refuse("manifest: change %d: the kit has no %s" % (n, expect))
+            out.append(item)
     return out
 
 
@@ -172,6 +192,9 @@ def read_back(change):
         return "missing"
     if change["check"] == "exists":
         return None
+    if change["check"] == "same_as":
+        with open(path, "rb") as handle:
+            return None if handle.read() == change["want"] else "differs from the kit's %s" % change["expect"]
     with open(path, encoding="utf-8", errors="replace") as handle:
         text = handle.read()
     if change["check"] == "first_line":
@@ -578,7 +601,7 @@ def apply_release(argv, ctx, config):
 
     # 2. the manifest, from the tag, and the machine's other factories, before anything changes
     manifest = read_manifest_at(release)
-    changes = expand(config, manifest) if manifest else []
+    changes = expand(config, manifest, release) if manifest else []
     # a change already in place needs no window: a factory made at this release holds them all, millwright or not
     in_place = [c for c in changes if read_back(c) is None]
     changes = [c for c in changes if read_back(c) is not None]
@@ -687,21 +710,28 @@ def apply_release(argv, ctx, config):
 def verify(argv, ctx, config):
     refuse = lib().refuse
     path = window_path(config)
+    window = True
     try:
         with open(path, encoding="utf-8") as handle:
-            window = json.load(handle)
-        release = window["release"]
+            release = json.load(handle)["release"]
     except FileNotFoundError:
-        refuse("no update window is open")
+        # no window: the same read-back of what the installed release holds, for the owner's schedule (cron) as much as
+        # by hand; nothing is closed (the v10 review: verify should not run only on demand)
+        window, release = False, config.kit_release
+        if not release:
+            refuse("no update window is open and no release is installed (project.kit_release): nothing to check")
+        print("no update window is open: checking what %s installed" % release)
     except (OSError, ValueError, KeyError, TypeError) as problem:
-        window, release = None, None
+        release = None
         print("the window file is unreadable (%s); closing it" % problem)
     failures = []
     if release:
         manifest_file = os.path.join(KIT, "upgrades", "%s.toml" % release)
         try:
             with open(manifest_file, "rb") as handle:
-                changes = expand(config, tomllib.load(handle))
+                changes = expand(config, tomllib.load(handle), release)
+        except FileNotFoundError:
+            changes = []
         except (OSError, tomllib.TOMLDecodeError) as problem:
             changes = []
             failures.append("manifest %s unreadable: %s" % (manifest_file, problem))
@@ -732,10 +762,12 @@ def verify(argv, ctx, config):
             failures.append(repo)
         else:
             print("  ok   merge trigger %s" % repo)
-    os.remove(path)
-    print("window closed")
+    if window:
+        os.remove(path)
+        print("window closed")
     if failures:
-        raise lib().Failed("%d check(s) failed; the window is closed. Fix by hand, or re-run the release" % len(failures))
+        raise lib().Failed("%d check(s) failed%s. Fix by hand, or re-run the release" % (
+            len(failures), "; the window is closed" if window else ""))
 
 
 def body(argv, ctx, config):

@@ -43,7 +43,9 @@ file lives in a repository, and the vault and its `Conformance/` get none. A rep
 hook path another factory set, is refused before anything changes. The write fence refuses any agent's command that
 names `core.hooksPath` and any hand edit of a `.git/config`.
 
-`factory verify` also checks the managed settings and this factory's registry entry and pin.
+`factory verify` also checks the managed settings, this factory's registry entry and pin, and every crew repository's
+hook path. With no window open it runs the same read-back of what `project.kit_release` installed and closes nothing,
+so the owner can run it on a schedule (a line in their own crontab, say `factory verify` hourly); exit 1 names each failure.
 
 ## Format
 
@@ -72,6 +74,7 @@ expect = "{hooks}/drain_inbox/drain-inbox.sh {stem}"
 | `contains` | the file contains `expect` |
 | `settings_hook` | the settings file has a hook on `event` whose command is exactly `expect` |
 | `exists` | the file exists (`expect` not needed) |
+| `same_as` | the file is byte for byte the kit's file `expect` names (a path in the kit, `agents/trade/review.md`), as the release has it at its tag. For kit-owned files: a check for a string in them passes a rewritten one |
 
 Placeholders in `path` and `expect`, filled per agent: `{stem}`, `{type}`, `{dir}`, `{model}`, `{root}`,
 `{kit}`, `{hooks}`, `{roots}`, `{vault}`, `{correspondence}`. An unknown placeholder refuses the release.

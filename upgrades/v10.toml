@@ -7,29 +7,29 @@ release = "v10"
 what = "a trade's test-maker: one tagged test per requirement, before any code"
 agents = "type:trade"
 path = "{dir}/.claude/agents/test-maker.md"
-check = "contains"
-expect = "name: test-maker"
+check = "same_as"
+expect = "agents/trade/test-maker.md"
 
 [[change]]
 what = "a trade's implementation: the code, never a frozen test"
 agents = "type:trade"
 path = "{dir}/.claude/agents/implementation.md"
-check = "contains"
-expect = "name: implementation"
+check = "same_as"
+expect = "agents/trade/implementation.md"
 
 [[change]]
 what = "a trade's review: read-only checks"
 agents = "type:trade"
 path = "{dir}/.claude/agents/review.md"
-check = "contains"
-expect = "name: review"
+check = "same_as"
+expect = "agents/trade/review.md"
 
 [[change]]
 what = "a trade's triage: whether a notice affects one repository, on haiku"
 agents = "type:trade"
 path = "{dir}/.claude/agents/triage.md"
-check = "contains"
-expect = "name: triage"
+check = "same_as"
+expect = "agents/trade/triage.md"
 
 [[change]]
 what = "a trade's settings allow the test-maker"
@@ -65,3 +65,10 @@ agents = "type:trade"
 path = "{dir}/.claude/settings.json"
 check = "contains"
 expect = "\"{vault}\""
+
+[[change]]
+what = "a trade's settings deny every other subagent, the built-ins and the old crew included"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"Agent(general-purpose)\""
