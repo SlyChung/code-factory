@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "usage_gate"))
 import factory_config  # noqa: E402
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "d8d29b70b3b22d21"
+BASH_SCAN_PIN = "3b6ca4945d64091e"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 RULES = {

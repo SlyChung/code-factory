@@ -141,6 +141,55 @@ class TheVaultReadsNoCode(ReadFence):
                 self.refused("vault", "Bash", {"command": command}, "VAULT_BASH")
 
 
+class TheReviewOfV10(ReadFence):
+    """The forms the v10 review reproduced (SlyChung/code-factory#1), each refused now."""
+
+    def test_the_vault_reads_no_crew_through_a_folder_operand(self):
+        for command in ("diff -rN .. Specs", "diff -r ../shop Specs", "git diff --no-index .. Specs", "cp -r .. /tmp/x",
+                        "du -a ..", "wc -l .. ", "cat ..", "diff .. Specs"):
+            with self.subTest(command=command):
+                code, err = self.run_hook("vault", "Bash", {"command": command})
+                self.assertEqual(code, 2, command)
+                self.assertTrue("[CODE_BLIND]" in err or "[VAULT_BASH]" in err, err)
+
+    def test_the_vault_runs_no_program_through_an_option(self):
+        for command in ("rg --pre bash -e '' Specs/x.sh", "rg --pre=bash x", "rg -z x Specs", "rg --search-zip x",
+                        "sort --compress-program=bash Home.md", "sort --compress-program bash Home.md",
+                        "git grep -Obash x", "git grep --open-files-in-pager=bash x", "git grep -O bash x",
+                        "grep -f patterns.txt Specs", "ls --color=always --hyperlink Specs", "tree --fromfile list",
+                        "find Specs -fprint ../shop/x", "date -f list.txt", "wc --files0-from=list", "file -z Home.md",
+                        "git log --output=../shop/x", "git diff --ext-diff", "git commit --no-verify -m x",
+                        "git show --textconv HEAD:Home.md", "head --unknown Home.md", "cat -Z Home.md"):
+            with self.subTest(command=command):
+                self.refused("vault", "Bash", {"command": command}, "VAULT_BASH")
+
+    def test_the_vault_s_ordinary_commands_still_pass(self):
+        for command in ("ls -la Specs", "head -n 5 Home.md", "tail -20 Home.md", "grep -rn -e clock -i Specs",
+                        "rg -n -i clock Specs", "sort -k 2 -t , Home.md", "find Specs -name '*.md' -type f",
+                        "git log -p -n 3 --stat -- Specs", "git diff --stat HEAD~1", "git commit -m 'spec: x'",
+                        "git grep -n clock", "wc -w Specs/*.md", "diff -u Home.md Rules.md", "du -sh Specs",
+                        "git status --short", "mkdir -p Decisions", "cut -d , -f 1 Home.md", "date -u +%F"):
+            with self.subTest(command=command):
+                self.allowed("vault", "Bash", {"command": command})
+
+    def test_a_trade_reads_no_overlay_through_git_in_the_vault(self):
+        vault = self.P("vault")
+        for command in ("git -C %s show HEAD:_roots/store.md" % vault, "git -C %s log -p" % vault,
+                        "git -C %s grep store" % vault, "cd %s && git show HEAD:_roots/vault.md" % vault,
+                        "git --git-dir=%s/.git cat-file -p HEAD" % vault, "git -C %s archive HEAD" % vault,
+                        "git -C %s/Specs log -p" % vault):
+            with self.subTest(command=command):
+                self.refused("shop", "Bash", {"command": command}, "OVERLAY")
+        self.allowed("shop", "Bash", {"command": "git log -p"})          # its own repository's history is its own
+
+    def test_a_trade_s_read_the_hook_cannot_resolve_is_refused(self):
+        for command in ("F=%s; cat $F" % self.P("vault/_roots/store.md"), "cat $(echo x)", "head \"$FILE\"",
+                        "grep x $DIR/*.md"):
+            with self.subTest(command=command):
+                self.refused("shop", "Bash", {"command": command}, "OVERLAY")
+        self.allowed("shop", "Bash", {"command": "PYTHONPATH=x python3 -m pytest $ARGS"})
+
+
 class ATradeReadsOnlyItsOwnOverlay(ReadFence):
     def test_its_own_overlay_the_shared_pages_and_the_spec(self):
         for path in ("vault/_roots/shop.md", "vault/_roots/STYLE.md", "vault/Specs/Clock.md", "vault/Home.md",

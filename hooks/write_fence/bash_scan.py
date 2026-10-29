@@ -36,9 +36,11 @@ What it reports
                 reading its commands from a pipe). decision.py refuses these for every
                 agent, with a message that names the cause.
     Seen        every simple command the text runs, wrappers and nested ones included: its
-                name, the directory it runs in, its words as written, and whether it carries
-                a variable assignment or a run-time value in a word or a redirection. The read
-                hook holds the vault's Bash to an allowed list with these (V5).
+                name, the directory it runs in, its words after quote removal, the variable
+                assignments before it, and whether a word or a redirection holds a run-time
+                value. A statement that only assigns is a Seen with no name. The read hook
+                holds the vault's Bash to an allowed list with these, and the fence reads the
+                assignments (V5, and the v10 review).
 """
 
 import glob
@@ -82,11 +84,12 @@ class Unresolved:
 @dataclass
 class Seen:
     """One simple command the text runs."""
-    name: str
+    name: str               # "" for a statement that only assigns
     cwd: str
-    args: list              # the words after the name, as written
+    args: list              # the words after the name, after quote removal
     assigned: bool = False  # VAR=value words before the name
     expanded: bool = False  # a word or a redirection holds a variable, a substitution or another run-time value
+    assignments: list = field(default_factory=list)  # the VAR=value words before the name, after quote removal
 
 
 @dataclass
@@ -778,9 +781,12 @@ class Scanner:
             return cwd
 
         stripped = self.strip_assignments(words)
+        assignments = [word.text for word in words[:len(words) - len(stripped)]]
         if not stripped:
+            if assignments:
+                self.result.commands.append(Seen("", cwd, [], True, any(w.expanded for w in words), assignments))
             return cwd
-        self.assigned = len(stripped) != len(words)
+        self.assigned = assignments
         return self.scan_words(stripped, command, cwd, depth)
 
     def strip_assignments(self, words):
@@ -840,10 +846,12 @@ class Scanner:
 
         name = os.path.basename(head.text)
         args = words[1:]
+        assigned = getattr(self, "assigned", None) or []
         self.result.commands.append(Seen(
-            name, cwd, [word.raw for word in args], getattr(self, "assigned", False),
-            any(word.expanded for word in args) or any(r.target is not None and r.target.expanded for r in command.redirects)))
-        self.assigned = False
+            name, cwd, [word.text for word in args], bool(assigned),
+            any(word.expanded for word in args) or any(r.target is not None and r.target.expanded for r in command.redirects),
+            list(assigned)))
+        self.assigned = None
 
         if name in WRAPPERS_WITH_OPTIONS:
             inner = self.strip_wrapper(name, args)

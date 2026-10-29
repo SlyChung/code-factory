@@ -6,13 +6,14 @@ stdin JSON: tool_name, tool_input, cwd. exit 0 allow, exit 2 refuse (reason on s
 The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS or Bash call; it judges nothing else.
 
 - **The vault** never reads a repository in any trade's crew (each trade's dir and also_dirs): not a file in one, not a
-  search or a listing that reaches into one, not a command run inside one. Its Bash is an allowed list: every command
-  the text runs is one of VAULT_COMMANDS, with no assignment before it and no run-time value in it, git only with the
-  subcommands in GIT_SUBCOMMANDS and none of the options that run or redirect it, and nothing that follows links.
-  What a script would open cannot be seen, so the vault runs none (OPEN Q9's default).
+  folder that holds one (a plain listing of its names excepted), not a command run inside one. Its Bash is an allow-list
+  of commands and of their options (VAULT_OPTIONS, GIT_OPTIONS, the find tests): anything not listed is refused, so no
+  option runs a program, follows a link or reads a file named in its value; no assignment, no run-time value. What a
+  script would open cannot be seen, so the vault runs none (OPEN Q9's default).
 - **A trade** never reads another agent's overlay (<roots>/<stem>.md for any stem but its own), nor searches a folder
-  that holds one. Its Bash is read as the write fence reads it: the paths the text names. A script it runs can still
-  open an overlay; that part is a charter rule.
+  that holds one, nor runs git against the vault's repository, whose history holds every overlay. A reading command
+  given a word the hook cannot resolve is refused. Otherwise its Bash is read as the write fence reads it: the paths
+  the text names. A script it runs can still open an overlay; that part is a charter rule.
 - **The orchestrator, the inspector and the millwright** read everything.
 
 Usage: hook.py (--agent NAME | --managed [--strict]) [--config FACTORY_TOML] [--tmp-dir DIR]
@@ -35,22 +36,153 @@ RULES = {
     "OVERLAY": "a trade reads its own overlay and no other agent's",
 }
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
-VAULT_COMMANDS = frozenset((
-    "ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "rg", "find", "sort", "uniq", "cut", "tr", "diff",
-    "comm", "stat", "file", "du", "tree", "basename", "dirname", "realpath", "readlink", "pwd", "echo", "printf", "true",
-    "false", "test", "date", "cd", "mkdir", "mv", "cp", "rm", "rmdir", "touch", "git"))
-GIT_SUBCOMMANDS = frozenset((
-    "status", "add", "commit", "log", "diff", "show", "mv", "rm", "restore", "reset", "ls-files", "grep", "blame",
-    "rev-parse", "branch", "switch", "stash"))
-GIT_SAFE_OPTIONS = ("--no-pager", "-P", "--literal-pathspecs", "--no-optional-locks")
-# options that make a command follow links out of the folder it was pointed at, by command; a short letter also counts
-# inside a cluster such as -rnR
-FOLLOWS = {"grep": ("-R", "--dereference-recursive"), "egrep": ("-R", "--dereference-recursive"),
-           "fgrep": ("-R", "--dereference-recursive"), "rg": ("-L", "--follow"), "find": ("-L", "-H", "-follow"),
-           "tree": ("-l",), "cp": ("-L", "-H", "-s", "--dereference", "--symbolic-link"), "du": ("-L", "--dereference"),
-           "ls": ("-L", "--dereference"), "stat": ("-L", "--dereference"), "wc": ("--files0-from",),
-           "sort": ("--files0-from",)}
-FIND_RUNS = ("-exec", "-execdir", "-ok", "-okdir")
+
+# The vault's Bash, an allow-list of commands and of their options (the v10 review: a list of options to refuse does
+# not fail closed). For each command: (short letters taking no value, short letters taking a value, long options taking
+# no value, long options taking a value; a long option may be in both when its value is optional). Anything else is
+# refused. None of these runs a program, follows a link, or reads a file named in an option's value.
+_GREP = ("rnilLcvwxohHEFsqI", "eABCm",
+         ("--recursive", "--line-number", "--ignore-case", "--files-with-matches", "--files-without-match", "--count",
+          "--invert-match", "--word-regexp", "--line-regexp", "--only-matching", "--extended-regexp", "--fixed-strings",
+          "--no-messages", "--quiet", "--color", "--colour", "--no-filename", "--with-filename"),
+         ("--include", "--exclude", "--exclude-dir", "--regexp", "--after-context", "--before-context", "--context",
+          "--max-count", "--color", "--colour"))
+VAULT_OPTIONS = {
+    "ls": ("aAlhRtrSd1Fi", "", ("--all", "--almost-all", "--human-readable", "--recursive", "--directory", "--classify"), ()),
+    "cat": ("nbsAETv", "", ("--number", "--number-nonblank", "--squeeze-blank", "--show-all"), ()),
+    "head": ("qv", "nc", ("--quiet", "--verbose"), ("--lines", "--bytes")),
+    "tail": ("qv", "nc", ("--quiet", "--verbose"), ("--lines", "--bytes")),
+    "wc": ("lwcmL", "", ("--lines", "--words", "--bytes", "--chars", "--max-line-length"), ()),
+    "grep": _GREP, "egrep": _GREP, "fgrep": _GREP,
+    "rg": ("nilcvwFsSuHoN", "egtABCm",
+           ("--line-number", "--ignore-case", "--files-with-matches", "--count", "--invert-match", "--word-regexp",
+            "--fixed-strings", "--case-sensitive", "--smart-case", "--hidden", "--no-ignore", "--files", "--no-heading",
+            "--heading", "--with-filename", "--no-filename", "--only-matching", "--color"),
+           ("--glob", "--iglob", "--type", "--regexp", "--after-context", "--before-context", "--context", "--max-count",
+            "--color")),
+    "sort": ("nrufhbVs", "kt", ("--numeric-sort", "--reverse", "--unique", "--ignore-case", "--human-numeric-sort",
+                               "--version-sort", "--stable"), ("--key", "--field-separator")),
+    "uniq": ("cdui", "fs", ("--count", "--repeated", "--unique", "--ignore-case"), ("--skip-fields", "--skip-chars")),
+    "cut": ("s", "dfcb", ("--complement", "--only-delimited"), ("--delimiter", "--fields", "--characters", "--bytes")),
+    "tr": ("dscC", "", (), ()),
+    "diff": ("uqrNwbBiyac", "U", ("--brief", "--recursive", "--new-file", "--ignore-all-space", "--ignore-case",
+                                  "--side-by-side", "--unified", "--text"), ("--unified",)),
+    "comm": ("123", "", (), ()),
+    "stat": ("t", "c", ("--terse",), ("--format", "--printf")),
+    "file": ("bi", "", ("--brief", "--mime"), ()),
+    "du": ("shacx", "d", ("--summarize", "--human-readable", "--all", "--total", "--one-file-system"), ("--max-depth",)),
+    "tree": ("adfiF", "LIP", (), ()),
+    "basename": ("a", "s", ("--multiple",), ("--suffix",)),
+    "dirname": ("", "", (), ()),
+    "realpath": ("emsq", "", ("--canonicalize-existing", "--canonicalize-missing", "--no-symlinks", "--quiet"),
+                 ("--relative-to",)),
+    "readlink": ("femnq", "", (), ()),
+    "pwd": ("PL", "", (), ()),
+    "echo": ("neE", "", (), ()),
+    "printf": ("", "", (), ()),
+    "true": ("", "", (), ()),
+    "false": ("", "", (), ()),
+    "date": ("uIR", "d", ("--utc", "--iso-8601", "--rfc-email"), ("--date",)),
+    "cd": ("PL", "", (), ()),
+    "mkdir": ("pv", "m", ("--parents", "--verbose"), ("--mode",)),
+    "mv": ("vnfT", "", ("--verbose", "--no-clobber", "--force"), ()),
+    "cp": ("rRvnpaT", "", ("--recursive", "--verbose", "--no-clobber", "--preserve", "--archive"), ()),
+    "rm": ("rRfvd", "", ("--recursive", "--force", "--verbose", "--dir"), ()),
+    "rmdir": ("pv", "", ("--parents", "--verbose", "--ignore-fail-on-non-empty"), ()),
+    "touch": ("cam", "", ("--no-create",), ()),
+}
+NUMERIC_COUNT = ("head", "tail")  # -5 means five lines
+VAULT_COMMANDS = frozenset(set(VAULT_OPTIONS) | {"test", "[", "find", "git"})
+# find: its tests and actions, without a value and with one; never -exec, -ok, -fprint, -L, -H, -follow
+FIND_PLAIN = frozenset(("-print", "-print0", "-empty", "-not", "!", "(", ")", "-o", "-a", "-and", "-or", "-prune",
+                        "-delete", "-true", "-false", "-depth", "-xdev", "-P"))
+FIND_VALUED = frozenset(("-name", "-iname", "-path", "-ipath", "-wholename", "-type", "-maxdepth", "-mindepth", "-mtime",
+                         "-mmin", "-size", "-newer", "-perm", "-regex", "-iregex"))
+# git: the options before the subcommand, then each subcommand's own (as VAULT_OPTIONS; -<number> is a count for log)
+GIT_GLOBAL_PLAIN = ("--no-pager", "-P", "--literal-pathspecs", "--no-optional-locks")
+GIT_OPTIONS = {
+    "status": ("sbuz", "", ("--short", "--branch", "--porcelain", "--long", "--ignored", "--untracked-files"),
+               ("--untracked-files", "--porcelain")),
+    "add": ("Auvnf", "", ("--all", "--update", "--verbose", "--dry-run", "--force", "--intent-to-add"), ()),
+    "commit": ("aqvs", "mF", ("--amend", "--no-edit", "--quiet", "--all", "--signoff", "--allow-empty"),
+               ("--message", "--file")),
+    "log": ("pq", "nSG", ("--stat", "--oneline", "--graph", "--decorate", "--all", "--follow", "--name-only",
+                          "--name-status", "--patch", "--no-patch", "--reverse", "--first-parent", "--no-merges",
+                          "--shortstat", "--numstat", "--abbrev-commit"),
+            ("--format", "--pretty", "--since", "--until", "--after", "--before", "--author", "--grep", "--max-count")),
+    "diff": ("Rw", "U", ("--stat", "--cached", "--staged", "--name-only", "--name-status", "--word-diff", "--shortstat",
+                         "--numstat", "--color", "--no-color", "--patch", "--ignore-all-space"),
+             ("--unified", "--word-diff", "--color", "--diff-filter")),
+    "show": ("s", "", ("--stat", "--name-only", "--name-status", "--oneline", "--no-patch", "--patch", "--color",
+                       "--no-color", "--abbrev-commit"), ("--format", "--pretty", "--color")),
+    "mv": ("fnkv", "", ("--force", "--dry-run", "--verbose"), ()),
+    "rm": ("rfnq", "", ("--cached", "--force", "--dry-run", "--quiet"), ()),
+    "restore": ("SWq", "s", ("--staged", "--worktree", "--quiet"), ("--source",)),
+    "reset": ("q", "", ("--soft", "--mixed", "--hard", "--quiet", "--keep", "--merge"), ()),
+    "ls-files": ("cdmoisuz", "", ("--cached", "--deleted", "--modified", "--others", "--ignored", "--stage",
+                                  "--exclude-standard", "--full-name"), ()),
+    "grep": ("nilLcwvEFhIq", "eABC", ("--line-number", "--ignore-case", "--files-with-matches", "--count",
+                                      "--word-regexp", "--invert-match", "--extended-regexp", "--fixed-strings",
+                                      "--cached", "--untracked", "--no-color", "--color"),
+             ("--regexp", "--after-context", "--before-context", "--context", "--color")),
+    "blame": ("wsle", "L", ("--show-email",), ()),
+    "rev-parse": ("q", "", ("--show-toplevel", "--abbrev-ref", "--verify", "--short", "--git-dir",
+                            "--is-inside-work-tree", "--show-prefix", "--symbolic-full-name"), ("--short",)),
+    "branch": ("avrdl", "", ("--list", "--all", "--verbose", "--show-current", "--delete", "--remotes", "--merged",
+                             "--no-merged"), ()),
+    "switch": ("q", "c", ("--quiet", "--detach"), ("--create",)),
+    "stash": ("uq", "m", ("--include-untracked", "--quiet", "--keep-index"), ("--message",)),
+}
+GIT_SUBCOMMANDS = frozenset(GIT_OPTIONS)
+GIT_FILE_VALUES = {"commit": ("-F", "--file")}  # options whose value is a file git reads: judged as a read
+# A trade's reading commands: given a word the hook cannot resolve (a variable, a substitution), they are refused, since
+# what they would open cannot be seen (the v10 review). Other commands with such words pass, as the write fence lets them.
+TRADE_READERS = frozenset(("cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "sed", "awk", "gawk",
+                           "cut", "sort", "uniq", "wc", "diff", "cmp", "comm", "cp", "tac", "nl", "od", "xxd", "hexdump",
+                           "strings", "base64", "file", "paste", "join", "fold", "fmt", "column", "bat", "view"))
+
+
+class Unrecognised(Exception):
+    """An option the allow-list does not hold."""
+
+
+def check_options(name, args, spec, numeric=False):
+    """Every option in args is one the spec allows. -> the operands, with each option's value left out. Raises
+    Unrecognised. After `--` everything is an operand."""
+    plain, valued, longs, long_valued = spec
+    operands, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            operands += args[i + 1:]
+            break
+        if a.startswith("--"):
+            key, eq, _ = a.partition("=")
+            if eq and key in long_valued:
+                pass
+            elif not eq and key in longs:
+                pass
+            elif not eq and key in long_valued:
+                i += 1
+            else:
+                raise Unrecognised("%s %s" % (name, a))
+        elif a.startswith("-") and len(a) > 1:
+            if numeric and a[1:].isdigit():
+                i += 1
+                continue
+            letters = a[1:]
+            for j, letter in enumerate(letters):
+                if letter in plain:
+                    continue
+                if letter in valued:
+                    if j == len(letters) - 1:
+                        i += 1
+                    break
+                raise Unrecognised("%s -%s" % (name, letter))
+        else:
+            operands.append(a)
+        i += 1
+    return operands
 
 
 class Refusal(Exception):
@@ -76,18 +208,6 @@ def under(path, base):
     return path == base or path.startswith(base.rstrip(os.sep) + os.sep)
 
 
-def follows(name, args):
-    flags = FOLLOWS.get(name, ())
-    for arg in args:
-        if arg in flags or any(arg.startswith(f + "=") for f in flags if f.startswith("--")):
-            return arg
-        if arg.startswith("-") and not arg.startswith("--") and name not in ("find",):
-            letters = [f[1] for f in flags if len(f) == 2 and f.startswith("-")]
-            if any(letter in arg[1:] for letter in letters):
-                return arg
-    return None
-
-
 class Reader:
     def __init__(self, config, agent, cwd, home, tmp):
         if agent not in config.agents:
@@ -97,6 +217,7 @@ class Reader:
         self.crews = sorted({os.path.realpath(config.at_root(d)) for a in config.agents.values() if a["type"] == "trade"
                              for d in [a["dir"]] + a["also_dirs"]})
         self.roots = os.path.realpath(config.roots)
+        self.vault = os.path.realpath(config.vault_dir)
         self.others = sorted(os.path.join(self.roots, stem + ".md") for stem in config.agents if stem != agent)
 
     def resolve(self, raw, base=None):
@@ -112,10 +233,12 @@ class Reader:
         """Raises Refusal when this agent may not read the path (recursive: a search or listing that descends into it)."""
         for path in (literal, real):
             if self.kind == "vault":
+                # a path in a crew, or any read of a folder that holds one (a plain listing of its names excepted): a
+                # command given a folder may read every file below it (diff -r, cp -r, du, git diff --no-index)
                 for crew in self.crews:
-                    if under(path, crew) or (recursive and under(crew, path)):
+                    if under(path, crew) or (under(crew, path) and (content or recursive)):
                         raise Refusal("CODE_BLIND", "%s %s %s, a repository in a trade's crew" % (
-                            path, "is in" if under(path, crew) else "reaches into", crew))
+                            path, "is in" if under(path, crew) else "holds", crew))
             elif self.kind == "trade" and content:
                 for other in self.others:
                     if path == other or (recursive and under(other, path) and os.path.exists(other)):
@@ -166,6 +289,9 @@ class Reader:
                 self.judge_vault_command(seen)
             if scan.unresolved:
                 raise Refusal("VAULT_BASH", "%s: %s" % (scan.unresolved[0].operation, scan.unresolved[0].note))
+        else:
+            for seen in scan.commands:
+                self.judge_trade_command(seen)
         for access in scan.accesses:
             content = access.operation in ("read", "search", "maybe_read")
             recursive = access.recursive or access.operation == "search"
@@ -174,6 +300,8 @@ class Reader:
 
     def judge_vault_command(self, seen):
         name, args = seen.name, seen.args
+        if not name:
+            raise Refusal("VAULT_BASH", "a variable assignment: nothing the vault runs is computed at run time")
         if name not in VAULT_COMMANDS:
             raise Refusal("VAULT_BASH", "`%s` is not on the vault's allowed list (%s)" % (name, ", ".join(sorted(VAULT_COMMANDS))))
         if seen.assigned:
@@ -182,34 +310,91 @@ class Reader:
             raise Refusal("VAULT_BASH", "`%s` has a word or redirection computed at run time" % name)
         if seen.cwd is None:
             raise Refusal("VAULT_BASH", "`%s` runs in a directory the command text does not fix" % name)
-        self.judge_path(os.path.normpath(seen.cwd), os.path.realpath(seen.cwd), recursive=False)
-        flag = follows(name, args)
-        if flag:
-            raise Refusal("VAULT_BASH", "`%s %s` follows links out of the folder it was pointed at" % (name, flag))
-        if name == "find":
-            runs = [a for a in args if a in FIND_RUNS]
-            if runs:
-                raise Refusal("VAULT_BASH", "`find %s` runs a command on what it finds" % runs[0])
-        if name == "git":
-            self.judge_git(seen)
+        self.judge_path(os.path.normpath(seen.cwd), os.path.realpath(seen.cwd), recursive=False, content=False)
+        try:
+            if name in VAULT_OPTIONS:
+                check_options(name, args, VAULT_OPTIONS[name], numeric=name in NUMERIC_COUNT)
+            elif name == "find":
+                self.judge_find(args)
+            elif name == "git":
+                self.judge_git(seen)
+        except Unrecognised as option:
+            raise Refusal("VAULT_BASH", "`%s` is not an option on the vault's allowed list: only listed options run, so "
+                          "none runs a program, follows a link or reads a file named in its value" % option)
+
+    @staticmethod
+    def judge_find(args):
+        i = 0
+        while i < len(args):
+            a = args[i]
+            if a in FIND_VALUED:
+                i += 2
+                continue
+            if a.startswith("-") or a in ("!", "(", ")"):
+                if a not in FIND_PLAIN:
+                    raise Unrecognised("find %s" % a)
+            i += 1
 
     def judge_git(self, seen):
-        args, index = seen.args, 0
+        args, index, base = seen.args, 0, seen.cwd
         while index < len(args) and args[index].startswith("-"):
             option = args[index]
             if option == "-C" and index + 1 < len(args):
-                self.judge_path(*self.resolve(args[index + 1], seen.cwd), recursive=True)
+                literal, real = self.resolve(args[index + 1], base)
+                self.judge_path(literal, real, recursive=True)
+                base = real
                 index += 2
                 continue
-            if option not in GIT_SAFE_OPTIONS:
-                raise Refusal("VAULT_BASH", "`git %s` is an option the vault's git does not take (it can run or redirect git)" % option)
+            if option not in GIT_GLOBAL_PLAIN:
+                raise Unrecognised("git %s" % option)
             index += 1
         sub = args[index] if index < len(args) else None
         if sub not in GIT_SUBCOMMANDS:
             raise Refusal("VAULT_BASH", "`git %s` is not a subcommand the vault's git runs (%s)" % (sub, ", ".join(sorted(GIT_SUBCOMMANDS))))
         rest = args[index + 1:]
-        if any(a in ("--ext-diff", "--textconv") or a.startswith(("--exec", "--upload-pack", "--receive-pack")) for a in rest):
-            raise Refusal("VAULT_BASH", "`git %s` with an option that runs a program" % sub)
+        check_options("git " + sub, rest, GIT_OPTIONS[sub], numeric=sub == "log")
+        flags = GIT_FILE_VALUES.get(sub, ())
+        for i, a in enumerate(rest):
+            value = None
+            if a in flags and i + 1 < len(rest):
+                value = rest[i + 1]
+            elif a.startswith("--") and a.partition("=")[0] in flags and "=" in a:
+                value = a.partition("=")[2]
+            elif len(a) > 2 and a[:2] in flags:
+                value = a[2:]
+            if value:
+                literal, real = self.resolve(value, base)
+                self.judge_path(literal, real, recursive=False)
+
+    def judge_trade_command(self, seen):
+        """A trade: no git against the vault's repository (its history holds every overlay), and no reading command given
+        a word the hook cannot resolve."""
+        if seen.name == "git":
+            targets, args, i = [seen.cwd], seen.args, 0
+            while i < len(args) and args[i].startswith("-"):
+                a = args[i]
+                if a == "-C" and i + 1 < len(args):
+                    targets.append(os.path.join(targets[-1] or self.cwd, args[i + 1]))
+                    i += 2
+                    continue
+                for flag in ("--git-dir", "--work-tree"):
+                    if a.startswith(flag + "="):
+                        targets.append(os.path.join(targets[0] or self.cwd, a.split("=", 1)[1]))
+                    elif a == flag and i + 1 < len(args):
+                        targets.append(os.path.join(targets[0] or self.cwd, args[i + 1]))
+                        i += 1
+                i += 1
+            for assignment in seen.assignments:
+                key, _, value = assignment.partition("=")
+                if key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"):
+                    targets.append(os.path.join(seen.cwd or self.cwd, value))
+            for target in targets:
+                if target and under(os.path.realpath(target), self.vault):
+                    raise Refusal("OVERLAY", "git in the vault's repository (%s) reads its history, every overlay in it "
+                                  "included; read the vault's pages as files" % target)
+        if seen.name in TRADE_READERS and seen.expanded:
+            raise Refusal("OVERLAY", "`%s` is given a word the read hook cannot resolve (a variable or a substitution), so "
+                          "what it would open cannot be checked; name the file" % seen.name)
 
 
 def run(argv, stdin_text, environment):
