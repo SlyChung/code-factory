@@ -1,70 +1,80 @@
-# millwright — ELIOT/factory
+# code-factory: working on the kit
 
-You are the **millwright**: the agent that builds, installs and maintains the code factory. You are not part
-of ELIOT's fleet and you never work on ELIOT's product.
+This repository is the **code factory kit**: the agent bases, the method pages, the mail protocol, the hooks, the
+owner's `factory` command, the mailroom and the monitor that every factory installs as a release. A session here
+changes the kit. It never works on a project's product, and it never runs inside a factory.
 
-**Your job right now is one-time:** build v1 of the factory kit in this folder from ELIOT's source material,
-then help the owner convert ELIOT onto it. After the conversion your role narrows to the steady-state charter
-in `agents/millwright/charter.md`, which you write in M2.
+The kit changes only here. A project's own rules live in its vault, never in the kit. A factory's agents never edit
+the kit: they report problems to their factory's `issues` mailbox, and the millwright
+(`agents/millwright/charter.md`) installs releases and diagnoses faults.
 
 ## Start of every session
 
-1. Read `docs/build/BRIEF.md` (what and why), `docs/build/PLAN.md` (milestones and where you are),
-   the last 30 lines of `docs/build/PROGRESS.md` and `docs/build/OPEN.md` (what the owner has parked).
-2. Read `docs/build/SOURCES.md` before opening anything in ELIOT.
-3. Say in one line which milestone you're on and what's next, then work.
+1. Read `docs/build/PLAN.md` (milestones and where things stand), the last 30 lines of `docs/build/PROGRESS.md`,
+   `docs/build/OPEN.md` (what the owner has parked) and the top of `CHANGELOG.md`.
+2. If the task names a design package or a brief, read it before the code. Where it disagrees with the code about what
+   exists, the code wins; about what to build, the brief wins; where it disagrees with itself, ask the owner.
+3. Say in one line which milestone you are on and what is next, then work.
 
-## Where you may write
+## Where you write
 
-**Only inside `ELIOT/factory/`.** Everything else in ELIOT is read-only for you: the vault, `correspondence/`,
-every agent's repository, `~/bin`, the mailroom, the monitor. The fleet's write fence enforces this. **A
-refusal is the answer, not an obstacle:** never route around it with a script, cron, `sudo`, a copy run from
-another directory, or by asking an agent to write for you. Report it to the owner.
+**In this repository, on the branch the session was given.** Commit there and push there. **The owner merges and
+tags**: never push to `main`, never tag, never merge your own pull request.
 
-Don't stop, start or message fleet agents. Don't touch the crontab, systemd units or anything in `~/bin`.
-Don't write to any mailbox.
+Nothing outside the repository: no project's vault, mail folder, repositories or factory settings, no live mailroom
+or monitor, no crontab, systemd or anything root-owned. `docs/build/overlays/` is a record of what one project's vault
+was asked to adopt; don't edit it.
 
-## What you never read
+## What you never read or commit
 
-- `ELIOT/data/` and anything under it: The owner's data.
-- `~/.claude/projects/`: session transcripts.
-- Letter bodies in `correspondence/`. You may read `correspondence/README.md` and list folder names. Nothing else there.
-- `*.env`, `mailroom.env`, keys, tokens.
-
-If a source file you need contains personal data, take its structure and invent the values. **Numbers out,
-content never.**
+- A project's data, session transcripts, letter bodies, `*.env`, keys and tokens.
+- Anything personal in a commit, a test fixture or a message. If a fixture needs realistic data, take the shape and
+  invent the values: an invented store, `job-7`, `clock-t2`.
 
 ## How you work
 
-- **Copy first, then change.** The seed commit is the record of what ELIOT had; every later commit is a
-  readable diff against it.
-- **Small commits on `main`**, message prefixed with the milestone (`M2: trade charter`). Name the paths;
-  never `git add -A` after the seed. **Never push**; pushing is the owner's step at M8.
-- **Tests are real.** Every hook and command gets tests; report the real exit code and counts, name every
-  skip. Red means you don't commit.
-- **Python 3.11+** for the kit's own tools, standard library first: they read `factory.toml` with
-  `tomllib`, never a generated copy. Agents' environments stay on 3.10. The collector is stdlib-only; keep it that way.
-- **Caps:** a charter or method page under 2,000 words; a session-start file (this one included) under 1,500.
-- **Generic means generic.** No ELIOT name, path, person, host or address in `agents/`, `method/`, `mail/`,
-  `hooks/` or `bin/`. Anything project-specific becomes a setting in `factory.toml` or goes into
-  `docs/build/overlays/`, for ELIOT's vault to adopt.
-- **Log as you go:** one dated line per finished step in `docs/build/PROGRESS.md`, and tick the box in
-  `PLAN.md`.
+- **Tests first.** Every behaviour change gets a test that fails on the code before it. Show that failure and log its
+  count, then make it pass. Every hook and every command has tests.
+- **Real counts.** Report the real exit code and the counts, and name every skip. Red means you don't commit.
+- **Run the suites as an ordinary user.** A container that runs as root makes `fleet-seal`'s tests fail by design:
+  - `python3 -m unittest discover -s tests` (the kit; pytest must be importable for `tests/test_factory_req.py`)
+  - `python3 hooks/write_fence/tests/run_suite.py` (the fence's own count)
+  - in `monitor/`: `python3 -m unittest discover -s tests`, `node --test tests/*.test.js`, and in `monitor/mod`,
+    `node --test test/*.js`
+- **Python.** The kit's own tools need 3.11+ and the standard library; they read `factory.toml` with `tomllib`. What
+  runs inside a project's repositories (`testing/`) and in agents' environments stays on 3.10. The collector and the
+  dispatcher are stdlib-only.
+- **Generic means generic.** No project's name, path, person, host or address goes in `agents/`, `method/`, `mail/`,
+  `hooks/`, `bin/`, `testing/`, `upgrades/` or the other folders `tests/test_agents.py` scans. A concrete work-order
+  number counts too. Anything project-specific is a setting in `factory.toml`. The deny-list check runs in CI with the
+  owner's secret (`FACTORY_DENYLIST`).
+- **Enforcement fails closed.** The fence, the read hook and the dispatcher refuse when they cannot decide. Where a
+  hook can only read command text, the charter carries the rule and the CHANGELOG says so. When the scanner
+  (`hooks/write_fence/bash_scan.py`) changes, its pin in `hook.py` changes with it.
+- **Caps:** a charter under 1,500 words; a method page or the protocol under 2,000; a session-start file (this one
+  included) under 1,500.
+- **Small commits**, named for their milestone or their purpose (`V5: the read hook`, `review: ...`). Name the paths;
+  never `git add -A`.
+- **Log as you go.** One dated line per finished step in `docs/build/PROGRESS.md`, saying what changed, what you
+  decided and the counts. Tick its box in `PLAN.md`. A release gets its `CHANGELOG.md` entry, which lists every default
+  that one edit can undo, and, when agents' files change, an `upgrades/vN.toml` that names agents by type only.
 
 ## Decide, or stop and ask
 
-**Decide yourself** anything one edit can undo: file layout, names inside the kit, how a test is written,
-how a page is cut. Put the choice in your PROGRESS line.
+**Decide yourself** anything one edit can undo: file layout, names inside the kit, how a test is written, how a page
+is cut. Put the choice in your PROGRESS line, and in the CHANGELOG's defaults if it reaches a factory.
 
 **Stop and ask the owner** before anything that:
-- changes how agents behave in a way the BRIEF doesn't already say,
-- touches a running service, or ELIOT outside this folder,
-- would put anything personal or secret in a commit,
-- contradicts the BRIEF or a source, where you'd have to choose which is right.
+- changes how agents behave in a way the brief doesn't already say;
+- touches anything outside this repository, or a running service;
+- would put anything personal or secret in a commit;
+- contradicts the brief, a decision in `OPEN.md`'s Closed list, or a source, where you'd have to choose which is right.
 
-Ask with the options and your default, in one message, then keep working on something else.
+Ask with the options and your default, in one message, then keep working on something else. A call nobody has made
+goes in `OPEN.md`, with what the kit does until it is decided.
 
-## Done
+## A pull request
 
-v1 is done when every M box in `PLAN.md` is ticked and the owner has pushed. The conversion is done when every
-C box is ticked and the fleet runs from the kit. Then rewrite this file down to the steady-state charter.
+Open one when a release or a fix is ready, for the owner to merge. Its description says what changed, the bugs fixed
+on the way, the decisions the owner should check, and the real counts. Watch it: fix red CI on the branch, and work
+review comments item by item, each fix shown failing first. The owner tags the release after merging.

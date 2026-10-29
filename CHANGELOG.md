@@ -66,7 +66,9 @@ decided, the orchestrator's two requests to the inspector go as `a reply`).
 
 From the owner on 2026-10-29: the pending list (with strict expected-to-fail and no done while a task's ID is
 listed); the vault's Bash an allowed list; the inspector never reads the vault's commits. Parked with defaults:
-OPEN Q9 (the vault runs no scripts) and Q10 (`Conformance/` its own repository, committed by the inspector).
+OPEN Q9 (the vault runs no scripts), Q10 (`Conformance/` its own repository, committed by the inspector) and Q12
+(the inspector checks every commit since the last it saw). Not built, parked: Q11 (`replaces:`, a later task changing a
+frozen requirement).
 
 Taken in the build, each logged in `docs/build/PROGRESS.md`: the list's file name and the marker forms
 (`existing=True`, `run="owner"`); `Rules.md` as the default rules and may-do page; a retired setting refused rather
@@ -75,6 +77,18 @@ subcommands; a run request's block fenced, run with `bash -e`, confirmed with no
 it rather than in it, and its result letter carrying the exit code and the log's path, never the output; a trade's
 tracked branch `main` unless `agents.<stem>.branch` says otherwise; the merge trigger typing only into a running
 session, the inspector's own range check catching what a lost poke misses.
+
+After the owner's review of the pull request (each fix shown failing first): the vault's Bash an allow-list of
+commands and of their options, and no read of a folder that holds a crew repository; a trade runs no git against the
+vault's repository and gives no reading command a word the hook cannot resolve; every agent refused any git config
+write, `git -c`, `--config-env`, `GIT_CONFIG_*`, `GIT_DIR`, `GIT_WORK_TREE` and `GIT_COMMON_DIR`, a hand edit of any
+`.git/config*`, and deleting a crew repository's `.git`; `.claude/agents/` kit-owned like settings; a run request's
+name carrying its writer; `output:` a file name in the console's own `runs/results/`, opened without following
+links; run logs 0600 in a 0700 folder, unique per run; every printed field through `visible()`; the run in a bare
+environment with stdin from `/dev/null`, and a block that runs `sudo` flagged; kit files checked by content
+(`same_as`); `factory verify` with no window for the owner's schedule; a trade's settings denying every other
+subagent; the pending list's missing-ID check strict unless `--req-partial`; the merge trigger bounded by
+`timeout 2` and naming a worktree's repository.
 
 ### Upgrading from v9
 
@@ -90,18 +104,26 @@ In this order. Every `factory` command reads `factory.toml` with the kit checkou
    `"read": true`, the managed settings (which now also refuse `factory runs`, `run` and `deny` to agents) and the
    merge trigger, sets every crew repository's hook path, and opens the window for whatever in `upgrades/v10.toml`
    is not already in place (a factory made at v10 has it all, and needs no window or millwright).
-4. **The millwright**, inside the window, gives each trade the four subagent definitions and the settings that allow
-   them and read the whole vault. The old `.claude/agents/crew.md` is not removed (a window never deletes); with no
-   `Agent(crew)` allowed it is not spawned unasked. The owner may delete it.
-5. **`factory verify`**, then restart the agents: the new charters load at a session's start.
+4. **The millwright**, inside the window, gives each trade the four subagent definitions (checked byte for byte
+   against the release's) and the settings that allow them, deny `crew` and the built-in subagents (an `Agent(...)`
+   allow restricts nothing; a deny does), and read the whole vault. The old `.claude/agents/crew.md` is not removed (a
+   window never deletes), but it cannot be spawned; the owner may delete it.
+5. **`factory verify`**, then restart the agents: the new charters load at a session's start. Run `factory verify` on
+   a schedule from your own crontab too: with no window open it checks what the release installed and closes nothing.
 
 What every factory sees, whatever it sets:
 
 - The vault can no longer read code or run scripts; a vault page that needs a fact about the code asks the inspector or
   the owning trade. A trade can no longer read another agent's overlay.
-- No agent changes `core.hooksPath` or edits a `.git/config` by hand; the vault never writes its own git hooks or
-  config, nor `Conformance/`.
-- Only trades and the inspector write the run queue, and only new requests.
+- No agent writes git config by any route, edits a `.git/config*` by hand, or deletes a crew repository's `.git`;
+  the vault never writes its own git hooks or config, nor `Conformance/`. An agent that set `git config` values before
+  must ask the owner.
+- A trade gives no reading command (`cat`, `grep`, `head`...) a variable or a substitution in its operands: name the
+  file. It runs no git in the vault's repository: it reads the vault's pages as files.
+- Only trades and the inspector write the run queue, only new requests, and only in their own names. `output:` is a
+  file name, written in `runs/results/`.
+- A trade's run of part of its suite passes `--req-partial`; any other run treats a pending ID with no test as an
+  error.
 - Its vault's content does not move: moving a vault into the new layout is the vault's own work, as chores on the board
   (CO-28).
 - The monitor's Projects and Roadmap screens do not show the board yet (a later release).

@@ -98,7 +98,26 @@ committed only by the inspector (one writer per repository; `factory init` makes
 inspector writes and the vault's commits carry the folder (one repository; the vault commits files it didn't write,
 and conformance waits for its next commit).
 
-**Until decided (default):** its own repository. **What it touches:** V3's vault skeleton, V5's lanes.
+**Until decided (default):** its own repository. **What it touches:** V3's vault skeleton, V5's lanes. Built at V3 and V5; the v10 review asks the owner to confirm it, since the brief did not leave it open.
+
+### Q11 · How a later task changes a frozen requirement (raised by the v10 review, 2026-10-29)
+
+**The gap.** Requirement IDs belong to their task and tests stay forever, so a later task that changes a built
+behaviour meets the old frozen test, which then reads as "broken after done". The design says only that a test that
+needs changing goes back through the inspector.
+
+**What v10 does:** nothing more than that; `method/spec-system.md` no longer states a `replaces:` field (the build had
+added one nobody decided; nothing implemented it). **The option:** a task names the requirements it supersedes
+(`replaces: [clock-t2-r1]`); its tests stage may change or retire those tests through the inspector, and the old
+requirement is closed as replaced, not broken. **It would touch:** `method/spec-system.md`, the inspector's charter,
+the trade's.
+
+### Q12 · Whether the inspector checks every commit since the last one it saw (raised by the v10 review, 2026-10-29)
+
+**What v10 does (the build's default, kept until decided):** on each merge poke the inspector looks at every commit
+since the last one it checked in that repository and runs the tests at the newest (`agents/inspector/charter.md`,
+"Every merge"), so a poke lost while its session was down is caught by the next. **The option:** it checks only the
+commit the poke names. **It would touch:** the inspector's charter, one paragraph.
 
 ## Closed
 

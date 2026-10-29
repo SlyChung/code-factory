@@ -148,7 +148,8 @@ class TestSpecSystem(unittest.TestCase):
         # The owner, 2026-10-29: unbuilt requirement IDs live in a list beside the tests, never in a test.
         self.assertIn("pending-requirements.txt", self.text)
         self.assertRegex(self.text, r"(?i)strict")
-        self.assertIn("replaces:", self.text)
+        # replaces: was never decided (the v10 review); it is parked in OPEN, not stated here
+        self.assertNotIn("replaces:", self.text)
 
     def test_goals_tasks_chores_states_and_phases(self):
         for needle in ("type: goal", "type: task", "type: chore", "waits_for:", "rank:", "proposed done", "held",

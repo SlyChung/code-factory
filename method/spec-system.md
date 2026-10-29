@@ -36,6 +36,9 @@ _roots/          every agent's overlay
   exception is `Conformance/`: its own git repository inside the vault folder, written and committed only by
   the inspector, and ignored by the vault's repository.
 - **Folder names are plain,** with no numbers. **No audience folders:** the read hook decides who reads what.
+- **Who reads what:** everyone reads the vault, except `Design/` (the owner and the vault) and the millwright,
+  which reads only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`. Each trade
+  reads its own overlay and no other's. The read hook enforces the overlays; the rest is a charter rule.
 - **Git is the history.** No archive folder, no version notes on a page; a retired page is deleted.
 - **`.obsidian/` is not committed by the kit.** Each machine keeps its own.
 
@@ -92,7 +95,7 @@ def test_one_commit_per_tick_with_observations():
 ```
 
 - **Tests come first.** The trade's test-maker writes one test per requirement, and each fails on the
-  current code. The tests are committed alone.
+  current code. The tests and the pending list are committed alone, before any code.
 - **A requirement the code already meets** gets `@pytest.mark.req("clock-t2-r1", existing=True)`, which
   passes at once; the inspector confirms it as already met.
 - **A test that needs root, a network or real data** is marked `run:: owner` on the requirement and
@@ -116,10 +119,6 @@ never touched to change it.
 - **On a merge, only a requirement that is not listed can break.**
 - **The kit's pytest plugin enforces all of this:** `testing/factory_req.py`, loaded with `-p factory_req`.
 
-**A later task that changes a frozen requirement says so:** `replaces: [clock-t2-r1]` on the task. Its tests
-stage may change or retire that test, through the inspector, and the old requirement is closed as replaced,
-not broken.
-
 ## The board
 
 **The board is the gap between the spec and the code, organised as work.** **Only the vault writes it, and it
@@ -128,6 +127,7 @@ changes a state only on a report.**
 ### Goals
 
 **A goal is a phase:** an outcome that later work builds on. Phases run on one line for the whole project.
+**Goals group the work; there are no projects.**
 
 ```markdown
 ---
@@ -195,8 +195,8 @@ tags: [task]
 
 - **`builds`** links the exact sections. **`component`** names the repository, never the trade: the
   orchestrator routes by `Components.md`.
-- **`rank`** orders tasks within their phase; **the orchestrator takes the lowest-ranked open task in the
-  current phase.**
+- **`rank`** orders tasks within their phase, and the vault sets it; **the orchestrator takes the top-ranked
+  open task in the current phase,** the one with the lowest rank number.
 - **`orders`** and **`holds`** come from the orchestrator's reports. **The log** is one line per change of state.
 - **Done tasks stay** in `Board/Tasks/`, linked from conformance and the spec.
 

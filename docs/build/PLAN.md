@@ -141,8 +141,8 @@ Charters come from the design package's Agent cards; every change to one is list
 - [x] The repository `CLAUDE.md` template's test command, tag convention, `run:: owner`, pending list and spec links.
 - [x] The pending list (the owner, 2026-10-29: option A): a repository's not-yet-built requirement IDs live in one
       file beside its tests, never in a test. A kit pytest plugin runs a listed test as strictly expected to fail (one
-      that starts passing turns the suite red), and a listed ID with no test is an error. A task's `replaces:` lets a
-      later task change a frozen requirement through the inspector.
+      that starts passing turns the suite red), and a listed ID with no test is an error. (A `replaces:` field for a
+      later task that changes a frozen requirement was added here and taken out at the review: OPEN Q11.)
 
 ### V4 · Mail (CO-10)
 
