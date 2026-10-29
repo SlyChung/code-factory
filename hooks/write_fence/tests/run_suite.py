@@ -1077,10 +1077,30 @@ def managed():
     record("managed: --agent NAME still works", got == 2 and "[OUT_OF_LANE]" in err, err)
 
 
+def conformance():
+    """V5's lanes: the conformance record is the inspector's (its own repository inside the vault); the vault writes the
+    rest of its vault, but never its repository's git hooks or config, which git would run past the read hook."""
+    conf = VAULT_DIR + "/Conformance"
+    W("lanes v5: the inspector writes a conformance note", "inspector", P(conf + "/clock-t2.md"), 0)
+    W("lanes v5: the inspector writes into conformance's own git", "inspector", P(conf + "/.git/index"), 0)
+    B("lanes v5: the inspector's bash into conformance", "inspector", "echo x > %s" % P(conf + "/clock-t3.md"), 0)
+    W("lanes v5: the inspector still writes nothing else in the vault", "inspector", P(VAULT_DIR + "/Specs/x.md"), 2, "OUT_OF_LANE")
+    W("lanes v5: the vault writes its spec", VAULT, P(VAULT_DIR + "/Specs/x.md"), 0)
+    W("lanes v5: the vault never writes conformance", VAULT, P(conf + "/clock-t2.md"), 2, "CONFORMANCE")
+    B("lanes v5: the vault's bash never writes conformance", VAULT, "echo x > %s" % P(conf + "/clock-t2.md"), 2, "CONFORMANCE")
+    B("lanes v5: the vault never deletes conformance", VAULT, "rm -r %s" % P(conf), 2, "CONFORMANCE")
+    W("lanes v5: the vault never writes conformance through ..", VAULT, P(VAULT_DIR + "/Specs/../Conformance/x.md"), 2, "CONFORMANCE")
+    for rel in (".git/hooks/pre-commit", ".git/hooks/post-checkout", ".git/config"):
+        W("lanes v5: the vault never writes %s" % rel, VAULT, P(VAULT_DIR + "/" + rel), 2, "VAULT_GIT")
+    B("lanes v5: the vault's bash never writes its git hooks", VAULT, "echo x > %s" % P(VAULT_DIR + "/.git/hooks/pre-commit"), 2, "VAULT_GIT")
+    W("lanes v5: the vault still writes its own .git objects", VAULT, P(VAULT_DIR + "/.git/COMMIT_EDITMSG"), 0)
+    W("lanes v5: a trade writes no conformance", "builders", P(conf + "/x.md"), 2, "OUT_OF_LANE")
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

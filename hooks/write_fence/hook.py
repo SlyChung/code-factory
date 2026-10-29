@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "usage_gate"))
 import factory_config  # noqa: E402
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "35e6219dda57f7b5"
+BASH_SCAN_PIN = "d8d29b70b3b22d21"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 RULES = {
@@ -45,6 +45,8 @@ RULES = {
     "BROADCAST_DELETE": "the broadcast folder may be written and edited, never deleted from",
     "UNRESOLVED": "a Bash write whose target the command text does not fix is refused (Bash sees text, not what a script opens)",
     "NO_AGENT": "a session under a factory's root that is none of its agents writes nothing",
+    "CONFORMANCE": "only the inspector writes the vault's conformance record (<vault>/Conformance/, its own repository)",
+    "VAULT_GIT": "the vault never writes its repository's git hooks or config: what git runs there would read past the read hook",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
 }
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
@@ -98,6 +100,12 @@ class Fence:
         self.repo = config.at_root(entry["dir"])
         # further directories an agent owns (also_dirs): the same write lane as the first
         self.repos = [self.repo] + [config.at_root(x) for x in entry["also_dirs"]]
+        # the vault's conformance record: the inspector's lane inside the vault, and the one folder the vault never writes
+        self.kind = entry["type"]
+        self.conformance = os.path.join(config.vault_dir, "Conformance")
+        if self.kind == "inspector":
+            self.repos.append(self.conformance)
+        self.vault_git = [os.path.join(config.vault_dir, ".git", "hooks"), os.path.join(config.vault_dir, ".git", "config")]
         # auto-memory lane: <HOME>/.claude/projects/<D>/memory/ where D starts with the slug of the own repo path
         self.mem_base = os.path.join(os.path.realpath(home), config.fence["memory_projects_dir"])
         self.mem_slug = self.repo.replace("/", "-").replace("_", "-")
@@ -200,6 +208,15 @@ class Fence:
         if op == "delete" and os.path.isdir(literal) and not os.path.islink(literal):
             for inner in self.protected_below(real):
                 self.judge(inner, "delete")
+        # 0d. the vault: never the conformance record, nor its repository's git hooks or config
+        if self.kind == "vault":
+            if any(self.under(x, self.conformance) for x in (literal, real)) or (op == "delete" and self.under(self.conformance, real)):
+                raise Refusal("CONFORMANCE", "%s is the inspector's conformance record; lane missed: the vault writes the rest of %s"
+                              % (real, self.config.vault_dir))
+            if any(self.under(x, g) for x in (literal, real) for g in self.vault_git) or (
+                    op == "delete" and any(self.under(g, real) for g in self.vault_git)):
+                raise Refusal("VAULT_GIT", "%s is the vault repository's git hooks or config; lane missed: none, git itself "
+                              "writes the rest of .git/" % real)
         # 1. the orchestrator's own root, never writable, not even by it
         if self.is_orch:
             own_page = os.path.join(self.roots_dir, self.orchestrator + ".md")

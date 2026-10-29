@@ -6,8 +6,9 @@ standard library only), found at `$FACTORY_TOML` or beside the kit.
 
 | Folder | What it does | Runs as |
 | --- | --- | --- |
-| `dispatch/` | the managed settings' one fence entry for every factory on the machine: finds the session's factory in the registry by its project directory and runs that factory's pinned fence | installed root-owned by `factory apply kit vN`; [docs/upgrade-toml.md](../docs/upgrade-toml.md) |
+| `dispatch/` | the managed settings' one fence entry for every factory on the machine: finds the session's factory in the registry by its project directory and runs that factory's pinned fence, then, for a read, its pinned read hook | installed root-owned by `factory apply kit vN`; [docs/upgrade-toml.md](../docs/upgrade-toml.md) |
 | `write_fence/` | an agent writes only inside its lane; refuses when it cannot decide | PreToolUse hook: the dispatcher runs a factory's pinned copy (`hook.py --managed --strict --config`); per agent `--agent STEM` |
+| `read_fence/` | the vault reads no repository in any trade's crew, and its Bash is an allowed list; a trade reads no overlay but its own | run by the dispatcher after the fence allows a Read, Grep, Glob, LS or Bash call, when the registry entry says `"read": true` |
 | `usage_gate/` | stops new work at the owner's weekly usage threshold; a meter that cannot be read counts as stopped | inside the fence; `statusline_meter.py` writes the meter; `meter_status.py` is the orchestrator's read-only check |
 | `drain_inbox/` | an agent with unread mail cannot end its turn; holds the mail while the gate is shut | Stop hook, `drain-inbox.sh --config FACTORY_TOML STEM` |
 | `capcheck/` | word caps on vault pages, specs, session-start files and letters | the vault's git pre-commit hook |
@@ -17,7 +18,8 @@ standard library only), found at `$FACTORY_TOML` or beside the kit.
 
 | Hook | `factory.toml` |
 | --- | --- |
-| fence | `[project]`, `[owner]`, `[layout]`, `[agents.*]` (`dir`, `also_dirs`, `all_correspondence`, `type`), `[fence]`, `[gate]` |
+| fence | `[project]`, `[owner]`, `[layout]`, `[agents.*]` (`dir`, `also_dirs`, `all_correspondence`, `type`), `[fence]`, `[gate]`; the inspector's lane and the vault's refusals in `<vault>/Conformance/` and `<vault>/.git/` |
+| read hook | `[layout]`, `[agents.*]` (`type`, `dir`, `also_dirs`), `fence.system_temp`; the write fence's scanner, at its pin |
 | gate | `gate.threshold`, `gate.stop_margin`, `gate.hold_seconds`, `gate.meter_file`, `gate.escalate_to` |
 | drain | `[layout]`, `[drain]`, `caps.letter`, `vault.rules_page` |
 | capcheck | `[layout]`, `vault.index_page`, `[caps]`; the vault layout from `factory_config.VAULT_FOLDERS` |

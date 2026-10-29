@@ -35,6 +35,10 @@ What it reports
                 text does not fix (a variable, a substitution, xargs input, a shell
                 reading its commands from a pipe). decision.py refuses these for every
                 agent, with a message that names the cause.
+    Seen        every simple command the text runs, wrappers and nested ones included: its
+                name, the directory it runs in, its words as written, and whether it carries
+                a variable assignment or a run-time value in a word or a redirection. The read
+                hook holds the vault's Bash to an allowed list with these (V5).
 """
 
 import glob
@@ -76,10 +80,21 @@ class Unresolved:
 
 
 @dataclass
+class Seen:
+    """One simple command the text runs."""
+    name: str
+    cwd: str
+    args: list              # the words after the name, as written
+    assigned: bool = False  # VAR=value words before the name
+    expanded: bool = False  # a word or a redirection holds a variable, a substitution or another run-time value
+
+
+@dataclass
 class Scan:
     """Everything one command line names. Built by scan_command."""
     accesses: list = field(default_factory=list)
     unresolved: list = field(default_factory=list)
+    commands: list = field(default_factory=list)
 
 
 class Unparsable(Exception):
@@ -762,11 +777,11 @@ class Scanner:
         if words[0].raw in SKIPPED_STATEMENTS:
             return cwd
 
-        words = self.strip_assignments(words)
-        if not words:
+        stripped = self.strip_assignments(words)
+        if not stripped:
             return cwd
-
-        return self.scan_words(words, command, cwd, depth)
+        self.assigned = len(stripped) != len(words)
+        return self.scan_words(stripped, command, cwd, depth)
 
     def strip_assignments(self, words):
         while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*\+?=", words[0].raw):
@@ -825,6 +840,10 @@ class Scanner:
 
         name = os.path.basename(head.text)
         args = words[1:]
+        self.result.commands.append(Seen(
+            name, cwd, [word.raw for word in args], getattr(self, "assigned", False),
+            any(word.expanded for word in args) or any(r.target is not None and r.target.expanded for r in command.redirects)))
+        self.assigned = False
 
         if name in WRAPPERS_WITH_OPTIONS:
             inner = self.strip_wrapper(name, args)

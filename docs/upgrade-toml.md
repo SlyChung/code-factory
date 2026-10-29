@@ -30,7 +30,10 @@ For every tool call in every session on the machine, the dispatcher takes the se
 longest first. Under none: not a factory session, let through. Under one: that factory's own pinned fence
 runs, `hook.py --managed --strict --config <its factory.toml>`, so two factories on different releases each
 run their own. `--strict` refuses every write from a session under the root that is none of its agents (reads
-pass). The registry missing or unreadable, or the fence missing, slow or broken: refused.
+pass). The registry missing or unreadable, or the fence missing, slow or broken: refused. **Since v10,** when the
+fence allows a Read, Grep, Glob, LS or Bash call, the factory's pinned read hook runs next on the same call, inside
+the same time limit. The registry entry says whether the release pins one (`"read": true`); an entry that says so
+with no read hook in its pin is refused, so a pin that loses its read hook does not quietly stop reading.
 
 `factory verify` also checks the managed settings and this factory's registry entry and pin.
 

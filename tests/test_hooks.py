@@ -14,7 +14,7 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOOKS = os.path.join(REPO, "hooks")
-TEST_DIRS = ("tests", "usage_gate/tests", "drain_inbox/tests", "capcheck/tests")
+TEST_DIRS = ("tests", "usage_gate/tests", "drain_inbox/tests", "capcheck/tests", "read_fence/tests")
 
 
 def load_tests(loader, standard_tests, pattern):

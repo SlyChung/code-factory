@@ -296,6 +296,52 @@ class TwoFactories(unittest.TestCase):
             self.assertEqual(r.returncode, 2, slug)
             self.assertEqual(MARK in r.stderr, marked, r.stderr)
 
+    def test_the_vault_reads_no_code_through_the_dispatcher(self):
+        root = self.roots["alpha"]
+        vault, shop = os.path.join(root, "vault"), os.path.join(root, "shop")
+        ok = self.fence(vault, "Read", {"file_path": os.path.join(vault, "Home.md")})
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        for tool, tool_input in (("Read", {"file_path": os.path.join(shop, "CLAUDE.md")}),
+                                 ("Grep", {"pattern": "x", "path": root}),
+                                 ("Bash", {"command": "cat ../shop/CLAUDE.md"})):
+            r = self.fence(vault, tool, tool_input)
+            self.assertEqual(r.returncode, 2, tool)
+            self.assertIn("[CODE_BLIND]", r.stderr)
+            self.assertIn("Agent: vault", r.stderr)
+        r = self.fence(vault, "Bash", {"command": "python3 check.py"})
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("[VAULT_BASH]", r.stderr)
+
+    def test_a_trade_reads_its_own_overlay_only_through_the_dispatcher(self):
+        root = self.roots["beta"]
+        shop, roots = os.path.join(root, "shop"), os.path.join(root, "vault", "_roots")
+        ok = self.fence(shop, "Read", {"file_path": os.path.join(roots, "shop.md")})
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        r = self.fence(shop, "Read", {"file_path": os.path.join(roots, "vault.md")})
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("[OVERLAY]", r.stderr)
+
+    def test_the_registry_says_each_factory_has_its_read_hook(self):
+        for slug in ("alpha", "beta"):
+            entry = self.registry()["factories"][slug]
+            self.assertIs(entry["read"], True)
+            self.assertTrue(os.path.isfile(os.path.join(entry["fence"], "read_fence", "hook.py")))
+
+    def test_a_missing_read_hook_the_registry_expects_is_refused(self):
+        entry = self.registry()["factories"]["alpha"]
+        hook = os.path.join(entry["fence"], "read_fence", "hook.py")
+        moved = hook + ".moved"
+        os.rename(hook, moved)
+        try:
+            vault = os.path.join(self.roots["alpha"], "vault")
+            r = self.fence(vault, "Read", {"file_path": os.path.join(vault, "Home.md")})
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertIn("read hook", r.stderr)
+            w = self.fence(vault, "Write", {"file_path": os.path.join(vault, "x.md")})   # writes judge as before
+            self.assertEqual(w.returncode, 0, w.stderr)
+        finally:
+            os.rename(moved, hook)
+
     def test_a_session_outside_both_is_let_through(self):
         elsewhere = os.path.join(self.tmp, "home", "elsewhere")
         r = self.fence(elsewhere, "Write", {"file_path": os.path.join(self.roots["alpha"], "shop", "x.md")})

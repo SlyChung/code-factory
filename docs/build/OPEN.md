@@ -84,6 +84,10 @@ root-owned kit piece, and the machine must support it).
 **Until decided (default):** drop scripts; the charter change is listed at V2. **What it touches:** V2's vault
 charter, V5's read hook.
 
+**Built at V5 to the default:** the read hook holds the vault's Bash to `VAULT_COMMANDS` in
+`hooks/read_fence/hook.py` (file and text commands, `git` with a list of subcommands, no interpreter, shell, `sed`,
+`awk`, `xargs` or wrapper). Choosing the sandbox instead would add it to that list behind a root-owned wrapper.
+
 ### Q10 · Who commits the vault's `Conformance/` folder (raised V0, 2026-10-29)
 
 **The conflict.** The vault is one git repository and its only editor is the vault, except `Conformance/`, which only

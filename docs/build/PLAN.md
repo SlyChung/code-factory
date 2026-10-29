@@ -150,7 +150,7 @@ Charters come from the design package's Agent cards; every change to one is list
 
 ### V5 · The read hook and lanes (CO-08, CO-11, CO-12)
 
-- [ ] The read hook (the vault code-blind, its Bash an allowed list: the owner, 2026-10-29; a trade reads only its
+- [x] The read hook (the vault code-blind, its Bash an allowed list: the owner, 2026-10-29; a trade reads only its
       own overlay), installed root-owned like the fence; the inspector's and the vault's lanes; a read suite beside the
       fence suite. Who commits `Conformance/` and whether the vault keeps scripts: OPEN Q9, Q10.
 

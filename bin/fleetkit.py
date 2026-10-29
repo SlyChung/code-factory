@@ -263,10 +263,11 @@ def read_registry(path):
     return data
 
 
-def registry_entry(config, release):
+def registry_entry(config, release, read):
+    """This factory's entry in the registry. read: the release pins a read hook, so the dispatcher must run it (V5)."""
     return {"root": config.root, "config": config.path, "fence": pin_dir(config), "kit": os.path.realpath(KIT),
             "python": config.ops["system_python"], "timeout": int(config.fence["timeout_seconds"]),
-            "seal_bin": config.ops["seal_bin"], "release": release}
+            "seal_bin": config.ops["seal_bin"], "release": release, "read": bool(read)}
 
 
 def nested(a, b):
@@ -530,7 +531,7 @@ def apply_release(argv, ctx, config):
     dispatcher_path = os.path.join(lib_dir, "dispatch.py")
     newer = number(registry.get("dispatcher")) > number(release) and os.path.isfile(dispatcher_path)
     dispatcher_due = not newer and installed_text(dispatcher_path) != dispatcher.decode("utf-8")
-    entry = registry_entry(config, release)
+    entry = registry_entry(config, release, "read_fence/hook.py" in hooks)
     updated = dict(registry, factories=dict(registry["factories"], **{config.slug: entry}))
     if not newer:
         updated["dispatcher"] = release
@@ -616,7 +617,8 @@ def verify(argv, ctx, config):
             mine = json.load(handle)["factories"][config.slug]
     except (OSError, ValueError, KeyError, TypeError):
         mine = None
-    if not release or mine != registry_entry(config, release):
+    reader = os.path.join(pin_dir(config), "read_fence", "hook.py")
+    if not release or mine != registry_entry(config, release, os.path.isfile(reader)):
         print("  FAIL the registry's entry for %s is not this release's" % config.slug)
         failures.append("registry")
     elif not os.path.isfile(os.path.join(pin_dir(config), "write_fence", "hook.py")):

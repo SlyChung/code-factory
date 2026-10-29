@@ -66,6 +66,7 @@ settings, which no agent can edit, so it binds every session on the machine.
 | Part | Where | Runs when | Reads |
 | --- | --- | --- | --- |
 | Write fence | `hooks/write_fence/` | before every write or shell command, every session | `factory.toml`, the usage meter, the update window |
+| Read hook | `hooks/read_fence/` | after the fence, before every read or shell command | `factory.toml` |
 | Usage gate | `hooks/usage_gate/` | inside the fence; the status line writes the meter | the meter |
 | Inbox drain | `hooks/drain_inbox/` | after every turn (Stop hook) | the agent's mailbox |
 | Page caps | `hooks/capcheck/` | the vault's pre-commit | the vault's pages |

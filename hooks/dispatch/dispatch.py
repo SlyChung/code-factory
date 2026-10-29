@@ -14,6 +14,9 @@ every registered root, longest first. Never the hook's cwd: an agent can cd.
   - under no registered root: not a factory session, let through (exit 0)
   - under one: that factory's own pinned fence runs, `hook.py --managed --strict --config <its factory.toml>`, with
     this hook's stdin; its answer is the answer. --strict: a session in the root that is none of its agents is refused.
+    When the fence allows a Read, Grep, Glob, LS or Bash call and the entry says `"read": true` (its release has one),
+    the pinned read hook runs next on the same stdin, inside the same time limit; its answer is then the answer. An
+    entry with the flag and no read hook in its pin is refused.
   - the registry missing or unreadable, the fence missing, slow or broken: refused (exit 2)
 
 Standard library only, any Python 3.6+: it runs as `python3`, whatever environment the session has active. The
@@ -23,9 +26,11 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REGISTRY = os.path.join(HERE, "factories.json")
+READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
 
 
 def refuse(why):
@@ -85,24 +90,38 @@ def main(stdin_text, environment):
     if found is None:
         return 0
     slug, entry = found
-    hook = os.path.join(entry["fence"], "write_fence", "hook.py")
+    deadline = time.time() + float(entry.get("timeout", 5))
+    code = run_hook(slug, "fence", os.path.join(entry["fence"], "write_fence", "hook.py"), entry, stdin_text, environment,
+                    deadline)
+    if code != 0 or not (isinstance(payload, dict) and payload.get("tool_name") in READ_TOOLS) or entry.get("read") is not True:
+        return code
+    reader = os.path.join(entry["fence"], "read_fence", "hook.py")
+    if not os.path.isfile(reader):
+        return refuse("%s's registry entry expects a read hook and its pin has none at %s" % (slug, reader))
+    return run_hook(slug, "read hook", reader, entry, stdin_text, environment, deadline)
+
+
+def run_hook(slug, what, hook, entry, stdin_text, environment, deadline):
+    """Runs one of the factory's pinned hooks on the call: 0 or 2, with its words passed on; anything else is refused."""
     argv = [entry["python"], hook, "--managed", "--strict", "--config", entry["config"]]
     if isinstance(entry.get("kit"), str) and entry["kit"]:
         argv += ["--kit", entry["kit"]]
-    timeout = entry.get("timeout", 5)
+    left = deadline - time.time()
+    if left <= 0:
+        return refuse("%s's %s had no time left of %s seconds" % (slug, what, entry.get("timeout", 5)))
     try:
         r = subprocess.run(argv, input=stdin_text, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           universal_newlines=True, timeout=float(timeout), env=dict(environment))
+                           universal_newlines=True, timeout=left, env=dict(environment))
     except subprocess.TimeoutExpired:
-        return refuse("%s's fence took longer than %s seconds" % (slug, timeout))
+        return refuse("%s's %s took longer than %s seconds" % (slug, what, entry.get("timeout", 5)))
     except (OSError, ValueError) as problem:
-        return refuse("%s's fence could not run (%s)" % (slug, problem))
+        return refuse("%s's %s could not run (%s)" % (slug, what, problem))
     sys.stdout.write(r.stdout)
     sys.stderr.write(r.stderr)
     if r.returncode == 0:
         return 0
     if r.returncode != 2:
-        refuse("%s's fence did not run cleanly (status %d)" % (slug, r.returncode))
+        refuse("%s's %s did not run cleanly (status %d)" % (slug, what, r.returncode))
     return 2
 
 
