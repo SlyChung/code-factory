@@ -82,7 +82,7 @@ test("a stem from the wrong sender: counted over every day that records it, with
   assert.equal(H.value("badStem", { wd: [], all: [{ d: "2026-10-27", files: 8 }] }), null);
   const c = H.conventions({ days: days, wos: [], complete: days, byDay: {} }, { days: days, wd: days.filter((r) => r.wd), from: "2026-10-27", to: "2026-10-29" }).slice(-1)[0];
   assert.deepEqual([c.name, c.text, c.ctx], ["Stem from the wrong sender", "2",
-    "of 6 work packages and inspections · a work package from the orchestrator only, an inspection from the orchestrator or the owner"]);
+    "of 6 work packages, inspections and vault updates · a work package from the orchestrator only, an inspection from the orchestrator or the owner, a vault update to the vault only"]);
 });
 
 test("W5: task IDs in filenames over working days that record them; a day before v11 has no record", () => {
@@ -141,7 +141,7 @@ test("§4.7 conventions and work orders", () => {
     ["Same-day close", "57%", "orders whose first and last letters share a date"],
     ["Copy share", "20%", "1 − distinct letters ÷ letter files"],
     ["Acknowledgements", "4.6%", "slugs like received, noted, thanks, logged"],
-    ["Stem from the wrong sender", "—", "no record in this window · a work package from the orchestrator only, an inspection from the orchestrator or the owner"]]);
+    ["Stem from the wrong sender", "—", "no record in this window · a work package from the orchestrator only, an inspection from the orchestrator or the owner, a vault update to the vault only"]]);
   assert.deepEqual(H.conventions(P, H.windowOf(P, "7d")).map((c) => c.text), ["—", "62%", "4", "67%", "29%", "1.8%", "—"]);
   // the owner, 2026-10-30: work packages and inspections from the right sender; the sample's days predate the count
   assert.deepEqual(H.conventions(P, H.windowOf(P, "30d")).map((c) => c.name).slice(-1), ["Stem from the wrong sender"]);
