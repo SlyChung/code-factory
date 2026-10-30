@@ -39,8 +39,14 @@ inside the update window; everything else is the kit's, or root-owned and done b
 - **The pending list.** Accepted tests whose code has not landed are listed in `pending-requirements.txt`; the kit's
   pytest plugin, `testing/factory_req.py`, runs a listed test as strictly expected to fail, so the suite stays green
   and a listed test that starts passing turns it red; a listed ID with no test is an error.
+- **Tests follow the spec.** A task that changes built behaviour carries `replaces:`, the requirements whose tests
+  prove what changes, which the vault takes from the board and conformance. Its tests stage rewrites those tests to
+  the new behaviour, tagged with the task's own requirements, or retires them; the inspector accepts a changed frozen
+  test only if every requirement on it is in `replaces:`, and on done closes each as `replaced by` the new IDs. One
+  left out of `replaces:` breaks on the next merge, as before.
 - **The inspector** has three triggers: a tests commit (it accepts or rejects), every merge (it reruns the tests,
-  checking every commit since the last it saw) and a task proposed done (it rules). It alone writes `Conformance/`,
+  checking every commit since the last it saw) and a task proposed done (it rules). The orchestrator sends the first
+  and the last as `an inspection`, a request for a verdict that never blocks a merge. It alone writes `Conformance/`,
   its own repository in the vault, and alone calls a task done. No sampling, no fix orders; it never blocks a merge,
   and never reads the vault's git history.
 - **No daily digest.** The board shows what is done, moving and waiting. Reports to the vault are one letter each.
@@ -61,14 +67,18 @@ From the V10-BRIEF's open calls: requirement IDs scoped to the task (`clock-t2-r
 callouts; Obsidian core features only, no Dataview; plain folder names; no audience folders (the read hook decides);
 retired folders removed, git as the record; `.obsidian/` not committed by the kit; `Design/` in the vault; the run
 queue at `<mail folder>/runs/`; mail routes not enforced by the fence (CO-15); the vault's mailbox exemption
-unchanged (CO-16); no `design/` mailbox (CO-17); the `an inspection` stem unchanged (Q1, still open: until it is
-decided, the orchestrator's two requests to the inspector go as `a reply`).
+unchanged (CO-16); no `design/` mailbox (CO-17).
 
 From the owner on 2026-10-29: the pending list (with strict expected-to-fail and no done while a task's ID is
-listed); the vault's Bash an allowed list; the inspector never reads the vault's commits. Parked with defaults:
-OPEN Q9 (the vault runs no scripts), Q10 (`Conformance/` its own repository, committed by the inspector) and Q12
-(the inspector checks every commit since the last it saw). Not built, parked: Q11 (`replaces:`, a later task changing a
-frozen requirement).
+listed); the vault's Bash an allowed list; the inspector never reads the vault's commits; `Conformance/` its own
+repository, committed by the inspector (Q10); the inspector checks every commit since the last it saw (Q12);
+`replaces:` (Q11); `an inspection` as the orchestrator's request for a verdict, sent by the orchestrator only and
+the owner by hand, still refused by the mailroom (Q1). Parked with its default: OPEN Q9 (the vault runs no scripts).
+
+Taken in building the owner's decisions: the orchestrator copies a task's `replaces:` into the work order whose tests
+it changes (a `Replaces:` line in the template); a rewritten test carries the new task's requirement ID, never the
+old one, so the pending list and the pytest plugin need no change (a retired test is deleted, and its old ID is in no
+test and on no list); the mailroom's stem list and its refusals are unchanged.
 
 Taken in the build, each logged in `docs/build/PROGRESS.md`: the list's file name and the marker forms
 (`existing=True`, `run="owner"`); `Rules.md` as the default rules and may-do page; a retired setting refused rather
@@ -124,6 +134,9 @@ What every factory sees, whatever it sets:
   file name, written in `runs/results/`.
 - A trade's run of part of its suite passes `--req-partial`; any other run treats a pending ID with no test as an
   error.
+- The orchestrator's tests commits and proposed-done tasks go to the inspector as `an inspection`, not `a reply`.
+- A task's tests stage may rewrite or retire a frozen test only when every requirement on it is in the task's
+  `replaces:`; the inspector refuses any other change to a frozen test.
 - Its vault's content does not move: moving a vault into the new layout is the vault's own work, as chores on the board
   (CO-28).
 - The monitor's Projects and Roadmap screens do not show the board yet (a later release).

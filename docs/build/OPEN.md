@@ -6,32 +6,6 @@ and the answer, and log the change in PROGRESS.
 
 ## Open
 
-### Q1 · What the `an inspection` stem means (raised M3, 2026-10-25)
-
-**The conflict.** ELIOT's mail protocol defined `an inspection` as a request "from the orchestrator or
-vault" to certify something against its spec. The 10-12 inspector role, and the kit's inspector charter, say
-the inspector samples merged work and **nobody directs its sampling**. Both cannot be true.
-
-**Until decided:** `mail/PROTOCOL.md` reads it as information from the vault or the owner that the inspector
-may use when choosing its sample; never a direction, never a gate. The mailroom still recognises the stem and
-still refuses to send it (unchanged).
-
-**The options put to the owner:**
-1. **Information only** (the draft's reading, above).
-2. **A direction:** the vault or the orchestrator may ask for a named change to be inspected; the inspector
-   charter gains an exception to "nobody directs your sampling".
-3. **Retire it:** nobody sends it; the protocol drops it, and the mailroom's stem list changes too (a
-   behaviour change, so M6 at the earliest).
-
-**What the answer touches:** `mail/PROTOCOL.md` (the stem table), possibly `agents/inspector/charter.md`,
-and for option 3 `mailroom/mailroom.py` and `tests/test_method_mail.py` (the stems must match).
-
-**Draft 3 (V2, 2026-10-29).** The inspector no longer samples, so the protocol's line about its sample is
-gone: the stem now *informs, never directs what the inspector checks, never gates*. Draft 3 gives the
-orchestrator two requests to the inspector (a tests commit to accept, a task proposed done). **Until decided
-they go as `a reply`,** a question the inspector answers with its verdict, so the stem list does not change.
-Option 2, with the orchestrator as a sender, would fit them; option 3 would leave them on `a reply`.
-
 ### Q4 · The live fence refuses some commands whose only "writes" are inside quoted text (raised M2, M4)
 
 **What happens.** Three times the live fence refused a command because text inside a quoted heredoc or a
@@ -88,39 +62,27 @@ charter, V5's read hook.
 `hooks/read_fence/hook.py` (file and text commands, `git` with a list of subcommands, no interpreter, shell, `sed`,
 `awk`, `xargs` or wrapper). Choosing the sandbox instead would add it to that list behind a root-owned wrapper.
 
-### Q10 · Who commits the vault's `Conformance/` folder (raised V0, 2026-10-29)
-
-**The conflict.** The vault is one git repository and its only editor is the vault, except `Conformance/`, which only
-the inspector writes. Two agents committing to one repository collide on its index and sweep up each other's files.
-
-**The options:** `Conformance/` is its own small repository inside the vault folder, ignored by the vault's and
-committed only by the inspector (one writer per repository; `factory init` makes one more repository); or the
-inspector writes and the vault's commits carry the folder (one repository; the vault commits files it didn't write,
-and conformance waits for its next commit).
-
-**Until decided (default):** its own repository. **What it touches:** V3's vault skeleton, V5's lanes. Built at V3 and V5; the v10 review asks the owner to confirm it, since the brief did not leave it open.
-
-### Q11 · How a later task changes a frozen requirement (raised by the v10 review, 2026-10-29)
-
-**The gap.** Requirement IDs belong to their task and tests stay forever, so a later task that changes a built
-behaviour meets the old frozen test, which then reads as "broken after done". The design says only that a test that
-needs changing goes back through the inspector.
-
-**What v10 does:** nothing more than that; `method/spec-system.md` no longer states a `replaces:` field (the build had
-added one nobody decided; nothing implemented it). **The option:** a task names the requirements it supersedes
-(`replaces: [clock-t2-r1]`); its tests stage may change or retire those tests through the inspector, and the old
-requirement is closed as replaced, not broken. **It would touch:** `method/spec-system.md`, the inspector's charter,
-the trade's.
-
-### Q12 · Whether the inspector checks every commit since the last one it saw (raised by the v10 review, 2026-10-29)
-
-**What v10 does (the build's default, kept until decided):** on each merge poke the inspector looks at every commit
-since the last one it checked in that repository and runs the tests at the newest (`agents/inspector/charter.md`,
-"Every merge"), so a poke lost while its session was down is caught by the next. **The option:** it checks only the
-commit the poke names. **It would touch:** the inspector's charter, one paragraph.
-
 ## Closed
 
+- **Q1 · What the `an inspection` stem means** (M3 → closed 2026-10-29): the owner, option 2 with the orchestrator
+  as the sender. It is the orchestrator's request to the inspector for a verdict, "accept these tests" (a tests
+  commit) and "judge this task" (a task proposed done): check this against its spec and requirements and return a
+  verdict; it never blocks a merge. Sent by the orchestrator only, and the owner by hand; the mailroom still refuses
+  it, so its stem list is unchanged. `mail/PROTOCOL.md`, the orchestrator's and inspector's charters and
+  `method/how-the-factory-works.md` say so; nothing goes as `a reply` any more.
+- **Q10 · Who commits the vault's `Conformance/` folder** (V0 → closed 2026-10-29): the owner confirms the
+  default as built. Its own repository inside the vault folder, ignored by the vault's, written and committed only
+  by the inspector. No code change.
+- **Q11 · How a later task changes a frozen requirement** (the v10 review → closed 2026-10-29): the owner adopts
+  `replaces:`. Tests follow the spec: a test is frozen against the code meant to pass it, never against a
+  deliberate change to the spec. The vault writes the change as a pending callout and gives the task `replaces:`,
+  from the board and conformance, never the code; the tests stage rewrites each replaced requirement's tests to the
+  new behaviour (failing on the current code) or retires them; the inspector accepts a changed frozen test only if
+  every requirement tagged on it is in `replaces:`; on done each closes in conformance as `replaced by` the new IDs
+  and is no longer checked. One left out breaks on the next merge, as before. The pytest plugin needs no change: a
+  rewritten test carries the new task's ID, which is listed like any other, and a retired test is deleted.
+- **Q12 · Whether the inspector checks every commit since the last one it saw** (the v10 review → closed
+  2026-10-29): the owner confirms the default as built. No code change.
 - **The inspector and the vault's commits** (2026-10-29): the owner. The inspector never reads the vault's git
   history and is never poked by a vault commit; it reads a spec section's current text when it judges a task. The
   merge trigger (V7) is set on crew repositories only, and `factory apply` refuses the vault's.

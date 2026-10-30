@@ -142,7 +142,8 @@ Charters come from the design package's Agent cards; every change to one is list
 - [x] The pending list (the owner, 2026-10-29: option A): a repository's not-yet-built requirement IDs live in one
       file beside its tests, never in a test. A kit pytest plugin runs a listed test as strictly expected to fail (one
       that starts passing turns the suite red), and a listed ID with no test is an error. (A `replaces:` field for a
-      later task that changes a frozen requirement was added here and taken out at the review: OPEN Q11.)
+      later task that changes a frozen requirement was added here, taken out at the review and adopted by the owner
+      on 2026-10-29: OPEN Q11, closed; built at V8.)
 
 ### V4 · Mail (CO-10)
 
@@ -152,7 +153,7 @@ Charters come from the design package's Agent cards; every change to one is list
 
 - [x] The read hook (the vault code-blind, its Bash an allowed list: the owner, 2026-10-29; a trade reads only its
       own overlay), installed root-owned like the fence; the inspector's and the vault's lanes; a read suite beside the
-      fence suite. Who commits `Conformance/` and whether the vault keeps scripts: OPEN Q9, Q10.
+      fence suite. Whether the vault keeps scripts: OPEN Q9. `Conformance/` its own repository: Q10, closed.
 
 ### V6 · Run requests and the console (CO-09)
 
@@ -169,6 +170,9 @@ Charters come from the design package's Agent cards; every change to one is list
 ### V8 · Release
 
 - [x] CHANGELOG v10, `upgrades/v10.toml`, all suites green with real counts, a pull request for the owner.
+- [x] The owner's decisions on OPEN Q1, Q10, Q11 and Q12 (2026-10-29), rolled into the same pull request: `replaces:`
+      (tests follow the spec) and `an inspection` as the orchestrator's request for a verdict; Q10 and Q12 confirmed
+      as built. **Check:** all suites green.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v10)
 
