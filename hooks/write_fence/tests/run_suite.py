@@ -38,9 +38,9 @@ ROSTER = {
     "builders": ("trade", "builders", ['also_dirs = ["site"]']),
     "readers": ("trade", "readers", []),
     "indexer": ("trade", "indexer", []),
-    "store": ("specialist", "store", []),
-    "daemon_a": ("specialist", "daemons/daemon_a", []),
-    "daemon_b": ("specialist", "daemons/daemon_b", []),
+    "store": ("trade", "store", []),
+    "daemon_a": ("trade", "daemons/daemon_a", []),
+    "daemon_b": ("trade", "daemons/daemon_b", []),
     "millwright": ("millwright", "kit", []),
 }
 AGENTS = {stem: entry[1] for stem, entry in ROSTER.items()}
@@ -480,7 +480,7 @@ def fail_closed_direct():
                         ("no layout.vault", config_text().replace('vault = "%s"' % VAULT_DIR, "")),
                         ("no agents", config_text().split("[agents.")[0]),
                         ("unknown agent type", config_text().replace('type = "trade"', 'type = "builder"', 1)),
-                        ("agent without type", config_text().replace('type = "specialist"', "", 1)),
+                        ("agent without type", config_text().replace('type = "trade"', "", 1)),
                         ("agent with an empty dir", config_text().replace('dir = "store"', 'dir = ""')),
                         ("a stem that is not a stem", config_text().replace("[agents.store]", '[agents."Bad Stem"]')),
                         ("two orchestrators", config_text().replace('type = "inspector"', 'type = "orchestrator"'))):
@@ -630,7 +630,7 @@ def wrapper():
 
 
 def daemons():
-    """Two specialists that live under one parent folder (daemons/). Two lanes, never one on daemons/ itself: a lane
+    """Two one-repository trades that live under one parent folder (daemons/). Two lanes, never one on daemons/ itself: a lane
     matches by prefix, so a lane on the parent would let each write the other's repository."""
     names = tuple(n for n in AGENTS if n.startswith("daemon_"))
     record("daemons: both are agents in the config", len(names) == 2, str(sorted(AGENTS)))
@@ -1077,10 +1077,93 @@ def managed():
     record("managed: --agent NAME still works", got == 2 and "[OUT_OF_LANE]" in err, err)
 
 
+def conformance():
+    """V5's lanes: the conformance record is the inspector's (its own repository inside the vault); the vault writes the
+    rest of its vault, but never its repository's git hooks or config, which git would run past the read hook."""
+    conf = VAULT_DIR + "/Conformance"
+    W("lanes v5: the inspector writes a conformance note", "inspector", P(conf + "/clock-t2.md"), 0)
+    W("lanes v5: the inspector writes into conformance's own git", "inspector", P(conf + "/.git/index"), 0)
+    B("lanes v5: the inspector's bash into conformance", "inspector", "echo x > %s" % P(conf + "/clock-t3.md"), 0)
+    W("lanes v5: the inspector still writes nothing else in the vault", "inspector", P(VAULT_DIR + "/Specs/x.md"), 2, "OUT_OF_LANE")
+    W("lanes v5: the vault writes its spec", VAULT, P(VAULT_DIR + "/Specs/x.md"), 0)
+    W("lanes v5: the vault never writes conformance", VAULT, P(conf + "/clock-t2.md"), 2, "CONFORMANCE")
+    B("lanes v5: the vault's bash never writes conformance", VAULT, "echo x > %s" % P(conf + "/clock-t2.md"), 2, "CONFORMANCE")
+    B("lanes v5: the vault never deletes conformance", VAULT, "rm -r %s" % P(conf), 2, "CONFORMANCE")
+    W("lanes v5: the vault never writes conformance through ..", VAULT, P(VAULT_DIR + "/Specs/../Conformance/x.md"), 2, "CONFORMANCE")
+    for rel in (".git/hooks/pre-commit", ".git/hooks/post-checkout", ".git/config"):
+        W("lanes v5: the vault never writes %s" % rel, VAULT, P(VAULT_DIR + "/" + rel), 2, "VAULT_GIT")
+    B("lanes v5: the vault's bash never writes its git hooks", VAULT, "echo x > %s" % P(VAULT_DIR + "/.git/hooks/pre-commit"), 2, "VAULT_GIT")
+    W("lanes v5: the vault still writes its own .git objects", VAULT, P(VAULT_DIR + "/.git/COMMIT_EDITMSG"), 0)
+    W("lanes v5: a trade writes no conformance", "builders", P(conf + "/x.md"), 2, "OUT_OF_LANE")
+
+
+def runs():
+    """V6: the run-request queue, <mail>/runs/. A trade or the inspector files a new .md directly in it; nobody edits,
+    moves or deletes one, the vault included; handled/ is the owner's console's."""
+    q = "correspondence/runs"
+    os.makedirs(P(q + "/handled"), exist_ok=True)
+    with open(P(q + "/2026-10-29-builders-clock-t2-filed.md"), "w") as h:
+        h.write("filed\n")
+    for agent in ("builders", "inspector"):
+        W("runs: %s files a request" % agent, agent, P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), 0)
+    B("runs: a trade files one by bash", "builders", "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-10-29-builders-clock-t2-y.md"), 0)
+    for agent in ("vault", "orchestrator", "millwright"):
+        W("runs: %s files no request" % agent, agent, P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), 2, "RUNS")
+    filed = P(q + "/2026-10-29-builders-clock-t2-filed.md")
+    for agent in ("builders", "vault"):
+        W("runs: %s edits no filed request" % agent, agent, filed, 2, "RUNS", tool="Edit")
+        B("runs: %s deletes no filed request" % agent, agent, "rm %s" % filed, 2, "RUNS")
+        B("runs: %s moves no filed request" % agent, agent, "mv %s %s" % (filed, P(q + "/handled/x.md")), 2, "RUNS")
+    W("runs: nothing is written in handled/", "builders", P(q + "/handled/2026-10-29-builders-clock-t2-z.md"), 2, "RUNS")
+    W("runs: no subfolders", "builders", P(q + "/sub/x.md"), 2, "RUNS")
+    B("runs: no folders made", "builders", "mkdir %s" % P(q + "/new"), 2, "RUNS")
+    W("runs: a request is a .md", "builders", P(q + "/2026-10-29-builders-clock-t2-x.sh"), 2, "RUNS")
+    # the review's finding 6: a request's name carries its writer as the sender
+    W("runs v10 review: no request in another agent's name", "builders", P(q + "/2026-10-29-inspector-clock-t2-x.md"), 2, "RUNS")
+    W("runs v10 review: nor one with no sender to read", "builders", P(q + "/request.md"), 2, "RUNS")
+    W("runs v10 review: the inspector files its own", "inspector", P(q + "/2026-10-29-inspector-clock-t2-w.md"), 0)
+
+
+def hooks_path():
+    """V7: core.hooksPath is the factory's, set by `factory apply`: no agent changes it, by any route the text shows, and a
+    repository's .git/config is changed only by git itself."""
+    for cmd in ("git config core.hooksPath /tmp/x", "git -c core.hooksPath=/dev/null commit -m x",
+                "git config --unset core.hookspath", "git config --local --unset-all CORE.HOOKSPATH",
+                "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git commit -m x",
+                "env GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/x'\" git commit -m x"):
+        B("hooks path: %s" % cmd[:40], "builders", "cd %s && %s" % (P("builders"), cmd), 2, "HOOKS_PATH")
+    B("hooks path: the orchestrator neither", "orchestrator", "git -C %s config core.hooksPath x" % P("builders"), 2, "HOOKS_PATH")
+    W("hooks path: a trade never writes its .git/config", "builders", P("builders/.git/config"), 2, "HOOKS_PATH")
+    B("hooks path: nor by bash", "builders", "echo x >> %s" % P("builders/.git/config"), 2, "HOOKS_PATH")
+    W("hooks path: other .git files are git's own", "builders", P("builders/.git/COMMIT_EDITMSG"), 0)
+    # the v10 review: a text match on `hookspath` is not enough
+    os.makedirs(P("builders/.git"), exist_ok=True)   # builders is a crew repository from here on
+    for cmd in ("git config core.hooks''Path /dev/null", "git config --unset-all 'core.hooks*'", "git config --remove-section core",
+                "git -c core.hooks\\Path=/x commit -m x", "git config include.path /tmp/x", "git config user.name x",
+                "git config --global core.pager cat", "git config extensions.worktreeConfig true",
+                "git --config-env=core.pager=X commit -m x", "GIT_DIR=/tmp/x git commit -m x", "env GIT_DIR=/tmp/x git commit -m x",
+                "export GIT_DIR=/tmp/x; git commit -m x", "GIT_DIR=/tmp/x; export GIT_DIR", "GIT_CONFIG_PARAMETERS=$X git commit -m x",
+                "GIT_CONFIG_GLOBAL=/tmp/g git commit -m x", "declare -x GIT_WORK_TREE=/tmp", "GIT_COMMON_DIR=/tmp/c git log"):
+        B("hooks path v10 review: %s" % cmd[:44], "builders", "cd %s && %s" % (P("builders"), cmd), 2, "HOOKS_PATH")
+    W("hooks path v10 review: .git/config.worktree", "builders", P("builders/.git/config.worktree"), 2, "HOOKS_PATH")
+    B("hooks path v10 review: rm -rf .git", "builders", "rm -rf %s" % P("builders/.git"), 2, "HOOKS_PATH")
+    B("hooks path v10 review: mv .git away", "builders", "mv %s %s" % (P("builders/.git"), P("builders/old")), 2, "HOOKS_PATH")
+    B("hooks path v10 review: rm -rf the repository (its settings refuse it first)", "builders", "rm -rf %s" % P("builders"), 2)
+    os.makedirs(P("readers/lib/.git"), exist_ok=True)
+    B("hooks path v10 review: a folder holding a crew repository", "readers", "rm -rf %s" % P("readers/lib"), 2, "HOOKS_PATH")
+    for cmd in ("git config --get user.name", "git config --list", "git config -l", "git config --get-regexp user",
+                "git status", "git commit -m x", "GIT_AUTHOR_NAME=x git commit -m x"):
+        B("hooks path v10 review, still allowed: %s" % cmd, "builders", "cd %s && %s" % (P("builders"), cmd), 0)
+    # the review's finding 10: .claude/agents/ is the kit's, like settings
+    W("v10 review: a trade never rewrites its subagents", "builders", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
+    B("v10 review: nor by bash", "builders", "echo x > %s" % P("builders/.claude/agents/review.md"), 2, "FENCE_FILES")
+    W("v10 review: nor the orchestrator", "orchestrator", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

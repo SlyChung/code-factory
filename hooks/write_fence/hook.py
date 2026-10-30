@@ -32,12 +32,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "usage_gate"))
 import factory_config  # noqa: E402
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "35e6219dda57f7b5"
+BASH_SCAN_PIN = "3b6ca4945d64091e"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 RULES = {
     "FAIL_CLOSED": "the fence could not decide (bad stdin, policy, import, or a bug): it refuses",
-    "FENCE_FILES": "no agent writes a settings.json / settings.local.json, the hook directory, factory.toml or the update window (orchestrator excepted for other agents' roots and settings; the millwright for what an open update window lists)",
+    "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), the hook directory, factory.toml or the update window (orchestrator excepted for other agents' roots and settings; the millwright for what an open update window lists)",
     "OWN_ROOT": "the orchestrator never writes its own root, its own .claude/ or its own root page",
     "OUT_OF_LANE": "an agent writes only its own repo, its own mailbox, letters into inboxes, broadcasts and working files",
     "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
@@ -45,6 +45,10 @@ RULES = {
     "BROADCAST_DELETE": "the broadcast folder may be written and edited, never deleted from",
     "UNRESOLVED": "a Bash write whose target the command text does not fix is refused (Bash sees text, not what a script opens)",
     "NO_AGENT": "a session under a factory's root that is none of its agents writes nothing",
+    "CONFORMANCE": "only the inspector writes the vault's conformance record (<vault>/Conformance/, its own repository)",
+    "VAULT_GIT": "the vault never writes its repository's git hooks or config: what git runs there would read past the read hook",
+    "HOOKS_PATH": "core.hooksPath is the factory's (`factory apply` sets it): no agent writes git config by any route (git config, git -c, GIT_CONFIG_*, GIT_DIR), edits a .git/config*, or deletes a crew repository's .git",
+    "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/; nobody edits, moves or deletes one",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
 }
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
@@ -98,12 +102,19 @@ class Fence:
         self.repo = config.at_root(entry["dir"])
         # further directories an agent owns (also_dirs): the same write lane as the first
         self.repos = [self.repo] + [config.at_root(x) for x in entry["also_dirs"]]
+        # the vault's conformance record: the inspector's lane inside the vault, and the one folder the vault never writes
+        self.kind = entry["type"]
+        self.conformance = os.path.join(config.vault_dir, "Conformance")
+        if self.kind == "inspector":
+            self.repos.append(self.conformance)
+        self.vault_git = [os.path.join(config.vault_dir, ".git", "hooks"), os.path.join(config.vault_dir, ".git", "config")]
         # auto-memory lane: <HOME>/.claude/projects/<D>/memory/ where D starts with the slug of the own repo path
         self.mem_base = os.path.join(os.path.realpath(home), config.fence["memory_projects_dir"])
         self.mem_slug = self.repo.replace("/", "-").replace("_", "-")
         self.all_corr = entry["all_correspondence"]
         self.corr = config.correspondence
         self.broadcast, self.handled = config.layout["broadcast"], config.layout["handled"]
+        self.runs = config.layout["runs"]
         # the hook directories (the installed one and this file's own) the orchestrator may write; nobody else may
         self.hook_dirs = {config.at_root(config.fence["hook_dir"]), os.path.realpath(here)}
         # protected from every agent, the orchestrator included: the kit's hooks (this fence's own folder, and the
@@ -200,6 +211,22 @@ class Fence:
         if op == "delete" and os.path.isdir(literal) and not os.path.islink(literal):
             for inner in self.protected_below(real):
                 self.judge(inner, "delete")
+        # 0d. the vault: never the conformance record, nor its repository's git hooks or config
+        if self.kind == "vault":
+            if any(self.under(x, self.conformance) for x in (literal, real)) or (op == "delete" and self.under(self.conformance, real)):
+                raise Refusal("CONFORMANCE", "%s is the inspector's conformance record; lane missed: the vault writes the rest of %s"
+                              % (real, self.config.vault_dir))
+            if any(self.under(x, g) for x in (literal, real) for g in self.vault_git) or (
+                    op == "delete" and any(self.under(g, real) for g in self.vault_git)):
+                raise Refusal("VAULT_GIT", "%s is the vault repository's git hooks or config; lane missed: none, git itself "
+                              "writes the rest of .git/" % real)
+        # 0e. a repository's .git/config*: git writes it, never an agent by hand (core.hooksPath carries the merge trigger);
+        # and a crew repository's .git is never deleted or moved away (a new one would have no hook path)
+        if any(os.path.basename(x).startswith("config") and os.path.basename(os.path.dirname(x)) == ".git" for x in (literal, real)):
+            raise Refusal("HOOKS_PATH", "%s is a repository's git config; lane missed: none, git writes it itself" % real)
+        if op == "delete" and real in self.crew_gits():
+            raise Refusal("HOOKS_PATH", "%s is a crew repository's .git, which holds the merge trigger's hook path; lane "
+                          "missed: none, a crew repository is never removed by an agent" % real)
         # 1. the orchestrator's own root, never writable, not even by it
         if self.is_orch:
             own_page = os.path.join(self.roots_dir, self.orchestrator + ".md")
@@ -208,7 +235,8 @@ class Fence:
             if own:
                 raise Refusal("OWN_ROOT", "%s is the orchestrator's own root or settings; lane missed: none, this is refused even for the orchestrator" % real)
         # 2. settings, hook, factory settings
-        named = [os.path.basename(x) in SETTINGS_NAMES for x in (literal, real)]
+        named = [os.path.basename(x) in SETTINGS_NAMES or (os.sep + ".claude" + os.sep + "agents" + os.sep) in (x + os.sep)
+                 for x in (literal, real)]
         in_hook = any(self.under(x, d) for x in (literal, real) for d in self.hook_dirs)
         protected = any(x in self.policy_files or self.under(x, k) for x in (literal, real) for k in self.kit_hooks)
         if any(named) or in_hook or protected:
@@ -230,6 +258,17 @@ class Fence:
             return
         if self.under(real, self.corr):
             parts = os.path.relpath(real, self.corr).split(os.sep)
+            if parts[0] == self.runs:
+                import mailnames
+                named = mailnames.parse(parts[-1])
+                if (self.kind in ("trade", "inspector") and len(parts) == 2 and named is not None
+                        and named["sender"] == self.agent
+                        and op in ("write", "create") and not makes_directory
+                        and not os.path.lexists(real) and not os.path.lexists(literal)):
+                    return
+                raise Refusal("RUNS", "%s (%s) in the run-request queue; lane missed: %s" % (
+                    real, op, "a NEW .md directly at %s/%s/<date>-%s-<task>[-wo-<n>]-<slug>.md" % (self.corr, self.runs, self.agent)
+                    if self.kind in ("trade", "inspector") else "only trades and the inspector file run requests"))
             if parts[0] == self.broadcast:
                 if op == "delete":
                     raise Refusal("BROADCAST_DELETE", "%s is in the broadcast folder; lane: edit in place only" % real)
@@ -251,7 +290,7 @@ class Fence:
     def protected_below(self, folder):
         """Inside a folder being deleted: the hook folders and factory files it holds, and every settings file. Links are
         not followed, as rm -r does not follow them. A folder too large to read in time fails closed."""
-        found = [p for p in list(self.hook_dirs) + self.kit_hooks + sorted(self.policy_files)
+        found = [p for p in list(self.hook_dirs) + self.kit_hooks + sorted(self.policy_files) + sorted(self.crew_gits())
                  if p != folder and self.under(p, folder) and os.path.lexists(p)]
         seen = 0
         for top, dirs, files in os.walk(folder):
@@ -261,6 +300,25 @@ class Fence:
                               % (folder, MAX_DELETE_WALK))
             found += [os.path.join(top, name) for name in files if name in SETTINGS_NAMES]
         return found
+
+    def crew_gits(self):
+        """The real paths of every crew repository's .git: a trade's dir or also_dir when it is a repository, else each
+        repository directly inside it (as `factory apply` finds them for the merge trigger)."""
+        if getattr(self, "_crew_gits", None) is None:
+            found = set()
+            for agent in self.config.agents.values():
+                if agent["type"] != "trade":
+                    continue
+                for folder in [agent["dir"]] + agent["also_dirs"]:
+                    folder = os.path.realpath(self.config.at_root(folder))
+                    if os.path.isdir(os.path.join(folder, ".git")):
+                        found.add(os.path.join(folder, ".git"))
+                    elif os.path.isdir(folder):
+                        for name in os.listdir(folder):
+                            if os.path.isdir(os.path.join(folder, name, ".git")):
+                                found.add(os.path.realpath(os.path.join(folder, name, ".git")))
+            self._crew_gits = found
+        return self._crew_gits
 
     def in_memory_lane(self, real):
         if not self.under(real, self.mem_base):
@@ -290,12 +348,43 @@ class Fence:
                 raise Refusal("FAIL_CLOSED", "a Bash call carries no command text")
             self.judge_bash(inp["command"])
 
+    def judge_git_config(self, scan):
+        """git config is the factory's: no git config write, no -c or --config-env, no GIT_CONFIG_*, GIT_DIR, GIT_WORK_TREE
+        or GIT_COMMON_DIR in an assignment, env, export or declare (the v10 review: core.hooksPath has many routes)."""
+        for seen in scan.commands:
+            names = [a.partition("=")[0] for a in seen.assignments]
+            if seen.name in ("env", "export", "declare", "typeset", "local", "readonly"):
+                names += [a.partition("=")[0] for a in seen.args if not a.startswith("-")]
+            for name in names:
+                if name.startswith("GIT_CONFIG") or name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"):
+                    raise Refusal("HOOKS_PATH", "%s points git at other config or another repository; lane missed: none" % name)
+            if seen.name != "git":
+                continue
+            args, i = seen.args, 0
+            while i < len(args) and args[i].startswith("-"):
+                a = args[i]
+                if a == "-c" or (a.startswith("-c") and not a.startswith("--")) or a.startswith("--config-env"):
+                    raise Refusal("HOOKS_PATH", "`git %s` sets git config for the command; lane missed: none" % a)
+                i += 2 if a in ("-C", "--git-dir", "--work-tree", "--namespace") else 1
+            if i < len(args) and args[i] == "config":
+                rest = args[i + 1:]
+                reads = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l", "get", "list")
+                writes = ("--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section",
+                          "--edit", "-e", "set", "unset", "rename-section", "remove-section", "edit")
+                if not any(a in reads for a in rest) or any(a in writes for a in rest):
+                    raise Refusal("HOOKS_PATH", "`git config %s` writes git config; lane missed: none, an agent reads git "
+                                  "config (--get, --list) and never writes it" % " ".join(rest)[:60])
+
     def judge_bash(self, command):
+        if "hookspath" in command.lower():
+            raise Refusal("HOOKS_PATH", "the command names core.hooksPath, which carries the factory's merge trigger; lane "
+                          "missed: none, no route to it is an agent's (git config, git -c, GIT_CONFIG_* or anything else)")
         bs = sys.modules["bash_scan"]
         try:
             scan = bs.scan_command(command, self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
             raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
+        self.judge_git_config(scan)
         for u in scan.unresolved:
             if u.operation in WRITE_OPS or u.operation == "exec":
                 raise Refusal("UNRESOLVED", "unresolved %s: %s. The fence reads command text only; it cannot see what a script or program opens, and does not pretend to." % (u.operation, u.note))

@@ -11,5 +11,6 @@ its own rules on its rules page, named in each overlay.
 | `failure-modes.md` | a checklist of mistakes factories have made; read before reporting |
 | `naming.md` | one stem per agent across every namespace; the Python floor for agents' environments |
 | `code-style.md` | how code is written and presented |
+| `spec-system.md` | how the vault writes the spec and the board: sections and states, requirements and tests, the pending list, goals, tasks, phases, holds |
 
 No file name here has a space: an import path with one fails silently.

@@ -226,7 +226,7 @@ class Sandbox(unittest.TestCase):
             "agents.x": {"type": "trade", "dir": "daemons"},
             "agents.y": {"type": "trade", "dir": "jobs"},
             "agents.z": {"type": "trade", "dir": "feeds"},
-            "agents.nolive": {"type": "specialist"},
+            "agents.nolive": {"type": "trade"},
             "agents.keeper": {"type": "vault", "dir": "vault"},
         }
         self.save_config()
@@ -729,7 +729,7 @@ class TestRepoNew(Sandbox):
         self.assertFalse(os.path.exists(os.path.join(self.root, "daemons", "alpha")))
 
     def test_trades_default_to_the_trade_agents_dirs_and_an_explicit_list_wins(self):
-        self.assertEqual(factory_config.load(self.toml).ops["trades_dirs"], TRADES)
+        self.assertEqual(factory_config.load(self.toml).ops["trades_dirs"], TRADES + ["nolive"])  # a trade of one repository too
         self.config["ops"]["trades_dirs"] = ["jobs"]
         self.save_config()
         self.refused("daemons", "alpha")
@@ -1092,7 +1092,7 @@ class TestConfig(Sandbox):
         self.assertEqual(fleetlib.registry_path(), "/abs/reg.json")
         self.assertEqual(fleetlib.system_python(), "/opt/py/bin/python3")
         self.assertEqual(fleetlib.envs_dir(self.home), os.path.join(self.home, "envs"))
-        self.assertEqual(fleetlib.trades(), TRADES)
+        self.assertEqual(fleetlib.trades(), TRADES + ["nolive"])
         self.assertTrue(fleetlib.stem_pattern().fullmatch("a_b2"))
         self.assertFalse(fleetlib.stem_pattern().fullmatch("A"))
 

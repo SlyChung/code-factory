@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fleet-agent-new <trade|specialist> [name] [--dir <directory>] [--adopt] [--model M] [--context N] [--apply] [--yes]
+"""fleet-agent-new trade [name] [--dir <directory>] [--adopt] [--model M] [--context N] [--apply] [--yes]
 The old name of `factory new`, kept until conversion. Adds an agent to the factory: a dry run unless --apply, then every
 step read back. The steps are in fleetagent.py."""
 import os

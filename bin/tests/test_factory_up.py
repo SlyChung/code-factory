@@ -92,7 +92,7 @@ type = "orchestrator"
 type = "trade"
 
 [agents.store]
-type = "specialist"
+type = "trade"
 env = "-"
 model = "opus"
 

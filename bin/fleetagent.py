@@ -1,23 +1,24 @@
-"""fleetagent.py -- `fleet-agent-new` and `fleet-agent-retire`: adding a trade or specialist to a factory, and retiring
+"""fleetagent.py -- `fleet-agent-new` and `fleet-agent-retire`: adding a trade to a factory, and retiring
 one, in one command each. Standard library only.
 
 Both are dry runs unless given --apply: they print every step, and with --apply they do each one and then read every one
 back. The owner runs them, like every fleet command (fleetlib.run_script: the CLAUDECODE refusal and the run log).
 
-fleet-agent-new <trade|specialist> <name> --dir <directory> [--adopt] [--model M] [--context N] [--apply]
+fleet-agent-new trade <name> --dir <directory> [--adopt] [--model M] [--context N] [--apply]
    1  the name is free: no agent, mailbox (live or frozen), tmux session or environment has it, and the directory is no
       other agent's lane
    2  the directory, made if missing
    3  the agent's CLAUDE.md (one import line); an existing one stops the run, unless --adopt adds the line on top.
-      Its .claude/settings.json from the type's template
-   4  a trade's crew definition, .claude/agents/crew.md
+      Its .claude/settings.json from the type's template. A trade whose directory is itself a repository (a crew of
+      one) gets the import line, then that repository's description from the component template
+   4  the trade's four subagent definitions, .claude/agents/<test-maker|implementation|review|triage>.md
    5  a component CLAUDE.md in each repository under the directory that has none
    6  the mailbox and its handled/ folder
    7  the overlay in the vault's roots folder, importing the kit's charter for the type
-   8  the vault's per-agent folders (vault.agent_folders), new folders only
-   9  the agent's table in factory.toml: its fence lane, its launcher entry and the monitor's roster in one
-  10  the environment <prefix><name> at naming.python, once the directory has code and a declaration
-  11  letters to the vault and the orchestrator, each poked if its session is running
+   8  the agent's table in factory.toml: its fence lane, its launcher entry and the monitor's roster in one
+   9  the environment <prefix><name> at naming.python, once the directory has code and a declaration
+  10  letters to the vault and the orchestrator, each poked if its session is running
+   (v10: no per-agent vault folders and no vault.audiences; the read hook decides who reads what)
 fleet-agent-retire <name> [--apply]
    the session must be down; the mailbox moves to the frozen folder; the agent's table in factory.toml is commented out,
    dated; letters to the vault (the overlay and the folders are the vault's to retire) and the orchestrator. Nothing is
@@ -36,7 +37,10 @@ BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
 AGENTS = os.path.join(KIT, "agents")
 DECLARATIONS = ("environment.yml", "environment.yaml", "requirements.txt", "pyproject.toml", "setup.py")
-TYPES = ("trade", "specialist")
+TYPES = ("trade",)
+SUBAGENTS = ("test-maker", "implementation", "review", "triage")  # agents/trade/<name>.md, copied as they are
+SPECIALIST_GONE = ("v10 retired the specialist type: a specialist is a trade whose crew is one repository. "
+                   "Run `factory new trade` in that repository's folder")
 
 
 def lib():
@@ -51,13 +55,9 @@ def load_config():
 
 # ---------------------------------------------------------------- templates
 
-def values_for(config, stem, kind, directory, model, context, own_audience=False):
-    """Every {{placeholder}} the templates use (agents/README.md lists them). own_audience: the stem is about to join
-    vault.audiences (a new agent), so its own folders are read as if it had."""
+def values_for(config, stem, kind, directory, model, context):
+    """Every {{placeholder}} the templates use (agents/README.md lists them)."""
     vault = config.vault
-    audiences = list(vault.get("audiences", ["shared"])) + ([stem] if own_audience else [])
-    read_dirs = [os.path.join(config.vault_dir, tier, folder) for tier in vault.get("tiers", [])
-                 for folder in (["shared"] + ([stem] if stem in audiences else []))]
     entry = config.agents.get(stem, {})
     return {
         "stem": stem, "type": kind, "dir": directory,
@@ -69,7 +69,6 @@ def values_for(config, stem, kind, directory, model, context, own_audience=False
         "may_do_page": os.path.join(config.vault_dir, vault.get("may_do_page", "")),
         "model": model, "context": str(context), "hooks": os.path.join(KIT, "hooks"),
         "orchestrator": config.orchestrator or "",
-        "vault_read_dirs": read_dirs,
         "allow": list(entry.get("allow", [])),
         "deny": list(entry.get("deny", [])) + [os.path.join(config.vault_dir, p) for p in vault.get("deny_pages", [])],
         "component": "", "test_command": "_(the command that runs this repository's whole suite)_",
@@ -141,7 +140,7 @@ def check_free(config, stem, directory):
     for box in (os.path.join(config.correspondence, stem), os.path.join(config.correspondence, config.layout["frozen"], stem)):
         if os.path.lexists(box):
             refuse("the mailbox name %s is taken (%s)" % (stem, box))
-    if stem in (config.layout["broadcast"], config.owner_mailbox, config.layout["frozen"]):
+    if stem in (config.layout["broadcast"], config.owner_mailbox, config.layout["frozen"], config.layout["runs"]):
         refuse("%s is a reserved mailbox name" % stem)
     if config.session(stem) in tmux_sessions():
         refuse("a tmux session named %s is running" % config.session(stem))
@@ -168,62 +167,6 @@ def agent_table(stem, kind, rel_dir, model, context, type_model, type_context):
     if context != type_context:
         lines.append("context = %d" % context)
     return "\n".join(lines) + "\n"
-
-
-def add_audience(text, stem):
-    """factory.toml's text with stem appended to vault.audiences (made as ["shared", stem] when absent, the default
-    plus the stem). Unchanged when the stem is already there. edit_config checks the result loads."""
-    lines = text.split("\n")
-    header = re.compile(r"^\s*\[\[?([^\[\]]+)\]\]?\s*(#.*)?$")
-    start = next((i for i, line in enumerate(lines) if (m := header.match(line)) and m.group(1).strip() == "vault"), None)
-    new_line = 'audiences = ["shared", "%s"]' % stem
-    if start is None:
-        return text.rstrip("\n") + "\n\n[vault]\n" + new_line + "\n"
-    end = next((i for i in range(start + 1, len(lines)) if header.match(lines[i])), len(lines))
-    key = next((i for i in range(start + 1, end) if re.match(r"^\s*audiences\s*=", lines[i])), None)
-    if key is None:
-        lines.insert(start + 1, new_line)
-        return "\n".join(lines)
-    offset = sum(len(line) + 1 for line in lines[:key])
-    open_at = text.index("[", offset + lines[key].index("="))
-    depth, close_at, quote, comment = 0, None, None, False
-    for i in range(open_at, len(text)):
-        c = text[i]
-        if comment:
-            comment = c != "\n"
-        elif quote:
-            quote = None if c == quote else quote
-        elif c == "#":
-            comment = True
-        elif c in "\"'":
-            quote = c
-        elif c == "[":
-            depth += 1
-        elif c == "]":
-            depth -= 1
-            if depth == 0:
-                close_at = i
-                break
-    if close_at is None:
-        return text
-    import tomllib
-    try:
-        if stem in tomllib.loads("a = " + text[open_at:close_at + 1])["a"]:
-            return text
-    except tomllib.TOMLDecodeError:
-        return text
-    inner = text[open_at + 1:close_at]
-    body, tail = inner.rstrip(), inner[len(inner.rstrip()):]
-    if "\n" in inner:
-        head, last = body.rsplit("\n", 1) if "\n" in body else ("", body)
-        indent = last[:len(last) - len(last.lstrip())] or "  "
-        code, note = (last.split("#", 1)[0].rstrip(), "  #" + last.split("#", 1)[1]) if "#" in last else (last.rstrip(), "")
-        if code.strip() and not code.endswith(","):
-            last = code + "," + note
-        body = (head + "\n" if "\n" in body else "") + last + "\n" + indent + '"%s",' % stem
-    else:
-        body = '"%s"' % stem if not body.strip() else body + ("" if body.endswith(",") else ",") + ' "%s"' % stem
-    return text[:open_at + 1] + body + tail + text[close_at:]
 
 
 def edit_config(config, change):
@@ -262,9 +205,10 @@ def comment_out_table(text, stem, stamp):
 
 def file_letter(config, to, slug, subject, asking, body):
     """A letter from the owner, named and headed by the protocol; returns its path. Never overwrites."""
+    import mailnames
     today = datetime.date.today().isoformat()
     box = os.path.join(config.correspondence, to)
-    path = os.path.join(box, "%s-%s-%s.md" % (today, config.owner_mailbox, slug))
+    path = os.path.join(box, mailnames.build(today, config.owner_mailbox, slug))
     if os.path.exists(path):
         raise lib().Failed("%s already exists" % path)
     os.makedirs(box, exist_ok=True)
@@ -292,7 +236,7 @@ def poke(config, to, subject, path):
 def plan_new(config, kind, stem, directory, adopt, model, context):
     """-> list of (label, do, check) steps, after every refusal has run. do() makes the change; check() -> None or problem."""
     type_model, type_context = sys.modules["factory_config"].TYPE_DEFAULTS[kind]
-    values = values_for(config, stem, kind, directory, model, context, own_audience=True)
+    values = values_for(config, stem, kind, directory, model, context)
     import_line = fill_text(template(kind, "CLAUDE.md").split("\n", 1)[0], dict(values, roots=config.roots))
     claude_md = os.path.join(directory, "CLAUDE.md")
     if os.path.exists(claude_md):
@@ -311,7 +255,6 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
         lib().refuse("the overlay %s exists" % overlay)
     repos = sorted(d for d in (os.path.join(directory, n) for n in (os.listdir(directory) if os.path.isdir(directory) else []))
                    if os.path.isdir(os.path.join(d, ".git")) and not os.path.exists(os.path.join(d, "CLAUDE.md")))
-    folders = [os.path.join(config.vault_dir, f, stem) for f in config.vault.get("agent_folders", [])]
     mailbox = os.path.join(config.correspondence, stem)
     env = config.naming["env_prefix"] + stem
     rel_dir = os.path.relpath(directory, config.root)
@@ -335,6 +278,9 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     steps.append(("2  directory %s" % directory, lambda: os.makedirs(directory, exist_ok=True), lambda: exists(directory, True)))
     if existing is None:
         agent_md = fill_text(template(kind, "CLAUDE.md"), values)
+        if os.path.isdir(os.path.join(directory, ".git")):
+            agent_md = agent_md.rstrip("\n") + "\n\n" + fill_text(template("component", "CLAUDE.md"),
+                                                                 dict(values, component=os.path.basename(directory)))
         steps.append(("3  CLAUDE.md, importing the overlay", lambda: write(claude_md, agent_md), lambda: first_line_is(claude_md, import_line)))
     elif existing.split("\n", 1)[0] != import_line:
         def adopt_it():
@@ -345,8 +291,10 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     steps.append(("3  .claude/settings.json from the %s template (model %s, context %s)" % (kind, model, context),
                   lambda: write(settings_path, settings), lambda: exists(settings_path)))
     if kind == "trade":
-        crew = os.path.join(directory, ".claude", "agents", "crew.md")
-        steps.append(("4  .claude/agents/crew.md", lambda: write(crew, template("trade", "crew.md")), lambda: exists(crew)))
+        for name in SUBAGENTS:
+            path = os.path.join(directory, ".claude", "agents", name + ".md")
+            steps.append(("4  .claude/agents/%s.md" % name, lambda p=path, n=name: write(p, template("trade", n + ".md")),
+                          lambda p=path: exists(p)))
     for repo in repos:
         path = os.path.join(repo, "CLAUDE.md")
         page = fill_text(template("component", "CLAUDE.md"), dict(values, component=os.path.basename(repo)))
@@ -356,11 +304,6 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     overlay_text = fill_text(template("overlay.md"), values)
     charter_line = overlay_text.split("\n", 1)[0]
     steps.append(("7  overlay %s" % overlay, lambda: write(overlay, overlay_text), lambda: first_line_is(overlay, charter_line)))
-    for folder in folders:
-        if os.path.exists(folder):
-            steps.append(("8  vault folder %s exists: kept, not touched" % folder, lambda: None, lambda f=folder: exists(f, True)))
-        else:
-            steps.append(("8  vault folder %s" % folder, lambda f=folder: os.makedirs(f), lambda f=folder: exists(f, True)))
     table = agent_table(stem, kind, rel_dir, model, context, type_model, type_context)
 
     def has_agent():
@@ -372,21 +315,19 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
         entry = loaded.agents.get(stem)
         if not entry or entry["type"] != kind or loaded.at_root(entry["dir"]) != directory:
             return "the agent's table is not as written"
-        if stem not in loaded.vault.get("audiences", []):
-            return "the stem is not in vault.audiences"
         return None
-    steps.append(("9  [agents.%s] in factory.toml: lane, launcher entry, monitor roster; %s joins vault.audiences" % (stem, stem),
-                  lambda: edit_config(config, lambda text: add_audience(text, stem).rstrip("\n") + "\n" + table), has_agent))
+    steps.append(("8  [agents.%s] in factory.toml: lane, launcher entry, monitor roster" % stem,
+                  lambda: edit_config(config, lambda text: text.rstrip("\n") + "\n" + table), has_agent))
     declared = [d for d in DECLARATIONS if os.path.exists(os.path.join(directory, d))]
     if declared and shutil.which("conda"):
         def make_env():
             r = subprocess.run(["conda", "create", "-y", "-n", env, "python=%s" % config.naming["python"]], capture_output=True, text=True)
             if r.returncode != 0:
                 raise lib().Failed("conda create %s failed: %s" % (env, r.stderr.strip()[-300:]))
-        steps.append(("10 environment %s at Python %s (declared: %s)" % (env, config.naming["python"], ", ".join(declared)),
+        steps.append(("9  environment %s at Python %s (declared: %s)" % (env, config.naming["python"], ", ".join(declared)),
                       make_env, lambda: None if env in conda_envs() else "missing"))
     else:
-        steps.append(("10 environment %s: not yet (%s)" % (env, "no conda" if declared else "no code and declaration yet"), lambda: None, lambda: None))
+        steps.append(("9  environment %s: not yet (%s)" % (env, "no conda" if declared else "no code and declaration yet"), lambda: None, lambda: None))
     letters = []
     if any(a["type"] == "vault" for a in config.agents.values()):
         vault_stem = next(s for s, a in config.agents.items() if a["type"] == "vault")
@@ -404,7 +345,7 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
         def send(to=to, slug=slug, subject=subject, asking=asking, body=body, done=done):
             done["path"] = file_letter(config, to, slug, subject, asking, body)
             print("   " + poke(config, to, subject, done["path"]))
-        steps.append(("11 letter to %s: %s" % (to, subject), send, lambda done=done: exists(done.get("path", ""))))
+        steps.append(("10 letter to %s: %s" % (to, subject), send, lambda done=done: exists(done.get("path", ""))))
     return steps
 
 
@@ -440,9 +381,11 @@ def confirm(question):
 
 
 def new_body(argv, ctx):
-    """factory new <trade|specialist> [name] [--dir D]: the directory defaults to the current one and the name to the
+    """factory new trade [name] [--dir D]: the directory defaults to the current one and the name to the
     directory's last part; when either was taken by default, both are shown for a yes (or --yes) before the dry run."""
     refuse = lib().refuse
+    if argv and argv[0] == "specialist":
+        refuse(SPECIALIST_GONE)
     parser = lib().Parser(prog="factory new", add_help=False)
     parser.add_argument("type", choices=TYPES)
     parser.add_argument("name", nargs="?")
@@ -485,7 +428,7 @@ def retire_body(argv, ctx):
     if entry is None:
         refuse("%s is not an agent in factory.toml" % stem)
     if entry["type"] not in TYPES:
-        refuse("%s is a %s; only trades and specialists are retired by this command" % (stem, entry["type"]))
+        refuse("%s is a %s; only trades are retired by this command" % (stem, entry["type"]))
     if config.session(stem) in tmux_sessions():
         refuse("%s is running; stop it first (factory down %s)" % (stem, stem))
     mailbox = os.path.join(config.correspondence, stem)
@@ -571,12 +514,56 @@ def plan_init(config):
             steps.append((label, lambda p=path: os.makedirs(p, exist_ok=True), lambda p=path: exists(p, True)))
 
     folder_step("the vault's roots folder %s" % config.roots, config.roots)
+    # The vault's skeleton (method/spec-system.md): its pages from the templates, its folders, and Conformance/ as the
+    # inspector's own repository, which the vault's repository ignores. Templates only; nothing is overwritten.
+    import factory_config
+    skeleton = {"project": config.name, "kit": KIT}
+    for page in factory_config.VAULT_PAGES:
+        file_step("vault page %s" % page, os.path.join(config.vault_dir, page),
+                  fill_text(template("vault", "skeleton", page), skeleton))
     for key, stub in (("rules_page", RULES_STUB), ("may_do_page", MAY_DO_STUB)):
         page = config.vault.get(key)
-        if page:
+        if page and page not in factory_config.VAULT_PAGES:
             file_step("vault.%s, a stub" % key, os.path.join(config.vault_dir, page), stub.format(project=config.name, kit=KIT))
+    for folder in factory_config.VAULT_FOLDERS:
+        folder_step("vault folder %s/" % folder, os.path.join(config.vault_dir, folder))
+    conformance = os.path.join(config.vault_dir, "Conformance")
+    if os.path.isdir(os.path.join(conformance, ".git")):
+        kept.append(conformance + "/.git")
+    else:
+        def git_init(path=conformance):
+            os.makedirs(path, exist_ok=True)
+            r = subprocess.run(["git", "init", "-q", path], capture_output=True, text=True)
+            if r.returncode != 0:
+                raise lib().Failed("git init %s failed: %s" % (path, r.stderr.strip()[-300:]))
+        steps.append(("vault folder Conformance/ as its own git repository (the inspector's)", git_init,
+                      lambda path=conformance: exists(os.path.join(path, ".git"), True)))
+    ignore = os.path.join(config.vault_dir, ".gitignore")
+    ignore_line = "/Conformance/"
+    try:
+        with open(ignore, encoding="utf-8") as handle:
+            ignored = handle.read()
+    except FileNotFoundError:
+        ignored = None
+    if ignored is not None and ignore_line in ignored.splitlines():
+        kept.append(ignore)
+    else:
+        def add_ignore(path=ignore, before=ignored):
+            with open(path, "a", encoding="utf-8", newline="\n") as handle:
+                handle.write(("\n" if before and not before.endswith("\n") else "") + ignore_line + "\n")
+
+        def has_ignore(path=ignore):
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    return None if ignore_line in handle.read().splitlines() else "no /Conformance/ line"
+            except OSError:
+                return "missing"
+        steps.append(("vault .gitignore: %s %s" % ("add" if ignored is not None else "a new one with", ignore_line),
+                      add_ignore, has_ignore))
     for box in (config.owner_mailbox, config.layout["broadcast"]):
         folder_step("mailbox %s" % box, os.path.join(config.correspondence, box))
+    folder_step("the run-request queue %s/ with %s/" % (config.layout["runs"], config.layout["handled"]),
+                os.path.join(config.correspondence, config.layout["runs"], config.layout["handled"]))
     for stem, entry in config.agents.items():
         kind = entry["type"]
         directory = config.at_root(entry["dir"])
@@ -586,7 +573,9 @@ def plan_init(config):
         settings = json.dumps(fill_json(template(kind, "settings.template.json"), values), indent=2) + "\n"
         file_step("%s: .claude/settings.json" % stem, os.path.join(directory, ".claude", "settings.json"), settings)
         if kind == "trade":
-            file_step("%s: .claude/agents/crew.md" % stem, os.path.join(directory, ".claude", "agents", "crew.md"), template("trade", "crew.md"))
+            for name in SUBAGENTS:
+                file_step("%s: .claude/agents/%s.md" % (stem, name), os.path.join(directory, ".claude", "agents", name + ".md"),
+                          template("trade", name + ".md"))
         folder_step("%s: mailbox with %s/" % (stem, config.layout["handled"]),
                     os.path.join(config.correspondence, stem, config.layout["handled"]))
         file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(template("overlay.md"), values))
@@ -707,7 +696,7 @@ def init_toml(cwd, a):
     slug = re.sub(r"[^a-z0-9]+", "_", a["name"].lower()).strip("_") or "factory"
     lines = ["# The factory's settings. Every key and its default: the kit's docs/build/factory.toml.md.",
              "# The vault, the orchestrator and the inspector are always there; a table such as [agents.orchestrator]",
-             "# only changes their defaults. `factory new trade` adds a table for each trade or specialist.",
+             "# only changes their defaults. `factory new trade` adds a table for each trade.",
              "", "[project]", "name = %s" % toml_string(a["name"])]
     if slug != a["name"].lower():
         lines.append("slug = %s" % toml_string(slug))
@@ -766,8 +755,8 @@ def init_main(argv, prog="factory init"):
         print("%s: %s, owner %s, at %s" % (prog, config.name, config.owner, config.root))
         if not existing:
             print("   %s will say:\n%s" % (path, "".join("      " + line + "\n" for line in text.splitlines() if line)))
-        for path in kept:
-            print("   kept %s" % path)
+        for kept_path in kept:  # not `path`: write_toml above reads that name when it runs
+            print("   kept %s" % kept_path)
         if not steps:
             print("nothing to do: every file is in place")
             return 0

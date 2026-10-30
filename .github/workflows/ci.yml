@@ -24,6 +24,8 @@ jobs:
           node-version: "20"
       - name: tmux (the monitor's launcher test drives a private tmux server)
         run: sudo apt-get install -y --no-install-recommends tmux
+      - name: pytest (the requirement plugin's tests run real pytest sessions)
+        run: python -m pip install pytest
       - name: kit tests (hooks, commands, mailroom, the toy factory, the deny-list over the generic folders)
         env:
           FACTORY_DENYLIST: ${{ secrets.FACTORY_DENYLIST }}
@@ -37,6 +39,21 @@ jobs:
       - name: monitor (mod)
         working-directory: monitor/mod
         run: node --test test/
+
+  agents-python:
+    # testing/factory_req.py runs in the agents' environments, which stay on Python 3.10.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.10
+            3.12
+      - name: pytest on 3.10
+        run: python3.10 -m pip install pytest
+      - name: the requirement plugin on Python 3.10
+        run: FACTORY_PYTEST_PYTHON="$(command -v python3.10)" python3.12 -m unittest discover -s tests -p test_factory_req.py
 
   history:
     runs-on: ubuntu-24.04

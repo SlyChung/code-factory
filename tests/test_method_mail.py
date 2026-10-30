@@ -20,8 +20,9 @@ PAGES = (
     "failure-modes.md",
     "naming.md",
     "code-style.md",
+    "spec-system.md",
 )
-TEMPLATES = ("done.md", "blocked.md", "task.md", "question.md", "issue.md")
+TEMPLATES = ("done.md", "blocked.md", "work-order.md", "report.md", "question.md", "issue.md")
 PAGE_WORDS = 2000  # a method page or the protocol
 HEADER = ("**From:**", "**To:**", "**Date:**", "**Subject:**", "**Asking for:**")
 
@@ -83,6 +84,105 @@ class TestMethod(unittest.TestCase):
             with self.subTest(page=p.name):
                 self.assertNotRegex(text, r"(?i)\bspawns? (a |its )?specialist")
                 self.assertNotRegex(text, r"(?i)specialist'?s? work is not done")
+
+
+class TestDraft3(unittest.TestCase):
+    """The shared rules and the protocol say what draft 3's charters say (V2)."""
+
+    def page(self, rel):
+        return (REPO / rel).read_text()
+
+    def test_no_specialist_digest_or_fix_order_anywhere_shared(self):
+        for rel in [str(p.relative_to(REPO)) for p in METHOD.glob("*.md")] + ["mail/PROTOCOL.md", "mail/README.md"] + \
+                   [str(p.relative_to(REPO)) for p in (MAIL / "templates").glob("*.md")]:
+            text = self.page(rel)
+            with self.subTest(page=rel):
+                self.assertNotRegex(text, r"(?i)specialist|daily digest|fix order|Agent\(crew\)")
+                self.assertNotRegex(text, r"(?i)\bcrews? (has|have|is|are) (no|a) |a crew'?s work|brief a crew")
+
+    def test_who_does_what_is_draft_3(self):
+        text = self.page("method/how-the-factory-works.md")
+        for needle in ("board", "test-maker", "three triggers", "only the inspector", "never blocks a merge",
+                       "method/spec-system.md", "run request"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_done_reports_go_to_the_orchestrator_only(self):
+        for rel in ("method/how-the-factory-works.md", "mail/PROTOCOL.md", "mail/templates/done.md"):
+            text = self.page(rel)
+            with self.subTest(page=rel):
+                self.assertNotRegex(text, r"(?i)orchestrator, vault|both inboxes")
+
+    def test_a_work_package_is_a_work_order_only(self):
+        text = self.page("mail/PROTOCOL.md")
+        table = text.split("### Asking for", 1)[1].split("###", 1)[0]
+        row = next(l for l in table.splitlines() if l.startswith("| `a work package`"))
+        self.assertIn("work order", row)
+        self.assertRegex(row.rsplit("|", 2)[1], r"(?i)the orchestrator only")
+        self.assertNotRegex(row, r"(?i)\ba task\b")
+
+    def test_an_inspection_is_the_orchestrator_s_request_for_a_verdict(self):
+        # the owner, 2026-10-29 (OPEN Q1, option 2): the tests commit and a task proposed done go as `an inspection`
+        text = self.page("mail/PROTOCOL.md")
+        table = text.split("### Asking for", 1)[1].split("###", 1)[0]
+        row = next(l for l in table.splitlines() if l.startswith("| `an inspection`"))
+        self.assertIn("verdict", row)
+        self.assertRegex(row.rsplit("|", 2)[1], r"(?i)the orchestrator.*owner")
+        self.assertNotIn("as `a reply`", text)
+        method = self.page("method/how-the-factory-works.md")
+        self.assertIn("an inspection", method)
+
+    def test_a_work_order_carries_the_task_s_replaces(self):
+        # the owner, 2026-10-29 (OPEN Q11): the orchestrator copies replaces: into the order, as it does requirements
+        self.assertIn("**Replaces:**", self.page("mail/templates/work-order.md"))
+
+    def test_the_templates_carry_the_task_id(self):
+        for name in ("work-order.md", "report.md", "done.md", "blocked.md"):
+            with self.subTest(template=name):
+                self.assertIn("**Task:**", (MAIL / "templates" / name).read_text())
+
+
+class TestSpecSystem(unittest.TestCase):
+    """method/spec-system.md: how the spec and the board are written (V3, written ahead of V2's charters)."""
+
+    def setUp(self):
+        self.text = (METHOD / "spec-system.md").read_text()
+
+    def test_the_spec_is_the_manual_with_a_state_and_a_block_id_per_section(self):
+        for needle in ("state:: planned", "state:: built", "> [!pending]", "^clock-store-commits", "present tense"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_requirements_tests_and_owner_runs(self):
+        for needle in ('@pytest.mark.req("clock-t2-r1")', "existing=True", 'run="owner"', "run:: owner",
+                       "clock-t2-r1", "untagged"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_the_pending_list_and_replaces(self):
+        # The owner, 2026-10-29: unbuilt requirement IDs live in a list beside the tests, never in a test.
+        self.assertIn("pending-requirements.txt", self.text)
+        self.assertRegex(self.text, r"(?i)strict")
+        # the owner, 2026-10-29 (OPEN Q11): tests follow the spec; a task's replaces: lists the requirements it changes
+        self.assertIn("replaces:", self.text)
+        self.assertIn("replaced by", self.text)
+        self.assertRegex(self.text, r"(?i)retire")
+
+    def test_goals_tasks_chores_states_and_phases(self):
+        for needle in ("type: goal", "type: task", "type: chore", "waits_for:", "rank:", "proposed done", "held",
+                       "sign", "Board/Goals/", "Board/Tasks/", "Conformance/"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_the_vault_layout(self):
+        for folder in ("Home.md", "Rules.md", "Components.md", "Glossary.md", "Specs/", "Interfaces/", "Decisions/",
+                       "Questions/", "Design/", "_roots/"):
+            with self.subTest(folder=folder):
+                self.assertIn(folder, self.text)
+
+    def test_core_obsidian_only_and_generic(self):
+        self.assertNotRegex(self.text, r"(?i)requires? dataview")
+        self.assertNotRegex(self.text, r"\b(ELIOT|sandman|trunk|dragoman)\b")
 
 
 class TestProtocol(unittest.TestCase):

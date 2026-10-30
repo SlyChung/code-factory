@@ -35,6 +35,12 @@ What it reports
                 text does not fix (a variable, a substitution, xargs input, a shell
                 reading its commands from a pipe). decision.py refuses these for every
                 agent, with a message that names the cause.
+    Seen        every simple command the text runs, wrappers and nested ones included: its
+                name, the directory it runs in, its words after quote removal, the variable
+                assignments before it, and whether a word or a redirection holds a run-time
+                value. A statement that only assigns is a Seen with no name. The read hook
+                holds the vault's Bash to an allowed list with these, and the fence reads the
+                assignments (V5, and the v10 review).
 """
 
 import glob
@@ -76,10 +82,22 @@ class Unresolved:
 
 
 @dataclass
+class Seen:
+    """One simple command the text runs."""
+    name: str               # "" for a statement that only assigns
+    cwd: str
+    args: list              # the words after the name, after quote removal
+    assigned: bool = False  # VAR=value words before the name
+    expanded: bool = False  # a word or a redirection holds a variable, a substitution or another run-time value
+    assignments: list = field(default_factory=list)  # the VAR=value words before the name, after quote removal
+
+
+@dataclass
 class Scan:
     """Everything one command line names. Built by scan_command."""
     accesses: list = field(default_factory=list)
     unresolved: list = field(default_factory=list)
+    commands: list = field(default_factory=list)
 
 
 class Unparsable(Exception):
@@ -762,11 +780,14 @@ class Scanner:
         if words[0].raw in SKIPPED_STATEMENTS:
             return cwd
 
-        words = self.strip_assignments(words)
-        if not words:
+        stripped = self.strip_assignments(words)
+        assignments = [word.text for word in words[:len(words) - len(stripped)]]
+        if not stripped:
+            if assignments:
+                self.result.commands.append(Seen("", cwd, [], True, any(w.expanded for w in words), assignments))
             return cwd
-
-        return self.scan_words(words, command, cwd, depth)
+        self.assigned = assignments
+        return self.scan_words(stripped, command, cwd, depth)
 
     def strip_assignments(self, words):
         while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*\+?=", words[0].raw):
@@ -825,6 +846,12 @@ class Scanner:
 
         name = os.path.basename(head.text)
         args = words[1:]
+        assigned = getattr(self, "assigned", None) or []
+        self.result.commands.append(Seen(
+            name, cwd, [word.text for word in args], bool(assigned),
+            any(word.expanded for word in args) or any(r.target is not None and r.target.expanded for r in command.redirects),
+            list(assigned)))
+        self.assigned = None
 
         if name in WRAPPERS_WITH_OPTIONS:
             inner = self.strip_wrapper(name, args)

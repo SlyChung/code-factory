@@ -162,7 +162,7 @@ def old_names(roster):
 
 def sample_site():
     """The samples' factory as a collector site: the board then names and orders things exactly as the samples do."""
-    roster = [(name, kind, name if kind == "core" else "trade" if kind == "trade" else "specialist")
+    roster = [(name, kind, name if kind == "core" else "trade")
               for name, kind in sample_roster()]
     owner = sample_owner()
     return factory_site.Site(owner=owner, roster=roster, aliases=old_names(ROSTER), timezone=SAMPLE_ZONE)

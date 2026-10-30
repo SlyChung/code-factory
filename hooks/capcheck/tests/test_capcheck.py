@@ -33,8 +33,7 @@ class CapCase(unittest.TestCase):
         with open(self.toml, "w") as h:
             h.write('[project]\nname = "Toy"\nroot = "%s"\n\n[owner]\nname = "Owner"\n\n'
                     '[layout]\nvault = "vault"\ncorrespondence = "mail"\n\n'
-                    '[vault]\nrules_page = "01 Method/rules.md"\nindex_page = "00 Meta/Index.md"\n'
-                    'tiers = ["00 Meta", "01 Method", "02 Specs"]\n\n'
+                    '[vault]\nrules_page = "01 Method/rules.md"\nindex_page = "00 Meta/Index.md"\n\n'
                     '[caps]\nsession_start = 100\ncombined = 150\nlive_page = 200\nspec_page = 500\nletter = 40\n'
                     'spec_tier = "02 Specs"\nexempt_top = ["99 Archive"]\ncombined_extra = ["_roots/STYLE.md"]\n%s\n'
                     '[agents.builders]\ntype = "trade"\n' % (self.root, caps))
@@ -94,11 +93,13 @@ class TestCaps(CapCase):
         self.assertEqual(out.count("index prose  line"), 3)
         self.assertIn("2 more non-link lines", out)
 
-    def test_scope_lists_pages_outside_the_named_tiers(self):
+    def test_scope_lists_pages_outside_the_vault_layout(self):
+        # v10: the scope is the kit's vault layout (factory_config.VAULT_FOLDERS and VAULT_PAGES), not vault.tiers.
         self.page("07 Other/big.md", 300)
+        self.page("Specs/big.md", 300)
         code, out = self.run_check("--scope")
-        self.assertIn("capped pages outside the named tiers (1):", out)
-        self.assertIn("  07 Other/big.md", out)
+        listed = out.split("capped pages outside the vault's layout (1):\n", 1)[1].splitlines()
+        self.assertEqual(listed, ["  07 Other/big.md"])
 
 
 class TestLetters(CapCase):

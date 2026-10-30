@@ -188,7 +188,12 @@ def request(path, method="POST", url="/v1/events", body=b"", headers=None, lengt
             length = str(len(body))
         if length is not None:
             c.putheader("Content-Length", length)
-        c.endheaders(body)
+        try:
+            c.endheaders(body)
+        except (BrokenPipeError, ConnectionResetError):
+            # the collector may answer (a 411, a 413) and close before the body is all sent: its answer is still
+            # waiting on the socket, and the answer is what the test checks
+            pass
         r = c.getresponse()
         return r.status, dict((k.lower(), v) for k, v in r.getheaders()), r.read()
     finally:

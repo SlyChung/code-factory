@@ -133,6 +133,61 @@ class InitTests(Project):
         code, out = self.run_factory("init", "--yes")
         self.assertEqual((code, "nothing to do" in out), (0, True), out)
 
+    def test_init_writes_the_vault_skeleton(self):
+        code, out = self.run_factory("init", "--yes")
+        self.assertEqual(code, 0, out)
+        vault = self.P("vault")
+        for page in ("Home.md", "Rules.md", "Components.md", "Glossary.md"):
+            with open(os.path.join(vault, page)) as h:
+                text = h.read()
+            with self.subTest(page=page):
+                self.assertTrue(text.startswith("---\ntype: "), "every page has properties")
+                self.assertNotIn("{{", text)
+                self.assertNotIn("{", text.split("---", 2)[2].replace("{}", ""))
+        for folder in ("Specs", "Specs/Interfaces", "Board/Goals", "Board/Tasks", "Decisions", "Questions", "Design",
+                       "_roots"):
+            self.assertTrue(os.path.isdir(os.path.join(vault, folder)), folder)
+        # Conformance is the inspector's: its own repository, which the vault's repository ignores.
+        r = subprocess.run(["git", "-C", os.path.join(vault, "Conformance"), "rev-parse", "--show-toplevel"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), os.path.realpath(os.path.join(vault, "Conformance")), r.stderr)
+        with open(os.path.join(vault, ".gitignore")) as h:
+            self.assertIn("/Conformance/\n", h.read())
+        self.assertIn("Rules.md", open(self.P("vault", "_roots", "inspector.md")).read())
+
+    def test_init_keeps_every_vault_page_and_adds_the_ignore_line_once(self):
+        os.makedirs(self.P("vault"))
+        with open(self.P("vault", "Home.md"), "w") as h:
+            h.write("the owner's own home page\n")
+        with open(self.P("vault", ".gitignore"), "w") as h:
+            h.write(".obsidian/\n")
+        for _ in range(2):
+            code, out = self.run_factory("init", "--yes")
+            self.assertEqual(code, 0, out)
+        with open(self.P("vault", "Home.md")) as h:
+            self.assertEqual(h.read(), "the owner's own home page\n")
+        with open(self.P("vault", ".gitignore")) as h:
+            self.assertEqual(h.read(), ".obsidian/\n/Conformance/\n")
+
+    def test_a_first_init_with_a_folder_already_there_writes_factory_toml(self):
+        # v9 wrote factory.toml to the last folder it kept (a loop reused the writer's variable) and crashed.
+        os.makedirs(self.P("mail", "everybody"))
+        code, out = self.run_factory("init", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("kept %s" % self.P("mail", "everybody"), out)
+        self.assertEqual(self.toml()["project"]["name"], "Toyworks")
+
+    def test_init_gives_a_listed_trade_its_four_subagents(self):
+        self.assertEqual(self.run_factory("init", "--yes")[0], 0)
+        os.makedirs(self.P("shop"))
+        with open(self.P("factory", "factory.toml"), "a") as h:
+            h.write('\n[agents.shop]\ntype = "trade"\ndir = "shop"\n')
+        code, out = self.run_factory("init", "--yes")
+        self.assertEqual(code, 0, out)
+        for name in ("test-maker", "implementation", "review", "triage"):
+            self.assertTrue(os.path.isfile(self.P("shop", ".claude", "agents", name + ".md")), out)
+        self.assertFalse(os.path.exists(self.P("shop", ".claude", "agents", "crew.md")))
+
     def test_refused_inside_an_agent_session(self):
         code, out = self.run_factory("init", "--yes", CLAUDECODE="1")
         self.assertEqual(code, 2, out)

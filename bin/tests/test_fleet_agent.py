@@ -50,8 +50,6 @@ correspondence = "correspondence"
 [vault]
 rules_page = "rules.md"
 may_do_page = "may-do.md"
-tiers = ["public"]
-agent_folders = ["notes"]
 
 [agents.keeper]
 type = "vault"
@@ -109,6 +107,10 @@ class Factory(unittest.TestCase):
         with open(self.P(rel)) as h:
             return h.read()
 
+    def read_kit(self, rel):
+        with open(os.path.join(KIT, rel)) as h:
+            return h.read()
+
     def agents(self):
         with open(self.toml, "rb") as h:
             return tomllib.load(h).get("agents", {})
@@ -133,15 +135,17 @@ class NewTests(Factory):
         self.assertEqual(self.read("readers/CLAUDE.md").split("\n", 1)[0], "@%s/readers.md" % self.P("vault/_roots"))
         settings = json.loads(self.read("readers/.claude/settings.json"))
         self.assertEqual(settings["model"], "sonnet")
-        self.assertIn(self.P("correspondence"), settings["permissions"]["additionalDirectories"])
-        self.assertIn(self.P("vault/public/shared"), settings["permissions"]["additionalDirectories"])
+        self.assertEqual(settings["permissions"]["additionalDirectories"], [self.P("correspondence"), self.P("vault")])
         self.assertNotIn("{{", json.dumps(settings))
-        self.assertTrue(os.path.isfile(self.P("readers/.claude/agents/crew.md")))
+        for name in ("test-maker", "implementation", "review", "triage"):
+            self.assertEqual(self.read("readers/.claude/agents/%s.md" % name), self.read_kit("agents/trade/%s.md" % name))
+        self.assertFalse(os.path.exists(self.P("readers/.claude/agents/crew.md")))
         self.assertTrue(os.path.isdir(self.P("correspondence/readers/handled")))
         overlay = self.read("vault/_roots/readers.md")
         self.assertEqual(overlay.split("\n", 1)[0], "@%s/agents/trade/charter.md" % KIT)
         self.assertNotIn("{{", overlay)
-        self.assertTrue(os.path.isdir(self.P("vault/notes/readers")))
+        made = [os.path.relpath(os.path.join(d, n), self.P("vault")) for d, dirs, _ in os.walk(self.P("vault")) for n in dirs]
+        self.assertEqual(sorted(made), ["_roots", "public", "public/shared"], "no per-agent vault folders since v10")
         self.assertEqual(self.agents()["readers"], {"type": "trade", "dir": "readers"})
         letters = os.listdir(self.P("correspondence/keeper")) + os.listdir(self.P("correspondence/boss"))
         self.assertEqual(len(letters), 2)
@@ -149,24 +153,14 @@ class NewTests(Factory):
         self.assertIn("poke owed to keeper", out)
         self.assertIn("environment toyworks_readers: not yet", out)
 
-    def test_the_new_stem_joins_the_vault_audiences_and_reads_its_own_folder(self):
+    def test_factory_toml_gains_only_the_agent_s_table(self):
+        before = self.read("factory.toml")
         code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
         self.assertEqual(code, 0, out)
+        after = self.read("factory.toml")
+        self.assertTrue(after.startswith(before.rstrip("\n")), "nothing above the new table changes")
         with open(self.toml, "rb") as h:
-            self.assertIn("readers", tomllib.load(h)["vault"]["audiences"])
-        dirs = json.loads(self.read("readers/.claude/settings.json"))["permissions"]["additionalDirectories"]
-        self.assertIn(self.P("vault/public/readers"), dirs)
-        self.assertIn(self.P("vault/public/shared"), dirs)
-
-    def test_an_existing_audiences_list_keeps_its_entries(self):
-        with open(self.toml) as h:
-            text = h.read()
-        with open(self.toml, "w") as h:
-            h.write(text.replace('tiers = ["public"]', 'tiers = ["public"]\naudiences = [\n  "shared",\n  "builders",\n]'))
-        code, out = self.run_cmd("fleet-agent-new", "specialist", "store", "--dir", "store", "--apply")
-        self.assertEqual(code, 0, out)
-        with open(self.toml, "rb") as h:
-            self.assertEqual(tomllib.load(h)["vault"]["audiences"], ["shared", "builders", "store"])
+            self.assertNotIn("audiences", tomllib.load(h)["vault"])
 
     def test_factory_new_defaults_to_here_and_asks_first(self):
         os.makedirs(self.P("readers"))
@@ -185,19 +179,59 @@ class NewTests(Factory):
         self.assertIn("\tfactory new\t", self.log())
 
     def test_a_named_dir_gives_the_name_and_explicit_ones_ask_nothing(self):
-        code, out = self.run_cmd("factory", "new", "specialist", "--dir", "lib/store", "--yes")
+        code, out = self.run_cmd("factory", "new", "trade", "--dir", "lib/store", "--yes")
         self.assertEqual(code, 0, out)
-        self.assertIn("new specialist store in %s" % self.P("lib/store"), out)
-        code, out = self.run_cmd("factory", "new", "specialist", "shop", "--dir", "lib/store")
+        self.assertIn("new trade store in %s" % self.P("lib/store"), out)
+        code, out = self.run_cmd("factory", "new", "trade", "shop", "--dir", "lib/store")
         self.assertEqual(code, 0, out)
         self.assertNotIn("Right?", out)
 
-    def test_specialist_has_no_crew_and_model_override_is_recorded(self):
-        code, out = self.run_cmd("fleet-agent-new", "specialist", "store", "--dir", "store", "--model", "opus", "--apply")
+    def test_the_letters_name_no_task_even_for_a_task_shaped_stem(self):
+        # V4: a letter's name may carry a task's ID after the sender; a slug never looks like one.
+        sys.path.insert(0, os.path.join(KIT, "hooks"))
+        import mailnames
+        code, out = self.run_cmd("fleet-agent-new", "trade", "t2_x", "--dir", "t2x", "--apply")
         self.assertEqual(code, 0, out)
-        self.assertFalse(os.path.exists(self.P("store/.claude/agents/crew.md")))
-        self.assertEqual(self.agents()["store"], {"type": "specialist", "dir": "store", "model": "opus"})
+        names = os.listdir(self.P("correspondence/keeper")) + os.listdir(self.P("correspondence/boss"))
+        self.assertEqual(len([n for n in names if n.endswith(".md")]), 2, names)
+        for name in names:
+            if name.endswith(".md"):
+                with self.subTest(name=name):
+                    parsed = mailnames.parse(name)
+                    self.assertIsNotNone(parsed)
+                    self.assertEqual((parsed["sender"], parsed["task"]), ("owner", None))
+
+    def test_model_override_is_recorded(self):
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--model", "opus", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.agents()["store"], {"type": "trade", "dir": "store", "model": "opus"})
         self.assertEqual(json.loads(self.read("store/.claude/settings.json"))["model"], "opus")
+
+    def test_specialist_is_refused_and_points_at_a_trade(self):
+        for name in ("fleet-agent-new", "factory"):
+            args = ("specialist", "store", "--dir", "store", "--apply")
+            code, out = self.run_cmd(name, *((("new",) + args) if name == "factory" else args))
+            with self.subTest(command=name):
+                self.assertEqual(code, 2, out)
+                self.assertIn("trade", out)
+                self.assertIn("one repository", out)
+                self.assertFalse(os.path.exists(self.P("store")))
+        self.assertNotIn("store", self.agents())
+
+    def test_a_trade_that_is_one_repository_carries_its_description(self):
+        # A crew of one: the trade's folder is the repository, so its CLAUDE.md is the import line, then the
+        # repository's own description. No second CLAUDE.md is written below it.
+        os.makedirs(self.P("store/.git"))
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("FAIL", out)
+        first, rest = self.read("store/CLAUDE.md").split("\n", 1)
+        self.assertEqual(first, "@%s/store.md" % self.P("vault/_roots"))
+        self.assertIn("# store\n", rest)
+        self.assertIn("## How to test it", rest)
+        self.assertNotIn("{{", rest)
+        for name in ("test-maker", "implementation", "review", "triage"):
+            self.assertTrue(os.path.isfile(self.P("store/.claude/agents/%s.md" % name)))
 
     def test_environment_made_when_code_is_declared(self):
         os.makedirs(self.P("readers"))
@@ -205,7 +239,7 @@ class NewTests(Factory):
             h.write("")
         code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
         self.assertEqual(code, 0, out)
-        self.assertIn("ok   10 environment toyworks_readers at Python 3.10", out)
+        self.assertIn("ok   9  environment toyworks_readers at Python 3.10", out)
         with open(self.calls) as h:
             self.assertIn("conda create -y -n toyworks_readers python=3.10", h.read())
 
@@ -280,7 +314,7 @@ class NewTests(Factory):
         self.assertEqual((code, "never merges" in out), (2, True), out)
         with open(self.P("vault/_roots/store.md"), "w") as h:
             h.write("x")
-        code, out = self.run_cmd("fleet-agent-new", "specialist", "store", "--dir", "store", "--apply")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
         self.assertEqual((code, "overlay" in out), (2, True), out)
 
     def test_refused_inside_an_agent_session(self):
@@ -336,7 +370,7 @@ class RetireTests(Factory):
         code, out = self.run_cmd("fleet-agent-retire", "builders", "--apply")
         self.assertEqual((code, "is running" in out), (2, True), out)
         code, out = self.run_cmd("fleet-agent-retire", "boss", "--apply")
-        self.assertEqual((code, "only trades and specialists" in out), (2, True), out)
+        self.assertEqual((code, "only trades are retired" in out), (2, True), out)
         code, out = self.run_cmd("fleet-agent-retire", "nobody", "--apply")
         self.assertEqual(code, 2, out)
         self.assertIn("builders", self.agents())

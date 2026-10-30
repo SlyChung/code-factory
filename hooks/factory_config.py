@@ -19,14 +19,22 @@ import tomllib
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = "FACTORY_TOML"
-TYPES = ("vault", "orchestrator", "inspector", "trade", "specialist", "millwright")
+TYPES = ("vault", "orchestrator", "inspector", "trade", "millwright")
 CORE = ("vault", "orchestrator", "inspector")  # one of each in every factory, named or not
+# The vault's layout, the same in every factory (method/spec-system.md): `factory init` makes it, capcheck scopes by it.
+VAULT_PAGES = ("Home.md", "Rules.md", "Components.md", "Glossary.md")
+VAULT_FOLDERS = ("Specs", "Specs/Interfaces", "Board", "Board/Goals", "Board/Tasks", "Decisions", "Conformance",
+                 "Questions", "Design")
+VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md"}
+# [vault] keys v10 retired: the audience folders went with the read hook, which decides who reads what.
+VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
 DEFAULTS = {
     "layout": {
         "correspondence": "mail",
         "broadcast": "everybody",
+        "runs": "runs",  # the run-request queue, a folder in the mail folder (V6)
         "handled": "handled",
         "frozen": "_frozen",
         "roots_dir": "_roots",
@@ -108,7 +116,6 @@ TYPE_DEFAULTS = {
     "orchestrator": ("sonnet", 400000),
     "inspector": ("sonnet", 400000),
     "trade": ("sonnet", 500000),
-    "specialist": ("sonnet", 400000),
     "millwright": ("sonnet", 400000),
 }
 
@@ -143,7 +150,11 @@ class Config:
         self.layout["vault"] = self.text(self.table(data, "layout"), "vault", "layout")
         # the factory's own folder (the orchestrator's and the inspector's homes): by default the one holding this file
         self.layout.setdefault("factory", os.path.relpath(os.path.dirname(self.path), self.root))
-        self.vault = dict(data.get("vault", {}))
+        self.vault = dict(VAULT_DEFAULTS, **data.get("vault", {}))
+        for key in VAULT_RETIRED:
+            if key in self.vault:
+                raise ConfigError("%s: vault.%s was retired in v10: the vault has no audience folders, and the read hook "
+                                  "decides who reads what. Delete the line" % (self.path, key))
         self.fence = self.section(data, "fence")
         # the release's hooks, pinned for this factory by `factory apply kit vN`: the fence the dispatcher runs
         self.fence.setdefault("pin_dir", self.layout["tools_dir"] + "/hooks")
@@ -193,6 +204,9 @@ class Config:
             if not isinstance(entry, dict):
                 raise ConfigError("%s: agents.%s is not a table" % (self.path, stem))
             kind = entry.get("type", stem if stem in CORE else None)
+            if kind == "specialist":
+                raise ConfigError('%s: agents.%s.type is "specialist", which v10 retired: a specialist is a trade whose crew '
+                                  'is one repository. Write type = "trade"' % (self.path, stem))
             if kind not in TYPES:
                 raise ConfigError("%s: agents.%s.type is %r; expected one of %s" % (self.path, stem, kind, ", ".join(TYPES)))
             tables[stem] = dict(entry, type=kind)
@@ -212,6 +226,8 @@ class Config:
             kind = entry["type"]
             if not pattern.match(stem):
                 raise ConfigError("%s: agent stem %r does not match naming.stem_pattern" % (self.path, stem))
+            if stem == self.layout["runs"]:
+                raise ConfigError("%s: agent stem %r is the run-request queue's folder (layout.runs)" % (self.path, stem))
             also = entry.get("also_dirs", [])
             if not isinstance(also, list) or not all(isinstance(x, str) and x for x in also):
                 raise ConfigError("%s: agents.%s.also_dirs is not a list of paths" % (self.path, stem))
@@ -219,7 +235,10 @@ class Config:
             if not isinstance(directory, str) or not directory:
                 raise ConfigError("%s: agents.%s.dir is empty" % (self.path, stem))
             model, context = TYPE_DEFAULTS[kind]
-            env = entry.get("env", "auto" if kind in ("trade", "specialist") else "-")
+            env = entry.get("env", "auto" if kind == "trade" else "-")
+            branch = entry.get("branch", "main")
+            if not isinstance(branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch) or ".." in branch:
+                raise ConfigError("%s: agents.%s.branch %r is not a branch name (letters, digits, . _ / -)" % (self.path, stem, branch))
             aliases = entry.get("aliases", [])
             if not isinstance(aliases, list) or not all(isinstance(x, str) and x for x in aliases):
                 raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))
@@ -227,7 +246,7 @@ class Config:
                                      kind=entry.get("kind", kind), aliases=list(aliases),
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=int(entry.get("context", context)),
-                                     env=env, poke=bool(entry.get("poke", True)))
+                                     env=env, poke=bool(entry.get("poke", True)), branch=branch)
         self.ops.setdefault("trades_dirs", [a["dir"] for a in self.agents.values() if a["type"] == "trade"])
         self.vault_stem, self.orchestrator, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)

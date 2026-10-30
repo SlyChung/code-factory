@@ -20,7 +20,7 @@
 **Code is out of scope.** A package may be named for what it does, and a rename never rewrites data a
 store has already recorded.
 
-**New agents get their names from `fleet-agent-new`,** which refuses a stem already taken in any
+**New agents get their names from `factory new`,** which refuses a stem already taken in any
 namespace: mailboxes, tmux sessions, environments, fence lanes.
 
 ## The Python floor for agents' environments

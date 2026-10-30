@@ -7,16 +7,26 @@
   "permissions": {
     "additionalDirectories": [
       "{{correspondence}}",
-      "{{vault_read_dirs}}"
+      "{{vault}}"
     ],
     "allow": [
       "Bash(git commit *)",
-      "Agent(crew)",
+      "Agent(test-maker)",
+      "Agent(implementation)",
+      "Agent(review)",
+      "Agent(triage)",
       "{{allow}}"
     ],
     "deny": [
       "Bash(git commit -a*)",
       "Bash(git commit --all*)",
+      "Agent(crew)",
+      "Agent(general-purpose)",
+      "Agent(Explore)",
+      "Agent(Plan)",
+      "Agent(claude)",
+      "Agent(statusline-setup)",
+      "Agent(claude-code-guide)",
       "{{deny}}"
     ]
   },

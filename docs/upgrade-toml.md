@@ -2,7 +2,8 @@
 
 A kit release that changes files in the agents' directories ships a manifest naming each change. The owner
 runs `factory apply kit vN` (`fleet-apply kit vN`, its old name, works too); it reads the manifest **from the tag**, so what is installed is what was tagged.
-If the manifest lists changes, the fence opens an **update window**: for `ops.update_window_hours`, the
+If the manifest lists changes not already in place (each is read back first, as `verify` reads it; a factory made at
+the release holds them all and needs no window, nor a millwright), the fence opens an **update window** for those: for `ops.update_window_hours`, the
 millwright may write exactly the listed files and nothing else. The millwright is started with the job, makes
 the changes, reports to the owner, and ends. The owner then runs `factory verify` (`fleet-apply kit verify`), which reads every
 change back and closes the window, pass or fail.
@@ -30,9 +31,21 @@ For every tool call in every session on the machine, the dispatcher takes the se
 longest first. Under none: not a factory session, let through. Under one: that factory's own pinned fence
 runs, `hook.py --managed --strict --config <its factory.toml>`, so two factories on different releases each
 run their own. `--strict` refuses every write from a session under the root that is none of its agents (reads
-pass). The registry missing or unreadable, or the fence missing, slow or broken: refused.
+pass). The registry missing or unreadable, or the fence missing, slow or broken: refused. **Since v10,** when the
+fence allows a Read, Grep, Glob, LS or Bash call, the factory's pinned read hook runs next on the same call, inside
+the same time limit. The registry entry says whether the release pins one (`"read": true`); an entry that says so
+with no read hook in its pin is refused, so a pin that loses its read hook does not quietly stop reading.
 
-`factory verify` also checks the managed settings and this factory's registry entry and pin.
+**The merge trigger (v10).** `factory apply` also installs, by sudo, `post-commit` and `post-merge` in
+`<dispatch_dir>/githooks/<slug>/`, filled in with the inspector's session and each crew repository's tracked branch
+(`agents.<stem>.branch`, default `main`), and sets every crew repository's `core.hooksPath` to that folder; no hook
+file lives in a repository, and the vault and its `Conformance/` get none. A repository with git hooks of its own, or a
+hook path another factory set, is refused before anything changes. The write fence refuses any agent's command that
+names `core.hooksPath` and any hand edit of a `.git/config`.
+
+`factory verify` also checks the managed settings, this factory's registry entry and pin, and every crew repository's
+hook path. With no window open it runs the same read-back of what `project.kit_release` installed and closes nothing,
+so the owner can run it on a schedule (a line in their own crontab, say `factory verify` hourly); exit 1 names each failure.
 
 ## Format
 
@@ -61,6 +74,7 @@ expect = "{hooks}/drain_inbox/drain-inbox.sh {stem}"
 | `contains` | the file contains `expect` |
 | `settings_hook` | the settings file has a hook on `event` whose command is exactly `expect` |
 | `exists` | the file exists (`expect` not needed) |
+| `same_as` | the file is byte for byte the kit's file `expect` names (a path in the kit, `agents/trade/review.md`), as the release has it at its tag. For kit-owned files: a check for a string in them passes a rewritten one |
 
 Placeholders in `path` and `expect`, filled per agent: `{stem}`, `{type}`, `{dir}`, `{model}`, `{root}`,
 `{kit}`, `{hooks}`, `{roots}`, `{vault}`, `{correspondence}`. An unknown placeholder refuses the release.

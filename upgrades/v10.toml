@@ -1,0 +1,74 @@
+# What the millwright installs inside v10's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). Everything else in v10 is the kit's own, or root-owned and done by `factory apply`.
+# Agents are named by type only: nothing here is any one project's.
+release = "v10"
+
+[[change]]
+what = "a trade's test-maker: one tagged test per requirement, before any code"
+agents = "type:trade"
+path = "{dir}/.claude/agents/test-maker.md"
+check = "same_as"
+expect = "agents/trade/test-maker.md"
+
+[[change]]
+what = "a trade's implementation: the code, never a frozen test"
+agents = "type:trade"
+path = "{dir}/.claude/agents/implementation.md"
+check = "same_as"
+expect = "agents/trade/implementation.md"
+
+[[change]]
+what = "a trade's review: read-only checks"
+agents = "type:trade"
+path = "{dir}/.claude/agents/review.md"
+check = "same_as"
+expect = "agents/trade/review.md"
+
+[[change]]
+what = "a trade's triage: whether a notice affects one repository, on haiku"
+agents = "type:trade"
+path = "{dir}/.claude/agents/triage.md"
+check = "same_as"
+expect = "agents/trade/triage.md"
+
+[[change]]
+what = "a trade's settings allow the test-maker"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"Agent(test-maker)\""
+
+[[change]]
+what = "a trade's settings allow the implementation subagent"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"Agent(implementation)\""
+
+[[change]]
+what = "a trade's settings allow review"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"Agent(review)\""
+
+[[change]]
+what = "a trade's settings allow triage"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"Agent(triage)\""
+
+[[change]]
+what = "a trade's settings read the whole vault (no audience folders; the read hook narrows overlays)"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"{vault}\""
+
+[[change]]
+what = "a trade's settings deny every other subagent, the built-ins and the old crew included"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"Agent(general-purpose)\""

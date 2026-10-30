@@ -19,8 +19,8 @@ import factory_site  # noqa: E402
 # The toy factory: (stem, monitor kind, factory type), in table order.
 TOY_ROSTER = (("vault", "core", "vault"), ("orchestrator", "core", "orchestrator"), ("inspector", "core", "inspector"),
               ("pipeworks", "trade", "trade"), ("parcels", "trade", "trade"),
-              ("dragline", "daemon", "specialist"), ("sandpit", "daemon", "specialist"),
-              ("trove", "memory", "specialist"), ("graph", "memory", "specialist"))
+              ("dragline", "daemon", "trade"), ("sandpit", "daemon", "trade"),
+              ("trove", "memory", "trade"), ("graph", "memory", "trade"))
 TOY_OWNER = "amelia"
 TOY_OWNER_NAME = "Amelia"
 TOY_ALIASES = {"vault_prior": "vault", "memory_trove": "trove", "dragline_daemon": "dragline", "sandpit_daemon": "sandpit"}

@@ -18,8 +18,8 @@ flowchart LR
       vault[vault]
       orch[orchestrator]
       insp[inspector]
-      trades[trades and specialists<br/>each in its own repositories]
-      crews[crews]
+      trades[trades<br/>each answering for its crew of repositories]
+      crews[subagents<br/>test-maker, implementation, review, triage]
     end
     subgraph kit[the kit]
       direction TB
@@ -35,8 +35,9 @@ flowchart LR
   owner -- runs --> bin
   owner -- watches --> monitor
   mail <--> vault & orch & insp & trades
-  vault -- tasks --> orch -- work orders --> trades --> crews
-  insp -- fix orders --> orch
+  vault -- the board --> orch -- work orders --> trades --> crews
+  orch -- tests and tasks to judge --> insp
+  insp -- done or not --> vault
   vault --- vaultdir
   charters -. imported by every agent's overlay .-> vaultdir
   managed -- the fence on every write --> factory
@@ -65,6 +66,7 @@ settings, which no agent can edit, so it binds every session on the machine.
 | Part | Where | Runs when | Reads |
 | --- | --- | --- | --- |
 | Write fence | `hooks/write_fence/` | before every write or shell command, every session | `factory.toml`, the usage meter, the update window |
+| Read hook | `hooks/read_fence/` | after the fence, before every read or shell command | `factory.toml` |
 | Usage gate | `hooks/usage_gate/` | inside the fence; the status line writes the meter | the meter |
 | Inbox drain | `hooks/drain_inbox/` | after every turn (Stop hook) | the agent's mailbox |
 | Page caps | `hooks/capcheck/` | the vault's pre-commit | the vault's pages |

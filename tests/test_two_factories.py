@@ -33,6 +33,7 @@ if "-d" in args:
 else:
     os.makedirs(os.path.dirname(args[-1]), exist_ok=True)
     shutil.copyfile(args[-2], args[-1])
+    os.chmod(args[-1], int(args[args.index("-m") + 1], 8))
 """
 
 FAKE_TMUX = """#!/usr/bin/python3
@@ -130,6 +131,11 @@ class TwoFactories(unittest.TestCase):
             os.makedirs(os.path.join(root, "shop"))
             cls.check(cls.run_factory(root, "init", "--yes"))
             cls.check(cls.run_factory(os.path.join(root, "shop"), "new", "trade", "--yes", "--apply"))
+            # the trade's crew is one repository, and the vault is a repository too: only the first gets the trigger
+            for repo in (os.path.join(root, "shop"), os.path.join(root, "vault")):
+                cls.check(sh("git", "init", "-q", "-b", "main", repo, env=env))
+                cls.check(sh("git", "-C", repo, "-c", "user.name=Owner", "-c", "user.email=owner@example.invalid",
+                             "commit", "-q", "--allow-empty", "-m", "start", env=env))
             toml = os.path.join(root, "factory", "factory.toml")
             with open(toml) as h:
                 text = h.read()
@@ -295,6 +301,118 @@ class TwoFactories(unittest.TestCase):
             r = self.fence(shop, "Write", {"file_path": os.path.join(self.tmp, "home", "elsewhere", "x.md")})
             self.assertEqual(r.returncode, 2, slug)
             self.assertEqual(MARK in r.stderr, marked, r.stderr)
+
+    def test_the_vault_reads_no_code_through_the_dispatcher(self):
+        root = self.roots["alpha"]
+        vault, shop = os.path.join(root, "vault"), os.path.join(root, "shop")
+        ok = self.fence(vault, "Read", {"file_path": os.path.join(vault, "Home.md")})
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        for tool, tool_input in (("Read", {"file_path": os.path.join(shop, "CLAUDE.md")}),
+                                 ("Grep", {"pattern": "x", "path": root}),
+                                 ("Bash", {"command": "cat ../shop/CLAUDE.md"})):
+            r = self.fence(vault, tool, tool_input)
+            self.assertEqual(r.returncode, 2, tool)
+            self.assertIn("[CODE_BLIND]", r.stderr)
+            self.assertIn("Agent: vault", r.stderr)
+        r = self.fence(vault, "Bash", {"command": "python3 check.py"})
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("[VAULT_BASH]", r.stderr)
+
+    def test_a_trade_reads_its_own_overlay_only_through_the_dispatcher(self):
+        root = self.roots["beta"]
+        shop, roots = os.path.join(root, "shop"), os.path.join(root, "vault", "_roots")
+        ok = self.fence(shop, "Read", {"file_path": os.path.join(roots, "shop.md")})
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        r = self.fence(shop, "Read", {"file_path": os.path.join(roots, "vault.md")})
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("[OVERLAY]", r.stderr)
+
+    def test_the_registry_says_each_factory_has_its_read_hook(self):
+        for slug in ("alpha", "beta"):
+            entry = self.registry()["factories"][slug]
+            self.assertIs(entry["read"], True)
+            self.assertTrue(os.path.isfile(os.path.join(entry["fence"], "read_fence", "hook.py")))
+
+    def test_a_missing_read_hook_the_registry_expects_is_refused(self):
+        entry = self.registry()["factories"]["alpha"]
+        hook = os.path.join(entry["fence"], "read_fence", "hook.py")
+        moved = hook + ".moved"
+        os.rename(hook, moved)
+        try:
+            vault = os.path.join(self.roots["alpha"], "vault")
+            r = self.fence(vault, "Read", {"file_path": os.path.join(vault, "Home.md")})
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertIn("read hook", r.stderr)
+            w = self.fence(vault, "Write", {"file_path": os.path.join(vault, "x.md")})   # writes judge as before
+            self.assertEqual(w.returncode, 0, w.stderr)
+        finally:
+            os.rename(moved, hook)
+
+    # ------------------------------------------------------------ the merge trigger (V7)
+
+    def git(self, repo, *args):
+        return self.check(sh("git", "-C", repo, "-c", "user.name=Owner", "-c", "user.email=owner@example.invalid",
+                             *args, env=self.env))
+
+    def pokes(self):
+        """The literal lines the fake tmux was asked to type, with the session each went to."""
+        out = []
+        with open(self.log) as h:
+            for line in h:
+                if line.startswith("tmux "):
+                    args = json.loads(line[5:])
+                    if args[:1] == ["send-keys"] and "-l" in args:
+                        out.append((args[args.index("-t") + 1], args[args.index("-l") + 1]))
+        return out
+
+    def test_each_crew_repository_points_at_its_own_factory_s_hooks(self):
+        for slug in ("alpha", "beta"):
+            shop = os.path.join(self.roots[slug], "shop")
+            r = sh("git", "-C", shop, "config", "--get", "core.hooksPath", env=self.env)
+            self.assertEqual(r.stdout.strip(), os.path.join(self.lib, "githooks", slug))
+            vault = sh("git", "-C", os.path.join(self.roots[slug], "vault"), "config", "--get", "core.hooksPath", env=self.env)
+            self.assertEqual(vault.stdout.strip(), "", "the vault's commits are not merges the inspector checks")
+            planted = [n for n in os.listdir(os.path.join(shop, ".git", "hooks")) if not n.endswith(".sample")]
+            self.assertEqual(planted, [], "no hook file lives in any repository")
+
+    def test_a_commit_on_the_tracked_branch_pokes_its_own_inspector_only(self):
+        shop = os.path.join(self.roots["alpha"], "shop")
+        before = len(self.pokes())
+        self.git(shop, "commit", "-q", "--allow-empty", "-m", "a change")
+        sha = self.git(shop, "rev-parse", "HEAD").stdout.strip()
+        new = self.pokes()[before:]
+        self.assertEqual(new, [("alpha-inspector:", "New merge: %s %s" % (shop, sha))])
+
+    def test_another_branch_pokes_no_one_until_it_merges(self):
+        shop = os.path.join(self.roots["beta"], "shop")
+        before = len(self.pokes())
+        self.git(shop, "switch", "-q", "-c", "feature")
+        self.git(shop, "commit", "-q", "--allow-empty", "-m", "on a branch")
+        self.assertEqual(self.pokes()[before:], [])
+        self.git(shop, "switch", "-q", "main")
+        self.git(shop, "merge", "-q", "--ff-only", "feature")
+        sha = self.git(shop, "rev-parse", "HEAD").stdout.strip()
+        self.assertEqual(self.pokes()[before:], [("beta-inspector:", "New merge: %s %s" % (shop, sha))])
+
+    def test_a_commit_from_a_linked_worktree_pokes_with_the_repository_s_own_path(self):
+        # the v10 review: show-toplevel names the worktree, which the hook did not know
+        shop = os.path.join(self.roots["alpha"], "shop")
+        worktree = os.path.join(self.tmp, "shop-worktree")
+        self.git(shop, "switch", "-q", "-c", "side")
+        self.git(shop, "worktree", "add", "-q", worktree, "main")
+        try:
+            before = len(self.pokes())
+            self.git(worktree, "commit", "-q", "--allow-empty", "-m", "from the worktree")
+            sha = self.git(worktree, "rev-parse", "HEAD").stdout.strip()
+            self.assertEqual(self.pokes()[before:], [("alpha-inspector:", "New merge: %s %s" % (shop, sha))])
+        finally:
+            self.git(shop, "worktree", "remove", "--force", worktree)
+            self.git(shop, "switch", "-q", "main")
+
+    def test_a_vault_commit_pokes_no_one(self):
+        before = len(self.pokes())
+        self.git(os.path.join(self.roots["alpha"], "vault"), "commit", "-q", "--allow-empty", "-m", "a spec")
+        self.assertEqual(self.pokes()[before:], [])
 
     def test_a_session_outside_both_is_let_through(self):
         elsewhere = os.path.join(self.tmp, "home", "elsewhere")

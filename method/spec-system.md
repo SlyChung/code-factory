@@ -1,0 +1,243 @@
+# The spec and the board
+
+**How a factory's vault writes what it is aiming at and how it gets there.** The orchestrator takes work
+from the board; the inspector proves it and keeps the conformance record.
+
+| | The spec | The board | The tests |
+| --- | --- | --- | --- |
+| Says | how the system works when it is finished | what to build, in what order, and the requirements it must meet | that a requirement holds in the code |
+| Written as | a manual, in the present tense | one note per goal and per task | tests in the repositories, tagged with requirement IDs |
+| Written by | the vault | the vault | the trade's test-maker |
+
+**Everything marked done is provable by tests at any moment.** No untagged test, and no requirement checked
+by reading alone.
+
+## The vault
+
+```
+Home.md          the front page: what the project is, links into everything, the board's views
+Rules.md         this project's rules, added to the kit's
+Components.md    which repository belongs to which trade
+Glossary.md      the terms the spec relies on
+Specs/           one page per capability: the manual
+  Interfaces/    one page per contract between components
+Board/
+  Goals/         one note per goal (a phase)
+  Tasks/         one note per task or chore
+Decisions/       one note per decision, linked from the sections it shaped
+Conformance/     one note per task: requirement, test, result, commit. The inspector's alone
+Questions/       one note per open question
+Design/          design sessions' notes not yet decided; never binding
+_roots/          every agent's overlay
+```
+
+- **Only the vault edits the vault, and only on a decision from the owner or a design session.** The one
+  exception is `Conformance/`: its own git repository inside the vault folder, written and committed only by
+  the inspector, and ignored by the vault's repository.
+- **Folder names are plain:** no numbers, no audience folders.
+- **Who reads what:** everyone reads the vault, except `Design/` (the owner and the vault) and the millwright
+  (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each trade reads only
+  its own overlay; the read hook enforces that, and a charter rule the rest.
+- **Git is the history:** no archive folder or version notes; a retired page is deleted.
+- **`.obsidian/` is each machine's own,** never committed by the kit.
+
+## Writing the spec
+
+**The spec describes the finished system in the present tense,** like its manual. **It is the target, not a
+description of the code:** the vault never reads code, and learns what exists from the inspector and the trades.
+
+**One capability per page, one fact in one place.** A page covers:
+
+**purpose**; **how it works**, one section per mechanism; **interfaces**, linking the interface pages, never
+restating them; **operating it**: how it starts, what configures it, how to see it is healthy; and **failure
+and recovery**.
+
+**Every section carries a state line under its heading, ending in a block ID:**
+
+```markdown
+## The store commits each tick
+state:: built · tasks:: [[clock-t2]] ^clock-store-commits
+
+The store commits once per tick, batching whatever arrived since the last one.
+
+> [!pending] [[clock-t5]]
+> The store posts a still checkpoint every 30 seconds instead of every minute.
+```
+
+- **`state:: planned`** is a section no task has built yet. **It is written exactly as if built.**
+- **`state:: built`** is a section the inspector has confirmed. **Built text is always true of the code.**
+- **`state:: pending`** is a built section with a change on the way: **the change goes in a `> [!pending]`
+  callout naming its task,** and the built text stays as it is until that task is done.
+- **Links point at block IDs, not headings:** `[[The Tick Clock#^clock-store-commits]]`.
+- **The spec explains how; a decision note in `Decisions/` explains why,** linked from the section.
+
+**Write for Obsidian's core features,** never a community plugin: wikilinks, block IDs, properties, callouts,
+search and Bases. **Filenames are titles;** board notes are named by their ID (`clock-t2`), decisions as
+`D-0042 Short Title`. **Every page has `type` and `tags` properties,** and a property holding a link is quoted.
+
+## Requirements and tests
+
+**A requirement is one sentence with one ID, testable as written, and names the section it proves.** Its ID
+is the task's plus `-r` and a number: `clock-t2-r1`. One that cannot be tested as written goes back to the vault.
+
+**Every requirement becomes a test, tagged with its ID.** In Python, a marker:
+
+```python
+@pytest.mark.req("clock-t2-r1")
+def test_one_commit_per_tick_with_observations():
+    ...
+```
+
+- **Tests come first,** each failing on the current code: the tests and the pending list are committed
+  alone, before any code.
+- **A requirement the code already meets** gets `@pytest.mark.req("clock-t2-r1", existing=True)`, which
+  passes; the inspector confirms it as already met.
+- **A test that needs root, a network or real data** is marked `run:: owner` on the requirement and
+  `@pytest.mark.req("clock-t2-r3", run="owner")` on the test. The inspector files a run request for it.
+- **The inspector accepts the tests commit, and the tests are frozen:** the code is written until they pass,
+  never changing them. **Frozen is checked by the inspector's diff** against the commit it accepted.
+- **No untagged test.** One is a finding, reported to the vault.
+- **The tests stay** after their task is crossed off, so every built section keeps the tests that prove it,
+  until a later task replaces them.
+
+**The pending list.** A repository keeps `pending-requirements.txt` beside its tests: one requirement ID a
+line, for each accepted test whose code has not landed. **The list is never in a test,** so a frozen test is
+never touched to change it.
+
+- **A listed test runs as strictly expected to fail.** The suite stays green while the code is unwritten, and
+  **a listed test that starts passing turns the suite red,** so the code cannot land without its ID coming off.
+- **A listed ID with no test behind it is an error.**
+- **The trade adds the IDs with the tests commit and takes them off with the code.** The inspector refuses a
+  task done while any of its IDs is listed.
+- **On a merge, only a requirement that is not listed can break.**
+- **The kit's pytest plugin enforces all of this:** `testing/factory_req.py`, loaded with `-p factory_req`.
+
+**When a task changes built behaviour, its tests change with it.** A test is frozen against the code meant
+to pass it, never against a deliberate change to the spec.
+
+1. **The vault writes the change as a pending callout** and gives the task `replaces: [clock-t2-r1]`: the
+   requirements whose tests prove the changed behaviour, from the board and conformance, never the code.
+2. **In the tests stage the test-maker rewrites each replaced requirement's tests** to the new behaviour,
+   tagged with the task's own requirement and failing on the current code, **or retires** (deletes) them
+   where the behaviour goes away.
+3. **The inspector accepts a change to a frozen test only if every requirement tagged on it is in
+   `replaces:`;** any other changed frozen test fails acceptance. The accepted commit freezes the new versions.
+4. **When the task is done,** each replaced requirement closes in conformance as `replaced`
+   (`replaced by clock-t5-r1`), no longer checked; the vault folds the callout in.
+5. **A requirement left out of `replaces:`** keeps its old test, which fails on the next merge and is
+   reported broken.
+
+**The plugin needs nothing more:** a rewritten test's new ID is listed like any other.
+
+## The board
+
+**The board is the gap between the spec and the code, organised as work.** **Only the vault writes it, and it
+changes a state only on a report.**
+
+### Goals
+
+**A goal is a phase:** an outcome that later work builds on. Phases run on one line for the whole project.
+**Goals group the work; there are no projects.**
+
+```markdown
+---
+type: goal
+id: clock-g1
+spec: ["[[The Tick Clock]]"]
+target: 2026-11
+after: ["[[store-g1]]"]
+state: working
+tags: [goal]
+---
+
+# clock-g1 · The system runs off one clock
+
+## Requirements
+
+- No scheduled job remains outside the clock. ^clock-g1-r1
+
+## Tasks
+
+- [[clock-t1]] · [[clock-t2]]
+```
+
+- **`after`** names the phase that must be accomplished first. **`target`** is a date, a month or `later`.
+- **A goal's requirements are system-level** and become integration tests.
+- **States:** `planned` until the phase before is signed off; `working` while any task is open;
+  `ready for review` when the inspector reports its own requirements pass; `accomplished` when the owner signs it off.
+- **The owner signs off every phase,** on the vault's letter; **the next phase's tasks stay planned until
+  then.** What the owner adjusts goes into the spec and the board as decisions.
+
+### Tasks and chores
+
+**A task is what the orchestrator claims,** one note in `Board/Tasks/` (goals are in `Board/Goals/`).
+
+```markdown
+---
+type: task
+id: clock-t2
+goal: "[[clock-g1]]"
+builds: ["[[The Tick Clock#^clock-store-commits]]"]
+component: store
+waits_for: ["[[clock-t1]]"]
+rank: 2
+state: held
+orders: [job-7, job-8]
+replaces: []
+holds: ["[[2026-10-30-store-clock-t2-job-7-lock-timeout]]"]
+tags: [task]
+---
+
+# clock-t2 · The store commits each tick
+
+## Requirements
+
+- The store makes exactly one commit for each tick that has observations. ^clock-t2-r1
+- The store makes no commit on a tick with no observations. ^clock-t2-r2
+- A crash between ticks loses at most one tick's observations. ^clock-t2-r3
+  run:: owner · the test kills the store mid-batch, which needs root
+
+## Log
+
+- 10-29 claimed; orders job-7, job-8 · 10-30 tests accepted · 10-30 held on the owner
+```
+
+- **`builds`** links the exact sections. **`component`** names the repository, never the trade.
+- **`rank`** orders tasks within their phase, and the vault sets it; **the orchestrator takes the top-ranked
+  open task in the current phase,** the one with the lowest rank number.
+- **`orders`** and **`holds`** come from the orchestrator's reports. **The log** is one line per change of state.
+- **`replaces`** lists done requirements whose behaviour this task changes, as above.
+- **Done tasks stay** in `Board/Tasks/`, linked from conformance and the spec.
+
+**A chore** is a task with no section behind it, such as tagging old tests: `type: chore`, no `builds`,
+otherwise like any task.
+
+### States and the reports that move them
+
+| Event | From | To | Reported by |
+| --- | --- | --- | --- |
+| its phase is current and everything it waits for is done | planned | open | the vault sees it |
+| claimed, with its order numbers | open | claimed | orchestrator |
+| a question or a run request blocks it | claimed | held | orchestrator |
+| the block is answered | held | claimed | orchestrator |
+| all its orders finished | claimed | proposed done | orchestrator |
+| every requirement proven | proposed done | done | inspector |
+| not proven, with the reasons | proposed done | open | inspector |
+
+**Every report is one letter to the vault.** On `done`, the vault marks the sections built and folds in their
+pending callouts: that is how the manual grows. **A requirement that breaks after done,** and was not
+replaced, becomes a task to restore it; **an untagged test**, a task to tag or remove it; **drift**, code doing
+something the spec doesn't explain, goes to the owner with the vault's default: spec it, or remove it.
+
+**Every hold is a file:** a letter or a run request with the task's ID in its filename; where it sits says whom
+it waits on. **Blocked by another task is not a hold:** that is `waits_for`, and the task stays planned.
+
+### Breaking the gap into tasks
+
+**Every planned section and pending callout under the current goal is built by some task:** one per piece one
+component can build, with requirements that prove those sections and nothing more.
+
+## Views
+
+**`Home.md`** carries a Bases table of open and held tasks by goal, and every hold whose file sits in the
+owner's mailbox or the run queue. **Each goal note** lists its tasks.

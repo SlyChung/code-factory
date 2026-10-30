@@ -42,7 +42,23 @@ command -v tmux >/dev/null 2>&1 || { echo "factory-monitor.sh: tmux is not insta
 pane_text() { tm capture-pane -p -J -S - -t "=$name:" 2>/dev/null; }
 # Prints "0" (alive) or "1 <exit status>" (dead); status 1 and no output when there is no session.
 pane_state() { tm list-panes -t "=$name:" -F '#{pane_dead} #{pane_dead_status}' 2>/dev/null | head -n 1; }
+# tmux marks a pane dead a moment before it records the exit status: a dead pane with no status yet is read again, for
+# up to a second, so the report says how the collector exited. When the collector dies at once, tmux may never record it
+# (seen with tmux 3.4 under load); the session's own last line says it then (exit_status_in_pane)
+settled_state() {
+    local state tries
+    state="$(pane_state)"
+    for (( tries = 0; tries < 10; tries++ )); do
+        case "$state" in 1|"1 ") sleep 0.1; state="$(pane_state)" ;; *) break ;; esac
+    done
+    printf '%s\n' "$state"
+}
 login_line() { printf '%s\n' "$1" | grep -m1 '^open http://' || true; }
+exit_status_in_pane() {
+    local found
+    found="$(pane_text | sed -n 's/^\[collector exit status \([0-9][0-9]*\)\]$/\1/p' | tail -n 1)"
+    printf '%s\n' "${found:-unknown}"
+}
 
 # Failure report: the pane's output with the token line removed, then the session is killed (so the next run
 # starts clean).
@@ -65,10 +81,11 @@ wait_for_login() {
     local ticks=$(( wait_s * 10 )) i text state line
     for (( i = 0; i <= ticks; i++ )); do
         text="$(pane_text)"
-        state="$(pane_state)"
+        state="$(settled_state)"
         case "$state" in
             0*) ;;
             "") fail "the tmux session $name is gone (the collector exited)" ;;
+            1|"1 ") fail "the collector exited (status $(exit_status_in_pane)) before printing its login line" ;;
             *) fail "the collector exited (status ${state#* }) before printing its login line" ;;
         esac
         line="$(login_line "$text")"
@@ -100,7 +117,9 @@ fi
 env_args=()
 if [ -n "${FACTORY_COLLECTOR_PY:-}" ]; then env_args=(-e "FACTORY_COLLECTOR_PY=$FACTORY_COLLECTOR_PY"); fi
 if [ -n "${FACTORY_TOML:-}" ]; then env_args+=(-e "FACTORY_TOML=$FACTORY_TOML"); fi
-tm new-session -d -s "$name" -x 200 -y 50 "${env_args[@]}" "$here/start-collector.sh" "$@" \; \
+# the collector's exit status is printed as the pane's last line too, for when tmux does not record it
+tm new-session -d -s "$name" -x 200 -y 50 "${env_args[@]}" \
+    bash -c '"$0" "$@"; s=$?; printf "[collector exit status %s]\n" "$s"; exit "$s"' "$here/start-collector.sh" "$@" \; \
     set-option -w -t "=$name:" remain-on-exit on || { echo "factory-monitor.sh: could not start tmux session $name" >&2; exit 1; }
 
 echo "factory-monitor: started (tmux session $name)"

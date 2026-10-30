@@ -45,6 +45,7 @@ draft: M4-M6 settle the final names as each part is made to read it.
 | Key | Default | ELIOT | Used by |
 | --- | --- | --- | --- |
 | `correspondence` | `"mail"` (M7b; was `"correspondence"`) | `"correspondence"`: ELIOT's file must say so | fence, drain, mailroom, monitor, capcheck |
+| `runs` | `"runs"` | same | the run-request queue, a folder in the mail folder (v10): fence, the console, mailroom (reserved name) |
 | `broadcast` | `"everybody"` | same | fence, drain, monitor, mailroom (reserved name) |
 | `handled` | `"handled"` | same | fence, drain, capcheck |
 | `frozen` | `"_frozen"` | same | drain, monitor, `fleet-agent-retire` |
@@ -55,14 +56,15 @@ draft: M4-M6 settle the final names as each part is made to read it.
 
 ## `[vault]`
 
-The vault's own structure; the vault agent and capcheck read it, the kit never writes it.
+The vault's own pages; the vault agent and capcheck read it, the kit never writes it. **Since v10 the vault's
+layout is the kit's** (`method/spec-system.md`; `factory_config.VAULT_PAGES` and `VAULT_FOLDERS`), so `tiers`,
+`audiences` and `agent_folders` are refused: the read hook decides who reads what.
 
 | Key | Default | ELIOT |
 | --- | --- | --- |
-| `tiers` | none | `["00 Meta", "01 Method", "02 Specs", "03 Registers", "04 Open Questions", "05 Failure Modes"]` |
-| `audiences` | `["shared"]` | `["shared", "pipelines", "parsers", "graph"]` (one per trade; `factory new` adds the new stem) |
-| `rules_page` | required | `"01 Method/shared/How the Fleet Works.md"` |
-| `may_do_page` | required | `"03 Registers/shared/What You May Do Without Asking.md"` |
+| `tiers`, `audiences`, `agent_folders` | retired in v10: refused | ELIOT's file drops them at C1 |
+| `rules_page` | `"Rules.md"` | `"01 Method/shared/How the Fleet Works.md"` until its vault moves to the new layout |
+| `may_do_page` | `"Rules.md"` | `"03 Registers/shared/What You May Do Without Asking.md"` until then |
 | `index_page` | none | `"00 Meta/Documentation Index.md"` |
 | `component_map` | none | `"01 Method/shared/Component Map.md"` |
 | `decision_log` | none | `"01 Method/shared/Decision Log.md"` (monitor Health) |
@@ -84,14 +86,15 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `type` | required, except in a table named `vault`, `orchestrator` or `inspector` | `vault`, `orchestrator`, `inspector`, `trade`, `specialist`, `millwright` |
+| `type` | required, except in a table named `vault`, `orchestrator` or `inspector` | `vault`, `orchestrator`, `inspector`, `trade`, `millwright`. `specialist` is refused since v10: write `trade` (a crew of one repository) |
 | `dir` | `"<stem>"`; the core three: as above | working directory and fence lane |
 | `also_dirs` | `[]` | further lanes the agent owns |
-| `env` | `"auto"` for trade/specialist, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
+| `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for vault, `sonnet` otherwise |
 | `context` | by type (BRIEF) | 400000; 500000 for a trade |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
+| `branch` | `"main"` | a trade's: the branch its repositories' merge trigger watches (v10); a commit or merge there pokes the inspector |
 | `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
 | `allow` | `[]` | extra permission allow rules for this agent's settings (ELIOT's inspector: `Edit(<correspondence>/vault/*)`) |
@@ -107,9 +110,9 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 [agents.pipelines]    type = "trade";        also_dirs = ["monitor"]
 [agents.parsers]      type = "trade"
 [agents.graph]        type = "trade";        kind = "memory"
-[agents.trunk]        type = "specialist";   kind = "memory"
-[agents.dragoman]     type = "specialist";   dir = "daemons/dragoman"; kind = "daemon"
-[agents.sandman]      type = "specialist";   dir = "daemons/sandman";  env = "-"; kind = "daemon"
+[agents.trunk]        type = "trade";        kind = "memory"
+[agents.dragoman]     type = "trade";        dir = "daemons/dragoman"; kind = "daemon"
+[agents.sandman]      type = "trade";        dir = "daemons/sandman";  env = "-"; kind = "daemon"
 [agents.millwright]   type = "millwright";   dir = "factory"; poke = false
 ```
 

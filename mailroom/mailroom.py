@@ -4,7 +4,7 @@ Gives claude.ai design sessions (or anything else that speaks MCP) hands on the
 correspondence folders of one or more code factories, following the protocol in
 each factory's correspondence/README.md:
 
-  * a letter is YYYY-MM-DD-<sender>-<slug>.md with the bold header block
+  * a letter is YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md with the bold header block
   * <sender> is always the signer's own name; the server builds the name itself
   * nothing is ever edited, overwritten or deleted
   * moving a letter into your OWN handled/ is the only change a recipient makes
@@ -54,7 +54,13 @@ ASKING_FOR_STEMS = (
 FORBIDDEN_STEMS = ("a work package", "an inspection")
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]*$")
-LETTER_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9_]+-[a-z0-9][a-z0-9-]*\.md$")
+# A letter's name, as the kit's hooks/mailnames.py has it (tests/test_mailnames.py checks the copies agree): the task's
+# ID after the sender, then the work order, then a slug in which no word looks like t<n> or g<n>.
+TASK_WORD = r"[tg][0-9]+"
+TASK_RE = re.compile(r"(?:(?![tg][0-9]+-)[a-z0-9]+-)+[tg][0-9]+")
+LETTER_RE = re.compile(r"^(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})-(?P<sender>[a-z0-9][a-z0-9_]*)-"
+                       r"(?:(?P<task>(?:(?![tg][0-9]+-)[a-z0-9]+-)+?[tg][0-9]+)-)?"
+                       r"(?:wo-(?P<wo>[0-9]+)-)?(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
 MAX_BODY = 64 * 1024        # "No large output. Link to a path instead."
 MAX_READ = 256 * 1024
 HEADER_LINES = 8            # what the Stop hook quotes; enough to triage
@@ -70,6 +76,7 @@ class Project:
     vault: Optional[Path] = None             # read-only; None = no vault tools for this project
     vault_exclude: list[str] = field(default_factory=list)  # glob patterns on vault-relative paths
     file_roots: dict[str, Path] = field(default_factory=dict)  # name -> folder the files_* tools read; none unless listed
+    queue: str = "runs"                      # the run-request queue's folder (layout.runs): not a mailbox, never written here
 
     def may_act_as(self, mailbox: str) -> bool:
         return any(fnmatch.fnmatchcase(mailbox, p) for p in self.senders)
@@ -115,6 +122,7 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         "poke": {"skip": list(m["poke_skip"]) + quiet, "map": {stem: config.session(stem) for stem in config.agents}},
         "vault": config.vault_dir,
         "vault_exclude": list(m["vault_exclude"]),
+        "queue": config.layout["runs"],
     }, config.timezone
 
 
@@ -155,6 +163,7 @@ def load_config(path: str) -> Config:
             no_poke=list(poke.get("skip", p["senders"])),
             vault=vault,
             vault_exclude=list(p.get("vault_exclude", [])),
+            queue=str(p.get("queue", "runs")),
             file_roots=file_roots,
         )
     return Config(
@@ -194,26 +203,31 @@ def _inside(base: Path, target: Path) -> Path:
 
 
 def _mailboxes(p: Project) -> list[str]:
-    """`ls` is the authority (README, Layout). Underscore and dot dirs are not mailboxes."""
+    """`ls` is the authority (README, Layout). Underscore and dot dirs, and the run-request queue, are not mailboxes."""
     return sorted(
         d.name for d in p.root.iterdir()
-        if d.is_dir() and not d.name.startswith(("_", ".")) and NAME_RE.match(d.name)
+        if d.is_dir() and not d.name.startswith(("_", ".")) and NAME_RE.match(d.name) and d.name != p.queue
     )
 
 
 def _mailbox_dir(p: Project, mailbox: str) -> Path:
     if not NAME_RE.match(mailbox):
         raise MailError(f"bad mailbox name {mailbox!r}")
+    if mailbox == p.queue:
+        raise MailError(f"{mailbox}/ is the run-request queue, not a mailbox: only a trade or the inspector files a "
+                        "run request, and never through the mailroom")
     d = p.root / mailbox
     if not d.is_dir():
         raise MailError(f"no mailbox {mailbox!r} in project {p.name}; ls shows: {_mailboxes(p)}")
     return _inside(p.root, d)
 
 
-def _slugify(text: str, limit: int = 70) -> str:
+def _slugify(text, limit=70):
+    """A slug from any text: lowercase words joined by hyphens, a task-shaped word split (t3 -> t-3), at most limit long."""
     s = text.lower()
     s = re.sub(r"[’'`]", "", s)
     s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    s = re.sub(r"(?<![a-z0-9])([tg])([0-9]+)(?![a-z0-9])", r"\1-\2", s)
     if len(s) > limit:
         s = s[:limit].rsplit("-", 1)[0]
     return s or "letter"
@@ -378,6 +392,7 @@ def send_letter(
     wo: Optional[int] = None,
     slug: Optional[str] = None,
     poke: bool = True,
+    task: Optional[str] = None,
 ) -> dict:
     """File a letter in one or more inboxes, then poke each recipient.
 
@@ -386,7 +401,9 @@ def send_letter(
                  A trade's components are addressed through the trade; name the part in `component`.
     asking_for:  begins with a README stem, prose may follow ("a reply, by Friday").
     in_reply_to: mailbox/filename of the letter you are answering.
-    wo:          work-order number; puts wo-NN at the front of the filename slug.
+    task:        the board's task ID the letter is about (clock-t2); it goes in the filename after the sender and in
+                 a Task: line, so a hold on the board traces to this file.
+    wo:          work-order number; goes in the filename after the task, as wo-NN.
     slug:        optional filename slug; otherwise built from the subject.
     body:        markdown, no header block (the server writes it). Keep it short; link paths.
     """
@@ -426,13 +443,17 @@ def send_letter(
         _inside(p.root, p.root / in_reply_to)
     if component:
         component = _one_line(component, 80)
+    if task is not None and not TASK_RE.fullmatch(task):
+        raise MailError(f"task {task!r} is not a board ID (words and hyphens ending in t<n> or g<n>, like clock-t2)")
+    if wo is not None and (isinstance(wo, bool) or not isinstance(wo, int) or wo < 1):
+        raise MailError(f"wo {wo!r} is not a work-order number")
 
-    # --- filename: YYYY-MM-DD-<sender>-<slug>.md
+    # --- filename: YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md
     today = datetime.now(TZ).strftime("%Y-%m-%d")
     s = _slugify(slug or subject)
-    if wo is not None and not s.startswith(f"wo-{wo}-"):
-        s = f"wo-{int(wo)}-{s}"
-    base = f"{today}-{sender}-{s}"
+    if wo is not None and s.startswith(f"wo-{wo}-"):
+        s = s[len(f"wo-{wo}-"):] or "letter"
+    base = "-".join([today, sender] + ([task] if task else []) + ([f"wo-{wo}"] if wo is not None else []) + [s])
 
     header = [
         f"**From:** {sender}",
@@ -445,6 +466,8 @@ def send_letter(
         f"**Subject:** {subject}",
         f"**Asking for:** {asking_for}",
     ]
+    if task:
+        header.append(f"**Task:** {task}")
     if in_reply_to:
         header.append(f"**In reply to:** {in_reply_to}")
     text = "\n".join(header) + "\n\n" + body.strip() + "\n"

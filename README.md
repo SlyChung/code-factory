@@ -4,10 +4,10 @@ A kit for running a fleet of persistent Claude Code agents that build a software
 agent is a long-running Claude Code session in tmux with one job, its own working directory and its own
 mailbox:
 
-- a **vault** that plans and keeps the specs,
-- an **orchestrator** that turns plans into work orders,
-- **trades** and **specialists** that build, each in its own repositories,
-- an **inspector** that samples what merged.
+- a **vault** that keeps the spec and the board of work,
+- an **orchestrator** that turns the board's tasks into work orders,
+- **trades** that build, each answering for its crew: one repository or several,
+- an **inspector** that accepts the tests, reruns them on every merge, and alone calls a task done.
 
 They coordinate by letters in a shared folder, not by sharing a context. You, the owner, set the goals and
 decide what can't be undone. A write fence keeps every agent in its own lane, and a usage gate stops the
@@ -51,17 +51,18 @@ by step. Then the [field guide](docs/field-guide.md) for what happens on site, a
 A factory lives in your project, never in the kit. `factory init`, run in the project's folder, asks seven
 questions (each with a default: Enter takes it) and writes `factory/factory.toml`: the project's name, the
 owner, where the vault, the factory's own agents and the mail live, and the timezone. Every factory has a
-vault, an orchestrator and an inspector; `factory new trade` and `factory new specialist` add the rest, one
+vault, an orchestrator and an inspector; `factory new trade` adds the rest, one
 `[agents.<name>]` table each. Every part of the kit reads that one file; nothing project-specific lives in
 the kit. The settings reference is [docs/build/factory.toml.md](docs/build/factory.toml.md).
 
 | `factory ...` | What it does |
 | --- | --- |
 | `init` | set up a factory: the questions, `factory.toml`, the three core agents |
-| `new trade` / `new specialist` | add an agent for the folder you're in |
+| `new trade` | add a trade for the folder you're in: one repository, or a folder of them |
 | `retire <name>` | retire one; nothing is deleted |
 | `up`, `down`, `status`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify` | install a kit release and the fence; read it back |
+| `runs`, `run <id>`, `deny <id> "<reason>"` | the commands agents asked you to run: read one exactly as it will run, then run it or say no |
 
 Every command finds the factory from any folder inside the project. Each prints what it will do first, and
 none runs inside a Claude Code session.

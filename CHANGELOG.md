@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v10 | at the tag | Draft 3: the spec and the board, tests before code, the read hook, run requests, the merge trigger | roles | proposed |
 | v9 | at the tag | The kit: one repository for every factory, seeded from ELIOT | kit | proposed |
 | v8 | 2026-10-23 | Four `fleet-*` commands replace pasted install blocks; nothing runs unless the owner types it | installs | proposed |
 | v7 | 2026-10-12 | Work orders only from the orchestrator; the vault sends tasks | mail | in force |
@@ -14,6 +15,131 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v10
+
+Draft 3, a redesign of how the agents relate, settled with the owner on 10-27 and 10-28 and built from the Factory
+Agent Map (CO-05 to CO-29). Its manifest, `upgrades/v10.toml`, lists what the millwright installs in each factory
+inside the update window; everything else is the kit's, or root-owned and done by `factory apply kit v10`.
+
+### What v10 is
+
+- **The spec is the target and the board is the gap.** The vault writes the spec as the finished system's manual
+  (one page per capability; a state line and a block ID per section; changes to built text in `> [!pending]`
+  callouts) and the board: goals as phases on one line, each signed off by the owner before the next opens, broken
+  into tasks and chores, each carrying requirements, one testable sentence and one ID each. The vault is the board's
+  only writer and sets a state only on a report. `method/spec-system.md` says how; `factory init` writes the vault's
+  skeleton (`Home`, `Rules`, `Components`, `Glossary`, `Specs/`, `Board/`, `Decisions/`, `Conformance/`,
+  `Questions/`, `Design/`).
+- **Tests before code.** The orchestrator claims the top-ranked open task in the current phase, carries its
+  requirements into work orders word for word, releases each order's tests stage and holds its code stage until the
+  inspector accepts the tests. The trade's test-maker writes a test tagged with each requirement's ID, failing on the
+  current code; the implementation subagent writes the code until the frozen tests pass. No untagged test; no
+  requirement checked by reading alone. Owner-run tests (root, a network, real data) go to the owner as run requests.
+- **The pending list.** Accepted tests whose code has not landed are listed in `pending-requirements.txt`; the kit's
+  pytest plugin, `testing/factory_req.py`, runs a listed test as strictly expected to fail, so the suite stays green
+  and a listed test that starts passing turns it red; a listed ID with no test is an error.
+- **Tests follow the spec.** A task that changes built behaviour carries `replaces:`, the requirements whose tests
+  prove what changes, which the vault takes from the board and conformance. Its tests stage rewrites those tests to
+  the new behaviour, tagged with the task's own requirements, or retires them; the inspector accepts a changed frozen
+  test only if every requirement on it is in `replaces:`, and on done closes each as `replaced by` the new IDs. One
+  left out of `replaces:` breaks on the next merge, as before.
+- **The inspector** has three triggers: a tests commit (it accepts or rejects), every merge (it reruns the tests,
+  checking every commit since the last it saw) and a task proposed done (it rules). The orchestrator sends the first
+  and the last as `an inspection`, a request for a verdict that never blocks a merge. It alone writes `Conformance/`,
+  its own repository in the vault, and alone calls a task done. No sampling, no fix orders; it never blocks a merge,
+  and never reads the vault's git history.
+- **No daily digest.** The board shows what is done, moving and waiting. Reports to the vault are one letter each.
+- **Trades.** A trade's crew is the repositories it answers for; a specialist is a trade with a crew of one, and the
+  specialist type is gone. Four subagents replace `crew.md`: `test-maker`, `implementation`, `review` (read-only),
+  `triage` (haiku). Done reports go to the orchestrator only; peer questions stay direct.
+- **The read hook.** The vault reads no repository in any trade's crew, and its Bash is an allowed list (no scripts);
+  a trade reads no overlay but its own. The dispatcher runs it after the fence, from the factory's pin.
+- **Run requests.** A command an agent may not run is a request in the mail folder's `runs/`, shown verbatim with odd
+  characters written out, fingerprinted, run by the owner with `factory run <id>` or refused with `factory deny`.
+- **The merge trigger.** `factory apply` makes a root-owned hooks folder every crew repository's `core.hooksPath`; a
+  commit or merge to a repository's tracked branch types its path and SHA into the inspector's session.
+- **Names.** A letter or run request about a task carries its ID: `<date>-<sender>[-<task>][-wo-<n>]-<slug>.md`.
+
+### Defaults taken, each reversible
+
+From the V10-BRIEF's open calls: requirement IDs scoped to the task (`clock-t2-r1`); pending changes as inline
+callouts; Obsidian core features only, no Dataview; plain folder names; no audience folders (the read hook decides);
+retired folders removed, git as the record; `.obsidian/` not committed by the kit; `Design/` in the vault; the run
+queue at `<mail folder>/runs/`; mail routes not enforced by the fence (CO-15); the vault's mailbox exemption
+unchanged (CO-16); no `design/` mailbox (CO-17).
+
+From the owner on 2026-10-29: the pending list (with strict expected-to-fail and no done while a task's ID is
+listed); the vault's Bash an allowed list; the inspector never reads the vault's commits; `Conformance/` its own
+repository, committed by the inspector (Q10); the inspector checks every commit since the last it saw (Q12);
+`replaces:` (Q11); `an inspection` as the orchestrator's request for a verdict, sent by the orchestrator only and
+the owner by hand, still refused by the mailroom (Q1). Parked with its default: OPEN Q9 (the vault runs no scripts).
+
+Taken in building the owner's decisions: the orchestrator copies a task's `replaces:` into the work order whose tests
+it changes (a `Replaces:` line in the template); a rewritten test carries the new task's requirement ID, never the
+old one, so the pending list and the pytest plugin need no change (a retired test is deleted, and its old ID is in no
+test and on no list); the mailroom's stem list and its refusals are unchanged.
+
+Taken in the build, each logged in `docs/build/PROGRESS.md`: the list's file name and the marker forms
+(`existing=True`, `run="owner"`); `Rules.md` as the default rules and may-do page; a retired setting refused rather
+than ignored; no word of a slug shaped like a task ID (`t3` becomes `t-3`); the vault's allowed commands and git
+subcommands; a run request's block fenced, run with `bash -e`, confirmed with no as the default, its verdict beside
+it rather than in it, and its result letter carrying the exit code and the log's path, never the output; a trade's
+tracked branch `main` unless `agents.<stem>.branch` says otherwise; the merge trigger typing only into a running
+session, the inspector's own range check catching what a lost poke misses.
+
+After the owner's review of the pull request (each fix shown failing first): the vault's Bash an allow-list of
+commands and of their options, and no read of a folder that holds a crew repository; a trade runs no git against the
+vault's repository and gives no reading command a word the hook cannot resolve; every agent refused any git config
+write, `git -c`, `--config-env`, `GIT_CONFIG_*`, `GIT_DIR`, `GIT_WORK_TREE` and `GIT_COMMON_DIR`, a hand edit of any
+`.git/config*`, and deleting a crew repository's `.git`; `.claude/agents/` kit-owned like settings; a run request's
+name carrying its writer; `output:` a file name in the console's own `runs/results/`, opened without following
+links; run logs 0600 in a 0700 folder, unique per run; every printed field through `visible()`; the run in a bare
+environment with stdin from `/dev/null`, and a block that runs `sudo` flagged; kit files checked by content
+(`same_as`); `factory verify` with no window for the owner's schedule; a trade's settings denying every other
+subagent; the pending list's missing-ID check strict unless `--req-partial`; the merge trigger bounded by
+`timeout 2` and naming a worktree's repository.
+
+### Upgrading from v9
+
+In this order. Every `factory` command reads `factory.toml` with the kit checkout's code, so the file comes first.
+
+1. **`factory.toml`.** `type = "specialist"` is refused: write `type = "trade"` (a one-repository trade takes the
+   trade's 500k context unless the file says otherwise). `vault.tiers`, `vault.audiences` and `vault.agent_folders`
+   are refused: delete them. No agent may be named `runs`. A trade off `main` sets `branch`.
+2. **Crew repositories with git hooks of their own** are refused by `factory apply`; move those hooks into the
+   repository's own tooling first.
+3. **`factory apply kit v10`.** It pins v10's hooks (the fence, with a new scanner pin and the `CONFORMANCE`,
+   `VAULT_GIT`, `RUNS` and `HOOKS_PATH` rules, and the read hook), installs the dispatcher, a registry entry with
+   `"read": true`, the managed settings (which now also refuse `factory runs`, `run` and `deny` to agents) and the
+   merge trigger, sets every crew repository's hook path, and opens the window for whatever in `upgrades/v10.toml`
+   is not already in place (a factory made at v10 has it all, and needs no window or millwright).
+4. **The millwright**, inside the window, gives each trade the four subagent definitions (checked byte for byte
+   against the release's) and the settings that allow them, deny `crew` and the built-in subagents (an `Agent(...)`
+   allow restricts nothing; a deny does), and read the whole vault. The old `.claude/agents/crew.md` is not removed (a
+   window never deletes), but it cannot be spawned; the owner may delete it.
+5. **`factory verify`**, then restart the agents: the new charters load at a session's start. Run `factory verify` on
+   a schedule from your own crontab too: with no window open it checks what the release installed and closes nothing.
+
+What every factory sees, whatever it sets:
+
+- The vault can no longer read code or run scripts; a vault page that needs a fact about the code asks the inspector or
+  the owning trade. A trade can no longer read another agent's overlay.
+- No agent writes git config by any route, edits a `.git/config*` by hand, or deletes a crew repository's `.git`;
+  the vault never writes its own git hooks or config, nor `Conformance/`. An agent that set `git config` values before
+  must ask the owner.
+- A trade gives no reading command (`cat`, `grep`, `head`...) a variable or a substitution in its operands: name the
+  file. It runs no git in the vault's repository: it reads the vault's pages as files.
+- Only trades and the inspector write the run queue, only new requests, and only in their own names. `output:` is a
+  file name, written in `runs/results/`.
+- A trade's run of part of its suite passes `--req-partial`; any other run treats a pending ID with no test as an
+  error.
+- The orchestrator's tests commits and proposed-done tasks go to the inspector as `an inspection`, not `a reply`.
+- A task's tests stage may rewrite or retire a frozen test only when every requirement on it is in the task's
+  `replaces:`; the inspector refuses any other change to a frozen test.
+- Its vault's content does not move: moving a vault into the new layout is the vault's own work, as chores on the board
+  (CO-28).
+- The monitor's Projects and Roadmap screens do not show the board yet (a later release).
 
 ## v9
 

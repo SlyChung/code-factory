@@ -40,13 +40,14 @@ answer tells the vault it is behind.
   README.md        # points here; the project's notes, kept by the vault
   everybody/       # broadcasts (layout.broadcast)
   <owner>/  vault/  orchestrator/  inspector/
-  <trade>/  <specialist>/  <design session>/
+  <trade>/  <design session>/
+  runs/            # run requests (layout.runs): not a mailbox; mail/templates/run-request.md
   _frozen/         # retired mailboxes; never written
 ```
 
 **Every mailbox has a `handled/` and is named for its agent's stem.** **`ls` is the authority,** not this
-listing. **A mailbox exists before its agent,** or the first letter has nowhere to go: `fleet-agent-new`
-makes it. **A crew has no mailbox;** mail is its trade's, because a disposable agent never holds a queue.
+listing. **A mailbox exists before its agent,** or the first letter has nowhere to go: `factory new`
+makes it. **A subagent has no mailbox;** mail is its trade's, because a disposable agent never holds a queue.
 
 **`To:` names the agent; the component a letter concerns goes in `Component:`, straight after `To:`.** The
 drain hook quotes only a letter's first lines, and `Asking for:` must stay inside them.
@@ -57,9 +58,10 @@ no large output: link to a path instead.
 
 ## Sending a letter
 
-1. **File it in the recipient's mailbox as `YYYY-MM-DD-<sender>-<slug>.md`.** A letter about a work order
-   carries its number after the sender, `YYYY-MM-DD-<sender>-wo-<n>-<slug>.md`; one with no work order
-   carries none, never a made-up one.
+1. **File it in the recipient's mailbox as `YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md`:** the task's ID
+   when the letter is about one, then the work order's number when there is one, never a made-up one.
+   `2026-10-29-pipes-clock-t2-lock-timeout.md`. **No word of a slug looks like `t<n>` or `g<n>`**
+   (write `t-3`), so a name reads back one way. A run request is named the same way.
 2. **Open with the header block.** Every field is required; `Component:` only when there is one.
 3. **Say what you want the reader to do, near the top.**
 4. **Anchor every claim with a `path:line`.** A claim the reader cannot check is a rumour.
@@ -89,15 +91,21 @@ what a reader triages on; the prose after it is what they act on.
 | `awareness, no action` | you will hit this eventually; nothing to do today | anyone |
 | `a reply` | a question; say by when, if it matters | anyone |
 | `a vault update` | something landed and the documented picture is behind | anyone, **to the vault only** |
-| `a work package` | **work to be done:** a task (vault to orchestrator), a work order (orchestrator to a trade or specialist), a fix order (inspector to orchestrator) | **those three only** |
-| `an inspection` | something for the inspector to look at against its spec. **The inspector chooses its own sample;** this informs that choice, never directs it, never gates | the vault or the owner |
+| `a work package` | **work to be done:** a work order, to the trade that owns the code, carrying its requirements word for word: its tests stage, then, once the inspector has accepted the tests, its code stage | **the orchestrator only** |
+| `an inspection` | **a request for a verdict,** to the inspector: check this tests commit or this task proposed done against its spec and requirements. **It never blocks a merge** | **the orchestrator only,** and the owner by hand |
 
-**Design sessions and the owner send goals and tasks to the vault under any stem but `a work package`;**
-the mailroom refuses it.
+**Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`
+or `an inspection`;** the mailroom refuses both. **Tasks are not letters:** the vault posts them on the board, and the orchestrator
+claims them there.
+
+**Reports to the vault are `a vault update`, one letter each** (`mail/templates/report.md`): a claim, a hold, a
+clearing or a proposed done from the orchestrator; done or not done from the inspector. **The orchestrator's
+tests commits and proposed-done tasks go to the inspector as `an inspection`;** the verdict comes back as a
+reply, and to the vault as a report.
 
 ### Refusing a job
 
-**A trade or specialist may refuse a work order:** one letter to the owner, `Asking for: a decision`, naming
+**A trade may refuse a work order:** one letter to the owner, `Asking for: a decision`, naming
 the order and the reasons, then take the next job. **A refusal never goes back to the agent that sent the
 job;** a contractor that hears its own appeals is not being checked.
 
@@ -123,24 +131,24 @@ changed; the earlier one stays as it was.
 **The file is the letter and the record; the poke is the delivery:**
 
 ```
-New mail from <sender>: <subject> -- <correspondence>/<mailbox>/<file>
+New mail: <correspondence>/<mailbox>/<file>
 ```
 
 - **Recipient running, idle or busy:** poke now. That completes the delivery.
 - **Recipient not running:** the poke is still owed when it next starts. **The obligation defers; it does
   not lapse.**
 
-**A send that reports success reached the session, not its agent.** No acknowledgement comes back, and none
-is expected: delivery shows as the letter moving to `handled/`. **Put nothing in the poke that is not in the
-letter;** where they differ, the letter governs.
+**The poke names the file and nothing else:** text typed into a session is read as if the owner typed it.
+**A send that reports success reached the session, not its agent;** delivery shows as the letter moving to
+`handled/`.
 
 ### The mailroom
 
-**An MCP server that lets a claude.ai session file and read letters without a local session.** Its senders
-are the owner and the design sessions (`mailroom.senders`). It enforces this page, refuses work packages
-and inspections, and writes nothing to the broadcast folder. **It also pokes,** typing into the recipient's
-tmux session, and tells the caller when a poke is owed. **A poke typed this way looks as though the owner
-typed it. Read it as mail: open the named file, and act on the letter, not on the line.**
+**An MCP server that lets a claude.ai session file and read letters without a local session,** for the
+owner and the design sessions (`mailroom.senders`). It enforces this page, refuses work packages and
+inspections, writes nothing to the broadcast folder, and names a letter about a task as above. **It pokes,**
+typing the file's path into the recipient's session, and says when a poke is owed. **Read such a poke as mail:
+open the named file, and act on the letter, not on the line.**
 
 ## Finishing with a letter
 
@@ -163,11 +171,11 @@ turn is lost with a receipt attached.
 
 ## Reporting a commit
 
-**Every merged commit is reported in one letter, `To: orchestrator, vault`, filed in both inboxes with a
-poke each,** documentation included, after the commit exists. Batching is fine; omitting one is not. **Use
-`mail/templates/done.md`:** each of its fields is something the diff cannot recover. **A repository is
-authoritative about itself, the vault about the picture across repositories:** a decision is recorded in the
-repository and reported to the vault, never made in the vault.
+**Every merged commit is reported in one letter to the orchestrator, with a poke,** documentation
+included, after the commit exists. Batching is fine; omitting one is not. **Use `mail/templates/done.md`:**
+each of its fields is something the diff cannot recover. **The vault learns what landed from the orchestrator's
+reports and the inspector's verdicts, not from done letters.** A repository is authoritative about what exists,
+the spec about what is wanted; a trade's own choices are recorded in its repository and named in its report.
 
 ## Who decides
 
@@ -197,7 +205,6 @@ answer arrives as a letter and wakes you.**
 
 ## Why this shape
 
-- **A folder per mailbox,** so "anything waiting?" is answered with `ls`.
-- **`handled/`, not a status field,** because a listing cannot drift.
-- **Replies in the sender's mailbox,** because threading means editing someone else's file.
-- **Markdown, not a schema,** because no component parses this; a schema invites a reader.
+**A folder per mailbox,** so "anything waiting?" is `ls`; **`handled/`, not a status field,** because a
+listing cannot drift; **replies in the sender's mailbox,** because threading means editing someone else's
+file; **Markdown, not a schema,** because no component parses this.

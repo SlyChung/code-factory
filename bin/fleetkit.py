@@ -14,12 +14,15 @@ Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
      release the kit checkout moves to later
   6. root-owned parts, each only if it differs from what is installed, by sudo: the dispatcher and the registry of
      factories in ops.dispatch_dir, the managed settings (one fixed entry for every factory on the machine: the
-     dispatcher; and the refusal of the fleet commands), and this factory's append-only seal command
+     dispatcher; and the refusal of the fleet commands), this factory's append-only seal command, and its merge
+     trigger (V7): post-commit and post-merge in <dispatch_dir>/githooks/<slug>/, made core.hooksPath of every
+     repository in every trade's crew (never the vault's) and read back. A repository with git hooks of its own, or a
+     hook path that is not this factory's, is refused before anything changes
   7. project.kit_release in factory.toml becomes vN
-  8. if the manifest lists changes: the update window opens (ops.update_window, for ops.update_window_hours)
-     and the millwright is started with its job
-`kit verify`: reads every listed change back, checks the managed settings and this factory's registry entry, closes
-the window. The manifest format is docs/upgrade-toml.md.
+  8. if the manifest lists changes not already in place: the update window opens (ops.update_window, for
+     ops.update_window_hours) for those only, and the millwright is started with its job
+`kit verify`: reads every listed change back, checks the managed settings, this factory's registry entry and every
+crew repository's hook path, closes the window. The manifest format is docs/upgrade-toml.md.
 
 The registry (factories.json) maps each factory's slug to its root, its factory.toml and its pinned fence. A run adds
 or updates its own entry and copies every other entry as it found it. It refuses a second factory with the same slug,
@@ -41,10 +44,10 @@ import tomllib
 BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
 RELEASE = re.compile(r"^v[0-9]{1,4}$")
-CHECKS = ("first_line", "contains", "settings_hook", "exists")
+CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
-FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote")
+FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny")
 # the dispatcher's bound and the harness's: a factory's fence.timeout_seconds must stay under the first
 DISPATCH_TIMEOUT = 25
 HARNESS_TIMEOUT = 30
@@ -112,8 +115,20 @@ def forbidden(config):
             config.at_root(config.data_dir)]
 
 
-def expand(config, manifest):
-    """-> list of (path, check, expect, what). Refuses a malformed manifest or a path no window may open."""
+def kit_file(release, rel):
+    """A kit file's bytes as the release has them (`git show <tag>:<path>`), or the checkout's when release is None."""
+    if release is None:
+        with open(os.path.join(KIT, rel), "rb") as handle:
+            return handle.read()
+    r = subprocess.run(["git", "-C", KIT, "show", "%s:%s" % (release, rel)], capture_output=True)
+    if r.returncode != 0:
+        raise FileNotFoundError(rel)
+    return r.stdout
+
+
+def expand(config, manifest, release=None):
+    """-> list of (path, check, expect, what). Refuses a malformed manifest or a path no window may open. A same_as change's
+    expect is a kit file (agents/trade/review.md), read as the release has it: the file must be byte for byte that one."""
     refuse = lib().refuse
     changes = manifest.get("change", [])
     if not isinstance(changes, list):
@@ -144,7 +159,15 @@ def expand(config, manifest):
                 bad = os.path.realpath(bad)
                 if real == bad or real.startswith(bad + os.sep):
                     refuse("manifest: change %d: %s is never opened by an update window" % (n, path))
-            out.append({"path": path, "check": check, "expect": expect, "event": change.get("event"), "what": change["what"], "agent": stem})
+            item = {"path": path, "check": check, "expect": expect, "event": change.get("event"), "what": change["what"], "agent": stem}
+            if check == "same_as":
+                if os.path.isabs(expect) or ".." in expect.split("/"):
+                    refuse("manifest: change %d: same_as names a kit file by its path in the kit, not %r" % (n, expect))
+                try:
+                    item["want"] = kit_file(release, expect)
+                except (OSError, FileNotFoundError):
+                    refuse("manifest: change %d: the kit has no %s" % (n, expect))
+            out.append(item)
     return out
 
 
@@ -169,6 +192,9 @@ def read_back(change):
         return "missing"
     if change["check"] == "exists":
         return None
+    if change["check"] == "same_as":
+        with open(path, "rb") as handle:
+            return None if handle.read() == change["want"] else "differs from the kit's %s" % change["expect"]
     with open(path, encoding="utf-8", errors="replace") as handle:
         text = handle.read()
     if change["check"] == "first_line":
@@ -263,10 +289,11 @@ def read_registry(path):
     return data
 
 
-def registry_entry(config, release):
+def registry_entry(config, release, read):
+    """This factory's entry in the registry. read: the release pins a read hook, so the dispatcher must run it (V5)."""
     return {"root": config.root, "config": config.path, "fence": pin_dir(config), "kit": os.path.realpath(KIT),
             "python": config.ops["system_python"], "timeout": int(config.fence["timeout_seconds"]),
-            "seal_bin": config.ops["seal_bin"], "release": release}
+            "seal_bin": config.ops["seal_bin"], "release": release, "read": bool(read)}
 
 
 def nested(a, b):
@@ -290,6 +317,79 @@ def check_registry(registry, config):
             refuse("this factory's root %s overlaps %s's, %s: two factories' roots never hold one another" % (config.root, slug, root))
         if entry.get("seal_bin") == config.ops["seal_bin"]:
             refuse("%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"]))
+
+
+# ---------------------------------------------------------------- the merge trigger (V7)
+
+def trigger_dir(config):
+    return os.path.join(dispatch_dir(config), "githooks", config.slug)
+
+
+def crew_repositories(config):
+    """[(repository, branch)] for every repository in every trade's crew: a trade's folder (and each of its also_dirs)
+    when it is a repository, else each repository directly inside it. Never the vault or anything in it."""
+    vault = os.path.realpath(config.vault_dir)
+    found = []
+    for stem, agent in config.agents.items():
+        if agent["type"] != "trade":
+            continue
+        for folder in [agent["dir"]] + agent["also_dirs"]:
+            folder = os.path.realpath(config.at_root(folder))
+            if os.path.exists(os.path.join(folder, ".git")):
+                candidates = [folder]
+            elif os.path.isdir(folder):
+                candidates = sorted(os.path.join(folder, n) for n in os.listdir(folder)
+                                    if os.path.exists(os.path.join(folder, n, ".git")))
+            else:
+                candidates = []
+            for repo in candidates:
+                repo = os.path.realpath(repo)
+                if repo != vault and not repo.startswith(vault + os.sep) and repo not in [r for r, _ in found]:
+                    found.append((repo, agent["branch"]))
+    return found
+
+
+def hooks_path_of(repo):
+    r = subprocess.run(["git", "-C", repo, "config", "--local", "--get", "core.hooksPath"], capture_output=True, text=True)
+    return r.stdout.strip() or None
+
+
+def check_repositories(config, repos):
+    """Refuses, before anything changes, a repository the trigger cannot take: a path a hook cannot carry, git hooks of
+    its own (they would stop running), or a hook path that is not this factory's."""
+    ours = trigger_dir(config)
+    for repo, _ in repos:
+        if not PLAIN_PATH.match(repo):
+            lib().refuse("the repository %r has a path the merge trigger cannot carry (letters, digits and _ . / - only)" % repo)
+        own = os.path.join(repo, ".git", "hooks")
+        planted = sorted(n for n in os.listdir(own) if not n.endswith(".sample")) if os.path.isdir(own) else []
+        if planted:
+            lib().refuse("%s has git hooks of its own (%s): core.hooksPath would stop them running. Move them into the "
+                         "repository's own tooling, or retire them, then apply again" % (repo, ", ".join(planted)))
+        current = hooks_path_of(repo)
+        if current not in (None, ours):
+            lib().refuse("%s's core.hooksPath is %s, not this factory's: unset it, then apply again" % (repo, current))
+
+
+def trigger_text(config, template, repos):
+    session = config.session(config.inspector)
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", session):
+        lib().refuse("the inspector's session name %r cannot be written into the merge trigger" % session)
+    cases = "\n".join("  %s) want=%s ;;" % (repo, branch) for repo, branch in repos)
+    return template.replace("@SLUG@", config.slug).replace("@SESSION@", session).replace("@CASES@", cases)
+
+
+def set_hooks_paths(config, repos):
+    """Each repository's core.hooksPath to the trigger's folder, read back. -> the repositories that did not read back."""
+    ours, failed = trigger_dir(config), []
+    for repo, _ in repos:
+        if hooks_path_of(repo) != ours:
+            subprocess.run(["git", "-C", repo, "config", "--local", "core.hooksPath", ours], capture_output=True, text=True)
+        ok = hooks_path_of(repo) == ours
+        print("  %-4s merge trigger %s" % ("ok" if ok else "FAIL", repo))
+        if not ok:
+            failed.append(repo)
+    return failed
 
 
 def number(release):
@@ -501,7 +601,10 @@ def apply_release(argv, ctx, config):
 
     # 2. the manifest, from the tag, and the machine's other factories, before anything changes
     manifest = read_manifest_at(release)
-    changes = expand(config, manifest) if manifest else []
+    changes = expand(config, manifest, release) if manifest else []
+    # a change already in place needs no window: a factory made at this release holds them all, millwright or not
+    in_place = [c for c in changes if read_back(c) is None]
+    changes = [c for c in changes if read_back(c) is not None]
     millwright = millwright_of(config) if changes else None
     lib_dir, seal_bin, python = dispatch_dir(config), config.ops["seal_bin"], config.ops["system_python"]
     if not PLAIN_PATH.match(lib_dir):
@@ -530,12 +633,18 @@ def apply_release(argv, ctx, config):
     dispatcher_path = os.path.join(lib_dir, "dispatch.py")
     newer = number(registry.get("dispatcher")) > number(release) and os.path.isfile(dispatcher_path)
     dispatcher_due = not newer and installed_text(dispatcher_path) != dispatcher.decode("utf-8")
-    entry = registry_entry(config, release)
+    entry = registry_entry(config, release, "read_fence/hook.py" in hooks)
     updated = dict(registry, factories=dict(registry["factories"], **{config.slug: entry}))
     if not newer:
         updated["dispatcher"] = release
     registry_due = updated != registry or not os.path.isfile(registry_path(config))
     others = sorted(s for s in registry["factories"] if s != config.slug)
+    template = hooks.get("merge_trigger/hook.sh.in", (None,))[0]
+    repos = crew_repositories(config) if template is not None else []
+    check_repositories(config, repos)
+    trigger = trigger_text(config, template.decode("utf-8"), repos) if template is not None else None
+    trigger_due = trigger is not None and any(installed_text(os.path.join(trigger_dir(config), n)) != trigger
+                                              for n in ("post-commit", "post-merge"))
 
     # 3. the plan
     print("kit %s (%s) at %s" % (release, ctx.commit, KIT))
@@ -545,14 +654,21 @@ def apply_release(argv, ctx, config):
     print("  registry %s: %s%s" % (registry_path(config), ("%s -> %s (sudo)" % (config.slug, release)) if registry_due else "unchanged",
                                    ("; untouched: " + ", ".join(others)) if others else ""))
     print("  managed settings %s: %s" % (managed_path, "replace (sudo)" if settings_due else "unchanged"))
+    if trigger is not None:
+        print("  merge trigger %s: %s; core.hooksPath of %d crew repositories" % (
+            trigger_dir(config), "install (sudo)" if trigger_due else "unchanged", len(repos)))
     print("  kit_release in %s: %s" % (config.path, release))
     if changes:
         print("  update window for %s: %d change(s), %d file(s), %s hours" % (
             millwright, len(changes), len({c["path"] for c in changes}), config.ops["update_window_hours"]))
         for c in changes:
             print("    %-14s %s  (%s)" % (c["agent"], c["path"], c["what"]))
+    elif in_place:
+        print("  %d change(s) already in place: no window, no millwright" % len(in_place))
     else:
         print("  no manifest changes: no window, no millwright")
+    if changes and in_place:
+        print("  %d change(s) already in place, left out of the window" % len(in_place))
     confirm(yes, "Install %s?" % release)
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),
@@ -573,6 +689,15 @@ def apply_release(argv, ctx, config):
     seal = seal_text(config)
     if installed_text(config.ops["seal_bin"]) != seal:
         sudo_install(seal, config.ops["seal_bin"], "0755")
+    if trigger is not None:
+        if trigger_due:
+            sudo_folder(os.path.dirname(trigger_dir(config)))
+            sudo_folder(trigger_dir(config))
+            for name in ("post-commit", "post-merge"):
+                sudo_install(trigger, os.path.join(trigger_dir(config), name), "0755")
+        failed = set_hooks_paths(config, repos)
+        if failed:
+            raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))
     set_release(config, release)
     if changes:
         window = write_window(config, release, millwright, changes, time.time())
@@ -585,21 +710,28 @@ def apply_release(argv, ctx, config):
 def verify(argv, ctx, config):
     refuse = lib().refuse
     path = window_path(config)
+    window = True
     try:
         with open(path, encoding="utf-8") as handle:
-            window = json.load(handle)
-        release = window["release"]
+            release = json.load(handle)["release"]
     except FileNotFoundError:
-        refuse("no update window is open")
+        # no window: the same read-back of what the installed release holds, for the owner's schedule (cron) as much as
+        # by hand; nothing is closed (the v10 review: verify should not run only on demand)
+        window, release = False, config.kit_release
+        if not release:
+            refuse("no update window is open and no release is installed (project.kit_release): nothing to check")
+        print("no update window is open: checking what %s installed" % release)
     except (OSError, ValueError, KeyError, TypeError) as problem:
-        window, release = None, None
+        release = None
         print("the window file is unreadable (%s); closing it" % problem)
     failures = []
     if release:
         manifest_file = os.path.join(KIT, "upgrades", "%s.toml" % release)
         try:
             with open(manifest_file, "rb") as handle:
-                changes = expand(config, tomllib.load(handle))
+                changes = expand(config, tomllib.load(handle), release)
+        except FileNotFoundError:
+            changes = []
         except (OSError, tomllib.TOMLDecodeError) as problem:
             changes = []
             failures.append("manifest %s unreadable: %s" % (manifest_file, problem))
@@ -616,16 +748,26 @@ def verify(argv, ctx, config):
             mine = json.load(handle)["factories"][config.slug]
     except (OSError, ValueError, KeyError, TypeError):
         mine = None
-    if not release or mine != registry_entry(config, release):
+    reader = os.path.join(pin_dir(config), "read_fence", "hook.py")
+    if not release or mine != registry_entry(config, release, os.path.isfile(reader)):
         print("  FAIL the registry's entry for %s is not this release's" % config.slug)
         failures.append("registry")
     elif not os.path.isfile(os.path.join(pin_dir(config), "write_fence", "hook.py")):
         print("  FAIL no fence pinned at %s" % pin_dir(config))
         failures.append("pinned hooks")
-    os.remove(path)
-    print("window closed")
+    for repo, _ in crew_repositories(config) if os.path.isdir(trigger_dir(config)) else []:
+        current = hooks_path_of(repo)
+        if current != trigger_dir(config):
+            print("  FAIL merge trigger %s: core.hooksPath is %s" % (repo, current or "unset"))
+            failures.append(repo)
+        else:
+            print("  ok   merge trigger %s" % repo)
+    if window:
+        os.remove(path)
+        print("window closed")
     if failures:
-        raise lib().Failed("%d check(s) failed; the window is closed. Fix by hand, or re-run the release" % len(failures))
+        raise lib().Failed("%d check(s) failed%s. Fix by hand, or re-run the release" % (
+            len(failures), "; the window is closed" if window else ""))
 
 
 def body(argv, ctx, config):

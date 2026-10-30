@@ -69,6 +69,9 @@ class ToyFactory(unittest.TestCase):
             if stem != "millwright":
                 self.assertIn("drain-inbox.sh --config %s %s" % (toml, stem), settings)
             self.assertTrue(os.path.isdir(os.path.join(self.root, "mail", stem, "handled")), stem)
+        for name in ("test-maker", "implementation", "review", "triage"):
+            self.assertTrue(os.path.isfile(os.path.join(self.root, "workshop", ".claude", "agents", name + ".md")), name)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "workshop", ".claude", "agents", "crew.md")))
         for repo in ("widgets", "gadgets"):
             with open(os.path.join(self.root, "workshop", repo, "CLAUDE.md")) as h:
                 self.assertEqual(h.readline().strip(), "# " + repo)
@@ -77,7 +80,13 @@ class ToyFactory(unittest.TestCase):
             data = tomllib.load(h)
         self.assertEqual(data["project"]["name"], "toyworks")
         self.assertEqual(data["agents"], {"workshop": {"type": "trade", "dir": "workshop"}})
-        self.assertIn("workshop", data["vault"]["audiences"])
+        self.assertNotIn("vault", data, "the vault's layout is the kit's; factory.toml names none of it")
+        vault = os.path.join(self.root, "vault")
+        for page in ("Home.md", "Rules.md", "Components.md", "Glossary.md"):
+            self.assertTrue(os.path.isfile(os.path.join(vault, page)), page)
+        for folder in ("Specs/Interfaces", "Board/Goals", "Board/Tasks", "Decisions", "Questions", "Design", "_roots"):
+            self.assertTrue(os.path.isdir(os.path.join(vault, folder)), folder)
+        self.assertTrue(os.path.isdir(os.path.join(vault, "Conformance", ".git")), "conformance is its own repository")
 
     def test_init_twice_changes_nothing(self):
         self.assertEqual(self.run_.returncode, 0, self.run_.stderr[-2000:])

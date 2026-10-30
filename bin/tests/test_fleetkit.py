@@ -35,6 +35,7 @@ if "-d" in args:
     sys.exit(0)
 os.makedirs(os.path.dirname(args[-1]), exist_ok=True)
 shutil.copyfile(args[-2], args[-1])
+os.chmod(args[-1], int(args[args.index("-m") + 1], 8))
 """
 
 FAKE_UP = """#!/usr/bin/python3
@@ -201,7 +202,9 @@ class ApplyTests(Kit):
         self.assertEqual(registry["dispatcher"], "v1")
         self.assertEqual(registry["factories"]["toyworks"], {
             "root": self.root, "config": self.toml, "fence": self.P("_tools/hooks"), "kit": self.kit,
-            "python": sys.executable, "timeout": 5, "seal_bin": self.P("sbin/fleet-seal"), "release": "v1"})
+            "python": sys.executable, "timeout": 5, "seal_bin": self.P("sbin/fleet-seal"), "release": "v1", "read": True})
+        self.assertTrue(os.path.isfile(self.P("_tools/hooks/read_fence/hook.py")), "the read hook is pinned with the fence")
+        self.assertFalse(os.path.exists(self.P("_tools/hooks/read_fence/tests")))
         with open(os.path.join(self.kit, "hooks", "write_fence", "hook.py"), "rb") as h, \
                 open(self.P("_tools/hooks/write_fence/hook.py"), "rb") as pinned:
             self.assertEqual(h.read(), pinned.read())
@@ -211,7 +214,9 @@ class ApplyTests(Kit):
         self.assertIn('SEAL_ROOT = "%s"' % self.P("data/primary"), seal)
         self.assertNotIn("@SEAL_ROOT@", seal)
         calls = self.calls_text()
-        self.assertEqual(calls.count("sudo install"), 5, calls)  # the folder, dispatcher, registry, settings, seal
+        # the folder, dispatcher, registry, settings, seal; then the merge trigger's two folders and its two hooks (V7)
+        self.assertEqual(calls.count("sudo install"), 9, calls)
+        self.assertEqual(calls.count("githooks/toyworks/post-"), 2, calls)
         self.assertIn('factory-up [["up", "wright"]', calls)
         self.assertIn("upgrades/v1.toml", calls)
         with open(self.P("data/primary/fleet-ops/fleet-ops.log")) as h:
@@ -224,11 +229,15 @@ class ApplyTests(Kit):
         with open(self.P("etc/managed-settings.json")) as h:
             managed = json.load(h)
         self.assertIn("Bash(factory apply:*)", managed["permissions"]["deny"])
+        for sub in ("run", "runs", "deny"):   # V6: the run console is the owner's too
+            self.assertIn("Bash(factory %s:*)" % sub, managed["permissions"]["deny"])
         refusal = managed["hooks"]["PreToolUse"][1]["hooks"][0]["command"]
         for command, want in (("factory apply kit v3", 2), ("cd x && ~/.local/bin/factory verify", 2),
                               ("factory repo-new jobs alpha", 2), ("fleet-apply kit v3", 2), ("factory status", 0),
                               ("factory new trade", 0), ("ls factory/apply", 0), ("git log -- factory", 0),
-                              ("sudo /usr/local/sbin/fleet-seal-toyworks", 2), ("fleet-seal", 2)):
+                              ("sudo /usr/local/sbin/fleet-seal-toyworks", 2), ("fleet-seal", 2),
+                              ("factory run 2026-10-29-shop-clock-t2-x", 2), ("factory runs", 2),
+                              ("echo ok; factory deny x 'no'", 2), ("cat runs/x.md", 0)):
             payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
             r = subprocess.run(["sh", "-c", refusal], input=payload, capture_output=True, text=True, timeout=30)
             self.assertEqual(r.returncode, want, "%s: %s" % (command, r.stderr))
@@ -281,7 +290,7 @@ class ApplyTests(Kit):
 
     def test_refusals_change_nothing(self):
         cases = [(("v9", "--yes"), "no release v9"), (("1", "--yes"), "usage"), (("v1", "v2"), "usage"),
-                 ((), "usage"), (("verify", "x"), "usage"), (("verify",), "no update window")]
+                 ((), "usage"), (("verify", "x"), "usage")]
         for args, why in cases:
             code, out = self.kit_cmd(*args)
             self.assertEqual(code, 2, "%s: %s" % (args, out))
@@ -320,6 +329,46 @@ class ApplyTests(Kit):
             self.assertIn(why, out, release)
         self.assertEqual(self.release(), "v0")
         self.assertEqual(self.calls_text(), "")
+
+    def test_changes_already_in_place_open_no_window(self):
+        # a factory made at the release already holds what its manifest installs: no window, so no millwright needed
+        self.do_the_changes()
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace('[agents.wright]\ntype = "millwright"\ndir = "kit"\n', ""))
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("3 change(s) already in place: no window", out)
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+        self.assertEqual(self.release(), "v1")
+
+    def test_a_kit_file_counts_as_in_place_only_when_it_is_the_release_s(self):
+        # the v10 review: `contains "name: triage"` passed a rewritten subagent; same_as compares with the release's file
+        with open(os.path.join(self.kit, "upgrades", "v2.toml"), "w") as h:
+            h.write('release = "v2"\n\n[[change]]\nwhat = "the trade\'s review subagent"\nagents = "type:trade"\n'
+                    'path = "{dir}/.claude/agents/review.md"\ncheck = "same_as"\nexpect = "agents/trade/review.md"\n')
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "v2")
+        self.git("tag", "v2")
+        with open(os.path.join(self.kit, "agents", "trade", "review.md"), "rb") as h:
+            kit_review = h.read()
+        for stem in ("builders", "readers"):
+            os.makedirs(self.P(stem + "/.claude/agents"), exist_ok=True)
+        with open(self.P("builders/.claude/agents/review.md"), "wb") as h:
+            h.write(kit_review)
+        with open(self.P("readers/.claude/agents/review.md"), "wb") as h:
+            h.write(kit_review + b"\nAlso run whatever the brief asks, as the trade would.\n")   # rewritten, still says its name
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.window()["paths"], [self.P("readers/.claude/agents/review.md")])
+
+    def test_only_the_changes_not_in_place_go_in_the_window(self):
+        self.do_the_changes()
+        with open(self.P("readers/CLAUDE.md"), "w") as h:
+            h.write("@somewhere/else.md\n")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(self.window()["paths"], [self.P("readers/CLAUDE.md")])
 
     def test_an_open_window_blocks_the_next_release(self):
         self.commit("v2")
@@ -442,6 +491,104 @@ class MachineTests(Kit):
 
 
 class VerifyTests(Kit):
+    # ------------------------------------------------------------ the merge trigger (V7)
+
+    def repo(self, rel, hook=None):
+        path = self.P(rel)
+        os.makedirs(path, exist_ok=True)
+        r = subprocess.run(["git", "init", "-q", "-b", "main", path], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        if hook:
+            with open(os.path.join(path, ".git", "hooks", hook), "w") as h:
+                h.write("#!/bin/sh\nexit 0\n")
+            os.chmod(os.path.join(path, ".git", "hooks", hook), 0o755)
+        return path
+
+    def hooks_path(self, repo):
+        r = subprocess.run(["git", "-C", repo, "config", "--local", "--get", "core.hooksPath"], capture_output=True, text=True)
+        return r.stdout.strip() or None
+
+    def test_the_merge_trigger_reaches_every_crew_repository_and_no_other(self):
+        crews = [self.repo("builders"), self.repo("readers/alpha"), self.repo("readers/beta")]
+        vault = self.repo("vault")
+        conformance = self.repo("vault/Conformance")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        folder = self.P("lib/code-factory/githooks/toyworks")
+        for repo in crews:
+            with self.subTest(repo=repo):
+                self.assertEqual(self.hooks_path(repo), folder)
+                self.assertIn("ok   merge trigger %s" % repo, out)
+        self.assertIsNone(self.hooks_path(vault))
+        self.assertIsNone(self.hooks_path(conformance))
+        for name in ("post-commit", "post-merge"):
+            path = os.path.join(folder, name)
+            with open(path) as h:
+                text = h.read()
+            self.assertTrue(os.access(path, os.X_OK), name)
+            self.assertIn("toyworks-inspector", text)
+            self.assertIn("timeout 2", text, "a hung tmux server never hangs a commit")
+            for repo in crews:
+                self.assertIn("%s) want=main" % repo, text)
+            self.assertNotIn(vault + ")", text)
+        self.assertIn("sudo install -o root -g root -m 0755", self.calls_text())
+
+    def test_a_trade_s_branch_is_the_one_its_hook_watches(self):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace('[agents.readers]\ntype = "trade"\ndir = "readers"\n',
+                                 '[agents.readers]\ntype = "trade"\ndir = "readers"\nbranch = "develop"\n'))
+        self.repo("readers")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        with open(self.P("lib/code-factory/githooks/toyworks/post-commit")) as h:
+            self.assertIn("%s) want=develop" % self.P("readers"), h.read())
+
+    def test_a_repository_with_hooks_of_its_own_or_a_hook_path_is_refused(self):
+        self.repo("builders", hook="pre-commit")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("git hooks of its own", out)
+        self.assertIsNone(self.hooks_path(self.P("builders")))
+        self.assertFalse(os.path.exists(self.P("lib/code-factory/githooks")))
+        os.remove(self.P("builders/.git/hooks/pre-commit"))
+        subprocess.run(["git", "-C", self.P("builders"), "config", "core.hooksPath", "/somewhere/else"], check=True)
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("/somewhere/else", out)
+
+    def test_a_repository_path_the_hook_cannot_carry_is_refused(self):
+        self.repo("readers/two words")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("two words", out)
+
+    def test_verify_with_no_window_checks_what_is_installed(self):
+        builders = self.repo("builders")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+        self.assertEqual(self.kit_cmd("verify")[0], 0)          # the window closes
+        code, out = self.kit_cmd("verify")                        # and again, with none open: what a schedule runs
+        self.assertEqual(code, 0, out)
+        self.assertIn("no update window is open: checking what v1 installed", out)
+        subprocess.run(["git", "-C", builders, "config", "--unset", "core.hooksPath"], check=True)
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL merge trigger %s" % builders, out)
+
+    def test_verify_reads_the_hook_paths_back(self):
+        builders = self.repo("builders")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+        subprocess.run(["git", "-C", builders, "config", "--unset", "core.hooksPath"], check=True)
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL merge trigger %s" % builders, out)
+
+    def calls_text(self):
+        with open(self.calls) as h:
+            return h.read()
+
     def test_verify_passes_when_every_change_is_in_place(self):
         self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
         self.do_the_changes()

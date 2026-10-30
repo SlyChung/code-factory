@@ -28,14 +28,18 @@ SCRIPTS = {
 USAGE = """usage: factory <command> [arguments]
 
   init [--yes] [--dry-run]          ask the setup questions, then write factory.toml and every agent's files
-  new <trade|specialist> [name] [--dir D] [--apply]
-                                    add an agent (directory: here; name: the directory's); a dry run unless --apply
+  new trade [name] [--dir D] [--apply]
+                                    add a trade, of one repository or several (directory: here; name: the
+                                    directory's); a dry run unless --apply
   retire <name> [--apply]           retire one; nothing is deleted
   up | down | restart | status | envs | attach [agent...]
                                     the agents' tmux sessions
   apply kit vN | apply <repo>       install a kit release, or one repository's cron block or units
   verify                            read a kit release back and close its update window
   repo-new | env-promote ...        a repository under a trade; a rebuilt conda environment
+  runs                              the run requests waiting for you
+  run <id>                          show one exactly as it will run, ask, run it, mail the result
+  deny <id> "<reason>"              refuse one; the sender gets the reason
 
 Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
 
@@ -58,7 +62,7 @@ def run(command, argv, prog=None):
         return 0
     if command == "init":
         return fleetagent.init_main(argv, prog or "factory init")
-    if command not in SCRIPTS and command not in ("new", "retire"):
+    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny"):
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
     try:
@@ -70,6 +74,10 @@ def run(command, argv, prog=None):
         return fleetagent.main(prog or "factory new", fleetagent.new_body, argv)
     if command == "retire":
         return fleetagent.main(prog or "factory retire", fleetagent.retire_body, argv)
+    if command in ("runs", "run", "deny"):
+        import fleetruns
+        body = {"runs": fleetruns.runs_body, "run": fleetruns.run_body, "deny": fleetruns.deny_body}[command]
+        return fleetagent.main(prog or "factory " + command, body, argv)
     script, first = SCRIPTS[command]
     path = os.path.join(BIN, script)
     os.execv(path, [path] + first + list(argv))
