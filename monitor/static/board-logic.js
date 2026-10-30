@@ -142,6 +142,32 @@
     return (doc.tasks || []).filter(function (t) { return !t.holds.length && (t.state === "claimed" || t.state === "proposed done"); });
   }
 
+  // ---------------------------------------------------------------- the run queue (W4)
+  // The run console's visible() (bin/fleetruns.py), ported: every character that is not a newline or plain printable
+  // ASCII is written as <U+XXXX NAME>, by code point (a character beyond the basic plane is one, not two halves).
+  // names: {hex: name} from the collector (GET /api/runs/<id>), since a browser has no Unicode names; a character with
+  // none is written <U+XXXX>, as the console writes one Python has no name for. -> [text, how many were written out].
+  function visible(text, names) {
+    var out = "", odd = 0;
+    names = names || {};
+    for (var i = 0; i < text.length; i++) {
+      var cp = text.codePointAt(i);
+      if (cp > 0xffff) i++;
+      if (cp === 10 || (cp >= 32 && cp <= 126)) { out += String.fromCharCode(cp); continue; }
+      odd++;
+      var hex = cp.toString(16).toUpperCase();
+      while (hex.length < 4) hex = "0" + hex;
+      out += "<U+" + hex + (names[hex] ? " " + names[hex] : "") + ">";
+    }
+    return [out, odd];
+  }
+
+  // A waiting request's row on the panel (its fields as the collector wrote them out).
+  function requestRow(q, day) {
+    var test = q.owner_test || q.output ? "owner-run test → " + q.output + (q.notify ? " · notify " + q.notify : "") : null;
+    return { id: q.id, task: q.task, from: q.from, purpose: q.purpose, user: q.user, root: !!q.root, age: age(q.date, day), test: test };
+  }
+
   // ---------------------------------------------------------------- the Roadmap screen (GET /api/roadmap)
   // "2026-09-28" -> "Mon 28 Sep"; "2026-09" -> "SEPTEMBER 2026" (a month header).
   function dayLabel(d) { var x = new Date(dms(d)); return DAYS[x.getUTCDay()] + " " + pad(x.getUTCDate()) + " " + MONTHS[x.getUTCMonth()]; }
@@ -200,7 +226,7 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { KINDS: KINDS, visible: visible, requestRow: requestRow, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

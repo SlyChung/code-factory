@@ -20,6 +20,12 @@ const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health", "board
 // The board sample as the collector builds it (tools/board_sample.py), v11.
 const boardSample = () => S.load("fleet-monitor-board", "sample-board.json");
 const roadmapSample = () => S.load("fleet-monitor-board", "sample-roadmap.json");
+// GET /api/runs/<id> for the sample's waiting request, with a right-to-left override in its block (W4).
+const RUN_TEXT = "---\ntask: clock-t5\nwo: none\nfrom: parcels\npurpose: run the ledger's load test, which needs root\ncwd: /srv/toy\n" +
+  "user: root\nchanges: nothing\nundo: none\noutput: clock-t5-load.txt\nnotify: inspector\n---\n\n```sh\nsudo echo load\u202etest\n```\n";
+const runSample = (url) => ({ id: decodeURIComponent(url.slice("/api/runs/".length)), text: RUN_TEXT, fingerprint: "0123456789abcdef",
+  names: { "202E": "RIGHT-TO-LEFT OVERRIDE" }, odd: 1, user: "root", root: true, sudo: true,
+  commands: { run: "factory run 2026-10-28-parcels-clock-t5-load-test", deny: 'factory deny 2026-10-28-parcels-clock-t5-load-test "<reason>"' } });
 // The mail health sample as tools/serve_sample.py serves it: full dates, no-record days as open: null.
 function healthSample() {
   const d = S.load("fleet-monitor-mail-health", "sample-mail-health.json");
@@ -102,7 +108,7 @@ async function boot(mutate, opts) {
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/runs/")) return opts.runs ? opts.runs(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(runSample(url)) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -1669,4 +1675,70 @@ test("Roadmap: not read until the view opens; a failing /api/roadmap says so", a
   sandbox.winListeners.hashchange.forEach((f) => f());
   await settle();
   assert.match(text(rm(ids)), /Roadmap unavailable: the board is off/);
+});
+
+// ---------------------------------------------------------------- the run-queue panel (W4)
+const panel = (ids) => cls(bd(ids), "rq")[0];
+
+test("Run queue: a panel above the tasks while requests wait, one row each, root marked", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board" });
+  await settle();
+  const p = panel(ids);
+  assert.ok(p, "the panel is there");
+  const wrap = cls(bd(ids), "bd")[0];
+  assert.ok(wrap.children.indexOf(p) < wrap.children.indexOf(cls(bd(ids), "bd-rows")[0]), "above the tasks");
+  assert.match(text(p), /RUN REQUESTS WAITING · 1/);
+  const row = cls(p, "rq-row")[0];
+  assert.match(text(row), /clock-t5parcelsrun the ledger's load test, which needs rootROOT2 d/);
+  assert.match(text(row), /owner-run test → clock-t5-load\.txt · notify inspector/);
+  assert.match(text(p), /Handled in the last 7 days.*clock-t2.*pipeworks.*ran, exit 0/);
+});
+
+test("Run queue: opening a request shows it as factory run would, written out, with the two commands to copy", async () => {
+  const copied = [];
+  const nav = { clipboard: { writeText: (s) => { copied.push(s); return Promise.resolve(); } } };
+  const { ids, fetches, settle } = await boot(null, { hash: "#/board", nav });
+  await settle();
+  cls(panel(ids), "rq-open")[0].fire("click");
+  await settle();
+  assert.ok(fetches.includes("/api/runs/2026-10-28-parcels-clock-t5-load-test"));
+  const t = text(panel(ids));
+  assert.match(t, /run request 2026-10-28-parcels-clock-t5-load-test, fingerprint 0123456789abcdef/);
+  assert.match(t, /sudo echo load<U\+202E RIGHT-TO-LEFT OVERRIDE>test/);
+  assert.doesNotMatch(t, /\u202e/, "the override itself never reaches the page");
+  assert.match(t, /WARNING: 1 character that is not plain printable ASCII, written out above by code point\./);
+  assert.match(t, /WARNING: the block runs sudo itself\./);
+  assert.match(t, /factory run 2026-10-28-parcels-clock-t5-load-test/);
+  assert.match(t, /factory deny 2026-10-28-parcels-clock-t5-load-test "<reason>"/);
+  const copy = cls(panel(ids), "rq-copy");
+  assert.equal(copy.length, 2);
+  copy[1].fire("click");
+  await settle();
+  assert.deepEqual(copied, ['factory deny 2026-10-28-parcels-clock-t5-load-test "<reason>"']);
+  assert.equal(fetches.filter((u) => u.startsWith("/api/board")).length, 1, "opening a request does not re-read the board");
+});
+
+test("Run queue: nothing on the page changes state: no POST, no button that runs or denies", async () => {
+  const { ids, posts, settle } = await boot(null, { hash: "#/board", nav: { clipboard: { writeText: () => Promise.resolve() } } });
+  await settle();
+  cls(panel(ids), "rq-open")[0].fire("click");
+  await settle();
+  cls(panel(ids), "rq-copy").forEach((b) => b.fire("click"));
+  await settle();
+  assert.equal(posts.length, 0);
+  for (const b of cls(panel(ids), "rq-copy")) assert.ok(["Copy", "Copied", "Copy by hand"].includes(b.textContent), b.textContent);
+  assert.equal(panel(ids).all((n) => n.tag === "button" && /\b(run|deny)\b/i.test(n.textContent)).length, 0, "no button runs or denies");
+});
+
+test("Run queue: no panel while nothing waits; a failed read of a request says so", async () => {
+  const empty = () => { const d = boardSample(); d.queue = []; return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const one = await boot(null, { hash: "#/board", board: empty });
+  await one.settle();
+  assert.equal(panel(one.ids), undefined);
+  const runs = () => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({ error: "no such run request waiting" }) });
+  const two = await boot(null, { hash: "#/board", runs });
+  await two.settle();
+  cls(panel(two.ids), "rq-open")[0].fire("click");
+  await two.settle();
+  assert.match(text(panel(two.ids)), /Could not read the request: no such run request waiting/);
 });

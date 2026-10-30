@@ -146,3 +146,26 @@ test("a phase ready for review: its marker is amber whatever its tasks hold", ()
   g.signoff = { mail_id: null }; g.first_hold = null;
   assert.equal(B.spine(d).find((i) => i.place === "current").marker.tone, "you");
 });
+
+// ---------------------------------------------------------------- visible(): the run console's, ported (W4)
+const CASES = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "visible-cases.json"), "utf8")).cases;
+
+test("visible() writes out every case as the console does, from the names the collector sends", () => {
+  assert.ok(CASES.length >= 10);
+  for (const c of CASES) assert.deepEqual(B.visible(c.text, c.names), [c.shown, c.odd], c.why);
+});
+
+test("visible() with no names still writes every odd character out, by code point", () => {
+  assert.deepEqual(B.visible("a‮b", {}), ["a<U+202E>b", 1]);
+  assert.deepEqual(B.visible("ok \u{1F600}", null), ["ok <U+1F600>", 1]);
+});
+
+test("a waiting request's row: its line, the root mark, the owner-run test, its age", () => {
+  const q = S.load("fleet-monitor-board", "sample-board.json").queue[0];
+  const r = B.requestRow(q, "2026-10-30");
+  assert.deepEqual(r, { id: "2026-10-28-parcels-clock-t5-load-test", task: "clock-t5", from: "parcels",
+    purpose: "run the ledger's load test, which needs root", user: "root", root: true, age: "2 d",
+    test: "owner-run test → clock-t5-load.txt · notify inspector" });
+  const plain = B.requestRow(Object.assign({}, q, { user: "amelia", root: false, output: null, notify: null, owner_test: false }), "2026-10-30");
+  assert.equal(plain.test, null);
+});

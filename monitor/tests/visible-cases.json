@@ -1,0 +1,104 @@
+{
+ "_": "Cases for visible(): the run console's (bin/fleetruns.py) and the page's port (static/board-logic.js). shown and odd are the console's own output; names is the Unicode name of each odd character, as the collector sends them with a request's text. tests/test_board_source.py and tests/board.test.js both read this file.",
+ "cases": [
+  {
+   "why": "plain ASCII is unchanged",
+   "text": "echo hello && ls -la ~/x | grep '[a-z]' # done",
+   "shown": "echo hello && ls -la ~/x | grep '[a-z]' # done",
+   "odd": 0,
+   "names": {}
+  },
+  {
+   "why": "newlines stay newlines",
+   "text": "line one\nline two\n",
+   "shown": "line one\nline two\n",
+   "odd": 0,
+   "names": {}
+  },
+  {
+   "why": "a tab has no name",
+   "text": "a\tb",
+   "shown": "a<U+0009>b",
+   "odd": 1,
+   "names": {}
+  },
+  {
+   "why": "an escape, as a terminal attack starts",
+   "text": "safe\u001b]52;c;ZXZpbA==\u0007",
+   "shown": "safe<U+001B>]52;c;ZXZpbA==<U+0007>",
+   "odd": 2,
+   "names": {}
+  },
+  {
+   "why": "carriage return and delete",
+   "text": "x\ry\u007f",
+   "shown": "x<U+000D>y<U+007F>",
+   "odd": 2,
+   "names": {}
+  },
+  {
+   "why": "a no-break space",
+   "text": "rm\u00a0-rf",
+   "shown": "rm<U+00A0 NO-BREAK SPACE>-rf",
+   "odd": 1,
+   "names": {
+    "00A0": "NO-BREAK SPACE"
+   }
+  },
+  {
+   "why": "zero-width and bidi characters",
+   "text": "ls\u200b \u202eexe.txt\u202c",
+   "shown": "ls<U+200B ZERO WIDTH SPACE> <U+202E RIGHT-TO-LEFT OVERRIDE>exe.txt<U+202C POP DIRECTIONAL FORMATTING>",
+   "odd": 3,
+   "names": {
+    "200B": "ZERO WIDTH SPACE",
+    "202E": "RIGHT-TO-LEFT OVERRIDE",
+    "202C": "POP DIRECTIONAL FORMATTING"
+   }
+  },
+  {
+   "why": "typographic quotes",
+   "text": "the ledger\u2019s \u201cload\u201d test",
+   "shown": "the ledger<U+2019 RIGHT SINGLE QUOTATION MARK>s <U+201C LEFT DOUBLE QUOTATION MARK>load<U+201D RIGHT DOUBLE QUOTATION MARK> test",
+   "odd": 3,
+   "names": {
+    "2019": "RIGHT SINGLE QUOTATION MARK",
+    "201C": "LEFT DOUBLE QUOTATION MARK",
+    "201D": "RIGHT DOUBLE QUOTATION MARK"
+   }
+  },
+  {
+   "why": "an accent and a combining mark",
+   "text": "caf\u00e9 cafe\u0301",
+   "shown": "caf<U+00E9 LATIN SMALL LETTER E WITH ACUTE> cafe<U+0301 COMBINING ACUTE ACCENT>",
+   "odd": 2,
+   "names": {
+    "00E9": "LATIN SMALL LETTER E WITH ACUTE",
+    "0301": "COMBINING ACUTE ACCENT"
+   }
+  },
+  {
+   "why": "a character beyond the basic plane",
+   "text": "ok \ud83d\ude00 done",
+   "shown": "ok <U+1F600 GRINNING FACE> done",
+   "odd": 1,
+   "names": {
+    "1F600": "GRINNING FACE"
+   }
+  },
+  {
+   "why": "a private-use character has no name",
+   "text": "x\ue000y",
+   "shown": "x<U+E000>y",
+   "odd": 1,
+   "names": {}
+  },
+  {
+   "why": "an empty text",
+   "text": "",
+   "shown": "",
+   "odd": 0,
+   "names": {}
+  }
+ ]
+}

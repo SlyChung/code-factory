@@ -329,6 +329,68 @@ class Queue(Board):
         self.assertEqual((doc["queue"], doc["sources"]["board"]["queue"]), ([], "off"))
 
 
+class RunText(Board):
+    """W4: GET /api/runs/<id>, a waiting request as `factory run <id>` shows it, for the run-queue panel."""
+    RID = "2026-10-28-parcels-clock-t5-load-test"
+
+    def run_doc(self, rid):
+        return self.source().run_doc(rid)
+
+    def test_a_waiting_request_s_text_fingerprint_and_names(self):
+        import fleetruns
+        self.edit("correspondence/runs/%s.md" % self.RID, "echo load test", "sudo echo load\u202etest")
+        code, doc = self.run_doc(self.RID)
+        self.assertEqual(code, 200, doc)
+        with open(self.P("correspondence", "runs", self.RID + ".md"), "rb") as h:
+            raw = h.read()
+        self.assertEqual(doc["text"], raw.decode("utf-8"), "the file verbatim; the page writes it out")
+        self.assertEqual(doc["fingerprint"], fleetruns.fingerprint(raw), "the fingerprint factory run prints")
+        self.assertEqual(doc["names"], {"202E": "RIGHT-TO-LEFT OVERRIDE"})
+        self.assertEqual(doc["odd"], 1)
+        self.assertEqual((doc["id"], doc["user"], doc["root"], doc["sudo"]), (self.RID, "root", True, True))
+        self.assertEqual(doc["commands"], {"run": "factory run %s" % self.RID, "deny": 'factory deny %s "<reason>"' % self.RID})
+
+    def test_only_a_waiting_request_the_console_would_run(self):
+        self.write("correspondence/runs/2026-10-29-parcels-clock-t5-again.md", "---\ntask: clock-t5\n---\n")
+        for rid in ("2026-10-29-parcels-clock-t5-again", "2026-10-27-pipeworks-clock-t2-reindex", "no-such-request",
+                    "../vault/Board/Tasks/clock-t5", "a/b", ".hidden", "", "x\x00y"):
+            with self.subTest(rid=rid):
+                self.assertEqual(self.run_doc(rid), (404, {"error": "no such run request waiting"}))
+
+    def test_no_settings_no_requests(self):
+        src = bs.BoardSource(self.vault, TZ, crew=CREW, clock=self.clock, cache_seconds=0)
+        self.assertEqual(src.run_doc(self.RID), (404, {"error": "no such run request waiting"}))
+
+    def test_served_through_the_collector(self):
+        t = Tree()
+        self.addCleanup(t.close)
+        t.write_meter()
+        h = Http(t.app(clock=self.clock, board=self.source()))
+        self.addCleanup(h.close)
+        self.assertEqual(h.request("GET", "/api/runs/" + self.RID, auth=False)[0], 401)
+        st, doc = h.get_json("/api/runs/" + self.RID)
+        self.assertEqual((st, doc["id"]), (200, self.RID))
+        self.assertEqual(h.get_json("/api/runs/nope")[0], 404)
+        self.assertEqual(h.request("GET", "/api/runs/..%2fvault")[0], 400)
+        off = Http(t.app(clock=self.clock))
+        self.addCleanup(off.close)
+        self.assertEqual(off.get_json("/api/runs/" + self.RID), (503, {"error": "the board is off"}))
+
+
+class Visible(unittest.TestCase):
+    """W4: one set of cases for the run console's visible() and the page's port (tests/board.test.js reads it too)."""
+
+    def test_the_console_and_the_collector_agree_on_every_case(self):
+        import fleetruns
+        with open(os.path.join(_samples.REPO, "tests", "visible-cases.json")) as h:
+            cases = json.load(h)["cases"]
+        self.assertGreaterEqual(len(cases), 10)
+        for c in cases:
+            with self.subTest(why=c["why"]):
+                self.assertEqual(list(fleetruns.visible(c["text"])), [c["shown"], c["odd"]])
+                self.assertEqual(bs.char_names(c["text"]), c["names"])
+
+
 class Week(Board):
     def test_a_daily_count_per_goal_and_the_week_s_change(self):
         store = history_store.HistoryStore(":memory:", lambda t: str(t), clock=self.clock)

@@ -102,7 +102,15 @@ since, the 14 px bar of done, in progress, held in the first hold's colour and t
 week's change, the phase's own requirements, what is broken after done); then the tasks in rank order, each with its
 edge in its first hold's colour, its state, its hold boxes (kicker, text, mono sub-line; a letter's box links to it in
 Mail and shows its subject from Mail, a blocking task's box to that task) and its work orders. A row opens to its
-requirements (each with its result and commit), the sections it builds with their states, and `replaces:`. A fresh visit
+requirements (each with its result and commit), the sections it builds with their states, and `replaces:`.
+
+While run requests wait, an amber panel sits above the phase (W4): one row each (task, sender, purpose, ROOT or the user,
+age, and for an owner-run test its output file and who is notified). `Show the request` reads `GET /api/runs/<id>` and
+shows it as `factory run <id>` does: the fingerprint line, the file with every character that is not plain printable
+ASCII written out (`<U+202E RIGHT-TO-LEFT OVERRIDE>`), the console's warnings, and the two commands, `factory run <id>`
+and `factory deny <id> "<reason>"`, each with a Copy button. Nothing on the page runs, denies or changes anything:
+the owner does that at a terminal. The requests handled in the last 7 days are listed under, with their verdicts. The
+dev server has no `/api/runs` (a request's text names a real folder), so there the panel says it could not read one. A fresh visit
 opens the first row; `#/board/<task>` opens that one. Notes the collector could not read are listed by name at the foot.
 On a phone each row stacks: the task and its state, then its holds and orders.
 

@@ -183,6 +183,12 @@ class App:
             return 503, {"error": "the board is off"}
         return self.board.board_doc() if which == "board" else self.board.roadmap_doc()
 
+    def run_doc(self, rid):
+        """GET /api/runs/<id> (W4). -> (status, body)."""
+        if self.board is None:
+            return 503, {"error": "the board is off"}
+        return self.board.run_doc(rid)
+
     def health_doc(self, query):
         """GET /api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]. -> (status, body)."""
         if self.health is None:
@@ -439,6 +445,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(code, doc)
         if path == "/api/health":
             code, doc = app.health_doc(urlsplit(self.path).query)
+            return self._json(code, doc)
+        if path.startswith("/api/runs/"):
+            code, doc = app.run_doc(path[len("/api/runs/"):])
             return self._json(code, doc)
         if path in ("/api/board", "/api/roadmap"):
             code, doc = app.board_doc(path[len("/api/"):])

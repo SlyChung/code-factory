@@ -12,7 +12,8 @@
   function clear(n) { while (n.children.length) n.removeChild(n.children[n.children.length - 1]); n.textContent = ""; }
   function link(href, cls, text) { var a = el("a", cls, text); a.setAttribute("href", href); return a; }
 
-  var S = { doc: null, state: "idle", error: null, readAt: null, seq: 0, open: {}, fresh: true, want: null, ctx: null };
+  var S = { doc: null, state: "idle", error: null, readAt: null, seq: 0, open: {}, fresh: true, want: null, ctx: null,
+    runs: {} };   // runs: request id -> {state: "loading" | "ok" | "fail", doc, error}: the requests opened on the panel
 
   // ---------------------------------------------------------------- data
   function fetchDoc() {
@@ -55,6 +56,7 @@
     var wrap = el("div", "bd");
     wrap.appendChild(bar(d));
     if (d.goal && d.goal.signoff) wrap.appendChild(banner(d.goal, day));
+    if (d.queue && d.queue.length) wrap.appendChild(queuePanel(d, day));
     if (d.goal) wrap.appendChild(goalCard(d.goal, day));
     else wrap.appendChild(el("p", "bd-note", "No phase is under way: every goal is accomplished or still planned."));
     if (d.tasks.length) {
@@ -189,6 +191,96 @@
       n.appendChild(builds);
     }
     if (t.replaces.length) n.appendChild(el("p", "bd-replaces", "Replaces: " + t.replaces.join(", ")));
+    return n;
+  }
+
+  // ---------------------------------------------------------------- the run queue (W4)
+  // The requests waiting for the owner, above the phase. Opening one reads GET /api/runs/<id> and shows it as
+  // `factory run <id>` does, every unusual character written out; the page offers the two commands to copy and
+  // changes nothing itself: the owner runs or denies a request at a terminal, where root can ask for a password.
+  function queuePanel(d, day) {
+    var n = el("section", "rq");
+    n.setAttribute("aria-label", "Run requests waiting");
+    append(n, [el("p", "rq-k", "RUN REQUESTS WAITING · " + d.queue.length),
+      el("p", "rq-note", "Run or deny each at your terminal: nothing on this page runs or changes anything.")]);
+    d.queue.forEach(function (q) {
+      var r = B.requestRow(q, day);
+      var row = el("div", "rq-row");
+      var line = append(el("p", "rq-line"), [el("span", "bd-id", r.task), el("span", "rq-from", r.from), el("span", "rq-p", r.purpose),
+        r.root ? el("span", "rq-root", "ROOT") : el("span", "rq-user", "as " + r.user), el("span", "rq-age", r.age)]);
+      row.appendChild(line);
+      if (r.test) row.appendChild(el("p", "rq-test", r.test));
+      var st = S.runs[r.id];
+      var btn = el("button", "rq-open", st ? "Hide the request" : "Show the request");
+      btn.type = "button";
+      btn.setAttribute("aria-expanded", st ? "true" : "false");
+      btn.addEventListener("click", function () { if (S.runs[r.id]) { delete S.runs[r.id]; render(); } else openRun(r.id); });
+      row.appendChild(btn);
+      if (st) row.appendChild(runView(r.id, st));
+      n.appendChild(row);
+    });
+    if (d.handled && d.handled.length) {
+      var h = el("div", "rq-handled");
+      h.appendChild(el("p", "rq-hk", "Handled in the last 7 days"));
+      var ul = el("ul");
+      d.handled.forEach(function (x) {
+        ul.appendChild(append(el("li"), [el("span", "bd-id", x.task || ""), el("span", "rq-from", x.from), el("span", "rq-v", x.verdict || "no verdict"),
+          el("span", "rq-age", x.date)]));
+      });
+      h.appendChild(ul);
+      n.appendChild(h);
+    }
+    return n;
+  }
+
+  function openRun(id) {
+    S.runs[id] = { state: "loading" };
+    render();
+    if (typeof fetch !== "function") return;
+    fetch("/api/runs/" + encodeURIComponent(id), { cache: "no-store" }).then(function (r) {
+      return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
+        return j;
+      });
+    }).then(function (doc) {
+      if (!S.runs[id]) return;
+      if (!doc || typeof doc.text !== "string") throw new Error("bad run request document");
+      S.runs[id] = { state: "ok", doc: doc };
+      render();
+    }).catch(function (e) {
+      if (!S.runs[id]) return;
+      S.runs[id] = { state: "fail", error: (e && e.message) || "unavailable" };
+      render();
+    });
+  }
+
+  function copyButton(text) {
+    var b = el("button", "rq-copy", "Copy");
+    b.type = "button";
+    b.setAttribute("aria-label", "Copy: " + text);
+    b.addEventListener("click", function () {
+      var clip = typeof navigator !== "undefined" && navigator && navigator.clipboard;
+      if (!clip || typeof clip.writeText !== "function") { b.textContent = "Copy by hand"; return; }
+      clip.writeText(text).then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Copy by hand"; });
+    });
+    return b;
+  }
+
+  function runView(id, st) {
+    var n = el("div", "rq-req");
+    if (st.state === "loading") { n.appendChild(el("p", "rq-note", "Reading the request…")); return n; }
+    if (st.state === "fail") { n.appendChild(el("p", "rq-bad", "Could not read the request: " + st.error)); return n; }
+    var doc = st.doc, shown = B.visible(doc.text.replace(/\n+$/, ""), doc.names);
+    n.appendChild(el("p", "rq-fp", "run request " + B.visible(doc.id, doc.names)[0] + ", fingerprint " + doc.fingerprint));
+    n.appendChild(el("pre", "rq-text", shown[0]));
+    if (shown[1]) {
+      n.appendChild(el("p", "rq-warn", "WARNING: " + shown[1] + (shown[1] === 1 ? " character that is" : " characters that are") +
+        " not plain printable ASCII, written out above by code point."));
+    }
+    if (doc.sudo) n.appendChild(el("p", "rq-warn", "WARNING: the block runs sudo itself. Your cached sudo login is dropped first (sudo -k), so it asks."));
+    [doc.commands.run, doc.commands.deny].forEach(function (c) {
+      n.appendChild(append(el("p", "rq-cmd"), [el("code", null, B.visible(c, doc.names)[0]), copyButton(c)]));
+    });
     return n;
   }
 

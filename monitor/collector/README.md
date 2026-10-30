@@ -400,6 +400,12 @@ count per goal in the history store (`goal_days`: tasks done and tasks, the last
   requirements whose result is `failing`.
 - `queue`: `{id, task, wo, from, purpose, user, root, date, output, notify, owner_test}` per waiting request; never its
   command block. `handled`: `{id, task, from, date, verdict}`.
+- `GET /api/runs/<id>` (W4, the run-queue panel): a waiting request the console would run, as `factory run <id>` shows it:
+  `{id, text (the file verbatim), fingerprint (the console's), names ({hex: Unicode name} for each character the console
+  writes out, since a browser has none), odd, user, root, sudo (the block runs sudo itself), commands: {run, deny}}`.
+  A handled request, one the console refuses, or any other id is 404 `{"error": "no such run request waiting"}`; 503 when
+  the board is off. The page writes the text out with its port of `visible()` (`static/board-logic.js`);
+  `tests/visible-cases.json` holds the cases both the console's `visible()` and the port are tested against.
 - `GET /api/roadmap`: `{goals, upgrades, now, sources}`. A goal is the card above plus `place` (`accomplished` by the
   day signed off, a goal with no date last among them; `current`; `planned`, along `after:`, then by target) and
   `coverage: [{page, planned, built, pending, found}]` for each spec page the goal names (`spec:`) or its tasks build. `upgrades` as Health's.

@@ -23,6 +23,7 @@ import stat
 import sys
 import threading
 import time
+import unicodedata
 
 import factory_site as site  # noqa: E402
 
@@ -425,6 +426,19 @@ def read_queue(queue, config, today, problems):
     return waiting, handled
 
 
+def char_names(text):
+    """{code point as hex: Unicode name} for each character the run console writes out (bin/fleetruns.visible: anything
+    but a newline and plain printable ASCII) that has a name. The page's port of visible() writes them out with these,
+    since a browser has no names of its own (W4)."""
+    out = {}
+    for ch in text:
+        if not (ch == "\n" or " " <= ch <= "~"):
+            name = unicodedata.name(ch, "")
+            if name:
+                out["%04X" % ord(ch)] = name
+    return out
+
+
 def request_row(req, fleetruns):
     f = req["fields"]
     return {"id": req["id"], "task": f["task"], "wo": req["named"]["wo"], "from": f["from"],
@@ -706,6 +720,26 @@ class BoardSource:
     def roadmap_doc(self):
         _, r = self.documents()
         return (503, r) if "error" in r else (200, r)
+
+    def run_doc(self, rid):
+        """GET /api/runs/<id>: a waiting request the console would run, as `factory run <id>` shows it: the file's text
+        (the page writes it out with visible() and these names), its fingerprint, and the two commands to copy. Anything
+        else, a handled request or one the console refuses included, is 404. Never logged."""
+        missing = (404, {"error": "no such run request waiting"})
+        if self.config is None or not self.queue_dir or not rid or not mailnames.parse(rid + ".md"):
+            return missing
+        path = os.path.join(self.queue_dir, rid + ".md")
+        import fleetruns
+        try:
+            req = fleetruns.parse(self.config, path)
+        except (fleetruns.Invalid, OSError):
+            return missing
+        text = req["raw"].decode("utf-8")
+        names = char_names(text)
+        return 200, {"id": req["id"], "text": text, "fingerprint": fleetruns.fingerprint(req["raw"]), "names": names,
+                     "odd": fleetruns.visible(text)[1], "user": req["fields"]["user"], "root": req["fields"]["user"] == "root",
+                     "sudo": bool(fleetruns.SUDO_RE.search(req["block"])),
+                     "commands": {"run": "factory run %s" % req["id"], "deny": 'factory deny %s "<reason>"' % req["id"]}}
 
 
 def crew_of(config):
