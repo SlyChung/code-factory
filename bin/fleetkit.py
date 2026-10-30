@@ -18,8 +18,9 @@ Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
      trigger (V7): post-commit and post-merge in <dispatch_dir>/githooks/<slug>/, made core.hooksPath of every
      repository in every trade's crew (never the vault's) and read back. A repository with git hooks of its own, or a
      hook path that is not this factory's, is refused before anything changes
-  7. project.kit_release in factory.toml becomes vN, and when that is a new release the vault gets a letter (`a vault
-     update`) carrying the upgrade's `factory:` line, from the release's CHANGELOG, to keep as a decision note (v11)
+  7. when vN is a new release, the vault gets a letter (`a vault update`) carrying the upgrade's `factory:` line, from
+     the release's CHANGELOG, to keep as a decision note (v11); then project.kit_release in factory.toml becomes vN. A
+     letter that cannot be filed stops the run there, kit_release unchanged, so the next run sends it
   8. if the manifest lists changes not already in place: the update window opens (ops.update_window, for
      ops.update_window_hours) for those only, and the millwright is started with its job
 `kit verify`: reads every listed change back, checks the managed settings, this factory's registry entry and every
@@ -555,8 +556,12 @@ def tell_the_vault(config, release):
     line = factory_line(release, datetime.date.today().isoformat())
     body = ("Release %s of the kit is installed in this factory (`factory apply kit %s`). Record it as a decision note, "
             "as `method/spec-system.md` says, with this line in its body:\n\n%s" % (release, release, line))
-    path = fleetagent.file_letter(config, config.vault_stem, "factory upgrade %s" % release,
-                                  "factory upgrade %s installed" % release, "a vault update", body, next_free=True)
+    try:
+        path = fleetagent.file_letter(config, config.vault_stem, "factory upgrade %s" % release,
+                                      "factory upgrade %s installed" % release, "a vault update", body, next_free=True)
+    except OSError as problem:
+        raise lib().Failed("cannot file the vault's letter for %s (%s); kit_release is unchanged, so run kit %s again "
+                           "once the vault's mailbox can be written" % (release, problem.strerror or problem, release))
     return ["letter to %s: %s" % (config.vault_stem, path), fleetagent.poke(config, config.vault_stem, None, path)]
 
 
@@ -737,10 +742,12 @@ def apply_release(argv, ctx, config):
         failed = set_hooks_paths(config, repos)
         if failed:
             raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))
-    set_release(config, release)
+    # the letter before the release line (review of #2): a letter that cannot be filed stops the run with kit_release
+    # unchanged, so the next run still sees a new release and sends it; everything before this is safe to repeat
     if upgrade:
         for line in tell_the_vault(config, release):
             print(line)
+    set_release(config, release)
     if changes:
         window = write_window(config, release, millwright, changes, time.time())
         spawn_millwright(config, millwright, release, window)

@@ -329,6 +329,18 @@ class Running(Console):
         self.assertEqual(self.factory("run", rid, answers="y\n")[0], 0)
         self.assertNotIn("sudo", self.calls_text())
 
+    def test_a_fifo_where_a_request_should_be_is_refused_not_waited_on(self):
+        # review of #2, item 4: parse opened with a plain open(), which blocks on a FIFO
+        os.makedirs(self.P("correspondence/runs"), exist_ok=True)
+        path = self.P("correspondence/runs/2026-10-29-builders-clock-t2-blocker.md")
+        os.mkfifo(path)
+        r = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = %r\nimport fleetruns\n"
+                            "class C: pass\n"
+                            "try:\n    fleetruns.parse(C(), %r)\nexcept fleetruns.Invalid as e:\n    print('Invalid', e)\n"
+                            % ([BIN, os.path.join(KIT, "hooks")], path)], capture_output=True, text=True, timeout=20)
+        self.assertIn("Invalid", r.stdout, r.stderr)
+        self.assertIn("not a regular file", r.stdout)
+
     def test_odd_characters_are_made_visible(self):
         rid, _ = self.file(request(cwd=self.P("builders"), user=self.user,
                                    block="echo safe​‮; ls\x1b[2J\n", purpose="tidy up"))

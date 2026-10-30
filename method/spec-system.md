@@ -119,7 +119,7 @@ to pass it, never against a deliberate change to the spec.
 5. **A requirement left out of `replaces:`** keeps its old test, which fails on the next merge and is
    reported broken.
 
-**The conformance record** is one note per task, `Conformance/<task>.md`, with `type: conformance`, `task` and
+**The conformance record** is one note per task, and one per goal for its own requirements, `Conformance/<id>.md`, with `type: conformance`, `task` and
 `accepted:` (the tests commit) as properties and one row per requirement:
 
 ```markdown

@@ -276,6 +276,23 @@ class ApplyTests(Kit):
         self.assertEqual([n[10:] for n in names], ["-owner-factory-upgrade-v1-2.md", "-owner-factory-upgrade-v1.md",
                                                    "-owner-factory-upgrade-v2.md"])
 
+    def test_a_letter_that_cannot_be_filed_leaves_the_release_unwritten_so_a_rerun_sends_it(self):
+        # review of #2, item 2: the letter went after kit_release was written, so a failure lost it for good
+        self.do_the_changes()
+        os.makedirs(self.P("correspondence"), exist_ok=True)
+        with open(self.P("correspondence/keeper"), "w") as h:     # a file where the vault's mailbox should be
+            h.write("in the way\n")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("the vault's letter", out)
+        self.assertEqual(self.release(), "v0", "kit_release is not written when the letter could not be")
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+        os.remove(self.P("correspondence/keeper"))
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.release(), "v1")
+        self.assertEqual(len(os.listdir(self.P("correspondence/keeper"))), 1)
+
     def test_the_managed_settings_refuse_the_owner_commands_by_either_name(self):
         code, out = self.kit_cmd("v1", "--yes")
         self.assertEqual(code, 0, out)

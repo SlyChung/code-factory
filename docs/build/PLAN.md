@@ -181,7 +181,8 @@ of 10-18, adapted to draft 3; where it and `method/spec-system.md` disagree abou
 
 - [x] W0 · The records the screens read (the owner, 2026-10-30, the three picks): the conformance record a table, one
       row per requirement, with fixed result words; a goal's `started:` and `accomplished:`; a factory upgrade a
-      decision note with a `factory:` line, which `factory apply kit vN` sends the vault for a new release.
+      decision note with a `factory:` line. That `factory apply kit vN` sends the vault the line for a new release is
+      the build's choice of route, not the owner's (the review of #2).
 - [x] W1 · Board source: the collector reads `Board/Goals/`, `Board/Tasks/`, the `state::` lines of `Specs/` and
       `Conformance/` at the vault `factory.toml` gives, the run queue and the owed letters; `/api/board` and
       `/api/roadmap`; a daily count per goal in the history store; malformed notes counted and named, never fatal.

@@ -164,6 +164,16 @@ class TestDraft3Charters(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, vault)
 
+    def test_the_conformance_record_follows_the_code_both_ways_and_covers_goals(self):
+        # review of #2, items 5 and 6: a row goes back to passing when its test does; a phase's goal has its own note
+        text = self.charter("inspector")
+        merge = text.split("## Every merge", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("`passing`", merge)
+        self.assertIn("`failing`", merge)
+        goal = text.split("## A phase's goal", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("conformance note", goal)
+        self.assertIn("same table", goal)
+
     def test_the_orchestrator_asks_the_inspector_with_an_inspection(self):
         # the owner, 2026-10-29 (OPEN Q1, option 2)
         self.assertIn("`an inspection`", self.charter("orchestrator"))

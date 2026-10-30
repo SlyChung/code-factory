@@ -72,7 +72,9 @@ class TestChangelogV11(unittest.TestCase):
                 self.assertIn(heading, self.entry)
         for needle in ("vault.decisions", "GET /api/board", "GET /api/roadmap", "GET /api/runs/<id>", "--no-board", "goal_days",
                        "tests/visible-cases.json", "started:", "accomplished:", "| Requirement | Test | Result | Commit |",
-                       "vault.decision_log", "vault.moved_paths", "Task ID in filename", "the inspector", "the vault"):
+                       "vault.decision_log", "vault.moved_paths", "Task ID in filename", "the inspector", "the vault",
+                       # review of #2: v10's fleetkit has no letter step; old names without Moved Paths; whose choice
+                       "git -C <kit> checkout v11", "aliases", "the build's choice"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.entry)
 

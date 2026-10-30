@@ -178,6 +178,10 @@ class TestSpecSystem(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.text)
 
+    def test_a_goal_has_its_own_conformance_note(self):
+        # review of #2, item 6
+        self.assertIn("one per goal", self.text)
+
     def test_a_goal_carries_its_dates_and_an_upgrade_is_a_decision(self):
         # v11 (the owner, 2026-10-30): the roadmap's dates, and Health's upgrades read from Decisions/
         for needle in ("started:", "accomplished:", "factory: v", "kind:", "status: in force"):

@@ -40,8 +40,9 @@ conformance note: **from then on those tests are frozen.**
 **A git hook in each repository pokes you on every merge.** Look at every commit since the last one you
 checked there, so a poke that was lost is caught by the next, and **run that repository's tests at the
 newest.** A requirement on its pending list is not built yet and cannot break; **a listed test that passes,
-or a listed ID with no test, is a red suite: report it.** Any other failing test flips its requirement to
-`failing` in its conformance note: **tell the vault** the requirement and the section it proves. **A test with
+or a listed ID with no test, is a red suite: report it.** **Write every requirement's row as it now
+stands, `failing` or `passing`, at that commit:** a failing one, **tell the vault** the requirement and the section
+it proves; one passing again clears the break. **A test with
 no requirement tag shouldn't exist:** report it to the vault. **A merge tied to
 no task is drift:** tell the vault what it changed. A requirement in an open task's `replaces:` is on its
 way out: a test of it rewritten or retired in that task's accepted tests commit is not a break.
@@ -64,7 +65,8 @@ note as `replaced by` the new IDs; a replaced requirement is no longer checked.
 ## A phase's goal
 
 **When you confirm the last task in a phase, check its goal:** run the tests for the goal's system-level
-requirements and tell the vault whether they all pass. **A goal is ready for the owner's review only on
+requirements, **write them in the goal's own conformance note, in the same table,** and tell the vault whether they
+all pass. **A goal is ready for the owner's review only on
 your word;** the owner signs it off before the next phase opens.
 
 ## The spec, not its history
