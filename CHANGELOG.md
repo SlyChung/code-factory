@@ -66,6 +66,9 @@ change (their charters are kit pages they import), so `factory apply kit v11` op
   - No vault page is read at a default path any more: the old Decision Log and Moved Paths paths are gone.
   - "Work released by the orchestrator" is gone; v10 makes it true by rule.
   - "Task ID in filename" takes its headline tile and joins the conventions.
+  - A new convention, "Stem from the wrong sender" (the owner, 2026-10-30, from the review of #2): `a work package` from
+    anyone but the orchestrator, `an inspection` from anyone but the orchestrator or the owner. The collector reads the
+    `Asking for:` line of every letter for it, as item 7 already does, and keeps only the counts.
   - A Mail letter whose name carries a task shows it as a chip, and the reader links it to the Board.
   - History says "subagent runs".
 - **New setting:** `vault.decisions` (default `Decisions`). The tabs are now
@@ -91,7 +94,8 @@ among them (the build's choice):
   - A hold's age is its file's date. Holds go you, loop, stale, then the rest oldest first; blocked last.
   - The summary counts each task once, by its first hold. "Moving" is in progress with no hold. Its broken count is
     the phase on screen; a break in another phase is listed under the tasks, with a link to the Roadmap.
-  - A hold on a letter outside the owner's mailbox shows who and how long, never the subject. One in the owner's
+  - A hold on a letter outside the owner's mailbox shows who and how long, never the subject (kept by the owner,
+    2026-10-30, the review of #2: nothing an agent wrote appears in a hold). One in the owner's
     mailbox takes its subject from Mail, else "A letter waiting for your reply".
 - **Goals and phases.**
   - A second current phase, or an `after:` loop, is named in the board's sources; the earliest started stays current.

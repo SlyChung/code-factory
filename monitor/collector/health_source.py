@@ -5,9 +5,10 @@ What is read, and nothing else:
   * the NAMES and SIZES of the `.md` letter files in every mailbox folder directly under the correspondence root and its
     handled/ folder, _frozen/ and everybody/ included (a file is a letter when its name is YYYY-MM-DD-<sender>-<slug>.md;
     folders inside a mailbox and symlinks are left out). Words are bytes / 6.3, so no letter is opened for them;
-  * for the letters in <owner>/ (and <owner>/handled/) only, the `**Asking for:**` header line, through the item 7 header
-    reader (letters_source.read_headers: the header block only, never the body). It is classified at once into one of
-    four kinds; the line itself is never kept;
+  * for every letter, the `**Asking for:**` header line, through the item 7 header reader (letters_source.read_headers:
+    the header block only, never the body), which item 7 already reads. For a letter in <owner>/ it is classified at
+    once into one of four kinds; for any letter, whether its stem is `a work package` or `an inspection` and whether its
+    sender may send that stem (the owner, 2026-10-30). The line itself is never kept;
   * from the vault: the notes in vault.decisions (`Decisions/`), only their `factory:` lines (v11); and, only when the
     settings name them, the page vault.decision_log names (only its `factory:` lines; a factory part-way through moving
     its vault) and vault.moved_paths (old agent names -> new ones). No page is read at a default path.
@@ -45,7 +46,10 @@ ASK_KINDS = ("hands", "decision", "awareness", "none")
 # static/health-logic.js METRICS. v11: "released" (work released by the orchestrator) is gone, since under v10 only the
 # orchestrator sends work orders; "taskFile" (letters whose name carries a task's ID) is the v10 convention.
 METRIC_IDS = ("dist", "files", "words", "median", "over", "ack", "copy", "toA", "decShare", "handsShare", "wA", "woFile",
-              "taskFile", "perWO", "sameDay", "orch", "plan", "t2t", "insp")
+              "taskFile", "perWO", "sameDay", "orch", "plan", "t2t", "insp", "badStem")
+# v10's protocol (mail/PROTOCOL.md): who may send these two stems. "owner" is the owner's mailbox, "orchestrator" any
+# agent of that type. The other stems are anyone's, so they are not counted.
+STEM_SENDERS = {"a work package": ("orchestrator",), "an inspection": ("orchestrator", "owner")}
 MAX_DECISIONS = 5000           # decision notes read at once
 
 LETTER_RE = re.compile(r"^(\d{4}-\d\d-\d\d)-(.+)\.md$")
@@ -223,12 +227,32 @@ def parse_decision_log(text):
     return ups, counts
 
 
+def stem_rule(line, sender):
+    """-> None when the Asking for line is neither a work package nor an inspection, else True when its sender may send
+    it and False when not (STEM_SENDERS)."""
+    if not line:
+        return None
+    s = line.replace("*", "").replace("`", "").strip().lower()
+    stem = next((k for k in STEM_SENDERS if s.startswith(k)), None)
+    if stem is None:
+        return None
+    allowed = set()
+    for who in STEM_SENDERS[stem]:
+        if who == "owner":
+            allowed.add(site.SITE.owner)
+        else:
+            allowed.update(st for st, ty in (site.SITE.types or {}).items() if ty == who)
+            allowed.add(who)
+    return sender in allowed
+
+
 class Letter:
     """One letter file, as counted: no slug kept beyond the flags derived from it."""
-    __slots__ = ("date", "sender", "key", "box", "words", "ack", "wos", "ask", "task")
+    __slots__ = ("date", "sender", "key", "box", "words", "ack", "wos", "ask", "task", "stem")
 
-    def __init__(self, date, sender, slug, box, size, ask, task=False):
+    def __init__(self, date, sender, slug, box, size, ask, task=False, stem=None):
         self.task = bool(task)       # its name carries a task's or goal's ID (hooks/mailnames.py)
+        self.stem = stem             # None: neither stem; True: from a sender who may send it; False: from one who may not
         self.date, self.sender, self.box, self.ask = date, sender, box, ask
         self.key = (date, sender, hash(slug))         # a distinct letter: (date, sender, slug); the slug is not kept
         self.words = size / BYTES_PER_WORD
@@ -276,7 +300,7 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
         wl = sorted(int(round(L.words)) for L in ls)
         snd, mx = [0] * 7, [0] * 49
         ask = [0, 0, 0, 0]
-        to_a = w_a = wo = wo_td = wo_orch = ack = over = task = 0
+        to_a = w_a = wo = wo_td = wo_orch = ack = over = task = stems = bad_stem = 0
         frz = False
         ds = {}
         for L in ls:
@@ -297,6 +321,9 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
                 ack += 1
             if L.task:
                 task += 1
+            if L.stem is not None:
+                stems += 1
+                bad_stem += not L.stem
             if L.wos:
                 wo += 1
                 if r is not None and GROUPS[r] in ("trades", "daemons"):
@@ -317,7 +344,7 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
         days.append({"d": k, "dow": d.strftime("%a"), "wd": not is_today and len(ls) >= WORKING_DAY_FILES,
                      "frz": frz, "today": is_today, "files": len(ls), "dist": len(dist),
                      "words": int(round(sum(dist.values()))), "med": int(round(_median(wl))), "wl": wl, "over": over,
-                     "ack": ack, "toA": to_a, "ask": ask, "wA": int(round(w_a)), "wo": wo, "task": task, "woTD": wo_td,
+                     "ack": ack, "toA": to_a, "ask": ask, "wA": int(round(w_a)), "wo": wo, "task": task, "stems": stems, "badStem": bad_stem, "woTD": wo_td,
                      "woOrch": wo_orch, "snd": snd, "mx": mx, "ds": ds,
                      "open": None if op is None else op[0], "oldest": None if op is None else op[1]})
         d += datetime.timedelta(days=1)
@@ -418,7 +445,7 @@ def _read_small(path):
 
 
 def _ask_line(path):
-    """The `Asking for:` value of one letter in <owner>/, through the item 7 header reader (header block only)."""
+    """The `Asking for:` value of one letter, through the item 7 header reader (header block only)."""
     h = letters_source.read_headers(path)
     if h is None:
         return None
@@ -436,7 +463,7 @@ class HealthSource:
         self._roster = roster
         self.exclude = set(exclude)
         self.lock = threading.Lock()
-        self._asks = {}          # (handled, name) -> (size, mtime_ns, kind): <owner>/ letters already classified
+        self._asks = {}          # (mailbox, handled, name) -> (size, mtime_ns, kind, stem): letters already classified
         self._opens = {}         # YYYY-MM-DD -> (open, oldest), this run's own readings
         self.doc = None
         self.computed_on = None  # the local date of the last full compute
@@ -569,16 +596,16 @@ class HealthSource:
                     date, sender, slug = p
                     if sender in self.exclude or mailbox in self.exclude:
                         continue
-                    kind = None
-                    if mailbox == site.SITE.owner:
-                        key = (handled, name)
-                        prev = self._asks.get(key)
-                        if prev is not None and prev[0] == size and prev[1] == mtime_ns:
-                            kind = prev[2]
-                        else:
-                            kind = ask_kind(_ask_line(fpath))
-                        asks_seen[key] = (size, mtime_ns, kind)
-                    letters.append(Letter(date, sender, slug, mailbox, size, kind, task=_carries_task(name)))
+                    key = (box, handled, name)
+                    prev = self._asks.get(key)
+                    if prev is not None and prev[0] == size and prev[1] == mtime_ns:
+                        kind, stem = prev[2], prev[3]
+                    else:
+                        line = _ask_line(fpath)
+                        kind = ask_kind(line) if mailbox == site.SITE.owner else None
+                        stem = stem_rule(line, sender)
+                    asks_seen[key] = (size, mtime_ns, kind, stem)
+                    letters.append(Letter(date, sender, slug, mailbox, size, kind, task=_carries_task(name), stem=stem))
             src["mailboxes"] += 1
         src["letters"] = len(letters)
         days, wos = build_days(letters, today, self.roster,

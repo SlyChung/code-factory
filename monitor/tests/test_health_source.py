@@ -539,6 +539,34 @@ class TaskIds(Base):
         self.assertEqual((ups[0]["moves"], counts["unknown_moves"]), (["plan"], 1))
 
 
+class Stems(Base):
+    """The owner, 2026-10-30 (the review of #2): v10's protocol says who sends two stems. A work package comes from the
+    orchestrator only; an inspection from the orchestrator or the owner by hand. Health counts the letters with either
+    stem and the ones whose sender breaks the rule, from the Asking for header the letters source already reads."""
+
+    def letter(self, rel, ask):
+        self.put(rel, "**From:** x\n**Asking for:** %s\n\nBODY-CANARY\n" % ask)
+
+    def test_work_packages_and_inspections_from_the_right_sender(self):
+        self.letter("pipeworks/2026-10-11-orchestrator-clock-t2-order.md", "a work package: the tests stage")
+        self.letter("pipeworks/2026-10-11-vault-clock-t2-order.md", "a work package: do this")                # wrong
+        self.letter("inspector/2026-10-11-orchestrator-clock-t2-accept.md", "an inspection: accept these tests")
+        self.letter("inspector/2026-10-11-amelia-clock-t2-look.md", "an inspection: look at this")             # by hand
+        self.letter("inspector/2026-10-11-pipeworks-clock-t2-judge.md", "**an inspection**: judge me")         # wrong
+        self.letter("vault/2026-10-11-pipeworks-clock-t2-done.md", "a vault update: done")                    # other stem
+        self.letter("vault/2026-10-11-orchestrator-clock-t2-claim.md", "a vault update: claimed")
+        day = self.days()["2026-10-11"]
+        self.assertEqual((day["stems"], day["badStem"]), (5, 2))
+
+    def test_a_figure_kept_and_nothing_else(self):
+        self.assertIn("badStem", hs.METRIC_IDS)
+        self.letter("pipeworks/2026-10-11-vault-clock-t2-order.md", "a work package: ASK-CANARY")
+        src = self.source()
+        src.compute()
+        self.assertNotIn("ASK-CANARY", json.dumps(src.doc))
+        self.assertNotIn("BODY-CANARY", json.dumps(src.doc))
+
+
 class Schedule(Base):
     def test_recomputed_at_start_then_nightly_at_three(self):
         self.put("vault/2026-10-11-orchestrator-a.md")
@@ -691,10 +719,13 @@ class Privacy(Base):
             src.compute()
             src.poll_open()
         letters_opened = [p for p in opened if p.startswith(self.root)]
-        self.assertEqual(letters_opened, [os.path.join(self.root, "amelia", "2026-10-11-inspector-SLUG-CANARY-b.md")])
+        # the owner, 2026-10-30: every letter's header block is read, for its stem (the review of #2); never a body
+        self.assertEqual(sorted(letters_opened), sorted(os.path.join(self.root, r) for r in (
+            "amelia/2026-10-11-inspector-SLUG-CANARY-b.md", "vault/2026-10-11-orchestrator-SLUG-CANARY-a.md",
+            "claude_alpha/2026-10-11-vault-SLUG-CANARY-job-5.md", "_frozen/2026-10-11-vault-SLUG-CANARY-c.md")))
         self.assertEqual(sorted(p for p in opened if p.startswith(self.vault)),
                          sorted(os.path.join(self.vault, p) for p in (MOVED, LOG, os.path.join("Decisions", "D-0002 Kit.md"))))
-        self.assertLessEqual(sum(reads), letters_source.CHUNK * 2)        # the header block, not the letter
+        self.assertLessEqual(sum(reads), letters_source.CHUNK * 2 * len(letters_opened))   # header blocks, not letters
         # a second compute does not read the unchanged letter again
         opened.clear()
         with mock.patch.object(letters_source.os, "open", spy):

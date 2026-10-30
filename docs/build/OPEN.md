@@ -64,6 +64,12 @@ charter, V5's read hook.
 
 ## Closed
 
+- **A conventions figure for a stem from the wrong sender** (the review of #2 → closed 2026-10-30): the owner, yes.
+  Health counts `a work package` from anyone but the orchestrator and `an inspection` from anyone but the orchestrator
+  or the owner, from the `Asking for:` line of every letter (header block only, which item 7 already reads); only the
+  counts are kept. Built in the review commits of #2.
+- **A letter's subject in an agent's hold** (the review of #2 → closed 2026-10-30): the owner, no. A hold on a letter
+  outside the owner's mailbox shows who and how long; nothing an agent wrote appears in a hold. No change.
 - **Q1 · What the `an inspection` stem means** (M3 → closed 2026-10-29): the owner, option 2 with the orchestrator
   as the sender. It is the orchestrator's request to the inspector for a verdict, "accept these tests" (a tests
   commit) and "judge this task" (a task proposed done): check this against its spec and requirements and return a

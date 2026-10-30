@@ -62,7 +62,7 @@ unchanged but for the names in angle brackets:
 ```
 Fleet monitor collector (monitor/collector)
 Reads: the header lines of letters in every folder under the correspondence folder and their handled/, except the frozen folder and the broadcast mailbox (letters awaiting a reply).
-Reads: the names and sizes of the letter files in every folder under the correspondence folder, the frozen folder and the broadcast mailbox included, and their handled/; the Asking for line of the letters in <owner mailbox>/, kept only as its kind (mail health).
+Reads: the names and sizes of the letter files in every folder under the correspondence folder, the frozen folder and the broadcast mailbox included, and their handled/; the Asking for line of every letter, kept only as its kind (the letters in <owner mailbox>/) and as a count of work packages and inspections from a sender the protocol does not allow (mail health; v11).
 Reads: the factory: lines of the notes in <vault.decisions>, and of <vault.decision_log> and <vault.moved_paths> when they are set (mail health).
 Writes: owed spans and the daily open-items count in the history store.
 Approved by the owner <date>.

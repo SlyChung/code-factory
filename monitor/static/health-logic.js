@@ -127,6 +127,9 @@
     wA: { label: "Words to {owner} per day with any", better: "lower", f: function (s) { var d = (s.cmp ? s.wd : s.all).filter(function (r) { return r.toA > 0; }); return ratio(sum(d, function (r) { return r.wA; }), d.length); }, fmt: "k1" },
     woFile: { label: "WO in filename", better: "higher", f: function (s) { return ratio(sum(s.wd, function (r) { return r.wo; }), sum(s.wd, function (r) { return r.files; })); }, fmt: "pct" },
     // v11: letters carry their task's ID (v10); a day recorded before the collector counted it has no task field
+    // the owner, 2026-10-30: a work package from anyone but the orchestrator, an inspection from anyone but the
+    // orchestrator or the owner; every day counts, a working day or not
+    badStem: { label: "Stem from the wrong sender", better: "lower", f: function (s) { var d = s.all.filter(function (r) { return typeof r.badStem === "number"; }); return d.length ? sum(d, function (r) { return r.badStem; }) : null; }, fmt: "int" },
     taskFile: { label: "Task ID in filename", better: "higher", f: function (s) { var d = s.wd.filter(function (r) { return typeof r.task === "number"; }); return ratio(sum(d, function (r) { return r.task; }), sum(d, function (r) { return r.files; })); }, fmt: "pct" },
     perWO: { label: "Letters per work order", better: "lower", f: function (s) { return medianOf(s.wos.map(function (w) { return w.l; })); }, fmt: "int" },
     sameDay: { label: "Same-day close", better: "higher", f: function (s) { return ratio(s.wos.filter(function (w) { return w.a === w.b; }).length, s.wos.length); }, fmt: "pct" },
@@ -427,7 +430,11 @@
       { id: "perWO", name: "Letters per work order", v: null, text: fmt(value("perWO", s), "int"), ctx: "median of " + wos.length + " work orders opened in this window" },
       { id: "sameDay", name: "Same-day close", v: value("sameDay", s), text: fmt(value("sameDay", s), "pct"), ctx: "orders whose first and last letters share a date" },
       { id: "copy", name: "Copy share", v: value("copy", s), text: fmt(value("copy", s), "pct"), ctx: "1 − distinct letters ÷ letter files" },
-      { id: "ack", name: "Acknowledgements", v: value("ack", s), text: fmt(value("ack", s), "pct1"), ctx: "slugs like received, noted, thanks, logged" }
+      { id: "ack", name: "Acknowledgements", v: value("ack", s), text: fmt(value("ack", s), "pct1"), ctx: "slugs like received, noted, thanks, logged" },
+      { id: "badStem", name: "Stem from the wrong sender", v: value("badStem", s), text: fmt(value("badStem", s), "int"),
+        ctx: (W.days.some(function (r) { return typeof r.stems === "number"; })
+          ? "of " + thousands(sum(W.days, function (r) { return r.stems || 0; })) + " work packages and inspections"
+          : "no record in this window") + " · a work package from the orchestrator only, an inspection from the orchestrator or the owner" }
     ];
   }
 

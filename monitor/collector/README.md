@@ -190,10 +190,13 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
     `everybody/` included) and in its `handled/` folder. A letter is a file named `YYYY-MM-DD-<sender>-<slug>.md`; other
     `.md` files are counted in `skipped`; folders inside a mailbox (report bundles), symlinks and dot files are left
     out. Words are bytes ÷ 6.3, so no letter is opened for them;
-  - for the letters in `<owner>/` (and `<owner>/handled/`) only, the `**Asking for:**` line, through item 7's header reader
-    (header block only, at most 40 lines / 8 KB, never the body). It is classified at once (hands: run, install, sudo,
-    chattr, edit, create, restart, cron, config; decision: choice, decide, approve, ruling, answer, which, whether, yes;
-    none: no line; else awareness) and only the kind is kept. Unchanged letters are not read again;
+  - for every letter, the `**Asking for:**` line, through item 7's header reader (header block only, at most 40 lines /
+    8 KB, never the body), which item 7 already reads. For a letter in `<owner>/` it is classified at once (hands: run,
+    install, sudo, chattr, edit, create, restart, cron, config; decision: choice, decide, approve, ruling, answer,
+    which, whether, yes; none: no line; else awareness) and only the kind is kept. For any letter, whether it is `a work
+    package` or `an inspection` and whether its sender may send it (a work package the orchestrator only, an inspection
+    the orchestrator or the owner: v10's protocol; the owner, 2026-10-30): a day's `stems` and `badStem`, counts only.
+    Unchanged letters are not read again;
   - `--vault`'s decision notes, `vault.decisions` (`Decisions/`, v11), and, only when the settings name it, the page
     `vault.decision_log` names (a factory part-way through moving its vault; the same upgrade once): only lines with
     `factory:`, in the grammar `factory: <short> | <full name> | kind: mail | baseline | not mail (<reason>) | moves:
