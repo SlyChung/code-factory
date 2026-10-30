@@ -105,7 +105,15 @@
     "clock-g2"
    ],
    "broken": [],
-   "coverage": [],
+   "coverage": [
+    {
+     "built": 0,
+     "found": true,
+     "page": "The Ledger",
+     "pending": 0,
+     "planned": 3
+    }
+   ],
    "first_hold": null,
    "id": "clock-g3",
    "place": "planned",

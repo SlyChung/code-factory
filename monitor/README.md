@@ -14,7 +14,9 @@ usual order, everyone else by name, and calls the owner "owner".
 - `static/index.html`, `static/app.css`, `static/app.js`: the page
 - `static/logic.js`: pure logic, no DOM (browser `window.FleetLogic`, node `module.exports`)
 - `static/health.js`, `static/health-logic.js`: the Health screen (mail health) and its pure logic (`window.HealthLogic`)
-- `static/board.js`, `static/board-logic.js`: the Board screen (v11) and its pure logic (`window.BoardLogic`)
+- `static/board.js`, `static/board-logic.js`: the Board screen (v11) and its pure logic (`window.BoardLogic`, the
+  Roadmap's spine too)
+- `static/roadmap.js`: the Roadmap screen (v11)
 - `static/tokens.css`: the page's design tokens (colours, type, spacing)
 - `static/fonts/plex.css`: self-hosted IBM Plex (provided separately)
 - `tools/serve_sample.py`: stdlib-only dev server (127.0.0.1 only, writes no file) for the sample data
@@ -110,6 +112,18 @@ On a phone each row stacks: the task and its state, then its holds and orders.
     python3 tools/board_sample.py --write    # remake samples/fleet-monitor-board/sample-board.json and sample-roadmap.json
 
 `GET /api/board` and `/api/roadmap` on the dev server serve those two files (SYNTHETIC: the board sample at Fri 30 Oct 12:00).
+
+## The roadmap (`#/roadmap`, v11)
+
+The eighth screen: every phase on one spine, oldest at the top, in the look of the approved 10-18 Roadmap screen. It
+reads `GET /api/roadmap` when it opens and every minute while shown. The bar: three toggles, `Accomplished n`,
+`Working n` and `Planned n` (remembered), and a fixed note. The spine: the accomplished phases by the day they were
+signed off (a filled purple square; one with no date last, under DATE UNKNOWN) with the factory upgrades among them by
+their day (a version badge), under month headers; the purple Now line (`NOW · PHASE 2 OF 4`); the current phase (an
+outlined square filled from the bottom to its %, amber or red when it is held on you or stuck; `since <day>` and how
+many days) as a card with the Board's own bar, % and first hold, and `Open in Board →`; then the planned phases along
+`after:` (a dashed square, the target, `after:`). A phase opens to its spec coverage: for each page it names or its
+tasks build, how many sections are built, pending and planned. On a phone the date column folds into each card's line.
 
 ## Fake SSE replay (`GET /events`, dev only)
 

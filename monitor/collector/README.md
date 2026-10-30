@@ -402,7 +402,7 @@ count per goal in the history store (`goal_days`: tasks done and tasks, the last
   command block. `handled`: `{id, task, from, date, verdict}`.
 - `GET /api/roadmap`: `{goals, upgrades, now, sources}`. A goal is the card above plus `place` (`accomplished` by the
   day signed off, a goal with no date last among them; `current`; `planned`, along `after:`, then by target) and
-  `coverage: [{page, planned, built, pending, found}]` for each spec page its tasks build. `upgrades` as Health's.
+  `coverage: [{page, planned, built, pending, found}]` for each spec page the goal names (`spec:`) or its tasks build. `upgrades` as Health's.
 - `sources.board`: `{ok, goals, tasks, spec_pages, conformance, upgrades, missing (folders), malformed, named: [{note,
   why}], queue}`. A note that is not its format, a second current phase and an `after:` loop are named by their path
   in the vault (a refused run request as `runs/<name>`) with a fixed reason; never fatal, never their content.

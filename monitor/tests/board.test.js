@@ -97,3 +97,52 @@ test("the sender of a letter comes from its Mail id", () => {
   assert.equal(B.senderOf("2026-10-27-pipeworks-clock-t10-which-size-unit"), "pipeworks");
   assert.equal(B.senderOf("not-a-letter"), null);
 });
+
+// ---------------------------------------------------------------- the Roadmap's spine
+const road = () => S.load("fleet-monitor-board", "sample-roadmap.json");
+const shape = (items) => items.map((i) => i.type === "goal" ? i.place + ":" + i.goal.id : i.type === "upgrade" ? "upgrade:" + i.up.short
+  : i.type + ":" + (i.text || ""));
+
+test("the spine: accomplished by sign-off day with the upgrades among them, under month headers; Now; current; planned along after:", () => {
+  const items = B.spine(road());
+  assert.deepEqual(shape(items), ["month:SEPTEMBER 2026", "accomplished:clock-g1", "month:OCTOBER 2026", "upgrade:v10",
+    "now:NOW · PHASE 2 OF 4", "current:clock-g2", "planned:clock-g3", "planned:ledger-g1"]);
+  const by = (id) => items.find((i) => i.goal && i.goal.id === id);
+  assert.deepEqual(by("clock-g1").date, ["Mon 28 Sep", "signed off"]);
+  assert.deepEqual(by("clock-g2").date, ["since Mon 05 Oct", "25 days"]);
+  assert.deepEqual([by("clock-g3").date, by("ledger-g1").date], [["Dec 2026", "target"], ["later", "target"]]);
+  assert.equal(items.find((i) => i.type === "now").main, "Fri 30 Oct");
+  assert.deepEqual(by("clock-g1").marker, { kind: "filled", fill: 1, tone: "moving" });
+  assert.equal(by("clock-g2").marker.kind, "fill");
+  assert.equal(by("clock-g2").marker.tone, "you", "held on you: the marker is amber, as the Board's row");
+  assert.ok(Math.abs(by("clock-g2").marker.fill - 2 / 9) < 1e-9);
+  assert.equal(by("clock-g3").marker.kind, "dashed");
+});
+
+test("the toggles hide their part; Now stays and says what is under it", () => {
+  const d = road();
+  assert.deepEqual(B.placeCounts(d), { accomplished: 1, current: 1, planned: 2 });
+  const noPast = shape(B.spine(d, { accomplished: false, current: true, planned: true }));
+  assert.ok(!noPast.some((s) => /^(month|accomplished|upgrade):/.test(s)), "the upgrades go with the accomplished");
+  assert.deepEqual(shape(B.spine(d, { accomplished: false, current: false, planned: false })),
+    ["now:NOW · PHASE 2 OF 4", "empty:The current phase is hidden."]);
+  d.goals = d.goals.filter((g) => g.place !== "current");
+  assert.deepEqual(shape(B.spine(d, { accomplished: false, current: true, planned: false })),
+    ["now:NOW · NO PHASE UNDER WAY", "empty:Nothing in progress."]);
+});
+
+test("an accomplished goal with no date goes last among them, under its own header", () => {
+  const d = road();
+  d.goals.splice(1, 0, Object.assign({}, d.goals[0], { id: "clock-g0", accomplished: null }));
+  const s = shape(B.spine(d));
+  assert.deepEqual(s.slice(0, 6), ["month:SEPTEMBER 2026", "accomplished:clock-g1", "month:OCTOBER 2026", "upgrade:v10",
+    "month:DATE UNKNOWN", "accomplished:clock-g0"]);
+  assert.deepEqual(B.spine(d).find((i) => i.goal && i.goal.id === "clock-g0").date, ["no date", "signed off"]);
+});
+
+test("a phase ready for review: its marker is amber whatever its tasks hold", () => {
+  const d = road();
+  const g = d.goals.find((x) => x.place === "current");
+  g.signoff = { mail_id: null }; g.first_hold = null;
+  assert.equal(B.spine(d).find((i) => i.place === "current").marker.tone, "you");
+});

@@ -220,6 +220,8 @@
       if (viewShown() && S.readAt !== null && ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc();
     },
     hide: function () {},
-    redraw: function () { if (S.doc && viewShown()) render(); }
+    redraw: function () { if (S.doc && viewShown()) render(); },
+    // shared with the Roadmap screen, so the current phase's bar and hold read the same on both
+    parts: { progressBar: progressBar, holdNode: holdNode }
   };
 })();

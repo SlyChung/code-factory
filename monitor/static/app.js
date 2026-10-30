@@ -130,6 +130,7 @@
     if (window.FleetHealth) { if (r.view === "health") window.FleetHealth.show(healthCtx); else window.FleetHealth.hide(); }
     // The Board screen (v11) reads /api/board; a hold on a letter takes the letter's subject from the snapshot's mail.
     if (window.FleetBoard) { if (r.view === "board") window.FleetBoard.show(boardCtx, r.id); else window.FleetBoard.hide(); }
+    if (window.FleetRoadmap) { if (r.view === "roadmap") window.FleetRoadmap.show(boardCtx); else window.FleetRoadmap.hide(); }
   }
   var healthCtx = { mono: function () { return window.performance.now(); } };
   var boardCtx = { mono: function () { return window.performance.now(); },
@@ -1707,7 +1708,7 @@
     renderCur();
     if (cur && mailSel !== null) location.hash = mailHash(mailSel);
   }
-  function applyMail(msg) { cur.snap = L.applyEvent(cur.snap, "mail", msg); renderCur(); if (window.FleetBoard) window.FleetBoard.redraw(); }
+  function applyMail(msg) { cur.snap = L.applyEvent(cur.snap, "mail", msg); renderCur(); if (window.FleetBoard) window.FleetBoard.redraw(); if (window.FleetRoadmap) window.FleetRoadmap.redraw(); }
 
   function postHandled(id, handled) {
     return fetch("/api/mail/" + encodeURIComponent(id) + "/handled", {
@@ -1827,6 +1828,7 @@
     Object.keys(spawnAt).forEach(function (k) { if (!known[k]) delete spawnAt[k]; });
     renderAll(snap, base); // delta is 0 here: the page shows the snapshot's own moment
     if (window.FleetBoard) window.FleetBoard.redraw();   // the board's letter holds take their subjects from this mail
+    if (window.FleetRoadmap) window.FleetRoadmap.redraw();
     if (L.LANE_SPANS[lanesSpan].bin) loadHistory(); // a long span is re-read with every snapshot
     if (viewIs("history")) loadHistoryView();
     var queued = pending; pending = [];
@@ -1955,6 +1957,7 @@
     if (viewIs("history") && hState.win && hState.win.live && mono() - hState.readAt >= HISTORY_VIEW_MS) loadHistoryView();
     if (viewIs("health") && window.FleetHealth) window.FleetHealth.tick(healthCtx);
     if (viewIs("board") && window.FleetBoard) window.FleetBoard.tick(boardCtx);
+    if (viewIs("roadmap") && window.FleetRoadmap) window.FleetRoadmap.tick(boardCtx);
     Object.keys(removing).forEach(function (id) {
       if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row
     });

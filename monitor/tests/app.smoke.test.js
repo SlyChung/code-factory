@@ -16,9 +16,10 @@ const snapshot = Object.assign(S.load("fleet-monitor-handoff", "sample-snapshot.
 // the sample's design brief (its subject names the factory it was drawn for)
 const BRIEF = snapshot.mail.find((m) => m.subject.startsWith("Design brief: ")).subject;
 const rd = (f) => fs.readFileSync(path.join(root, "static", f), "utf8");
-const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health", "board"];
+const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health", "board", "roadmap"];
 // The board sample as the collector builds it (tools/board_sample.py), v11.
 const boardSample = () => S.load("fleet-monitor-board", "sample-board.json");
+const roadmapSample = () => S.load("fleet-monitor-board", "sample-roadmap.json");
 // The mail health sample as tools/serve_sample.py serves it: full dates, no-record days as open: null.
 function healthSample() {
   const d = S.load("fleet-monitor-mail-health", "sample-mail-health.json");
@@ -75,7 +76,7 @@ async function boot(mutate, opts) {
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "body-board", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "body-board", "body-roadmap", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
   ids["auth-notice"].hidden = true;   // index.html ships it hidden
   ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
   ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
@@ -101,7 +102,7 @@ async function boot(mutate, opts) {
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -114,6 +115,7 @@ async function boot(mutate, opts) {
   vm.runInContext(rd("health.js"), sandbox);
   vm.runInContext(rd("board-logic.js"), sandbox);
   vm.runInContext(rd("board.js"), sandbox);
+  vm.runInContext(rd("roadmap.js"), sandbox);
   vm.runInContext(rd("app.js"), sandbox);
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
@@ -191,7 +193,7 @@ test("app.js renders all three views from the sample without error", async () =>
 });
 
 test("app.js, health.js, health-logic.js, board.js and board-logic.js never write data through innerHTML/outerHTML/insertAdjacentHTML/document.write", () => {
-  for (const f of ["app.js", "health.js", "health-logic.js", "board.js", "board-logic.js"]) assert.doesNotMatch(rd(f), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, f);
+  for (const f of ["app.js", "health.js", "health-logic.js", "board.js", "board-logic.js", "roadmap.js"]) assert.doesNotMatch(rd(f), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, f);
 });
 
 test("tick: one 1 s timer; the PACE tolerance constant lives at the top of app.js", () => {
@@ -1608,4 +1610,63 @@ test("Board: malformed notes are listed by name under the board", async () => {
   const { ids, settle } = await boot(null, { hash: "#/board", board });
   await settle();
   assert.match(text(bd(ids)), /1 note not read as their format saysBoard\/Tasks\/clock-t11\.md: state is not a task's/);
+});
+
+// ---------------------------------------------------------------- the Roadmap screen (v11)
+const rm = (ids) => ids["body-roadmap"];
+
+test("Roadmap: draws the sample's spine from /api/roadmap, oldest first, and no clock read", async () => {
+  const { ids, fetches, settle } = await boot(null, { hash: "#/roadmap" });
+  await settle();
+  assert.ok(fetches.includes("/api/roadmap"));
+  const t = text(rm(ids));
+  assert.match(t, /Accomplished 1Working 1Planned 2/);
+  assert.match(t, /SEPTEMBER 2026Mon 28 Sepsigned off▸clock-g1The clock ticksACCOMPLISHED/);
+  assert.match(t, /OCTOBER 2026Thu 29 Octv10Draft 3: the spec and the boardFACTORY UPGRADE/);
+  assert.match(t, /Fri 30 OctNOW · PHASE 2 OF 4/);
+  assert.match(t, /since Mon 05 Oct25 days▸clock-g2The store commits each tickWORKING/);
+  assert.match(t, /Dec 2026target▸clock-g3The ledger balances nightlyPLANNED.*after: clock-g2/);
+  assert.equal(cls(rm(ids), "rm-go")[0].attrs.href, "#/board");
+});
+
+test("Roadmap: the current phase's bar, % and first hold are the Board's", async () => {
+  const one = await boot(null, { hash: "#/board" });
+  await one.settle();
+  const two = await boot(null, { hash: "#/roadmap" });
+  await two.settle();
+  const pctOf = (root) => cls(root, "bd-pct")[0];
+  assert.equal(pctOf(two.ids["body-roadmap"]).textContent, pctOf(one.ids["body-board"]).textContent);
+  assert.equal(pctOf(two.ids["body-roadmap"]).className, pctOf(one.ids["body-board"]).className);
+  const segs = (root) => cls(root, "bd-seg").map((s) => s.className + "/" + s.style.flexGrow);
+  assert.deepEqual(segs(two.ids["body-roadmap"]), segs(cls(one.ids["body-board"], "bd-goal")[0]));
+  const hold = text(cls(two.ids["body-roadmap"], "bd-hold")[0]);
+  assert.equal(hold, text(cls(one.ids["body-board"], "bd-hold").find((h) => /run request/.test(text(h)))));
+  assert.match(cls(two.ids["body-roadmap"], "rm-card").find((c) => /edge-/.test(c.className)).className, /edge-you/);
+});
+
+test("Roadmap: a toggle hides its part and is remembered; a goal opens to its spec coverage", async () => {
+  const saved = {};
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const { ids, settle } = await boot(null, { hash: "#/roadmap", storage });
+  await settle();
+  const btn = (re) => cls(rm(ids), "rm-tg").find((b) => re.test(b.textContent));
+  btn(/^Planned/).fire("click");
+  assert.equal(btn(/^Planned/).attrs["aria-pressed"], "false");
+  assert.doesNotMatch(text(rm(ids)), /clock-g3/);
+  assert.equal(saved["fleet.roadmapShow"], "accomplished:1,current:1,planned:0");
+  const x = cls(rm(ids), "rm-x").find((b) => /clock-g2/.test(b.attrs["aria-label"]));
+  x.fire("click");
+  assert.match(text(rm(ids)), /The Tick Clock3 built · 1 pending · 0 planned/);
+  assert.match(text(rm(ids)), /The Ledger0 built · 0 pending · 3 planned/);
+});
+
+test("Roadmap: not read until the view opens; a failing /api/roadmap says so", async () => {
+  const roadmap = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "the board is off" }) });
+  const { ids, fetches, settle, sandbox } = await boot(null, { roadmap });
+  await settle();
+  assert.ok(!fetches.some((u) => u.startsWith("/api/roadmap")));
+  sandbox.location.hash = "#/roadmap";
+  sandbox.winListeners.hashchange.forEach((f) => f());
+  await settle();
+  assert.match(text(rm(ids)), /Roadmap unavailable: the board is off/);
 });

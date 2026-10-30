@@ -216,7 +216,7 @@ def parse_goal(text, nid):
         raise Malformed("target is not a date, a month or later")
     title, reqs = title_and_requirements(body, nid)
     return {"id": nid, "title": title, "state": state, "target": target,
-            "after": [board_id(a) for a in props.get("after", [])],
+            "after": [board_id(a) for a in props.get("after", [])], "spec": [link(s)[0] for s in props.get("spec", [])],
             "started": _date(props.get("started"), "started"), "accomplished": _date(props.get("accomplished"), "accomplished"),
             "requirements": reqs}
 
@@ -581,8 +581,10 @@ class Derive:
             return None
         return p["pct"] - then[0] / then[1]
 
-    def coverage(self, rows):
-        pages = []
+    def coverage(self, g, rows):
+        """Each spec page the goal names (spec:) or its tasks build, with how many of its sections are planned, built and
+        pending."""
+        pages = list(dict.fromkeys(g.get("spec", [])))
         for r in rows:
             for b in r["builds"]:
                 if b["page"] not in pages:
@@ -626,7 +628,7 @@ class Derive:
         for part, goals in (("accomplished", acc), ("current", current), ("planned", planned)):
             for g in goals:
                 rows = [self.task_row(t) for t in self.goal_tasks(g["id"])]
-                out.append(dict(self.goal_card(g, rows), place=part, coverage=self.coverage(rows)))
+                out.append(dict(self.goal_card(g, rows), place=part, coverage=self.coverage(g, rows)))
         return {"goals": out, "upgrades": self.v["upgrades"]}, problems.named
 
 

@@ -4,6 +4,8 @@
   "use strict";
   var DAY_MS = 86400000;
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var MONTH_NAMES = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   // A hold's kind -> its tone (the colour class) and kicker. The tones are the monitor's: amber needs the owner, red
   // is stuck, grey waits on someone else, purple moves.
@@ -140,7 +142,65 @@
     return (doc.tasks || []).filter(function (t) { return !t.holds.length && (t.state === "claimed" || t.state === "proposed done"); });
   }
 
-  var api = { KINDS: KINDS, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  // ---------------------------------------------------------------- the Roadmap screen (GET /api/roadmap)
+  // "2026-09-28" -> "Mon 28 Sep"; "2026-09" -> "SEPTEMBER 2026" (a month header).
+  function dayLabel(d) { var x = new Date(dms(d)); return DAYS[x.getUTCDay()] + " " + pad(x.getUTCDate()) + " " + MONTHS[x.getUTCMonth()]; }
+  function monthHeader(d) { return MONTH_NAMES[+d.slice(5, 7) - 1] + " " + d.slice(0, 4); }
+
+  // The three status toggles' counts: {accomplished, current, planned}.
+  function placeCounts(doc) {
+    var n = { accomplished: 0, current: 0, planned: 0 };
+    (doc.goals || []).forEach(function (g) { n[g.place] = (n[g.place] || 0) + 1; });
+    return n;
+  }
+
+  // The spine, oldest at the top, as a list of items:
+  //   {type: "month", text}                 a month header among the accomplished
+  //   {type: "goal", goal, place, date: [main, sub], marker: {kind, fill, tone}}
+  //   {type: "upgrade", up, date: [main, ""]} a factory upgrade, by its day, among the accomplished
+  //   {type: "now", main, text}               the purple Now line, always drawn
+  //   {type: "empty", text}                   nothing shown under Now
+  // show: {accomplished, current, planned} booleans (the toggles). Upgrades show with the accomplished.
+  function spine(doc, show) {
+    show = show || { accomplished: true, current: true, planned: true };
+    var day = today(doc), out = [], goals = doc.goals || [];
+    if (show.accomplished) {
+      var past = goals.filter(function (g) { return g.place === "accomplished"; }).map(function (g) { return { at: g.accomplished, goal: g }; })
+        .concat((doc.upgrades || []).map(function (u) { return { at: u.d, up: u }; }));
+      past.sort(function (a, b) {
+        if (!a.at !== !b.at) return a.at ? -1 : 1;           // no date last
+        return a.at < b.at ? -1 : a.at > b.at ? 1 : (a.up ? 1 : 0) - (b.up ? 1 : 0);
+      });
+      var month = null;
+      past.forEach(function (p) {
+        var m = p.at ? monthHeader(p.at) : "DATE UNKNOWN";
+        if (m !== month) { out.push({ type: "month", text: m }); month = m; }
+        if (p.up) out.push({ type: "upgrade", up: p.up, date: [dayLabel(p.up.d), ""] });
+        else out.push({ type: "goal", goal: p.goal, place: "accomplished", date: [p.at ? dayLabel(p.at) : "no date", "signed off"],
+          marker: { kind: "filled", fill: 1, tone: "moving" } });
+      });
+    }
+    var ph = doc.goals && doc.goals.filter(function (g) { return g.place === "current"; })[0];
+    var index = ph ? goals.indexOf(ph) + 1 : null;
+    out.push({ type: "now", main: day ? dayLabel(day) : "", text: ph ? "NOW · PHASE " + index + " OF " + goals.length : "NOW · NO PHASE UNDER WAY" });
+    if (show.current && ph) {
+      var tone = ph.signoff ? "you" : ph.first_hold ? (KINDS[ph.first_hold.kind] || KINDS.agent).tone : "moving";
+      var n = days(ph.started, day);
+      out.push({ type: "goal", goal: ph, place: "current", date: [ph.started ? "since " + dayLabel(ph.started) : "not started",
+        n === null ? "" : n + (n === 1 ? " day" : " days")],
+        marker: { kind: "fill", fill: ph.progress && ph.progress.pct !== null ? ph.progress.pct : 0, tone: tone } });
+    } else {
+      out.push({ type: "empty", text: ph ? "The current phase is hidden." : "Nothing in progress." });
+    }
+    if (show.planned) {
+      goals.filter(function (g) { return g.place === "planned"; }).forEach(function (g) {
+        out.push({ type: "goal", goal: g, place: "planned", date: [target(g.target), "target"], marker: { kind: "dashed", fill: 0, tone: "muted" } });
+      });
+    }
+    return out;
+  }
+
+  var api = { KINDS: KINDS, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -186,7 +186,7 @@ of 10-18, adapted to draft 3; where it and `method/spec-system.md` disagree abou
       `Conformance/` at the vault `factory.toml` gives, the run queue and the owed letters; `/api/board` and
       `/api/roadmap`; a daily count per goal in the history store; malformed notes counted and named, never fatal.
 - [x] W2 · Board screen, desktop and phone.
-- [ ] W3 · Roadmap screen, desktop and phone.
+- [x] W3 · Roadmap screen, desktop and phone.
 - [ ] W4 · Run queue panel, with `visible()` parity tests against `bin/fleetruns.py`.
 - [ ] W5 · Health (`Decisions/`, `vault.decisions`, the old Decision Log as a fallback; v10's routing) and Mail (task
       chips).

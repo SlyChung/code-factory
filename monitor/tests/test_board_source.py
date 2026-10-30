@@ -227,6 +227,15 @@ class Roadmap(Board):
             {"page": "The Tick Clock", "planned": 0, "built": 3, "pending": 1, "found": True},
             {"page": "The Ledger", "planned": 3, "built": 0, "pending": 0, "found": True}])
 
+    def test_coverage_counts_the_goal_s_own_spec_pages_too(self):
+        # a planned goal has no tasks yet; its spec: property names the pages it is aiming at
+        goals = {g["id"]: g for g in self.roadmap()["goals"]}
+        self.assertEqual([c["page"] for c in goals["clock-g3"]["coverage"]], ["The Ledger"])
+        self.assertEqual(goals["ledger-g1"]["coverage"], [], "no spec: and no tasks: nothing to count")
+        self.edit("vault/Board/Goals/ledger-g1.md", "target: later", 'target: later\nspec: ["[[Gone Page]]"]')
+        gone = {g["id"]: g for g in self.roadmap()["goals"]}["ledger-g1"]["coverage"]
+        self.assertEqual(gone, [{"page": "Gone Page", "planned": 0, "built": 0, "pending": 0, "found": False}])
+
     def test_the_upgrades_from_the_decision_notes(self):
         ups = self.roadmap()["upgrades"]
         self.assertEqual([(u["d"], u["short"], u["kind"]) for u in ups], [("2026-10-29", "v10", "other")])
