@@ -100,8 +100,10 @@ env_prefix_path() {
   conda run -n "$1" printenv CONDA_PREFIX 2>/dev/null
 }
 
+# grep reads the whole list, never -q: under pipefail, a grep that stops at its first match leaves the writer a
+# SIGPIPE, and an env that exists reads as missing.
 env_exists() {
-  conda env list 2>/dev/null | awk '{print $1}' | grep -qx -- "$1"
+  conda env list 2>/dev/null | awk '{print $1}' | grep -x -- "$1" >/dev/null
 }
 
 env_complete() {
@@ -176,8 +178,9 @@ ensure_env() {
 # Instead: exact matching is done here, by comparing against the session list, and pane targets use the
 # `<session>:` form (that session's current window), which every tmux accepts. A bare session name is
 # safe for session targets because tmux resolves an exact name before trying it as a prefix.
+# session_up reads the whole list, as env_exists does, so a session that is up never reads as down.
 tmux_sessions() { tmux list-sessions -F '#{session_name}' 2>/dev/null; }
-session_up()    { tmux_sessions | grep -qxF -- "$1"; }
+session_up()    { tmux_sessions | grep -xF -- "$1" >/dev/null; }
 pane_cmd()      { tmux display-message -p -t "$1:" '#{pane_current_command}' 2>/dev/null; }
 session_of()    { printf '%s%s' "$SESSION_PREFIX" "$1"; }   # an agent's session, from its stem
 

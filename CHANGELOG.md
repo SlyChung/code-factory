@@ -76,6 +76,10 @@ change (their charters are kit pages they import), so `factory apply kit v11` op
 - **Fixed, from v10:** a Ctrl-C while `factory run` was starting the block died with a traceback, and the log never
   said `--- interrupted`. The request stayed queued, so nothing was lost. The console now starts the block inside its
   interrupt handler and refuses as for any interrupt (the re-review of #2).
+- **Fixed, from v10:** `factory up`, `down` and `status` could read a running agent as down, and an env that exists as
+  missing. Under `pipefail`, `grep -q` stopped at its first match and its writer took a `SIGPIPE`. `status` then said
+  `down`, `down` said "already down" and left the agent running, and `up` tried a second session. `grep` now reads the
+  whole list. Sessions are still matched against tmux's list, not with the `=` prefix (the second re-review of #2).
 
 ### Defaults taken, each reversible
 
