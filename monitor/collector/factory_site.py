@@ -20,7 +20,7 @@ KIT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 class Site:
     def __init__(self, owner="owner", owner_name=None, roster=(), aliases=None, timezone="UTC", title="FLEET",
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
-                 pace_tolerance=1.0):
+                 pace_tolerance=1.0, decisions="Decisions"):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
@@ -31,7 +31,8 @@ class Site:
         self.title = title
         self.excluded = tuple(excluded)
         self.wo_prefix = wo_prefix
-        self.decision_log = decision_log
+        self.decision_log = decision_log      # the old Decision Log page, read only when named (v11)
+        self.decisions = decisions            # vault.decisions: the decision notes, whose factory: lines are the upgrades
         self.moved_paths = moved_paths
         self.name = name
         self.pace_tolerance = pace_tolerance
@@ -70,6 +71,7 @@ def from_config(config):
                 excluded=(config.layout["frozen"], config.layout["broadcast"]),
                 wo_prefix=config.mail.get("wo_prefix", "WO"),
                 decision_log=vault.get("decision_log"), moved_paths=vault.get("moved_paths"), name=config.name,
+                decisions=vault.get("decisions") or "Decisions",
                 pace_tolerance=float(config.monitor.get("pace_tolerance", 1.0)))
 
 

@@ -21,7 +21,7 @@ const ROWS = [["Working days", (st) => String(st.wd.length)], ["Distinct letters
   ["Ask kinds: decision / hands / awareness / none", (st) => { const a = H.asksOf(st.all); return [a[1], a[0], a[2], a[3]].join(" / "); }],
   ["Words to {owner} per mail day", "wA"], ["Orchestrator on the letter", "orch"], ["Plan traffic", "plan"],
   ["Trade to trade (period total)", "t2t"], ["Inspector activity (period total)", "insp"], ["WO in filename", "woFile"],
-  ["Letters per work order (median)", "perWO"], ["Work released by the orchestrator", "released"]];
+  ["Letters per work order (median)", "perWO"], ["Task ID in filename", "taskFile"]];
 
 function round2(v) { return v === null || v === undefined ? "—" : String(Math.round(v * 100) / 100); }
 

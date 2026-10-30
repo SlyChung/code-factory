@@ -366,21 +366,24 @@ def read_vault(vault, decisions=DECISIONS):
     def put_spec(nid, value, name):
         specs[nid.rsplit("/", 1)[-1]] = value
 
-    def put_up(nid, text, name):
-        import health_source
-        found, _ = health_source.parse_decision_log(text)
-        ups.extend(found)
 
     each(GOALS, parse_goal, put(goals))
     each(TASKS, parse_task, put(tasks))
     each(SPECS, parse_spec_page, put_spec, recursive=True, keyed=False)
     each(CONFORMANCE, parse_conformance, put(conf))
-    each(decisions, lambda text: text, put_up, keyed=False)
     for tid, t in list(tasks.items()):
         if t["goal"] not in goals:
             problems.add("%s/%s.md" % (TASKS.replace(os.sep, "/"), tid), "its goal is not on the board")
             del tasks[tid]
-    ups.sort(key=lambda u: u["d"], reverse=True)
+    import health_source
+    before = site.SITE.decisions
+    site.SITE.decisions = decisions
+    try:
+        ups, found = health_source.read_upgrades(vault)      # Health's own source, the old page too when named (W5)
+    finally:
+        site.SITE.decisions = before
+    if found["decisions"] == "missing":
+        missing.append(decisions)
     return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups,
             "problems": problems.named, "missing": missing, "counts": counts}
 

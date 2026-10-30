@@ -240,6 +240,18 @@ class Roadmap(Board):
         ups = self.roadmap()["upgrades"]
         self.assertEqual([(u["d"], u["short"], u["kind"]) for u in ups], [("2026-10-29", "v10", "other")])
 
+    def test_the_badges_read_health_s_source_the_old_page_too_when_named(self):
+        # W5: "version badges ... from Health's source": the Decisions/ notes and, while a factory moves its vault, the page
+        # vault.decision_log names
+        import copy
+        before = factory_site.SITE
+        self.addCleanup(factory_site.use, before)
+        site = copy.copy(before)
+        site.decision_log = "Old Log.md"
+        factory_site.use(site)
+        self.write("vault/Old Log.md", "## 2026-09-28\n- factory: v1 | Rebuild | kind: mail\n")
+        self.assertEqual([u["short"] for u in self.roadmap()["upgrades"]], ["v10", "v1"])
+
     def test_accomplished_with_no_date_goes_last_among_them(self):
         self.edit("vault/Board/Goals/clock-g3.md", "state: planned", "state: accomplished")
         goals = self.roadmap()["goals"]

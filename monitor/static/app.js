@@ -1350,7 +1350,7 @@
     if (o.x) {
       setShow(o.x, row.types > 0);
       attr(o.x, "aria-expanded", row.open ? "true" : "false");
-      attr(o.x, "aria-label", (row.open ? "Hide " : "Show ") + row.runs + " specialist runs by type");
+      attr(o.x, "aria-label", (row.open ? "Hide " : "Show ") + row.runs + " subagent runs by type");
       attr(o.chevP, "d", row.open ? "M2 4l4 4 4-4" : "M4 2l4 4-4 4");
       setText(o.xc, row.runs + " runs");
     }
@@ -1453,8 +1453,9 @@
     m.title = el("h2", "v-title");
     var dl = el("dl", "meta");
     m.dFrom = el("dd"); m.dReceived = el("dd"); m.dId = el("dd");
+    m.tTask = el("dt", null, "task"); m.dTask = el("dd"); m.aTask = el("a", "tlink"); m.dTask.appendChild(m.aTask);
     append(dl, [el("dt", null, "from"), m.dFrom, el("dt", null, "to"), el("dd", null, L.owner().name),
-      el("dt", null, "received"), m.dReceived, el("dt", null, "id"), m.dId]);
+      el("dt", null, "received"), m.dReceived, el("dt", null, "id"), m.dId, m.tTask, m.dTask]);
     append(head, [m.kicker, m.title, dl]);
     var actions = el("div", "actions");
     m.bHandled = el("button", "btn primary");
@@ -1650,10 +1651,12 @@
       var id = it.msg.id, o = m.items[id];
       if (!o) {
         o = m.items[id] = { btn: el("button", "item"), from: el("span", "from"), age: el("span", "age"),
-          subj: el("span", "subj"), tag: el("span", "tag"), tagT: el("span"), owd: el("span", "owd") };
+          subj: el("span", "subj"), tag: el("span", "tag"), tagT: el("span"), owd: el("span", "owd"),
+          chip: el("span", "tchip", L.taskOf(id) || "") };
+        o.chip.hidden = !L.taskOf(id);       // v11: the task the letter's name carries; the reader links it to the Board
         attr(o.btn, "type", "button");
         append(o.tag, [o.tagT, o.owd]);
-        append(o.btn, [o.from, o.age, o.subj, o.tag]);
+        append(o.btn, [o.from, o.age, o.subj, o.chip, o.tag]);
         o.btn.addEventListener("click", function () { selectMail(id); });
       }
       setCls(o.btn, "item" + (id === mailSel ? " on" : "") + (it.old ? " old" : "") + (it.msg.handled ? " done" : ""));
@@ -1682,6 +1685,11 @@
     var t = Date.parse(msg.received_at);
     setText(m.dReceived, L.formatReceived(msg.received_at) + (isNaN(t) ? "" : " · " + L.formatMailAge(Math.max(0, (now - t) / 1000)) + " ago"));
     setText(m.dId, msg.id);
+    var task = L.taskOf(msg.id);
+    m.tTask.hidden = m.dTask.hidden = !task;
+    setText(m.tTask, task ? "task" : "");
+    setText(m.aTask, task || "");
+    if (task) attr(m.aTask, "href", "#/board/" + encodeURIComponent(task)); else m.aTask.removeAttribute("href");
     setText(m.bHandled, msg.handled ? "Mark unhandled" : "Handled");
     ensureFull(msg);
     var eff = effective(msg);

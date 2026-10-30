@@ -79,7 +79,8 @@ while shown; nothing animates. A window bar (7 d · 30 d (default) · All · Sin
 choice is remembered), six headline tiles with 14-day sparklines and a change since the last upgrade in force, the daily
 panel (version badges, average letter files per working day between versions, letter files and distinct letters per
 day, sent by group, the owner's inbox by ask kind, open items at end of day, one hover/focus/tap column across the three
-charts), routing (the who-writes-to-whom matrix, design sessions, work released by the orchestrator and four numbers),
+charts), routing (the who-writes-to-whom matrix, design sessions and four numbers; v11 dropped "work released by the
+orchestrator", which v10 makes true by rule, and made the sixth headline tile "Task ID in filename"),
 conventions, and the upgrades list with its before/after card (normal, thin, proposed, no day, baseline, not mail). The
 header clock adds `· mail recomputed 03:00` while the screen is shown. Today is drawn hatched and counted nowhere.
 

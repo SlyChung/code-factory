@@ -63,7 +63,7 @@ unchanged but for the names in angle brackets:
 Fleet monitor collector (monitor/collector)
 Reads: the header lines of letters in every folder under the correspondence folder and their handled/, except the frozen folder and the broadcast mailbox (letters awaiting a reply).
 Reads: the names and sizes of the letter files in every folder under the correspondence folder, the frozen folder and the broadcast mailbox included, and their handled/; the Asking for line of the letters in <owner mailbox>/, kept only as its kind (mail health).
-Reads: <vault.decision_log> (its factory: lines) and <vault.moved_paths> (mail health).
+Reads: the factory: lines of the notes in <vault.decisions>, and of <vault.decision_log> and <vault.moved_paths> when they are set (mail health).
 Writes: owed spans and the daily open-items count in the history store.
 Approved by the owner <date>.
 ```
@@ -90,13 +90,14 @@ import factory_site, health_source as hs
 config = factory_site.load_config(None)
 factory_site.use(factory_site.from_config(config))
 site = factory_site.SITE
-ups, counts = hs.parse_decision_log(open(sys.argv[1] + "/" + (site.decision_log or hs.DECISION_LOG), encoding="utf-8").read())
+ups, counts = hs.read_upgrades(sys.argv[1])
 print(counts)
 for u in ups: print(u["d"], u["kind"], u["status"] or "in force", u["short"], u["moves"])
-print(hs.parse_moved_paths(open(sys.argv[1] + "/" + (site.moved_paths or hs.MOVED_PATHS), encoding="utf-8").read(), site.roster))' "$V"
+if site.moved_paths:
+    print(hs.parse_moved_paths(open(sys.argv[1] + "/" + site.moved_paths, encoding="utf-8").read(), site.roster))' "$V"
 ```
 
-Expected: `'unknown_moves': 0, 'skipped': 0`, the upgrades newest first, and a map that holds every old name of an
+Expected: `'unknown_moves': 0, 'skipped_entries': 0`, the upgrades newest first, and (when `vault.moved_paths` is set) a map that holds every old name of an
 agent (the `aliases` of its `[agents.*]` table) to its stem. If a pair is missing, the register writes it in a form the
 collector does not read (it reads `old → new` lines and `| old | new |` table rows): add it as `- old → new` and tell
 the owner. Tell the owner when a, b and c are done.

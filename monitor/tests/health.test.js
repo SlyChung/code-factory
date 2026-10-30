@@ -37,7 +37,7 @@ test("§7 the three audit periods: every figure of the audit table", () => {
   // ask kinds over every complete day, in board order hands, decision, awareness, none; words to Amelia per mail day
   assert.deepEqual(rows.map((st) => H.asksOf(st.all)), [[3, 29, 17, 0], [18, 45, 9, 7], [12, 9, 4, 2]]);
   assert.deepEqual(rows.map((st) => H.value("wA", st)), [9500, 6100, 2200]);
-  assert.deepEqual(rows.slice(1).map((st) => f("released", st)), ["87%", "58%"]);
+  assert.equal(H.METRICS.released, undefined, "W5: under v10 only the orchestrator sends work orders; the figure is gone");
 });
 
 test("§3 windows: 30 d is the default, the window ends yesterday, Since names the newest upgrade in force", () => {
@@ -58,18 +58,28 @@ test("§4.1 headline tiles for 30 d, 7 d and All are the references'", () => {
     ["8.1", "per working day", "on 13 working days", "▼ −35% since 10-10", "good"],
     ["24%", "of 141 asks", "on 13 working days", "▲ +53% since 10-10", "flat"],
     ["9", "7 d oldest", "now · oldest from Mon 05 Oct", "no change since 10-10", "flat"],
-    ["73%", "target 100%", "on 13 working days", "▼ −29% since 10-10", "bad"]]);
-  assert.deepEqual(tiles("7d").map((t) => t[0]), ["106", "34k", "9.5", "35%", "9", "64%"]);
+    // W5: the sixth tile is the v10 convention, letters carrying their task's ID; the sample's days predate it
+    ["—", "of letter files", "on 13 working days", "— since 10-10", "flat"]]);
+  assert.deepEqual(H.tiles(P, H.windowOf(P, "30d")).map((t) => t.id), ["dist", "words", "toA", "handsShare", "open", "taskFile"]);
+  assert.equal(H.tiles(P, H.windowOf(P, "30d"))[5].key, "Task ID in filename");
+  assert.deepEqual(tiles("7d").map((t) => t[0]), ["106", "34k", "9.5", "35%", "9", "—"]);
   assert.deepEqual(tiles("all").map((t) => t[0] + " " + t[1]), ["124 per working day", "70k per working day", "7.6 per working day",
-    "22% of 157 asks", "9 7 d oldest", "73% target 100%"]);
+    "22% of 157 asks", "9 7 d oldest", "— of letter files"]);
   assert.equal(H.headlineText(P), "Values are for the window; sparklines show the last 14 days, working days only. Change compares the 2 " +
     "working days since the last upgrade in force (10-10, fleet move) with the 4 before it.");
   // every sparkline has a labelled scale (§9)
   assert.deepEqual(H.tiles(P, H.windowOf(P, "30d")).map((t) => [t.spark.topText, t.spark.halfText, t.spark.from, t.spark.lastText, t.spark.to]), [
     ["200", "100", "09-28", "last 108", "10-11"], ["50k", "25k", "09-28", "last 36k", "10-11"], ["20", "10", "09-28", "last 7", "10-11"],
-    ["100%", "50%", "09-28", "last 57%", "10-11"], ["10", "5", "09-28", "last 8", "10-11"], ["100%", "50%", "09-28", "last 57%", "10-11"]]);
+    ["100%", "50%", "09-28", "last 57%", "10-11"], ["10", "5", "09-28", "last 8", "10-11"], ["100%", "50%", "09-28", "last —", "10-11"]]);
   const html = ref("health.html");
-  for (const t of ["123", "64k", "8.1", "24%", "73%"]) assert.ok(html.includes("<b>" + t + "</b>"), t);
+  for (const t of ["123", "64k", "8.1", "24%"]) assert.ok(html.includes("<b>" + t + "</b>"), t);
+});
+
+test("W5: task IDs in filenames over working days that record them; a day before v11 has no record", () => {
+  const days = [{ d: "2026-10-28", wd: true, files: 100, task: 40 }, { d: "2026-10-29", wd: true, files: 50, task: 35 },
+    { d: "2026-10-27", wd: true, files: 80 }, { d: "2026-10-26", wd: false, files: 5, task: 5 }];
+  assert.equal(H.value("taskFile", { wd: days.filter((r) => r.wd), all: days }), 75 / 150);
+  assert.equal(H.value("taskFile", { wd: [{ d: "2026-10-27", wd: true, files: 80 }], all: [] }), null);
 });
 
 test("§4.2-4.4 the daily panel: stretches, side numbers, senders, inbox key, open row and axis", () => {
@@ -95,10 +105,11 @@ test("§4.2-4.4 the daily panel: stretches, side numbers, senders, inbox key, op
 });
 
 test("§4.6 routing: matrix levels, released, orchestrator, plan, trade to trade, inspector, design sessions", () => {
-  const r = (k) => { const R = H.routing(P, H.windowOf(P, k)); return [H.fmt(R.released, "pct"), R.woTD, H.fmt(R.orch, "pct"), R.between, H.fmt(R.plan, "pct"), R.t2t, R.insp]; };
-  assert.deepEqual(r("30d"), ["73%", 317, "61%", 1351, "24%", 26, 54]);
-  assert.deepEqual(r("7d"), ["64%", 193, "54%", 354, "16%", 17, 40]);
-  assert.deepEqual(r("all"), ["73%", 317, "61%", 1671, "25%", 27, 58]);
+  const r = (k) => { const R = H.routing(P, H.windowOf(P, k)); return [H.fmt(R.orch, "pct"), R.between, H.fmt(R.plan, "pct"), R.t2t, R.insp]; };
+  assert.deepEqual(r("30d"), ["61%", 1351, "24%", 26, 54]);
+  assert.deepEqual(r("7d"), ["54%", 354, "16%", 17, 40]);
+  assert.deepEqual(r("all"), ["61%", 1671, "25%", 27, 58]);
+  assert.ok(!("released" in H.routing(P, H.windowOf(P, "30d"))) && !("woTD" in H.routing(P, H.windowOf(P, "30d"))));
   const R = H.routing(P, H.windowOf(P, "30d"));
   assert.equal(R.cells.slice(0, 7).map((c) => c.text + ":" + c.level).join(" "), "·:0 192:4 2:1 173:3 65:2 111:3 41:1");
   const html = ref("health.html");
@@ -114,12 +125,15 @@ test("§4.6 routing: matrix levels, released, orchestrator, plan, trade to trade
 
 test("§4.7 conventions and work orders", () => {
   assert.deepEqual(H.conventions(P, H.windowOf(P, "30d")).map((c) => [c.name, c.text, c.ctx]), [
+    ["Task ID in filename", "—", "of 1,986 letter files on working days"],
     ["WO in filename", "28%", "of 1,986 letter files on working days"],
     ["Letters per work order", "4", "median of 37 work orders opened in this window"],
     ["Same-day close", "57%", "orders whose first and last letters share a date"],
     ["Copy share", "20%", "1 − distinct letters ÷ letter files"],
     ["Acknowledgements", "4.6%", "slugs like received, noted, thanks, logged"]]);
-  assert.deepEqual(H.conventions(P, H.windowOf(P, "7d")).map((c) => c.text), ["62%", "4", "67%", "29%", "1.8%"]);
+  assert.deepEqual(H.conventions(P, H.windowOf(P, "7d")).map((c) => c.text), ["—", "62%", "4", "67%", "29%", "1.8%"]);
+  // an upgrade that named the retired figure keeps only the figures that still exist
+  assert.equal(H.movesText(P.ups.find((u) => u.d === "2026-10-12")), "should move: plan traffic");
 });
 
 test("§4.8 upgrades: v1..v7 by date, default selection 10-06, and every card state", () => {
@@ -138,7 +152,8 @@ test("§4.8 upgrades: v1..v7 by date, default selection 10-06, and every card st
   const v7 = card("2026-10-12");
   assert.deepEqual([v7.kicker, v7.beforeText, v7.afterText, v7.state], ["v7 · 10-12 · proposed", "10-10, 10-11 · 2 working days (previous marker 10-10)",
     "starts when it is in force", "proposed"]);
-  assert.deepEqual(v7.rows.map((r) => [r.before, r.after, r.change]), [["56%", "—", "waiting"], ["13%", "—", "waiting"]]);
+  // v11: the v7 line also named "released", which is no longer a figure; only plan traffic is compared
+  assert.deepEqual(v7.rows.map((r) => [r.before, r.after, r.change]), [["13%", "—", "waiting"]]);
   assert.equal(card("2026-10-07").state, "noday");
   assert.equal(card("2026-10-10").state, "baseline");
   assert.equal(card("2026-10-05").state, "other");
@@ -171,6 +186,8 @@ test("tools/health_report.js prints the §7 table from a document (the §10.5 wi
       "| Words to Amelia per mail day | 9.5k | 6.1k | 2.2k |", "| Letters to Amelia per working day | 5.2 (5.22) | 12.3 (12.25) | 8.3 (8.33) |"]) {
       assert.ok(out.includes(row), row);
     }
+    assert.doesNotMatch(out, /Work released/);
+    assert.match(out, /\| Task ID in filename \| — \| — \| — \|/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

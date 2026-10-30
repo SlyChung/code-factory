@@ -1288,12 +1288,12 @@ test("stage 4: heatmap sections, levels against the busiest cell on screen, flag
   const pipe = rows()[2], x = cls(pipe, "xbtn")[0];
   assert.equal(text(cls(pipe, "hshare")[0]).slice(0, 4), "6.0%");
   assert.equal(x.getAttribute("aria-expanded"), "false");
-  assert.equal(x.getAttribute("aria-label"), "Show 140 specialist runs by type");
+  assert.equal(x.getAttribute("aria-label"), "Show 140 subagent runs by type");
   assert.equal(cls(x, "xc")[0].textContent, "140 runs");
   assert.equal(cls(vault, "xbtn")[0].style.display, "none", "no types: no toggle");
   x.fire("click");
   assert.equal(x.getAttribute("aria-expanded"), "true");
-  assert.equal(x.getAttribute("aria-label"), "Hide 140 specialist runs by type");
+  assert.equal(x.getAttribute("aria-label"), "Hide 140 subagent runs by type");
   assert.equal(store.m["fleet.historyExpanded"], JSON.stringify(["pipeworks"]));
   const subs = cls(hb(h.ids), "sub").filter((r) => hasCls(r, "hm"));
   assert.deepEqual(subs.map((r) => cls(r, "hnm")[0].textContent + " " + cls(r, "hmd")[0].textContent), ["attachment_store ×79", "gmail_ingest ×61"]);
@@ -1741,4 +1741,29 @@ test("Run queue: no panel while nothing waits; a failed read of a request says s
   cls(panel(two.ids), "rq-open")[0].fire("click");
   await two.settle();
   assert.match(text(panel(two.ids)), /Could not read the request: no such run request waiting/);
+});
+
+// ---------------------------------------------------------------- W5: Health for v10, task chips in Mail
+test("Health: no work-released figure; the task-ID convention instead", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/health" });
+  await settle();
+  const t = text(ids["body-health"]);
+  assert.doesNotMatch(t, /Work released by the orchestrator/);
+  assert.match(t, /Task ID in filename/);
+});
+
+test("Mail: a letter whose name carries a task shows it as a chip, and the reader links to it on the Board", async () => {
+  const id = "2026-10-27-pipeworks-clock-t10-which-size-unit";
+  const mutate = (snap) => { snap.mail.unshift(Object.assign({}, snap.mail[0], { id, subject: "Which unit for the store's size", handled: false,
+    received_at: snap.now })); };
+  const { ids, settle } = await boot(mutate, { hash: "#/mail/" + id });
+  await settle();
+  const item = ids["body-mail"].all((n) => n.tag === "button" && /\bitem\b/.test(n.className) && /Which unit/.test(n.textContent))[0];
+  assert.equal(cls(item, "tchip")[0].textContent, "clock-t10");
+  assert.equal(item.all((n) => n.tag === "a").length, 0, "no link inside a button");
+  const link = ids["body-mail"].all((n) => n.tag === "a" && n.attrs.href === "#/board/clock-t10")[0];
+  assert.ok(link, "the reader links the task to the Board");
+  assert.equal(link.textContent, "clock-t10");
+  const other = ids["body-mail"].all((n) => n.tag === "button" && /\bitem\b/.test(n.className) && !/Which unit/.test(n.textContent));
+  assert.ok(other.length && other.every((b) => !cls(b, "tchip").length || cls(b, "tchip")[0].hidden), "no chip on a letter with no task");
 });

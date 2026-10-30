@@ -31,6 +31,9 @@ import letters_source  # noqa: E402
 TZ = datetime.timezone(datetime.timedelta(hours=-4))
 NOON = datetime.datetime(2026, 10, 12, 12, 0, tzinfo=TZ).timestamp()        # the sample's "today at noon"
 SAMPLE = os.path.join(REPO, "samples", "fleet-monitor-mail-health", "sample-mail-health.json")
+# The vault pages a factory may still name in its settings (vault.decision_log, vault.moved_paths): v11 reads them only
+# when named, never at a default path that assumes a layout; the decisions are Decisions/ notes (vault.decisions).
+LOG, MOVED = os.path.join("Old Pages", "Decision Log.md"), os.path.join("Old Pages", "Moved Paths.md")
 TRADES, DAEMONS = ("pipeworks", "parcels"), ("trove", "dragline", "sandpit", "graph")
 ASK_LINE = {"hands": "please run the install script", "decision": "which option do you approve",
             "awareness": "for your information"}
@@ -172,6 +175,16 @@ class Base(unittest.TestCase):
 
     def source(self, **kw):
         return hs.HealthSource(self.root, TZ, clock=self.clock, **kw)
+
+    def settings(self, **kw):
+        """The factory's vault settings for this test (decision_log, moved_paths, decisions), restored after."""
+        import copy
+        before = factory_site.SITE
+        site = copy.copy(before)
+        for k, v in kw.items():
+            setattr(site, k, v)
+        factory_site.use(site)
+        self.addCleanup(factory_site.use, before)
 
     def days(self, **kw):
         src = self.source(**kw)
@@ -322,7 +335,8 @@ class Rules(Base):
 
     def test_acknowledgements_design_sessions_and_old_names(self):
         os.makedirs(os.path.join(self.vault, "03 Registers", "shared"))
-        write(os.path.join(self.vault, hs.MOVED_PATHS), "| Old | New |\n|---|---|\n| `vault_prior/` | `vault/` |\n")
+        self.settings(moved_paths=MOVED)
+        write(os.path.join(self.vault, MOVED), "| Old | New |\n|---|---|\n| `vault_prior/` | `vault/` |\n")
         self.put("vault/2026-10-09-orchestrator-thanks-for-it.md")
         self.put("vault/2026-10-09-orchestrator-plan.md")
         self.put("claude_alpha/2026-10-09-vault_prior-brief.md")
@@ -427,13 +441,13 @@ class Vault(Base):
         ups, counts = hs.parse_decision_log(text)
         self.assertEqual(ups, [
             {"d": "2026-10-12", "short": "Orchestrator-only WOs", "name": "Work orders only from the orchestrator; vault sends tasks",
-             "status": "proposed", "kind": "mail", "moves": ["released", "plan"]},
+             "status": "proposed", "kind": "mail", "moves": ["plan"]},     # v11: released is no longer a figure
             {"d": "2026-10-10", "short": "Fleet move", "name": "Fleet move: names, envs, folders", "status": "", "kind": "baseline", "moves": []},
             {"d": "2026-10-05", "short": "Usage gate", "name": "Usage gate at 87%", "status": "", "kind": "other", "moves": [],
              "note": "usage, not mail"},
             {"d": "2026-09-28", "short": "Rebuild", "name": "Rebuild: review after merge, caps, write only when blocked or done",
              "status": "", "kind": "mail", "moves": ["words", "median", "ack"]}])
-        self.assertEqual(counts, {"entries": 4, "unknown_moves": 1, "skipped": 2})
+        self.assertEqual(counts, {"entries": 4, "unknown_moves": 2, "skipped": 2})
 
     def test_the_seven_seed_upgrades_give_the_samples(self):
         """vault tags the seed upgrades in the §10.6 grammar; the result is the sample's upgrade list."""
@@ -444,22 +458,85 @@ class Vault(Base):
             lines.append("- 2026-%s factory: %s | %s | kind: %s | moves: %s | status: %s" % (
                 u["d"], u["short"], u["name"], kind, ", ".join(u["moves"]), u["status"] or "in force"))
         ups, counts = hs.parse_decision_log("\n".join(lines))
-        want = [dict(u, d="2026-" + u["d"], status="proposed" if u["status"] else "") for u in raw]
+        # v11: a figure no longer kept (released) is dropped from moves and counted
+        want = [dict(u, d="2026-" + u["d"], status="proposed" if u["status"] else "",
+                     moves=[m for m in u["moves"] if m in hs.METRIC_IDS]) for u in raw]
         self.assertEqual(ups, want)
-        self.assertEqual(counts, {"entries": 7, "unknown_moves": 0, "skipped": 0})
+        self.assertEqual(counts, {"entries": 7, "unknown_moves": 1, "skipped": 0})
 
     def test_sources_say_what_was_read(self):
         self.put("vault/2026-10-11-orchestrator-a.md")
         src = self.source(vault=self.vault)
         src.compute()
         m = src.doc["sources"]["mail"]
-        self.assertEqual((m["moved_paths"], m["decision_log"], m["upgrades"]), ("missing", "missing", 0))
-        write(os.path.join(self.vault, hs.DECISION_LOG), "## 2026-10-10\n- factory: A | B | kind: mail | moves: x, words\n")
-        write(os.path.join(self.vault, hs.MOVED_PATHS), "- vault_prior → vault\n")
+        self.assertEqual((m["moved_paths"], m["decision_log"], m["decisions"], m["upgrades"]), ("off", "off", "missing", 0))
+        self.settings(decision_log=LOG, moved_paths=MOVED)
         src.compute()
         m = src.doc["sources"]["mail"]
-        self.assertEqual((m["moved_paths"], m["aliases"], m["decision_log"], m["upgrades"], m["unknown_moves"]),
-                         ("ok", 1, "ok", 1, 1))
+        self.assertEqual((m["moved_paths"], m["decision_log"]), ("missing", "missing"))
+        write(os.path.join(self.vault, LOG), "## 2026-10-10\n- factory: A | B | kind: mail | moves: x, words\n")
+        write(os.path.join(self.vault, MOVED), "- vault_prior → vault\n")
+        write(os.path.join(self.vault, "Decisions", "D-0001 C.md"), "2026-10-11 factory: C | D | kind: baseline\n")
+        src.compute()
+        m = src.doc["sources"]["mail"]
+        self.assertEqual((m["moved_paths"], m["aliases"], m["decision_log"], m["decisions"], m["upgrades"], m["unknown_moves"]),
+                         ("ok", 1, "ok", "ok", 2, 1))
+
+
+class Decisions(Base):
+    """W5 (v11): the upgrades are the factory: lines of the Decisions/ notes; the old Decision Log page only when named."""
+
+    def compute(self):
+        src = self.source(vault=self.vault)
+        src.compute()
+        return src.doc
+
+    def test_the_upgrades_are_the_decision_notes_factory_lines(self):
+        write(os.path.join(self.vault, "Decisions", "D-0001 Kit v10.md"),
+              "# D-0001 Kit v10\n\nWhy.\n\n2026-10-29 factory: v10 | Draft 3 | kind: not mail (roles) | status: in force\n")
+        write(os.path.join(self.vault, "Decisions", "D-0002 Ticks.md"), "# D-0002 Ticks\n\nNo factory line here.\n")
+        doc = self.compute()
+        self.assertEqual([(u["d"], u["short"], u["kind"]) for u in doc["upgrades"]], [("2026-10-29", "v10", "other")])
+        self.assertEqual(doc["sources"]["mail"]["decisions"], "ok")
+
+    def test_the_folder_is_vault_decisions(self):
+        self.settings(decisions="Records")
+        write(os.path.join(self.vault, "Records", "D-0001 A.md"), "2026-10-29 factory: v10 | A | kind: mail\n")
+        write(os.path.join(self.vault, "Decisions", "D-0002 B.md"), "2026-10-30 factory: v11 | B | kind: mail\n")
+        self.assertEqual([u["short"] for u in self.compute()["upgrades"]], ["v10"])
+
+    def test_a_factory_part_way_through_its_move_shows_both_once(self):
+        self.settings(decision_log=LOG)
+        write(os.path.join(self.vault, LOG), "## 2026-09-28\n- factory: v1 | Rebuild | kind: mail\n"
+                                             "- 2026-10-29 factory: v10 | Draft 3 | kind: not mail (roles)\n")
+        write(os.path.join(self.vault, "Decisions", "D-0001 Kit v10.md"), "2026-10-29 factory: v10 | Draft 3 | kind: not mail (roles)\n")
+        write(os.path.join(self.vault, "Decisions", "D-0002 Kit v11.md"), "2026-10-30 factory: v11 | The monitor | kind: not mail (monitor)\n")
+        self.assertEqual([u["short"] for u in self.compute()["upgrades"]], ["v11", "v10", "v1"])
+
+    def test_no_page_is_read_at_a_layout_s_default_path(self):
+        write(os.path.join(self.vault, "01 Method", "shared", "Decision Log.md"), "- 2026-10-10 factory: A | B | kind: mail\n")
+        write(os.path.join(self.vault, "03 Registers", "shared", "Moved Paths.md"), "- vault_prior → vault\n")
+        doc = self.compute()
+        self.assertEqual(doc["upgrades"], [])
+        self.assertEqual((doc["sources"]["mail"]["decision_log"], doc["sources"]["mail"]["moved_paths"],
+                          doc["sources"]["mail"]["aliases"]), ("off", "off", 0))
+
+
+class TaskIds(Base):
+    """W5 (v11): letters carry their task's ID (hooks/mailnames.py); Health counts the letter files that do."""
+
+    def test_a_task_id_in_a_letter_s_name_is_counted(self):
+        self.put("vault/2026-10-11-orchestrator-clock-t2-claimed.md")
+        self.put("orchestrator/2026-10-11-pipeworks-clock-t2-" + "wo-%d" % 7 + "-done.md")
+        self.put("amelia/2026-10-11-vault-clock-g2-ready-for-sign-off.md")
+        self.put("vault/2026-10-11-orchestrator-no-task-here.md")
+        self.assertEqual(self.days()["2026-10-11"]["task"], 3)
+
+    def test_released_is_gone_and_task_ids_are_a_figure(self):
+        self.assertNotIn("released", hs.METRIC_IDS, "under v10 only the orchestrator sends work orders")
+        self.assertIn("taskFile", hs.METRIC_IDS)
+        ups, counts = hs.parse_decision_log("- 2026-10-12 factory: v7 | X | kind: mail | moves: released, plan\n")
+        self.assertEqual((ups[0]["moves"], counts["unknown_moves"]), (["plan"], 1))
 
 
 class Schedule(Base):
@@ -532,7 +609,7 @@ class Served(unittest.TestCase):
         write(os.path.join(self.corr, "vault", "2026-10-11-orchestrator-a.md"))
         write(os.path.join(self.corr, "amelia", "2026-10-11-vault-b.md"), amelia_letter("vault", "decision"))
         self.vault = os.path.join(self.t.root, "vault")
-        write(os.path.join(self.vault, hs.DECISION_LOG), "- 2026-10-10 factory: A | B | kind: baseline\n")
+        write(os.path.join(self.vault, "Decisions", "D-0001 A.md"), "- 2026-10-10 factory: A | B | kind: baseline\n")
         self.clock = Clock(NOON)
 
     def test_api_health_needs_the_login_and_answers_the_document(self):
@@ -584,9 +661,11 @@ class Privacy(Base):
         self.put("amelia/2026-10-11-inspector-SLUG-CANARY-b.md",
                  "**From:** inspector\n**Subject:** SUBJ-CANARY\n**Asking for:** ASK-CANARY which one\n\nBODY-CANARY\n")
         self.put("_frozen/2026-10-11-vault-SLUG-CANARY-c.md", body)
-        write(os.path.join(self.vault, hs.DECISION_LOG),
+        self.settings(decision_log=LOG, moved_paths=MOVED)
+        write(os.path.join(self.vault, LOG),
               "## 2026-10-10\nLOG-CANARY a decision that is not for this screen\n- factory: Move | Fleet move | kind: baseline\n")
-        write(os.path.join(self.vault, hs.MOVED_PATHS), "LOG-CANARY\n- vault_prior → vault\n")
+        write(os.path.join(self.vault, MOVED), "LOG-CANARY\n- vault_prior → vault\n")
+        write(os.path.join(self.vault, "Decisions", "D-0002 Kit.md"), "LOG-CANARY why\n2026-10-11 factory: v2 | Kit | kind: mail\n")
 
     def check(self, text, where):
         for c in CANARIES:
@@ -614,7 +693,7 @@ class Privacy(Base):
         letters_opened = [p for p in opened if p.startswith(self.root)]
         self.assertEqual(letters_opened, [os.path.join(self.root, "amelia", "2026-10-11-inspector-SLUG-CANARY-b.md")])
         self.assertEqual(sorted(p for p in opened if p.startswith(self.vault)),
-                         sorted(os.path.join(self.vault, p) for p in (hs.MOVED_PATHS, hs.DECISION_LOG)))
+                         sorted(os.path.join(self.vault, p) for p in (MOVED, LOG, os.path.join("Decisions", "D-0002 Kit.md"))))
         self.assertLessEqual(sum(reads), letters_source.CHUNK * 2)        # the header block, not the letter
         # a second compute does not read the unchanged letter again
         opened.clear()
@@ -637,7 +716,7 @@ class Privacy(Base):
         self.assertNotIn(self.tmp, text)
         self.assertEqual(doc["days"][0]["ask"], [0, 1, 0, 0])            # the kind is kept, the line is not
         self.assertEqual(doc["wos"], [{"n": 5, "a": "2026-10-11", "b": "2026-10-11", "l": 1}])
-        self.assertEqual([u["short"] for u in doc["upgrades"]], ["Move"])
+        self.assertEqual([u["short"] for u in doc["upgrades"]], ["v2", "Move"])
         self.check("\n".join(store.db.iterdump()), "the history database")
         self.check(err.getvalue(), "stderr")
 
@@ -656,7 +735,8 @@ class Privacy(Base):
         vault = os.path.join(t.root, "PATH-CANARY", "vault")
         shutil.copytree(self.root, corr)
         shutil.copytree(self.vault, vault)
-        cmd = [sys.executable, os.path.join(REPO, "collector", "collector.py"), "--port", "0", "--config", t.factory_toml(),
+        toml = t.factory_toml(extra='[vault]\ndecision_log = "%s"\nmoved_paths = "%s"\n' % (LOG, MOVED))
+        cmd = [sys.executable, os.path.join(REPO, "collector", "collector.py"), "--port", "0", "--config", toml,
                "--meter", t.meter, "--status-cmd", t.status, "--socket", t.sock, "--correspondence", corr, "--vault", vault,
                "--no-history", "--poll-interval", "0.2"]
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=t.root)
@@ -665,7 +745,7 @@ class Privacy(Base):
         self.addCleanup(killer.cancel)
         self.addCleanup(lambda: p.poll() is None and p.kill())
         first = p.stdout.readline()
-        self.assertRegex(first, r"; health 4 letter files, 1 upgrades, 1 old names; ")
+        self.assertRegex(first, r"; health 4 letter files, 2 upgrades, 1 old names; ")
         login = p.stdout.readline()
         port, tok = re.fullmatch(r"open http://localhost:(\d+)/login#(\S+)\n", login).groups()
         hc = http.client.HTTPConnection("127.0.0.1", int(port), timeout=10)

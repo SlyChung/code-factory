@@ -22,6 +22,14 @@
     return { view: view, id: null };
   }
 
+  // A letter's Mail id (its file name without .md) -> the task's or goal's ID its name carries, else null. The kit's
+  // hooks/mailnames.py LETTER_RE: <date>-<sender>[-<task>][-wo-<n>]-<slug>; no slug word is task-shaped.
+  var LETTER_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9_]*-(?:((?:(?![tg][0-9]+-)[a-z0-9]+-)+?[tg][0-9]+)-)?(?:wo-[0-9]+-)?[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  function taskOf(id) {
+    var m = LETTER_RE.exec(String(id == null ? "" : id));
+    return m && m[1] ? m[1] : null;
+  }
+
   // Local time of the given Date: "Fri 09 Oct · 09:01:42" (24h).
   function formatClock(d) {
     return DAYS[d.getDay()] + " " + pad(d.getDate()) + " " + MONTHS[d.getMonth()] +
@@ -1148,7 +1156,7 @@
       foot: w.notWaiting.length ? "Not waiting on a reply: " + w.notWaiting.join(" · ") : "" };
   }
 
-  var api = { configure: configure, owner: owner, VIEWS: VIEWS, parseRoute: parseRoute, formatClock: formatClock, pageTitle: pageTitle,
+  var api = { configure: configure, owner: owner, VIEWS: VIEWS, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts, runningOf: runningOf, longRun: longRun,
     formatTokens: formatTokens, contextOf: contextOf,
