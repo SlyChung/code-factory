@@ -150,6 +150,15 @@ class App:
             except Exception as e:     # the type only
                 sys.stderr.write("history tick failed: %s\n" % type(e).__name__)
 
+    def board_loop(self, interval=board_source.CACHE_SECONDS):
+        """The board's own thread (review of #2): a slow vault never holds up the poll that feeds every other screen.
+        Each pass rebuilds the documents when they are older than the cache and keeps the day's goal counts."""
+        while not self.stop.wait(interval):
+            try:
+                self.poll_board()
+            except Exception as e:     # the type only: never a note's name or content
+                sys.stderr.write("board failed: %s\n" % type(e).__name__)
+
     def history_doc(self, query):
         """GET /api/history?from=ISO&to=ISO&bin=N. -> (status, body)."""
         if self.history is None:
@@ -282,10 +291,6 @@ class App:
             self.poll_health()
         except Exception as e:     # the type only, as for the letters
             sys.stderr.write("mail health failed: %s\n" % type(e).__name__)
-        try:
-            self.poll_board()
-        except Exception as e:     # the type only: never a note's name or content
-            sys.stderr.write("board failed: %s\n" % type(e).__name__)
         snap = self.snapshot()
         for name, value in (("usage", snap["usage"]), ("data_stack", snap["data_stack"]), ("sources", snap["sources"])):
             blob = json.dumps(value, ensure_ascii=False)
@@ -706,6 +711,8 @@ def main(argv=None):
     threading.Thread(target=app.mail_loop, daemon=True).start()
     if history is not None:
         threading.Thread(target=app.history_loop, daemon=True).start()
+    if app.board is not None:
+        threading.Thread(target=app.board_loop, daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
     if app.letters is None:
         letters = "off"

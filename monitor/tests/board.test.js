@@ -169,3 +169,14 @@ test("a waiting request's row: its line, the root mark, the owner-run test, its 
   const plain = B.requestRow(Object.assign({}, q, { user: "amelia", root: false, output: null, notify: null, owner_test: false }), "2026-10-30");
   assert.equal(plain.test, null);
 });
+
+// ---------------------------------------------------------------- review of #2, item 7: what the inspector reported
+test("the sign-off line: the phase's own requirements as the inspector recorded them", () => {
+  const g = (reqs) => ({ requirements: reqs });
+  assert.equal(B.signoffLine(g([{ id: "a-g1-r1", result: "passing", commit: "abc1234" }, { id: "a-g1-r2", result: "passing", commit: "abc1234" },
+    { id: "a-g1-r3", result: "passing", commit: "abc1234" }])), "3 of 3 requirements passing at abc1234");
+  assert.equal(B.signoffLine(g([{ id: "a-g1-r1", result: "passing", commit: "abc1234" }, { id: "a-g1-r2", result: "failing", commit: "def5678" }])),
+    "1 of 2 requirements passing");
+  assert.equal(B.signoffLine(g([{ id: "a-g1-r1", result: null, commit: null }])), "no record from the inspector yet");
+  assert.equal(B.signoffLine(g([])), "no requirements of its own");
+});

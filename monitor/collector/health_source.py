@@ -359,8 +359,8 @@ def _carries_task(name):
     return bool(named and named["task"])
 
 
-def read_upgrades(vault):
-    """The factory upgrades: the factory: lines of the decision notes in vault.decisions, then of the page
+def read_upgrades(vault, decisions=None):
+    """The factory upgrades: the factory: lines of the decision notes in decisions (default vault.decisions), then of the page
     vault.decision_log names (only when it does), the same upgrade (day, short name) once. -> (upgrades, newest first,
     {decisions, decision_log: "ok" | "missing" | "off", upgrades, unknown_moves, skipped_entries})."""
     src = {"decisions": "missing", "decision_log": "off", "upgrades": 0, "unknown_moves": 0, "skipped_entries": 0}
@@ -374,7 +374,7 @@ def read_upgrades(vault):
             if (u["d"], u["short"]) not in seen:
                 seen.add((u["d"], u["short"]))
                 ups.append(u)
-    folder = os.path.join(vault, site.SITE.decisions or "Decisions")
+    folder = os.path.join(vault, decisions or site.SITE.decisions or "Decisions")
     try:
         if stat.S_ISDIR(os.lstat(folder).st_mode):
             src["decisions"] = "ok"

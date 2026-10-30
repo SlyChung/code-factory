@@ -975,8 +975,9 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-board .bd-banner { margin: 16px var(--gutter) 0; padding: 14px 18px; border: 2px solid var(--wait);
   background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--wait) 16%, var(--row)) 0 8px, var(--row) 8px 16px); }
 #view-board .bd-banner p, #view-board .bd-banner a { margin: 0; display: block; }
-#view-board .bd-banner-k { font-family: var(--font-cond); font-size: 15px; font-weight: 700; letter-spacing: .16em; color: var(--wait); }
-#view-board .bd-banner-t { margin-top: 4px; font-size: 18px; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+#view-board .bd-banner-k { font-family: var(--font-cond); font-size: 20px; font-weight: 700; letter-spacing: .16em; color: var(--wait); }
+#view-board .bd-banner-t { margin-top: 4px; font-size: 28px; font-weight: 600; line-height: 1.2; color: var(--fg); overflow-wrap: anywhere; }
+#view-board .bd-banner-r { margin-top: 6px; font-family: var(--font-mono); font-size: 16px; font-weight: 600; color: var(--fg); }
 #view-board a.bd-banner-t { text-decoration: underline; text-underline-offset: 3px; }
 #view-board .bd-banner-s { margin-top: 2px; font-size: 13px; color: var(--muted); }
 #view-board .bd-goal { margin: 16px var(--gutter) 0; padding: 16px 18px; background: var(--row); border: 1px solid var(--line); border-left: 4px solid var(--good); color: var(--fg); }
@@ -1177,3 +1178,10 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-board .rq-handled ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
 #view-board .rq-handled li { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; }
 #view-board .rq-v { overflow-wrap: anywhere; }
+
+/* review of #2: breaks in earlier phases, and the handled requests when nothing waits */
+#view-board .bd-older { margin: 14px var(--gutter) 0; padding: 10px 14px; border: 1px solid var(--stale); border-left: 4px solid var(--stale); background: var(--row); }
+#view-board .bd-older-k { margin: 0 0 4px; font-family: var(--font-cond); font-size: 12.5px; font-weight: 700; letter-spacing: .12em; color: var(--stale); text-transform: uppercase; }
+#view-board .bd-older ul { margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+#view-board .bd-older-go { display: inline-block; margin-top: 6px; font-size: 13px; color: var(--good); }
+#view-board .bd > .rq-handled { margin: 14px var(--gutter) 0; }

@@ -112,7 +112,9 @@ ASCII written out (`<U+202E RIGHT-TO-LEFT OVERRIDE>`), the console's warnings, a
 and `factory deny <id> "<reason>"`, each with a Copy button. Nothing on the page runs, denies or changes anything:
 the owner does that at a terminal. The requests handled in the last 7 days are listed under, with their verdicts. The
 dev server has no `/api/runs` (a request's text names a real folder), so there the panel says it could not read one. A fresh visit
-opens the first row; `#/board/<task>` opens that one. Notes the collector could not read are listed by name at the foot.
+opens the first row; `#/board/<task>` opens that one. The sign-off banner also says what the inspector recorded for the
+phase's own requirements (`1 of 1 requirements passing at 0b1c2d3`), in the largest text on the Board; a requirement
+broken after done in another phase is listed under the tasks, with a link to the Roadmap (the review of #2). Notes the collector could not read are listed by name at the foot.
 On a phone each row stacks: the task and its state, then its holds and orders.
 
 `static/board-logic.js` is pure, tested in `tests/board.test.js` against the board sample; `static/board.js` draws with

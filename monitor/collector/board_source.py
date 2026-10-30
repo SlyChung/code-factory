@@ -17,6 +17,7 @@ is served written out as the console prints it (visible()); its command block is
 A note that cannot be read as its format says is counted and named (its path in the vault) in `sources`, never fatal.
 Standard library only."""
 import datetime
+import heapq
 import os
 import re
 import stat
@@ -39,6 +40,7 @@ DECISIONS = "Decisions"                          # vault.decisions
 MAX_BYTES = 256 * 1024                           # a note larger than this is not read (and is named)
 MAX_NOTES = 5000                                 # notes of one kind read at once; past this they are counted
 CACHE_SECONDS = 10.0                             # a document is rebuilt at most this often
+MAX_AFTER = 50                                   # a goal naming more phases before it than this is not read
 GOAL_STATES = ("planned", "working", "ready for review", "accomplished")
 TASK_STATES = ("planned", "open", "claimed", "held", "proposed done", "done")
 SECTION_STATES = ("planned", "built", "pending")
@@ -212,6 +214,8 @@ def parse_goal(text, nid):
     state = props.get("state", "")
     if state not in GOAL_STATES:
         raise Malformed("state is not a goal's")
+    if len(props.get("after", [])) > MAX_AFTER:
+        raise Malformed("after: names more than %d phases" % MAX_AFTER)
     target = props.get("target") or None
     if target is not None and not TARGET_RE.match(target):
         raise Malformed("target is not a date, a month or later")
@@ -320,11 +324,19 @@ class Problems:
             self.named.append({"note": rel, "why": why})
 
 
-def _notes(folder, recursive=False):
-    """-> sorted [(rel inside folder, path)] of the .md files; [] when the folder is missing."""
+OUTSIDE = "outside"
+
+
+def _notes(folder, recursive=False, vault=None):
+    """-> sorted [(rel inside folder, path)] of the .md files; None when the folder is missing; OUTSIDE when it, or a
+    folder on the way to it, is a link that leads out of the vault (review of #2: only the last part was checked)."""
     out = []
     if not os.path.isdir(folder) or os.path.islink(folder):
         return None
+    if vault is not None:
+        root = os.path.realpath(vault)
+        if not (os.path.realpath(folder) + os.sep).startswith(root + os.sep):
+            return OUTSIDE
     for top, dirs, files in os.walk(folder, followlinks=False):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".")) if recursive else []
         for f in sorted(files):
@@ -339,10 +351,12 @@ def read_vault(vault, decisions=DECISIONS):
     goals, tasks, specs, conf, ups = {}, {}, {}, {}, []
 
     def each(sub, parse, into, recursive=False, keyed=True):
-        found = _notes(os.path.join(vault, sub), recursive)
-        if found is None:
+        found = _notes(os.path.join(vault, sub), recursive, vault=vault)
+        if found is None or found == OUTSIDE:
             missing.append(sub.replace(os.sep, "/"))
             counts[sub.replace(os.sep, "/")] = 0
+            if found == OUTSIDE:
+                problems.add(sub.replace(os.sep, "/"), "a link out of the vault, not read")
             return
         counts[sub.replace(os.sep, "/")] = len(found)
         for rel, path in found[:MAX_NOTES]:
@@ -376,12 +390,7 @@ def read_vault(vault, decisions=DECISIONS):
             problems.add("%s/%s.md" % (TASKS.replace(os.sep, "/"), tid), "its goal is not on the board")
             del tasks[tid]
     import health_source
-    before = site.SITE.decisions
-    site.SITE.decisions = decisions
-    try:
-        ups, found = health_source.read_upgrades(vault)      # Health's own source, the old page too when named (W5)
-    finally:
-        site.SITE.decisions = before
+    ups, found = health_source.read_upgrades(vault, decisions)    # Health's own source, the old page too when named (W5)
     if found["decisions"] == "missing":
         missing.append(decisions)
     return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups,
@@ -483,21 +492,33 @@ def order_goals(goals, problems):
     if len(current) > 1:
         for g in current[1:]:
             problems.add("%s/%s.md" % (GOALS.replace(os.sep, "/"), g["id"]), "a second current phase: phases run one at a time")
-    planned = [g for g in goals.values() if g["state"] == "planned"]
-    placed = {g["id"] for g in acc + current}
-    out_planned, left = [], sorted(planned, key=lambda g: (g["target"] or "~", g["id"]))
-    while left:
-        ready = [g for g in left if all(a in placed or a not in goals for a in g["after"])]
-        if not ready:      # a loop in after: what is left goes by target, and is named
-            for g in left:
-                problems.add("%s/%s.md" % (GOALS.replace(os.sep, "/"), g["id"]), "after: runs in a loop")
-            out_planned.extend(left)
-            break
-        g = ready[0]
-        out_planned.append(g)
-        placed.add(g["id"])
-        left.remove(g)
-    return acc, current[:1], out_planned
+    # The planned ones in one pass over the goals and their after: lists (review of #2: the old scan was quadratic):
+    # each waits only on planned goals it names; a goal is placed, earliest target first, once all of those are.
+    planned = {g["id"]: g for g in goals.values() if g["state"] == "planned"}
+    waiting = {gid: 0 for gid in planned}
+    then = {gid: [] for gid in planned}
+    for gid, g in planned.items():
+        for a in set(g["after"]):
+            if a in planned and a != gid:
+                waiting[gid] += 1
+                then[a].append(gid)
+            elif a == gid:
+                waiting[gid] += 1      # after itself: a loop of one
+    key = lambda g: (g["target"] or "~", g["id"])  # noqa: E731
+    ready = [(key(planned[gid]), gid) for gid, n in waiting.items() if n == 0]
+    heapq.heapify(ready)
+    out_planned = []
+    while ready:
+        _, gid = heapq.heappop(ready)
+        out_planned.append(planned[gid])
+        for nxt in then[gid]:
+            waiting[nxt] -= 1
+            if waiting[nxt] == 0:
+                heapq.heappush(ready, (key(planned[nxt]), nxt))
+    left = sorted((planned[gid] for gid, n in waiting.items() if n > 0), key=key)
+    for g in left:                 # a loop in after: what is left goes by target, and is named
+        problems.add("%s/%s.md" % (GOALS.replace(os.sep, "/"), g["id"]), "after: runs in a loop")
+    return acc, current[:1], out_planned + left
 
 
 class Derive:
@@ -619,9 +640,17 @@ class Derive:
         line = acc + current + planned
         goal = current[0] if current else None
         rows = [self.task_row(t) for t in self.goal_tasks(goal["id"])] if goal else []
+        # review of #2, item 8: the summary counts the phase on screen; a break in another phase is listed under it
         summary = {"tasks": len(rows), "you": 0, "stuck": 0, "others": 0, "moving": 0,
-                   "broken": sum(1 for t in self.v["tasks"].values() for r in t["requirements"]
-                                 if t["state"] == "done" and (self.results.get(r["id"]) or {}).get("result") == "failing")}
+                   "broken": sum(len(r["broken"]) for r in rows)}
+        elsewhere = []
+        for t in sorted(self.v["tasks"].values(), key=lambda t: (t["goal"], t["rank"], t["id"])):
+            if goal and t["goal"] == goal["id"]:
+                continue
+            ids = [r["id"] for r in t["requirements"]
+                   if t["state"] == "done" and (self.results.get(r["id"]) or {}).get("result") == "failing"]
+            if ids:
+                elsewhere.append({"task": t["id"], "goal": t["goal"], "requirements": ids})
         for r in rows:
             first = r["holds"][0]["kind"] if r["holds"] else None
             if first == "you":
@@ -636,7 +665,7 @@ class Derive:
         if card and card["signoff"] is not None:
             summary["you"] += 1
         return {"phase": {"index": line.index(goal) + 1 if goal else None, "of": len(line)}, "goal": card,
-                "tasks": rows, "summary": summary, "queue": self.queue}, problems.named
+                "tasks": rows, "summary": summary, "broken_elsewhere": elsewhere, "queue": self.queue}, problems.named
 
     def roadmap(self):
         problems = Problems()

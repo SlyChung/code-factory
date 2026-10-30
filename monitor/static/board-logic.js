@@ -162,6 +162,20 @@
     return [out, odd];
   }
 
+  // The sign-off banner's line (review of #2, item 7): what the inspector recorded for the phase's own requirements, in
+  // the goal's conformance note. "3 of 3 requirements passing at abc1234" when every row was read at one commit.
+  function signoffLine(goal) {
+    var reqs = (goal && goal.requirements) || [];
+    if (!reqs.length) return "no requirements of its own";
+    var known = reqs.filter(function (r) { return r.result !== null && r.result !== undefined; });
+    if (!known.length) return "no record from the inspector yet";
+    var passing = reqs.filter(function (r) { return r.result === "passing"; }).length;
+    var commits = {};
+    known.forEach(function (r) { if (r.commit) commits[r.commit] = true; });
+    var one = Object.keys(commits).length === 1 && known.length === reqs.length ? Object.keys(commits)[0] : null;
+    return passing + " of " + reqs.length + " requirements passing" + (one ? " at " + one : "");
+  }
+
   // A waiting request's row on the panel (its fields as the collector wrote them out).
   function requestRow(q, day) {
     var test = q.owner_test || q.output ? "owner-run test → " + q.output + (q.notify ? " · notify " + q.notify : "") : null;
@@ -226,7 +240,7 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, visible: visible, requestRow: requestRow, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { KINDS: KINDS, visible: visible, requestRow: requestRow, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

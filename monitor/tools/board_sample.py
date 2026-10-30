@@ -3,7 +3,8 @@
 
 Copies samples/fleet-monitor-board/ into a temp dir, runs the real board source (collector/board_source.py) over it at
 the sample's moment (Fri 30 Oct 2026 12:00, UTC-4) with the toy factory's settings, and returns GET /api/board and GET
-/api/roadmap. With --write it saves them as sample-board.json and sample-roadmap.json beside the sample, which the page's
+/api/roadmap, and the board of a variant whose phase is ready for review. With --write it saves them as sample-board.json,
+sample-roadmap.json and sample-board-signoff.json beside the sample, which the page's
 tests and tools/serve_sample.py read; tests/test_board_source.py checks the saved files are what this builds.
 
     python3 tools/board_sample.py [--write]
@@ -29,11 +30,45 @@ TZ = datetime.timezone(datetime.timedelta(hours=-4))
 NOON = datetime.datetime(2026, 10, 30, 12, 0, tzinfo=TZ).timestamp()
 SAMPLE = os.path.join(_samples.SAMPLES, "fleet-monitor-board")
 CREW = {"store": "pipeworks", "clock": "pipeworks", "ledger": "parcels"}
-FILES = ("sample-board.json", "sample-roadmap.json")
+FILES = ("sample-board.json", "sample-roadmap.json", "sample-board-signoff.json")
+
+
+def ready_for_review(root):
+    """The sign-off variant (review of #2, item 7): the phase's tasks done, the phase ready for review, the inspector's
+    note for the goal's own requirement, and the vault's letter to the owner asking for the sign-off."""
+    import re
+    vault = os.path.join(root, "vault")
+    tasks = os.path.join(vault, "Board", "Tasks")
+    for name in os.listdir(tasks):
+        path = os.path.join(tasks, name)
+        with open(path) as h:
+            text = h.read()
+        if 'goal: "[[clock-g2]]"' in text:
+            with open(path, "w") as h:
+                h.write(re.sub(r"(?m)^state: .*$", "state: done", text))
+    goal = os.path.join(vault, "Board", "Goals", "clock-g2.md")
+    with open(goal) as h:
+        text = h.read()
+    with open(goal, "w") as h:
+        h.write(text.replace("state: working", "state: ready for review"))
+    with open(os.path.join(vault, "Conformance", "clock-g2.md"), "w") as h:
+        h.write('---\ntype: conformance\ntask: "[[clock-g2]]"\naccepted: 0b1c2d3\ntags: [conformance]\n---\n\n# clock-g2\n\n'
+                "| Requirement | Test | Result | Commit |\n| --- | --- | --- | --- |\n"
+                "| clock-g2-r1 | tests/test_system.py::test_no_job_outside_the_clock | passing | 0b1c2d3 |\n")
+    with open(os.path.join(root, "correspondence", "amelia", "2026-10-29-vault-clock-g2-ready-for-sign-off.md"), "w") as h:
+        h.write("**From:** vault\n**To:** amelia\n**Date:** 2026-10-29\n**Subject:** clock-g2 is ready for your sign-off\n"
+                "**Asking for:** a decision: sign the phase off\n\nAn invented letter for the toy factory's board sample.\n")
 
 
 def build():
-    """-> (board, roadmap) for the sample."""
+    """-> (board, roadmap, the board of the sign-off variant) for the sample."""
+    board, roadmap = build_one()
+    signoff, _ = build_one(ready_for_review)
+    return board, roadmap, signoff
+
+
+def build_one(change=None):
+    """-> (board, roadmap) for the sample, after change(root) when given."""
     previous = factory_site.SITE
     factory_site.use(_samples.toy_site())
     root = os.path.realpath(tempfile.mkdtemp(prefix="board-sample-"))
@@ -47,6 +82,8 @@ def build():
                     text = h.read()
                 with open(path, "w") as h:
                     h.write(text.replace("@ROOT@", root))
+        if change is not None:
+            change(root)
         toml = os.path.join(root, "factory.toml")
         with open(toml, "w") as h:
             h.write(_samples.toy_factory_toml(root))
@@ -69,14 +106,14 @@ def dump(doc):
 
 
 def main(argv):
-    board, roadmap = build()
+    docs = build()
     if "--write" in argv:
-        for name, doc in zip(FILES, (board, roadmap)):
+        for name, doc in zip(FILES, docs):
             with open(os.path.join(SAMPLE, name), "w") as h:
                 h.write(dump(doc))
         print("wrote %s" % ", ".join(FILES))
     else:
-        sys.stdout.write(dump({"board": board, "roadmap": roadmap}))
+        sys.stdout.write(dump(dict(zip(("board", "roadmap", "signoff"), docs))))
 
 
 if __name__ == "__main__":

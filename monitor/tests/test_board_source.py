@@ -306,6 +306,100 @@ class Sources(Board):
         self.assertEqual(doc["goal"]["id"], "clock-g2", "the one that started first stays current")
 
 
+class Review(Board):
+    """The review of #2 (claude_code_dev for the owner, 2026-10-30), items 1, 3, 4 and 8."""
+
+    def test_1_ordering_is_linear_in_the_goals_and_their_after_lists(self):
+        import time as _time
+        chain = {}
+        for i in range(4000):       # a plain chain, targets reversed so a scan from the front finds one ready goal a pass
+            gid = "chain-g%d" % i
+            chain[gid] = {"id": gid, "state": "planned", "target": "2027-%02d" % (12 - i % 12), "accomplished": None,
+                          "started": None, "after": ["chain-g%d" % (i - 1)] if i else []}
+        t0 = _time.perf_counter()
+        _, _, planned = bs.order_goals(chain, bs.Problems())
+        self.assertLess(_time.perf_counter() - t0, 0.5, "4,000 goals in a chain")
+        self.assertEqual([g["id"] for g in planned[:3]], ["chain-g0", "chain-g1", "chain-g2"])
+        wide = {}
+        for i in range(600):
+            gid = "wide-g%d" % i
+            wide[gid] = {"id": gid, "state": "planned", "target": None, "accomplished": None, "started": None,
+                         "after": ["nowhere-g%d" % j for j in range(bs.MAX_AFTER)]}
+        t0 = _time.perf_counter()
+        bs.order_goals(wide, bs.Problems())
+        self.assertLess(_time.perf_counter() - t0, 0.5, "600 goals, each after the most unknown goals a note may name")
+
+    def test_1_a_goal_naming_too_many_phases_before_it_is_named_not_read(self):
+        many = ", ".join('"[[nowhere-g%d]]"' % j for j in range(bs.MAX_AFTER + 1))
+        self.edit("vault/Board/Goals/ledger-g1.md", 'after: ["[[clock-g3]]"]', "after: [%s]" % many)
+        doc = self.roadmap()
+        self.assertNotIn("ledger-g1", [g["id"] for g in doc["goals"]])
+        named = {p["note"]: p["why"] for p in doc["sources"]["board"]["named"]}
+        self.assertEqual(named["Board/Goals/ledger-g1.md"], "after: names more than %d phases" % bs.MAX_AFTER)
+
+    def test_1_the_poll_never_builds_the_board(self):
+        import time as _time
+        t = Tree()
+        self.addCleanup(t.close)
+        t.write_meter()
+        src = self.source()
+        built = []
+        real = src.build
+
+        def slow():
+            built.append(1)
+            _time.sleep(1.5)
+            return real()
+        src.build = slow
+        app = t.app(clock=self.clock, board=src)
+        t0 = _time.perf_counter()
+        app.poll_once()
+        self.assertLess(_time.perf_counter() - t0, 1.0, "the poll thread does not wait on the vault")
+        self.assertEqual(built, [])
+        self.assertTrue(callable(app.board_loop), "the board is rebuilt on its own thread")
+
+    def test_3_a_linked_folder_is_not_followed_out_of_the_vault(self):
+        outside = os.path.join(self.root, "elsewhere")
+        shutil.move(self.P("vault", "Board"), outside)
+        os.symlink(outside, self.P("vault", "Board"))
+        doc = self.board()
+        self.assertEqual(doc["sources"]["board"]["goals"], 0)
+        named = {p["note"]: p["why"] for p in doc["sources"]["board"]["named"]}
+        self.assertEqual(named["Board/Goals"], "a link out of the vault, not read")
+        self.assertIn("Board/Goals", doc["sources"]["board"]["missing"])
+
+    def test_4_a_fifo_in_the_queue_never_blocks(self):
+        import threading
+        fifo = self.P("correspondence", "runs", "2026-10-29-parcels-clock-t5-blocker.md")
+        os.mkfifo(fifo)
+        out = {}
+        th = threading.Thread(target=lambda: out.update(doc=self.source().run_doc("2026-10-29-parcels-clock-t5-blocker")),
+                              daemon=True)
+        th.start()
+        th.join(5)
+        self.assertFalse(th.is_alive(), "GET /api/runs/<id> on a FIFO hung")
+        self.assertEqual(out["doc"], (404, {"error": "no such run request waiting"}))
+        import fleetruns
+        th = threading.Thread(target=lambda: out.update(parse=self._parse(fleetruns, fifo)), daemon=True)
+        th.start()
+        th.join(5)
+        self.assertFalse(th.is_alive(), "fleetruns.parse on a FIFO hung")
+        self.assertEqual(out["parse"], "Invalid")
+
+    def _parse(self, fleetruns, path):
+        try:
+            fleetruns.parse(self.config, path)
+            return "parsed"
+        except fleetruns.Invalid:
+            return "Invalid"
+
+    def test_8_the_summary_counts_the_current_phase_and_older_breaks_are_listed(self):
+        self.edit("vault/Conformance/clock-t1.md", "| passing |", "| failing |")
+        doc = self.board()
+        self.assertEqual(doc["summary"]["broken"], 1, "clock-t2-r1 only: the phase on screen")
+        self.assertEqual(doc["broken_elsewhere"], [{"task": "clock-t1", "goal": "clock-g1", "requirements": ["clock-t1-r1"]}])
+
+
 class Queue(Board):
     def test_the_waiting_requests_as_the_console_reads_them(self):
         q = self.board()["queue"]
@@ -456,6 +550,18 @@ class Sample(unittest.TestCase):
         for name, doc in zip(board_sample.FILES, board_sample.build()):
             with open(os.path.join(SAMPLE, name)) as h:
                 self.assertEqual(h.read(), board_sample.dump(doc), name + ": run tools/board_sample.py --write")
+
+
+class SignoffSample(unittest.TestCase):
+    def test_the_sample_has_a_phase_ready_for_review(self):
+        # review of #2, item 7: the banner is in the samples and the tests
+        with open(os.path.join(SAMPLE, "sample-board-signoff.json")) as h:
+            doc = json.load(h)
+        self.assertEqual(doc["goal"]["state"], "ready for review")
+        self.assertEqual(doc["goal"]["signoff"], {"mail_id": "2026-10-29-vault-clock-g2-ready-for-sign-off"})
+        self.assertEqual([(r["id"], r["result"], r["commit"]) for r in doc["goal"]["requirements"]],
+                         [("clock-g2-r1", "passing", "0b1c2d3")])
+        self.assertEqual({t["state"] for t in doc["tasks"]}, {"done"})
 
 
 class Privacy(Board):

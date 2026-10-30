@@ -63,3 +63,13 @@ test("app.css: every .v-title rule is scoped under .view so the tag rule `.view 
   assert.ok(rules.length >= 2, "desktop and phone .v-title rules");
   for (const m of rules) assert.ok(m[2], ".v-title rule must be written .view .v-title");
 });
+
+test("the sign-off banner's text is the largest on the Board (review of #2, item 7)", () => {
+  const css = read(path.join(sdir, "app.css"));
+  const size = (sel) => { const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{[^}]*font-size:\\s*(\\d+(?:\\.\\d+)?)px").exec(css); return m ? +m[1] : null; };
+  const banner = size("#view-board .bd-banner-t");
+  assert.ok(banner, "the banner title has a size");
+  const board = [...css.matchAll(/#view-board [^{]*\{[^}]*font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => +m[1]);
+  assert.equal(Math.max(...board), banner, "nothing on the Board is larger than the banner's text");
+  assert.ok(size("#view-board .bd-banner-k") > size("#view-board .bd-goal-t") - 1, "the kicker is not dwarfed by the phase's title");
+});

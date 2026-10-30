@@ -20,6 +20,7 @@ const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health", "board
 // The board sample as the collector builds it (tools/board_sample.py), v11.
 const boardSample = () => S.load("fleet-monitor-board", "sample-board.json");
 const roadmapSample = () => S.load("fleet-monitor-board", "sample-roadmap.json");
+const signoffSample = () => S.load("fleet-monitor-board", "sample-board-signoff.json");
 // GET /api/runs/<id> for the sample's waiting request, with a right-to-left override in its block (W4).
 const RUN_TEXT = "---\ntask: clock-t5\nwo: none\nfrom: parcels\npurpose: run the ledger's load test, which needs root\ncwd: /srv/toy\n" +
   "user: root\nchanges: nothing\nundo: none\noutput: clock-t5-load.txt\nnotify: inspector\n---\n\n```sh\nsudo echo load\u202etest\n```\n";
@@ -1574,14 +1575,14 @@ test("Board: a hold on a letter takes its subject from Mail and links to it", as
   assert.match(text(hold), new RegExp("WAITING ON YOU" + subject + "pipeworks · 3 d"));
 });
 
-test("Board: the goal awaiting sign-off shows the amber banner first", async () => {
-  const board = () => { const d = boardSample(); d.goal.signoff = { mail_id: "2026-10-29-vault-clock-g2-ready" }; d.goal.state = "ready for review";
-    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+test("Board: the goal awaiting sign-off shows the amber banner first, with what the inspector reported", async () => {
+  const board = () => Promise.resolve({ ok: true, json: () => Promise.resolve(signoffSample()) });
   const { ids, settle } = await boot(null, { hash: "#/board", board });
   await settle();
   const ban = cls(bd(ids), "bd-banner");
   assert.equal(ban.length, 1);
-  assert.match(text(ban[0]), /READY FOR YOUR SIGN-OFFThe phase is ready for your sign-offclock-g2 · The store commits each tick/);
+  assert.match(text(ban[0]), /READY FOR YOUR SIGN-OFFThe phase is ready for your sign-off1 of 1 requirements passing at 0b1c2d3clock-g2 · The store commits each tick/);
+  assert.equal(cls(ban[0], "bd-banner-t")[0].attrs.href, "#/mail/2026-10-29-vault-clock-g2-ready-for-sign-off");
   assert.equal(cls(bd(ids), "bd")[0].children[1], ban[0], "right under the summary, above the phase");
 });
 
@@ -1730,11 +1731,13 @@ test("Run queue: nothing on the page changes state: no POST, no button that runs
   assert.equal(panel(ids).all((n) => n.tag === "button" && /\b(run|deny)\b/i.test(n.textContent)).length, 0, "no button runs or denies");
 });
 
-test("Run queue: no panel while nothing waits; a failed read of a request says so", async () => {
+test("Run queue: no panel while nothing waits, the handled list still shown; a failed read of a request says so", async () => {
   const empty = () => { const d = boardSample(); d.queue = []; return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
   const one = await boot(null, { hash: "#/board", board: empty });
   await one.settle();
   assert.equal(panel(one.ids), undefined);
+  // review of #2: the handled list no longer disappears with the panel
+  assert.match(text(cls(bd(one.ids), "rq-handled")[0]), /Handled in the last 7 days.*clock-t2.*ran, exit 0/);
   const runs = () => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({ error: "no such run request waiting" }) });
   const two = await boot(null, { hash: "#/board", runs });
   await two.settle();
@@ -1766,4 +1769,16 @@ test("Mail: a letter whose name carries a task shows it as a chip, and the reade
   assert.equal(link.textContent, "clock-t10");
   const other = ids["body-mail"].all((n) => n.tag === "button" && /\bitem\b/.test(n.className) && !/Which unit/.test(n.textContent));
   assert.ok(other.length && other.every((b) => !cls(b, "tchip").length || cls(b, "tchip")[0].hidden), "no chip on a letter with no task");
+});
+
+test("Board: a break in an earlier phase is listed under the tasks, not counted in the phase's summary (review of #2, item 8)", async () => {
+  const board = () => { const d = boardSample(); d.broken_elsewhere = [{ task: "clock-t1", goal: "clock-g1", requirements: ["clock-t1-r1"] }];
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/board", board });
+  await settle();
+  const older = cls(bd(ids), "bd-older")[0];
+  assert.match(text(older), /Broken after done in earlier phases.*clock-t1-r1.*clock-t1.*clock-g1/);
+  assert.equal(older.all((n) => n.tag === "a")[0].attrs.href, "#/roadmap");
+  const wrap = cls(bd(ids), "bd")[0];
+  assert.ok(wrap.children.indexOf(older) > wrap.children.indexOf(cls(bd(ids), "bd-rows")[0]), "below the tasks");
 });

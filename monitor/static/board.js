@@ -66,6 +66,8 @@
       d.tasks.forEach(function (t) { rows.appendChild(row(t, day)); });
       wrap.appendChild(rows);
     }
+    if (d.broken_elsewhere && d.broken_elsewhere.length) wrap.appendChild(olderBreaks(d.broken_elsewhere));
+    if ((!d.queue || !d.queue.length) && d.handled && d.handled.length) wrap.appendChild(handledList(d.handled));
     wrap.appendChild(sources(d));
     if (S.state === "fail") wrap.appendChild(el("p", "bd-note bad", "Refresh failed: " + S.error + " (showing the last board read)"));
     b.appendChild(wrap);
@@ -98,6 +100,7 @@
     n.setAttribute("role", "status");
     append(n, [el("p", "bd-banner-k", box.kicker),
       box.href ? link(box.href, "bd-banner-t", box.text) : el("p", "bd-banner-t", box.text),
+      el("p", "bd-banner-r", B.signoffLine(g)),          // what the inspector reported (review of #2, item 7)
       el("p", "bd-banner-s", g.id + " · " + g.title)]);
     return n;
   }
@@ -219,17 +222,35 @@
       if (st) row.appendChild(runView(r.id, st));
       n.appendChild(row);
     });
-    if (d.handled && d.handled.length) {
-      var h = el("div", "rq-handled");
-      h.appendChild(el("p", "rq-hk", "Handled in the last 7 days"));
-      var ul = el("ul");
-      d.handled.forEach(function (x) {
-        ul.appendChild(append(el("li"), [el("span", "bd-id", x.task || ""), el("span", "rq-from", x.from), el("span", "rq-v", x.verdict || "no verdict"),
-          el("span", "rq-age", x.date)]));
-      });
-      h.appendChild(ul);
-      n.appendChild(h);
-    }
+    if (d.handled && d.handled.length) n.appendChild(handledList(d.handled));
+    return n;
+  }
+
+  // The requests handled in the last 7 days, with their verdicts: in the panel while something waits, else under the
+  // tasks (review of #2: they no longer vanish with the panel).
+  function handledList(handled) {
+    var h = el("div", "rq-handled");
+    h.appendChild(el("p", "rq-hk", "Handled in the last 7 days"));
+    var ul = el("ul");
+    handled.forEach(function (x) {
+      ul.appendChild(append(el("li"), [el("span", "bd-id", x.task || ""), el("span", "rq-from", x.from), el("span", "rq-v", x.verdict || "no verdict"),
+        el("span", "rq-age", x.date)]));
+    });
+    h.appendChild(ul);
+    return h;
+  }
+
+  // A requirement broken after its task was done, in a phase other than the one on screen (review of #2, item 8).
+  function olderBreaks(list) {
+    var n = el("section", "bd-older");
+    n.setAttribute("aria-label", "Broken after done in earlier phases");
+    n.appendChild(el("p", "bd-older-k", "Broken after done in earlier phases"));
+    var ul = el("ul");
+    list.forEach(function (b) {
+      ul.appendChild(append(el("li"), [el("span", "bd-id", b.requirements.join(", ")), " · " + b.task + " · " + b.goal]));
+    });
+    n.appendChild(ul);
+    n.appendChild(link("#/roadmap", "bd-older-go", "See them on the Roadmap →"));
     return n;
   }
 

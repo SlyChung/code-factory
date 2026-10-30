@@ -386,7 +386,10 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
 the requests in its `handled/` from the last 7 days; and which letters are owed a reply, from the letters source, by
 file name. A task's crew comes from `factory.toml` (the kit's crew walk, `bin/fleetkit.py`); a stale agent is the
 page's rule (working and silent for 60 s). Rebuilt at most every 10 s and on every poll, which also records a daily
-count per goal in the history store (`goal_days`: tasks done and tasks, the last reading of a day kept).
+count per goal in the history store (`goal_days`: tasks done and tasks, the last reading of a day kept). The build runs
+on its own thread (`App.board_loop`), never in the poll that feeds the other screens; the planned goals are ordered in
+one pass, and a goal whose `after:` names more than 50 phases is named, not read. A folder that is, or sits under, a
+link out of the vault is named (`a link out of the vault, not read`) and not read.
 
 - `GET /api/board` (cookie; 503 when off or with no vault folder): `{phase: {index, of}, goal, tasks, summary, queue,
   handled, now, sources: {board}}`. `goal`: the current phase (`working` or `ready for review`), `{id, title, state,
@@ -395,7 +398,8 @@ count per goal in the history store (`goal_days`: tasks done and tasks, the last
   A task, in rank order: `{id, title, type (task | chore), component, state, rank, orders (while claimed, held or
   proposed done), owners, holds, broken, requirements: [{id, text, owner_run, result, replaced_by, commit}], builds:
   [{page, block, state}], replaces, waits_for}`. A result is `passing`, `failing`, `pending`, `owner run`, `replaced`
-  or null (no record). `summary: {tasks, you, stuck, others, moving, broken}`, each task counted by its first hold.
+  or null (no record). `summary: {tasks, you, stuck, others, moving, broken}`, each task counted by its first hold; `broken` counts the
+  phase on screen, and `broken_elsewhere: [{task, goal, requirements}]` lists the breaks in other phases.
 - A hold, in order you, loop, stale, then the others oldest first: `{kind: you, source: letter, mail_id, since}` (an
   owed letter in the owner's mailbox whose name carries the task's ID: the page takes its subject from Mail), `{kind:
   you, source: run, run_id, text, since}` (a waiting run request: `text` is its purpose, written out as the console
