@@ -1,7 +1,7 @@
 /* Pure logic, no DOM. Works in a browser (window.FleetLogic) and in node (module.exports). */
 (function () {
   "use strict";
-  var VIEWS = ["strips", "wall", "lanes", "history", "mail", "health"];
+  var VIEWS = ["strips", "wall", "lanes", "history", "mail", "health", "board"];
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -13,10 +13,10 @@
     var parts = h.split("/").filter(function (p) { return p !== ""; });
     var view = parts[0];
     if (VIEWS.indexOf(view) === -1) return { view: "strips", id: null };
-    if (view === "mail" && parts.length === 2) {
+    if ((view === "mail" || view === "board") && parts.length === 2) {
       var id = parts[1];
       try { id = decodeURIComponent(id); } catch (e) { /* keep raw */ }
-      return { view: "mail", id: id };
+      return { view: view, id: id };
     }
     if (parts.length > 1) return { view: "strips", id: null };
     return { view: view, id: null };

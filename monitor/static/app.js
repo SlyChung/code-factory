@@ -128,8 +128,15 @@
     if (r.view === "history" && cur) loadHistoryView();
     // The Health screen (mail health) reads its own document, /api/health; it needs no snapshot.
     if (window.FleetHealth) { if (r.view === "health") window.FleetHealth.show(healthCtx); else window.FleetHealth.hide(); }
+    // The Board screen (v11) reads /api/board; a hold on a letter takes the letter's subject from the snapshot's mail.
+    if (window.FleetBoard) { if (r.view === "board") window.FleetBoard.show(boardCtx, r.id); else window.FleetBoard.hide(); }
   }
   var healthCtx = { mono: function () { return window.performance.now(); } };
+  var boardCtx = { mono: function () { return window.performance.now(); },
+    subjectOf: function (id) {
+      var m = cur && Array.isArray(cur.snap.mail) ? cur.snap.mail.find(function (x) { return x.id === id; }) : null;
+      return m && m.subject ? m.subject : null;
+    } };
   window.addEventListener("hashchange", route);
   if (!location.hash) {
     var last = load(KEY_VIEW);
@@ -1700,7 +1707,7 @@
     renderCur();
     if (cur && mailSel !== null) location.hash = mailHash(mailSel);
   }
-  function applyMail(msg) { cur.snap = L.applyEvent(cur.snap, "mail", msg); renderCur(); }
+  function applyMail(msg) { cur.snap = L.applyEvent(cur.snap, "mail", msg); renderCur(); if (window.FleetBoard) window.FleetBoard.redraw(); }
 
   function postHandled(id, handled) {
     return fetch("/api/mail/" + encodeURIComponent(id) + "/handled", {
@@ -1819,6 +1826,7 @@
     });
     Object.keys(spawnAt).forEach(function (k) { if (!known[k]) delete spawnAt[k]; });
     renderAll(snap, base); // delta is 0 here: the page shows the snapshot's own moment
+    if (window.FleetBoard) window.FleetBoard.redraw();   // the board's letter holds take their subjects from this mail
     if (L.LANE_SPANS[lanesSpan].bin) loadHistory(); // a long span is re-read with every snapshot
     if (viewIs("history")) loadHistoryView();
     var queued = pending; pending = [];
@@ -1946,6 +1954,7 @@
     if (L.LANE_SPANS[lanesSpan].bin && hist && mono() - hist.readAt >= HISTORY_REFRESH_MS) loadHistory();
     if (viewIs("history") && hState.win && hState.win.live && mono() - hState.readAt >= HISTORY_VIEW_MS) loadHistoryView();
     if (viewIs("health") && window.FleetHealth) window.FleetHealth.tick(healthCtx);
+    if (viewIs("board") && window.FleetBoard) window.FleetBoard.tick(boardCtx);
     Object.keys(removing).forEach(function (id) {
       if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row
     });

@@ -364,6 +364,17 @@ class Served(Board):
         self.assertEqual(h.get_json("/api/roadmap"), (503, {"error": "the board is off"}))
 
 
+class Sample(unittest.TestCase):
+    def test_the_saved_documents_are_what_the_source_builds(self):
+        # the page's tests and tools/serve_sample.py read these; tools/board_sample.py --write remakes them
+        import sys
+        sys.path.insert(0, os.path.join(_samples.REPO, "tools"))
+        import board_sample
+        for name, doc in zip(board_sample.FILES, board_sample.build()):
+            with open(os.path.join(SAMPLE, name)) as h:
+                self.assertEqual(h.read(), board_sample.dump(doc), name + ": run tools/board_sample.py --write")
+
+
 class Privacy(Board):
     def test_no_subject_body_or_command_block_is_served(self):
         blob = json.dumps([self.board(), self.roadmap()], ensure_ascii=False)

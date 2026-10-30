@@ -7,8 +7,8 @@ const root = path.join(__dirname, "..");
 const sdir = path.join(root, "static");
 const read = (p) => fs.readFileSync(p, "utf8");
 
-test("no http(s) URLs in index.html, app.css, app.js, health.js, health-logic.js", () => {
-  for (const f of ["index.html", "app.css", "app.js", "health.js", "health-logic.js"]) {
+test("no http(s) URLs in index.html, app.css, app.js, health.js, health-logic.js, board.js, board-logic.js", () => {
+  for (const f of ["index.html", "app.css", "app.js", "health.js", "health-logic.js", "board.js", "board-logic.js"]) {
     assert.doesNotMatch(read(path.join(sdir, f)), /https?:\/\//i, f);
   }
 });
@@ -30,9 +30,9 @@ function checkAbsolute(name, refs) {
   }
 }
 
-test("index.html asset URLs are the seven absolute /static/ URLs, each an existing file, and no <base>", () => {
+test("index.html asset URLs are the nine absolute /static/ URLs, each an existing file, and no <base>", () => {
   const refs = assetRefs("index.html");
-  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "fonts/plex.css", "health-logic.js", "health.js", "logic.js", "tokens.css"].map((f) => SP + f));
+  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "board-logic.js", "board.js", "fonts/plex.css", "health-logic.js", "health.js", "logic.js", "tokens.css"].map((f) => SP + f));
   checkAbsolute("index.html", refs);
 });
 

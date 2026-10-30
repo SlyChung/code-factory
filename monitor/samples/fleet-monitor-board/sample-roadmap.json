@@ -1,0 +1,199 @@
+{
+ "goals": [
+  {
+   "accomplished": "2026-09-28",
+   "after": [],
+   "broken": [],
+   "coverage": [
+    {
+     "built": 3,
+     "found": true,
+     "page": "The Tick Clock",
+     "pending": 1,
+     "planned": 0
+    }
+   ],
+   "first_hold": null,
+   "id": "clock-g1",
+   "place": "accomplished",
+   "progress": {
+    "done": 1,
+    "held": 0,
+    "in_progress": 0,
+    "pct": 1.0,
+    "to_do": 0,
+    "total": 1
+   },
+   "requirements": [
+    {
+     "commit": null,
+     "id": "clock-g1-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": null,
+     "text": "Every component reads one clock."
+    }
+   ],
+   "signoff": null,
+   "started": "2026-09-01",
+   "state": "accomplished",
+   "target": "2026-09",
+   "title": "The clock ticks",
+   "week": null
+  },
+  {
+   "accomplished": null,
+   "after": [
+    "clock-g1"
+   ],
+   "broken": [
+    "clock-t2-r1"
+   ],
+   "coverage": [
+    {
+     "built": 3,
+     "found": true,
+     "page": "The Tick Clock",
+     "pending": 1,
+     "planned": 0
+    },
+    {
+     "built": 0,
+     "found": true,
+     "page": "The Ledger",
+     "pending": 0,
+     "planned": 3
+    }
+   ],
+   "first_hold": {
+    "kind": "you",
+    "run_id": "2026-10-28-parcels-clock-t5-load-test",
+    "since": "2026-10-28",
+    "source": "run",
+    "text": "run the ledger's load test, which needs root"
+   },
+   "id": "clock-g2",
+   "place": "current",
+   "progress": {
+    "done": 2,
+    "held": 2,
+    "in_progress": 3,
+    "pct": 0.2222222222222222,
+    "to_do": 2,
+    "total": 9
+   },
+   "requirements": [
+    {
+     "commit": null,
+     "id": "clock-g2-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": null,
+     "text": "No scheduled job remains outside the clock."
+    }
+   ],
+   "signoff": null,
+   "started": "2026-10-05",
+   "state": "working",
+   "target": "2026-11",
+   "title": "The store commits each tick",
+   "week": null
+  },
+  {
+   "accomplished": null,
+   "after": [
+    "clock-g2"
+   ],
+   "broken": [],
+   "coverage": [],
+   "first_hold": null,
+   "id": "clock-g3",
+   "place": "planned",
+   "progress": {
+    "done": 0,
+    "held": 0,
+    "in_progress": 0,
+    "pct": null,
+    "to_do": 0,
+    "total": 0
+   },
+   "requirements": [
+    {
+     "commit": null,
+     "id": "clock-g3-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": null,
+     "text": "The ledger balances by 03:00 each night."
+    }
+   ],
+   "signoff": null,
+   "started": null,
+   "state": "planned",
+   "target": "2026-12",
+   "title": "The ledger balances nightly",
+   "week": null
+  },
+  {
+   "accomplished": null,
+   "after": [
+    "clock-g3"
+   ],
+   "broken": [],
+   "coverage": [],
+   "first_hold": null,
+   "id": "ledger-g1",
+   "place": "planned",
+   "progress": {
+    "done": 0,
+    "held": 0,
+    "in_progress": 0,
+    "pct": null,
+    "to_do": 0,
+    "total": 0
+   },
+   "requirements": [
+    {
+     "commit": null,
+     "id": "ledger-g1-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": null,
+     "text": "A closed month is archived within a day."
+    }
+   ],
+   "signoff": null,
+   "started": null,
+   "state": "planned",
+   "target": "later",
+   "title": "The ledger is archived",
+   "week": null
+  }
+ ],
+ "now": "2026-10-30T12:00:00-04:00",
+ "sources": {
+  "board": {
+   "conformance": 5,
+   "goals": 4,
+   "malformed": 0,
+   "missing": [],
+   "named": [],
+   "ok": true,
+   "queue": 1,
+   "spec_pages": 3,
+   "tasks": 10,
+   "upgrades": 1
+  }
+ },
+ "upgrades": [
+  {
+   "d": "2026-10-29",
+   "kind": "other",
+   "moves": [],
+   "name": "Draft 3: the spec and the board",
+   "note": "roles, not mail",
+   "short": "v10",
+   "status": ""
+  }
+ ]
+}

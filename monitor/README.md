@@ -14,6 +14,7 @@ usual order, everyone else by name, and calls the owner "owner".
 - `static/index.html`, `static/app.css`, `static/app.js`: the page
 - `static/logic.js`: pure logic, no DOM (browser `window.FleetLogic`, node `module.exports`)
 - `static/health.js`, `static/health-logic.js`: the Health screen (mail health) and its pure logic (`window.HealthLogic`)
+- `static/board.js`, `static/board-logic.js`: the Board screen (v11) and its pure logic (`window.BoardLogic`)
 - `static/tokens.css`: the page's design tokens (colours, type, spacing)
 - `static/fonts/plex.css`: self-hosted IBM Plex (provided separately)
 - `tools/serve_sample.py`: stdlib-only dev server (127.0.0.1 only, writes no file) for the sample data
@@ -87,6 +88,28 @@ anywhere, tooltips and accessible names included.
 
 `GET /api/health` on the dev server serves `samples/fleet-monitor-mail-health/sample-mail-health.json` (SYNTHETIC) with full dates, `open:
 null` on the days it marks as having no record, and `recomputed_at` 03:00, whatever the moment.
+
+## The board (`#/board`, v11)
+
+The seventh screen: the current phase of the vault's board (the kit's `method/spec-system.md`), in the look of the
+approved 10-18 Projects screen. It reads `GET /api/board` (collector/README.md, "The board") when it opens and every
+minute while shown; nothing animates. The summary line (`phase 2 of 4 · 9 tasks · 2 waiting on you · 0 stuck · 3 waiting on
+others · 2 moving`, and the broken count in red) and the key; while the phase is ready for review, the amber `READY FOR
+YOUR SIGN-OFF` banner above everything else, linking to the vault's letter in Mail; the phase's card (target, working
+since, the 14 px bar of done, in progress, held in the first hold's colour and to do, the %, the line under it with the
+week's change, the phase's own requirements, what is broken after done); then the tasks in rank order, each with its
+edge in its first hold's colour, its state, its hold boxes (kicker, text, mono sub-line; a letter's box links to it in
+Mail and shows its subject from Mail, a blocking task's box to that task) and its work orders. A row opens to its
+requirements (each with its result and commit), the sections it builds with their states, and `replaces:`. A fresh visit
+opens the first row; `#/board/<task>` opens that one. Notes the collector could not read are listed by name at the foot.
+On a phone each row stacks: the task and its state, then its holds and orders.
+
+`static/board-logic.js` is pure, tested in `tests/board.test.js` against the board sample; `static/board.js` draws with
+`createElement` only. No letter body or ask line anywhere; a run request's purpose as the console writes it out.
+
+    python3 tools/board_sample.py --write    # remake samples/fleet-monitor-board/sample-board.json and sample-roadmap.json
+
+`GET /api/board` and `/api/roadmap` on the dev server serve those two files (SYNTHETIC: the board sample at Fri 30 Oct 12:00).
 
 ## Fake SSE replay (`GET /events`, dev only)
 

@@ -16,7 +16,9 @@ const snapshot = Object.assign(S.load("fleet-monitor-handoff", "sample-snapshot.
 // the sample's design brief (its subject names the factory it was drawn for)
 const BRIEF = snapshot.mail.find((m) => m.subject.startsWith("Design brief: ")).subject;
 const rd = (f) => fs.readFileSync(path.join(root, "static", f), "utf8");
-const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health"];
+const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health", "board"];
+// The board sample as the collector builds it (tools/board_sample.py), v11.
+const boardSample = () => S.load("fleet-monitor-board", "sample-board.json");
 // The mail health sample as tools/serve_sample.py serves it: full dates, no-record days as open: null.
 function healthSample() {
   const d = S.load("fleet-monitor-mail-health", "sample-mail-health.json");
@@ -73,7 +75,7 @@ async function boot(mutate, opts) {
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "body-board", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
   ids["auth-notice"].hidden = true;   // index.html ships it hidden
   ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
   ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
@@ -99,7 +101,7 @@ async function boot(mutate, opts) {
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -110,6 +112,8 @@ async function boot(mutate, opts) {
   vm.runInContext(rd("logic.js"), sandbox);
   vm.runInContext(rd("health-logic.js"), sandbox);
   vm.runInContext(rd("health.js"), sandbox);
+  vm.runInContext(rd("board-logic.js"), sandbox);
+  vm.runInContext(rd("board.js"), sandbox);
   vm.runInContext(rd("app.js"), sandbox);
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
@@ -186,8 +190,8 @@ test("app.js renders all three views from the sample without error", async () =>
   assert.equal(ids["clock"].textContent, "Fri 09 Oct · 09:01:42 · live");
 });
 
-test("app.js, health.js and health-logic.js never write data through innerHTML/outerHTML/insertAdjacentHTML/document.write", () => {
-  for (const f of ["app.js", "health.js", "health-logic.js"]) assert.doesNotMatch(rd(f), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, f);
+test("app.js, health.js, health-logic.js, board.js and board-logic.js never write data through innerHTML/outerHTML/insertAdjacentHTML/document.write", () => {
+  for (const f of ["app.js", "health.js", "health-logic.js", "board.js", "board-logic.js"]) assert.doesNotMatch(rd(f), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, f);
 });
 
 test("tick: one 1 s timer; the PACE tolerance constant lives at the top of app.js", () => {
@@ -1524,4 +1528,84 @@ test("Health: a failing /api/health says so on the screen and leaves the other v
   assert.match(text(ids["body-health"]), /Mail health unavailable: mail health not computed yet/);
   assert.equal(cls(ids["body-health"], "hb-tile").length, 0);
   assert.equal(rowsOf(ids).length > 0, true);
+});
+
+// ---------------------------------------------------------------- the Board screen (v11)
+const bd = (ids) => ids["body-board"];
+const boardRow = (ids, id) => bd(ids).all((n) => n.attrs.id === "task-" + id)[0];
+
+test("Board: draws the sample's current phase from /api/board, its rows in rank order, and no clock read", async () => {
+  const { ids, fetches, settle } = await boot(null, { hash: "#/board" });
+  await settle();
+  assert.ok(fetches.includes("/api/board"));
+  const t = text(bd(ids));
+  assert.match(t, /phase 2 of 4 · 9 tasks · 2 waiting on you · 0 stuck · 3 waiting on others · 2 moving · 1 broken/);
+  assert.match(t, /clock-g2The store commits each ticktarget Nov 2026 · working since 2026-10-05/);
+  assert.match(t, /22%2 of 9 tasks done · 3 in progress · 2 held · 2 to do · no figure for this week/);
+  assert.match(t, /Broken after done: clock-t2-r1/);
+  assert.deepEqual(cls(bd(ids), "bd-row").map((r) => r.attrs.id), ["clock-t2", "clock-t3", "clock-t4", "clock-t5", "clock-t6",
+    "clock-t7", "clock-t8", "clock-t9", "clock-t10"].map((x) => "task-" + x));
+  assert.match(boardRow(ids, "clock-t2").className, /tone-stuck/);
+  assert.match(boardRow(ids, "clock-t2").className, /open/, "a fresh visit opens the first row");
+  assert.match(text(boardRow(ids, "clock-t2")), /BROKEN AFTER DONEclock-t2-r1 fails/);
+  assert.match(text(boardRow(ids, "clock-t2")), /clock-t2-r2The store makes no commit on an empty tick\.replaced by clock-t3-r1/);
+  assert.match(text(boardRow(ids, "clock-t5")), /WAITING ON YOUrun the ledger's load test, which needs rootrun request · 2 d/);
+  assert.match(text(boardRow(ids, "clock-t9")), /CHORE/);
+  assert.match(text(boardRow(ids, "clock-t4")), /NOTHING HOLDING IT/);
+  assert.equal(cls(boardRow(ids, "clock-t8"), "bd-hold")[0].attrs.href, "#/board/clock-t7");
+  assert.equal(cls(bd(ids), "bd-banner").length, 0, "no sign-off banner while the phase is working");
+});
+
+test("Board: a hold on a letter takes its subject from Mail and links to it", async () => {
+  const subject = "Which unit for the store's size";
+  const mutate = (snap) => { snap.mail.push(Object.assign({}, snap.mail[0], { id: "2026-10-27-pipeworks-clock-t10-which-size-unit", subject })); };
+  const { ids, settle } = await boot(mutate, { hash: "#/board" });
+  await settle();
+  const hold = cls(boardRow(ids, "clock-t10"), "bd-hold")[0];
+  assert.equal(hold.attrs.href, "#/mail/2026-10-27-pipeworks-clock-t10-which-size-unit");
+  assert.match(text(hold), new RegExp("WAITING ON YOU" + subject + "pipeworks · 3 d"));
+});
+
+test("Board: the goal awaiting sign-off shows the amber banner first", async () => {
+  const board = () => { const d = boardSample(); d.goal.signoff = { mail_id: "2026-10-29-vault-clock-g2-ready" }; d.goal.state = "ready for review";
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/board", board });
+  await settle();
+  const ban = cls(bd(ids), "bd-banner");
+  assert.equal(ban.length, 1);
+  assert.match(text(ban[0]), /READY FOR YOUR SIGN-OFFThe phase is ready for your sign-offclock-g2 · The store commits each tick/);
+  assert.equal(cls(bd(ids), "bd")[0].children[1], ban[0], "right under the summary, above the phase");
+});
+
+test("Board: not read until the view opens; #/board/<task> opens that row; a row's button opens and closes it", async () => {
+  const { ids, fetches, settle, sandbox } = await boot(null);
+  await settle();
+  assert.ok(!fetches.some((u) => u.startsWith("/api/board")), "no /api/board read on Strips");
+  sandbox.location.hash = "#/board/clock-t4";
+  sandbox.winListeners.hashchange.forEach((f) => f());
+  await settle();
+  assert.match(boardRow(ids, "clock-t4").className, /open/);
+  assert.doesNotMatch(boardRow(ids, "clock-t2").className, /open/, "a route to a task does not open the first row");
+  assert.match(text(boardRow(ids, "clock-t4")), /clock-t4-r2A crash between ticks loses at most one tick\.waiting on your run/);
+  const x = cls(boardRow(ids, "clock-t4"), "bd-x")[0];
+  assert.equal(x.attrs["aria-expanded"], "true");
+  x.fire("click");
+  assert.doesNotMatch(boardRow(ids, "clock-t4").className, /open/);
+  assert.equal(fetches.filter((u) => u.startsWith("/api/board")).length, 1, "opening a row does not re-read");
+});
+
+test("Board: a failing /api/board says so on the screen and leaves the other views alone", async () => {
+  const board = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "the board is off" }) });
+  const { ids, settle } = await boot(null, { hash: "#/board", board });
+  await settle();
+  assert.match(text(bd(ids)), /Board unavailable: the board is off/);
+  assert.equal(rowsOf(ids).length > 0, true);
+});
+
+test("Board: malformed notes are listed by name under the board", async () => {
+  const board = () => { const d = boardSample(); d.sources.board.named = [{ note: "Board/Tasks/clock-t11.md", why: "state is not a task's" }];
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/board", board });
+  await settle();
+  assert.match(text(bd(ids)), /1 note not read as their format saysBoard\/Tasks\/clock-t11\.md: state is not a task's/);
 });
