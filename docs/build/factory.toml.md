@@ -69,6 +69,7 @@ layout is the kit's** (`method/spec-system.md`; `factory_config.VAULT_PAGES` and
 | `component_map` | none | `"01 Method/shared/Component Map.md"` |
 | `decision_log` | none | `"01 Method/shared/Decision Log.md"` (monitor Health) |
 | `moved_paths` | none | `"03 Registers/shared/Moved Paths.md"` (monitor Health) |
+| `decisions` | `"Decisions"` | the folder of decision notes whose `factory:` lines are the upgrades (monitor, v11) |
 | `deny_pages` | `[]` | `["03 Registers/Where This Is Going and What Gates It.md"]` (orchestrator, inspector) |
 
 ## `[agents.<stem>]`

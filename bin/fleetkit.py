@@ -329,6 +329,11 @@ def trigger_dir(config):
 def crew_repositories(config):
     """[(repository, branch)] for every repository in every trade's crew: a trade's folder (and each of its also_dirs)
     when it is a repository, else each repository directly inside it. Never the vault or anything in it."""
+    return [(repo, branch) for repo, branch, _ in crew(config)]
+
+
+def crew(config):
+    """[(repository, branch, trade)]: crew_repositories with the trade each belongs to (the monitor's board, v11)."""
     vault = os.path.realpath(config.vault_dir)
     found = []
     for stem, agent in config.agents.items():
@@ -345,8 +350,8 @@ def crew_repositories(config):
                 candidates = []
             for repo in candidates:
                 repo = os.path.realpath(repo)
-                if repo != vault and not repo.startswith(vault + os.sep) and repo not in [r for r, _ in found]:
-                    found.append((repo, agent["branch"]))
+                if repo != vault and not repo.startswith(vault + os.sep) and repo not in [r for r, _, _ in found]:
+                    found.append((repo, agent["branch"], stem))
     return found
 
 

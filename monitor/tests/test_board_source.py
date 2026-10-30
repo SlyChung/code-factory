@@ -1,0 +1,382 @@
+"""The board and the roadmap (v11): collector/board_source.py, GET /api/board and GET /api/roadmap.
+
+  States    every goal and task state of the sample, rows in rank order, the bar's counts, requirements' results,
+            sections' states, replaces:, broken after done
+  Holds     every hold source: an owed letter to the owner, a run request, the goal awaiting sign-off, a loop, a stale
+            agent, an owed letter to an agent or a design session, waits_for; their order; the summary's counts
+  Roadmap   accomplished by sign-off day, then the current phase, then the planned ones along after:; spec coverage;
+            the upgrades from Decisions/
+  Sources   a missing folder, each kind of malformed note (named, never fatal), a second current phase, an after: loop
+  Queue     the waiting requests as the console parses them, written out; a refused request named; handled verdicts
+  Week      the daily count per goal in the history store, and the week's change
+  Served    the two endpoints through the collector (login, 503 when off)
+  Privacy   no letter subject or body, and no command block, in either document
+
+The sample is monitor/samples/fleet-monitor-board/, invented for the toy factory, copied into a temp dir per test."""
+import datetime
+import json
+import os
+import re
+import shutil
+import tempfile
+import unittest
+
+from _collector_support import Clock, Http, Tree, factory_site
+
+import _samples
+import board_source as bs  # noqa: E402  (collector/ is on sys.path via _collector_support)
+import history_store  # noqa: E402
+import letters_source  # noqa: E402
+
+TZ = datetime.timezone(datetime.timedelta(hours=-4))
+NOON = datetime.datetime(2026, 10, 30, 12, 0, tzinfo=TZ).timestamp()      # the sample's today
+SAMPLE = os.path.join(_samples.SAMPLES, "fleet-monitor-board")
+CREW = {"store": "pipeworks", "clock": "pipeworks", "ledger": "parcels"}
+
+
+class Board(unittest.TestCase):
+    def setUp(self):
+        self.root = os.path.realpath(tempfile.mkdtemp(prefix="board-test-"))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        for part in ("vault", "correspondence"):
+            shutil.copytree(os.path.join(SAMPLE, part), os.path.join(self.root, part))
+        for top, _, files in os.walk(os.path.join(self.root, "correspondence", "runs")):
+            for f in files:
+                path = os.path.join(top, f)
+                with open(path) as h:
+                    text = h.read()
+                with open(path, "w") as h:
+                    h.write(text.replace("@ROOT@", self.root))
+        toml = os.path.join(self.root, "factory.toml")
+        with open(toml, "w") as h:
+            h.write(_samples.toy_factory_toml(self.root))
+        self.config = factory_site.load_config(toml)
+        self.vault = os.path.join(self.root, "vault")
+        self.corr = os.path.join(self.root, "correspondence")
+        self.clock = Clock(NOON)
+        self.agents, self.loops = [], []
+
+    def P(self, *rel):
+        return os.path.join(self.root, *rel)
+
+    def write(self, rel, text):
+        path = self.P(*rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            h.write(text)
+
+    def edit(self, rel, old, new):
+        path = self.P(*rel.split("/"))
+        with open(path) as h:
+            text = h.read()
+        self.assertIn(old, text)
+        with open(path, "w") as h:
+            h.write(text.replace(old, new))
+
+    def source(self, store=None, queue=True):
+        src = bs.BoardSource(self.vault, TZ, queue=self.P("correspondence", "runs") if queue else None,
+                             config=self.config if queue else None, store=store, crew=CREW, clock=self.clock,
+                             cache_seconds=0)
+        letters = letters_source.LettersSource(self.corr, TZ, clock=self.clock)
+        src.inputs = lambda: (letters.scan()["verdicts"], self.loops, self.agents)
+        return src
+
+    def board(self, **kw):
+        code, doc = self.source(**kw).board_doc()
+        self.assertEqual(code, 200, doc)
+        return doc
+
+    def roadmap(self, **kw):
+        code, doc = self.source(**kw).roadmap_doc()
+        self.assertEqual(code, 200, doc)
+        return doc
+
+    def task(self, doc, tid):
+        return next(t for t in doc["tasks"] if t["id"] == tid)
+
+
+class States(Board):
+    def test_the_current_phase_s_tasks_in_rank_order_with_their_states(self):
+        doc = self.board()
+        self.assertEqual(doc["goal"]["id"], "clock-g2")
+        self.assertEqual(doc["goal"]["title"], "The store commits each tick")
+        self.assertEqual([(t["id"], t["state"]) for t in doc["tasks"]], [
+            ("clock-t2", "done"), ("clock-t3", "done"), ("clock-t4", "claimed"), ("clock-t5", "held"),
+            ("clock-t6", "proposed done"), ("clock-t7", "open"), ("clock-t8", "planned"), ("clock-t9", "held"),
+            ("clock-t10", "claimed")])
+        self.assertEqual(self.task(doc, "clock-t9")["type"], "chore")
+        self.assertEqual(self.task(doc, "clock-t4")["component"], "ledger")
+        self.assertEqual(self.task(doc, "clock-t4")["orders"], ["job-11", "job-12"])
+        self.assertEqual(self.task(doc, "clock-t2")["orders"], [], "a done task's orders are not shown")
+        self.assertEqual(self.task(doc, "clock-t4")["owners"], ["parcels", "orchestrator"])
+
+    def test_the_bar_counts_tasks_done_of_all_with_chores(self):
+        p = self.board()["goal"]["progress"]
+        self.assertEqual({k: p[k] for k in ("done", "in_progress", "held", "to_do", "total")},
+                         {"done": 2, "in_progress": 3, "held": 2, "to_do": 2, "total": 9})
+        self.assertAlmostEqual(p["pct"], 2 / 9)
+
+    def test_requirements_carry_their_conformance_result_and_commit(self):
+        doc = self.board()
+        t4 = {r["id"]: r for r in self.task(doc, "clock-t4")["requirements"]}
+        self.assertEqual((t4["clock-t4-r1"]["result"], t4["clock-t4-r1"]["commit"]), ("pending", "e5f6a7b"))
+        self.assertEqual((t4["clock-t4-r2"]["result"], t4["clock-t4-r2"]["owner_run"]), ("owner run", True))
+        self.assertEqual(t4["clock-t4-r1"]["text"], "The ledger posts one entry per tick.")
+        t2 = {r["id"]: r for r in self.task(doc, "clock-t2")["requirements"]}
+        self.assertEqual((t2["clock-t2-r2"]["result"], t2["clock-t2-r2"]["replaced_by"]), ("replaced", ["clock-t3-r1"]))
+        self.assertEqual(self.task(doc, "clock-t6")["requirements"][0]["result"], "passing")
+        self.assertIsNone(self.task(doc, "clock-t7")["requirements"][0]["result"], "no record yet")
+
+    def test_sections_built_carry_their_states_and_replaces_is_shown(self):
+        doc = self.board()
+        self.assertEqual(self.task(doc, "clock-t2")["builds"],
+                         [{"page": "The Tick Clock", "block": "clock-store-commits", "state": "built"}])
+        self.assertEqual(self.task(doc, "clock-t6")["builds"][0]["state"], "pending")
+        self.assertEqual(self.task(doc, "clock-t8")["builds"][0]["state"], "planned")
+        self.assertEqual(self.task(doc, "clock-t3")["replaces"], ["clock-t2-r2"])
+
+    def test_a_requirement_failing_after_done_is_broken_on_its_task_and_in_the_summary(self):
+        doc = self.board()
+        self.assertEqual(self.task(doc, "clock-t2")["broken"], ["clock-t2-r1"])
+        self.assertEqual(self.task(doc, "clock-t3")["broken"], [])
+        self.assertEqual(doc["goal"]["broken"], ["clock-t2-r1"])
+        self.assertEqual(doc["summary"]["broken"], 1)
+        # until the inspector records it passing again
+        self.edit("vault/Conformance/clock-t2.md", "| failing |", "| passing |")
+        self.assertEqual(self.board()["summary"]["broken"], 0)
+
+    def test_the_goal_s_own_requirements(self):
+        self.write("vault/Conformance/clock-g2.md", "---\ntype: conformance\ntask: \"[[clock-g2]]\"\naccepted: abc1234\n---\n\n"
+                   "| Requirement | Test | Result | Commit |\n| --- | --- | --- | --- |\n"
+                   "| clock-g2-r1 | tests/test_system.py::test_no_job_outside | passing | abc1234 |\n")
+        reqs = self.board()["goal"]["requirements"]
+        self.assertEqual([(r["id"], r["result"]) for r in reqs], [("clock-g2-r1", "passing")])
+
+
+class Holds(Board):
+    def test_every_hold_source(self):
+        doc = self.board()
+        self.assertEqual(self.task(doc, "clock-t10")["holds"], [
+            {"kind": "you", "source": "letter", "mail_id": "2026-10-27-pipeworks-clock-t10-which-size-unit",
+             "since": "2026-10-27"}])
+        self.assertEqual(self.task(doc, "clock-t5")["holds"], [
+            {"kind": "you", "source": "run", "run_id": "2026-10-28-parcels-clock-t5-load-test",
+             "text": "run the ledger's load test, which needs root", "since": "2026-10-28"}])
+        self.assertEqual(self.task(doc, "clock-t9")["holds"],
+                         [{"kind": "agent", "to": "parcels", "design": False, "since": "2026-10-28"}])
+        self.assertEqual(self.task(doc, "clock-t7")["holds"],
+                         [{"kind": "agent", "to": "design_bench", "design": True, "since": "2026-10-26"}])
+        self.assertEqual(self.task(doc, "clock-t8")["holds"], [{"kind": "blocked", "task": "clock-t7"}])
+        self.assertEqual(self.task(doc, "clock-t2")["holds"], [], "a done task holds nothing")
+        self.assertEqual(self.task(doc, "clock-t6")["holds"], [])
+
+    def test_a_loop_and_a_stale_agent_and_the_order_of_holds(self):
+        self.loops = [["parcels", "pipeworks"]]
+        long_ago = datetime.datetime.fromtimestamp(NOON - 600, TZ).isoformat()
+        self.agents = [{"name": "parcels", "kind": "trade", "state": "working", "last_update": long_ago},
+                       {"name": "pipeworks", "kind": "trade", "state": "working",
+                        "last_update": datetime.datetime.fromtimestamp(NOON, TZ).isoformat()}]
+        doc = self.board()
+        kinds = [h["kind"] for h in self.task(doc, "clock-t5")["holds"]]
+        self.assertEqual(kinds, ["you", "loop", "stale"], "you, loop, stale, then the others")
+        self.assertEqual(self.task(doc, "clock-t5")["holds"][1]["agents"], ["parcels", "pipeworks"])
+        self.assertEqual(self.task(doc, "clock-t5")["holds"][2]["agent"], "parcels")
+        self.assertEqual([h["kind"] for h in self.task(doc, "clock-t8")["holds"]], ["loop", "stale", "blocked"])
+        self.assertNotIn("stale", [h["kind"] for h in self.task(doc, "clock-t7")["holds"]], "pipeworks is not stale")
+
+    def test_the_summary_counts_tasks_by_their_first_hold(self):
+        doc = self.board()
+        self.assertEqual(doc["phase"], {"index": 2, "of": 4})
+        self.assertEqual(doc["summary"], {"tasks": 9, "you": 2, "stuck": 0, "others": 3, "moving": 2, "broken": 1})
+
+    def test_the_goal_awaiting_sign_off_is_waiting_on_the_owner(self):
+        self.edit("vault/Board/Goals/clock-g2.md", "state: working", "state: ready for review")
+        self.write("correspondence/amelia/2026-10-29-vault-clock-g2-ready-for-sign-off.md",
+                   "**From:** vault\n**To:** amelia\n**Subject:** S\n**Asking for:** a decision: sign it off\n\nBody.\n")
+        doc = self.board()
+        self.assertEqual(doc["goal"]["state"], "ready for review")
+        self.assertEqual(doc["goal"]["signoff"], {"mail_id": "2026-10-29-vault-clock-g2-ready-for-sign-off"})
+        self.assertEqual(doc["goal"]["first_hold"]["source"], "signoff")
+        self.assertEqual(doc["summary"]["you"], 3)
+        self.edit("vault/Board/Goals/clock-g2.md", "state: ready for review", "state: working")
+        self.assertIsNone(self.board()["goal"]["signoff"])
+
+
+class Roadmap(Board):
+    def test_accomplished_then_now_then_planned_along_after(self):
+        goals = self.roadmap()["goals"]
+        self.assertEqual([(g["id"], g["place"]) for g in goals], [
+            ("clock-g1", "accomplished"), ("clock-g2", "current"), ("clock-g3", "planned"), ("ledger-g1", "planned")])
+        self.assertEqual((goals[0]["accomplished"], goals[1]["started"]), ("2026-09-28", "2026-10-05"))
+        self.assertEqual((goals[2]["target"], goals[3]["target"], goals[3]["after"]), ("2026-12", "later", ["clock-g3"]))
+
+    def test_after_decides_before_target(self):
+        # a planned goal waiting on another comes after it, whatever its target says
+        self.edit("vault/Board/Goals/ledger-g1.md", "target: later", "target: 2026-11")
+        self.assertEqual([g["id"] for g in self.roadmap()["goals"]][2:], ["clock-g3", "ledger-g1"])
+
+    def test_the_current_card_matches_the_board(self):
+        board, road = self.board(), self.roadmap()
+        card = next(g for g in road["goals"] if g["place"] == "current")
+        for key in ("progress", "first_hold", "signoff", "broken"):
+            self.assertEqual(card[key], board["goal"][key], key)
+
+    def test_spec_coverage_for_the_pages_a_goal_s_tasks_build(self):
+        g2 = next(g for g in self.roadmap()["goals"] if g["id"] == "clock-g2")
+        self.assertEqual(g2["coverage"], [
+            {"page": "The Tick Clock", "planned": 0, "built": 3, "pending": 1, "found": True},
+            {"page": "The Ledger", "planned": 3, "built": 0, "pending": 0, "found": True}])
+
+    def test_the_upgrades_from_the_decision_notes(self):
+        ups = self.roadmap()["upgrades"]
+        self.assertEqual([(u["d"], u["short"], u["kind"]) for u in ups], [("2026-10-29", "v10", "other")])
+
+    def test_accomplished_with_no_date_goes_last_among_them(self):
+        self.edit("vault/Board/Goals/clock-g3.md", "state: planned", "state: accomplished")
+        goals = self.roadmap()["goals"]
+        self.assertEqual([(g["id"], g["accomplished"]) for g in goals[:2]], [("clock-g1", "2026-09-28"), ("clock-g3", None)])
+
+
+class Sources(Board):
+    def test_a_missing_folder_is_named_and_the_rest_still_serves(self):
+        shutil.rmtree(self.P("vault", "Conformance"))
+        doc = self.board()
+        self.assertEqual(doc["sources"]["board"]["missing"], ["Conformance"])
+        self.assertEqual(len(doc["tasks"]), 9)
+        self.assertIsNone(self.task(doc, "clock-t4")["requirements"][0]["result"])
+
+    def test_no_vault_answers_503(self):
+        shutil.rmtree(self.vault)
+        self.assertEqual(self.source().board_doc(), (503, {"error": "no vault folder"}))
+
+    def test_each_malformed_note_is_named_never_fatal(self):
+        bad = {
+            "vault/Board/Tasks/clock-t11.md": "---\ntype: task\nid: clock-t11\ngoal: \"[[clock-g2]]\"\nrank: 1\nstate: underway\n---\n\n# clock-t11 · X\n",
+            "vault/Board/Tasks/clock-t12.md": "no front matter\n",
+            "vault/Board/Tasks/clock-t13.md": "---\ntype: task\nid: clock-t13\ngoal: \"[[nowhere-g1]]\"\nrank: 1\nstate: open\n---\n\n# clock-t13 · X\n",
+            "vault/Board/Tasks/Not An Id.md": "---\ntype: task\n---\n",
+            "vault/Board/Tasks/clock-t14.md": "---\ntype: task\nid: clock-t14\ngoal: \"[[clock-g2]]\"\nrank: high\nstate: open\n---\n\n# clock-t14 · X\n",
+            "vault/Board/Goals/clock-g9.md": "---\ntype: goal\nid: clock-g9\nstate: planned\n---\n\nno heading\n",
+            "vault/Board/Goals/clock-g8.md": "---\ntype: goal\nid: clock-g8\nstate: planned\naccomplished: 28 Sept\n---\n\n# clock-g8 · X\n",
+            "vault/Conformance/clock-t7.md": "---\ntype: conformance\ntask: \"[[clock-t7]]\"\n---\n\n| Requirement | Test | Result | Commit |\n| --- | --- | --- | --- |\n| clock-t7-r1 | t | green | x |\n",
+            "vault/Specs/Broken.md": "# Broken\n\n## A\nstate:: finished ^broken-a\n",
+        }
+        for rel, text in bad.items():
+            self.write(rel, text)
+        doc = self.board()
+        named = {p["note"]: p["why"] for p in doc["sources"]["board"]["named"]}
+        for rel in bad:
+            self.assertIn(rel[len("vault/"):], named, rel)
+        self.assertEqual(named["Board/Tasks/clock-t13.md"], "its goal is not on the board")
+        self.assertEqual(doc["sources"]["board"]["malformed"], len(bad))
+        self.assertEqual(len(doc["tasks"]), 9, "the good notes still serve")
+        for why in named.values():
+            self.assertNotIn("\n", why)
+
+    def test_a_second_current_phase_and_an_after_loop_are_named(self):
+        self.edit("vault/Board/Goals/clock-g3.md", "state: planned", "state: working")
+        self.edit("vault/Board/Goals/ledger-g1.md", 'after: ["[[clock-g3]]"]', 'after: ["[[ledger-g2]]"]')
+        self.write("vault/Board/Goals/ledger-g2.md", "---\ntype: goal\nid: ledger-g2\nafter: [\"[[ledger-g1]]\"]\n"
+                   "state: planned\n---\n\n# ledger-g2 · X\n")
+        doc = self.board()
+        named = {p["note"]: p["why"] for p in doc["sources"]["board"]["named"]}
+        self.assertIn("phases run one at a time", named["Board/Goals/clock-g3.md"])
+        self.assertEqual(named["Board/Goals/ledger-g1.md"], "after: runs in a loop")
+        self.assertEqual(doc["goal"]["id"], "clock-g2", "the one that started first stays current")
+
+
+class Queue(Board):
+    def test_the_waiting_requests_as_the_console_reads_them(self):
+        q = self.board()["queue"]
+        self.assertEqual(q, [{"id": "2026-10-28-parcels-clock-t5-load-test", "task": "clock-t5", "wo": None,
+                              "from": "parcels", "purpose": "run the ledger's load test, which needs root",
+                              "user": "root", "root": True, "date": "2026-10-28", "output": "clock-t5-load.txt",
+                              "notify": "inspector", "owner_test": True}])
+
+    def test_odd_characters_are_written_out_as_the_console_does(self):
+        self.edit("correspondence/runs/2026-10-28-parcels-clock-t5-load-test.md",
+                  "purpose: run the ledger's load test", "purpose: run the ledger’s load‮test")
+        purpose = self.board()["queue"][0]["purpose"]
+        self.assertIn("<U+2019 RIGHT SINGLE QUOTATION MARK>", purpose)
+        self.assertIn("<U+202E RIGHT-TO-LEFT OVERRIDE>", purpose)
+        self.assertNotIn("‮", json.dumps(self.board(), ensure_ascii=False))
+
+    def test_a_request_the_console_refuses_is_named_not_served(self):
+        self.write("correspondence/runs/2026-10-29-parcels-clock-t5-again.md", "---\ntask: clock-t5\n---\n")
+        doc = self.board()
+        self.assertEqual([r["id"] for r in doc["queue"]], ["2026-10-28-parcels-clock-t5-load-test"])
+        named = {p["note"]: p["why"] for p in doc["sources"]["board"]["named"]}
+        self.assertEqual(named["runs/2026-10-29-parcels-clock-t5-again.md"], "not a run request the console will run")
+
+    def test_handled_requests_of_the_last_week_with_their_verdicts(self):
+        doc = self.board()
+        self.assertEqual(doc["handled"], [{"id": "2026-10-27-pipeworks-clock-t2-reindex", "task": "clock-t2",
+                                           "from": "pipeworks", "date": "2026-10-27", "verdict": "ran, exit 0"}])
+        self.clock.t = NOON + 8 * 86400
+        self.assertEqual(self.board()["handled"], [])
+
+    def test_no_settings_no_queue(self):
+        doc = self.board(queue=False)
+        self.assertEqual((doc["queue"], doc["sources"]["board"]["queue"]), ([], "off"))
+
+
+class Week(Board):
+    def test_a_daily_count_per_goal_and_the_week_s_change(self):
+        store = history_store.HistoryStore(":memory:", lambda t: str(t), clock=self.clock)
+        self.addCleanup(store.close)
+        store.record_goal_counts("2026-10-22", {"clock-g2": (1, 9)})
+        store.record_goal_counts("2026-10-25", {"clock-g2": (1, 8)})
+        doc = self.board(store=store)
+        self.assertAlmostEqual(doc["goal"]["week"], 2 / 9 - 1 / 9)
+        self.assertEqual(store.goal_counts_on("2026-10-30"), {"clock-g1": (1, 1), "clock-g2": (2, 9)})
+        self.assertEqual(store.goal_counts_on("2026-10-23"), {"clock-g2": (1, 9)})
+
+    def test_no_count_a_week_ago_is_no_figure(self):
+        store = history_store.HistoryStore(":memory:", lambda t: str(t), clock=self.clock)
+        self.addCleanup(store.close)
+        self.assertIsNone(self.board(store=store)["goal"]["week"])
+        self.assertIsNone(self.board()["goal"]["week"])
+
+
+class Served(Board):
+    def test_both_endpoints_need_the_login_and_answer(self):
+        t = Tree()
+        self.addCleanup(t.close)
+        t.write_meter()
+        src = self.source()
+        app = t.app(clock=self.clock, board=src)
+        h = Http(app)
+        self.addCleanup(h.close)
+        self.assertEqual(h.request("GET", "/api/board", auth=False)[0], 401)
+        st, doc = h.get_json("/api/board")
+        self.assertEqual((st, doc["goal"]["id"]), (200, "clock-g2"))
+        st, doc = h.get_json("/api/roadmap")
+        self.assertEqual((st, len(doc["goals"])), (200, 4))
+        self.assertNotIn("board", app.snapshot()["sources"], "the snapshot is unchanged")
+
+    def test_off_answers_503(self):
+        t = Tree()
+        self.addCleanup(t.close)
+        t.write_meter()
+        h = Http(t.app(clock=self.clock))
+        self.addCleanup(h.close)
+        self.assertEqual(h.get_json("/api/board"), (503, {"error": "the board is off"}))
+        self.assertEqual(h.get_json("/api/roadmap"), (503, {"error": "the board is off"}))
+
+
+class Privacy(Board):
+    def test_no_subject_body_or_command_block_is_served(self):
+        blob = json.dumps([self.board(), self.roadmap()], ensure_ascii=False)
+        for canary in ("Which unit for the store", "An invented letter", "echo load test", "echo reindex",
+                       "The clock emits one tick a second.\n", "bytes or rows", "rebuilds one index"):
+            self.assertNotIn(canary, blob)
+
+    def test_the_kit_s_own_folder_names(self):
+        # the vault's folders are the kit's (factory_config.VAULT_FOLDERS), never a project's layout
+        import factory_config
+        for folder in (bs.GOALS, bs.TASKS, bs.SPECS, bs.CONFORMANCE, bs.DECISIONS):
+            self.assertIn(folder.replace(os.sep, "/"), factory_config.VAULT_FOLDERS)
+
+
+if __name__ == "__main__":
+    unittest.main()

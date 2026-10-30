@@ -38,6 +38,7 @@ Open the login link the collector prints at start (see "Sign-in" below). The Hos
 | `--no-awaiting` | letters awaiting a reply on (off: no `awaiting`, every `asks` false, no `sources.letters`, no owed spans) |
 | `--vault` | `layout.vault` under `project.root` (mail health: its decision log and moved-paths register, `vault.decision_log` and `vault.moved_paths`, read-only) |
 | `--no-health` | mail health on (off: `GET /api/health` answers 503; `--correspondence` is its letters root too, also with `--no-awaiting`) |
+| `--no-board` | the board on (off: `GET /api/board` and `/api/roadmap` answer 503). It reads `--vault` and the run queue, `<layout.correspondence>/<layout.runs>/` |
 | `--print-tmux-session` | print `monitor.tmux_session` and exit (for `tools/factory-monitor.sh`) |
 
 Other settings: the cookie is `monitor.cookie_name` (`<slug>_monitor`); times are shown in `project.timezone` (UTC when
@@ -370,6 +371,41 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
   "Letters awaiting a reply" and "Owed spans". There is no new SSE event.
 - Mail health: `GET /api/health`, see "Mail health". No SSE event: the page reads it when the Health screen opens and
   every 10 minutes while it is shown.
+- The board (v11): `GET /api/board` and `GET /api/roadmap`, see "The board". No SSE event.
+
+## The board (v11)
+
+`collector/board_source.py` reads the vault's `Board/Goals/`, `Board/Tasks/`, the `state::` lines of `Specs/`,
+`Conformance/` and the `factory:` lines of `vault.decisions` (`Decisions`), in the formats of the kit's
+`method/spec-system.md`; the run queue through the console's own parser (`bin/fleetruns.py`), with the verdicts beside
+the requests in its `handled/` from the last 7 days; and which letters are owed a reply, from the letters source, by
+file name. A task's crew comes from `factory.toml` (the kit's crew walk, `bin/fleetkit.py`); a stale agent is the
+page's rule (working and silent for 60 s). Rebuilt at most every 10 s and on every poll, which also records a daily
+count per goal in the history store (`goal_days`: tasks done and tasks, the last reading of a day kept).
+
+- `GET /api/board` (cookie; 503 when off or with no vault folder): `{phase: {index, of}, goal, tasks, summary, queue,
+  handled, now, sources: {board}}`. `goal`: the current phase (`working` or `ready for review`), `{id, title, state,
+  target, after, started, accomplished, progress: {done, in_progress, held, to_do, total, pct}, week (the change in
+  pct since 7 days ago, or null), first_hold, signoff ({mail_id} while ready for review), requirements, broken}`.
+  A task, in rank order: `{id, title, type (task | chore), component, state, rank, orders (while claimed, held or
+  proposed done), owners, holds, broken, requirements: [{id, text, owner_run, result, replaced_by, commit}], builds:
+  [{page, block, state}], replaces, waits_for}`. A result is `passing`, `failing`, `pending`, `owner run`, `replaced`
+  or null (no record). `summary: {tasks, you, stuck, others, moving, broken}`, each task counted by its first hold.
+- A hold, in order you, loop, stale, then the others oldest first: `{kind: you, source: letter, mail_id, since}` (an
+  owed letter in the owner's mailbox whose name carries the task's ID: the page takes its subject from Mail), `{kind:
+  you, source: run, run_id, text, since}` (a waiting run request: `text` is its purpose, written out as the console
+  prints it), `{kind: you, source: signoff, mail_id}` (the goal), `{kind: loop, agents}`, `{kind: stale, agent}`,
+  `{kind: agent, to, design, since}` (an owed letter in another mailbox; `design` when it is not a roster agent's),
+  `{kind: blocked, task}` (`waits_for` naming a task not done). A done task holds nothing; `broken` lists its
+  requirements whose result is `failing`.
+- `queue`: `{id, task, wo, from, purpose, user, root, date, output, notify, owner_test}` per waiting request; never its
+  command block. `handled`: `{id, task, from, date, verdict}`.
+- `GET /api/roadmap`: `{goals, upgrades, now, sources}`. A goal is the card above plus `place` (`accomplished` by the
+  day signed off, a goal with no date last among them; `current`; `planned`, along `after:`, then by target) and
+  `coverage: [{page, planned, built, pending, found}]` for each spec page its tasks build. `upgrades` as Health's.
+- `sources.board`: `{ok, goals, tasks, spec_pages, conformance, upgrades, missing (folders), malformed, named: [{note,
+  why}], queue}`. A note that is not its format, a second current phase and an `after:` loop are named by their path
+  in the vault (a refused run request as `runs/<name>`) with a fixed reason; never fatal, never their content.
 
 ## Not done
 
