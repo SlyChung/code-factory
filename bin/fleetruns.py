@@ -363,9 +363,11 @@ def run_body(argv, ctx):
         handle.flush()
         if runs_sudo:
             subprocess.run([sudo, "-k"])
-        process = subprocess.Popen(command, cwd=f["cwd"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, env=environment)
+        process = None
         try:
+            # inside the try: a Ctrl-C while the block starts is an interrupt like any other
+            process = subprocess.Popen(command, cwd=f["cwd"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, env=environment)
             for chunk in iter(lambda: process.stdout.readline(), b""):
                 line = chunk.decode("utf-8", "replace")
                 sys.stdout.write(line)
@@ -374,7 +376,8 @@ def run_body(argv, ctx):
                 captured.append(line)
             code = process.wait()
         except KeyboardInterrupt:
-            process.terminate()
+            if process is not None:
+                process.terminate()
             handle.write("--- interrupted\n")
             lib().refuse("interrupted: the request stays in the queue; what ran so far is in %s" % log)
         handle.write("--- exit %d\n" % code)

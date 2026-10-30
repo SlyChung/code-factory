@@ -72,8 +72,10 @@ change (their charters are kit pages they import), so `factory apply kit v11` op
     keeps the counts, and lists each offending letter by its name's parts under the row; one to the owner links to Mail.
   - A Mail letter whose name carries a task shows it as a chip, and the reader links it to the Board.
   - History says "subagent runs".
-- **New setting:** `vault.decisions` (default `Decisions`). The tabs are now
-  `Strips · Wall · Lanes · History · Mail · Health · Board · Roadmap`.
+- **New setting:** `vault.decisions` (default `Decisions`). The tabs are as the tab bar's entry below says.
+- **Fixed, from v10:** a Ctrl-C while `factory run` was starting the block died with a traceback, and the log never
+  said `--- interrupted`. The request stayed queued, so nothing was lost. The console now starts the block inside its
+  interrupt handler and refuses as for any interrupt (the re-review of #2).
 
 ### Defaults taken, each reversible
 

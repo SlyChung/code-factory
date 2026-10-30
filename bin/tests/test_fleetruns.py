@@ -445,7 +445,9 @@ class Running(Console):
         self.assertEqual(len(self.mailbox("readers")), 2, self.mailbox("readers"))
 
     def test_an_interrupted_run_can_run_again(self):
-        rid, path = self.file(request(cwd=self.P("builders"), user=self.user, block="kill -INT $PPID\nsleep 5\n"))
+        # the sleep first: the re-review of #2 found the kill could land before Popen returned, a race under load
+        rid, path = self.file(request(cwd=self.P("builders"), user=self.user,
+                                      block="sleep 0.2\nkill -INT $PPID\nsleep 5\n"))
         code, out = self.factory("run", rid, answers="y\n")
         self.assertNotEqual(code, 0, out)
         self.assertIn("interrupted", out)
@@ -455,6 +457,30 @@ class Running(Console):
         code, out = self.factory("run", rid, answers="y\n")
         self.assertEqual(code, 0, out)
         self.assertEqual(len(glob.glob(self.P("data/primary/fleet-ops/runs/%s.*.log" % rid))), 2)
+
+    def test_an_interrupt_while_the_block_is_starting_is_refused_cleanly(self):
+        # the re-review of #2: Popen sat outside the try, so a Ctrl-C while it started died with a traceback and the
+        # log never said so. The wrapper raises the interrupt at Popen for the block, every time.
+        rid, path = self.file(request(cwd=self.P("builders"), user=self.user))
+        wrapper = os.path.join(self.tmp, "interrupt_at_popen.py")
+        with open(wrapper, "w") as h:
+            h.write("import subprocess, sys\nsys.path.insert(0, %r)\nimport factorycli\nreal = subprocess.Popen\n"
+                    "def popen(command, *args, **kwargs):\n"
+                    "    if '--noprofile' in command:\n        raise KeyboardInterrupt\n"
+                    "    return real(command, *args, **kwargs)\n"
+                    "subprocess.Popen = popen\nsys.exit(factorycli.main(sys.argv[1:]))\n" % BIN)
+        r = subprocess.run([sys.executable, wrapper, "run", rid], capture_output=True, text=True, env=self.env(),
+                           cwd=self.root, input="y\n", timeout=60)
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 2, out)
+        self.assertNotIn("Traceback", out)
+        self.assertIn("interrupted: the request stays in the queue", out)
+        self.assertTrue(os.path.isfile(path), "the request stays in the queue")
+        logs = glob.glob(self.P("data/primary/fleet-ops/runs/%s.*.log" % rid))
+        self.assertEqual(len(logs), 1, logs)
+        with open(logs[0]) as h:
+            self.assertIn("--- interrupted", h.read())
+        self.assertEqual(self.mailbox("builders"), [])
 
     def test_a_request_with_no_work_order(self):
         rid, _ = self.file(request(cwd=self.P("builders"), user=self.user, wo="none"), wo=False)
