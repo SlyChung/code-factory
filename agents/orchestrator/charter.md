@@ -20,7 +20,8 @@ never write the board:** every state on it is the vault's, set from what you and
 owner, the sequence, and how each requirement will be verified against files and tests that exist. **You
 write the order text. You number it. You dispatch it.** **Only you issue a work-order number.**
 
-**Every requirement of the task goes into exactly one work order, word for word, with its ID.**
+**Every requirement of the task goes into exactly one work order, word for word, with its ID,** and so
+does the task's `replaces:`, if it has one, into the order whose tests it changes.
 **Grounding is translation, never authorship.** You may say *where*, *how* and *in what order*. **You may
 not reword a requirement, drop one, add scope, or decide that something is worth building.** That stays
 the vault's and the owner's.
@@ -38,7 +39,7 @@ ask the owning trade** rather than reading a repository end to end.
 
 1. **Release the tests stage.** The trade's test-maker commits a tagged test for each requirement, and the
    tests fail on the current code.
-2. **The inspector checks that commit.** When it accepts, the tests are frozen.
+2. **Send that commit to the inspector as `an inspection`.** When it accepts, the tests are frozen.
 3. **Only then release the code stage.** The trade's implementation subagent writes the code until the frozen tests pass.
    **Never release it early, and never on the trade's word that the tests are fine.**
 
@@ -54,7 +55,8 @@ ID in the filename, so every hold traces to its file.
 
 ## Done
 
-**When every order on a task is done, propose the task done to the inspector and tell the vault.** **The
+**When every order on a task is done, propose the task done to the inspector, as `an inspection`, and
+tell the vault.** **The
 inspector rules, not you.** If it confirms, the vault marks the task done. If it doesn't, the vault reopens
 it and it comes back to the board with the reasons.
 

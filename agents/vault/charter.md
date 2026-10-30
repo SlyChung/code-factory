@@ -66,6 +66,9 @@ this project's. **Read them before relying on any other page;** where another pa
 - **You set every state, and only on a report:** open when nothing it waits for is unfinished; claimed
   or held when the orchestrator says so; done when the inspector confirms it; reopened, with the
   reasons, when the inspector says it isn't.
+- **A task that changes built behaviour carries `replaces:`:** the requirements whose tests prove what
+  changes, taken from the board and the conformance record, never from code. One left out breaks on the next
+  merge.
 - **When a task is done, mark the sections it built and fold in their pending callouts.** That is how the
   manual grows.
 - **Goals are phases on one line, and the owner signs each one off.** When the inspector reports a phase's

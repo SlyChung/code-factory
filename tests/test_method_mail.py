@@ -121,6 +121,21 @@ class TestDraft3(unittest.TestCase):
         self.assertRegex(row.rsplit("|", 2)[1], r"(?i)the orchestrator only")
         self.assertNotRegex(row, r"(?i)\ba task\b")
 
+    def test_an_inspection_is_the_orchestrator_s_request_for_a_verdict(self):
+        # the owner, 2026-10-29 (OPEN Q1, option 2): the tests commit and a task proposed done go as `an inspection`
+        text = self.page("mail/PROTOCOL.md")
+        table = text.split("### Asking for", 1)[1].split("###", 1)[0]
+        row = next(l for l in table.splitlines() if l.startswith("| `an inspection`"))
+        self.assertIn("verdict", row)
+        self.assertRegex(row.rsplit("|", 2)[1], r"(?i)the orchestrator.*owner")
+        self.assertNotIn("as `a reply`", text)
+        method = self.page("method/how-the-factory-works.md")
+        self.assertIn("an inspection", method)
+
+    def test_a_work_order_carries_the_task_s_replaces(self):
+        # the owner, 2026-10-29 (OPEN Q11): the orchestrator copies replaces: into the order, as it does requirements
+        self.assertIn("**Replaces:**", self.page("mail/templates/work-order.md"))
+
     def test_the_templates_carry_the_task_id(self):
         for name in ("work-order.md", "report.md", "done.md", "blocked.md"):
             with self.subTest(template=name):
@@ -148,8 +163,10 @@ class TestSpecSystem(unittest.TestCase):
         # The owner, 2026-10-29: unbuilt requirement IDs live in a list beside the tests, never in a test.
         self.assertIn("pending-requirements.txt", self.text)
         self.assertRegex(self.text, r"(?i)strict")
-        # replaces: was never decided (the v10 review); it is parked in OPEN, not stated here
-        self.assertNotIn("replaces:", self.text)
+        # the owner, 2026-10-29 (OPEN Q11): tests follow the spec; a task's replaces: lists the requirements it changes
+        self.assertIn("replaces:", self.text)
+        self.assertIn("replaced by", self.text)
+        self.assertRegex(self.text, r"(?i)retire")
 
     def test_goals_tasks_chores_states_and_phases(self):
         for needle in ("type: goal", "type: task", "type: chore", "waits_for:", "rank:", "proposed done", "held",

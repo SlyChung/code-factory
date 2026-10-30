@@ -13,6 +13,8 @@
 - `<task>-r1` the requirement, exactly as the board has it.
 - `<task>-r2` the next.
 
+**Replaces:** the task's `replaces:`, word for word, or "none": built requirements whose frozen tests
+this order's tests stage rewrites or retires.
 **How each is verified:** the files and tests that will prove it, against code that exists.
 **Order:** what this waits on in the repository, and what waits on it.
 **Not in this order:** what someone might assume is included and is not.

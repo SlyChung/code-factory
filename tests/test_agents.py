@@ -144,6 +144,23 @@ class TestDraft3Charters(unittest.TestCase):
                 self.assertIn(needle, text)
         self.assertNotRegex(text, r"(?i)orchestrator(,| and) (the )?vault")
 
+    def test_tests_follow_the_spec_through_replaces(self):
+        # the owner, 2026-10-29 (OPEN Q11)
+        for t, needles in (("inspector", ("replaces:", "replaced by")), ("trade", ("replaces:",)),
+                           ("orchestrator", ("replaces:",)), ("vault", ("replaces:",))):
+            text = self.charter(t)
+            for needle in needles:
+                with self.subTest(charter=t, needle=needle):
+                    self.assertIn(needle, text)
+        maker = (AGENTS / "trade" / "test-maker.md").read_text()
+        self.assertIn("replaces:", maker)
+        self.assertRegex(maker, r"(?i)retire")
+
+    def test_the_orchestrator_asks_the_inspector_with_an_inspection(self):
+        # the owner, 2026-10-29 (OPEN Q1, option 2)
+        self.assertIn("`an inspection`", self.charter("orchestrator"))
+        self.assertIn("`an inspection`", self.charter("inspector"))
+
     def test_millwright_has_no_inbox_and_reads_issues(self):
         text = self.charter("millwright")
         for needle in ("no inbox", "`issues`", "the read hook", "never write the vault's content"):

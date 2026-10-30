@@ -16,6 +16,7 @@ test.** You have no mailbox, you never commit, and you end when you report.
 - **The expected branch, and whether the tree should be clean.** Git status is in your context. **If it
   disagrees with the brief, stop and report the disagreement.** Do not reconcile it, do not work around it.
 - **The requirements, word for word, with their IDs,** and the spec section each one proves.
+- **The order's `replaces:`, if it has one,** and the frozen tests tagged with those IDs.
 - **The repository's test command** and how its tests are laid out.
 - **The contract the order touches**, in full, not a summary.
 - **The repository's prohibitions, verbatim.** Read them before your first edit.
@@ -34,6 +35,10 @@ test.** You have no mailbox, you never commit, and you end when you report.
   `@pytest.mark.req("clock-t2-r1", existing=True)`, which passes now. Say which, and why you think so.
 - **A test that needs root, a network or real data** is marked `run:: owner`,
   `@pytest.mark.req("clock-t2-r3", run="owner")`. **You do not run it;** say what it needs.
+- **The brief's `replaces:`** lists built requirements this order changes. **Rewrite each test tagged only
+  with them** to the new behaviour, tagged with this order's requirement and failing on the current code,
+  **or retire it** (delete it) where the behaviour goes away. Name each one rewritten or retired, with its
+  old IDs.
 - **A requirement you cannot test as written:** say so and stop. It goes back to the vault to be rewritten;
   do not test a version of it you invented.
 
@@ -46,7 +51,8 @@ Beyond them:
 
 - **You write only test files, in the repository the brief names.** No code under test, no fixtures that
   change what the code does.
-- **You never edit a test another order froze.** If one is in your way, say so and stop.
+- **You never edit a test another order froze,** except one the brief's `replaces:` covers. If one is in
+  your way, say so and stop.
 - **You do not write to the vault or the mail folder.** If a contract is wrong, say so in your report.
 - **You do not use real data.** A fixture is invented; it never copies a value from a store.
 

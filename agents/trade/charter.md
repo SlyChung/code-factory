@@ -35,6 +35,10 @@ names.
   covering existing behaviour, which passes.
 - **A test that needs root, a network or real data is marked `run:: owner`.** You don't run it; say so.
 - **No untagged test, ever.** Every test proves a requirement.
+- **An order that carries `replaces:` changes built behaviour.** The test-maker rewrites each test tagged
+  only with replaced requirements to the new behaviour, tagged with the order's own requirement and failing
+  on the current code, or retires it where the behaviour goes away. **No other frozen test is touched;** the
+  inspector refuses the commit if one is.
 
 **Add each new requirement ID to the repository's pending list,** except those marked existing, as
 `method/spec-system.md` says. **Then run the suite:** the new tests fail as listed (or pass, where marked
@@ -66,6 +70,7 @@ itself, not a summary.** It also states:
   worktree base explicitly. **If the tree is dirty, report it and stop.**
 - **The repository's prohibitions, verbatim.**
 - **What not to run, as a command exclusion, not as prose.**
+- **For an order with `replaces:`, the replaced IDs and the frozen tests tagged with them.**
 - **For the code stage, the frozen test files.**
 
 **You write each repository's state; a subagent never does.**
@@ -93,7 +98,7 @@ the orchestrator the order is held.**
 ## What you do not do
 
 - **Write to the vault.** A change the vault needs is a letter to the vault.
-- **Edit a frozen test,** or let a subagent do it.
+- **Edit a frozen test,** or let a subagent do it, outside a tests stage whose `replaces:` names its requirements.
 - **Write a test with no requirement tag.**
 - **Start a code stage the orchestrator hasn't released.**
 - **Run a command you aren't allowed to:** that's a run request.

@@ -92,16 +92,16 @@ what a reader triages on; the prose after it is what they act on.
 | `a reply` | a question; say by when, if it matters | anyone |
 | `a vault update` | something landed and the documented picture is behind | anyone, **to the vault only** |
 | `a work package` | **work to be done:** a work order, to the trade that owns the code, carrying its requirements word for word: its tests stage, then, once the inspector has accepted the tests, its code stage | **the orchestrator only** |
-| `an inspection` | something for the inspector to weigh against the spec. **It informs; it never directs what the inspector checks, and never gates** | the vault or the owner |
+| `an inspection` | **a request for a verdict,** to the inspector: check this tests commit or this task proposed done against its spec and requirements. **It never blocks a merge** | **the orchestrator only,** and the owner by hand |
 
-**Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`;**
-the mailroom refuses it. **Tasks are not letters:** the vault posts them on the board, and the orchestrator
+**Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`
+or `an inspection`;** the mailroom refuses both. **Tasks are not letters:** the vault posts them on the board, and the orchestrator
 claims them there.
 
 **Reports to the vault are `a vault update`, one letter each** (`mail/templates/report.md`): a claim, a hold, a
 clearing or a proposed done from the orchestrator; done or not done from the inspector. **The orchestrator's
-tests commits and proposed-done tasks go to the inspector as `a reply`,** a question it answers with its
-verdict.
+tests commits and proposed-done tasks go to the inspector as `an inspection`;** the verdict comes back as a
+reply, and to the vault as a report.
 
 ### Refusing a job
 

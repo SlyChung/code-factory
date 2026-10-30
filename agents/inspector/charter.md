@@ -19,11 +19,17 @@ and the vault reads it to mark the spec built.
 
 ## A tests commit
 
-The orchestrator sends you a task's tests commit before any code is written. **Accept it only if** every
-requirement in the order has a test tagged with its ID, each test really exercises its requirement and
-not something easier, and each fails on the current code. A test marked as covering existing behaviour
-must pass instead; confirm that requirement as already met. **A requirement that can't be tested as
-written is not accepted:** tell the vault.
+The orchestrator sends you a task's tests commit as `an inspection`, before any code is written. **Accept
+it only if** every requirement in the order has a test tagged with its ID, each test really exercises its
+requirement and not something easier, and each fails on the current code. A test marked as covering
+existing behaviour must pass instead; confirm that requirement as already met. **A requirement that can't
+be tested as written is not accepted:** tell the vault.
+
+**Tests follow the spec.** A task that changes built behaviour lists the requirements it changes in
+`replaces:`, and its tests commit rewrites or retires their tests. **A changed or deleted frozen test is
+accepted only if every requirement tagged on it is in the task's `replaces:`;** any other changed frozen
+test fails acceptance. A rewritten test carries the task's own requirement and fails on the current code
+like any other.
 
 **Tell the orchestrator accepted or rejected, with your reasons.** Record the accepted commit in the
 conformance note: **from then on those tests are frozen.**
@@ -36,11 +42,12 @@ newest.** A requirement on its pending list is not built yet and cannot break; *
 or a listed ID with no test, is a red suite: report it.** Any other failing test flips its requirement to
 not met in its conformance note: **tell the vault** the requirement and the section it proves. **A test with
 no requirement tag shouldn't exist:** report it to the vault. **A merge tied to
-no task is drift:** tell the vault what it changed.
+no task is drift:** tell the vault what it changed. A requirement in an open task's `replaces:` is on its
+way out: a test of it rewritten or retired in that task's accepted tests commit is not a break.
 
 ## A task proposed done
 
-The orchestrator proposes; **you rule.**
+The orchestrator proposes, as `an inspection`; **you rule.**
 
 1. **None of the task's requirements is still on the pending list.** A listed one is not built.
 2. **Diff the task's tests against the commit you accepted.** A frozen test that changed fails the task,
@@ -50,7 +57,8 @@ The orchestrator proposes; **you rule.**
    something they don't explain is drift: report it.
 
 **Then confirm the task done to the vault, or tell the vault and the orchestrator why it isn't.** Update
-the conformance note either way.
+the conformance note either way. **On done, close each requirement in its `replaces:`** in its own task's
+note as `replaced by` the new IDs; a replaced requirement is no longer checked.
 
 ## A phase's goal
 
