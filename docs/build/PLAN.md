@@ -190,7 +190,7 @@ of 10-18, adapted to draft 3; where it and `method/spec-system.md` disagree abou
 - [x] W4 · Run queue panel, with `visible()` parity tests against `bin/fleetruns.py`.
 - [x] W5 · Health (`Decisions/`, `vault.decisions`, the old Decision Log as a fallback; v10's routing) and Mail (task
       chips).
-- [ ] W6 · Release: CHANGELOG v11, samples, all suites green with real counts, a pull request for the owner. No
+- [x] W6 · Release: CHANGELOG v11, samples, all suites green with real counts, a pull request for the owner. No
       `upgrades/v11.toml` unless agents' files change.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)

@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v11 | at the tag | The monitor for draft 3: the board, the roadmap, the run queue | monitor | proposed |
 | v10 | at the tag | Draft 3: the spec and the board, tests before code, the read hook, run requests, the merge trigger | roles | proposed |
 | v9 | at the tag | The kit: one repository for every factory, seeded from ELIOT | kit | proposed |
 | v8 | 2026-10-23 | Four `fleet-*` commands replace pasted install blocks; nothing runs unless the owner types it | installs | proposed |
@@ -15,6 +16,122 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v11
+
+The monitor brought up to draft 3, before any project converts onto the kit (the first conversion runs on v11), from
+claude_code_dev's V11-BRIEF and the approved Projects and Roadmap design of 10-18. Where they disagreed about data, the
+kit's `method/spec-system.md` won; about the look, the 10-18 design. No `upgrades/v11.toml`: no agent's own files
+change (their charters are kit pages they import), so `factory apply kit v11` opens no window.
+
+### What v11 is
+
+- **The records the screens read** (the owner, 2026-10-30). `method/spec-system.md` fixes three formats:
+  - **The conformance record.** One note per task, `Conformance/<task>.md`, with `type: conformance`, `task` and
+    `accepted:`, and one row per requirement, `| Requirement | Test | Result | Commit |`. The result is `passing`,
+    `failing`, `pending`, `owner run` or `replaced by <ids>`. The inspector's charter says so.
+  - **A goal's dates.** `started:` when it goes working and `accomplished:` when the owner signs it off; the vault's
+    charter says so.
+  - **A factory upgrade is a decision note** with a `factory:` line. `factory apply kit vN` sends the vault that line in
+    a letter (`a vault update`) for each new release, with the title and kind from the release's CHANGELOG row.
+  - The pending list's rules move to `method/testing.md`, to keep the spec page under its cap.
+- **The Board** (`#/board`), in the look of the 10-18 Projects screen.
+  - The summary line, and the amber `READY FOR YOUR SIGN-OFF` banner while the phase awaits the owner.
+  - The current phase's card: the 14 px bar, the % and the week's change.
+  - Its tasks in rank order. Each row has its edge and hold boxes in its first hold's colour, and opens to its
+    requirements, results, commits, sections and `replaces:`.
+  - Holds: an owed letter to the owner, a run request, the sign-off, a loop, a stale agent, an owed letter to an agent
+    or a design session, `waits_for`. A requirement failing after its task was done shows red until it passes again.
+- **The Roadmap** (`#/roadmap`): every phase on one spine.
+  - Accomplished by the day signed off, with the factory upgrades among them as version badges.
+  - The Now line, then the current phase with the Board's own bar and first hold.
+  - The planned phases along `after:`.
+  - Each phase opens to its spec coverage.
+- **The run queue.** While requests wait, a panel on the Board lists them.
+  - Opening one reads `GET /api/runs/<id>` and shows it as `factory run <id>` does, every unusual character written out.
+  - It offers `factory run <id>` and `factory deny <id> "<reason>"` to copy. Nothing on the page changes state.
+  - The page's port of `visible()` and the console's are tested against the same cases, `tests/visible-cases.json`.
+- **The collector** serves `GET /api/board`, `GET /api/roadmap` and `GET /api/runs/<id>` (`collector/board_source.py`).
+  - It reads the vault's `Board/`, the `state::` lines of `Specs/`, `Conformance/` and `vault.decisions`.
+  - It reads the run queue through the console's own parser, and owed letters by file name.
+  - It keeps a daily count per goal in the history store (`goal_days`, schema 5).
+  - A malformed note is named, never fatal. `--no-board` turns it off.
+- **Health and Mail for v10.**
+  - Upgrades come from the Decisions notes' `factory:` lines, with the page `vault.decision_log` names merged in only when
+    it is set.
+  - No vault page is read at a default path any more: the old Decision Log and Moved Paths paths are gone.
+  - "Work released by the orchestrator" is gone; v10 makes it true by rule.
+  - "Task ID in filename" takes its headline tile and joins the conventions.
+  - A Mail letter whose name carries a task shows it as a chip, and the reader links it to the Board.
+  - History says "subagent runs".
+- **New setting:** `vault.decisions` (default `Decisions`). The tabs are now
+  `Strips · Wall · Lanes · History · Mail · Health · Board · Roadmap`.
+
+### Defaults taken, each reversible
+
+From the owner on 2026-10-30: the conformance record a table with fixed result words; the vault writes a goal's dates;
+upgrades are decision notes, sent by `factory apply`. From the build, each logged in `docs/build/PROGRESS.md`:
+
+- **Records and the apply letter.**
+  - `factory apply` writes the letter when `kit_release` changes, `status: in force`. A rollback is recorded the same
+    way, and a second letter on one day takes the next free name.
+- **The vault's layout.**
+  - Its folder names are the kit's (`factory_config.VAULT_FOLDERS`); only the vault's root and `vault.decisions` are
+    settings.
+- **Who a task waits on.**
+  - A task's owners are the trade whose crew holds its `component` (the kit's crew walk), and the orchestrator while
+    the task is claimed, held or proposed done.
+  - Stale is the page's rule: working and silent for 60 s.
+  - A hold's age is its file's date. Holds go you, loop, stale, then the rest oldest first; blocked last.
+  - The summary counts each task once, by its first hold. "Moving" is in progress with no hold.
+  - A hold on a letter outside the owner's mailbox shows who and how long, never the subject. One in the owner's
+    mailbox takes its subject from Mail, else "A letter waiting for your reply".
+- **Goals and phases.**
+  - A second current phase, or an `after:` loop, is named in the board's sources; the earliest started stays current.
+  - An accomplished goal with no date goes last among them, under DATE UNKNOWN.
+  - A goal's own requirements read from any conformance row with their ID.
+  - A goal's coverage counts the pages it names (`spec:`) and the pages its tasks build.
+  - A requirement's sentence is shown: it is the vault's text, not mail.
+- **The Board.**
+  - Columns Task · State · What's holding it up · Work orders.
+  - DONE, NOT STARTED or NOTHING HOLDING IT where nothing holds a row.
+  - A fresh visit opens the first row; `#/board/<task>` opens that one.
+- **The Roadmap.**
+  - No project filter. Upgrades are their own rows, shown and hidden with the accomplished. Planned phases have no month
+    headers, since `after:` orders them.
+- **The run queue.**
+  - A request's text comes from its own endpoint, so `/api/board` carries no command block.
+  - The handled requests of the last 7 days sit inside the panel.
+  - The dev server serves no `/api/runs`.
+- **Health.**
+  - The collector still serves each day's `woTD` and `woOrch`, which the page no longer reads.
+  - "WO in filename" stays beside the task-ID figure.
+  - A day recorded before v11 has no task count: "—", not 0%.
+- **Mail.**
+  - The chip on an item is text, since the item is a button; the reader's task line is the link.
+
+### Upgrading from v10
+
+1. **`factory.toml`.** If the vault keeps its decisions somewhere other than `Decisions/`, set `vault.decisions`. If it
+   still keeps the old Decision Log or Moved Paths page, name it in `vault.decision_log` or `vault.moved_paths`. v11
+   reads neither at a default path, so an unnamed page drops out of Health.
+2. **`factory apply kit v11`.** No manifest, so no window and no millwright. It sends the vault a letter with v11's
+   `factory:` line, to keep as a decision note.
+3. **Restart the vault and the inspector**, so they load the new rules:
+   - the inspector writes conformance notes as the table;
+   - the vault writes a goal's `started:` and `accomplished:`, and an upgrade's decision note.
+
+   The trades' charter only points at `method/testing.md`.
+4. **Restart the monitor** (`tools/factory-monitor.sh`). The history store adds its `goal_days` table by itself.
+
+What every factory sees:
+
+- Two new tabs, Board and Roadmap, on every screen.
+- The Board names every note it cannot read: conformance notes, goals and tasks written before v11 in another shape show
+  as named in its sources until the inspector and the vault rewrite them. A goal with no dates sits under DATE UNKNOWN.
+- Health: no work-released tile, a task-ID one; upgrades from `Decisions/`. A factory that kept only the old page, and
+  does not name it, sees no upgrades until its vault has decision notes.
+- Every `factory apply kit vN` of a new release now mails the vault.
 
 ## v10
 
