@@ -18,7 +18,8 @@ Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
      trigger (V7): post-commit and post-merge in <dispatch_dir>/githooks/<slug>/, made core.hooksPath of every
      repository in every trade's crew (never the vault's) and read back. A repository with git hooks of its own, or a
      hook path that is not this factory's, is refused before anything changes
-  7. project.kit_release in factory.toml becomes vN
+  7. project.kit_release in factory.toml becomes vN, and when that is a new release the vault gets a letter (`a vault
+     update`) carrying the upgrade's `factory:` line, from the release's CHANGELOG, to keep as a decision note (v11)
   8. if the manifest lists changes not already in place: the update window opens (ops.update_window, for
      ops.update_window_hours) for those only, and the millwright is started with its job
 `kit verify`: reads every listed change back, checks the managed settings, this factory's registry entry and every
@@ -524,6 +525,36 @@ def window_path(config):
     return config.at_root(config.ops["update_window"])
 
 
+def factory_line(release, today):
+    """The upgrade's line for the vault's decision note (method/spec-system.md), from the CHANGELOG at the release's tag:
+    `<today> factory: vN | <its Upgrade cell> | kind: mail, baseline or not mail (<kind>) | status: in force`. A release
+    with no row there is named by its number, kind `not mail (kit)`."""
+    title, kind = release, "kit"
+    try:
+        text = kit_file(release, "CHANGELOG.md").decode("utf-8", "replace")
+    except FileNotFoundError:
+        text = ""
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 4 and cells[0] == release:
+            title, kind = cells[2].replace("|", "/") or release, cells[3] or "kit"
+            break
+    kind = kind if kind in ("mail", "baseline") else "not mail (%s)" % kind
+    return "%s factory: %s | %s | kind: %s | status: in force" % (today, release, title, kind)
+
+
+def tell_the_vault(config, release):
+    """The letter to the vault for a new release. -> the lines to print."""
+    import datetime
+    import fleetagent
+    line = factory_line(release, datetime.date.today().isoformat())
+    body = ("Release %s of the kit is installed in this factory (`factory apply kit %s`). Record it as a decision note, "
+            "as `method/spec-system.md` says, with this line in its body:\n\n%s" % (release, release, line))
+    path = fleetagent.file_letter(config, config.vault_stem, "factory upgrade %s" % release,
+                                  "factory upgrade %s installed" % release, "a vault update", body, next_free=True)
+    return ["letter to %s: %s" % (config.vault_stem, path), fleetagent.poke(config, config.vault_stem, None, path)]
+
+
 def write_window(config, release, agent, changes, now):
     path = window_path(config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -658,6 +689,9 @@ def apply_release(argv, ctx, config):
         print("  merge trigger %s: %s; core.hooksPath of %d crew repositories" % (
             trigger_dir(config), "install (sudo)" if trigger_due else "unchanged", len(repos)))
     print("  kit_release in %s: %s" % (config.path, release))
+    upgrade = config.kit_release != release
+    if upgrade:
+        print("  letter to %s: factory upgrade %s, for its decision note" % (config.vault_stem, release))
     if changes:
         print("  update window for %s: %d change(s), %d file(s), %s hours" % (
             millwright, len(changes), len({c["path"] for c in changes}), config.ops["update_window_hours"]))
@@ -699,6 +733,9 @@ def apply_release(argv, ctx, config):
         if failed:
             raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))
     set_release(config, release)
+    if upgrade:
+        for line in tell_the_vault(config, release):
+            print(line)
     if changes:
         window = write_window(config, release, millwright, changes, time.time())
         spawn_millwright(config, millwright, release, window)

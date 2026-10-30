@@ -161,12 +161,28 @@ class TestSpecSystem(unittest.TestCase):
 
     def test_the_pending_list_and_replaces(self):
         # The owner, 2026-10-29: unbuilt requirement IDs live in a list beside the tests, never in a test.
+        # v11: the pending list's rules moved to method/testing.md, to make room for the conformance record
         self.assertIn("pending-requirements.txt", self.text)
-        self.assertRegex(self.text, r"(?i)strict")
+        testing = (METHOD / "testing.md").read_text()
+        self.assertIn("pending-requirements.txt", testing)
+        self.assertRegex(testing, r"(?i)strict")
         # the owner, 2026-10-29 (OPEN Q11): tests follow the spec; a task's replaces: lists the requirements it changes
         self.assertIn("replaces:", self.text)
         self.assertIn("replaced by", self.text)
         self.assertRegex(self.text, r"(?i)retire")
+
+    def test_the_conformance_record(self):
+        # v11 (the owner, 2026-10-30): one table per task, which the monitor's board reads
+        for needle in ("| Requirement | Test | Result | Commit |", "`passing`", "`failing`", "`pending`", "`owner run`",
+                       "`replaced by", "accepted:", "type: conformance"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_a_goal_carries_its_dates_and_an_upgrade_is_a_decision(self):
+        # v11 (the owner, 2026-10-30): the roadmap's dates, and Health's upgrades read from Decisions/
+        for needle in ("started:", "accomplished:", "factory: v", "kind:", "status: in force"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
 
     def test_goals_tasks_chores_states_and_phases(self):
         for needle in ("type: goal", "type: task", "type: chore", "waits_for:", "rank:", "proposed done", "held",

@@ -174,7 +174,26 @@ Charters come from the design package's Agent cards; every change to one is list
       (tests follow the spec) and `an inspection` as the orchestrator's request for a verdict; Q10 and Q12 confirmed
       as built. **Check:** all suites green.
 
-## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v10)
+## W · v11, the monitor for draft 3 (claude_code_dev's V11-BRIEF for the owner, 2026-10-29)
+
+Built in a cloud session on a branch; the owner merges and tags. The design is the approved Projects and Roadmap spec
+of 10-18, adapted to draft 3; where it and `method/spec-system.md` disagree about data, `spec-system.md` wins.
+
+- [x] W0 · The records the screens read (the owner, 2026-10-30, the three picks): the conformance record a table, one
+      row per requirement, with fixed result words; a goal's `started:` and `accomplished:`; a factory upgrade a
+      decision note with a `factory:` line, which `factory apply kit vN` sends the vault for a new release.
+- [ ] W1 · Board source: the collector reads `Board/Goals/`, `Board/Tasks/`, the `state::` lines of `Specs/` and
+      `Conformance/` at the vault `factory.toml` gives, the run queue and the owed letters; `/api/board` and
+      `/api/roadmap`; a daily count per goal in the history store; malformed notes counted and named, never fatal.
+- [ ] W2 · Board screen, desktop and phone.
+- [ ] W3 · Roadmap screen, desktop and phone.
+- [ ] W4 · Run queue panel, with `visible()` parity tests against `bin/fleetruns.py`.
+- [ ] W5 · Health (`Decisions/`, `vault.decisions`, the old Decision Log as a fallback; v10's routing) and Mail (task
+      chips).
+- [ ] W6 · Release: CHANGELOG v11, samples, all suites green with real counts, a pull request for the owner. No
+      `upgrades/v11.toml` unless agents' files change.
+
+## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
       `type = "trade"`; no `vault.tiers`, `audiences` or `agent_folders`; `branch` for a trade off `main`), and the

@@ -71,6 +71,9 @@ this project's. **Read them before relying on any other page;** where another pa
   merge.
 - **When a task is done, mark the sections it built and fold in their pending callouts.** That is how the
   manual grows.
+- **A goal's `started:` and `accomplished:`** are the days it went working and the owner signed it off;
+  write each with its state. **A factory upgrade** the owner's `factory apply` reports becomes a decision note
+  carrying its `factory:` line as sent.
 - **Goals are phases on one line, and the owner signs each one off.** When the inspector reports a phase's
   goal requirements met, mark it ready for review and write to the owner. **The next phase's tasks stay
   planned until the owner signs off;** rank the tasks within a phase by the roadmap.

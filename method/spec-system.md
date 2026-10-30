@@ -70,6 +70,8 @@ The store commits once per tick, batching whatever arrived since the last one.
   callout naming its task,** and the built text stays as it is until that task is done.
 - **Links point at block IDs, not headings:** `[[The Tick Clock#^clock-store-commits]]`.
 - **The spec explains how; a decision note in `Decisions/` explains why,** linked from the section.
+- **A factory upgrade is a decision note** whose body carries the line `factory apply` sends the vault:
+  `2026-10-30 factory: v11 | The monitor for draft 3 | kind: not mail (monitor) | status: in force`.
 
 **Write for Obsidian's core features,** never a community plugin: wikilinks, block IDs, properties, callouts,
 search and Bases. **Filenames are titles;** board notes are named by their ID (`clock-t2`), decisions as
@@ -97,20 +99,10 @@ def test_one_commit_per_tick_with_observations():
 - **The inspector accepts the tests commit, and the tests are frozen:** the code is written until they pass,
   never changing them. **Frozen is checked by the inspector's diff** against the commit it accepted.
 - **No untagged test.** One is a finding, reported to the vault.
-- **The tests stay** after their task is crossed off, so every built section keeps the tests that prove it,
-  until a later task replaces them.
+- **The tests stay** after their task is done, proving its sections, until a later task replaces them.
 
-**The pending list.** A repository keeps `pending-requirements.txt` beside its tests: one requirement ID a
-line, for each accepted test whose code has not landed. **The list is never in a test,** so a frozen test is
-never touched to change it.
-
-- **A listed test runs as strictly expected to fail.** The suite stays green while the code is unwritten, and
-  **a listed test that starts passing turns the suite red,** so the code cannot land without its ID coming off.
-- **A listed ID with no test behind it is an error.**
-- **The trade adds the IDs with the tests commit and takes them off with the code.** The inspector refuses a
-  task done while any of its IDs is listed.
-- **On a merge, only a requirement that is not listed can break.**
-- **The kit's pytest plugin enforces all of this:** `testing/factory_req.py`, loaded with `-p factory_req`.
+**The pending list,** `pending-requirements.txt` beside a repository's tests, names the accepted tests whose code
+has not landed; its rules are in `method/testing.md`.
 
 **When a task changes built behaviour, its tests change with it.** A test is frozen against the code meant
 to pass it, never against a deliberate change to the spec.
@@ -127,7 +119,18 @@ to pass it, never against a deliberate change to the spec.
 5. **A requirement left out of `replaces:`** keeps its old test, which fails on the next merge and is
    reported broken.
 
-**The plugin needs nothing more:** a rewritten test's new ID is listed like any other.
+**The conformance record** is one note per task, `Conformance/<task>.md`, with `type: conformance`, `task` and
+`accepted:` (the tests commit) as properties and one row per requirement:
+
+```markdown
+| Requirement | Test | Result | Commit |
+| --- | --- | --- | --- |
+| clock-t2-r1 | tests/test_store.py::test_one_commit_per_tick | passing | 3f2a9c1 |
+| clock-t2-r3 | tests/test_crash.py::test_loses_one_tick | owner run | |
+```
+
+- **A result is one of** `passing`, `failing`, `pending` (on the pending list), `owner run` (waiting on the
+  owner's run) and `replaced by clock-t5-r1`. **The commit** is the one the result was read at.
 
 ## The board
 
@@ -147,6 +150,7 @@ spec: ["[[The Tick Clock]]"]
 target: 2026-11
 after: ["[[store-g1]]"]
 state: working
+started: 2026-10-20
 tags: [goal]
 ---
 
@@ -162,6 +166,8 @@ tags: [goal]
 ```
 
 - **`after`** names the phase that must be accomplished first. **`target`** is a date, a month or `later`.
+- **`started:`** and **`accomplished:`** are the days the goal went working and the owner signed it off; the
+  vault writes each with its state.
 - **A goal's requirements are system-level** and become integration tests.
 - **States:** `planned` until the phase before is signed off; `working` while any task is open;
   `ready for review` when the inspector reports its own requirements pass; `accomplished` when the owner signs it off.
@@ -209,7 +215,7 @@ tags: [task]
 - **`replaces`** lists done requirements whose behaviour this task changes, as above.
 - **Done tasks stay** in `Board/Tasks/`, linked from conformance and the spec.
 
-**A chore** is a task with no section behind it, such as tagging old tests: `type: chore`, no `builds`,
+**A chore** is a task with no section behind it: `type: chore`, no `builds`,
 otherwise like any task.
 
 ### States and the reports that move them
@@ -231,8 +237,6 @@ something the spec doesn't explain, goes to the owner with the vault's default: 
 
 **Every hold is a file:** a letter or a run request with the task's ID in its filename; where it sits says whom
 it waits on. **Blocked by another task is not a hold:** that is `waits_for`, and the task stays planned.
-
-### Breaking the gap into tasks
 
 **Every planned section and pending callout under the current goal is built by some task:** one per piece one
 component can build, with requirements that prove those sections and nothing more.

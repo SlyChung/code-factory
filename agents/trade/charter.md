@@ -41,7 +41,7 @@ names.
   inspector refuses the commit if one is.
 
 **Add each new requirement ID to the repository's pending list,** except those marked existing, as
-`method/spec-system.md` says. **Then run the suite:** the new tests fail as listed (or pass, where marked
+`method/testing.md` says. **Then run the suite:** the new tests fail as listed (or pass, where marked
 existing) and everything else stays green. **Commit the tests and the list alone,** naming the paths, and
 report the tests commit to the orchestrator.
 

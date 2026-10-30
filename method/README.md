@@ -7,10 +7,10 @@ its own rules on its rules page, named in each overlay.
 | --- | --- |
 | `how-the-factory-works.md` | who does what, done, parking, mail in brief, the factory itself. **Where another page disagrees, this one wins** |
 | `may-do-without-asking.md` | what any agent does without asking, and the short list that waits for the owner |
-| `testing.md` | what "tests green" must include |
+| `testing.md` | what "tests green" must include, and the pending list |
 | `failure-modes.md` | a checklist of mistakes factories have made; read before reporting |
 | `naming.md` | one stem per agent across every namespace; the Python floor for agents' environments |
 | `code-style.md` | how code is written and presented |
-| `spec-system.md` | how the vault writes the spec and the board: sections and states, requirements and tests, the pending list, goals, tasks, phases, holds |
+| `spec-system.md` | how the vault writes the spec and the board: sections and states, requirements and tests, `replaces:`, the conformance record, goals and their dates, tasks, phases, holds, upgrades as decisions |
 
 No file name here has a space: an import path with one fails silently.

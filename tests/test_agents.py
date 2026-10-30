@@ -156,6 +156,14 @@ class TestDraft3Charters(unittest.TestCase):
         self.assertIn("replaces:", maker)
         self.assertRegex(maker, r"(?i)retire")
 
+    def test_the_records_the_monitor_reads(self):
+        # v11 (the owner, 2026-10-30): the conformance table, a goal's dates, an upgrade's decision note
+        self.assertIn("one row per requirement", self.charter("inspector"))
+        vault = self.charter("vault")
+        for needle in ("started:", "accomplished:", "factory:"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, vault)
+
     def test_the_orchestrator_asks_the_inspector_with_an_inspection(self):
         # the owner, 2026-10-29 (OPEN Q1, option 2)
         self.assertIn("`an inspection`", self.charter("orchestrator"))

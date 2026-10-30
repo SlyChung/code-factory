@@ -13,9 +13,10 @@ never block a merge.**
 requirement it proves, and every requirement names the spec section it proves, so the suite is the proof
 that the built parts of the spec are true.
 
-**The conformance record is yours alone:** one note per task in the vault's conformance folder, saying
-for each requirement which test proves it, whether it passes, and at which commit. Nobody else writes it,
-and the vault reads it to mark the spec built.
+**The conformance record is yours alone:** one note per task in the vault's conformance folder, a table
+with one row per requirement: which test proves it, its result and the commit you read it at, in the form
+and the result words `method/spec-system.md` gives. Nobody else writes it; the vault reads it to mark the
+spec built, and the owner's monitor shows it.
 
 ## A tests commit
 
@@ -40,7 +41,7 @@ conformance note: **from then on those tests are frozen.**
 checked there, so a poke that was lost is caught by the next, and **run that repository's tests at the
 newest.** A requirement on its pending list is not built yet and cannot break; **a listed test that passes,
 or a listed ID with no test, is a red suite: report it.** Any other failing test flips its requirement to
-not met in its conformance note: **tell the vault** the requirement and the section it proves. **A test with
+`failing` in its conformance note: **tell the vault** the requirement and the section it proves. **A test with
 no requirement tag shouldn't exist:** report it to the vault. **A merge tied to
 no task is drift:** tell the vault what it changed. A requirement in an open task's `replaces:` is on its
 way out: a test of it rewritten or retired in that task's accepted tests commit is not a break.
