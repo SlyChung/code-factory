@@ -553,10 +553,30 @@ class Stems(Base):
         self.letter("inspector/2026-10-11-orchestrator-clock-t2-accept.md", "an inspection: accept these tests")
         self.letter("inspector/2026-10-11-amelia-clock-t2-look.md", "an inspection: look at this")             # by hand
         self.letter("inspector/2026-10-11-pipeworks-clock-t2-judge.md", "**an inspection**: judge me")         # wrong
-        self.letter("vault/2026-10-11-pipeworks-clock-t2-done.md", "a vault update: done")                    # other stem
+        self.letter("vault/2026-10-11-pipeworks-clock-t2-done.md", "a vault update: done")
         self.letter("vault/2026-10-11-orchestrator-clock-t2-claim.md", "a vault update: claimed")
+        # the owner, 18:42: a vault update to anyone but the vault (a rule on the recipient)
+        self.letter("parcels/2026-10-11-orchestrator-clock-t2-misfiled.md", "a vault update: to the wrong box")  # wrong
+        self.letter("amelia/2026-10-11-pipeworks-clock-t2-for-you.md", "a work package: from a trade")             # wrong
+        self.letter("vault/2026-10-11-pipeworks-clock-t2-question.md", "a reply: anything else")                  # other stem
         day = self.days()["2026-10-11"]
-        self.assertEqual((day["stems"], day["badStem"]), (5, 2))
+        self.assertEqual((day["stems"], day["badStem"]), (9, 4))
+
+    def test_each_offending_letter_is_listed_by_its_name_s_parts(self):
+        wo = "wo-%d" % 7
+        self.letter("pipeworks/2026-10-11-vault-clock-t2-%s-order.md" % wo, "a work package: SLUG-FREE")
+        self.letter("parcels/2026-10-10-orchestrator-clock-t3-misfiled.md", "a vault update: x")
+        self.letter("amelia/2026-10-11-pipeworks-clock-t2-for-you.md", "a work package: x")
+        src = self.source()
+        src.compute()
+        self.assertEqual(src.doc["stemLetters"], [
+            {"d": "2026-10-11", "sender": "pipeworks", "to": "amelia", "task": "clock-t2", "wo": None, "stem": "a work package",
+             "mail_id": "2026-10-11-pipeworks-clock-t2-for-you"},
+            {"d": "2026-10-11", "sender": "vault", "to": "pipeworks", "task": "clock-t2", "wo": 7, "stem": "a work package",
+             "mail_id": None},
+            {"d": "2026-10-10", "sender": "orchestrator", "to": "parcels", "task": "clock-t3", "wo": None, "stem": "a vault update",
+             "mail_id": None}])
+        self.assertNotIn("order", json.dumps(src.doc["stemLetters"]), "no slug of a letter outside the owner's mailbox")
 
     def test_a_figure_kept_and_nothing_else(self):
         self.assertIn("badStem", hs.METRIC_IDS)

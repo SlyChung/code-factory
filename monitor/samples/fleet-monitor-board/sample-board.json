@@ -312,8 +312,13 @@
     {
      "design": true,
      "kind": "agent",
+     "letter": "2026-10-26-vault-clock-t7-restart-semantics",
+     "mail_id": null,
+     "sender": "vault",
      "since": "2026-10-26",
-     "to": "design_bench"
+     "subject": "What a restart may lose",
+     "to": "design_bench",
+     "wo": null
     }
    ],
    "id": "clock-t7",
@@ -386,8 +391,13 @@
     {
      "design": false,
      "kind": "agent",
+     "letter": "2026-10-28-pipeworks-clock-t9-old-test-list",
+     "mail_id": null,
+     "sender": "pipeworks",
      "since": "2026-10-28",
-     "to": "parcels"
+     "subject": "The old tests that read the ledger",
+     "to": "parcels",
+     "wo": null
     }
    ],
    "id": "clock-t9",
@@ -428,9 +438,13 @@
    "holds": [
     {
      "kind": "you",
+     "letter": "2026-10-27-pipeworks-clock-t10-which-size-unit",
      "mail_id": "2026-10-27-pipeworks-clock-t10-which-size-unit",
+     "sender": "pipeworks",
      "since": "2026-10-27",
-     "source": "letter"
+     "source": "letter",
+     "subject": "Which unit for the store's size",
+     "wo": null
     }
    ],
    "id": "clock-t10",

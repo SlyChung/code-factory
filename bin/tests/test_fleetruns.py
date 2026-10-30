@@ -341,6 +341,18 @@ class Running(Console):
         self.assertIn("Invalid", r.stdout, r.stderr)
         self.assertIn("not a regular file", r.stdout)
 
+    def test_a_request_larger_than_64_kib_is_refused_unread(self):
+        # the review of #2: read_request read a regular file to the end with no cap
+        os.makedirs(self.P("correspondence/runs"), exist_ok=True)
+        path = self.P("correspondence/runs/2026-10-29-builders-clock-t2-huge.md")
+        with open(path, "w") as h:
+            h.write("x" * (64 * 1024 + 1))
+        r = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = %r\nimport fleetruns\n"
+                            "try:\n    fleetruns.read_request(%r)\nexcept fleetruns.Invalid as e:\n    print('Invalid', e)\n"
+                            % ([BIN, os.path.join(KIT, "hooks")], path)], capture_output=True, text=True, timeout=20)
+        self.assertIn("Invalid", r.stdout, r.stderr)
+        self.assertIn("larger than 64 KiB", r.stdout)
+
     def test_odd_characters_are_made_visible(self):
         rid, _ = self.file(request(cwd=self.P("builders"), user=self.user,
                                    block="echo safe​‮; ls\x1b[2J\n", purpose="tidy up"))

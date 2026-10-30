@@ -479,9 +479,25 @@
     H.conventions(P, W).forEach(function (c) {
       append(cv, [append(el("div", "cr"), [el("span", "n", c.name), el("b", null, c.text),
         append(el("span", "cbar"), [css(el("i"), "width", pct(Math.max(0, Math.min(1, c.v === null ? 0 : c.v))))]), el("span", "cxt", c.ctx)])]);
+      if (c.letters && c.letters.length) cv.appendChild(stemList(c.letters));
     });
     sec.appendChild(cv);
     return sec;
+  }
+
+  // The letters from the wrong sender, or to the wrong mailbox, by their names' parts (the owner, 18:42): never a body
+  // or an ask line. A letter in the owner's mailbox links to it in Mail; Mail has no page for the others.
+  function stemList(letters) {
+    var ul = el("ul", "stem-list");
+    ul.setAttribute("aria-label", "Letters from the wrong sender");
+    letters.forEach(function (l) {
+      var line = l.stem + " from " + l.sender + " to " + l.to + (l.task ? " · " + l.task : "") + (l.wo ? " · wo-" + l.wo : "") + " · " + l.d;
+      var li = el("li");
+      if (l.mail_id) { var a = el("a", null, line); a.setAttribute("href", "#/mail/" + encodeURIComponent(l.mail_id)); li.appendChild(a); }
+      else li.appendChild(el("span", null, line));
+      ul.appendChild(li);
+    });
+    return ul;
   }
 
   // ---------------------------------------------------------------- upgrades (§4.8)

@@ -91,20 +91,29 @@ def path_of(config, rid):
     return path
 
 
+MAX_REQUEST = 64 * 1024        # a request is a few hundred bytes; anything past this is refused unread (the review of #2)
+
+
 def read_request(path):
     """A request file's bytes. Opened without following a link and without waiting, and only a regular file is read:
     a FIFO swapped in for a request would otherwise hold the console, or the monitor's poll, for good (review of #2).
     Raises Invalid for anything that is not a regular file, OSError when it cannot be opened."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
             raise Invalid("%s is not a regular file" % os.path.basename(path))
-        chunks = []
-        while True:
+        if st.st_size > MAX_REQUEST:
+            raise Invalid("%s is larger than 64 KiB; a request is one short block" % os.path.basename(path))
+        chunks, total = [], 0
+        while total <= MAX_REQUEST:
             b = os.read(fd, 65536)
             if not b:
                 break
             chunks.append(b)
+            total += len(b)
+        if total > MAX_REQUEST:      # it grew while being read
+            raise Invalid("%s is larger than 64 KiB; a request is one short block" % os.path.basename(path))
         return b"".join(chunks)
     finally:
         os.close(fd)

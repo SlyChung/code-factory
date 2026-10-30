@@ -64,12 +64,20 @@ charter, V5's read hook.
 
 ## Closed
 
-- **A conventions figure for a stem from the wrong sender** (the review of #2 → closed 2026-10-30): the owner, yes.
-  Health counts `a work package` from anyone but the orchestrator and `an inspection` from anyone but the orchestrator
-  or the owner, from the `Asking for:` line of every letter (header block only, which item 7 already reads); only the
-  counts are kept. Built in the review commits of #2.
-- **A letter's subject in an agent's hold** (the review of #2 → closed 2026-10-30): the owner, no. A hold on a letter
-  outside the owner's mailbox shows who and how long; nothing an agent wrote appears in a hold. No change.
+- **A conventions figure for a stem from the wrong sender** (the review of #2 → closed 2026-10-30): the owner's call
+  of 18:42. Health counts `a work package` from anyone but the orchestrator, `an inspection` from anyone but the
+  orchestrator or the owner, and `a vault update` to anyone but the vault, from the `Asking for:` line of every letter
+  (header block only, which item 7 already reads), and lists each offending letter by its name's parts (sender,
+  mailbox, task, `wo-<n>`, date; never a body or an ask line), a letter to the owner linking to it in Mail.
+- **Which letter holds a task** (the review of #2 → closed 2026-10-30): the owner's call of 18:42, and his answer in
+  the session that it wins over an earlier reading recorded here as "no". Every hold on a letter, to the owner, an
+  agent or a design session, says which letter it is: the subject (read from the header block, written out as the
+  run console writes a field), the `wo-<n>` when the name carries one, the sender, the date and the letter's name. A
+  letter to the owner links to it in Mail; Mail lists only the owner's mailbox, so the others carry their mailbox and
+  name instead of a link (the owner, in the session). Run-request holds are unchanged.
+- **The tab bar** (closed 2026-10-30): the owner's call of 18:45. `Lanes · Board · Roadmap · Mail · History · Health`
+  on every screen; Strips and Wall leave the bar but still route at `#/strips` and `#/wall`; the page starts on Lanes
+  for no hash, an unknown one, or a remembered Strips or Wall.
 - **Q1 · What the `an inspection` stem means** (M3 → closed 2026-10-29): the owner, option 2 with the orchestrator
   as the sender. It is the orchestrator's request to the inspector for a verdict, "accept these tests" (a tests
   commit) and "judge this task" (a task proposed done): check this against its spec and requirements and return a

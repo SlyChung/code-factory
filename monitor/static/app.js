@@ -141,7 +141,7 @@
   window.addEventListener("hashchange", route);
   if (!location.hash) {
     var last = load(KEY_VIEW);
-    var v = L.VIEWS.indexOf(last) !== -1 ? last : "strips";
+    var v = L.BAR.indexOf(last) !== -1 ? last : L.START;   // a remembered Strips or Wall starts on Lanes (the owner, 18:45)
     location.replace("#/" + v);
   }
   route();

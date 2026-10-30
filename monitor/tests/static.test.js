@@ -36,6 +36,13 @@ test("index.html asset URLs are the ten absolute /static/ URLs, each an existing
   checkAbsolute("index.html", refs);
 });
 
+test("the tab bar is Lanes · Board · Roadmap · Mail · History · Health; Strips and Wall keep their views, out of the bar (the owner, 18:45)", () => {
+  const html = read(path.join(sdir, "index.html"));
+  const nav = html.split('<nav class="tabs"')[1].split("</nav>")[0];
+  assert.deepEqual([...nav.matchAll(/data-view="([a-z]+)"/g)].map((m) => m[1]), ["lanes", "board", "roadmap", "mail", "history", "health"]);
+  for (const v of ["strips", "wall"]) assert.match(html, new RegExp('<section class="view" id="view-' + v + '"'), v + "'s view stays");
+});
+
 test("login.html asset URLs are absolute /static/ URLs, each an existing file, and no <base>", () => {
   const refs = assetRefs("login.html");
   assert.ok(refs.includes(SP + "login.js") && refs.includes(SP + "tokens.css"));

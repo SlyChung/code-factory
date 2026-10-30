@@ -403,11 +403,13 @@ link out of the vault is named (`a link out of the vault, not read`) and not rea
   [{page, block, state}], replaces, waits_for}`. A result is `passing`, `failing`, `pending`, `owner run`, `replaced`
   or null (no record). `summary: {tasks, you, stuck, others, moving, broken}`, each task counted by its first hold; `broken` counts the
   phase on screen, and `broken_elsewhere: [{task, goal, requirements}]` lists the breaks in other phases.
-- A hold, in order you, loop, stale, then the others oldest first: `{kind: you, source: letter, mail_id, since}` (an
-  owed letter in the owner's mailbox whose name carries the task's ID: the page takes its subject from Mail), `{kind:
+- A hold, in order you, loop, stale, then the others oldest first: `{kind: you, source: letter, mail_id, letter, since,
+  sender, wo, subject}` (an owed letter in the owner's mailbox whose name carries the task's ID; the subject is read
+  from its header block and written out as the run console writes a field, or null), `{kind:
   you, source: run, run_id, text, since}` (a waiting run request: `text` is its purpose, written out as the console
   prints it), `{kind: you, source: signoff, mail_id}` (the goal), `{kind: loop, agents}`, `{kind: stale, agent}`,
-  `{kind: agent, to, design, since}` (an owed letter in another mailbox; `design` when it is not a roster agent's),
+  `{kind: agent, to, design, since, sender, wo, subject, letter, mail_id: null}` (an owed letter in another mailbox,
+  which Mail does not list; `design` when it is not a roster agent's),
   `{kind: blocked, task}` (`waits_for` naming a task not done). A done task holds nothing; `broken` lists its
   requirements whose result is `failing`.
 - `queue`: `{id, task, wo, from, purpose, user, root, date, output, notify, owner_test}` per waiting request; never its

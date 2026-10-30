@@ -101,6 +101,7 @@
     append(n, [el("p", "bd-banner-k", box.kicker),
       box.href ? link(box.href, "bd-banner-t", box.text) : el("p", "bd-banner-t", box.text),
       el("p", "bd-banner-r", B.signoffLine(g)),          // what the inspector reported (review of #2, item 7)
+      (function () { var b = B.bannerBreaks(g); return b ? link(b.href, "bd-banner-b", b.text) : null; })(),
       el("p", "bd-banner-s", g.id + " · " + g.title)]);
     return n;
   }
@@ -146,7 +147,8 @@
   function holdNode(box) {
     var n = el(box.href ? "a" : "div", "bd-hold tone-" + box.tone);
     if (box.href) n.setAttribute("href", box.href);
-    return append(n, [el("span", "bd-hk", box.kicker), el("span", "bd-ht", box.text), el("span", "bd-hs", box.sub)]);
+    return append(n, [el("span", "bd-hk", box.kicker), el("span", "bd-ht", box.text), el("span", "bd-hs", box.sub),
+      box.letter ? el("span", "bd-hl", box.letter) : null]);
   }
 
   function row(t, day) {

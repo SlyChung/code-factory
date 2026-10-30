@@ -42,6 +42,7 @@
     days.forEach(function (r) { if (r.today) today = r; });
     var complete = days.filter(function (r) { return !r.today; });
     return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
+      stemLetters: doc.stemLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS };
   }
   function index(days) { var o = {}; days.forEach(function (r) { o[r.d] = r; }); return o; }
@@ -432,9 +433,11 @@
       { id: "copy", name: "Copy share", v: value("copy", s), text: fmt(value("copy", s), "pct"), ctx: "1 − distinct letters ÷ letter files" },
       { id: "ack", name: "Acknowledgements", v: value("ack", s), text: fmt(value("ack", s), "pct1"), ctx: "slugs like received, noted, thanks, logged" },
       { id: "badStem", name: "Stem from the wrong sender", v: value("badStem", s), text: fmt(value("badStem", s), "int"),
+        // each offending letter by its name's parts, in the window (the owner, 18:42)
+        letters: (P.stemLetters || []).filter(function (l) { return l.d >= W.from && l.d <= W.to; }),
         ctx: (W.days.some(function (r) { return typeof r.stems === "number"; })
-          ? "of " + thousands(sum(W.days, function (r) { return r.stems || 0; })) + " work packages and inspections"
-          : "no record in this window") + " · a work package from the orchestrator only, an inspection from the orchestrator or the owner" }
+          ? "of " + thousands(sum(W.days, function (r) { return r.stems || 0; })) + " work packages, inspections and vault updates"
+          : "no record in this window") + " · a work package from the orchestrator only, an inspection from the orchestrator or the owner, a vault update to the vault only" }
     ];
   }
 

@@ -33,17 +33,25 @@ test("every hold source becomes its box: kicker, text, mono sub-line and link", 
   const d = doc(), day = B.today(d);
   const subjects = { "2026-10-27-pipeworks-clock-t10-which-size-unit": "Which unit for the store's size" };
   const sub = (id) => subjects[id] || null;
+  // the owner, 18:42: every letter hold says which letter it is (subject, wo-<n>, sender, date; a link to yours)
   const you = B.holdBox(task(d, "clock-t10").holds[0], day, sub);
-  assert.deepEqual(you, { tone: "you", kicker: "WAITING ON YOU", text: "Which unit for the store's size", sub: "pipeworks · 3 d",
+  assert.deepEqual(you, { tone: "you", kicker: "WAITING ON YOU", text: "Which unit for the store's size",
+    sub: "from pipeworks · 2026-10-27 · 3 d", letter: "2026-10-27-pipeworks-clock-t10-which-size-unit",
     href: "#/mail/2026-10-27-pipeworks-clock-t10-which-size-unit" });
-  assert.equal(B.holdBox(task(d, "clock-t10").holds[0], day, () => null).text, "A letter waiting for your reply",
-    "no subject: a fixed text, never the letter's name");
+  const plain = Object.assign({}, task(d, "clock-t10").holds[0], { subject: null, wo: 7 });
+  assert.deepEqual([B.holdBox(plain, day, sub).text, B.holdBox(plain, day, sub).sub],
+    ["(no subject)", "from pipeworks · " + "wo-" + 7 + " · 2026-10-27 · 3 d"]);
   const run = B.holdBox(task(d, "clock-t5").holds[0], day, sub);
   assert.deepEqual([run.kicker, run.text, run.sub, run.href], ["WAITING ON YOU", "run the ledger's load test, which needs root", "run request · 2 d", null]);
   const agent = B.holdBox(task(d, "clock-t9").holds[0], day, sub);
-  assert.deepEqual([agent.tone, agent.kicker, agent.sub], ["other", "WAITING ON", "parcels · 2 d"]);
+  assert.deepEqual([agent.tone, agent.kicker, agent.text, agent.sub, agent.letter, agent.href],
+    ["other", "WAITING ON", "The old tests that read the ledger", "to parcels · from pipeworks · 2026-10-28 · 2 d",
+     "2026-10-28-pipeworks-clock-t9-old-test-list", null]);
   const design = B.holdBox(task(d, "clock-t7").holds[0], day, sub);
-  assert.deepEqual([design.text, design.sub], ["A letter waiting on a design session", "design session design_bench · 4 d"]);
+  assert.deepEqual([design.text, design.sub], ["What a restart may lose", "to design session design_bench · from vault · 2026-10-26 · 4 d"]);
+  const second = Object.assign({}, task(d, "clock-t9").holds[0], { subject: "Which index", letter: "2026-10-29-pipeworks-clock-t9-x", since: "2026-10-29" });
+  assert.notDeepEqual([B.holdBox(second, day, sub).text, B.holdBox(second, day, sub).sub], [agent.text, agent.sub],
+    "two letters on one task to one agent read differently");
   const blocked = B.holdBox(task(d, "clock-t8").holds[0], day, sub);
   assert.deepEqual([blocked.kicker, blocked.href], ["BLOCKED BY A TASK", "#/board/clock-t7"]);
   const loop = B.holdBox({ kind: "loop", agents: ["parcels", "pipeworks"] }, day, sub);
@@ -179,4 +187,12 @@ test("the sign-off line: the phase's own requirements as the inspector recorded 
     "1 of 2 requirements passing");
   assert.equal(B.signoffLine(g([{ id: "a-g1-r1", result: null, commit: null }])), "no record from the inspector yet");
   assert.equal(B.signoffLine(g([])), "no requirements of its own");
+});
+
+// ---------------------------------------------------------------- the review of #2: the banner and the phase's breaks
+test("the banner names the phase's own breaks, linking to the task", () => {
+  assert.equal(B.bannerBreaks({ broken: [] }), null);
+  assert.deepEqual(B.bannerBreaks({ broken: ["clock-t2-r1"] }), { text: "1 requirement broken in this phase: clock-t2-r1", href: "#/board/clock-t2" });
+  assert.deepEqual(B.bannerBreaks({ broken: ["clock-t2-r1", "clock-t5-r3"] }),
+    { text: "2 requirements broken in this phase: clock-t2-r1, clock-t5-r3", href: "#/board/clock-t2" });
 });

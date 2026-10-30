@@ -35,10 +35,10 @@ USED = ("from", "asking for", "decision needed", "status", "in reply to", "super
 
 
 # ------------------------------------------------------------------ reading
-def read_headers(path):
-    """-> {label: [values]} for the labels in USED, from the header block at the top of the file, or None when it is
-    not a regular file that can be read. Never follows a symlink. Errors are swallowed (nothing about the file goes
-    anywhere)."""
+def read_headers(path, labels=USED):
+    """-> {label: [values]} for the labels in labels (USED unless the board asks for its letters' subjects), from the
+    header block at the top of the file, or None when it is not a regular file that can be read. Never follows a
+    symlink. Errors are swallowed (nothing about the file goes anywhere)."""
     fd = None
     found = {}
     try:
@@ -53,14 +53,14 @@ def read_headers(path):
                 chunk = os.read(fd, min(CHUNK, MAX_HEADER_BYTES - total))
                 if not chunk:
                     if buf:
-                        _take(buf, found)
+                        _take(buf, found, labels)
                     break
                 total += len(chunk)
                 buf += chunk
                 continue
             line, buf = buf.split(b"\n", 1)
             lines += 1
-            if not _take(line, found):
+            if not _take(line, found, labels):
                 break
         return found
     except OSError:
@@ -82,7 +82,7 @@ def _may_be_header(partial):
     return s[:2] == b"**"[:len(s[:2])]
 
 
-def _take(raw, found):
+def _take(raw, found, labels=USED):
     """One line of the header block. -> False at the first line that is neither blank nor a header (the scan stops)."""
     if len(raw) > MAX_LINE:
         return False
@@ -93,7 +93,7 @@ def _take(raw, found):
     if not m:
         return False
     label = " ".join(m.group(1).split()).lower()
-    if label in USED:
+    if label in labels:
         found.setdefault(label, []).append(m.group(2).strip()[:MAX_VALUE])
     return True
 

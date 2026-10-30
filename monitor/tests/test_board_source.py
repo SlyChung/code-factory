@@ -156,16 +156,22 @@ class States(Board):
 class Holds(Board):
     def test_every_hold_source(self):
         doc = self.board()
+        # the owner, 18:42 (the review of #2): every letter hold says which letter it is
         self.assertEqual(self.task(doc, "clock-t10")["holds"], [
             {"kind": "you", "source": "letter", "mail_id": "2026-10-27-pipeworks-clock-t10-which-size-unit",
-             "since": "2026-10-27"}])
+             "letter": "2026-10-27-pipeworks-clock-t10-which-size-unit", "since": "2026-10-27", "sender": "pipeworks",
+             "wo": None, "subject": "Which unit for the store's size"}])
         self.assertEqual(self.task(doc, "clock-t5")["holds"], [
             {"kind": "you", "source": "run", "run_id": "2026-10-28-parcels-clock-t5-load-test",
              "text": "run the ledger's load test, which needs root", "since": "2026-10-28"}])
         self.assertEqual(self.task(doc, "clock-t9")["holds"],
-                         [{"kind": "agent", "to": "parcels", "design": False, "since": "2026-10-28"}])
+                         [{"kind": "agent", "to": "parcels", "design": False, "since": "2026-10-28", "sender": "pipeworks",
+                           "letter": "2026-10-28-pipeworks-clock-t9-old-test-list", "wo": None, "mail_id": None,
+                           "subject": "The old tests that read the ledger"}])
         self.assertEqual(self.task(doc, "clock-t7")["holds"],
-                         [{"kind": "agent", "to": "design_bench", "design": True, "since": "2026-10-26"}])
+                         [{"kind": "agent", "to": "design_bench", "design": True, "since": "2026-10-26", "sender": "vault",
+                           "letter": "2026-10-26-vault-clock-t7-restart-semantics", "wo": None, "mail_id": None,
+                           "subject": "What a restart may lose"}])
         self.assertEqual(self.task(doc, "clock-t8")["holds"], [{"kind": "blocked", "task": "clock-t7"}])
         self.assertEqual(self.task(doc, "clock-t2")["holds"], [], "a done task holds nothing")
         self.assertEqual(self.task(doc, "clock-t6")["holds"], [])
@@ -564,10 +570,41 @@ class SignoffSample(unittest.TestCase):
         self.assertEqual({t["state"] for t in doc["tasks"]}, {"done"})
 
 
+class LetterHolds(Board):
+    """The owner, 18:42 (the review of #2): every hold on a letter says which letter it is: the subject written out as
+    the console writes it, the wo-<n> when the name carries one, the sender and the date; a letter to the owner links to
+    Mail. Letters to agents and design sessions have no page in Mail, so they carry the mailbox and name instead."""
+
+    def letter(self, box, name, subject, ask="a reply: which one"):
+        self.write("correspondence/%s/%s" % (box, name),
+                   "**From:** pipeworks\n**To:** %s\n**Subject:** %s\n**Asking for:** %s\n\nBODY-CANARY\n" % (box, subject, ask))
+
+    def test_two_letters_on_one_task_to_one_agent_are_two_boxes(self):
+        wo = "wo-%d" % 7
+        self.letter("parcels", "2026-10-29-pipeworks-clock-t9-%s-second-question.md" % wo, "Which index the old tests read")
+        holds = [h for h in self.task(self.board(), "clock-t9")["holds"] if h["kind"] == "agent"]
+        self.assertEqual(len(holds), 2)
+        self.assertEqual({h["subject"] for h in holds}, {"The old tests that read the ledger", "Which index the old tests read"})
+        self.assertEqual(sorted(h["wo"] for h in holds if h["wo"]), [7])
+        self.assertEqual(len({(h["letter"], h["since"]) for h in holds}), 2)
+
+    def test_a_subject_is_written_out_as_the_console_writes_it(self):
+        self.letter("parcels", "2026-10-29-pipeworks-clock-t9-odd-subject.md", "load\x1b]52\u202etest")
+        subject = [h for h in self.task(self.board(), "clock-t9")["holds"] if h["letter"].endswith("odd-subject")][0]["subject"]
+        self.assertEqual(subject, "load<U+001B>]52<U+202E RIGHT-TO-LEFT OVERRIDE>test")
+
+    def test_a_letter_with_no_subject_and_no_body_ever(self):
+        self.letter("parcels", "2026-10-29-pipeworks-clock-t9-no-subject.md", "")
+        h = [h for h in self.task(self.board(), "clock-t9")["holds"] if h["letter"].endswith("no-subject")][0]
+        self.assertIsNone(h["subject"])
+        self.assertNotIn("BODY-CANARY", json.dumps(self.board()))
+
+
 class Privacy(Board):
-    def test_no_subject_body_or_command_block_is_served(self):
+    def test_no_body_or_command_block_is_served(self):
+        # the owner, 18:42: a held letter's subject is served now (written out); never a body or an ask line
         blob = json.dumps([self.board(), self.roadmap()], ensure_ascii=False)
-        for canary in ("Which unit for the store", "An invented letter", "echo load test", "echo reindex",
+        for canary in ("An invented letter", "echo load test", "echo reindex",
                        "The clock emits one tick a second.\n", "bytes or rows", "rebuilds one index"):
             self.assertNotIn(canary, blob)
 

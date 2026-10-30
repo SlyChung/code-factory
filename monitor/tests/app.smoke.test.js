@@ -104,7 +104,7 @@ async function boot(mutate, opts) {
   const fetches = [];
   const posts = [];
   const sandbox = {
-    document: documentStub, location: { hash: opts.hash || "#/strips", host: opts.host, replace() {} }, localStorage: opts.storage || { getItem: () => null, setItem() {} },
+    document: documentStub, location: { hash: "hash" in opts ? opts.hash : "#/strips", host: opts.host, replace(h) { sandbox.replaced = h; } }, localStorage: opts.storage || { getItem: () => null, setItem() {} },
     addEventListener(t, f) { (sandbox.winListeners[t] = sandbox.winListeners[t] || []).push(f); }, winListeners: {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; },
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
@@ -1565,14 +1565,15 @@ test("Board: draws the sample's current phase from /api/board, its rows in rank 
   assert.equal(cls(bd(ids), "bd-banner").length, 0, "no sign-off banner while the phase is working");
 });
 
-test("Board: a hold on a letter takes its subject from Mail and links to it", async () => {
-  const subject = "Which unit for the store's size";
-  const mutate = (snap) => { snap.mail.push(Object.assign({}, snap.mail[0], { id: "2026-10-27-pipeworks-clock-t10-which-size-unit", subject })); };
-  const { ids, settle } = await boot(mutate, { hash: "#/board" });
+test("Board: every hold on a letter says which letter it is; yours links to Mail (the owner, 18:42)", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board" });
   await settle();
   const hold = cls(boardRow(ids, "clock-t10"), "bd-hold")[0];
   assert.equal(hold.attrs.href, "#/mail/2026-10-27-pipeworks-clock-t10-which-size-unit");
-  assert.match(text(hold), new RegExp("WAITING ON YOU" + subject + "pipeworks · 3 d"));
+  assert.match(text(hold), /WAITING ON YOUWhich unit for the store's sizefrom pipeworks · 2026-10-27 · 3 d2026-10-27-pipeworks-clock-t10-which-size-unit/);
+  const agent = cls(boardRow(ids, "clock-t9"), "bd-hold")[0];
+  assert.equal(agent.tag, "div", "a letter to an agent has no page in Mail, so no link");
+  assert.match(text(agent), /WAITING ONThe old tests that read the ledgerto parcels · from pipeworks · 2026-10-28 · 2 d2026-10-28-pipeworks-clock-t9-old-test-list/);
 });
 
 test("Board: the goal awaiting sign-off shows the amber banner first, with what the inspector reported", async () => {
@@ -1581,7 +1582,7 @@ test("Board: the goal awaiting sign-off shows the amber banner first, with what 
   await settle();
   const ban = cls(bd(ids), "bd-banner");
   assert.equal(ban.length, 1);
-  assert.match(text(ban[0]), /READY FOR YOUR SIGN-OFFThe phase is ready for your sign-off1 of 1 requirements passing at 0b1c2d3clock-g2 · The store commits each tick/);
+  assert.match(text(ban[0]), /READY FOR YOUR SIGN-OFFThe phase is ready for your sign-off1 of 1 requirements passing at 0b1c2d31 requirement broken in this phase: clock-t2-r1clock-g2 · The store commits each tick/);
   assert.equal(cls(ban[0], "bd-banner-t")[0].attrs.href, "#/mail/2026-10-29-vault-clock-g2-ready-for-sign-off");
   assert.equal(cls(bd(ids), "bd")[0].children[1], ban[0], "right under the summary, above the phase");
 });
@@ -1781,4 +1782,52 @@ test("Board: a break in an earlier phase is listed under the tasks, not counted 
   assert.equal(older.all((n) => n.tag === "a")[0].attrs.href, "#/roadmap");
   const wrap = cls(bd(ids), "bd")[0];
   assert.ok(wrap.children.indexOf(older) > wrap.children.indexOf(cls(bd(ids), "bd-rows")[0]), "below the tasks");
+});
+
+// ---------------------------------------------------------------- the owner's calls of 18:42 and 18:45 (the review of #2)
+test("Board: the sign-off banner names the phase's own breaks in red, linking to the task", async () => {
+  const board = () => Promise.resolve({ ok: true, json: () => Promise.resolve(signoffSample()) });
+  const { ids, settle } = await boot(null, { hash: "#/board", board });
+  await settle();
+  const ban = cls(bd(ids), "bd-banner")[0];
+  const line = cls(ban, "bd-banner-b")[0];
+  assert.equal(line.textContent, "1 requirement broken in this phase: clock-t2-r1");
+  assert.equal(line.attrs.href, "#/board/clock-t2");
+});
+
+test("the page starts on Lanes: no hash, an unknown one, or a remembered Strips or Wall; a remembered view in the bar is kept", async () => {
+  const start = async (stored, hash) => {
+    const storage = { getItem: (k) => (k === "fleet.view" ? stored : null), setItem() {} };
+    const { sandbox } = await boot(null, { hash, storage });
+    return sandbox.replaced;
+  };
+  assert.equal(await start(null, ""), "#/lanes");
+  assert.equal(await start("strips", ""), "#/lanes");
+  assert.equal(await start("wall", ""), "#/lanes");
+  assert.equal(await start("board", ""), "#/board");
+  assert.equal(await start("nope", ""), "#/lanes");
+});
+
+test("#/strips and #/wall still render, out of the bar", async () => {
+  const s = await boot(null, { hash: "#/strips" });
+  assert.ok(rowsOf(s.ids).length > 0);
+  const w = await boot(null, { hash: "#/wall" });
+  assert.ok(cls(w.ids["body-wall"], "tile").length > 0);
+});
+
+test("Health: each letter from the wrong sender is listed by its name's parts; yours link to Mail", async () => {
+  const health = () => { const d = healthSample(); d.stemLetters = [
+    { d: "2026-10-11", sender: "pipeworks", to: "amelia", task: "clock-t2", wo: null, stem: "a work package", mail_id: "2026-10-11-pipeworks-clock-t2-for-you" },
+    { d: "2026-10-11", sender: "vault", to: "pipeworks", task: "clock-t2", wo: 7, stem: "a work package", mail_id: null }];
+    d.days.forEach((r) => { r.stems = r.stems || 0; r.badStem = r.badStem || 0; });
+    d.days.find((r) => r.d === "2026-10-11").badStem = 2;
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/health", health });
+  await settle();
+  const list = cls(ids["body-health"], "stem-list")[0];
+  assert.ok(list, "the list under the row");
+  assert.match(text(list), /a work package from pipeworks to amelia · clock-t2 · 2026-10-11/);
+  assert.ok(text(list).includes("a work package from vault to pipeworks · clock-t2 · " + "wo-" + 7 + " · 2026-10-11"));
+  const links = list.all((n) => n.tag === "a");
+  assert.deepEqual(links.map((a) => a.attrs.href), ["#/mail/2026-10-11-pipeworks-clock-t2-for-you"]);
 });

@@ -52,14 +52,30 @@
     return m ? m[1] : null;
   }
 
-  // One hold box: {tone, kicker, text, sub, href}. subjectOf(mailId) -> the letter's subject as Mail shows it, or null.
+  // A letter hold's line: who sent it, its work order when its name carries one, its date and its age.
+  function letterLine(h, day) {
+    return "from " + (h.sender || "?") + (h.wo ? " · wo-" + h.wo : "") + " · " + h.since + " · " + age(h.since, day);
+  }
+
+  // The sign-off banner's red line (the review of #2): the requirements broken after done in the phase on screen, so
+  // the owner's biggest action never reads as all-clear. -> {text, href to the first one's task} or null.
+  function bannerBreaks(goal) {
+    var ids = (goal && goal.broken) || [];
+    if (!ids.length) return null;
+    var task = ids[0].replace(/-r[0-9]+$/, "");
+    return { text: ids.length + (ids.length === 1 ? " requirement" : " requirements") + " broken in this phase: " + ids.join(", "),
+      href: "#/board/" + encodeURIComponent(task) };
+  }
+
+  // One hold box: {tone, kicker, text, sub, href, letter?}. subjectOf(mailId) -> the letter's subject as Mail shows it, or null.
   function holdBox(h, day, subjectOf) {
     var k = KINDS[h.kind] || KINDS.agent;
     var box = { tone: k.tone, kicker: k.kicker, text: "", sub: "", href: null };
     if (h.kind === "you" && h.source === "letter") {
-      var subj = subjectOf ? subjectOf(h.mail_id) : null;
-      box.text = subj || "A letter waiting for your reply";
-      box.sub = (senderOf(h.mail_id) || "letter") + " · " + age(h.since, day);
+      // the owner, 18:42: every letter hold says which letter it is. The subject comes written out by the collector.
+      box.text = h.subject || "(no subject)";
+      box.sub = letterLine(h, day);
+      box.letter = h.letter;
       box.href = "#/mail/" + encodeURIComponent(h.mail_id);
     } else if (h.kind === "you" && h.source === "run") {
       box.text = h.text;
@@ -78,8 +94,10 @@
       box.text = h.agent + " has gone quiet";
       box.sub = h.agent + " · stale";
     } else if (h.kind === "agent") {
-      box.text = h.design ? "A letter waiting on a design session" : "A letter waiting on " + h.to;
-      box.sub = (h.design ? "design session " : "") + h.to + " · " + age(h.since, day);
+      // a letter to an agent or a design session: Mail lists only the owner's mailbox, so its name, not a link
+      box.text = h.subject || "(no subject)";
+      box.sub = "to " + (h.design ? "design session " : "") + h.to + " · " + letterLine(h, day);
+      box.letter = h.letter;
     } else if (h.kind === "blocked") {
       box.text = "Waits for " + h.task;
       box.sub = h.task;
@@ -240,7 +258,7 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, visible: visible, requestRow: requestRow, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

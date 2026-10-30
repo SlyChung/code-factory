@@ -460,18 +460,29 @@ def request_row(req, fleetruns):
 
 
 # ------------------------------------------------------------------ deriving the board
-def owed_letters(verdicts):
-    """The letters owed a reply, from the letters source's verdicts: [(mailbox, name, task, date)] for each one whose
-    name carries a task's or goal's ID."""
+def owed_letters(verdicts, root=None):
+    """The letters owed a reply, from the letters source's verdicts, each whose name carries a task's or goal's ID:
+    [{box, name, task, date, sender, wo, subject}]. The subject (the owner, 18:42: every hold says which letter it is)
+    is read from the letter's header block under root, never its body, and written out as the run console writes a
+    field (fleetruns.shown); None without root or without a Subject line."""
+    import fleetruns
     out = []
     for rel, why in (verdicts or {}).items():
         parts = rel.split("/")
         if why != "owed" or len(parts) != 2:
             continue
         named = mailnames.parse(parts[1])
-        if named and named["task"]:
-            out.append((parts[0], parts[1], named["task"], named["date"]))
-    return out
+        if not (named and named["task"]):
+            continue
+        subject = None
+        if root:
+            import letters_source
+            found = letters_source.read_headers(os.path.join(root, parts[0], parts[1]), labels=("subject",)) or {}
+            value = (found.get("subject") or [""])[0].strip()
+            subject = fleetruns.shown(value) if value else None
+        out.append({"box": parts[0], "name": parts[1], "task": named["task"], "date": named["date"],
+                    "sender": named["sender"], "wo": named["wo"], "subject": subject})
+    return sorted(out, key=lambda o: (o["date"], o["name"]))
 
 
 def progress(tasks):
@@ -549,13 +560,14 @@ class Derive:
         if t["state"] == "done":
             return []
         out, owner = [], site.SITE.owner
-        for box, name, task, date in self.owed:
-            if task != t["id"]:
+        for o in self.owed:
+            if o["task"] != t["id"]:
                 continue
-            if box == owner:
-                out.append({"kind": "you", "source": "letter", "mail_id": name[:-3], "since": date})
-            else:
-                out.append({"kind": "agent", "to": box, "design": box not in site.SITE.roster, "since": date})
+            letter = {"letter": o["name"][:-3], "since": o["date"], "sender": o["sender"], "wo": o["wo"], "subject": o["subject"]}
+            if o["box"] == owner:
+                out.append(dict(letter, kind="you", source="letter", mail_id=o["name"][:-3]))
+            else:     # Mail lists only the owner's mailbox: a letter elsewhere has no page there
+                out.append(dict(letter, kind="agent", to=o["box"], design=o["box"] not in site.SITE.roster, mail_id=None))
         for r in self.queue:
             if r["task"] == t["id"]:
                 out.append({"kind": "you", "source": "run", "run_id": r["id"], "text": r["purpose"], "since": r["date"]})
@@ -598,7 +610,7 @@ class Derive:
     def signoff(self, g):
         if g["state"] != "ready for review":
             return None
-        mail = next((name[:-3] for box, name, task, _ in self.owed if task == g["id"] and box == site.SITE.owner), None)
+        mail = next((o["name"][:-3] for o in self.owed if o["task"] == g["id"] and o["box"] == site.SITE.owner), None)
         return {"mail_id": mail}
 
     def goal_card(self, g, rows):
@@ -707,7 +719,7 @@ class BoardSource:
         waiting, handled = read_queue(self.queue_dir, self.config, today, problems) if self.config is not None else ([], [])
         verdicts, loops, agents = self.inputs()
         week = self.store.goal_counts_on((today - datetime.timedelta(days=7)).isoformat()) if self.store is not None else {}
-        d = Derive(v, owed=owed_letters(verdicts), loops=loops, agents=agents, crew=self.crew, queue=waiting, now=now,
+        d = Derive(v, owed=owed_letters(verdicts, self.config.correspondence if self.config is not None else None), loops=loops, agents=agents, crew=self.crew, queue=waiting, now=now,
                    week=week)
         board, p1 = d.board()
         board["handled"] = handled

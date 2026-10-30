@@ -47,9 +47,12 @@ ASK_KINDS = ("hands", "decision", "awareness", "none")
 # orchestrator sends work orders; "taskFile" (letters whose name carries a task's ID) is the v10 convention.
 METRIC_IDS = ("dist", "files", "words", "median", "over", "ack", "copy", "toA", "decShare", "handsShare", "wA", "woFile",
               "taskFile", "perWO", "sameDay", "orch", "plan", "t2t", "insp", "badStem")
-# v10's protocol (mail/PROTOCOL.md): who may send these two stems. "owner" is the owner's mailbox, "orchestrator" any
-# agent of that type. The other stems are anyone's, so they are not counted.
+# v10's protocol (mail/PROTOCOL.md): who may send two stems, and who may receive one (the owner, 18:42). "owner" is
+# the owner's mailbox; "orchestrator" and "vault" any agent of that type. The other stems are anyone's, so they are
+# not counted.
 STEM_SENDERS = {"a work package": ("orchestrator",), "an inspection": ("orchestrator", "owner")}
+STEM_RECIPIENTS = {"a vault update": ("vault",)}
+MAX_STEM_LETTERS = 200         # offending letters listed, newest first
 MAX_DECISIONS = 5000           # decision notes read at once
 
 LETTER_RE = re.compile(r"^(\d{4}-\d\d-\d\d)-(.+)\.md$")
@@ -227,23 +230,29 @@ def parse_decision_log(text):
     return ups, counts
 
 
-def stem_rule(line, sender):
-    """-> None when the Asking for line is neither a work package nor an inspection, else True when its sender may send
-    it and False when not (STEM_SENDERS)."""
-    if not line:
-        return None
-    s = line.replace("*", "").replace("`", "").strip().lower()
-    stem = next((k for k in STEM_SENDERS if s.startswith(k)), None)
-    if stem is None:
-        return None
+def _who(roles):
     allowed = set()
-    for who in STEM_SENDERS[stem]:
+    for who in roles:
         if who == "owner":
             allowed.add(site.SITE.owner)
         else:
             allowed.update(st for st, ty in (site.SITE.types or {}).items() if ty == who)
             allowed.add(who)
-    return sender in allowed
+    return allowed
+
+
+def stem_rule(line, sender, box=None):
+    """-> None when the Asking for line carries none of the ruled stems, else (stem, True) when its sender may send it
+    and its mailbox may receive it, (stem, False) when not (STEM_SENDERS, STEM_RECIPIENTS)."""
+    if not line:
+        return None
+    s = line.replace("*", "").replace("`", "").strip().lower()
+    stem = next((k for k in list(STEM_SENDERS) + list(STEM_RECIPIENTS) if s.startswith(k)), None)
+    if stem is None:
+        return None
+    if stem in STEM_SENDERS:
+        return stem, sender in _who(STEM_SENDERS[stem])
+    return stem, box in _who(STEM_RECIPIENTS[stem])
 
 
 class Letter:
@@ -376,6 +385,14 @@ def select(doc, query):
 
 
 # ------------------------------------------------------------------ reading
+def _named(name):
+    hooks = os.path.join(site.KIT, "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    import mailnames
+    return mailnames.parse(name)
+
+
 def _carries_task(name):
     """True when a letter's file name carries a task's or goal's ID (hooks/mailnames.py, the kit's own parser)."""
     hooks = os.path.join(site.KIT, "hooks")
@@ -577,7 +594,7 @@ class HealthSource:
             return self.doc
         names = set(self.roster) | {site.SITE.owner} | set(aliases) | {b.lower() for b in boxes if b not in not_a_group()}
         known = sorted(names, key=len, reverse=True)
-        letters, asks_seen = [], {}
+        letters, asks_seen, offending = [], {}, []
         for box in boxes:
             mailbox = _alias(box.lower(), aliases) if box not in not_a_group() else box
             for handled in (False, True):
@@ -603,14 +620,22 @@ class HealthSource:
                     else:
                         line = _ask_line(fpath)
                         kind = ask_kind(line) if mailbox == site.SITE.owner else None
-                        stem = stem_rule(line, sender)
+                        stem = stem_rule(line, sender, mailbox)
                     asks_seen[key] = (size, mtime_ns, kind, stem)
-                    letters.append(Letter(date, sender, slug, mailbox, size, kind, task=_carries_task(name), stem=stem))
+                    letters.append(Letter(date, sender, slug, mailbox, size, kind, task=_carries_task(name),
+                                          stem=None if stem is None else stem[1]))
+                    if stem is not None and not stem[1]:
+                        named = _named(name)
+                        offending.append({"d": date, "sender": sender, "to": mailbox, "task": named["task"] if named else None,
+                                          "wo": named["wo"] if named else None, "stem": stem[0],
+                                          "mail_id": name[:-3] if mailbox == site.SITE.owner else None})
             src["mailboxes"] += 1
         src["letters"] = len(letters)
         days, wos = build_days(letters, today, self.roster,
                                mailboxes={_alias(b.lower(), aliases) for b in boxes if b not in not_a_group()})
-        doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups,
+        offending.sort(key=lambda o: (o["to"], o["sender"]))
+        offending.sort(key=lambda o: o["d"], reverse=True)
+        doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups, "stemLetters": offending[:MAX_STEM_LETTERS],
                "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}
         with self.lock:
             self._asks = asks_seen

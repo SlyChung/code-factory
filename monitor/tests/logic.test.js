@@ -21,11 +21,11 @@ test("parseRoute: the five routes", () => {
   assert.deepEqual(parseRoute("#/mail/msg-0412"), { view: "mail", id: "msg-0412" });
 });
 
-test("parseRoute: empty, junk and unknown fall back to strips", () => {
+test("parseRoute: empty, junk and unknown fall back to lanes (the owner, 18:45)", () => {
   for (const h of ["", "#", "#/", undefined, null, "#/nope", "junk", "#/wall/extra", "#/mail/a/b", "#/%E0%A4%A"]) {
     const r = parseRoute(h);
     if (h === "#/%E0%A4%A") continue; // not a route; just must not throw
-    assert.deepEqual(r, { view: "strips", id: null }, String(h));
+    assert.deepEqual(r, { view: "lanes", id: null }, String(h));
   }
   assert.doesNotThrow(() => parseRoute("#/mail/%E0%A4%A"));
 });

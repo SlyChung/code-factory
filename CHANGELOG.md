@@ -66,9 +66,10 @@ change (their charters are kit pages they import), so `factory apply kit v11` op
   - No vault page is read at a default path any more: the old Decision Log and Moved Paths paths are gone.
   - "Work released by the orchestrator" is gone; v10 makes it true by rule.
   - "Task ID in filename" takes its headline tile and joins the conventions.
-  - A new convention, "Stem from the wrong sender" (the owner, 2026-10-30, from the review of #2): `a work package` from
-    anyone but the orchestrator, `an inspection` from anyone but the orchestrator or the owner. The collector reads the
-    `Asking for:` line of every letter for it, as item 7 already does, and keeps only the counts.
+  - A new convention, "Stem from the wrong sender" (the owner's call of 18:42, the review of #2): `a work package` from
+    anyone but the orchestrator, `an inspection` from anyone but the orchestrator or the owner, `a vault update` to
+    anyone but the vault. The collector reads the `Asking for:` line of every letter for it, as item 7 already does,
+    keeps the counts, and lists each offending letter by its name's parts under the row; one to the owner links to Mail.
   - A Mail letter whose name carries a task shows it as a chip, and the reader links it to the Board.
   - History says "subagent runs".
 - **New setting:** `vault.decisions` (default `Decisions`). The tabs are now
@@ -94,9 +95,9 @@ among them (the build's choice):
   - A hold's age is its file's date. Holds go you, loop, stale, then the rest oldest first; blocked last.
   - The summary counts each task once, by its first hold. "Moving" is in progress with no hold. Its broken count is
     the phase on screen; a break in another phase is listed under the tasks, with a link to the Roadmap.
-  - A hold on a letter outside the owner's mailbox shows who and how long, never the subject (kept by the owner,
-    2026-10-30, the review of #2: nothing an agent wrote appears in a hold). One in the owner's
-    mailbox takes its subject from Mail, else "A letter waiting for your reply".
+  - Every hold on a letter says which letter it is (the owner's call of 18:42): its subject, read from the header block
+    and written out as the console writes a field, its `wo-<n>`, sender, date and name. One to the owner links to Mail;
+    Mail lists only the owner's mailbox, so one to an agent or a design session shows its mailbox and name instead.
 - **Goals and phases.**
   - A second current phase, or an `after:` loop, is named in the board's sources; the earliest started stays current.
   - An accomplished goal with no date goes last among them, under DATE UNKNOWN.
@@ -120,6 +121,10 @@ among them (the build's choice):
   - The sign-off banner says what the inspector recorded for the phase's own requirements (`1 of 1 requirements
     passing at 0b1c2d3`), and its text is the largest on the Board.
   - The dev server serves no `/api/runs`.
+  - The console reads a request of at most 64 KiB; a larger file is refused unread.
+  - The sign-off banner names the phase's own breaks in red, linking to the task, so it never reads as all-clear.
+- **The tab bar** (the owner's call of 18:45): `Lanes · Board · Roadmap · Mail · History · Health`. Strips and Wall
+  leave the bar but still route; the page starts on Lanes for no hash, an unknown one, or a remembered Strips or Wall.
 - **Health.**
   - The collector still serves each day's `woTD` and `woOrch`, which the page no longer reads.
   - "WO in filename" stays beside the task-ID figure.
