@@ -9,8 +9,8 @@ from the board; the inspector proves it and keeps the conformance record.
 | Written as | a manual, in the present tense | one note per goal and per task | tests in the repositories, tagged with requirement IDs |
 | Written by | the vault | the vault | the trade's test-maker |
 
-**Everything marked done is provable by tests at any moment.** No untagged test, and no requirement checked
-by reading alone.
+**Everything marked done is provable by tests or the vault check at any moment.** No untagged test, and no
+requirement checked by reading alone.
 
 ## The vault
 
@@ -37,7 +37,7 @@ _roots/          every agent's overlay
 - **Folder names are plain:** no numbers, no audience folders.
 - **Who reads what:** everyone reads the vault, except `Design/` (the owner and the vault) and the millwright
   (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each trade reads only
-  its own overlay; the read hook enforces that, and a charter rule the rest.
+  its own overlay.
 - **Git is the history:** no archive folder or version notes; a retired page is deleted.
 - **`.obsidian/` is each machine's own,** never committed by the kit.
 
@@ -69,7 +69,7 @@ The store commits once per tick, batching whatever arrived since the last one.
 - **`state:: pending`** is a built section with a change on the way: **the change goes in a `> [!pending]`
   callout naming its task,** and the built text stays as it is until that task is done.
 - **Links point at block IDs, not headings:** `[[The Tick Clock#^clock-store-commits]]`.
-- **The spec explains how; a decision note in `Decisions/` explains why,** linked from the section.
+- **The spec explains how; a decision note in `Decisions/` explains why.**
 - **A factory upgrade is a decision note** whose body carries the line `factory apply` sends the vault:
   `2026-10-30 factory: v11 | The monitor for draft 3 | kind: not mail (monitor) | status: in force`.
 
@@ -96,6 +96,8 @@ def test_one_commit_per_tick_with_observations():
   passes; the inspector confirms it as already met.
 - **A test that needs root, a network or real data** is marked `run:: owner` on the requirement and
   `@pytest.mark.req("clock-t2-r3", run="owner")` on the test. The inspector files a run request for it.
+- **A vault chore's requirement names the vault check, not a test:** `check:: vault · <paths>` under it. The
+  inspector runs `factory check vault <paths>` and writes its row.
 - **The inspector accepts the tests commit, and the tests are frozen:** the code is written until they pass,
   never changing them. **Frozen is checked by the inspector's diff** against the commit it accepted.
 - **No untagged test.** One is a finding, reported to the vault.
@@ -166,8 +168,7 @@ tags: [goal]
 ```
 
 - **`after`** names the phase that must be accomplished first. **`target`** is a date, a month or `later`.
-- **`started:`** and **`accomplished:`** are the days the goal went working and the owner signed it off; the
-  vault writes each with its state.
+- **`started:`** and **`accomplished:`** are the days the goal went working and the owner signed it off.
 - **A goal's requirements are system-level** and become integration tests.
 - **States:** `planned` until the phase before is signed off; `working` while any task is open;
   `ready for review` when the inspector reports its own requirements pass; `accomplished` when the owner signs it off.
@@ -213,7 +214,7 @@ tags: [task]
   open task in the current phase,** the one with the lowest rank number.
 - **`orders`** and **`holds`** come from the orchestrator's reports. **The log** is one line per change of state.
 - **`replaces`** lists done requirements whose behaviour this task changes, as above.
-- **Done tasks stay** in `Board/Tasks/`, linked from conformance and the spec.
+- **Done tasks stay** in `Board/Tasks/`.
 
 **A chore** is a task with no section behind it: `type: chore`, no `builds`,
 otherwise like any task.
@@ -244,4 +245,4 @@ component can build, with requirements that prove those sections and nothing mor
 ## Views
 
 **`Home.md`** carries a Bases table of open and held tasks by goal, and every hold whose file sits in the
-owner's mailbox or the run queue. **Each goal note** lists its tasks.
+owner's mailbox or the run queue.

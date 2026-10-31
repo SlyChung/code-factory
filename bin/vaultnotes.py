@@ -2,7 +2,8 @@
 
 The monitor's board source (monitor/collector/board_source.py) and `factory check vault` (bin/fleetcheck.py) both read
 the vault's notes through this module, so a note is never read two ways (v12). What it reads: a note's front matter,
-the `# <id> · <title>` heading and requirement lines of a board note, a spec page's `state::` lines, and a conformance
+the `# <id> · <title>` heading and requirement lines of a board note (with a `run:: owner` or a `check:: vault
+· <path> ...` line under one), a spec page's `state::` lines, and a conformance
 note's table. A note that is not what its format says raises Malformed, whose message is a fixed short text, never
 the note's content.
 """
@@ -26,6 +27,8 @@ TITLE_RE = re.compile(r"^#\s+(\S+)\s+·\s+(.+?)\s*$")
 REQ_LINE_RE = re.compile(r"^\s*-\s+(.+?)\s+\^([a-z0-9-]+)\s*$")
 STATE_LINE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
 DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+CHECK_RE = re.compile(r"^\s+check::\s*(.*?)\s*$")
+CHECKS = ("vault",)                              # the checks a requirement may name in place of a test (v12)
 TARGET_RE = re.compile(r"^(?:[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?|later)$")
 
 
@@ -155,12 +158,23 @@ def title_and_requirements(body, nid):
                 continue
         m = REQ_LINE_RE.match(line)
         if m and REQ_ID_RE.fullmatch(m.group(2)):
-            reqs.append({"id": m.group(2), "text": m.group(1), "owner_run": False})
+            reqs.append({"id": m.group(2), "text": m.group(1), "owner_run": False, "check": None})
         elif reqs and re.match(r"^\s+run::\s*owner\b", line):
             reqs[-1]["owner_run"] = True
+        elif reqs and CHECK_RE.match(line):
+            reqs[-1]["check"] = check_paths(CHECK_RE.match(line).group(1))
     if title is None:
         raise Malformed("no `# <id> · <title>` heading")
     return title, reqs
+
+
+def check_paths(value):
+    """`vault · Specs/The Tick Clock.md · Home.md` -> the paths: the notes a vault chore's requirement is proven on."""
+    kind, *paths = [p.strip() for p in value.split("·")]
+    paths = [p for p in paths if p]
+    if kind not in CHECKS or not paths:
+        raise Malformed("a check:: line is not `check:: vault · <path> · ...`")
+    return paths
 
 
 def _date(value, what):

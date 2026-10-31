@@ -221,6 +221,23 @@ class BoardNotes(Vault):
         self.assertFails("board.current", "Board/Goals/clock-g1.md", 7)
 
 
+class VaultChecks(Vault):
+    """v12, K4: a vault chore's requirement names the check, `check:: vault · <path> ...`, in place of a test."""
+    T6 = "Board/Tasks/clock-t6.md"
+
+    def test_the_paths_a_check_names_are_notes_of_the_vault(self):
+        self.edit(self.T6, "check:: vault · Specs/The Tick Clock.md\n- Both", "check:: vault · Specs/The Tock Clock.md\n- Both")
+        self.assertFails("board.check", self.T6, 18, "The Tock Clock")
+
+    def test_a_check_of_another_kind_is_malformed(self):
+        self.edit(self.T6, "check:: vault · Specs/The Tick Clock.md\n- Both", "check:: lint · Specs/The Tick Clock.md\n- Both")
+        self.assertFails("board.malformed", self.T6, found="check::")
+
+    def test_a_check_that_names_no_path_is_malformed(self):
+        self.edit(self.T6, "check:: vault · Specs/The Tick Clock.md\n- Both", "check:: vault\n- Both")
+        self.assertFails("board.malformed", self.T6, found="check::")
+
+
 class DecisionsAndQuestions(Vault):
     def test_a_decision_is_named_d_n_title(self):
         os.rename(self.P("Decisions/D-0001 Ticks Are UTC.md"), self.P("Decisions/Ticks Are UTC.md"))

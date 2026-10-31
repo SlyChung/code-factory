@@ -24,6 +24,7 @@
   },
   "requirements": [
    {
+    "check": null,
     "commit": "0b1c2d3",
     "id": "clock-g2-r1",
     "owner_run": false,
@@ -115,6 +116,7 @@
    "replaces": [],
    "requirements": [
     {
+     "check": null,
      "commit": "9f8e7d6",
      "id": "clock-t2-r1",
      "owner_run": false,
@@ -123,6 +125,7 @@
      "text": "The store makes one commit for each tick with observations."
     },
     {
+     "check": null,
      "commit": "8e7d6c5",
      "id": "clock-t2-r2",
      "owner_run": false,
@@ -160,6 +163,7 @@
    ],
    "requirements": [
     {
+     "check": null,
      "commit": "9f8e7d6",
      "id": "clock-t3-r1",
      "owner_run": false,
@@ -193,6 +197,7 @@
    "replaces": [],
    "requirements": [
     {
+     "check": null,
      "commit": "e5f6a7b",
      "id": "clock-t4-r1",
      "owner_run": false,
@@ -201,6 +206,7 @@
      "text": "The ledger posts one entry per tick."
     },
     {
+     "check": null,
      "commit": null,
      "id": "clock-t4-r2",
      "owner_run": true,
@@ -234,6 +240,7 @@
    "replaces": [],
    "requirements": [
     {
+     "check": null,
      "commit": null,
      "id": "clock-t5-r1",
      "owner_run": false,
@@ -267,6 +274,7 @@
    "replaces": [],
    "requirements": [
     {
+     "check": null,
      "commit": "0a1b2c3",
      "id": "clock-t6-r1",
      "owner_run": false,
@@ -300,6 +308,7 @@
    "replaces": [],
    "requirements": [
     {
+     "check": null,
      "commit": null,
      "id": "clock-t7-r1",
      "owner_run": false,
@@ -333,6 +342,7 @@
    "replaces": [],
    "requirements": [
     {
+     "check": null,
      "commit": null,
      "id": "clock-t8-r1",
      "owner_run": false,
@@ -362,6 +372,7 @@
    "replaces": [],
    "requirements": [
     {
+     "check": null,
      "commit": null,
      "id": "clock-t9-r1",
      "owner_run": false,
@@ -395,6 +406,7 @@
    "replaces": [],
    "requirements": [
     {
+     "check": null,
      "commit": null,
      "id": "clock-t10-r1",
      "owner_run": false,

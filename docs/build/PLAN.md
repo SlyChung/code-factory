@@ -208,7 +208,7 @@ names only, and one in `handled/` is a stale hold.
       and questions, links, caps.
 - [x] K3 · The command: `factory check vault [path ...] [--json]`, exit 0/1/2, in `factorycli.py`'s usage; the read
       hook lets the vault run it (a new pin), and the vault's charter says to.
-- [ ] K4 · `check:: vault`: `spec-system.md`, the inspector's charter, the board parser reading it, the monitor showing
+- [x] K4 · `check:: vault`: `spec-system.md`, the inspector's charter, the board parser reading it, the monitor showing
       the row like any other.
 - [ ] K5 · Release: CHANGELOG v12, all suites green with real counts, a pull request for the owner.
 

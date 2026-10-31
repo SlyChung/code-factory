@@ -127,6 +127,19 @@ class States(Board):
         self.assertEqual(self.task(doc, "clock-t6")["requirements"][0]["result"], "passing")
         self.assertIsNone(self.task(doc, "clock-t7")["requirements"][0]["result"], "no record yet")
 
+    def test_a_vault_check_requirement_shows_its_row_like_any_other(self):
+        # v12, K4: a vault chore's requirement names the vault check in place of a test; the inspector's row is a row
+        self.edit("vault/Board/Tasks/clock-t9.md", "carries a requirement tag. ^clock-t9-r1\n",
+                  "carries a requirement tag. ^clock-t9-r1\n- The Ledger passes the vault check. ^clock-t9-r2\n"
+                  "  check:: vault · Specs/The Ledger.md\n")
+        self.write("vault/Conformance/clock-t9.md", '---\ntype: conformance\ntask: "[[clock-t9]]"\ntags: [conformance]\n---\n\n'
+                   "| Requirement | Test | Result | Commit |\n| --- | --- | --- | --- |\n"
+                   "| clock-t9-r2 | factory check vault Specs/The Ledger.md | passing | 7a8b9c0 |\n")
+        reqs = {r["id"]: r for r in self.task(self.board(), "clock-t9")["requirements"]}
+        self.assertEqual((reqs["clock-t9-r2"]["result"], reqs["clock-t9-r2"]["commit"]), ("passing", "7a8b9c0"))
+        self.assertEqual(reqs["clock-t9-r2"]["check"], ["Specs/The Ledger.md"])
+        self.assertIsNone(reqs["clock-t9-r1"]["check"])
+
     def test_sections_built_carry_their_states_and_replaces_is_shown(self):
         doc = self.board()
         self.assertEqual(self.task(doc, "clock-t2")["builds"],

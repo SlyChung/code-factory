@@ -16,7 +16,8 @@ What it checks, each failure one line: the note's path in the vault, the line, t
   block.duplicate  a block ID is on one line of the whole vault
   board.*       a goal or task note reads as the monitor reads it (its reasons); a requirement line is `- <one
                 sentence> ^<note id>-r<n>`; a task's builds name sections that exist, and a chore has none; goal,
-                waits_for, replaces, after and spec resolve; no `after:` loop; at most one goal working or ready for
+                waits_for, replaces, after and spec resolve; a `check:: vault · <path> ...` line names notes of the
+                vault; no `after:` loop; at most one goal working or ready for
                 review
   decision.*    a note in Decisions/ is named `D-<n> <Title>` and has `type: decision`
   question.type a note in Questions/ has `type: question`
@@ -262,6 +263,11 @@ class Check:
                 continue
             if HEADING_RE.match(line):
                 inside = line.strip() == "## Requirements"
+                continue
+            if inside and note.title in self.tasks and vn.CHECK_RE.match(line):
+                for path in vn.check_paths(vn.CHECK_RE.match(line).group(1)):
+                    if path not in self.notes:
+                        self.fail(note.rel, i + 1, "board.check", "check:: vault names %s, no note of the vault" % path)
                 continue
             if not inside or not ITEM_RE.match(line):
                 continue

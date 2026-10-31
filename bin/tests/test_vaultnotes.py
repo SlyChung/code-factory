@@ -66,6 +66,22 @@ class OneParser(unittest.TestCase):
         self.assertEqual(t["requirements"][0]["owner_run"], True)
         with self.assertRaises(vaultnotes.Malformed):
             vaultnotes.parse_task(task.replace("rank: 2", "rank: two"), "clock-t2")
+        self.assertIsNone(t["requirements"][0]["check"])
+
+    def test_a_requirement_that_names_the_vault_check(self):
+        # v12, K4: `check:: vault · <path> · <path>` under a requirement, in place of a test
+        import vaultnotes
+        chore = ('---\ntype: chore\nid: clock-t6\ngoal: "[[clock-g2]]"\nrank: 4\nstate: open\ntags: [chore]\n---\n\n'
+                 '# clock-t6 · The clock pages in the spec format\n\n## Requirements\n\n'
+                 '- Specs/The Tick Clock.md passes the vault check. ^clock-t6-r1\n  check:: vault · Specs/The Tick Clock.md\n'
+                 '- Both clock pages pass the vault check. ^clock-t6-r2\n'
+                 '  check:: vault · Specs/The Tick Clock.md · Specs/Interfaces/Store to Ledger.md\n'
+                 '- The glossary names every term. ^clock-t6-r3\n')
+        reqs = vaultnotes.parse_task(chore, "clock-t6")["requirements"]
+        self.assertEqual([r["check"] for r in reqs], [["Specs/The Tick Clock.md"],
+                                                      ["Specs/The Tick Clock.md", "Specs/Interfaces/Store to Ledger.md"], None])
+        with self.assertRaises(vaultnotes.Malformed):
+            vaultnotes.parse_task(chore.replace("check:: vault · Specs/The Tick Clock.md\n", "check:: vault\n"), "clock-t6")
 
 
 if __name__ == "__main__":

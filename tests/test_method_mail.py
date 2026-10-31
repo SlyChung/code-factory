@@ -153,6 +153,13 @@ class TestSpecSystem(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.text)
 
+    def test_a_vault_chore_is_proven_by_the_vault_check(self):
+        # v12: a requirement may name the check instead of a test; the inspector runs it and writes the row
+        for needle in ("check:: vault", "factory check vault"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+        self.assertRegex(self.text, r"provable by tests or the vault check")
+
     def test_requirements_tests_and_owner_runs(self):
         for needle in ('@pytest.mark.req("clock-t2-r1")', "existing=True", 'run="owner"', "run:: owner",
                        "clock-t2-r1", "untagged"):

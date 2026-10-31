@@ -142,6 +142,11 @@ class TestDraft3Charters(unittest.TestCase):
                 self.assertIn(needle, text)
         self.assertNotRegex(text, r"(?i)\bsampl|fix order")
 
+    def test_inspector_runs_the_vault_check_for_a_check_vault_requirement(self):
+        text = self.charter("inspector")
+        self.assertIn("check:: vault", text)
+        self.assertIn("factory check vault", text)
+
     def test_trade_answers_for_its_crew_through_four_subagents(self):
         text = self.charter("trade")
         for needle in ("crew", "test-maker", "implementation", "review", "triage", "run request", "frozen",

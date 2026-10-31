@@ -297,7 +297,7 @@ class Derive:
 
     def requirement(self, r):
         row = self.results.get(r["id"])
-        return {"id": r["id"], "text": r["text"], "owner_run": r["owner_run"],
+        return {"id": r["id"], "text": r["text"], "owner_run": r["owner_run"], "check": r["check"],
                 "result": row["result"] if row else None, "replaced_by": row["by"] if row else [],
                 "commit": row["commit"] if row else None}
 
