@@ -298,5 +298,97 @@ class Paths(Vault):
         self.assertFails("note.missing", "Specs/The Tock Clock.md", paths=("Specs/The Tock Clock.md",))
 
 
+class TheCommand(Vault):
+    """`factory check vault` as the owner, the vault and the inspector run it: a process, as the owner would."""
+
+    def factory(self, *args, cwd=None, toml=True):
+        import subprocess
+        env = {k: v for k, v in os.environ.items() if k not in ("FACTORY_TOML", "CLAUDECODE")}
+        env["HOME"] = os.path.join(self.tmp, "home")
+        os.makedirs(env["HOME"], exist_ok=True)
+        if toml:
+            env["FACTORY_TOML"] = self.toml if toml is True else toml
+        r = subprocess.run([os.path.join(BIN, "factory")] + list(args), capture_output=True, text=True, env=env,
+                           cwd=cwd or self.root, timeout=120)
+        return r.returncode, r.stdout, r.stderr
+
+    def snapshot(self):
+        out = {}
+        for top, dirs, files in os.walk(self.tmp):
+            for name in dirs + files:
+                path = os.path.join(top, name)
+                st = os.lstat(path)
+                out[path] = (st.st_mtime_ns, st.st_size)
+        return out
+
+    def test_a_vault_that_passes_exits_0(self):
+        code, out, err = self.factory("check", "vault")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("the vault passes", out)
+
+    def test_each_failure_is_one_line_and_the_exit_is_1(self):
+        self.edit("Home.md", "[[Glossary]]", "[[Glosary]]")
+        code, out, err = self.factory("check", "vault")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("Home.md:12: link.unresolved: [[Glosary]]: no note of that title\n", out)
+        self.assertIn("1 failure", out)
+
+    def test_json(self):
+        import json
+        self.edit("Home.md", "[[Glossary]]", "[[Glosary]]")
+        code, out, err = self.factory("check", "vault", "--json")
+        self.assertEqual(code, 1, err)
+        doc = json.loads(out)
+        self.assertEqual(doc["ok"], False)
+        self.assertEqual(doc["failures"], [{"path": "Home.md", "line": 12, "rule": "link.unresolved",
+                                            "found": "[[Glosary]]: no note of that title"}])
+        code, out, err = self.factory("check", "vault", "--json", "Glossary.md")
+        self.assertEqual((code, json.loads(out)["ok"], json.loads(out)["paths"]), (0, True, ["Glossary.md"]))
+
+    def test_a_path_is_the_vault_s_wherever_it_is_run(self):
+        self.edit("Home.md", "[[Glossary]]", "[[Glosary]]")
+        for cwd in (self.root, self.P("Specs"), self.tmp):
+            with self.subTest(cwd=cwd):
+                code, out, err = self.factory("check", "vault", "Home.md", cwd=cwd)
+                self.assertEqual(code, 1, out + err)
+                self.assertIn("Home.md:12: link.unresolved", out)
+
+    def test_found_from_the_folder_it_is_run_in(self):
+        code, out, err = self.factory("check", "vault", cwd=self.P("Specs"), toml=False)
+        self.assertEqual(code, 0, out + err)
+
+    def test_a_path_outside_the_vault_is_refused_with_exit_2(self):
+        for path in ("../mail/owner", "/etc/passwd", os.path.join(self.root, "factory.toml")):
+            with self.subTest(path=path):
+                code, out, err = self.factory("check", "vault", path)
+                self.assertEqual(code, 2, out + err)
+                self.assertIn("outside the vault", err)
+
+    def test_unreadable_settings_exit_2(self):
+        bad = os.path.join(self.tmp, "bad.toml")
+        with open(bad, "w") as h:
+            h.write("[project\n")
+        code, out, err = self.factory("check", "vault", toml=bad)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("settings", err)
+
+    def test_only_check_vault_and_its_usage(self):
+        for args in (("check",), ("check", "repo"), ("check", "vault", "--fix")):
+            with self.subTest(args=args):
+                code, out, err = self.factory(*args)
+                self.assertEqual(code, 2, out + err)
+                self.assertIn("factory check vault [path ...] [--json]", err)
+        code, out, err = self.factory("help")
+        self.assertIn("check vault [path ...] [--json]", out)
+
+    def test_it_writes_nothing(self):
+        self.edit("Home.md", "[[Glossary]]", "[[Glosary]]")
+        self.factory("check", "vault")                 # once, so the interpreter's caches are not counted
+        before = self.snapshot()
+        for args in (("check", "vault"), ("check", "vault", "--json"), ("check", "vault", "Home.md")):
+            self.factory(*args)
+        self.assertEqual(self.snapshot(), before)
+
+
 if __name__ == "__main__":
     unittest.main()

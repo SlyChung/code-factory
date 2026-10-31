@@ -206,7 +206,7 @@ names only, and one in `handled/` is a stale hold.
       `state::` lines and conformance; the collector imports it, its tests unchanged.
 - [x] K2 · The checks, one at a time, each with its failing fixture first: layout, spec pages, board notes, decisions
       and questions, links, caps.
-- [ ] K3 · The command: `factory check vault [path ...] [--json]`, exit 0/1/2, in `factorycli.py`'s usage; the read
+- [x] K3 · The command: `factory check vault [path ...] [--json]`, exit 0/1/2, in `factorycli.py`'s usage; the read
       hook lets the vault run it (a new pin), and the vault's charter says to.
 - [ ] K4 · `check:: vault`: `spec-system.md`, the inspector's charter, the board parser reading it, the monitor showing
       the row like any other.

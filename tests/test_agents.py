@@ -121,6 +121,12 @@ class TestDraft3Charters(unittest.TestCase):
                 self.assertIn(needle, text)
         self.assertNotRegex(text, r"(?i)send them to the orchestrator|checking scripts")
 
+    def test_vault_runs_the_vault_check_before_reporting_a_vault_chore(self):
+        # v12: the owner's call of 2026-10-31; the read hook lets the vault run this one program
+        text = self.charter("vault")
+        self.assertIn("factory check vault", text)
+        self.assertIn("check:: vault", text)
+
     def test_orchestrator_claims_stages_and_reports(self):
         text = self.charter("orchestrator")
         for needle in ("claim", "word for word", "tests stage", "code stage", "propose the task done", "never write the board"):

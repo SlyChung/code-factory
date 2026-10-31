@@ -190,6 +190,65 @@ class TheReviewOfV10(ReadFence):
         self.allowed("shop", "Bash", {"command": "PYTHONPATH=x python3 -m pytest $ARGS"})
 
 
+class TheVaultRunsTheVaultCheck(ReadFence):
+    """v12, the owner's call (2026-10-31): the vault runs `factory check vault` before reporting a vault chore, and
+    nothing else of `factory`; every path it names lies inside the vault."""
+
+    KIT = "/opt/toykit"
+
+    def with_kit(self, command):
+        return self.run_hook("vault", "Bash", {"command": command}, args=["--agent", "vault", "--kit", self.KIT])
+
+    def test_the_check_with_and_without_paths(self):
+        for command in ("factory check vault", "factory check vault --json", "factory check vault Specs/Clock.md",
+                        "factory check vault 'Specs/Clock.md' Home.md --json", "factory check vault %s" % self.P("vault/Home.md"),
+                        "cd Specs && factory check vault Specs/Clock.md"):
+            with self.subTest(command=command):
+                self.allowed("vault", "Bash", {"command": command})
+
+    def test_the_kit_s_own_factory_by_its_path(self):
+        code, err = self.with_kit("%s/bin/factory check vault Specs/Clock.md" % self.KIT)
+        self.assertEqual(code, 0, err)
+
+    def test_no_other_factory_command(self):
+        for command in ("factory", "factory up", "factory run 2026-10-29-shop-x", "factory deny x y", "factory apply kit v12",
+                        "factory check", "factory check repo", "factory init --yes", "factory help"):
+            with self.subTest(command=command):
+                self.refused("vault", "Bash", {"command": command}, "VAULT_BASH")
+
+    def test_no_path_outside_the_vault(self):
+        for command in ("factory check vault ../shop/app.py", "factory check vault %s" % self.P("lib/store/db.py"),
+                        "factory check vault /etc", "factory check vault ../mail/vault", "factory check vault .."):
+            with self.subTest(command=command):
+                code, err = self.run_hook("vault", "Bash", {"command": command})
+                self.assertEqual(code, 2, command)
+                self.assertTrue("[VAULT_BASH]" in err or "[CODE_BLIND]" in err, err)
+
+    def test_no_option_but_json_and_no_other_program_named_factory(self):
+        for command in ("factory check vault --config x.toml", "factory check vault -x", "factory check vault --json=1",
+                        "./factory check vault", "/tmp/factory check vault", "../shop/factory check vault",
+                        "FACTORY_TOML=x factory check vault", "factory check vault $(cat list)"):
+            with self.subTest(command=command):
+                code, err = self.with_kit(command)
+                self.assertEqual(code, 2, command)
+
+
+class TheVaultRunsItsCommandsByName(ReadFence):
+    """v12, found on the way: the scanner gave a command by its base name, so `Specs/cat` passed as `cat`. The vault
+    may copy a shell under an allowed name (cp keeps the mode) and run a script with it; a command runs by name only."""
+
+    def test_an_allowed_command_by_a_path_is_refused(self):
+        for command in ("./ls", "/bin/ls Specs", "Specs/cat Home.md", "/usr/bin/git status", "../shop/grep -rn x Specs",
+                        "cd Specs && ./find . -name x"):
+            with self.subTest(command=command):
+                self.refused("vault", "Bash", {"command": command}, "VAULT_BASH")
+
+    def test_by_name_still_passes(self):
+        for command in ("ls Specs", "git status", "cat Home.md"):
+            with self.subTest(command=command):
+                self.allowed("vault", "Bash", {"command": command})
+
+
 class ATradeReadsOnlyItsOwnOverlay(ReadFence):
     def test_its_own_overlay_the_shared_pages_and_the_spec(self):
         for path in ("vault/_roots/shop.md", "vault/_roots/STYLE.md", "vault/Specs/Clock.md", "vault/Home.md",

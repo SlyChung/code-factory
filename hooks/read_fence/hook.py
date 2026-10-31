@@ -9,7 +9,9 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   folder that holds one (a plain listing of its names excepted), not a command run inside one. Its Bash is an allow-list
   of commands and of their options (VAULT_OPTIONS, GIT_OPTIONS, the find tests): anything not listed is refused, so no
   option runs a program, follows a link or reads a file named in its value; no assignment, no run-time value. What a
-  script would open cannot be seen, so the vault runs none (OPEN Q9's default).
+  script would open cannot be seen, so the vault runs none (OPEN Q9's default). The one program it runs is the vault
+  check (v12, the owner's call of 2026-10-31): `factory check vault [path ...] [--json]`, as `factory` or the kit's
+  own bin/factory, every path inside the vault (a relative one is the vault's, as the check reads it).
 - **A trade** never reads another agent's overlay (<roots>/<stem>.md for any stem but its own), nor searches a folder
   that holds one, nor runs git against the vault's repository, whose history holds every overlay. A reading command
   given a word the hook cannot resolve is refused. Otherwise its Bash is read as the write fence reads it: the paths
@@ -209,7 +211,7 @@ def under(path, base):
 
 
 class Reader:
-    def __init__(self, config, agent, cwd, home, tmp):
+    def __init__(self, config, agent, cwd, home, tmp, kit=None):
         if agent not in config.agents:
             raise ValueError("unknown agent %r (known: %s)" % (agent, ", ".join(sorted(config.agents))))
         self.config, self.agent, self.cwd, self.home, self.tmp = config, agent, cwd, home, tmp
@@ -219,6 +221,8 @@ class Reader:
         self.roots = os.path.realpath(config.roots)
         self.vault = os.path.realpath(config.vault_dir)
         self.others = sorted(os.path.join(self.roots, stem + ".md") for stem in config.agents if stem != agent)
+        # the vault check's two names: `factory` on the PATH (install.sh) and the kit's own bin/factory
+        self.factory = {"factory"} | ({os.path.join(os.path.realpath(kit), "bin", "factory")} if kit else set())
 
     def resolve(self, raw, base=None):
         if not isinstance(raw, str) or not raw:
@@ -302,7 +306,10 @@ class Reader:
         name, args = seen.name, seen.args
         if not name:
             raise Refusal("VAULT_BASH", "a variable assignment: nothing the vault runs is computed at run time")
-        if name not in VAULT_COMMANDS:
+        if "/" in seen.word and seen.word not in self.factory:
+            raise Refusal("VAULT_BASH", "`%s` runs a program by its path: the vault runs its commands by name, so a copy "
+                          "under an allowed name runs nothing else" % seen.word)
+        if name not in VAULT_COMMANDS and name not in self.factory:
             raise Refusal("VAULT_BASH", "`%s` is not on the vault's allowed list (%s)" % (name, ", ".join(sorted(VAULT_COMMANDS))))
         if seen.assigned:
             raise Refusal("VAULT_BASH", "`%s` runs with a variable assigned before it" % name)
@@ -318,9 +325,26 @@ class Reader:
                 self.judge_find(args)
             elif name == "git":
                 self.judge_git(seen)
+            elif name in self.factory:
+                self.judge_vault_check(seen)
         except Unrecognised as option:
             raise Refusal("VAULT_BASH", "`%s` is not an option on the vault's allowed list: only listed options run, so "
                           "none runs a program, follows a link or reads a file named in its value" % option)
+
+    def judge_vault_check(self, seen):
+        """`factory check vault [path ...] [--json]` and nothing else of `factory`; every path inside the vault."""
+        if seen.args[:2] != ["check", "vault"]:
+            raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault` and no other factory command"
+                          % " ".join(seen.args[:2]))
+        for a in seen.args[2:]:
+            if a == "--json":
+                continue
+            if a.startswith("-"):
+                raise Unrecognised("factory check vault %s" % a)
+            literal, real = self.resolve(a, self.vault)
+            if not under(real, self.vault) or not under(literal, self.vault):
+                raise Refusal("VAULT_BASH", "`factory check vault %s`: the path is outside the vault" % a)
+            self.judge_path(literal, real, recursive=True)
 
     @staticmethod
     def judge_find(args):
@@ -403,7 +427,7 @@ def run(argv, stdin_text, environment):
     parser.add_argument("--managed", action="store_true")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--config")
-    parser.add_argument("--kit")  # accepted as the write fence's call takes it; this hook reads nothing of the kit
+    parser.add_argument("--kit")  # the kit's own bin/factory is the vault check's other name; nothing of the kit is read
     parser.add_argument("--tmp-dir")
     args, extra = parser.parse_known_args(argv)
     if extra:
@@ -425,7 +449,7 @@ def run(argv, stdin_text, environment):
             return 0, ""  # no agent's session (strict or not): it reads as it always has
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) and payload.get("cwd") else os.getcwd()
     home = environment.get("HOME") or os.path.expanduser("~")
-    reader = Reader(config, agent, cwd, home, os.path.realpath(args.tmp_dir or config.fence["system_temp"]))
+    reader = Reader(config, agent, cwd, home, os.path.realpath(args.tmp_dir or config.fence["system_temp"]), args.kit)
     scanner = fence.load_bash_scan(os.path.join(HOOKS, "write_fence"), config) if payload.get("tool_name") == "Bash" else None
     try:
         reader.judge_payload(payload, scanner)

@@ -505,3 +505,40 @@ def check_vault(config, paths=None):
         if rel not in check.notes:
             kept.append({"path": rel, "line": 0, "rule": "note.missing", "found": shown("%s is no note of the vault" % rel)})
     return kept
+
+
+USAGE = "usage: factory check vault [path ...] [--json]"
+
+
+def main(argv, out=sys.stdout, err=sys.stderr):
+    """`factory check vault [path ...] [--json]` -> 0 passes, 1 fails, 2 refused (settings, a path, the usage)."""
+    import factory_config
+    if argv[:1] != ["vault"] or any(a.startswith("-") and a != "--json" for a in argv[1:]):
+        print(USAGE, file=err)
+        return 2
+    as_json = "--json" in argv
+    paths = [a for a in argv[1:] if a != "--json"]
+    try:
+        config = factory_config.load()
+    except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
+        print("factory check vault: cannot read the factory's settings: %s" % problem, file=err)
+        return 2
+    try:
+        failures = check_vault(config, paths or None)
+    except Refused as problem:
+        print("factory check vault: %s" % problem, file=err)
+        return 2
+    if as_json:
+        json.dump({"vault": config.vault_dir, "paths": named(config, paths) if paths else None, "ok": not failures,
+                   "failures": failures}, out, indent=1, ensure_ascii=False)
+        out.write("\n")
+    else:
+        for f in failures:
+            out.write("%(path)s:%(line)d: %(rule)s: %(found)s\n" % f)
+        if failures:
+            out.write("%d failure%s in %d note%s\n" % (len(failures), "" if len(failures) == 1 else "s",
+                                                       len({f["path"] for f in failures}),
+                                                       "" if len({f["path"] for f in failures}) == 1 else "s"))
+        else:
+            out.write("the vault passes%s\n" % (" for " + ", ".join(named(config, paths)) if paths else ""))
+    return 1 if failures else 0

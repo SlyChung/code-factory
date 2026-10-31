@@ -90,6 +90,7 @@ class Seen:
     assigned: bool = False  # VAR=value words before the name
     expanded: bool = False  # a word or a redirection holds a variable, a substitution or another run-time value
     assignments: list = field(default_factory=list)  # the VAR=value words before the name, after quote removal
+    word: str = ""          # the command word as written, after quote removal: `name` is its base name (v12)
 
 
 @dataclass
@@ -850,7 +851,7 @@ class Scanner:
         self.result.commands.append(Seen(
             name, cwd, [word.text for word in args], bool(assigned),
             any(word.expanded for word in args) or any(r.target is not None and r.target.expanded for r in command.redirects),
-            list(assigned)))
+            list(assigned), head.text))
         self.assigned = None
 
         if name in WRAPPERS_WITH_OPTIONS:
