@@ -204,7 +204,7 @@ names only, and one in `handled/` is a stale hold.
 
 - [x] K1 · One parser: `bin/vaultnotes.py`, stdlib only, holds the parsing of front matter, links, IDs, goals, tasks,
       `state::` lines and conformance; the collector imports it, its tests unchanged.
-- [ ] K2 · The checks, one at a time, each with its failing fixture first: layout, spec pages, board notes, decisions
+- [x] K2 · The checks, one at a time, each with its failing fixture first: layout, spec pages, board notes, decisions
       and questions, links, caps.
 - [ ] K3 · The command: `factory check vault [path ...] [--json]`, exit 0/1/2, in `factorycli.py`'s usage; the read
       hook lets the vault run it (a new pin), and the vault's charter says to.

@@ -52,14 +52,20 @@ def cutoff_of(value):
     return datetime.datetime.fromisoformat(str(value)).timestamp()
 
 
-def check(config, letters=False):
-    """-> (broken lines, capped pages outside the vault's layout)."""
+def check(config, letters=False, records=None):
+    """-> (broken lines, capped pages outside the vault's layout). With records, a list, each broken page is also added
+    to it as (its path in the vault, the line), for `factory check vault` (v12)."""
     caps = config.caps
     vault = config.vault_dir
     roots = config.roots
     roots_name = config.layout["roots_dir"]
     rel = lambda p: os.path.relpath(p, vault)  # noqa: E731
     bad, outside = [], []
+
+    def broke(path, line):
+        bad.append(line)
+        if records is not None:
+            records.append((rel(path), line))
 
     session = [os.path.join(vault, "CLAUDE.md")] + sorted(glob.glob(os.path.join(roots, "*.md")))
     session = [p for p in session if os.path.isfile(p)]
@@ -72,7 +78,7 @@ def check(config, letters=False):
     for p in session:
         w = words(p)
         if w > caps["session_start"]:
-            bad.append("session-start %5d > %d  %s" % (w, caps["session_start"], rel(p)))
+            broke(p, "session-start %5d > %d  %s" % (w, caps["session_start"], rel(p)))
 
     # 2. combined per agent, vault side: each roots page plus the pages every agent also imports
     extras = [os.path.join(vault, e) for e in caps["combined_extra"]]
@@ -83,7 +89,7 @@ def check(config, letters=False):
             continue
         w = words(p) + extra_w
         if w > caps["combined"]:
-            bad.append("combined     %5d > %d  %s + %s" % (w, caps["combined"], rel(p), ", ".join(caps["combined_extra"]) or "nothing"))
+            broke(p, "combined     %5d > %d  %s + %s" % (w, caps["combined"], rel(p), ", ".join(caps["combined_extra"]) or "nothing"))
 
     # 3. every other live page
     for p in sorted(live_pages(vault, set(caps["exempt_top"]), set(caps["exempt_dirs"]))):
@@ -94,7 +100,7 @@ def check(config, letters=False):
         is_spec = bool(caps["spec_tier"]) and r.split(os.sep)[0] == caps["spec_tier"]
         cap = caps["spec_page"] if is_spec else caps["live_page"]
         if w > cap:
-            bad.append("%-12s %5d > %d  %s" % ("spec" if is_spec else "live page", w, cap, r))
+            broke(p, "%-12s %5d > %d  %s" % ("spec" if is_spec else "live page", w, cap, r))
             if not in_layout(r):
                 outside.append(r)
 
@@ -115,9 +121,9 @@ def check(config, letters=False):
                 continue
             n += 1
             if n <= limit:
-                bad.append("index prose  line %-4d               %s: %s" % (i, rel(index), s[:48]))
+                broke(index, "index prose  line %-4d               %s: %s" % (i, rel(index), s[:48]))
         if n > limit:
-            bad.append("index prose  %5d more non-link lines   %s" % (n - limit, rel(index)))
+            broke(index, "index prose  %5d more non-link lines   %s" % (n - limit, rel(index)))
 
     # 5. new letters only
     if letters:

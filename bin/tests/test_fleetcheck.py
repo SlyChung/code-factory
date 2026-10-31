@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Tests for `factory check vault` (bin/fleetcheck.py, v12): a vault checked against method/spec-system.md.
+
+Every case copies the toy vault (bin/tests/vaults/toy/) and its mail folder (vaults/toy-mail/) into a throwaway
+factory. The toy vault passes; each broken fixture is the toy vault with one thing wrong, and the check must name it:
+the note's path, the line, the rule. Nothing outside the throwaway factory is read.
+
+    python3 -m unittest discover -s bin/tests -p 'test_fleetcheck.py'
+"""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.dirname(HERE)
+KIT = os.path.dirname(BIN)
+TOY = os.path.join(HERE, "vaults", "toy")
+TOY_MAIL = os.path.join(HERE, "vaults", "toy-mail")
+sys.path[:0] = [BIN, os.path.join(KIT, "hooks")]
+
+CONFIG = """[project]
+name = "Toyworks"
+root = "{root}"
+
+[owner]
+name = "Owner"
+mailbox = "owner"
+
+[layout]
+vault = "vault"
+correspondence = "mail"
+
+[agents.builders]
+type = "trade"
+{extra}"""
+
+
+class Vault(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="fleet-check-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.root = os.path.join(self.tmp, "toyworks")
+        self.vault = os.path.join(self.root, "vault")
+        shutil.copytree(TOY, self.vault)
+        shutil.copytree(TOY_MAIL, os.path.join(self.root, "mail"))
+        self.toml = os.path.join(self.root, "factory.toml")
+        self.settings()
+
+    def settings(self, extra=""):
+        with open(self.toml, "w") as h:
+            h.write(CONFIG.format(root=self.root, extra=extra))
+
+    def config(self):
+        import factory_config
+        return factory_config.load(self.toml)
+
+    def P(self, rel):
+        return os.path.join(self.vault, rel)
+
+    def write(self, rel, text):
+        os.makedirs(os.path.dirname(self.P(rel)), exist_ok=True)
+        with open(self.P(rel), "w") as h:
+            h.write(text)
+
+    def edit(self, rel, old, new):
+        with open(self.P(rel)) as h:
+            text = h.read()
+        self.assertEqual(text.count(old), 1, "the fixture edit %r must match once in %s" % (old, rel))
+        self.write(rel, text.replace(old, new))
+
+    def failures(self, *paths):
+        import fleetcheck
+        return fleetcheck.check_vault(self.config(), list(paths) or None)
+
+    def assertFails(self, rule, path, line=None, found=None, paths=()):
+        got = self.failures(*paths)
+        hits = [f for f in got if f["rule"] == rule and f["path"] == path and (line is None or f["line"] == line)]
+        self.assertTrue(hits, "expected %s at %s:%s, got %r" % (rule, path, line, got))
+        if found is not None:
+            self.assertTrue(any(found in f["found"] for f in hits), hits)
+        return got
+
+
+class TheToyVault(Vault):
+    def test_the_toy_vault_passes(self):
+        self.assertEqual(self.failures(), [])
+
+
+class Layout(Vault):
+    def test_a_missing_page_or_folder(self):
+        os.remove(self.P("Glossary.md"))
+        shutil.rmtree(self.P("Questions"))
+        got = self.assertFails("layout.missing", "Glossary.md")
+        self.assertTrue(any(f["rule"] == "layout.missing" and f["path"] == "Questions/" for f in got), got)
+
+    def test_nothing_else_at_the_top(self):
+        self.write("Notes.md", "---\ntype: note\ntags: [note]\n---\n\n# Notes\n")
+        os.makedirs(self.P("99 Archive"))
+        got = self.assertFails("layout.unknown", "Notes.md")
+        self.assertTrue(any(f["rule"] == "layout.unknown" and f["path"] == "99 Archive/" for f in got), got)
+
+    def test_the_agent_s_own_files_and_the_allowed_extras_pass(self):
+        for name in (".obsidian", ".git", ".claude"):
+            os.makedirs(self.P(name))
+        self.write(".gitignore", "Conformance/\n")
+        self.assertEqual(self.failures(), [])
+
+    def test_a_numbered_or_audience_folder_in_specs_or_questions(self):
+        self.write("Specs/02 Specs/Old.md", "---\ntype: spec\ntags: [spec]\n---\n\n# Old\n")
+        self.write("Questions/shared/Q.md", "---\ntype: question\ntags: [question]\n---\n\n# Q\n")
+        got = self.assertFails("layout.folder", "Specs/02 Specs/")
+        self.assertTrue(any(f["rule"] == "layout.folder" and f["path"] == "Questions/shared/" for f in got), got)
+
+
+class SpecPages(Vault):
+    SPEC = "Specs/The Tick Clock.md"
+
+    def test_type_and_tags(self):
+        self.edit(self.SPEC, "tags: [spec]\n", "")
+        self.assertFails("spec.property", self.SPEC, 1, "tags")
+
+    def test_no_status_version_or_source(self):
+        self.edit(self.SPEC, "tags: [spec]\n", "tags: [spec]\nversion: 3\n")
+        self.assertFails("spec.retired-key", self.SPEC, 4, "version")
+
+    def test_every_section_has_a_state_line_directly_under_it(self):
+        self.edit(self.SPEC, "## Purpose\nstate:: built", "## Purpose\n\nstate:: built")
+        self.assertFails("spec.state-line", self.SPEC, 8)
+
+    def test_a_state_line_ends_in_a_block_id(self):
+        self.edit(self.SPEC, "state:: built · tasks:: [[clock-t1]] ^clock-purpose", "state:: built · tasks:: [[clock-t1]]")
+        self.assertFails("spec.state-line", self.SPEC, 9)
+
+    def test_a_state_is_planned_built_or_pending(self):
+        self.edit(self.SPEC, "state:: built · tasks:: [[clock-t1]]", "state:: drafted · tasks:: [[clock-t1]]")
+        self.assertFails("spec.state-line", self.SPEC, 9)
+
+    def test_block_ids_are_unique_across_the_vault(self):
+        self.edit("Glossary.md", "^glossary-tick", "^clock-purpose")
+        got = self.failures()
+        self.assertTrue(any(f["rule"] == "block.duplicate" and f["path"] in ("Glossary.md", self.SPEC) for f in got), got)
+
+    def test_a_pending_section_names_its_task_in_a_callout(self):
+        self.edit(self.SPEC, "> [!pending] [[clock-t5]]\n> The store posts", "> The store posts")
+        self.assertFails("spec.pending", self.SPEC, 14)
+
+    def test_a_pending_callout_names_a_task_that_exists(self):
+        self.edit(self.SPEC, "> [!pending] [[clock-t5]]", "> [!pending] [[clock-t99]]")
+        self.assertFails("spec.pending", self.SPEC, 19, "clock-t99")
+
+    def test_a_planned_or_built_section_has_no_pending_callout(self):
+        self.edit(self.SPEC, "state:: planned · tasks:: [[clock-t3]] ^clock-ledger-posts\n",
+                  "state:: planned · tasks:: [[clock-t3]] ^clock-ledger-posts\n\n> [!pending] [[clock-t5]]\n> More.\n")
+        self.assertFails("spec.pending", self.SPEC, 25)
+
+    def test_a_built_section_s_tasks_exist_and_are_done(self):
+        self.edit("Board/Tasks/clock-t1.md", "state: done", "state: claimed")
+        self.assertFails("spec.built", self.SPEC, 9, "clock-t1")
+
+    def test_a_built_section_names_a_task(self):
+        self.edit(self.SPEC, "state:: built · tasks:: [[clock-t1]] ^clock-purpose", "state:: built ^clock-purpose")
+        self.assertFails("spec.built", self.SPEC, 9)
+
+    def test_a_pending_section_s_own_tasks_are_done_too(self):
+        # a pending section is a built one with a change on the way (spec-system.md)
+        self.edit("Board/Tasks/clock-t2.md", "state: done", "state: proposed done")
+        self.assertFails("spec.built", self.SPEC, 14, "clock-t2")
+
+
+class BoardNotes(Vault):
+    T2 = "Board/Tasks/clock-t2.md"
+
+    def test_a_note_the_monitor_cannot_read_is_named_with_the_monitor_s_reason(self):
+        self.edit(self.T2, "rank: 2", "rank: second")
+        self.assertFails("board.malformed", self.T2, found="rank is not a number")
+
+    def test_a_requirement_id_is_the_task_s_plus_r_n(self):
+        self.edit(self.T2, "^clock-t2-r2", "^clock-t3-r2")
+        self.assertFails("board.requirement", self.T2, 20, "clock-t3-r2")
+
+    def test_a_requirement_is_one_sentence(self):
+        self.edit(self.T2, "no observations. ^clock-t2-r2", "no observations. It logs the skip. ^clock-t2-r2")
+        self.assertFails("board.requirement", self.T2, 20)
+
+    def test_every_requirement_line_has_an_id(self):
+        self.edit(self.T2, "no observations. ^clock-t2-r2", "no observations.")
+        self.assertFails("board.requirement", self.T2, 20)
+
+    def test_builds_resolve_to_a_section(self):
+        self.edit(self.T2, "#^clock-store-commits", "#^clock-store-commit")
+        self.assertFails("board.builds", self.T2, 5, "clock-store-commit")
+
+    def test_a_chore_has_no_builds(self):
+        self.edit("Board/Tasks/clock-t4.md", "component: store", 'builds: ["[[The Tick Clock#^clock-purpose]]"]\ncomponent: store')
+        self.assertFails("board.builds", "Board/Tasks/clock-t4.md", 5)
+
+    def test_a_task_has_builds(self):
+        self.edit("Board/Tasks/clock-t3.md",
+                  'builds: ["[[The Tick Clock#^clock-ledger-posts]]", "[[Store to Ledger#^iface-hand-off]]"]\n', "")
+        self.assertFails("board.builds", "Board/Tasks/clock-t3.md", 1)
+
+    def test_goal_waits_for_and_replaces_resolve(self):
+        self.edit(self.T2, 'waits_for: ["[[clock-t1]]"]', 'waits_for: ["[[clock-t0]]"]')
+        self.edit("Board/Tasks/clock-t5.md", "replaces: [clock-t2-r1]", "replaces: [clock-t2-r9]")
+        self.assertFails("board.resolve", self.T2, 7, "clock-t0")
+        self.assertFails("board.resolve", "Board/Tasks/clock-t5.md", 11, "clock-t2-r9")
+
+    def test_a_task_whose_goal_is_not_on_the_board(self):
+        self.edit(self.T2, 'goal: "[[clock-g1]]"', 'goal: "[[clock-g9]]"')
+        self.assertFails("board.resolve", self.T2, 4, "clock-g9")
+
+    def test_no_after_loop(self):
+        self.edit("Board/Goals/clock-g1.md", "after: []", 'after: ["[[clock-g2]]"]')
+        got = self.failures()
+        self.assertTrue(any(f["rule"] == "board.after-loop" for f in got), got)
+
+    def test_at_most_one_goal_working_or_ready_for_review(self):
+        self.edit("Board/Goals/clock-g1.md", "state: accomplished", "state: ready for review")
+        self.assertFails("board.current", "Board/Goals/clock-g1.md", 7)
+
+
+class DecisionsAndQuestions(Vault):
+    def test_a_decision_is_named_d_n_title(self):
+        os.rename(self.P("Decisions/D-0001 Ticks Are UTC.md"), self.P("Decisions/Ticks Are UTC.md"))
+        self.edit("Rules.md", "[[D-0001 Ticks Are UTC]]", "[[Ticks Are UTC]]")
+        self.edit("Specs/The Tick Clock.md", "[[D-0001 Ticks Are UTC]]", "[[Ticks Are UTC]]")
+        self.assertFails("decision.name", "Decisions/Ticks Are UTC.md")
+
+    def test_a_decision_has_type_decision(self):
+        self.edit("Decisions/D-0001 Ticks Are UTC.md", "type: decision", "type: note")
+        self.assertFails("decision.type", "Decisions/D-0001 Ticks Are UTC.md", 2)
+
+    def test_a_question_has_type_question(self):
+        self.edit("Questions/How Far May the Ledger Lag.md", "type: question", "type: note")
+        self.assertFails("question.type", "Questions/How Far May the Ledger Lag.md", 2)
+
+
+class Links(Vault):
+    def test_a_link_to_no_note(self):
+        self.edit("Home.md", "[[Glossary]]", "[[Glosary]]")
+        self.assertFails("link.unresolved", "Home.md", 12, "Glosary")
+
+    def test_a_link_to_no_block_on_the_note(self):
+        self.edit("Decisions/D-0001 Ticks Are UTC.md", "#^clock-store-commits", "#^clock-store-commitz")
+        self.assertFails("link.unresolved", "Decisions/D-0001 Ticks Are UTC.md", 9, "clock-store-commitz")
+
+    def test_a_link_to_a_heading_not_a_block(self):
+        self.edit("Decisions/D-0001 Ticks Are UTC.md", "#^clock-store-commits", "#The store commits each tick")
+        self.assertFails("link.heading", "Decisions/D-0001 Ticks Are UTC.md", 9)
+
+    def test_a_link_into_design_from_outside_it(self):
+        self.edit("Home.md", "[[Glossary]]", "[[Glossary]] · [[A Second Clock]]")
+        self.assertFails("link.design", "Home.md", 12, "A Second Clock")
+
+    def test_a_title_that_names_two_notes(self):
+        self.write("Design/Glossary.md", "---\ntype: design\ntags: [design]\n---\n\n# Glossary, again\n")
+        self.assertFails("link.ambiguous", "Home.md", 12, "Glossary")
+
+    def test_a_link_in_code_is_not_a_link(self):
+        self.edit("Glossary.md", "one beat of the clock.", "one beat of the clock, as `[[Nowhere]]` would say.")
+        self.assertEqual(self.failures(), [])
+
+    def test_a_hold_resolves_to_a_file_in_the_mail_folder_by_name(self):
+        self.edit("Board/Tasks/clock-t5.md", "job-9-checkpoint-interval]]", "job-9-checkpoint-intervals]]")
+        self.assertFails("link.hold", "Board/Tasks/clock-t5.md", 12, "checkpoint-intervals")
+
+    def test_a_hold_whose_file_is_handled_is_stale(self):
+        name = "2026-10-30-store-clock-t5-job-9-checkpoint-interval.md"
+        mail = os.path.join(self.root, "mail", "owner")
+        os.rename(os.path.join(mail, name), os.path.join(mail, "handled", name))
+        self.assertFails("link.hold", "Board/Tasks/clock-t5.md", 12, "handled")
+
+    def test_a_hold_on_a_run_request_resolves_in_the_queue(self):
+        name = "2026-10-30-store-clock-t5-job-9-run-the-crash-test"
+        with open(os.path.join(self.root, "mail", "runs", name + ".md"), "w") as h:
+            h.write("an invented request\n")
+        self.edit("Board/Tasks/clock-t5.md", "checkpoint-interval]]\"]", "checkpoint-interval]]\", \"[[%s]]\"]" % name)
+        self.assertEqual(self.failures(), [])
+
+
+class Caps(Vault):
+    def test_capcheck_s_caps_are_part_of_the_check(self):
+        self.settings('\n[caps]\nlive_page = 20\n')
+        self.assertFails("cap", "Specs/The Tick Clock.md")
+
+
+class Paths(Vault):
+    def test_with_paths_only_those_notes_are_reported(self):
+        self.edit("Home.md", "[[Glossary]]", "[[Glosary]]")
+        self.edit("Board/Tasks/clock-t2.md", "rank: 2", "rank: second")
+        got = self.failures("Home.md")
+        self.assertEqual(sorted({f["path"] for f in got}), ["Home.md"], got)
+        self.assertEqual(self.failures("Glossary.md"), [])
+
+    def test_a_named_note_that_does_not_exist_fails(self):
+        self.assertFails("note.missing", "Specs/The Tock Clock.md", paths=("Specs/The Tock Clock.md",))
+
+
+if __name__ == "__main__":
+    unittest.main()
