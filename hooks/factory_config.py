@@ -25,7 +25,7 @@ CORE = ("vault", "orchestrator", "inspector")  # one of each in every factory, n
 VAULT_PAGES = ("Home.md", "Rules.md", "Components.md", "Glossary.md")
 VAULT_FOLDERS = ("Specs", "Specs/Interfaces", "Board", "Board/Goals", "Board/Tasks", "Decisions", "Conformance",
                  "Questions", "Design")
-VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md"}
+VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decisions": "Decisions"}  # decisions: v11, the monitor
 # [vault] keys v10 retired: the audience folders went with the read hook, which decides who reads what.
 VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 

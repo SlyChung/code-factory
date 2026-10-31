@@ -203,12 +203,16 @@ def comment_out_table(text, stem, stamp):
 
 # ---------------------------------------------------------------- mail
 
-def file_letter(config, to, slug, subject, asking, body):
-    """A letter from the owner, named and headed by the protocol; returns its path. Never overwrites."""
+def file_letter(config, to, slug, subject, asking, body, next_free=False):
+    """A letter from the owner, named and headed by the protocol; returns its path. Never overwrites: a name already
+    taken fails, or with next_free takes -2, -3."""
     import mailnames
     today = datetime.date.today().isoformat()
     box = os.path.join(config.correspondence, to)
     path = os.path.join(box, mailnames.build(today, config.owner_mailbox, slug))
+    n = 2
+    while next_free and os.path.lexists(path):
+        path, n = os.path.join(box, mailnames.build(today, config.owner_mailbox, slug)[:-3] + "-%d.md" % n), n + 1
     if os.path.exists(path):
         raise lib().Failed("%s already exists" % path)
     os.makedirs(box, exist_ok=True)

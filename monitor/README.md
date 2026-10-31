@@ -14,6 +14,9 @@ usual order, everyone else by name, and calls the owner "owner".
 - `static/index.html`, `static/app.css`, `static/app.js`: the page
 - `static/logic.js`: pure logic, no DOM (browser `window.FleetLogic`, node `module.exports`)
 - `static/health.js`, `static/health-logic.js`: the Health screen (mail health) and its pure logic (`window.HealthLogic`)
+- `static/board.js`, `static/board-logic.js`: the Board screen (v11) and its pure logic (`window.BoardLogic`, the
+  Roadmap's spine too)
+- `static/roadmap.js`: the Roadmap screen (v11)
 - `static/tokens.css`: the page's design tokens (colours, type, spacing)
 - `static/fonts/plex.css`: self-hosted IBM Plex (provided separately)
 - `tools/serve_sample.py`: stdlib-only dev server (127.0.0.1 only, writes no file) for the sample data
@@ -76,7 +79,8 @@ while shown; nothing animates. A window bar (7 d · 30 d (default) · All · Sin
 choice is remembered), six headline tiles with 14-day sparklines and a change since the last upgrade in force, the daily
 panel (version badges, average letter files per working day between versions, letter files and distinct letters per
 day, sent by group, the owner's inbox by ask kind, open items at end of day, one hover/focus/tap column across the three
-charts), routing (the who-writes-to-whom matrix, design sessions, work released by the orchestrator and four numbers),
+charts), routing (the who-writes-to-whom matrix, design sessions and four numbers; v11 dropped "work released by the
+orchestrator", which v10 makes true by rule, and made the sixth headline tile "Task ID in filename"),
 conventions, and the upgrades list with its before/after card (normal, thin, proposed, no day, baseline, not mail). The
 header clock adds `· mail recomputed 03:00` while the screen is shown. Today is drawn hatched and counted nowhere.
 
@@ -87,6 +91,50 @@ anywhere, tooltips and accessible names included.
 
 `GET /api/health` on the dev server serves `samples/fleet-monitor-mail-health/sample-mail-health.json` (SYNTHETIC) with full dates, `open:
 null` on the days it marks as having no record, and `recomputed_at` 03:00, whatever the moment.
+
+## The board (`#/board`, v11)
+
+The seventh screen: the current phase of the vault's board (the kit's `method/spec-system.md`), in the look of the
+approved 10-18 Projects screen. It reads `GET /api/board` (collector/README.md, "The board") when it opens and every
+minute while shown; nothing animates. The summary line (`phase 2 of 4 · 9 tasks · 2 waiting on you · 0 stuck · 3 waiting on
+others · 2 moving`, and the broken count in red) and the key; while the phase is ready for review, the amber `READY FOR
+YOUR SIGN-OFF` banner above everything else, linking to the vault's letter in Mail; the phase's card (target, working
+since, the 14 px bar of done, in progress, held in the first hold's colour and to do, the %, the line under it with the
+week's change, the phase's own requirements, what is broken after done); then the tasks in rank order, each with its
+edge in its first hold's colour, its state, its hold boxes (kicker, text, mono sub-line; a letter's box links to it in
+Mail and shows its subject from Mail, a blocking task's box to that task) and its work orders. A row opens to its
+requirements (each with its result and commit), the sections it builds with their states, and `replaces:`.
+
+While run requests wait, an amber panel sits above the phase (W4): one row each (task, sender, purpose, ROOT or the user,
+age, and for an owner-run test its output file and who is notified). `Show the request` reads `GET /api/runs/<id>` and
+shows it as `factory run <id>` does: the fingerprint line, the file with every character that is not plain printable
+ASCII written out (`<U+202E RIGHT-TO-LEFT OVERRIDE>`), the console's warnings, and the two commands, `factory run <id>`
+and `factory deny <id> "<reason>"`, each with a Copy button. Nothing on the page runs, denies or changes anything:
+the owner does that at a terminal. The requests handled in the last 7 days are listed under, with their verdicts. The
+dev server has no `/api/runs` (a request's text names a real folder), so there the panel says it could not read one. A fresh visit
+opens the first row; `#/board/<task>` opens that one. The sign-off banner also says what the inspector recorded for the
+phase's own requirements (`1 of 1 requirements passing at 0b1c2d3`), in the largest text on the Board; a requirement
+broken after done in another phase is listed under the tasks, with a link to the Roadmap (the review of #2). Notes the collector could not read are listed by name at the foot.
+On a phone each row stacks: the task and its state, then its holds and orders.
+
+`static/board-logic.js` is pure, tested in `tests/board.test.js` against the board sample; `static/board.js` draws with
+`createElement` only. No letter body or ask line anywhere; a run request's purpose as the console writes it out.
+
+    python3 tools/board_sample.py --write    # remake samples/fleet-monitor-board/sample-board.json and sample-roadmap.json
+
+`GET /api/board` and `/api/roadmap` on the dev server serve those two files (SYNTHETIC: the board sample at Fri 30 Oct 12:00).
+
+## The roadmap (`#/roadmap`, v11)
+
+The eighth screen: every phase on one spine, oldest at the top, in the look of the approved 10-18 Roadmap screen. It
+reads `GET /api/roadmap` when it opens and every minute while shown. The bar: three toggles, `Accomplished n`,
+`Working n` and `Planned n` (remembered), and a fixed note. The spine: the accomplished phases by the day they were
+signed off (a filled purple square; one with no date last, under DATE UNKNOWN) with the factory upgrades among them by
+their day (a version badge), under month headers; the purple Now line (`NOW · PHASE 2 OF 4`); the current phase (an
+outlined square filled from the bottom to its %, amber or red when it is held on you or stuck; `since <day>` and how
+many days) as a card with the Board's own bar, % and first hold, and `Open in Board →`; then the planned phases along
+`after:` (a dashed square, the target, `after:`). A phase opens to its spec coverage: for each page it names or its
+tasks build, how many sections are built, pending and planned. On a phone the date column folds into each card's line.
 
 ## Fake SSE replay (`GET /events`, dev only)
 

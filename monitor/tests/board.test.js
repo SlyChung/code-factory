@@ -1,0 +1,198 @@
+// static/board-logic.js: the Board screen's pure functions (v11), over the board sample as the collector builds it.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const S = require("./_samples.js");
+const B = require("../static/board-logic.js");
+
+const doc = () => S.load("fleet-monitor-board", "sample-board.json");
+const task = (d, id) => d.tasks.find((t) => t.id === id);
+
+test("today is the collector's date, never the browser's; ages are whole days", () => {
+  const d = doc();
+  assert.equal(B.today(d), "2026-10-30");
+  assert.equal(B.age("2026-10-27", "2026-10-30"), "3 d");
+  assert.equal(B.age("2026-10-30", "2026-10-30"), "today");
+  assert.equal(B.age(null, "2026-10-30"), "");
+});
+
+test("a target reads as a month, a day or later", () => {
+  assert.equal(B.target("2026-11"), "Nov 2026");
+  assert.equal(B.target("2026-11-20"), "20 Nov 2026");
+  assert.equal(B.target("later"), "later");
+  assert.equal(B.target(null), "no target");
+});
+
+test("the week's change: purple when up, muted when flat, down or unknown", () => {
+  assert.deepEqual(B.week(0.11), { text: "+11% this week", tone: "good" });
+  assert.deepEqual(B.week(0), { text: "no change this week", tone: "muted" });
+  assert.deepEqual(B.week(-0.05), { text: "−5% this week", tone: "muted" });
+  assert.deepEqual(B.week(null), { text: "no figure for this week", tone: "muted" });
+});
+
+test("every hold source becomes its box: kicker, text, mono sub-line and link", () => {
+  const d = doc(), day = B.today(d);
+  const subjects = { "2026-10-27-pipeworks-clock-t10-which-size-unit": "Which unit for the store's size" };
+  const sub = (id) => subjects[id] || null;
+  // the owner, 18:42: every letter hold says which letter it is (subject, wo-<n>, sender, date; a link to yours)
+  const you = B.holdBox(task(d, "clock-t10").holds[0], day, sub);
+  assert.deepEqual(you, { tone: "you", kicker: "WAITING ON YOU", text: "Which unit for the store's size",
+    sub: "from pipeworks · 2026-10-27 · 3 d", letter: "2026-10-27-pipeworks-clock-t10-which-size-unit",
+    href: "#/mail/2026-10-27-pipeworks-clock-t10-which-size-unit" });
+  const plain = Object.assign({}, task(d, "clock-t10").holds[0], { subject: null, wo: 7 });
+  assert.deepEqual([B.holdBox(plain, day, sub).text, B.holdBox(plain, day, sub).sub],
+    ["(no subject)", "from pipeworks · " + "wo-" + 7 + " · 2026-10-27 · 3 d"]);
+  const run = B.holdBox(task(d, "clock-t5").holds[0], day, sub);
+  assert.deepEqual([run.kicker, run.text, run.sub, run.href], ["WAITING ON YOU", "run the ledger's load test, which needs root", "run request · 2 d", null]);
+  const agent = B.holdBox(task(d, "clock-t9").holds[0], day, sub);
+  assert.deepEqual([agent.tone, agent.kicker, agent.text, agent.sub, agent.letter, agent.href],
+    ["other", "WAITING ON", "The old tests that read the ledger", "to parcels · from pipeworks · 2026-10-28 · 2 d",
+     "2026-10-28-pipeworks-clock-t9-old-test-list", null]);
+  const design = B.holdBox(task(d, "clock-t7").holds[0], day, sub);
+  assert.deepEqual([design.text, design.sub], ["What a restart may lose", "to design session design_bench · from vault · 2026-10-26 · 4 d"]);
+  const second = Object.assign({}, task(d, "clock-t9").holds[0], { subject: "Which index", letter: "2026-10-29-pipeworks-clock-t9-x", since: "2026-10-29" });
+  assert.notDeepEqual([B.holdBox(second, day, sub).text, B.holdBox(second, day, sub).sub], [agent.text, agent.sub],
+    "two letters on one task to one agent read differently");
+  const blocked = B.holdBox(task(d, "clock-t8").holds[0], day, sub);
+  assert.deepEqual([blocked.kicker, blocked.href], ["BLOCKED BY A TASK", "#/board/clock-t7"]);
+  const loop = B.holdBox({ kind: "loop", agents: ["parcels", "pipeworks"] }, day, sub);
+  assert.deepEqual([loop.tone, loop.kicker, loop.href], ["stuck", "LOOP", "#/mail"]);
+  const stale = B.holdBox({ kind: "stale", agent: "parcels" }, day, sub);
+  assert.deepEqual([stale.tone, stale.kicker], ["stuck", "STALE AGENT"]);
+  const sign = B.holdBox({ kind: "you", source: "signoff", mail_id: "2026-10-29-vault-clock-g2-ready" }, day, sub);
+  assert.deepEqual([sign.kicker, sign.href], ["READY FOR YOUR SIGN-OFF", "#/mail/2026-10-29-vault-clock-g2-ready"]);
+});
+
+test("a row's edge: broken red, first hold's tone, purple while moving, plain otherwise", () => {
+  const d = doc();
+  assert.equal(B.rowTone(task(d, "clock-t2")), "stuck");
+  assert.equal(B.rowTone(task(d, "clock-t3")), "plain");
+  assert.equal(B.rowTone(task(d, "clock-t4")), "moving");
+  assert.equal(B.rowTone(task(d, "clock-t5")), "you");
+  assert.equal(B.rowTone(task(d, "clock-t9")), "other");
+  assert.equal(B.rowTone(task(d, "clock-t7")), "other");
+});
+
+test("the bar: four segments in order, the held one in the goal's first hold's tone, and its line", () => {
+  const g = doc().goal;
+  const segs = B.segments(g.progress, g.first_hold);
+  assert.deepEqual(segs.map((s) => [s.key, s.n]), [["done", 2], ["in_progress", 3], ["held", 2], ["to_do", 2]]);
+  assert.equal(segs[2].cls, "seg-held tone-you");
+  assert.ok(Math.abs(segs.reduce((a, s) => a + s.frac, 0) - 1) < 1e-9);
+  assert.equal(B.barLine(g.progress), "2 of 9 tasks done · 3 in progress · 2 held · 2 to do");
+  assert.equal(B.pct(g.progress.pct), "22%");
+  assert.equal(B.barLine({ total: 0 }), "no tasks yet");
+});
+
+test("the summary line and its colours", () => {
+  const parts = B.summary(doc());
+  assert.equal(parts.map((p) => p.text).join(" · "), "phase 2 of 4 · 9 tasks · 2 waiting on you · 0 stuck · 3 waiting on others · 2 moving · 1 broken");
+  assert.deepEqual(parts.map((p) => p.tone), ["plain", "plain", "you", "muted", "plain", "moving", "stuck"]);
+  const none = B.summary({ phase: { index: null, of: 4 }, summary: { tasks: 0 } });
+  assert.equal(none[0].text, "no phase under way");
+});
+
+test("a requirement's result reads as words, with its tone", () => {
+  const d = doc();
+  const reqs = (id) => task(d, id).requirements;
+  assert.deepEqual(reqs("clock-t2").map((r) => B.resultLabel(r)), ["failing", "replaced by clock-t3-r1"]);
+  assert.deepEqual(reqs("clock-t4").map((r) => B.resultLabel(r)), ["pending", "waiting on your run"]);
+  assert.equal(B.resultLabel(reqs("clock-t7")[0]), "no record yet");
+  assert.deepEqual(reqs("clock-t4").map((r) => B.resultTone(r)), ["muted", "you"]);
+  assert.equal(B.resultTone(reqs("clock-t2")[0]), "stuck");
+});
+
+test("the sender of a letter comes from its Mail id", () => {
+  assert.equal(B.senderOf("2026-10-27-pipeworks-clock-t10-which-size-unit"), "pipeworks");
+  assert.equal(B.senderOf("not-a-letter"), null);
+});
+
+// ---------------------------------------------------------------- the Roadmap's spine
+const road = () => S.load("fleet-monitor-board", "sample-roadmap.json");
+const shape = (items) => items.map((i) => i.type === "goal" ? i.place + ":" + i.goal.id : i.type === "upgrade" ? "upgrade:" + i.up.short
+  : i.type + ":" + (i.text || ""));
+
+test("the spine: accomplished by sign-off day with the upgrades among them, under month headers; Now; current; planned along after:", () => {
+  const items = B.spine(road());
+  assert.deepEqual(shape(items), ["month:SEPTEMBER 2026", "accomplished:clock-g1", "month:OCTOBER 2026", "upgrade:v10",
+    "now:NOW · PHASE 2 OF 4", "current:clock-g2", "planned:clock-g3", "planned:ledger-g1"]);
+  const by = (id) => items.find((i) => i.goal && i.goal.id === id);
+  assert.deepEqual(by("clock-g1").date, ["Mon 28 Sep", "signed off"]);
+  assert.deepEqual(by("clock-g2").date, ["since Mon 05 Oct", "25 days"]);
+  assert.deepEqual([by("clock-g3").date, by("ledger-g1").date], [["Dec 2026", "target"], ["later", "target"]]);
+  assert.equal(items.find((i) => i.type === "now").main, "Fri 30 Oct");
+  assert.deepEqual(by("clock-g1").marker, { kind: "filled", fill: 1, tone: "moving" });
+  assert.equal(by("clock-g2").marker.kind, "fill");
+  assert.equal(by("clock-g2").marker.tone, "you", "held on you: the marker is amber, as the Board's row");
+  assert.ok(Math.abs(by("clock-g2").marker.fill - 2 / 9) < 1e-9);
+  assert.equal(by("clock-g3").marker.kind, "dashed");
+});
+
+test("the toggles hide their part; Now stays and says what is under it", () => {
+  const d = road();
+  assert.deepEqual(B.placeCounts(d), { accomplished: 1, current: 1, planned: 2 });
+  const noPast = shape(B.spine(d, { accomplished: false, current: true, planned: true }));
+  assert.ok(!noPast.some((s) => /^(month|accomplished|upgrade):/.test(s)), "the upgrades go with the accomplished");
+  assert.deepEqual(shape(B.spine(d, { accomplished: false, current: false, planned: false })),
+    ["now:NOW · PHASE 2 OF 4", "empty:The current phase is hidden."]);
+  d.goals = d.goals.filter((g) => g.place !== "current");
+  assert.deepEqual(shape(B.spine(d, { accomplished: false, current: true, planned: false })),
+    ["now:NOW · NO PHASE UNDER WAY", "empty:Nothing in progress."]);
+});
+
+test("an accomplished goal with no date goes last among them, under its own header", () => {
+  const d = road();
+  d.goals.splice(1, 0, Object.assign({}, d.goals[0], { id: "clock-g0", accomplished: null }));
+  const s = shape(B.spine(d));
+  assert.deepEqual(s.slice(0, 6), ["month:SEPTEMBER 2026", "accomplished:clock-g1", "month:OCTOBER 2026", "upgrade:v10",
+    "month:DATE UNKNOWN", "accomplished:clock-g0"]);
+  assert.deepEqual(B.spine(d).find((i) => i.goal && i.goal.id === "clock-g0").date, ["no date", "signed off"]);
+});
+
+test("a phase ready for review: its marker is amber whatever its tasks hold", () => {
+  const d = road();
+  const g = d.goals.find((x) => x.place === "current");
+  g.signoff = { mail_id: null }; g.first_hold = null;
+  assert.equal(B.spine(d).find((i) => i.place === "current").marker.tone, "you");
+});
+
+// ---------------------------------------------------------------- visible(): the run console's, ported (W4)
+const CASES = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "visible-cases.json"), "utf8")).cases;
+
+test("visible() writes out every case as the console does, from the names the collector sends", () => {
+  assert.ok(CASES.length >= 10);
+  for (const c of CASES) assert.deepEqual(B.visible(c.text, c.names), [c.shown, c.odd], c.why);
+});
+
+test("visible() with no names still writes every odd character out, by code point", () => {
+  assert.deepEqual(B.visible("a‮b", {}), ["a<U+202E>b", 1]);
+  assert.deepEqual(B.visible("ok \u{1F600}", null), ["ok <U+1F600>", 1]);
+});
+
+test("a waiting request's row: its line, the root mark, the owner-run test, its age", () => {
+  const q = S.load("fleet-monitor-board", "sample-board.json").queue[0];
+  const r = B.requestRow(q, "2026-10-30");
+  assert.deepEqual(r, { id: "2026-10-28-parcels-clock-t5-load-test", task: "clock-t5", from: "parcels",
+    purpose: "run the ledger's load test, which needs root", user: "root", root: true, age: "2 d",
+    test: "owner-run test → clock-t5-load.txt · notify inspector" });
+  const plain = B.requestRow(Object.assign({}, q, { user: "amelia", root: false, output: null, notify: null, owner_test: false }), "2026-10-30");
+  assert.equal(plain.test, null);
+});
+
+// ---------------------------------------------------------------- review of #2, item 7: what the inspector reported
+test("the sign-off line: the phase's own requirements as the inspector recorded them", () => {
+  const g = (reqs) => ({ requirements: reqs });
+  assert.equal(B.signoffLine(g([{ id: "a-g1-r1", result: "passing", commit: "abc1234" }, { id: "a-g1-r2", result: "passing", commit: "abc1234" },
+    { id: "a-g1-r3", result: "passing", commit: "abc1234" }])), "3 of 3 requirements passing at abc1234");
+  assert.equal(B.signoffLine(g([{ id: "a-g1-r1", result: "passing", commit: "abc1234" }, { id: "a-g1-r2", result: "failing", commit: "def5678" }])),
+    "1 of 2 requirements passing");
+  assert.equal(B.signoffLine(g([{ id: "a-g1-r1", result: null, commit: null }])), "no record from the inspector yet");
+  assert.equal(B.signoffLine(g([])), "no requirements of its own");
+});
+
+// ---------------------------------------------------------------- the review of #2: the banner and the phase's breaks
+test("the banner names the phase's own breaks, linking to the task", () => {
+  assert.equal(B.bannerBreaks({ broken: [] }), null);
+  assert.deepEqual(B.bannerBreaks({ broken: ["clock-t2-r1"] }), { text: "1 requirement broken in this phase: clock-t2-r1", href: "#/board/clock-t2" });
+  assert.deepEqual(B.bannerBreaks({ broken: ["clock-t2-r1", "clock-t5-r3"] }),
+    { text: "2 requirements broken in this phase: clock-t2-r1, clock-t5-r3", href: "#/board/clock-t2" });
+});

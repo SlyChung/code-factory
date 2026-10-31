@@ -448,16 +448,9 @@
       append(el("span"), [el("i", "sw"), txt("outlined: between fleet agents")])]);
     append(left, [mx, key, sessionsBlock(P, W)]);
     var rn = el("div", "rn");
-    var proposed = P.ups.filter(function (u) { return u.moves.indexOf("released") !== -1; })[0];
-    var rel = el("div", "rel" + (proposed && !proposed.proposed && R.released !== null && R.released < 1 ? " breach" : ""));
-    var bar = append(el("div", "tgt"), [css(el("i"), "width", pct(Math.min(1, R.released || 0))), el("s")]);
-    var statusText = !proposed ? "" : proposed.proposed
-      ? "The " + H.mmdd(proposed.d) + " rule makes this 100%. It is proposed, awaiting charters, so the gap is not yet a breach."
-      : (R.released !== null && R.released < 1 ? "The " + H.mmdd(proposed.d) + " rule is in force: every work order should come from the orchestrator." : "At the target.");
-    append(rel, [el("span", "tk", "Work released by the orchestrator"), append(el("span", "tv"), [el("b", null, H.fmt(R.released, "pct")),
-      el("span", null, "of " + H.thousands(R.woTD) + " work-order letters to trades and daemons")]), bar, el("span", "tn", statusText)]);
+    // v11: no "work released by the orchestrator": under v10 only the orchestrator sends work orders
     function rl(name, val, em) { return append(el("div", "rl"), [el("span", null, name), append(el("span"), [el("b", null, val), em ? el("em", null, em) : null])]); }
-    append(rn, [rel, rl("Orchestrator on the letter", H.fmt(R.orch, "pct"), "of " + H.thousands(R.between) + " between agents"),
+    append(rn, [rl("Orchestrator on the letter", H.fmt(R.orch, "pct"), "of " + H.thousands(R.between) + " between agents"),
       rl("Plan traffic", H.fmt(R.plan, "pct")), rl("Trade to trade", H.thousands(R.t2t), "letters"), rl("Inspector activity", H.thousands(R.insp), "letters")]);
     append(rb, [left, rn]);
     sec.appendChild(rb);
@@ -486,9 +479,25 @@
     H.conventions(P, W).forEach(function (c) {
       append(cv, [append(el("div", "cr"), [el("span", "n", c.name), el("b", null, c.text),
         append(el("span", "cbar"), [css(el("i"), "width", pct(Math.max(0, Math.min(1, c.v === null ? 0 : c.v))))]), el("span", "cxt", c.ctx)])]);
+      if (c.letters && c.letters.length) cv.appendChild(stemList(c.letters));
     });
     sec.appendChild(cv);
     return sec;
+  }
+
+  // The letters from the wrong sender, or to the wrong mailbox, by their names' parts (the owner, 18:42): never a body
+  // or an ask line. A letter in the owner's mailbox links to it in Mail; Mail has no page for the others.
+  function stemList(letters) {
+    var ul = el("ul", "stem-list");
+    ul.setAttribute("aria-label", "Letters from the wrong sender");
+    letters.forEach(function (l) {
+      var line = l.stem + " from " + l.sender + " to " + l.to + (l.task ? " · " + l.task : "") + (l.wo ? " · wo-" + l.wo : "") + " · " + l.d;
+      var li = el("li");
+      if (l.mail_id) { var a = el("a", null, line); a.setAttribute("href", "#/mail/" + encodeURIComponent(l.mail_id)); li.appendChild(a); }
+      else li.appendChild(el("span", null, line));
+      ul.appendChild(li);
+    });
+    return ul;
   }
 
   // ---------------------------------------------------------------- upgrades (§4.8)

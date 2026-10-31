@@ -223,6 +223,76 @@ class ApplyTests(Kit):
             last = h.read().strip().splitlines()[-1].split("\t")
         self.assertEqual((last[1], last[4]), ("fleet-apply", "ok"))
 
+    def test_a_new_release_tells_the_vault_the_factory_line(self):
+        # v11 (the owner, 2026-10-30): the vault records every upgrade as a decision note with a factory: line, which
+        # Health and the roadmap read; apply tells it, since a factory made at a release may open no window
+        with open(os.path.join(self.kit, "CHANGELOG.md"), "w") as h:
+            h.write("| Version | Date | Upgrade | Kind | State |\n| --- | --- | --- | --- | --- |\n"
+                    "| v3 | at the tag | The toy's mail rules | mail | proposed |\n"
+                    "| v2 | at the tag | The toy's second release | roles | proposed |\n")
+        self.commit("v2")  # no manifest: no window
+        self.commit("v3")
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("letter to keeper", out)
+        box = self.P("correspondence/keeper")
+        letters = sorted(os.listdir(box))
+        self.assertEqual(len(letters), 1, letters)
+        self.assertRegex(letters[0], r"^\d{4}-\d\d-\d\d-owner-factory-upgrade-v2\.md$")
+        with open(os.path.join(box, letters[0])) as h:
+            text = h.read()
+        today = time.strftime("%Y-%m-%d")
+        self.assertIn("**From:** owner\n**To:** keeper\n", text)
+        self.assertIn("**Asking for:** a vault update", text)
+        self.assertIn("%s factory: v2 | The toy's second release | kind: not mail (roles) | status: in force" % today, text)
+        code, out = self.kit_cmd("v3", "--yes")
+        self.assertEqual(code, 0, out)
+        letters = sorted(os.listdir(box))
+        self.assertEqual(len(letters), 2, letters)
+        with open(os.path.join(box, [n for n in letters if n.endswith("-v3.md")][0])) as h:
+            self.assertIn("factory: v3 | The toy's mail rules | kind: mail | status: in force", h.read())
+
+    def test_the_same_release_again_sends_no_letter_and_a_release_with_no_changelog_row_still_tells(self):
+        self.do_the_changes()
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        box = self.P("correspondence/keeper")
+        with open(os.path.join(box, os.listdir(box)[0])) as h:
+            self.assertIn("factory: v1 | v1 | kind: not mail (kit) | status: in force", h.read())
+        self.assertEqual(self.kit_cmd("verify")[0], 0)
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(len(os.listdir(box)), 1)
+
+    def test_going_back_to_a_release_the_same_day_takes_the_next_name(self):
+        # the two-factories rollback found it: the second v1 letter of a day collided with the first, after kit_release
+        # was already written
+        self.commit("v2")
+        self.do_the_changes()
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("verify")[0], 0)
+        self.assertEqual(self.kit_cmd("v2", "--yes")[0], 0)
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        names = sorted(os.listdir(self.P("correspondence/keeper")))
+        self.assertEqual([n[10:] for n in names], ["-owner-factory-upgrade-v1-2.md", "-owner-factory-upgrade-v1.md",
+                                                   "-owner-factory-upgrade-v2.md"])
+
+    def test_a_letter_that_cannot_be_filed_leaves_the_release_unwritten_so_a_rerun_sends_it(self):
+        # review of #2, item 2: the letter went after kit_release was written, so a failure lost it for good
+        self.do_the_changes()
+        os.makedirs(self.P("correspondence"), exist_ok=True)
+        with open(self.P("correspondence/keeper"), "w") as h:     # a file where the vault's mailbox should be
+            h.write("in the way\n")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("the vault's letter", out)
+        self.assertEqual(self.release(), "v0", "kit_release is not written when the letter could not be")
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+        os.remove(self.P("correspondence/keeper"))
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.release(), "v1")
+        self.assertEqual(len(os.listdir(self.P("correspondence/keeper"))), 1)
+
     def test_the_managed_settings_refuse_the_owner_commands_by_either_name(self):
         code, out = self.kit_cmd("v1", "--yes")
         self.assertEqual(code, 0, out)

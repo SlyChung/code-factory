@@ -16,7 +16,17 @@ const snapshot = Object.assign(S.load("fleet-monitor-handoff", "sample-snapshot.
 // the sample's design brief (its subject names the factory it was drawn for)
 const BRIEF = snapshot.mail.find((m) => m.subject.startsWith("Design brief: ")).subject;
 const rd = (f) => fs.readFileSync(path.join(root, "static", f), "utf8");
-const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health"];
+const VIEW_IDS = ["strips", "wall", "lanes", "history", "mail", "health", "board", "roadmap"];
+// The board sample as the collector builds it (tools/board_sample.py), v11.
+const boardSample = () => S.load("fleet-monitor-board", "sample-board.json");
+const roadmapSample = () => S.load("fleet-monitor-board", "sample-roadmap.json");
+const signoffSample = () => S.load("fleet-monitor-board", "sample-board-signoff.json");
+// GET /api/runs/<id> for the sample's waiting request, with a right-to-left override in its block (W4).
+const RUN_TEXT = "---\ntask: clock-t5\nwo: none\nfrom: parcels\npurpose: run the ledger's load test, which needs root\ncwd: /srv/toy\n" +
+  "user: root\nchanges: nothing\nundo: none\noutput: clock-t5-load.txt\nnotify: inspector\n---\n\n```sh\nsudo echo load\u202etest\n```\n";
+const runSample = (url) => ({ id: decodeURIComponent(url.slice("/api/runs/".length)), text: RUN_TEXT, fingerprint: "0123456789abcdef",
+  names: { "202E": "RIGHT-TO-LEFT OVERRIDE" }, odd: 1, user: "root", root: true, sudo: true,
+  commands: { run: "factory run 2026-10-28-parcels-clock-t5-load-test", deny: 'factory deny 2026-10-28-parcels-clock-t5-load-test "<reason>"' } });
 // The mail health sample as tools/serve_sample.py serves it: full dates, no-record days as open: null.
 function healthSample() {
   const d = S.load("fleet-monitor-mail-health", "sample-mail-health.json");
@@ -73,7 +83,7 @@ async function boot(mutate, opts) {
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "body-board", "body-roadmap", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
   ids["auth-notice"].hidden = true;   // index.html ships it hidden
   ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
   ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
@@ -94,12 +104,12 @@ async function boot(mutate, opts) {
   const fetches = [];
   const posts = [];
   const sandbox = {
-    document: documentStub, location: { hash: opts.hash || "#/strips", host: opts.host, replace() {} }, localStorage: opts.storage || { getItem: () => null, setItem() {} },
+    document: documentStub, location: { hash: "hash" in opts ? opts.hash : "#/strips", host: opts.host, replace(h) { sandbox.replaced = h; } }, localStorage: opts.storage || { getItem: () => null, setItem() {} },
     addEventListener(t, f) { (sandbox.winListeners[t] = sandbox.winListeners[t] || []).push(f); }, winListeners: {}, setInterval(f, ms) { timers.push({ f, ms }); return timers.length; },
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/runs/")) return opts.runs ? opts.runs(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(runSample(url)) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
@@ -110,6 +120,9 @@ async function boot(mutate, opts) {
   vm.runInContext(rd("logic.js"), sandbox);
   vm.runInContext(rd("health-logic.js"), sandbox);
   vm.runInContext(rd("health.js"), sandbox);
+  vm.runInContext(rd("board-logic.js"), sandbox);
+  vm.runInContext(rd("board.js"), sandbox);
+  vm.runInContext(rd("roadmap.js"), sandbox);
   vm.runInContext(rd("app.js"), sandbox);
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
@@ -186,8 +199,8 @@ test("app.js renders all three views from the sample without error", async () =>
   assert.equal(ids["clock"].textContent, "Fri 09 Oct · 09:01:42 · live");
 });
 
-test("app.js, health.js and health-logic.js never write data through innerHTML/outerHTML/insertAdjacentHTML/document.write", () => {
-  for (const f of ["app.js", "health.js", "health-logic.js"]) assert.doesNotMatch(rd(f), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, f);
+test("app.js, health.js, health-logic.js, board.js and board-logic.js never write data through innerHTML/outerHTML/insertAdjacentHTML/document.write", () => {
+  for (const f of ["app.js", "health.js", "health-logic.js", "board.js", "board-logic.js", "roadmap.js"]) assert.doesNotMatch(rd(f), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, f);
 });
 
 test("tick: one 1 s timer; the PACE tolerance constant lives at the top of app.js", () => {
@@ -1276,12 +1289,12 @@ test("stage 4: heatmap sections, levels against the busiest cell on screen, flag
   const pipe = rows()[2], x = cls(pipe, "xbtn")[0];
   assert.equal(text(cls(pipe, "hshare")[0]).slice(0, 4), "6.0%");
   assert.equal(x.getAttribute("aria-expanded"), "false");
-  assert.equal(x.getAttribute("aria-label"), "Show 140 specialist runs by type");
+  assert.equal(x.getAttribute("aria-label"), "Show 140 subagent runs by type");
   assert.equal(cls(x, "xc")[0].textContent, "140 runs");
   assert.equal(cls(vault, "xbtn")[0].style.display, "none", "no types: no toggle");
   x.fire("click");
   assert.equal(x.getAttribute("aria-expanded"), "true");
-  assert.equal(x.getAttribute("aria-label"), "Hide 140 specialist runs by type");
+  assert.equal(x.getAttribute("aria-label"), "Hide 140 subagent runs by type");
   assert.equal(store.m["fleet.historyExpanded"], JSON.stringify(["pipeworks"]));
   const subs = cls(hb(h.ids), "sub").filter((r) => hasCls(r, "hm"));
   assert.deepEqual(subs.map((r) => cls(r, "hnm")[0].textContent + " " + cls(r, "hmd")[0].textContent), ["attachment_store ×79", "gmail_ingest ×61"]);
@@ -1524,4 +1537,297 @@ test("Health: a failing /api/health says so on the screen and leaves the other v
   assert.match(text(ids["body-health"]), /Mail health unavailable: mail health not computed yet/);
   assert.equal(cls(ids["body-health"], "hb-tile").length, 0);
   assert.equal(rowsOf(ids).length > 0, true);
+});
+
+// ---------------------------------------------------------------- the Board screen (v11)
+const bd = (ids) => ids["body-board"];
+const boardRow = (ids, id) => bd(ids).all((n) => n.attrs.id === "task-" + id)[0];
+
+test("Board: draws the sample's current phase from /api/board, its rows in rank order, and no clock read", async () => {
+  const { ids, fetches, settle } = await boot(null, { hash: "#/board" });
+  await settle();
+  assert.ok(fetches.includes("/api/board"));
+  const t = text(bd(ids));
+  assert.match(t, /phase 2 of 4 · 9 tasks · 2 waiting on you · 0 stuck · 3 waiting on others · 2 moving · 1 broken/);
+  assert.match(t, /clock-g2The store commits each ticktarget Nov 2026 · working since 2026-10-05/);
+  assert.match(t, /22%2 of 9 tasks done · 3 in progress · 2 held · 2 to do · no figure for this week/);
+  assert.match(t, /Broken after done: clock-t2-r1/);
+  assert.deepEqual(cls(bd(ids), "bd-row").map((r) => r.attrs.id), ["clock-t2", "clock-t3", "clock-t4", "clock-t5", "clock-t6",
+    "clock-t7", "clock-t8", "clock-t9", "clock-t10"].map((x) => "task-" + x));
+  assert.match(boardRow(ids, "clock-t2").className, /tone-stuck/);
+  assert.match(boardRow(ids, "clock-t2").className, /open/, "a fresh visit opens the first row");
+  assert.match(text(boardRow(ids, "clock-t2")), /BROKEN AFTER DONEclock-t2-r1 fails/);
+  assert.match(text(boardRow(ids, "clock-t2")), /clock-t2-r2The store makes no commit on an empty tick\.replaced by clock-t3-r1/);
+  assert.match(text(boardRow(ids, "clock-t5")), /WAITING ON YOUrun the ledger's load test, which needs rootrun request · 2 d/);
+  assert.match(text(boardRow(ids, "clock-t9")), /CHORE/);
+  assert.match(text(boardRow(ids, "clock-t4")), /NOTHING HOLDING IT/);
+  assert.equal(cls(boardRow(ids, "clock-t8"), "bd-hold")[0].attrs.href, "#/board/clock-t7");
+  assert.equal(cls(bd(ids), "bd-banner").length, 0, "no sign-off banner while the phase is working");
+});
+
+test("Board: every hold on a letter says which letter it is; yours links to Mail (the owner, 18:42)", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board" });
+  await settle();
+  const hold = cls(boardRow(ids, "clock-t10"), "bd-hold")[0];
+  assert.equal(hold.attrs.href, "#/mail/2026-10-27-pipeworks-clock-t10-which-size-unit");
+  assert.match(text(hold), /WAITING ON YOUWhich unit for the store's sizefrom pipeworks · 2026-10-27 · 3 d2026-10-27-pipeworks-clock-t10-which-size-unit/);
+  const agent = cls(boardRow(ids, "clock-t9"), "bd-hold")[0];
+  assert.equal(agent.tag, "div", "a letter to an agent has no page in Mail, so no link");
+  assert.match(text(agent), /WAITING ONThe old tests that read the ledgerto parcels · from pipeworks · 2026-10-28 · 2 d2026-10-28-pipeworks-clock-t9-old-test-list/);
+});
+
+test("Board: the goal awaiting sign-off shows the amber banner first, with what the inspector reported", async () => {
+  const board = () => Promise.resolve({ ok: true, json: () => Promise.resolve(signoffSample()) });
+  const { ids, settle } = await boot(null, { hash: "#/board", board });
+  await settle();
+  const ban = cls(bd(ids), "bd-banner");
+  assert.equal(ban.length, 1);
+  assert.match(text(ban[0]), /READY FOR YOUR SIGN-OFFThe phase is ready for your sign-off1 of 1 requirements passing at 0b1c2d31 requirement broken in this phase: clock-t2-r1clock-g2 · The store commits each tick/);
+  assert.equal(cls(ban[0], "bd-banner-t")[0].attrs.href, "#/mail/2026-10-29-vault-clock-g2-ready-for-sign-off");
+  assert.equal(cls(bd(ids), "bd")[0].children[1], ban[0], "right under the summary, above the phase");
+});
+
+test("Board: not read until the view opens; #/board/<task> opens that row; a row's button opens and closes it", async () => {
+  const { ids, fetches, settle, sandbox } = await boot(null);
+  await settle();
+  assert.ok(!fetches.some((u) => u.startsWith("/api/board")), "no /api/board read on Strips");
+  sandbox.location.hash = "#/board/clock-t4";
+  sandbox.winListeners.hashchange.forEach((f) => f());
+  await settle();
+  assert.match(boardRow(ids, "clock-t4").className, /open/);
+  assert.doesNotMatch(boardRow(ids, "clock-t2").className, /open/, "a route to a task does not open the first row");
+  assert.match(text(boardRow(ids, "clock-t4")), /clock-t4-r2A crash between ticks loses at most one tick\.waiting on your run/);
+  const x = cls(boardRow(ids, "clock-t4"), "bd-x")[0];
+  assert.equal(x.attrs["aria-expanded"], "true");
+  x.fire("click");
+  assert.doesNotMatch(boardRow(ids, "clock-t4").className, /open/);
+  assert.equal(fetches.filter((u) => u.startsWith("/api/board")).length, 1, "opening a row does not re-read");
+});
+
+test("Board: a failing /api/board says so on the screen and leaves the other views alone", async () => {
+  const board = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "the board is off" }) });
+  const { ids, settle } = await boot(null, { hash: "#/board", board });
+  await settle();
+  assert.match(text(bd(ids)), /Board unavailable: the board is off/);
+  assert.equal(rowsOf(ids).length > 0, true);
+});
+
+test("Board: malformed notes are listed by name under the board", async () => {
+  const board = () => { const d = boardSample(); d.sources.board.named = [{ note: "Board/Tasks/clock-t11.md", why: "state is not a task's" }];
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/board", board });
+  await settle();
+  assert.match(text(bd(ids)), /1 note not read as their format saysBoard\/Tasks\/clock-t11\.md: state is not a task's/);
+});
+
+// ---------------------------------------------------------------- the Roadmap screen (v11)
+const rm = (ids) => ids["body-roadmap"];
+
+test("Roadmap: draws the sample's spine from /api/roadmap, oldest first, and no clock read", async () => {
+  const { ids, fetches, settle } = await boot(null, { hash: "#/roadmap" });
+  await settle();
+  assert.ok(fetches.includes("/api/roadmap"));
+  const t = text(rm(ids));
+  assert.match(t, /Accomplished 1Working 1Planned 2/);
+  assert.match(t, /SEPTEMBER 2026Mon 28 Sepsigned off▸clock-g1The clock ticksACCOMPLISHED/);
+  assert.match(t, /OCTOBER 2026Thu 29 Octv10Draft 3: the spec and the boardFACTORY UPGRADE/);
+  assert.match(t, /Fri 30 OctNOW · PHASE 2 OF 4/);
+  assert.match(t, /since Mon 05 Oct25 days▸clock-g2The store commits each tickWORKING/);
+  assert.match(t, /Dec 2026target▸clock-g3The ledger balances nightlyPLANNED.*after: clock-g2/);
+  assert.equal(cls(rm(ids), "rm-go")[0].attrs.href, "#/board");
+});
+
+test("Roadmap: the current phase's bar, % and first hold are the Board's", async () => {
+  const one = await boot(null, { hash: "#/board" });
+  await one.settle();
+  const two = await boot(null, { hash: "#/roadmap" });
+  await two.settle();
+  const pctOf = (root) => cls(root, "bd-pct")[0];
+  assert.equal(pctOf(two.ids["body-roadmap"]).textContent, pctOf(one.ids["body-board"]).textContent);
+  assert.equal(pctOf(two.ids["body-roadmap"]).className, pctOf(one.ids["body-board"]).className);
+  const segs = (root) => cls(root, "bd-seg").map((s) => s.className + "/" + s.style.flexGrow);
+  assert.deepEqual(segs(two.ids["body-roadmap"]), segs(cls(one.ids["body-board"], "bd-goal")[0]));
+  const hold = text(cls(two.ids["body-roadmap"], "bd-hold")[0]);
+  assert.equal(hold, text(cls(one.ids["body-board"], "bd-hold").find((h) => /run request/.test(text(h)))));
+  assert.match(cls(two.ids["body-roadmap"], "rm-card").find((c) => /edge-/.test(c.className)).className, /edge-you/);
+});
+
+test("Roadmap: a toggle hides its part and is remembered; a goal opens to its spec coverage", async () => {
+  const saved = {};
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const { ids, settle } = await boot(null, { hash: "#/roadmap", storage });
+  await settle();
+  const btn = (re) => cls(rm(ids), "rm-tg").find((b) => re.test(b.textContent));
+  btn(/^Planned/).fire("click");
+  assert.equal(btn(/^Planned/).attrs["aria-pressed"], "false");
+  assert.doesNotMatch(text(rm(ids)), /clock-g3/);
+  assert.equal(saved["fleet.roadmapShow"], "accomplished:1,current:1,planned:0");
+  const x = cls(rm(ids), "rm-x").find((b) => /clock-g2/.test(b.attrs["aria-label"]));
+  x.fire("click");
+  assert.match(text(rm(ids)), /The Tick Clock3 built · 1 pending · 0 planned/);
+  assert.match(text(rm(ids)), /The Ledger0 built · 0 pending · 3 planned/);
+});
+
+test("Roadmap: not read until the view opens; a failing /api/roadmap says so", async () => {
+  const roadmap = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ error: "the board is off" }) });
+  const { ids, fetches, settle, sandbox } = await boot(null, { roadmap });
+  await settle();
+  assert.ok(!fetches.some((u) => u.startsWith("/api/roadmap")));
+  sandbox.location.hash = "#/roadmap";
+  sandbox.winListeners.hashchange.forEach((f) => f());
+  await settle();
+  assert.match(text(rm(ids)), /Roadmap unavailable: the board is off/);
+});
+
+// ---------------------------------------------------------------- the run-queue panel (W4)
+const panel = (ids) => cls(bd(ids), "rq")[0];
+
+test("Run queue: a panel above the tasks while requests wait, one row each, root marked", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board" });
+  await settle();
+  const p = panel(ids);
+  assert.ok(p, "the panel is there");
+  const wrap = cls(bd(ids), "bd")[0];
+  assert.ok(wrap.children.indexOf(p) < wrap.children.indexOf(cls(bd(ids), "bd-rows")[0]), "above the tasks");
+  assert.match(text(p), /RUN REQUESTS WAITING · 1/);
+  const row = cls(p, "rq-row")[0];
+  assert.match(text(row), /clock-t5parcelsrun the ledger's load test, which needs rootROOT2 d/);
+  assert.match(text(row), /owner-run test → clock-t5-load\.txt · notify inspector/);
+  assert.match(text(p), /Handled in the last 7 days.*clock-t2.*pipeworks.*ran, exit 0/);
+});
+
+test("Run queue: opening a request shows it as factory run would, written out, with the two commands to copy", async () => {
+  const copied = [];
+  const nav = { clipboard: { writeText: (s) => { copied.push(s); return Promise.resolve(); } } };
+  const { ids, fetches, settle } = await boot(null, { hash: "#/board", nav });
+  await settle();
+  cls(panel(ids), "rq-open")[0].fire("click");
+  await settle();
+  assert.ok(fetches.includes("/api/runs/2026-10-28-parcels-clock-t5-load-test"));
+  const t = text(panel(ids));
+  assert.match(t, /run request 2026-10-28-parcels-clock-t5-load-test, fingerprint 0123456789abcdef/);
+  assert.match(t, /sudo echo load<U\+202E RIGHT-TO-LEFT OVERRIDE>test/);
+  assert.doesNotMatch(t, /\u202e/, "the override itself never reaches the page");
+  assert.match(t, /WARNING: 1 character that is not plain printable ASCII, written out above by code point\./);
+  assert.match(t, /WARNING: the block runs sudo itself\./);
+  assert.match(t, /factory run 2026-10-28-parcels-clock-t5-load-test/);
+  assert.match(t, /factory deny 2026-10-28-parcels-clock-t5-load-test "<reason>"/);
+  const copy = cls(panel(ids), "rq-copy");
+  assert.equal(copy.length, 2);
+  copy[1].fire("click");
+  await settle();
+  assert.deepEqual(copied, ['factory deny 2026-10-28-parcels-clock-t5-load-test "<reason>"']);
+  assert.equal(fetches.filter((u) => u.startsWith("/api/board")).length, 1, "opening a request does not re-read the board");
+});
+
+test("Run queue: nothing on the page changes state: no POST, no button that runs or denies", async () => {
+  const { ids, posts, settle } = await boot(null, { hash: "#/board", nav: { clipboard: { writeText: () => Promise.resolve() } } });
+  await settle();
+  cls(panel(ids), "rq-open")[0].fire("click");
+  await settle();
+  cls(panel(ids), "rq-copy").forEach((b) => b.fire("click"));
+  await settle();
+  assert.equal(posts.length, 0);
+  for (const b of cls(panel(ids), "rq-copy")) assert.ok(["Copy", "Copied", "Copy by hand"].includes(b.textContent), b.textContent);
+  assert.equal(panel(ids).all((n) => n.tag === "button" && /\b(run|deny)\b/i.test(n.textContent)).length, 0, "no button runs or denies");
+});
+
+test("Run queue: no panel while nothing waits, the handled list still shown; a failed read of a request says so", async () => {
+  const empty = () => { const d = boardSample(); d.queue = []; return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const one = await boot(null, { hash: "#/board", board: empty });
+  await one.settle();
+  assert.equal(panel(one.ids), undefined);
+  // review of #2: the handled list no longer disappears with the panel
+  assert.match(text(cls(bd(one.ids), "rq-handled")[0]), /Handled in the last 7 days.*clock-t2.*ran, exit 0/);
+  const runs = () => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({ error: "no such run request waiting" }) });
+  const two = await boot(null, { hash: "#/board", runs });
+  await two.settle();
+  cls(panel(two.ids), "rq-open")[0].fire("click");
+  await two.settle();
+  assert.match(text(panel(two.ids)), /Could not read the request: no such run request waiting/);
+});
+
+// ---------------------------------------------------------------- W5: Health for v10, task chips in Mail
+test("Health: no work-released figure; the task-ID convention instead", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/health" });
+  await settle();
+  const t = text(ids["body-health"]);
+  assert.doesNotMatch(t, /Work released by the orchestrator/);
+  assert.match(t, /Task ID in filename/);
+});
+
+test("Mail: a letter whose name carries a task shows it as a chip, and the reader links to it on the Board", async () => {
+  const id = "2026-10-27-pipeworks-clock-t10-which-size-unit";
+  const mutate = (snap) => { snap.mail.unshift(Object.assign({}, snap.mail[0], { id, subject: "Which unit for the store's size", handled: false,
+    received_at: snap.now })); };
+  const { ids, settle } = await boot(mutate, { hash: "#/mail/" + id });
+  await settle();
+  const item = ids["body-mail"].all((n) => n.tag === "button" && /\bitem\b/.test(n.className) && /Which unit/.test(n.textContent))[0];
+  assert.equal(cls(item, "tchip")[0].textContent, "clock-t10");
+  assert.equal(item.all((n) => n.tag === "a").length, 0, "no link inside a button");
+  const link = ids["body-mail"].all((n) => n.tag === "a" && n.attrs.href === "#/board/clock-t10")[0];
+  assert.ok(link, "the reader links the task to the Board");
+  assert.equal(link.textContent, "clock-t10");
+  const other = ids["body-mail"].all((n) => n.tag === "button" && /\bitem\b/.test(n.className) && !/Which unit/.test(n.textContent));
+  assert.ok(other.length && other.every((b) => !cls(b, "tchip").length || cls(b, "tchip")[0].hidden), "no chip on a letter with no task");
+});
+
+test("Board: a break in an earlier phase is listed under the tasks, not counted in the phase's summary (review of #2, item 8)", async () => {
+  const board = () => { const d = boardSample(); d.broken_elsewhere = [{ task: "clock-t1", goal: "clock-g1", requirements: ["clock-t1-r1"] }];
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/board", board });
+  await settle();
+  const older = cls(bd(ids), "bd-older")[0];
+  assert.match(text(older), /Broken after done in earlier phases.*clock-t1-r1.*clock-t1.*clock-g1/);
+  assert.equal(older.all((n) => n.tag === "a")[0].attrs.href, "#/roadmap");
+  const wrap = cls(bd(ids), "bd")[0];
+  assert.ok(wrap.children.indexOf(older) > wrap.children.indexOf(cls(bd(ids), "bd-rows")[0]), "below the tasks");
+});
+
+// ---------------------------------------------------------------- the owner's calls of 18:42 and 18:45 (the review of #2)
+test("Board: the sign-off banner names the phase's own breaks in red, linking to the task", async () => {
+  const board = () => Promise.resolve({ ok: true, json: () => Promise.resolve(signoffSample()) });
+  const { ids, settle } = await boot(null, { hash: "#/board", board });
+  await settle();
+  const ban = cls(bd(ids), "bd-banner")[0];
+  const line = cls(ban, "bd-banner-b")[0];
+  assert.equal(line.textContent, "1 requirement broken in this phase: clock-t2-r1");
+  assert.equal(line.attrs.href, "#/board/clock-t2");
+});
+
+test("the page starts on Lanes: no hash, an unknown one, or a remembered Strips or Wall; a remembered view in the bar is kept", async () => {
+  const start = async (stored, hash) => {
+    const storage = { getItem: (k) => (k === "fleet.view" ? stored : null), setItem() {} };
+    const { sandbox } = await boot(null, { hash, storage });
+    return sandbox.replaced;
+  };
+  assert.equal(await start(null, ""), "#/lanes");
+  assert.equal(await start("strips", ""), "#/lanes");
+  assert.equal(await start("wall", ""), "#/lanes");
+  assert.equal(await start("board", ""), "#/board");
+  assert.equal(await start("nope", ""), "#/lanes");
+});
+
+test("#/strips and #/wall still render, out of the bar", async () => {
+  const s = await boot(null, { hash: "#/strips" });
+  assert.ok(rowsOf(s.ids).length > 0);
+  const w = await boot(null, { hash: "#/wall" });
+  assert.ok(cls(w.ids["body-wall"], "tile").length > 0);
+});
+
+test("Health: each letter from the wrong sender is listed by its name's parts; yours link to Mail", async () => {
+  const health = () => { const d = healthSample(); d.stemLetters = [
+    { d: "2026-10-11", sender: "pipeworks", to: "amelia", task: "clock-t2", wo: null, stem: "a work package", mail_id: "2026-10-11-pipeworks-clock-t2-for-you" },
+    { d: "2026-10-11", sender: "vault", to: "pipeworks", task: "clock-t2", wo: 7, stem: "a work package", mail_id: null }];
+    d.days.forEach((r) => { r.stems = r.stems || 0; r.badStem = r.badStem || 0; });
+    d.days.find((r) => r.d === "2026-10-11").badStem = 2;
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/health", health });
+  await settle();
+  const list = cls(ids["body-health"], "stem-list")[0];
+  assert.ok(list, "the list under the row");
+  assert.match(text(list), /a work package from pipeworks to amelia · clock-t2 · 2026-10-11/);
+  assert.ok(text(list).includes("a work package from vault to pipeworks · clock-t2 · " + "wo-" + 7 + " · 2026-10-11"));
+  const links = list.all((n) => n.tag === "a");
+  assert.deepEqual(links.map((a) => a.attrs.href), ["#/mail/2026-10-11-pipeworks-clock-t2-for-you"]);
 });

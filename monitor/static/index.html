@@ -12,11 +12,11 @@
 <header class="top">
   <h1>FLEET</h1>
   <nav class="tabs" aria-label="Views">
-    <a class="tab" href="#/strips" data-view="strips">Strips</a>
-    <a class="tab" href="#/wall" data-view="wall">Wall</a>
     <a class="tab" href="#/lanes" data-view="lanes">Lanes</a>
-    <a class="tab" href="#/history" data-view="history">History</a>
+    <a class="tab" href="#/board" data-view="board">Board</a>
+    <a class="tab" href="#/roadmap" data-view="roadmap">Roadmap</a>
     <a class="tab" href="#/mail" data-view="mail">Mail <span class="badge" id="mail-badge" hidden>0</span></a>
+    <a class="tab" href="#/history" data-view="history">History</a>
     <a class="tab" href="#/health" data-view="health">Health</a>
   </nav>
   <div class="right">
@@ -45,10 +45,19 @@
   <section class="view" id="view-health" data-view="health" hidden aria-labelledby="h-health">
     <h2 id="h-health">Health</h2><div class="vbody" id="body-health"></div>
   </section>
+  <section class="view" id="view-board" data-view="board" hidden aria-labelledby="h-board">
+    <h2 id="h-board">Board</h2><div class="vbody" id="body-board"></div>
+  </section>
+  <section class="view" id="view-roadmap" data-view="roadmap" hidden aria-labelledby="h-roadmap">
+    <h2 id="h-roadmap">Roadmap</h2><div class="vbody" id="body-roadmap"></div>
+  </section>
 </main>
 <script src="/static/logic.js"></script>
 <script src="/static/health-logic.js"></script>
 <script src="/static/health.js"></script>
+<script src="/static/board-logic.js"></script>
+<script src="/static/board.js"></script>
+<script src="/static/roadmap.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

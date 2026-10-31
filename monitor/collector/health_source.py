@@ -5,11 +5,13 @@ What is read, and nothing else:
   * the NAMES and SIZES of the `.md` letter files in every mailbox folder directly under the correspondence root and its
     handled/ folder, _frozen/ and everybody/ included (a file is a letter when its name is YYYY-MM-DD-<sender>-<slug>.md;
     folders inside a mailbox and symlinks are left out). Words are bytes / 6.3, so no letter is opened for them;
-  * for the letters in <owner>/ (and <owner>/handled/) only, the `**Asking for:**` header line, through the item 7 header
-    reader (letters_source.read_headers: the header block only, never the body). It is classified at once into one of
-    four kinds; the line itself is never kept;
-  * two vault files: `03 Registers/shared/Moved Paths.md` (old agent names -> new ones) and
-    `01 Method/shared/Decision Log.md` (only its `factory:` lines).
+  * for every letter, the `**Asking for:**` header line, through the item 7 header reader (letters_source.read_headers:
+    the header block only, never the body), which item 7 already reads. For a letter in <owner>/ it is classified at
+    once into one of four kinds; for any letter, whether its stem is `a work package` or `an inspection` and whether its
+    sender may send that stem (the owner, 2026-10-30). The line itself is never kept;
+  * from the vault: the notes in vault.decisions (`Decisions/`), only their `factory:` lines (v11); and, only when the
+    settings name them, the page vault.decision_log names (only its `factory:` lines; a factory part-way through moving
+    its vault) and vault.moved_paths (old agent names -> new ones). No page is read at a default path.
 
 What is served: counts per day and per group, word counts as numbers, work order numbers with their first and
 last dates, design session names (only when they are mailbox names; any other sender counts under one fixed key) and the upgrade entries vault writes for this screen. Never a
@@ -22,6 +24,7 @@ import datetime
 import os
 import re
 import stat
+import sys
 import threading
 import time
 
@@ -40,10 +43,17 @@ MAX_DAYS = 730                 # days kept back from today
 MAX_FILES = 200000             # letter files counted at once; past this a file is skipped (and counted)
 MAX_VAULT_BYTES = 2 * 1024 * 1024
 ASK_KINDS = ("hands", "decision", "awareness", "none")
+# static/health-logic.js METRICS. v11: "released" (work released by the orchestrator) is gone, since under v10 only the
+# orchestrator sends work orders; "taskFile" (letters whose name carries a task's ID) is the v10 convention.
 METRIC_IDS = ("dist", "files", "words", "median", "over", "ack", "copy", "toA", "decShare", "handsShare", "wA", "woFile",
-              "perWO", "sameDay", "released", "orch", "plan", "t2t", "insp")   # static/health-logic.js METRICS
-MOVED_PATHS = os.path.join("03 Registers", "shared", "Moved Paths.md")     # defaults; vault.moved_paths / decision_log
-DECISION_LOG = os.path.join("01 Method", "shared", "Decision Log.md")
+              "taskFile", "perWO", "sameDay", "orch", "plan", "t2t", "insp", "badStem")
+# v10's protocol (mail/PROTOCOL.md): who may send two stems, and who may receive one (the owner, 18:42). "owner" is
+# the owner's mailbox; "orchestrator" and "vault" any agent of that type. The other stems are anyone's, so they are
+# not counted.
+STEM_SENDERS = {"a work package": ("orchestrator",), "an inspection": ("orchestrator", "owner")}
+STEM_RECIPIENTS = {"a vault update": ("vault",)}
+MAX_STEM_LETTERS = 200         # offending letters listed, newest first
+MAX_DECISIONS = 5000           # decision notes read at once
 
 LETTER_RE = re.compile(r"^(\d{4}-\d\d-\d\d)-(.+)\.md$")
 DATE_RE = re.compile(r"(\d{4}-\d\d-\d\d)")
@@ -220,11 +230,38 @@ def parse_decision_log(text):
     return ups, counts
 
 
+def _who(roles):
+    allowed = set()
+    for who in roles:
+        if who == "owner":
+            allowed.add(site.SITE.owner)
+        else:
+            allowed.update(st for st, ty in (site.SITE.types or {}).items() if ty == who)
+            allowed.add(who)
+    return allowed
+
+
+def stem_rule(line, sender, box=None):
+    """-> None when the Asking for line carries none of the ruled stems, else (stem, True) when its sender may send it
+    and its mailbox may receive it, (stem, False) when not (STEM_SENDERS, STEM_RECIPIENTS)."""
+    if not line:
+        return None
+    s = line.replace("*", "").replace("`", "").strip().lower()
+    stem = next((k for k in list(STEM_SENDERS) + list(STEM_RECIPIENTS) if s.startswith(k)), None)
+    if stem is None:
+        return None
+    if stem in STEM_SENDERS:
+        return stem, sender in _who(STEM_SENDERS[stem])
+    return stem, box in _who(STEM_RECIPIENTS[stem])
+
+
 class Letter:
     """One letter file, as counted: no slug kept beyond the flags derived from it."""
-    __slots__ = ("date", "sender", "key", "box", "words", "ack", "wos", "ask")
+    __slots__ = ("date", "sender", "key", "box", "words", "ack", "wos", "ask", "task", "stem")
 
-    def __init__(self, date, sender, slug, box, size, ask):
+    def __init__(self, date, sender, slug, box, size, ask, task=False, stem=None):
+        self.task = bool(task)       # its name carries a task's or goal's ID (hooks/mailnames.py)
+        self.stem = stem             # None: neither stem; True: from a sender who may send it; False: from one who may not
         self.date, self.sender, self.box, self.ask = date, sender, box, ask
         self.key = (date, sender, hash(slug))         # a distinct letter: (date, sender, slug); the slug is not kept
         self.words = size / BYTES_PER_WORD
@@ -272,7 +309,7 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
         wl = sorted(int(round(L.words)) for L in ls)
         snd, mx = [0] * 7, [0] * 49
         ask = [0, 0, 0, 0]
-        to_a = w_a = wo = wo_td = wo_orch = ack = over = 0
+        to_a = w_a = wo = wo_td = wo_orch = ack = over = task = stems = bad_stem = 0
         frz = False
         ds = {}
         for L in ls:
@@ -291,6 +328,11 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
                 over += 1
             if L.ack:
                 ack += 1
+            if L.task:
+                task += 1
+            if L.stem is not None:
+                stems += 1
+                bad_stem += not L.stem
             if L.wos:
                 wo += 1
                 if r is not None and GROUPS[r] in ("trades", "daemons"):
@@ -311,7 +353,7 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
         days.append({"d": k, "dow": d.strftime("%a"), "wd": not is_today and len(ls) >= WORKING_DAY_FILES,
                      "frz": frz, "today": is_today, "files": len(ls), "dist": len(dist),
                      "words": int(round(sum(dist.values()))), "med": int(round(_median(wl))), "wl": wl, "over": over,
-                     "ack": ack, "toA": to_a, "ask": ask, "wA": int(round(w_a)), "wo": wo, "woTD": wo_td,
+                     "ack": ack, "toA": to_a, "ask": ask, "wA": int(round(w_a)), "wo": wo, "task": task, "stems": stems, "badStem": bad_stem, "woTD": wo_td,
                      "woOrch": wo_orch, "snd": snd, "mx": mx, "ds": ds,
                      "open": None if op is None else op[0], "oldest": None if op is None else op[1]})
         d += datetime.timedelta(days=1)
@@ -343,6 +385,60 @@ def select(doc, query):
 
 
 # ------------------------------------------------------------------ reading
+def _named(name):
+    hooks = os.path.join(site.KIT, "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    import mailnames
+    return mailnames.parse(name)
+
+
+def _carries_task(name):
+    """True when a letter's file name carries a task's or goal's ID (hooks/mailnames.py, the kit's own parser)."""
+    hooks = os.path.join(site.KIT, "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    import mailnames
+    named = mailnames.parse(name)
+    return bool(named and named["task"])
+
+
+def read_upgrades(vault, decisions=None):
+    """The factory upgrades: the factory: lines of the decision notes in decisions (default vault.decisions), then of the page
+    vault.decision_log names (only when it does), the same upgrade (day, short name) once. -> (upgrades, newest first,
+    {decisions, decision_log: "ok" | "missing" | "off", upgrades, unknown_moves, skipped_entries})."""
+    src = {"decisions": "missing", "decision_log": "off", "upgrades": 0, "unknown_moves": 0, "skipped_entries": 0}
+    ups, seen = [], set()
+
+    def take(text):
+        found, counts = parse_decision_log(text)
+        src["unknown_moves"] += counts["unknown_moves"]
+        src["skipped_entries"] += counts["skipped"]
+        for u in found:
+            if (u["d"], u["short"]) not in seen:
+                seen.add((u["d"], u["short"]))
+                ups.append(u)
+    folder = os.path.join(vault, decisions or site.SITE.decisions or "Decisions")
+    try:
+        if stat.S_ISDIR(os.lstat(folder).st_mode):
+            src["decisions"] = "ok"
+            names = sorted(n for n in os.listdir(folder) if n.endswith(".md") and not n.startswith("."))[:MAX_DECISIONS]
+            for n in names:
+                text = _read_small(os.path.join(folder, n))
+                if text is not None and "factory:" in text.lower():
+                    take(text)
+    except OSError:
+        pass
+    if site.SITE.decision_log:
+        text = _read_small(os.path.join(vault, site.SITE.decision_log))
+        src["decision_log"] = "missing" if text is None else "ok"
+        if text is not None:
+            take(text)
+    ups.sort(key=lambda u: u["d"], reverse=True)
+    src["upgrades"] = len(ups)
+    return ups, src
+
+
 def _read_small(path):
     """A vault file's text, or None. Never follows a symlink; at most MAX_VAULT_BYTES."""
     fd = None
@@ -366,7 +462,7 @@ def _read_small(path):
 
 
 def _ask_line(path):
-    """The `Asking for:` value of one letter in <owner>/, through the item 7 header reader (header block only)."""
+    """The `Asking for:` value of one letter, through the item 7 header reader (header block only)."""
     h = letters_source.read_headers(path)
     if h is None:
         return None
@@ -384,7 +480,7 @@ class HealthSource:
         self._roster = roster
         self.exclude = set(exclude)
         self.lock = threading.Lock()
-        self._asks = {}          # (handled, name) -> (size, mtime_ns, kind): <owner>/ letters already classified
+        self._asks = {}          # (mailbox, handled, name) -> (size, mtime_ns, kind, stem): letters already classified
         self._opens = {}         # YYYY-MM-DD -> (open, oldest), this run's own readings
         self.doc = None
         self.computed_on = None  # the local date of the last full compute
@@ -477,19 +573,18 @@ class HealthSource:
         """The full recompute: read the vault files, list every mailbox, classify <owner>/'s new letters. -> the doc."""
         now = self._now()
         today = now.date()
-        src = {"ok": True, "letters": 0, "mailboxes": 0, "skipped": 0, "aliases": 0, "moved_paths": "missing",
-               "decision_log": "missing", "upgrades": 0, "unknown_moves": 0, "skipped_entries": 0}
+        src = {"ok": True, "letters": 0, "mailboxes": 0, "skipped": 0, "aliases": 0, "moved_paths": "off",
+               "decision_log": "off", "decisions": "missing", "upgrades": 0, "unknown_moves": 0, "skipped_entries": 0}
         aliases, ups = {}, []
         if self.vault:
-            text = _read_small(os.path.join(self.vault, site.SITE.moved_paths or MOVED_PATHS))
-            if text is not None:
-                aliases = parse_moved_paths(text, self.roster)
-                src["moved_paths"], src["aliases"] = "ok", len(aliases)
-            text = _read_small(os.path.join(self.vault, site.SITE.decision_log or DECISION_LOG))
-            if text is not None:
-                ups, counts = parse_decision_log(text)
-                src["decision_log"], src["upgrades"] = "ok", counts["entries"]
-                src["unknown_moves"], src["skipped_entries"] = counts["unknown_moves"], counts["skipped"]
+            if site.SITE.moved_paths:
+                text = _read_small(os.path.join(self.vault, site.SITE.moved_paths))
+                src["moved_paths"] = "missing" if text is None else "ok"
+                if text is not None:
+                    aliases = parse_moved_paths(text, self.roster)
+                    src["aliases"] = len(aliases)
+            ups, found = read_upgrades(self.vault)
+            src.update(found)
         try:
             boxes = self._mailboxes()
         except OSError:
@@ -499,7 +594,7 @@ class HealthSource:
             return self.doc
         names = set(self.roster) | {site.SITE.owner} | set(aliases) | {b.lower() for b in boxes if b not in not_a_group()}
         known = sorted(names, key=len, reverse=True)
-        letters, asks_seen = [], {}
+        letters, asks_seen, offending = [], {}, []
         for box in boxes:
             mailbox = _alias(box.lower(), aliases) if box not in not_a_group() else box
             for handled in (False, True):
@@ -518,21 +613,29 @@ class HealthSource:
                     date, sender, slug = p
                     if sender in self.exclude or mailbox in self.exclude:
                         continue
-                    kind = None
-                    if mailbox == site.SITE.owner:
-                        key = (handled, name)
-                        prev = self._asks.get(key)
-                        if prev is not None and prev[0] == size and prev[1] == mtime_ns:
-                            kind = prev[2]
-                        else:
-                            kind = ask_kind(_ask_line(fpath))
-                        asks_seen[key] = (size, mtime_ns, kind)
-                    letters.append(Letter(date, sender, slug, mailbox, size, kind))
+                    key = (box, handled, name)
+                    prev = self._asks.get(key)
+                    if prev is not None and prev[0] == size and prev[1] == mtime_ns:
+                        kind, stem = prev[2], prev[3]
+                    else:
+                        line = _ask_line(fpath)
+                        kind = ask_kind(line) if mailbox == site.SITE.owner else None
+                        stem = stem_rule(line, sender, mailbox)
+                    asks_seen[key] = (size, mtime_ns, kind, stem)
+                    letters.append(Letter(date, sender, slug, mailbox, size, kind, task=_carries_task(name),
+                                          stem=None if stem is None else stem[1]))
+                    if stem is not None and not stem[1]:
+                        named = _named(name)
+                        offending.append({"d": date, "sender": sender, "to": mailbox, "task": named["task"] if named else None,
+                                          "wo": named["wo"] if named else None, "stem": stem[0],
+                                          "mail_id": name[:-3] if mailbox == site.SITE.owner else None})
             src["mailboxes"] += 1
         src["letters"] = len(letters)
         days, wos = build_days(letters, today, self.roster,
                                mailboxes={_alias(b.lower(), aliases) for b in boxes if b not in not_a_group()})
-        doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups,
+        offending.sort(key=lambda o: (o["to"], o["sender"]))
+        offending.sort(key=lambda o: o["d"], reverse=True)
+        doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups, "stemLetters": offending[:MAX_STEM_LETTERS],
                "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}
         with self.lock:
             self._asks = asks_seen

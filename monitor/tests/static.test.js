@@ -7,8 +7,8 @@ const root = path.join(__dirname, "..");
 const sdir = path.join(root, "static");
 const read = (p) => fs.readFileSync(p, "utf8");
 
-test("no http(s) URLs in index.html, app.css, app.js, health.js, health-logic.js", () => {
-  for (const f of ["index.html", "app.css", "app.js", "health.js", "health-logic.js"]) {
+test("no http(s) URLs in index.html, app.css, app.js, health.js, health-logic.js, board.js, board-logic.js, roadmap.js", () => {
+  for (const f of ["index.html", "app.css", "app.js", "health.js", "health-logic.js", "board.js", "board-logic.js", "roadmap.js"]) {
     assert.doesNotMatch(read(path.join(sdir, f)), /https?:\/\//i, f);
   }
 });
@@ -30,10 +30,17 @@ function checkAbsolute(name, refs) {
   }
 }
 
-test("index.html asset URLs are the seven absolute /static/ URLs, each an existing file, and no <base>", () => {
+test("index.html asset URLs are the ten absolute /static/ URLs, each an existing file, and no <base>", () => {
   const refs = assetRefs("index.html");
-  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "fonts/plex.css", "health-logic.js", "health.js", "logic.js", "tokens.css"].map((f) => SP + f));
+  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "board-logic.js", "board.js", "fonts/plex.css", "health-logic.js", "health.js", "logic.js", "roadmap.js", "tokens.css"].map((f) => SP + f));
   checkAbsolute("index.html", refs);
+});
+
+test("the tab bar is Lanes · Board · Roadmap · Mail · History · Health; Strips and Wall keep their views, out of the bar (the owner, 18:45)", () => {
+  const html = read(path.join(sdir, "index.html"));
+  const nav = html.split('<nav class="tabs"')[1].split("</nav>")[0];
+  assert.deepEqual([...nav.matchAll(/data-view="([a-z]+)"/g)].map((m) => m[1]), ["lanes", "board", "roadmap", "mail", "history", "health"]);
+  for (const v of ["strips", "wall"]) assert.match(html, new RegExp('<section class="view" id="view-' + v + '"'), v + "'s view stays");
 });
 
 test("login.html asset URLs are absolute /static/ URLs, each an existing file, and no <base>", () => {
@@ -62,4 +69,14 @@ test("app.css: every .v-title rule is scoped under .view so the tag rule `.view 
   const rules = [...css.matchAll(/(^|[\s,{}])(\.view\s+)?\.v-title\s*\{/g)];
   assert.ok(rules.length >= 2, "desktop and phone .v-title rules");
   for (const m of rules) assert.ok(m[2], ".v-title rule must be written .view .v-title");
+});
+
+test("the sign-off banner's text is the largest on the Board (review of #2, item 7)", () => {
+  const css = read(path.join(sdir, "app.css"));
+  const size = (sel) => { const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{[^}]*font-size:\\s*(\\d+(?:\\.\\d+)?)px").exec(css); return m ? +m[1] : null; };
+  const banner = size("#view-board .bd-banner-t");
+  assert.ok(banner, "the banner title has a size");
+  const board = [...css.matchAll(/#view-board [^{]*\{[^}]*font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => +m[1]);
+  assert.equal(Math.max(...board), banner, "nothing on the Board is larger than the banner's text");
+  assert.ok(size("#view-board .bd-banner-k") > size("#view-board .bd-goal-t") - 1, "the kicker is not dwarfed by the phase's title");
 });

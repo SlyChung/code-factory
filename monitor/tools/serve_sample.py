@@ -42,6 +42,9 @@ time-of-day shape: the current week from 0 at its start up to the sample's first
 --moment history its times move like the base sample's, and the history store also holds the
 sample-history-owed.json owed spans (moved by the same whole minutes), so /api/history returns `owed`.
 
+GET /api/board and GET /api/roadmap (v11) serve samples/fleet-monitor-board/sample-board.json and sample-roadmap.json byte
+for byte: the board sample as the collector builds it (tools/board_sample.py), at Fri 30 Oct 12:00. SYNTHETIC.
+
 GET /api/health (mail health) serves the mail health sample, sample-mail-health.json, 07 Sep to Mon 12 Oct noon, with
 full dates, `sample: true`, `recomputed_at` 03:00 and `open: null` on the days the sample marks
 as having no record; ?from=YYYY-MM-DD&to=YYYY-MM-DD narrows the days. --moment health moves the snapshot (and its usage
@@ -88,6 +91,7 @@ sys.dont_write_bytecode = _bytecode
 STATIC = os.path.join(ROOT, "static")
 SNAPSHOT = os.path.join(ROOT, "samples", "fleet-monitor-handoff", "sample-snapshot.json")
 SAMPLE_HISTORY = os.path.join(ROOT, "samples", "fleet-monitor-handoff-v2", "sample-history.json")
+SAMPLE_BOARD = os.path.join(ROOT, "samples", "fleet-monitor-board")   # v11: sample-board.json, sample-roadmap.json
 AWAITING_SNAPSHOT = os.path.join(ROOT, "samples", "fleet-monitor-item7-awaiting", "sample-snapshot-merged.json")
 OWED_HISTORY = os.path.join(ROOT, "samples", "fleet-monitor-item7-awaiting", "sample-history-owed.json")
 HEALTH_SAMPLE = os.path.join(ROOT, "samples", "fleet-monitor-mail-health", "sample-mail-health.json")
@@ -703,6 +707,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             code, doc = self.server.health_doc(urlsplit(self.path).query)
             return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
+        if path in ("/api/board", "/api/roadmap"):
+            with open(os.path.join(SAMPLE_BOARD, "sample-%s.json" % path[len("/api/"):]), "rb") as f:
+                return self._send(200, f.read(), "application/json; charset=utf-8", head)
         if path == "/events":
             return self._events(head)
         if path == "/":

@@ -36,6 +36,7 @@ if HERE not in sys.path:
 import mail_source       # noqa: E402
 import agent_ingest      # noqa: E402
 import datastack_source  # noqa: E402
+import board_source      # noqa: E402
 import health_source     # noqa: E402
 import history_store     # noqa: E402
 import letters_source    # noqa: E402
@@ -93,7 +94,7 @@ class App:
     def __init__(self, meter_path, threshold_path=None, status_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
-                 threshold=None, status_cwd=None):
+                 threshold=None, status_cwd=None, board=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -131,6 +132,11 @@ class App:
             self.health = health_source.HealthSource(health_dir, self.usage_src.tz, vault=vault_dir, store=history,
                                                      clock=clock)
             self.poll_health()      # the first compute, so /api/health answers from the start
+        # The board and the roadmap (v11): a board_source.BoardSource, given the letters' verdicts and loops and the
+        # fleet's agents. None = off: GET /api/board and /api/roadmap answer 503.
+        self.board = board
+        if board is not None:
+            board.inputs = self._board_inputs
 
     def _fleet_event(self, event, data):
         if self.history is not None:
@@ -143,6 +149,15 @@ class App:
                 self.history.tick()
             except Exception as e:     # the type only
                 sys.stderr.write("history tick failed: %s\n" % type(e).__name__)
+
+    def board_loop(self, interval=board_source.CACHE_SECONDS):
+        """The board's own thread (review of #2): a slow vault never holds up the poll that feeds every other screen.
+        Each pass rebuilds the documents when they are older than the cache and keeps the day's goal counts."""
+        while not self.stop.wait(interval):
+            try:
+                self.poll_board()
+            except Exception as e:     # the type only: never a note's name or content
+                sys.stderr.write("board failed: %s\n" % type(e).__name__)
 
     def history_doc(self, query):
         """GET /api/history?from=ISO&to=ISO&bin=N. -> (status, body)."""
@@ -162,6 +177,26 @@ class App:
         """Mail health: the open items in the owner's mailbox every pass, the full recompute nightly (and once at start)."""
         if self.health is not None:
             self.health.poll()
+
+    def _board_inputs(self):
+        last = self.letters.last if self.letters is not None and self.letters.status().get("ok") else None
+        return ((last or {}).get("verdicts", {}), (last or {}).get("loops", []), self.fleet.agents())
+
+    def poll_board(self):
+        if self.board is not None:
+            self.board.poll()
+
+    def board_doc(self, which):
+        """GET /api/board or /api/roadmap. -> (status, body)."""
+        if self.board is None:
+            return 503, {"error": "the board is off"}
+        return self.board.board_doc() if which == "board" else self.board.roadmap_doc()
+
+    def run_doc(self, rid):
+        """GET /api/runs/<id> (W4). -> (status, body)."""
+        if self.board is None:
+            return 503, {"error": "the board is off"}
+        return self.board.run_doc(rid)
 
     def health_doc(self, query):
         """GET /api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]. -> (status, body)."""
@@ -416,6 +451,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             code, doc = app.health_doc(urlsplit(self.path).query)
             return self._json(code, doc)
+        if path.startswith("/api/runs/"):
+            code, doc = app.run_doc(path[len("/api/runs/"):])
+            return self._json(code, doc)
+        if path in ("/api/board", "/api/roadmap"):
+            code, doc = app.board_doc(path[len("/api/"):])
+            return self._json(code, doc)
         if path == "/api/data-stack":
             doc, src = app.data_src.get()
             if src.get("ok"):
@@ -597,6 +638,8 @@ def build_parser():
                     help="print monitor.tmux_session from the factory's settings and exit (for tools/factory-monitor.sh)")
     ap.add_argument("--no-health", action="store_true",
                     help="do not compute mail health (the Health screen; GET /api/health answers 503)")
+    ap.add_argument("--no-board", action="store_true",
+                    help="do not read the board (the Board and Roadmap screens; GET /api/board and /api/roadmap answer 503)")
     return ap
 
 
@@ -654,7 +697,10 @@ def main(argv=None):
     app = App(meter, status_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,
               handled_enabled=args.enable_handled, mail_dir=mail_dir, token=token, history=history,
               letters_dir=letters_dir, awaiting_mailboxes=boxes, health_dir=health_dir, vault_dir=vault_dir,
-              threshold=config.gate.get("threshold"), status_cwd=config.root)
+              threshold=config.gate.get("threshold"), status_cwd=config.root,
+              board=None if args.no_board else board_source.BoardSource(
+                  vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
+                  config=config, store=history, decisions=config.vault["decisions"]))
     ingest = agent_ingest.IngestServer(app.fleet, sock)
     try:
         ingest.start()
@@ -665,6 +711,8 @@ def main(argv=None):
     threading.Thread(target=app.mail_loop, daemon=True).start()
     if history is not None:
         threading.Thread(target=app.history_loop, daemon=True).start()
+    if app.board is not None:
+        threading.Thread(target=app.board_loop, daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
     if app.letters is None:
         letters = "off"

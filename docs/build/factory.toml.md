@@ -67,8 +67,9 @@ layout is the kit's** (`method/spec-system.md`; `factory_config.VAULT_PAGES` and
 | `may_do_page` | `"Rules.md"` | `"03 Registers/shared/What You May Do Without Asking.md"` until then |
 | `index_page` | none | `"00 Meta/Documentation Index.md"` |
 | `component_map` | none | `"01 Method/shared/Component Map.md"` |
-| `decision_log` | none | `"01 Method/shared/Decision Log.md"` (monitor Health) |
-| `moved_paths` | none | `"03 Registers/shared/Moved Paths.md"` (monitor Health) |
+| `decision_log` | none: not read | `"01 Method/shared/Decision Log.md"` (monitor Health and roadmap: a factory part-way through moving its vault; v11 reads no default path) |
+| `moved_paths` | none: not read | `"03 Registers/shared/Moved Paths.md"` (monitor Health; v11 reads no default path; `aliases` give old names) |
+| `decisions` | `"Decisions"` | the folder of decision notes whose `factory:` lines are the upgrades (monitor, v11) |
 | `deny_pages` | `[]` | `["03 Registers/Where This Is Going and What Gates It.md"]` (orchestrator, inspector) |
 
 ## `[agents.<stem>]`

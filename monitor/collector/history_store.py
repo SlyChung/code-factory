@@ -29,7 +29,7 @@ import time
 
 import factory_site as site  # noqa: E402
 
-SCHEMA_VERSION = 4            # 2: usage_samples (stage 4); 3: owed (item 7); 4: mail_open (mail health)
+SCHEMA_VERSION = 5            # 2: usage_samples (stage 4); 3: owed (item 7); 4: mail_open (mail health); 5: goal_days (the board, v11)
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
 PRUNE_EVERY = 3600.0         # seconds between retention passes
 DEFAULT_RETENTION_DAYS = 7.0
@@ -181,6 +181,8 @@ class HistoryStore:
                 CREATE TABLE IF NOT EXISTS owed(agent TEXT NOT NULL, recipient TEXT NOT NULL, t0 REAL NOT NULL, t1 REAL);
                 CREATE INDEX IF NOT EXISTS owed_t ON owed(t0, t1);
                 CREATE TABLE IF NOT EXISTS mail_open(day TEXT PRIMARY KEY, open INTEGER NOT NULL, oldest INTEGER);
+                CREATE TABLE IF NOT EXISTS goal_days(day TEXT NOT NULL, goal TEXT NOT NULL, done INTEGER NOT NULL,
+                                                     total INTEGER NOT NULL, PRIMARY KEY(day, goal)) WITHOUT ROWID;
             """)
             self.db.execute("INSERT INTO meta(k, v) VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
                             (str(SCHEMA_VERSION),))
@@ -350,6 +352,23 @@ class HistoryStore:
             self.ops.append(("INSERT INTO mail_open(day, open, oldest) VALUES (?, ?, ?) "
                              "ON CONFLICT(day) DO UPDATE SET open = excluded.open, oldest = excluded.oldest",
                              (str(day), int(n), None if oldest is None else int(oldest))))
+
+    def record_goal_counts(self, day, counts):
+        """The board (v11): {goal id: (tasks done, tasks)} on a local day (YYYY-MM-DD), as last seen; the last value of a
+        day is its end-of-day count, for the week's change. Kept past the retention, like mail_open."""
+        with self.lock:
+            for goal, (done, total) in sorted(counts.items()):
+                self.ops.append(("INSERT INTO goal_days(day, goal, done, total) VALUES (?, ?, ?, ?) "
+                                 "ON CONFLICT(day, goal) DO UPDATE SET done = excluded.done, total = excluded.total",
+                                 (str(day), str(goal), int(done), int(total))))
+
+    def goal_counts_on(self, day):
+        """{goal id: (done, total)} as each goal stood at the end of `day`, or of its last recorded day before it."""
+        self.flush()
+        with self.lock:
+            rows = self.db.execute("SELECT goal, done, total FROM goal_days g WHERE day = (SELECT MAX(day) FROM goal_days "
+                                   "WHERE goal = g.goal AND day <= ?)", (str(day),)).fetchall()
+        return {g: (d, t) for g, d, t in rows}
 
     def mail_opens(self):
         """{YYYY-MM-DD: (open, oldest)} for every recorded day."""

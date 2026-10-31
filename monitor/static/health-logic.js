@@ -42,6 +42,7 @@
     days.forEach(function (r) { if (r.today) today = r; });
     var complete = days.filter(function (r) { return !r.today; });
     return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
+      stemLetters: doc.stemLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS };
   }
   function index(days) { var o = {}; days.forEach(function (r) { o[r.d] = r; }); return o; }
@@ -126,9 +127,13 @@
     handsShare: { label: "Hands share of the owner's mail", better: "neither", f: function (s) { var k = asksOf(s.cmp ? s.wd : s.all); return ratio(k[0], k[0] + k[1] + k[2] + k[3]); }, fmt: "pct" },
     wA: { label: "Words to {owner} per day with any", better: "lower", f: function (s) { var d = (s.cmp ? s.wd : s.all).filter(function (r) { return r.toA > 0; }); return ratio(sum(d, function (r) { return r.wA; }), d.length); }, fmt: "k1" },
     woFile: { label: "WO in filename", better: "higher", f: function (s) { return ratio(sum(s.wd, function (r) { return r.wo; }), sum(s.wd, function (r) { return r.files; })); }, fmt: "pct" },
+    // v11: letters carry their task's ID (v10); a day recorded before the collector counted it has no task field
+    // the owner, 2026-10-30: a work package from anyone but the orchestrator, an inspection from anyone but the
+    // orchestrator or the owner; every day counts, a working day or not
+    badStem: { label: "Stem from the wrong sender", better: "lower", f: function (s) { var d = s.all.filter(function (r) { return typeof r.badStem === "number"; }); return d.length ? sum(d, function (r) { return r.badStem; }) : null; }, fmt: "int" },
+    taskFile: { label: "Task ID in filename", better: "higher", f: function (s) { var d = s.wd.filter(function (r) { return typeof r.task === "number"; }); return ratio(sum(d, function (r) { return r.task; }), sum(d, function (r) { return r.files; })); }, fmt: "pct" },
     perWO: { label: "Letters per work order", better: "lower", f: function (s) { return medianOf(s.wos.map(function (w) { return w.l; })); }, fmt: "int" },
     sameDay: { label: "Same-day close", better: "higher", f: function (s) { return ratio(s.wos.filter(function (w) { return w.a === w.b; }).length, s.wos.length); }, fmt: "pct" },
-    released: { label: "Work released by the orchestrator", better: "higher", f: function (s) { var l = s.cmp ? s.wd : s.all; return ratio(sum(l, function (r) { return r.woOrch; }), sum(l, function (r) { return r.woTD; })); }, fmt: "pct" },
     orch: { label: "Orchestrator on the letter", better: "lower", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all), o = 0; FLEET.forEach(function (i) { FLEET.forEach(function (j) { if (i === 1 || j === 1) o += m[i * 7 + j]; }); }); return ratio(o, between(m)); }, fmt: "pct" },
     plan: { label: "Plan traffic", better: "lower", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all); return ratio(m[1] + m[7], between(m)); }, fmt: "pct" },
     t2t: { label: "Trade to trade", better: "neither", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all); return m[3 * 7 + 3] + m[3 * 7 + 4] + m[4 * 7 + 3] + m[4 * 7 + 4]; }, fmt: "int" },
@@ -201,7 +206,7 @@
     { id: "toA", key: "Letters to {owner}", unit: "per working day", better: "lower", day: function (r) { return r.toA; }, scale: "int" },
     { id: "handsShare", key: "Hands share of the owner's mail", better: "neither", day: function (r) { var k = r.ask || []; var t = (k[0] || 0) + (k[1] || 0) + (k[2] || 0) + (k[3] || 0); return t ? k[0] / t : null; }, scale: "pct" },
     { id: "open", key: "Open items", better: "lower", day: function (r) { return r.open; }, scale: "int", amber: true },
-    { id: "released", key: "Work released by the orchestrator", better: "higher", day: function (r) { return r.woTD ? r.woOrch / r.woTD : null; }, scale: "pct", target: 1, lead: true }
+    { id: "taskFile", key: "Task ID in filename", unit: "of letter files", better: "higher", day: function (r) { return typeof r.task === "number" && r.files ? r.task / r.files : null; }, scale: "pct" }
   ];
   function sparkline(P, tile) {
     var c = P.complete;
@@ -241,7 +246,6 @@
       var v = value(t.id, set);
       o.value = t.id === "dist" ? fmt(v, "int") : t.id === "words" ? fmt(v, "k") : t.id === "toA" ? fmt(v, "dec1") : fmt(v, "pct");
       if (t.id === "handsShare") { var k = asksOf(W.days); o.unit = "of " + (k[0] + k[1] + k[2] + k[3]) + " asks"; }
-      else if (t.id === "released") o.unit = "target 100%";
       else o.unit = t.unit;
       o.note = on;
       if (sides) {
@@ -386,9 +390,7 @@
         out: FLEET.indexOf(r) !== -1 && FLEET.indexOf(c) !== -1 };
     });
     var s = setOf(P, W.days, false), btw = between(m);
-    var woTD = sum(W.days, function (r) { return r.woTD; });
-    return { cells: cells, between: btw, released: value("released", s), woTD: woTD,
-      orch: value("orch", s), plan: value("plan", s), t2t: value("t2t", s), insp: value("insp", s) };
+    return { cells: cells, between: btw, orch: value("orch", s), plan: value("plan", s), t2t: value("t2t", s), insp: value("insp", s) };
   }
   // §4.6: every design session found (anything not on the roster and not the owner), NEW when its first letter falls in
   // the window.
@@ -424,11 +426,18 @@
   function conventions(P, W) {
     var s = setOf(P, W.days, false), wos = woIn(P, W.from, W.to), filesWd = sum(W.wd, function (r) { return r.files; });
     return [
+      { id: "taskFile", name: "Task ID in filename", v: value("taskFile", s), text: fmt(value("taskFile", s), "pct"), ctx: "of " + thousands(filesWd) + " letter files on working days" },
       { id: "woFile", name: "WO in filename", v: value("woFile", s), text: fmt(value("woFile", s), "pct"), ctx: "of " + thousands(filesWd) + " letter files on working days" },
       { id: "perWO", name: "Letters per work order", v: null, text: fmt(value("perWO", s), "int"), ctx: "median of " + wos.length + " work orders opened in this window" },
       { id: "sameDay", name: "Same-day close", v: value("sameDay", s), text: fmt(value("sameDay", s), "pct"), ctx: "orders whose first and last letters share a date" },
       { id: "copy", name: "Copy share", v: value("copy", s), text: fmt(value("copy", s), "pct"), ctx: "1 − distinct letters ÷ letter files" },
-      { id: "ack", name: "Acknowledgements", v: value("ack", s), text: fmt(value("ack", s), "pct1"), ctx: "slugs like received, noted, thanks, logged" }
+      { id: "ack", name: "Acknowledgements", v: value("ack", s), text: fmt(value("ack", s), "pct1"), ctx: "slugs like received, noted, thanks, logged" },
+      { id: "badStem", name: "Stem from the wrong sender", v: value("badStem", s), text: fmt(value("badStem", s), "int"),
+        // each offending letter by its name's parts, in the window (the owner, 18:42)
+        letters: (P.stemLetters || []).filter(function (l) { return l.d >= W.from && l.d <= W.to; }),
+        ctx: (W.days.some(function (r) { return typeof r.stems === "number"; })
+          ? "of " + thousands(sum(W.days, function (r) { return r.stems || 0; })) + " work packages, inspections and vault updates"
+          : "no record in this window") + " · a work package from the orchestrator only, an inspection from the orchestrator or the owner, a vault update to the vault only" }
     ];
   }
 

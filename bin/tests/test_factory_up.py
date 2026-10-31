@@ -19,8 +19,13 @@ BIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FACTORY_UP = os.path.join(BIN, "factory-up")
 
 FAKE_TMUX = r'''#!/usr/bin/env python3
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
 sb = os.environ["FAKE_SB"]
+def out(line):
+    # FAKE_DRIP: one write per line with a pause, as a busy tmux may deliver its list
+    print(line, flush=True)
+    if os.environ.get("FAKE_DRIP"):
+        time.sleep(0.05)
 sessions_file = os.path.join(sb, "sessions")
 log = os.path.join(sb, "tmux.log")
 def sessions():
@@ -34,7 +39,7 @@ def target():
     return args[args.index("-t") + 1].rstrip(":")
 if cmd == "list-sessions":
     for n in sessions():
-        print(n)
+        out(n)
 elif cmd == "new-session":
     save(sessions() + [args[args.index("-s") + 1]])
 elif cmd == "send-keys":
@@ -64,6 +69,9 @@ if args[:2] == ["info", "--base"]:
 elif args[:2] == ["env", "list"]:
     for n in sorted(os.listdir(envs)):
         print(n + "  " + os.path.join(envs, n))
+    # FAKE_PAD_ENVS: that many more envs listed after the real ones, more than a pipe holds once awk has cut them
+    for i in range(int(os.environ.get("FAKE_PAD_ENVS", "0"))):
+        print("zz_pad_%06d  /nowhere" % i)
 elif args[:1] == ["run"] and "printenv" in args:
     print(os.path.join(envs, name()))
 elif args[:1] == ["create"]:
@@ -347,6 +355,40 @@ class TestDownAndStatus(Sandbox):
         self.assertIn("millwright", rows)
         code, out, err = self.run_up("status", "store", FAKE_PANE="bash")
         self.assertEqual(out.splitlines()[1].split()[1], "shell(!)")
+
+
+class TestAListReadInPieces(Sandbox):
+    # the re-review of #2: `grep -q` under pipefail stopped reading at its first match, the writer took SIGPIPE, and a
+    # session or env that existed read as missing. FAKE_DRIP writes the list a line at a time; the match is the first.
+    def up(self, *names):
+        open(os.path.join(self.sb, "sessions"), "w").write("".join("toy-" + n + "\n" for n in names))
+
+    def test_status_sees_a_session_listed_first(self):
+        self.up("vault", "store")
+        code, out, err = self.run_up("status", "vault", FAKE_DRIP="1")
+        self.assertEqual(out.splitlines()[1].split()[1], "up", out)
+
+    def test_down_stops_a_session_listed_first(self):
+        self.up("store", "vault")
+        code, out, err = self.run_up("down", "store", FAKE_DRIP="1")
+        self.assertEqual(code, 0, err)
+        self.assertIn("x  store stopped (clean)", out)
+        self.assertEqual(self.sessions(), ["toy-vault"])
+
+    def test_up_skips_a_session_listed_first(self):
+        self.up("store", "vault")
+        code, out, err = self.run_up("up", "store", FAKE_DRIP="1")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sessions(), ["toy-store", "toy-vault"], "no second new-session")
+        self.assertEqual(self.lines("claude.log"), [])
+
+    def test_envs_sees_an_env_listed_first(self):
+        # awk buffers what it passes on, so a slow list reaches grep whole; a long one does not. Only an env that is
+        # not complete is looked up in the list.
+        self.make_env("toy_builders", complete=False)
+        code, out, err = self.run_up("envs", FAKE_PAD_ENVS="60000")
+        rows = {l.split()[0]: l.split()[-1] for l in out.splitlines()[1:]}
+        self.assertEqual(rows["builders"], "INCOMPLETE", out)
 
 
 class TestSettings(Sandbox):

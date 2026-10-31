@@ -46,6 +46,43 @@ class TestManifests(unittest.TestCase):
                         self.assertTrue(pick == "*" or pick.startswith("type:"), "a manifest never names a stem: %r" % pick)
 
 
+class TestChangelogV11(unittest.TestCase):
+    """W6: the v11 release's CHANGELOG entry, and the line factory apply sends the vault from it (W0)."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v11\n", 1)[1].split("\n## v10\n", 1)[0] if "\n## v11\n" in self.text else ""
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        import sys
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)     # the checkout's CHANGELOG, as the tag will have it
+        try:
+            line = fleetkit.factory_line("v11", "2026-10-30")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-10-30 factory: v11 \| The monitor for draft 3[^|]* \| kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_what_changed_the_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v11 section above ## v10")
+        for heading in ("### What v11 is", "### Defaults taken, each reversible", "### Upgrading from v10"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("vault.decisions", "GET /api/board", "GET /api/roadmap", "GET /api/runs/<id>", "--no-board", "goal_days",
+                       "tests/visible-cases.json", "started:", "accomplished:", "| Requirement | Test | Result | Commit |",
+                       "vault.decision_log", "vault.moved_paths", "Task ID in filename", "the inspector", "the vault",
+                       # review of #2: v10's fleetkit has no letter step; old names without Moved Paths; whose choice
+                       "git -C <kit> checkout v11", "aliases", "the build's choice"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.entry)
+
+    def test_no_manifest_for_v11(self):
+        # the brief: no upgrades/v11.toml unless agents' files change; the charters are kit pages the agents import
+        self.assertFalse((REPO / "upgrades" / "v11.toml").exists())
+
+
 class TestRoundTrip(unittest.TestCase):
     """A factory made fresh at this release passes every check v10's manifest makes."""
 

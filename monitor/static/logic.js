@@ -1,7 +1,10 @@
 /* Pure logic, no DOM. Works in a browser (window.FleetLogic) and in node (module.exports). */
 (function () {
   "use strict";
-  var VIEWS = ["strips", "wall", "lanes", "history", "mail", "health"];
+  var VIEWS = ["strips", "wall", "lanes", "history", "mail", "health", "board", "roadmap"];
+  // The tab bar (the owner, 18:45): Strips and Wall are out of it but still route; the page starts on Lanes.
+  var BAR = ["lanes", "board", "roadmap", "mail", "history", "health"];
+  var START = "lanes";
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -12,14 +15,22 @@
     var h = String(hash == null ? "" : hash).replace(/^#/, "");
     var parts = h.split("/").filter(function (p) { return p !== ""; });
     var view = parts[0];
-    if (VIEWS.indexOf(view) === -1) return { view: "strips", id: null };
-    if (view === "mail" && parts.length === 2) {
+    if (VIEWS.indexOf(view) === -1) return { view: START, id: null };
+    if ((view === "mail" || view === "board") && parts.length === 2) {
       var id = parts[1];
       try { id = decodeURIComponent(id); } catch (e) { /* keep raw */ }
-      return { view: "mail", id: id };
+      return { view: view, id: id };
     }
-    if (parts.length > 1) return { view: "strips", id: null };
+    if (parts.length > 1) return { view: START, id: null };
     return { view: view, id: null };
+  }
+
+  // A letter's Mail id (its file name without .md) -> the task's or goal's ID its name carries, else null. The kit's
+  // hooks/mailnames.py LETTER_RE: <date>-<sender>[-<task>][-wo-<n>]-<slug>; no slug word is task-shaped.
+  var LETTER_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9_]*-(?:((?:(?![tg][0-9]+-)[a-z0-9]+-)+?[tg][0-9]+)-)?(?:wo-[0-9]+-)?[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  function taskOf(id) {
+    var m = LETTER_RE.exec(String(id == null ? "" : id));
+    return m && m[1] ? m[1] : null;
   }
 
   // Local time of the given Date: "Fri 09 Oct · 09:01:42" (24h).
@@ -1148,7 +1159,7 @@
       foot: w.notWaiting.length ? "Not waiting on a reply: " + w.notWaiting.join(" · ") : "" };
   }
 
-  var api = { configure: configure, owner: owner, VIEWS: VIEWS, parseRoute: parseRoute, formatClock: formatClock, pageTitle: pageTitle,
+  var api = { configure: configure, owner: owner, VIEWS: VIEWS, BAR: BAR, START: START, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts, runningOf: runningOf, longRun: longRun,
     formatTokens: formatTokens, contextOf: contextOf,

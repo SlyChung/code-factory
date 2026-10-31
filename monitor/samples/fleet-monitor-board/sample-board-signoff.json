@@ -1,0 +1,412 @@
+{
+ "broken_elsewhere": [],
+ "goal": {
+  "accomplished": null,
+  "after": [
+   "clock-g1"
+  ],
+  "broken": [
+   "clock-t2-r1"
+  ],
+  "first_hold": {
+   "kind": "you",
+   "mail_id": "2026-10-29-vault-clock-g2-ready-for-sign-off",
+   "source": "signoff"
+  },
+  "id": "clock-g2",
+  "progress": {
+   "done": 9,
+   "held": 0,
+   "in_progress": 0,
+   "pct": 1.0,
+   "to_do": 0,
+   "total": 9
+  },
+  "requirements": [
+   {
+    "commit": "0b1c2d3",
+    "id": "clock-g2-r1",
+    "owner_run": false,
+    "replaced_by": [],
+    "result": "passing",
+    "text": "No scheduled job remains outside the clock."
+   }
+  ],
+  "signoff": {
+   "mail_id": "2026-10-29-vault-clock-g2-ready-for-sign-off"
+  },
+  "started": "2026-10-05",
+  "state": "ready for review",
+  "target": "2026-11",
+  "title": "The store commits each tick",
+  "week": null
+ },
+ "handled": [
+  {
+   "date": "2026-10-27",
+   "from": "pipeworks",
+   "id": "2026-10-27-pipeworks-clock-t2-reindex",
+   "task": "clock-t2",
+   "verdict": "ran, exit 0"
+  }
+ ],
+ "now": "2026-10-30T12:00:00-04:00",
+ "phase": {
+  "index": 2,
+  "of": 4
+ },
+ "queue": [
+  {
+   "date": "2026-10-28",
+   "from": "parcels",
+   "id": "2026-10-28-parcels-clock-t5-load-test",
+   "notify": "inspector",
+   "output": "clock-t5-load.txt",
+   "owner_test": true,
+   "purpose": "run the ledger's load test, which needs root",
+   "root": true,
+   "task": "clock-t5",
+   "user": "root",
+   "wo": null
+  }
+ ],
+ "sources": {
+  "board": {
+   "conformance": 6,
+   "goals": 4,
+   "malformed": 0,
+   "missing": [],
+   "named": [],
+   "ok": true,
+   "queue": 1,
+   "spec_pages": 3,
+   "tasks": 10,
+   "upgrades": 1
+  }
+ },
+ "summary": {
+  "broken": 1,
+  "moving": 0,
+  "others": 0,
+  "stuck": 0,
+  "tasks": 9,
+  "you": 1
+ },
+ "tasks": [
+  {
+   "broken": [
+    "clock-t2-r1"
+   ],
+   "builds": [
+    {
+     "block": "clock-store-commits",
+     "page": "The Tick Clock",
+     "state": "built"
+    }
+   ],
+   "component": "store",
+   "holds": [],
+   "id": "clock-t2",
+   "orders": [],
+   "owners": [
+    "pipeworks"
+   ],
+   "rank": 1,
+   "replaces": [],
+   "requirements": [
+    {
+     "commit": "9f8e7d6",
+     "id": "clock-t2-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": "failing",
+     "text": "The store makes one commit for each tick with observations."
+    },
+    {
+     "commit": "8e7d6c5",
+     "id": "clock-t2-r2",
+     "owner_run": false,
+     "replaced_by": [
+      "clock-t3-r1"
+     ],
+     "result": "replaced",
+     "text": "The store makes no commit on an empty tick."
+    }
+   ],
+   "state": "done",
+   "title": "The store commits each tick",
+   "type": "task",
+   "waits_for": []
+  },
+  {
+   "broken": [],
+   "builds": [
+    {
+     "block": "clock-checkpoint",
+     "page": "The Tick Clock",
+     "state": "built"
+    }
+   ],
+   "component": "store",
+   "holds": [],
+   "id": "clock-t3",
+   "orders": [],
+   "owners": [
+    "pipeworks"
+   ],
+   "rank": 2,
+   "replaces": [
+    "clock-t2-r2"
+   ],
+   "requirements": [
+    {
+     "commit": "9f8e7d6",
+     "id": "clock-t3-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": "passing",
+     "text": "The store posts a still checkpoint every 30 seconds."
+    }
+   ],
+   "state": "done",
+   "title": "The store checkpoints every 30 seconds",
+   "type": "task",
+   "waits_for": []
+  },
+  {
+   "broken": [],
+   "builds": [
+    {
+     "block": "ledger-posts",
+     "page": "The Ledger",
+     "state": "planned"
+    }
+   ],
+   "component": "ledger",
+   "holds": [],
+   "id": "clock-t4",
+   "orders": [],
+   "owners": [
+    "parcels"
+   ],
+   "rank": 3,
+   "replaces": [],
+   "requirements": [
+    {
+     "commit": "e5f6a7b",
+     "id": "clock-t4-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": "pending",
+     "text": "The ledger posts one entry per tick."
+    },
+    {
+     "commit": null,
+     "id": "clock-t4-r2",
+     "owner_run": true,
+     "replaced_by": [],
+     "result": "owner run",
+     "text": "A crash between ticks loses at most one tick."
+    }
+   ],
+   "state": "done",
+   "title": "The ledger posts each tick",
+   "type": "task",
+   "waits_for": []
+  },
+  {
+   "broken": [],
+   "builds": [
+    {
+     "block": "ledger-reports",
+     "page": "The Ledger",
+     "state": "planned"
+    }
+   ],
+   "component": "ledger",
+   "holds": [],
+   "id": "clock-t5",
+   "orders": [],
+   "owners": [
+    "parcels"
+   ],
+   "rank": 4,
+   "replaces": [],
+   "requirements": [
+    {
+     "commit": null,
+     "id": "clock-t5-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": null,
+     "text": "The ledger reports its lag each minute."
+    }
+   ],
+   "state": "done",
+   "title": "The ledger reports its lag",
+   "type": "task",
+   "waits_for": []
+  },
+  {
+   "broken": [],
+   "builds": [
+    {
+     "block": "clock-drift",
+     "page": "The Tick Clock",
+     "state": "pending"
+    }
+   ],
+   "component": "clock",
+   "holds": [],
+   "id": "clock-t6",
+   "orders": [],
+   "owners": [
+    "pipeworks"
+   ],
+   "rank": 5,
+   "replaces": [],
+   "requirements": [
+    {
+     "commit": "0a1b2c3",
+     "id": "clock-t6-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": "passing",
+     "text": "The clock drifts less than a second a day."
+    }
+   ],
+   "state": "done",
+   "title": "The clock corrects its drift",
+   "type": "task",
+   "waits_for": []
+  },
+  {
+   "broken": [],
+   "builds": [
+    {
+     "block": "clock-store-commits",
+     "page": "The Tick Clock",
+     "state": "built"
+    }
+   ],
+   "component": "store",
+   "holds": [],
+   "id": "clock-t7",
+   "orders": [],
+   "owners": [
+    "pipeworks"
+   ],
+   "rank": 6,
+   "replaces": [],
+   "requirements": [
+    {
+     "commit": null,
+     "id": "clock-t7-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": null,
+     "text": "A restart loses no committed tick."
+    }
+   ],
+   "state": "done",
+   "title": "The store survives a restart",
+   "type": "task",
+   "waits_for": []
+  },
+  {
+   "broken": [],
+   "builds": [
+    {
+     "block": "ledger-archive",
+     "page": "The Ledger",
+     "state": "planned"
+    }
+   ],
+   "component": "ledger",
+   "holds": [],
+   "id": "clock-t8",
+   "orders": [],
+   "owners": [
+    "parcels"
+   ],
+   "rank": 7,
+   "replaces": [],
+   "requirements": [
+    {
+     "commit": null,
+     "id": "clock-t8-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": null,
+     "text": "The ledger reads every committed tick."
+    }
+   ],
+   "state": "done",
+   "title": "The ledger reads the store's ticks",
+   "type": "task",
+   "waits_for": [
+    "clock-t7"
+   ]
+  },
+  {
+   "broken": [],
+   "builds": [],
+   "component": "store",
+   "holds": [],
+   "id": "clock-t9",
+   "orders": [],
+   "owners": [
+    "pipeworks"
+   ],
+   "rank": 8,
+   "replaces": [],
+   "requirements": [
+    {
+     "commit": null,
+     "id": "clock-t9-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": null,
+     "text": "Every store test carries a requirement tag."
+    }
+   ],
+   "state": "done",
+   "title": "Tag the store's old tests",
+   "type": "chore",
+   "waits_for": []
+  },
+  {
+   "broken": [],
+   "builds": [
+    {
+     "block": "clock-store-commits",
+     "page": "The Tick Clock",
+     "state": "built"
+    }
+   ],
+   "component": "store",
+   "holds": [],
+   "id": "clock-t10",
+   "orders": [],
+   "owners": [
+    "pipeworks"
+   ],
+   "rank": 9,
+   "replaces": [],
+   "requirements": [
+    {
+     "commit": null,
+     "id": "clock-t10-r1",
+     "owner_run": false,
+     "replaced_by": [],
+     "result": null,
+     "text": "The store reports its size each hour."
+    }
+   ],
+   "state": "done",
+   "title": "The store reports its size",
+   "type": "task",
+   "waits_for": []
+  }
+ ]
+}

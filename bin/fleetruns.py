@@ -40,6 +40,7 @@ import hashlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import unicodedata
@@ -90,6 +91,34 @@ def path_of(config, rid):
     return path
 
 
+MAX_REQUEST = 64 * 1024        # a request is a few hundred bytes; anything past this is refused unread (the review of #2)
+
+
+def read_request(path):
+    """A request file's bytes. Opened without following a link and without waiting, and only a regular file is read:
+    a FIFO swapped in for a request would otherwise hold the console, or the monitor's poll, for good (review of #2).
+    Raises Invalid for anything that is not a regular file, OSError when it cannot be opened."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise Invalid("%s is not a regular file" % os.path.basename(path))
+        if st.st_size > MAX_REQUEST:
+            raise Invalid("%s is larger than 64 KiB; a request is one short block" % os.path.basename(path))
+        chunks, total = [], 0
+        while total <= MAX_REQUEST:
+            b = os.read(fd, 65536)
+            if not b:
+                break
+            chunks.append(b)
+            total += len(b)
+        if total > MAX_REQUEST:      # it grew while being read
+            raise Invalid("%s is larger than 64 KiB; a request is one short block" % os.path.basename(path))
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
 def parse(config, path):
     """-> the request's fields and its command block. Raises Invalid with the reason."""
     import mailnames
@@ -97,8 +126,10 @@ def parse(config, path):
     named = mailnames.parse(name)
     if named is None:
         raise Invalid("%s is not a run request's name (<date>-<sender>-<task>[-wo-<n>]-<slug>.md)" % name)
-    with open(path, "rb") as handle:
-        raw = handle.read()
+    try:
+        raw = read_request(path)
+    except OSError:
+        raise Invalid("%s cannot be read as a file" % name)
     if b"\0" in raw:
         raise Invalid("the file holds a NUL byte")
     try:
@@ -307,10 +338,13 @@ def run_body(argv, ctx):
     sys.stdout.flush()
     if not ask("Run it?"):
         lib().refuse("not run: the request stays in the queue")
-    with open(path, "rb") as handle:
-        if fingerprint(handle.read()) != shown_print:
-            lib().refuse("%s changed since it was shown (fingerprint %s); nothing ran. Read it again with factory run %s"
-                         % (shown(rid), shown_print, shown(rid)))
+    try:
+        now_raw = read_request(path)
+    except (Invalid, OSError):
+        now_raw = None
+    if now_raw is None or fingerprint(now_raw) != shown_print:
+        lib().refuse("%s changed since it was shown (fingerprint %s); nothing ran. Read it again with factory run %s"
+                     % (shown(rid), shown_print, shown(rid)))
     bash, sudo = shutil.which("bash") or "/bin/bash", shutil.which("sudo") or "/usr/bin/sudo"
     command = [bash, "--noprofile", "--norc", "-e", "-c", req["block"]]
     if f["user"] != owner:
@@ -329,9 +363,11 @@ def run_body(argv, ctx):
         handle.flush()
         if runs_sudo:
             subprocess.run([sudo, "-k"])
-        process = subprocess.Popen(command, cwd=f["cwd"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, env=environment)
+        process = None
         try:
+            # inside the try: a Ctrl-C while the block starts is an interrupt like any other
+            process = subprocess.Popen(command, cwd=f["cwd"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, env=environment)
             for chunk in iter(lambda: process.stdout.readline(), b""):
                 line = chunk.decode("utf-8", "replace")
                 sys.stdout.write(line)
@@ -340,7 +376,8 @@ def run_body(argv, ctx):
                 captured.append(line)
             code = process.wait()
         except KeyboardInterrupt:
-            process.terminate()
+            if process is not None:
+                process.terminate()
             handle.write("--- interrupted\n")
             lib().refuse("interrupted: the request stays in the queue; what ran so far is in %s" % log)
         handle.write("--- exit %d\n" % code)
@@ -378,8 +415,10 @@ def deny_body(argv, ctx):
     config = lib().config()
     rid, reason = argv[0], shown(" ".join(argv[1].split()))
     path = path_of(config, rid)
-    with open(path, "rb") as handle:
-        raw = handle.read()
+    try:
+        raw = read_request(path)
+    except (Invalid, OSError):
+        lib().refuse("%s is not a regular file the console can read; nothing was denied" % shown(rid))
     try:
         req = parse(config, path)
     except Invalid:

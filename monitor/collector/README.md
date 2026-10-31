@@ -36,8 +36,9 @@ Open the login link the collector prints at start (see "Sign-in" below). The Hos
 | `--correspondence` | `layout.correspondence` under `project.root` (letters awaiting a reply; header lines only) |
 | `--awaiting-mailboxes` | every folder under `--correspondence` except the frozen folder (`layout.frozen`) and the broadcast mailbox (`layout.broadcast`) (comma-separated list; for tests) |
 | `--no-awaiting` | letters awaiting a reply on (off: no `awaiting`, every `asks` false, no `sources.letters`, no owed spans) |
-| `--vault` | `layout.vault` under `project.root` (mail health: its decision log and moved-paths register, `vault.decision_log` and `vault.moved_paths`, read-only) |
+| `--vault` | `layout.vault` under `project.root` (mail health and the board: its decision notes, `vault.decisions`; the pages `vault.decision_log` and `vault.moved_paths` name, only when they are set; read-only) |
 | `--no-health` | mail health on (off: `GET /api/health` answers 503; `--correspondence` is its letters root too, also with `--no-awaiting`) |
+| `--no-board` | the board on (off: `GET /api/board` and `/api/roadmap` answer 503). It reads `--vault` and the run queue, `<layout.correspondence>/<layout.runs>/` |
 | `--print-tmux-session` | print `monitor.tmux_session` and exit (for `tools/factory-monitor.sh`) |
 
 Other settings: the cookie is `monitor.cookie_name` (`<slug>_monitor`); times are shown in `project.timezone` (UTC when
@@ -189,14 +190,22 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
     `everybody/` included) and in its `handled/` folder. A letter is a file named `YYYY-MM-DD-<sender>-<slug>.md`; other
     `.md` files are counted in `skipped`; folders inside a mailbox (report bundles), symlinks and dot files are left
     out. Words are bytes ÷ 6.3, so no letter is opened for them;
-  - for the letters in `<owner>/` (and `<owner>/handled/`) only, the `**Asking for:**` line, through item 7's header reader
-    (header block only, at most 40 lines / 8 KB, never the body). It is classified at once (hands: run, install, sudo,
-    chattr, edit, create, restart, cron, config; decision: choice, decide, approve, ruling, answer, which, whether, yes;
-    none: no line; else awareness) and only the kind is kept. Unchanged letters are not read again;
-  - `--vault`'s `03 Registers/shared/Moved Paths.md` (lines `old → new` or table rows `| old | new |`; a pair counts when
-    the new name is a roster agent or the owner) and `01 Method/shared/Decision Log.md` (only lines with `factory:`, in the
-    grammar `factory: <short> | <full name> | kind: mail | baseline | not mail (<reason>) | moves: <ids> | status:
-    proposed | in force`, dated by a `YYYY-MM-DD` before `factory:` on the line, else by the last dated heading above).
+  - for every letter, the `**Asking for:**` line, through item 7's header reader (header block only, at most 40 lines /
+    8 KB, never the body), which item 7 already reads. For a letter in `<owner>/` it is classified at once (hands: run,
+    install, sudo, chattr, edit, create, restart, cron, config; decision: choice, decide, approve, ruling, answer,
+    which, whether, yes; none: no line; else awareness) and only the kind is kept. For any letter, whether it is `a work
+    package` or `an inspection` and whether its sender may send it (a work package the orchestrator only, an inspection
+    the orchestrator or the owner: v10's protocol; the owner, 2026-10-30): a day's `stems` and `badStem`, counts only.
+    Unchanged letters are not read again;
+  - `--vault`'s decision notes, `vault.decisions` (`Decisions/`, v11), and, only when the settings name it, the page
+    `vault.decision_log` names (a factory part-way through moving its vault; the same upgrade once): only lines with
+    `factory:`, in the grammar `factory: <short> | <full name> | kind: mail | baseline | not mail (<reason>) | moves:
+    <ids> | status: proposed | in force`, dated by a `YYYY-MM-DD` before `factory:` on the line, else by the last dated
+    heading above. `factory apply kit vN` sends the vault each new release's line. The page `vault.moved_paths` names,
+    only when set (lines `old → new` or table rows `| old | new |`; a pair counts when the new name is a roster agent or
+    the owner); an agent's old names are otherwise its `aliases` in `factory.toml`. No page is read at a default path.
+  - A day also counts `task`: the letter files whose name carries a task's or goal's ID (`hooks/mailnames.py`), the v10
+    convention. "Work released by the orchestrator" is gone (v11): under v10 only the orchestrator sends work orders.
 
   The sender is the longest known name (roster, the owner, old names, mailbox names) the part after the date starts with,
   else the text up to the next `-`; old names are mapped. A name that is neither on the roster nor the owner is a design
@@ -370,6 +379,53 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
   "Letters awaiting a reply" and "Owed spans". There is no new SSE event.
 - Mail health: `GET /api/health`, see "Mail health". No SSE event: the page reads it when the Health screen opens and
   every 10 minutes while it is shown.
+- The board (v11): `GET /api/board` and `GET /api/roadmap`, see "The board". No SSE event.
+
+## The board (v11)
+
+`collector/board_source.py` reads the vault's `Board/Goals/`, `Board/Tasks/`, the `state::` lines of `Specs/`,
+`Conformance/` and the `factory:` lines of `vault.decisions` (`Decisions`), in the formats of the kit's
+`method/spec-system.md`; the run queue through the console's own parser (`bin/fleetruns.py`), with the verdicts beside
+the requests in its `handled/` from the last 7 days; and which letters are owed a reply, from the letters source, by
+file name. A task's crew comes from `factory.toml` (the kit's crew walk, `bin/fleetkit.py`); a stale agent is the
+page's rule (working and silent for 60 s). Rebuilt at most every 10 s and on every poll, which also records a daily
+count per goal in the history store (`goal_days`: tasks done and tasks, the last reading of a day kept). The build runs
+on its own thread (`App.board_loop`), never in the poll that feeds the other screens; the planned goals are ordered in
+one pass, and a goal whose `after:` names more than 50 phases is named, not read. A folder that is, or sits under, a
+link out of the vault is named (`a link out of the vault, not read`) and not read.
+
+- `GET /api/board` (cookie; 503 when off or with no vault folder): `{phase: {index, of}, goal, tasks, summary, queue,
+  handled, now, sources: {board}}`. `goal`: the current phase (`working` or `ready for review`), `{id, title, state,
+  target, after, started, accomplished, progress: {done, in_progress, held, to_do, total, pct}, week (the change in
+  pct since 7 days ago, or null), first_hold, signoff ({mail_id} while ready for review), requirements, broken}`.
+  A task, in rank order: `{id, title, type (task | chore), component, state, rank, orders (while claimed, held or
+  proposed done), owners, holds, broken, requirements: [{id, text, owner_run, result, replaced_by, commit}], builds:
+  [{page, block, state}], replaces, waits_for}`. A result is `passing`, `failing`, `pending`, `owner run`, `replaced`
+  or null (no record). `summary: {tasks, you, stuck, others, moving, broken}`, each task counted by its first hold; `broken` counts the
+  phase on screen, and `broken_elsewhere: [{task, goal, requirements}]` lists the breaks in other phases.
+- A hold, in order you, loop, stale, then the others oldest first: `{kind: you, source: letter, mail_id, letter, since,
+  sender, wo, subject}` (an owed letter in the owner's mailbox whose name carries the task's ID; the subject is read
+  from its header block and written out as the run console writes a field, or null), `{kind:
+  you, source: run, run_id, text, since}` (a waiting run request: `text` is its purpose, written out as the console
+  prints it), `{kind: you, source: signoff, mail_id}` (the goal), `{kind: loop, agents}`, `{kind: stale, agent}`,
+  `{kind: agent, to, design, since, sender, wo, subject, letter, mail_id: null}` (an owed letter in another mailbox,
+  which Mail does not list; `design` when it is not a roster agent's),
+  `{kind: blocked, task}` (`waits_for` naming a task not done). A done task holds nothing; `broken` lists its
+  requirements whose result is `failing`.
+- `queue`: `{id, task, wo, from, purpose, user, root, date, output, notify, owner_test}` per waiting request; never its
+  command block. `handled`: `{id, task, from, date, verdict}`.
+- `GET /api/runs/<id>` (W4, the run-queue panel): a waiting request the console would run, as `factory run <id>` shows it:
+  `{id, text (the file verbatim), fingerprint (the console's), names ({hex: Unicode name} for each character the console
+  writes out, since a browser has none), odd, user, root, sudo (the block runs sudo itself), commands: {run, deny}}`.
+  A handled request, one the console refuses, or any other id is 404 `{"error": "no such run request waiting"}`; 503 when
+  the board is off. The page writes the text out with its port of `visible()` (`static/board-logic.js`);
+  `tests/visible-cases.json` holds the cases both the console's `visible()` and the port are tested against.
+- `GET /api/roadmap`: `{goals, upgrades, now, sources}`. A goal is the card above plus `place` (`accomplished` by the
+  day signed off, a goal with no date last among them; `current`; `planned`, along `after:`, then by target) and
+  `coverage: [{page, planned, built, pending, found}]` for each spec page the goal names (`spec:`) or its tasks build. `upgrades` as Health's.
+- `sources.board`: `{ok, goals, tasks, spec_pages, conformance, upgrades, missing (folders), malformed, named: [{note,
+  why}], queue}`. A note that is not its format, a second current phase and an `after:` loop are named by their path
+  in the vault (a refused run request as `runs/<name>`) with a fixed reason; never fatal, never their content.
 
 ## Not done
 

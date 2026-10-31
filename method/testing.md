@@ -47,6 +47,20 @@ item updates within the window"* is a different instruction from *"we have no sa
 - **Put the owner's data in an assertion.** Fixtures carry shapes, never contents.
 - **Assume a clean tree.** **If the working tree is dirty, report it and stop.**
 
+## The pending list
+
+**A repository keeps `pending-requirements.txt` beside its tests:** one requirement ID a line, for each accepted
+test whose code has not landed. **The list is never in a test,** so a frozen test is never touched to change it.
+
+- **A listed test runs as strictly expected to fail.** The suite stays green while the code is unwritten, and
+  **a listed test that starts passing turns the suite red,** so the code cannot land without its ID coming off.
+- **A listed ID with no test behind it is an error.**
+- **The trade adds the IDs with the tests commit and takes them off with the code.** The inspector refuses a
+  task done while any of its IDs is listed.
+- **On a merge, only a requirement that is not listed can break.**
+- **The kit's pytest plugin enforces all of this:** `testing/factory_req.py`, loaded with `-p factory_req`.
+- **A rewritten test** (a task's `replaces:`, `method/spec-system.md`) carries its new ID, listed like any other.
+
 ## Write the exclusion into the command
 
 **A test that must not run goes in the command as an exclusion, not in prose.** A brief that said "do not
@@ -59,5 +73,5 @@ its endpoints: a count, a range and an absence of duplicates can all pass while 
 
 ## Reporting
 
-**One done letter, To: orchestrator, vault, with the commit SHA** (`mail/templates/done.md`): green,
+**One done letter, To: orchestrator, with the commit SHA** (`mail/templates/done.md`): green,
 merged, the counts, and one line for any reversible choice you made inside your own repository.

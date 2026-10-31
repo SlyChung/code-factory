@@ -1,0 +1,266 @@
+// The Board screen (v11): pure functions over the GET /api/board document (collector/board_source.py).
+// No DOM. Browser: window.BoardLogic; node: module.exports. The look is the 10-18 Projects screen's, for tasks.
+(function () {
+  "use strict";
+  var DAY_MS = 86400000;
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var MONTH_NAMES = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  // A hold's kind -> its tone (the colour class) and kicker. The tones are the monitor's: amber needs the owner, red
+  // is stuck, grey waits on someone else, purple moves.
+  var KINDS = {
+    you: { tone: "you", kicker: "WAITING ON YOU" },
+    loop: { tone: "stuck", kicker: "LOOP" },
+    stale: { tone: "stuck", kicker: "STALE AGENT" },
+    agent: { tone: "other", kicker: "WAITING ON" },
+    blocked: { tone: "other", kicker: "BLOCKED BY A TASK" }
+  };
+  var STATE_LABEL = { planned: "planned", open: "open", claimed: "claimed", held: "held", "proposed done": "proposed done", done: "done" };
+  var RESULT_LABEL = { passing: "passing", failing: "failing", pending: "pending", "owner run": "waiting on your run", replaced: "replaced" };
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function dms(d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)); }
+  // "2026-10-30T12:00:00-04:00" -> "2026-10-30": the collector's own local date, never the browser's.
+  function today(doc) { return doc && typeof doc.now === "string" ? doc.now.slice(0, 10) : null; }
+  function days(since, day) {
+    if (!since || !day) return null;
+    return Math.max(0, Math.round((dms(day) - dms(since)) / DAY_MS));
+  }
+  function age(since, day) {
+    var n = days(since, day);
+    return n === null ? "" : n === 0 ? "today" : n + " d";
+  }
+  // "2026-11" -> "Nov 2026"; "2026-11-20" -> "20 Nov 2026"; "later" -> "later".
+  function target(t) {
+    if (!t) return "no target";
+    if (t === "later") return "later";
+    var m = MONTHS[+t.slice(5, 7) - 1] + " " + t.slice(0, 4);
+    return t.length > 7 ? +t.slice(8, 10) + " " + m : m;
+  }
+  function pct(p) { return p === null || p === undefined ? "–" : Math.round(p * 100) + "%"; }
+  function week(w) {
+    if (w === null || w === undefined) return { text: "no figure for this week", tone: "muted" };
+    var n = Math.round(w * 100);
+    if (n === 0) return { text: "no change this week", tone: "muted" };
+    return { text: (n > 0 ? "+" : "−") + Math.abs(n) + "% this week", tone: n > 0 ? "good" : "muted" };
+  }
+
+  // The sender of a letter, from its Mail id (its file name without .md: <date>-<sender>-...).
+  function senderOf(mailId) {
+    var m = /^\d{4}-\d\d-\d\d-([a-z0-9][a-z0-9_]*)-/.exec(mailId || "");
+    return m ? m[1] : null;
+  }
+
+  // A letter hold's line: who sent it, its work order when its name carries one, its date and its age.
+  function letterLine(h, day) {
+    return "from " + (h.sender || "?") + (h.wo ? " · wo-" + h.wo : "") + " · " + h.since + " · " + age(h.since, day);
+  }
+
+  // The sign-off banner's red line (the review of #2): the requirements broken after done in the phase on screen, so
+  // the owner's biggest action never reads as all-clear. -> {text, href to the first one's task} or null.
+  function bannerBreaks(goal) {
+    var ids = (goal && goal.broken) || [];
+    if (!ids.length) return null;
+    var task = ids[0].replace(/-r[0-9]+$/, "");
+    return { text: ids.length + (ids.length === 1 ? " requirement" : " requirements") + " broken in this phase: " + ids.join(", "),
+      href: "#/board/" + encodeURIComponent(task) };
+  }
+
+  // One hold box: {tone, kicker, text, sub, href, letter?}. subjectOf(mailId) -> the letter's subject as Mail shows it, or null.
+  function holdBox(h, day, subjectOf) {
+    var k = KINDS[h.kind] || KINDS.agent;
+    var box = { tone: k.tone, kicker: k.kicker, text: "", sub: "", href: null };
+    if (h.kind === "you" && h.source === "letter") {
+      // the owner, 18:42: every letter hold says which letter it is. The subject comes written out by the collector.
+      box.text = h.subject || "(no subject)";
+      box.sub = letterLine(h, day);
+      box.letter = h.letter;
+      box.href = "#/mail/" + encodeURIComponent(h.mail_id);
+    } else if (h.kind === "you" && h.source === "run") {
+      box.text = h.text;
+      box.sub = "run request · " + age(h.since, day);
+    } else if (h.kind === "you" && h.source === "signoff") {
+      var s = h.mail_id && subjectOf ? subjectOf(h.mail_id) : null;
+      box.kicker = "READY FOR YOUR SIGN-OFF";
+      box.text = s || "The phase is ready for your sign-off";
+      box.sub = "sign-off";
+      box.href = h.mail_id ? "#/mail/" + encodeURIComponent(h.mail_id) : null;
+    } else if (h.kind === "loop") {
+      box.text = "Waiting on each other: " + (h.agents || []).join(", ");
+      box.sub = "loop";
+      box.href = "#/mail";
+    } else if (h.kind === "stale") {
+      box.text = h.agent + " has gone quiet";
+      box.sub = h.agent + " · stale";
+    } else if (h.kind === "agent") {
+      // a letter to an agent or a design session: Mail lists only the owner's mailbox, so its name, not a link
+      box.text = h.subject || "(no subject)";
+      box.sub = "to " + (h.design ? "design session " : "") + h.to + " · " + letterLine(h, day);
+      box.letter = h.letter;
+    } else if (h.kind === "blocked") {
+      box.text = "Waits for " + h.task;
+      box.sub = h.task;
+      box.href = "#/board/" + encodeURIComponent(h.task);
+    }
+    return box;
+  }
+
+  // A task row's edge: its first hold's tone; red when broken after done; purple while it moves; plain otherwise.
+  function rowTone(t) {
+    if (t.broken && t.broken.length) return "stuck";
+    if (t.holds && t.holds.length) return (KINDS[t.holds[0].kind] || KINDS.agent).tone;
+    if (t.state === "claimed" || t.state === "proposed done") return "moving";
+    return "plain";
+  }
+
+  // The bar's four segments in order, as fractions of the whole, with the held segment's tone (the goal's first hold).
+  function segments(progress, firstHold) {
+    var total = progress && progress.total ? progress.total : 0;
+    var heldTone = firstHold ? (KINDS[firstHold.kind] || KINDS.agent).tone : "other";
+    return [
+      { key: "done", n: total ? progress.done : 0, cls: "seg-done" },
+      { key: "in_progress", n: total ? progress.in_progress : 0, cls: "seg-prog" },
+      { key: "held", n: total ? progress.held : 0, cls: "seg-held tone-" + heldTone },
+      { key: "to_do", n: total ? progress.to_do : 0, cls: "seg-todo" }
+    ].map(function (s) { return { key: s.key, n: s.n, cls: s.cls, frac: total ? s.n / total : 0 }; });
+  }
+
+  // "2 of 9 tasks done · 3 in progress · 2 held · 2 to do"
+  function barLine(p) {
+    if (!p || !p.total) return "no tasks yet";
+    return p.done + " of " + p.total + (p.total === 1 ? " task" : " tasks") + " done · " + p.in_progress + " in progress · " +
+      p.held + " held · " + p.to_do + " to do";
+  }
+
+  // The summary line's parts: [{text, tone}]. "phase 2 of 4 · 9 tasks · 2 waiting on you · 0 stuck · 3 waiting on others
+  // · 2 moving", with "1 broken" in red when there is one.
+  function summary(doc) {
+    var s = doc.summary || {}, ph = doc.phase || {};
+    var out = [{ text: ph.index ? "phase " + ph.index + " of " + ph.of : "no phase under way", tone: "plain" },
+      { text: (s.tasks || 0) + ((s.tasks || 0) === 1 ? " task" : " tasks"), tone: "plain" },
+      { text: (s.you || 0) + " waiting on you", tone: s.you ? "you" : "muted" },
+      { text: (s.stuck || 0) + " stuck", tone: s.stuck ? "stuck" : "muted" },
+      { text: (s.others || 0) + " waiting on others", tone: "plain" },
+      { text: (s.moving || 0) + " moving", tone: s.moving ? "moving" : "muted" }];
+    if (s.broken) out.push({ text: s.broken + " broken", tone: "stuck" });
+    return out;
+  }
+
+  function resultLabel(r) {
+    if (r.result === null || r.result === undefined) return "no record yet";
+    if (r.result === "replaced") return "replaced by " + (r.replaced_by || []).join(", ");
+    return RESULT_LABEL[r.result] || r.result;
+  }
+  function resultTone(r) {
+    return r.result === "passing" ? "good" : r.result === "failing" ? "stuck" : r.result === "owner run" ? "you" : "muted";
+  }
+
+  function moving(doc) {
+    return (doc.tasks || []).filter(function (t) { return !t.holds.length && (t.state === "claimed" || t.state === "proposed done"); });
+  }
+
+  // ---------------------------------------------------------------- the run queue (W4)
+  // The run console's visible() (bin/fleetruns.py), ported: every character that is not a newline or plain printable
+  // ASCII is written as <U+XXXX NAME>, by code point (a character beyond the basic plane is one, not two halves).
+  // names: {hex: name} from the collector (GET /api/runs/<id>), since a browser has no Unicode names; a character with
+  // none is written <U+XXXX>, as the console writes one Python has no name for. -> [text, how many were written out].
+  function visible(text, names) {
+    var out = "", odd = 0;
+    names = names || {};
+    for (var i = 0; i < text.length; i++) {
+      var cp = text.codePointAt(i);
+      if (cp > 0xffff) i++;
+      if (cp === 10 || (cp >= 32 && cp <= 126)) { out += String.fromCharCode(cp); continue; }
+      odd++;
+      var hex = cp.toString(16).toUpperCase();
+      while (hex.length < 4) hex = "0" + hex;
+      out += "<U+" + hex + (names[hex] ? " " + names[hex] : "") + ">";
+    }
+    return [out, odd];
+  }
+
+  // The sign-off banner's line (review of #2, item 7): what the inspector recorded for the phase's own requirements, in
+  // the goal's conformance note. "3 of 3 requirements passing at abc1234" when every row was read at one commit.
+  function signoffLine(goal) {
+    var reqs = (goal && goal.requirements) || [];
+    if (!reqs.length) return "no requirements of its own";
+    var known = reqs.filter(function (r) { return r.result !== null && r.result !== undefined; });
+    if (!known.length) return "no record from the inspector yet";
+    var passing = reqs.filter(function (r) { return r.result === "passing"; }).length;
+    var commits = {};
+    known.forEach(function (r) { if (r.commit) commits[r.commit] = true; });
+    var one = Object.keys(commits).length === 1 && known.length === reqs.length ? Object.keys(commits)[0] : null;
+    return passing + " of " + reqs.length + " requirements passing" + (one ? " at " + one : "");
+  }
+
+  // A waiting request's row on the panel (its fields as the collector wrote them out).
+  function requestRow(q, day) {
+    var test = q.owner_test || q.output ? "owner-run test → " + q.output + (q.notify ? " · notify " + q.notify : "") : null;
+    return { id: q.id, task: q.task, from: q.from, purpose: q.purpose, user: q.user, root: !!q.root, age: age(q.date, day), test: test };
+  }
+
+  // ---------------------------------------------------------------- the Roadmap screen (GET /api/roadmap)
+  // "2026-09-28" -> "Mon 28 Sep"; "2026-09" -> "SEPTEMBER 2026" (a month header).
+  function dayLabel(d) { var x = new Date(dms(d)); return DAYS[x.getUTCDay()] + " " + pad(x.getUTCDate()) + " " + MONTHS[x.getUTCMonth()]; }
+  function monthHeader(d) { return MONTH_NAMES[+d.slice(5, 7) - 1] + " " + d.slice(0, 4); }
+
+  // The three status toggles' counts: {accomplished, current, planned}.
+  function placeCounts(doc) {
+    var n = { accomplished: 0, current: 0, planned: 0 };
+    (doc.goals || []).forEach(function (g) { n[g.place] = (n[g.place] || 0) + 1; });
+    return n;
+  }
+
+  // The spine, oldest at the top, as a list of items:
+  //   {type: "month", text}                 a month header among the accomplished
+  //   {type: "goal", goal, place, date: [main, sub], marker: {kind, fill, tone}}
+  //   {type: "upgrade", up, date: [main, ""]} a factory upgrade, by its day, among the accomplished
+  //   {type: "now", main, text}               the purple Now line, always drawn
+  //   {type: "empty", text}                   nothing shown under Now
+  // show: {accomplished, current, planned} booleans (the toggles). Upgrades show with the accomplished.
+  function spine(doc, show) {
+    show = show || { accomplished: true, current: true, planned: true };
+    var day = today(doc), out = [], goals = doc.goals || [];
+    if (show.accomplished) {
+      var past = goals.filter(function (g) { return g.place === "accomplished"; }).map(function (g) { return { at: g.accomplished, goal: g }; })
+        .concat((doc.upgrades || []).map(function (u) { return { at: u.d, up: u }; }));
+      past.sort(function (a, b) {
+        if (!a.at !== !b.at) return a.at ? -1 : 1;           // no date last
+        return a.at < b.at ? -1 : a.at > b.at ? 1 : (a.up ? 1 : 0) - (b.up ? 1 : 0);
+      });
+      var month = null;
+      past.forEach(function (p) {
+        var m = p.at ? monthHeader(p.at) : "DATE UNKNOWN";
+        if (m !== month) { out.push({ type: "month", text: m }); month = m; }
+        if (p.up) out.push({ type: "upgrade", up: p.up, date: [dayLabel(p.up.d), ""] });
+        else out.push({ type: "goal", goal: p.goal, place: "accomplished", date: [p.at ? dayLabel(p.at) : "no date", "signed off"],
+          marker: { kind: "filled", fill: 1, tone: "moving" } });
+      });
+    }
+    var ph = doc.goals && doc.goals.filter(function (g) { return g.place === "current"; })[0];
+    var index = ph ? goals.indexOf(ph) + 1 : null;
+    out.push({ type: "now", main: day ? dayLabel(day) : "", text: ph ? "NOW · PHASE " + index + " OF " + goals.length : "NOW · NO PHASE UNDER WAY" });
+    if (show.current && ph) {
+      var tone = ph.signoff ? "you" : ph.first_hold ? (KINDS[ph.first_hold.kind] || KINDS.agent).tone : "moving";
+      var n = days(ph.started, day);
+      out.push({ type: "goal", goal: ph, place: "current", date: [ph.started ? "since " + dayLabel(ph.started) : "not started",
+        n === null ? "" : n + (n === 1 ? " day" : " days")],
+        marker: { kind: "fill", fill: ph.progress && ph.progress.pct !== null ? ph.progress.pct : 0, tone: tone } });
+    } else {
+      out.push({ type: "empty", text: ph ? "The current phase is hidden." : "Nothing in progress." });
+    }
+    if (show.planned) {
+      goals.filter(function (g) { return g.place === "planned"; }).forEach(function (g) {
+        out.push({ type: "goal", goal: g, place: "planned", date: [target(g.target), "target"], marker: { kind: "dashed", fill: 0, tone: "muted" } });
+      });
+    }
+    return out;
+  }
+
+  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+    week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
+    summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else window.BoardLogic = api;
+})();

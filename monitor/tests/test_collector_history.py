@@ -152,7 +152,8 @@ class DataRule(Base):
             "tasks": ["t", "agent", "title", "done", "total"],
             "usage_samples": ["t", "used_pct", "source", "resets_at"],
             "owed": ["agent", "recipient", "t0", "t1"],
-            "mail_open": ["day", "open", "oldest"]})                # mail health: two numbers a day
+            "mail_open": ["day", "open", "oldest"],                 # mail health: two numbers a day
+        "goal_days": ["day", "goal", "done", "total"]})         # the board (v11): a goal's ID and two numbers a day
 
 
 class Retention(Base):
