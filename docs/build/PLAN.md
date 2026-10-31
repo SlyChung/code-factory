@@ -194,6 +194,24 @@ of 10-18, adapted to draft 3; where it and `method/spec-system.md` disagree abou
 - [x] W6 · Release: CHANGELOG v11, samples, all suites green with real counts, a pull request for the owner. No
       `upgrades/v11.toml` unless agents' files change.
 
+## K · v12, `factory check vault` (claude_code_dev's V12-BRIEF for the owner, 2026-10-31)
+
+One read-only command that checks a vault against `method/spec-system.md`: the inspector runs it to prove a vault
+chore, the vault before reporting one, the owner any time. Built in a cloud session on a branch; the owner merges and
+tags. The owner's calls in the session (2026-10-31): the read hook lets the vault run `factory check vault` and nothing
+else of `factory`, with paths inside the vault; a `holds:` link resolves to a file of that name in the mail folder,
+names only, and one in `handled/` is a stale hold.
+
+- [x] K1 · One parser: `bin/vaultnotes.py`, stdlib only, holds the parsing of front matter, links, IDs, goals, tasks,
+      `state::` lines and conformance; the collector imports it, its tests unchanged.
+- [ ] K2 · The checks, one at a time, each with its failing fixture first: layout, spec pages, board notes, decisions
+      and questions, links, caps.
+- [ ] K3 · The command: `factory check vault [path ...] [--json]`, exit 0/1/2, in `factorycli.py`'s usage; the read
+      hook lets the vault run it (a new pin), and the vault's charter says to.
+- [ ] K4 · `check:: vault`: `spec-system.md`, the inspector's charter, the board parser reading it, the monitor showing
+      the row like any other.
+- [ ] K5 · Release: CHANGELOG v12, all suites green with real counts, a pull request for the owner.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
