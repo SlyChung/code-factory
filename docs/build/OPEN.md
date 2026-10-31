@@ -64,6 +64,13 @@ charter, V5's read hook.
 
 ## Closed
 
+- **How the vault runs the vault check** (V12-BRIEF → closed 2026-10-31): the owner, in the session. The read hook
+  lets the vault run `factory check vault [path ...] [--json]`, as `factory` or the kit's own `bin/factory`, and no
+  other `factory` command, every path inside the vault; the vault's charter says to run it before reporting a vault
+  chore. The other option, that only the inspector and the owner run it, was not taken.
+- **What a `holds:` link resolves to** (V12-BRIEF → closed 2026-10-31): the owner, in the session. The brief says
+  every wikilink resolves, but a hold names a letter or a run request, which lives in the mail folder: the check
+  resolves it to a file of that name there, by name only, and one in a `handled/` folder is a stale hold.
 - **A conventions figure for a stem from the wrong sender** (the review of #2 → closed 2026-10-30): the owner's call
   of 18:42. Health counts `a work package` from anyone but the orchestrator, `an inspection` from anyone but the
   orchestrator or the owner, and `a vault update` to anyone but the vault, from the `Asking for:` line of every letter
