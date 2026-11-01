@@ -408,7 +408,9 @@ class Check:
             where = os.path.join(root, box)
             if box.startswith(".") or not os.path.isdir(where) or os.path.islink(where):
                 continue
-            for into, folder in ((live, where), (handled, os.path.join(where, "handled"))):
+            # a run request claimed in the queue's running/ while it runs is still live (v13)
+            for into, folder in ((live, where), (live, os.path.join(where, "running")),
+                                 (handled, os.path.join(where, "handled"))):
                 try:
                     names = os.listdir(folder)
                 except OSError:

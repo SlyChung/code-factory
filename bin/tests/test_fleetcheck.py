@@ -296,6 +296,15 @@ class Links(Vault):
         os.rename(os.path.join(mail, name), os.path.join(mail, "handled", name))
         self.assertFails("link.hold", "Board/Tasks/clock-t5.md", 12, "handled")
 
+    def test_a_hold_on_a_request_being_run_resolves(self):
+        # the review of #4: a request is claimed into the queue's running/ while it runs
+        name = "2026-10-30-store-clock-t5-job-9-run-the-crash-test"
+        os.makedirs(os.path.join(self.root, "mail", "runs", "running"))
+        with open(os.path.join(self.root, "mail", "runs", "running", name + ".md"), "w") as h:
+            h.write("an invented request\n")
+        self.edit("Board/Tasks/clock-t5.md", "checkpoint-interval]]\"]", "checkpoint-interval]]\", \"[[%s]]\"]" % name)
+        self.assertEqual(self.failures(), [])
+
     def test_a_hold_on_a_run_request_resolves_in_the_queue(self):
         name = "2026-10-30-store-clock-t5-job-9-run-the-crash-test"
         with open(os.path.join(self.root, "mail", "runs", name + ".md"), "w") as h:

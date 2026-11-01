@@ -46,13 +46,22 @@ interface". **No agent files change,** so there is no `upgrades/v13.toml` and `f
   `fleetruns.deny`; `factory run`, `factory deny` and the console all call them. Run leaves the full screen and runs in the ordinary terminal, so sudo
   can ask for a password, the output scrolls and Ctrl-C interrupts as before; it prints `exit N; log ...` and waits for
   Enter. Each run and denial from the console goes to the run log as `factory run` and `factory deny` do.
+- **A request runs once** (the review of #4). `fleetruns.execute` and `fleetruns.deny` first claim the request by one
+  rename into the queue's `running/`, then read the claimed copy for the fingerprint check; `close()` moves it from
+  there to `handled/`. A second run or a denial, from another console or another terminal, finds nothing to take and
+  refuses ("already being run or denied; nothing ran"). A changed file or Ctrl-C puts it back in the queue. The
+  console and `factory runs --list` show a request in `running/` as `running since …`; the vault check counts a hold on
+  one as live. Agents cannot write there (the fence's RUNS rule).
 - **Short ids.** `factory run` and `factory deny` take any part of an id that names exactly one request (`builders`,
   `clock-t2`); several are refused with the matches listed, none is refused. The prompt still shows the full id and
   the file.
 - **`factory runs --list`** numbers its rows, for reading.
 - **Found on the way:** the console parsed a request again before running it, so a file changed after the preview and
   changed back before the second read would have run bytes never shown; it now runs only when the bytes it parsed carry
-  the fingerprint that was shown. Ctrl-C on the list ended in a traceback; it now closes the console.
+  the fingerprint that was shown. Ctrl-C on the list ended in a traceback; it now closes the console. From the review
+  of #4: an error that is not a refusal (an `OSError` from a letter or the output file) left the console as a
+  traceback with no run-log line; it is now shown and logged as `error: …`, and the console goes on. The verdicts pane
+  read every verdict in `handled/` on every poll; it now reads the newest ten, by `lstat`, and only while it is open.
 
 ### Defaults taken, each reversible
 
@@ -70,6 +79,12 @@ build, each logged in `docs/build/PROGRESS.md`:
 - **When the selected request goes,** the selection moves to the row that took its place, or the last one.
 - **The console's own text is plain ASCII** (a request already is, through `visible()`), so it draws the same in any
   locale.
+- **A request a crash leaves in `running/`** (the console or `factory run` killed mid-run) stays there, listed as
+  `running since …`; nothing runs or denies it from there, and `factory run` names it. To run it again,
+  move it back into the queue by hand; to drop it, move it into `handled/`. Nothing does either by itself, since only
+  the owner knows whether the block finished.
+- **The plain list** (`factory runs` off a terminal) leaves out requests in `running/`, so it stays v12's, line for
+  line; `factory runs --list` shows them.
 - **The run log** gets one line for each run and each denial from the console, as `factory run` and `factory deny`,
   besides the line for `factory runs` itself.
 

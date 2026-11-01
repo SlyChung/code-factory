@@ -147,7 +147,9 @@ class TestChangelogV13(unittest.TestCase):
                 self.assertIn(heading, self.entry)
         for needle in ("every 2 s", "bell", "Back", "Run as root", "Run, with sudo", "a number is not an id",
                        "factory runs --list", "No agent files change", "fleetruns.execute", "fleetruns.deny",
-                       "the run log", "plain ASCII", "Ctrl-C"):
+                       "the run log", "plain ASCII", "Ctrl-C",
+                       # the review of #4: one request runs once; a crash's leftover is listed; the verdicts pane
+                       "running/", "running since", "move it back into the queue", "the newest ten", "error:"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.entry)
 

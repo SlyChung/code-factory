@@ -89,6 +89,8 @@ def buttons(st):
     if st.preview["changed"]:
         return ["Back"]
     e = entry_of(st, st.preview["id"])
+    if e.get("running"):
+        return ["Back"]                      # claimed in running/: it is not run or denied again from here
     return ["Back", "Deny"] if e["problem"] is not None else ["Back", "Run", "Deny"]
 
 
@@ -137,7 +139,10 @@ def press(st, key):
         elif key == "enter":
             open_preview(st)
         elif key == "d" and st.selected is not None:
-            ask_reason(st, st.selected, "list")
+            if (entry_of(st, st.selected) or {}).get("running"):
+                st.message = "%s is being run; it cannot be denied now" % st.selected
+            else:
+                ask_reason(st, st.selected, "list")
         elif key == "h":
             st.show_handled = not st.show_handled
         return None
@@ -197,7 +202,9 @@ def cut(text, width):
 
 
 def row_text(n, e, new, width):
-    if e["problem"] is not None:
+    if e.get("running"):
+        text = "%2d  %-14s %-12s running since %s" % (n, e["task"] or "?", e["from"] or "?", e["running"])
+    elif e["problem"] is not None:
         text = "%2d  %s  invalid: %s" % (n, e["id"], e["problem"])
     else:
         mark = "ROOT" if e["user"] == "root" else ("sudo" if e["sudo"] else "")
@@ -254,18 +261,28 @@ def handled_verdicts(config, fleetruns):
         names = [n for n in os.listdir(folder) if n.endswith(".verdict.md")]
     except OSError:
         return []
-    rows = []
-    for n in names:
-        path = os.path.join(folder, n)
+    dated = []
+    for n in names:                          # handled/ only grows: sort by lstat, read only the newest few (review of #4)
         try:
-            st = os.lstat(path)
-            raw = fleetruns.read_request(path)
+            dated.append((os.lstat(os.path.join(folder, n)).st_mtime, n))
+        except OSError:
+            continue
+    dated.sort(reverse=True)
+    rows = []
+    for _, n in dated[:HANDLED_SHOWN]:
+        try:
+            raw = fleetruns.read_request(os.path.join(folder, n))
         except (OSError, fleetruns.Invalid):
             continue
         first = raw.decode("utf-8", "replace").split("\n", 1)[0].replace("**Verdict:**", "").strip()
-        rows.append((st.st_mtime, {"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first)}))
-    rows.sort(key=lambda r: r[0], reverse=True)
-    return [r[1] for r in rows[:HANDLED_SHOWN]]
+        rows.append({"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first)})
+    return rows
+
+
+def poll(config, st):
+    """One look at the queue: its entries, and the last verdicts only while their pane is open."""
+    import fleetruns
+    update(st, fleetruns.entries(config, st.owner), handled_verdicts(config, fleetruns) if st.show_handled else [])
 
 
 KEYMAP = None
@@ -302,6 +319,59 @@ def run_shown(config, e, shown_print):
     return fleetruns.execute(config, req, e["path"], shown_print)
 
 
+def wait_for_enter():
+    try:
+        input("Press Enter to return to the list. ")
+    except EOFError:
+        pass
+
+
+def logged(st, script, args, commit, status):
+    """The action's line in the run log; a log that cannot be written is said in the footer, not a closed console."""
+    import fleetlib
+    try:
+        fleetlib.log_append(script, args, commit, status)
+    except OSError as problem:
+        st.message += " (the run log could not be written: %s)" % (problem.strerror or problem)
+
+
+def carry_out(config, st, action, leave, back, wait):
+    """Do what the machine asked: a denial in place, or a run out of the full screen (leave, then back), so sudo can
+    ask, the output scrolls and Ctrl-C interrupts as `factory run` does. Every outcome, a refusal or any other error,
+    ends in the footer and the run log; the console goes on (the review of #4)."""
+    import fleetlib
+    import fleetruns
+    kind, rid = action[0], action[1]
+    e = entry_of(st, rid)
+    if kind == "deny":
+        if e is None:
+            st.message = fleetruns.shown("not denied: %s is no longer in the queue" % rid)
+            return
+        try:
+            fleetruns.deny(config, rid, e["path"], action[2])
+            st.message, status = fleetruns.shown("denied %s: %s" % (rid, action[2])), "ok"
+        except fleetlib.Refused as refusal:
+            st.message, status = fleetruns.shown("not denied: %s" % refusal), "refused: %s" % refusal
+        except Exception as problem:            # an error is an error, never a closed console
+            st.message = status = fleetruns.shown("error: %s: %s" % (type(problem).__name__, problem))
+        logged(st, "factory deny", [rid, action[2]], e["fingerprint"], status)
+        return
+    leave()
+    status = "ok"
+    try:
+        code = run_shown(config, e, action[2])
+        st.message = fleetruns.shown("ran %s, exit %d" % (rid, code))
+    except fleetlib.Refused as refusal:
+        print("not run: %s" % fleetruns.shown(refusal))
+        st.message, status = fleetruns.shown("not run: %s" % refusal), "refused: %s" % refusal
+    except Exception as problem:
+        st.message = status = fleetruns.shown("error: %s: %s" % (type(problem).__name__, problem))
+        print(st.message)
+    logged(st, "factory run", [rid], action[2], status)
+    wait()
+    back()
+
+
 def main(config, ctx):
     """`factory runs` on a terminal. Each run or denial is written to the run log as `factory run`, `factory deny` is."""
     import curses
@@ -312,7 +382,7 @@ def main(config, ctx):
     st = State(owner=getpass.getuser())
 
     def refresh():
-        update(st, fleetruns.entries(config, st.owner), handled_verdicts(config, fleetruns))
+        poll(config, st)
 
     def draw(screen):
         screen.erase()
@@ -331,38 +401,6 @@ def main(config, ctx):
             curses.beep()
             st.bell = False
         screen.refresh()
-
-    def carry_out(screen, action):
-        kind, rid = action[0], action[1]
-        e = entry_of(st, rid)
-        if kind == "deny":
-            if e is None:
-                st.message = fleetruns.shown("not denied: %s is no longer in the queue" % rid)
-                return
-            try:
-                fleetruns.deny(config, rid, e["path"], action[2])
-                st.message = fleetruns.shown("denied %s: %s" % (rid, action[2]))
-                fleetlib.log_append("factory deny", [rid, action[2]], e["fingerprint"], "ok")
-            except fleetlib.Refused as refusal:
-                st.message = fleetruns.shown("not denied: %s" % refusal)
-            return
-        # run: leave the full screen, so sudo can ask, the output scrolls and Ctrl-C interrupts as `factory run` does
-        curses.def_prog_mode()
-        curses.endwin()
-        status = "ok"
-        try:
-            code = run_shown(config, e, action[2])
-            st.message = fleetruns.shown("ran %s, exit %d" % (rid, code))
-        except fleetlib.Refused as refusal:
-            print("not run: %s" % fleetruns.shown(refusal))
-            st.message, status = fleetruns.shown("not run: %s" % refusal), "refused: %s" % refusal
-        fleetlib.log_append("factory run", [rid], action[2], status)
-        try:
-            input("Press Enter to return to the list. ")
-        except EOFError:
-            pass
-        curses.reset_prog_mode()
-        screen.clear()
 
     def loop(screen):
         curses.curs_set(0)
@@ -384,11 +422,15 @@ def main(config, ctx):
             if key is None:
                 continue
             action = press(st, key)
+            if key == "h" and st.mode == "list":
+                refresh()                    # the pane opens with its verdicts, not on the next poll
+                last = time.monotonic()
             if action is None:
                 continue
             if action[0] == "quit":
                 return
-            carry_out(screen, action)
+            carry_out(config, st, action, leave=lambda: (curses.def_prog_mode(), curses.endwin()),
+                      back=lambda: (curses.reset_prog_mode(), screen.clear()), wait=wait_for_enter)
             refresh()
             last = time.monotonic()
 

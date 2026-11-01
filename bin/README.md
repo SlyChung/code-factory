@@ -50,6 +50,10 @@ refuse the old names.
 Run leaves the full screen and runs in the ordinary terminal, so sudo can ask for a password and Ctrl-C interrupts;
 it prints `exit N; log …` and waits for Enter.
 
+A request is claimed into the queue's `running/` while it runs or is denied, so it runs once however many consoles
+or terminals reach for it. One a crash leaves there is listed as `running since …`; move it back into the queue to run
+it again.
+
 ## The rest
 
 | File | What |

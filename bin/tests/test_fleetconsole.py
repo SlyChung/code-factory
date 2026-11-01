@@ -18,10 +18,10 @@ OWNER = "kit"
 
 
 def entry(rid, user=OWNER, sudo=False, problem=None, fp="f1", task="clock-t2", sender="builders",
-          purpose="list the builders' folder", lines=None):
+          purpose="list the builders' folder", lines=None, running=None):
     return {"id": rid, "path": "/q/%s.md" % rid, "problem": problem, "fingerprint": fp, "task": None if problem else task,
             "from": None if problem else sender, "user": None if problem else user, "sudo": sudo,
-            "purpose": None if problem else purpose,
+            "purpose": None if problem else purpose, "running": running,
             "lines": lines if lines is not None else ["run request %s, fingerprint %s" % (rid, fp), "", "the file", ""]}
 
 
@@ -150,6 +150,17 @@ class ThePreview(Machine):
         self.assertEqual(self.fc.buttons(self.st), ["Back", "Deny"])
         self.keys("right", "enter")
         self.assertEqual(self.st.mode, "reason")
+
+    def test_a_request_being_run_offers_only_back_and_cannot_be_denied(self):
+        # the review of #4: a request claimed in running/, by a run elsewhere or left by one that stopped short
+        self.load(entry(A, running="2026-11-01 21:30"), entry(B))
+        rows = [text for text, _ in self.fc.render(self.st, 100, 30) if "clock-t2" in text]
+        self.assertIn("running since 2026-11-01 21:30", rows[0])
+        self.keys("enter")
+        self.assertEqual(self.fc.buttons(self.st), ["Back"])
+        self.keys("enter", "d")
+        self.assertEqual(self.st.mode, "list", "no reason is asked for")
+        self.assertIn("being run", self.st.message)
 
     def test_a_file_that_changes_while_open_offers_only_back(self):
         self.load(entry(A, fp="f1"))
@@ -400,6 +411,54 @@ class UnderAPty(Console):
                        "any part of an id"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, readme)
+
+    def in_process(self, code):
+        import subprocess
+        r = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = %r\nimport fleetlib, fleetconsole, fleetruns\n"
+                            "config = fleetlib.config()\n" % ([BIN, os.path.join(os.path.dirname(BIN), "hooks")],) + code],
+                           capture_output=True, text=True, env=self.env(), cwd=self.root, timeout=60)
+        return r.stdout + r.stderr
+
+    def test_the_verdicts_pane_reads_only_the_newest_ten(self):
+        # the review of #4: every verdict was read on every poll, and handled/ only grows
+        handled = self.P("correspondence/runs/handled")
+        os.makedirs(handled, exist_ok=True)
+        for i in range(50):
+            path = os.path.join(handled, "2026-10-%02d-builders-clock-t2-v%02d.verdict.md" % (1 + i % 28, i))
+            with open(path, "w") as h:
+                h.write("**Verdict:** ran, exit %d\n" % i)
+            os.utime(path, (1_000_000 + i, 1_000_000 + i))
+        out = self.in_process(
+            "reads = []\nreal = fleetruns.read_request\n"
+            "fleetruns.read_request = lambda p: (reads.append(p), real(p))[1]\n"
+            "rows = fleetconsole.handled_verdicts(config, fleetruns)\n"
+            "print(len(reads), [r['verdict'] for r in rows])\n")
+        self.assertEqual(out.strip(), "10 %r" % ["ran, exit %d" % i for i in range(49, 39, -1)])
+
+    def test_the_verdicts_are_polled_only_while_the_pane_is_open(self):
+        out = self.in_process(
+            "calls = []\nreal = fleetconsole.handled_verdicts\n"
+            "fleetconsole.handled_verdicts = lambda c, f: (calls.append(1), real(c, f))[1]\n"
+            "st = fleetconsole.State(owner='x')\nfleetconsole.poll(config, st)\n"
+            "closed = len(calls)\nst.show_handled = True\nfleetconsole.poll(config, st)\nprint(closed, len(calls))\n")
+        self.assertEqual(out.strip(), "0 1")
+
+    def test_an_error_that_is_not_a_refusal_is_shown_logged_and_the_console_goes_on(self):
+        # the review of #4: only Refused was caught, so an OSError from a letter or the output file left the console
+        # through curses.wrapper as a traceback, and the run log never got its line
+        out = self.in_process(
+            "def broken(*a, **k):\n    raise OSError('the disk is full')\n"
+            "fleetruns.execute = broken\nfleetlib.log_check()\n"
+            "st = fleetconsole.State(owner='x')\nfleetconsole.poll(config, st)\n"
+            "e = fleetconsole.entry_of(st, %r)\n"
+            "fleetconsole.carry_out(config, st, ('run', e['id'], e['fingerprint']), leave=lambda: None, back=lambda: None,"
+            " wait=lambda: None)\n"
+            "print('MESSAGE', st.message)\n" % self.second)
+        self.assertIn("MESSAGE error: OSError: the disk is full", out)
+        self.assertNotIn("Traceback", out)
+        logged = "".join(open(p).read() for p in glob.glob(self.P("data/primary/fleet-ops/*.log")))
+        self.assertIn("error: OSError: the disk is full", logged)
+        self.assertTrue(os.path.isfile(self.P("correspondence/runs/%s.md" % self.second)), "it waits in the queue")
 
     def test_enter_twice_runs_nothing(self):
         self.spawn()
