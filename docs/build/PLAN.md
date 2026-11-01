@@ -225,7 +225,7 @@ named `v13 K<n>`. No agent's files change.
 - [ ] K1 · `factory runs` opens the console on a terminal; `--list`, or no terminal, prints the list.
 - [ ] K2 · The preview and the choice: Back, Run, Deny; focus on Back; a second confirmation for root, another user
       or sudo; what runs is what was shown.
-- [ ] K3 · Short ids for `factory run` and `factory deny`; row numbers in `runs --list`, never accepted as ids.
+- [x] K3 · Short ids for `factory run` and `factory deny`; row numbers in `runs --list`, never accepted as ids.
 - [ ] K4 · Tests: the state machine without a terminal, two pty tests of the real console.
 - [ ] K5 · Docs: `bin/README.md`, the usage text, the CHANGELOG's v13 entry; a pull request.
 

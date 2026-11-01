@@ -82,13 +82,24 @@ def shown(text):
     return visible(str(text))[0]
 
 
-def path_of(config, rid):
-    if not rid or "/" in rid or "\0" in rid or rid.startswith("."):
-        lib().refuse("%r is not a run request's id (its file name without .md)" % rid)
-    path = os.path.join(queue(config), rid + ".md")
-    if not os.path.isfile(path):
-        lib().refuse("no run request %s in %s" % (rid, queue(config)))
-    return path
+def resolve(config, part):
+    """-> (the full id, its path) for an id, or for any part of one that names exactly one request in the queue (v13).
+    Several matches are refused with the matches listed; a number is refused, since `runs --list` renumbers its rows."""
+    if not part or "/" in part or "\0" in part or part.startswith("."):
+        lib().refuse("%s is not a run request's id (its file name without .md)" % shown(repr(part)))
+    if part.isdigit():
+        lib().refuse("%s: a number is not an id (the rows of `factory runs --list` renumber); give a part of the id, "
+                     "like its task or its slug" % shown(part))
+    folder = queue(config)
+    if os.path.isfile(os.path.join(folder, part + ".md")):
+        return part, os.path.join(folder, part + ".md")
+    names = sorted(n[:-3] for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+    found = [n for n in names if part in n]
+    if not found:
+        lib().refuse("no run request %s in %s" % (shown(part), folder))
+    if len(found) > 1:
+        lib().refuse(shown("%s names %d run requests; give more of the id:\n  %s" % (part, len(found), "\n  ".join(found))))
+    return found[0], os.path.join(folder, found[0] + ".md")
 
 
 MAX_REQUEST = 64 * 1024        # a request is a few hundred bytes; anything past this is refused unread (the review of #2)
@@ -329,20 +340,22 @@ def preview_lines(req, owner=None):
 
 
 def runs_body(argv, ctx):
-    if argv:
-        lib().refuse("usage: factory runs")
+    if argv not in ([], ["--list"]):
+        lib().refuse("usage: factory runs [--list]")
     config = lib().config()
     folder = queue(config)
     listed = entries(config)
     if not listed:
         print("no run requests in %s" % folder)
         return
-    for e in listed:
+    numbered = argv == ["--list"]          # for reading: a row's number is never an id (resolve)
+    for n, e in enumerate(listed, 1):
+        lead = "%2d  " % n if numbered else ""
         if e["problem"] is not None:
-            print(shown("%s  invalid: %s" % (e["id"], e["problem"])))
+            print(shown("%s%s  invalid: %s" % (lead, e["id"], e["problem"])))
             continue
-        print(shown("%s  %-14s %-12s %-4s %s" % (e["id"], e["task"], e["from"], "ROOT" if e["user"] == "root" else "",
-                                                e["purpose"])))
+        print(shown("%s%s  %-14s %-12s %-4s %s" % (lead, e["id"], e["task"], e["from"], "ROOT" if e["user"] == "root" else "",
+                                                  e["purpose"])))
 
 
 def ask(question):
@@ -358,8 +371,7 @@ def run_body(argv, ctx):
     if len(argv) != 1:
         lib().refuse("usage: factory run <id>")
     config = lib().config()
-    rid = argv[0]
-    path = path_of(config, rid)
+    rid, path = resolve(config, argv[0])
     try:
         req = parse(config, path)
     except Invalid as problem:
@@ -457,8 +469,8 @@ def deny_body(argv, ctx):
     if len(argv) != 2 or not argv[1].strip():
         lib().refuse('usage: factory deny <id> "<reason>"')
     config = lib().config()
-    rid = argv[0]
-    for line in deny(config, rid, path_of(config, rid), argv[1]):
+    rid, path = resolve(config, argv[0])
+    for line in deny(config, rid, path, argv[1]):
         print(line)
 
 
