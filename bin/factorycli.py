@@ -37,8 +37,10 @@ USAGE = """usage: factory <command> [arguments]
   apply kit vN | apply <repo>       install a kit release, or one repository's cron block or units
   verify                            read a kit release back and close its update window
   repo-new | env-promote ...        a repository under a trade; a rebuilt conda environment
-  runs                              the run requests waiting for you
-  run <id>                          show one exactly as it will run, ask, run it, mail the result
+  runs [--list]                     the console: the run requests waiting, driven with the arrow keys
+                                    (--list prints them, numbered; off a terminal, runs prints them)
+  run <id>                          show one exactly as it will run, ask, run it, mail the result;
+                                    <id> may be any part of an id that names one request
   deny <id> "<reason>"              refuse one; the sender gets the reason
   check vault [path ...] [--json]   check the vault, or those notes, against method/spec-system.md; read-only
 

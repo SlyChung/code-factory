@@ -227,7 +227,7 @@ named `v13 K<n>`. No agent's files change.
       or sudo; what runs is what was shown.
 - [x] K3 · Short ids for `factory run` and `factory deny`; row numbers in `runs --list`, never accepted as ids.
 - [x] K4 · Tests: the state machine without a terminal, two pty tests of the real console.
-- [ ] K5 · Docs: `bin/README.md`, the usage text, the CHANGELOG's v13 entry; a pull request.
+- [x] K5 · Docs: `bin/README.md`, the usage text, the CHANGELOG's v13 entry; a pull request.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 

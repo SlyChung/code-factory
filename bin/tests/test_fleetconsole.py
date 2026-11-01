@@ -354,6 +354,8 @@ class UnderAPty(Console):
         self.assertTrue(os.path.isfile(self.P("correspondence/runs/handled/%s.md" % self.second)))
         self.assertTrue(os.path.isfile(self.P("correspondence/runs/%s.md" % self.first)), "the other one waits")
         self.assertEqual(len(self.mailbox("builders")), 1, "the result letter")
+        logged = "".join(open(p).read() for p in glob.glob(self.P("data/primary/fleet-ops/*.log")))
+        self.assertIn("\tfactory run\t[\"%s\"]\t" % self.second, logged, "the run log names the run, as factory run does")
 
     def run_shown(self, rid, shown_print):
         import subprocess
@@ -387,6 +389,17 @@ class UnderAPty(Console):
         got = self.until("the console closed")
         self.assertNotIn("Traceback", got)
         self.assertEqual(self.ran(), 0)
+
+    def test_the_usage_and_the_readme_name_the_console(self):
+        import subprocess
+        r = subprocess.run([os.path.join(BIN, "factory"), "help"], capture_output=True, text=True, env=self.env())
+        self.assertIn("runs [--list]", r.stdout)
+        self.assertIn("the console", r.stdout)
+        readme = open(os.path.join(BIN, "README.md")).read()
+        for needle in ("| `runs` |", "| `runs --list` |", "| Up/Down or `j`/`k` |", "| `d` |", "| `h` |",
+                       "any part of an id"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, readme)
 
     def test_enter_twice_runs_nothing(self):
         self.spawn()
