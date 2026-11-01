@@ -1,0 +1,398 @@
+"""fleetconsole.py -- the run console you drive with the arrow keys (v13): `factory runs` on a terminal.
+
+A full-screen list of the run requests waiting, live: it polls the queue every POLL_SECONDS and redraws, the selection
+following its request by id, a request that arrives marked `new` with the bell rung once. Enter shows a request exactly
+as `factory run` shows it, with three buttons, Back, Run and Deny, the focus always starting on Back. A request that runs
+as root, as another user, or calls sudo asks once more. Run leaves the full screen and runs through fleetruns.execute,
+the one way a request runs, in the ordinary terminal; Deny asks for a reason and goes through fleetruns.deny.
+
+The screen is a thin layer (`main`) over a pure state machine: `update` takes the queue's entries (fleetruns.entries),
+`press` takes a key and returns an action, ("run", id, fingerprint), ("deny", id, reason) or ("quit",), and `render`
+gives the lines to draw. The tests drive the machine without a terminal (bin/tests/test_fleetconsole.py). Everything
+the console draws is plain ASCII (a request through fleetruns.visible), so it draws the same in any locale.
+"""
+import os
+import sys
+import time
+
+POLL_SECONDS = 2
+HANDLED_SHOWN = 10
+KEYS_HELP = "Up/Down or j/k move | 1-9 row | Enter open | d deny | h verdicts | q quit"
+PREVIEW_HELP = "Up/Down PgUp/PgDn scroll | Left/Right choose | Enter press | Esc back"
+REASON_HELP = "type the reason | Enter files it | Esc cancels"
+
+
+class State:
+    def __init__(self, owner):
+        self.owner = owner
+        self.entries, self.handled = [], []
+        self.selected = None                 # the selected request's id: it follows the request, not the row
+        self.known = None                    # the ids seen so far; None until the first update
+        self.new, self.bell = set(), False
+        self.mode = "list"                   # list | preview | confirm | reason
+        self.preview = None                  # {id, fingerprint, lines, scroll, changed} while one is open
+        self.focus = 0
+        self.reason, self.reason_for, self.reason_from = "", None, "list"
+        self.show_handled = False
+        self.message = ""
+        self.page = 20                       # the preview's page, set by the screen to its height
+
+
+# ---------------------------------------------------------------- the machine
+
+def entry_of(st, rid):
+    return next((e for e in st.entries if e["id"] == rid), None)
+
+
+def update(st, entries, handled):
+    """The queue as it now stands. The selection follows its id; a request not seen before is new, and rings once."""
+    before = [e["id"] for e in st.entries]
+    ids = [e["id"] for e in entries]
+    arrived = [] if st.known is None else [i for i in ids if i not in st.known]
+    st.known = set(ids) | (st.known or set())
+    st.new = (st.new | set(arrived)) & set(ids)
+    st.bell = bool(arrived)
+    st.entries, st.handled = list(entries), list(handled)
+    if st.selected not in ids:
+        if not ids:
+            st.selected = None
+        elif st.selected in before:          # it went: the row that took its place, or the last one
+            at = min(before.index(st.selected), len(ids) - 1)
+            st.selected = ids[at]
+        else:
+            st.selected = ids[0]
+    st.new.discard(st.selected)
+    if st.preview is not None:
+        e = entry_of(st, st.preview["id"])
+        if e is None or e["fingerprint"] != st.preview["fingerprint"]:
+            st.preview["changed"] = True
+            st.focus = 0                     # only Back is left
+            if st.mode == "confirm":
+                st.mode = "preview"
+
+
+def confirm_label(st, e):
+    if e["user"] == "root":
+        return "Run as root"
+    if e["user"] != st.owner:
+        return "Run as %s" % e["user"]
+    if e["sudo"]:
+        return "Run, with sudo"
+    return None
+
+
+def buttons(st):
+    if st.mode == "confirm":
+        return ["Back", confirm_label(st, entry_of(st, st.preview["id"]))]
+    if st.mode != "preview":
+        return []
+    if st.preview["changed"]:
+        return ["Back"]
+    e = entry_of(st, st.preview["id"])
+    return ["Back", "Deny"] if e["problem"] is not None else ["Back", "Run", "Deny"]
+
+
+def move(st, step):
+    ids = [e["id"] for e in st.entries]
+    if not ids:
+        return
+    at = ids.index(st.selected) if st.selected in ids else 0
+    st.selected = ids[max(0, min(len(ids) - 1, at + step))]
+    st.new.discard(st.selected)
+
+
+def open_preview(st):
+    e = entry_of(st, st.selected)
+    if e is None:
+        return
+    st.preview = {"id": e["id"], "fingerprint": e["fingerprint"], "lines": list(e["lines"]), "scroll": 0, "changed": False}
+    st.mode, st.focus = "preview", 0
+
+
+def close_preview(st, message=None):
+    st.preview, st.mode, st.focus = None, "list", 0
+    if message is not None:
+        st.message = message
+
+
+def ask_reason(st, rid, came_from):
+    st.mode, st.reason, st.reason_for, st.reason_from = "reason", "", rid, came_from
+
+
+def press(st, key):
+    """One key. -> None, or the action the screen must carry out: ("run", id, fingerprint), ("deny", id, reason),
+    ("quit",)."""
+    if st.mode == "list":
+        if key in ("q", "esc"):
+            return ("quit",)
+        if key in ("down", "j"):
+            move(st, 1)
+        elif key in ("up", "k"):
+            move(st, -1)
+        elif len(key) == 1 and key in "123456789":
+            n = int(key)
+            if n <= len(st.entries):
+                st.selected = st.entries[n - 1]["id"]
+                st.new.discard(st.selected)
+        elif key == "enter":
+            open_preview(st)
+        elif key == "d" and st.selected is not None:
+            ask_reason(st, st.selected, "list")
+        elif key == "h":
+            st.show_handled = not st.show_handled
+        return None
+    if st.mode in ("preview", "confirm"):
+        labels = buttons(st)
+        if key in ("left", "right"):
+            st.focus = max(0, min(len(labels) - 1, st.focus + (1 if key == "right" else -1)))
+        elif key == "esc":
+            close_preview(st) if st.mode == "preview" else setattr(st, "mode", "preview")
+        elif st.mode == "preview" and key in ("up", "down", "pgup", "pgdn"):
+            p = st.preview
+            step = {"up": -1, "down": 1, "pgup": -st.page, "pgdn": st.page}[key]
+            p["scroll"] = max(0, min(max(0, len(p["lines"]) - st.page), p["scroll"] + step))
+        elif key == "enter":
+            label, p = labels[st.focus], st.preview
+            if label == "Back":
+                if st.mode == "confirm":
+                    st.mode, st.focus = "preview", 0
+                else:
+                    close_preview(st)
+            elif label == "Deny":
+                ask_reason(st, p["id"], "preview")
+            elif label == "Run":
+                if confirm_label(st, entry_of(st, p["id"])):
+                    st.mode, st.focus = "confirm", 0
+                else:
+                    close_preview(st)
+                    return ("run", p["id"], p["fingerprint"])
+            else:                            # the second confirmation's Run as ...
+                close_preview(st)
+                return ("run", p["id"], p["fingerprint"])
+        return None
+    if st.mode == "reason":
+        if key == "esc":
+            st.mode, st.reason = st.reason_from if st.preview is not None else "list", ""
+            st.message = "not denied"
+        elif key == "enter":
+            if not st.reason.strip():
+                st.message = "a denial needs a reason: type one, or Esc"
+                return None
+            rid, reason = st.reason_for, st.reason.strip()
+            close_preview(st)
+            st.reason = ""
+            return ("deny", rid, reason)
+        elif key == "backspace":
+            st.reason = st.reason[:-1]
+        elif len(key) == 1 and key.isprintable():
+            st.reason += key
+        return None
+    return None
+
+
+# ---------------------------------------------------------------- the screen, as lines
+
+def cut(text, width):
+    return text if len(text) <= width else text[:max(0, width - 1)] + "~"
+
+
+def row_text(n, e, new, width):
+    if e["problem"] is not None:
+        text = "%2d  %s  invalid: %s" % (n, e["id"], e["problem"])
+    else:
+        mark = "ROOT" if e["user"] == "root" else ("sudo" if e["sudo"] else "")
+        text = "%2d  %-14s %-12s %-4s %s" % (n, e["task"], e["from"], mark, e["purpose"])
+    return cut(("new " if new else "    ") + text, width)
+
+
+def render(st, width, height):
+    """-> [(text, attr)], top to bottom, each at most width long. attr: None, "title", "selected" (the selected row),
+    "buttons" (the button line, the focused one in [ ]), "warn" or "footer"."""
+    out = []
+    if st.mode == "list" or (st.mode == "reason" and st.preview is None):
+        out.append((cut("RUN REQUESTS WAITING - %d" % len(st.entries), width), "title"))
+        if not st.entries:
+            out.append(("    nothing waits", None))
+        for n, e in enumerate(st.entries, 1):
+            out.append((row_text(n, e, e["id"] in st.new, width), "selected" if e["id"] == st.selected else None))
+        if st.show_handled:
+            out.append(("", None))
+            out.append((cut("THE LAST %d VERDICTS" % HANDLED_SHOWN, width), "title"))
+            for h in st.handled[:HANDLED_SHOWN] or [{"id": "none yet", "verdict": ""}]:
+                out.append((cut("    %s  %s" % (h["id"], h["verdict"]), width), None))
+    else:
+        p = st.preview
+        body = height - 4
+        st.page = max(1, body)
+        if p["changed"]:
+            out.append((cut("This request changed since it was opened: nothing of it runs. Back, and open it again.",
+                            width), "warn"))
+            body -= 1
+        for line in p["lines"][p["scroll"]:p["scroll"] + max(0, body)]:
+            out.append((cut(line, width), None))
+        labels = buttons(st)
+        if labels:
+            out.append(("", None))
+            out.append((cut("   ".join("[ %s ]" % l if i == st.focus else "  %s  " % l for i, l in enumerate(labels)),
+                            width), "buttons"))
+    if st.mode == "reason":
+        out.append(("", None))
+        out.append((cut("Deny %s. Reason: %s_" % (st.reason_for, st.reason), width), "warn"))
+    help_line = {"list": KEYS_HELP, "preview": PREVIEW_HELP, "confirm": PREVIEW_HELP, "reason": REASON_HELP}[st.mode]
+    footer = [(cut(st.message, width), "footer")] if st.message else []
+    footer.append((cut(help_line, width), "footer"))
+    room = max(0, height - len(footer))
+    return out[:room] + footer
+
+
+# ---------------------------------------------------------------- the terminal
+
+def handled_verdicts(config, fleetruns):
+    """The last verdicts in the queue's handled/, newest first: id and verdict line, written out."""
+    folder = os.path.join(fleetruns.queue(config), config.layout["handled"])
+    try:
+        names = [n for n in os.listdir(folder) if n.endswith(".verdict.md")]
+    except OSError:
+        return []
+    rows = []
+    for n in names:
+        path = os.path.join(folder, n)
+        try:
+            st = os.lstat(path)
+            raw = fleetruns.read_request(path)
+        except (OSError, fleetruns.Invalid):
+            continue
+        first = raw.decode("utf-8", "replace").split("\n", 1)[0].replace("**Verdict:**", "").strip()
+        rows.append((st.st_mtime, {"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first)}))
+    rows.sort(key=lambda r: r[0], reverse=True)
+    return [r[1] for r in rows[:HANDLED_SHOWN]]
+
+
+KEYMAP = None
+
+
+def key_name(curses, code):
+    global KEYMAP
+    if KEYMAP is None:
+        KEYMAP = {curses.KEY_UP: "up", curses.KEY_DOWN: "down", curses.KEY_LEFT: "left", curses.KEY_RIGHT: "right",
+                  curses.KEY_PPAGE: "pgup", curses.KEY_NPAGE: "pgdn", curses.KEY_ENTER: "enter", 10: "enter", 13: "enter",
+                  27: "esc", curses.KEY_BACKSPACE: "backspace", 127: "backspace", 8: "backspace"}
+    if code in KEYMAP:
+        return KEYMAP[code]
+    if 32 <= code < 127:
+        return chr(code)
+    return None
+
+
+def run_shown(config, e, shown_print):
+    """Run the request whose preview was shown with fingerprint shown_print, through fleetruns.execute. The file is
+    parsed again here, so nothing runs unless the bytes just parsed are the ones shown: execute then reads them once
+    more before anything starts, as `factory run` does. Refuses (fleetlib.refuse) when it is gone or changed."""
+    import fleetlib
+    import fleetruns
+    if e is None:
+        fleetlib.refuse("the request is no longer in the queue; nothing ran")
+    try:
+        req = fleetruns.parse(config, e["path"])
+    except fleetruns.Invalid as problem:
+        fleetlib.refuse(fleetruns.shown("%s is not a request the console runs: %s; nothing ran" % (e["id"], problem)))
+    if fleetruns.fingerprint(req["raw"]) != shown_print:
+        fleetlib.refuse("%s changed since it was shown (fingerprint %s); nothing ran. Open it again"
+                        % (fleetruns.shown(e["id"]), shown_print))
+    return fleetruns.execute(config, req, e["path"], shown_print)
+
+
+def main(config, ctx):
+    """`factory runs` on a terminal. Each run or denial is written to the run log as `factory run`, `factory deny` is."""
+    import curses
+    import getpass
+    import fleetlib
+    import fleetruns
+    os.environ.setdefault("ESCDELAY", "25")
+    st = State(owner=getpass.getuser())
+
+    def refresh():
+        update(st, fleetruns.entries(config, st.owner), handled_verdicts(config, fleetruns))
+
+    def draw(screen):
+        screen.erase()
+        height, width = screen.getmaxyx()
+        attrs = {"title": curses.A_BOLD, "selected": curses.A_REVERSE, "buttons": curses.A_BOLD, "warn": curses.A_BOLD,
+                 "footer": curses.A_DIM}
+        lines = render(st, width - 1, height)
+        for y, (text, attr) in enumerate(lines[:height]):
+            if y == len(lines) - 1 or attr == "footer":
+                y = height - (len(lines) - y)
+            try:
+                screen.addstr(y, 0, text, attrs.get(attr, curses.A_NORMAL))
+            except curses.error:
+                pass
+        if st.bell:
+            curses.beep()
+            st.bell = False
+        screen.refresh()
+
+    def carry_out(screen, action):
+        kind, rid = action[0], action[1]
+        e = entry_of(st, rid)
+        if kind == "deny":
+            if e is None:
+                st.message = fleetruns.shown("not denied: %s is no longer in the queue" % rid)
+                return
+            try:
+                fleetruns.deny(config, rid, e["path"], action[2])
+                st.message = fleetruns.shown("denied %s: %s" % (rid, action[2]))
+                fleetlib.log_append("factory deny", [rid, action[2]], e["fingerprint"], "ok")
+            except fleetlib.Refused as refusal:
+                st.message = fleetruns.shown("not denied: %s" % refusal)
+            return
+        # run: leave the full screen, so sudo can ask, the output scrolls and Ctrl-C interrupts as `factory run` does
+        curses.def_prog_mode()
+        curses.endwin()
+        status = "ok"
+        try:
+            code = run_shown(config, e, action[2])
+            st.message = fleetruns.shown("ran %s, exit %d" % (rid, code))
+        except fleetlib.Refused as refusal:
+            print("not run: %s" % fleetruns.shown(refusal))
+            st.message, status = fleetruns.shown("not run: %s" % refusal), "refused: %s" % refusal
+        fleetlib.log_append("factory run", [rid], action[2], status)
+        try:
+            input("Press Enter to return to the list. ")
+        except EOFError:
+            pass
+        curses.reset_prog_mode()
+        screen.clear()
+
+    def loop(screen):
+        curses.curs_set(0)
+        screen.keypad(True)
+        screen.timeout(POLL_SECONDS * 1000)
+        refresh()
+        last = time.monotonic()
+        while True:
+            draw(screen)
+            code = screen.getch()
+            if code == -1 or time.monotonic() - last >= POLL_SECONDS:
+                refresh()
+                last = time.monotonic()
+            if code == -1:
+                continue
+            if code == curses.KEY_RESIZE:
+                continue
+            key = key_name(curses, code)
+            if key is None:
+                continue
+            action = press(st, key)
+            if action is None:
+                continue
+            if action[0] == "quit":
+                return
+            carry_out(screen, action)
+            refresh()
+            last = time.monotonic()
+
+    try:
+        curses.wrapper(loop)
+    except KeyboardInterrupt:           # Ctrl-C on the list quits, as q does; during a run, execute refuses it
+        print("the console closed; nothing was run or denied by that key")

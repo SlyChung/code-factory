@@ -24,7 +24,8 @@ A request is front matter and one command block, nothing else:
     the lines that run, with bash -e: it stops at the first line that fails
     ```
 
-`factory runs` lists the queue. `factory run <id>` refuses a request that is not exactly this shape; otherwise it shows the
+`factory runs` on a terminal opens the console you drive with the arrow keys (bin/fleetconsole.py, v13); with --list,
+or off a terminal, it lists the queue. `factory run <id>` (any part of an id that names one request) refuses a request that is not exactly this shape; otherwise it shows the
 file verbatim, every character that is not plain printable ASCII written out by its code point, with the file's
 fingerprint, and asks. Before running it reads the file again and refuses if a byte changed. The block runs with a bare
 environment, stdin from /dev/null, and sudo's cached login dropped first when the block runs sudo itself. The output
@@ -343,6 +344,10 @@ def runs_body(argv, ctx):
     if argv not in ([], ["--list"]):
         lib().refuse("usage: factory runs [--list]")
     config = lib().config()
+    if not argv and sys.stdin.isatty() and sys.stdout.isatty():
+        import fleetconsole            # on a terminal: the console you drive with the arrow keys (v13)
+        fleetconsole.main(config, ctx)
+        return
     folder = queue(config)
     listed = entries(config)
     if not listed:
