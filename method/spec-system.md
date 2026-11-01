@@ -9,8 +9,8 @@ from the board; the inspector proves it and keeps the conformance record.
 | Written as | a manual, in the present tense | one note per goal and per task | tests in the repositories, tagged with requirement IDs |
 | Written by | the vault | the vault | the trade's test-maker |
 
-**Everything marked done is provable by tests or the vault check at any moment.** No untagged test, and no
-requirement checked by reading alone.
+**Everything marked done is provable by tests or the vault check at any moment.** No requirement is checked
+by reading alone.
 
 ## The vault
 
@@ -25,7 +25,7 @@ Board/
   Goals/         one note per goal (a phase)
   Tasks/         one note per task or chore
 Decisions/       one note per decision, linked from the sections it shaped
-Conformance/     one note per task: requirement, test, result, commit. The inspector's alone
+Conformance/     one note per task: requirement, test, result, commit
 Questions/       one note per open question
 Design/          design sessions' notes not yet decided; never binding
 _roots/          every agent's overlay
@@ -75,7 +75,8 @@ The store commits once per tick, batching whatever arrived since the last one.
 
 **Write for Obsidian's core features,** never a community plugin: wikilinks, block IDs, properties, callouts,
 search and Bases. **Filenames are titles;** board notes are named by their ID (`clock-t2`), decisions as
-`D-0042 Short Title`, four digits. **Every page has `type` and `tags` properties,** and a property holding a link is quoted.
+`D-0042 Short Title`, four digits. **Every page has `type` and `tags` properties,** and a property holding a link
+is quoted.
 
 ## Requirements and tests
 
@@ -95,7 +96,7 @@ def test_one_commit_per_tick_with_observations():
 - **A requirement the code already meets** gets `@pytest.mark.req("clock-t2-r1", existing=True)`, which
   passes; the inspector confirms it as already met.
 - **A test that needs root, a network or real data** is marked `run:: owner` on the requirement and
-  `@pytest.mark.req("clock-t2-r3", run="owner")` on the test. The inspector files a run request for it.
+  `@pytest.mark.req("clock-t2-r3", run="owner")` on the test.
 - **A vault chore's requirement names the vault check, not a test:** `check:: vault · <paths>` under it. The
   inspector runs `factory check vault <paths>` and writes its row.
 - **The inspector accepts the tests commit, and the tests are frozen:** the code is written until they pass,
@@ -177,7 +178,7 @@ tags: [goal]
 
 ### Tasks and chores
 
-**A task is what the orchestrator claims,** one note in `Board/Tasks/` (goals are in `Board/Goals/`).
+**A task is the board's unit of work,** one note in `Board/Tasks/` (goals are in `Board/Goals/`).
 
 ```markdown
 ---
@@ -210,8 +211,9 @@ tags: [task]
 ```
 
 - **`builds`** links the exact sections. **`component`** names the repository, never the trade.
-- **`rank`** orders tasks within their phase, and the vault sets it; **the orchestrator takes the top-ranked
-  open task in the current phase,** the one with the lowest rank number.
+- **`rank`** orders tasks within their phase, and the vault sets it; **the orchestrator takes the open task with
+  the lowest rank in the current phase.** **A `component: vault` chore is the vault's:** it claims it and sends
+  the inspector `an inspection`.
 - **`orders`** and **`holds`** come from the orchestrator's reports. **The log** is one line per change of state.
 - **`replaces`** lists done requirements whose behaviour this task changes, as above.
 - **Done tasks stay** in `Board/Tasks/`.

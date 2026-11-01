@@ -64,6 +64,9 @@ charter, V5's read hook.
 
 ## Closed
 
+- **Who moves a vault chore** (the review of #3 → closed 2026-11-01): the owner's call, relayed on #3. A task with
+  `component: vault` is the vault's own: it claims it and logs the claim, then asks the inspector for the verdict with
+  `an inspection`, which Health allows from the vault only for its own chores. The orchestrator never claims one.
 - **How the vault runs the vault check** (V12-BRIEF → closed 2026-10-31): the owner, in the session. The read hook
   lets the vault run `factory check vault [path ...] [--json]`, as `factory` or the kit's own `bin/factory`, and no
   other `factory` command, every path inside the vault; the vault's charter says to run it before reporting a vault

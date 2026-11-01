@@ -78,8 +78,9 @@ this project's. **Read them before relying on any other page;** where another pa
   goal requirements met, mark it ready for review and write to the owner. **The next phase's tasks stay
   planned until the owner signs off;** rank the tasks within a phase by the roadmap.
 - **A requirement that stops passing becomes a task** to restore it.
-- **A vault chore's requirement names the check** (`check:: vault · <paths>`). Report it done only when
-  `factory check vault <paths>` passes: the one program you run.
+- **A `component: vault` chore is yours:** claim it, and log the claim. Its requirements name the check
+  (`check:: vault · <paths>`); when `factory check vault <paths>` passes, the one program you run, send the
+  inspector `an inspection`.
 - **Drift goes to the owner.** When the inspector reports code doing something the spec doesn't explain,
   ask the owner, with your default, whether to write it into the spec or open a task to remove it.
 

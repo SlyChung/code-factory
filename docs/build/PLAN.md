@@ -210,6 +210,9 @@ names only, and one in `handled/` is a stale hold.
       hook lets the vault run it (a new pin), and the vault's charter says to.
 - [x] K4 · `check:: vault`: `spec-system.md`, the inspector's charter, the board parser reading it, the monitor showing
       the row like any other.
+- [x] K6 · Who moves a vault chore (the owner's call of 2026-11-01, on the review of #3): a `component: vault`
+      task is the vault's; it claims it and asks the inspector with `an inspection`; the orchestrator never claims
+      one; Health and the Board know it.
 - [x] K5 · Release: CHANGELOG v12, all suites green with real counts, a pull request for the owner.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)

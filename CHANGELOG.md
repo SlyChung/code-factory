@@ -56,6 +56,15 @@ opens no window.
   `factory check vault <paths>` and write the row as for a test, `passing` or `failing`, with the vault's commit; the
   vault's charter says to report a vault chore done only when it passes. The board serves each requirement's `check`,
   and the page shows its row like any other. The pytest plugin is untouched: it never reads the board.
+- **The vault does its own chores** (the owner's call of 2026-11-01, on the review of #3). A task with
+  `component: vault` changes only the vault, so it has no code to ground and nothing for the orchestrator to
+  dispatch. The vault claims it (`open` to `claimed`) and logs the claim; when `factory check vault` passes on its
+  paths, it sends the inspector `an inspection`, as the orchestrator does for a trade's task, and the inspector
+  rules. The orchestrator never claims one. `mail/PROTOCOL.md`'s stem table, the three charters and
+  `spec-system.md` say so (`spec-system.md` stays at 1,998 words by cutting lines another page carries). Health's
+  wrong-sender figure allows the vault's `an inspection` only when the letter's task is a `component: vault` task on
+  the board, read through `bin/vaultnotes.py`; for any other it is still counted. The Board gives such a task the
+  vault as its owner, and no orchestrator.
 - **The vault may run it** (the owner's call, 2026-10-31). The read hook lets the vault run `factory check vault`, as
   `factory` or the kit's own `bin/factory`, and no other `factory` command, every path inside the vault.
 - **Fixed, older than v12: the vault ran its commands by a path.** The scanner gave a command by its base name, so
@@ -98,8 +107,9 @@ failure; the check is not run on every vault commit. From the build, each logged
 2. **`git -C <kit> checkout v12`, then `factory apply kit v12`.** It pins v12's hooks (the read hook, the scanner) and
    sends the vault a letter with v12's `factory:` line, to keep as a decision note. No manifest, so no window and no
    millwright.
-3. **Restart the vault and the inspector**, so they load the new lines: the inspector runs the check for a `check::
-   vault` requirement, and the vault runs it before reporting a vault chore.
+3. **Restart the vault, the orchestrator and the inspector**, so they load the new lines: the vault claims a
+   `component: vault` chore and asks the inspector for its verdict once the check passes; the orchestrator never
+   claims one; the inspector runs the check for a `check:: vault` requirement.
 4. **Restart the monitor** (`tools/factory-monitor.sh`), so the board reads through `bin/vaultnotes.py`.
 
 What every factory sees:

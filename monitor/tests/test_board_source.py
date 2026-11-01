@@ -127,6 +127,14 @@ class States(Board):
         self.assertEqual(self.task(doc, "clock-t6")["requirements"][0]["result"], "passing")
         self.assertIsNone(self.task(doc, "clock-t7")["requirements"][0]["result"], "no record yet")
 
+    def test_a_vault_chore_is_the_vault_s_with_no_orchestrator(self):
+        # v12, the owner's call of 2026-11-01: a component: vault task is the vault's own, which the orchestrator
+        # never claims
+        self.edit("vault/Board/Tasks/clock-t9.md", "component: store", "component: vault")
+        self.edit("vault/Board/Tasks/clock-t9.md", "state: held", "state: claimed")
+        t9 = self.task(self.board(), "clock-t9")
+        self.assertEqual((t9["component"], t9["owners"]), ("vault", ["vault"]))
+
     def test_a_vault_check_requirement_shows_its_row_like_any_other(self):
         # v12, K4: a vault chore's requirement names the vault check in place of a test; the inspector's row is a row
         self.edit("vault/Board/Tasks/clock-t9.md", "carries a requirement tag. ^clock-t9-r1\n",

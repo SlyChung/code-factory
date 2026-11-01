@@ -52,6 +52,10 @@ METRIC_IDS = ("dist", "files", "words", "median", "over", "ack", "copy", "toA", 
 # not counted.
 STEM_SENDERS = {"a work package": ("orchestrator",), "an inspection": ("orchestrator", "owner")}
 STEM_RECIPIENTS = {"a vault update": ("vault",)}
+# v12, the owner's call of 2026-11-01: the vault sends `an inspection` too, for its own chores: a letter whose task is a
+# `component: vault` task on the board (VAULT_COMPONENT). For any other task it is counted as from the wrong sender.
+OWN_CHORE_SENDERS = {"an inspection": ("vault",)}
+VAULT_COMPONENT = "vault"
 MAX_STEM_LETTERS = 200         # offending letters listed, newest first
 MAX_DECISIONS = 5000           # decision notes read at once
 
@@ -241,9 +245,10 @@ def _who(roles):
     return allowed
 
 
-def stem_rule(line, sender, box=None):
+def stem_rule(line, sender, box=None, task=None, chores=frozenset()):
     """-> None when the Asking for line carries none of the ruled stems, else (stem, True) when its sender may send it
-    and its mailbox may receive it, (stem, False) when not (STEM_SENDERS, STEM_RECIPIENTS)."""
+    and its mailbox may receive it, (stem, False) when not (STEM_SENDERS, STEM_RECIPIENTS; OWN_CHORE_SENDERS when the
+    letter's task is one of chores, the vault's own)."""
     if not line:
         return None
     s = line.replace("*", "").replace("`", "").strip().lower()
@@ -251,6 +256,8 @@ def stem_rule(line, sender, box=None):
     if stem is None:
         return None
     if stem in STEM_SENDERS:
+        if task is not None and task in chores and sender in _who(OWN_CHORE_SENDERS.get(stem, ())):
+            return stem, True
         return stem, sender in _who(STEM_SENDERS[stem])
     return stem, box in _who(STEM_RECIPIENTS[stem])
 
@@ -385,6 +392,26 @@ def select(doc, query):
 
 
 # ------------------------------------------------------------------ reading
+def vault_chores(vault):
+    """The IDs of the board's `component: vault` tasks, read through the kit's one parser (bin/vaultnotes.py)."""
+    if not vault:
+        return frozenset()
+    binp = os.path.join(site.KIT, "bin")
+    if binp not in sys.path:
+        sys.path.insert(0, binp)
+    import vaultnotes
+    found = vaultnotes._notes(os.path.join(vault, vaultnotes.TASKS), vault=vault)
+    out = set()
+    for rel, path in (found if isinstance(found, list) else [])[:MAX_DECISIONS]:
+        try:
+            task = vaultnotes.parse_task(vaultnotes.read_note(path), rel[:-3])
+        except vaultnotes.Malformed:
+            continue
+        if task["component"] == VAULT_COMPONENT:
+            out.add(task["id"])
+    return frozenset(out)
+
+
 def _named(name):
     hooks = os.path.join(site.KIT, "hooks")
     if hooks not in sys.path:
@@ -480,7 +507,7 @@ class HealthSource:
         self._roster = roster
         self.exclude = set(exclude)
         self.lock = threading.Lock()
-        self._asks = {}          # (mailbox, handled, name) -> (size, mtime_ns, kind, stem): letters already classified
+        self._asks = {}          # (mailbox, handled, name) -> (size, mtime_ns, its Asking for line): letters already read
         self._opens = {}         # YYYY-MM-DD -> (open, oldest), this run's own readings
         self.doc = None
         self.computed_on = None  # the local date of the last full compute
@@ -585,6 +612,7 @@ class HealthSource:
                     src["aliases"] = len(aliases)
             ups, found = read_upgrades(self.vault)
             src.update(found)
+        chores = vault_chores(self.vault)          # the vault's own tasks: it may send `an inspection` for them (v12)
         try:
             boxes = self._mailboxes()
         except OSError:
@@ -616,16 +644,16 @@ class HealthSource:
                     key = (box, handled, name)
                     prev = self._asks.get(key)
                     if prev is not None and prev[0] == size and prev[1] == mtime_ns:
-                        kind, stem = prev[2], prev[3]
+                        line = prev[2]
                     else:
                         line = _ask_line(fpath)
-                        kind = ask_kind(line) if mailbox == site.SITE.owner else None
-                        stem = stem_rule(line, sender, mailbox)
-                    asks_seen[key] = (size, mtime_ns, kind, stem)
+                    kind = ask_kind(line) if mailbox == site.SITE.owner else None
+                    named = _named(name)
+                    stem = stem_rule(line, sender, mailbox, named["task"] if named else None, chores)
+                    asks_seen[key] = (size, mtime_ns, line)
                     letters.append(Letter(date, sender, slug, mailbox, size, kind, task=_carries_task(name),
                                           stem=None if stem is None else stem[1]))
                     if stem is not None and not stem[1]:
-                        named = _named(name)
                         offending.append({"d": date, "sender": sender, "to": mailbox, "task": named["task"] if named else None,
                                           "wo": named["wo"] if named else None, "stem": stem[0],
                                           "mail_id": name[:-3] if mailbox == site.SITE.owner else None})

@@ -110,7 +110,9 @@ class TestChangelogV12(unittest.TestCase):
         for needle in ("factory check vault [path ...] [--json]", "check:: vault", "bin/vaultnotes.py", "--json",
                        "exit 0", "the read hook", "13d283324d9527f8", "bash_scan_sha256_prefix", "holds:", "handled/",
                        "CLAUDE.md", "Conformance/", "a pending section", "one sentence", "a heading", "the inspector",
-                       "the vault", "by name"):
+                       "the vault", "by name",
+                       # the review of #3: the owner's call of 2026-11-01, and the FIFO
+                       "component: vault", "the owner's call of 2026-11-01", "never claims", "FIFO"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.entry)
 

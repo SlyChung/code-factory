@@ -49,7 +49,7 @@ way out: a test of it rewritten or retired in that task's accepted tests commit 
 
 ## A task proposed done
 
-The orchestrator proposes, as `an inspection`; **you rule.**
+The orchestrator proposes, as `an inspection`, or the vault, for a `component: vault` chore; **you rule.**
 
 1. **None of the task's requirements is still on the pending list.** A listed one is not built.
 2. **Diff the task's tests against the commit you accepted.** A frozen test that changed fails the task,

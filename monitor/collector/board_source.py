@@ -258,6 +258,8 @@ class Derive:
                 self.results[rid] = row
 
     def owners(self, t):
+        if t["component"] == "vault" and site.SITE.types:    # the vault's own chore (the owner's call, 2026-11-01)
+            return [s for s, ty in site.SITE.types.items() if ty == "vault"]
         out = []
         if t["component"] and t["component"] in self.crew:
             out.append(self.crew[t["component"]])

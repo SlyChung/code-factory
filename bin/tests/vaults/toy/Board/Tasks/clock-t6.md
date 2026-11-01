@@ -2,7 +2,7 @@
 type: chore
 id: clock-t6
 goal: "[[clock-g2]]"
-component: store
+component: vault
 waits_for: []
 rank: 4
 state: open

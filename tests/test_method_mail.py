@@ -160,6 +160,12 @@ class TestSpecSystem(unittest.TestCase):
                 self.assertIn(needle, self.text)
         self.assertRegex(self.text, r"provable by tests or the vault check")
         self.assertIn("`D-0042 Short Title`, four digits", self.text)     # the review of #3: what the check holds to
+        # the owner's call of 2026-11-01: a vault chore is the vault's to claim and to send for inspection
+        self.assertIn("**A `component: vault` chore is the vault's:**", self.text)
+        self.assertNotIn("A task is what the orchestrator claims", self.text)
+        protocol = (REPO / "mail" / "PROTOCOL.md").read_text()
+        row = next(line for line in protocol.splitlines() if line.startswith("| `an inspection` |"))
+        self.assertIn("the vault for its own `component: vault` chores", row)
 
     def test_requirements_tests_and_owner_runs(self):
         for needle in ('@pytest.mark.req("clock-t2-r1")', "existing=True", 'run="owner"', "run:: owner",

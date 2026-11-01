@@ -147,6 +147,17 @@ class TestDraft3Charters(unittest.TestCase):
         self.assertIn("check:: vault", text)
         self.assertIn("factory check vault", text)
 
+    def test_a_vault_chore_is_the_vault_s(self):
+        # v12, the owner's call of 2026-11-01: the vault claims a component: vault task and asks the inspector for
+        # the verdict; the orchestrator never claims one
+        vault, orch, insp = self.charter("vault"), self.charter("orchestrator"), self.charter("inspector")
+        for text, needles in ((vault, ("component: vault", "claim", "an inspection")),
+                              (orch, ("component: vault", "never claim")),
+                              (insp, ("component: vault", "the vault"))):
+            for needle in needles:
+                with self.subTest(needle=needle):
+                    self.assertIn(needle, text)
+
     def test_trade_answers_for_its_crew_through_four_subagents(self):
         text = self.charter("trade")
         for needle in ("crew", "test-maker", "implementation", "review", "triage", "run request", "frozen",
