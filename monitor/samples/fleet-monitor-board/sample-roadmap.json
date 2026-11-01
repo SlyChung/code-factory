@@ -26,6 +26,7 @@
    },
    "requirements": [
     {
+     "check": null,
      "commit": null,
      "id": "clock-g1-r1",
      "owner_run": false,
@@ -84,6 +85,7 @@
    },
    "requirements": [
     {
+     "check": null,
      "commit": null,
      "id": "clock-g2-r1",
      "owner_run": false,
@@ -127,6 +129,7 @@
    },
    "requirements": [
     {
+     "check": null,
      "commit": null,
      "id": "clock-g3-r1",
      "owner_run": false,
@@ -162,6 +165,7 @@
    },
    "requirements": [
     {
+     "check": null,
      "commit": null,
      "id": "ledger-g1-r1",
      "owner_run": false,

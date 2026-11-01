@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v12 | at the tag | The vault check: `factory check vault` proves a vault chore | check | proposed |
 | v11 | at the tag | The monitor for draft 3: the board, the roadmap, the run queue | monitor | proposed |
 | v10 | at the tag | Draft 3: the spec and the board, tests before code, the read hook, run requests, the merge trigger | roles | proposed |
 | v9 | at the tag | The kit: one repository for every factory, seeded from ELIOT | kit | proposed |
@@ -16,6 +17,106 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v12
+
+One read-only command that checks a vault against `method/spec-system.md`, so a vault chore is proven, not judged by
+reading: the inspector runs it to prove one, the vault before reporting one, the owner any time. From claude_code_dev's
+V12-BRIEF. The first conversion rebuilds its vault in the kit's layout as chores; v12 is what proves them. No
+`upgrades/v12.toml`: no agent's own files change (the charters are kit pages they import), so `factory apply kit v12`
+opens no window.
+
+### What v12 is
+
+- **`factory check vault [path ...] [--json]`** (`bin/fleetcheck.py`). With no path, the whole vault; with paths, the
+  failures in those notes only, the whole vault still read so their links resolve. One line a failure,
+  `path:line: rule: what was found`; `--json` gives the same as a document. exit 0 when everything passes, 1 when
+  anything fails, 2 when the settings cannot be read, a path lies outside the vault, or the usage is wrong. It reads the
+  vault, the names of the files in the mail folder and the settings; it writes nothing and keeps no run log. It checks:
+  - **layout**: `Home.md`, `Rules.md`, `Components.md`, `Glossary.md` and the kit's folders exist; nothing else at the
+    top but the roots folder, `.git`, `.obsidian`, `.gitignore`, and the vault agent's own `CLAUDE.md` and `.claude`;
+    no folder in `Specs/` but `Interfaces/`, none in `Questions/`;
+  - **spec pages**: `type` and `tags`; no `status`, `version` or `source`; a `state::` line directly under every `##`
+    heading, ending in a block ID; a pending section's callout names a task on the board, a planned or built one has
+    none; a built section's `tasks::` are on the board and done;
+  - **block IDs** unique across the vault;
+  - **board notes**: each reads as the monitor reads it, with the monitor's reasons; requirement IDs are the note's plus
+    `-r<n>`, each on one sentence; `builds` names sections that exist, and a chore has none; `goal`, `waits_for`,
+    `replaces`, `after` and `spec` resolve; no `after:` loop; at most one goal working or ready for review;
+  - **decisions** named `D-<nnnn> <Title>`, four digits as `spec-system.md` now says, with `type: decision`,
+    **questions** with `type: question`;
+  - **links**: every wikilink resolves, to a note by title and `#^block` to a block on it; none into `Design/` from
+    outside it; a task's `holds:` link names a letter or run request in the mail folder;
+  - **caps**: capcheck's, through `capcheck.check(records=...)`; capcheck's own output is unchanged.
+- **One parser** (`bin/vaultnotes.py`, standard library only). The parsing the monitor's board source did (front
+  matter, links, IDs, goals, tasks, `state::` lines, conformance, the folder walk) moved there unchanged; the collector
+  and the check both import it, so a note is never read two ways.
+- **`check:: vault`.** A vault chore's requirement names the check in place of a test, `check:: vault · <path> · ...`
+  under it. `method/spec-system.md` says so beside `run:: owner`; the inspector's charter says to run
+  `factory check vault <paths>` and write the row as for a test, `passing` or `failing`, with the vault's commit; the
+  vault's charter says to report a vault chore done only when it passes. The board serves each requirement's `check`,
+  and the page shows its row like any other. The pytest plugin is untouched: it never reads the board.
+- **The vault does its own chores** (the owner's call of 2026-11-01, on the review of #3). A task with
+  `component: vault` changes only the vault, so it has no code to ground and nothing for the orchestrator to
+  dispatch. The vault claims it (`open` to `claimed`) and logs the claim; when `factory check vault` passes on its
+  paths, it sends the inspector `an inspection`, as the orchestrator does for a trade's task, and the inspector
+  rules. The orchestrator never claims one. `mail/PROTOCOL.md`'s stem table, the three charters and
+  `spec-system.md` say so (`spec-system.md` stays at 1,998 words by cutting lines another page carries). Health's
+  wrong-sender figure allows the vault's `an inspection` only when the letter's task is a `component: vault` task on
+  the board, read through `bin/vaultnotes.py`; for any other it is still counted. The Board gives such a task the
+  vault as its owner, and no orchestrator.
+- **The vault may run it** (the owner's call, 2026-10-31). The read hook lets the vault run `factory check vault`, as
+  `factory` or the kit's own `bin/factory`, and no other `factory` command, every path inside the vault.
+- **Fixed, older than v12: the vault ran its commands by a path.** The scanner gave a command by its base name, so
+  `Specs/cat`, `./ls` or `/bin/ls` passed the vault's allowed list as `cat` and `ls`; the vault could copy a shell
+  under an allowed name (`cp` keeps the mode) and run a script with it. The scanner now records the command word as
+  written, and the read hook refuses a vault command run by a path, but the kit's own `bin/factory`: the vault runs
+  its commands by name. The scanner changed, so its pin moved: `3b6ca4945d64091e` to `13d283324d9527f8`.
+- **Fixed, older than v12: a FIFO in the vault hung capcheck** (the review of #3), and so the vault's pre-commit hook
+  and the vault check: `words()` used a plain `open()`, which also followed a note linked out of the vault to count
+  its words. capcheck now reads a page as `vaultnotes.read_note` does (never through a link, never waiting, a regular
+  file only) and names anything else `unreadable`, which fails the cap check.
+
+### Defaults taken, each reversible
+
+From the owner on 2026-10-31: the vault runs the check, through the read hook; a `holds:` link resolves to a file of
+that name in the mail folder, by name only, and one in a `handled/` folder is a stale hold. From the brief: `check::
+vault` is a requirement kind; a built section whose task isn't done is a failure; an unknown top-level folder is a
+failure; the check is not run on every vault commit. From the build, each logged in `docs/build/PROGRESS.md`:
+
+- **The parser** lives in `bin/`, beside `fleetruns.py`, which the collector already imports.
+- **The layout.** The vault agent's directory is the vault by default, so its `CLAUDE.md` and `.claude` sit at the top
+  and are allowed when it is; so are `vault.rules_page`, `may_do_page` and `index_page` when they name a page there. A
+  layout failure is at line 0.
+- **Spec pages.** A pending section is checked as built for its `tasks::`, since `spec-system.md` calls it a built
+  section with a change on the way; a built or pending section that names no task fails.
+- **Board notes.** A task with no `builds` fails: a task with no section behind it is a chore. A requirement is one
+  sentence when it ends in `.`, `?` or `!` with no sentence break inside; every top-level item under
+  `## Requirements` is a requirement line. A check's paths are separated by ` · `; a `check::` of another kind, or
+  with no path, is malformed, and the monitor names that task too.
+- **Links.** A link to a heading, not a block ID, fails (`spec-system.md`: links point at block IDs). A title that
+  names two notes fails, except a board ID: `Conformance/<id>.md` takes its task's or goal's name by design, so the
+  board note is the one named. Text in code (fences and spans) is not read as links, headings or block IDs.
+- **Paths.** A relative path is the vault's, wherever the command is run. A path that is no note fails
+  (`note.missing`). What was found is written out as the run console writes a field, and cut at 120 characters.
+
+### Upgrading from v11
+
+1. **`factory.toml`.** If it sets `fence.bash_scan_sha256_prefix`, change it to `13d283324d9527f8` or remove it: the
+   fence and the read hook refuse a scanner that does not match its pin.
+2. **`git -C <kit> checkout v12`, then `factory apply kit v12`.** It pins v12's hooks (the read hook, the scanner) and
+   sends the vault a letter with v12's `factory:` line, to keep as a decision note. No manifest, so no window and no
+   millwright.
+3. **Restart the vault, the orchestrator and the inspector**, so they load the new lines: the vault claims a
+   `component: vault` chore and asks the inspector for its verdict once the check passes; the orchestrator never
+   claims one; the inspector runs the check for a `check:: vault` requirement.
+4. **Restart the monitor** (`tools/factory-monitor.sh`), so the board reads through `bin/vaultnotes.py`.
+
+What every factory sees:
+
+- `factory check vault` in `factory help`. A vault written before the kit's layout fails it, page by page: that is the
+  conversion's list of chores.
+- The vault's commands run by name: one it ran by a path is refused.
 
 ## v11
 

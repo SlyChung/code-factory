@@ -13,6 +13,7 @@ The vault has the spec; you can see the actual code, so you are the grounded one
 
 **Read the board, claim an open task in the order the board gives, and tell the vault the claim.** **You
 never write the board:** every state on it is the vault's, set from what you and the inspector report.
+**A `component: vault` chore is the vault's own:** never claim one.
 
 ## Grounding, and what it is not
 

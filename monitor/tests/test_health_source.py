@@ -578,6 +578,30 @@ class Stems(Base):
              "mail_id": None}])
         self.assertNotIn("order", json.dumps(src.doc["stemLetters"]), "no slug of a letter outside the owner's mailbox")
 
+    def chore(self, tid, component):
+        write(os.path.join(self.vault, "Board", "Tasks", tid + ".md"),
+              '---\ntype: chore\nid: %s\ngoal: "[[clock-g2]]"\ncomponent: %s\nrank: 1\nstate: claimed\ntags: [chore]\n---\n\n'
+              "# %s · A chore\n\n## Requirements\n\n- It is done. ^%s-r1\n" % (tid, component, tid, tid))
+
+    def test_the_vault_sends_an_inspection_for_its_own_chores_only(self):
+        # v12, the owner's call of 2026-11-01: a component: vault task is the vault's, and it asks for the verdict
+        self.chore("clock-t6", "vault")
+        self.chore("clock-t2", "pipeworks")
+        self.letter("inspector/2026-10-11-vault-clock-t6-verdict.md", "an inspection: the chore is done")
+        self.letter("inspector/2026-10-11-vault-clock-t2-verdict.md", "an inspection: not the vault's task")  # wrong
+        self.letter("inspector/2026-10-11-vault-verdict.md", "an inspection: no task at all")                # wrong
+        src = self.source(vault=self.vault)
+        src.compute()
+        day = {r["d"]: r for r in src.doc["days"]}["2026-10-11"]
+        self.assertEqual((day["stems"], day["badStem"]), (3, 2))
+        self.assertEqual(sorted(o["task"] or "" for o in src.doc["stemLetters"]), ["", "clock-t2"])
+        # the rule follows the board, not a cached answer: clock-t2 becomes the vault's
+        self.chore("clock-t2", "vault")
+        self.clock.t += 1
+        src.compute()
+        day = {r["d"]: r for r in src.doc["days"]}["2026-10-11"]
+        self.assertEqual(day["badStem"], 1)
+
     def test_a_figure_kept_and_nothing_else(self):
         self.assertIn("badStem", hs.METRIC_IDS)
         self.letter("pipeworks/2026-10-11-vault-clock-t2-order.md", "a work package: ASK-CANARY")

@@ -40,6 +40,7 @@ USAGE = """usage: factory <command> [arguments]
   runs                              the run requests waiting for you
   run <id>                          show one exactly as it will run, ask, run it, mail the result
   deny <id> "<reason>"              refuse one; the sender gets the reason
+  check vault [path ...] [--json]   check the vault, or those notes, against method/spec-system.md; read-only
 
 Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
 
@@ -62,7 +63,7 @@ def run(command, argv, prog=None):
         return 0
     if command == "init":
         return fleetagent.init_main(argv, prog or "factory init")
-    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny"):
+    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check"):
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
     try:
@@ -70,6 +71,9 @@ def run(command, argv, prog=None):
     except fleetagent.lib().Failed as failure:
         print("%s: error: %s" % (prog or "factory " + command, failure), file=sys.stderr)
         return 1
+    if command == "check":
+        import fleetcheck  # read-only, so it keeps no run log: it does not go through fleetagent.main
+        return fleetcheck.main(argv)
     if command == "new":
         return fleetagent.main(prog or "factory new", fleetagent.new_body, argv)
     if command == "retire":

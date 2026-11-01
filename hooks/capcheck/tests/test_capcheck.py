@@ -102,6 +102,31 @@ class TestCaps(CapCase):
         self.assertEqual(listed, ["  07 Other/big.md"])
 
 
+class TestUnreadable(CapCase):
+    """The review of #3: words() used a plain open(), so a FIFO in the vault hung capcheck (and the vault's pre-commit
+    hook) for good, and a note linked out of the vault was followed. A page is read as the vault's notes are."""
+
+    def test_a_fifo_is_named_not_waited_on(self):
+        os.mkfifo(os.path.join(self.vault, "Hang.md"))
+        start = time.time()
+        code, out = self.run_check()
+        self.assertLess(time.time() - start, 20, "capcheck returned")
+        self.assertEqual(code, 1, out)
+        self.assertIn("unreadable", out)
+        self.assertIn("Hang.md", out)
+
+    def test_a_note_linked_out_of_the_vault_is_not_followed(self):
+        outside = os.path.join(self.sb, "outside.md")
+        with open(outside, "w") as h:
+            h.write(text(5000))
+        os.symlink(outside, os.path.join(self.vault, "Linked.md"))
+        code, out = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("unreadable", out)
+        self.assertIn("Linked.md", out)
+        self.assertNotIn("5000", out, "the linked file's words were not counted")
+
+
 class TestLetters(CapCase):
     def setUp(self):
         super().setUp()

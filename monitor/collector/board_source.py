@@ -14,13 +14,12 @@ Never a letter's body, ask line or subject: a hold names its letter by its Mail 
 waits on, and the page takes the subject from Mail, which already shows the owner's letters. A run request's purpose
 is served written out as the console prints it (visible()); its command block is not served here.
 
-A note that cannot be read as its format says is counted and named (its path in the vault) in `sources`, never fatal.
+The notes are parsed by bin/vaultnotes.py, the one parser `factory check vault` uses too (v12). A note that cannot
+be read as its format says is counted and named (its path in the vault) in `sources`, never fatal.
 Standard library only."""
 import datetime
 import heapq
 import os
-import re
-import stat
 import sys
 import threading
 import time
@@ -34,285 +33,16 @@ for _part in ("hooks", "bin"):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 import mailnames  # noqa: E402
+from vaultnotes import (  # noqa: E402  the one parser of the vault's formats, shared with `factory check vault`
+    CONFORMANCE, GOALS, ID_RE, MAX_AFTER, OUTSIDE, SPECS, TASKS, Malformed, _notes, link, parse_conformance,
+    parse_goal, parse_spec_page, parse_task, read_note)
 
-GOALS, TASKS, SPECS, CONFORMANCE = os.path.join("Board", "Goals"), os.path.join("Board", "Tasks"), "Specs", "Conformance"
 DECISIONS = "Decisions"                          # vault.decisions
-MAX_BYTES = 256 * 1024                           # a note larger than this is not read (and is named)
 MAX_NOTES = 5000                                 # notes of one kind read at once; past this they are counted
 CACHE_SECONDS = 10.0                             # a document is rebuilt at most this often
-MAX_AFTER = 50                                   # a goal naming more phases before it than this is not read
-GOAL_STATES = ("planned", "working", "ready for review", "accomplished")
-TASK_STATES = ("planned", "open", "claimed", "held", "proposed done", "done")
-SECTION_STATES = ("planned", "built", "pending")
-RESULTS = ("passing", "failing", "pending", "owner run")       # and "replaced by <ids>"
 IN_PROGRESS, TO_DO = ("claimed", "proposed done"), ("planned", "open")
 HOLD_ORDER = {"you": 0, "loop": 1, "stale": 2}                 # then the others, oldest first
 HANDLED_DAYS = 7
-
-ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
-LINK_RE = re.compile(r"^\[\[([^\]|#]+)(?:#\^?([^\]|]+))?(?:\|[^\]]*)?\]\]$")
-TITLE_RE = re.compile(r"^#\s+(\S+)\s+·\s+(.+?)\s*$")
-REQ_LINE_RE = re.compile(r"^\s*-\s+(.+?)\s+\^([a-z0-9-]+)\s*$")
-STATE_LINE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
-DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
-TARGET_RE = re.compile(r"^(?:[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?|later)$")
-
-
-class Malformed(ValueError):
-    """A note that is not what its format says. The message is a fixed short text, never the note's content."""
-
-
-# ------------------------------------------------------------------ reading notes
-def read_note(path):
-    """-> the note's text, or raises Malformed. A symlink, a non-file or a file over MAX_BYTES is not read."""
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except OSError:
-        raise Malformed("cannot be read")
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise Malformed("not a file")
-        if st.st_size > MAX_BYTES:
-            raise Malformed("too large")
-        data = b""
-        while True:
-            chunk = os.read(fd, 65536)
-            if not chunk:
-                break
-            data += chunk
-    finally:
-        os.close(fd)
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError:
-        raise Malformed("not UTF-8 text")
-
-
-def _scalar(value):
-    v = value.strip()
-    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
-        v = v[1:-1]
-    return v
-
-
-def _list(value):
-    """`[a, "[[b]]", c]` -> ["a", "[[b]]", "c"]; commas inside [[ ]] or quotes do not split."""
-    v = value.strip()
-    if not (v.startswith("[") and v.endswith("]")):
-        raise Malformed("a list property is not [ ... ]")
-    inner, items, cur, depth, quote = v[1:-1], [], "", 0, None
-    i = 0
-    while i < len(inner):
-        ch = inner[i]
-        if quote:
-            if ch == quote:
-                quote = None
-            else:
-                cur += ch
-        elif ch in "\"'":
-            quote = ch
-        elif inner.startswith("[[", i):
-            depth += 1
-            cur += "[["
-            i += 1
-        elif inner.startswith("]]", i) and depth:
-            depth -= 1
-            cur += "]]"
-            i += 1
-        elif ch == "," and not depth:
-            items.append(cur.strip())
-            cur = ""
-        else:
-            cur += ch
-        i += 1
-    if quote or depth:
-        raise Malformed("a list property is not closed")
-    if cur.strip():
-        items.append(cur.strip())
-    return items
-
-
-LISTS = ("after", "spec", "builds", "waits_for", "orders", "replaces", "holds", "tags")
-
-
-def front_matter(text):
-    """-> ({property: value}, the lines after it). A list property is a list; anything else a string."""
-    lines = text.split("\n")
-    if not lines or lines[0].strip() != "---":
-        raise Malformed("no front matter")
-    try:
-        close = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
-    except StopIteration:
-        raise Malformed("front matter not closed")
-    props = {}
-    for line in lines[1:close]:
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        key, sep, value = line.partition(":")
-        key = key.strip()
-        if not sep or not key or line[:1].isspace():
-            raise Malformed("a front-matter line is not key: value")
-        value = value.split(" #", 1)[0] if not value.strip().startswith(("\"", "'", "[")) else value
-        props[key] = _list(value) if key in LISTS else _scalar(value)
-    return props, lines[close + 1:]
-
-
-def link(text):
-    """`[[clock-t1]]` -> ("clock-t1", None); `[[The Tick Clock#^clock-store-commits]]` -> (page, block)."""
-    m = LINK_RE.match(_scalar(text))
-    if not m:
-        raise Malformed("a link is not [[...]]")
-    return m.group(1).strip(), (m.group(2).strip() if m.group(2) else None)
-
-
-def board_id(text):
-    """A list item naming a board note: `[[clock-t1]]` or a bare `clock-t1`."""
-    t = _scalar(text)
-    return link(t)[0] if t.startswith("[[") else t
-
-
-def title_and_requirements(body, nid):
-    title, reqs = None, []
-    for line in body:
-        if title is None:
-            m = TITLE_RE.match(line)
-            if m:
-                if m.group(1) != nid:
-                    raise Malformed("the heading's ID is not the note's")
-                title = m.group(2)
-                continue
-        m = REQ_LINE_RE.match(line)
-        if m and REQ_ID_RE.fullmatch(m.group(2)):
-            reqs.append({"id": m.group(2), "text": m.group(1), "owner_run": False})
-        elif reqs and re.match(r"^\s+run::\s*owner\b", line):
-            reqs[-1]["owner_run"] = True
-    if title is None:
-        raise Malformed("no `# <id> · <title>` heading")
-    return title, reqs
-
-
-def _date(value, what):
-    if value in (None, ""):
-        return None
-    if not DATE_RE.match(value):
-        raise Malformed("%s is not YYYY-MM-DD" % what)
-    try:
-        datetime.date.fromisoformat(value)
-    except ValueError:
-        raise Malformed("%s is not a date" % what)
-    return value
-
-
-def parse_goal(text, nid):
-    props, body = front_matter(text)
-    if props.get("type") != "goal":
-        raise Malformed("type is not goal")
-    if props.get("id") != nid:
-        raise Malformed("id is not the note's name")
-    state = props.get("state", "")
-    if state not in GOAL_STATES:
-        raise Malformed("state is not a goal's")
-    if len(props.get("after", [])) > MAX_AFTER:
-        raise Malformed("after: names more than %d phases" % MAX_AFTER)
-    target = props.get("target") or None
-    if target is not None and not TARGET_RE.match(target):
-        raise Malformed("target is not a date, a month or later")
-    title, reqs = title_and_requirements(body, nid)
-    return {"id": nid, "title": title, "state": state, "target": target,
-            "after": [board_id(a) for a in props.get("after", [])], "spec": [link(s)[0] for s in props.get("spec", [])],
-            "started": _date(props.get("started"), "started"), "accomplished": _date(props.get("accomplished"), "accomplished"),
-            "requirements": reqs}
-
-
-def parse_task(text, nid):
-    props, body = front_matter(text)
-    kind = props.get("type")
-    if kind not in ("task", "chore"):
-        raise Malformed("type is not task or chore")
-    if props.get("id") != nid:
-        raise Malformed("id is not the note's name")
-    state = props.get("state", "")
-    if state not in TASK_STATES:
-        raise Malformed("state is not a task's")
-    if not props.get("goal"):
-        raise Malformed("no goal")
-    try:
-        rank = int(props.get("rank", ""))
-    except ValueError:
-        raise Malformed("rank is not a number")
-    builds = []
-    for b in props.get("builds", []):
-        page, block = link(b)
-        builds.append({"page": page, "block": block})
-    replaces = [_scalar(r) for r in props.get("replaces", [])]
-    if any(not REQ_ID_RE.fullmatch(r) for r in replaces):
-        raise Malformed("replaces holds something that is not a requirement ID")
-    title, reqs = title_and_requirements(body, nid)
-    return {"id": nid, "type": kind, "title": title, "goal": board_id(props["goal"]), "builds": builds,
-            "component": props.get("component") or None, "waits_for": [board_id(w) for w in props.get("waits_for", [])],
-            "rank": rank, "state": state, "orders": [_scalar(o) for o in props.get("orders", [])], "replaces": replaces,
-            "requirements": reqs}
-
-
-def parse_spec_page(text):
-    """-> {block id: state} for the page's `state::` lines."""
-    out = {}
-    for line in text.split("\n"):
-        if not line.startswith("state::"):
-            continue
-        m = STATE_LINE_RE.match(line.strip())
-        if not m or m.group(1) not in SECTION_STATES:
-            raise Malformed("a state:: line is not `state:: planned|built|pending ... ^block-id`")
-        out[m.group(2)] = m.group(1)
-    return out
-
-
-def parse_result(cell):
-    c = cell.strip().strip("`").strip()
-    if c in RESULTS:
-        return c, []
-    m = re.fullmatch(r"replaced by\s+(.+)", c)
-    if m:
-        ids = [x.strip().strip("`") for x in m.group(1).split(",")]
-        if ids and all(REQ_ID_RE.fullmatch(x) for x in ids):
-            return "replaced", ids
-    raise Malformed("a result is not one of passing, failing, pending, owner run, replaced by <ids>")
-
-
-def parse_conformance(text, nid):
-    """-> {"task", "accepted", "rows": {requirement: {result, by, test, commit}}}."""
-    props, body = front_matter(text)
-    if props.get("type") != "conformance":
-        raise Malformed("type is not conformance")
-    task = board_id(props.get("task", ""))
-    if task != nid:
-        raise Malformed("task is not the note's name")
-    rows, header = {}, None
-    for line in body:
-        s = line.strip()
-        if not s.startswith("|"):
-            continue
-        cells = [c.strip() for c in s.strip("|").split("|")]
-        if header is None:
-            if [c.lower() for c in cells[:4]] == ["requirement", "test", "result", "commit"]:
-                header = cells
-            continue
-        if all(re.fullmatch(r":?-{3,}:?", c) for c in cells if c):
-            continue
-        if len(cells) < 4:
-            raise Malformed("a row has fewer than four cells")
-        rid = cells[0].strip("`")
-        if not REQ_ID_RE.fullmatch(rid):
-            raise Malformed("a row's requirement is not an ID")
-        result, by = parse_result(cells[2])
-        rows[rid] = {"result": result, "by": by, "test": cells[1].strip("`") or None,
-                     "commit": cells[3].strip("`") or None}
-    if header is None:
-        raise Malformed("no | Requirement | Test | Result | Commit | table")
-    return {"task": task, "accepted": props.get("accepted") or None, "rows": rows}
-
 
 # ------------------------------------------------------------------ the vault, read
 class Problems:
@@ -322,27 +52,6 @@ class Problems:
     def add(self, rel, why):
         if len(self.named) < 200:
             self.named.append({"note": rel, "why": why})
-
-
-OUTSIDE = "outside"
-
-
-def _notes(folder, recursive=False, vault=None):
-    """-> sorted [(rel inside folder, path)] of the .md files; None when the folder is missing; OUTSIDE when it, or a
-    folder on the way to it, is a link that leads out of the vault (review of #2: only the last part was checked)."""
-    out = []
-    if not os.path.isdir(folder) or os.path.islink(folder):
-        return None
-    if vault is not None:
-        root = os.path.realpath(vault)
-        if not (os.path.realpath(folder) + os.sep).startswith(root + os.sep):
-            return OUTSIDE
-    for top, dirs, files in os.walk(folder, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".")) if recursive else []
-        for f in sorted(files):
-            if f.endswith(".md") and not f.startswith("."):
-                out.append((os.path.relpath(os.path.join(top, f), folder), os.path.join(top, f)))
-    return sorted(out)
 
 
 def read_vault(vault, decisions=DECISIONS):
@@ -549,6 +258,8 @@ class Derive:
                 self.results[rid] = row
 
     def owners(self, t):
+        if t["component"] == "vault" and site.SITE.types:    # the vault's own chore (the owner's call, 2026-11-01)
+            return [s for s, ty in site.SITE.types.items() if ty == "vault"]
         out = []
         if t["component"] and t["component"] in self.crew:
             out.append(self.crew[t["component"]])
@@ -588,7 +299,7 @@ class Derive:
 
     def requirement(self, r):
         row = self.results.get(r["id"])
-        return {"id": r["id"], "text": r["text"], "owner_run": r["owner_run"],
+        return {"id": r["id"], "text": r["text"], "owner_run": r["owner_run"], "check": r["check"],
                 "result": row["result"] if row else None, "replaced_by": row["by"] if row else [],
                 "commit": row["commit"] if row else None}
 

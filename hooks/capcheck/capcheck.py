@@ -22,15 +22,40 @@ Exempt: top-level folders in caps.exempt_top, folders named in caps.exempt_dirs 
 import datetime
 import glob
 import os
+import stat
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import factory_config  # noqa: E402
 
 
+class Unreadable(Exception):
+    """A page that is not a regular file of its own: a FIFO, a device, a link. Named, never followed or waited on."""
+
+
+def read_text(p):
+    """A page's text, read as the vault's notes are (bin/vaultnotes.read_note): never through a link, never waiting on
+    a FIFO, a regular file only (the review of #3: a plain open() hung on a FIFO and followed a link out of the vault)."""
+    try:
+        fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as problem:
+        raise Unreadable("cannot be read (%s)" % (problem.strerror or problem))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise Unreadable("not a regular file")
+        chunks = []
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        os.close(fd)
+    return b"".join(chunks).decode("utf-8", "replace")
+
+
 def words(p):
-    with open(p, encoding="utf-8", errors="replace") as f:
-        return len(f.read().split())
+    return len(read_text(p).split())
 
 
 def live_pages(vault, exempt_top, exempt_dirs):
@@ -52,8 +77,9 @@ def cutoff_of(value):
     return datetime.datetime.fromisoformat(str(value)).timestamp()
 
 
-def check(config, letters=False):
-    """-> (broken lines, capped pages outside the vault's layout)."""
+def check(config, letters=False, records=None):
+    """-> (broken lines, capped pages outside the vault's layout). With records, a list, each broken page is also added
+    to it as (its path in the vault, the line), for `factory check vault` (v12)."""
     caps = config.caps
     vault = config.vault_dir
     roots = config.roots
@@ -61,8 +87,21 @@ def check(config, letters=False):
     rel = lambda p: os.path.relpath(p, vault)  # noqa: E731
     bad, outside = [], []
 
+    def broke(path, line):
+        bad.append(line)
+        if records is not None:
+            records.append((rel(path), line))
+
+    def counted(path, label=None):
+        """-> the page's words, or None after naming it unreadable."""
+        try:
+            return words(path)
+        except Unreadable as why:
+            broke(path, "unreadable   %s: %s" % (label or rel(path), why))
+            return None
+
     session = [os.path.join(vault, "CLAUDE.md")] + sorted(glob.glob(os.path.join(roots, "*.md")))
-    session = [p for p in session if os.path.isfile(p)]
+    session = [p for p in session if os.path.lexists(p)]
     index_page = config.vault.get("index_page")
     index = os.path.join(vault, index_page) if index_page else None
     tops = {f.split("/")[0] for f in factory_config.VAULT_FOLDERS} | {roots_name}
@@ -70,39 +109,50 @@ def check(config, letters=False):
 
     # 1. session-start files
     for p in session:
-        w = words(p)
-        if w > caps["session_start"]:
-            bad.append("session-start %5d > %d  %s" % (w, caps["session_start"], rel(p)))
+        w = counted(p)
+        if w is not None and w > caps["session_start"]:
+            broke(p, "session-start %5d > %d  %s" % (w, caps["session_start"], rel(p)))
 
     # 2. combined per agent, vault side: each roots page plus the pages every agent also imports
     extras = [os.path.join(vault, e) for e in caps["combined_extra"]]
-    extra_w = sum(words(e) for e in extras if os.path.isfile(e))
+    extra_w = sum(counted(e) or 0 for e in extras if os.path.lexists(e))
     skip = {"README.md"} | {os.path.basename(e) for e in extras}
     for p in sorted(glob.glob(os.path.join(roots, "*.md"))):
         if os.path.basename(p) in skip:
             continue
-        w = words(p) + extra_w
+        w = counted(p)
+        if w is None:
+            continue
+        w += extra_w
         if w > caps["combined"]:
-            bad.append("combined     %5d > %d  %s + %s" % (w, caps["combined"], rel(p), ", ".join(caps["combined_extra"]) or "nothing"))
+            broke(p, "combined     %5d > %d  %s + %s" % (w, caps["combined"], rel(p), ", ".join(caps["combined_extra"]) or "nothing"))
 
     # 3. every other live page
     for p in sorted(live_pages(vault, set(caps["exempt_top"]), set(caps["exempt_dirs"]))):
         if p in session or p == index:
             continue
-        w = words(p)
+        w = counted(p)
+        if w is None:
+            continue
         r = rel(p)
         is_spec = bool(caps["spec_tier"]) and r.split(os.sep)[0] == caps["spec_tier"]
         cap = caps["spec_page"] if is_spec else caps["live_page"]
         if w > cap:
-            bad.append("%-12s %5d > %d  %s" % ("spec" if is_spec else "live page", w, cap, r))
+            broke(p, "%-12s %5d > %d  %s" % ("spec" if is_spec else "live page", w, cap, r))
             if not in_layout(r):
                 outside.append(r)
 
     # 4. the index is a link list and nothing else
-    if index and os.path.isfile(index):
+    index_lines = None
+    if index and os.path.lexists(index):
+        try:
+            index_lines = read_text(index).splitlines()
+        except Unreadable as why:
+            broke(index, "unreadable   %s: %s" % (rel(index), why))
+    if index_lines is not None:
         limit = caps["index_prose_max"]
         infm, n = False, 0
-        for i, line in enumerate(open(index, encoding="utf-8"), 1):
+        for i, line in enumerate(index_lines, 1):
             s = line.strip()
             if i == 1 and s == "---":
                 infm = True
@@ -115,9 +165,9 @@ def check(config, letters=False):
                 continue
             n += 1
             if n <= limit:
-                bad.append("index prose  line %-4d               %s: %s" % (i, rel(index), s[:48]))
+                broke(index, "index prose  line %-4d               %s: %s" % (i, rel(index), s[:48]))
         if n > limit:
-            bad.append("index prose  %5d more non-link lines   %s" % (n - limit, rel(index)))
+            broke(index, "index prose  %5d more non-link lines   %s" % (n - limit, rel(index)))
 
     # 5. new letters only
     if letters:
@@ -128,10 +178,10 @@ def check(config, letters=False):
                 if not f.endswith(".md"):
                     continue
                 p = os.path.join(root, f)
-                if cutoff is not None and os.path.getmtime(p) < cutoff:
+                if cutoff is not None and os.lstat(p).st_mtime < cutoff:
                     continue
-                w = words(p)
-                if w > caps["letter"]:
+                w = counted(p, os.path.relpath(p, corr))
+                if w is not None and w > caps["letter"]:
                     bad.append("new letter   %5d > %d  %s" % (w, caps["letter"], os.path.relpath(p, corr)))
     return bad, outside
 

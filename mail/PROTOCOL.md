@@ -92,7 +92,7 @@ what a reader triages on; the prose after it is what they act on.
 | `a reply` | a question; say by when, if it matters | anyone |
 | `a vault update` | something landed and the documented picture is behind | anyone, **to the vault only** |
 | `a work package` | **work to be done:** a work order, to the trade that owns the code, carrying its requirements word for word: its tests stage, then, once the inspector has accepted the tests, its code stage | **the orchestrator only** |
-| `an inspection` | **a request for a verdict,** to the inspector: check this tests commit or this task proposed done against its spec and requirements. **It never blocks a merge** | **the orchestrator only,** and the owner by hand |
+| `an inspection` | **a request for a verdict,** to the inspector: check this tests commit or this task proposed done against its spec and requirements. **It never blocks a merge** | **the orchestrator,** the vault for its own `component: vault` chores, and the owner by hand |
 
 **Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`
 or `an inspection`;** the mailroom refuses both. **Tasks are not letters:** the vault posts them on the board, and the orchestrator

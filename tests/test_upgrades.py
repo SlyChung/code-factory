@@ -83,6 +83,44 @@ class TestChangelogV11(unittest.TestCase):
         self.assertFalse((REPO / "upgrades" / "v11.toml").exists())
 
 
+class TestChangelogV12(unittest.TestCase):
+    """K5: the v12 release's CHANGELOG entry: `factory check vault`."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v12\n", 1)[1].split("\n## v11\n", 1)[0] if "\n## v12\n" in self.text else ""
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        import sys
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v12", "2026-10-31")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-10-31 factory: v12 \| The vault check[^|]* \| kind: not mail \(check\) \| status: in force$")
+
+    def test_the_entry_says_what_changed_the_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v12 section above ## v11")
+        for heading in ("### What v12 is", "### Defaults taken, each reversible", "### Upgrading from v11"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("factory check vault [path ...] [--json]", "check:: vault", "bin/vaultnotes.py", "--json",
+                       "exit 0", "the read hook", "13d283324d9527f8", "bash_scan_sha256_prefix", "holds:", "handled/",
+                       "CLAUDE.md", "Conformance/", "a pending section", "one sentence", "a heading", "the inspector",
+                       "the vault", "by name",
+                       # the review of #3: the owner's call of 2026-11-01, and the FIFO
+                       "component: vault", "the owner's call of 2026-11-01", "never claims", "FIFO"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.entry)
+
+    def test_no_manifest_for_v12(self):
+        # the brief: upgrades/v12.toml only if agents' files change; the charters are kit pages the agents import
+        self.assertFalse((REPO / "upgrades" / "v12.toml").exists())
+
+
 class TestRoundTrip(unittest.TestCase):
     """A factory made fresh at this release passes every check v10's manifest makes."""
 
