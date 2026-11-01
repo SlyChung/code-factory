@@ -43,7 +43,8 @@ opens no window.
   - **board notes**: each reads as the monitor reads it, with the monitor's reasons; requirement IDs are the note's plus
     `-r<n>`, each on one sentence; `builds` names sections that exist, and a chore has none; `goal`, `waits_for`,
     `replaces`, `after` and `spec` resolve; no `after:` loop; at most one goal working or ready for review;
-  - **decisions** named `D-<n> <Title>` with `type: decision`, **questions** with `type: question`;
+  - **decisions** named `D-<nnnn> <Title>`, four digits as `spec-system.md` now says, with `type: decision`,
+    **questions** with `type: question`;
   - **links**: every wikilink resolves, to a note by title and `#^block` to a block on it; none into `Design/` from
     outside it; a task's `holds:` link names a letter or run request in the mail folder;
   - **caps**: capcheck's, through `capcheck.check(records=...)`; capcheck's own output is unchanged.
@@ -62,6 +63,10 @@ opens no window.
   under an allowed name (`cp` keeps the mode) and run a script with it. The scanner now records the command word as
   written, and the read hook refuses a vault command run by a path, but the kit's own `bin/factory`: the vault runs
   its commands by name. The scanner changed, so its pin moved: `3b6ca4945d64091e` to `13d283324d9527f8`.
+- **Fixed, older than v12: a FIFO in the vault hung capcheck** (the review of #3), and so the vault's pre-commit hook
+  and the vault check: `words()` used a plain `open()`, which also followed a note linked out of the vault to count
+  its words. capcheck now reads a page as `vaultnotes.read_note` does (never through a link, never waiting, a regular
+  file only) and names anything else `unreadable`, which fails the cap check.
 
 ### Defaults taken, each reversible
 

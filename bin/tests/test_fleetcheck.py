@@ -245,6 +245,13 @@ class DecisionsAndQuestions(Vault):
         self.edit("Specs/The Tick Clock.md", "[[D-0001 Ticks Are UTC]]", "[[Ticks Are UTC]]")
         self.assertFails("decision.name", "Decisions/Ticks Are UTC.md")
 
+    def test_a_decision_s_number_has_four_digits(self):
+        # the review of #3: spec-system.md shows D-0042; four digits keep Decisions/ in order
+        os.rename(self.P("Decisions/D-0001 Ticks Are UTC.md"), self.P("Decisions/D-1 Ticks Are UTC.md"))
+        self.edit("Rules.md", "[[D-0001 Ticks Are UTC]]", "[[D-1 Ticks Are UTC]]")
+        self.edit("Specs/The Tick Clock.md", "[[D-0001 Ticks Are UTC]]", "[[D-1 Ticks Are UTC]]")
+        self.assertFails("decision.name", "Decisions/D-1 Ticks Are UTC.md")
+
     def test_a_decision_has_type_decision(self):
         self.edit("Decisions/D-0001 Ticks Are UTC.md", "type: decision", "type: note")
         self.assertFails("decision.type", "Decisions/D-0001 Ticks Are UTC.md", 2)
@@ -313,6 +320,32 @@ class Paths(Vault):
 
     def test_a_named_note_that_does_not_exist_fails(self):
         self.assertFails("note.missing", "Specs/The Tock Clock.md", paths=("Specs/The Tock Clock.md",))
+
+
+class Unreadable(Vault):
+    """The review of #3: a FIFO in the vault hung the check in capcheck's words(), and capcheck followed a note linked
+    out of the vault. Each is named, and the check returns at once."""
+
+    def test_a_fifo_is_named_and_the_check_returns(self):
+        import subprocess
+        os.mkfifo(self.P("Questions/Hang.md"))
+        r = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = %r\nimport factory_config, fleetcheck\n"
+                            "fs = fleetcheck.check_vault(factory_config.load(%r))\n"
+                            "print(sorted({(f['path'], f['rule']) for f in fs}))" % ([BIN, os.path.join(KIT, "hooks")], self.toml)],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("('Questions/Hang.md', 'note.unreadable')", r.stdout)
+        self.assertIn("('Questions/Hang.md', 'cap')", r.stdout)
+
+    def test_a_note_linked_out_of_the_vault_is_named_and_not_followed(self):
+        outside = os.path.join(self.tmp, "outside.md")
+        with open(outside, "w") as h:
+            h.write("secret " * 5000)
+        os.symlink(outside, self.P("Questions/Linked.md"))
+        got = self.failures()
+        self.assertTrue(any(f["path"] == "Questions/Linked.md" and f["rule"] == "note.unreadable" for f in got), got)
+        self.assertTrue(any(f["path"] == "Questions/Linked.md" and f["rule"] == "cap" for f in got), got)
+        self.assertFalse(any("secret" in f["found"] or "5000" in f["found"] for f in got), got)
 
 
 class TheCommand(Vault):

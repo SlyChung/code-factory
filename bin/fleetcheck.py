@@ -19,7 +19,7 @@ What it checks, each failure one line: the note's path in the vault, the line, t
                 waits_for, replaces, after and spec resolve; a `check:: vault · <path> ...` line names notes of the
                 vault; no `after:` loop; at most one goal working or ready for
                 review
-  decision.*    a note in Decisions/ is named `D-<n> <Title>` and has `type: decision`
+  decision.*    a note in Decisions/ is named `D-<nnnn> <Title>` and has `type: decision`
   question.type a note in Questions/ has `type: question`
   link.*        every wikilink resolves, to a note by title and to a block on it by `#^block`; a link names a block,
                 never a heading; a title names one note (a board ID names its board note, not its conformance
@@ -55,7 +55,7 @@ HEADING2_RE = re.compile(r"^##\s+\S")
 HEADING_RE = re.compile(r"^#{1,2}\s+\S")
 CALLOUT_RE = re.compile(r"^>\s*\[!pending\]")
 ITEM_RE = re.compile(r"^-\s+")
-DECISION_RE = re.compile(r"D-[0-9]+ \S.*")
+DECISION_RE = re.compile(r"D-[0-9]{4} \S.*")
 SENTENCE_BREAK_RE = re.compile(r"[.?!]\s+[A-Z0-9]")
 MAX_FOUND = 120
 
@@ -377,11 +377,14 @@ class Check:
     # ------------------------------------------------------------------ 4. decisions and questions
     def decisions_and_questions(self):
         for note in self.under("Decisions"):
+            if note.error:
+                continue                       # named once, as note.unreadable
             if not DECISION_RE.fullmatch(note.title):
-                self.fail(note.rel, 1, "decision.name", "%s is not named `D-<n> <Title>`" % note.title)
+                self.fail(note.rel, 1, "decision.name", "%s is not named `D-<nnnn> <Title>`, four digits" % note.title)
             self.typed(note, "decision")
         for note in self.under("Questions"):
-            self.typed(note, "question")
+            if not note.error:
+                self.typed(note, "question")
 
     def typed(self, note, kind):
         try:

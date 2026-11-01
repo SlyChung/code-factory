@@ -75,7 +75,7 @@ The store commits once per tick, batching whatever arrived since the last one.
 
 **Write for Obsidian's core features,** never a community plugin: wikilinks, block IDs, properties, callouts,
 search and Bases. **Filenames are titles;** board notes are named by their ID (`clock-t2`), decisions as
-`D-0042 Short Title`. **Every page has `type` and `tags` properties,** and a property holding a link is quoted.
+`D-0042 Short Title`, four digits. **Every page has `type` and `tags` properties,** and a property holding a link is quoted.
 
 ## Requirements and tests
 

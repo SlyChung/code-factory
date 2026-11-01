@@ -159,6 +159,7 @@ class TestSpecSystem(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.text)
         self.assertRegex(self.text, r"provable by tests or the vault check")
+        self.assertIn("`D-0042 Short Title`, four digits", self.text)     # the review of #3: what the check holds to
 
     def test_requirements_tests_and_owner_runs(self):
         for needle in ('@pytest.mark.req("clock-t2-r1")', "existing=True", 'run="owner"', "run:: owner",
