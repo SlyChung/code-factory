@@ -281,24 +281,68 @@ def close(config, rid, verdict, print_fingerprint):
 
 # ---------------------------------------------------------------- the commands
 
+def entries(config, owner=None):
+    """The queue in its order, one dict a request, for the list and the console (v13): its id and path, the fingerprint
+    of its bytes, its fields when it is valid (task, from, user, sudo: the block calls sudo, purpose) or the problem
+    when it is not, and the lines `factory run` shows for it (preview_lines), or for an invalid one its file written out."""
+    folder = queue(config)
+    names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+    out = []
+    for name in names:
+        path = os.path.join(folder, name)
+        entry = {"id": name[:-3], "path": path, "problem": None, "fingerprint": None, "task": None, "from": None,
+                 "user": None, "sudo": False, "purpose": None, "lines": []}
+        try:
+            req = parse(config, path)
+        except Invalid as problem:
+            entry["problem"] = shown(str(problem))
+            try:
+                raw = read_request(path)
+            except (Invalid, OSError):
+                raw = None
+            if raw is not None:
+                entry["fingerprint"] = fingerprint(raw)
+                entry["lines"] = visible(raw.decode("utf-8", "replace"))[0].rstrip("\n").split("\n")
+        else:
+            f = req["fields"]
+            entry.update(fingerprint=fingerprint(req["raw"]), task=f["task"], user=f["user"], purpose=shown(f["purpose"]),
+                         sudo=bool(SUDO_RE.search(req["block"])), lines=preview_lines(req, owner))
+            entry["from"] = f["from"]
+        out.append(entry)
+    return out
+
+
+def preview_lines(req, owner=None):
+    """What `factory run` shows before it asks: the id and fingerprint, the file verbatim through visible(), the warning
+    for characters that are not plain printable ASCII, the line saying who it runs as and where, the sudo warning."""
+    f, owner = req["fields"], owner or getpass.getuser()
+    text, odd = visible(req["raw"].decode("utf-8"))
+    lines = ["run request %s, fingerprint %s" % (req["id"], fingerprint(req["raw"])), ""] + text.rstrip("\n").split("\n") + [""]
+    if odd:
+        lines.append("WARNING: %d characters that are not plain printable ASCII, written out above by code point." % odd)
+    lines.append(shown("It runs as %s in %s, with bash -e: it stops at the first line that fails; a bare environment, "
+                       "stdin from /dev/null.%s" % ("you (%s)" % owner if f["user"] == owner else f["user"], f["cwd"],
+                                                    " Root asks for your password here." if f["user"] == "root" else "")))
+    if SUDO_RE.search(req["block"]):
+        lines.append("WARNING: the block runs sudo itself. Your cached sudo login is dropped first (sudo -k), so it asks.")
+    return lines
+
+
 def runs_body(argv, ctx):
     if argv:
         lib().refuse("usage: factory runs")
     config = lib().config()
     folder = queue(config)
-    names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
-    if not names:
+    listed = entries(config)
+    if not listed:
         print("no run requests in %s" % folder)
         return
-    for name in names:
-        try:
-            req = parse(config, os.path.join(folder, name))
-        except Invalid as problem:
-            print(shown("%s  invalid: %s" % (name[:-3], problem)))
+    for e in listed:
+        if e["problem"] is not None:
+            print(shown("%s  invalid: %s" % (e["id"], e["problem"])))
             continue
-        f = req["fields"]
-        print(shown("%s  %-14s %-12s %-4s %s" % (req["id"], f["task"], f["from"], "ROOT" if f["user"] == "root" else "",
-                                                f["purpose"])))
+        print(shown("%s  %-14s %-12s %-4s %s" % (e["id"], e["task"], e["from"], "ROOT" if e["user"] == "root" else "",
+                                                e["purpose"])))
 
 
 def ask(question):
@@ -321,23 +365,21 @@ def run_body(argv, ctx):
     except Invalid as problem:
         lib().refuse(shown("%s is not a request the console runs: %s. Deny it with a reason: factory deny %s \"<reason>\""
                            % (rid, problem, rid)))
-    f, shown_print = req["fields"], fingerprint(req["raw"])
-    text, odd = visible(req["raw"].decode("utf-8"))
-    print("run request %s, fingerprint %s\n" % (rid, shown_print))
-    print(text.rstrip("\n"))
-    print()
-    if odd:
-        print("WARNING: %d characters that are not plain printable ASCII, written out above by code point." % odd)
-    owner = getpass.getuser()
-    print(shown("It runs as %s in %s, with bash -e: it stops at the first line that fails; a bare environment, stdin "
-                "from /dev/null.%s" % ("you (%s)" % owner if f["user"] == owner else f["user"], f["cwd"],
-                                       " Root asks for your password here." if f["user"] == "root" else "")))
-    runs_sudo = bool(SUDO_RE.search(req["block"]))
-    if runs_sudo:
-        print("WARNING: the block runs sudo itself. Your cached sudo login is dropped first (sudo -k), so it asks.")
+    shown_print = fingerprint(req["raw"])
+    print("\n".join(preview_lines(req)))
     sys.stdout.flush()
     if not ask("Run it?"):
         lib().refuse("not run: the request stays in the queue")
+    execute(config, req, path, shown_print)
+    ctx.commit = shown_print
+
+
+def execute(config, req, path, shown_print):
+    """Run a request the owner was shown with fingerprint shown_print, as `factory run` and the console both do (v13: one
+    way to run a request). The file is read again first and nothing runs if a byte changed. The block runs in the
+    ordinary terminal, its output there and in the log; then the named output, the verdict, the move to handled/ and the
+    result letter. Refuses (fleetlib.refuse) when the file changed or the run was interrupted. -> the exit code."""
+    f, rid = req["fields"], req["id"]
     try:
         now_raw = read_request(path)
     except (Invalid, OSError):
@@ -345,6 +387,8 @@ def run_body(argv, ctx):
     if now_raw is None or fingerprint(now_raw) != shown_print:
         lib().refuse("%s changed since it was shown (fingerprint %s); nothing ran. Read it again with factory run %s"
                      % (shown(rid), shown_print, shown(rid)))
+    owner = getpass.getuser()
+    runs_sudo = bool(SUDO_RE.search(req["block"]))
     bash, sudo = shutil.which("bash") or "/bin/bash", shutil.which("sudo") or "/usr/bin/sudo"
     command = [bash, "--noprofile", "--norc", "-e", "-c", req["block"]]
     if f["user"] != owner:
@@ -390,7 +434,7 @@ def run_body(argv, ctx):
     close(config, rid, verdict, shown_print)
     for line in file_result(config, req, verdict, log=log, output=output):
         print(line)
-    ctx.commit = shown_print
+    return code
 
 
 def write_output(config, name, text):
@@ -413,8 +457,15 @@ def deny_body(argv, ctx):
     if len(argv) != 2 or not argv[1].strip():
         lib().refuse('usage: factory deny <id> "<reason>"')
     config = lib().config()
-    rid, reason = argv[0], shown(" ".join(argv[1].split()))
-    path = path_of(config, rid)
+    rid = argv[0]
+    for line in deny(config, rid, path_of(config, rid), argv[1]):
+        print(line)
+
+
+def deny(config, rid, path, reason):
+    """Deny a request with a reason, as `factory deny` and the console both do (v13): the verdict `denied: <reason>`, the
+    move to handled/, the letter to the sender. Nothing runs. -> the lines to print."""
+    reason = shown(" ".join(reason.split()))
     try:
         raw = read_request(path)
     except (Invalid, OSError):
@@ -430,10 +481,6 @@ def deny_body(argv, ctx):
         named = mailnames.parse(rid + ".md")
         sender = named["sender"] if named else None
         if sender not in config.agents:
-            print(shown("the request's sender %s is no agent; no letter filed" % sender))
-            return
-        lines = file_result(config, (rid, sender, named["task"] if named else None, named["wo"] if named else None), verdict)
-    else:
-        lines = file_result(config, req, verdict)
-    for line in lines:
-        print(line)
+            return [shown("the request's sender %s is no agent; no letter filed" % sender)]
+        return file_result(config, (rid, sender, named["task"] if named else None, named["wo"] if named else None), verdict)
+    return file_result(config, req, verdict)

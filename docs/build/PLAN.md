@@ -215,6 +215,20 @@ names only, and one in `handled/` is a stale hold.
       one; Health and the Board know it.
 - [x] K5 · Release: CHANGELOG v12, all suites green with real counts, a pull request for the owner.
 
+## v13 · The run console you drive with the arrow keys (claude_code_dev's V13-BRIEF for the owner, 2026-11-01)
+
+Built in a cloud session on a branch; the owner merges and tags. The brief's milestones keep their numbers; commits are
+named `v13 K<n>`. No agent's files change.
+
+- [x] One way to run a request: `run_body` split into `entries`, `preview_lines`, `execute` and `deny`, which the plain
+      commands and the console both call; `test_fleetruns.py` unchanged and green.
+- [ ] K1 · `factory runs` opens the console on a terminal; `--list`, or no terminal, prints the list.
+- [ ] K2 · The preview and the choice: Back, Run, Deny; focus on Back; a second confirmation for root, another user
+      or sudo; what runs is what was shown.
+- [ ] K3 · Short ids for `factory run` and `factory deny`; row numbers in `runs --list`, never accepted as ids.
+- [ ] K4 · Tests: the state machine without a terminal, two pty tests of the real console.
+- [ ] K5 · Docs: `bin/README.md`, the usage text, the CHANGELOG's v13 entry; a pull request.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
