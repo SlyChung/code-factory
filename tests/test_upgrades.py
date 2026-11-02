@@ -146,7 +146,9 @@ class TestChangelogV13(unittest.TestCase):
             with self.subTest(heading=heading):
                 self.assertIn(heading, self.entry)
         for needle in ("every 2 s", "bell", "Back", "Run as root", "Run, with sudo", "a number is not an id",
-                       "factory runs --list", "No agent files change", "fleetruns.execute", "fleetruns.deny",
+                       "factory runs --list", "No agent's own files change", "fleetruns.execute", "fleetruns.deny",
+                       # the re-review of #4: the inspector's charter changed, and the agents restart for the mod
+                       "Restart the inspector", "factory restart",
                        "the run log", "plain ASCII", "Ctrl-C",
                        # the review of #4: one request runs once; a crash's leftover is listed; the verdicts pane
                        "running/", "running since", "move it back into the queue", "the newest ten", "error:",

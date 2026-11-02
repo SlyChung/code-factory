@@ -23,7 +23,9 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 The run console you drive with the arrow keys, from claude_code_dev's V13-BRIEF: the first factory's trades file real
 run requests now, and the owner asked for "a bash shell dedicated to this, updating, an interactive command line
-interface". **No agent files change,** so there is no `upgrades/v13.toml` and `factory apply kit v13` opens no window.
+interface". **No agent's own files change,** so there is no `upgrades/v13.toml` and `factory apply kit v13` opens no
+window: the inspector's charter gains a phrase for the bare `check:: vault`, and a charter is a kit page the agent
+imports, read again when it restarts.
 
 ### What v13 is
 
@@ -104,9 +106,13 @@ build, each logged in `docs/build/PROGRESS.md`:
 
 1. **`git -C <kit> checkout v13`, then `factory apply kit v13`.** It sends the vault a letter with v13's `factory:`
    line, to keep as a decision note. No manifest, so no window and no millwright.
-2. **Nothing to restart:** the console is the owner's command. Run `factory runs` in a terminal of its own.
+2. **Restart the inspector**, so it reads its charter's phrase for a bare `check:: vault`.
+3. **If `launcher.plugin_dirs` was left out, `factory restart`** the agents: they now start with the monitor's mod,
+   and the monitor sees their heartbeats. `factory verify` warns while no entry is the kit's mod.
+4. The console is the owner's command: run `factory runs` in a terminal of its own.
 
-What every factory sees: nothing new for the agents; for the owner, `factory runs` opens the console, and
+What every factory sees: the inspector proves a bare `check:: vault` on the whole vault, and agents carry the mod
+when the setting is left out; for the owner, `factory runs` opens the console, and
 `factory runs --list` prints the list.
 
 ## v12
