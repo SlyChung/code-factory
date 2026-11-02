@@ -811,6 +811,13 @@ def verify(argv, ctx, config):
             failures.append(repo)
         else:
             print("  ok   merge trigger %s" % repo)
+    if config.monitor.get("enabled"):
+        import factory_up_settings     # puts the kit's hooks/ on the path, for factory_config
+        import factory_config
+        mod = os.path.realpath(factory_up_settings.plugin_path(config, factory_config.MONITOR_MOD))
+        if not any(os.path.realpath(factory_up_settings.plugin_path(config, p)) == mod for p in config.launcher["plugin_dirs"]):
+            print("  WARN the monitor is on, but no launcher.plugin_dirs entry is the kit's mod (%s): agents start "
+                  "without it, and the monitor shows them with no heartbeat" % mod)
     if window:
         os.remove(path)
         print("window closed")

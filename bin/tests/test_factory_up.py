@@ -241,10 +241,23 @@ class TestUp(Sandbox):
         self.assertIsNone(self.launched()["builders"]["socket"])
         self.assertEqual(self.launched()["builders"]["agent"], "builders")
 
-    def test_no_plugin_dirs_sets_no_variable(self):
+    def test_an_unset_plugin_dirs_loads_the_kit_s_mod_when_the_monitor_is_on(self):
+        # the review of #4, item 4: the doc's default (factory.toml.md), which the code did not keep; the first converted
+        # factory's agents all read "no heartbeat"
+        self.run_up("up", "builders")
+        kit = os.path.dirname(BIN)
+        self.assertEqual(self.launched()["builders"]["plugins"], os.path.join(kit, "monitor", "mod"))
+        self.assertEqual(self.launched()["builders"]["agent"], "builders")
+
+    def test_an_empty_plugin_dirs_loads_none(self):
+        self.write_toml("plugin_dirs = []\n")
         self.run_up("up", "builders")
         self.assertIsNone(self.launched()["builders"]["plugins"])
-        self.assertEqual(self.launched()["builders"]["agent"], "builders")
+
+    def test_no_mod_when_the_monitor_is_off(self):
+        self.write_toml(extra='[monitor]\nenabled = false\n\n')
+        self.run_up("up", "builders")
+        self.assertIsNone(self.launched()["builders"]["plugins"])
 
     def test_claude_args_setting_then_continue_then_the_environment_override(self):
         self.write_toml('claude_args = "--verbose"\n')

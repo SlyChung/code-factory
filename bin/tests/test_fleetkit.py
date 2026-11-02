@@ -646,6 +646,24 @@ class VerifyTests(Kit):
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL merge trigger %s" % builders, out)
 
+    def test_verify_warns_when_the_monitor_is_on_and_no_plugin_dir_is_the_kit_s_mod(self):
+        # the review of #4, item 4: agents started without the mod show "no heartbeat", and nothing said why
+        self.repo("builders")
+        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.do_the_changes()
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("WARN", out, "unset: the kit's mod is the default")
+        with open(self.toml, "a") as h:
+            h.write('\n[launcher]\nplugin_dirs = ["plugins/extra"]\n')
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WARN", out)
+        self.assertIn(os.path.join("monitor", "mod"), out)
+        with open(self.toml, "a") as h:
+            h.write('\n[monitor]\nenabled = false\n')
+        self.assertNotIn("WARN", self.kit_cmd("verify")[1], "no monitor, no mod needed")
+
     def test_verify_reads_the_hook_paths_back(self):
         builders = self.repo("builders")
         self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
