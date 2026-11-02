@@ -408,7 +408,9 @@ class Check:
             where = os.path.join(root, box)
             if box.startswith(".") or not os.path.isdir(where) or os.path.islink(where):
                 continue
-            for into, folder in ((live, where), (handled, os.path.join(where, "handled"))):
+            # a run request claimed in the queue's running/ while it runs is still live (v13)
+            for into, folder in ((live, where), (live, os.path.join(where, "running")),
+                                 (handled, os.path.join(where, "handled"))):
                 try:
                     names = os.listdir(folder)
                 except OSError:
@@ -500,6 +502,12 @@ def named(config, paths):
             raise Refused("%s is outside the vault; the check reads the vault only" % shown(p))
         out.append(os.path.relpath(full, vault).replace(os.sep, "/"))
     return out
+
+
+def prove(config, paths):
+    """A `check:: vault` requirement, as the inspector proves it: the failures of `factory check vault <paths>`, the
+    whole vault for none (a bare check). Proven when this is empty."""
+    return check_vault(config, list(paths) or None)
 
 
 def check_vault(config, paths=None):

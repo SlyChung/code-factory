@@ -84,8 +84,8 @@ naming the command and an output file. When the owner runs it, the console write
 pokes you; read them as you would your own run. Until then, the requirement it proves is waiting on the
 owner, and you say so.
 
-**A requirement marked `check:: vault · <paths>` has no test:** run `factory check vault <paths>` and write its
-row as for one, `passing` or `failing`, with the vault's commit.
+**A requirement marked `check:: vault · <paths>` (bare, the whole vault) has no test:** run `factory check vault
+<paths>` and write its row as for one, `passing` or `failing`, with the vault's commit.
 
 ## Disclose your own slips
 

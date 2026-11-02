@@ -121,6 +121,45 @@ class TestChangelogV12(unittest.TestCase):
         self.assertFalse((REPO / "upgrades" / "v12.toml").exists())
 
 
+class TestChangelogV13(unittest.TestCase):
+    """The v13 release's CHANGELOG entry: the run console you drive with the arrow keys."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v13\n", 1)[1].split("\n## v12\n", 1)[0] if "\n## v13\n" in self.text else ""
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        import sys
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v13", "2026-11-01")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-01 factory: v13 \| The run console[^|]* \| kind: not mail \(console\) \| status: in force$")
+
+    def test_the_entry_lists_every_default_and_that_no_agent_files_change(self):
+        self.assertTrue(self.entry, "a ## v13 section above ## v12")
+        for heading in ("### What v13 is", "### Defaults taken, each reversible", "### Upgrading from v12"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("every 2 s", "bell", "Back", "Run as root", "Run, with sudo", "a number is not an id",
+                       "factory runs --list", "No agent files change", "fleetruns.execute", "fleetruns.deny",
+                       "the run log", "plain ASCII", "Ctrl-C",
+                       # the review of #4: one request runs once; a crash's leftover is listed; the verdicts pane
+                       "running/", "running since", "move it back into the queue", "the newest ten", "error:",
+                       # the review of #4, items 4 and 5
+                       "launcher.plugin_dirs", "<kit>/monitor/mod", "plugin_dirs = []", "a bare `check:: vault`",
+                       "supersedes"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.entry)
+
+    def test_no_manifest_for_v13(self):
+        self.assertFalse((REPO / "upgrades" / "v13.toml").exists())
+
+
 class TestRoundTrip(unittest.TestCase):
     """A factory made fresh at this release passes every check v10's manifest makes."""
 

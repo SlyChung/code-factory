@@ -80,8 +80,18 @@ class OneParser(unittest.TestCase):
         reqs = vaultnotes.parse_task(chore, "clock-t6")["requirements"]
         self.assertEqual([r["check"] for r in reqs], [["Specs/The Tick Clock.md"],
                                                       ["Specs/The Tick Clock.md", "Specs/Interfaces/Store to Ledger.md"], None])
+        # v13, the review of #4, item 5: a bare `check:: vault` is the whole vault, as the command with no path is
+        bare = vaultnotes.parse_task(chore.replace("check:: vault · Specs/The Tick Clock.md\n", "check:: vault\n"), "clock-t6")
+        self.assertEqual(bare["requirements"][0]["check"], [])
         with self.assertRaises(vaultnotes.Malformed):
-            vaultnotes.parse_task(chore.replace("check:: vault · Specs/The Tick Clock.md\n", "check:: vault\n"), "clock-t6")
+            vaultnotes.parse_task(chore.replace("check:: vault · Specs/The Tick Clock.md\n", "check:: lint\n"), "clock-t6")
+
+    def test_a_goal_carrying_a_bare_vault_check(self):
+        import vaultnotes
+        goal = ('---\ntype: goal\nid: clock-g2\nspec: []\ntarget: 2026-11\nafter: []\nstate: working\ntags: [goal]\n---\n\n'
+                '# clock-g2 · The vault is in shape\n\n## Requirements\n\n'
+                '- The whole vault passes the vault check. ^clock-g2-r1\n  check:: vault\n')
+        self.assertEqual([r["check"] for r in vaultnotes.parse_goal(goal, "clock-g2")["requirements"]], [[]])
 
 
 if __name__ == "__main__":

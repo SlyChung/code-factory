@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v13 | at the tag | The run console you drive with the arrow keys | console | proposed |
 | v12 | at the tag | The vault check: `factory check vault` proves a vault chore | check | proposed |
 | v11 | at the tag | The monitor for draft 3: the board, the roadmap, the run queue | monitor | proposed |
 | v10 | at the tag | Draft 3: the spec and the board, tests before code, the read hook, run requests, the merge trigger | roles | proposed |
@@ -17,6 +18,96 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v13
+
+The run console you drive with the arrow keys, from claude_code_dev's V13-BRIEF: the first factory's trades file real
+run requests now, and the owner asked for "a bash shell dedicated to this, updating, an interactive command line
+interface". **No agent files change,** so there is no `upgrades/v13.toml` and `factory apply kit v13` opens no window.
+
+### What v13 is
+
+- **`factory runs` on a terminal opens the console** (`bin/fleetconsole.py`, standard library `curses`). When stdin and
+  stdout are both terminals and no `--list` is given; otherwise it prints the list as before. It refuses inside an
+  agent session, as every owner's command does.
+  - **The list:** one row per request, numbered in the queue's order: the number, the task, the sender, `ROOT` (or
+    `sudo` when the block calls sudo) and the purpose, cut to the screen. An invalid request shows `invalid:` and the
+    reason, and can only be denied.
+  - **It stays live:** it polls the queue every 2 s and redraws; the selection follows its request by id; a request
+    that arrives while it is open is marked `new` until selected, and the bell rings once for it.
+  - **Keys:** Up/Down or `j`/`k`, `1`–`9`, Enter, `d`, `h` (the last ten verdicts), `q` or Esc. A footer names them and
+    shows the last action's result.
+- **The preview** shows the request exactly as `factory run` shows it (`fleetruns.preview_lines`: the file through
+  `visible()`, the fingerprint, the warnings, who it runs as and where), scrolling with Up/Down and PgUp/PgDn, with
+  three buttons, Back, Run and Deny. A request that runs as root, as another user, or calls sudo asks once more:
+  Back / `Run as root` (`Run as <user>`, `Run, with sudo`). If the file changes while it is open, only Back is offered.
+- **One way to run a request.** `run_body` is split into `fleetruns.entries`, `fleetruns.preview_lines`,
+  `fleetruns.execute` (the second read and fingerprint check, the run, the log, the output, `handled/`, the letter) and
+  `fleetruns.deny`; `factory run`, `factory deny` and the console all call them. Run leaves the full screen and runs in the ordinary terminal, so sudo
+  can ask for a password, the output scrolls and Ctrl-C interrupts as before; it prints `exit N; log ...` and waits for
+  Enter. Each run and denial from the console goes to the run log as `factory run` and `factory deny` do.
+- **A request runs once** (the review of #4). `fleetruns.execute` and `fleetruns.deny` first claim the request by one
+  rename into the queue's `running/`, then read the claimed copy for the fingerprint check; `close()` moves it from
+  there to `handled/`. A second run or a denial, from another console or another terminal, finds nothing to take and
+  refuses ("already being run or denied; nothing ran"). A changed file or Ctrl-C puts it back in the queue. The
+  console and `factory runs --list` show a request in `running/` as `running since …`; the vault check counts a hold on
+  one as live. Agents cannot write there (the fence's RUNS rule).
+- **The monitor's mod loads by default** (the review of #4, found live on the first converted factory). With the
+  monitor on and `launcher.plugin_dirs` left out, `factory up` now loads `<kit>/monitor/mod`, as
+  `docs/build/factory.toml.md` always said; the code gave none, so every agent read "no heartbeat" while weekly usage,
+  read from the meter, still looked right. An explicit `plugin_dirs = []` still loads none, and with the monitor off
+  nothing is loaded. `factory verify` warns when the monitor is on and no `plugin_dirs` entry is the kit's mod.
+- **A bare `check:: vault` is the whole vault** (the review of #4, from the first factory's `issues` mailbox): a goal
+  can now state "the whole vault passes the vault check" as a requirement, proven by `factory check vault` with no
+  path. `check:: vault · <path> · ...` is unchanged, and so is the inspector's rule. This supersedes v12's note (K4)
+  that a check with no path is malformed: a bare `check:: vault` now names the whole vault, and a `check::` of another
+  kind is still malformed.
+- **Short ids.** `factory run` and `factory deny` take any part of an id that names exactly one request (`builders`,
+  `clock-t2`); several are refused with the matches listed, none is refused. The prompt still shows the full id and
+  the file.
+- **`factory runs --list`** numbers its rows, for reading.
+- **Found on the way:** the console parsed a request again before running it, so a file changed after the preview and
+  changed back before the second read would have run bytes never shown; it now runs only when the bytes it parsed carry
+  the fingerprint that was shown. Ctrl-C on the list ended in a traceback; it now closes the console. From the review
+  of #4: an error that is not a refusal (an `OSError` from a letter or the output file) left the console as a
+  traceback with no run-log line; it is now shown and logged as `error: …`, and the console goes on. The verdicts pane
+  read every verdict in `handled/` on every poll; it now reads the newest ten, by `lstat`, and only while it is open.
+
+### Defaults taken, each reversible
+
+From the brief: the console polls every 2 s; the bell is on, once per new request; the focus starts on Back, in the
+preview and in the second confirmation; root, another user and sudo ask once more; short ids are accepted. From the
+build, each logged in `docs/build/PROGRESS.md`:
+
+- **A number is not an id:** a part made only of digits is refused ("a number is not an id"), since the rows of
+  `factory runs --list` renumber and a number would match dates and work orders.
+- **The plain list is unchanged:** off a terminal, `factory runs` prints today's lines byte for byte; only
+  `factory runs --list` adds the numbers.
+- **The second confirmation's labels:** `Run as root`, `Run as <user>`, and `Run, with sudo` for a block that calls
+  sudo as the owner.
+- **Esc in a request** goes back to the list; in the reason line it cancels; on the list it quits.
+- **When the selected request goes,** the selection moves to the row that took its place, or the last one.
+- **The console's own text is plain ASCII** (a request already is, through `visible()`), so it draws the same in any
+  locale.
+- **A request a crash leaves in `running/`** (the console or `factory run` killed mid-run) stays there, listed as
+  `running since …`; nothing runs or denies it from there, and `factory run` names it. To run it again,
+  move it back into the queue by hand; to drop it, move it into `handled/`. Nothing does either by itself, since only
+  the owner knows whether the block finished.
+- **The plain list** (`factory runs` off a terminal) leaves out requests in `running/`, so it stays v12's, line for
+  line; `factory runs --list` shows them.
+- **`launcher.plugin_dirs` left out** means `["<kit>/monitor/mod"]` while the monitor is on, `[]` while it is off;
+  set it to `[]` to load none with the monitor on.
+- **The run log** gets one line for each run and each denial from the console, as `factory run` and `factory deny`,
+  besides the line for `factory runs` itself.
+
+### Upgrading from v12
+
+1. **`git -C <kit> checkout v13`, then `factory apply kit v13`.** It sends the vault a letter with v13's `factory:`
+   line, to keep as a decision note. No manifest, so no window and no millwright.
+2. **Nothing to restart:** the console is the owner's command. Run `factory runs` in a terminal of its own.
+
+What every factory sees: nothing new for the agents; for the owner, `factory runs` opens the console, and
+`factory runs --list` prints the list.
 
 ## v12
 

@@ -14,8 +14,9 @@ below; their old names keep working as aliases until a factory is converted.
 
 | `factory ...` | Old name | What |
 |---|---|---|
-| `runs` | — | The run requests waiting: id, task, sender, ROOT when it runs as root, purpose; an invalid one says why |
-| `run <id>` | — | Shows the request verbatim (every character that is not plain printable ASCII written out by code point) with its fingerprint, asks, checks the fingerprint again, runs it as its `user` (sudo for root or another user) in its `cwd` with `bash -e`, logs the output beside the run log, writes `output:` if named, mails the exit code and the log's path to the sender and `notify:`, and moves the request to `runs/handled/` with its verdict. `fleetruns.py` |
+| `runs` | — | On a terminal, the console: the run requests waiting, live, driven with the arrow keys (the keys are below). `fleetconsole.py` |
+| `runs --list` | — | The run requests waiting, numbered for reading: id, task, sender, ROOT when it runs as root, purpose; an invalid one says why. Off a terminal, `runs` prints the same without the numbers |
+| `run <id>` | — | `<id>` is any part of an id that names one request (`builders`, `clock-t2`); several are refused with the matches listed, and a number is never an id. Shows the request verbatim (every character that is not plain printable ASCII written out by code point) with its fingerprint, asks, checks the fingerprint again, runs it as its `user` (sudo for root or another user) in its `cwd` with `bash -e`, logs the output beside the run log, writes `output:` if named, mails the exit code and the log's path to the sender and `notify:`, and moves the request to `runs/handled/` with its verdict. `fleetruns.py` |
 | `deny <id> "<reason>"` | — | Mails `denied: <reason>` to the sender and moves the request to `runs/handled/` |
 | `check vault [path ...] [--json]` | — | Checks the vault, or those notes, against `method/spec-system.md`: layout, spec pages, board notes, decisions and questions, links, caps. One line a failure (`path:line: rule: what was found`); exit 0 passes, 1 fails, 2 refused (the settings, a path outside the vault). Read-only, and no run log; the vault may run it. `fleetcheck.py` |
 | `init [--yes] [--dry-run]` | `factory-init [--apply]` | Seven questions, each with its default in brackets (Enter takes it): project name, owner name, owner mailbox, vault folder, factory folder, mail folder, timezone. Writes `<factory folder>/factory.toml`, then the vault's skeleton (`Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, the folders of `method/spec-system.md`, and `Conformance/` as the inspector's own repository, ignored by the vault's) and every agent's files; prints the whole plan and asks `Create? [Y/n]`. `--yes` takes every default without asking. A folder that already has a factory is set up from its file, asking nothing. Never overwrites; no run log. `fleetagent.py` |
@@ -29,6 +30,29 @@ below; their old names keep working as aliases until a factory is converted.
 
 The managed settings refuse `factory apply`, `verify`, `repo-new` and `env-promote` to every agent, as they
 refuse the old names.
+
+### The run console's keys
+
+`factory runs` on a terminal polls the queue every 2 s; the selection follows its request, and a new one is marked
+`new` and rings the bell once. Run and Deny go the way `factory run` and `factory deny` go (`fleetruns.execute`,
+`fleetruns.deny`).
+
+| Key | On the list | In a request |
+|---|---|---|
+| Up/Down or `j`/`k` | move | scroll; PgUp/PgDn a page |
+| `1`–`9` | jump to that row | — |
+| Enter | open the request, shown as `factory run` shows it | press the button in focus: Back, Run or Deny. The focus starts on Back; root, another user or sudo asks once more |
+| Left/Right | — | move between the buttons |
+| `d` | deny the selected request: a reason on one line, Enter files it, Esc cancels | — |
+| `h` | show or hide the last ten verdicts | — |
+| `q` or Esc | quit | back to the list |
+
+Run leaves the full screen and runs in the ordinary terminal, so sudo can ask for a password and Ctrl-C interrupts;
+it prints `exit N; log …` and waits for Enter.
+
+A request is claimed into the queue's `running/` while it runs or is denied, so it runs once however many consoles
+or terminals reach for it. One a crash leaves there is listed as `running since …`; move it back into the queue to run
+it again.
 
 ## The rest
 

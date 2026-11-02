@@ -25,6 +25,7 @@ CORE = ("vault", "orchestrator", "inspector")  # one of each in every factory, n
 VAULT_PAGES = ("Home.md", "Rules.md", "Components.md", "Glossary.md")
 VAULT_FOLDERS = ("Specs", "Specs/Interfaces", "Board", "Board/Goals", "Board/Tasks", "Decisions", "Conformance",
                  "Questions", "Design")
+MONITOR_MOD = "<kit>/monitor/mod"     # the agents' mod, as launcher.plugin_dirs names it
 VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decisions": "Decisions"}  # decisions: v11, the monitor
 # [vault] keys v10 retired: the audience folders went with the read hook, which decides who reads what.
 VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
@@ -190,6 +191,10 @@ class Config:
         self.monitor.setdefault("tmux_session", self.launcher["session_prefix"] + "monitor")
         self.monitor.setdefault("socket", "$XDG_RUNTIME_DIR/%s-monitor/mod.sock" % self.slug)
         self.monitor.setdefault("history_db", "$XDG_STATE_HOME/%s-monitor/history.sqlite3" % self.slug)
+        # launcher.plugin_dirs left out: the kit's mod while the monitor is on, as docs/build/factory.toml.md says (the
+        # review of #4: the code gave none, and every agent read "no heartbeat"); an explicit [] still means none
+        if "plugin_dirs" not in (data.get("launcher") or {}):
+            self.launcher["plugin_dirs"] = [MONITOR_MOD] if self.monitor.get("enabled") else []
 
         # agents: one table per stem, plus the core agents the file leaves out
         agents = data.get("agents", {})

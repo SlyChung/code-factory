@@ -169,12 +169,12 @@ def title_and_requirements(body, nid):
 
 
 def check_paths(value):
-    """`vault · Specs/The Tick Clock.md · Home.md` -> the paths: the notes a vault chore's requirement is proven on."""
+    """`vault · Specs/The Tick Clock.md · Home.md` -> the paths: the notes a vault chore's requirement is proven on. A
+    bare `vault` -> [], the whole vault, as `factory check vault` with no path (v13; v12 refused it)."""
     kind, *paths = [p.strip() for p in value.split("·")]
-    paths = [p for p in paths if p]
-    if kind not in CHECKS or not paths:
-        raise Malformed("a check:: line is not `check:: vault · <path> · ...`")
-    return paths
+    if kind not in CHECKS:
+        raise Malformed("a check:: line is not `check:: vault`, bare or with `· <path> · ...`")
+    return [p for p in paths if p]
 
 
 def _date(value, what):
