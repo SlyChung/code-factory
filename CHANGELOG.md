@@ -52,6 +52,16 @@ interface". **No agent files change,** so there is no `upgrades/v13.toml` and `f
   refuses ("already being run or denied; nothing ran"). A changed file or Ctrl-C puts it back in the queue. The
   console and `factory runs --list` show a request in `running/` as `running since …`; the vault check counts a hold on
   one as live. Agents cannot write there (the fence's RUNS rule).
+- **The monitor's mod loads by default** (the review of #4, found live on the first converted factory). With the
+  monitor on and `launcher.plugin_dirs` left out, `factory up` now loads `<kit>/monitor/mod`, as
+  `docs/build/factory.toml.md` always said; the code gave none, so every agent read "no heartbeat" while weekly usage,
+  read from the meter, still looked right. An explicit `plugin_dirs = []` still loads none, and with the monitor off
+  nothing is loaded. `factory verify` warns when the monitor is on and no `plugin_dirs` entry is the kit's mod.
+- **A bare `check:: vault` is the whole vault** (the review of #4, from the first factory's `issues` mailbox): a goal
+  can now state "the whole vault passes the vault check" as a requirement, proven by `factory check vault` with no
+  path. `check:: vault · <path> · ...` is unchanged, and so is the inspector's rule. This supersedes v12's note (K4)
+  that a check with no path is malformed: a bare `check:: vault` now names the whole vault, and a `check::` of another
+  kind is still malformed.
 - **Short ids.** `factory run` and `factory deny` take any part of an id that names exactly one request (`builders`,
   `clock-t2`); several are refused with the matches listed, none is refused. The prompt still shows the full id and
   the file.
@@ -85,6 +95,8 @@ build, each logged in `docs/build/PROGRESS.md`:
   the owner knows whether the block finished.
 - **The plain list** (`factory runs` off a terminal) leaves out requests in `running/`, so it stays v12's, line for
   line; `factory runs --list` shows them.
+- **`launcher.plugin_dirs` left out** means `["<kit>/monitor/mod"]` while the monitor is on, `[]` while it is off;
+  set it to `[]` to load none with the monitor on.
 - **The run log** gets one line for each run and each denial from the console, as `factory run` and `factory deny`,
   besides the line for `factory runs` itself.
 

@@ -93,12 +93,13 @@ def test_one_commit_per_tick_with_observations():
 
 - **Tests come first,** each failing on the current code: the tests and the pending list are committed
   alone, before any code.
-- **A requirement the code already meets** gets `@pytest.mark.req("clock-t2-r1", existing=True)`, which
-  passes; the inspector confirms it as already met.
+- **A requirement the code already meets** gets `@pytest.mark.req("clock-t2-r1", existing=True)`; the
+  inspector confirms it as already met.
 - **A test that needs root, a network or real data** is marked `run:: owner` on the requirement and
   `@pytest.mark.req("clock-t2-r3", run="owner")` on the test.
-- **A vault chore's requirement names the vault check, not a test:** `check:: vault · <paths>` under it. The
-  inspector runs `factory check vault <paths>` and writes its row.
+- **A vault chore's requirement names the vault check, not a test:**
+  `check:: vault · <paths>`, or bare: the whole vault. The inspector runs `factory check vault <paths>` and writes its
+  row.
 - **The inspector accepts the tests commit, and the tests are frozen:** the code is written until they pass,
   never changing them. **Frozen is checked by the inspector's diff** against the commit it accepted.
 - **No untagged test.** One is a finding, reported to the vault.

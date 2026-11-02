@@ -146,6 +146,7 @@ class TestDraft3Charters(unittest.TestCase):
         text = self.charter("inspector")
         self.assertIn("check:: vault", text)
         self.assertIn("factory check vault", text)
+        self.assertIn("bare, the whole vault", text)          # v13, the review of #4, item 5
 
     def test_a_vault_chore_is_the_vault_s(self):
         # v12, the owner's call of 2026-11-01: the vault claims a component: vault task and asks the inspector for

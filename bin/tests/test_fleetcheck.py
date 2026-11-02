@@ -233,9 +233,16 @@ class VaultChecks(Vault):
         self.edit(self.T6, "check:: vault · Specs/The Tick Clock.md\n- Both", "check:: lint · Specs/The Tick Clock.md\n- Both")
         self.assertFails("board.malformed", self.T6, found="check::")
 
-    def test_a_check_that_names_no_path_is_malformed(self):
-        self.edit(self.T6, "check:: vault · Specs/The Tick Clock.md\n- Both", "check:: vault\n- Both")
-        self.assertFails("board.malformed", self.T6, found="check::")
+    def test_a_bare_check_is_the_whole_vault(self):
+        # v13, the review of #4, item 5: it was malformed in v12; the command with no path checks the whole vault
+        self.edit("Board/Goals/clock-g2.md", "within one tick. ^clock-g2-r1\n",
+                  "within one tick. ^clock-g2-r1\n- The whole vault passes the vault check. ^clock-g2-r2\n  check:: vault\n")
+        self.assertEqual(self.failures(), [], "the goal reads, and the toy vault passes")
+        import fleetcheck
+        self.assertEqual(fleetcheck.prove(self.config(), []), [], "proven: nothing failed")
+        self.edit("Home.md", "[[Glossary]]", "[[Glosary]]")
+        self.assertTrue(any(f["rule"] == "link.unresolved" for f in fleetcheck.prove(self.config(), [])))
+        self.assertEqual(fleetcheck.prove(self.config(), ["Glossary.md"]), [], "with paths, those notes only")
 
 
 class DecisionsAndQuestions(Vault):

@@ -504,6 +504,12 @@ def named(config, paths):
     return out
 
 
+def prove(config, paths):
+    """A `check:: vault` requirement, as the inspector proves it: the failures of `factory check vault <paths>`, the
+    whole vault for none (a bare check). Proven when this is empty."""
+    return check_vault(config, list(paths) or None)
+
+
 def check_vault(config, paths=None):
     """-> the failures, each {path, line, rule, found}; with paths, only those in the named notes."""
     wanted = named(config, paths) if paths else None    # refused before anything is read

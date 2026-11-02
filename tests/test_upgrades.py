@@ -149,7 +149,10 @@ class TestChangelogV13(unittest.TestCase):
                        "factory runs --list", "No agent files change", "fleetruns.execute", "fleetruns.deny",
                        "the run log", "plain ASCII", "Ctrl-C",
                        # the review of #4: one request runs once; a crash's leftover is listed; the verdicts pane
-                       "running/", "running since", "move it back into the queue", "the newest ten", "error:"):
+                       "running/", "running since", "move it back into the queue", "the newest ten", "error:",
+                       # the review of #4, items 4 and 5
+                       "launcher.plugin_dirs", "<kit>/monitor/mod", "plugin_dirs = []", "a bare `check:: vault`",
+                       "supersedes"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.entry)
 
