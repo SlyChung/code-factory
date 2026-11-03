@@ -235,9 +235,9 @@ Built in a cloud session on a branch; the owner merges and tags. The brief's mil
 named `v14 K<n>`. Agents' files change (the millwright's settings), so there is an `upgrades/v14.toml`.
 
 - [x] K1 · `method/foundations.md`: the eight rules no change may break, the millwright's yardstick.
-- [ ] K3 · `method/working-with-the-owner.md` and the charters citing it; `factory check vault --ready <goal>`; the
+- [x] K3 · `method/working-with-the-owner.md` and the charters citing it; `factory check vault --ready <goal>`; the
       fence's gate on opening a goal; the vault's one letter a day; the drain's nudge toward the vault.
-- [ ] K2 · The millwright keeps the rules current: `a rules edit`, the `issues` mailbox, a standing session, the
+- [x] K2 · The millwright keeps the rules current: `a rules edit`, the `issues` mailbox, a standing session, the
       fence's lane for repositories' `CLAUDE.md` below the import, the harness proof.
 - [ ] K4 · Setup in two batches per goal: the `setup::` block, `batch:`, the console runs a batch, the reinstall
       check, the `$?` refusal.

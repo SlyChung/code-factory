@@ -202,11 +202,27 @@ class TestDraft3Charters(unittest.TestCase):
         self.assertIn("`an inspection`", self.charter("orchestrator"))
         self.assertIn("`an inspection`", self.charter("inspector"))
 
-    def test_millwright_has_no_inbox_and_reads_issues(self):
-        text = self.charter("millwright")
-        for needle in ("no inbox", "`issues`", "the read hook", "never write the vault's content"):
+    def test_the_millwright_is_a_standing_session_whose_inbox_is_issues(self):
+        # v14, K2: no longer spawned for a job; idle until a letter in issues, one letter one job
+        text = " ".join(self.charter("millwright").split())
+        for needle in ("standing session", "Your inbox is the factory's `issues` mailbox", "the read hook",
+                       "never write the vault's content", "One letter is one job"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
+        self.assertNotIn("no inbox", text)
+
+    def test_the_millwright_keeps_the_rules_current(self):
+        # v14, K2: the fourth job, its test, what it may write, and what it refuses
+        text = " ".join(self.charter("millwright").split())
+        for needle in ("Rules upkeep", "`a rules edit`", "would any agent behave differently after this edit?",
+                       "maintenance", "a change of meaning", "ask the vault", "One commit per repository",
+                       "a line for the vault's digest", "refused, with the reason", "below their first import line",
+                       "`a fix in the kit`", "never touches GitHub", "method/foundations.md", "the console"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        for kept in ("You never author a change to the kit", "The charters"):
+            with self.subTest(kept=kept):
+                self.assertIn(kept, text)
 
 
 class TestRepositoryTemplate(unittest.TestCase):
@@ -243,11 +259,9 @@ class TestSettings(unittest.TestCase):
         for t in TYPES:
             s = self.load(t)
             with self.subTest(type=t):
-                if t == "millwright":
-                    self.assertNotIn("hooks", s)
-                else:
-                    cmd = s["hooks"]["Stop"][0]["hooks"][0]["command"]
-                    self.assertEqual(cmd, "{{hooks}}/drain_inbox/drain-inbox.sh --config {{config}} {{stem}}")
+                # v14, K2: the millwright too, a standing session whose mailbox is issues
+                cmd = s["hooks"]["Stop"][0]["hooks"][0]["command"]
+                self.assertEqual(cmd, "{{hooks}}/drain_inbox/drain-inbox.sh --config {{config}} {{stem}}")
 
     def test_committers_cannot_commit_all(self):
         for t in ("trade",):

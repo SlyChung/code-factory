@@ -12,7 +12,7 @@
 # Every new env is built at naming.python, the factory's floor. Do not raise it here to work around a
 # package; a repository that cannot run on the floor is a finding to resolve.
 #
-# The millwright is spawned for a job, not run standing: a bare `up` leaves it out; `up millwright` starts it.
+# The millwright is a standing session (v14), idle until a letter in issues: a bare `up` starts it with the rest.
 #
 # Commands: up | down | restart | status | envs | attach
 #
@@ -60,13 +60,11 @@ check_names() {
 # Emits: name<TAB>dir<TAB>env<TAB>model<TAB>type, env "-" when none.
 roster() { [ -n "$ROSTER" ] && printf '%s\n' "$ROSTER"; }
 
-# Filter the roster to the names given (all of it if none). With BARE_UP=1 and no names, the
-# millwright is left out.
+# Filter the roster to the names given (all of it if none).
 selected() {
   local name dir env model type hit=0
   if [ "$#" -eq 0 ]; then
     while IFS=$'\t' read -r name dir env model type; do
-      [ "${BARE_UP:-0}" = "1" ] && [ "$type" = "millwright" ] && continue
       printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$dir" "$env" "$model" "$type"
     done < <(roster)
     return
@@ -268,7 +266,7 @@ cmd_up() {
     [ "$first" -eq 1 ] || sleep "$STAGGER"
     first=0
     start_one "$name" "$dir" "$(env_of "$env")" "$model" || rc=1
-  done < <(BARE_UP=1 selected "$@")
+  done < <(selected "$@")
   return "$rc"
 }
 
@@ -341,7 +339,7 @@ usage() {
 usage: $(basename "$0") <command> [args]
 
   up [-c] [names...]      start agents (skips ones already up; -c continues the last conversation;
-                          with no names, every agent but the millwright)
+                          with no names, every agent, the millwright too)
   down [names...]         /exit then close the session; reports clean vs KILLED
   restart <names...>      use after an overlay or a charter changes
   status [names...]       up / down / shell(!) per agent, and flags missing directories

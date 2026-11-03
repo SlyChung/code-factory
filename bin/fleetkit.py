@@ -592,11 +592,19 @@ def millwright_of(config):
 
 
 def spawn_millwright(config, stem, release, window):
-    """Start the millwright's session with its job as the first prompt, through the launcher."""
+    """The millwright's job: as the first prompt of its session, through the launcher; or, when the session is already
+    running (v14: a standing session, idle until a letter in issues), as a letter in issues from the owner, poked."""
+    import fleetagent
     prompt = ("Install kit release %s. Apply each change in %s/upgrades/%s.toml to every agent it names, then read each one "
               "back. The update window lets you write exactly those %d files until %s. Report what you changed, and anything "
               "you could not, in one letter to the owner's mailbox, then end. The owner runs the verify step."
               % (release, KIT, release, len(window["paths"]), time.strftime("%H:%M", time.localtime(window["expires_at"]))))
+    if config.session(stem) in fleetagent.tmux_sessions():
+        path = fleetagent.file_letter(config, stem, "install kit %s" % release, "Install kit release %s" % release,
+                                      "a reply: what you changed, once the update window's changes read back", prompt,
+                                      next_free=True)
+        print("  the millwright is running: its job is %s; %s" % (path, fleetagent.poke(config, stem, None, path)))
+        return
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
     if r.returncode != 0:

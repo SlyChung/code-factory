@@ -51,6 +51,7 @@ RULES = {
     "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/; nobody edits, moves or deletes one",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
+    "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
 }
 BOARD = ("Board/Goals", "Board/Tasks")   # v14: the board notes whose state the fence reads (READY)
@@ -116,6 +117,8 @@ class Fence:
         self.mem_base = os.path.join(os.path.realpath(home), config.fence["memory_projects_dir"])
         self.mem_slug = self.repo.replace("/", "-").replace("_", "-")
         self.all_corr = entry["all_correspondence"]
+        self.own_box = config.mailbox(agent)          # v14: the millwright's is issues
+        self._upkeep = None                           # v14: a crew CLAUDE.md whose new text the fence has read and passed
         self.corr = config.correspondence
         self.broadcast, self.handled = config.layout["broadcast"], config.layout["handled"]
         self.runs = config.layout["runs"]
@@ -212,6 +215,9 @@ class Fence:
         protected = any(x in self.policy_files or self.under(x, k) for x in (literal, real) for k in self.kit_hooks)
         if not protected and op != "delete" and not makes_directory and real in self.window_paths():
             return
+        # 0b'. v14: the millwright's rules upkeep, a crew repository's CLAUDE.md whose new text judge_upkeep has read
+        if self.kind == "millwright" and op in ("write", "modify") and self._upkeep is not None and real == self._upkeep:
+            return
         # 0c. deleting a folder deletes what it holds: each protected file or folder below it is judged as a delete of
         # its own first (a link is removed as itself, never followed)
         if op == "delete" and os.path.isdir(literal) and not os.path.islink(literal):
@@ -279,7 +285,7 @@ class Fence:
                 if op == "delete":
                     raise Refusal("BROADCAST_DELETE", "%s is in the broadcast folder; lane: edit in place only" % real)
                 return
-            if parts[0] == self.agent or self.all_corr:
+            if parts[0] == self.own_box or self.all_corr:
                 return
             if len(parts) == 1:
                 raise Refusal("OUT_OF_LANE", "%s is in the mail folder but not in a mailbox; lane missed: your own mailbox is %s/%s/" % (real, self.corr, self.agent))
@@ -347,6 +353,8 @@ class Fence:
                 raise Refusal("FAIL_CLOSED", "tool_input of a %s call is not an object" % tool)
             path = inp.get(WRITERS[tool])
             op = "write" if tool == "Write" else "modify"
+            if getattr(self, "kind", None) == "millwright" and isinstance(path, str) and path:
+                self.judge_upkeep(tool, inp, path)
             self.judge(path, op)
             if getattr(self, "kind", None) == "vault":
                 self.judge_vault_content(tool, inp, path)
@@ -396,15 +404,62 @@ class Fence:
         for u in scan.unresolved:
             if u.operation in WRITE_OPS or u.operation == "exec":
                 raise Refusal("UNRESOLVED", "unresolved %s: %s. The fence reads command text only; it cannot see what a script or program opens, and does not pretend to." % (u.operation, u.note))
+        names = {seen.name for seen in scan.commands}
         for a in scan.accesses:
             if a.operation not in WRITE_OPS:
                 continue
+            if getattr(self, "kind", None) == "millwright":
+                literal, real = self.resolve(a.path)
+                if real in self.crew_claude_mds() or literal in self.crew_claude_mds():
+                    raise Refusal("RULES_UPKEEP", "%s is a crew repository's CLAUDE.md; lane missed: the Write or Edit tool, "
+                                  "whose new text the fence can read" % real)
+                # git's own writes in a crew repository, for the commit of its rules edit (v14)
+                if a.operation == "modify" and names == {"git"} | (names & {"cd"}) and real in self.crew_repos():
+                    continue
             self.judge(a.path, a.operation, bool(a.makes_directory))
             for dest in (a.move_to or []):
                 self.judge(dest, "create")
             if getattr(self, "kind", None) == "vault":
                 for path, op in [(a.path, a.operation)] + [(d, "create") for d in (a.move_to or [])]:
                     self.judge_vault_bash(path, op)
+
+    # ---------------------------------------------------------------- v14, K2: the millwright's rules upkeep
+    def crew_repos(self):
+        return {os.path.dirname(g) for g in self.crew_gits()}
+
+    def crew_claude_mds(self):
+        return {os.path.join(r, "CLAUDE.md") for r in self.crew_repos()}
+
+    def judge_upkeep(self, tool, inp, raw):
+        """A crew repository's CLAUDE.md, written below its first import line and nothing else: every line up to and
+        including the first import (a line starting with @) unchanged, no import added or removed below it, and no
+        import in a file that had none. Passed, the write is in the millwright's lane (judge, 0b')."""
+        literal, real = self.resolve(raw)
+        if real not in self.crew_claude_mds():
+            return
+        try:
+            with open(real, encoding="utf-8") as handle:
+                before = handle.read()
+        except FileNotFoundError:
+            raise Refusal("RULES_UPKEEP", "%s does not exist; lane missed: an edit of a CLAUDE.md that is there, nothing new"
+                          % real)
+        except (OSError, UnicodeDecodeError):
+            raise Refusal("RULES_UPKEEP", "%s cannot be read, so the fence cannot tell what the write changes; lane missed: "
+                          "none" % real)
+        after = self.written_text(tool, inp, before)
+        if after is None:
+            raise Refusal("RULES_UPKEEP", "%s: the fence cannot apply this %s to the file; lane missed: write it whole with "
+                          "the Write tool, its import line kept" % (real, tool))
+        old, new = before.split("\n"), after.split("\n")
+        imports = lambda lines: [l for l in lines if l.startswith("@")]
+        first = next((i for i, l in enumerate(old) if l.startswith("@")), None)
+        if first is not None and new[:first + 1] != old[:first + 1]:
+            raise Refusal("RULES_UPKEEP", "%s: the write changes the file at or above its import line; lane missed: below "
+                          "line %d, the import line is the update window's" % (real, first + 1))
+        if imports(new) != imports(old):
+            raise Refusal("RULES_UPKEEP", "%s: the write adds or removes an import line; lane missed: references below the "
+                          "import, never a rule imported" % real)
+        self._upkeep = real
 
     # ---------------------------------------------------------------- v14, K3: the vault's gate and its letters
     def board_note(self, real):

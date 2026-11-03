@@ -178,6 +178,26 @@ class Kit(unittest.TestCase):
 
 
 class ApplyTests(Kit):
+    def test_a_standing_millwright_gets_the_job_as_a_letter_in_issues(self):
+        # v14, K2: the millwright is a standing session; when it runs, the install is a letter in issues and a poke
+        with open(os.path.join(self.fakes, "tmux"), "w") as h:
+            h.write("#!/bin/sh\necho \"tmux $*\" >> \"$FAKE_CALLS\"\n"
+                    "[ \"$1\" = list-sessions ] && echo toyworks-wright\nexit 0\n")
+        os.chmod(os.path.join(self.fakes, "tmux"), 0o755)
+        os.makedirs(self.P("correspondence/issues/handled"))
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        calls = self.calls_text()
+        self.assertNotIn("factory-up", calls)
+        letters = sorted(n for n in os.listdir(self.P("correspondence/issues")) if n.endswith(".md"))
+        self.assertEqual(len(letters), 1, letters)
+        self.assertRegex(letters[0], r"^\d{4}-\d\d-\d\d-owner-install-kit-v1\.md$")
+        with open(self.P("correspondence/issues/" + letters[0])) as h:
+            text = h.read()
+        self.assertIn("**To:** wright", text)
+        self.assertIn("upgrades/v1.toml", text)
+        self.assertIn("tmux send-keys -t toyworks-wright: -l New mail: %s" % self.P("correspondence/issues/" + letters[0]), calls)
+
     def test_install_opens_the_window_and_starts_the_millwright(self):
         code, out = self.kit_cmd("v1", "--yes")
         self.assertEqual(code, 0, out)

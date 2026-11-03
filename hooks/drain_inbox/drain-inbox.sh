@@ -131,6 +131,8 @@ new_bcast=()
 while IFS= read -r f; do
   [ -e "$f" ] || continue
   grep -qxF "mail:$(basename "$f")" "$SEEN" && continue
+  # a letter the agent filed itself is not mail to it: the millwright files its reports in issues, its own inbox (v14)
+  case "$(basename "$f")" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"$AGENT"-*) continue ;; esac
   new_mail+=("$f")
 done < <(find "$INBOX" -maxdepth 1 -type f -name '*.md' 2>/dev/null | sort)
 

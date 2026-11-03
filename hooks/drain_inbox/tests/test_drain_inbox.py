@@ -241,6 +241,24 @@ class TestNudge(DrainCase):
         self.assertEqual(f.run()[0], 0)
 
 
+class TestMillwright(DrainCase):
+    """v14, K2: the millwright is a standing session; its inbox is the factory's issues mailbox, where its own reports
+    are filed too, and those are not mail to it."""
+
+    def test_its_inbox_is_issues_and_its_own_reports_are_not_unread(self):
+        f = self.factory(mail=False, extra_toml='\n[agents.wright]\ntype = "millwright"\n')
+        issues = os.path.join(f.root, "mail", "issues")
+        os.makedirs(os.path.join(issues, "handled"))
+        f.letter("2026-11-03-wright-the-fence-refuses-x.md", "**From:** wright\n**Asking for:** a fix in the kit\n", folder=issues)
+        self.assertEqual(f.run(agent="wright")[0], 0, "its own report is not mail to it")
+        f.letter("2026-11-03-builders-a-stale-line.md", "**From:** builders\n**Asking for:** a rules edit\n", folder=issues)
+        code, err = f.run(agent="wright", session="s2")
+        self.assertEqual(code, 2, err)
+        self.assertIn("a-stale-line", err)
+        self.assertNotIn("the-fence-refuses-x", err)
+        self.assertNotIn("NO INBOX", err)
+
+
 class TestMissing(DrainCase):
     def test_no_inbox_is_loud(self):
         code, err = self.factory().run(agent="nobody")

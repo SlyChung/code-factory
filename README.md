@@ -71,8 +71,9 @@ none runs inside a Claude Code session.
 
 - **The kit changes only here.** A project takes release `vN` with `factory apply kit vN`; `CHANGELOG.md`
   numbers the releases.
-- **Agents never edit the kit.** They write to an `issues` mailbox; the **millwright**, an agent started
-  for the job, diagnoses faults and installs releases.
+- **Agents never edit the kit.** They write to the factory's `issues` mailbox; the **millwright**, a standing
+  agent idle until a letter arrives there, installs releases, keeps the references in repositories' `CLAUDE.md`
+  files current, and diagnoses and reports faults.
 - **Project-specific behaviour is the project's contract**, kept in its vault, not here.
 
 ## Tests

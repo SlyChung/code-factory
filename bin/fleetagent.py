@@ -205,10 +205,10 @@ def comment_out_table(text, stem, stamp):
 
 def file_letter(config, to, slug, subject, asking, body, next_free=False):
     """A letter from the owner, named and headed by the protocol; returns its path. Never overwrites: a name already
-    taken fails, or with next_free takes -2, -3."""
+    taken fails, or with next_free takes -2, -3. It goes in the agent's own mailbox (the millwright's is issues, v14)."""
     import mailnames
     today = datetime.date.today().isoformat()
-    box = os.path.join(config.correspondence, to)
+    box = os.path.join(config.correspondence, config.mailbox(to) if to in config.agents else to)
     path = os.path.join(box, mailnames.build(today, config.owner_mailbox, slug))
     n = 2
     while next_free and os.path.lexists(path):
@@ -580,8 +580,8 @@ def plan_init(config):
             for name in SUBAGENTS:
                 file_step("%s: .claude/agents/%s.md" % (stem, name), os.path.join(directory, ".claude", "agents", name + ".md"),
                           template("trade", name + ".md"))
-        folder_step("%s: mailbox with %s/" % (stem, config.layout["handled"]),
-                    os.path.join(config.correspondence, stem, config.layout["handled"]))
+        folder_step("%s: mailbox %s with %s/" % (stem, config.mailbox(stem), config.layout["handled"]),
+                    os.path.join(config.correspondence, config.mailbox(stem), config.layout["handled"]))
         file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(template("overlay.md"), values))
     return steps, kept
 

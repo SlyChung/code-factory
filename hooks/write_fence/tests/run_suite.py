@@ -44,6 +44,7 @@ ROSTER = {
     "millwright": ("millwright", "kit", []),
 }
 AGENTS = {stem: entry[1] for stem, entry in ROSTER.items()}
+BOX = {stem: "issues" if entry[0] == "millwright" else stem for stem, entry in ROSTER.items()}  # v14: the millwright's
 VAULT = "vault"  # the one agent with the any-mailbox lane (type vault)
 results, failures = 0, []
 
@@ -98,8 +99,8 @@ def build():
         touch(repo + "/.claude/settings.json", "{}")
         touch(repo + "/.claude/settings.local.json", "{}")
         touch(repo + "/CLAUDE.md")
-        touch("correspondence/%s/letter.md" % a)
-        touch("correspondence/%s/handled/old.md" % a)
+        touch("correspondence/%s/letter.md" % BOX[a])
+        touch("correspondence/%s/handled/old.md" % BOX[a])
     touch("readers/component_a/src/mod.py")
     touch("correspondence/everybody/note.md")
     touch(HOOK_DIR + "/hook.py")
@@ -176,9 +177,9 @@ def lanes():
         for tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
             W("own repo allowed", a, P(repo + "/notes.md"), 0, tool=tool)
         W("own repo new file", a, P(repo + "/sub/new.md"), 0)
-        W("own mailbox", a, P("correspondence/%s/letter.md" % a), 0)
-        W("own handled", a, P("correspondence/%s/handled/old.md" % a), 0)
-        W("own mailbox package dir", a, P("correspondence/%s/pkg/deep/f.md" % a), 0)
+        W("own mailbox", a, P("correspondence/%s/letter.md" % BOX[a]), 0)
+        W("own handled", a, P("correspondence/%s/handled/old.md" % BOX[a]), 0)
+        W("own mailbox package dir", a, P("correspondence/%s/pkg/deep/f.md" % BOX[a]), 0)
         W("everybody edit in place", a, P("correspondence/everybody/note.md"), 0)
         W("everybody new", a, P("correspondence/everybody/new.md"), 0)
         W("scratchpad", a, os.path.join(SCRATCH, "s.txt"), 0)
@@ -195,20 +196,20 @@ def lanes():
             W("vault any mailbox edit", a, P("correspondence/indexer/letter.md"), 0)
             B("vault rm in mailbox", a, "rm %s" % P("correspondence/indexer/letter.md"), 0)
             continue
-        W("letter new file in other inbox", a, P("correspondence/%s/new_letter.md" % nxt), 0)
-        W("overwrite existing letter refused", a, P("correspondence/%s/letter.md" % nxt), 2, "MAILBOX_LETTER_ONLY")
-        W("edit existing letter refused", a, P("correspondence/%s/letter.md" % nxt), 2, "MAILBOX_LETTER_ONLY", tool="Edit")
-        W("letter below other handled refused", a, P("correspondence/%s/handled/new.md" % nxt), 2, "MAILBOX_HANDLED")
-        W("letter nested refused", a, P("correspondence/%s/pkg/new.md" % nxt), 2, "MAILBOX_LETTER_ONLY")
-        W("letter non-md refused", a, P("correspondence/%s/new.txt" % nxt), 2, "MAILBOX_LETTER_ONLY")
-        B("delete in other mailbox", a, "rm %s" % P("correspondence/%s/letter.md" % nxt), 2, "MAILBOX_LETTER_ONLY")
-        B("move out of other mailbox", a, "mv %s %s" % (P("correspondence/%s/letter.md" % nxt), P(repo + "/taken.md")), 2, "MAILBOX_LETTER_ONLY")
-        B("rename in other mailbox", a, "mv %s %s" % (P("correspondence/%s/letter.md" % nxt), P("correspondence/%s/renamed.md" % nxt)), 2, "MAILBOX_LETTER_ONLY")
-        B("file letter to other inbox by mv", a, "mv %s %s" % (P("correspondence/%s/letter.md" % a), P("correspondence/%s/from_%s.md" % (nxt, a))), 0)
-        B("file letter into own handled by mv", a, "mv %s %s" % (P("correspondence/%s/letter.md" % a), P("correspondence/%s/handled/letter.md" % a)), 0)
-        B("cp letter into other inbox", a, "cp %s %s" % (P(repo + "/notes.md"), P("correspondence/%s/cp_%s.md" % (nxt, a))), 0)
-        B("cp over other's letter", a, "cp %s %s" % (P(repo + "/notes.md"), P("correspondence/%s/letter.md" % nxt)), 2, "MAILBOX_LETTER_ONLY")
-        B("sed -i in other mailbox", a, "sed -i s/x/y/ %s" % P("correspondence/%s/letter.md" % nxt), 2, "MAILBOX_LETTER_ONLY")
+        W("letter new file in other inbox", a, P("correspondence/%s/new_letter.md" % BOX[nxt]), 0)
+        W("overwrite existing letter refused", a, P("correspondence/%s/letter.md" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY")
+        W("edit existing letter refused", a, P("correspondence/%s/letter.md" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY", tool="Edit")
+        W("letter below other handled refused", a, P("correspondence/%s/handled/new.md" % BOX[nxt]), 2, "MAILBOX_HANDLED")
+        W("letter nested refused", a, P("correspondence/%s/pkg/new.md" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY")
+        W("letter non-md refused", a, P("correspondence/%s/new.txt" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY")
+        B("delete in other mailbox", a, "rm %s" % P("correspondence/%s/letter.md" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY")
+        B("move out of other mailbox", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[nxt]), P(repo + "/taken.md")), 2, "MAILBOX_LETTER_ONLY")
+        B("rename in other mailbox", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[nxt]), P("correspondence/%s/renamed.md" % BOX[nxt])), 2, "MAILBOX_LETTER_ONLY")
+        B("file letter to other inbox by mv", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[a]), P("correspondence/%s/from_%s.md" % (BOX[nxt], a))), 0)
+        B("file letter into own handled by mv", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[a]), P("correspondence/%s/handled/letter.md" % BOX[a])), 0)
+        B("cp letter into other inbox", a, "cp %s %s" % (P(repo + "/notes.md"), P("correspondence/%s/cp_%s.md" % (BOX[nxt], a))), 0)
+        B("cp over other's letter", a, "cp %s %s" % (P(repo + "/notes.md"), P("correspondence/%s/letter.md" % BOX[nxt])), 2, "MAILBOX_LETTER_ONLY")
+        B("sed -i in other mailbox", a, "sed -i s/x/y/ %s" % P("correspondence/%s/letter.md" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY")
         B("delete from everybody", a, "rm %s" % P("correspondence/everybody/note.md"), 2, "BROADCAST_DELETE")
         B("bash sibling repo redirect", a, "echo hi > %s" % P(AGENTS[nxt] + "/x.md"), 2, "OUT_OF_LANE")
 
@@ -1302,10 +1303,58 @@ def v14():
       P(box + "/%s-builders-question.md" % today), 0)
 
 
+def v14_upkeep():
+    """v14, K2: the millwright keeps the references in repositories' CLAUDE.md files current. It writes a crew
+    repository's CLAUDE.md below its first import line, with the Write and Edit tools, and nothing else new; the import
+    line stays the update window's. Its mailbox is issues, which only it files from to handled/."""
+    m = "millwright"
+    head = "@%s/builders.md\n" % P(ROOTS)
+    body = "\n# builders\n\nThe store's contract: [[Store to Ledger#^old-block]].\n"
+    os.makedirs(P("builders/.git"), exist_ok=True)
+    touch("builders/CLAUDE.md", head + body)
+    os.makedirs(P("readers/lib/.git"), exist_ok=True)
+    touch("readers/lib/CLAUDE.md", "# lib\n\nIt builds [[The Tick Clock#^old]].\n")
+    crew, comp = P("builders/CLAUDE.md"), P("readers/lib/CLAUDE.md")
+
+    def edit(name, path, old, new, code, rule=None):
+        expect(name + " [millwright Edit]", m, "Edit", {"file_path": path, "old_string": old, "new_string": new}, code, rule)
+
+    def write(name, path, text, code, rule=None):
+        expect(name + " [millwright Write]", m, "Write", {"file_path": path, "content": text}, code, rule)
+
+    edit("v14 upkeep: re-points a citation below the import", crew, "^old-block", "^new-block", 0)
+    write("v14 upkeep: writes the file whole, the import line kept", crew, head + body.replace("old-block", "new"), 0)
+    edit("v14 upkeep: never the import line", crew, head, "@/elsewhere/builders.md\n", 2, "RULES_UPKEEP")
+    write("v14 upkeep: nor by a whole write", crew, "@/elsewhere/builders.md\n" + body, 2, "RULES_UPKEEP")
+    write("v14 upkeep: nor a line above it", crew, "# top\n" + head + body, 2, "RULES_UPKEEP")
+    edit("v14 upkeep: adds no import below", crew, "# builders\n", "# builders\n@/tmp/more-rules.md\n", 2, "RULES_UPKEEP")
+    expect("v14 upkeep: an edit the fence cannot apply [millwright Edit]", m, "Edit",
+           {"file_path": crew, "old_string": "no such text", "new_string": "x"}, 2, "RULES_UPKEEP")
+    edit("v14 upkeep: a component's CLAUDE.md with no import", comp, "^old", "^new", 0)
+    edit("v14 upkeep: gains no import", comp, "# lib\n", "@/tmp/rules.md\n# lib\n", 2, "RULES_UPKEEP")
+    write("v14 upkeep: makes no new CLAUDE.md", P("readers/lib/docs/CLAUDE.md"), "# x\n", 2)
+    B("v14 upkeep: never by Bash", m, "echo x >> %s" % crew, 2, "RULES_UPKEEP")
+    W("v14 upkeep: nothing else in a crew repository", m, P("builders/notes.md"), 2, "OUT_OF_LANE")
+    for agent in ("vault", "inspector", "orchestrator"):
+        edit("v14 upkeep: never %s's own CLAUDE.md" % agent, P(AGENTS[agent] + "/CLAUDE.md"), "x", "y", 2)
+    expect("v14 upkeep: a trade gets no such lane in another's crew [readers Edit]", "readers", "Edit",
+           {"file_path": crew, "old_string": "# builders", "new_string": "# b"}, 2, "OUT_OF_LANE")
+    issues = "correspondence/issues"
+    touch(issues + "/2026-11-03-builders-stale-line.md", "**Asking for:** a rules edit\n")
+    os.makedirs(P(issues + "/handled"), exist_ok=True)
+    B("v14 upkeep: the millwright files its issues letter as handled", m, "mv %s %s" % (
+        P(issues + "/2026-11-03-builders-stale-line.md"), P(issues + "/handled/2026-11-03-builders-stale-line.md")), 0)
+    B("v14 upkeep: nobody else does", "builders", "mv %s %s" % (
+        P(issues + "/2026-11-03-builders-stale-line.md"), P(issues + "/handled/x.md")), 2)
+    W("v14 upkeep: a trade files a letter to issues", "builders", P(issues + "/2026-11-03-builders-another.md"), 0)
+    B("v14 upkeep: the millwright commits in the crew repository", m, "git -C %s commit -m 'rules: re-point a citation'"
+      % P("builders"), 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
