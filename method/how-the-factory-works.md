@@ -12,9 +12,11 @@ adds what is only that project's; where another page disagrees with these two, t
 | **orchestrator** | the front door between the board and the code. **Claims the top-ranked open task in the current phase, grounds it, and writes, numbers and dispatches the work orders,** each carrying its requirements word for word: translation, never authorship. **Only it issues a work-order number.** Releases each order's tests stage, holds its code stage until the inspector accepts the tests, and reports claims, holds and proposed done to the vault. Tracks and pokes stalled work, starts sessions, edits other agents' settings, never its own |
 | **inspector** | **three triggers:** a tests commit (it accepts or rejects; accepted tests are frozen), every merge (it reruns the repository's tests) and a task proposed done (it rules). The orchestrator sends the first and the last as `an inspection`, a request for a verdict. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
 | **trades** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through four subagents: the **test-maker** (tests first), **implementation** (the code), **review** (read-only checks) and **triage** (notices). **Answer each other's questions directly** |
-| **millwright** | the factory's maintenance agent, spawned for a job: installs a kit release, diagnoses a fault, reports it. Never on the project's work |
+| **millwright** | the factory's maintenance agent, a standing session idle until a job: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault and reports it. Never on the project's work |
 
-**How the spec, the board, requirements and tests are written is `method/spec-system.md`.**
+**How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no change may
+break is `method/foundations.md`; how the factory works with the owner, design first and one letter a day, is
+`method/working-with-the-owner.md`.**
 
 ## The owner's alone
 
@@ -50,13 +52,13 @@ someone's work is unfinished.**
 - **One literal `git` command per repository.** The write fence refuses one built in a loop.
 - **Write only in your own crew's repositories.** Another trade's is a letter to its trade.
 - **A diff that touches a `CLAUDE.md` may still be denied** by the permission classifier, and no setting
-  changes that. **That case alone goes to the owner.**
+  changes that. **That case is an `issues` letter asking `a rules edit`,** with the diff: the millwright makes it.
 
 ## Commands you may not run
 
 **A command you are not allowed to run (an install, CI, anything as root) is a run request to the owner,
 never a script:** a new file in the mail folder's `runs/`, in the shape of `mail/templates/run-request.md`,
-named as a letter is. One request is one purpose, one `cwd`, one `user`; the block is everything that runs. Its
+named as a letter is. One request is one purpose, one `cwd`, one `user`, in one batch; the block is everything that runs. Its
 result, or the owner's reason for denying it, comes back as a letter, with the output's log path, never the
 output. **Tell the orchestrator the order is held on it.**
 
@@ -70,12 +72,12 @@ ask.** What is already allowed is listed in `may-do-without-asking.md` and your 
 **Changing a shared contract. Anything that could put personal data in git or expose it. Anything
 irreversible. A spec that contradicts the code or itself.**
 
-**Write one letter to the owner's mailbox with the options and your default, then take your next job. Do
-not wait.**
+**Write one letter to the vault with the options and your default, then take your next job. Do not wait.**
+It carries what is the owner's to him; no agent but the vault writes to the owner.
 
 ## Refusing a job
 
-**Allowed: one letter to the owner saying why, then take the next job.** A refusal never goes back to the
+**Allowed: one letter to the vault saying why, then take the next job.** A refusal never goes back to the
 agent that sent the job: a contractor that hears its own appeals is not being checked.
 
 ## Cross-trade work
@@ -108,8 +110,8 @@ The whole protocol is `mail/PROTOCOL.md` in the kit.
 ## The factory itself
 
 **Agents never edit the kit.** The hooks, the fence, the commands and these pages change only in the kit's
-own repository. **A problem with any of them is a letter to the `issues` mailbox of the factory project**,
-not a fix and not a work order. The millwright is spawned to diagnose it.
+own repository. **A problem with any of them is a letter to the factory's `issues` mailbox asking `a fix in the kit`**,
+not a fix and not a work order. The millwright diagnoses it.
 
 **Installing is the owner's,** through the `factory` commands. **No agent stops, starts or reconfigures
 the factory.**
@@ -122,10 +124,11 @@ page. A trade whose crew is one repository works in it, so its `CLAUDE.md` is bo
 repository's description.
 
 **Updating an overlay or a charter updates the agent at its next restart. Until then the running session
-obeys the old page, and nothing tells it.** Whoever edits an overlay names the agent and tells the owner it
-needs restarting, in the same turn.
+obeys the old page, and nothing tells it.** Whoever edits an overlay names the agent to the vault as
+needing a restart, in the same turn, for its digest.
 
-**No agent edits its own rules.** Re-pointing an import at a renamed page is not a rule change. **A
+**No agent edits its own rules.** Re-pointing an import at a renamed page is not a rule change. A stale line in
+your own rules is an `issues` letter asking `a rules edit`. **A
 component's `CLAUDE.md` is not where its rules live:** the shared ones are here, and its contracts are in
 the project's specs. **A space in an import path does not resolve, silently**, which is why nothing
 imported has one.

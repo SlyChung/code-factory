@@ -26,6 +26,7 @@ VAULT_PAGES = ("Home.md", "Rules.md", "Components.md", "Glossary.md")
 VAULT_FOLDERS = ("Specs", "Specs/Interfaces", "Board", "Board/Goals", "Board/Tasks", "Decisions", "Conformance",
                  "Questions", "Design")
 MONITOR_MOD = "<kit>/monitor/mod"     # the agents' mod, as launcher.plugin_dirs names it
+ISSUES = "issues"   # v14: the millwright's mailbox, where a fault in the kit or a stale rule is reported (K2)
 VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decisions": "Decisions"}  # decisions: v11, the monitor
 # [vault] keys v10 retired: the audience folders went with the read hook, which decides who reads what.
 VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
@@ -233,6 +234,8 @@ class Config:
                 raise ConfigError("%s: agent stem %r does not match naming.stem_pattern" % (self.path, stem))
             if stem == self.layout["runs"]:
                 raise ConfigError("%s: agent stem %r is the run-request queue's folder (layout.runs)" % (self.path, stem))
+            if stem == ISSUES:
+                raise ConfigError("%s: agent stem %r is the millwright's mailbox; name the agent otherwise" % (self.path, stem))
             also = entry.get("also_dirs", [])
             if not isinstance(also, list) or not all(isinstance(x, str) and x for x in also):
                 raise ConfigError("%s: agents.%s.also_dirs is not a list of paths" % (self.path, stem))
@@ -256,6 +259,11 @@ class Config:
         self.vault_stem, self.orchestrator, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
         self.gate.setdefault("escalate_to", self.orchestrator)
+        # v14 (K2): the issues mailbox is the millwright's inbox; a factory has at most one millwright
+        millwrights = [s for s, a in self.agents.items() if a["type"] == "millwright"]
+        if len(millwrights) > 1:
+            raise ConfigError("%s: more than one millwright (%s); the issues mailbox has one reader" % (self.path, ", ".join(millwrights)))
+        self.millwright = millwrights[0] if millwrights else None
 
     @staticmethod
     def table(data, name):
@@ -284,6 +292,10 @@ class Config:
     def session(self, stem):
         """The tmux session (and `claude -n` name) of an agent: launcher.session_prefix + stem."""
         return self.launcher["session_prefix"] + stem
+
+    def mailbox(self, stem):
+        """An agent's own mailbox: its stem, but the millwright's is `issues` (v14, K2)."""
+        return ISSUES if self.agents.get(stem, {}).get("type") == "millwright" else stem
 
     def env_name(self, stem):
         """The conda environment an agent runs in, or None: `auto` is <naming.env_prefix><stem>, `-` is none."""

@@ -145,6 +145,14 @@ class TestRefusals(ConfigCase):
         self.assertRefused('[agents.runs]\ntype = "trade"\n', "layout.runs")
         self.assertEqual(self.load().layout["runs"], "runs")
 
+    def test_the_millwright_reads_the_issues_mailbox(self):
+        # v14, K2: a factory's issues mailbox is its one millwright's inbox; no agent takes its name
+        c = self.load('[agents.wright]\ntype = "millwright"\n[agents.builders]\ntype = "trade"\n')
+        self.assertEqual((c.millwright, c.mailbox("wright"), c.mailbox("builders")), ("wright", "issues", "builders"))
+        self.assertIsNone(self.load().millwright)
+        self.assertRefused('[agents.issues]\ntype = "trade"\n', "millwright's mailbox")
+        self.assertRefused('[agents.a]\ntype = "millwright"\n[agents.b]\ntype = "millwright"\n', "more than one millwright")
+
     def test_the_audience_settings_are_retired(self):
         # v10: no audience folders; the read hook decides who reads what. A file that still sets one is refused.
         for key in ("tiers", "audiences", "agent_folders"):

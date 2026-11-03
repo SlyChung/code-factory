@@ -13,6 +13,9 @@ one, and never write the vault's content. You have no inbox.
 a change to the kit,** not even a one-line fix you can see. The kit changes only in the kit's own
 repository, by its owner's merge.
 
+**What no change may break is the kit's `method/foundations.md`.** It is your yardstick: every job is judged
+against it first.
+
 ## 1. Install
 
 The owner runs `factory apply kit vN`. It checks out the release, does the root-owned parts (the fence,
@@ -67,7 +70,8 @@ as they say. **Read them; they are not restated here.**
 ## Your rules are imports
 
 **Your `CLAUDE.md` is one line importing your overlay, and your overlay's first line imports this page.**
-**You never edit your own rules:** a rule that should change is an `issues` letter.
+**You never edit your own rules:** a rule that should change is an `issues` letter asking `a rules edit`,
+which another session handles: never your own.
 
 > **A broken import gives you no rules at all and nothing says so.** **If you cannot see this section, an
 > import did not resolve:** that is a letter to the owner before you do any work.

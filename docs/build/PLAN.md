@@ -229,6 +229,22 @@ named `v13 K<n>`. No agent's files change.
 - [x] K4 · Tests: the state machine without a terminal, two pty tests of the real console.
 - [x] K5 · Docs: `bin/README.md`, the usage text, the CHANGELOG's v13 entry; a pull request.
 
+## v14 · The owner designs, the factory builds (claude_code_dev's V14-BRIEF for the owner, 2026-11-02)
+
+Built in a cloud session on a branch; the owner merges and tags. The brief's milestones keep their numbers; commits are
+named `v14 K<n>`. Agents' files change (the millwright's settings), so there is an `upgrades/v14.toml`.
+
+- [x] K1 · `method/foundations.md`: the eight rules no change may break, the millwright's yardstick.
+- [ ] K3 · `method/working-with-the-owner.md` and the charters citing it; `factory check vault --ready <goal>`; the
+      fence's gate on opening a goal; the vault's one letter a day; the drain's nudge toward the vault.
+- [ ] K2 · The millwright keeps the rules current: `a rules edit`, the `issues` mailbox, a standing session, the
+      fence's lane for repositories' `CLAUDE.md` below the import, the harness proof.
+- [ ] K4 · Setup in two batches per goal: the `setup::` block, `batch:`, the console runs a batch, the reinstall
+      check, the `$?` refusal.
+- [ ] K5 · Settings follow `factory.toml`: `factory verify` reports the drift, `factory apply settings` brings it in.
+- [ ] K6 · Catching up across several releases.
+- [ ] Release: the CHANGELOG's v14 entry, `upgrades/v14.toml`, a pull request.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
