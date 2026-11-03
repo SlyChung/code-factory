@@ -826,6 +826,8 @@ def verify(argv, ctx, config):
         if not any(os.path.realpath(factory_up_settings.plugin_path(config, p)) == mod for p in config.launcher["plugin_dirs"]):
             print("  WARN the monitor is on, but no launcher.plugin_dirs entry is the kit's mod (%s): agents start "
                   "without it, and the monitor shows them with no heartbeat" % mod)
+    import fleetsettings                     # v14 (K5): settings that differ from what factory.toml gives, as diffs
+    fleetsettings.report(config)
     if window:
         os.remove(path)
         print("window closed")

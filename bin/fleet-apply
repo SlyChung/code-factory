@@ -436,6 +436,9 @@ def body(argv, ctx):
     if argv and argv[0] == "kit":
         import fleetkit
         return fleetkit.body(argv[1:], ctx, lib.config())
+    if argv and argv[0] == "settings":           # v14 (K5): every agent's settings as factory.toml gives them
+        import fleetsettings
+        return fleetsettings.apply_body(argv[1:], ctx, lib.config())
     parser = lib.Parser(prog="fleet-apply", description="Install a registered repo's cron block or units.")
     parser.add_argument("repo")
     parser.add_argument("--commit")

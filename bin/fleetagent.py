@@ -292,8 +292,12 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
                 handle.write(import_line + "\n\n" + existing)
         steps.append(("3  CLAUDE.md kept (--adopt), import line added on top", adopt_it, lambda: first_line_is(claude_md, import_line)))
     settings = json.dumps(fill_json(template(kind, "settings.template.json"), values), indent=2) + "\n"
+    def write_settings():
+        import fleetsettings                    # v14 (K5): what the kit wrote, so verify can tell an edit from a change
+        write(settings_path, settings)
+        fleetsettings.write_record(config, stem, json.loads(settings))
     steps.append(("3  .claude/settings.json from the %s template (model %s, context %s)" % (kind, model, context),
-                  lambda: write(settings_path, settings), lambda: exists(settings_path)))
+                  write_settings, lambda: exists(settings_path)))
     if kind == "trade":
         for name in SUBAGENTS:
             path = os.path.join(directory, ".claude", "agents", name + ".md")
@@ -575,7 +579,15 @@ def plan_init(config):
         folder_step("%s: directory %s" % (stem, directory), directory)
         file_step("%s: CLAUDE.md" % stem, os.path.join(directory, "CLAUDE.md"), fill_text(template(kind, "CLAUDE.md"), values))
         settings = json.dumps(fill_json(template(kind, "settings.template.json"), values), indent=2) + "\n"
-        file_step("%s: .claude/settings.json" % stem, os.path.join(directory, ".claude", "settings.json"), settings)
+        settings_file = os.path.join(directory, ".claude", "settings.json")
+        if os.path.exists(settings_file):
+            kept.append(settings_file)
+        else:
+            def write_settings(p=settings_file, t=settings, s=stem):
+                import fleetsettings                # v14 (K5): what the kit wrote, so verify can tell an edit from a change
+                write(p, t)
+                fleetsettings.write_record(config, s, json.loads(t))
+            steps.append(("%s: .claude/settings.json" % stem, write_settings, lambda p=settings_file: exists(p)))
         if kind == "trade":
             for name in SUBAGENTS:
                 file_step("%s: .claude/agents/%s.md" % (stem, name), os.path.join(directory, ".claude", "agents", name + ".md"),

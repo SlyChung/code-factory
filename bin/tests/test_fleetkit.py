@@ -673,16 +673,17 @@ class VerifyTests(Kit):
         self.do_the_changes()
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 0, out)
-        self.assertNotIn("WARN", out, "unset: the kit's mod is the default")
+        self.assertNotIn("plugin_dirs", out, "unset: the kit's mod is the default")   # v14: settings may WARN too
+        self.assertIn("WARN settings builders: no settings file", out, "v14 (K5): verify reports each agent's settings")
         with open(self.toml, "a") as h:
             h.write('\n[launcher]\nplugin_dirs = ["plugins/extra"]\n')
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 0, out)
-        self.assertIn("WARN", out)
+        self.assertIn("WARN the monitor is on, but no launcher.plugin_dirs", out)
         self.assertIn(os.path.join("monitor", "mod"), out)
         with open(self.toml, "a") as h:
             h.write('\n[monitor]\nenabled = false\n')
-        self.assertNotIn("WARN", self.kit_cmd("verify")[1], "no monitor, no mod needed")
+        self.assertNotIn("plugin_dirs", self.kit_cmd("verify")[1], "no monitor, no mod needed")
 
     def test_verify_reads_the_hook_paths_back(self):
         builders = self.repo("builders")

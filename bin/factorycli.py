@@ -35,7 +35,10 @@ USAGE = """usage: factory <command> [arguments]
   up | down | restart | status | envs | attach [agent...]
                                     the agents' tmux sessions
   apply kit vN | apply <repo>       install a kit release, or one repository's cron block or units
-  verify                            read a kit release back and close its update window
+  apply settings [--yes]            bring every agent's settings into line with factory.toml: each diff shown,
+                                    asked first; a hand edit factory.toml does not explain is never overwritten
+  verify                            read a kit release back and close its update window; report every agent
+                                    whose settings differ from what factory.toml gives, as a diff
   repo-new | env-promote ...        a repository under a trade; a rebuilt conda environment
   runs [--list]                     the console: the run requests waiting, driven with the arrow keys
                                     (--list prints them, numbered; off a terminal, runs prints them)

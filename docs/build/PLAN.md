@@ -241,7 +241,7 @@ named `v14 K<n>`. Agents' files change (the millwright's settings), so there is 
       fence's lane for repositories' `CLAUDE.md` below the import, the harness proof.
 - [x] K4 · Setup in two batches per goal: the `setup::` block, `batch:`, the console runs a batch, the reinstall
       check, the `$?` refusal.
-- [ ] K5 · Settings follow `factory.toml`: `factory verify` reports the drift, `factory apply settings` brings it in.
+- [x] K5 · Settings follow `factory.toml`: `factory verify` reports the drift, `factory apply settings` brings it in.
 - [ ] K6 · Catching up across several releases.
 - [ ] Release: the CHANGELOG's v14 entry, `upgrades/v14.toml`, a pull request.
 
