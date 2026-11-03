@@ -16,6 +16,7 @@
    "text": "run the ledger's load test, which needs root"
   },
   "id": "clock-g2",
+  "phase": null,
   "progress": {
    "done": 2,
    "held": 2,

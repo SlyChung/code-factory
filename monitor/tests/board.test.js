@@ -203,3 +203,24 @@ test("v14.2 K1: upgrades on one day stand in release order on the spine, numeric
   const ups = B.spine(d).filter((i) => i.type === "upgrade").map((i) => i.up.short);
   assert.deepEqual(ups, ["v14", "v14.2", "v14.10"]);
 });
+
+test("v14.2 K2: a card with phase: reads PHASE <n> · <title>, its ID beside; one without reads as before", () => {
+  assert.deepEqual(B.cardHead({ id: "clock-g2", title: "The store commits each tick", phase: "1.5" }),
+    { phase: "PHASE 1.5", title: "The store commits each tick", id: "clock-g2" });
+  assert.deepEqual(B.cardHead({ id: "clock-g2", title: "The store commits each tick", phase: null }),
+    { phase: null, title: "The store commits each tick", id: "clock-g2" });
+  assert.deepEqual(B.cardHead({ id: "clock-g2", title: "The store commits each tick" }).phase, null);
+});
+
+test("v14.2 K2: NOW · PHASE i OF n uses the current goal's phase:, of the highest phase on the line", () => {
+  const d = road();
+  const phases = { "clock-g1": "0.5", "clock-g2": "1", "clock-g3": "2", "ledger-g1": "3" };
+  d.goals.forEach((g) => { g.phase = phases[g.id]; });
+  assert.equal(B.spine(d).find((i) => i.type === "now").text, "NOW · PHASE 1 OF 3");
+  d.goals.forEach((g) => { if (g.id === "ledger-g1") g.phase = null; });
+  assert.equal(B.spine(d).find((i) => i.type === "now").text, "NOW · PHASE 1 OF 2", "the highest phase given");
+  d.goals.forEach((g) => { if (g.id === "clock-g2") g.phase = null; });
+  assert.equal(B.spine(d).find((i) => i.type === "now").text, "NOW · PHASE 2 OF 4", "the current goal has none: as before");
+  const s = B.summary({ phase: { index: "1", of: "3" }, summary: { tasks: 0 } });
+  assert.equal(s[0].text, "phase 1 of 3", "the Board's summary reads the doc's phase as given");
+});

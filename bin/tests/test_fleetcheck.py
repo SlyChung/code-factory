@@ -176,6 +176,22 @@ class BoardNotes(Vault):
         self.edit(self.T2, "rank: 2", "rank: second")
         self.assertFails("board.malformed", self.T2, found="rank is not a number")
 
+    def test_a_goal_s_phase_is_a_number_and_may_be_a_half(self):
+        # v14.2, K2: the optional phase: the Roadmap shows, PHASE <n>
+        g1 = "Board/Goals/clock-g1.md"
+        for good in ("1", "0.5", "2.5", "12", "0"):
+            with self.subTest(good=good):
+                self.write(g1, self.original(g1).replace("state: accomplished", "phase: %s\nstate: accomplished" % good))
+                self.assertEqual(self.failures(), [])
+        for bad in ("one", "-1", "1/2", "0.5.1", ".5", "1.", "1,5", "1e2", "0.55", "1000"):
+            with self.subTest(bad=bad):
+                self.write(g1, self.original(g1).replace("state: accomplished", "phase: %s\nstate: accomplished" % bad))
+                self.assertFails("board.malformed", g1, found="phase is not a number")
+
+    def original(self, rel):
+        with open(os.path.join(TOY, rel)) as h:
+            return h.read()
+
     def test_a_requirement_id_is_the_task_s_plus_r_n(self):
         self.edit(self.T2, "^clock-t2-r2", "^clock-t3-r2")
         self.assertFails("board.requirement", self.T2, 20, "clock-t3-r2")

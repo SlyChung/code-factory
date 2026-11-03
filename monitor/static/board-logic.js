@@ -228,6 +228,19 @@
     return 0;
   }
 
+  // v14.2 (K2): "PHASE i OF n". When the current goal has a phase:, i is it and n the highest phase: on the line (as
+  // written); else i is its place on the line and n the number of goals, as before. The collector's phase_of says the same.
+  function phaseOf(goals, ph) {
+    if (!ph.phase) return { index: goals.indexOf(ph) + 1, of: goals.length };
+    var top = ph.phase;
+    goals.forEach(function (g) { if (g.phase && +g.phase > +top) top = g.phase; });
+    return { index: ph.phase, of: top };
+  }
+  // A Roadmap card's heading: with phase:, "PHASE <n>" before the title and the ID small beside it; without, as before.
+  function cardHead(g) {
+    return { phase: g.phase ? "PHASE " + g.phase : null, title: g.title, id: g.id };
+  }
+
   // The spine, oldest at the top, as a list of items:
   //   {type: "month", text}                 a month header among the accomplished
   //   {type: "goal", goal, place, date: [main, sub], marker: {kind, fill, tone}}
@@ -257,8 +270,8 @@
       });
     }
     var ph = doc.goals && doc.goals.filter(function (g) { return g.place === "current"; })[0];
-    var index = ph ? goals.indexOf(ph) + 1 : null;
-    out.push({ type: "now", main: day ? dayLabel(day) : "", text: ph ? "NOW · PHASE " + index + " OF " + goals.length : "NOW · NO PHASE UNDER WAY" });
+    var at = ph ? phaseOf(goals, ph) : null;
+    out.push({ type: "now", main: day ? dayLabel(day) : "", text: ph ? "NOW · PHASE " + at.index + " OF " + at.of : "NOW · NO PHASE UNDER WAY" });
     if (show.current && ph) {
       var tone = ph.signoff ? "you" : ph.first_hold ? (KINDS[ph.first_hold.kind] || KINDS.agent).tone : "moving";
       var n = days(ph.started, day);
@@ -276,7 +289,7 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

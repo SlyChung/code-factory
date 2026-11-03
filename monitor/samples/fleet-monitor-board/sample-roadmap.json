@@ -15,6 +15,7 @@
    ],
    "first_hold": null,
    "id": "clock-g1",
+   "phase": null,
    "place": "accomplished",
    "progress": {
     "done": 1,
@@ -74,6 +75,7 @@
     "text": "run the ledger's load test, which needs root"
    },
    "id": "clock-g2",
+   "phase": null,
    "place": "current",
    "progress": {
     "done": 2,
@@ -118,6 +120,7 @@
    ],
    "first_hold": null,
    "id": "clock-g3",
+   "phase": null,
    "place": "planned",
    "progress": {
     "done": 0,
@@ -154,6 +157,7 @@
    "coverage": [],
    "first_hold": null,
    "id": "ledger-g1",
+   "phase": null,
    "place": "planned",
    "progress": {
     "done": 0,

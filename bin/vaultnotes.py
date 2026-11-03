@@ -30,6 +30,7 @@ DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 CHECK_RE = re.compile(r"^\s+check::\s*(.*?)\s*$")
 CHECKS = ("vault",)                              # the checks a requirement may name in place of a test (v12)
 TARGET_RE = re.compile(r"^(?:[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?|later)$")
+PHASE_RE = re.compile(r"^[0-9]{1,3}(?:\.[0-9])?$")      # v14.2: a goal's phase:, a number, 0.5 allowed
 # v14: a goal's setup (K4) and the owner's sign-off of its readiness review (K3), lines of the goal note's body
 SETUP_RE = re.compile(r"^setup::\s*(.*?)\s*$")
 SETUP_ITEM_RE = re.compile(r"^\s+-\s+(.*?)\s*$")
@@ -248,12 +249,15 @@ def parse_goal(text, nid):
     target = props.get("target") or None
     if target is not None and not TARGET_RE.match(target):
         raise Malformed("target is not a date, a month or later")
+    phase = props.get("phase") or None
+    if phase is not None and not PHASE_RE.match(phase):
+        raise Malformed("phase is not a number (1, or 0.5: one decimal place at most)")
     title, reqs = title_and_requirements(body, nid)
     reviewed = [REVIEWED_RE.match(line).group(1) for line in body if REVIEWED_RE.match(line)]
     if len(reviewed) > 1:
         raise Malformed("more than one reviewed:: line")
     setup, _ = parse_setup(body)
-    return {"id": nid, "title": title, "state": state, "target": target,
+    return {"id": nid, "title": title, "state": state, "target": target, "phase": phase,
             "reviewed": _date(reviewed[0], "reviewed") if reviewed else None, "setup": setup,
             "after": [board_id(a) for a in props.get("after", [])], "spec": [link(s)[0] for s in props.get("spec", [])],
             "started": _date(props.get("started"), "started"), "accomplished": _date(props.get("accomplished"), "accomplished"),

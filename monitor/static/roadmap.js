@@ -129,8 +129,12 @@
     x.addEventListener("click", function () { S.open[g.id] = !S.open[g.id]; render(); });
     var status = item.place === "accomplished" ? "ACCOMPLISHED" : item.place === "planned" ? "PLANNED"
       : g.signoff ? "READY FOR YOUR SIGN-OFF" : "WORKING";
-    var head = append(el("div", "rm-h"), [x, el("span", "rm-id", g.id), el("span", "rm-t", g.title),
-      el("span", "rm-st st-" + item.place + (g.signoff ? " tone-you" : ""), status)]);
+    // v14.2 (K2): a goal with phase: reads PHASE <n> · <title>, its ID small and muted beside; one without, as before
+    var h = B.cardHead(g);
+    var named = h.phase ? [el("span", "rm-t", h.phase + " · " + h.title), el("span", "rm-id rm-id-side", h.id)]
+      : [el("span", "rm-id", h.id), el("span", "rm-t", h.title)];
+    var head = append(el("div", "rm-h"), [x].concat(named, [
+      el("span", "rm-st st-" + item.place + (g.signoff ? " tone-you" : ""), status)]));
     var meta = el("p", "rm-meta", item.date[0] + (item.date[1] ? " · " + item.date[1] : ""));
     append(card, [head, meta]);
     if (item.place === "planned" && g.after && g.after.length) card.appendChild(el("p", "rm-after", "after: " + g.after.join(", ")));

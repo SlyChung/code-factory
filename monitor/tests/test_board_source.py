@@ -263,6 +263,18 @@ class Roadmap(Board):
         gone = {g["id"]: g for g in self.roadmap()["goals"]}["ledger-g1"]["coverage"]
         self.assertEqual(gone, [{"page": "Gone Page", "planned": 0, "built": 0, "pending": 0, "found": False}])
 
+    def test_a_goal_s_phase_rides_on_its_card_and_numbers_the_board(self):
+        # v14.2, K2: phase: is optional; a goal without it has none, and the board counts as before
+        goals = {g["id"]: g for g in self.roadmap()["goals"]}
+        self.assertEqual([goals[g]["phase"] for g in ("clock-g1", "clock-g2", "clock-g3", "ledger-g1")], [None] * 4)
+        self.assertEqual(self.board()["phase"], {"index": 2, "of": 4})
+        for gid, phase in (("clock-g1", "0.5"), ("clock-g2", "1"), ("clock-g3", "2"), ("ledger-g1", "3")):
+            self.edit("vault/Board/Goals/%s.md" % gid, "tags: [goal]", "phase: %s\ntags: [goal]" % phase)
+        goals = {g["id"]: g for g in self.roadmap()["goals"]}
+        self.assertEqual([goals[g]["phase"] for g in ("clock-g1", "clock-g2", "clock-g3", "ledger-g1")], ["0.5", "1", "2", "3"])
+        self.assertEqual(self.board()["phase"], {"index": "1", "of": "3"}, "the goal's phase, of the highest phase")
+        self.assertEqual(self.board()["goal"]["phase"], "1")
+
     def test_the_upgrades_from_the_decision_notes(self):
         ups = self.roadmap()["upgrades"]
         self.assertEqual([(u["d"], u["short"], u["kind"]) for u in ups], [("2026-10-29", "v10", "other")])

@@ -337,6 +337,13 @@ class TestSetup(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
+    def test_spec_system_describes_a_goal_s_phase(self):
+        # v14.2, K2: the optional phase: the Roadmap labels a goal by
+        text = " ".join((METHOD / "spec-system.md").read_text().split())
+        for needle in ("phase: 1", "**`phase`**", "`0.5`", "PHASE", "`factory check vault`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
     def test_the_run_request_template_names_its_batch(self):
         text = (MAIL / "templates" / "run-request.md").read_text()
         for needle in ("batch:", "<goal>-open", "<goal>-close", "fix", "kind:", "check:"):
