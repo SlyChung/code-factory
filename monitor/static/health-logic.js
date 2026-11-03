@@ -43,7 +43,13 @@
     var complete = days.filter(function (r) { return !r.today; });
     return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
       stemLetters: doc.stemLetters || [],
-      recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS };
+      recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit) };
+  }
+  // v14 (K6): how far the factory is behind the kit checkout's tags, as `factory status` says it
+  function kitStanding(k) {
+    if (!k) return null;
+    return { line: "kit " + (k.release || "none") + " · latest " + (k.latest || "none") + " · " +
+      (k.behind ? k.behind + " behind" : "up to date"), missed: k.missed || [] };
   }
   function index(days) { var o = {}; days.forEach(function (r) { o[r.d] = r; }); return o; }
   function inForce(u) { return u.kind !== "other" && !u.proposed; }

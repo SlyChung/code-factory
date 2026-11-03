@@ -502,8 +502,9 @@ class HealthSource:
     store (open items per day), or None. exclude: names whose letters (sent by or to them) are left out, for the
     with/without check (one sender's effect on the figures)."""
 
-    def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=()):
+    def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=(), kit_status=None):
         self.root, self.tz, self.vault, self.store, self.clock = root, tz, vault, store, clock
+        self.kit_status = kit_status   # v14 (K6): -> how far the factory is behind the kit's tags (bin/fleetkit.behind)
         self._roster = roster
         self.exclude = set(exclude)
         self.lock = threading.Lock()
@@ -663,7 +664,14 @@ class HealthSource:
                                mailboxes={_alias(b.lower(), aliases) for b in boxes if b not in not_a_group()})
         offending.sort(key=lambda o: (o["to"], o["sender"]))
         offending.sort(key=lambda o: o["d"], reverse=True)
+        kit = None
+        if self.kit_status is not None:
+            try:
+                kit = self.kit_status()
+            except Exception:          # git missing, no checkout: Health goes on without the line
+                kit = None
         doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups, "stemLetters": offending[:MAX_STEM_LETTERS],
+               "kit": kit,
                "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}
         with self.lock:
             self._asks = asks_seen

@@ -34,7 +34,9 @@ USAGE = """usage: factory <command> [arguments]
   retire <name> [--apply]           retire one; nothing is deleted
   up | down | restart | status | envs | attach [agent...]
                                     the agents' tmux sessions
-  apply kit vN | apply <repo>       install a kit release, or one repository's cron block or units
+  apply kit vN [--downgrade] | apply <repo>
+                                    install a kit release (every release since this factory's, in order), or
+                                    one repository's cron block or units
   apply settings [--yes]            bring every agent's settings into line with factory.toml: each diff shown,
                                     asked first; a hand edit factory.toml does not explain is never overwritten
   verify                            read a kit release back and close its update window; report every agent
@@ -88,8 +90,25 @@ def run(command, argv, prog=None):
         body = {"runs": fleetruns.runs_body, "run": fleetruns.run_body, "deny": fleetruns.deny_body}[command]
         return fleetagent.main(prog or "factory " + command, body, argv)
     script, first = SCRIPTS[command]
+    if command == "status":
+        standing()
     path = os.path.join(BIN, script)
     os.execv(path, [path] + first + list(argv))
+
+
+def standing():
+    """v14 (K6): `kit vM · latest vN · K behind`, and each missed release's one line, from the kit checkout's tags.
+    Nothing is fetched; a factory whose settings or tags cannot be read says nothing here."""
+    try:
+        import fleetlib
+        import fleetkit
+        b = fleetkit.behind(fleetlib.config())
+    except Exception:
+        return
+    print(fleetkit.behind_line(b))
+    for m in b["missed"]:
+        print("  %s · %s" % (m["release"], m["title"]))
+    sys.stdout.flush()
 
 
 def main(argv):

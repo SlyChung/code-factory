@@ -94,7 +94,7 @@ class App:
     def __init__(self, meter_path, threshold_path=None, status_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
-                 threshold=None, status_cwd=None, board=None):
+                 threshold=None, status_cwd=None, board=None, kit_status=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -130,7 +130,7 @@ class App:
         self.health = None
         if health_dir:
             self.health = health_source.HealthSource(health_dir, self.usage_src.tz, vault=vault_dir, store=history,
-                                                     clock=clock)
+                                                     clock=clock, kit_status=kit_status)
             self.poll_health()      # the first compute, so /api/health answers from the start
         # The board and the roadmap (v11): a board_source.BoardSource, given the letters' verdicts and loops and the
         # fleet's agents. None = off: GET /api/board and /api/roadmap answer 503.
@@ -643,6 +643,14 @@ def build_parser():
     return ap
 
 
+def kit_standing(config):
+    """v14 (K6): Health's `kit vM · latest vN · K behind`, from the kit checkout's tags (bin/fleetkit.behind)."""
+    def standing():
+        import fleetkit
+        return fleetkit.behind(config)
+    return standing
+
+
 def main(argv=None):
     global COOKIE_NAME
     args = build_parser().parse_args(argv)
@@ -697,7 +705,7 @@ def main(argv=None):
     app = App(meter, status_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,
               handled_enabled=args.enable_handled, mail_dir=mail_dir, token=token, history=history,
               letters_dir=letters_dir, awaiting_mailboxes=boxes, health_dir=health_dir, vault_dir=vault_dir,
-              threshold=config.gate.get("threshold"), status_cwd=config.root,
+              threshold=config.gate.get("threshold"), status_cwd=config.root, kit_status=kit_standing(config),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
                   config=config, store=history, decisions=config.vault["decisions"]))

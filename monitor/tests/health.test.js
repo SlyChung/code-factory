@@ -206,3 +206,15 @@ test("tools/health_report.js prints the §7 table from a document (the §10.5 wi
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("v14 K6: how far the factory is behind the kit, from the doc's kit standing", () => {
+  const d = sample();
+  d.kit = { release: "v12", latest: "v14", behind: 2,
+    missed: [{ release: "v13", title: "The console" }, { release: "v14", title: "Design first" }] };
+  const K = H.prepare(d).kit;
+  assert.equal(K.line, "kit v12 · latest v14 · 2 behind");
+  assert.deepEqual(K.missed.map((m) => m.release + " " + m.title), ["v13 The console", "v14 Design first"]);
+  d.kit = { release: "v14", latest: "v14", behind: 0, missed: [] };
+  assert.equal(H.prepare(d).kit.line, "kit v14 · latest v14 · up to date");
+  assert.equal(H.prepare(sample()).kit, null);
+});

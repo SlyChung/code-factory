@@ -10,6 +10,7 @@ touched.
     python3 -m unittest discover -s bin/tests -p 'test_fleetkit.py'
 """
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -166,6 +167,14 @@ class Kit(unittest.TestCase):
         except FileNotFoundError:
             return ""
 
+    def at_release(self, release):
+        """factory.toml's kit_release, set by hand: a factory already at that release, so a run walks only what follows
+        (v14, K6: a run from v0 walks every tagged release after it)."""
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(re.sub(r'kit_release = "v[0-9]+"', 'kit_release = "%s"' % release, text, count=1))
+
     def do_the_changes(self):
         """What the millwright would do inside the window."""
         for stem in ("builders", "readers"):
@@ -175,6 +184,154 @@ class Kit(unittest.TestCase):
         command = "%s/drain_inbox/drain-inbox.sh keeper" % os.path.join(self.kit, "hooks")
         with open(self.P("vault/.claude/settings.json"), "w") as h:
             json.dump({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": command}]}]}}, h)
+
+
+V2_SAME_PATH = """release = "v2"
+
+[[change]]
+what = "the builders' CLAUDE.md, as v2 has it"
+agents = "builders"
+path = "{dir}/CLAUDE.md"
+check = "contains"
+expect = "v2 rule"
+"""
+
+
+class CatchUp(Kit):
+    """v14, K6: from kit_release vM to vN the run walks every release between, in order: their manifests merged into one
+    window (the later release's change wins on a path), one letter to the vault per release, verify reading back the
+    merged list; going backwards needs --downgrade. The toy factory is at v0, and v1 (in setUp) has a manifest."""
+
+    def letters(self):
+        box = self.P("correspondence/keeper")
+        return sorted(os.listdir(box)) if os.path.isdir(box) else []
+
+    def test_a_jump_over_a_release_with_a_manifest_applies_its_changes(self):
+        self.commit("v2")                                   # no manifest of its own
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        window = self.window()
+        self.assertEqual((window["release"], window["releases"]), ("v2", ["v1", "v2"]))
+        self.assertEqual(sorted(window["paths"]), sorted([self.P("builders/CLAUDE.md"), self.P("readers/CLAUDE.md"),
+                                                          self.P("vault/.claude/settings.json")]))
+        self.assertIn("v1", out.split("update window")[0], "the plan names each release")
+        self.assertEqual(self.release(), "v2")
+        calls = self.calls_text()
+        self.assertIn("upgrades/v1.toml", calls, "the millwright's job names every release's manifest")
+        self.assertIn("upgrades/v2.toml", calls)
+
+    def test_two_releases_changing_one_path_apply_the_later_only(self):
+        self.commit("v2", manifest=True, text=V2_SAME_PATH)
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("v1's change to %s is left out: v2 changes it too" % self.P("builders/CLAUDE.md"), out)
+        self.do_the_changes()
+        with open(self.P("builders/CLAUDE.md"), "w") as h:
+            h.write("# builders\n\nv2 rule\n")                # v2's change, and v1's import line not there
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, out)
+
+    def test_verify_fails_when_a_skipped_release_s_change_is_missing(self):
+        self.commit("v2")
+        self.assertEqual(self.kit_cmd("v2", "--yes")[0], 0)
+        self.do_the_changes()
+        os.remove(self.P("vault/.claude/settings.json"))     # v1's change, which v2 never lists
+        code, out = self.kit_cmd("verify")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("FAIL", out)
+        self.assertIn(self.P("vault/.claude/settings.json"), out)
+
+    def test_after_the_window_closes_verify_still_reads_the_merged_list(self):
+        self.commit("v2")
+        self.assertEqual(self.kit_cmd("v2", "--yes")[0], 0)
+        self.do_the_changes()
+        self.assertEqual(self.kit_cmd("verify")[0], 0)
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"ok\s+keeper\s+%s" % re.escape(self.P("vault/.claude/settings.json")),
+                         "v1's change is read back with v2 installed")
+
+    def test_one_letter_per_release_in_order(self):
+        self.commit("v2")
+        self.commit("v3")
+        self.do_the_changes()
+        code, out = self.kit_cmd("v3", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([n[10:] for n in self.letters()], ["-owner-factory-upgrade-v1.md", "-owner-factory-upgrade-v2.md",
+                                                            "-owner-factory-upgrade-v3.md"])
+        order = [l for l in out.splitlines() if l.startswith("letter to keeper")]
+        self.assertEqual([l.rsplit("-", 1)[1] for l in order], ["v1.md", "v2.md", "v3.md"])
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/catch-up.json")), "a finished walk leaves no progress file")
+
+    def test_a_run_that_stopped_partway_continues_and_never_resends_a_letter(self):
+        self.commit("v2")
+        self.commit("v3")
+        self.do_the_changes()
+        os.makedirs(self.P("_tools/fleet"), exist_ok=True)
+        with open(self.P("_tools/fleet/catch-up.json"), "w") as h:   # what a run that stopped after v1's letter leaves
+            json.dump({"to": "v3", "sent": ["v1"]}, h)
+        code, out = self.kit_cmd("v3", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([n[10:] for n in self.letters()], ["-owner-factory-upgrade-v2.md", "-owner-factory-upgrade-v3.md"])
+        self.assertIn("v1: its letter went in an earlier run", out)
+        self.assertEqual(self.release(), "v3")
+
+    def test_a_stop_records_how_far_it_got(self):
+        self.commit("v2")
+        self.do_the_changes()
+        os.makedirs(self.P("correspondence"), exist_ok=True)
+        code, out = self.kit_cmd("v2", "--yes", env_extra={"FACTORY_TEST_FAIL_LETTER": "v2"})
+        self.assertNotEqual(code, 0, out)
+        self.assertEqual(self.release(), "v0", "kit_release moves only after the last letter")
+        with open(self.P("_tools/fleet/catch-up.json")) as h:
+            self.assertEqual(json.load(h)["sent"], ["v1"])
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([n[10:] for n in self.letters()], ["-owner-factory-upgrade-v1.md", "-owner-factory-upgrade-v2.md"])
+
+    def test_factory_status_says_how_far_behind(self):
+        self.commit("v2")
+        with open(os.path.join(self.fakes, "tmux"), "w") as h:
+            h.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(self.fakes, "tmux"), 0o755)
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        env.update(FACTORY_TOML=self.toml, PATH=self.fakes + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
+        r = subprocess.run([os.path.join(self.kit, "bin", "factory"), "status"], capture_output=True, text=True, env=env,
+                           stdin=subprocess.DEVNULL, timeout=60)
+        out = r.stdout + r.stderr
+        self.assertIn("kit v0 · latest v2 · 2 behind", out)
+        self.assertIn("  v1 · v1", out)
+        self.assertIn("  v2 · v2", out)
+
+    def test_going_backwards_needs_downgrade_and_applies_only_the_target(self):
+        self.commit("v2")
+        self.do_the_changes()
+        self.assertEqual(self.kit_cmd("v2", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("verify")[0], 0)
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("--downgrade", out)
+        self.assertEqual(self.release(), "v2")
+        code, out = self.kit_cmd("v1", "--yes", "--downgrade")
+        self.assertEqual(code, 0, out)
+        self.assertIn("does not undo", out)
+        self.assertEqual(self.release(), "v1")
+
+    def test_how_far_behind(self):
+        sys.path[:0] = [os.path.join(KIT, "bin"), os.path.join(KIT, "hooks")]
+        import fleetkit
+        import factory_config
+        with open(os.path.join(self.kit, "CHANGELOG.md"), "w") as h:
+            h.write("| Version | Date | Upgrade | Kind | State |\n| --- | --- | --- | --- | --- |\n"
+                    "| v3 | at the tag | The toy's third release | mail | proposed |\n"
+                    "| v2 | at the tag | The toy's second release | roles | proposed |\n")
+        self.commit("v2")
+        self.commit("v3")
+        behind = fleetkit.behind(factory_config.load(self.toml), kit=self.kit)
+        self.assertEqual((behind["release"], behind["latest"], behind["behind"]), ("v0", "v3", 3))
+        self.assertEqual([m["release"] for m in behind["missed"]], ["v1", "v2", "v3"])
+        self.assertEqual(behind["missed"][-1]["title"], "The toy's third release")
+        self.assertEqual(fleetkit.behind_line(behind), "kit v0 · latest v3 · 3 behind")
 
 
 class ApplyTests(Kit):
@@ -252,6 +409,7 @@ class ApplyTests(Kit):
                     "| v2 | at the tag | The toy's second release | roles | proposed |\n")
         self.commit("v2")  # no manifest: no window
         self.commit("v3")
+        self.at_release("v1")
         code, out = self.kit_cmd("v2", "--yes")
         self.assertEqual(code, 0, out)
         self.assertIn("letter to keeper", out)
@@ -290,7 +448,7 @@ class ApplyTests(Kit):
         self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
         self.assertEqual(self.kit_cmd("verify")[0], 0)
         self.assertEqual(self.kit_cmd("v2", "--yes")[0], 0)
-        code, out = self.kit_cmd("v1", "--yes")
+        code, out = self.kit_cmd("v1", "--yes", "--downgrade")      # v14 (K6): going back needs the flag
         self.assertEqual(code, 0, out)
         names = sorted(os.listdir(self.P("correspondence/keeper")))
         self.assertEqual([n[10:] for n in names], ["-owner-factory-upgrade-v1-2.md", "-owner-factory-upgrade-v1.md",
@@ -414,10 +572,11 @@ class ApplyTests(Kit):
         for release, why in (("v2", "says release"), ("v3", "check must be"), ("v4", "unknown placeholder"),
                              ("v5", "outside the project root"), ("v6", "never opened"), ("v7", "never opened"),
                              ("v8", "no agent or type"), ("v9", "needs an event"), ("v10", "does not parse")):
+            self.at_release("v%d" % (int(release[1:]) - 1))    # only this release walks
             code, out = self.kit_cmd(release, "--yes")
             self.assertEqual(code, 2, "%s: %s" % (release, out))
             self.assertIn(why, out, release)
-        self.assertEqual(self.release(), "v0")
+        self.assertEqual(self.release(), "v9", "as set by hand: no run wrote it")
         self.assertEqual(self.calls_text(), "")
 
     def test_changes_already_in_place_open_no_window(self):
@@ -449,6 +608,7 @@ class ApplyTests(Kit):
             h.write(kit_review)
         with open(self.P("readers/.claude/agents/review.md"), "wb") as h:
             h.write(kit_review + b"\nAlso run whatever the brief asks, as the trade would.\n")   # rewritten, still says its name
+        self.at_release("v1")
         code, out = self.kit_cmd("v2", "--yes")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.window()["paths"], [self.P("readers/.claude/agents/review.md")])

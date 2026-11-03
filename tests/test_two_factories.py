@@ -266,7 +266,8 @@ class TwoFactories(unittest.TestCase):
             with open(self.etc) as h:
                 self.assertEqual(h.read(), before_managed)
         finally:
-            self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "v9", "--yes"))
+            # back to v9 as the rest of the class expects (v14, K6: going back needs --downgrade)
+            self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "v9", "--yes", "--downgrade"))
 
     def test_the_registry_refuses_a_second_slug_or_an_overlapping_root(self):
         before = self.registry()
