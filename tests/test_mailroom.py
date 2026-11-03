@@ -265,6 +265,69 @@ NEVER = (".git/config", ".claude/settings.json", "node_modules/pkg/index.js", "_
          "id_rsa", "id_rsa.pub", "id_ed25519", "id_ed25519.pub", "sub/.git/HEAD", "sub/deep/mailroom.json")
 
 
+class V14Tests(Mailroom):
+    """v14: the three new stems (K2, K3), the millwright's issues mailbox (K2), the vault's one letter a day (K3)."""
+
+    def with_toml(self, extra):
+        with open(self.toml, "a") as h:
+            h.write(extra)
+        return self.factory_project()
+
+    def test_the_new_stems_are_known(self):
+        m = self.factory_project()
+        for stem in ("a rules edit", "a fix in the kit", "an emergency"):
+            with self.subTest(stem=stem):
+                self.assertIn(stem, m.ASKING_FOR_STEMS)
+
+    def test_a_rules_edit_and_a_fix_in_the_kit_go_to_issues_only(self):
+        os.makedirs(os.path.join(self.root, "correspondence", "issues", "handled"))
+        m = self.factory_project()
+        for stem in ("a rules edit", "a fix in the kit"):
+            with self.subTest(stem=stem):
+                with self.assertRaises(Exception) as caught:
+                    m.send_letter("toyworks", "claude_design", "builders", "Stale line", stem + ": the line", "x")
+                self.assertIn("issues", str(caught.exception))
+                sent = m.send_letter("toyworks", "claude_design", "issues", "Stale line", stem + ": the line", "x")
+                self.assertEqual(sent["filed"][0]["mailbox"], "issues")
+
+    def test_an_emergency_is_never_sent_by_a_design_session(self):
+        m = self.factory_project()
+        with self.assertRaises(Exception) as caught:
+            m.send_letter("toyworks", "claude_design", "owner", "Data at risk", "an emergency", "x")
+        self.assertIn("emergency", str(caught.exception))
+        self.assertEqual(os.listdir(os.path.join(self.root, "correspondence", "owner")), ["handled"])
+
+    def test_the_issues_mailbox_pokes_the_millwright(self):
+        m = self.with_toml('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
+        self.assertEqual(m.CONFIG.projects["toyworks"].poke_map["issues"], "toyworks-wright")
+
+    def test_the_vault_sends_the_owner_one_letter_a_day_unless_an_emergency(self):
+        m = self.with_toml('')
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace('vault_exclude = ["private/*"]', 'vault_exclude = ["private/*"]\nsenders = ["owner", "claude_*", "keeper"]'))
+        m = self.factory_project()
+        m.send_letter("toyworks", "keeper", "owner", "Daily digest", "awareness, no action", "x", slug="daily-digest")
+        with self.assertRaises(Exception) as caught:
+            m.send_letter("toyworks", "keeper", "owner", "Another", "a decision", "x")
+        self.assertIn("one letter a day", str(caught.exception))
+        sent = m.send_letter("toyworks", "keeper", "owner", "Data at risk", "an emergency", "x")
+        self.assertEqual(sent["filed"][0]["mailbox"], "owner")
+        # the digest moved to handled/ still counts
+        box = os.path.join(self.root, "correspondence", "owner")
+        for name in os.listdir(box):
+            if name.endswith(".md"):
+                os.rename(os.path.join(box, name), os.path.join(box, "handled", name))
+        with self.assertRaises(Exception):
+            m.send_letter("toyworks", "keeper", "owner", "Another", "a reply", "x")
+        # the vault's letters to others are not limited, and an emergency goes to the owner only
+        m.send_letter("toyworks", "keeper", "builders", "A", "a reply", "x")
+        m.send_letter("toyworks", "keeper", "builders", "B", "a reply", "x")
+        with self.assertRaises(Exception):
+            m.send_letter("toyworks", "keeper", "builders", "C", "an emergency", "x")
+
+
 class FileRootTests(Mailroom):
     """files_list / files_read / files_search over a project's listed file roots: read-only, never the secrets."""
 

@@ -1,0 +1,169 @@
+"""fleetsettings.py -- v14 (K5): every agent's .claude/settings.json follows factory.toml. Standard library only.
+
+`factory init` and `factory new` write an agent's settings from its type's template and factory.toml, once. Each write
+is recorded, as written, in <tools_dir>/fleet/settings/<stem>.json, a folder no agent may write (the fence's lanes).
+Against today's factory.toml and that record, an agent's settings are:
+
+  in line    what factory.toml gives today (the record catches up, if an update window wrote them)
+  toml       what the kit last wrote, and factory.toml has changed since: `factory apply settings` brings them in
+  hand       not what the kit last wrote: someone edited them (the orchestrator may, for other agents). Reported with
+             the edit, never overwritten; put the change in factory.toml, or undo it, and apply again
+  no record  a factory made before v14: the kit cannot tell an edit from a change of factory.toml, so apply asks, and
+             --yes is not an answer
+  missing    no settings file; `factory init` writes it
+  unreadable a file that is not JSON; reported, never overwritten
+
+`factory verify` prints every agent's state but in line, with the diff. `factory apply settings [--yes]` shows each
+diff and asks, then writes the file (a new file renamed over the old) and its record.
+"""
+import difflib
+import json
+import os
+import sys
+
+BIN = os.path.dirname(os.path.abspath(__file__))
+
+
+def lib():
+    import fleetlib
+    return fleetlib
+
+
+def record_path(config, stem):
+    return config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "settings", stem + ".json"))
+
+
+def settings_path(config, stem):
+    return os.path.join(config.at_root(config.agents[stem]["dir"]), ".claude", "settings.json")
+
+
+def desired(config, stem):
+    """The settings factory.toml gives the agent today, from its type's template: as `factory init` writes them."""
+    import fleetagent
+    a = config.agents[stem]
+    values = fleetagent.values_for(config, stem, a["type"], config.at_root(a["dir"]), a["model"], a["context"])
+    return fleetagent.fill_json(fleetagent.template(a["type"], "settings.template.json"), values)
+
+
+def text_of(data):
+    return json.dumps(data, indent=2) + "\n"
+
+
+def write_record(config, stem, data):
+    path = record_path(config, stem)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        handle.write(text_of(data))
+    os.replace(path + ".tmp", path)
+
+
+def load(path):
+    """-> (data, None), (None, "missing") or (None, "unreadable")."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle), None
+    except FileNotFoundError:
+        return None, "missing"
+    except (OSError, ValueError):
+        return None, "unreadable"
+
+
+def diff(old, new, a, b):
+    return list(difflib.unified_diff(text_of(old).splitlines(), text_of(new).splitlines(), a, b, lineterm=""))
+
+
+def status(config, stem):
+    """One agent: {stem, path, state, diff (current -> what factory.toml gives), hand (the record -> current)}."""
+    path = settings_path(config, stem)
+    want = desired(config, stem)
+    current, problem = load(path)
+    out = {"stem": stem, "path": path, "want": want, "current": current, "diff": [], "hand": []}
+    if problem:
+        out["state"] = problem
+        return out
+    if current == want:
+        out["state"] = "in line"
+        return out
+    out["diff"] = diff(current, want, path, "what factory.toml gives")
+    record, missing = load(record_path(config, stem))
+    if missing:
+        out["state"] = "no record"
+    elif current == record:
+        out["state"] = "toml"
+    else:
+        out["state"] = "hand"
+        out["hand"] = diff(record, current, "what the kit last wrote", path)
+    return out
+
+
+WHY = {
+    "toml": "factory.toml has changed since the kit wrote them; `factory apply settings` brings them in",
+    "hand": "edited since the kit wrote them, and factory.toml does not explain it; never overwritten",
+    "no record": "the kit has no record of what it wrote (a factory made before v14): every difference may be a hand edit",
+    "missing": "no settings file: `factory init` writes it",
+    "unreadable": "not JSON: fix it by hand",
+}
+
+
+def report(config, out=None):
+    """`factory verify`'s part: a WARN and the diff for every agent whose settings are not in line. -> the states."""
+    out = out or sys.stdout
+    states = []
+    for stem in config.agents:
+        s = status(config, stem)
+        states.append(s)
+        if s["state"] == "in line":
+            continue
+        out.write("  WARN settings %s: %s (%s)\n" % (stem, WHY[s["state"]], s["path"]))
+        if s["hand"]:
+            out.write("       the edit:\n" + "".join("         %s\n" % l for l in s["hand"]))
+        for line in s["diff"]:
+            out.write("       %s\n" % line)
+    return states
+
+
+def ask(question):
+    try:
+        return input(question + " [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        print()
+        return False
+
+
+def apply_body(argv, ctx, config):
+    """`factory apply settings [--yes]`."""
+    if argv not in ([], ["--yes"]):
+        lib().refuse("usage: factory apply settings [--yes]")
+    yes, changed = argv == ["--yes"], 0
+    for stem in config.agents:
+        s = status(config, stem)
+        if s["state"] == "in line":
+            record, _ = load(record_path(config, stem))
+            if record != s["want"]:
+                write_record(config, stem, s["want"])
+                print("%s: in line; the record catches up" % stem)
+            continue
+        print("%s: %s" % (stem, WHY[s["state"]]))
+        if s["state"] in ("hand", "unreadable"):
+            for line in s["hand"]:
+                print("    " + line)
+            print("    not overwritten: put the change in factory.toml, or undo it, then apply again")
+            continue
+        if s["state"] == "missing":
+            continue
+        for line in s["diff"]:
+            print("    " + line)
+        if s["state"] == "no record" and yes:
+            print("    no record of what the kit wrote, so --yes is not an answer here: run without it to be asked")
+            continue
+        if not yes and not ask("Write %s as factory.toml gives it?" % s["path"]):
+            print("    left as it is")
+            continue
+        with open(s["path"] + ".tmp", "w", encoding="utf-8") as handle:
+            handle.write(text_of(s["want"]))
+        os.replace(s["path"] + ".tmp", s["path"])
+        write_record(config, stem, s["want"])
+        changed += 1
+        print("    written; restart %s to load it (factory restart %s)" % (stem, stem))
+    print("%d agent%s' settings written" % (changed, "" if changed == 1 else "s"))
+    ctx.commit = "settings"

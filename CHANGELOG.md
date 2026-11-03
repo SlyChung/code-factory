@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v14 | at the tag | The owner designs, the factory builds | mail | proposed |
 | v13 | at the tag | The run console you drive with the arrow keys | console | proposed |
 | v12 | at the tag | The vault check: `factory check vault` proves a vault chore | check | proposed |
 | v11 | at the tag | The monitor for draft 3: the board, the roadmap, the run queue | monitor | proposed |
@@ -19,11 +20,144 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
 
+## v14
+
+The owner designs, the factory builds, from claude_code_dev's V14-BRIEF: in the first day after sign-off the owner
+got about a dozen decision letters, most of them reversible calls with a sensible default, and a stream of small run
+requests. His direction: *"design, not implementation questions."* **Agents' files change** (the millwright's
+settings), so there is an `upgrades/v14.toml`; the charters and method pages change too, and agents read those at
+their next restart.
+
+### What v14 is
+
+- **K1 · `method/foundations.md`:** the eight rules no change may break (the owner decides; no agent widens its own
+  permissions or edits its own rules; enforcement fails closed; done means proven; the owner's data stays his; one
+  place per fact; the kit is generic; every change is recorded and reversible). The millwright judges every job
+  against it; the vault tests a question against rule 1. Drafted from the brief, for the owner's wording.
+- **K3 · `method/working-with-the-owner.md`:** design is finished before a goal opens, and the build asks nothing.
+  - **A section is ready when** every requirement is testable or checkable, every contract it names
+    (`contracts::` on its state line) exists in `Specs/Interfaces/` with sections headed `Shapes`, `Examples` and
+    `Failure behaviour`, no open question is linked from it, every owner's decision (`by: owner` on the decision note)
+    is recorded on it as `approved::`, and its goal states its setup (`setup::`).
+  - **The readiness review,** `Design/<goal> readiness review.md`, lists every section and contract as a checkbox;
+    the open ones are the agenda for one design session; the owner's sign-off is `reviewed::` in the goal's note.
+  - **`factory check vault --ready <goal>`** reports the review's open items and every section or contract that is
+    not ready (rules `ready.*`; the vault may run it), and **the write fence refuses the vault's edit that opens the
+    goal or one of its tasks while it reports anything** (rule `READY`; board notes are written with the Write and
+    Edit tools so the fence can read the state).
+  - **One letter a day to the owner: the vault's digest,** `YYYY-MM-DD-vault-daily-digest.md`, in four parts. The
+    fence refuses a second vault letter to the owner the same day unless it asks `an emergency` (rule `OWNER_MAIL`),
+    and the mailroom refuses it for a vault that signs there. **No agent but the vault writes to the owner;** the drain
+    nudges any other that does toward the vault.
+  - **Three new stems:** `a rules edit` and `a fix in the kit`, to `issues` only; `an emergency`, the vault's alone, to
+    the owner. The protocol has ten.
+- **K2 · The millwright keeps the rules current.** It is a standing session whose inbox is the factory's `issues`
+  mailbox, one letter one job. Its fourth job, rules upkeep: an edit no agent would behave differently after
+  (a re-pointed citation, an obsolete ID, a broken path, a release version) it makes itself, one commit per
+  repository, with a reply and a line for the vault's digest; a change of meaning goes to the vault; one that touches
+  a foundation, a charter or the kit is refused. **The fence lets it write a crew repository's `CLAUDE.md` below the
+  first import line, with the Write and Edit tools, and nothing else new** (rule `RULES_UPKEEP`). The harness proof
+  is `docs/build/HARNESS-V14-K2.md`: Claude Code made the edit and the commit; the fence refused the import line.
+- **K4 · Setup in two batches per goal.** A goal states its setup in a `setup::` block (`spec-system.md`), checked by
+  `factory check vault`. Every run request names its `batch:` (`<goal>-open`, `<goal>-close`, or `fix` for a fault
+  fix). The console shows each batch as a row; opening it shows every request in it verbatim, and one press runs
+  them in order, stopping at the first failure; root and sudo still ask on their own. A `kind: reinstall` request
+  runs its `check:` first and runs nothing if it fails. A block whose last line reports `$?` is refused; a trailing
+  `|| true` is flagged.
+- **K5 · Settings follow `factory.toml`.** The kit records each agent's settings as it writes them
+  (`<tools_dir>/fleet/settings/<stem>.json`). `factory verify` reports every agent whose settings differ from what
+  `factory.toml` gives today, as a diff; `factory apply settings` brings them into line, showing each diff and asking
+  first. A hand edit `factory.toml` doesn't explain is reported, never overwritten.
+- **K6 · Catching up across several releases.** `factory apply kit vN` walks every tagged release since the factory's
+  own, in order: their manifests merged into one update window (the later release wins on a path, and the plan
+  says what it left out), one letter to the vault per release, a record of how far a stopped run got, and verify
+  reading back the merged list. Going backwards needs `--downgrade` and applies only vN, saying what it does not
+  undo. `factory status` and the monitor's Health show `kit vM · latest vN · K behind`, with each missed release's
+  line, from the kit checkout's tags.
+- **The fence:** `READY`, `OWNER_MAIL` and `RULES_UPKEEP` are new; the millwright's own mailbox is `issues`. The
+  scanner is unchanged, so its pin is too. The read hook lets the vault run `factory check vault --ready <goal>`.
+
+### What changes for each agent type
+
+- **The vault** keeps the board's gate: it writes a goal's readiness review before the goal opens and opens it only
+  when `--ready` passes (the fence holds it to that); it takes reversible calls itself, writing the decision note
+  (`by: vault`), and lists them in one daily digest, its only letter to the owner but an emergency; drift and anything
+  only the owner decides go into the next readiness review or the digest, not a letter of their own.
+- **The orchestrator** sends a refusal and anything for the owner to the vault, and names an agent needing a restart
+  to the vault; a stale line of its rules is `a rules edit` to `issues`.
+- **A trade** files every run request in a batch (`<goal>-open` when its goal opens, `<goal>-close` when its tasks are
+  done, `fix` for a fault), never a comments-only change on its own, never a block ending on `$?`; a question for
+  the owner, a disclosure or anything irreversible goes to the vault; a stale line of its rules, or a classifier-denied
+  `CLAUDE.md` diff, is `a rules edit`.
+- **The inspector** files its owner-run tests in the goal's close batch; anything for the owner goes to the vault.
+- **The millwright** is a standing session (`factory up` starts it with the rest), poked by every letter in `issues`;
+  its fourth job is rules upkeep; its kit fault reports ask `a fix in the kit`; it never touches GitHub.
+
+### Defaults taken, each reversible
+
+- **The foundations' wording** is the brief's draft, for the owner to rewrite.
+- **The `issues` mailbox is the factory's own,** `<mail folder>/issues/`, the inbox of its one millwright (a second
+  millwright is a settings error; no agent may be named `issues`); `mail.issues_project` is unchanged.
+- **The vault's one letter a day is the write fence's rule,** since the vault files letters with the Write tool, not
+  through the mailroom: a letter to the owner in the vault's own name, dated today (the project's time zone), by the
+  Write tool only; the mailroom applies the same rule to a vault that signs there.
+- **The digest** asks `awareness, no action`, and none is sent on a day with nothing in any part.
+- **Exceptions to "no agent but the vault writes to the owner":** run requests, the millwright's report of an install
+  the owner started, and an agent's letter that its import did not resolve. The drain does not nudge the vault, the
+  millwright or the owner.
+- **The readiness formats:** `contracts::` on a section's state line; an interface page's `Shapes`, `Examples` and
+  `Failure behaviour` sections, none empty; `by:` on every decision note a section links or that links it (none is
+  not ready); `approved:: [[D-nnnn ...]]` lines in the section; review items as `- [ ]`/`- [x]` checkboxes; misses as
+  plain items under `## Misses`; `reviewed:: <date>` below the goal's heading; `--ready` also requires the goal's
+  `after:` phase accomplished.
+- **The gate is the fence's:** a goal written to `working` from anything else, or a task to `open` from `planned` or
+  new, runs `fleetcheck.ready` with the note as the write leaves it, from the kit checkout (`--kit`, or the fence's own
+  kit), not the pin; a write the fence cannot apply is refused; the vault writes board notes only with Write and Edit.
+- **The `setup::` block:** `- environment: <repository>`, `- unit: <name> · <repository>`, `- crontab: <block> ·
+  <repository>`, `- promotion: <ENV> · <repository>`; `setup:: none` when there is nothing.
+- **Run requests:** a batch's goal part is any board goal ID; the kinds are `environment`, `install`, `reinstall`,
+  `test` and `other`; `check:` only on a reinstall; `exit $?` as the last line is allowed; `|| :` is flagged with
+  `|| true`; an invalid request keeps the batch its file names, so its batch cannot run without it.
+- **The console:** a refused, failed or not-confirmed request stops its batch; a batch is denied request by request;
+  the plain `factory runs` list and `--list` are unchanged.
+- **Rules upkeep:** crew repositories only (a trade's directory or the repositories in it); a component's
+  `CLAUDE.md` with no import line is all below it but gains none; the millwright's `git` writes in a crew repository
+  are allowed for its commit; its own `a rules edit` waits for the kit.
+- **The standing millwright:** a bare `factory up` starts it; when it runs, `factory apply` files the install job as
+  a letter in `issues` and pokes it.
+- **Settings:** the record's place; verify warns and never fails on settings (the orchestrator may edit other agents'
+  settings); apply writes a whole file from the template, never a merge; with no record, `--yes` is not an answer.
+- **Catching up:** the walk comes from the checkout's tags; a factory with no `kit_release` applies only the target;
+  `<tools_dir>/fleet/catch-up.json` and `applied.json` are the records; `FACTORY_TEST_FAIL_LETTER` is the tests' way
+  to stop a run between two letters.
+- **v14's kind is `mail`,** as it changes who writes to the owner and how often.
+
+### Upgrading from v13
+
+1. **Run or deny every request in the queue first** (`factory runs`): a request without `batch:` is refused from v14.
+2. **In `factory.toml`:** remove `poke = false` from the millwright's table if it has one; keep one millwright; name
+   no agent `issues`.
+3. **`factory apply kit v14`.** It pins v14's hooks (the new fence rules), opens the update window for the
+   millwright's three settings changes and gives it the job. (`factory apply settings` before it brings them in
+   instead, and then no window opens.) The walk across releases is v14's own code: a factory at v12 applies v13
+   first, or runs v14's checkout.
+4. **`factory init --yes`** makes the `issues/` mailbox with its `handled/` where it is missing; it overwrites nothing.
+5. **`factory verify`**, then **`factory apply settings`**: a factory made before v14 has no record of what the kit
+   wrote, so every diff is shown and asked.
+6. **`factory restart`** every agent, so each reads its new charter and the method pages, and `factory up` starts the
+   millwright standing. **Its directory must have been trusted once** in an interactive session: an untrusted
+   workspace ignores its settings' directories and allow rules (`docs/build/HARNESS-V14-K2.md`).
+7. **Before the next goal opens,** the vault writes its readiness review, the owner signs it off (`reviewed::`), and
+   the goal states its `setup::`; a goal already working is not gated. Restart the monitor's collector for Health's
+   `behind` line.
+
 ## v13
 
 The run console you drive with the arrow keys, from claude_code_dev's V13-BRIEF: the first factory's trades file real
 run requests now, and the owner asked for "a bash shell dedicated to this, updating, an interactive command line
-interface". **No agent files change,** so there is no `upgrades/v13.toml` and `factory apply kit v13` opens no window.
+interface". **No agent's own files change,** so there is no `upgrades/v13.toml` and `factory apply kit v13` opens no
+window: the inspector's charter gains a phrase for the bare `check:: vault`, and a charter is a kit page the agent
+imports, read again when it restarts.
 
 ### What v13 is
 
@@ -104,9 +238,13 @@ build, each logged in `docs/build/PROGRESS.md`:
 
 1. **`git -C <kit> checkout v13`, then `factory apply kit v13`.** It sends the vault a letter with v13's `factory:`
    line, to keep as a decision note. No manifest, so no window and no millwright.
-2. **Nothing to restart:** the console is the owner's command. Run `factory runs` in a terminal of its own.
+2. **Restart the inspector**, so it reads its charter's phrase for a bare `check:: vault`.
+3. **If `launcher.plugin_dirs` was left out, `factory restart`** the agents: they now start with the monitor's mod,
+   and the monitor sees their heartbeats. `factory verify` warns while no entry is the kit's mod.
+4. The console is the owner's command: run `factory runs` in a terminal of its own.
 
-What every factory sees: nothing new for the agents; for the owner, `factory runs` opens the console, and
+What every factory sees: the inspector proves a bare `check:: vault` on the whole vault, and agents carry the mod
+when the setting is left out; for the owner, `factory runs` opens the console, and
 `factory runs --list` prints the list.
 
 ## v12

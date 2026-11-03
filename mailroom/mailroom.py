@@ -48,10 +48,18 @@ ASKING_FOR_STEMS = (
     "a vault update",
     "a work package",
     "an inspection",
+    "a rules edit",
+    "a fix in the kit",
+    "an emergency",
 )
 # Stems this connector never sends: work packages come only from vault/orchestrator,
 # inspections only from orchestrator/vault (README, "Asking for" table).
 FORBIDDEN_STEMS = ("a work package", "an inspection")
+# v14: a stale rule and a fault in the kit go to the millwright's mailbox only (K2); an emergency is the vault's one letter
+# to the owner outside its daily digest, and the vault's only other letter to the owner on a day (K3)
+ISSUES_ONLY = ("a rules edit", "a fix in the kit")
+ISSUES = "issues"
+EMERGENCY = "an emergency"
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]*$")
 # A letter's name, as the kit's hooks/mailnames.py has it (tests/test_mailnames.py checks the copies agree): the task's
@@ -77,6 +85,8 @@ class Project:
     vault_exclude: list[str] = field(default_factory=list)  # glob patterns on vault-relative paths
     file_roots: dict[str, Path] = field(default_factory=dict)  # name -> folder the files_* tools read; none unless listed
     queue: str = "runs"                      # the run-request queue's folder (layout.runs): not a mailbox, never written here
+    vault_stem: str = "vault"                # the vault: its letters to the owner are one a day, but an emergency (v14)
+    owner: Optional[str] = None              # the owner's mailbox; None in an explicit project that names none
 
     def may_act_as(self, mailbox: str) -> bool:
         return any(fnmatch.fnmatchcase(mailbox, p) for p in self.senders)
@@ -116,10 +126,15 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         raise SystemExit(f"project {name}: {e}")
     m = config.mailroom
     quiet = [stem for stem, a in config.agents.items() if not a["poke"]]
+    pokes = {stem: config.session(stem) for stem in config.agents}
+    if config.millwright:                       # v14 (K2): the issues mailbox is the millwright's inbox
+        pokes[ISSUES] = config.session(config.millwright)
     return {
         "root": config.correspondence,
         "senders": list(m["senders"]),
-        "poke": {"skip": list(m["poke_skip"]) + quiet, "map": {stem: config.session(stem) for stem in config.agents}},
+        "poke": {"skip": list(m["poke_skip"]) + quiet, "map": pokes},
+        "vault_stem": config.vault_stem,
+        "owner": config.owner_mailbox,
         "vault": config.vault_dir,
         "vault_exclude": list(m["vault_exclude"]),
         "queue": config.layout["runs"],
@@ -164,6 +179,8 @@ def load_config(path: str) -> Config:
             vault=vault,
             vault_exclude=list(p.get("vault_exclude", [])),
             queue=str(p.get("queue", "runs")),
+            vault_stem=str(p.get("vault_stem", "vault")),
+            owner=p.get("owner"),
             file_roots=file_roots,
         )
     return Config(
@@ -436,6 +453,17 @@ def send_letter(
         raise MailError(f"'{stem}' is never sent from a design session; send the goal to vault instead")
     if stem == "a vault update" and recipients != ["vault"]:
         raise MailError("'a vault update' goes to vault only")
+    if stem in ISSUES_ONLY and recipients != [ISSUES]:
+        raise MailError(f"'{stem}' goes to {ISSUES} only, the millwright's mailbox")
+    if stem == EMERGENCY and (sender != p.vault_stem or recipients != [p.owner]):
+        raise MailError("'an emergency' is the vault's alone, to the owner; a design session's goes to the vault")
+    if sender == p.vault_stem and p.owner in recipients and stem != EMERGENCY:
+        today = datetime.now(TZ).strftime("%Y-%m-%d")
+        box = p.root / p.owner
+        prefix = f"{today}-{sender}-"
+        sent = [n for d in (box, box / "handled") if d.is_dir() for n in os.listdir(d) if n.startswith(prefix) and n.endswith(".md")]
+        if sent:
+            raise MailError(f"the vault sends the owner one letter a day, its digest ({sent[0]}), unless it asks 'an emergency'")
     if len(body.encode()) > MAX_BODY:
         raise MailError(f"body over {MAX_BODY // 1024} KB; put large output in a repo and link the path")
     if in_reply_to:

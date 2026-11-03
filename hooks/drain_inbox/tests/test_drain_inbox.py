@@ -197,6 +197,68 @@ class TestMail(DrainCase):
         self.assertEqual(f.snapshot(), before)
 
 
+class TestNudge(DrainCase):
+    """v14, K3: no agent but the vault writes to the owner. One that files in the owner's mailbox today is nudged toward
+    the vault, once per letter; the letter stays as it is (method/working-with-the-owner.md)."""
+
+    def owner_letter(self, f, sender, day=None):
+        import datetime
+        day = day or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        box = os.path.join(f.root, "mail", "owner")
+        os.makedirs(os.path.join(box, "handled"), exist_ok=True)
+        return f.letter("%s-%s-a-question.md" % (day, sender), "**From:** %s\n**To:** owner\n**Asking for:** a reply\n" % sender,
+                        folder=box)
+
+    def test_a_trade_that_writes_to_the_owner_is_nudged_once(self):
+        f = self.factory(mail=False)
+        path = self.owner_letter(f, AGENT)
+        code, err = f.run()
+        self.assertEqual(code, 2, err)
+        self.assertIn(os.path.basename(path), err)
+        self.assertIn("No agent but the vault writes to the owner", err)
+        self.assertIn("the vault", err)
+        self.assertEqual(f.run()[0], 0)
+        self.assertTrue(os.path.isfile(path), "the letter stays where it was filed")
+
+    def test_with_mail_it_is_one_continuation(self):
+        f = self.factory()
+        self.owner_letter(f, AGENT)
+        code, err = f.run()
+        self.assertEqual(code, 2)
+        self.assertIn("hello", err)
+        self.assertIn("No agent but the vault writes to the owner", err)
+
+    def test_the_vault_is_not_nudged(self):
+        f = self.factory(mail=False, extra_toml='\n[agents.keeper]\ntype = "vault"\n')
+        os.makedirs(os.path.join(f.root, "mail", "keeper", "handled"))
+        self.owner_letter(f, "keeper")
+        self.assertEqual(f.run(agent="keeper")[0], 0)
+
+    def test_another_day_s_letter_or_another_sender_s_is_not_nudged(self):
+        f = self.factory(mail=False)
+        self.owner_letter(f, AGENT, day="2026-01-02")
+        self.owner_letter(f, "orchestrator")
+        self.assertEqual(f.run()[0], 0)
+
+
+class TestMillwright(DrainCase):
+    """v14, K2: the millwright is a standing session; its inbox is the factory's issues mailbox, where its own reports
+    are filed too, and those are not mail to it."""
+
+    def test_its_inbox_is_issues_and_its_own_reports_are_not_unread(self):
+        f = self.factory(mail=False, extra_toml='\n[agents.wright]\ntype = "millwright"\n')
+        issues = os.path.join(f.root, "mail", "issues")
+        os.makedirs(os.path.join(issues, "handled"))
+        f.letter("2026-11-03-wright-the-fence-refuses-x.md", "**From:** wright\n**Asking for:** a fix in the kit\n", folder=issues)
+        self.assertEqual(f.run(agent="wright")[0], 0, "its own report is not mail to it")
+        f.letter("2026-11-03-builders-a-stale-line.md", "**From:** builders\n**Asking for:** a rules edit\n", folder=issues)
+        code, err = f.run(agent="wright", session="s2")
+        self.assertEqual(code, 2, err)
+        self.assertIn("a-stale-line", err)
+        self.assertNotIn("the-fence-refuses-x", err)
+        self.assertNotIn("NO INBOX", err)
+
+
 class TestMissing(DrainCase):
     def test_no_inbox_is_loud(self):
         code, err = self.factory().run(agent="nobody")

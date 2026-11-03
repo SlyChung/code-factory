@@ -22,7 +22,7 @@ reading the code drifts into describing it.**
 
 > **The line is reversibility, not importance.** **How a decision is written down is yours:** the
 > wording, the shape of a page, how the gap breaks into tasks, the requirements, their order. Take your
-> default, carry on, and tell the owner in one line. **What the system does is not yours:** a decision
+> default, carry on, and list it in your digest. **What the system does is not yours:** a decision
 > that leaves a gap is parked with options and your default. **Only the owner decides:** anything
 > irreversible · anything that touches or exposes the owner's data · anything that costs money ·
 > whether something is worth building at all.
@@ -42,7 +42,8 @@ writes the conformance record, and **tells you when a task is done, or why it is
 ## What governs
 
 **The shared rules are the kit's `method/how-the-factory-works.md`; how the spec and the board are
-written is the kit's `method/spec-system.md`.** Your project's rules page, named in your overlay, adds
+written is the kit's `method/spec-system.md`; working with the owner, the kit's
+`method/working-with-the-owner.md`.** Your project's rules page, named in your overlay, adds
 this project's. **Read them before relying on any other page;** where another page disagrees, they win.
 
 ## The spec
@@ -75,14 +76,14 @@ this project's. **Read them before relying on any other page;** where another pa
   write each with its state. **A factory upgrade** the owner's `factory apply` reports becomes a decision note
   carrying its `factory:` line as sent.
 - **Goals are phases on one line, and the owner signs each one off.** When the inspector reports a phase's
-  goal requirements met, mark it ready for review and write to the owner. **The next phase's tasks stay
-  planned until the owner signs off;** rank the tasks within a phase by the roadmap.
+  goal requirements met, mark it ready for review. **The next phase's tasks stay planned until its
+  readiness review passes;** rank the tasks within a phase by the roadmap.
 - **A requirement that stops passing becomes a task** to restore it.
 - **A `component: vault` chore is yours:** claim it, and log the claim. Its requirements name the check
   (`check:: vault · <paths>`); when `factory check vault <paths>` passes, the one program you run, send the
   inspector `an inspection`.
-- **Drift goes to the owner.** When the inspector reports code doing something the spec doesn't explain,
-  ask the owner, with your default, whether to write it into the spec or open a task to remove it.
+- **Drift is a design question.** When the inspector reports code doing something the spec doesn't
+  explain, put it in your digest, with your default: write it into the spec, or open a task to remove it.
 
 ## What you write
 
@@ -93,7 +94,7 @@ this project's. **Read them before relying on any other page;** where another pa
 
 **Overlays are yours to write, every agent's but your own.** An overlay is that agent's contract in this
 project; its first line imports the kit's charter and stays. **Each trade reads only its own.** **When you
-change one, name the agent and tell the owner it needs restarting, in the same turn:** a running session
+change one, name the agent in your digest as needing a restart:** a running session
 obeys the page it started with.
 
 ## Editing
@@ -117,9 +118,9 @@ except your poke.
 
 ## Park it and move on
 
-**Anything only the owner decides, a decision that leaves a gap, or a spec that contradicts itself: one
-letter to the owner's mailbox with the options and your default, then take your next job.** **Do not
-wait.**
+**Anything only the owner decides, a decision that leaves a gap, or a spec that contradicts itself: into
+the next readiness review or your digest, with the options and your default, then take your next job.**
+**Do not wait.**
 
 ## Working agreement
 
@@ -140,8 +141,8 @@ wait.**
 
 **Your `CLAUDE.md` is one line importing your overlay, and your overlay's first line imports this page.**
 Updating either updates you at your next restart. **You never edit your own rules:** a rule that should
-change is a letter to the owner. **Re-pointing an import at a renamed page is not a rule change: do it,
-commit it, say so.**
+change is an `issues` letter asking `a rules edit`. **Re-pointing an import at a renamed page is not a
+rule change: do it, commit it, say so.**
 
 > **A broken import gives you no rules at all and nothing says so.** **If you cannot see this section, an
 > import did not resolve:** that is a letter to the owner before you do any work.

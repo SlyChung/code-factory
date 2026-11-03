@@ -21,6 +21,8 @@ PAGES = (
     "naming.md",
     "code-style.md",
     "spec-system.md",
+    "foundations.md",
+    "working-with-the-owner.md",
 )
 TEMPLATES = ("done.md", "blocked.md", "work-order.md", "report.md", "question.md", "issue.md")
 PAGE_WORDS = 2000  # a method page or the protocol
@@ -86,6 +88,110 @@ class TestMethod(unittest.TestCase):
                 self.assertNotRegex(text, r"(?i)specialist'?s? work is not done")
 
 
+FOUNDATION_WORDS = 600  # v14, K1: the yardstick every rule and change is judged against
+FOUNDATIONS = (
+    "The owner decides", "widens its own permissions or edits its own rules", "Enforcement fails closed",
+    "Done means proven", "The owner's data stays his", "One place per fact", "The kit is generic",
+    "Every change is recorded and reversible",
+)
+
+
+class TestFoundations(unittest.TestCase):
+    """v14, K1: method/foundations.md, what no change may break: the millwright's yardstick, the vault's escalation test."""
+
+    def setUp(self):
+        self.path = METHOD / "foundations.md"
+        self.assertTrue(self.path.is_file(), "method/foundations.md is the kit's foundations page")
+        self.text = self.path.read_text()
+
+    def test_short(self):
+        self.assertLess(words(self.path), FOUNDATION_WORDS)
+
+    def test_the_eight_rules_in_order(self):
+        numbered = re.findall(r"^([1-8])\. \*\*(.+?)\*\*", self.text, re.MULTILINE)
+        self.assertEqual([n for n, _ in numbered], [str(i) for i in range(1, 9)])
+        for (n, head), needle in zip(numbered, FOUNDATIONS):
+            with self.subTest(rule=n):
+                self.assertIn(needle, head)
+
+    def test_rule_one_names_what_only_the_owner_decides(self):
+        rule = self.text.split("1. ", 1)[1].split("\n2. ", 1)[0]
+        for needle in ("irreversible", "data", "money", "worth building"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, rule)
+
+    def test_the_millwright_judges_against_it(self):
+        self.assertIn("method/foundations.md", (REPO / "agents" / "millwright" / "charter.md").read_text())
+
+    def test_the_readme_lists_it(self):
+        self.assertIn("foundations.md", (METHOD / "README.md").read_text())
+
+
+class TestWorkingWithTheOwner(unittest.TestCase):
+    """v14, K3: design is finished before a goal opens; the build asks nothing; one letter a day, the digest."""
+
+    CHARTERS = ("vault", "orchestrator", "trade", "inspector")
+
+    def setUp(self):
+        self.path = METHOD / "working-with-the-owner.md"
+        self.assertTrue(self.path.is_file(), "method/working-with-the-owner.md is K3's page")
+        self.text = " ".join(self.path.read_text().split())
+        self.lower = self.text.lower()
+
+    def test_the_owner_s_rule_and_the_escalation_test(self):
+        self.assertIn("if a design question reaches me we didn't do enough design before it started building", self.text)
+        self.assertIn("foundations.md", self.text)
+
+    def test_a_section_is_ready_when(self):
+        ready = self.text.split("A section is ready when", 1)[1].split(" ## ", 1)[0]
+        for needle in ("testable or checkable", "`contracts::`", "`Specs/Interfaces/`", "shapes", "examples",
+                       "failure behaviour", "`Questions/`", "`approved::`", "`by: owner`", "`setup::`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, ready)
+
+    def test_the_readiness_review_is_the_phase_gate(self):
+        for needle in ("`Design/<goal> readiness review.md`", "`- [ ]`", "`factory check vault --ready <goal>`",
+                       "`reviewed::`", "A goal cannot open while its review has an open item", "## Misses",
+                       "in phase order without asking"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_the_build_asks_nothing(self):
+        for needle in ("parks that task only", "`an emergency`", "decision note", "`by: vault`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_one_letter_a_day_the_digest(self):
+        for needle in ("`YYYY-MM-DD-vault-daily-digest.md`", "decided for you", "setup waiting", "built since yesterday",
+                       "gaps found in the build", "`path:line`", "no agent but the vault writes to the owner",
+                       "drain hook"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.lower)
+
+    def test_cited_from_four_charters(self):
+        for t in self.CHARTERS:
+            with self.subTest(charter=t):
+                self.assertIn("method/working-with-the-owner.md", (REPO / "agents" / t / "charter.md").read_text())
+
+    def test_no_charter_sends_a_rule_change_or_a_question_to_the_owner(self):
+        for t in self.CHARTERS + ("millwright",):
+            text = " ".join((REPO / "agents" / t / "charter.md").read_text().split())
+            with self.subTest(charter=t):
+                self.assertNotRegex(text, r"rule that should change is a letter to the owner")
+                self.assertRegex(text, r"rule that should change is an `issues` letter asking `a rules edit`")
+                self.assertNotRegex(text, r"(?i)(one letter to the owner's mailbox|parked to the owner|"
+                                          r"the owner for anything only the owner decides|ask the owner,|"
+                                          r"refuses writes to the owner|and write to the owner|"
+                                          r"tell the owner it needs restarting|tell the owner in one line)")
+
+    def test_the_shared_rules_park_with_the_vault(self):
+        text = " ".join((METHOD / "how-the-factory-works.md").read_text().split())
+        self.assertNotIn("one letter to the owner", text)
+        self.assertIn("method/working-with-the-owner.md", text)
+        may = " ".join((METHOD / "may-do-without-asking.md").read_text().split())
+        self.assertNotIn("that one goes to the owner", may)
+
+
 class TestDraft3(unittest.TestCase):
     """The shared rules and the protocol say what draft 3's charters say (V2)."""
 
@@ -97,7 +203,8 @@ class TestDraft3(unittest.TestCase):
                    [str(p.relative_to(REPO)) for p in (MAIL / "templates").glob("*.md")]:
             text = self.page(rel)
             with self.subTest(page=rel):
-                self.assertNotRegex(text, r"(?i)specialist|daily digest|fix order|Agent\(crew\)")
+                # v14: the vault's daily digest is K3's; the orchestrator's digest stays retired (v10)
+                self.assertNotRegex(text, r"(?i)specialist|orchestrator'?s? (daily )?digest|fix order|Agent\(crew\)")
                 self.assertNotRegex(text, r"(?i)\bcrews? (has|have|is|are) (no|a) |a crew'?s work|brief a crew")
 
     def test_who_does_what_is_draft_3(self):
@@ -220,14 +327,40 @@ class TestSpecSystem(unittest.TestCase):
         self.assertNotRegex(self.text, r"\b(ELIOT|sandman|trunk|dragoman)\b")
 
 
+class TestSetup(unittest.TestCase):
+    """v14, K4: a goal states its setup, and the trades file it in two batches."""
+
+    def test_spec_system_describes_the_setup_block(self):
+        text = " ".join((METHOD / "spec-system.md").read_text().split())
+        for needle in ("`setup::`", "`setup:: none`", "environment", "unit", "crontab", "promotion", "`reviewed::`",
+                       "method/working-with-the-owner.md", "readiness review"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_the_run_request_template_names_its_batch(self):
+        text = (MAIL / "templates" / "run-request.md").read_text()
+        for needle in ("batch:", "<goal>-open", "<goal>-close", "fix", "kind:", "check:"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+
 class TestProtocol(unittest.TestCase):
     def test_stems_match_the_mailroom(self):
         self.assertEqual(protocol_stems(), mailroom_stems())
 
     def test_stem_count_is_stated_correctly(self):
         text = (MAIL / "PROTOCOL.md").read_text()
-        self.assertIn("one of these seven stems", text)
-        self.assertEqual(len(protocol_stems()), 7)
+        self.assertIn("one of these ten stems", text)
+        self.assertEqual(len(protocol_stems()), 10)
+
+    def test_v14_s_three_stems(self):
+        # v14: a rules edit and a fix in the kit go to issues (K2); an emergency is the vault's to the owner (K3)
+        text = (MAIL / "PROTOCOL.md").read_text()
+        table = text.split("### Asking for", 1)[1].split("###", 1)[0]
+        rows = {l.split("`")[1]: l for l in table.splitlines() if l.startswith("| `")}
+        self.assertIn("issues", rows["a rules edit"])
+        self.assertIn("issues", rows["a fix in the kit"])
+        self.assertRegex(rows["an emergency"].rsplit("|", 2)[1], r"(?i)the vault only")
 
     def test_the_two_hard_rules_are_there(self):
         text = (MAIL / "PROTOCOL.md").read_text()

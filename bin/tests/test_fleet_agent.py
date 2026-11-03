@@ -137,6 +137,8 @@ class NewTests(Factory):
         self.assertEqual(settings["model"], "sonnet")
         self.assertEqual(settings["permissions"]["additionalDirectories"], [self.P("correspondence"), self.P("vault")])
         self.assertNotIn("{{", json.dumps(settings))
+        # v14 (K5): what the kit wrote is recorded, so verify can tell a hand edit from a change of factory.toml
+        self.assertEqual(json.loads(self.read("_tools/fleet/settings/readers.json")), settings)
         for name in ("test-maker", "implementation", "review", "triage"):
             self.assertEqual(self.read("readers/.claude/agents/%s.md" % name), self.read_kit("agents/trade/%s.md" % name))
         self.assertFalse(os.path.exists(self.P("readers/.claude/agents/crew.md")))

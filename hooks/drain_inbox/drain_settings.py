@@ -23,11 +23,19 @@ def state_dir(value):
     return os.path.expanduser(os.path.expandvars(value))
 
 
+def today(config):
+    """Today in the project's time zone, as letters are dated."""
+    import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.datetime.now(ZoneInfo(config.timezone)).strftime("%Y-%m-%d")
+
+
 def settings(config, agent):
     corr = config.correspondence
     drain = config.drain
+    kind = config.agents.get(agent, {}).get("type")
     return {
-        "INBOX": os.path.join(corr, agent),
+        "INBOX": os.path.join(corr, config.mailbox(agent)),
         "BROADCAST": os.path.join(corr, config.layout["broadcast"]),
         "BROADCAST_NAME": config.layout["broadcast"],
         "HANDLED_NAME": config.layout["handled"],
@@ -40,6 +48,11 @@ def settings(config, agent):
         "LETTER_CAP": int(config.caps["letter"]),
         "RULES_PAGE": config.vault.get("rules_page", ""),
         "KIT": factory_config.KIT,
+        # v14 (K3): no agent but the vault writes to the owner; one that files in the owner's mailbox today is nudged
+        # toward the vault. The millwright's report of an install the owner started is his to read, so it is not.
+        "OWNER_INBOX": os.path.join(corr, config.owner_mailbox),
+        "TODAY": today(config),
+        "NUDGE": 0 if kind in ("vault", "millwright") or agent == config.owner_mailbox else 1,
     }
 
 

@@ -188,6 +188,23 @@ class InitTests(Project):
             self.assertTrue(os.path.isfile(self.P("shop", ".claude", "agents", name + ".md")), out)
         self.assertFalse(os.path.exists(self.P("shop", ".claude", "agents", "crew.md")))
 
+    def test_init_gives_the_millwright_the_issues_mailbox_and_a_standing_session_s_settings(self):
+        # v14, K2: the millwright reads the factory's issues mailbox, runs the drain and is poked like the others
+        self.assertEqual(self.run_factory("init", "--yes")[0], 0)
+        with open(self.P("factory", "factory.toml"), "a") as h:
+            h.write('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
+        code, out = self.run_factory("init", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(os.path.isdir(self.P("mail", "issues", "handled")), out)
+        self.assertFalse(os.path.exists(self.P("mail", "wright")))
+        with open(self.P("wright", ".claude", "settings.json")) as h:
+            settings = json.load(h)
+        stop = settings["hooks"]["Stop"][0]["hooks"][0]["command"]
+        self.assertIn("drain_inbox/drain-inbox.sh", stop)
+        self.assertTrue(stop.endswith(" wright"), stop)
+        self.assertEqual(settings["crossSessionInbound"], "accept")
+        self.assertIn(self.P("mail"), settings["permissions"]["additionalDirectories"])
+
     def test_refused_inside_an_agent_session(self):
         code, out = self.run_factory("init", "--yes", CLAUDECODE="1")
         self.assertEqual(code, 2, out)

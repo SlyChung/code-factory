@@ -16,6 +16,9 @@ A request is front matter and one command block, nothing else:
     user: root                      one user; root and any other user than the owner's go through sudo
     changes: what it changes on the machine
     undo: how to undo it, or none
+    batch: clock-g3-open            v14: <goal>-open, <goal>-close, or fix (a fault fix); the console groups by it
+    kind: reinstall                 optional (v14): environment, install, reinstall, test or other
+    check: <command>                a reinstall's: run first, as the block runs; non-zero, and nothing in it runs
     output: clock-t2-results.txt    optional: a file name; the output is written there too, in <queue>/results/
     notify: inspector               optional: an agent that gets the result letter too
     ---
@@ -48,8 +51,13 @@ import unicodedata
 
 BIN = os.path.dirname(os.path.abspath(__file__))
 
-FIELDS = ("task", "wo", "from", "purpose", "cwd", "user", "changes", "undo")
-OPTIONAL = ("output", "notify", "id")
+FIELDS = ("task", "wo", "from", "purpose", "cwd", "user", "changes", "undo", "batch")
+OPTIONAL = ("output", "notify", "id", "kind", "check")
+# v14 (K4): setup comes in two batches per goal, <goal>-open and <goal>-close; anything else is a fault fix, `fix`
+BATCH_RE = re.compile(r"(?:[a-z0-9]+-)+g[0-9]+-(?:open|close)|fix")
+KINDS = ("environment", "install", "reinstall", "test", "other")
+EXIT_REPORT_RE = re.compile(r"\$\?|\$\{\?\}")         # a line that reports the last exit code
+OR_TRUE_RE = re.compile(r"\|\|\s*(?:true|:)\s*(?:#.*)?$")
 USER_RE = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 FENCE_RE = re.compile(r"^(```|~~~)[A-Za-z0-9_+-]*$")
 OUTPUT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
@@ -244,6 +252,19 @@ def parse(config, path):
         raise Invalid("wo: %s is not a work-order number or none" % fields["wo"])
     if (int(wo) if wo else None) != named["wo"]:
         raise Invalid("wo: %s, but the name carries %s" % (fields["wo"], "wo-%d" % named["wo"] if named["wo"] else "none"))
+    if not BATCH_RE.fullmatch(fields["batch"]):
+        raise Invalid("batch: %s is not <goal>-open, <goal>-close or fix" % fields["batch"])
+    if "kind" in fields and fields["kind"] not in KINDS:
+        raise Invalid("kind: %s is not one of %s" % (fields["kind"], ", ".join(KINDS)))
+    if fields.get("kind") == "reinstall" and not fields.get("check"):
+        raise Invalid("kind: reinstall carries a check: command, run first, that fails when the installer would make "
+                      "anything new")
+    if "check" in fields and fields.get("kind") != "reinstall":
+        raise Invalid("check: belongs to a kind: reinstall request")
+    last = [l for l in block.split("\n") if l.strip() and not l.strip().startswith("#")][-1].strip()
+    if EXIT_REPORT_RE.search(last) and not re.fullmatch(r"exit\s+\"?\$(?:\?|\{\?\})\"?", last):
+        raise Invalid("the block's last line reports $? (%s), which makes every run look green: let the block fail "
+                      "instead" % last)
     if fields.get("id") not in (None, name[:-3]):
         raise Invalid("id: %s is not the file's name" % fields["id"])
     if not os.path.isabs(fields["cwd"]) or "," in fields["cwd"]:
@@ -351,7 +372,7 @@ def entries(config, owner=None):
     for name in names:
         path = os.path.join(folder, name)
         entry = {"id": name[:-3], "path": path, "problem": None, "fingerprint": None, "task": None, "from": None,
-                 "user": None, "sudo": False, "purpose": None, "lines": [], "running": None}
+                 "user": None, "sudo": False, "purpose": None, "lines": [], "running": None, "batch": None}
         try:
             req = parse(config, path)
         except Invalid as problem:
@@ -362,11 +383,14 @@ def entries(config, owner=None):
                 raw = None
             if raw is not None:
                 entry["fingerprint"] = fingerprint(raw)
+                # its batch, read from the file as written, so a batch holding it never runs without it (v14)
+                said = re.search(r"^batch:[ \t]*(\S+)[ \t]*$", raw.decode("utf-8", "replace"), re.MULTILINE)
+                entry["batch"] = said.group(1) if said and BATCH_RE.fullmatch(said.group(1)) else None
                 entry["lines"] = visible(raw.decode("utf-8", "replace"))[0].rstrip("\n").split("\n")
         else:
             f = req["fields"]
             entry.update(fingerprint=fingerprint(req["raw"]), task=f["task"], user=f["user"], purpose=shown(f["purpose"]),
-                         sudo=bool(SUDO_RE.search(req["block"])), lines=preview_lines(req, owner))
+                         sudo=bool(SUDO_RE.search(req["block"])), lines=preview_lines(req, owner), batch=f["batch"])
             entry["from"] = f["from"]
         out.append(entry)
     import mailnames
@@ -375,7 +399,7 @@ def entries(config, owner=None):
         path, named = os.path.join(held, name), mailnames.parse(name)
         out.append({"id": name[:-3], "path": path, "problem": None, "fingerprint": None,
                     "task": named["task"] if named else None, "from": named["sender"] if named else None, "user": None,
-                    "sudo": False, "purpose": None, "running": since(path),
+                    "sudo": False, "purpose": None, "running": since(path), "batch": None,
                     "lines": ["%s is being run, or a run that stopped short left it in %s; nothing runs it again from "
                               "here. Move it back into the queue to run it again." % (name[:-3], held)]})
     return out
@@ -394,6 +418,12 @@ def preview_lines(req, owner=None):
                                                     " Root asks for your password here." if f["user"] == "root" else "")))
     if SUDO_RE.search(req["block"]):
         lines.append("WARNING: the block runs sudo itself. Your cached sudo login is dropped first (sudo -k), so it asks.")
+    swallowed = [str(n) for n, l in enumerate(req["block"].split("\n"), 1) if OR_TRUE_RE.search(l)]
+    if swallowed:
+        lines.append("WARNING: %s %s end%s in `|| true`: a failure there is hidden, and the run goes on as if it passed."
+                     % ("lines" if len(swallowed) > 1 else "line", ", ".join(swallowed), "" if len(swallowed) > 1 else "s"))
+    if f.get("kind") == "reinstall":
+        lines.append(shown("Its check runs first: %s. If it exits non-zero, nothing in the request runs." % f["check"]))
     return lines
 
 
@@ -488,6 +518,28 @@ def execute(config, req, path, shown_print):
         handle.flush()
         if runs_sudo:
             subprocess.run([sudo, "-k"])
+        if f.get("kind") == "reinstall":            # v14 (K4): a reinstall proves it makes nothing new, first
+            check = command[:-1] + [f["check"]]
+            handle.write("--- the check\n%s\n" % f["check"])
+            handle.flush()
+            try:
+                done = subprocess.run(check, cwd=f["cwd"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, env=environment)
+            except KeyboardInterrupt:
+                handle.write("--- interrupted\n")
+                release(config, rid, claimed)
+                lib().refuse("interrupted: the request stays in the queue; nothing of it ran")
+            out = done.stdout.decode("utf-8", "replace")
+            sys.stdout.write(out)
+            handle.write(out + "--- check exit %d\n" % done.returncode)
+            if done.returncode != 0:
+                handle.close()
+                verdict = "not run: its check exited %d" % done.returncode
+                close(config, rid, verdict, shown_print, src=claimed)
+                for line in file_result(config, req, verdict, log=log):
+                    print(line)
+                raise lib().Failed("%s: its check exited %d, so nothing in the request ran; log %s"
+                                   % (shown(rid), done.returncode, log))
         process = None
         try:
             # inside the try: a Ctrl-C while the block starts is an interrupt like any other

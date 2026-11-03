@@ -8,7 +8,7 @@ One base per agent type. A project's agent is the base plus a short overlay the 
 | `orchestrator/` | orchestrator | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
 | `inspector/` | inspector | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
 | `trade/` | trade | one per crew: the repositories it answers for, one or several | charter, `settings.template.json`, `CLAUDE.md`, and its four subagents `test-maker.md`, `implementation.md`, `review.md`, `triage.md` |
-| `millwright/` | millwright | spawned for a job, gone when done | charter, `settings.template.json`, `CLAUDE.md` |
+| `millwright/` | millwright | a standing session, idle until a letter in `issues` (v14) | charter, `settings.template.json`, `CLAUDE.md` |
 | `component/` | repository | one per repository in a trade's crew | `CLAUDE.md` only: the repository's own description |
 | `overlay.md` | — | one per agent, kept in the vault | the overlay template |
 

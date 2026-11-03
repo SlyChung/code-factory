@@ -522,6 +522,27 @@ class Decisions(Base):
                           doc["sources"]["mail"]["aliases"]), ("off", "off", 0))
 
 
+class KitBehind(Base):
+    """v14, K6: Health shows how far the factory is behind the kit checkout's tags, as `factory status` does."""
+
+    def test_the_doc_carries_the_kit_s_standing(self):
+        status = {"release": "v12", "latest": "v14", "behind": 2,
+                  "missed": [{"release": "v13", "title": "The console"}, {"release": "v14", "title": "Design first"}]}
+        src = self.source(kit_status=lambda: status)
+        src.compute()
+        self.assertEqual(src.doc["kit"], status)
+
+    def test_no_standing_when_it_cannot_be_read(self):
+        def broken():
+            raise OSError("no git")
+        src = self.source(kit_status=broken)
+        src.compute()
+        self.assertIsNone(src.doc["kit"])
+        src = self.source()
+        src.compute()
+        self.assertIsNone(src.doc["kit"])
+
+
 class TaskIds(Base):
     """W5 (v11): letters carry their task's ID (hooks/mailnames.py); Health counts the letter files that do."""
 

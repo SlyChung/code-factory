@@ -1,0 +1,110 @@
+# Working with the owner
+
+**The owner designs; the factory builds.** His rule, in his words: *"if a design question reaches me we didn't do
+enough design before it started building."* So design is finished, with him, before a goal opens; the build then
+runs to the end without asking him anything; and he hears from the factory once a day, in the vault's digest.
+
+**The escalation test is rule 1 of `foundations.md`.** Anything irreversible, anything touching his data, money,
+and whether something is worth building are his. Everything else is decided by whoever holds it.
+
+## A section is ready when
+
+A goal opens only when every spec section it builds is ready. **A section is ready when:**
+
+- **every requirement that proves it is testable or checkable:** each task of the goal that builds it carries at
+  least one requirement, and each `check:: vault` names notes of the vault. Whether a sentence can be tested as
+  written is the readiness review's call, made before the build, never the inspector's surprise during it;
+- **every contract it names exists in `Specs/Interfaces/`,** with its shapes, examples and failure behaviour. A
+  section names its contracts on its state line with `contracts::`, as `contracts:: [[Store to Ledger]]`, and the interface page has a
+  section headed `Shapes`, one headed `Examples` and one headed `Failure behaviour`, none of them empty;
+- **no open question is linked from it:** no link from the section to a note in `Questions/`;
+- **any decision of the owner's is recorded on it as `approved::`**, a line in the section naming the decision
+  note: `approved:: [[D-0042 The store keeps raw ticks]]`. A decision note says who decided in its `by:` property,
+  `by: owner`, `by: vault` or a design session's stem; one linked from the section with `by: owner` and no
+  `approved::` naming it is an unrecorded call, and one with no `by:` is not ready either;
+- **its goal states its setup,** a `setup::` block (`spec-system.md`), or `setup:: none`.
+
+## The readiness review is the phase gate
+
+**Before a goal opens, the vault writes `Design/<goal> readiness review.md`** (`type: review`, `goal:` linking the
+goal, `tags: [review]`). It lists every section the goal builds and every contract its tasks rely on, each as one
+checkbox item linking it:
+
+```markdown
+- [x] [[The Tick Clock#^clock-store-commits]] ready
+- [ ] [[Store to Ledger]] no failure behaviour for a full ledger. Options: drop the tick, or hold it and retry.
+  Default: hold and retry, three times
+```
+
+- **`- [x]` is settled: ready, decided, or moved out of the goal. `- [ ]` is open:** what is missing, the options and
+  the vault's default.
+- **The open items are the agenda for one design session with the owner.** Each is decided, and the decision
+  recorded on the section, or the section is moved out of the goal. Then the item is ticked.
+- **When he signs the review off, the vault writes `reviewed:: <date>` in the goal's note,** below its heading.
+- **A goal cannot open while its review has an open item.** `factory check vault --ready <goal>` reports the
+  review's open items, each section or contract it leaves out, every section and contract that fails the
+  readiness test, a goal with no `reviewed::`, and a goal whose `after:` phase is not accomplished. **While it
+  reports anything, the write fence refuses the vault's edit that opens the goal** (its state to `working`) **or any
+  of its tasks** (`planned` to `open`). Board notes are written with the Write and Edit tools, so the fence can read
+  the state.
+- **`## Misses`**, at the end of the review, is where gaps found during the build are recorded, one plain item each
+  (not a checkbox): what was missing and which task it parked, for the next review to learn from.
+
+**Ready goals are implemented in phase order without asking:** when the gate passes and the phase before is
+accomplished, the vault opens the goal's tasks, and the orchestrator takes them in rank order.
+
+## During a build, nothing reaches the owner as a question
+
+- **A gap found mid-build parks that task only,** and the others go on. Whoever finds it writes to the vault; the
+  task is held on that letter; the vault records the gap under the review's `## Misses` and settles it as it would
+  have before the build: its own call if reversible, the next design session's if not.
+- **Only an emergency reaches him at once:** his data at risk, or something irreversible that has already happened.
+  It goes to the vault, which sends it to him the same hour as `an emergency`.
+- **Reversible calls inside the design are the vault's:** it takes the default, writes the decision note
+  (`by: vault`), and lists it in the digest. A reply from the owner that overrules a line is an ordinary decision.
+
+## One letter a day: the digest
+
+**`YYYY-MM-DD-vault-daily-digest.md`, from the vault to the owner,** `Asking for: awareness, no action`. It is a
+report, not a set of questions, in four parts:
+
+1. **Decided for you:** each reversible call since the last digest, with its decision ID and the section it shaped.
+2. **Setup waiting:** each run-request batch filed and not yet run, and anything else only he can do (a
+   `factory new`, a restart).
+3. **Built since yesterday:** the tasks the inspector confirmed done, and the goals ready for his sign-off.
+4. **Gaps found in the build:** each miss recorded, the task it parked, and what the vault did.
+
+- **A pending readiness review is named in it with its path, never carried in it.**
+- **It is written for a design session to read with him:** dense, with `path:line` and decision IDs, no prose
+  the reader would skip.
+- **A day with nothing in any part sends no digest.**
+
+## No agent but the vault writes to the owner
+
+**A question for the owner goes to the vault, which carries it in the digest,** or in the next readiness review
+when it is a design question. A refusal of a job, a conflict, a disclosure and a stalled hold all go to the vault.
+**Run requests are unchanged:** the queue is not a mailbox. The millwright's report of an install the owner started
+goes to him as before: it answers his own command.
+
+**The mechanics:**
+
+- **The write fence refuses a second vault letter to the owner on the same day** unless it asks `an emergency`, and
+  a vault letter to the owner dated any day but today. The vault files its letters to him with the Write tool, so
+  the fence can read the `Asking for:` line.
+- **The drain hook nudges any other agent that files in the owner's mailbox** toward the vault, once per letter.
+
+## Setup in two batches per goal
+
+**A goal states its setup in its `setup::` block; the trades file it as run requests in two batches** (`batch:` in
+`mail/templates/run-request.md`):
+
+- **When the goal opens,** one request per environment it lists, tagged `batch: <goal>-open`.
+- **When the goal's tasks are done,** the installs, tagged `batch: <goal>-close`. The inspector's runs of tests
+  that need the owner go in the close batch too.
+- **A request outside a batch is a fault fix and says so:** `batch: fix`.
+- **A change of comments only never gets its own request:** it waits for the close batch, or is dropped when
+  nothing else changes.
+- **A reinstall promises a refresh, and proves it:** `kind: reinstall` with a `check:` command that exits non-zero
+  when the installer would make anything new. The console runs the check first.
+- **Never end a block by reporting `$?`** (`echo "exit=$?"`): the console refuses it, since it makes every run look
+  green. A trailing `|| true` is flagged in the preview.

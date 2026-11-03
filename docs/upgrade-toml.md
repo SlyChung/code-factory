@@ -10,6 +10,21 @@ change back and closes the window, pass or fail.
 
 A release without a manifest, or with no `[[change]]`, installs without a window.
 
+## Catching up across several releases (v14)
+
+**From `project.kit_release` vM to vN, the run walks every tagged release vM+1 to vN, in order.** The plan lists each
+with its CHANGELOG line. The root-owned parts and the pinned hooks are installed once, from vN. The releases'
+manifests, each read from its own tag, are merged into one update window: on a path two releases change, the later
+release's changes win and the earlier ones are left out of the plan, which says so. The vault gets one letter per
+release, each with its own `factory:` line, in order; `kit_release` becomes vN only after the last.
+`<tools_dir>/fleet/catch-up.json` records the letters sent, so a run that stops partway continues from there and
+never sends one twice; `<tools_dir>/fleet/applied.json` records the releases the last run walked, and `factory
+verify` reads back their merged list, from the window while it is open and from that record after. **Going
+backwards** (vN older than `kit_release`) is refused unless `--downgrade` is given, and then only vN's own manifest
+is applied and nothing of the releases since is undone. `factory status` and the monitor's Health show
+`kit vM · latest vN · K behind`, with each missed release's line, from the kit checkout's tags: nothing reaches the
+network by itself, the owner fetches.
+
 ## One fence for every factory on the machine
 
 The managed settings hold one entry that is the same for every factory: the dispatcher,

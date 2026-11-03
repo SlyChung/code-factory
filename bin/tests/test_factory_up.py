@@ -185,11 +185,14 @@ class TestUp(Sandbox):
         super().setUp()
         self.make_env("toy_builders")
 
-    def test_bare_up_starts_the_roster_in_table_order_without_the_millwright(self):
+    def test_bare_up_starts_the_roster_in_table_order_the_millwright_too(self):
+        # v14, K2: the millwright is a standing session, idle until a letter in issues; a bare up starts it with the rest
         code, out, err = self.run_up("up")
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.sessions(), ["toy-inspector", "toy-vault", "toy-orchestrator", "toy-builders", "toy-store"])
-        self.assertEqual([c["agent"] for c in self.lines("claude.log")], ["inspector", "vault", "orchestrator", "builders", "store"])
+        self.assertEqual(self.sessions(), ["toy-inspector", "toy-vault", "toy-orchestrator", "toy-builders", "toy-store",
+                                           "toy-millwright"])
+        self.assertEqual([c["agent"] for c in self.lines("claude.log")],
+                         ["inspector", "vault", "orchestrator", "builders", "store", "millwright"])
 
     def test_the_session_prefix_is_a_setting_and_may_be_empty(self):
         self.write_toml('session_prefix = ""\n')

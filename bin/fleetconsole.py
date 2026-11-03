@@ -40,19 +40,48 @@ class State:
 
 # ---------------------------------------------------------------- the machine
 
+BATCH = "batch:"          # v14 (K4): a batch row's id is BATCH + the batch's name; a request's id never starts so
+
+
 def entry_of(st, rid):
     return next((e for e in st.entries if e["id"] == rid), None)
 
 
+def grouped(e):
+    """A request that belongs to a batch of the goal's setup; one of batch fix stands alone."""
+    return e.get("batch") not in (None, "fix")
+
+
+def rows(st):
+    """The list as drawn: each batch as a row of its own, its requests straight after it, the rest in queue order."""
+    out, seen = [], set()
+    for e in st.entries:
+        if not grouped(e):
+            out.append({"kind": "request", "id": e["id"], "entry": e})
+            continue
+        if e["batch"] in seen:
+            continue
+        seen.add(e["batch"])
+        members = [m for m in st.entries if m.get("batch") == e["batch"]]
+        out.append({"kind": "batch", "id": BATCH + e["batch"], "batch": e["batch"], "members": members})
+        out += [{"kind": "request", "id": m["id"], "entry": m, "member": True} for m in members]
+    return out
+
+
+def batch_members(st, name):
+    return [e for e in st.entries if grouped(e) and e["batch"] == name]
+
+
 def update(st, entries, handled):
     """The queue as it now stands. The selection follows its id; a request not seen before is new, and rings once."""
-    before = [e["id"] for e in st.entries]
-    ids = [e["id"] for e in entries]
-    arrived = [] if st.known is None else [i for i in ids if i not in st.known]
-    st.known = set(ids) | (st.known or set())
-    st.new = (st.new | set(arrived)) & set(ids)
+    before = [r["id"] for r in rows(st)]
+    requests = [e["id"] for e in entries]
+    arrived = [] if st.known is None else [i for i in requests if i not in st.known]
+    st.known = set(requests) | (st.known or set())
+    st.new = (st.new | set(arrived)) & set(requests)
     st.bell = bool(arrived)
     st.entries, st.handled = list(entries), list(handled)
+    ids = [r["id"] for r in rows(st)]
     if st.selected not in ids:
         if not ids:
             st.selected = None
@@ -62,7 +91,12 @@ def update(st, entries, handled):
         else:
             st.selected = ids[0]
     st.new.discard(st.selected)
-    if st.preview is not None:
+    if st.preview is not None and st.preview.get("batch"):
+        now = [(e["id"], e["fingerprint"]) for e in batch_members(st, st.preview["batch"])]
+        if now != st.preview["members"]:
+            st.preview["changed"] = True
+            st.focus = 0
+    elif st.preview is not None:
         e = entry_of(st, st.preview["id"])
         if e is None or e["fingerprint"] != st.preview["fingerprint"]:
             st.preview["changed"] = True
@@ -88,6 +122,11 @@ def buttons(st):
         return []
     if st.preview["changed"]:
         return ["Back"]
+    if st.preview.get("batch"):
+        members = batch_members(st, st.preview["batch"])
+        if any(m["problem"] is not None or m.get("running") for m in members):
+            return ["Back"]                  # one request of it cannot run: the batch does not
+        return ["Back", "Run all %d" % len(members)]
     e = entry_of(st, st.preview["id"])
     if e.get("running"):
         return ["Back"]                      # claimed in running/: it is not run or denied again from here
@@ -95,7 +134,7 @@ def buttons(st):
 
 
 def move(st, step):
-    ids = [e["id"] for e in st.entries]
+    ids = [r["id"] for r in rows(st)]
     if not ids:
         return
     at = ids.index(st.selected) if st.selected in ids else 0
@@ -104,6 +143,16 @@ def move(st, step):
 
 
 def open_preview(st):
+    if st.selected and st.selected.startswith(BATCH):
+        name = st.selected[len(BATCH):]
+        members = batch_members(st, name)
+        lines = ["batch %s: %d requests, run in this order; it stops at the first that fails" % (name, len(members)), ""]
+        for m in members:
+            lines += list(m["lines"]) + ["", "-" * 40, ""]
+        st.preview = {"id": st.selected, "batch": name, "members": [(m["id"], m["fingerprint"]) for m in members],
+                      "fingerprint": None, "lines": lines, "scroll": 0, "changed": False}
+        st.mode, st.focus = "preview", 0
+        return
     e = entry_of(st, st.selected)
     if e is None:
         return
@@ -132,14 +181,16 @@ def press(st, key):
         elif key in ("up", "k"):
             move(st, -1)
         elif len(key) == 1 and key in "123456789":
-            n = int(key)
-            if n <= len(st.entries):
-                st.selected = st.entries[n - 1]["id"]
+            n, listed = int(key), rows(st)
+            if n <= len(listed):
+                st.selected = listed[n - 1]["id"]
                 st.new.discard(st.selected)
         elif key == "enter":
             open_preview(st)
         elif key == "d" and st.selected is not None:
-            if (entry_of(st, st.selected) or {}).get("running"):
+            if st.selected.startswith(BATCH):
+                st.message = "a batch is denied request by request: select each one and press d, one by one"
+            elif (entry_of(st, st.selected) or {}).get("running"):
                 st.message = "%s is being run; it cannot be denied now" % st.selected
             else:
                 ask_reason(st, st.selected, "list")
@@ -165,6 +216,9 @@ def press(st, key):
                     close_preview(st)
             elif label == "Deny":
                 ask_reason(st, p["id"], "preview")
+            elif p.get("batch"):             # Run all N: root and sudo ask on their own, in carry_out
+                close_preview(st)
+                return ("run batch", p["batch"], p["members"])
             elif label == "Run":
                 if confirm_label(st, entry_of(st, p["id"])):
                     st.mode, st.focus = "confirm", 0
@@ -201,7 +255,16 @@ def cut(text, width):
     return text if len(text) <= width else text[:max(0, width - 1)] + "~"
 
 
-def row_text(n, e, new, width):
+def batch_text(n, row, width):
+    members = row["members"]
+    marks = sorted({"ROOT" if m["user"] == "root" else "sudo" for m in members if m["user"] == "root" or m["sudo"]})
+    return cut("    %2d  BATCH %s  %d request%s%s" % (n, row["batch"], len(members), "" if len(members) == 1 else "s",
+                                                 "  " + " ".join(marks) if marks else ""), width)
+
+
+def row_text(n, e, new, width, member=False):
+    if member:
+        return cut(("new " if new else "    ") + "  " + row_text(n, e, False, width)[4:], width)
     if e.get("running"):
         text = "%2d  %-14s %-12s running since %s" % (n, e["task"] or "?", e["from"] or "?", e["running"])
     elif e["problem"] is not None:
@@ -220,8 +283,10 @@ def render(st, width, height):
         out.append((cut("RUN REQUESTS WAITING - %d" % len(st.entries), width), "title"))
         if not st.entries:
             out.append(("    nothing waits", None))
-        for n, e in enumerate(st.entries, 1):
-            out.append((row_text(n, e, e["id"] in st.new, width), "selected" if e["id"] == st.selected else None))
+        for n, r in enumerate(rows(st), 1):
+            text = batch_text(n, r, width) if r["kind"] == "batch" else row_text(n, r["entry"], r["id"] in st.new, width,
+                                                                                  r.get("member", False))
+            out.append((text, "selected" if r["id"] == st.selected else None))
         if st.show_handled:
             out.append(("", None))
             out.append((cut("THE LAST %d VERDICTS" % HANDLED_SHOWN, width), "title"))
@@ -335,13 +400,60 @@ def logged(st, script, args, commit, status):
         st.message += " (the run log could not be written: %s)" % (problem.strerror or problem)
 
 
-def carry_out(config, st, action, leave, back, wait):
+def terminal_ask(question):
+    try:
+        return input(question + " [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def run_batch(config, st, action, ask):
+    """A batch, in order, each request as `factory run` runs it; it stops at the first that fails, is refused, or that
+    runs as root, another user or with sudo and is not confirmed on its own. -> the footer's message."""
+    import fleetlib
+    import fleetruns
+    name, members = action[1], action[2]
+    ran, stopped = 0, None
+    for rid, fp in members:
+        e = entry_of(st, rid)
+        label = confirm_label(st, e) if e is not None else None
+        if label and not ask("%s: %s?" % (fleetruns.shown(rid), label)):
+            stopped = "%s: not confirmed" % rid
+            break
+        try:
+            code = run_shown(config, e, fp)
+        except fleetlib.Refused as refusal:
+            logged(st, "factory run", [rid], fp, "refused: %s" % refusal)
+            stopped = "%s: not run: %s" % (rid, refusal)
+            break
+        except Exception as problem:
+            logged(st, "factory run", [rid], fp, "error: %s: %s" % (type(problem).__name__, problem))
+            stopped = "%s: error: %s: %s" % (rid, type(problem).__name__, problem)
+            break
+        logged(st, "factory run", [rid], fp, "ok")
+        ran += 1
+        if code != 0:
+            stopped = "%s (exit %d)" % (rid, code)
+            break
+    message = "batch %s: ran %d of %d" % (name, ran, len(members)) + ("; stopped at %s" % stopped if stopped else "")
+    print(fleetruns.shown(message))
+    return fleetruns.shown(message)
+
+
+def carry_out(config, st, action, leave, back, wait, ask=terminal_ask):
     """Do what the machine asked: a denial in place, or a run out of the full screen (leave, then back), so sudo can
     ask, the output scrolls and Ctrl-C interrupts as `factory run` does. Every outcome, a refusal or any other error,
     ends in the footer and the run log; the console goes on (the review of #4)."""
     import fleetlib
     import fleetruns
     kind, rid = action[0], action[1]
+    if kind == "run batch":                  # v14 (K4): out of the full screen, one request after another
+        leave()
+        st.message = ""
+        st.message = run_batch(config, st, action, ask) + st.message
+        wait()
+        back()
+        return
     e = entry_of(st, rid)
     if kind == "deny":
         if e is None:

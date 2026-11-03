@@ -2,7 +2,7 @@
 **To:** issues
 **Date:** YYYY-MM-DD
 **Subject:** One line naming the part of the kit and what it did
-**Asking for:** a fix in your repo
+**Asking for:** a fix in the kit
 
 **Kit release:** {{release}}
 **Part:** hook, fence, command, charter, method page or template, by its path in the kit.
@@ -11,5 +11,6 @@
 **How to reproduce:** the smallest steps that show it.
 **What I did instead:** nothing that routes around it; the work it blocks, if any.
 
-<!-- Filed in the issues mailbox of the factory's own project in the mailroom, never as a fix and
-     never as a work order. No personal data, no secrets, no project content: shapes only. -->
+<!-- Filed in the factory's issues mailbox, the millwright's, never as a fix and never as a work order.
+     A stale line of your own rules is `a rules edit` instead: the line, the edit, and why.
+     No personal data, no secrets, no project content: shapes only. -->

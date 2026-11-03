@@ -6,7 +6,8 @@
   "autoCompactWindow": "{{context}}",
   "permissions": {
     "additionalDirectories": [
-      "{{root}}"
+      "{{root}}",
+      "{{correspondence}}"
     ],
     "allow": [
       "{{allow}}"
@@ -15,6 +16,20 @@
       "{{deny}}"
     ]
   },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{hooks}}/drain_inbox/drain-inbox.sh --config {{config}} {{stem}}",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  },
+  "crossSessionInbound": "accept",
   "statusLine": {
     "type": "command",
     "command": "python3 {{hooks}}/usage_gate/statusline_meter.py --config {{config}}",

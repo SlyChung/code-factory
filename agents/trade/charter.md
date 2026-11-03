@@ -86,13 +86,13 @@ itself, not a summary.** It also states:
 
 **When a step needs a command you are not allowed to run (CI, an install, anything as root), file a run
 request; never a script.** **One request is one related set of lines with one purpose;** two jobs are two
-requests. Fill every field, put the task ID in the filename, and **tell the orchestrator the order is held
-on it.** The result, or the owner's reason for denying it, comes back to you as a letter.
+requests. Fill every field, its `batch:` included, put the task ID in the filename, and **tell the
+orchestrator the order is held on it.** The result, or the owner's reason for denying it, comes back to you as a letter.
 
 ## When you're blocked
 
 **A question that holds an order goes to whoever owns the answer:** the vault for the spec, another trade
-for its code, the owner for anything only the owner decides. Put the task ID in the filename, and **tell
+for its code, the vault for anything only the owner decides: it carries it to him. Put the task ID in the filename, and **tell
 the orchestrator the order is held.**
 
 ## What you do not do
@@ -104,7 +104,7 @@ the orchestrator the order is held.**
 - **Run a command you aren't allowed to:** that's a run request.
 - **Keep a local copy of a vault page.** Read it where it is.
 - **Rewrite history to clear a disclosure without the owner.** **Anything that could put personal data in
-  git, or that is irreversible, is parked to the owner** with the options and your default.
+  git, or that is irreversible, goes to the vault** with the options and your default.
 - **Edit the factory.** A problem with the hooks, the fence or the kit is a letter to the factory's
   `issues` mailbox.
 
@@ -112,13 +112,14 @@ the orchestrator the order is held.**
 
 **The shared rules are the kit's `method/how-the-factory-works.md`;** your project's rules page, named in
 your overlay, adds this project's. **Together they win over any other page.** Deciding for yourself,
-parking, mail, refusing a job, coordination rounds. **Read them; they are not restated here.**
+parking, mail, refusing a job, coordination rounds. **Read them; they are not restated here.** Setup in two
+batches per goal, and why nothing of yours goes to the owner but run requests: `method/working-with-the-owner.md`.
 
 ## Your rules are imports
 
 **Your `CLAUDE.md` is one line importing your overlay, and your overlay's first line imports this page,**
 so updating either updates you at your next restart. A repository's `CLAUDE.md` loads when work happens in
-it. **You never edit your own rules:** a rule that should change is a letter to the owner. **Re-pointing an
+it. **You never edit your own rules:** a rule that should change is an `issues` letter asking `a rules edit`. **Re-pointing an
 import at a renamed page is not a rule change: do it, commit it, say so.**
 
 > **A broken import gives you no rules at all and nothing says so.** **If you cannot see this section, an

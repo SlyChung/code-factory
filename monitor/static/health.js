@@ -507,6 +507,11 @@
     var h = el("span");
     append(h, [txt("from the Decision Log's "), el("code", null, "factory:"), txt(" entries · each compared on up to 4 working days either side")]);
     append(sec, [append(el("div", "hb-ph"), [el("h2", null, "Upgrades"), h])]);
+    if (P.kit) {                                  // v14 (K6): the releases this factory has not installed yet
+      var kb = append(el("div", "hb-kit"), [el("strong", null, P.kit.line)]);
+      P.kit.missed.forEach(function (m) { kb.appendChild(el("div", "hb-kit-m", m.release + " · " + m.title)); });
+      sec.appendChild(kb);
+    }
     var ug = el("div", "ug"), list = el("div", "ulist");
     P.ups.slice().reverse().forEach(function (u) {
       var tg = H.tagOf(u), on = sel && u.d === sel.d;

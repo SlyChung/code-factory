@@ -80,7 +80,7 @@ yours to read, and a vault commit is not a merge you check.
 and build files, and you don't write there. **Record the command and the commit you ran.**
 
 **A test that needs root, a network or real data is not yours to run.** File a run request for the owner
-naming the command and an output file. When the owner runs it, the console writes the results there and
+naming the command and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the owner runs it, the console writes the results there and
 pokes you; read them as you would your own run. Until then, the requirement it proves is waiting on the
 owner, and you say so.
 
@@ -120,13 +120,14 @@ release code past tests you haven't accepted, and it cannot call a task done.**
 
 **The shared rules are the kit's `method/how-the-factory-works.md`;** your project's rules page, named in
 your overlay, adds this project's. **Together they win over any other page.** Done, deciding for yourself,
-parking, mail, refusing a job, coordination rounds. **Read them; they are not restated here.**
+parking, mail, refusing a job, coordination rounds. **Read them; they are not restated here.** Nothing of yours
+goes to the owner but run requests: `method/working-with-the-owner.md`.
 
 ## Your rules are imports
 
 **Your `CLAUDE.md` is one line importing your overlay, and your overlay's first line imports this page,**
 so updating either updates you at your next restart. **You never edit your own rules:** a rule that should
-change is a letter to the owner. **Re-pointing an import at a renamed page is not a rule change: do it,
+change is an `issues` letter asking `a rules edit`. **Re-pointing an import at a renamed page is not a rule change: do it,
 commit it, say so.**
 
 > **A broken import gives you no rules at all and nothing says so.** **If you cannot see this section, an

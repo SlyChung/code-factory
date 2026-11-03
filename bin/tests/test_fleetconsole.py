@@ -18,10 +18,10 @@ OWNER = "kit"
 
 
 def entry(rid, user=OWNER, sudo=False, problem=None, fp="f1", task="clock-t2", sender="builders",
-          purpose="list the builders' folder", lines=None, running=None):
+          purpose="list the builders' folder", lines=None, running=None, batch=None):
     return {"id": rid, "path": "/q/%s.md" % rid, "problem": problem, "fingerprint": fp, "task": None if problem else task,
             "from": None if problem else sender, "user": None if problem else user, "sudo": sudo,
-            "purpose": None if problem else purpose, "running": running,
+            "purpose": None if problem else purpose, "running": running, "batch": batch,
             "lines": lines if lines is not None else ["run request %s, fingerprint %s" % (rid, fp), "", "the file", ""]}
 
 
@@ -215,6 +215,101 @@ class TheReason(Machine):
         self.keys("d", *"half a reason", "esc")
         self.assertEqual(self.st.mode, "list")
         self.assertEqual(self.st.reason, "")
+
+
+G = "clock-g3-open"
+
+
+class Batches(Machine):
+    """v14, K4: the console groups the queue by batch; opening one shows every request in it, and one Run runs them in
+    order, stopping at the first failure. A request of batch fix stands alone."""
+
+    def test_a_batch_row_heads_its_requests(self):
+        self.load(entry(A, batch=G), entry(B, batch="fix"), entry(C, batch=G))
+        self.assertEqual([r["id"] for r in self.fc.rows(self.st)], ["batch:" + G, A, C, B])
+        text = [t for t, _ in self.fc.render(self.st, 120, 30)]
+        self.assertTrue(any("BATCH %s" % G in t and "2 requests" in t for t in text), text)
+        self.assertEqual(self.st.selected, "batch:" + G)
+        self.keys("down", "down", "down")
+        self.assertEqual(self.st.selected, B)
+
+    def test_opening_a_batch_shows_every_request_and_runs_them_with_one_press(self):
+        self.load(entry(A, batch=G, fp="fa"), entry(C, batch=G, fp="fc"))
+        self.keys("enter")
+        self.assertEqual(self.st.mode, "preview")
+        lines = self.st.preview["lines"]
+        self.assertIn("run request %s, fingerprint fa" % A, lines)
+        self.assertIn("run request %s, fingerprint fc" % C, lines)
+        self.assertLess(lines.index("run request %s, fingerprint fa" % A), lines.index("run request %s, fingerprint fc" % C))
+        self.assertEqual((self.fc.buttons(self.st), self.st.focus), (["Back", "Run all 2"], 0))
+        self.assertEqual(self.keys("enter"), [], "Back first, as for one request")
+        self.keys("enter", "right")
+        self.assertEqual(self.keys("enter"), [("run batch", G, [(A, "fa"), (C, "fc")])])
+
+    def test_a_batch_with_an_invalid_or_running_request_cannot_run(self):
+        for odd in (entry(C, batch=G, problem="missing purpose"), entry(C, batch=G, running="2026-11-03 10:00")):
+            with self.subTest(odd=odd["problem"] or "running"):
+                self.st = self.fc.State(owner=OWNER)
+                self.load(entry(A, batch=G), odd)
+                if odd["problem"]:
+                    odd["batch"] = G
+                self.keys("enter")
+                self.assertEqual(self.fc.buttons(self.st), ["Back"])
+
+    def test_a_request_that_changes_while_its_batch_is_open_leaves_only_back(self):
+        self.load(entry(A, batch=G, fp="fa"), entry(C, batch=G, fp="fc"))
+        self.keys("enter")
+        self.load(entry(A, batch=G, fp="fa"), entry(C, batch=G, fp="fc2"))
+        self.assertEqual(self.fc.buttons(self.st), ["Back"])
+        self.load(entry(A, batch=G, fp="fa"))
+        self.assertEqual(self.fc.buttons(self.st), ["Back"])
+
+    def test_a_batch_is_denied_request_by_request(self):
+        self.load(entry(A, batch=G), entry(C, batch=G))
+        self.assertEqual(self.keys("d"), [])
+        self.assertEqual(self.st.mode, "list")
+        self.assertIn("one by one", self.st.message)
+
+    def run_batch(self, codes, entries, answers=()):
+        ran, asked = [], list(answers)
+        self.load(*entries)
+        old = self.fc.run_shown
+
+        def fake(config, e, fp):
+            ran.append(e["id"])
+            code = codes[len(ran) - 1]
+            if isinstance(code, Exception):
+                raise code
+            return code
+        self.fc.run_shown = fake
+        self.addCleanup(setattr, self.fc, "run_shown", old)
+        import fleetlib
+        self.addCleanup(setattr, fleetlib, "log_append", fleetlib.log_append)
+        fleetlib.log_append = lambda *a: None
+        action = ("run batch", G, [(e["id"], e["fingerprint"]) for e in entries])
+        self.fc.carry_out(None, self.st, action, leave=lambda: None, back=lambda: None, wait=lambda: None,
+                          ask=lambda q: asked.pop(0) if asked else False)
+        return ran
+
+    def test_a_batch_runs_in_order_and_stops_at_the_first_failure(self):
+        ran = self.run_batch([0, 3, 0], [entry(A, batch=G), entry(B, batch=G), entry(C, batch=G)])
+        self.assertEqual(ran, [A, B])
+        self.assertIn("stopped at %s" % B, self.st.message)
+        self.assertEqual(self.run_batch([0, 0], [entry(A, batch=G), entry(C, batch=G)])[-2:], [A, C])
+        self.assertIn("ran 2 of 2", self.st.message)
+
+    def test_a_refusal_stops_it_too(self):
+        import fleetlib
+        ran = self.run_batch([fleetlib.Refused("changed"), 0], [entry(A, batch=G), entry(C, batch=G)])
+        self.assertEqual(ran, [A])
+        self.assertIn("stopped at %s" % A, self.st.message)
+
+    def test_root_and_sudo_still_ask_on_their_own(self):
+        ran = self.run_batch([0, 0], [entry(A, batch=G), entry(C, batch=G, user="root")], answers=[False])
+        self.assertEqual(ran, [A])
+        self.assertIn("not confirmed", self.st.message)
+        ran = self.run_batch([0, 0], [entry(A, batch=G, sudo=True), entry(C, batch=G)], answers=[True])
+        self.assertEqual(ran[-2:], [A, C])
 
 
 class TheScreen(Machine):

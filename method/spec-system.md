@@ -1,7 +1,6 @@
 # The spec and the board
 
-**How a factory's vault writes what it is aiming at and how it gets there.** The orchestrator takes work
-from the board; the inspector proves it and keeps the conformance record.
+**How a factory's vault writes what it is aiming at and how it gets there.**
 
 | | The spec | The board | The tests |
 | --- | --- | --- | --- |
@@ -15,7 +14,7 @@ by reading alone.
 ## The vault
 
 ```
-Home.md          the front page: what the project is, links into everything, the board's views
+Home.md          the front page and the board's views
 Rules.md         this project's rules, added to the kit's
 Components.md    which repository belongs to which trade
 Glossary.md      the terms the spec relies on
@@ -25,9 +24,9 @@ Board/
   Goals/         one note per goal (a phase)
   Tasks/         one note per task or chore
 Decisions/       one note per decision, linked from the sections it shaped
-Conformance/     one note per task: requirement, test, result, commit
+Conformance/     one note per task: its proof
 Questions/       one note per open question
-Design/          design sessions' notes not yet decided; never binding
+Design/          undecided notes; never binding
 _roots/          every agent's overlay
 ```
 
@@ -44,7 +43,7 @@ _roots/          every agent's overlay
 ## Writing the spec
 
 **The spec describes the finished system in the present tense,** like its manual. **It is the target, not a
-description of the code:** the vault never reads code, and learns what exists from the inspector and the trades.
+description of the code.**
 
 **One capability per page, one fact in one place.** A page covers:
 
@@ -108,8 +107,7 @@ def test_one_commit_per_tick_with_observations():
 **The pending list,** `pending-requirements.txt` beside a repository's tests, names the accepted tests whose code
 has not landed; its rules are in `method/testing.md`.
 
-**When a task changes built behaviour, its tests change with it.** A test is frozen against the code meant
-to pass it, never against a deliberate change to the spec.
+**When a task changes built behaviour, its tests change with it.**
 
 1. **The vault writes the change as a pending callout** and gives the task `replaces: [clock-t2-r1]`: the
    requirements whose tests prove the changed behaviour, from the board and conformance, never the code.
@@ -144,7 +142,6 @@ changes a state only on a report.**
 ### Goals
 
 **A goal is a phase:** an outcome that later work builds on. Phases run on one line for the whole project.
-**Goals group the work; there are no projects.**
 
 ```markdown
 ---
@@ -160,13 +157,15 @@ tags: [goal]
 
 # clock-g1 · The system runs off one clock
 
+reviewed:: 2026-10-19
+
+setup::
+  - environment: store
+  - unit: clock-tick.service · store
+
 ## Requirements
 
 - No scheduled job remains outside the clock. ^clock-g1-r1
-
-## Tasks
-
-- [[clock-t1]] · [[clock-t2]]
 ```
 
 - **`after`** names the phase that must be accomplished first. **`target`** is a date, a month or `later`.
@@ -174,12 +173,17 @@ tags: [goal]
 - **A goal's requirements are system-level** and become integration tests.
 - **States:** `planned` until the phase before is signed off; `working` while any task is open;
   `ready for review` when the inspector reports its own requirements pass; `accomplished` when the owner signs it off.
-- **The owner signs off every phase,** on the vault's letter; **the next phase's tasks stay planned until
-  then.** What the owner adjusts goes into the spec and the board as decisions.
+- **The owner signs off every phase** before the next opens.
+- **`reviewed::`** is the day the owner signed off the goal's readiness review; **a goal opens only when its review
+  passes** (`factory check vault --ready`, `method/working-with-the-owner.md`).
+- **`setup::`** lists what the goal's repositories need on the machine, one item each: `- environment: <repository>`
+  (from its own pins), `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
+  `- promotion: <ENV> · <repository>`; `setup:: none` when there is nothing. The trades file it in two batches of
+  run requests, their shape checked by `factory check vault`.
 
 ### Tasks and chores
 
-**A task is the board's unit of work,** one note in `Board/Tasks/` (goals are in `Board/Goals/`).
+**A task is the board's unit of work,** one note in `Board/Tasks/` (goals: `Board/Goals/`), kept there when done.
 
 ```markdown
 ---
@@ -217,7 +221,6 @@ tags: [task]
   the inspector `an inspection`.
 - **`orders`** and **`holds`** come from the orchestrator's reports. **The log** is one line per change of state.
 - **`replaces`** lists done requirements whose behaviour this task changes, as above.
-- **Done tasks stay** in `Board/Tasks/`.
 
 **A chore** is a task with no section behind it: `type: chore`, no `builds`,
 otherwise like any task.
@@ -226,7 +229,7 @@ otherwise like any task.
 
 | Event | From | To | Reported by |
 | --- | --- | --- | --- |
-| its phase is current and everything it waits for is done | planned | open | the vault sees it |
+| its goal's readiness review passes and everything it waits for is done | planned | open | the vault sees it |
 | claimed, with its order numbers | open | claimed | orchestrator |
 | a question or a run request blocks it | claimed | held | orchestrator |
 | the block is answered | held | claimed | orchestrator |
@@ -237,7 +240,7 @@ otherwise like any task.
 **Every report is one letter to the vault.** On `done`, the vault marks the sections built and folds in their
 pending callouts: that is how the manual grows. **A requirement that breaks after done,** and was not
 replaced, becomes a task to restore it; **an untagged test**, a task to tag or remove it; **drift**, code doing
-something the spec doesn't explain, goes to the owner with the vault's default: spec it, or remove it.
+something the spec doesn't explain, goes in the vault's digest with its default: spec it, or remove it.
 
 **Every hold is a file:** a letter or a run request with the task's ID in its filename; where it sits says whom
 it waits on. **Blocked by another task is not a hold:** that is `waits_for`, and the task stays planned.

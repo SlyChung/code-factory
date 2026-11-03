@@ -400,7 +400,94 @@ def set_hooks_paths(config, repos):
 
 
 def number(release):
+    """A release's place in the order: the one comparison every walk, plan and check uses (v14.2 widens it to vN.M)."""
     return int(release[1:]) if isinstance(release, str) and RELEASE.match(release) else -1
+
+
+# ---------------------------------------------------------------- v14 (K6): catching up across several releases
+
+def tags(kit=None):
+    """The kit checkout's releases, from its tags, in release order. Nothing is fetched: the owner fetches."""
+    r = subprocess.run(["git", "-C", kit or KIT, "tag", "--list", "v*"], capture_output=True, text=True)
+    found = [t for t in r.stdout.split() if RELEASE.match(t)] if r.returncode == 0 else []
+    return sorted(set(found), key=number)
+
+
+def walk(config, target):
+    """The releases a run to target applies, in order: every tagged release after kit_release up to target; the target
+    alone for the same release, a factory with no release yet, or a downgrade."""
+    current = config.kit_release
+    if not RELEASE.match(current or "") or number(target) <= number(current):
+        return [target]
+    between = [t for t in tags() if number(current) < number(t) < number(target)]
+    return between + [target]
+
+
+def merge(releases, changes_of, say=None):
+    """One list from several releases' changes: on a path two releases change, the later release's changes win and the
+    earlier ones are left out (say is told so). changes_of(release) -> its expanded changes."""
+    every, last = [], {}
+    for r in releases:
+        for c in changes_of(r):
+            every.append(dict(c, release=r))
+            last[c["path"]] = r
+    kept, told = [], set()
+    for c in every:
+        if c["release"] == last[c["path"]]:
+            kept.append(c)
+        elif say and (c["release"], c["path"]) not in told:
+            told.add((c["release"], c["path"]))
+            say("%s's change to %s is left out: %s changes it too" % (c["release"], c["path"], last[c["path"]]))
+    return kept
+
+
+def progress_path(config):
+    return config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "catch-up.json"))
+
+
+def applied_path(config):
+    return config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "applied.json"))
+
+
+def read_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else default
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=1)
+        handle.write("\n")
+    os.replace(path + ".tmp", path)
+
+
+def title_of(release, kit=None):
+    """A release's one line, its Upgrade cell in the CHANGELOG at its tag; its name when it has no row."""
+    r = subprocess.run(["git", "-C", kit or KIT, "show", "%s:CHANGELOG.md" % release], capture_output=True, text=True)
+    for line in (r.stdout if r.returncode == 0 else "").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 4 and cells[0] == release:
+            return cells[2] or release
+    return release
+
+
+def behind(config, kit=None):
+    """How far the factory is behind the kit checkout's newest tag: {release, latest, behind, missed: [{release,
+    title}]}. `factory status` and the monitor's Health show it."""
+    found = tags(kit)
+    current = config.kit_release
+    missed = [t for t in found if number(t) > number(current)]
+    return {"release": current, "latest": found[-1] if found else None, "behind": len(missed),
+            "missed": [{"release": t, "title": title_of(t, kit)} for t in missed]}
+
+
+def behind_line(b):
+    return "kit %s · latest %s · %d behind" % (b["release"] or "none", b["latest"] or "none", b["behind"])
 
 
 def release_hooks(release):
@@ -565,11 +652,12 @@ def tell_the_vault(config, release):
     return ["letter to %s: %s" % (config.vault_stem, path), fleetagent.poke(config, config.vault_stem, None, path)]
 
 
-def write_window(config, release, agent, changes, now):
+def write_window(config, release, agent, changes, now, releases=None):
     path = window_path(config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     window = {
         "release": release,
+        "releases": list(releases or [release]),   # v14 (K6): every release whose changes the window holds, in order
         "agent": agent,
         "opened_at": int(now),
         "expires_at": int(now + float(config.ops["update_window_hours"]) * 3600),
@@ -592,11 +680,23 @@ def millwright_of(config):
 
 
 def spawn_millwright(config, stem, release, window):
-    """Start the millwright's session with its job as the first prompt, through the launcher."""
-    prompt = ("Install kit release %s. Apply each change in %s/upgrades/%s.toml to every agent it names, then read each one "
-              "back. The update window lets you write exactly those %d files until %s. Report what you changed, and anything "
-              "you could not, in one letter to the owner's mailbox, then end. The owner runs the verify step."
-              % (release, KIT, release, len(window["paths"]), time.strftime("%H:%M", time.localtime(window["expires_at"]))))
+    """The millwright's job: as the first prompt of its session, through the launcher; or, when the session is already
+    running (v14: a standing session, idle until a letter in issues), as a letter in issues from the owner, poked."""
+    import fleetagent
+    releases = window.get("releases") or [release]
+    manifests = ", ".join("%s/upgrades/%s.toml" % (KIT, r) for r in releases)
+    later = (" Where two of them change one file, only the later release's change applies; the window lists the files."
+             if len(releases) > 1 else "")
+    prompt = ("Install kit release %s. Apply each change in %s to every agent it names, then read each one back.%s The "
+              "update window lets you write exactly those %d files until %s. Report what you changed, and anything you could "
+              "not, in one letter to the owner's mailbox, then end. The owner runs the verify step."
+              % (release, manifests, later, len(window["paths"]), time.strftime("%H:%M", time.localtime(window["expires_at"]))))
+    if config.session(stem) in fleetagent.tmux_sessions():
+        path = fleetagent.file_letter(config, stem, "install kit %s" % release, "Install kit release %s" % release,
+                                      "a reply: what you changed, once the update window's changes read back", prompt,
+                                      next_free=True)
+        print("  the millwright is running: its job is %s; %s" % (path, fleetagent.poke(config, stem, None, path)))
+        return
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
     if r.returncode != 0:
@@ -621,11 +721,15 @@ def confirm(yes, question):
 
 def apply_release(argv, ctx, config):
     refuse = lib().refuse
-    yes = "--yes" in argv
-    args = [a for a in argv if a != "--yes"]
+    yes, downgrade = "--yes" in argv, "--downgrade" in argv
+    args = [a for a in argv if a not in ("--yes", "--downgrade")]
     if len(args) != 1 or not RELEASE.match(args[0]):
-        refuse("usage: kit vN [--yes]  |  kit verify")
+        refuse("usage: kit vN [--yes] [--downgrade]  |  kit verify")
     release = args[0]
+    older = RELEASE.match(config.kit_release or "") and number(release) < number(config.kit_release)
+    if older and not downgrade:
+        refuse("%s is older than this factory's %s. Going back applies only %s's own changes and undoes nothing of the "
+               "releases since; give --downgrade to do that" % (release, config.kit_release, release))
 
     # 1. the kit and the tag
     status = git_ok("status", "--porcelain", "--untracked-files=no")
@@ -640,9 +744,17 @@ def apply_release(argv, ctx, config):
     if os.path.exists(window_path(config)):
         refuse("an update window is already open (%s): run kit verify first" % window_path(config))
 
-    # 2. the manifest, from the tag, and the machine's other factories, before anything changes
-    manifest = read_manifest_at(release)
-    changes = expand(config, manifest, release) if manifest else []
+    # 2. the manifests, each from its own tag, merged (v14, K6), and the machine's other factories, before anything changes
+    releases = walk(config, release)
+    for r in releases:
+        if git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % r).returncode != 0:
+            refuse("the kit has no release %s (no tag)" % r)
+    left_out = []
+
+    def changes_of(r):
+        manifest = read_manifest_at(r)
+        return expand(config, manifest, r) if manifest else []
+    changes = merge(releases, changes_of, left_out.append)
     # a change already in place needs no window: a factory made at this release holds them all, millwright or not
     in_place = [c for c in changes if read_back(c) is None]
     changes = [c for c in changes if read_back(c) is not None]
@@ -689,6 +801,15 @@ def apply_release(argv, ctx, config):
 
     # 3. the plan
     print("kit %s (%s) at %s" % (release, ctx.commit, KIT))
+    if len(releases) > 1:
+        print("  from %s, %d releases, in order:" % (config.kit_release, len(releases)))
+    for r in releases if len(releases) > 1 else []:
+        print("    %-6s %s" % (r, title_of(r)))
+    for line in left_out:
+        print("  " + line)
+    if older:
+        print("  downgrade from %s: only %s's own changes; it does not undo what the releases since changed"
+              % (config.kit_release, release))
     print("  pinned hooks %s: %s" % (pin, ("pin %s" % release) if pin_due else "unchanged"))
     print("  dispatcher %s: %s" % (dispatcher_path, "install (sudo)" if dispatcher_due else
                                    ("kept at %s, newer" % registry["dispatcher"]) if newer else "unchanged"))
@@ -701,7 +822,8 @@ def apply_release(argv, ctx, config):
     print("  kit_release in %s: %s" % (config.path, release))
     upgrade = config.kit_release != release
     if upgrade:
-        print("  letter to %s: factory upgrade %s, for its decision note" % (config.vault_stem, release))
+        print("  letters to %s: factory upgrade %s, one per release, each for its decision note"
+              % (config.vault_stem, ", ".join(releases)))
     if changes:
         print("  update window for %s: %d change(s), %d file(s), %s hours" % (
             millwright, len(changes), len({c["path"] for c in changes}), config.ops["update_window_hours"]))
@@ -744,16 +866,37 @@ def apply_release(argv, ctx, config):
             raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))
     # the letter before the release line (review of #2): a letter that cannot be filed stops the run with kit_release
     # unchanged, so the next run still sees a new release and sends it; everything before this is safe to repeat
+    # v14 (K6): one letter per release, in order; what went is recorded, so a run that stops partway continues and never
+    # sends one twice; kit_release becomes the target only after the last
     if upgrade:
-        for line in tell_the_vault(config, release):
-            print(line)
+        progress = read_json(progress_path(config), {"sent": []})
+        sent = [r for r in progress.get("sent", []) if isinstance(r, str)]
+        for r in releases:
+            if r in sent:
+                print("  %s: its letter went in an earlier run" % r)
+                continue
+            if os.environ.get("FACTORY_TEST_FAIL_LETTER") == r:     # the tests' way to stop a run between two letters
+                raise lib().Failed("cannot file the vault's letter for %s (a test stop); run kit %s again" % (r, release))
+            for line in tell_the_vault(config, r):
+                print(line)
+            sent.append(r)
+            write_json(progress_path(config), {"to": release, "sent": sent})
     set_release(config, release)
+    if os.path.exists(progress_path(config)):
+        os.remove(progress_path(config))
+    write_json(applied_path(config), {"release": release, "releases": releases})
     if changes:
-        window = write_window(config, release, millwright, changes, time.time())
+        window = write_window(config, release, millwright, changes, time.time(), releases)
         spawn_millwright(config, millwright, release, window)
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
         print("installed %s" % release)
+
+
+def window_releases(path):
+    data = read_json(path, {})
+    found = data.get("releases")
+    return found if isinstance(found, list) and found else [data.get("release")]
 
 
 def verify(argv, ctx, config):
@@ -775,15 +918,23 @@ def verify(argv, ctx, config):
         print("the window file is unreadable (%s); closing it" % problem)
     failures = []
     if release:
-        manifest_file = os.path.join(KIT, "upgrades", "%s.toml" % release)
-        try:
-            with open(manifest_file, "rb") as handle:
-                changes = expand(config, tomllib.load(handle), release)
-        except FileNotFoundError:
-            changes = []
-        except (OSError, tomllib.TOMLDecodeError) as problem:
-            changes = []
-            failures.append("manifest %s unreadable: %s" % (manifest_file, problem))
+        # v14 (K6): every release the run walked, from the window or, once it is closed, from the record apply keeps
+        applied = read_json(applied_path(config), {})
+        releases = window_releases(path) if window else (
+            applied.get("releases") if applied.get("release") == release and isinstance(applied.get("releases"), list)
+            else [release])
+
+        def changes_of(r):
+            manifest_file = os.path.join(KIT, "upgrades", "%s.toml" % r)
+            try:
+                with open(manifest_file, "rb") as handle:
+                    return expand(config, tomllib.load(handle), r)
+            except FileNotFoundError:
+                return []
+            except (OSError, tomllib.TOMLDecodeError) as problem:
+                failures.append("manifest %s unreadable: %s" % (manifest_file, problem))
+                return []
+        changes = merge(releases or [release], changes_of)
         for c in changes:
             wrong = read_back(c)
             print("  %-4s %-14s %s%s" % ("ok" if wrong is None else "FAIL", c["agent"], c["path"], "" if wrong is None else "  " + wrong))
@@ -818,6 +969,8 @@ def verify(argv, ctx, config):
         if not any(os.path.realpath(factory_up_settings.plugin_path(config, p)) == mod for p in config.launcher["plugin_dirs"]):
             print("  WARN the monitor is on, but no launcher.plugin_dirs entry is the kit's mod (%s): agents start "
                   "without it, and the monitor shows them with no heartbeat" % mod)
+    import fleetsettings                     # v14 (K5): settings that differ from what factory.toml gives, as diffs
+    fleetsettings.report(config)
     if window:
         os.remove(path)
         print("window closed")
