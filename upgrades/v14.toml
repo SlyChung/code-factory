@@ -1,0 +1,28 @@
+# What the millwright installs inside v14's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). v14 makes the millwright a standing session whose inbox is the factory's issues mailbox (K2):
+# its settings run the drain, accept the pokes of letters, and reach the mail folder. Everything else in v14 is the
+# kit's own (charters and method pages the agents import, hooks the release pins), or the owner's (`factory init --yes`
+# makes the issues mailbox). Agents are named by type only: nothing here is any one project's.
+release = "v14"
+
+[[change]]
+what = "the millwright's settings run the drain on its mailbox, issues"
+agents = "type:millwright"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "Stop"
+expect = "{hooks}/drain_inbox/drain-inbox.sh --config {config} {stem}"
+
+[[change]]
+what = "the millwright's settings accept the poke of a letter, as every standing agent's do"
+agents = "type:millwright"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"crossSessionInbound\": \"accept\""
+
+[[change]]
+what = "the millwright's settings reach the mail folder, where issues is"
+agents = "type:millwright"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = "\"{correspondence}\""

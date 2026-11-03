@@ -162,6 +162,85 @@ class TestChangelogV13(unittest.TestCase):
         self.assertFalse((REPO / "upgrades" / "v13.toml").exists())
 
 
+class TestChangelogV14(unittest.TestCase):
+    """The v14 release's CHANGELOG entry: the owner designs, the factory builds."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v14\n", 1)[1].split("\n## v13\n", 1)[0] if "\n## v14\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        import sys
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v14", "2026-11-03")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-03 factory: v14 \| The owner designs, the factory builds \| kind: mail \| status: in force$")
+
+    def test_the_entry_says_what_changed_for_each_agent_the_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v14 section above ## v13")
+        for heading in ("### What v14 is", "### What changes for each agent type", "### Defaults taken, each reversible",
+                        "### Upgrading from v13"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("method/foundations.md", "method/working-with-the-owner.md", "`factory check vault --ready <goal>`",
+                       "READY", "OWNER_MAIL", "RULES_UPKEEP", "`a rules edit`", "`a fix in the kit`", "`an emergency`",
+                       "`issues`", "batch:", "kind: reinstall", "`$?`", "`|| true`", "`factory apply settings`",
+                       "`--downgrade`", "behind", "upgrades/v14.toml", "factory init --yes", "poke = false",
+                       "factory restart", "trust", "run or deny", "HARNESS-V14-K2.md", "contracts::", "`by: owner`",
+                       "approved::", "reviewed::", "setup::", "the scanner is unchanged"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+        for agent in ("**The vault**", "**The orchestrator**", "**A trade**", "**The inspector**", "**The millwright**"):
+            with self.subTest(agent=agent):
+                self.assertIn(agent, self.entry.split("### What changes for each agent type", 1)[1])
+
+
+class TestManifestV14(unittest.TestCase):
+    """v14 changes the millwright's settings: a standing session that drains its issues mailbox (K2)."""
+
+    def test_v14_names_itself_and_the_millwright_by_type(self):
+        with open(UPGRADES / "v14.toml", "rb") as h:
+            manifest = tomllib.load(h)
+        self.assertEqual(manifest["release"], "v14")
+        self.assertEqual({c["agents"] for c in manifest["change"]}, {"type:millwright"})
+        self.assertIn("settings_hook", {c["check"] for c in manifest["change"]})
+
+    def test_a_fresh_factory_with_a_millwright_already_holds_what_v14_installs(self):
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-v14-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        root = os.path.join(tmp, "Toyworks")
+        os.makedirs(root)
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
+        env.update(HOME=tmp, TZ="UTC")
+
+        def run(*args):
+            r = subprocess.run([str(BIN / "factory")] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                               timeout=120, stdin=subprocess.DEVNULL)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        run("init", "--yes")
+        toml = os.path.join(root, "factory", "factory.toml")
+        with open(toml, "a") as h:
+            h.write('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
+        run("init", "--yes")
+        sys.path.insert(0, str(BIN))
+        sys.path.insert(0, str(REPO / "hooks"))
+        import factory_config
+        import fleetkit
+        config = factory_config.load(toml)
+        with open(UPGRADES / "v14.toml", "rb") as h:
+            changes = fleetkit.expand(config, tomllib.load(h))
+        self.assertEqual({c["agent"] for c in changes}, {"wright"})
+        for change in changes:
+            with self.subTest(what=change["what"]):
+                self.assertIsNone(fleetkit.read_back(change))
+
+
 class TestRoundTrip(unittest.TestCase):
     """A factory made fresh at this release passes every check v10's manifest makes."""
 

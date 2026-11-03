@@ -62,6 +62,35 @@ charter, V5's read hook.
 `hooks/read_fence/hook.py` (file and text commands, `git` with a list of subcommands, no interpreter, shell, `sed`,
 `awk`, `xargs` or wrapper). Choosing the sandbox instead would add it to that list behind a root-owned wrapper.
 
+### Q13 · Whether every readiness review needs the owner's sign-off (raised v14, K3, 2026-11-03)
+
+**The gap.** The brief makes the review the agenda of one design session and has the vault write `reviewed::` from
+the owner's sign-off, but does not say whether a review with no open item still waits for him. **Until decided
+(default):** `factory check vault --ready` requires `reviewed:: <date>` on every goal, so no goal opens without his
+sign-off. **The other option:** a review whose items the vault settled itself (all `[x]`) opens without one, and
+the digest names it. One line in `bin/fleetcheck.py` (`ready.reviewed`) and one in the page.
+
+### Q14 · The millwright's install report (raised v14, K3, 2026-11-03)
+
+**The conflict.** "No other agent writes to the owner", but the millwright's job from `factory apply` ends "in one
+letter to the owner's mailbox", the report he waits on before `factory verify`. **Until decided (default):** it
+stays a letter to him, an exception the page names, and the drain does not nudge the millwright. **The other
+option:** the report goes to the vault, for the digest, and the owner runs `factory verify` on the window's clock.
+
+### Q15 · Where the inspector's owner-run tests go (raised v14, K4, 2026-11-03)
+
+**The gap.** A request outside a batch is only a fault fix, so the inspector's runs of `run:: owner` tests must be in a
+batch, and the brief names none. **Until decided (default):** the goal's close batch, so a task waiting only on them
+is done when the close batch runs. **The other option:** a third batch per goal, or `fix`.
+
+### Q16 · Where the `issues` mailbox lives (raised v14, K2, 2026-11-03)
+
+**What the kit says.** The protocol named "`issues`, in the mailroom project `mail.issues_project`"; v13's CHANGELOG
+cites "the first factory's `issues` mailbox". **Until decided (default):** `issues/` in each factory's own mail folder,
+the inbox of its one millwright, poked at its session, made by `factory init`; `mail.issues_project` is left as it
+is. A design session reads it through the mailroom as any mailbox. **If it lives elsewhere,** the poke map, the drain
+and init change.
+
 ## Closed
 
 - **Who moves a vault chore** (the review of #3 → closed 2026-11-01): the owner's call, relayed on #3. A task with
