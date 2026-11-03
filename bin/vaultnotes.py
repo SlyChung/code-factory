@@ -30,6 +30,11 @@ DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 CHECK_RE = re.compile(r"^\s+check::\s*(.*?)\s*$")
 CHECKS = ("vault",)                              # the checks a requirement may name in place of a test (v12)
 TARGET_RE = re.compile(r"^(?:[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?|later)$")
+# v14: a goal's setup (K4) and the owner's sign-off of its readiness review (K3), lines of the goal note's body
+SETUP_RE = re.compile(r"^setup::\s*(.*?)\s*$")
+SETUP_ITEM_RE = re.compile(r"^\s+-\s+(.*?)\s*$")
+SETUP_PARTS = ("environment", "unit", "crontab", "promotion")
+REVIEWED_RE = re.compile(r"^reviewed::\s*(.*?)\s*$")
 
 
 class Malformed(ValueError):
@@ -189,6 +194,46 @@ def _date(value, what):
     return value
 
 
+def parse_setup(lines):
+    """A goal's `setup::` block (method/spec-system.md, v14): what its repositories need on the machine.
+    -> (setup, problems): setup is None when the note has no block, [] for `setup:: none`, else one dict per item,
+    {part, what, repository, line}; problems are (line, text), for `factory check vault` (board.setup)."""
+    setup, problems, i = None, [], 0
+    while i < len(lines):
+        m = SETUP_RE.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        if setup is not None:
+            problems.append((i + 1, "a second setup:: block: a goal states its setup once"))
+            i += 1
+            continue
+        rest, start = m.group(1), i
+        i += 1
+        if rest == "none":
+            setup = []
+            continue
+        if rest:
+            problems.append((start + 1, "setup:: is followed by its items on the lines below, or by `none`"))
+        setup = []
+        while i < len(lines) and SETUP_ITEM_RE.match(lines[i]):
+            item = SETUP_ITEM_RE.match(lines[i]).group(1)
+            part, sep, value = item.partition(":")
+            part, value = part.strip(), value.strip()
+            what, _, repository = (x.strip() for x in value.partition("·"))
+            if part == "environment" and not repository:
+                what, repository = value, value
+            if not sep or part not in SETUP_PARTS or not what or not repository or "·" in repository:
+                problems.append((i + 1, "a setup:: item is not `- <%s>: <what> · <repository>` "
+                                        "(an environment: `- environment: <repository>`)" % "|".join(SETUP_PARTS)))
+            else:
+                setup.append({"part": part, "what": what, "repository": repository, "line": i + 1})
+            i += 1
+        if not setup and not problems:
+            problems.append((start + 1, "an empty setup:: block: write `setup:: none`"))
+    return setup, problems
+
+
 def parse_goal(text, nid):
     props, body = front_matter(text)
     if props.get("type") != "goal":
@@ -204,7 +249,12 @@ def parse_goal(text, nid):
     if target is not None and not TARGET_RE.match(target):
         raise Malformed("target is not a date, a month or later")
     title, reqs = title_and_requirements(body, nid)
+    reviewed = [REVIEWED_RE.match(line).group(1) for line in body if REVIEWED_RE.match(line)]
+    if len(reviewed) > 1:
+        raise Malformed("more than one reviewed:: line")
+    setup, _ = parse_setup(body)
     return {"id": nid, "title": title, "state": state, "target": target,
+            "reviewed": _date(reviewed[0], "reviewed") if reviewed else None, "setup": setup,
             "after": [board_id(a) for a in props.get("after", [])], "spec": [link(s)[0] for s in props.get("spec", [])],
             "started": _date(props.get("started"), "started"), "accomplished": _date(props.get("accomplished"), "accomplished"),
             "requirements": reqs}

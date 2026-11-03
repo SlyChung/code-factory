@@ -206,6 +206,19 @@ class TheVaultRunsTheVaultCheck(ReadFence):
             with self.subTest(command=command):
                 self.allowed("vault", "Bash", {"command": command})
 
+    def test_the_readiness_check_of_one_goal(self):
+        # v14, K3: `factory check vault --ready <goal>` before the vault opens a goal; a board ID, never a path
+        for command in ("factory check vault --ready clock-g3", "factory check vault --ready clock-g3 --json",
+                        "factory check vault --json --ready clock-g3"):
+            with self.subTest(command=command):
+                self.allowed("vault", "Bash", {"command": command})
+        for command in ("factory check vault --ready", "factory check vault --ready ../shop", "factory check vault --ready /etc",
+                        "factory check vault --ready clock-g3 Home.md", "factory check vault --ready a --ready b",
+                        "factory check vault --ready=clock-g3"):
+            with self.subTest(command=command):
+                code, err = self.run_hook("vault", "Bash", {"command": command})
+                self.assertEqual(code, 2, command)
+
     def test_the_kit_s_own_factory_by_its_path(self):
         code, err = self.with_kit("%s/bin/factory check vault Specs/Clock.md" % self.KIT)
         self.assertEqual(code, 0, err)

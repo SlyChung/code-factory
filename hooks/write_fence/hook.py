@@ -50,7 +50,11 @@ RULES = {
     "HOOKS_PATH": "core.hooksPath is the factory's (`factory apply` sets it): no agent writes git config by any route (git config, git -c, GIT_CONFIG_*, GIT_DIR), edits a .git/config*, or deletes a crew repository's .git",
     "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/; nobody edits, moves or deletes one",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
+    "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
+    "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
 }
+BOARD = ("Board/Goals", "Board/Tasks")   # v14: the board notes whose state the fence reads (READY)
+EMERGENCY = "an emergency"
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
 WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 WRITE_OPS = ("write", "create", "modify", "delete")
@@ -130,6 +134,8 @@ class Fence:
         self.other_repos = [config.at_root(r) for n, a in config.agents.items() if n != config.orchestrator
                             for r in [a["dir"]] + a["also_dirs"]]
         self.orch_repo = config.at_root(config.agents[config.orchestrator]["dir"]) if config.orchestrator else None
+        # v14: the kit checkout whose bin/ holds the vault check (READY): --kit for a pinned fence, else this fence's own
+        self.kit = os.path.realpath(kit) if kit else os.path.dirname(os.path.dirname(os.path.realpath(here)))
 
     def gate(self):
         """The usage state, read once and only when a write is judged: reads never touch the meter, and a
@@ -342,6 +348,8 @@ class Fence:
             path = inp.get(WRITERS[tool])
             op = "write" if tool == "Write" else "modify"
             self.judge(path, op)
+            if getattr(self, "kind", None) == "vault":
+                self.judge_vault_content(tool, inp, path)
             return
         if tool == "Bash":
             if not isinstance(inp, dict) or not isinstance(inp.get("command"), str):
@@ -394,6 +402,150 @@ class Fence:
             self.judge(a.path, a.operation, bool(a.makes_directory))
             for dest in (a.move_to or []):
                 self.judge(dest, "create")
+            if getattr(self, "kind", None) == "vault":
+                for path, op in [(a.path, a.operation)] + [(d, "create") for d in (a.move_to or [])]:
+                    self.judge_vault_bash(path, op)
+
+    # ---------------------------------------------------------------- v14, K3: the vault's gate and its letters
+    def board_note(self, real):
+        """-> "goal" or "task" for a note in the vault's Board/Goals or Board/Tasks, else None."""
+        for kind, folder in zip(("goal", "task"), BOARD):
+            base = os.path.join(self.config.vault_dir, folder)
+            if os.path.dirname(real) == base and real.endswith(".md"):
+                return kind
+        return None
+
+    def owner_letter(self, real):
+        box = os.path.join(self.corr, self.config.owner_mailbox)
+        return os.path.dirname(real) == box and real.endswith(".md")
+
+    def judge_vault_bash(self, raw, op):
+        literal, real = self.resolve(raw)
+        if op in ("write", "create", "modify") and (self.board_note(real) or self.board_note(literal)):
+            raise Refusal("READY", "%s is a board note; lane missed: the vault writes board notes with the Write and Edit "
+                          "tools, which the fence can read" % real)
+        if op in ("write", "create", "modify") and (self.owner_letter(real) or self.owner_letter(literal)):
+            raise Refusal("OWNER_MAIL", "%s is a letter to the owner; lane missed: the vault files it with the Write tool, "
+                          "so the fence can read its Asking for: line" % real)
+
+    def judge_vault_content(self, tool, inp, raw):
+        literal, real = self.resolve(raw)
+        if self.owner_letter(real):
+            self.judge_owner_letter(tool, inp, real)
+        kind = self.board_note(real)
+        if kind:
+            self.judge_opening(kind, tool, inp, real)
+
+    def today(self):
+        import datetime
+        try:
+            from zoneinfo import ZoneInfo
+            zone = ZoneInfo(self.config.timezone)
+        except Exception:
+            raise Refusal("FAIL_CLOSED", "project.timezone %r is not a time zone" % self.config.timezone)
+        now = self.now if self.now is not None else time.time()
+        return datetime.datetime.fromtimestamp(now, zone).strftime("%Y-%m-%d")
+
+    def judge_owner_letter(self, tool, inp, real):
+        import mailnames
+        name, today, stem = os.path.basename(real), self.today(), self.config.vault_stem
+        named = mailnames.parse(name)
+        if tool != "Write" or not isinstance(inp.get("content"), str):
+            raise Refusal("OWNER_MAIL", "%s: lane missed: a new letter to the owner, with the Write tool" % real)
+        if named is None or named["sender"] != stem or named["date"] != today:
+            raise Refusal("OWNER_MAIL", "%s: lane missed: a letter to the owner named %s-%s-<slug>.md, today's and in the "
+                          "vault's own name" % (real, today, stem))
+        asking = next((l.split("**Asking for:**", 1)[1].strip() for l in inp["content"].splitlines()[:12]
+                       if l.startswith("**Asking for:**")), "")
+        if asking.lower().startswith(EMERGENCY):
+            return
+        box = os.path.dirname(real)
+        sent = []
+        for folder in (box, os.path.join(box, self.handled)):
+            try:
+                sent += sorted(n for n in os.listdir(folder) if n.startswith("%s-%s-" % (today, stem)) and n.endswith(".md"))
+            except OSError:
+                continue
+        sent = [n for n in sent if n != name]
+        if sent:
+            raise Refusal("OWNER_MAIL", "%s: the vault has written the owner today already (%s); lane missed: one letter a "
+                          "day, its digest, and a second only when it asks `%s`" % (real, sent[0], EMERGENCY))
+
+    def judge_opening(self, kind, tool, inp, real):
+        """A board note's state as the write leaves it: a goal to working, or a task from planned (or new) to open, is
+        refused while the goal's readiness check reports anything (method/working-with-the-owner.md)."""
+        try:
+            with open(real, encoding="utf-8") as handle:
+                before = handle.read()
+        except FileNotFoundError:
+            before = None
+        except (OSError, UnicodeDecodeError):
+            raise Refusal("READY", "%s cannot be read, so the fence cannot tell what the write opens; lane missed: none" % real)
+        after = self.written_text(tool, inp, before)
+        if after is None:
+            raise Refusal("READY", "%s: the fence cannot apply this %s to the note, so it cannot tell what it opens; lane "
+                          "missed: write the note whole with the Write tool" % (real, tool))
+        old, new = self.board_state(before), self.board_state(after)
+        if kind == "goal" and new.get("state") == "working" and old.get("state") != "working":
+            goal = os.path.basename(real)[:-3]
+        elif kind == "task" and new.get("state") == "open" and old.get("state") in (None, "planned"):
+            goal = new.get("goal")
+        else:
+            return
+        sys.path[:0] = [p for p in (os.path.join(self.kit, "bin"),) if p not in sys.path]
+        try:
+            import fleetcheck
+            import vaultnotes
+            goal = vaultnotes.board_id(goal) if goal else None
+            rel = os.path.relpath(real, os.path.realpath(self.config.vault_dir)).replace(os.sep, "/")
+            failures = fleetcheck.ready(self.config, goal or "", {rel: after})
+        except Refusal:
+            raise
+        except Exception as problem:
+            raise Refusal("READY", "the vault check could not run from %s (%s: %s), so nothing opens; lane missed: none"
+                          % (self.kit, type(problem).__name__, problem))
+        if failures:
+            first = failures[0]
+            raise Refusal("READY", "%s opens %s, and `factory check vault --ready %s` reports %d: %s:%d: %s: %s%s; lane missed: "
+                          "settle the goal's readiness review first" % (os.path.basename(real), goal, goal, len(failures),
+                          first["path"], first["line"], first["rule"], first["found"], " ..." if len(failures) > 1 else ""))
+
+    @staticmethod
+    def written_text(tool, inp, before):
+        """The note's text after a Write, an Edit or a MultiEdit; None when the fence cannot tell (an edit that would not
+        apply, a NotebookEdit)."""
+        if tool == "Write":
+            return inp.get("content") if isinstance(inp.get("content"), str) else None
+        edits = [inp] if tool == "Edit" else inp.get("edits") if tool == "MultiEdit" else None
+        if before is None or not isinstance(edits, list):
+            return None
+        text = before
+        for e in edits:
+            old, new = (e.get("old_string"), e.get("new_string")) if isinstance(e, dict) else (None, None)
+            if not isinstance(old, str) or not isinstance(new, str) or not old or old not in text:
+                return None
+            if e.get("replace_all"):
+                text = text.replace(old, new)
+            elif text.count(old) != 1:
+                return None
+            else:
+                text = text.replace(old, new, 1)
+        return text
+
+    @staticmethod
+    def board_state(text):
+        """{state, goal} from a board note's front matter, as written; {} for none."""
+        out = {}
+        lines = (text or "").split("\n")
+        if not lines or lines[0].strip() != "---":
+            return out
+        for line in lines[1:]:
+            if line.strip() == "---":
+                break
+            key, sep, value = line.partition(":")
+            if sep and key.strip() in ("state", "goal"):
+                out[key.strip()] = value.strip().strip("\"'")
+        return out
 
 
 class NoAgent(Fence):

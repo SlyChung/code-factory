@@ -1160,10 +1160,152 @@ def hooks_path():
     W("v10 review: nor the orchestrator", "orchestrator", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
 
 
+V14_SPEC = """---
+type: spec
+tags: [spec]
+---
+
+# Bell
+
+## The bell rings
+state:: planned · tasks:: [[bell-t1]] ^bell-rings
+
+The bell rings on the hour.
+
+## The bell is quiet at night
+state:: planned · tasks:: [[bell-t2]] ^bell-quiet
+
+The bell does not ring between midnight and six.
+"""
+
+V14_GOAL = """---
+type: goal
+id: %(g)s
+spec: ["[[Bell]]"]
+target: later
+after: []
+state: %(state)s
+tags: [goal]
+---
+
+# %(g)s · The bell rings
+
+reviewed:: 2026-11-02
+
+setup:: none
+
+## Requirements
+
+- The bell rings on every hour. ^%(g)s-r1
+"""
+
+V14_TASK = """---
+type: task
+id: %(t)s
+goal: "[[%(g)s]]"
+builds: ["[[Bell#^%(block)s]]"]
+component: store
+waits_for: []
+rank: 1
+state: %(state)s
+replaces: []
+tags: [task]
+---
+
+# %(t)s · The bell %(what)s
+
+## Requirements
+
+- The bell %(what)s as its section says. ^%(t)s-r1
+"""
+
+V14_REVIEW = """---
+type: review
+goal: "[[bell-g1]]"
+tags: [review]
+---
+
+# bell-g1 readiness review
+
+- [x] [[Bell#^bell-rings]] ready
+"""
+
+
+def v14_letter(name, asking):
+    return "**From:** vault\n**To:** owner\n**Date:** %s\n**Subject:** x\n**Asking for:** %s\n\nx\n" % (name[:10], asking)
+
+
+def v14():
+    """v14, K3: the vault opens a goal, or one of its tasks, only while `factory check vault --ready` reports nothing; and it
+    writes the owner one letter a day, by the Write tool and dated today, a second only as `an emergency`."""
+    import datetime
+    v = VAULT_DIR
+    touch(v + "/Specs/Bell.md", V14_SPEC)
+    touch(v + "/Board/Goals/bell-g1.md", V14_GOAL % {"g": "bell-g1", "state": "planned"})
+    touch(v + "/Board/Goals/bell-g2.md", V14_GOAL % {"g": "bell-g2", "state": "planned"})
+    touch(v + "/Board/Goals/bell-g3.md", V14_GOAL % {"g": "bell-g3", "state": "working"})
+    touch(v + "/Board/Tasks/bell-t1.md", V14_TASK % {"t": "bell-t1", "g": "bell-g1", "block": "bell-rings", "state": "planned", "what": "rings"})
+    touch(v + "/Board/Tasks/bell-t2.md", V14_TASK % {"t": "bell-t2", "g": "bell-g2", "block": "bell-quiet", "state": "planned", "what": "is quiet"})
+    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW)
+    goal = lambda g, state: V14_GOAL % {"g": g, "state": state}
+    task = lambda t, g, block, state: V14_TASK % {"t": t, "g": g, "block": block, "state": state, "what": "rings"}
+
+    def write(name, rel, text, code, rule=None):
+        expect(name + " [vault Write]", VAULT, "Write", {"file_path": P(rel), "content": text}, code, rule)
+
+    def edit(name, rel, old, new, code, rule=None):
+        expect(name + " [vault Edit]", VAULT, "Edit", {"file_path": P(rel), "old_string": old, "new_string": new}, code, rule)
+
+    g1, g2, g3 = (v + "/Board/Goals/%s.md" % g for g in ("bell-g1", "bell-g2", "bell-g3"))
+    t1, t2 = (v + "/Board/Tasks/%s.md" % t for t in ("bell-t1", "bell-t2"))
+    write("v14 gate: a ready goal opens", g1, goal("bell-g1", "working"), 0)
+    edit("v14 gate: a ready goal opens by an edit", g1, "state: planned", "state: working", 0)
+    write("v14 gate: a goal with no review does not open", g2, goal("bell-g2", "working"), 2, "READY")
+    edit("v14 gate: nor by an edit", g2, "state: planned", "state: working", 2, "READY")
+    expect("v14 gate: nor by a MultiEdit [vault MultiEdit]", VAULT, "MultiEdit", {"file_path": P(g2), "edits": [
+        {"old_string": "target: later", "new_string": "target: 2026-12"}, {"old_string": "state: planned", "new_string": "state: working"}]},
+        2, "READY")
+    write("v14 gate: a ready goal's task opens", t1, task("bell-t1", "bell-g1", "bell-rings", "open"), 0)
+    write("v14 gate: an unready goal's task does not open", t2, task("bell-t2", "bell-g2", "bell-quiet", "open"), 2, "READY")
+    edit("v14 gate: nor by an edit", t2, "state: planned", "state: open", 2, "READY")
+    write("v14 gate: a new task, open at once, of an unready goal", v + "/Board/Tasks/bell-t9.md",
+          task("bell-t9", "bell-g2", "bell-quiet", "open"), 2, "READY")
+    write("v14 gate: an unready goal's notes are still written while they open nothing", g2,
+          goal("bell-g2", "planned") + "\n## Log\n\n- 11-03 planned\n", 0)
+    edit("v14 gate: a goal already working is not opened again", g3, "The bell rings on every hour.",
+         "The bell rings on every hour, loudly.", 0)
+    edit("v14 gate: an edit the fence cannot apply to the note is refused", g2, "no such text", "state: working", 2, "READY")
+    write("v14 gate: a spec page is not gated", v + "/Specs/Bell.md", V14_SPEC + "\nMore.\n", 0)
+    B("v14 gate: board notes by Bash are refused", VAULT, "echo x > %s" % P(t1), 2, "READY")
+    B("v14 gate: nor a copy over one", VAULT, "cp %s %s" % (P(t2), P(t1)), 2, "READY")
+    B("v14 gate: a spec page by Bash is not gated", VAULT, "echo x >> %s" % P(v + "/Specs/Bell.md"), 0)
+
+    box = "correspondence/" + OWNER_BOX
+    os.makedirs(P(box + "/handled"), exist_ok=True)
+    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    yesterday = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+    digest = "%s-vault-daily-digest.md" % today
+    write("v14 owner mail: the digest", box + "/" + digest, v14_letter(digest, "awareness, no action"), 0)
+    touch(box + "/" + digest, v14_letter(digest, "awareness, no action"))
+    second = "%s-vault-another-thing.md" % today
+    write("v14 owner mail: no second letter the same day", box + "/" + second, v14_letter(second, "a decision"), 2, "OWNER_MAIL")
+    write("v14 owner mail: but an emergency", box + "/" + second, v14_letter(second, "an emergency: data in a commit"), 0)
+    os.rename(P(box + "/" + digest), P(box + "/handled/" + digest))
+    write("v14 owner mail: the digest counts once handled", box + "/" + second, v14_letter(second, "a reply"), 2, "OWNER_MAIL")
+    old = "%s-vault-late-digest.md" % yesterday
+    write("v14 owner mail: a letter dated another day", box + "/" + old, v14_letter(old, "awareness, no action"), 2, "OWNER_MAIL")
+    write("v14 owner mail: a letter in another's name", box + "/%s-keeper-x.md" % today, v14_letter(today, "an emergency"), 2, "OWNER_MAIL")
+    B("v14 owner mail: no letter to the owner by Bash", VAULT, "cat > %s <<'EOF'\nx\nEOF" % P(box + "/%s-vault-b.md" % today), 2, "OWNER_MAIL")
+    write("v14 owner mail: the vault's letters to others are not counted", "correspondence/builders/%s-vault-a.md" % today,
+          v14_letter(today, "a reply"), 0)
+    W("v14 owner mail: another agent's letter to the owner is the drain's to nudge", "builders",
+      P(box + "/%s-builders-question.md" % today), 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

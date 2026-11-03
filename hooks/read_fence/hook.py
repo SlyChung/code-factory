@@ -10,7 +10,7 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   of commands and of their options (VAULT_OPTIONS, GIT_OPTIONS, the find tests): anything not listed is refused, so no
   option runs a program, follows a link or reads a file named in its value; no assignment, no run-time value. What a
   script would open cannot be seen, so the vault runs none (OPEN Q9's default). The one program it runs is the vault
-  check (v12, the owner's call of 2026-10-31): `factory check vault [path ...] [--json]`, as `factory` or the kit's
+  check (v12, the owner's call of 2026-10-31): `factory check vault [path ...] [--json]` (v14: or `--ready <goal>`), as `factory` or the kit's
   own bin/factory, every path inside the vault (a relative one is the vault's, as the check reads it).
 - **A trade** never reads another agent's overlay (<roots>/<stem>.md for any stem but its own), nor searches a folder
   that holds one, nor runs git against the vault's repository, whose history holds every overlay. A reading command
@@ -23,6 +23,7 @@ Usage: hook.py (--agent NAME | --managed [--strict]) [--config FACTORY_TOML] [--
 import argparse
 import importlib.util
 import json
+import re
 import os
 import sys
 
@@ -95,6 +96,7 @@ VAULT_OPTIONS = {
 }
 NUMERIC_COUNT = ("head", "tail")  # -5 means five lines
 VAULT_COMMANDS = frozenset(set(VAULT_OPTIONS) | {"test", "[", "find", "git"})
+READY_GOAL = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")  # v14: `factory check vault --ready <goal>`, a board ID
 # find: its tests and actions, without a value and with one; never -exec, -ok, -fprint, -L, -H, -follow
 FIND_PLAIN = frozenset(("-print", "-print0", "-empty", "-not", "!", "(", ")", "-o", "-a", "-and", "-or", "-prune",
                         "-delete", "-true", "-false", "-depth", "-xdev", "-P"))
@@ -332,10 +334,17 @@ class Reader:
                           "none runs a program, follows a link or reads a file named in its value" % option)
 
     def judge_vault_check(self, seen):
-        """`factory check vault [path ...] [--json]` and nothing else of `factory`; every path inside the vault."""
+        """`factory check vault [path ...] [--json]`, or `factory check vault --ready <goal> [--json]` (v14), and nothing
+        else of `factory`; every path inside the vault, and a goal a board ID."""
         if seen.args[:2] != ["check", "vault"]:
             raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault` and no other factory command"
                           % " ".join(seen.args[:2]))
+        rest = [a for a in seen.args[2:] if a != "--json"]
+        if "--ready" in rest:
+            if rest.count("--ready") != 1 or len(rest) != 2 or not READY_GOAL.fullmatch(rest[1 - rest.index("--ready")]):
+                raise Refusal("VAULT_BASH", "`factory check vault %s`: --ready takes one goal's board ID and no path"
+                              % " ".join(seen.args[2:]))
+            return
         for a in seen.args[2:]:
             if a == "--json":
                 continue
