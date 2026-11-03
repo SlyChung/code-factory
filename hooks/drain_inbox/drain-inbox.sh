@@ -144,12 +144,24 @@ if [ -d "$BROADCAST" ]; then
   done < <(find "$BROADCAST" -maxdepth 1 -type f -name '*.md' -mtime "-$BROADCAST_DAYS" 2>/dev/null | sort)
 fi
 
-total=$(( ${#new_mail[@]} + ${#new_bcast[@]} ))
+# v14 (K3): letters this agent filed in the owner's mailbox today, not yet named this session. No agent but the vault
+# writes to the owner; the nudge says so once per letter, and never touches the letter.
+new_owner=()
+if [ "${NUDGE:-0}" = "1" ] && [ -d "$OWNER_INBOX" ]; then
+  while IFS= read -r f; do
+    [ -e "$f" ] || continue
+    grep -qxF "owner:$(basename "$f")" "$SEEN" && continue
+    new_owner+=("$f")
+  done < <(find "$OWNER_INBOX" "$OWNER_INBOX/$HANDLED_NAME" -maxdepth 1 -type f -name "${TODAY}-${AGENT}-*.md" 2>/dev/null | sort)
+fi
+
+total=$(( ${#new_mail[@]} + ${#new_bcast[@]} + ${#new_owner[@]} ))
 [ "$total" -eq 0 ] && exit 0
 
 # Record before emitting, so a crash mid-emit cannot cause a re-surface loop.
 for f in ${new_mail[@]+"${new_mail[@]}"};  do echo "mail:$(basename "$f")"  >> "$SEEN"; done
 for f in ${new_bcast[@]+"${new_bcast[@]}"}; do echo "bcast:$(basename "$f"):$(stat -c %Y "$f")" >> "$SEEN"; done
+for f in ${new_owner[@]+"${new_owner[@]}"}; do echo "owner:$(basename "$f")" >> "$SEEN"; done
 
 emit_headers() {
   # The header block is universal: **From:** appears within the first lines of
@@ -202,6 +214,18 @@ emit_headers() {
       fi
       emit_headers "$f"
     done
+  fi
+
+  if [ "${#new_owner[@]}" -gt 0 ]; then
+    echo "== Letters you filed to the owner today (${#new_owner[@]}) =="
+    echo
+    for f in "${new_owner[@]}"; do echo "    $f"; done
+    echo
+    echo "No agent but the vault writes to the owner ($KIT/method/working-with-the-owner.md)."
+    echo "A question for him goes to the vault, which carries it in its daily digest; an emergency"
+    echo "goes to the vault too, which sends it at once. Send the vault what you asked, and say"
+    echo "which letter it replaces. The letter above stays as it is: never edit or delete it."
+    echo
   fi
 
   if [ "${#new_bcast[@]}" -gt 0 ]; then
