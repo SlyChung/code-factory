@@ -327,6 +327,23 @@ class TestSpecSystem(unittest.TestCase):
         self.assertNotRegex(self.text, r"\b(ELIOT|sandman|trunk|dragoman)\b")
 
 
+class TestSetup(unittest.TestCase):
+    """v14, K4: a goal states its setup, and the trades file it in two batches."""
+
+    def test_spec_system_describes_the_setup_block(self):
+        text = " ".join((METHOD / "spec-system.md").read_text().split())
+        for needle in ("`setup::`", "`setup:: none`", "environment", "unit", "crontab", "promotion", "`reviewed::`",
+                       "method/working-with-the-owner.md", "readiness review"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_the_run_request_template_names_its_batch(self):
+        text = (MAIL / "templates" / "run-request.md").read_text()
+        for needle in ("batch:", "<goal>-open", "<goal>-close", "fix", "kind:", "check:"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+
 class TestProtocol(unittest.TestCase):
     def test_stems_match_the_mailroom(self):
         self.assertEqual(protocol_stems(), mailroom_stems())

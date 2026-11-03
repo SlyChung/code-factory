@@ -239,7 +239,7 @@ named `v14 K<n>`. Agents' files change (the millwright's settings), so there is 
       fence's gate on opening a goal; the vault's one letter a day; the drain's nudge toward the vault.
 - [x] K2 · The millwright keeps the rules current: `a rules edit`, the `issues` mailbox, a standing session, the
       fence's lane for repositories' `CLAUDE.md` below the import, the harness proof.
-- [ ] K4 · Setup in two batches per goal: the `setup::` block, `batch:`, the console runs a batch, the reinstall
+- [x] K4 · Setup in two batches per goal: the `setup::` block, `batch:`, the console runs a batch, the reinstall
       check, the `$?` refusal.
 - [ ] K5 · Settings follow `factory.toml`: `factory verify` reports the drift, `factory apply settings` brings it in.
 - [ ] K6 · Catching up across several releases.

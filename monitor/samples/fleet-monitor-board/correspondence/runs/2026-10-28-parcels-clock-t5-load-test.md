@@ -7,6 +7,7 @@ cwd: @ROOT@
 user: root
 changes: nothing on the machine; it writes a results file
 undo: none
+batch: clock-g2-close
 output: clock-t5-load.txt
 notify: inspector
 ---

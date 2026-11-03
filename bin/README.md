@@ -50,6 +50,16 @@ refuse the old names.
 Run leaves the full screen and runs in the ordinary terminal, so sudo can ask for a password and Ctrl-C interrupts;
 it prints `exit N; log …` and waits for Enter.
 
+**Batches (v14).** Every request names its `batch:`: `<goal>-open` (the environments a goal's setup lists, filed
+when it opens), `<goal>-close` (the installs, once its tasks are done) or `fix`. The list shows each goal's batch as a
+row of its own, `BATCH <name>  N requests`, its requests straight after it; a `fix` request stands alone. Enter on a
+batch row shows every request in it, one after another, verbatim with its fingerprint; `Run all N` runs them in
+order, out of the full screen, and stops at the first that exits non-zero or is refused. A request that runs as
+root, as another user or calls sudo still asks on its own, at the terminal, and a no stops the batch there. A batch
+holding an invalid request, or one being run, offers only Back; a batch is denied request by request. Before
+anything runs, the console refuses a block whose last line reports `$?`, flags a line ending `|| true`, and runs a
+`kind: reinstall` request's `check:` first: non-zero, and nothing in the request runs.
+
 A request is claimed into the queue's `running/` while it runs or is denied, so it runs once however many consoles
 or terminals reach for it. One a crash leaves there is listed as `running since …`; move it back into the queue to run
 it again.

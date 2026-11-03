@@ -65,9 +65,9 @@ BLOCK = "echo hello from the run\nls\n"
 
 
 def request(task="clock-t2", wo=ORDER, sender="builders", purpose="list the builders' folder, for the test", cwd=None,
-            user=None, changes="nothing", undo="none", block=BLOCK, extra="", fence="```sh"):
+            user=None, changes="nothing", undo="none", block=BLOCK, extra="", fence="```sh", batch="fix"):
     lines = ["---", "task: %s" % task, "wo: %s" % wo, "from: %s" % sender, "purpose: %s" % purpose, "cwd: %s" % cwd,
-             "user: %s" % user, "changes: %s" % changes, "undo: %s" % undo]
+             "user: %s" % user, "changes: %s" % changes, "undo: %s" % undo] + (["batch: %s" % batch] if batch else [])
     return "\n".join(lines) + "\n" + extra + "---\n\n" + fence + "\n" + block + "```\n"
 
 
