@@ -227,6 +227,45 @@ class TestChangelogV14(unittest.TestCase):
                 self.assertIn(agent, self.entry.split("### What changes for each agent type", 1)[1])
 
 
+class TestChangelogV14_2(unittest.TestCase):
+    """The v14.2 release's CHANGELOG entry: point releases, and two monitor fixes. No agent's files change."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v14.2\n", 1)[1].split("\n## v14\n", 1)[0] if "\n## v14.2\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v14.2", "2026-11-04")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-04 factory: v14\.2 \| Point releases, and two monitor fixes \| "
+                               r"kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_what_changed_the_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v14.2 section above ## v14")
+        for heading in ("### What v14.2 is", "### Defaults taken, each reversible", "### Upgrading from v14"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("`vN.M`", "v14 < v14.2 < v14.10 < v15", "`factory apply kit v14.2`", "`v14.`", "`v14.2.1`",
+                       "`phase:`", "`0.5`", "PHASE <n> · <title>", "NOW · PHASE i OF n", "`factory check vault`",
+                       "This week", "week_start", "reset_at", "pace line", "projection", "projects N% at reset",
+                       "No agent's own files change", "no charter", "no `upgrades/v14.2.toml`", "factory-upgrade-v14-2.md",
+                       "the highest", "restart the monitor", "`factory verify`",
+                       # v14's own apply refuses the name: the checkout moves to v14.2 first
+                       "git -C <kit> checkout v14.2"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest_for_v14_2(self):
+        self.assertFalse((REPO / "upgrades" / "v14.2.toml").exists())
+
+
 class TestManifestV14(unittest.TestCase):
     """v14 changes the millwright's settings: a standing session that drains its issues mailbox (K2)."""
 

@@ -252,7 +252,7 @@ changes and no charter changes, so there is no `upgrades/v14.2.toml`.
 
 - [x] K1 · Point releases: a release is `vN` or `vN.M`, ordered by part, everywhere a release is read or compared.
 - [x] K2 · The Roadmap labels phases (`phase:` on a goal); History's This week runs reset to reset.
-- [ ] Release: the CHANGELOG's v14.2 entry, a pull request.
+- [x] Release: the CHANGELOG's v14.2 entry, a pull request.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
