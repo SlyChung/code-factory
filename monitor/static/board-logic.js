@@ -212,6 +212,22 @@
     return n;
   }
 
+  // v14.2 (K1): a kit release is vN or vN.M, ordered by part: v14 < v14.2 < v14.10 < v15 (bin/fleetkit.py's number()).
+  // A name that is no release sorts first.
+  function releaseOrder(a, b) {
+    var num = function (s) {
+      var m = /^v([0-9]{1,4})(?:\.([0-9]{1,4}))?$/.exec(s || "");
+      return m ? [+m[1]].concat(m[2] === undefined ? [] : [+m[2]]) : [-1];
+    };
+    var x = num(a), y = num(b);
+    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+      if (i >= x.length) return -1;
+      if (i >= y.length) return 1;
+      if (x[i] !== y[i]) return x[i] - y[i];
+    }
+    return 0;
+  }
+
   // The spine, oldest at the top, as a list of items:
   //   {type: "month", text}                 a month header among the accomplished
   //   {type: "goal", goal, place, date: [main, sub], marker: {kind, fill, tone}}
@@ -227,7 +243,9 @@
         .concat((doc.upgrades || []).map(function (u) { return { at: u.d, up: u }; }));
       past.sort(function (a, b) {
         if (!a.at !== !b.at) return a.at ? -1 : 1;           // no date last
-        return a.at < b.at ? -1 : a.at > b.at ? 1 : (a.up ? 1 : 0) - (b.up ? 1 : 0);
+        if (a.at !== b.at) return a.at < b.at ? -1 : 1;
+        if (a.up && b.up) return releaseOrder(a.up.short, b.up.short);   // one day's releases in release order (v14.2)
+        return (a.up ? 1 : 0) - (b.up ? 1 : 0);
       });
       var month = null;
       past.forEach(function (p) {

@@ -10,9 +10,19 @@ change back and closes the window, pass or fail.
 
 A release without a manifest, or with no `[[change]]`, installs without a window.
 
+## Release names (v14.2)
+
+**A release is `vN` or `vN.M`,** each part 1 to 4 digits: `v14`, `v14.2`, `v14.10`. `v14.`, `v14.2.1` and `14.2` are
+not releases, and `factory apply kit` refuses them. **The order is numeric by part:** v9 < v14 < v14.2 < v14.10 <
+v15. Every walk, plan and check compares releases that way (`fleetkit.number`), and so do the CHANGELOG's table
+(newest first), the manifest's name (`upgrades/v14.2.toml`), the vault's `factory: v14.2 | ...` line and the
+monitor's upgrade rows (one day's releases in release order). A letter's file name has no dot, so the vault's
+letter for v14.2 is `...-factory-upgrade-v14-2.md`; its subject and its `factory:` line keep the dot.
+
 ## Catching up across several releases (v14)
 
-**From `project.kit_release` vM to vN, the run walks every tagged release vM+1 to vN, in order.** The plan lists each
+**From `project.kit_release` vM to vN, the run walks every tagged release after vM up to vN, in release order**
+(from v13 to v14.2: v14, then v14.2). The plan lists each
 with its CHANGELOG line. The root-owned parts and the pinned hooks are installed once, from vN. The releases'
 manifests, each read from its own tag, are merged into one update window: on a path two releases change, the later
 release's changes win and the earlier ones are left out of the plan, which says so. The vault gets one letter per

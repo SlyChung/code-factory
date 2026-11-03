@@ -245,6 +245,15 @@ named `v14 K<n>`. Agents' files change (the millwright's settings), so there is 
 - [x] K6 · Catching up across several releases.
 - [x] Release: the CHANGELOG's v14 entry, `upgrades/v14.toml`, a pull request.
 
+## v14.2 · Point releases, and two monitor fixes (claude_code_dev's V14.2-BRIEF, 2026-11-02)
+
+From `main` after v14 was merged and tagged, on the session's branch; the owner merges and tags. No agent's behaviour
+changes and no charter changes, so there is no `upgrades/v14.2.toml`.
+
+- [x] K1 · Point releases: a release is `vN` or `vN.M`, ordered by part, everywhere a release is read or compared.
+- [ ] K2 · The Roadmap labels phases (`phase:` on a goal); History's This week runs reset to reset.
+- [ ] Release: the CHANGELOG's v14.2 entry, a pull request.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

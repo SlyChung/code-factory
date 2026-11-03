@@ -218,3 +218,11 @@ test("v14 K6: how far the factory is behind the kit, from the doc's kit standing
   assert.equal(H.prepare(d).kit.line, "kit v14 · latest v14 · up to date");
   assert.equal(H.prepare(sample()).kit, null);
 });
+
+test("v14.2 K1: an upgrade named for a release is labelled by it, and one day's releases go in release order", () => {
+  const up = (d, short) => ({ d: d, short: short, name: "release " + short, status: "", kind: "mail", moves: [] });
+  const Q = H.prepare({ days: [], wos: [], upgrades: [up("2026-11-04", "v14.10"), up("2026-11-04", "v14.2"), up("2026-11-04", "v14"),
+    up("2026-11-01", "v13"), up("2026-09-28", "Rebuild")] });
+  assert.deepEqual(Q.ups.map((u) => "v" + u.v + " " + u.short), ["v1 Rebuild", "v13 v13", "v14 v14", "v14.2 v14.2", "v14.10 v14.10"]);
+  assert.equal(H.card(Q, Q.ups[3]).kicker.split(" · ")[0], "v14.2");
+});

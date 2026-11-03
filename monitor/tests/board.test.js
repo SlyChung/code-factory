@@ -196,3 +196,10 @@ test("the banner names the phase's own breaks, linking to the task", () => {
   assert.deepEqual(B.bannerBreaks({ broken: ["clock-t2-r1", "clock-t5-r3"] }),
     { text: "2 requirements broken in this phase: clock-t2-r1, clock-t5-r3", href: "#/board/clock-t2" });
 });
+
+test("v14.2 K1: upgrades on one day stand in release order on the spine, numeric by part", () => {
+  const d = road();
+  d.upgrades = ["v14.10", "v14.2", "v14"].map((r) => ({ d: "2026-10-20", short: r, name: "release " + r, kind: "mail", status: "" }));
+  const ups = B.spine(d).filter((i) => i.type === "upgrade").map((i) => i.up.short);
+  assert.deepEqual(ups, ["v14", "v14.2", "v14.10"]);
+});

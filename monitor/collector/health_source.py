@@ -43,6 +43,22 @@ MAX_DAYS = 730                 # days kept back from today
 MAX_FILES = 200000             # letter files counted at once; past this a file is skipped (and counted)
 MAX_VAULT_BYTES = 2 * 1024 * 1024
 ASK_KINDS = ("hands", "decision", "awareness", "none")
+# v14.2 (K1): a kit release is vN or vN.M, each part 1 to 4 digits, as bin/fleetkit.py's RELEASE (a test keeps them one)
+RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
+
+
+def release_number(short):
+    """An upgrade's place among the releases, numeric by part (v14 < v14.2 < v14.10 < v15); (-1,) when its short name is
+    not a release (the upgrades from before the kit)."""
+    m = RELEASE.match(short or "")
+    return tuple(int(p) for p in m.groups() if p is not None) if m else (-1,)
+
+
+def newest_first(ups):
+    """By day, newest first; on one day, the later release first (a catch-up installs several in a day)."""
+    ups.sort(key=lambda u: (u["d"], release_number(u["short"])), reverse=True)
+
+
 # static/health-logic.js METRICS. v11: "released" (work released by the orchestrator) is gone, since under v10 only the
 # orchestrator sends work orders; "taskFile" (letters whose name carries a task's ID) is the v10 convention.
 METRIC_IDS = ("dist", "files", "words", "median", "over", "ack", "copy", "toA", "decShare", "handsShare", "wA", "woFile",
@@ -230,7 +246,7 @@ def parse_decision_log(text):
             u["name"] = u["short"]
         counts["entries"] += 1
         ups.append(u)
-    ups.sort(key=lambda u: u["d"], reverse=True)
+    newest_first(ups)
     return ups, counts
 
 
@@ -461,7 +477,7 @@ def read_upgrades(vault, decisions=None):
         src["decision_log"] = "missing" if text is None else "ok"
         if text is not None:
             take(text)
-    ups.sort(key=lambda u: u["d"], reverse=True)
+    newest_first(ups)
     src["upgrades"] = len(ups)
     return ups, src
 

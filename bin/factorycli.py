@@ -34,7 +34,7 @@ USAGE = """usage: factory <command> [arguments]
   retire <name> [--apply]           retire one; nothing is deleted
   up | down | restart | status | envs | attach [agent...]
                                     the agents' tmux sessions
-  apply kit vN [--downgrade] | apply <repo>
+  apply kit vN[.M] [--downgrade] | apply <repo>
                                     install a kit release (every release since this factory's, in order), or
                                     one repository's cron block or units
   apply settings [--yes]            bring every agent's settings into line with factory.toml: each diff shown,

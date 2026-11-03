@@ -46,6 +46,32 @@ class TestManifests(unittest.TestCase):
                         self.assertTrue(pick == "*" or pick.startswith("type:"), "a manifest never names a stem: %r" % pick)
 
 
+class TestReleaseNames(unittest.TestCase):
+    """v14.2, K1: a release is vN or vN.M; the CHANGELOG's table and the manifests use those names, in release order."""
+
+    def fleetkit(self):
+        sys.path.insert(0, str(BIN))
+        import fleetkit
+        return fleetkit
+
+    def test_the_changelog_table_is_newest_first_by_release(self):
+        fleetkit = self.fleetkit()
+        rows = [l.strip().strip("|").split("|")[0].strip() for l in (REPO / "CHANGELOG.md").read_text().splitlines()
+                if l.startswith("| v")]
+        self.assertTrue(rows)
+        for name in rows:
+            with self.subTest(row=name):
+                self.assertTrue(fleetkit.RELEASE.match(name))
+        self.assertEqual(rows, sorted(rows, key=fleetkit.number, reverse=True))
+        self.assertEqual(len(rows), len(set(rows)))
+
+    def test_every_manifest_is_named_for_a_release(self):
+        fleetkit = self.fleetkit()
+        for path in sorted(UPGRADES.glob("*.toml")):
+            with self.subTest(manifest=path.name):
+                self.assertTrue(fleetkit.RELEASE.match(path.name[:-len(".toml")]))
+
+
 class TestChangelogV11(unittest.TestCase):
     """W6: the v11 release's CHANGELOG entry, and the line factory apply sends the vault from it (W0)."""
 

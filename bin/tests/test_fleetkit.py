@@ -173,7 +173,7 @@ class Kit(unittest.TestCase):
         with open(self.toml) as h:
             text = h.read()
         with open(self.toml, "w") as h:
-            h.write(re.sub(r'kit_release = "v[0-9]+"', 'kit_release = "%s"' % release, text, count=1))
+            h.write(re.sub(r'kit_release = "v[0-9.]+"', 'kit_release = "%s"' % release, text, count=1))
 
     def do_the_changes(self):
         """What the millwright would do inside the window."""
@@ -332,6 +332,82 @@ class CatchUp(Kit):
         self.assertEqual([m["release"] for m in behind["missed"]], ["v1", "v2", "v3"])
         self.assertEqual(behind["missed"][-1]["title"], "The toy's third release")
         self.assertEqual(fleetkit.behind_line(behind), "kit v0 · latest v3 · 3 behind")
+
+
+class PointReleases(Kit):
+    """v14.2, K1: a release is vN or vN.M, each part 1 to 4 digits, ordered by part: v14 < v14.2 < v14.10 < v15."""
+
+    def fleetkit(self):
+        sys.path[:0] = [os.path.join(KIT, "bin"), os.path.join(KIT, "hooks")]
+        import fleetkit
+        return fleetkit
+
+    def test_the_names(self):
+        fleetkit = self.fleetkit()
+        for good in ("v14.2", "v14", "v1", "v9999.9999", "v14.10", "v14.0"):
+            with self.subTest(good=good):
+                self.assertTrue(fleetkit.RELEASE.match(good))
+        for bad in ("v14.", "v14.2.1", "14.2", "v.2", "v", "V14", "v14.a", "v12345", "v14.12345", "v14 ", " v14", "v14\n"):
+            with self.subTest(bad=bad):
+                self.assertFalse(fleetkit.RELEASE.match(bad))
+
+    def test_the_order_is_numeric_by_part(self):
+        fleetkit = self.fleetkit()
+        names = ["v15", "v14.10", "v9", "v14.2", "v14"]
+        self.assertEqual(sorted(names, key=fleetkit.number), ["v9", "v14", "v14.2", "v14.10", "v15"])
+        self.assertLess(fleetkit.number("not a release"), fleetkit.number("v0"), "a name that is no release sorts first")
+
+    def test_apply_accepts_a_point_release_and_refuses_the_rest(self):
+        for bad in ("v14.", "v14.2.1", "14.2"):
+            with self.subTest(bad=bad):
+                code, out = self.kit_cmd(bad, "--yes")
+                self.assertEqual(code, 2, out)
+                self.assertIn("usage: kit vN", out)
+        self.commit("v14.2")
+        code, out = self.kit_cmd("v14.2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.release(), "v14.2")
+
+    def test_a_catch_up_from_v13_to_v14_2_walks_v14_then_v14_2(self):
+        for release in ("v9", "v13", "v14"):
+            self.commit(release)
+        self.commit("v14.2", manifest=True)                 # upgrades/v14.2.toml, read from its tag
+        self.commit("v14.10")                               # after the target: never walked
+        self.at_release("v13")
+        code, out = self.kit_cmd("v14.2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.window()["releases"], ["v14", "v14.2"])
+        self.assertIn("upgrades/v14.2.toml", self.calls_text())
+        # in the order sent; a letter's name has no dot, so v14.2's is ...-v14-2.md
+        sent = [l.rsplit("-owner-", 1)[1] for l in out.splitlines() if l.startswith("letter to keeper")]
+        self.assertEqual(sent, ["factory-upgrade-v14.md", "factory-upgrade-v14-2.md"])
+        self.assertEqual(len(CatchUp.letters(self)), 2)
+        with open([l.split(": ", 1)[1] for l in out.splitlines() if l.startswith("letter to keeper")][1]) as h:
+            self.assertIn("factory: v14.2 | v14.2 | kind: not mail (kit) | status: in force", h.read())
+        self.assertEqual(self.release(), "v14.2")
+        self.do_the_changes()
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, out)
+
+    def test_going_from_v14_10_to_v14_2_is_a_downgrade(self):
+        # by text, "v14.10" < "v14.2"; by part it is the later release
+        self.commit("v14.2")
+        self.commit("v14.10")
+        self.at_release("v14.10")
+        code, out = self.kit_cmd("v14.2", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("give --downgrade to do that", out)
+        self.assertNotIn("usage:", out)
+
+    def test_how_far_behind_counts_point_releases(self):
+        fleetkit = self.fleetkit()
+        import factory_config
+        for release in ("v9", "v14", "v14.2", "v14.10"):
+            self.commit(release)
+        self.at_release("v14")
+        behind = fleetkit.behind(factory_config.load(self.toml), kit=self.kit)
+        self.assertEqual((behind["latest"], behind["behind"]), ("v14.10", 2))
+        self.assertEqual([m["release"] for m in behind["missed"]], ["v14.2", "v14.10"])
 
 
 class ApplyTests(Kit):
