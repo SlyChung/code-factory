@@ -1099,14 +1099,16 @@
     h.svg = svg("svg", "uchart");
     h.svg.setAttribute("viewBox", "0 0 1000 100"); h.svg.setAttribute("preserveAspectRatio", "none"); h.svg.setAttribute("aria-hidden", "true");
     h.pDev = svg("path", "u-dev"); h.pTarget = svg("path", "u-target"); h.pUsed = svg("path", "u-line");
-    append(h.svg, [h.pDev, h.pTarget, h.pUsed]);
+    h.pProj = svg("path", "u-proj");   // v14.2: This week's projection, now to reset_at
+    append(h.svg, [h.pDev, h.pTarget, h.pProj, h.pUsed]);
     h.yl = [["100%", 0], ["75%", 25], ["50%", 50], ["25%", 75]].map(function (x) { var y = el("span", "hyl", x[0]); y.style.top = x[1] + "%"; return y; });
     h.resets = el("span", "hresets");
     h.nowMk = el("span", "hmk now");
+    h.projL = el("span", "hproj");
     h.brk = el("span", "hbrk"); h.brkL = el("span"); h.brk.appendChild(h.brkL);
     h.rd = el("div", "hrd"); h.rdK = el("span", "hrk"); h.rdB = el("b"); h.rdT = el("span");
     append(h.rd, [h.rdK, h.rdB, h.rdT]);
-    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.brk, h.rd]));
+    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.projL, h.brk, h.rd]));
     h.sUsed = el("b"); h.sNeed = el("b"); h.s3 = el("b"); h.sProj = el("b");
     h.projRow = append(el("span"), [document.createTextNode("projects "), h.sProj, document.createTextNode(" at reset")]);
     var ssum = append(el("div", "hssum"), [el("span", "hk", "In this span"), append(el("span"), [document.createTextNode("used "), h.sUsed]),
@@ -1156,7 +1158,6 @@
     loadHistoryView();
   }
   function stepHistory(d) {
-    if (hState.span === "reset") return;
     var b = Math.max(0, hState.back + d);
     if (b === hState.back) return;
     hState.back = b; hState.hover = null;
@@ -1167,9 +1168,14 @@
     if (isNaN(t) && hState.doc && hState.doc.week) t = Date.parse(hState.doc.week.start);
     return t;
   }
+  function resetAtMs() {
+    var u = cur && cur.snap.usage, t = u ? Date.parse(u.reset_at) : NaN;
+    if (isNaN(t) && hState.doc && hState.doc.week) t = Date.parse(hState.doc.week.reset_at);
+    return t;
+  }
   function loadHistoryView() {
     if (!cur || typeof fetch !== "function") return;
-    var w = L.historyWindow(hState.span, nowMs(), hState.back, weekStartMs());
+    var w = L.historyWindow(hState.span, nowMs(), hState.back, weekStartMs(), resetAtMs());
     var bin = L.HISTORY_SPANS[hState.span].bin, seq = ++hState.seq;
     hState.win = w; hState.readAt = mono();
     if (!hState.doc) hState.state = "loading";
@@ -1196,17 +1202,18 @@
     var body = document.getElementById("body-history");
     if (!body || !cur) return;
     if (!hv) hv = buildHistory(body);
-    var h = hv, d = hState.doc, w = hState.win || L.historyWindow(hState.span, nowMs(), hState.back, weekStartMs());
+    var h = hv, d = hState.doc, w = hState.win || L.historyWindow(hState.span, nowMs(), hState.back, weekStartMs(), resetAtMs());
     L.HISTORY_SPAN_KEYS.forEach(function (k) {
       setCls(h.spanBtns[k], k === hState.span ? "on" : "");
       attr(h.spanBtns[k], "aria-pressed", k === hState.span ? "true" : "false");
     });
-    var reset = hState.span === "reset";
-    // ‹ is disabled where an earlier window would start before the kept history (the reference: 7 d at 8 days kept)
+    var week = !!w.week;
+    // ‹ is disabled where an earlier window would start before the kept history (the reference: 7 d at 8 days kept);
+    // This week steps a whole week (v14.2)
     var keptDays = hState.doc && typeof hState.doc.retention_days === "number" ? hState.doc.retention_days : null;
-    var spMs = L.HISTORY_SPANS[hState.span].ms;
-    h.prev.disabled = reset || (keptDays !== null && w.fromMs - spMs < nowMs() - keptDays * 86400000 - 60000);
-    h.next.disabled = reset || hState.back === 0;
+    var spMs = L.HISTORY_SPANS[hState.span].ms || 7 * 86400000;
+    h.prev.disabled = keptDays !== null && w.fromMs - spMs < nowMs() - keptDays * 86400000 - 60000;
+    h.next.disabled = hState.back === 0;
     setText(h.winB, L.windowText(w, cur.offsetMin));
     setText(h.winS, w.live ? "Following live \u00b7 redraws each minute" : "Paused on a past window \u00b7 \u203a returns toward now");
     setCls(h.winS, w.live ? "live" : "");
@@ -1256,10 +1263,19 @@
       setText(dn._rl, " \u00b7 " + L.formatDayTime(r.t, cur.offsetMin));
     });
     setShow(h.nowMk, live);
-    setShow(h.nowL, live);   // "now" is pinned right only while the window ends now
-    // the now edge sits at now: the right edge, or a little left of it when the last bin reaches past now (Since reset)
-    var nowPct = Math.max(0, Math.min(100, (now - from) / (to - from) * 100));
+    setShow(h.nowL, live);   // "now" is pinned right while the window ends now; This week labels it where it is
+    // the now edge sits at now: the right edge, or inside the window on This week, which runs to the next reset
+    var nowPct = L.nowPct(now, from, to);
     setStyle(h.nowMk, "left", r2(nowPct) + "%");
+    setStyle(h.nowL, "left", week ? r2(nowPct) + "%" : "");
+    setCls(h.nowL, "nowl" + (week ? " at" : ""));
+    // This week's projection (v14.2): now's reading to reset_at at the week's average rate, its end value labelled
+    var pj = week && live && u ? L.projection({ used_pct: u.used_pct, target_pct: target, week_start: u.week_start, reset_at: u.reset_at },
+      now, from, to) : null;
+    attr(h.pProj, "d", pj ? pj.d : "M0 0");
+    setShow(h.projL, !!pj);
+    setText(h.projL, pj ? pj.text : "");
+    if (pj) setStyle(h.projL, "top", r2(pj.top) + "%");
     setStyle(h.brk, "left", "calc(" + r2(nowPct) + "% - 3px)");
     var showBrk = live && p && used !== null && Math.abs(p.delta) > PACE_TOLERANCE_PTS;
     setShow(h.brk, !!showBrk);
@@ -1272,7 +1288,7 @@
     // gridlines and axis
     var labels = L.historyAxis(hState.span, from, to, cur.offsetMin);
     [h.gvC, h.gvB].forEach(function (host) { syncSpans(host, labels, "hgv", function (dn, lb) { setLeft(dn, r2(lb.pct)); }); });
-    syncSpans(h.tickL, labels, "", function (dn, lb) { setText(dn, lb.text); setLeft(dn, r2(lb.pct)); });
+    syncSpans(h.tickL, labels, "", function (dn, lb) { setText(dn, lb.text); setLeft(dn, r2(lb.pct)); setCls(dn, lb.edge ? "e" + lb.edge : ""); });
     // burn per bin
     var bg = L.burnGeometry(d.usage ? d.usage.burn_pts : [], d.bin_minutes, target);
     setText(h.burnK, "Burn per " + L.binWords(d.bin_minutes));

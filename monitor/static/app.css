@@ -433,6 +433,9 @@ main { padding: 0; }
 #view-history .uchart { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 #view-history .u-line { fill: none; stroke: var(--fg); stroke-width: 2.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 #view-history .u-target { fill: none; stroke: var(--muted); stroke-width: 1.5px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+/* v14.2: This week's projection, now to the reset at the week's average rate: dashed, in the usage line's colour */
+#view-history .u-proj { fill: none; stroke: var(--fg); stroke-width: 1.5px; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+#view-history .hproj { position: absolute; right: 4px; transform: translateY(-110%); font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: var(--fg); background: var(--bg); padding: 0 3px; pointer-events: none; }
 #view-history .u-dev { fill: color-mix(in oklab, var(--bad) 26%, transparent); }
 #view-history .hg { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
 #view-history .hyl { position: absolute; left: 6px; transform: translateY(-50%); font-family: var(--font-mono); font-size: 11px; color: var(--muted); background: var(--bg); padding: 0 3px; }
@@ -458,7 +461,10 @@ main { padding: 0; }
 #view-history .haxisrow { padding: 4px 0 6px; }
 #view-history .hticks { position: relative; height: 18px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
 #view-history .hticks .lbls > span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+#view-history .hticks .lbls > span.el { transform: none; }
+#view-history .hticks .lbls > span.er { transform: translateX(-100%); }
 #view-history .hticks .nowl { position: absolute; top: 0; right: 0; color: var(--fg); font-weight: 700; }
+#view-history .hticks .nowl.at { right: auto; top: 1.25em; transform: translateX(-50%); }
 #view-history .hcolh { font-size: 11.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); align-self: end; }
 #view-history .hsec { padding: 14px 0 4px; font-size: 12.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 #view-history .hm { min-height: 30px; align-items: center; }

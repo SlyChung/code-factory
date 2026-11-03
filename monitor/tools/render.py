@@ -62,7 +62,7 @@ BINS_READY = "() => document.querySelectorAll('#view-lanes .bin').length > 0"
 HISTORY_SHOTS = (("history-desktop-dark.png", None, 1440, 900, "dark"), ("history-desktop-light.png", None, 1440, 900, "light"),
                  ("history-phone-dark.png", None, 390, 844, "dark"), ("history-1h-desktop-dark.png", "1 h", 1440, 900, "dark"),
                  ("history-6h-desktop-dark.png", "6 h", 1440, 900, "dark"), ("history-24h-desktop-dark.png", "24 h", 1440, 900, "dark"),
-                 ("history-reset-desktop-dark.png", "Since reset", 1440, 900, "dark"))
+                 ("history-reset-desktop-dark.png", "This week", 1440, 900, "dark"))
 HISTORY_READY = ("(label) => document.querySelectorAll('#view-history .hc').length > 0 && "
                  "(!label || (document.querySelector('#view-history .hsegc button.on') || {}).textContent === label) && "
                  "!document.querySelector('#view-history .hnote:not([hidden])')")

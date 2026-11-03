@@ -43,7 +43,7 @@ refuses path traversal, and answers nothing else except the handled POST below (
 `--moment history` serves the snapshot moved to the history sample's moment (every agent and mail time shifted by the
 same amount; usage from the history sample: 47.9 %), the moment the Lanes and History references show and where the
 History acceptance numbers hold. `--history-week` extends the 24-hour sample history back over 8 days with SYNTHETIC repeats
-(the same day, and a usage curve with the sample's time-of-day shape), for the 7 d and Since reset spans. Without the
+(the same day, and a usage curve with the sample's time-of-day shape), for the 7 d and This week spans. Without the
 flags the snapshot is the file byte for byte.
 
     python3 tools/serve_sample.py --awaiting                                       # item 7 at Fri 09 Oct 09:01:42
@@ -178,23 +178,28 @@ is shown. The current column is 440 px (360 px under 1100 px), its context meter
 
 ## History (`#/history`)
 
-A reading screen; nothing on it flashes or animates. Toolbar: the span control `1 h · 6 h · 24 h · 7 d · Since reset`
+A reading screen; nothing on it flashes or animates. Toolbar: the span control `1 h · 6 h · 24 h · 7 d · This week`
 (default 7 d, remembered as `fleet.historySpan`), `‹` / `›` (Earlier / Later: one span at a time; `›` disabled at now,
 `‹` disabled where the earlier window would start before the kept history, which the collector reports as
-`retention_days`; both disabled for Since reset, which always runs from the week's start to now), the window text
-(`Sun 04 Oct 19:18 → now`, then `Following live · redraws each minute` in purple, or `Paused on a past window · ›
+`retention_days`; on This week, one whole week at a time), the window text
+(`Sun 04 Oct 19:18 → now`, or the week's two resets on This week, then `Following live · redraws each minute` in purple, or `Paused on a past window · ›
 returns toward now`) and the legend. Rows share one time axis (`230px | 1fr | 220px`, `190 | 1fr | 170` under 1100 px):
 
 - **Weekly usage** (260 px chart, SVG built with `createElementNS`): the used line, the dashed target line of each week in
   the window (0 % at its start to the target at its reset), the red fill between them, both lines dropping to 0 at a
   reset (marked `Weekly reset · Thu 08 Oct 05:00`), and, following live, the 2 px edge at now with the `+3.2 ahead` bracket.
+  **This week** (v14.2) runs `week_start` to `reset_at` on a fixed axis, so the rest of the week shows, its bins after now
+  empty: the dashed pace line runs 0 at the start to the target at the reset, and the projection, from now's reading to
+  the reset at the week's average rate so far (the `projects N% at reset` figure), is a second dashed line in the used
+  line's colour with its end value labelled.
   Left: the big number, the delta, `pace … · target 87% at reset`, `next reset … · in 3d 9h` (or the window's end), which
   sources the span's readings came from (`readings: live rate limits N · meter N`), and the line legend. Right: `used N
   pts`, `needed from now`, `last 3 h`, `projects N% at reset`. Following live, the left and right figures are the
   snapshot's usage (the same numbers as the other views); a past window reads its own end.
 - **Burn per hour** (or per N min): one bar per bin, the peak in `--fg`, the dashed on-pace rate (`87 / 10080 × bin`
   points), `N of M hours above pace rate`.
-- **Axis**: hours as on Lanes, or days (`Tue 06`) for 7 d and Since reset; `now` only when following live.
+- **Axis**: hours as on Lanes, days (`Tue 06`) for 7 d, or the reset day to the next for This week (`Thu 08` … `Thu 15`);
+  `now` only when following live, under the now edge on This week.
 - **Heatmap**: Core, Trades, Daemons, Memory; a cell's level is `√(calls / max)` against the busiest cell on screen (open
   type rows included), with waited-on-you and went-stale stripes and an offline dashed line. A trade's toggle (`209 runs`,
   `aria-expanded`) shows its specialist types by run count (remembered as `fleet.historyExpanded`). Right: the share of
