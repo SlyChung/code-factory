@@ -581,7 +581,8 @@ def sample_efficiency(sample):
         goals = [dict(g, phase=g.get("phase")) for g in json.loads(f.read().decode("utf-8"))["goals"]]
     trials = [{"agent": TRADE_A, "sub": (subs.get(TRADE_A) or ["review"])[0], "during": "haiku", "before": "inherit",
                "start": now - 6 * 86400.0, "end": now - 2 * 86400.0}]
-    src = efficiency_source.EfficiencySource(None, None, None, {}, None, {}, None, tz, SampleLedger(rows, samples),
+    roster = {name: name for name in ROSTER[:3]}      # the sample's vault, orchestrator and inspector, by their type
+    src = efficiency_source.EfficiencySource(None, None, None, roster, None, {}, None, tz, SampleLedger(rows, samples),
                                              clock=lambda: now, week_start=lambda: week_start, goals=lambda: goals,
                                              upgrades=lambda: SAMPLE_RELEASES, trials=lambda: trials)
     src.records = {"active": {}, "rework_from": {}, "proven": proven, "tasks_done": done, "mistakes": mistakes,

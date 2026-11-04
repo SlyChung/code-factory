@@ -80,6 +80,12 @@ class Endpoint(Toy):
         self.assertIn((day(10), "store.ledger_rows"), kept, "what keeping everything costs, day by day")
         self.assertEqual(sorted(os.listdir(out)), ["base-%s.csv" % day(10), "ledger-%s.csv" % day(10)])
 
+    def test_the_vault_the_orchestrator_and_the_inspector_are_measured_against_the_fleet(self):
+        # v15 re-review: by their roster type, so the screen can say so
+        st, d = self.src.doc("")
+        self.assertEqual(st, 200)
+        self.assertEqual(d["fleet_measured"], ["inspector", "orchestrator", "vault"])
+
     def test_each_pass_records_the_kit_s_release_in_force_and_the_requirements(self):
         # v15 review: the release from the factory: lines Health reads, to today; the requirements from the vault
         src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,

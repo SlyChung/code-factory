@@ -896,6 +896,9 @@ class EfficiencyEndpointTest(unittest.TestCase):
         self.assertTrue(any(a["subs"] for a in d["agents"]), "a trade opens to its subagents")
         self.assertTrue(d["models"] and d["trials"] and d["startup"])
         self.assertTrue(any(day["by"].get("rework") for day in d["days"]))
+        a = {x["agent"]: x for x in d["agents"]}
+        self.assertEqual(d["fleet_measured"], sorted(serve_sample.ROSTER[:3]))
+        self.assertIsNotNone(a[serve_sample.ROSTER[1]]["per_req"], "the orchestrator against the fleet's requirements")
         tl = d["timeline"]
         self.assertTrue([g for g in tl["goals"] if g["started"]], "phases to draw as bands")
         days = {r["d"] for r in tl["releases"]}

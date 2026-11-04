@@ -129,6 +129,14 @@
       return { week: r.week, text: r.over ? "0 (the fit gives the fleet more than the meter read)" : trim(r.pct.toFixed(2)) + " points" };
     });
   }
+  // v15 re-review: the agents that serve every task (the vault, the orchestrator, the inspector), in one line
+  function fleetNote(doc) {
+    var n = ((doc && doc.fleet_measured) || []).slice();
+    if (!n.length) return "";
+    var names = n.length === 1 ? n[0] : n.slice(0, -1).join(", ") + " and " + n[n.length - 1];
+    return names + (n.length === 1 ? " serves every task: it is" : " serve every task: they are") +
+      " measured against the whole fleet's requirements and tasks.";
+  }
   function footer(doc) { return "Weights: " + ((doc && doc.weights) || "—"); }
   function approximate(doc) { return ((doc && doc.approximate) || []).slice(); }
 
@@ -211,7 +219,7 @@
 
   var api = { ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
-    approximate: approximate };
+    approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.EfficiencyLogic = api;
 })();

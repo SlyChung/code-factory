@@ -23,6 +23,7 @@ import efficiency_records
 import history_store
 
 CACHE_SECONDS = 60.0
+FLEET_TYPES = ("vault", "orchestrator", "inspector")   # serve every task: measured against the fleet's requirements
 
 
 class EfficiencySource:
@@ -103,7 +104,8 @@ class EfficiencySource:
         mw["default"] = history_store.DEFAULT_MODEL_WEIGHT
         doc = efficiency.figures(self.store.ledger_rows(), self.records, self.store.meter_samples(), tw, mw, now=now,
                                  tz=self.tz, week_start=ws if ws is not None else now - 7 * 86400.0, frm=frm, to=to,
-                                 goals=self.goals(), upgrades=self.upgrades(), trials=self.trials())
+                                 goals=self.goals(), upgrades=self.upgrades(), trials=self.trials(),
+                                 fleet=[s for s, kind in (self.args["roster"] or {}).items() if kind in FLEET_TYPES])
         doc["timeline"] = self.timeline()
         doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
         doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()

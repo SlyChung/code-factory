@@ -176,7 +176,8 @@
       tb.appendChild(row);
     });
     t.appendChild(tb);
-    return append(el("div", "ef-scroll"), [t]);
+    var note = E.fleetNote(d);
+    return append(el("div"), [append(el("div", "ef-scroll"), [t]), note ? el("p", "ef-note", note) : null]);
   }
 
   function modelsNode(d) {

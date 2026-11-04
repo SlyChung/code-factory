@@ -45,7 +45,9 @@ agent** to load protocol v1.4.
   event.
 - **K3 · Tokens per requirement proven,** and per task done beside it, per agent and per trade subagent (each with
   the model it ran on), this week and last, per phase and per kit release. A requirement proven counts once, on its
-  task's done day.
+  task's done day, to the agent whose task it was. **The vault, the orchestrator and the inspector serve every task,
+  so they are measured against the whole fleet's requirements and tasks done** (their tokens per requirement, weekly
+  series and before-and-after; the vault's own chores among them, counted once), and the screen says so.
 - **K4 · Mistakes and rework,** counted from the records: tests rejected, done not accepted, run failed, run denied,
   corrections, reverts; design sessions' corrections and the kit's `review:` fixes on their own row.
 - **K5 · The Efficiency screen,** a tab after History, from `GET /api/efficiency`: the headline, where the tokens went
@@ -92,7 +94,8 @@ agent** to load protocol v1.4.
 Said on the screen, one line each: tokens go to the call before them; a turn's orientation counts as its edit's;
 rework starts at a task's first rework event; tests rejected is read from the inspector's letter, whose words say so (a
 fixed verdict line would change its charter); an agent's active task runs from the work package or inspection it
-received to its next letter about that task; the meter covers the whole account, so the residual is outside the fleet.
+received to its next letter about that task (the orchestrator's from a task's claim to the task proposed done, from the
+board's history); the meter covers the whole account, so the residual is outside the fleet.
 In `base_days`: merges rerun is one per commit the inspector first read conformance rows at (a ruling on a task proposed
 done writes rows at a commit too); a work order reported done is the trade's first letter about the task back after its
 code stage; mail words come from each letter's size (bytes / 6.3), as Health counts them, so no letter is opened.

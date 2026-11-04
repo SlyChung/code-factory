@@ -126,6 +126,41 @@ class Models(unittest.TestCase):
         self.assertEqual(ch[0]["verdict"], "not enough to judge yet", "fewer than 10 requirements after")
 
 
+class TheFleetsOwn(unittest.TestCase):
+    """v15 re-review: the vault, the orchestrator and the inspector serve every task, so they are measured against the
+    whole fleet's requirements (and tasks); a trade is unchanged; the vault's own chores count once."""
+
+    def doc(self, rows, proven, done=(), mistakes=(), now=W0 + 3 * DAY):
+        return E.figures(rows, records(proven, done, mistakes), [], TW, MW, now=now, tz=UTC, week_start=W0,
+                         fleet=("vault", "orchestrator", "inspector"))
+
+    def test_a_fleet_with_requirements_proven_gives_the_orchestrator_a_number(self):
+        rows = [row(W0 + DAY, "orchestrator", "mail", "", model="Opus", i=600),          # 3000 weighted
+                row(W0 + DAY, "builders", "code", "clock-t1", i=1000),
+                row(W0 + DAY, "vault", "spec", "clock-t9", model="Opus", i=200)]
+        doc = self.doc(rows, [(W0 + DAY, "clock-t1", "builders", 4), (W0 + DAY, "clock-t9", "vault", 2)],
+                       [(W0 + DAY, "clock-t1", "builders"), (W0 + DAY, "clock-t9", "vault")])
+        a = {x["agent"]: x for x in doc["agents"]}
+        self.assertEqual((a["orchestrator"]["proven"], a["orchestrator"]["per_req"]), (6, 3000 / 6))
+        self.assertEqual((a["orchestrator"]["tasks"], a["orchestrator"]["per_task"]), (2, 3000 / 2))
+        self.assertEqual(a["vault"]["proven"], 6, "the vault's own chore counted once, with the fleet's")
+        self.assertEqual(a["builders"]["proven"], 4, "a trade is unchanged")
+        self.assertEqual([w["per_req"] for w in a["orchestrator"]["weeks"]], [3000 / 6])
+        self.assertTrue(a["orchestrator"]["fleet"] and not a["builders"]["fleet"])
+        self.assertEqual(doc["fleet_measured"], ["inspector", "orchestrator", "vault"])
+
+    def test_a_model_change_on_the_inspector_reaches_a_verdict_on_the_fleet_s_requirements(self):
+        rows, proven, done = [], [], []
+        for w, model in ((-1, "Opus"), (0, "Sonnet")):
+            rows.append(row(W0 + w * WEEK + DAY, "inspector", "review", "x", model=model, i=500))
+            proven.append((W0 + w * WEEK + DAY, "x%d" % w, "builders", 12))
+            done.append((W0 + w * WEEK + DAY, "x%d" % w, "builders"))
+        ch = self.doc(rows, proven, done)["models"]
+        self.assertEqual([(c["agent"], c["from"], c["to"]) for c in ch], [("inspector", "Opus", "Sonnet")])
+        self.assertEqual((ch[0]["before"]["proven"], ch[0]["after"]["proven"]), (12, 12))
+        self.assertIsNone(ch[0]["verdict"], "10 or more on each side: judged")
+
+
 class Residual(unittest.TestCase):
     def test_the_residual_by_week_and_the_fit(self):
         # readings every hour across this week: the meter moves 0.05 points per million weighted tokens plus 0.1 an hour

@@ -157,3 +157,13 @@ test("K9: labels of ticks close together stack in rows, past three rows hover on
   const plain = E.timeline(tl, T, T + 10 * DAYMS, T + 10 * DAYMS, 0);
   assert.ok(plain.ticks.every((t) => t.row === 0 && t.flip === false), "no width given: one row, as before");
 });
+
+// ---- v15 re-review: the agents that serve every task are measured against the whole fleet, and the screen says so
+test("the agents measured against the whole fleet's requirements are named in one line", () => {
+  assert.equal(E.fleetNote({ fleet_measured: ["inspector", "orchestrator", "vault"] }),
+    "inspector, orchestrator and vault serve every task: they are measured against the whole fleet's requirements and tasks.");
+  assert.equal(E.fleetNote({ fleet_measured: ["vault"] }),
+    "vault serves every task: it is measured against the whole fleet's requirements and tasks.");
+  assert.equal(E.fleetNote({ fleet_measured: [] }), "");
+  assert.equal(E.fleetNote({}), "");
+});

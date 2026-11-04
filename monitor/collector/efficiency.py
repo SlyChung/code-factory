@@ -145,7 +145,8 @@ APPROXIMATE = [
     "A turn's orientation (reading a repository) counts as code or tests when the turn makes an edit.",
     "Tokens on a task after its first rework event (tests rejected, done not accepted, resumed after parking) are rework.",
     "Tests rejected is read from the inspector's letter about the task, whose name or subject says so.",
-    "An agent's active task runs from the work package (or inspection) it received to its next letter about that task.",
+    "An agent's active task runs from the work package (or inspection) it received to its next letter about that task; "
+    "the orchestrator's from a task's claim to the task proposed done.",
     "The meter covers the whole account: the residual is outside the fleet (design and cloud sessions).",
 ]
 
@@ -166,10 +167,16 @@ def _per(a, b):
 
 
 def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_start, frm=None, to=None, goals=(),
-            upgrades=(), trials=()):
+            upgrades=(), trials=(), fleet=()):
     """The Efficiency document. rows: the ledger's rows (dicts); rec: efficiency_records.read(); samples: the meter's
     readings [(t, used_pct, resets_at)]; week_start: this week's start (the meter's). frm/to bound the agents' table and
-    the days (None: everything kept). Every figure is computed here; nothing is stored."""
+    the days (None: everything kept). fleet: the agents that serve every task (the vault, the orchestrator, the
+    inspector), measured against the whole fleet's requirements and tasks done; the vault's own chores are among them,
+    so they count once. Every figure is computed here; nothing is stored."""
+    fleet = set(fleet or ())
+
+    def mine(name, x):
+        return name in fleet or x["agent"] == name
     lo = frm if frm is not None else float("-inf")
     hi = to if to is not None else float("inf")
     wt = [(r, weigh(r, token_weights, model_weights), r["minute"] * 60.0) for r in rows]
@@ -220,21 +227,21 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
     out_agents = []
     top = lambda m: max(m.items(), key=lambda kv: kv[1])[0] if m else None  # noqa: E731
     for name, a in sorted(agents.items()):
-        n = sum(p["n"] for t, p in proven if p["agent"] == name and lo <= t < hi)
-        k = sum(1 for t, x in done if x["agent"] == name and lo <= t < hi)
-        mine = [m for m in mistakes if m["agent"] == name and (m["t"] is None or lo <= m["t"] < hi)]
+        n = sum(p["n"] for t, p in proven if mine(name, p) and lo <= t < hi)
+        k = sum(1 for t, x in done if mine(name, x) and lo <= t < hi)
+        own = [m for m in mistakes if m["agent"] == name and (m["t"] is None or lo <= m["t"] < hi)]
         kinds = {}
-        for m in mine:
+        for m in own:
             kinds[m["kind"]] = kinds.get(m["kind"], 0) + 1
         weeks = []
         for wk in sorted(a["weeks"]):
             ws = week_start + wk * WEEK_S
-            pn = sum(p["n"] for t, p in proven if p["agent"] == name and ws <= t < ws + WEEK_S)
+            pn = sum(p["n"] for t, p in proven if mine(name, p) and ws <= t < ws + WEEK_S)
             weeks.append({"week": _days(ws, tz), "per_req": _per(a["weeks"][wk], pn)})
         subs = []
         for sname, s in sorted(a["subs"].items()):
             sk = {}
-            for m in mine:
+            for m in own:
                 if m["sub"] == sname:
                     sk[m["kind"]] = sk.get(m["kind"], 0) + 1
             subs.append({"sub": sname, "model": top(s["models"]), "weighted": s["weighted"], "per_req": _per(s["weighted"], n),
@@ -243,7 +250,8 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
                            "weighted": a["weighted"], "tasks": k, "proven": n, "per_req": _per(a["weighted"], n),
                            "per_task": _per(a["weighted"], k), "rework_share": _per(a["rework"], a["weighted"]),
                            "overhead_share": _per(a["overhead"], a["weighted"]), "mistakes": kinds,
-                           "mistakes_per_10": (10.0 * len(mine) / k) if k else None, "weeks": weeks, "subs": subs})
+                           "mistakes_per_10": (10.0 * len(own) / k) if k else None, "weeks": weeks, "subs": subs,
+                           "fleet": name in fleet})
 
     # model changes, with the weeks either side
     seen, models = {}, []
@@ -263,8 +271,8 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
             w = sum(x for r, x, t in wt if r["agent"] == agent and (not sub or r["sub"] == sub) and a <= t < b)
             rw = sum(x for r, x, t in wt if r["agent"] == agent and (not sub or r["sub"] == sub) and a <= t < b
                      and r["activity"] == "rework")
-            n = sum(p["n"] for t, p in proven if p["agent"] == agent and a <= t < b)
-            k = sum(1 for t, x in done if x["agent"] == agent and a <= t < b)
+            n = sum(p["n"] for t, p in proven if mine(agent, p) and a <= t < b)
+            k = sum(1 for t, x in done if mine(agent, x) and a <= t < b)
             m = sum(1 for x in mistakes if x["agent"] == agent and (not sub or x["sub"] == sub) and x["t"] is not None
                     and a <= x["t"] < b)
             return {"proven": n, "per_req": _per(w, n), "rework_share": _per(rw, w), "mistakes_per_10": (10.0 * m / k) if k else None}
@@ -316,7 +324,8 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
     return {"weights": weights_text(token_weights, model_weights), "approximate": list(APPROXIMATE),
             "fit": f, "headline": {"this": this, "last": last, "change": change}, "days": days, "agents": out_agents,
             "models": models, "startup": startup, "starts_by_day": [{"day": k, "n": v} for k, v in sorted(starts_day.items())],
-            "residual": res_weeks, "phases": phases, "releases": releases, "trials": list(trials)}
+            "residual": res_weeks, "phases": phases, "releases": releases, "trials": list(trials),
+            "fleet_measured": sorted(fleet)}
 
 
 # ------------------------------------------------------------------ what a phase will cost (K7)

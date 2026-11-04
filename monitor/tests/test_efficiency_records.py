@@ -212,6 +212,14 @@ class Active(Toy):
         self.assertEqual(R.task_at(self.rec["active"], "builders", T0 + 3 * DAY), "clock-t1")
         self.assertIsNone(R.task_at(self.rec["active"], "builders", T0 + 4 * DAY), "overhead between tasks")
 
+    def test_the_orchestrator_s_from_its_claim_to_proposed_done(self):
+        # v15 re-review: the orchestrator's active task runs from the task's claim to its report of it proposed done,
+        # from the board's history (clock-t1: claimed day 2, proposed done day 3; again day 6 to day 7)
+        spans = [s for s in self.rec["active"]["orchestrator"] if s[2] == "clock-t1"]
+        self.assertEqual(spans, [(T0 + 2.5 * DAY, T0 + 3.5 * DAY, "clock-t1"), (T0 + 6.5 * DAY, T0 + 7.5 * DAY, "clock-t1")])
+        self.assertEqual([s[2] for s in self.rec["active"]["orchestrator"] if s[2] != "clock-t1"], ["clock-t2"],
+                         "a vault chore is the vault's, not the orchestrator's")
+
     def test_the_inspector_s_from_the_inspection_to_its_answer(self):
         self.assertEqual(self.rec["active"]["inspector"], [(T0 + (3 + 10 / 24) * DAY, T0 + (3 + 11 / 24) * DAY, "clock-t1")])
 

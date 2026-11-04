@@ -18,7 +18,8 @@ What is returned holds counts, names, board IDs and times: never a subject, a pa
 
 Approximate, and the screen says so: tests rejected is the inspector's letter about a task whose name or subject says
 rejected (the inspector writes its verdict in words, not a field); a trade's active task runs from the work package it
-received to its next letter about that task.
+received to its next letter about that task; the orchestrator's from a task's claim to its being proposed done, from the
+board's history.
 """
 import datetime
 import os
@@ -505,6 +506,20 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
             continue
         end = next((t for t, s in runs_ if s == "done" and t >= start), None)
         active.setdefault("vault", []).append((start, end, tid))
+    # the orchestrator's: from a task's claim to its report of the task proposed done (the board's history), each time
+    for orch in sorted(s for s, kind in roster.items() if kind == "orchestrator"):
+        for tid, runs_ in history.items():
+            if (tasks.get(tid) or {}).get("component") == "vault":
+                continue
+            start = None
+            for t, s in runs_:
+                if s == "claimed" and start is None:
+                    start = t
+                elif s == "proposed done" and start is not None:
+                    active.setdefault(orch, []).append((start, t, tid))
+                    start = None
+            if start is not None:
+                active.setdefault(orch, []).append((start, None, tid))
     for spans in active.values():
         spans.sort()
     notes = notes_history(vault)
