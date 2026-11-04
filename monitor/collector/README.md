@@ -249,9 +249,16 @@ as the page does. **Metadata only:**
 | `ledger_tools` | v15: per minute, agent and subagent type, tool calls by tool NAME |
 
 **Base measures (v15, K8).** `base_days` holds a daily count of everything the records hold (`base_measures.py`:
-tasks by state and their changes, requirements proven, letters by stem, sender and recipient, corrections, the digest,
-inspections, work orders, run requests filed, run, failed and denied and the seconds they waited, commits and reverts per
-crew repository, session starts per agent, the meter's readings and its share at the day's end, and the store's own size),
+tasks and goals by state and their changes, goals reviewed and accomplished; requirements at each day's end and as
+changes that day (written, tests accepted, pending, passing, failing, owner run, replaced, proven), from the vault's
+history of the board and the conformance notes as each stood; letters by stem, sender and recipient, corrections, words
+in total and by sender (from each letter's size, as Health: none is opened), the digest; inspections asked, tests
+accepted and rejected, done accepted and not, merges rerun (one per commit the inspector first read rows at, other than an
+accepted one: approximate, since a ruling on a task also writes rows at a commit); work orders issued, their tests and
+code stages released, reported done (the trade's first letter about the task back after its code stage); run requests
+filed, run, failed and denied and the seconds they waited; commits and reverts per crew repository; session starts per
+agent; the kit's release in force and its days on it (the `factory:` lines, not proposed); the meter's readings and its
+share at the day's end; and the store's own size),
 one row per day per measure, never pruned. The first pass fills back as far as the records reach, each of those days
 marked `backfilled`; the ledger's first start copies the history's usage it still holds, marked `weighted_only`.
 `GET /api/ledger?from=&to=` and `GET /api/base?from=&to=` (days, inclusive) serve them, and each pass writes the day's

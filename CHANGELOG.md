@@ -61,7 +61,9 @@ agent** to load protocol v1.4.
 - **K8 · Base measures.** The ledger keeps the plugin's stream whole (per agent or subagent, minute, model, activity
   and task: each kind of token unweighted, calls by tool name, session starts: only on a hello the plugin marks
   `start`, so a collector restart is none), never pruned by the history's
-  retention (`monitor.ledger_retention_days`, 0: kept). `base_days` keeps a daily count of what the records hold,
+  retention (`monitor.ledger_retention_days`, 0: kept). `base_days` keeps a daily count of what the records hold
+  (K8's whole list: requirements at each day's end and as changes that day, from the vault's history; goals; work
+  orders by stage; the inspector's tests accepted and merges rerun; mail words; the kit's release and days on it),
   filled back on the first start. `GET /api/ledger`, `GET /api/base` and a daily CSV in `<tools_dir>/monitor/export/`
   serve a design session. **History is kept**: `monitor.history_retention_days`, default 0, everything; Health shows
   the database's size and its growth.
@@ -91,6 +93,9 @@ Said on the screen, one line each: tokens go to the call before them; a turn's o
 rework starts at a task's first rework event; tests rejected is read from the inspector's letter, whose words say so (a
 fixed verdict line would change its charter); an agent's active task runs from the work package or inspection it
 received to its next letter about that task; the meter covers the whole account, so the residual is outside the fleet.
+In `base_days`: merges rerun is one per commit the inspector first read conformance rows at (a ruling on a task proposed
+done writes rows at a commit too); a work order reported done is the trade's first letter about the task back after its
+code stage; mail words come from each letter's size (bytes / 6.3), as Health counts them, so no letter is opened.
 
 ### Upgrading from v14.2
 

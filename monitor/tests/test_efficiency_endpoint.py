@@ -80,6 +80,18 @@ class Endpoint(Toy):
         self.assertIn((day(10), "store.ledger_rows"), kept, "what keeping everything costs, day by day")
         self.assertEqual(sorted(os.listdir(out)), ["base-%s.csv" % day(10), "ledger-%s.csv" % day(10)])
 
+    def test_each_pass_records_the_kit_s_release_in_force_and_the_requirements(self):
+        # v15 review: the release from the factory: lines Health reads, to today; the requirements from the vault
+        src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                                  owner="amelia", crew={self.store_repo: "builders"}, kit=self.kit, tz=UTC, store=self.store,
+                                  clock=lambda: self.t[0],
+                                  upgrades=lambda: [{"d": day(1), "short": "v14", "name": "x", "status": ""}])
+        self.at(10)
+        src.poll()
+        kept = {(d, m): n for d, m, n, _ in self.store.base_rows()}
+        self.assertEqual((kept.get((day(10), "kit.release.v14")), kept.get((day(10), "kit.days on release"))), (1, 10))
+        self.assertEqual(kept.get((day(0), "requirements.written")), 3, "each task's one requirement, written on day 0")
+
     def test_the_roadmap_s_estimates(self):
         # v15, K7: a planned goal is priced on its requirements, a working one on those left, a goal with no tasks is not
         self.spend(2.1, "builders", 0)

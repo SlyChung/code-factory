@@ -7,10 +7,26 @@ Measures (a day's count of each):
   tasks.state.<state>              tasks in that state at the day's end
   tasks.opened|claimed|held|proposed done|done|done not accepted|parked|resumed
                                    changes of state that day (parked = to held; resumed = held -> claimed)
+  requirements.state.<status>      requirements in that status at the day's end: written (on the board), tests accepted,
+                                   pending, passing, failing, owner run, replaced; and .proven, proven so far
+  requirements.<status>            requirements that reached that status that day (efficiency_records.notes_history)
   requirements.proven              requirements proven that day (K3's rule)
+  goals.state.<state>              goals in that state at the day's end; goals.reviewed (a `reviewed::` line written),
+                                   goals.accomplished (reached accomplished that day)
   letters.stem.<stem>, letters.sender.<name>, letters.recipient.<mailbox>, letters.corrections, letters.digest
-  inspector.inspections asked, inspector.tests rejected, inspector.done accepted, inspector.done not accepted
-  work orders.issued               work packages sent
+  letters.words, letters.words.sender.<name>
+                                   words sent that day, from each letter's size (bytes / 6.3, as Health: none is opened)
+  inspector.inspections asked, inspector.tests rejected, inspector.done accepted, inspector.done not accepted,
+  inspector.tests accepted         an `accepted:` written in a conformance note
+  inspector.merges rerun           commits the inspector first read rows at, other than accepted ones (approximate: a
+                                   ruling on a task proposed done also writes its rows at a commit)
+  work orders.issued               work packages sent, but for a code stage (an order's first letter)
+  work orders.tests stage released, work orders.code stage released
+                                   a work package asking for that stage
+  work orders.reported done        the trade's first letter about the task to the orchestrator after its code stage
+  kit.release.<release>, kit.days on release
+                                   the release in force at the day's end (the factory: lines, not proposed; two on one
+                                   day, the later release) and its day on it, the first day 1
   runs.filed, runs.filed.kind.<kind>, runs.filed.batch.<batch>, runs.run, runs.failed, runs.denied, runs.not run,
   runs.seconds waiting             the owner's answers that day, and how long the requests had waited
   commits.<repository>, reverts.<repository>
@@ -26,8 +42,43 @@ def _day(t, tz):
     return datetime.datetime.fromtimestamp(t, tz).date().isoformat()
 
 
-def days(rec, tz, ledger_rows=None, samples=None):
-    """-> {day: {measure: n}}."""
+REQ_STATES = ("written", "tests accepted", "pending", "passing", "failing", "owner run", "replaced")
+
+
+def _end_of_days(runs_by_id, tz, prefix, out, last_day=None):
+    """States at each day's end, from the first change to the last (or last_day): {id: [(t, state)]}."""
+    times = [r[0][0] for r in runs_by_id.values() if r] + [r[-1][0] for r in runs_by_id.values() if r]
+    if not times:
+        return
+    day = datetime.datetime.fromtimestamp(min(times), tz).date()
+    end = datetime.datetime.fromtimestamp(max(times), tz).date()
+    if last_day is not None:
+        end = max(end, datetime.date.fromisoformat(last_day))
+    while day <= end:
+        stop = datetime.datetime(day.year, day.month, day.day, tzinfo=tz).timestamp() + 86400
+        counts = {}
+        for runs in runs_by_id.values():
+            state = None
+            for t, s in runs:
+                if t < stop:
+                    state = s
+            if state:
+                counts[state] = counts.get(state, 0) + 1
+        d = out.setdefault(day.isoformat(), {})
+        for s, n in counts.items():
+            d[prefix + s] = n
+        day += datetime.timedelta(days=1)
+
+
+def _release_key(name):
+    import re
+    m = re.match(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z", name or "")
+    return tuple(int(p) for p in m.groups() if p is not None) if m else (-1,)
+
+
+def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
+    """-> {day: {measure: n}}. upgrades: the factory: lines (Health's), for the kit's release; today: the factory's
+    today (YYYY-MM-DD), so the states and the release run to it."""
     out = {}
 
     def add(t, measure, n=1):
@@ -78,6 +129,42 @@ def days(rec, tz, ledger_rows=None, samples=None):
         d = out.setdefault(p["day"], {})
         d["requirements.proven"] = d.get("requirements.proven", 0) + p["n"]
 
+    # requirements: each one's status at each day's end, the changes that day, and proven so far
+    reqs = rec.get("requirements") or {}
+    _end_of_days(reqs, tz, "requirements.state.", out, today)
+    for runs in reqs.values():
+        for t, st in runs:
+            add(t, "requirements." + st)
+    so_far = 0
+    proven_by_day = {}
+    for p in rec.get("proven") or []:
+        proven_by_day[p["day"]] = proven_by_day.get(p["day"], 0) + p["n"]
+    if proven_by_day:
+        for d in sorted(set(out) | set(proven_by_day)):
+            if d < min(proven_by_day):
+                continue
+            so_far += proven_by_day.get(d, 0)
+            out.setdefault(d, {})["requirements.state.proven"] = so_far
+
+    # goals: by state at each day's end, reviewed, accomplished
+    goals = rec.get("goals") or {}
+    _end_of_days(goals, tz, "goals.state.", out, today)
+    for runs in goals.values():
+        for i, (t, st) in enumerate(runs):
+            if st == "accomplished" and (i == 0 or runs[i - 1][1] != "accomplished"):
+                add(t, "goals.accomplished")
+    for t, _ in rec.get("reviewed") or []:
+        add(t, "goals.reviewed")
+
+    # the inspector's tests accepted, and the merges it reran (one per commit)
+    for t, _ in rec.get("accepted") or []:
+        add(t, "inspector.tests accepted")
+    rerun = set()
+    for t, commit in sorted(rec.get("reruns") or []):
+        if commit not in rerun:
+            rerun.add(commit)
+            add(t, "inspector.merges rerun")
+
     for L in rec.get("letters") or []:
         stem = (L.get("ask") or "").split(":")[0].strip()
         if stem:
@@ -90,11 +177,32 @@ def days(rec, tz, ledger_rows=None, samples=None):
         if stem == "an inspection":
             add(L["t"], "inspector.inspections asked")
         if stem == "a work package":
-            add(L["t"], "work orders.issued")
+            ask = L.get("ask") or ""
+            if "code stage" in ask:
+                add(L["t"], "work orders.code stage released")
+            else:
+                add(L["t"], "work orders.issued")
+            if "tests stage" in ask:
+                add(L["t"], "work orders.tests stage released")
+        if L.get("words") is not None:
+            add(L["t"], "letters.words", L["words"])
+            if L.get("sender"):
+                add(L["t"], "letters.words.sender." + L["sender"], L["words"])
         if L.get("sender") == "inspector" and L.get("verdict") == "tests rejected":
             add(L["t"], "inspector.tests rejected")
         if L.get("sender") == "vault" and L.get("digest"):
             add(L["t"], "letters.digest")
+
+    # a work order reported done: the trade's first letter about the task back to the orchestrator after its code stage
+    letters = rec.get("letters") or []
+    for L in letters:
+        if not (L.get("ask") or "").startswith("a work package") or "code stage" not in L["ask"]:
+            continue
+        for tid in L["tasks"]:
+            rep_ = next((M for M in letters if M["t"] > L["t"] and M["sender"] == L["box"] and M["box"] == L["sender"]
+                         and tid in M["tasks"]), None)
+            if rep_ is not None:
+                add(rep_["t"], "work orders.reported done")
 
     for r in rec.get("runs") or []:
         add(r.get("filed"), "runs.filed")
@@ -121,4 +229,21 @@ def days(rec, tz, ledger_rows=None, samples=None):
     for t, used, _ in samples or []:
         add(t, "meter.readings")
         out.setdefault(_day(t, tz), {})["meter.used_end"] = used     # the day's last reading, as they come in order
+
+    # the kit: the release in force at each day's end, and its day on it
+    ups = sorted(((u["d"], _release_key(u.get("short")), u["short"]) for u in upgrades or []
+                  if u.get("d") and u.get("short") and u.get("status") != "proposed"))
+    if ups:
+        day = datetime.date.fromisoformat(ups[0][0])
+        end = datetime.date.fromisoformat(max(today or ups[-1][0], ups[-1][0]))
+        while day <= end:
+            ds = day.isoformat()
+            cur = [u for u in ups if u[0] <= ds][-1]
+            d = out.setdefault(ds, {})
+            d["kit.release." + cur[2]] = 1
+            d["kit.days on release"] = (day - datetime.date.fromisoformat(cur[0])).days + 1
+            day += datetime.timedelta(days=1)
+    for d in out.values():
+        for k in [k for k in d if k.startswith("letters.words")]:
+            d[k] = int(round(d[k]))
     return out

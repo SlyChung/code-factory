@@ -21,6 +21,7 @@ import tempfile
 import unittest
 
 from _collector_support import REPO  # noqa: F401  (puts collector/ on sys.path)
+import _samples
 
 import efficiency_records as R
 
@@ -213,6 +214,114 @@ class Active(Toy):
 
     def test_the_inspector_s_from_the_inspection_to_its_answer(self):
         self.assertEqual(self.rec["active"]["inspector"], [(T0 + (3 + 10 / 24) * DAY, T0 + (3 + 11 / 24) * DAY, "clock-t1")])
+
+
+GOAL = """---
+type: goal
+id: clock-g1
+state: {state}
+tags: [goal]
+---
+
+# clock-g1 · CANARY goal title
+
+## Requirements
+
+- The clock ticks. ^clock-g1-r1
+{reviewed}"""
+
+CONF4 = """---
+type: conformance
+task: "[[clock-t4]]"
+accepted: {accepted}
+tags: [conformance]
+---
+
+# clock-t4
+
+| Requirement | Test | Result | Commit |
+| --- | --- | --- | --- |
+{rows}"""
+
+
+class NotesHistory(unittest.TestCase):
+    """v15 review (K8): requirements, goals, tests accepted and merges rerun from the vault's history, as each stood."""
+
+    def setUp(self):
+        self.root = os.path.realpath(tempfile.mkdtemp(prefix="eff-notes-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.vault = os.path.join(self.root, "vault")
+        os.makedirs(self.vault)
+        git(self.vault, "init", "-q")
+        steps = [
+            (0, {"task": "open", "goal": "planned"}),
+            (1, {"goal": "working", "conf": ("abc1234", "")}),
+            (2, {"conf": ("abc1234", "| clock-t4-r1 | t.py::a | pending | abc1234 |")}),
+            (3, {"conf": ("abc1234", "| clock-t4-r1 | t.py::a | passing | def5678 |")}),
+            (4, {"conf": ("abc1234", "| clock-t4-r1 | t.py::a | replaced by clock-t5-r1 | def5678 |"), "goal": "ready for review"}),
+            (5, {"goal": "accomplished", "reviewed": "reviewed:: 2026-11-07\n"}),
+        ]
+        cur = {"reviewed": ""}
+        for n, ch in steps:
+            cur.update(ch)
+            self.write("Board/Tasks/clock-t4.md", TASK.format(kind="task", id="clock-t4", component="store", state="open"))
+            self.write("Board/Goals/clock-g1.md", GOAL.format(state=cur["goal"], reviewed=cur["reviewed"]))
+            if "conf" in cur:
+                self.write("Conformance/clock-t4.md", CONF4.format(accepted=cur["conf"][0], rows=cur["conf"][1]))
+            git(self.vault, "add", "-A")
+            git(self.vault, "commit", "-q", "-m", "vault", when=T0 + n * DAY + 3600)
+        self.h = R.notes_history(self.vault)
+
+    def write(self, rel, text):
+        path = os.path.join(self.vault, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def at(self, n):
+        return T0 + n * DAY + 3600
+
+    def test_a_requirement_accepted_pending_passing_replaced(self):
+        self.assertEqual(self.h["requirements"]["clock-t4-r1"],
+                         [(self.at(0), "written"), (self.at(1), "tests accepted"), (self.at(2), "pending"), (self.at(3), "passing"),
+                          (self.at(4), "replaced")])
+        self.assertEqual(self.h["requirements"]["clock-g1-r1"], [(self.at(0), "written")], "a goal's own requirement")
+
+    def test_a_goal_s_states_and_its_review(self):
+        self.assertEqual(self.h["goals"]["clock-g1"], [(self.at(0), "planned"), (self.at(1), "working"),
+                                                       (self.at(4), "ready for review"), (self.at(5), "accomplished")])
+        self.assertEqual(self.h["reviewed"], [(self.at(5), "clock-g1")])
+
+    def test_tests_accepted_and_the_commits_rows_were_rerun_at(self):
+        self.assertEqual(self.h["accepted"], [(self.at(1), "clock-t4")])
+        self.assertEqual(self.h["reruns"], [(self.at(3), "def5678")], "the accepted commit is no rerun; one commit once")
+
+    def test_a_note_not_yet_committed_counts_at_its_time(self):
+        self.write("Conformance/clock-t4.md", CONF4.format(accepted="abc1234", rows="| clock-t4-r1 | t.py::a | failing | 9999999 |"))
+        later = T0 + 6 * DAY
+        os.utime(os.path.join(self.vault, "Conformance", "clock-t4.md"), (later, later))
+        h = R.notes_history(self.vault)
+        self.assertEqual(h["requirements"]["clock-t4-r1"][-1], (later, "failing"))
+
+    def test_counts_names_and_ids_only(self):
+        text = repr(self.h)
+        for needle in ("CANARY", self.root, "t.py"):
+            self.assertNotIn(needle, text)
+
+
+class LetterSize(Toy):
+    def test_a_letter_s_words_from_its_size_and_its_work_order(self):
+        slug = "clock-t2-%s-12-the-store" % _samples.TOY_WO_PREFIX.lower()   # the factory's own prefix, as Health reads it
+        self.letter("builders", 6, "orchestrator", slug, "a work package: the tests stage")
+        rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                     owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
+        L = [x for x in rec["letters"] if x["wo"]]
+        self.assertEqual([x["wo"] for x in L], ["12"])
+        path = os.path.join(self.mail, "builders", "%s-orchestrator-%s.md" % (day(6), slug))
+        self.assertAlmostEqual(L[0]["words"], os.path.getsize(path) / 6.3)
+        self.assertTrue(all("words" in x for x in rec["letters"]))
+        for k in ("requirements", "goals", "reviewed", "accepted", "reruns"):
+            self.assertIn(k, rec)
 
 
 class Privacy(Toy):

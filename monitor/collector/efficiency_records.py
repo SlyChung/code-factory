@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 
+import factory_site
 import letters_source
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,9 +35,16 @@ for _part in ("hooks", "bin"):
     _p = os.path.join(KIT, _part)
     if _p not in sys.path:
         sys.path.insert(0, _p)
-from vaultnotes import Malformed, parse_conformance, parse_task, read_note  # noqa: E402
+from vaultnotes import (REQ_ID_RE, REQ_LINE_RE, Malformed, parse_conformance, parse_goal, parse_result,  # noqa: E402
+                        parse_task, read_note)
 
-TASKS, CONFORMANCE = os.path.join("Board", "Tasks"), "Conformance"
+TASKS, GOALS, CONFORMANCE = os.path.join("Board", "Tasks"), os.path.join("Board", "Goals"), "Conformance"
+BYTES_PER_WORD = 6.3      # as Health counts a letter's words: from its size, so no letter is opened for them
+
+
+def wo_re():
+    """A work-order number in a letter's name, <mail.wo_prefix>-<digits> (any case), as Health reads it."""
+    return re.compile(r"(?<![a-z0-9])%s-([0-9]{1,6})(?![0-9])" % re.escape(factory_site.SITE.wo_prefix.lower()), re.I)
 SKIP_BOXES = ("runs", "_frozen", "everybody")
 FILE_RE = re.compile(r"^(\d{4}-\d\d-\d\d)-([^-]+)-(.+)\.md$")
 VERDICT_RE = re.compile(r"^\*\*Verdict:\*\*\s*(.*)$", re.M)
@@ -118,6 +126,186 @@ def read_conformance(vault):
     return out
 
 
+# ------------------------------------------------------------------ requirements and goals over time (K8)
+def _row(line):
+    """A conformance table line -> (requirement, result, commit), or None (the header, the rule, anything else)."""
+    s = line.strip()
+    if not s.startswith("|"):
+        return None
+    cells = [c.strip() for c in s.strip("|").split("|")]
+    if len(cells) < 4:
+        return None
+    rid = cells[0].strip("`")
+    if not REQ_ID_RE.fullmatch(rid):
+        return None
+    try:
+        result, _ = parse_result(cells[2])
+    except Malformed:
+        return None
+    return rid, result, cells[3].strip("`") or None
+
+
+def _owner(rid):
+    return rid.rsplit("-r", 1)[0]
+
+
+def notes_history(vault):
+    """The board's requirements and goals and the conformance notes, as they stood after each vault commit (`git log -p`,
+    read-only), then as they stand now (a note not committed yet counts at its own time). ->
+      requirements  {id: [(t, status)]}: written (on the board), tests accepted (its task's note has `accepted:`), then
+                    its row's result: pending, passing, failing, owner run, replaced; one entry per change
+      goals         {id: [(t, state)]}; reviewed [(t, goal)]: a `reviewed::` line written or changed
+      accepted      [(t, task)]: an `accepted:` written or changed (the inspector accepted a tests commit)
+      reruns        [(t, commit)]: a commit rows were first read at that is no accepted commit (a merge's rerun)
+    IDs, states and short commit names only."""
+    written, accepted, rows, goal_state, reviewed_val = {}, {}, {}, {}, {}
+    out = {"requirements": {}, "goals": {}, "reviewed": [], "accepted": [], "reruns": []}
+    seen_commits = set()
+
+    def status(rid):
+        if rid in rows:
+            return rows[rid][0]
+        if accepted.get(_owner(rid)):
+            return "tests accepted"
+        return "written" if written.get(rid) else None
+
+    def settle(t, touched):
+        for rid in sorted(touched):
+            st = status(rid)
+            run = out["requirements"].setdefault(rid, [])
+            if st is not None and (not run or run[-1][1] != st):
+                run.append((t, st))
+
+    def note_of(path):
+        m = re.match(r"^(Board/Tasks|Board/Goals|Conformance)/([^/]+)\.md$", path)
+        return (m.group(1), m.group(2)) if m else (None, None)
+
+    def apply(t, kind, nid, sign, text, touched):
+        if kind in ("Board/Tasks", "Board/Goals"):
+            m = REQ_LINE_RE.match(text)
+            if m and REQ_ID_RE.fullmatch(m.group(2)):
+                written[m.group(2)] = written.get(m.group(2), 0) + (1 if sign == "+" else -1)
+                touched.add(m.group(2))
+            if kind == "Board/Goals" and sign == "+" and text.startswith("state:"):
+                st = text[len("state:"):].strip()
+                run = out["goals"].setdefault(nid, [])
+                if st and (not run or run[-1][1] != st):
+                    run.append((t, st))
+                goal_state[nid] = st
+            if kind == "Board/Goals" and sign == "+" and text.startswith("reviewed::"):
+                v = text[len("reviewed::"):].strip()
+                if v and reviewed_val.get(nid) != v:
+                    out["reviewed"].append((t, nid))
+                reviewed_val[nid] = v
+        elif kind == "Conformance":
+            if text.startswith("accepted:"):
+                v = text[len("accepted:"):].strip().strip("'\"") or None
+                if sign == "+":
+                    if v and accepted.get(nid) != v:
+                        out["accepted"].append((t, nid))
+                    accepted[nid] = v
+                elif accepted.get(nid) == v:
+                    accepted[nid] = None
+                touched.update(r for r in written if _owner(r) == nid)
+                touched.update(r for r in rows if _owner(r) == nid)
+                return
+            r = _row(text)
+            if r is None:
+                return
+            rid, result, commit = r
+            touched.add(rid)
+            if sign == "-":
+                rows.pop(rid, None)
+                return
+            rows[rid] = (result, commit)
+            if commit and commit not in seen_commits and commit not in accepted.values():
+                out["reruns"].append((t, commit))
+            if commit:
+                seen_commits.add(commit)
+
+    text = _git(vault, "log", "--reverse", "--format=%x01%ct", "-p", "--unified=0", "--no-color", "--", "Board", CONFORMANCE)
+    t, kind, nid, touched = None, None, None, set()
+    for line in (text or "").split("\n"):
+        if line.startswith("\x01"):
+            if t is not None:
+                settle(t, touched)
+            touched = set()
+            try:
+                t = float(line[1:])
+            except ValueError:
+                t = None
+        elif line.startswith("diff --git "):
+            m = re.search(r" b/(.+)$", line)
+            kind, nid = note_of(m.group(1)) if m else (None, None)
+        elif kind and t is not None and line[:1] in ("+", "-") and not line.startswith(("+++", "---")):
+            apply(t, kind, nid, line[0], line[1:], touched)
+    if t is not None:
+        settle(t, touched)
+
+    # the notes as they stand now, at each one's time, where they differ from the history (or there is none)
+    def notes(folder):
+        try:
+            names = sorted(n for n in os.listdir(os.path.join(vault, folder)) if n.endswith(".md"))
+        except OSError:
+            return []
+        got = []
+        for name in names:
+            path = os.path.join(vault, folder, name)
+            try:
+                got.append((name[:-3], read_note(path), os.stat(path).st_mtime))
+            except (Malformed, OSError, ValueError):
+                continue
+        return sorted(got, key=lambda x: x[2])
+    now_reqs = {}
+    for nid, text_, mt in notes(TASKS):
+        try:
+            for r in parse_task(text_, nid)["requirements"]:
+                now_reqs[r["id"]] = mt
+        except (Malformed, ValueError):
+            continue
+    for nid, text_, mt in notes(GOALS):
+        try:
+            g = parse_goal(text_, nid)
+        except (Malformed, ValueError):
+            continue
+        for r in g["requirements"]:
+            now_reqs[r["id"]] = mt
+        run = out["goals"].setdefault(nid, [])
+        if not run or run[-1][1] != g["state"]:
+            run.append((max(mt, run[-1][0]) if run else mt, g["state"]))
+        if g["reviewed"] and reviewed_val.get(nid) is None and not any(x[1] == nid for x in out["reviewed"]):
+            out["reviewed"].append((mt, nid))
+    for rid, mt in now_reqs.items():
+        if not written.get(rid):
+            written[rid] = 1
+            settle_at = max(mt, (out["requirements"].get(rid) or [(mt,)])[-1][0])
+            settle(settle_at, {rid})
+    for nid, text_, mt in notes(CONFORMANCE):
+        try:
+            c = parse_conformance(text_, nid)
+        except (Malformed, ValueError):
+            continue
+        touched = set()
+        if c["accepted"] and accepted.get(nid) != c["accepted"]:
+            out["accepted"].append((mt, nid))
+            accepted[nid] = c["accepted"]
+            touched.update(r for r in written if _owner(r) == nid)
+        for rid, row in c["rows"].items():
+            if rows.get(rid) != (row["result"], row["commit"]):
+                if row["commit"] and row["commit"] not in seen_commits and row["commit"] not in accepted.values():
+                    out["reruns"].append((mt, row["commit"]))
+                    seen_commits.add(row["commit"])
+                rows[rid] = (row["result"], row["commit"])
+                touched.add(rid)
+        for rid in sorted(touched):
+            last = (out["requirements"].get(rid) or [(mt,)])[-1][0]
+            settle(max(mt, last), {rid})
+    for k in ("reviewed", "accepted", "reruns"):
+        out[k].sort()
+    out["requirements"] = {k: v for k, v in out["requirements"].items() if v}
+    return out
+
+
 # ------------------------------------------------------------------ letters
 def read_letters(mail, task_ids):
     """[{box, sender, t, ask, supersedes, tasks, slug_words}] for every letter in every mailbox and its handled/. The
@@ -155,7 +343,13 @@ def read_letters(mail, task_ids):
                 if "reject" in words or "not accepted" in words or "not-accepted" in words or "not proven" in words:
                     verdict = "done not accepted" if ("done" in words and "test" not in words) else "tests rejected"
                 ask = " ".join(headers.get("asking for", [])).strip().lower()
+                try:
+                    size = os.lstat(path).st_size
+                except OSError:
+                    size = 0
+                wo = wo_re().search(slug)
                 out.append({"box": box, "sender": sender, "t": t, "ask": ask, "tasks": tasks,
+                            "words": size / BYTES_PER_WORD, "wo": wo.group(1) if wo else None,
                             "supersedes": bool(headers.get("supersedes")),
                             "correction": bool(re.search(r"(?:^|-)(?:correction|corrected|withdraw|withdrawal|withdrawn)(?:-|$)", slug)),
                             "verdict": verdict, "digest": slug == "daily-digest"})
@@ -313,8 +507,11 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
         active.setdefault("vault", []).append((start, end, tid))
     for spans in active.values():
         spans.sort()
+    notes = notes_history(vault)
     return {"history": history, "done": done, "proven": proven, "tasks_done": tasks_done, "mistakes": mistakes,
-            "rework_from": rework, "active": active, "letters": letters, "runs": run_list, "commits": commits}
+            "rework_from": rework, "active": active, "letters": letters, "runs": run_list, "commits": commits,
+            "requirements": notes["requirements"], "goals": notes["goals"], "reviewed": notes["reviewed"],
+            "accepted": notes["accepted"], "reruns": notes["reruns"]}
 
 
 def task_at(active, agent, t):

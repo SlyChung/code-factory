@@ -58,8 +58,12 @@ class EfficiencySource:
         """K8: the day's base measures (the records, the ledger's session starts, the meter, and what keeping it all
         costs) into base_days, and the day's CSV of base_days and the ledger into the export folder."""
         today = datetime.datetime.fromtimestamp(now, self.tz).date().isoformat()
+        try:
+            ups = self.upgrades() or []
+        except Exception:
+            ups = []
         days = base_measures.days(rec, self.tz, ledger_rows=self.store.ledger_rows(now - 2 * 86400.0, None),
-                                  samples=self.store.meter_samples())
+                                  samples=self.store.meter_samples(), upgrades=ups, today=today)
         size = self.store.size()
         mine = days.setdefault(today, {})
         mine["store.ledger_rows"] = size["ledger_rows"]
