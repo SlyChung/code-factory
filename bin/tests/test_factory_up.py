@@ -85,7 +85,8 @@ import json, os, sys
 var = os.environ.get("FAKE_AGENT_VAR", "FACTORY_AGENT")
 open(os.path.join(os.environ["FAKE_SB"], "claude.log"), "a").write(json.dumps({
     "argv": sys.argv[1:], "cwd": os.getcwd(), "agent": os.environ.get(var),
-    "plugins": os.environ.get("CLAUDE_CODE_PLUGIN_DIRS"), "socket": os.environ.get("FACTORY_MONITOR_SOCKET")}) + "\n")
+    "plugins": os.environ.get("CLAUDE_CODE_PLUGIN_DIRS"), "socket": os.environ.get("FACTORY_MONITOR_SOCKET"),
+    "activity": os.environ.get("FACTORY_ACTIVITY_PATHS")}) + "\n")
 '''
 
 ROSTER = """
@@ -162,7 +163,7 @@ class Sandbox(unittest.TestCase):
 
     def run_up(self, *args, **env):
         e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb)
-        for inherited in ("CLAUDE_ARGS", "CLAUDE_CODE_PLUGIN_DIRS", "CREATE_ENVS", "FACTORY_MONITOR_SOCKET"):
+        for inherited in ("CLAUDE_ARGS", "CLAUDE_CODE_PLUGIN_DIRS", "CREATE_ENVS", "FACTORY_MONITOR_SOCKET", "FACTORY_ACTIVITY_PATHS"):
             e.pop(inherited, None)
         e.update(env)
         r = subprocess.run(["bash", FACTORY_UP] + list(args), capture_output=True, text=True, env=e, timeout=120)
@@ -237,6 +238,20 @@ class TestUp(Sandbox):
         self.write_toml(extra='[monitor]\nsocket = "~/sockets/$TOY_SOCK.sock"\n\n')
         self.run_up("up", "orchestrator", HOME=os.path.join(self.sb, "home"), TOY_SOCK="mod")
         self.assertEqual(self.launched()["orchestrator"]["socket"], os.path.join(self.sb, "home", "sockets", "mod.sock"))
+
+    def test_the_activity_map_is_injected_from_the_factory_s_layout(self):
+        # v15, K2: the mod works out each call's category from these folders; one variable, a JSON object of paths
+        os.makedirs(os.path.join(self.root, "builders", "parser", ".git"))     # a crew repository inside the trade's folder
+        self.run_up("up", "builders", "orchestrator")
+        root, kit = os.path.realpath(self.root), os.path.dirname(BIN)
+        got = json.loads(self.launched()["builders"]["activity"])
+        self.assertEqual(got, {"type": "trade", "dir": os.path.join(root, "builders"), "kit": kit,
+                               "mail": os.path.join(root, "correspondence"), "runs": os.path.join(root, "correspondence", "runs"),
+                               "vault": os.path.join(root, "docs", "vault"), "repos": [os.path.join(root, "builders", "parser")],
+                               "rules": [os.path.join(root, "builders", "CLAUDE.md"),
+                                         os.path.join(root, "docs", "vault", "_roots", "builders.md")]})
+        orch = json.loads(self.launched()["orchestrator"]["activity"])
+        self.assertEqual((orch["type"], orch["rules"][1]), ("orchestrator", os.path.join(root, "docs", "vault", "_roots", "orchestrator.md")))
 
     def test_no_monitor_socket_when_the_monitor_is_off(self):
         self.write_toml(extra='[monitor]\nenabled = false\n\n')

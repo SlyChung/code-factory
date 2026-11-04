@@ -15,7 +15,7 @@ independent. Only these events and fields:
 | `hello` | `agent`, `model` (`Opus`/`Sonnet`/`Haiku`/`Fable`, omitted if unrecognised) |
 | `ping` | none; about every 60 s while the session lives |
 | `state` | `working` / `idle` / `waiting` |
-| `tool` | tool NAME only (<= 64 chars); optional `subagent` (v1.2) = the id of the subagent whose loop made the call; `call` (v1.3) = this module's own sequence number for the call (1, 2, 3 ...; never the engine's `tool_use_id`); `resume: true` (v1.3) only on a call still in flight that is re-sent after a refused send (see Transport) |
+| `tool` | tool NAME only (<= 64 chars); optional `subagent` (v1.2) = the id of the subagent whose loop made the call; `call` (v1.3) = this module's own sequence number for the call (1, 2, 3 ...; never the engine's `tool_use_id`); `resume: true` (v1.3) only on a call still in flight that is re-sent after a refused send (see Transport); `activity` (v1.4) = what the call was spent on, one of `mail`, `spec`, `code`, `tests`, `review`, `setup`, `orientation`, `startup`, `other` (see "Activities") |
 | `tool_done` | (v1.3) `call` of a call whose `tool.call` hook has settled (answered or failed); optional `subagent`. Nothing about the result |
 | `task` | `title` (<= 80 chars, control chars stripped), `done`, `total`; optional `subagent` (v1.2): that subagent's own task list |
 | `context` | `context_pct` 0-100, `tokens.input`, `tokens.output` (session totals); v1.4: `tokens.cache_read` and `tokens.cache_write` (the cache reads and writes, apart: `input` is then the uncached input only; v1.3 folded them into input), and a `context` line after each main-loop request, so the collector can give a request's tokens to the call before it; optional `subagent` (v1.2): that subagent's own usage, never added to the parent's. v1.3: `context_tokens` (the live window's input tokens: `session.measure`'s `context.tokens`), `context_limit` + `context_limit_kind` (`compaction` or `window`, see "Context limit"); `context_pct` is then tokens / limit (capped at 100), and absent while tokens are unknown |
@@ -24,6 +24,29 @@ independent. Only these events and fields:
 | `bye` | none |
 
 Every message passes a whitelist validator (`lib/messages.js`); keys outside the table cannot be encoded.
+
+### Activities (v1.4, v15 K2)
+
+Each tool call is given one category inside the session, and only the category is sent. `lib/activity.js` compares
+the call's path or command with the folders in `FACTORY_ACTIVITY_PATHS` (a JSON object `bin/factory-up` builds from
+factory.toml: the agent's type and folder, the kit, the mail folder and its run queue, the vault, every crew
+repository, and the agent's own `CLAUDE.md` and overlay), then drops it; `lib/extract.js` is still the only place the
+event is read, and nothing of the path leaves it.
+
+| activity | the call |
+| :- | :- |
+| `mail` | reads and writes in the mail folder; `SendMessage`; a command naming the mail folder |
+| `spec` | reads and writes in the vault; a command naming it |
+| `code` | an edit in a crew repository, outside its tests |
+| `tests` | an edit in a repository's tests (`tests/`, `test/`, `__tests__/`, `test_*.py`, `*_test.py`, `*.test.js` ...); a command that runs a test runner (`pytest`, `python -m unittest`, `node --test`, `npm test`, `make test` ...) |
+| `review` | every call of the inspector, and of a trade's `review` subagent, but its mail |
+| `setup` | reads and writes in the run-request queue; a command that builds or checks an environment (`conda`, `pip install`, `factory check` ...) |
+| `orientation` | a read of a crew repository's files, or of a folder holding one (the collector moves a turn's orientation to `code` or `tests` when an edit lands in the same turn) |
+| `startup` | the session's calls until the first one that is not a read of its own rules (its `CLAUDE.md`, its overlay, the kit's `agents/` and `method/`) |
+| `other` | anything else |
+
+With no map (or one that does not parse), a call's category comes from the tool alone (`mail` for `SendMessage`,
+`tests` and `setup` from the command, else `other`); every call is still sent.
 
 ### Context limit (v1.3)
 
@@ -112,13 +135,13 @@ Read from the declaration file, `/tmp/claude-1000/bundled-skills/2.1.296/<hash>/
 | `turn.step` | `agentId` of the step; the RESULT's `usage` counts only (a streaming hook that forwards every chunk and the result untouched) | subagent tokens and context; v1.4: the main loop's tokens per request |
 | `turn.complete` | `agentId`, `usage.{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` | state `idle` (main loop); the turn's tokens only when none of its requests was counted from `turn.step` |
 | `session.measure` | `context.percent`, `context.window`, `context.tokens` | `context_pct`, `context_tokens`; a new window re-reads the limit |
-| `tool.call` | `tool`, `agentId`; `todos[].{content,status}` for TodoWrite; `subject`, `taskId`, `status` for TaskCreate/TaskUpdate; TaskCreate result `result.task.{id,subject}`. The hook now awaits `next(e)` for every tool (to see the call end) and hands its result, or its rejection, back unchanged; nothing of the result is read except TaskCreate's `result.task.{id,subject}` as before | `tool` event (with `call`), `tool_done` when `next(e)` settles, task title and counts |
+| `tool.call` | `tool`, `agentId`; v1.4: `file_path`, `path`, `notebook_path` and `command`, compared with the activity map inside `lib/extract.js` and dropped; `todos[].{content,status}` for TodoWrite; `subject`, `taskId`, `status` for TaskCreate/TaskUpdate; TaskCreate result `result.task.{id,subject}`. The hook now awaits `next(e)` for every tool (to see the call end) and hands its result, or its rejection, back unchanged; nothing of the result is read except TaskCreate's `result.task.{id,subject}` as before | `tool` event (with `call`), `tool_done` when `next(e)` settles, task title and counts |
 | `classic.PermissionRequest` | none | state `waiting` |
 | `classic.PermissionDenied` | none | `waiting` back to `working` |
 | `classic.Notification` | `notification_type` (`permission_prompt`, `elicitation_dialog` = waiting; `idle_prompt` = idle) | state |
 | `classic.SubagentStart` / `SubagentStop` | `agent_id`, `agent_type` | `subagent_*` |
 
-Env read via `$.env.get` (literals): `ELIOT_AGENT`, `ELIOT_MONITOR_SOCKET`, `XDG_RUNTIME_DIR`, `HOME`.
+Env read via `$.env.get` (literals): `FACTORY_AGENT`, `FACTORY_MONITOR_SOCKET`, `FACTORY_ACTIVITY_PATHS` (v1.4), `XDG_RUNTIME_DIR`, `HOME`.
 Other `$` calls: `$.agent.list` (subagent description, type, status), `$.session.cwd`, `$.session.model`,
 `$.session.usage({ breakdown: 'summary' })` (v1.3: `context.window`, `breakdown.rawMaxTokens`, `breakdown.autocompactSource` only), `$.plugin.root`, `$.http.fetch`, `$.clock.after`, `$.clock.now`.
 

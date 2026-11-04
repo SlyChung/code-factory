@@ -275,16 +275,17 @@ class DataRule(Base):
             self.assertNotIn("prompt", fields, event)
             if event != "subagent_start":
                 self.assertNotIn("task", fields, event)
-        # tool names are names; nothing in tool/task/context can carry an argument
-        self.assertEqual(set(agent_ingest.EVENT_FIELDS["tool"]), {"session", "tool", "subagent", "call", "resume"})
+        # tool names are names; nothing in tool/task/context can carry an argument. v1.4's activity is one of a fixed set
+        self.assertEqual(set(agent_ingest.EVENT_FIELDS["tool"]), {"session", "tool", "subagent", "call", "resume", "activity"})
+        self.assertEqual(agent_ingest.ACTIVITIES, ("mail", "spec", "code", "tests", "review", "setup", "orientation", "startup", "other"))
         self.assertEqual(set(agent_ingest.EVENT_FIELDS["tool_done"]), {"session", "call", "subagent"})
         self.assertEqual(set(agent_ingest.EVENT_FIELDS["task"]), {"session", "title", "done", "total", "subagent"})
         self.assertEqual(set(agent_ingest.EVENT_FIELDS["context"]),
                          {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind"})
-        # every event and field the collector accepts (wire protocol v1.3); a new one must be added here on purpose
+        # every event and field the collector accepts (wire protocol v1.4); a new one must be added here on purpose
         self.assertEqual({e: set(f) for e, f in agent_ingest.EVENT_FIELDS.items()}, {
             "hello": {"session", "agent", "model"}, "state": {"session", "state"},
-            "tool": {"session", "tool", "subagent", "call", "resume"}, "tool_done": {"session", "call", "subagent"},
+            "tool": {"session", "tool", "subagent", "call", "resume", "activity"}, "tool_done": {"session", "call", "subagent"},
             "task": {"session", "title", "done", "total", "subagent"},
             "context": {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind"},
             "subagent_start": {"session", "subagent", "name", "task"}, "subagent_stop": {"session", "subagent"},

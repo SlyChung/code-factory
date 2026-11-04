@@ -25,6 +25,8 @@ RUNNING_TIMEOUT = 1800.0      # ...unless a tool call of it is in flight (v1.3):
 MAX_RUNNING = 32              # tool calls in flight remembered per row (oldest forgotten first)
 MAX_CALL = 2 ** 31 - 1
 MAX_CTX_TOKENS = 100000000    # v1.3 context_tokens / context_limit upper bound
+# v15 (K2, protocol v1.4): what a call was spent on, as the mod works it out; `rework` is the collector's own, never sent
+ACTIVITIES = ("mail", "spec", "code", "tests", "review", "setup", "orientation", "startup", "other")
 LIMIT_KINDS = ("compaction", "window")
 SWEEP_INTERVAL = 15.0         # seconds between sweeps for dead sessions
 MAX_LINE = 4096
@@ -52,7 +54,7 @@ PREC = {"working": 3, "waiting": 2, "idle": 1}
 EVENT_FIELDS = {
     "hello": {"session": "sid", "agent": "name", "model": "model?"},
     "state": {"session": "sid", "state": "state"},
-    "tool": {"session": "sid", "tool": "tool", "subagent": "id?", "call": "call?", "resume": "flag?"},
+    "tool": {"session": "sid", "tool": "tool", "subagent": "id?", "call": "call?", "resume": "flag?", "activity": "activity?"},
     "tool_done": {"session": "sid", "call": "call", "subagent": "id?"},
     "task": {"session": "sid", "title": "title", "done": "count", "total": "count", "subagent": "id?"},
     "context": {"session": "sid", "context_pct": "pct?", "tokens": "tokens?", "subagent": "id?",
@@ -105,6 +107,10 @@ def _validate_field(kind, value):
         return value
     if kind == "tool":
         return clean_text(value, 64)
+    if kind == "activity":
+        if value not in ACTIVITIES:
+            raise Invalid("bad activity")
+        return value
     if kind == "title":
         return clean_text(value, 80)
     if kind == "label":
@@ -504,7 +510,8 @@ class Fleet:
                     self._run(s.running, f["call"], f["tool"], now)
                 if not f.get("resume"):
                     rec.tool_calls.append(now)
-                    self.emit("tool_call", {"id": rec.name, "t": self.iso(now), "tool": s.tool})
+                    self.emit("tool_call", dict({"id": rec.name, "t": self.iso(now), "tool": s.tool},
+                                                **({"activity": f["activity"]} if "activity" in f else {})))
             elif event == "tool_done":
                 s.running.pop(f["call"], None)
             elif event == "rate_limit":
@@ -544,7 +551,8 @@ class Fleet:
             if not f.get("resume"):
                 sub.tool_calls.append(now)
                 sub.tool_calls = [t for t in sub.tool_calls if t >= now - HISTORY_SECONDS]
-                self.emit("tool_call", {"id": sub.id, "t": self.iso(now), "tool": sub.tool})
+                self.emit("tool_call", dict({"id": sub.id, "t": self.iso(now), "tool": sub.tool},
+                                            **({"activity": f["activity"]} if "activity" in f else {})))
         elif event == "tool_done":
             sub.running.pop(f["call"], None)
         elif event == "task":

@@ -7,9 +7,11 @@
 // in io(), and lib/ never sees `$`.
 import { Controller } from '../lib/controller.js';
 import * as X from '../lib/extract.js';
+import { parseMap } from '../lib/activity.js';
 
 let ctl = null;
 let calls = 0;   // tool calls started in this module load
+let map;         // v15 (K2): FACTORY_ACTIVITY_PATHS, parsed once (null when absent or unusable)
 
 function io($) {
   return {
@@ -36,13 +38,17 @@ function note($, kind, pick) {
 export const register = (on) => {
   ctl = new Controller();
   calls = 0;
+  map = undefined;
 
   // A tool call is in flight from here until next(e) settles (v1.3 `tool` with `call`, then `tool_done`). The call number
   // is this module's own counter; the engine's tool_use_id is never read. next(e)'s result, or its rejection, is
   // handed back unchanged.
   on('tool.call', async ($, e, next) => {
     const call = ++calls;
-    note($, 'tool.call', () => X.fromToolCall(e, call));
+    if (map === undefined) {
+      try { map = parseMap(await $.env.get('FACTORY_ACTIVITY_PATHS')); } catch { map = null; }
+    }
+    note($, 'tool.call', () => X.fromToolCall(e, call, map));
     try {
       const r = await next(e);
       if (e && e.tool === 'TaskCreate') note($, 'task.created', () => X.fromTaskCreateResult(r, e));

@@ -6,6 +6,8 @@ without evaluating anything.
 Usage: factory_up_settings.py settings   ->  NAME<TAB>value, one per setting (a fixed set of names)
        factory_up_settings.py roster     ->  stem<TAB>dir<TAB>env<TAB>model<TAB>type, one per agent, in table order
                                              (env is "-" when the agent has none)
+       factory_up_settings.py activity S ->  one line of JSON: the folders the monitor's mod sorts agent S's tool
+                                             calls by (v15, K2), exported to it as FACTORY_ACTIVITY_PATHS
 
 factory.toml is found as factory_config finds it ($FACTORY_TOML, else beside the kit). A value holding a tab
 or a newline is refused: it could not be read back as one field. Any problem prints the reason on stderr and
@@ -82,12 +84,35 @@ def roster(config):
         yield (stem, config.at_root(agent["dir"]), config.env_name(stem) or "-", agent["model"], agent["type"])
 
 
+def activity(config, stem):
+    """v15 (K2): the mod's map of where a call lands (monitor/mod/lib/activity.js): the agent's type and folder, the kit,
+    the mail folder and its run queue, the vault, every crew repository, and the agent's own rules (its CLAUDE.md and
+    its overlay; the kit's agents/ and method/ the mod adds itself). Paths only, absolute and real."""
+    import json
+    import fleetkit
+    agent = config.agents[stem]
+    real = os.path.realpath
+    mail = real(config.correspondence)
+    directory = real(config.at_root(agent["dir"]))
+    return json.dumps({
+        "type": agent["type"], "dir": directory, "kit": real(os.path.dirname(HERE)), "mail": mail,
+        "runs": os.path.join(mail, config.layout["runs"]), "vault": real(config.vault_dir),
+        "repos": [repo for repo, _ in fleetkit.crew_repositories(config)],
+        "rules": [os.path.join(directory, "CLAUDE.md"), os.path.join(real(config.vault_dir), "_roots", stem + ".md")],
+    }, separators=(",", ":"))
+
+
 def main(argv):
-    if argv not in (["settings"], ["roster"]):
-        print("usage: factory_up_settings.py settings|roster", file=sys.stderr)
+    if argv not in (["settings"], ["roster"]) and not (len(argv) == 2 and argv[0] == "activity"):
+        print("usage: factory_up_settings.py settings|roster|activity <stem>", file=sys.stderr)
         return 1
     try:
         config = factory_config.load()
+        if argv[0] == "activity":
+            if argv[1] not in config.agents:
+                raise ValueError("no agent %r" % argv[1])
+            print(field(activity(config, argv[1])))
+            return 0
         rows = [(k, v) for k, v in settings(config)] if argv == ["settings"] else list(roster(config))
         lines = ["\t".join(field(v) for v in row) for row in rows]
     except (factory_config.ConfigError, KeyError, TypeError, ValueError) as problem:

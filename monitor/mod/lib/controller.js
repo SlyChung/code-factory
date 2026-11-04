@@ -30,6 +30,7 @@ export class Controller {
     this.tasks = new TaskTracker();
     this.tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     this.stepSeen = false;       // v1.4: a main-loop request was counted from turn.step this turn
+    this.startup = true;         // v15 (K2): until the first call that is not a read of the agent's own rules
     this.pct = undefined;
     this.model = null;
     this.agent = null;
@@ -272,11 +273,22 @@ export class Controller {
   _emitSubContext(sub) { if (sub.pct !== undefined) this._emit(this._subContextMsg(sub)); }
   _pctOf(tokens) { return (tokens / ((this.limit && this.limit.value) || this.window || DEFAULT_WINDOW)) * 100; }
 
+  // v15 (K2): the call's category. startup: the session's calls until the first that is not a read of its own rules.
+  // review: the inspector's work and a trade's `review` subagent's, mail staying mail.
+  _activity(d, sub) {
+    if (!sub && this.startup) {
+      if (d.rules) return 'startup';
+      this.startup = false;
+    }
+    if (d.activity !== 'mail' && (d.agentType === 'inspector' || (sub && sub.name === 'review'))) return 'review';
+    return d.activity;
+  }
+
   async _subTool(d) {
     const sub = await this._sub(d.agentId);
     if (!sub) return;
     this._started(d.call, d.tool, sub.id);
-    this._emit(M.tool(d.tool, sub.id, d.call));
+    this._emit(M.tool(d.tool, sub.id, d.call, false, this._activity(d, sub)));
     if (d.todos) { sub.tasks.setTodos(d.todos); this._emitSubTask(sub); }
     else if (d.tool === 'TaskUpdate') { sub.tasks.update(d.taskId, { subject: d.subject, status: d.status }); this._emitSubTask(sub); }
   }
@@ -349,7 +361,7 @@ export class Controller {
         if (d.agentId) { await this._subTool(d); break; }   // protocol v1.2: tagged `subagent`, never the parent's
         this._setState('working');
         this._started(d.call, d.tool, undefined);
-        this._emit(M.tool(d.tool, undefined, d.call));
+        this._emit(M.tool(d.tool, undefined, d.call, false, this._activity(d, undefined)));
         if (d.todos) { this.tasks.setTodos(d.todos); this._emitTask(); }
         else if (d.tool === 'TaskUpdate') { this.tasks.update(d.taskId, { subject: d.subject, status: d.status }); this._emitTask(); }
         break;

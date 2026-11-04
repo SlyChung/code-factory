@@ -2,11 +2,19 @@
 // into a small plain object; the controller never sees `e`. Arguments, paths, commands, prompt
 // text, responses and tool results are not copied (the single exception is the todo/task item
 // text, which is the title the harness itself shows).
+import { classify } from './activity.js';
+
 const str = (x) => (typeof x === 'string' ? x : undefined);
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
-export function fromToolCall(e, call) {
+// v15 (K2): `map` is the parsed FACTORY_ACTIVITY_PATHS (lib/activity.js), or null. The call's path and command are
+// compared here and dropped: only the category (`activity`), whether it read the agent's own rules (`rules`) and the
+// agent's type leave this function.
+export function fromToolCall(e, call, map) {
   const out = { tool: str(e && e.tool), agentId: str(e && e.agentId), call: Number.isInteger(call) ? call : undefined };
+  const path = str(e && e.file_path) || str(e && e.path) || str(e && e.notebook_path);
+  const c = classify({ tool: out.tool, path, command: str(e && e.command) }, map);
+  out.activity = c.activity; out.rules = c.rules; out.agentType = map ? map.type : undefined;
   if (out.tool === 'TodoWrite' && Array.isArray(e.todos)) {
     out.todos = e.todos.map((t) => ({ content: str(t && t.content), status: str(t && t.status) }));
   } else if (out.tool === 'TaskCreate') {

@@ -12,7 +12,7 @@ export const SCHEMA = Object.freeze({
   hello: ['agent', 'model'],
   ping: [],
   state: ['state'],
-  tool: ['tool', 'subagent', 'call', 'resume'],
+  tool: ['tool', 'subagent', 'call', 'resume', 'activity'],
   tool_done: ['call', 'subagent'],
   task: ['title', 'done', 'total', 'subagent'],
   context: ['context_pct', 'tokens', 'subagent', 'context_tokens', 'context_limit', 'context_limit_kind'],
@@ -31,9 +31,13 @@ const tag = (id) => (id === undefined ? {} : { subagent: cleanLabel(String(id)) 
 // pair the start with its `tool_done`. `resume: true` marks a call still in flight re-sent after a 409 or a refused send:
 // the collector registers it as running and does not count it as a new call.
 export const MAX_CALL = 2147483647;
+// v1.4 (v15 K2): what a call was spent on, one of these; worked out in the session (lib/activity.js and the
+// controller). `rework` is the collector's own and never sent.
+export const ACTIVITIES = Object.freeze(['mail', 'spec', 'code', 'tests', 'review', 'setup', 'orientation', 'startup', 'other']);
 const callOf = (call) => (Number.isInteger(call) && call >= 1 && call <= MAX_CALL ? { call } : {});
-export const tool = (name, subagent, call, resume) => ({
+export const tool = (name, subagent, call, resume, activity) => ({
   v: 1, event: 'tool', tool: cleanToolName(name), ...tag(subagent), ...callOf(call), ...(resume && callOf(call).call ? { resume: true } : {}),
+  ...(ACTIVITIES.includes(activity) ? { activity } : {}),
 });
 export const toolDone = (call, subagent) => ({ v: 1, event: 'tool_done', ...callOf(call), ...tag(subagent) });
 export const task = (title, done, total, subagent) => ({
@@ -93,6 +97,7 @@ export function validate(m) {
       if (!s(out.tool, 64)) return null;
       if (out.call !== undefined && !isCall(out.call)) return null;
       if (out.resume !== undefined && (out.resume !== true || out.call === undefined)) return null;
+      if (out.activity !== undefined && !ACTIVITIES.includes(out.activity)) return null;
       break;
     case 'tool_done': if (!isCall(out.call)) return null; break;
     case 'task': if (!s(out.title, 80) || !Number.isInteger(out.done) || !Number.isInteger(out.total)) return null; break;

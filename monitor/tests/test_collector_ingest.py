@@ -209,6 +209,19 @@ class Lines(Base):
         self.post(ev("subagent_stop", subagent="x1"))
         self.assertIn(("agent_removed", {"id": "pipeworks/gmail_ingest"}), self.drained())
 
+    def test_a_call_s_activity_rides_on_its_tool_call(self):
+        # v15, K2 (protocol v1.4): tool.activity, one of the nine categories, is passed on with the call; `rework` is the
+        # collector's own and an unknown one drops the line, as any bad line
+        self.post(hello(), ev("tool", tool="Edit", activity="code"), ev("subagent_start", subagent="x1", name="review"),
+                  ev("tool", tool="Grep", subagent="x1", activity="review"), ev("tool", tool="Bash"))
+        calls = [d for e, d in self.drained() if e == "tool_call"]
+        self.assertEqual([(c["id"], c.get("activity")) for c in calls],
+                         [("pipeworks", "code"), ("pipeworks/review", "review"), ("pipeworks", None)])
+        dropped = self.fleet.status()["dropped"]
+        self.post(ev("tool", tool="Edit", activity="rework"), ev("tool", tool="Edit", activity="CANARY"))
+        self.assertEqual(self.fleet.status()["dropped"], dropped + 2)
+        self.assertEqual([e for e, _ in self.drained() if e == "tool_call"], [])
+
 
 class Subagents(Base):
     def test_object_ids_cap_and_heartbeat(self):
