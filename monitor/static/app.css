@@ -1262,9 +1262,12 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-history .htl-tick.model, #view-efficiency .ef-tick.model { border-color: var(--wait); }
 #view-history .htl-partial, #view-efficiency .ef-partial { position: absolute; bottom: 2px; font-size: 11px; color: var(--muted);
   border-left: 2px solid var(--bad); padding-left: 4px; white-space: nowrap; }
-#view-efficiency .ef-tl { position: relative; height: 40px; margin-bottom: 4px; }
-#view-efficiency .ef-tick { position: absolute; top: 20px; bottom: 0; border-left: 1px dashed var(--muted); padding-left: 3px;
-  font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+#view-efficiency .ef-tl { position: relative; height: 38px; margin-bottom: 4px; }
+#view-efficiency .ef-tick { position: absolute; top: 20px; bottom: 0; border-left: 1px dashed var(--muted); }
+#view-efficiency .ef-tick .ef-tl-l { position: absolute; left: 3px; font-family: var(--font-mono); font-size: 11px;
+  line-height: 14px; color: var(--muted); white-space: nowrap; }
+#view-history .htl-tick .htl-tl.flip, #view-efficiency .ef-tick .ef-tl-l.flip { left: auto; right: 3px; }
+#view-history .htl-tick .htl-tl, #view-efficiency .ef-tick .ef-tl-l { z-index: 1; background: var(--bg); padding-right: 3px; }
 #view-efficiency .ef-span { display: flex; gap: 6px; margin-bottom: 8px; }
 #view-efficiency .ef-span button { background: none; border: 1px solid var(--line); color: var(--muted); padding: 2px 10px; cursor: pointer; }
 #view-efficiency .ef-span button.on { color: var(--fg); border-color: var(--fg); }

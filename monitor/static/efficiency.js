@@ -17,21 +17,20 @@
   function section(title, kids) { return append(el("section", "ef-sec"), [el("h3", "ef-h", title)].concat(kids)); }
 
   // K9: the span the screen covers: 4 weeks (‹ › step four weeks) or All
-  var S = { doc: null, state: "idle", error: null, readAt: null, seq: 0, table: E.initial(), ctx: null, span: "4w", back: 0 };
+  var S = { doc: null, state: "idle", error: null, readAt: null, q: null, seq: 0, table: E.initial(), ctx: null, span: "4w", back: 0 };
   var DAY = 86400000;
-  function ymd(t) { var d = new Date(t); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0"); }
-  function query() {
-    if (S.span === "all") return "";
-    var to = Date.now() - S.back * 28 * DAY;
-    return "?from=" + ymd(to - 27 * DAY) + "&to=" + ymd(to);
-  }
+  // the page's synced clock and the factory's offset (app.js's ctx), the browser's when there is none yet
+  function nowMs() { return S.ctx && S.ctx.now ? S.ctx.now() : Date.now(); }
+  function offsetMin() { return S.ctx && S.ctx.offsetMin ? S.ctx.offsetMin() : 0; }
+  function query() { return E.spanQuery(S.span, S.back, nowMs(), offsetMin()); }
 
   function fetchDoc() {
     if (typeof fetch !== "function") return;
     var seq = ++S.seq;
     S.readAt = S.ctx ? S.ctx.mono() : 0;
+    S.q = query();
     if (!S.doc) S.state = "loading";
-    fetch("/api/efficiency" + query(), { cache: "no-store" }).then(function (r) {
+    fetch("/api/efficiency" + S.q, { cache: "no-store" }).then(function (r) {
       return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
         if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
         return j;
@@ -108,17 +107,25 @@
       append(wrap, [append(el("div", "ef-day"), [col, el("span", "ef-dl", b.day.slice(5))])]);
     });
     // K9: the phases and releases behind the bars, over the days they cover
-    var from = Date.parse(list[0].day + "T00:00:00Z"), to = Date.parse(list[list.length - 1].day + "T00:00:00Z") + DAY;
-    var g = E.timeline(d.timeline, from, to, Date.now(), 0);
+    var off = offsetMin() * 60000;
+    var from = Date.parse(list[0].day + "T00:00:00Z") - off, to = Date.parse(list[list.length - 1].day + "T00:00:00Z") + DAY - off;
+    var b0 = body();
+    var g = E.timeline(d.timeline, from, to, nowMs(), offsetMin(), (b0 && b0.clientWidth) || 0);
     var tl = el("div", "ef-tl");
+    tl.style.height = (24 + g.rows * 14) + "px";
     g.bands.forEach(function (b, i) {
       var n = el("a", "ef-band" + (i % 2 ? " alt" : ""), b.label);
       n.href = b.href; n.title = b.title; n.style.left = b.left.toFixed(2) + "%"; n.style.width = b.width.toFixed(2) + "%";
       tl.appendChild(n);
     });
     g.ticks.forEach(function (t) {
-      var n = el("span", "ef-tick " + t.kind, t.label);
+      var n = el("span", "ef-tick " + t.kind);
       n.title = t.title; n.style.left = t.pct.toFixed(2) + "%";
+      if (t.row !== null) {   // close labels stack in rows; with no room, the tick's title says it on hover
+        var lab = el("span", "ef-tl-l" + (t.flip ? " flip" : ""), t.label);
+        lab.style.top = (t.row * 14) + "px";
+        n.appendChild(lab);
+      }
       tl.appendChild(n);
     });
     if (g.partial) {
@@ -213,7 +220,11 @@
     else render();
   }
   function hide() { /* nothing runs while hidden */ }
-  function tick(ctx) { if (ctx && S.readAt !== null && ctx.mono() - S.readAt > RELOAD_MS) fetchDoc(); }
+  // re-read every RELOAD_MS, and when the window moves: the synced clock arrived after the first read, or the factory's
+  // day turned
+  function tick(ctx) {
+    if (ctx && S.readAt !== null && (ctx.mono() - S.readAt > RELOAD_MS || query() !== S.q)) fetchDoc();
+  }
 
   window.FleetEfficiency = { show: show, hide: hide, tick: tick };
 })();

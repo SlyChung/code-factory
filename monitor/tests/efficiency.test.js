@@ -129,3 +129,31 @@ test("K9: releases are ticks; two on one day share one, in release order; trials
   assert.equal(late.partial, null, "a window after the ledger began says nothing");
   assert.deepEqual(late.bands.map((b) => b.id), ["clock-g2"], "only what the window touches");
 });
+
+// ---- v15 review: the span's window is in the factory's days, from the page's synced clock
+test("the 4-week window ends on the factory's today, from the synced clock; ‹ steps four weeks; All has none", () => {
+  const now = Date.parse("2026-10-12T01:30:00Z");          // 21:30 on 11 Oct in a factory at UTC−4
+  assert.equal(E.spanQuery("4w", 0, now, -240), "?from=2026-09-14&to=2026-10-11");
+  assert.equal(E.spanQuery("4w", 1, now, -240), "?from=2026-08-17&to=2026-09-13");
+  assert.equal(E.spanQuery("4w", 0, now, 0), "?from=2026-09-15&to=2026-10-12");
+  assert.equal(E.spanQuery("all", 0, now, -240), "");
+});
+
+test("K9: labels of ticks close together stack in rows, past three rows hover only, and a label at the right edge turns left", () => {
+  const tl = { releases: [{ d: "2026-11-02", short: "v9", name: "a" }, { d: "2026-11-03", short: "v9.1", name: "b" }],
+    marks: [{ kind: "model", t: "2026-11-02T06:00:00Z", label: "builders: Sonnet → Haiku" },
+            { kind: "trial", t: "2026-11-02T12:00:00Z", label: "trial: builders.review on haiku" },
+            { kind: "trial", t: "2026-11-09T12:00:00Z", label: "trial ends: builders.review" },
+            { kind: "trial", t: "2026-11-02T18:00:00Z", label: "trial ends: builders.review" }] };
+  const g = E.timeline(tl, T, T + 10 * DAYMS, T + 10 * DAYMS, 0, 800);
+  const by = (l) => g.ticks.filter((t) => t.label === l);
+  const rows = g.ticks.slice().sort((a, b) => a.pct - b.pct).map((t) => [t.label, t.row]);
+  // 800 px: a label is about 6.6 px a character; each goes on the lowest row it fits, else hover only
+  assert.deepEqual(rows, [["v9", 0], ["builders: Sonnet → Haiku", 1], ["trial: builders.review on haiku", 0],
+    ["trial ends: builders.review", 2], ["v9.1", null], ["trial ends: builders.review", 0]]);
+  assert.equal(by("v9")[0].flip, false);
+  assert.equal(g.ticks.find((t) => t.pct > 80).flip, true, "a label that would run past the right edge sits left of its tick");
+  assert.equal(g.rows, 3);
+  const plain = E.timeline(tl, T, T + 10 * DAYMS, T + 10 * DAYMS, 0);
+  assert.ok(plain.ticks.every((t) => t.row === 0 && t.flip === false), "no width given: one row, as before");
+});

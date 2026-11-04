@@ -140,8 +140,28 @@
     var m = /^v([0-9]{1,4})(?:\.([0-9]{1,4}))?$/.exec(name || "");
     return m ? [+m[1], m[2] === undefined ? -1 : +m[2]] : [-1, -1];
   }
-  function timeline(tl, fromMs, toMs, nowMs, offsetMin) {
-    var out = { bands: [], ticks: [], partial: null };
+  var LABEL_PX = 6.6, LABEL_PAD = 10, LABEL_ROWS = 3;
+  // widthPx (the chart's width, optional): each tick's label goes on the lowest of LABEL_ROWS rows where it does not
+  // run into the label before it (row null: no room, its title on hover only); a label that would run past the right
+  // edge sits left of its tick (flip). Without a width, every label is on row 0, as before.
+  function placeLabels(out, widthPx) {
+    var order = out.ticks.slice().sort(function (a, b) { return a.pct - b.pct; });
+    var ends = [];
+    order.forEach(function (t) {
+      t.row = 0; t.flip = false;
+      if (!widthPx) return;
+      var w = (String(t.label).length * LABEL_PX + LABEL_PAD) / widthPx * 100;
+      t.flip = t.pct + w > 100;
+      var a = t.flip ? t.pct - w : t.pct;
+      t.row = null;
+      for (var r = 0; r < LABEL_ROWS; r++) {
+        if (ends[r] === undefined || ends[r] <= a) { t.row = r; ends[r] = a + w; break; }
+      }
+    });
+    out.rows = widthPx ? Math.max(1, ends.length) : 1;
+  }
+  function timeline(tl, fromMs, toMs, nowMs, offsetMin, widthPx) {
+    var out = { bands: [], ticks: [], partial: null, rows: 1 };
     if (!tl) return out;
     var off = (offsetMin || 0) * 60000, span = toMs - fromMs;
     var dayMs = function (d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - off; };
@@ -172,6 +192,7 @@
       if (isNaN(t) || t < fromMs || t >= toMs) return;
       out.ticks.push({ kind: m.kind, pct: pctOf(t), label: m.label, title: m.label });
     });
+    placeLabels(out, widthPx);
     var since = Date.parse(tl.ledger_since || "");
     if (!isNaN(since) && since > fromMs && since < toMs) {
       out.partial = { pct: pctOf(since), text: "the ledger starts here: before it, the meter and the base measures only" };
@@ -179,7 +200,16 @@
     return out;
   }
 
-  var api = { ACTIVITIES: ACTIVITIES, timeline: timeline, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, initial: initial,
+  // The span's query: 4 weeks ending on the factory's today (back: how many four-week steps earlier), or "" for All.
+  // nowMs: the page's synced clock; offsetMin: the factory's offset east of UTC, so the days are the factory's.
+  function spanQuery(span, back, nowMs, offsetMin) {
+    if (span === "all") return "";
+    var day = function (t) { return new Date(t + (offsetMin || 0) * 60000).toISOString().slice(0, 10); };
+    var to = nowMs - (back || 0) * 28 * 86400000;
+    return "?from=" + day(to - 27 * 86400000) + "&to=" + day(to);
+  }
+
+  var api = { ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

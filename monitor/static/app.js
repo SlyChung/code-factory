@@ -132,9 +132,12 @@
     if (window.FleetBoard) { if (r.view === "board") window.FleetBoard.show(boardCtx, r.id); else window.FleetBoard.hide(); }
     if (window.FleetRoadmap) { if (r.view === "roadmap") window.FleetRoadmap.show(boardCtx); else window.FleetRoadmap.hide(); }
     // v15: the Efficiency screen reads its own document, /api/efficiency
-    if (window.FleetEfficiency) { if (r.view === "efficiency") window.FleetEfficiency.show(healthCtx); else window.FleetEfficiency.hide(); }
+    if (window.FleetEfficiency) { if (r.view === "efficiency") window.FleetEfficiency.show(effCtx); else window.FleetEfficiency.hide(); }
   }
   var healthCtx = { mono: function () { return window.performance.now(); } };
+  // v15: Efficiency's span ends on the factory's today by the synced clock (the browser's until the first snapshot)
+  var effCtx = { mono: healthCtx.mono, now: function () { return cur ? nowMs() : Date.now(); },
+    offsetMin: function () { return cur ? cur.offsetMin : 0; } };
   var boardCtx = { mono: function () { return window.performance.now(); },
     subjectOf: function (id) {
       var m = cur && Array.isArray(cur.snap.mail) ? cur.snap.mail.find(function (x) { return x.id === id; }) : null;
@@ -1146,7 +1149,7 @@
   function drawTimeline(host, tl, from, to, now) {
     while (host.firstChild) host.removeChild(host.firstChild);
     if (!tl || !window.EfficiencyLogic) return;
-    var g = window.EfficiencyLogic.timeline(tl, from, to, now, cur ? cur.offsetMin : 0);
+    var g = window.EfficiencyLogic.timeline(tl, from, to, now, cur ? cur.offsetMin : 0, host.clientWidth || 0);
     g.bands.forEach(function (b, i) {
       var n = el("a", "htl-band" + (i % 2 ? " alt" : ""), b.label);
       n.href = b.href; n.title = b.title;
@@ -1156,7 +1159,11 @@
     g.ticks.forEach(function (t) {
       var n = el("span", "htl-tick " + t.kind);
       n.title = t.title; n.style.left = r2(t.pct) + "%";
-      n.appendChild(el("span", "htl-tl", t.label));
+      if (t.row !== null) {   // close labels stack in rows; with no room, the tick's title says it on hover
+        var lab = el("span", "htl-tl" + (t.flip ? " flip" : ""), t.label);
+        lab.style.top = (20 + t.row * 14) + "px";
+        n.appendChild(lab);
+      }
       host.appendChild(n);
     });
     if (g.partial) {
@@ -2011,7 +2018,7 @@
     if (viewIs("health") && window.FleetHealth) window.FleetHealth.tick(healthCtx);
     if (viewIs("board") && window.FleetBoard) window.FleetBoard.tick(boardCtx);
     if (viewIs("roadmap") && window.FleetRoadmap) window.FleetRoadmap.tick(boardCtx);
-    if (viewIs("efficiency") && window.FleetEfficiency) window.FleetEfficiency.tick(healthCtx);
+    if (viewIs("efficiency") && window.FleetEfficiency) window.FleetEfficiency.tick(effCtx);
     Object.keys(removing).forEach(function (id) {
       if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row
     });
