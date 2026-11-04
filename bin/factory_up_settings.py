@@ -81,7 +81,8 @@ def settings(config):
 
 def roster(config):
     for stem, agent in config.agents.items():
-        yield (stem, config.at_root(agent["dir"]), config.env_name(stem) or "-", agent["model"], agent["type"])
+        import fleetmodels   # v15 (K6): a running trial's model
+        yield (stem, config.at_root(agent["dir"]), config.env_name(stem) or "-", fleetmodels.agent_model(config, stem), agent["type"])
 
 
 def activity(config, stem):

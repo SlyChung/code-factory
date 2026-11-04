@@ -15,6 +15,7 @@ own Unix socket file, the history database (--history-db, metadata only, mode 06
 import argparse
 import hmac
 import json
+import math
 import mimetypes
 import os
 import queue
@@ -695,11 +696,20 @@ def build_parser():
     return ap
 
 
+def trials_brief(config):
+    """v15 (K6): the model trials running ([{agent, sub, during, before, left}], left in whole days, rounded up)."""
+    import fleetmodels
+    now = fleetmodels.now()
+    return [{"agent": t.get("agent"), "sub": t.get("sub"), "during": t.get("during"), "before": t.get("before"),
+             "left": max(0, int(math.ceil((t.get("end", now) - now) / 86400.0)))} for t in fleetmodels.running(config)]
+
+
 def kit_standing(config):
-    """v14 (K6): Health's `kit vM · latest vN · K behind`, from the kit checkout's tags (bin/fleetkit.behind)."""
+    """v14 (K6): Health's `kit vM · latest vN · K behind`, from the kit checkout's tags (bin/fleetkit.behind); v15: and
+    the model trials running."""
     def standing():
         import fleetkit
-        return fleetkit.behind(config)
+        return dict(fleetkit.behind(config), trials=trials_brief(config))
     return standing
 
 

@@ -167,7 +167,7 @@ def expand(config, manifest, release=None):
                 if os.path.isabs(expect) or ".." in expect.split("/"):
                     refuse("manifest: change %d: same_as names a kit file by its path in the kit, not %r" % (n, expect))
                 try:
-                    item["want"] = kit_file(release, expect)
+                    item["want"] = wanted_bytes(config, path, kit_file(release, expect))
                 except (OSError, FileNotFoundError):
                     refuse("manifest: change %d: the kit has no %s" % (n, expect))
             out.append(item)
@@ -186,6 +186,22 @@ def read_manifest_at(release):
     if manifest.get("release") != release:
         lib().refuse("manifest upgrades/%s.toml says release %r" % (release, manifest.get("release")))
     return manifest
+
+
+def wanted_bytes(config, path, raw):
+    """v15 (K6): a trade's subagent definition is the release's file with the model in force on its one `model:` line
+    (agents.<stem>.subagent_models, or a running trial); any other file is the release's, byte for byte."""
+    import fleetmodels
+    name = fleetmodels.definition_of(path)
+    if name is None:
+        return raw
+    real = os.path.realpath(path)
+    for stem, a in config.agents.items():
+        if a["type"] == "trade" and real == os.path.realpath(os.path.join(config.at_root(a["dir"]), ".claude", "agents",
+                                                                          name + ".md")):
+            model = fleetmodels.subagent_model(config, stem, name)
+            return raw if model is None else fleetmodels.with_model(raw.decode("utf-8"), model).encode("utf-8")
+    return raw
 
 
 def read_back(change):

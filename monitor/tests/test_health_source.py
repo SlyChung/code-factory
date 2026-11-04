@@ -564,6 +564,22 @@ class KitBehind(Base):
         self.assertIsNone(src.doc["kit"])
 
 
+class KitTrials(unittest.TestCase):
+    """v15, K6: the collector's kit standing carries the trials running, with their days left, for Health."""
+
+    def test_the_standing_carries_the_trials(self):
+        import collector
+        import fleetmodels
+        cfg = object()
+        real = (fleetmodels.running, fleetmodels.now)
+        self.addCleanup(lambda: (setattr(fleetmodels, "running", real[0]), setattr(fleetmodels, "now", real[1])))
+        fleetmodels.now = lambda: 1000.0
+        fleetmodels.running = lambda config, at=None: [{"agent": "builders", "sub": None, "during": "haiku",
+                                                        "before": "sonnet", "start": 0.0, "end": 1000.0 + 1.5 * 86400}]
+        got = collector.trials_brief(cfg)
+        self.assertEqual(got, [{"agent": "builders", "sub": None, "during": "haiku", "before": "sonnet", "left": 2}])
+
+
 class TaskIds(Base):
     """W5 (v11): letters carry their task's ID (hooks/mailnames.py); Health counts the letter files that do."""
 

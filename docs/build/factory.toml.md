@@ -93,6 +93,7 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 | `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for vault, `sonnet` otherwise |
 | `context` | by type (BRIEF) | 400000; 500000 for a trade |
+| `subagent_models` | none (v15): a trade's subagent's model, `{ review = "haiku" }` (`test-maker`, `implementation`, `review`, `triage`; `opus`, `sonnet`, `haiku`, `fable` or `inherit`). `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
 | `branch` | `"main"` | a trade's: the branch its repositories' merge trigger watches (v10); a commit or merge there pokes the inspector |

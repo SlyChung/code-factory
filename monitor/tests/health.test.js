@@ -226,3 +226,14 @@ test("v14.2 K1: an upgrade named for a release is labelled by it, and one day's 
   assert.deepEqual(Q.ups.map((u) => "v" + u.v + " " + u.short), ["v1 Rebuild", "v13 v13", "v14 v14", "v14.2 v14.2", "v14.10 v14.10"]);
   assert.equal(H.card(Q, Q.ups[3]).kicker.split(" · ")[0], "v14.2");
 });
+
+test("v15 K6: a trial running shows on Health with its days left", () => {
+  const d = sample();
+  d.kit = { release: "v15", latest: "v15", behind: 0, missed: [],
+    trials: [{ agent: "builders", sub: null, during: "haiku", before: "sonnet", left: 2 },
+             { agent: "builders", sub: "review", during: "haiku", before: "inherit", left: 1 }] };
+  assert.deepEqual(H.prepare(d).kit.trials, ["trial: builders runs haiku (its own sonnet), 2 days left",
+    "trial: builders.review runs haiku (its own inherit), 1 day left"]);
+  d.kit.trials = [];
+  assert.deepEqual(H.prepare(d).kit.trials, []);
+});

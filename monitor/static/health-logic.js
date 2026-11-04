@@ -68,7 +68,12 @@
   function kitStanding(k) {
     if (!k) return null;
     return { line: "kit " + (k.release || "none") + " · latest " + (k.latest || "none") + " · " +
-      (k.behind ? k.behind + " behind" : "up to date"), missed: k.missed || [] };
+      (k.behind ? k.behind + " behind" : "up to date"), missed: k.missed || [],
+      // v15 (K6): each model trial running, with its days left
+      trials: (k.trials || []).map(function (t) {
+        return "trial: " + t.agent + (t.sub ? "." + t.sub : "") + " runs " + t.during + " (its own " + t.before + "), " +
+          t.left + (t.left === 1 ? " day" : " days") + " left";
+      }) };
   }
   function index(days) { var o = {}; days.forEach(function (r) { o[r.d] = r; }); return o; }
   function inForce(u) { return u.kind !== "other" && !u.proposed; }
