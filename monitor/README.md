@@ -39,6 +39,8 @@ refuses path traversal, and answers nothing else except the handled POST below (
 `http://localhost:PORT/` and use the Strips / Wall / Lanes / History / Mail tabs.
 
     python3 tools/serve_sample.py --moment history --history-week   # History at Sun 11 Oct 19:18:04, a whole week
+                                                                    # (and Efficiency: four weeks of a synthetic ledger;
+                                                                    # History's All, with phases and releases)
 
 `--moment history` serves the snapshot moved to the history sample's moment (every agent and mail time shifted by the
 same amount; usage from the history sample: 47.9 %), the moment the Lanes and History references show and where the
