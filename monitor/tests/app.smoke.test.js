@@ -1251,12 +1251,17 @@ test("stage 4: History is the fifth tab; it reads 7 d at 60-minute bins by defau
   assert.match(t, /readings: live rate limits \d+ · meter \d+/, "each point's source, counted");
   assert.deepEqual(cls(hb(h.ids), "lbls")[0].children.map((c) => c.textContent), ["Tue 06", "Wed 07", "Thu 08", "Fri 09", "Sat 10", "Sun 11"]);
   const chart = cls(hb(h.ids), "hchart")[0];
+  // v15 re-review: the timeline has its own strip above the plot, so its labels never sit on the chart's own
+  const strip = cls(hb(h.ids), "htl")[0];
+  assert.ok(strip && !chart.all((x) => x === strip).length, "the timeline is not inside the plot");
+  assert.ok(cls(hb(h.ids), "htlrow")[0] && cls(hb(h.ids), "htlrow")[0].all((x) => x === strip).length, "it is a row of its own");
   assert.equal(chart.getAttribute("role"), "img");
   assert.match(chart.getAttribute("aria-label"), /^Weekly usage 47\.9% against the 87% target line, \+3\.2 pts ahead of pace/);
   // the weekly reset: both lines drop to 0 there, a marker labelled with its time
   const resets = cls(hb(h.ids), "reset");
   assert.equal(resets.length, 1);
   assert.equal(text(resets[0]), "Weekly reset · Thu 08 Oct 05:00");
+  assert.ok(!resets[0].className.split(" ").includes("flip"), "mid-chart, its label stays on its right")
   const used = svgCls(h.ids, "u-line")[0].getAttribute("d");
   assert.equal((used.match(/M/g) || []).length, 2, "the used line breaks at the reset");
   assert.equal((svgCls(h.ids, "u-target")[0].getAttribute("d").match(/M/g) || []).length, 2, "one target line per week");
@@ -1867,6 +1872,9 @@ test("v15 K9: History's 4 weeks and All read daily bins; All starts at the first
   const earlier = hb(h.ids).all((n) => n.tag === "button" && n.getAttribute("aria-label") === "Earlier")[0];
   const later = hb(h.ids).all((n) => n.tag === "button" && n.getAttribute("aria-label") === "Later")[0];
   btn("4 weeks").fire("click"); await h.settle();
+  // v15 re-review: a reset marker near the right edge puts its label on its left, so a phone never scrolls sideways
+  const rs = cls(hb(h.ids), "reset");
+  assert.ok(rs.length >= 1 && rs.every((r) => r.className.split(" ").includes("flip")), "the 8 Oct reset sits near the right edge");
   let q = new URL("http://x" + h.asked.at(-1)).searchParams;
   assert.equal(q.get("bin"), "1440");
   assert.equal(Date.parse(q.get("to")) - Date.parse(q.get("from")), 28 * 864e5);

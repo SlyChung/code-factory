@@ -1113,8 +1113,11 @@
     h.brk = el("span", "hbrk"); h.brkL = el("span"); h.brk.appendChild(h.brkL);
     h.rd = el("div", "hrd"); h.rdK = el("span", "hrk"); h.rdB = el("b"); h.rdT = el("span");
     append(h.rd, [h.rdK, h.rdB, h.rdT]);
-    h.tl = el("div", "htl");      // v15 (K9): phases as bands, releases, trials and model changes as ticks
-    append(h.chart, [h.tl].concat(h.hg).concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.projL, h.brk, h.rd]));
+    // v15 (K9): phases as bands, releases, trials and model changes as ticks, in a strip of their own above the plot
+    // (the re-review: inside it, their labels sat on the chart's own)
+    h.tl = el("div", "htl");
+    var tlrow = append(el("div", "hrow htlrow"), [el("div"), h.tl, el("div")]);
+    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.projL, h.brk, h.rd]));
     h.sUsed = el("b"); h.sNeed = el("b"); h.s3 = el("b"); h.sProj = el("b");
     h.projRow = append(el("span"), [document.createTextNode("projects "), h.sProj, document.createTextNode(" at reset")]);
     var ssum = append(el("div", "hssum"), [el("span", "hk", "In this span"), append(el("span"), [document.createTextNode("used "), h.sUsed]),
@@ -1138,7 +1141,7 @@
     h.colh = el("span", "hcolh");
     append(arow, [el("div"), h.ticks, h.colh]);
     h.rowsHost = el("div", "hrows");
-    append(sec, [h.note, urow, brow, arow, h.rowsHost]);
+    append(sec, [h.note, tlrow, urow, brow, arow, h.rowsHost]);
     append(body, [bar, sec]);
     // the highlighted column follows the pointer (or a tap) over the chart, the burn bars and every row.
     [h.chart, h.burn].forEach(function (n) { hoverOn(n); });
@@ -1150,6 +1153,7 @@
     while (host.firstChild) host.removeChild(host.firstChild);
     if (!tl || !window.EfficiencyLogic) return;
     var g = window.EfficiencyLogic.timeline(tl, from, to, now, cur ? cur.offsetMin : 0, host.clientWidth || 0);
+    host.style.height = (g.bands.length || g.ticks.length || g.partial) ? (24 + g.rows * 14) + "px" : "0px";
     g.bands.forEach(function (b, i) {
       var n = el("a", "htl-band" + (i % 2 ? " alt" : ""), b.label);
       n.href = b.href; n.title = b.title;
@@ -1161,7 +1165,7 @@
       n.title = t.title; n.style.left = r2(t.pct) + "%";
       if (t.row !== null) {   // close labels stack in rows; with no room, the tick's title says it on hover
         var lab = el("span", "htl-tl" + (t.flip ? " flip" : ""), t.label);
-        lab.style.top = (20 + t.row * 14) + "px";
+        lab.style.top = (t.row * 14) + "px";
         n.appendChild(lab);
       }
       host.appendChild(n);
@@ -1292,6 +1296,9 @@
     // reset markers, the now edge and the ahead/behind bracket
     syncSpans(h.resets, geo.resets, "hmk reset", function (dn, r) {
       setLeft(dn, r2(r.pct));
+      // near the right edge (v15's 4 weeks puts a reset there) the label sits on the marker's left, never off the page
+      var cn = "hmk reset" + (r.pct > 70 ? " flip" : "");
+      if (dn.className !== cn) dn.className = cn;
       if (!dn._rl) {   // "Weekly reset" and, beside it (hidden on a phone), " · Thu 08 Oct 05:00"
         dn._rl = el("span", "rl");
         dn.appendChild(append(el("span"), [document.createTextNode("Weekly reset"), dn._rl]));
