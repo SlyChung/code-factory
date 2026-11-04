@@ -20,14 +20,14 @@ export const fromTaskCreateResult = (r, e) => {
   const t = r && r.result && r.result.task;
   return t ? { id: str(t.id), subject: str(t.subject), agentId: str(e && e.agentId) } : null;
 };
-export const fromTurnComplete = (e) => {
-  const u = e && e.usage;
-  return {
-    agentId: str(e && e.agentId),
-    input: u ? num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens) : 0,
-    output: u ? num(u.output_tokens) : 0,
-  };
-};
+// v1.4: the uncached input, the output, and the cache reads and writes apart (v1.3 folded the cache into input).
+const usageOf = (u) => ({
+  input: u ? num(u.input_tokens) : 0,
+  output: u ? num(u.output_tokens) : 0,
+  cacheRead: u ? num(u.cache_read_input_tokens) : 0,
+  cacheWrite: u ? num(u.cache_creation_input_tokens) : 0,
+});
+export const fromTurnComplete = (e) => ({ agentId: str(e && e.agentId), ...usageOf(e && e.usage) });
 const pos = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : undefined);
 export const fromMeasure = (e) => ({
   percent: e && e.context && typeof e.context.percent === 'number' ? e.context.percent : undefined,
@@ -63,14 +63,7 @@ export const fromUsage = (u) => {
 };
 // turn.step: the step INPUT's agentId and the RESULT's usage counts only. The result's `answer`, `toolUses`
 // and `serverToolUses` (text and arguments) are never read.
-export const fromStep = (e, r) => {
-  const u = r && r.usage;
-  return {
-    agentId: str(e && e.agentId),
-    input: u ? num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens) : 0,
-    output: u ? num(u.output_tokens) : 0,
-  };
-};
+export const fromStep = (e, r) => ({ agentId: str(e && e.agentId), ...usageOf(r && r.usage) });
 export const fromNotification = (e) => ({ type: str(e && e.notification_type) });
 export const fromSubagent = (e) => ({ id: str(e && e.agent_id), type: str(e && e.agent_type) });
 export const fromSessionEnd = (e) => ({ reason: str(e && e.reason) });

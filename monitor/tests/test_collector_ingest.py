@@ -93,6 +93,16 @@ class Lines(Base):
         self.assertEqual((a["tool"], a["context_pct"]), ("Bash", 22))
         self.assertEqual(a["task"], {"title": "Ingest the archive", "done": 6, "total": 9})
         self.assertEqual(a["tokens"], {"input": 1200, "output": 340})
+        # v15 (protocol v1.4): the cache reads and writes, apart from input, are kept; anything else in tokens is not
+        self.post(ev("context", context_pct=23, tokens={"input": 1300, "output": 350, "cache_read": 9000, "cache_write": 70,
+                                                        "junk": 1}))
+        self.assertEqual(self.agents()["pipeworks"]["tokens"],
+                         {"input": 1300, "output": 350, "cache_read": 9000, "cache_write": 70})
+        dropped = self.fleet.status()["dropped"]
+        self.post(ev("context", context_pct=23, tokens={"input": 1, "output": 1, "cache_read": -1}))   # dropped, as any bad line
+        self.assertEqual(self.fleet.status()["dropped"], dropped + 1)
+        self.assertEqual(self.agents()["pipeworks"]["tokens"]["cache_read"], 9000)
+        self.post(ev("context", context_pct=22, tokens={"input": 1200, "output": 340}))
         self.assertIsNone(a["waiting_message_id"])
         self.assertEqual(set(a), {"id", "name", "kind", "parent", "model", "state", "task", "tool", "tool_running", "context_pct", "context_tokens", "context_limit", "context_limit_kind",
                                   "last_update", "state_since", "waiting_message_id", "history", "tokens"})

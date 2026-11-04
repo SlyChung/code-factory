@@ -4,7 +4,7 @@ A small, content-free Claude Code mod (a plugin whose JavaScript hooks run insid
 reports one agent's state to the fleet-monitor collector. It is loaded into every agent's session by
 `bin/factory-up` when `launcher.plugin_dirs` names it (`"<kit>/monitor/mod"`).
 
-## What it sends (wire protocol v1.3)
+## What it sends (wire protocol v1.4)
 
 Newline-delimited UTF-8 JSON, every object `{"v":1,"event":...,"session":"<id>"}`, at most 4096 bytes a line.
 **Every line carries `session`** (random 24 hex per process, `[A-Za-z0-9_-]`, <= 64 chars), because requests are
@@ -18,7 +18,7 @@ independent. Only these events and fields:
 | `tool` | tool NAME only (<= 64 chars); optional `subagent` (v1.2) = the id of the subagent whose loop made the call; `call` (v1.3) = this module's own sequence number for the call (1, 2, 3 ...; never the engine's `tool_use_id`); `resume: true` (v1.3) only on a call still in flight that is re-sent after a refused send (see Transport) |
 | `tool_done` | (v1.3) `call` of a call whose `tool.call` hook has settled (answered or failed); optional `subagent`. Nothing about the result |
 | `task` | `title` (<= 80 chars, control chars stripped), `done`, `total`; optional `subagent` (v1.2): that subagent's own task list |
-| `context` | `context_pct` 0-100, `tokens.input`, `tokens.output` (session totals; cache reads/writes folded into input); optional `subagent` (v1.2): that subagent's own usage, never added to the parent's. v1.3: `context_tokens` (the live window's input tokens: `session.measure`'s `context.tokens`), `context_limit` + `context_limit_kind` (`compaction` or `window`, see "Context limit"); `context_pct` is then tokens / limit (capped at 100), and absent while tokens are unknown |
+| `context` | `context_pct` 0-100, `tokens.input`, `tokens.output` (session totals); v1.4: `tokens.cache_read` and `tokens.cache_write` (the cache reads and writes, apart: `input` is then the uncached input only; v1.3 folded them into input), and a `context` line after each main-loop request, so the collector can give a request's tokens to the call before it; optional `subagent` (v1.2): that subagent's own usage, never added to the parent's. v1.3: `context_tokens` (the live window's input tokens: `session.measure`'s `context.tokens`), `context_limit` + `context_limit_kind` (`compaction` or `window`, see "Context limit"); `context_pct` is then tokens / limit (capped at 100), and absent while tokens are unknown |
 | `subagent_start` / `subagent_stop` | `subagent` id, `name` (the agent TYPE, e.g. `Explore`); `subagent_start` also carries `task` = the subagent's `description` from `$.agent.list()` (cleaned, <= 80 chars). That description is the only subagent text ever sent |
 | `rate_limit` | (v1.3, stage 4) `window: 'seven_day'`, `pct` (0-100, one decimal), optional `resets_at` (ISO): the account's weekly usage as the engine reports it (`session.measure` / `$.session.usage()` `rateLimits`, the `seven_day` entry only; `five_hour` and spend limits are not sent). Sent when the figure or the reset time changes, and with hello after a refused send |
 | `bye` | none |
@@ -109,8 +109,8 @@ Read from the declaration file, `/tmp/claude-1000/bundled-skills/2.1.296/<hash>/
 | `session.start` | none | init; hello + state are sent at once |
 | `session.end` | `reason` | `bye` (not on `clear`) |
 | `turn.start` | none | state `working` |
-| `turn.step` | `agentId` of the step; the RESULT's `usage` counts only (a streaming hook that forwards every chunk and the result untouched; ignores main-loop steps) | subagent tokens and context |
-| `turn.complete` | `agentId`, `usage.{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` | state `idle` (main loop), token session totals (input includes cache reads/writes) |
+| `turn.step` | `agentId` of the step; the RESULT's `usage` counts only (a streaming hook that forwards every chunk and the result untouched) | subagent tokens and context; v1.4: the main loop's tokens per request |
+| `turn.complete` | `agentId`, `usage.{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` | state `idle` (main loop); the turn's tokens only when none of its requests was counted from `turn.step` |
 | `session.measure` | `context.percent`, `context.window`, `context.tokens` | `context_pct`, `context_tokens`; a new window re-reads the limit |
 | `tool.call` | `tool`, `agentId`; `todos[].{content,status}` for TodoWrite; `subject`, `taskId`, `status` for TaskCreate/TaskUpdate; TaskCreate result `result.task.{id,subject}`. The hook now awaits `next(e)` for every tool (to see the call end) and hands its result, or its rejection, back unchanged; nothing of the result is read except TaskCreate's `result.task.{id,subject}` as before | `tool` event (with `call`), `tool_done` when `next(e)` settles, task title and counts |
 | `classic.PermissionRequest` | none | state `waiting` |
@@ -130,7 +130,7 @@ Other `$` calls: `$.agent.list` (subagent description, type, status), `$.session
 - Removal: `SubagentStop` sends `subagent_stop`; so does a status of `completed`, `failed` or `killed` (or the list no longer naming a row it named before), checked on hook events (at most once a second), after a subagent's `turn.complete` (plus one recheck 2 s later) and on each ping. The collector also drops a subagent with no event of its own for the session timeout.
 - A subagent's tokens are summed from its `turn.step` usage (one request each) and, for a turn with no step seen, from `turn.complete`; they never enter the parent's count. Its `context_pct` is its latest request's input size over the main loop's context window (`session.measure`, else 200000): an estimate, since the subagent's own model window is not known.
 - Data rule: never sent are the Agent call's `prompt`, any argument, result or answer. `mod/test/subagents.test.js` fails if a wire line carries `prompt`, a `description` key, or text from any argument.
-- Token counts come from `turn.complete` (summed per turn), not `turn.step`; a streaming hook was avoided on purpose.
+- Token counts (v1.4) come from `turn.step`, one request at a time, for the main loop as for a subagent; `turn.complete` adds a turn's usage only when none of its steps was seen.
 - Calls in flight (v1.3) are forgotten when the main loop's turn completes (a background tool returns at once, so none
   can still be running), when their subagent row ends (no `tool_done` is sent for a removed row), and past 64 at once
   (oldest first).

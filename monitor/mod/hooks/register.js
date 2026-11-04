@@ -55,11 +55,11 @@ export const register = (on) => {
   on('session.end', ($, e, next) => { note($, 'session.end', () => X.fromSessionEnd(e)); return next(e); });
   on('turn.start', ($, e, next) => { note($, 'turn.start', () => ({})); return next(e); });
   on('turn.complete', ($, e, next) => { note($, 'turn.complete', () => X.fromTurnComplete(e)); return next(e); });
-  // The one streaming hook: it forwards every chunk and the result untouched and reads only the usage counts of a
-  // step that ran inside a subagent's loop (a main-loop step is ignored).
+  // The one streaming hook: it forwards every chunk and the result untouched and reads only the step's usage counts
+  // (v1.4: the main loop's steps too, so its tokens arrive per request).
   on('turn.step', async function* ($, e, next) {
     const r = yield* next(e);
-    if (e && e.agentId) note($, 'turn.step', () => X.fromStep(e, r));
+    note($, 'turn.step', () => X.fromStep(e, r));
     return r;
   });
   on('session.measure', ($, e, next) => { note($, 'session.measure', () => X.fromMeasure(e)); return next(e); });

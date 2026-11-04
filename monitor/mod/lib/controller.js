@@ -28,7 +28,8 @@ export class Controller {
     this.sessionId = sessionId;
     this.sm = new StateMachine();
     this.tasks = new TaskTracker();
-    this.tokens = { input: 0, output: 0 };
+    this.tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    this.stepSeen = false;       // v1.4: a main-loop request was counted from turn.step this turn
     this.pct = undefined;
     this.model = null;
     this.agent = null;
@@ -157,7 +158,9 @@ export class Controller {
   // with autocompactSource other than 'auto'); else the model's context window. context_pct is tokens / limit when both
   // are known, else session.measure's own percent (tokens / window).
   _win() { return this.limit ? { tokens: this.ctxTokens, limit: this.limit.value, kind: this.limit.kind } : { tokens: this.ctxTokens }; }
-  _contextMsg() { return M.context(this.pct, this.tokens.input, this.tokens.output, undefined, this._win()); }
+  _contextMsg() { return M.context(this.pct, this.tokens.input, this.tokens.output, undefined, this._win(), this.tokens); }
+  // v1.4: a request's or a turn's usage, added to a token total
+  static _add(t, d) { t.input += d.input; t.output += d.output; t.cacheRead += d.cacheRead || 0; t.cacheWrite += d.cacheWrite || 0; }
   _emitContext() { if (this.pct !== undefined || this.limit) this._emit(this._contextMsg()); }
   // v1.3: the weekly rate limit, sent when its percentage or reset time changed
   _rate(r) {
@@ -197,7 +200,7 @@ export class Controller {
     if (this.subs.size >= MAX_SUBS) return null;
     const sub = {
       id, name: type || 'agent', desc, tasks: new TaskTracker(), lastTask: null,
-      tokens: { input: 0, output: 0 }, pct: undefined, stepSeen: false, inList: false,
+      tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, pct: undefined, stepSeen: false, inList: false,
     };
     this.subs.set(id, sub);
     this._emit(M.subagentStart(id, sub.name, desc));
@@ -264,7 +267,7 @@ export class Controller {
   // for the percentage and no limit is sent.
   _subContextMsg(sub) {
     const win = this.limit ? { tokens: sub.ctxTokens, limit: this.limit.value, kind: this.limit.kind } : { tokens: sub.ctxTokens };
-    return M.context(sub.pct, sub.tokens.input, sub.tokens.output, sub.id, win);
+    return M.context(sub.pct, sub.tokens.input, sub.tokens.output, sub.id, win, sub.tokens);
   }
   _emitSubContext(sub) { if (sub.pct !== undefined) this._emit(this._subContextMsg(sub)); }
   _pctOf(tokens) { return (tokens / ((this.limit && this.limit.value) || this.window || DEFAULT_WINDOW)) * 100; }
@@ -280,13 +283,14 @@ export class Controller {
 
   // A subagent's tokens are its own: summed per step (turn.step), never added to the parent's count.
   // turn.complete adds a turn's usage only when none of that turn's steps was seen.
-  async _subUsage(id, input, output, fromStep) {
+  async _subUsage(id, d, fromStep) {
     const sub = await this._sub(id);
     if (!sub) return;
     if (fromStep) sub.stepSeen = true;
     else if (sub.stepSeen) { sub.stepSeen = false; return; }
-    sub.tokens.input += input; sub.tokens.output += output;
-    if (fromStep || sub.pct === undefined) { sub.pct = Math.max(0, Math.min(100, this._pctOf(input))); sub.ctxTokens = input; }
+    Controller._add(sub.tokens, d);
+    const window = d.input + (d.cacheRead || 0) + (d.cacheWrite || 0);   // the request's whole input: its context
+    if (fromStep || sub.pct === undefined) { sub.pct = Math.max(0, Math.min(100, this._pctOf(window))); sub.ctxTokens = window; }
     this._emitSubContext(sub);
   }
 
@@ -310,20 +314,28 @@ export class Controller {
       case 'session.end':
         if (d.reason === 'clear') { this.tasks.reset(); this.lastTask = null; this._setState('idle'); break; }
         this._emit(M.bye()); this.over = true; break;
-      case 'turn.start': this._setState('working'); break;
+      case 'turn.start': this.stepSeen = false; this._setState('working'); break;
       case 'turn.complete':
         if (d.agentId) {
-          await this._subUsage(d.agentId, d.input, d.output, false);
+          await this._subUsage(d.agentId, d, false);
           await this._checkSubs(true);
           this._armRecheck();
           break;
         }
-        this.tokens.input += d.input; this.tokens.output += d.output;
+        // v1.4: the turn's usage only when none of its requests was counted from turn.step
+        if (!this.stepSeen) Controller._add(this.tokens, d);
+        this.stepSeen = false;
         this._forgetMain();   // the main loop's turn is over: none of its calls is still running
         this._setState('idle');
         this._emitContext();
         break;
-      case 'turn.step': if (d.agentId) await this._subUsage(d.agentId, d.input, d.output, true); break;
+      case 'turn.step':
+        if (d.agentId) { await this._subUsage(d.agentId, d, true); break; }
+        // v1.4: the main loop's tokens after each request, so the collector can give them to the call before
+        this.stepSeen = true;
+        Controller._add(this.tokens, d);
+        this._emitContext();
+        break;
       case 'session.measure':
         if (d.window > 0) this.window = d.window;
         if (!this.limit || this.window !== this.limitFor) await this._readLimit();   // first reading, or a model switch

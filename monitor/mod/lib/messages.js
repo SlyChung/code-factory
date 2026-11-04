@@ -1,4 +1,4 @@
-// Wire protocol v1.3 builders and the whitelist validator. Anything not in SCHEMA is never sent.
+// Wire protocol v1.4 builders and the whitelist validator. Anything not in SCHEMA is never sent.
 // Every line carries `session`; the controller stamps it (builders below omit it).
 import { cleanTitle, cleanToolName, cleanLabel } from './sanitize.js';
 
@@ -45,14 +45,17 @@ export const task = (title, done, total, subagent) => ({
 export const LIMIT_KINDS = ['compaction', 'window'];
 export const MAX_TOKENS = 100000000;
 const tok = (n) => (Number.isFinite(n) && n >= 0 ? Math.min(MAX_TOKENS, Math.floor(n)) : undefined);
-export const context = (pct, input, output, subagent, win) => {
+// v1.4: `cache` = {cacheRead, cacheWrite}: the session's cache reads and writes, sent apart from `input` (which v1.3
+// folded them into) as tokens.cache_read and tokens.cache_write.
+export const context = (pct, input, output, subagent, win, cache) => {
   const w = win || {};
+  const c = cache ? { cache_read: int(cache.cacheRead), cache_write: int(cache.cacheWrite) } : {};
   const limit = tok(w.limit) || undefined;
   const tokens = tok(w.tokens);
   return {
     v: 1, event: 'context',
     ...(Number.isFinite(pct) ? { context_pct: Math.max(0, Math.min(100, Math.round(pct))) } : {}),
-    tokens: { input: int(input), output: int(output) }, ...tag(subagent),
+    tokens: { input: int(input), output: int(output), ...c }, ...tag(subagent),
     ...(tokens !== undefined ? { context_tokens: tokens } : {}),
     ...(limit && LIMIT_KINDS.includes(w.kind) ? { context_limit: limit, context_limit_kind: w.kind } : {}),
   };
@@ -102,7 +105,10 @@ export function validate(m) {
       if (out.context_pct === undefined && out.context_limit === undefined) return null;   // nothing to say
       if (out.context_pct !== undefined && (!Number.isInteger(out.context_pct) || out.context_pct < 0 || out.context_pct > 100)) return null;
       if (!t || !Number.isInteger(t.input) || !Number.isInteger(t.output)) return null;
-      out.tokens = { input: t.input, output: t.output };
+      // v1.4: cache_read and cache_write, optional counts; any other key in tokens is dropped
+      for (const k of ['cache_read', 'cache_write']) if (t[k] !== undefined && !n(t[k], 0)) return null;
+      out.tokens = { input: t.input, output: t.output,
+        ...(t.cache_read !== undefined ? { cache_read: t.cache_read } : {}), ...(t.cache_write !== undefined ? { cache_write: t.cache_write } : {}) };
       break;
     }
     case 'subagent_start': if (!s(out.subagent, 64) || !s(out.name, 64)) return null; if (out.task !== undefined && !s(out.task, 80)) delete out.task; break;

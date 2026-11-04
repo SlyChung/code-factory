@@ -148,7 +148,11 @@ def _validate_field(kind, value):
     if kind == "tokens?":
         if not isinstance(value, dict):
             raise Invalid("tokens not an object")
-        return {"input": _int(value.get("input"), 0, 10 ** 12), "output": _int(value.get("output"), 0, 10 ** 12)}
+        out = {"input": _int(value.get("input"), 0, 10 ** 12), "output": _int(value.get("output"), 0, 10 ** 12)}
+        for k in ("cache_read", "cache_write"):      # v15, protocol v1.4: the cache kinds apart from input
+            if k in value:
+                out[k] = _int(value.get(k), 0, 10 ** 12)
+        return out
     raise Invalid("unknown validator")
 
 

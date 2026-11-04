@@ -4,7 +4,7 @@ What is kept, and nothing else:
   agents    id, kind, parent, name, model (the row's identity as the collector built it)
   segments  agent, display state (working | waiting | idle | stale | offline), from, to
   calls     per minute and agent: the number of tool calls (never the tool's name)
-  usage     per minute and agent: weighted token usage (input + OUTPUT_WEIGHT x output, x the model's weight)
+  usage     per minute and agent: weighted token usage (each kind x its TOKEN_WEIGHT, x the model's weight)
   runs      one row per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome
   tasks     agent task title / done / total changes, and runs.title: ONLY with keep_titles (collector flag, default off)
   usage_samples  weekly usage readings: time, percent used, source ("rate_limits" | "meter"), the week's reset time
@@ -37,7 +37,11 @@ STALE_SECONDS = 60.0         # as the page: working and silent for longer, with 
 BINS = (1, 5, 15, 60)        # bin sizes, minutes
 MAX_BINS = 2400              # a 7-day request at 5-minute bins is 2016
 MAX_SPAN_DAYS = 10
-OUTPUT_WEIGHT = 5            # an output token weighs this many input tokens
+# v15 (K1): each kind of token's weight against an input token (monitor.token_weights): the API's price ratios as a
+# stand-in. A v1.3 session sends no cache kinds (its input includes them, weighed as input, as before).
+TOKEN_KINDS = ("input", "output", "cache_read", "cache_write")
+TOKEN_WEIGHT = {"input": 1.0, "output": 5.0, "cache_read": 0.1, "cache_write": 1.25}
+OUTPUT_WEIGHT = TOKEN_WEIGHT["output"]
 MODEL_WEIGHT = {"Opus": 5.0, "Fable": 5.0, "Sonnet": 3.0, "Haiku": 1.0}
 DEFAULT_MODEL_WEIGHT = 3.0
 STATES = ("working", "waiting", "idle", "stale", "offline")
@@ -98,8 +102,10 @@ def display_state(agent, now):
     return st if st in ("waiting", "idle") else "offline"
 
 
-def weighted(input_tokens, output_tokens, model):
-    return int(round((input_tokens + OUTPUT_WEIGHT * output_tokens) * MODEL_WEIGHT.get(model, DEFAULT_MODEL_WEIGHT)))
+def weighted(kinds, model):
+    """kinds: {kind: tokens} (a kind not given counts 0) -> weighted tokens, each kind x its weight x the model's."""
+    w = sum(TOKEN_WEIGHT.get(k, 0.0) * (kinds.get(k) or 0) for k in TOKEN_KINDS)
+    return int(round(w * MODEL_WEIGHT.get(model, DEFAULT_MODEL_WEIGHT)))
 
 
 def prepare_path(path, repo):
@@ -278,19 +284,19 @@ class HistoryStore:
         tok = a.get("tokens")
         if not isinstance(tok, dict):
             return
-        i, o = tok.get("input"), tok.get("output")
-        if not (isinstance(i, int) and isinstance(o, int)) or isinstance(i, bool) or isinstance(o, bool):
+        now_t = tuple(tok.get(k, 0) for k in TOKEN_KINDS)
+        if any(not isinstance(x, int) or isinstance(x, bool) for x in now_t) or "input" not in tok or "output" not in tok:
             return
         prev = c["tokens"]
-        c["tokens"] = (i, o)
+        c["tokens"] = now_t
         if prev is None:
             return      # the first figure seen: its past is not this minute's usage
-        di, do = i - prev[0], o - prev[1]
-        if di < 0 or do < 0:
-            di, do = i, o   # a new session (totals restarted)
-        if di == 0 and do == 0:
+        delta = tuple(x - y for x, y in zip(now_t, prev))
+        if any(d < 0 for d in delta):
+            delta = now_t   # a new session (totals restarted)
+        if not any(delta):
             return
-        w = weighted(di, do, a.get("model"))
+        w = weighted(dict(zip(TOKEN_KINDS, delta)), a.get("model"))
         k = (int(now // 60), aid)
         self.usage[k] = self.usage.get(k, 0) + w
         key = self.live.get(aid)

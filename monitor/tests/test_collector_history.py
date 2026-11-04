@@ -303,6 +303,17 @@ class Query(Base):
         d = self.q(T0, T0 + 120, 1)
         self.assertEqual(d["agents"][0]["weighted_tokens"], (2000 + 5 * 200) * 5 + (500 + 5 * 10) * 5)
 
+    def test_weighted_tokens_v1_4_weigh_each_kind(self):
+        # v15, K1: a v1.4 session sends cache reads and writes apart; each kind has its weight (input 1, output 5,
+        # cache read 0.1, cache write 1.25), times the model's (Sonnet 3)
+        s = self.store
+        s.observe("agent", agent(model="Sonnet", tokens={"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}))
+        self.at(T0 + 30)
+        s.observe("agent", agent(model="Sonnet", t=T0 + 30,
+                                 tokens={"input": 100, "output": 20, "cache_read": 1000, "cache_write": 40}))
+        d = self.q(T0, T0 + 60, 1)
+        self.assertEqual(d["agents"][0]["weighted_tokens"], (100 + 5 * 20 + 0.1 * 1000 + 1.25 * 40) * 3)
+
     def test_limits(self):
         for frm, to, b in ((T0, T0 + 60, 2), (T0, T0, 1), (T0, T0 - 60, 1), (T0, T0 + 11 * 86400, 60),
                            (T0, T0 + 3 * 86400, 1), (float("nan"), T0, 1)):

@@ -240,7 +240,7 @@ as the page does. **Metadata only:**
 | `agents` | id, kind, parent, name, model |
 | `segments` | agent, display state (`working`, `waiting`, `idle`, `stale`, `offline`), from, to |
 | `calls` | per minute and agent: how many tool calls (the tool's NAME is not kept) |
-| `usage` | per minute and agent: weighted tokens = (input + 5 × output) × model weight (Opus, Fable 5; Sonnet 3; Haiku 1) |
+| `usage` | per minute and agent: weighted tokens = each kind × its weight (v15: input 1, output 5, cache read 0.1, cache write 1.25; a v1.3 session's input includes its cache, weighed as input) × model weight (Opus, Fable 5; Sonnet 3; Haiku 1) |
 | `runs` | per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome (`live`, `done`; `unknown` when the collector stopped mid-run) |
 | `tasks`, `runs.title` | task titles (and done/total) **only with `--history-task-titles`** (off by default) |
 | `owed` | item 7: agent, recipient mailbox, since, until (null while open) for each period an agent is owed a letter reply |
