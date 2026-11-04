@@ -214,6 +214,21 @@ returns toward now`) and the legend. Rows share one time axis (`230px | 1fr | 22
 
 The reserved "Weekly consumption" and "Burn rate per hour" slots are gone from Strips, Wall and Lanes.
 
+## Efficiency (`#/efficiency`, v15)
+
+A reading screen after History, from `GET /api/efficiency` (`collector/efficiency.py`, `efficiency_source.py`;
+`static/efficiency-logic.js`, `efficiency.js`). From the top: **the headline**, weighted tokens per requirement proven
+this week, the change from last week, the share of the weekly limit a requirement costs with its error bar (r² and the
+readings, or why there is no fit yet), tokens per task done beside it; **where the tokens went**, a bar a day by
+activity (rework in the danger colour), 4 weeks (‹ › step four weeks) or All, with the phases as bands and the kit's
+releases, trials and model changes as ticks; **agents**, one row each (model, tasks done and requirements proven,
+tokens per requirement with per task on hover, rework share, mistakes per 10 tasks with the kinds on hover, overhead
+share, a sparkline by week), sortable by any column, a trade opening to its subagents; **model changes and trials**,
+each with its weeks before and after (`not enough to judge yet` under 10 requirements a side); **startup** per session
+start; **outside the fleet**, the residual by week. The foot names the weights in use and what is approximate. History
+gains **4 weeks** and **All** at daily bins and the same timeline; the Roadmap's planned and working cards read what the
+phase will cost (an estimate).
+
 ## Lanes spans (15 m · 1 h · 6 h · 24 h)
 
 The axis row holds the span control (`SPAN`, four ≥ 44 px buttons with `aria-pressed`, the active one underlined in

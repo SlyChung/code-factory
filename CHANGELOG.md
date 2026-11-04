@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v15 | at the tag | Token efficiency | monitor | proposed |
 | v14.2 | at the tag | Point releases, and two monitor fixes | monitor | proposed |
 | v14 | at the tag | The owner designs, the factory builds | mail | proposed |
 | v13 | at the tag | The run console you drive with the arrow keys | console | proposed |
@@ -20,6 +21,85 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v15
+
+Token efficiency, from claude_code_dev's V15-BRIEF: the weekly limit is the factory's scarce resource, and the owner
+wants one screen that says how much finished work a week buys, where tokens are wasted, whether an upgrade made the
+factory cheaper per unit of work, and whether each agent needs its model. **No agent's own files change** and no
+charter changes, so there is no `upgrades/v15.toml`; the monitor's plugin is loaded from the kit, so **restart every
+agent** to load protocol v1.4.
+
+### What v15 is
+
+- **K1 · Weighted tokens.** The plugin sends `tokens.cache_read` and `tokens.cache_write` apart from input
+  (**protocol v1.4**; v1.3 folded them into input), and the main loop's tokens after each request. A weighted token is
+  each kind times `monitor.token_weights` (input 1, output 5, cache read 0.1, cache write 1.25) times the model's
+  `monitor.model_weights`; weights are applied when a figure is computed, never stored. The collector fits weekly-limit
+  points per million weighted tokens to the meter, with r² and the number of readings, and the **residual** (the
+  meter less the fleet's share) is its own slice, outside the fleet, never spread over the agents.
+- **K2 · Activities.** Inside the session the plugin maps each tool call to one category (`tool.activity`: mail, spec,
+  code, tests, review, setup, orientation, startup, other) from the tool and where it lands, using the folders
+  `factory up` passes in `FACTORY_ACTIVITY_PATHS`; only the category is sent. Tokens go to the call before them;
+  a turn's orientation becomes its edit's; `rework` replaces the activity of a task's tokens after its first rework
+  event.
+- **K3 · Tokens per requirement proven,** and per task done beside it, per agent and per trade subagent (each with
+  the model it ran on), this week and last, per phase and per kit release. A requirement proven counts once, on its
+  task's done day.
+- **K4 · Mistakes and rework,** counted from the records: tests rejected, done not accepted, run failed, run denied,
+  corrections, reverts; design sessions' corrections and the kit's `review:` fixes on their own row.
+- **K5 · The Efficiency screen,** a tab after History, from `GET /api/efficiency`: the headline, where the tokens went
+  by day, the agents (sortable; a trade opens to its subagents), model changes and trials, startup, outside the fleet.
+- **K6 · Choosing models.** `agents.<stem>.subagent_models = { review = "haiku" }` sets a trade's subagent's model
+  (`factory apply settings` writes the definition's one line; `factory verify` checks it). `factory trial
+  <agent>[.<subagent>] <model> <days>` switches one model for a fixed time, asking first, recorded in
+  `<tools_dir>/fleet/trials.json`; the next `up`, `restart` or `status` after its end reverts it; `factory trial end
+  ... keep|revert`. factory.toml is never edited.
+- **K7 · What a phase will cost:** the Roadmap's planned card reads an estimate (its requirements × the last four weeks'
+  tokens per requirement, a range from the weekly spread, a share of the week, weeks at the recent rate); a working
+  goal's for those left; a goal with no tasks, not broken down yet.
+- **K8 · Base measures.** The ledger keeps the plugin's stream whole (per agent or subagent, minute, model, activity
+  and task: each kind of token unweighted, calls by tool name, session starts), never pruned by the history's
+  retention (`monitor.ledger_retention_days`, 0: kept). `base_days` keeps a daily count of what the records hold,
+  filled back on the first start. `GET /api/ledger`, `GET /api/base` and a daily CSV in `<tools_dir>/monitor/export/`
+  serve a design session. **History is kept**: `monitor.history_retention_days`, default 0, everything; Health shows
+  the database's size and its growth.
+- **K9 · A timeline:** phases as bands and kit releases, trials and model changes as ticks on History and Efficiency;
+  History gains **4 weeks** and **All** at daily bins.
+
+### Defaults taken, each reversible
+
+- **The weights:** `token_weights` the API's price ratios (input 1, output 5, cache read 0.1, cache write 1.25);
+  `model_weights` unchanged (Opus 5, Sonnet 3, Haiku 1).
+- **The fit** is Δ points = slope × weighted tokens + rate × hours over consecutive meter readings in one week, the rate
+  taking the steady use outside the fleet; at least 8 readings, else the screen says how many it has.
+- **Activities:** a read of a folder that holds a repository is orientation; a command is tests, setup, mail or spec by
+  its words, else other; mail stays mail for the inspector and the review subagent.
+- **Records:** done not accepted from the board's history (proposed done -> open); parked and resumed is held ->
+  claimed; a sender neither on the roster nor the owner is a design session; work orders issued are the work
+  packages sent.
+- **A model change's** before and after split at its day; under 10 requirements proven on a side, `not enough to judge
+  yet`.
+- **The retentions** are read from factory.toml by the collector itself (the flag still wins); 0 keeps everything.
+- **A trial's keep** leaves the files on the trial's model and names the line for factory.toml; verify reports the
+  difference until the owner adds it.
+
+### What is approximate
+
+Said on the screen, one line each: tokens go to the call before them; a turn's orientation counts as its edit's;
+rework starts at a task's first rework event; tests rejected is read from the inspector's letter, whose words say so (a
+fixed verdict line would change its charter); an agent's active task runs from the work package or inspection it
+received to its next letter about that task; the meter covers the whole account, so the residual is outside the fleet.
+And here: a collector restart counts one session start for each agent then running.
+
+### Upgrading from v14.2
+
+1. `git -C <kit> fetch --tags`, then **`factory apply kit v15`** (v14.2 reads the name), then `factory verify`.
+2. **Restart every agent** (`factory restart`), so each loads the plugin's protocol v1.4 and `FACTORY_ACTIVITY_PATHS`.
+3. **Restart the monitor's collector:** the ledger starts, copying the history's usage it still holds (weighted only),
+   and `base_days` fills back as far as the records reach. History now keeps everything; set
+   `monitor.history_retention_days` to a number of days to prune it.
+4. Read the Efficiency tab; the fit needs about a day of meter readings before it gives a share of the week.
 
 ## v14.2
 

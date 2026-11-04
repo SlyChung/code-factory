@@ -259,17 +259,17 @@ changes and no charter changes, so there is no `upgrades/v14.2.toml`.
 From `main` after v14 and v14.2 were merged; the owner merges and tags. No agent's behaviour and no charter changes;
 the plugin is loaded from the kit, so there is no `upgrades/v15.toml` (agents restart to load protocol v1.4).
 
-- [ ] K1 · Weighted tokens: protocol v1.4 sends cache reads and writes apart; weights applied when a figure is
+- [x] K1 · Weighted tokens: protocol v1.4 sends cache reads and writes apart; weights applied when a figure is
       computed; the fit to the weekly meter, with r² and readings; the residual outside the fleet.
-- [ ] K2 · Activities: the plugin maps each call to one category (`tool.activity`); tokens go to the call before them.
-- [ ] K3 · Tokens per requirement proven, and per task done; subagents by type.
-- [ ] K4 · Mistakes and rework, from the records the factory already keeps.
-- [ ] K5 · The Efficiency screen and `GET /api/efficiency`.
-- [ ] K6 · `agents.<stem>.subagent_models` and `factory trial`.
-- [ ] K7 · What a phase will cost, on the Roadmap.
-- [ ] K8 · Base measures: the ledger, `base_days`, the exports, retention settings, backfill.
-- [ ] K9 · A timeline: phases and releases on History and Efficiency; 4 weeks and All.
-- [ ] Release: the CHANGELOG's v15 entry, a pull request.
+- [x] K2 · Activities: the plugin maps each call to one category (`tool.activity`); tokens go to the call before them.
+- [x] K3 · Tokens per requirement proven, and per task done; subagents by type.
+- [x] K4 · Mistakes and rework, from the records the factory already keeps.
+- [x] K5 · The Efficiency screen and `GET /api/efficiency`.
+- [x] K6 · `agents.<stem>.subagent_models` and `factory trial`.
+- [x] K7 · What a phase will cost, on the Roadmap.
+- [x] K8 · Base measures: the ledger, `base_days`, the exports, retention settings, backfill.
+- [x] K9 · A timeline: phases and releases on History and Efficiency; 4 weeks and All.
+- [x] Release: the CHANGELOG's v15 entry, a pull request.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
