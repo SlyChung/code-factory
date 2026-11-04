@@ -16,14 +16,22 @@
   function clear(n) { while (n.children.length) n.removeChild(n.children[n.children.length - 1]); n.textContent = ""; }
   function section(title, kids) { return append(el("section", "ef-sec"), [el("h3", "ef-h", title)].concat(kids)); }
 
-  var S = { doc: null, state: "idle", error: null, readAt: null, seq: 0, table: E.initial(), ctx: null };
+  // K9: the span the screen covers: 4 weeks (‹ › step four weeks) or All
+  var S = { doc: null, state: "idle", error: null, readAt: null, seq: 0, table: E.initial(), ctx: null, span: "4w", back: 0 };
+  var DAY = 86400000;
+  function ymd(t) { var d = new Date(t); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0"); }
+  function query() {
+    if (S.span === "all") return "";
+    var to = Date.now() - S.back * 28 * DAY;
+    return "?from=" + ymd(to - 27 * DAY) + "&to=" + ymd(to);
+  }
 
   function fetchDoc() {
     if (typeof fetch !== "function") return;
     var seq = ++S.seq;
     S.readAt = S.ctx ? S.ctx.mono() : 0;
     if (!S.doc) S.state = "loading";
-    fetch("/api/efficiency", { cache: "no-store" }).then(function (r) {
+    fetch("/api/efficiency" + query(), { cache: "no-store" }).then(function (r) {
       return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
         if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
         return j;
@@ -65,6 +73,24 @@
       el("p", "ef-small", h.perTask + " · " + h.last)]);
   }
 
+  function spanNode() {
+    var bar = el("div", "ef-span");
+    [["4w", "4 weeks"], ["all", "All"]].forEach(function (s) {
+      var b = el("button", S.span === s[0] ? "on" : null, s[1]);
+      b.type = "button"; b.setAttribute("aria-pressed", S.span === s[0] ? "true" : "false");
+      b.addEventListener("click", function () { S.span = s[0]; S.back = 0; fetchDoc(); });
+      bar.appendChild(b);
+    });
+    [["\u2039", "Earlier", 1], ["\u203a", "Later", -1]].forEach(function (s) {
+      var b = el("button", "ef-step", s[0]);
+      b.type = "button"; b.setAttribute("aria-label", s[1]);
+      b.disabled = S.span === "all" || (s[2] < 0 && S.back === 0);
+      b.addEventListener("click", function () { S.back = Math.max(0, S.back + s[2]); fetchDoc(); });
+      bar.appendChild(b);
+    });
+    return bar;
+  }
+
   function barsNode(d) {
     var list = E.bars(d);
     if (!list.length) return el("p", "ef-note", "No tokens recorded yet.");
@@ -81,11 +107,30 @@
       });
       append(wrap, [append(el("div", "ef-day"), [col, el("span", "ef-dl", b.day.slice(5))])]);
     });
+    // K9: the phases and releases behind the bars, over the days they cover
+    var from = Date.parse(list[0].day + "T00:00:00Z"), to = Date.parse(list[list.length - 1].day + "T00:00:00Z") + DAY;
+    var g = E.timeline(d.timeline, from, to, Date.now(), 0);
+    var tl = el("div", "ef-tl");
+    g.bands.forEach(function (b, i) {
+      var n = el("a", "ef-band" + (i % 2 ? " alt" : ""), b.label);
+      n.href = b.href; n.title = b.title; n.style.left = b.left.toFixed(2) + "%"; n.style.width = b.width.toFixed(2) + "%";
+      tl.appendChild(n);
+    });
+    g.ticks.forEach(function (t) {
+      var n = el("span", "ef-tick " + t.kind, t.label);
+      n.title = t.title; n.style.left = t.pct.toFixed(2) + "%";
+      tl.appendChild(n);
+    });
+    if (g.partial) {
+      var p = el("span", "ef-partial", g.partial.text);
+      p.style.left = g.partial.pct.toFixed(2) + "%";
+      tl.appendChild(p);
+    }
     var key = el("div", "ef-key");
     E.ACTIVITIES.forEach(function (a) {
       append(key, [append(el("span"), [el("i", "ef-sw a-" + a + (a === "rework" ? " danger" : "")), a])]);
     });
-    return append(el("div"), [wrap, key]);
+    return append(el("div"), [tl, wrap, key]);
   }
 
   function tableNode(d) {
@@ -150,7 +195,7 @@
     var start = E.startup(d), res = E.residual(d);
     append(b, [
       headlineNode(d),
-      section("Where the tokens went", [barsNode(d)]),
+      section("Where the tokens went", [spanNode(), barsNode(d)]),
       section("Agents", [tableNode(d)]),
       section("Model changes and trials", modelsNode(d)),
       section("Startup", start.length ? start.map(function (s) { return el("p", null, s.agent + ": " + s.text); })

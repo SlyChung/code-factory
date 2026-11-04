@@ -93,3 +93,39 @@ test("startup, the residual, the weights and the approximations", () => {
 test("formatting", () => {
   assert.deepEqual([E.k(950), E.k(2300), E.k(1.25e6), E.k(null)], ["950", "2.3k", "1.25M", "—"]);
 });
+
+// ---- v15 K9: a timeline of phases and releases on every chart over time
+const DAYMS = 86400000;
+const T = Date.parse("2026-11-01T00:00:00Z");
+const TL = {
+  goals: [{ id: "clock-g1", phase: "1", title: "The clock ticks", started: "2026-11-02", accomplished: "2026-11-05" },
+          { id: "clock-g2", phase: null, title: "The store commits", started: "2026-11-06", accomplished: null },
+          { id: "ledger-g1", phase: "2", title: "Not started", started: null, accomplished: null }],
+  releases: [{ d: "2026-11-04", short: "v14.2", name: "Point releases" }, { d: "2026-11-04", short: "v14", name: "The owner designs" },
+             { d: "2026-11-08", short: "v15", name: "Token efficiency" }],
+  marks: [{ kind: "trial", t: "2026-11-07T12:00:00Z", label: "trial: builders.review on haiku" },
+          { kind: "model", t: "2026-11-09T00:00:00Z", label: "builders: Sonnet → Haiku" }],
+  ledger_since: "2026-11-03T00:00:00Z",
+};
+
+test("K9: phases are bands, from started to accomplished or now, labelled as the Roadmap labels them", () => {
+  const g = E.timeline(TL, T, T + 10 * DAYMS, T + 9.5 * DAYMS, 0);
+  assert.deepEqual(g.bands.map((b) => [b.id, b.label, Math.round(b.left), Math.round(b.width)]),
+    [["clock-g1", "PHASE 1 · The clock ticks", 10, 40], ["clock-g2", "The store commits", 50, 45]]);
+  assert.equal(g.bands[1].title, "clock-g2 · The store commits · since 2026-11-06");
+  assert.equal(g.bands[0].title, "clock-g1 · PHASE 1 · The clock ticks · 2026-11-02 to 2026-11-05");
+  assert.equal(g.bands[0].href, "#/roadmap");
+});
+
+test("K9: releases are ticks; two on one day share one, in release order; trials and model changes have their own", () => {
+  const g = E.timeline(TL, T, T + 10 * DAYMS, T + 9.5 * DAYMS, 0);
+  const rel = g.ticks.filter((t) => t.kind === "release");
+  assert.deepEqual(rel.map((t) => [t.label, Math.round(t.pct)]), [["v14 · v14.2", 30], ["v15", 70]]);
+  assert.equal(rel[0].title, "2026-11-04 · v14 The owner designs · v14.2 Point releases");
+  assert.deepEqual(g.ticks.filter((t) => t.kind !== "release").map((t) => [t.kind, t.label]),
+    [["trial", "trial: builders.review on haiku"], ["model", "builders: Sonnet → Haiku"]]);
+  assert.deepEqual([Math.round(g.partial.pct), g.partial.text], [20, "the ledger starts here: before it, the meter and the base measures only"]);
+  const late = E.timeline(TL, T + 5 * DAYMS, T + 10 * DAYMS, T + 9.5 * DAYMS, 0);
+  assert.equal(late.partial, null, "a window after the ledger began says nothing");
+  assert.deepEqual(late.bands.map((b) => b.id), ["clock-g2"], "only what the window touches");
+});

@@ -28,7 +28,7 @@ import threading
 import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -165,9 +165,14 @@ class App:
                 sys.stderr.write("board failed: %s\n" % type(e).__name__)
 
     def history_doc(self, query):
-        """GET /api/history?from=ISO&to=ISO&bin=N. -> (status, body)."""
+        """GET /api/history?from=ISO&to=ISO&bin=N. -> (status, body). v15 (K9): from=all starts at the first record kept;
+        the document carries the timeline when the Efficiency source is on."""
         if self.history is None:
             return 503, {"error": "history is off"}
+        if "from=all" in (query or ""):
+            first = self.history.earliest()
+            start = first if first is not None else self.clock() - 7 * 86400.0
+            query = query.replace("from=all", "from=" + quote(self.iso(start)))
         try:
             doc = self.history.query(*history_store.parse_request(query))
         except ValueError as e:
@@ -176,6 +181,11 @@ class App:
         doc["now"] = self.iso(self.clock())
         doc["week"] = None if usage is None else {"start": usage["week_start"], "reset_at": usage["reset_at"],
                                                   "target_pct": usage["target_pct"]}
+        if self.efficiency is not None:
+            try:
+                doc["timeline"] = self.efficiency.timeline()
+            except Exception:
+                doc["timeline"] = None
         return 200, doc
 
     def poll_health(self):
@@ -646,9 +656,13 @@ def efficiency_of(config, vault_dir, history, app):
     tz = app.usage_src.tz
 
     def goals():
-        code, doc = app.board_doc("roadmap")
-        return [{"id": g["id"], "phase": g.get("phase"), "started": g.get("started"), "accomplished": g.get("accomplished")}
-                for g in (doc.get("goals") or [])] if code == 200 else []
+        code, doc = app.board.roadmap_doc() if app.board is not None else (503, {})
+        return [{"id": g["id"], "phase": g.get("phase"), "title": g.get("title"), "started": g.get("started"),
+                 "accomplished": g.get("accomplished")} for g in (doc.get("goals") or [])] if code == 200 else []
+
+    def trials():
+        import fleetmodels
+        return fleetmodels.running(config)
 
     def upgrades():
         return health_source.read_upgrades(vault_dir, config.vault["decisions"])[0] if vault_dir else []
@@ -656,7 +670,7 @@ def efficiency_of(config, vault_dir, history, app):
         vault=vault_dir, mail=config.correspondence, runs=os.path.join(config.correspondence, config.layout["runs"]),
         roster={s: a["type"] for s, a in config.agents.items()}, owner=config.owner_mailbox,
         crew={repo: trade for repo, _, trade in fleetkit.crew(config)}, kit=site.KIT, tz=tz, store=history,
-        clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades,
+        clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades, trials=trials,
         export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")))
 
 

@@ -325,6 +325,18 @@ class Query(Base):
         d = self.q(T0, T0 + 60, 1)
         self.assertEqual(d["agents"][0]["weighted_tokens"], (100 + 5 * 20 + 0.1 * 1000 + 1.25 * 40) * 3)
 
+    def test_daily_bins_for_the_long_spans(self):
+        # v15, K9: 4 weeks and All at daily bins; the store's first record is where All starts
+        s = self.store
+        s.observe("agent", agent())
+        s.observe("tool_call", {"id": "vault", "t": iso(T0)})
+        self.at(T0 + 400 * 86400)
+        d = self.q(T0 - 86400, T0 + 400 * 86400, 1440)
+        self.assertEqual(d["bin_minutes"], 1440)
+        self.assertEqual(sum(d["agents"][0]["calls"]), 1)
+        self.assertEqual(len(self.q(T0, T0 + 28 * 86400, 1440)["bins"]), 28)
+        self.assertEqual(s.earliest(), T0)
+
     def test_limits(self):
         for frm, to, b in ((T0, T0 + 60, 2), (T0, T0, 1), (T0, T0 - 60, 1), (T0, T0 + 11 * 86400, 60),
                            (T0, T0 + 3 * 86400, 1), (float("nan"), T0, 1)):

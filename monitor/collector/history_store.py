@@ -42,9 +42,10 @@ DEFAULT_RETENTION_DAYS = 0.0  # v15: keep everything (monitor.history_retention_
 # v15 (K2): the activities a call can be given (the mod's nine; `rework` is set here, K4)
 ACTIVITIES = ("mail", "spec", "code", "tests", "review", "setup", "orientation", "startup", "other", "rework")
 STALE_SECONDS = 60.0         # as the page: working and silent for longer, with no tool call in flight
-BINS = (1, 5, 15, 60)        # bin sizes, minutes
+BINS = (1, 5, 15, 60, 1440)  # bin sizes, minutes; v15 (K9): a day, for the 4 weeks and All spans
 MAX_BINS = 2400              # a 7-day request at 5-minute bins is 2016
 MAX_SPAN_DAYS = 10
+MAX_DAILY_SPAN_DAYS = 2400   # v15: daily bins reach back over everything kept (MAX_BINS days)
 # v15 (K1): each kind of token's weight against an input token (monitor.token_weights): the API's price ratios as a
 # stand-in. A v1.3 session sends no cache kinds (its input includes them, weighed as input, as before).
 TOKEN_KINDS = ("input", "output", "cache_read", "cache_write")
@@ -295,6 +296,17 @@ class HistoryStore:
         with self.lock:
             return self.db.execute("SELECT day, measure, n, backfilled FROM base_days WHERE day >= ? AND day <= ? "
                                    "ORDER BY day, measure", (frm or "", to or "9999")).fetchall()
+
+    def earliest(self):
+        """v15 (K9): the first time anything was kept (a segment, a call, a reading, a ledger row), where All starts."""
+        self.flush()
+        with self.lock:
+            got = [r[0] for r in (
+                self.db.execute("SELECT MIN(t0) FROM segments").fetchone(),
+                self.db.execute("SELECT MIN(minute) * 60.0 FROM calls").fetchone(),
+                self.db.execute("SELECT MIN(t) FROM usage_samples").fetchone(),
+                self.db.execute("SELECT MIN(minute) * 60.0 FROM ledger").fetchone()) if r and r[0] is not None]
+        return min(got) if got else None
 
     def size(self):
         """v15 (K8): what keeping everything costs: the file's bytes and the ledger's rows (Health shows them)."""
@@ -701,10 +713,10 @@ class HistoryStore:
         before `from` and runs whole bins forward; the response's from / to / bins say exactly which. Raises ValueError
         for a request outside the limits."""
         if bin_minutes not in BINS:
-            raise ValueError("bin must be one of 1, 5, 15, 60")
+            raise ValueError("bin must be one of 1, 5, 15, 60, 1440")
         if not (math.isfinite(frm) and math.isfinite(to)) or to <= frm:
             raise ValueError("to must be after from")
-        if to - frm > MAX_SPAN_DAYS * 86400:
+        if to - frm > (MAX_DAILY_SPAN_DAYS if bin_minutes == 1440 else MAX_SPAN_DAYS) * 86400:
             raise ValueError("span too long")
         # Calls are kept per minute, so bins sit on whole minutes: the window ends on the minute at or after `to` and holds
         # as many bins as the requested span needs (24 h at 15 min is 96), counted back from there.

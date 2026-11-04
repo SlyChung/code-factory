@@ -1110,7 +1110,8 @@
     h.brk = el("span", "hbrk"); h.brkL = el("span"); h.brk.appendChild(h.brkL);
     h.rd = el("div", "hrd"); h.rdK = el("span", "hrk"); h.rdB = el("b"); h.rdT = el("span");
     append(h.rd, [h.rdK, h.rdB, h.rdT]);
-    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.projL, h.brk, h.rd]));
+    h.tl = el("div", "htl");      // v15 (K9): phases as bands, releases, trials and model changes as ticks
+    append(h.chart, [h.tl].concat(h.hg).concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.projL, h.brk, h.rd]));
     h.sUsed = el("b"); h.sNeed = el("b"); h.s3 = el("b"); h.sProj = el("b");
     h.projRow = append(el("span"), [document.createTextNode("projects "), h.sProj, document.createTextNode(" at reset")]);
     var ssum = append(el("div", "hssum"), [el("span", "hk", "In this span"), append(el("span"), [document.createTextNode("used "), h.sUsed]),
@@ -1139,6 +1140,30 @@
     // the highlighted column follows the pointer (or a tap) over the chart, the burn bars and every row.
     [h.chart, h.burn].forEach(function (n) { hoverOn(n); });
     return h;
+  }
+  // v15 (K9): the timeline behind a chart: a band per phase (opens the Roadmap), a tick per release day, trial and model
+  // change, and where the ledger starts. Hover says what each is and its dates.
+  function drawTimeline(host, tl, from, to, now) {
+    while (host.firstChild) host.removeChild(host.firstChild);
+    if (!tl || !window.EfficiencyLogic) return;
+    var g = window.EfficiencyLogic.timeline(tl, from, to, now, cur ? cur.offsetMin : 0);
+    g.bands.forEach(function (b, i) {
+      var n = el("a", "htl-band" + (i % 2 ? " alt" : ""), b.label);
+      n.href = b.href; n.title = b.title;
+      n.style.left = r2(b.left) + "%"; n.style.width = r2(b.width) + "%";
+      host.appendChild(n);
+    });
+    g.ticks.forEach(function (t) {
+      var n = el("span", "htl-tick " + t.kind);
+      n.title = t.title; n.style.left = r2(t.pct) + "%";
+      n.appendChild(el("span", "htl-tl", t.label));
+      host.appendChild(n);
+    });
+    if (g.partial) {
+      var p = el("span", "htl-partial", g.partial.text);
+      p.style.left = r2(g.partial.pct) + "%";
+      host.appendChild(p);
+    }
   }
   function hoverOn(n) {
     function at(e) {
@@ -1181,7 +1206,7 @@
     var bin = L.HISTORY_SPANS[hState.span].bin, seq = ++hState.seq;
     hState.win = w; hState.readAt = mono();
     if (!hState.doc) hState.state = "loading";
-    fetch("/api/history?from=" + encodeURIComponent(isoAt(w.fromMs, cur.offsetMin)) + "&to=" +
+    fetch("/api/history?from=" + (w.all ? "all" : encodeURIComponent(isoAt(w.fromMs, cur.offsetMin))) + "&to=" +
       encodeURIComponent(isoAt(w.toMs, cur.offsetMin)) + "&bin=" + bin, { cache: "no-store" }).then(function (r) {
       return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
         if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
@@ -1214,8 +1239,9 @@
     // This week steps a whole week (v14.2)
     var keptDays = hState.doc && typeof hState.doc.retention_days === "number" ? hState.doc.retention_days : null;
     var spMs = L.HISTORY_SPANS[hState.span].ms || 7 * 86400000;
-    h.prev.disabled = keptDays !== null && w.fromMs - spMs < nowMs() - keptDays * 86400000 - 60000;
-    h.next.disabled = hState.back === 0;
+    h.prev.disabled = !!w.all || (keptDays !== null && w.fromMs - spMs < nowMs() - keptDays * 86400000 - 60000);
+    h.next.disabled = !!w.all || hState.back === 0;
+    if (w.all && d && !isNaN(Date.parse(d.from))) { w = hState.win = { fromMs: Date.parse(d.from), toMs: w.toMs, live: true, all: true }; }
     setText(h.winB, L.windowText(w, cur.offsetMin));
     setText(h.winS, w.live ? "Following live \u00b7 redraws each minute" : "Paused on a past window \u00b7 \u203a returns toward now");
     setCls(h.winS, w.live ? "live" : "");
@@ -1228,6 +1254,7 @@
     var from = Date.parse(d.from), to = Date.parse(d.to), n = d.bins.length, binMs = d.bin_minutes * 60000;
     var live = w.live, now = nowMs();
     var target = d.week && typeof d.week.target_pct === "number" ? d.week.target_pct : 87;
+    drawTimeline(h.tl, d.timeline, from, to, now);
     var geo = L.chartGeometry(d, from, to);
     attr(h.pUsed, "d", geo.used || "M0 0");
     attr(h.pTarget, "d", geo.target || "M0 0");

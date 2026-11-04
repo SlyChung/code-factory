@@ -97,6 +97,25 @@ class Endpoint(Toy):
         self.assertEqual(got["g-empty"]["text"], "not broken down yet")
         self.assertEqual(got["g-planned"]["per_req"], 3000 / 4, "3000 weighted over the 4 requirements proven those weeks")
 
+    def test_the_timeline(self):
+        # v15, K9: the phases (as the Roadmap labels them), the releases, trials and model changes, where the ledger starts
+        src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                                  owner="amelia", crew={self.store_repo: "builders"}, kit=self.kit, tz=UTC, store=self.store,
+                                  clock=lambda: self.t[0],
+                                  goals=lambda: [{"id": "clock-g1", "phase": "1", "title": "The clock ticks", "started": "2026-11-02",
+                                                  "accomplished": None}],
+                                  upgrades=lambda: [{"d": "2026-11-04", "short": "v14.2", "name": "Point releases"},
+                                                    {"d": "2026-11-04", "short": "v14", "name": "The owner designs"}],
+                                  trials=lambda: [{"agent": "builders", "sub": "review", "during": "haiku", "before": "inherit",
+                                                   "start": T0 + DAY, "end": T0 + 3 * DAY}])
+        self.spend(2.1, "builders", 0)
+        tl = src.timeline()
+        self.assertEqual(tl["goals"][0]["title"], "The clock ticks")
+        self.assertEqual([r["short"] for r in tl["releases"]], ["v14", "v14.2"], "one day's releases in release order")
+        self.assertEqual([(m["kind"], m["label"]) for m in tl["marks"]],
+                         [("trial", "trial: builders.review on haiku"), ("trial", "trial ends: builders.review")])
+        self.assertIsNotNone(tl["ledger_since"])
+
     def test_off_without_a_history(self):
         off = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                                   owner="amelia", crew={}, kit=None, tz=UTC, store=None)

@@ -582,3 +582,17 @@ test("history: rows by section; a trade's share includes its types; type rows on
   assert.deepEqual(open.rows.filter((r) => r.type === "spec").map((r) => r.name + "x" + r.runs + "@" + r.share), ["bx7@0.2", "ax2@0.1"]);
   assert.equal(open.max, 9, "an open type row counts toward the maximum");
 });
+
+test("v15 K9: History's 4 weeks and All, at daily bins; 4 weeks steps by 4 weeks", () => {
+  const now = Date.parse("2026-11-20T12:00:00Z");
+  assert.deepEqual(["4w", "all"].map((k) => [L.HISTORY_SPANS[k].label, L.HISTORY_SPANS[k].bin]), [["4 weeks", 1440], ["All", 1440]]);
+  assert.deepEqual(L.HISTORY_SPAN_KEYS, ["1h", "6h", "24h", "7d", "reset", "4w", "all"]);
+  const w = L.historyWindow("4w", now, 0);
+  assert.deepEqual([w.toMs - w.fromMs, w.live], [28 * 864e5, true]);
+  const back = L.historyWindow("4w", now, 1);
+  assert.equal(back.toMs, now - 28 * 864e5);
+  const all = L.historyWindow("all", now, 0, undefined, undefined, Date.parse("2026-09-01T00:00:00Z"));
+  assert.deepEqual([all.fromMs, all.toMs, all.all], [Date.parse("2026-09-01T00:00:00Z"), now, true]);
+  const labels = L.historyAxis("4w", w.fromMs, w.toMs, 0).map((x) => x.text);
+  assert.ok(labels.length >= 4 && labels.length <= 8, "a label every few days: " + labels.join(","));
+});

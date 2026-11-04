@@ -455,16 +455,24 @@
     "6h": { ms: 6 * 3600000, bin: 5, lanes: "6h", label: "6 h" },
     "24h": { ms: 24 * 3600000, bin: 15, lanes: "24h", label: "24 h" },
     "7d": { ms: 7 * 86400000, bin: 60, label: "7 d" },
-    "reset": { ms: null, bin: 60, label: "This week" }
+    "reset": { ms: null, bin: 60, label: "This week" },
+    // v15 (K9): the factory's whole life, at daily bins, so the timeline can be seen whole
+    "4w": { ms: 28 * 86400000, bin: 1440, label: "4 weeks", daily: true },
+    "all": { ms: null, bin: 1440, label: "All", daily: true, all: true }
   };
-  var HISTORY_SPAN_KEYS = ["1h", "6h", "24h", "7d", "reset"];
+  var HISTORY_SPAN_KEYS = ["1h", "6h", "24h", "7d", "reset", "4w", "all"];
   var WEEK_MS = 7 * 86400000;
   function historySpanOf(k) { return HISTORY_SPANS[k] ? k : "7d"; }
 
   // The window of a span: `back` steps of one span before now. This week (v14.2) is the whole week, week_start to
   // reset_at, on a fixed axis whatever the time; `back` steps a whole week. With no reset_at, a week after the start.
-  function historyWindow(key, nowMs, back, weekStartMs, resetAtMs) {
+  // All (v15) runs from the first record kept (firstMs; the collector's `from=all`) to now, and does not step.
+  function historyWindow(key, nowMs, back, weekStartMs, resetAtMs, firstMs) {
     var sp = HISTORY_SPANS[historySpanOf(key)];
+    if (sp.all) {
+      var first = typeof firstMs === "number" && !isNaN(firstMs) && firstMs < nowMs ? firstMs : nowMs - 28 * 86400000;
+      return { fromMs: first, toMs: nowMs, live: true, all: true };
+    }
     if (!sp.ms) {
       var ok = function (t) { return typeof t === "number" && !isNaN(t); };
       var ws = ok(weekStartMs) ? weekStartMs : nowMs - WEEK_MS;
@@ -482,6 +490,17 @@
     var sp = HISTORY_SPANS[historySpanOf(key)];
     if (sp.lanes) return axisLabels(sp.lanes, fromMs, toMs, offsetMin);
     var off = (offsetMin || 0) * 60000, out = [];
+    if (sp.daily) {      // 4 weeks and All: a midnight every few days, at most eight labels
+      var step = Math.max(1, Math.ceil((toMs - fromMs) / 86400000 / 7));
+      for (var s = Math.ceil((fromMs + off) / 86400000) * 86400000 - off, i = 0; s < toMs; s += 86400000, i++) {
+        if (i % step) continue;
+        var p = (s - fromMs) / (toMs - fromMs) * 100;
+        if (p < EDGE_LEFT_PCT || p > EDGE_RIGHT_PCT) continue;
+        var dx = new Date(s + off);
+        out.push({ text: DAYS[dx.getUTCDay()] + " " + pad(dx.getUTCDate()), pct: p });
+      }
+      return out;
+    }
     if (!sp.ms) {
       for (var k = 0; fromMs + k * 86400000 <= toMs + 1000; k++) {
         var at = fromMs + k * 86400000, dd = new Date(at + off), lb = { text: DAYS[dd.getUTCDay()] + " " + pad(dd.getUTCDate()),
@@ -599,8 +618,8 @@
       heights: (burn || []).map(function (b) { return Math.max(0, b) / scale * 100; }) };
   }
   // "per hour", "per 15 min" ...
-  function binWords(binMinutes) { return binMinutes === 60 ? "hour" : binMinutes + " min"; }
-  function binsWords(binMinutes) { return binMinutes === 60 ? "hours" : "bins"; }   // as the references
+  function binWords(binMinutes) { return binMinutes === 1440 ? "day" : binMinutes === 60 ? "hour" : binMinutes + " min"; }
+  function binsWords(binMinutes) { return binMinutes === 1440 ? "days" : binMinutes === 60 ? "hours" : "bins"; }   // as the references
   // The on-pace rate as the references print it: 0.52, 0.13, 0.043, 0.009 (three decimals below 0.1).
   function formatRate(r) { return r < 0.1 ? r.toFixed(3) : r.toFixed(2); }
 

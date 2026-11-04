@@ -1189,7 +1189,9 @@ const atHistoryMoment = (s) => {
 function weekDoc(url) {
   const q = new URL("http://x" + url).searchParams, bin = +q.get("bin");
   const size = bin * 60000, reqTo = Date.parse(q.get("to"));   // as history_store.query: whole minutes, bins by span
-  const n = Math.max(1, Math.ceil((reqTo - Date.parse(q.get("from"))) / size - 1e-9));
+  // v15 (K9): from=all starts at the first record kept, as the collector does: here, 30 days before `to`
+  const reqFrom = q.get("from") === "all" ? reqTo - 30 * 864e5 : Date.parse(q.get("from"));
+  const n = Math.max(1, Math.ceil((reqTo - reqFrom) / size - 1e-9));
   const to = Math.ceil(reqTo / 60000 - 1e-9) * 60000, from = to - n * size;
   const R = Date.parse("2026-10-08T05:00:00-04:00");
   const z = () => new Array(n).fill(0), e = () => new Array(n).fill("");
@@ -1857,4 +1859,19 @@ test("Health: each letter from the wrong sender is listed by its name's parts; y
   assert.ok(text(list).includes("a work package from vault to pipeworks · clock-t2 · " + "wo-" + 7 + " · 2026-10-11"));
   const links = list.all((n) => n.tag === "a");
   assert.deepEqual(links.map((a) => a.attrs.href), ["#/mail/2026-10-11-pipeworks-clock-t2-for-you"]);
+});
+
+test("v15 K9: History's 4 weeks and All read daily bins; All starts at the first record and does not step", async () => {
+  const h = await bootHistory();
+  const btn = (label) => hb(h.ids).all((n) => n.tag === "button" && n.textContent === label)[0];
+  const earlier = hb(h.ids).all((n) => n.tag === "button" && n.getAttribute("aria-label") === "Earlier")[0];
+  const later = hb(h.ids).all((n) => n.tag === "button" && n.getAttribute("aria-label") === "Later")[0];
+  btn("4 weeks").fire("click"); await h.settle();
+  let q = new URL("http://x" + h.asked.at(-1)).searchParams;
+  assert.equal(q.get("bin"), "1440");
+  assert.equal(Date.parse(q.get("to")) - Date.parse(q.get("from")), 28 * 864e5);
+  btn("All").fire("click"); await h.settle();
+  q = new URL("http://x" + h.asked.at(-1)).searchParams;
+  assert.deepEqual([q.get("from"), q.get("bin")], ["all", "1440"]);
+  assert.equal(earlier.disabled, true); assert.equal(later.disabled, true);
 });

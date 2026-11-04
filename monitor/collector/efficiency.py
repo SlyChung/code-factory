@@ -27,6 +27,26 @@ MODELS = ("opus", "fable", "sonnet", "haiku")
 MIN_READINGS = 8
 
 
+def release_key(name):
+    """A release's place (vN or vN.M, numeric by part), as bin/fleetkit.py's number(); (-1,) for anything else."""
+    import re
+    m = re.match(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z", name or "")
+    return tuple(int(p) for p in m.groups() if p is not None) if m else (-1,)
+
+
+def model_changes(rows):
+    """[{agent, sub, from, to, t}]: each time an agent's (or a subagent's) model in the ledger differs from its last."""
+    seen, out = {}, []
+    for r in sorted(rows, key=lambda r: r["minute"]):
+        if not r.get("model"):
+            continue
+        key = (r["agent"], r["sub"])
+        if key in seen and seen[key] != r["model"]:
+            out.append({"agent": r["agent"], "sub": r["sub"], "from": seen[key], "to": r["model"], "t": r["minute"] * 60.0})
+        seen[key] = r["model"]
+    return out
+
+
 def model_weight(model, model_weights):
     w = model_weights or {}
     return float(w.get((model or "").lower(), w.get("default", 3)))

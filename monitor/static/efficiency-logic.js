@@ -132,7 +132,54 @@
   function footer(doc) { return "Weights: " + ((doc && doc.weights) || "—"); }
   function approximate(doc) { return ((doc && doc.approximate) || []).slice(); }
 
-  var api = { ACTIVITIES: ACTIVITIES, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, initial: initial,
+  // ---------------------------------------------------------------- K9: the timeline on every chart over time
+  // tl: the document's `timeline` ({goals, releases, marks, ledger_since}); the window [fromMs, toMs); nowMs ends a goal
+  // still working; offsetMin: the factory's offset east of UTC (its days). -> {bands, ticks, partial}: bands and ticks in
+  // % across the window; one day's releases share a tick, in release order; where the ledger starts, when it does in it.
+  function releaseKey(name) {
+    var m = /^v([0-9]{1,4})(?:\.([0-9]{1,4}))?$/.exec(name || "");
+    return m ? [+m[1], m[2] === undefined ? -1 : +m[2]] : [-1, -1];
+  }
+  function timeline(tl, fromMs, toMs, nowMs, offsetMin) {
+    var out = { bands: [], ticks: [], partial: null };
+    if (!tl) return out;
+    var off = (offsetMin || 0) * 60000, span = toMs - fromMs;
+    var dayMs = function (d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - off; };
+    var pctOf = function (t) { return (t - fromMs) / span * 100; };
+    (tl.goals || []).forEach(function (g) {
+      if (!g.started) return;
+      var a = dayMs(g.started), b = g.accomplished ? dayMs(g.accomplished) + 86400000 : nowMs;
+      if (b <= fromMs || a >= toMs) return;
+      a = Math.max(a, fromMs); b = Math.min(b, toMs);
+      var label = (g.phase ? "PHASE " + g.phase + " \u00b7 " : "") + (g.title || g.id);
+      out.bands.push({ id: g.id, label: label, left: pctOf(a), width: (b - a) / span * 100, href: "#/roadmap",
+        title: g.id + " \u00b7 " + label + " \u00b7 " + (g.accomplished ? g.started + " to " + g.accomplished : "since " + g.started) });
+    });
+    var byDay = {};
+    (tl.releases || []).forEach(function (r) { if (r.d) (byDay[r.d] = byDay[r.d] || []).push(r); });
+    Object.keys(byDay).sort().forEach(function (d) {
+      var t = dayMs(d);
+      if (t < fromMs || t >= toMs) return;
+      var rs = byDay[d].slice().sort(function (x, y) {
+        var a = releaseKey(x.short), b = releaseKey(y.short);
+        return a[0] - b[0] || a[1] - b[1];
+      });
+      out.ticks.push({ kind: "release", pct: pctOf(t), label: rs.map(function (r) { return r.short; }).join(" \u00b7 "),
+        title: d + " \u00b7 " + rs.map(function (r) { return r.short + " " + (r.name || ""); }).join(" \u00b7 ") });
+    });
+    (tl.marks || []).forEach(function (m) {
+      var t = Date.parse(m.t);
+      if (isNaN(t) || t < fromMs || t >= toMs) return;
+      out.ticks.push({ kind: m.kind, pct: pctOf(t), label: m.label, title: m.label });
+    });
+    var since = Date.parse(tl.ledger_since || "");
+    if (!isNaN(since) && since > fromMs && since < toMs) {
+      out.partial = { pct: pctOf(since), text: "the ledger starts here: before it, the meter and the base measures only" };
+    }
+    return out;
+  }
+
+  var api = { ACTIVITIES: ACTIVITIES, timeline: timeline, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

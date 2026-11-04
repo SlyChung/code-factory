@@ -100,9 +100,33 @@ class EfficiencySource:
         doc = efficiency.figures(self.store.ledger_rows(), self.records, self.store.meter_samples(), tw, mw, now=now,
                                  tz=self.tz, week_start=ws if ws is not None else now - 7 * 86400.0, frm=frm, to=to,
                                  goals=self.goals(), upgrades=self.upgrades(), trials=self.trials())
+        doc["timeline"] = self.timeline()
         doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
         doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()
         return 200, doc
+
+    def timeline(self):
+        """K9: what History's and Efficiency's charts mark over time: the goals (as the Roadmap labels them), the kit's
+        releases (one day's in release order), trials and model changes, and where the ledger starts."""
+        rel = sorted(self.upgrades() or [], key=lambda u: (u.get("d") or "", efficiency.release_key(u.get("short"))))
+        marks = []
+        for t in self.trials() or []:
+            name = t["agent"] + ("." + t["sub"] if t.get("sub") else "")
+            marks.append({"kind": "trial", "t": self._iso(t["start"]), "label": "trial: %s on %s" % (name, t["during"])})
+            marks.append({"kind": "trial", "t": self._iso(t["end"]), "label": "trial ends: %s" % name})
+        if self.store is not None:
+            for c in efficiency.model_changes(self.store.ledger_rows()):
+                marks.append({"kind": "model", "t": self._iso(c["t"]),
+                              "label": "%s%s: %s \u2192 %s" % (c["agent"], "." + c["sub"] if c["sub"] else "", c["from"], c["to"])})
+        marks.sort(key=lambda m: m["t"])
+        since = self.store.size()["since"] if self.store is not None else None
+        return {"goals": [{"id": g["id"], "phase": g.get("phase"), "title": g.get("title"), "started": g.get("started"),
+                           "accomplished": g.get("accomplished")} for g in self.goals() or []],
+                "releases": [{"d": u.get("d"), "short": u.get("short"), "name": u.get("name")} for u in rel],
+                "marks": marks, "ledger_since": self._iso(since) if since is not None else None}
+
+    def _iso(self, t):
+        return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat()
 
     def estimates(self, goals):
         """K7: {goal id: estimate} for the Roadmap: a planned goal on its requirements, a working one on those left, a goal
