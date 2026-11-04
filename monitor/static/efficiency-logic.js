@@ -23,9 +23,9 @@
     var h = (doc && doc.headline) || {}, t = h.this || {}, f = (doc && doc.fit) || {};
     var change = h.change === null || h.change === undefined ? (t.per_req == null ? "no requirement proven yet this week" : "nothing to compare with last week")
       : (h.change < 0 ? "▼ " : "▲ +") + minus(Math.round(h.change * 100) + "%") + " from last week";
-    var shown = t.share ? sig(t.share.pct) : "", places = shown.indexOf(".") === -1 ? 0 : shown.length - shown.indexOf(".") - 1;
-    // the error bar to the same places as the figure it qualifies
-    var share = t.share ? "≈ " + shown + "% of the week" + (t.share.err != null ? " ± " + t.share.err.toFixed(places) : "") +
+    var shown = t.share ? sig(t.share.pct) : "";
+    // the error bar to two significant figures, so a small error is not read as none
+    var share = t.share ? "≈ " + shown + "% of the week" + (t.share.err != null ? " ± " + sig(t.share.err) : "") +
       " (r² " + t.share.r2.toFixed(2) + ", " + t.share.n + " readings)"
       : "share of the week: " + (f.reason || "no requirement to price yet");
     return { value: k(t.per_req), unit: "weighted tokens per requirement proven", change: change,

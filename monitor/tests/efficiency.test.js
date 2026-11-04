@@ -36,7 +36,9 @@ test("the headline: tokens per requirement this week, the change, the share of t
   assert.equal(h.unit, "weighted tokens per requirement proven");
   assert.equal(h.change, "▼ −23% from last week");
   assert.equal(h.tone, "good", "fewer tokens per requirement is better");
-  assert.equal(h.share, "≈ 0.00012% of the week ± 0.00001 (r² 0.93, 40 readings)");
+  assert.equal(h.share, "≈ 0.00012% of the week ± 0.0000092 (r² 0.93, 40 readings)", "the error bar to two significant figures");
+  const small = doc(); small.headline.this.share = { pct: 3.17, err: 0.03, r2: 0.99, n: 845 };
+  assert.equal(E.headline(small).share, "≈ 3.2% of the week ± 0.03 (r² 0.99, 845 readings)", "a small error is not read as none");
   assert.equal(h.perTask, "6.9k per task done");
   const d = doc(); d.headline.this.share = null; d.fit = { slope: null, n: 3, reason: "too few readings to fit: 3 of the 8 needed" };
   assert.equal(E.headline(d).share, "share of the week: too few readings to fit: 3 of the 8 needed");
