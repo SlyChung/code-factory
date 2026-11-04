@@ -237,3 +237,13 @@ test("v15 K6: a trial running shows on Health with its days left", () => {
   d.kit.trials = [];
   assert.deepEqual(H.prepare(d).kit.trials, []);
 });
+
+test("v15 K8: what keeping everything costs, on Health", () => {
+  const d = sample();
+  d.store = { bytes: 12 * 1048576, ledger_rows: 34567, week: 2 * 1048576 };
+  assert.equal(H.prepare(d).store, "history 12.0 MB · +2.0 MB in the last week · ledger 34,567 rows");
+  d.store = { bytes: 900000, ledger_rows: 0, week: null };
+  assert.equal(H.prepare(d).store, "history 0.9 MB · ledger 0 rows");
+  delete d.store;
+  assert.equal(H.prepare(d).store, null);
+});

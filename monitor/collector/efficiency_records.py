@@ -158,14 +158,16 @@ def read_letters(mail, task_ids):
                 out.append({"box": box, "sender": sender, "t": t, "ask": ask, "tasks": tasks,
                             "supersedes": bool(headers.get("supersedes")),
                             "correction": bool(re.search(r"(?:^|-)(?:correction|corrected|withdraw|withdrawal|withdrawn)(?:-|$)", slug)),
-                            "verdict": verdict})
+                            "verdict": verdict, "digest": slug == "daily-digest"})
     out.sort(key=lambda L: L["t"])
     return out
 
 
 # ------------------------------------------------------------------ run verdicts, repositories
 def read_runs(runs):
-    """[{agent, task, t, kind}] for each run request the owner ran with a non-zero exit or denied."""
+    """[{agent, task, t, kind, filed, batch, req_kind}] for each run request the owner answered: kind `run` (exit 0),
+    `run failed` (a non-zero exit), `run denied` or `not run` (a reinstall whose check failed); `filed` is the request
+    file's time, `batch` and `req_kind` its fields."""
     handled = os.path.join(runs, "handled")
     out = []
     try:
@@ -183,9 +185,14 @@ def read_runs(runs):
         v = VERDICT_RE.search(vtext)
         verdict = v.group(1).strip() if v else ""
         ran = RAN_RE.match(verdict)
-        kind = "run failed" if ran and int(ran.group(1)) != 0 else "run denied" if verdict.startswith("denied") else None
+        kind = ("run failed" if int(ran.group(1)) != 0 else "run") if ran else "run denied" if verdict.startswith("denied") \
+            else "not run" if verdict.startswith("not run") else None
         if kind is None:
             continue
+        try:
+            filed = os.lstat(os.path.join(handled, name[:-len(".verdict.md")] + ".md")).st_mtime
+        except OSError:
+            filed = None
         front = req.split("\n---", 2)[0] if req.startswith("---") else ""
         field = lambda k: (re.search(r"^%s:\s*(\S+)" % k, front, re.M) or [None, None])[1]  # noqa: E731
         w = WHEN_RE.search(vtext)
@@ -194,7 +201,8 @@ def read_runs(runs):
                 tzinfo=datetime.timezone.utc).timestamp() if w else None
         except ValueError:
             t = None
-        out.append({"agent": field("from"), "task": field("task"), "t": t, "kind": kind})
+        out.append({"agent": field("from"), "task": field("task"), "t": t, "kind": kind, "filed": filed,
+                    "batch": field("batch"), "req_kind": field("kind")})
     return out
 
 
@@ -270,10 +278,14 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
                 continue
             mistakes.append({"kind": "correction", "agent": "design" if design(L["sender"]) else L["sender"], "sub": "",
                              "task": L["tasks"][0] if L["tasks"] else None, "t": L["t"]})
-    for r in read_runs(runs):
-        mistakes.append({"kind": r["kind"], "agent": r["agent"], "sub": "", "task": r["task"], "t": r["t"]})
+    run_list = read_runs(runs)
+    for r in run_list:
+        if r["kind"] in ("run failed", "run denied"):
+            mistakes.append({"kind": r["kind"], "agent": r["agent"], "sub": "", "task": r["task"], "t": r["t"]})
+    commits = {}
     for repo, trade in crew.items():
         for t, s in commit_subjects(repo):
+            commits.setdefault(os.path.basename(repo), []).append((t, s.startswith("Revert ")))
             if s.startswith("Revert "):
                 mistakes.append({"kind": "revert", "agent": trade, "sub": "", "task": None, "t": t})
     if kit:
@@ -302,7 +314,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     for spans in active.values():
         spans.sort()
     return {"history": history, "done": done, "proven": proven, "tasks_done": tasks_done, "mistakes": mistakes,
-            "rework_from": rework, "active": active}
+            "rework_from": rework, "active": active, "letters": letters, "runs": run_list, "commits": commits}
 
 
 def task_at(active, agent, t):

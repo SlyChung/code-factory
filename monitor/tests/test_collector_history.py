@@ -159,7 +159,9 @@ class DataRule(Base):
             # v15 (K8): the ledger, counts and names only (an agent stem, a subagent type, a model, an activity, a task ID)
             "ledger": ["minute", "agent", "sub", "model", "activity", "task", "input", "output", "cache_read", "cache_write",
                        "calls", "starts", "weighted_only", "w"],
-            "ledger_tools": ["minute", "agent", "sub", "tool", "n"]})
+            "ledger_tools": ["minute", "agent", "sub", "tool", "n"],
+            # v15 (K8): a day's count of a named measure (base_measures.py)
+            "base_days": ["day", "measure", "n", "backfilled"]})
 
 
 class Retention(Base):
@@ -355,6 +357,15 @@ class Endpoint(unittest.TestCase):
                 return 200, {"query": query}
         self.app.efficiency = Fake()
         self.assertEqual(self.http.get_json("/api/efficiency?from=2026-11-01")[1], {"query": "from=2026-11-01"})
+
+    def test_the_ledger_and_base_routes(self):
+        # v15 (K8): the exports for a design session, while the history is on
+        st, d = self.http.get_json("/api/base?from=2026-11-01&to=2026-11-02")
+        self.assertEqual((st, d), (200, {"rows": []}))
+        st, d = self.http.get_json("/api/ledger")
+        self.assertEqual(st, 200)
+        self.assertIn("activity", d["columns"])
+        self.assertEqual(self.http.get_json("/api/base?from=nope")[0], 400)
 
     def test_shape_per_spec_3_6(self):
         now = self.clock() + 1      # the roster was seeded at the clock: include that instant

@@ -15,6 +15,8 @@ What is kept, and nothing else:
             output, cache read, cache write), tool calls and session starts. Weights are applied when a figure is
             computed, never stored. Never pruned by the history's retention; its own ledger_retention_days (0: kept)
   ledger_tools  (v15) per minute, agent and subagent type: tool calls by tool NAME (a name, never an argument)
+  base_days (v15, K8) per day and measure (base_measures.py): a count, and whether the day was filled back on the first
+            pass. Never pruned
 
 No prompt, argument, result, answer, path or mail is ever written; a tool's name only in ledger_tools. The database file is created mode 0600 in
 a directory that must be mode 0700 (it is created so); it must lie outside the repository. Rows older than the retention
@@ -182,6 +184,7 @@ class HistoryStore:
         self.model_of = None   # K6: callable(row dict) -> the model it ran on, or None for the row's own
         self.activity_of = None  # K4: callable(agent stem, sub, task, t, activity) -> the activity to record (rework)
         self._recover()
+        self._ledger_backfill()
 
     # ------------------------------------------------------------------ schema and restart
     def _schema(self):
@@ -216,6 +219,8 @@ class HistoryStore:
                     PRIMARY KEY(minute, agent, sub, model, activity, task)) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS ledger_tools(minute INTEGER NOT NULL, agent TEXT NOT NULL, sub TEXT NOT NULL,
                     tool TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(minute, agent, sub, tool)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS base_days(day TEXT NOT NULL, measure TEXT NOT NULL, n REAL NOT NULL,
+                    backfilled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, measure)) WITHOUT ROWID;
             """)
             self.db.execute("INSERT INTO meta(k, v) VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
                             (str(SCHEMA_VERSION),))
@@ -237,6 +242,71 @@ class HistoryStore:
             self.db.execute("UPDATE segments SET t1 = MAX(t0, ?) WHERE t1 IS NULL", (t,))
             self.db.execute("UPDATE runs SET t1 = MAX(t0, ?), outcome = 'unknown' WHERE t1 IS NULL", (t,))
             self.db.execute("COMMIT")
+
+    def _ledger_backfill(self):
+        """v15 (K8): the ledger's first start copies the history's usage it still holds, one row per minute and agent,
+        marked weighted_only (its kinds of token and activity were never kept). Once."""
+        with self.lock:
+            if self.db.execute("SELECT 1 FROM meta WHERE k = 'ledger_backfilled'").fetchone():
+                return
+            agents = {r[0]: r[1:] for r in self.db.execute("SELECT id, kind, parent, name, model FROM agents")}
+            rows = []
+            for minute, aid, w in self.db.execute("SELECT minute, agent, w FROM usage").fetchall():
+                kind, parent, name, model = agents.get(aid, (None, None, None, None))
+                if kind == "subagent" or (kind is None and "/" in aid):
+                    agent, sub = parent or aid.split("/", 1)[0], name or aid.split("/", 1)[1].split("~", 1)[0]
+                else:
+                    agent, sub = aid, ""
+                rows.append((minute, agent, sub, model or "", "other", "", w))
+            self.db.execute("BEGIN")
+            self.db.executemany("INSERT INTO ledger(minute, agent, sub, model, activity, task, weighted_only, w) "
+                                "VALUES (?, ?, ?, ?, ?, ?, 1, ?) ON CONFLICT(minute, agent, sub, model, activity, task) "
+                                "DO UPDATE SET w = w + excluded.w, weighted_only = 1", rows)
+            self.db.execute("INSERT INTO meta(k, v) VALUES ('ledger_backfilled', ?) ON CONFLICT(k) DO NOTHING",
+                            (repr(self.clock()),))
+            self.db.execute("COMMIT")
+
+    def record_base(self, days, today):
+        """v15 (K8): base_days from base_measures.days(). The first pass writes every day the records reach, the days
+        before today marked backfilled; later passes rewrite yesterday and today (a record can land late)."""
+        self.flush()
+        with self.lock:
+            empty = self.db.execute("SELECT 1 FROM base_days LIMIT 1").fetchone() is None
+            yesterday = (datetime.date.fromisoformat(today) - datetime.timedelta(days=1)).isoformat()
+            rows = []
+            for day, measures in days.items():
+                if not empty and day < yesterday:
+                    continue
+                for m, n in measures.items():
+                    rows.append((day, m, float(n), 1 if empty and day < today else 0))
+            try:
+                self.db.execute("BEGIN")
+                self.db.executemany("INSERT INTO base_days(day, measure, n, backfilled) VALUES (?, ?, ?, ?) "
+                                    "ON CONFLICT(day, measure) DO UPDATE SET n = excluded.n", rows)
+                self.db.execute("COMMIT")
+            except sqlite3.Error:
+                try:
+                    self.db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+
+    def base_rows(self, frm=None, to=None):
+        """base_days between two days (YYYY-MM-DD, inclusive; None: open): [(day, measure, n, backfilled)]."""
+        with self.lock:
+            return self.db.execute("SELECT day, measure, n, backfilled FROM base_days WHERE day >= ? AND day <= ? "
+                                   "ORDER BY day, measure", (frm or "", to or "9999")).fetchall()
+
+    def size(self):
+        """v15 (K8): what keeping everything costs: the file's bytes and the ledger's rows (Health shows them)."""
+        self.flush()
+        with self.lock:
+            rows = self.db.execute("SELECT COUNT(*) FROM ledger").fetchone()[0]
+            first = self.db.execute("SELECT MIN(minute) FROM ledger").fetchone()[0]
+        try:
+            size = os.path.getsize(self.path) if self.path != ":memory:" else None
+        except OSError:
+            size = None
+        return {"bytes": size, "ledger_rows": rows, "since": None if first is None else first * 60.0}
 
     def close(self):
         try:

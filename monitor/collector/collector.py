@@ -39,6 +39,7 @@ import agent_ingest      # noqa: E402
 import datastack_source  # noqa: E402
 import board_source      # noqa: E402
 import efficiency_source  # noqa: E402
+import base_export       # noqa: E402
 import health_source     # noqa: E402
 import history_store     # noqa: E402
 import letters_source    # noqa: E402
@@ -471,6 +472,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/efficiency":
             code, doc = app.efficiency_doc(urlsplit(self.path).query)
             return self._json(code, doc)
+        if path in ("/api/ledger", "/api/base"):      # v15 (K8): the exports for a design session
+            if app.history is None:
+                return self._json(503, {"error": "history is off"})
+            q = urlsplit(self.path).query
+            code, doc = (base_export.base_doc(app.history, q) if path == "/api/base"
+                         else base_export.ledger_doc(app.history, q, app.usage_src.tz))
+            return self._json(code, doc)
         if path.startswith("/api/runs/"):
             code, doc = app.run_doc(path[len("/api/runs/"):])
             return self._json(code, doc)
@@ -639,7 +647,8 @@ def efficiency_of(config, vault_dir, history, app):
         vault=vault_dir, mail=config.correspondence, runs=os.path.join(config.correspondence, config.layout["runs"]),
         roster={s: a["type"] for s, a in config.agents.items()}, owner=config.owner_mailbox,
         crew={repo: trade for repo, _, trade in fleetkit.crew(config)}, kit=site.KIT, tz=tz, store=history,
-        clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades)
+        clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades,
+        export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")))
 
 
 def retention_of(args, mon):

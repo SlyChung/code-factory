@@ -248,6 +248,16 @@ as the page does. **Metadata only:**
 | `ledger` | v15 (K8): per minute, agent, subagent type, model, activity and task ID: each kind of token **unweighted** (input, output, cache read, cache write), tool calls and session starts. Never pruned by the history's retention (`monitor.ledger_retention_days`, default 0: kept) |
 | `ledger_tools` | v15: per minute, agent and subagent type, tool calls by tool NAME |
 
+**Base measures (v15, K8).** `base_days` holds a daily count of everything the records hold (`base_measures.py`:
+tasks by state and their changes, requirements proven, letters by stem, sender and recipient, corrections, the digest,
+inspections, work orders, run requests filed, run, failed and denied and the seconds they waited, commits and reverts per
+crew repository, session starts per agent, the meter's readings and its share at the day's end, and the store's own size),
+one row per day per measure, never pruned. The first pass fills back as far as the records reach, each of those days
+marked `backfilled`; the ledger's first start copies the history's usage it still holds, marked `weighted_only`.
+`GET /api/ledger?from=&to=` and `GET /api/base?from=&to=` (days, inclusive) serve them, and each pass writes the day's
+`ledger-<day>.csv` and `base-<day>.csv` to `<tools_dir>/monitor/export/`, where a design session reads them through the
+mailroom's file tools. Health shows the history's size, its growth in the last week and the ledger's rows.
+
 **The ledger's attribution (approximate, and the screen says so).** A session's tokens go to the activity of its last
 tool call before them (the mod sends tokens after each request, protocol v1.4); before its first call they are
 `startup`, and a subagent's before its first call `other`. A turn's `orientation` is held until the turn ends (the

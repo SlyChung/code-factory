@@ -564,6 +564,33 @@ class KitBehind(Base):
         self.assertIsNone(src.doc["kit"])
 
 
+class StoreSize(Base):
+    """v15, K8: Health shows what keeping everything costs: the history's size, its growth over the last week, the
+    ledger's rows."""
+
+    def test_the_doc_carries_the_store_s_size_and_its_week(self):
+        class Store:
+            def size(self):
+                return {"bytes": 12 * 2 ** 20, "ledger_rows": 34567, "since": None}
+
+            def base_rows(self, frm=None, to=None):
+                return [(frm, "store.bytes", float(10 * 2 ** 20), 0)] if frm else []
+
+            def record_mail_open(self, *a):
+                pass
+
+            def mail_opens(self):
+                return []
+        src = self.source(store=Store())
+        src.compute()
+        self.assertEqual(src.doc["store"], {"bytes": 12 * 2 ** 20, "ledger_rows": 34567, "week": 2 * 2 ** 20})
+
+    def test_no_store_no_line(self):
+        src = self.source()
+        src.compute()
+        self.assertIsNone(src.doc["store"])
+
+
 class KitTrials(unittest.TestCase):
     """v15, K6: the collector's kit standing carries the trials running, with their days left, for Health."""
 

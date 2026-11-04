@@ -10,7 +10,7 @@ import json
 import os
 
 from test_collector_history import iso
-from test_efficiency_records import DAY, T0, UTC, Toy
+from test_efficiency_records import DAY, T0, UTC, Toy, day
 
 import efficiency_source as ES
 import history_store as H
@@ -67,6 +67,18 @@ class Endpoint(Toy):
         for needle in ("CANARY", self.root):
             self.assertNotIn(needle, text)
         self.assertEqual(self.src.doc("from=nope")[0], 400)
+
+    def test_each_pass_records_the_day_s_base_measures_and_exports_them(self):
+        out = os.path.join(self.root, "_tools", "monitor", "export")
+        src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                                  owner="amelia", crew={self.store_repo: "builders"}, kit=self.kit, tz=UTC, store=self.store,
+                                  clock=lambda: self.t[0], export_dir=out)
+        self.at(10)
+        src.poll()
+        kept = {(d, m) for d, m, _, _ in self.store.base_rows()}
+        self.assertIn((day(8), "tasks.done"), kept)
+        self.assertIn((day(10), "store.ledger_rows"), kept, "what keeping everything costs, day by day")
+        self.assertEqual(sorted(os.listdir(out)), ["base-%s.csv" % day(10), "ledger-%s.csv" % day(10)])
 
     def test_off_without_a_history(self):
         off = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,

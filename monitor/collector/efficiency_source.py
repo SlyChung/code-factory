@@ -16,6 +16,8 @@ import threading
 import time
 from urllib.parse import parse_qs
 
+import base_export
+import base_measures
 import efficiency
 import efficiency_records
 import history_store
@@ -25,7 +27,7 @@ CACHE_SECONDS = 60.0
 
 class EfficiencySource:
     def __init__(self, vault, mail, runs, roster, owner, crew, kit, tz, store, clock=time.time, week_start=None,
-                 goals=None, upgrades=None, trials=None):
+                 goals=None, upgrades=None, trials=None, export_dir=None):
         """roster: {stem: type}; crew: {repository: trade}; week_start(): this week's start (the meter's), or None;
         goals() and upgrades(): the Roadmap's goals and Health's upgrades, for the timeline; trials(): K6's."""
         self.args = dict(vault=vault, mail=mail, runs=runs, roster=roster, owner=owner, crew=crew, kit=kit, tz=tz)
@@ -35,6 +37,7 @@ class EfficiencySource:
         self.records = {"active": {}, "rework_from": {}, "proven": [], "tasks_done": [], "mistakes": [], "history": {},
                         "done": {}}
         self.read_at = None
+        self.export_dir = export_dir     # K8: <tools_dir>/monitor/export, or None: no CSV
         self.lock = threading.Lock()
         if store is not None:
             store.task_of = self.task_of
@@ -48,6 +51,26 @@ class EfficiencySource:
         rec = efficiency_records.read(**self.args)
         with self.lock:
             self.records, self.read_at = rec, now
+        if self.store is not None:
+            self.record_base(rec, now)
+
+    def record_base(self, rec, now):
+        """K8: the day's base measures (the records, the ledger's session starts, the meter, and what keeping it all
+        costs) into base_days, and the day's CSV of base_days and the ledger into the export folder."""
+        today = datetime.datetime.fromtimestamp(now, self.tz).date().isoformat()
+        days = base_measures.days(rec, self.tz, ledger_rows=self.store.ledger_rows(now - 2 * 86400.0, None),
+                                  samples=self.store.meter_samples())
+        size = self.store.size()
+        mine = days.setdefault(today, {})
+        mine["store.ledger_rows"] = size["ledger_rows"]
+        if size["bytes"] is not None:
+            mine["store.bytes"] = size["bytes"]
+        self.store.record_base(days, today)
+        if self.export_dir:
+            try:
+                base_export.write_csv(self.store, self.export_dir, today, self.tz)
+            except OSError:
+                pass
 
     def task_of(self, agent, sub, t):
         return efficiency_records.task_at(self.records.get("active", {}), agent, t)
