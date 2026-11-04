@@ -148,6 +148,22 @@ class Ledger(unittest.TestCase):
         self.assertEqual(got["code"][:2], [10, 1])
         self.assertEqual(got.get("startup", [0] * 6)[:2], [0, 0])
 
+    def test_a_subagent_row_takes_the_model_it_ran_on(self):
+        # v15, K3/K6: the collector's subagent row carries its parent's model; the definition's model wins (subagent_models,
+        # or a trial), `inherit` keeps the parent's
+        import collector
+        model_of = collector.subagent_model_of(lambda parent, name: {"review": "haiku", "triage": "inherit"}.get(name))
+        self.assertEqual(model_of({"kind": "subagent", "parent": "pipeworks", "name": "review", "model": "Sonnet"}), "Haiku")
+        self.assertIsNone(model_of({"kind": "subagent", "parent": "pipeworks", "name": "triage", "model": "Sonnet"}))
+        self.assertIsNone(model_of({"kind": "subagent", "parent": "pipeworks", "name": "Explore", "model": "Sonnet"}))
+        self.assertIsNone(model_of({"kind": "trade", "name": "pipeworks", "model": "Sonnet"}))
+        self.store.model_of = model_of
+        sub = "pipeworks/review"
+        self.see(0, aid=sub, kind="subagent", parent="pipeworks", model="Sonnet", tokens=toks(0, 0))
+        self.call(1, "review", aid=sub, tool="Grep")
+        self.see(2, aid=sub, kind="subagent", parent="pipeworks", model="Sonnet", tokens=toks(10, 1))
+        self.assertEqual(self.rows("sub, model, activity"), [("review", "Haiku", "review")])
+
     def test_calls_by_tool_name(self):
         self.call(1, "code", tool="Edit")
         self.call(2, "code", tool="Edit")

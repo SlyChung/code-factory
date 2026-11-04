@@ -649,6 +649,17 @@ def default_socket_path(folder="factory-monitor"):
     return os.path.join(os.path.expanduser("~"), ".local", "state", folder, "mod.sock")
 
 
+def subagent_model_of(lookup):
+    """v15 (K3, K6): the ledger's model for a subagent's row: lookup(parent, subagent type) -> the model its definition
+    names (subagent_models, or a trial), or None. `inherit`, none, or not a subagent: None, the row's own (its parent's)."""
+    def model_of(a):
+        if a.get("kind") != "subagent":
+            return None
+        m = lookup(a.get("parent"), a.get("name"))
+        return m.capitalize() if m and m != "inherit" else None
+    return model_of
+
+
 def efficiency_of(config, vault_dir, history, app):
     """v15 (K5): the Efficiency screen's source, from the factory's layout: its roster's types, its crew repositories,
     the run queue, the kit. The Roadmap's goals and Health's upgrades feed its timeline."""
@@ -663,6 +674,12 @@ def efficiency_of(config, vault_dir, history, app):
     def trials():
         import fleetmodels
         return fleetmodels.running(config)
+
+    def subagent_model(parent, name):
+        import fleetmodels
+        a = config.agents.get(parent)
+        return fleetmodels.subagent_model(config, parent, name) if a and a["type"] == "trade" else None
+    history.model_of = subagent_model_of(subagent_model)
 
     def upgrades():
         return health_source.read_upgrades(vault_dir, config.vault["decisions"])[0] if vault_dir else []
