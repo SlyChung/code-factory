@@ -24,7 +24,7 @@ main[data-conn="offline"] { opacity: .6; }
 
 main { padding: 0; }
 #view-mail { padding: 0; }
-.sr, #view-strips > h2, #view-wall > h2, #view-lanes > h2, #view-history > h2, #view-mail > h2, #view-health > h2, #view-board > h2, #view-roadmap > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sr, #view-strips > h2, #view-wall > h2, #view-lanes > h2, #view-history > h2, #view-mail > h2, #view-health > h2, #view-board > h2, #view-roadmap > h2, #view-efficiency > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .view h2 { margin: 0 0 8px; font-family: var(--font-cond); font-size: 13px; letter-spacing: .16em; text-transform: uppercase; }
 .ph { color: var(--muted); margin: 0 0 8px; overflow-wrap: anywhere; }
 
@@ -1198,3 +1198,54 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 /* the owner, 18:42: the letters behind the wrong-sender figure */
 #view-health .stem-list { margin: 0 0 10px; padding: 0 0 0 18px; font-family: var(--font-mono); font-size: 12px; color: var(--bad); }
 #view-health .stem-list a { color: var(--bad); }
+
+/* ---- v15: the Efficiency screen (efficiency.js). Same tokens as History and Health; nothing animates. ---- */
+#view-efficiency { --a-code: #3987e5; --a-tests: #199e70; --a-review: #9085e9; --a-orientation: #5aa9d6; --a-spec: #c98500;
+  --a-mail: #d95926; --a-setup: #8a8f98; --a-startup: #d55181; --a-other: #5c6370; }
+#view-efficiency * { transition: none; animation: none; }
+#view-efficiency .vbody { padding: 8px var(--gutter) 40px; font-family: var(--font-sans); }
+#view-efficiency button { font: inherit; }
+#view-efficiency .ef-head { padding: 12px 0 16px; border-bottom: 1px solid var(--line); }
+#view-efficiency .ef-big strong { font-family: var(--font-mono); font-size: 40px; font-weight: 700; margin-right: 10px; }
+#view-efficiency .ef-unit { color: var(--muted); }
+#view-efficiency .ef-change { margin: 4px 0; font-weight: 700; }
+#view-efficiency .ef-change.good { color: var(--good); }
+#view-efficiency .ef-change.bad { color: var(--bad); }
+#view-efficiency .ef-share, #view-efficiency .ef-small, #view-efficiency .ef-note, #view-efficiency .ef-foot { color: var(--muted); }
+#view-efficiency .ef-note.bad { color: var(--bad); }
+#view-efficiency .ef-sec { padding: 14px 0; border-bottom: 1px solid var(--line); }
+#view-efficiency .ef-h { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+#view-efficiency .ef-bars { display: flex; align-items: flex-end; gap: 4px; height: 160px; overflow-x: auto; }
+#view-efficiency .ef-day { display: flex; flex-direction: column; align-items: center; min-width: 22px; flex: 1 0 22px; height: 100%; }
+#view-efficiency .ef-bar { display: flex; flex-direction: column-reverse; width: 100%; flex: 1; }
+#view-efficiency .ef-seg { display: block; width: 100%; }
+#view-efficiency .ef-dl { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 3px; }
+#view-efficiency .ef-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+#view-efficiency .ef-sw { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; }
+#view-efficiency .a-code { background: var(--a-code); } #view-efficiency .a-tests { background: var(--a-tests); }
+#view-efficiency .a-review { background: var(--a-review); } #view-efficiency .a-orientation { background: var(--a-orientation); }
+#view-efficiency .a-spec { background: var(--a-spec); } #view-efficiency .a-mail { background: var(--a-mail); }
+#view-efficiency .a-setup { background: var(--a-setup); } #view-efficiency .a-startup { background: var(--a-startup); }
+#view-efficiency .a-other { background: var(--a-other); }
+#view-efficiency .danger { background: var(--bad); }
+#view-efficiency .ef-scroll { overflow-x: auto; }
+#view-efficiency .ef-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+#view-efficiency .ef-table th, #view-efficiency .ef-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#view-efficiency .ef-sort { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; }
+#view-efficiency th[aria-sort] .ef-sort { color: var(--fg); font-weight: 700; }
+#view-efficiency .ef-num { font-family: var(--font-mono); text-align: right; }
+#view-efficiency .ef-subrow td { color: var(--muted); }
+#view-efficiency .ef-subrow .ef-name { padding-left: 28px; }
+#view-efficiency .ef-x { background: none; border: 0; color: var(--fg); cursor: pointer; margin-right: 6px; }
+#view-efficiency .ef-spark { width: 60px; height: 16px; }
+#view-efficiency .ef-spark polyline { fill: none; stroke: var(--fg); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#view-efficiency .ef-change-card { margin: 8px 0; }
+#view-efficiency .ef-ct { font-weight: 700; margin: 0 0 4px; }
+#view-efficiency .ef-ba td, #view-efficiency .ef-ba th { padding: 2px 10px 2px 0; }
+#view-efficiency .ef-verdict { color: var(--muted); font-style: italic; }
+#view-efficiency .ef-trial { color: var(--good); }
+#view-efficiency .ef-approx { font-size: 13px; margin: 2px 0; }
+@media (max-width: 640px) {
+  #view-efficiency .ef-big strong { font-size: 32px; }
+  #view-efficiency .ef-table { font-size: 13px; }
+}

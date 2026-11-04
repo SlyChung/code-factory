@@ -1,9 +1,9 @@
 /* Pure logic, no DOM. Works in a browser (window.FleetLogic) and in node (module.exports). */
 (function () {
   "use strict";
-  var VIEWS = ["strips", "wall", "lanes", "history", "mail", "health", "board", "roadmap"];
+  var VIEWS = ["strips", "wall", "lanes", "history", "mail", "health", "board", "roadmap", "efficiency"];
   // The tab bar (the owner, 18:45): Strips and Wall are out of it but still route; the page starts on Lanes.
-  var BAR = ["lanes", "board", "roadmap", "mail", "history", "health"];
+  var BAR = ["lanes", "board", "roadmap", "mail", "history", "efficiency", "health"];   // v15: Efficiency after History
   var START = "lanes";
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
