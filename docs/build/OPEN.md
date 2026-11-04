@@ -91,6 +91,14 @@ the inbox of its one millwright, poked at its session, made by `factory init`; `
 is. A design session reads it through the mailroom as any mailbox. **If it lives elsewhere,** the poke map, the drain
 and init change.
 
+### Q17 · A fixed verdict line in the inspector's letters (raised v15, K4; the owner on #7, 2026-11-04)
+
+**The gap.** "Tests rejected" (a mistake, and a task's first rework event) is read from the words of the inspector's
+letter about the task, its name or subject, because the inspector writes its verdict in words, not a field. **The
+owner's answer:** yes to a fixed verdict line, but in a later release: it changes the inspector's charter, which v15
+rules out. **Until then (default):** today's reading, said on the Efficiency screen as approximate. **When it comes:**
+the charter and the letter template gain the line, and `efficiency_records.read_letters` reads it in place of the words.
+
 ## Closed
 
 - **Who moves a vault chore** (the review of #3 → closed 2026-11-01): the owner's call, relayed on #3. A task with
