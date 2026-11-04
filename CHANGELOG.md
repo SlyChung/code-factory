@@ -59,7 +59,8 @@ agent** to load protocol v1.4.
   tokens per requirement, a range from the weekly spread, a share of the week, weeks at the recent rate); a working
   goal's for those left; a goal with no tasks, not broken down yet.
 - **K8 · Base measures.** The ledger keeps the plugin's stream whole (per agent or subagent, minute, model, activity
-  and task: each kind of token unweighted, calls by tool name, session starts), never pruned by the history's
+  and task: each kind of token unweighted, calls by tool name, session starts: only on a hello the plugin marks
+  `start`, so a collector restart is none), never pruned by the history's
   retention (`monitor.ledger_retention_days`, 0: kept). `base_days` keeps a daily count of what the records hold,
   filled back on the first start. `GET /api/ledger`, `GET /api/base` and a daily CSV in `<tools_dir>/monitor/export/`
   serve a design session. **History is kept**: `monitor.history_retention_days`, default 0, everything; Health shows
@@ -90,7 +91,6 @@ Said on the screen, one line each: tokens go to the call before them; a turn's o
 rework starts at a task's first rework event; tests rejected is read from the inspector's letter, whose words say so (a
 fixed verdict line would change its charter); an agent's active task runs from the work package or inspection it
 received to its next letter about that task; the meter covers the whole account, so the residual is outside the fleet.
-And here: a collector restart counts one session start for each agent then running.
 
 ### Upgrading from v14.2
 

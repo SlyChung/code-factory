@@ -8,6 +8,7 @@ pruned by the history's retention, and the history kept as long as the factory s
   Retention    the history's tables pruned by history_retention_days, never the ledger; 0 keeps everything; the ledger's
                own ledger_retention_days; a restart finds History and the ledger as they were
 """
+import json
 import os
 import sqlite3
 import tempfile
@@ -52,9 +53,9 @@ class Ledger(unittest.TestCase):
         self.at(dt)
         self.store.observe("tool_call", {"id": aid, "t": iso(T0 + dt), "tool": tool, "activity": activity})
 
-    def start(self, dt, aid="vault"):
+    def start(self, dt, aid="vault", real=True):
         self.at(dt)
-        self.store.observe("session_start", {"id": aid, "t": iso(T0 + dt)})
+        self.store.observe("session_start", {"id": aid, "t": iso(T0 + dt), "start": real})
 
     def rows(self, cols="agent, sub, activity, input, output, cache_read, cache_write, calls, starts"):
         self.store.flush()
@@ -147,6 +148,49 @@ class Ledger(unittest.TestCase):
         got = self.by_activity()
         self.assertEqual(got["code"][:2], [10, 1])
         self.assertEqual(got.get("startup", [0] * 6)[:2], [0, 0])
+
+    def test_a_collector_restart_with_three_agents_running_adds_no_starts(self):
+        # v15 review: the collector restarts while three agents run; their plugins re-send hello after the 409, without
+        # `start`. No start is counted, no token twice, and tokens before their next call are not startup
+        import agent_ingest
+        clock = [T0]
+        fleet = agent_ingest.Fleet(lambda e, d: self.store.observe(e, json.loads(json.dumps(d))), iso, clock=lambda: clock[0])
+        line = lambda o: json.dumps(o).encode("utf-8")  # noqa: E731
+        names = ["vault", "orchestrator", "pipeworks"]
+        for n in names + ["inspector"]:
+            self.assertEqual(fleet.ingest([line({"v": 1, "event": "hello", "session": "s-" + n, "agent": n,
+                                                       "model": "Opus"})]), "ok")
+        for k, (i, o) in enumerate(((5000000, 90000), (5000040, 90004), (5000100, 90010))):
+            clock[0] = T0 + 60 * (k + 1)
+            self.at(60 * (k + 1))
+            for n in names + ["inspector"]:
+                fleet.ingest([line({"v": 1, "event": "context", "session": "s-" + n, "context_pct": 10,
+                                          "tokens": {"input": i, "output": o}})])
+            if k == 0:
+                for n in names:
+                    fleet.ingest([line({"v": 1, "event": "tool", "session": "s-" + n, "tool": "Read",
+                                              "activity": "code"})])
+        rows = self.rows("agent, activity, input, output, starts")
+        self.assertEqual(sum(r[4] for r in rows), 0, "a collector restart is no session start")
+        self.assertEqual({(r[0], r[1]) for r in rows if r[2] or r[3]}, {(n, "code") for n in names} | {("inspector", "other")},
+                         "tokens before a re-learned session's next call are not startup")
+        self.assertEqual(sum(r[2] for r in rows), 4 * 100, "each running session's totals were a baseline")
+        self.assertNotIn("startup", {r[1] for r in rows})
+        fleet.ingest([line({"v": 1, "event": "hello", "session": "s-new", "agent": "parcels", "start": True})])
+        self.assertEqual(sum(r[4] for r in self.rows("agent, activity, input, output, starts")), 1, "a real start counts")
+
+    def test_a_re_learned_session_keeps_its_totals(self):
+        # the collector forgets a session (no heartbeat) but the store keeps the row: the hello without `start` is no
+        # new session, so its totals do not start again from nothing (the next figure is not counted whole)
+        self.start(0)
+        self.see(1, tokens=toks(0, 0))
+        self.call(2, "code")
+        self.see(3, tokens=toks(100, 10))
+        self.start(4, real=False)
+        self.see(5, tokens=toks(130, 12))
+        got = self.by_activity()
+        self.assertEqual(got["code"][:2], [130, 12])
+        self.assertEqual(got["startup"][5], 1)
 
     def test_a_subagent_row_takes_the_model_it_ran_on(self):
         # v15, K3/K6: the collector's subagent row carries its parent's model; the definition's model wins (subagent_models,

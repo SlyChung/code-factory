@@ -50,9 +50,10 @@ PREC = {"working": 3, "waiting": 2, "idle": 1}
 # `call` on tool (the mod's own number for that call) and `resume` (true: a call still in flight, re-sent after a
 # reconnect; registered as running, not counted as a new call); `tool_done` ends the call. On context (v1.3):
 # `context_tokens` (the live window's input tokens), `context_limit` + `context_limit_kind` (compaction | window, the
-# limit those tokens are measured against); `context_pct` is then optional (tokens not known yet).
+# limit those tokens are measured against); `context_pct` is then optional (tokens not known yet). Protocol v1.4 (v15):
+# `start` on hello (true: the hello the plugin owes for a session's real start; absent on a hello re-sent after a 409).
 EVENT_FIELDS = {
-    "hello": {"session": "sid", "agent": "name", "model": "model?"},
+    "hello": {"session": "sid", "agent": "name", "model": "model?", "start": "flag?"},
     "state": {"session": "sid", "state": "state"},
     "tool": {"session": "sid", "tool": "tool", "subagent": "id?", "call": "call?", "resume": "flag?", "activity": "activity?"},
     "tool_done": {"session": "sid", "call": "call", "subagent": "id?"},
@@ -191,8 +192,8 @@ def parse_line(raw):
             except Invalid:
                 # A subagent's description is a nicety: an unusable one costs the task text, not the row. A
                 # `subagent` tag that is present but unusable drops the whole line (it must not land on the parent).
-                if event == "subagent_start" and key == "task":
-                    continue
+                if (event, key) in (("subagent_start", "task"), ("hello", "start")):
+                    continue                     # a bad `start` is no start; the hello itself must not be lost
                 raise
         if event == "task" and fields["done"] > fields["total"]:
             raise Invalid("done exceeds total")
@@ -478,9 +479,9 @@ class Fleet:
         rec.last = now
         self._recompute(rec, now)
         self._publish(rec, now)
-        # v15 (K8): a session the collector has not seen: the ledger counts a start, and its first tokens are startup.
-        # A collector restart sees every running session as new, so it counts one start for each (approximate).
-        self.emit("session_start", {"id": agent, "t": self.iso(now)})
+        # v15 (K8): a session the collector has not seen. The ledger counts a start only when the plugin marks the hello
+        # as the session's real start (`start`); a session only re-learned (a collector restart, the 409 resend) is none.
+        self.emit("session_start", {"id": agent, "t": self.iso(now), "start": bool(f.get("start"))})
         return "ok"
 
     def _apply(self, event, f):

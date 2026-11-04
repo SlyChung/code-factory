@@ -261,9 +261,11 @@ mailroom's file tools. Health shows the history's size, its growth in the last w
 **The ledger's attribution (approximate, and the screen says so).** A session's tokens go to the activity of its last
 tool call before them (the mod sends tokens after each request, protocol v1.4); before its first call they are
 `startup`, and a subagent's before its first call `other`. A turn's `orientation` is held until the turn ends (the
-agent goes idle, offline or away) and then goes to the turn's first edit (`code` or `tests`) if it made one. A new
-session (a hello the collector has not seen) counts a start; a collector restart sees every running session as new,
-so it counts a start for each, but never counts their tokens twice (its first figure is a baseline). Weights are
+agent goes idle, offline or away) and then goes to the turn's first edit (`code` or `tests`) if it made one. A session
+start is counted only on a hello the mod marks `start` (protocol v1.4: the hello it owes for the session's real start,
+until the collector takes one). A session the collector only re-learns (its own restart, or the 409 `need hello`
+resend) is no start: its totals and its last call's activity stand, its tokens are never counted twice (after a
+collector restart the first figure is a baseline), and those before its next call are `other`, not `startup`. Weights are
 applied when a figure is computed, never stored.
 
 No prompt, argument, result, answer, path or mail is written; a tool's NAME only in `ledger_tools`. The file is created **mode 0600** in a directory

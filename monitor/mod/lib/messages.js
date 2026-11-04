@@ -9,7 +9,7 @@ const int = (n) => (Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
 
 // event -> allowed keys (besides v, event, session)
 export const SCHEMA = Object.freeze({
-  hello: ['agent', 'model'],
+  hello: ['agent', 'model', 'start'],
   ping: [],
   state: ['state'],
   tool: ['tool', 'subagent', 'call', 'resume', 'activity'],
@@ -22,7 +22,9 @@ export const SCHEMA = Object.freeze({
   bye: [],
 });
 
-export const hello = (agent, model) => ({ v: 1, event: 'hello', agent, ...(model ? { model } : {}) });
+// v1.4 (v15 review): `start: true` marks the hello owed for a session's real start (sent until the collector accepts
+// one); a hello re-sent after a 409 or a refused send has none, so a collector restart is never a session start.
+export const hello = (agent, model, start) => ({ v: 1, event: 'hello', agent, ...(model ? { model } : {}), ...(start === true ? { start: true } : {}) });
 export const ping = () => ({ v: 1, event: 'ping' });
 export const state = (s) => ({ v: 1, event: 'state', state: s });
 // `subagent` (protocol v1.2) is optional on tool, task and context: it routes the event to that subagent's row.
@@ -91,7 +93,11 @@ export function validate(m) {
   if (['tool', 'task', 'context', 'tool_done'].includes(m.event) && out.subagent !== undefined && !s(out.subagent, 64)) return null;
   const isCall = (c) => Number.isInteger(c) && c >= 1 && c <= MAX_CALL;
   switch (m.event) {
-    case 'hello': if (!s(out.agent, 32)) return null; if (out.model !== undefined && !s(out.model, 32)) delete out.model; break;
+    case 'hello':
+      if (!s(out.agent, 32)) return null;
+      if (out.model !== undefined && !s(out.model, 32)) delete out.model;
+      if (out.start !== undefined && out.start !== true) delete out.start;
+      break;
     case 'state': if (!STATES.includes(out.state)) return null; break;
     case 'tool':
       if (!s(out.tool, 64)) return null;

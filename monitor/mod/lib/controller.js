@@ -35,6 +35,8 @@ export class Controller {
     this.model = null;
     this.agent = null;
     this.silent = false;
+    this.startOwed = false;   // v1.4: session.start seen, and no hello marked `start` accepted yet
+    this.sentStart = false;
     this.ready = null;
     this.transport = null;
     this.io = null;
@@ -81,6 +83,7 @@ export class Controller {
         after: (ms, fn) => this.io.after(ms, fn),
         now: () => this.io.now(),
         snapshot: () => this.snapshotLines(),
+        onSnapshot: () => { if (this.sentStart) this.startOwed = false; },   // the start hello was taken
         socketPath,
       });
       try { this.lastPing = await io.now(); } catch { this.lastPing = undefined; }
@@ -92,7 +95,8 @@ export class Controller {
 
   snapshotLines() {
     const e = (m) => M.encodeLine({ ...m, session: this.sessionId });
-    const out = [e(M.hello(this.agent, this.model)), e(M.state(this.sm.state))];
+    this.sentStart = this.startOwed;
+    const out = [e(M.hello(this.agent, this.model, this.startOwed)), e(M.state(this.sm.state))];
     const t = this.tasks.snapshot();
     if (t) out.push(e(M.task(t.title, t.done, t.total)));
     if (this.pct !== undefined || this.limit) out.push(e(this._contextMsg()));
@@ -321,6 +325,7 @@ export class Controller {
     try { await this._checkSubs(); } catch { /* silent */ }
     switch (kind) {
       case 'session.start':   // the pump after this event sends hello + state (+ the limit): a fresh agent shows at once
+        this.startOwed = true;
         await this._readLimit();
         break;
       case 'session.end':

@@ -179,6 +179,7 @@ class HistoryStore:
         self.ledger = {}       # (minute, agent, sub, model, activity, task) -> [input, output, cache_read, cache_write, calls, starts]
         self.ledger_tools = {} # (minute, agent, sub, tool) -> calls
         self.act = {}          # row id -> the activity of its last call this session (absent: none yet)
+        self.relearned = set()  # rows whose session the collector re-learned without a start: no startup tokens
         self.held = {}         # row id -> [(t, values)]: this turn's orientation, until the turn ends (K2)
         self.turn_edit = {}    # row id -> the first edit's activity (code, tests) in this turn
         self.task_of = None    # K3: callable(agent stem, sub, t) -> the agent's active task id, or None
@@ -346,7 +347,7 @@ class HistoryStore:
                     self._ledger_call(data["id"], now if t is None else t, data.get("activity"), data.get("tool"))
                 elif event == "session_start" and isinstance(data, dict) and isinstance(data.get("id"), str):
                     t = _ts(data.get("t"))
-                    self._session_start(data["id"], now if t is None else t)
+                    self._session_start(data["id"], now if t is None else t, data.get("start") is True)
                 elif event == "agent_removed" and isinstance(data, dict) and isinstance(data.get("id"), str):
                     self._settle(data["id"])
                     self._removed(data["id"], now)
@@ -481,7 +482,15 @@ class HistoryStore:
         name = tool if isinstance(tool, str) and 0 < len(tool) <= 64 else None
         self._record(aid, t, activity, [0, 0, 0, 0, 1, 0], name)
 
-    def _session_start(self, aid, t):
+    def _session_start(self, aid, t, real=True):
+        """A session the collector had not seen. real: the plugin's hello marked it the session's start (v15 review);
+        otherwise it is only re-learned (a collector restart, the 409 resend): no start, its totals and its last call's
+        activity stand, and tokens before its next call are `other`, never startup."""
+        if not real:
+            if aid not in self.act:
+                self.relearned.add(aid)
+            return
+        self.relearned.discard(aid)
         self._settle(aid)
         self.act.pop(aid, None)
         # a new session's totals start from nothing, when this store saw the last one's; after the collector's own
@@ -494,7 +503,7 @@ class HistoryStore:
         act = self.act.get(aid)
         if act is None:     # no call yet this session: loading the rules, or a subagent's first request
             c = self.cur.get(aid)
-            act = "other" if c and c["agent"].get("kind") == "subagent" else "startup"
+            act = "other" if (c and c["agent"].get("kind") == "subagent") or aid in self.relearned else "startup"
         self._record(aid, t, act, delta + [0, 0])
 
     def _call(self, aid, t):
@@ -505,6 +514,7 @@ class HistoryStore:
             self.run_add.setdefault(key, [0, 0])[0] += 1
 
     def _removed(self, aid, now):
+        self.relearned.discard(aid)
         key = self.live.pop(aid, None)
         if key:
             self.ops.append(("UPDATE runs SET t1 = ?, outcome = 'done' WHERE key = ?", (now, key)))

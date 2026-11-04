@@ -4,7 +4,7 @@ import { makeHost, EVENTS, hookNameOf, CANARY } from './_host.js';
 
 // The wire-content table (protocol v1.3). Every key a line may carry; anything else fails the test.
 const ALLOWED_KEYS = {
-  hello: ['agent', 'model'], ping: [], state: ['state'], tool: ['tool', 'subagent', 'call', 'resume', 'activity'], task: ['title', 'done', 'total', 'subagent'],
+  hello: ['agent', 'model', 'start'], ping: [], state: ['state'], tool: ['tool', 'subagent', 'call', 'resume', 'activity'], task: ['title', 'done', 'total', 'subagent'],
   context: ['context_pct', 'tokens', 'subagent', 'context_tokens', 'context_limit', 'context_limit_kind'], subagent_start: ['subagent', 'name', 'task'], subagent_stop: ['subagent'], bye: [],
   tool_done: ['call', 'subagent'], rate_limit: ['window', 'pct', 'resets_at'],
 };

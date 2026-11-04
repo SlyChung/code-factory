@@ -12,7 +12,7 @@ independent. Only these events and fields:
 
 | event | fields (besides `v`, `event`, `session`) |
 | :- | :- |
-| `hello` | `agent`, `model` (`Opus`/`Sonnet`/`Haiku`/`Fable`, omitted if unrecognised) |
+| `hello` | `agent`, `model` (`Opus`/`Sonnet`/`Haiku`/`Fable`, omitted if unrecognised), `start: true` (v1.4: on the hello owed for the session's real start, after `session.start`, until the collector accepts one; never on a hello re-sent after a 409 or a refused send, so a collector restart is no session start) |
 | `ping` | none; about every 60 s while the session lives |
 | `state` | `working` / `idle` / `waiting` |
 | `tool` | tool NAME only (<= 64 chars); optional `subagent` (v1.2) = the id of the subagent whose loop made the call; `call` (v1.3) = this module's own sequence number for the call (1, 2, 3 ...; never the engine's `tool_use_id`); `resume: true` (v1.3) only on a call still in flight that is re-sent after a refused send (see Transport); `activity` (v1.4) = what the call was spent on, one of `mail`, `spec`, `code`, `tests`, `review`, `setup`, `orientation`, `startup`, `other` (see "Activities") |

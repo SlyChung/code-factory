@@ -217,6 +217,15 @@ class Lines(Base):
         starts = [d for e, d in self.drained() if e == "session_start"]
         self.assertEqual([s["id"] for s in starts], ["pipeworks", "pipeworks"])
 
+    def test_only_a_hello_marked_start_is_a_session_s_real_start(self):
+        # v15 review: hello.start (protocol v1.4) is true on the hello the plugin owes for a real session start; a session
+        # the collector only re-learns (the 409 "need hello" resend, a collector restart) sends none and is no start
+        self.post(dict(hello(), start=True))
+        self.post(hello(session="s2", agent="parcels"))
+        self.post(dict(hello(session="s3", agent="vault"), start="yes"))   # not `true`: the field is dropped, the line kept
+        starts = {d["id"]: d["start"] for e, d in self.drained() if e == "session_start"}
+        self.assertEqual(starts, {"pipeworks": True, "parcels": False, "vault": False})
+
     def test_a_call_s_activity_rides_on_its_tool_call(self):
         # v15, K2 (protocol v1.4): tool.activity, one of the nine categories, is passed on with the call; `rework` is the
         # collector's own and an unknown one drops the line, as any bad line
