@@ -243,6 +243,17 @@ class Query(Base):
         self.assertEqual(states, ["working", "stale", "waiting", "offline"])
         self.assertIsNone(d["agents"][0]["segments"][-1]["to"])
 
+    def test_a_window_past_now_leaves_the_bins_after_now_empty(self):
+        # v14.2, K2: This week runs to the next reset; an agent still waiting flags only up to now
+        s = self.store
+        s.observe("agent", agent(state="waiting"))
+        s.observe("tool_call", {"id": "vault", "t": iso(T0 + 30)})
+        self.at(T0 + 150)
+        d = self.q(T0, T0 + 600, 1)                      # 10 bins; now is in the third
+        self.assertEqual(len(d["bins"]), 10)
+        self.assertEqual(d["agents"][0]["flags"], ["wait", "wait", "wait"] + [""] * 7)
+        self.assertEqual(d["agents"][0]["calls"], [1] + [0] * 9)
+
     def test_a_tool_call_in_flight_is_not_stale(self):
         self.store.observe("agent", agent(tool_running={"tool": "Bash", "since": iso(T0), "calls": 1}))
         self.at(T0 + 500)

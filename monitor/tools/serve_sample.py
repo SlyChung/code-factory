@@ -32,7 +32,7 @@ fleet at different moments, so this is the moment the Lanes and History referenc
 History acceptance numbers hold (pace 44.7 %, +3.2 pts ahead, projects 93 %, needs 0.48 %/h, reset in 3d 9h). Without
 it the snapshot is served byte for byte, as before.
 
---history-week (stage 4, for the 7 d and "Since reset" spans) extends the 24-hour sample history back over 8 days: its
+--history-week (stage 4, for the 7 d and "This week" spans) extends the 24-hour sample history back over 8 days: its
 calls, segments and runs are repeated a day earlier each time, and the weekly usage before it is drawn with the same
 time-of-day shape: the current week from 0 at its start up to the sample's first reading, the previous week from 0 up to
 88 % at the reset. SYNTHETIC: for screenshots and trying the History view, not data.
@@ -933,7 +933,7 @@ def main(argv=None):
     ap.add_argument("--awaiting", action="store_true",
                     help="serve the item 7 sample (letters awaiting a reply; with --moment history, its owed spans too)")
     ap.add_argument("--history-week", action="store_true",
-                    help="extend the 24-hour sample history back over 8 days with SYNTHETIC repeats (7 d / Since reset)")
+                    help="extend the 24-hour sample history back over 8 days with SYNTHETIC repeats (7 d / This week)")
     args = ap.parse_args(argv)
     factory_site.use(sample_site())    # the collector code it runs (Fleet, history, health) names things as the samples do
     if not args.replay_interval > 0:

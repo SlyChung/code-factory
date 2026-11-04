@@ -330,7 +330,8 @@ class Derive:
         signoff = self.signoff(g)
         if signoff is not None:
             first = {"kind": "you", "source": "signoff", "mail_id": signoff["mail_id"]}
-        return {"id": g["id"], "title": g["title"], "state": g["state"], "target": g["target"], "after": g["after"],
+        return {"id": g["id"], "title": g["title"], "phase": g.get("phase"), "state": g["state"], "target": g["target"],
+                "after": g["after"],
                 "started": g["started"], "accomplished": g["accomplished"], "progress": p,
                 "week": self.week_change(g["id"], p), "first_hold": first, "signoff": signoff,
                 "requirements": [self.requirement(r) for r in g["requirements"]],
@@ -387,8 +388,7 @@ class Derive:
         card = self.goal_card(goal, rows) if goal else None
         if card and card["signoff"] is not None:
             summary["you"] += 1
-        return {"phase": {"index": line.index(goal) + 1 if goal else None, "of": len(line)}, "goal": card,
-                "tasks": rows, "summary": summary, "broken_elsewhere": elsewhere, "queue": self.queue}, problems.named
+        return {"phase": phase_of(line, goal), "goal": card, "tasks": rows, "summary": summary, "broken_elsewhere": elsewhere, "queue": self.queue}, problems.named
 
     def roadmap(self):
         problems = Problems()
@@ -399,6 +399,15 @@ class Derive:
                 rows = [self.task_row(t) for t in self.goal_tasks(g["id"])]
                 out.append(dict(self.goal_card(g, rows), place=part, coverage=self.coverage(g, rows)))
         return {"goals": out, "upgrades": self.v["upgrades"]}, problems.named
+
+
+def phase_of(line, goal):
+    """The Board's `phase i of n`. v14.2: when the current goal has a phase:, i is it and n the highest phase: on the line
+    (both as written); else i is the goal's place on the line and n the number of goals, as before."""
+    if goal and goal.get("phase"):
+        top = max((g["phase"] for g in line if g.get("phase")), key=float)
+        return {"index": goal["phase"], "of": max(top, goal["phase"], key=float)}
+    return {"index": line.index(goal) + 1 if goal else None, "of": len(line)}
 
 
 # ------------------------------------------------------------------ the source

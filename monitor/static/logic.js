@@ -455,28 +455,43 @@
     "6h": { ms: 6 * 3600000, bin: 5, lanes: "6h", label: "6 h" },
     "24h": { ms: 24 * 3600000, bin: 15, lanes: "24h", label: "24 h" },
     "7d": { ms: 7 * 86400000, bin: 60, label: "7 d" },
-    "reset": { ms: null, bin: 60, label: "Since reset" }
+    "reset": { ms: null, bin: 60, label: "This week" }
   };
   var HISTORY_SPAN_KEYS = ["1h", "6h", "24h", "7d", "reset"];
   var WEEK_MS = 7 * 86400000;
   function historySpanOf(k) { return HISTORY_SPANS[k] ? k : "7d"; }
 
-  // The window of a span: `back` steps of one span before now ("Since reset" is always week start -> now).
-  function historyWindow(key, nowMs, back, weekStartMs) {
+  // The window of a span: `back` steps of one span before now. This week (v14.2) is the whole week, week_start to
+  // reset_at, on a fixed axis whatever the time; `back` steps a whole week. With no reset_at, a week after the start.
+  function historyWindow(key, nowMs, back, weekStartMs, resetAtMs) {
     var sp = HISTORY_SPANS[historySpanOf(key)];
     if (!sp.ms) {
-      var ws = typeof weekStartMs === "number" && !isNaN(weekStartMs) ? weekStartMs : nowMs - WEEK_MS;
-      return { fromMs: ws, toMs: nowMs, live: true };
+      var ok = function (t) { return typeof t === "number" && !isNaN(t); };
+      var ws = ok(weekStartMs) ? weekStartMs : nowMs - WEEK_MS;
+      var re = ok(resetAtMs) && resetAtMs > ws ? resetAtMs : ws + WEEK_MS;
+      var wb = Math.max(0, back | 0);
+      return { fromMs: ws - wb * WEEK_MS, toMs: re - wb * WEEK_MS, live: wb === 0, week: true };
     }
     var b = Math.max(0, back | 0), to = nowMs - b * sp.ms;
     return { fromMs: to - sp.ms, toMs: to, live: b === 0 };
   }
 
-  // Axis labels: as Lanes for 1 h / 6 h / 24 h; days ("Tue 06" at each midnight) for 7 d and Since reset.
+  // Axis labels: as Lanes for 1 h / 6 h / 24 h; days ("Tue 06" at each midnight) for 7 d. This week: a day from the
+  // reset day to the next, at the reset's hour (Thu 08 ... Thu 15); the two at the ends are marked edge "l" and "r".
   function historyAxis(key, fromMs, toMs, offsetMin) {
     var sp = HISTORY_SPANS[historySpanOf(key)];
     if (sp.lanes) return axisLabels(sp.lanes, fromMs, toMs, offsetMin);
     var off = (offsetMin || 0) * 60000, out = [];
+    if (!sp.ms) {
+      for (var k = 0; fromMs + k * 86400000 <= toMs + 1000; k++) {
+        var at = fromMs + k * 86400000, dd = new Date(at + off), lb = { text: DAYS[dd.getUTCDay()] + " " + pad(dd.getUTCDate()),
+          pct: Math.min(100, (at - fromMs) / (toMs - fromMs) * 100) };
+        if (k === 0) lb.edge = "l";
+        else if (at >= toMs - 1000) lb.edge = "r";
+        out.push(lb);
+      }
+      return out;
+    }
     for (var t = Math.ceil((fromMs + off) / 86400000) * 86400000 - off; t < toMs; t += 86400000) {
       var pct = (t - fromMs) / (toMs - fromMs) * 100;
       if (pct < EDGE_LEFT_PCT || pct > EDGE_RIGHT_PCT) continue;
@@ -492,7 +507,21 @@
     return DAYS[d.getUTCDay()] + " " + pad(d.getUTCDate()) + " " + MONTHS[d.getUTCMonth()] + " " + pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes());
   }
   function windowText(w, offsetMin) {
-    return formatDayTime(w.fromMs, offsetMin) + " \u2192 " + (w.live ? "now" : formatDayTime(w.toMs, offsetMin));
+    return formatDayTime(w.fromMs, offsetMin) + " \u2192 " + (w.live && !w.week ? "now" : formatDayTime(w.toMs, offsetMin));
+  }
+  // Where an instant sits across a window, in % (0 to 100).
+  function nowPct(t, fromMs, toMs) { return Math.max(0, Math.min(100, (t - fromMs) / (toMs - fromMs) * 100)); }
+  // This week's projection (v14.2): from now's reading to reset_at at the week's average rate so far, the figure
+  // pace() calls projected ("projects N% at reset"), as a path in the chart's 1000 x 100 box, its end value and where
+  // it sits (top, %). Null when pace() has no projection yet, or the window is not the week now is in.
+  function projection(usage, nowMs, fromMs, toMs) {
+    var p = pace(usage, nowMs), re = ms(usage.reset_at);
+    if (p.projected === null || re === null || nowMs < fromMs || nowMs > toMs || re > toMs + 60000) return null;
+    var span = toMs - fromMs;
+    function f(n) { return (Math.round(n * 10) / 10).toFixed(1); }
+    function y(v) { return 100 - Math.max(0, Math.min(100, v)); }
+    return { d: "M" + f((nowMs - fromMs) / span * 1000) + " " + f(y(usage.used_pct)) + "L" + f((re - fromMs) / span * 1000) + " " +
+      f(y(p.projected)), end: p.projected, text: Math.round(p.projected) + "%", top: y(p.projected) };
   }
   // "Thu 08 Oct 12:18–13:18"
   function binRangeText(startMs, binMs, offsetMin) {
@@ -1165,7 +1194,7 @@
     formatTokens: formatTokens, contextOf: contextOf,
     LANE_SPANS: LANE_SPANS, LANE_SPAN_KEYS: LANE_SPAN_KEYS, spanOf: spanOf, axisLabels: axisLabels, spanLegend: spanLegend,
     binHeight: binHeight, slideBins: slideBins, spanSegments: spanSegments,
-    HISTORY_SPANS: HISTORY_SPANS, HISTORY_SPAN_KEYS: HISTORY_SPAN_KEYS, historySpanOf: historySpanOf, historyWindow: historyWindow,
+    HISTORY_SPANS: HISTORY_SPANS, HISTORY_SPAN_KEYS: HISTORY_SPAN_KEYS, historySpanOf: historySpanOf, historyWindow: historyWindow, projection: projection, nowPct: nowPct,
     historyAxis: historyAxis, formatDayTime: formatDayTime, windowText: windowText, binRangeText: binRangeText,
     heatLevel: heatLevel, usageAt: usageAt, pointsOf: pointsOf, chartGeometry: chartGeometry, burnGeometry: burnGeometry,
     binWords: binWords, binsWords: binsWords, formatRate: formatRate, historyRows: historyRows, historyReadout: historyReadout, usageSources: usageSources,

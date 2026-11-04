@@ -466,13 +466,65 @@ test("history: route, spans, windows and the reference's day labels", () => {
   const back = L.historyWindow("24h", now, 1);
   assert.equal(L.windowText(back, -240), "Fri 09 Oct 19:18 → Sat 10 Oct 19:18");
   assert.equal(back.live, false);
-  const r = L.historyWindow("reset", now, 3, Date.parse("2026-10-08T05:00:00-04:00"));
-  assert.deepEqual([L.windowText(r, -240), r.live], ["Thu 08 Oct 05:00 → now", true]);
+  assert.equal(L.HISTORY_SPANS.reset.label, "This week", "v14.2: Since reset is now the whole week");
   // reference/history.html: Tue 06 at 17.083% ... Sun 11 at 88.512%
   assert.deepEqual(L.historyAxis("7d", w.fromMs, w.toMs, -240).map((x) => x.text + "@" + x.pct.toFixed(3)),
     ["Tue 06@17.083", "Wed 07@31.369", "Thu 08@45.655", "Fri 09@59.940", "Sat 10@74.226", "Sun 11@88.512"]);
   assert.deepEqual(L.historyAxis("24h", now - 864e5, now, -240).map((x) => x.text)[1], "Sun 00:00");
   assert.equal(L.binRangeText(Date.parse("2026-10-08T12:18:00-04:00"), 3600e3, -240), "Thu 08 Oct 12:18–13:18");
+});
+
+// v14.2, K2: This week runs from the reset to the next, on a fixed axis, with the pace line, the projection and now
+test("history: This week is week_start to reset_at; ‹ and › step whole weeks", () => {
+  const ws = Date.parse("2026-10-08T05:00:00-04:00"), re = Date.parse("2026-10-15T05:00:00-04:00");
+  const now = Date.parse("2026-10-11T19:18:00-04:00");
+  const w = L.historyWindow("reset", now, 0, ws, re);
+  assert.deepEqual([w.fromMs, w.toMs, w.live], [ws, re, true]);
+  assert.equal(L.windowText(w, -240), "Thu 08 Oct 05:00 → Thu 15 Oct 05:00", "the week's end, not now");
+  const back = L.historyWindow("reset", now, 2, ws, re);
+  assert.deepEqual([back.fromMs, back.toMs, back.live], [ws - 2 * 7 * 864e5, re - 2 * 7 * 864e5, false]);
+  assert.equal(L.windowText(back, -240), "Thu 24 Sep 05:00 → Thu 01 Oct 05:00");
+  const guess = L.historyWindow("reset", now, 0, ws);
+  assert.equal(guess.toMs, ws + 7 * 864e5, "no reset_at: a week after the start");
+  // day labels from the reset day to the next, at the reset's hour; the ends sit inside the axis
+  assert.deepEqual(L.historyAxis("reset", ws, re, -240).map((x) => x.text + "@" + x.pct.toFixed(1) + (x.edge || "")),
+    ["Thu 08@0.0l", "Fri 09@14.3", "Sat 10@28.6", "Sun 11@42.9", "Mon 12@57.1", "Tue 13@71.4", "Wed 14@85.7", "Thu 15@100.0r"]);
+});
+
+test("history: This week's pace line runs 0 at week_start to target_pct at reset_at", () => {
+  const ws = Date.parse("2026-10-08T05:00:00-04:00"), re = Date.parse("2026-10-15T05:00:00-04:00");
+  const iso = (t) => new Date(t).toISOString();
+  const doc = { week: { start: iso(ws), reset_at: iso(re), target_pct: 87 },
+    usage: { points: [{ t: iso(ws + 864e5), used_pct: 10, source: "meter" }] } };
+  const g = L.chartGeometry(doc, ws, re);
+  assert.equal(g.target, "M0.0 100.0L1000.0 13.0");
+  assert.equal(g.targetAt(ws), 0);
+  assert.equal(g.targetAt(re - 1).toFixed(2), "87.00");
+});
+
+test("history: the projection runs from now's reading to reset_at at the week's average rate, its end labelled", () => {
+  const ws = Date.parse("2026-10-08T05:00:00-04:00"), re = ws + 7 * 864e5, half = ws + 3.5 * 864e5;
+  const usage = (used) => ({ used_pct: used, target_pct: 87, week_start: new Date(ws).toISOString(), reset_at: new Date(re).toISOString() });
+  const p = L.projection(usage(40), half, ws, re);
+  assert.deepEqual([p.d, p.end, p.text, p.top], ["M500.0 60.0L1000.0 20.0", 80, "80%", 20]);
+  assert.equal(p.end, L.pace(usage(40), half).projected, "the same figure as 'projects N% at reset'");
+  const over = L.projection(usage(65), half, ws, re);
+  assert.deepEqual([over.d, over.text, over.top], ["M500.0 35.0L1000.0 0.0", "130%", 0], "past 100%: drawn to the top, labelled as it is");
+  assert.equal(L.projection(usage(40), half, ws - 7 * 864e5, re - 7 * 864e5), null, "an earlier week has no projection");
+});
+
+test("history: an empty week's first hour", () => {
+  const ws = Date.parse("2026-10-08T05:00:00-04:00"), re = ws + 7 * 864e5, now = ws + 30 * 60000;
+  const iso = (t) => new Date(t).toISOString();
+  const w = L.historyWindow("reset", now, 0, ws, re);
+  assert.deepEqual([w.fromMs, w.toMs], [ws, re], "the whole week shows from its first minute");
+  const doc = { week: { start: iso(ws), reset_at: iso(re), target_pct: 87 }, usage: { points: [] } };
+  const g = L.chartGeometry(doc, w.fromMs, w.toMs);
+  assert.deepEqual([g.used, g.dev, g.target], ["", "", "M0.0 100.0L1000.0 13.0"]);
+  const usage = { used_pct: 0, target_pct: 87, week_start: iso(ws), reset_at: iso(re) };
+  assert.equal(L.projection(usage, now, w.fromMs, w.toMs), null, "too early to project (as 'projects', under 5% of the week)");
+  assert.equal(L.pace(usage, now).label, "on pace");
+  assert.ok(Math.abs(L.nowPct(now, w.fromMs, w.toMs) - 100 / 336) < 1e-9, "now sits half an hour into the week");
 });
 
 test("history: cell levels, burn geometry (the reference's 0.52-pt rate), readout wording", () => {

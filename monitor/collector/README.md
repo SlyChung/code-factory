@@ -262,8 +262,9 @@ weighted tokens are an approximation when sessions run in parallel.
 (each live subagent row: `id`, `parent`, `name`, `since`, and its `calls` / `flags` / `segments` from its spawn only, for
 Lanes) and `week` (`start`, `reset_at`, `target_pct` from the meter, or `null`). `flags` per bin: `wait` > `stale` >
 `off` > `""`. A span of whole bins (1 h, 6 h, 24 h, 7 d ending now) ends on the minute at or after `to`; any other span
-(Since reset) starts on the minute at or before `from`, so a bin boundary is the reset itself and the last bin may reach
-past `to`. `retention_days` (extension) lets the page disable stepping to a window the history no longer covers.
+starts on the minute at or before `from`, so a bin boundary is the reset itself and the last bin may reach past `to`.
+This week (v14.2) asks `week_start` to `reset_at`, whole bins, so its window ends at the reset; a segment still open ends
+at now, so the bins after now carry no flag. `retention_days` (extension) lets the page disable stepping to a window the history no longer covers.
 
 **Owed spans (item 7):** each letters scan opens a span for an (agent, mailbox) pair that became owed
 (at its oldest owed letter's time, never before the end of that pair's previous span) and closes the span of a pair that

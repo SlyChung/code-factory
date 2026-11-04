@@ -8,8 +8,7 @@
 | Written as | a manual, in the present tense | one note per goal and per task | tests in the repositories, tagged with requirement IDs |
 | Written by | the vault | the vault | the trade's test-maker |
 
-**Everything marked done is provable by tests or the vault check at any moment.** No requirement is checked
-by reading alone.
+**Everything marked done is provable by tests or the vault check at any moment.**
 
 ## The vault
 
@@ -38,7 +37,6 @@ _roots/          every agent's overlay
   (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each trade reads only
   its own overlay.
 - **Git is the history:** no archive folder or version notes; a retired page is deleted.
-- **`.obsidian/` is each machine's own,** never committed by the kit.
 
 ## Writing the spec
 
@@ -101,7 +99,6 @@ def test_one_commit_per_tick_with_observations():
   row.
 - **The inspector accepts the tests commit, and the tests are frozen:** the code is written until they pass,
   never changing them. **Frozen is checked by the inspector's diff** against the commit it accepted.
-- **No untagged test.** One is a finding, reported to the vault.
 - **The tests stay** after their task is done, proving its sections, until a later task replaces them.
 
 **The pending list,** `pending-requirements.txt` beside a repository's tests, names the accepted tests whose code
@@ -147,6 +144,7 @@ changes a state only on a report.**
 ---
 type: goal
 id: clock-g1
+phase: 1
 spec: ["[[The Tick Clock]]"]
 target: 2026-11
 after: ["[[store-g1]]"]
@@ -169,6 +167,8 @@ setup::
 ```
 
 - **`after`** names the phase that must be accomplished first. **`target`** is a date, a month or `later`.
+- **`phase`**, optional, is the number the Roadmap shows, `PHASE 1`: whole, or `0.5` for a step between, one decimal
+  at most. `factory check vault` refuses anything else.
 - **`started:`** and **`accomplished:`** are the days the goal went working and the owner signed it off.
 - **A goal's requirements are system-level** and become integration tests.
 - **States:** `planned` until the phase before is signed off; `working` while any task is open;
@@ -222,8 +222,7 @@ tags: [task]
 - **`orders`** and **`holds`** come from the orchestrator's reports. **The log** is one line per change of state.
 - **`replaces`** lists done requirements whose behaviour this task changes, as above.
 
-**A chore** is a task with no section behind it: `type: chore`, no `builds`,
-otherwise like any task.
+**A chore** is a task with no section behind it: `type: chore`, no `builds`.
 
 ### States and the reports that move them
 

@@ -1352,9 +1352,36 @@ test("stage 4: spans and steps; a past window is paused; following live re-reads
   later.fire("click"); await h.settle();
   assert.match(text(hb(h.ids)), /Sat 10 Oct 19:\d\d → now/);
   assert.equal(cls(hb(h.ids), "hbrk")[0].style.display, "", "the bracket is back at now");
-  btn("Since reset").fire("click"); await h.settle();
-  assert.match(text(hb(h.ids)), /Thu 08 Oct 05:00 → now/);
-  assert.equal(earlier.disabled, true); assert.equal(later.disabled, true);
+  btn("This week").fire("click"); await h.settle();
+  assert.match(text(hb(h.ids)), /Thu 08 Oct 05:00 → Thu 15 Oct 05:00/);
+  assert.equal(earlier.disabled, true, "the week before starts before the 8 days kept");
+  assert.equal(later.disabled, true);
+});
+
+test("v14.2 K2: This week reads reset to reset, with the pace line, the projection and now", async () => {
+  const h = await bootHistory();
+  const btn = (label) => hb(h.ids).all((n) => n.tag === "button" && n.textContent === label)[0];
+  btn("This week").fire("click"); await h.settle();
+  const q = new URL("http://x" + h.asked.at(-1)).searchParams;
+  assert.deepEqual([Date.parse(q.get("from")), Date.parse(q.get("to")), q.get("bin")],
+    [Date.parse("2026-10-08T05:00:00-04:00"), Date.parse("2026-10-15T05:00:00-04:00"), "60"], "the whole week, at 60 minutes");
+  assert.deepEqual(cls(hb(h.ids), "lbls")[0].children.map((c) => c.textContent),
+    ["Thu 08", "Fri 09", "Sat 10", "Sun 11", "Mon 12", "Tue 13", "Wed 14", "Thu 15"]);
+  assert.equal(svgCls(h.ids, "u-target")[0].getAttribute("d"), "M0.0 100.0L1000.0 13.0", "the pace line, across the week");
+  // now: 3 d 14 h 18 min into the week; 47.9 % then projects 93 % at the week's average rate
+  const nowPct = ((Date.parse("2026-10-11T19:18:04-04:00") - Date.parse("2026-10-08T05:00:00-04:00")) / (7 * 864e5) * 100);
+  const proj = svgCls(h.ids, "u-proj")[0];
+  assert.match(proj.getAttribute("d"), new RegExp("^M" + (nowPct * 10).toFixed(1) + " 52\\.1L1000\\.0 6\\.\\d$"));
+  assert.equal(text(cls(hb(h.ids), "hproj")[0]), "93%");
+  assert.equal(cls(hb(h.ids), "hproj")[0].style.display, "");
+  assert.match(text(hb(h.ids)), /projects 93% at reset/, "the same figure as the label");
+  assert.equal(cls(hb(h.ids), "hmk").filter((n) => hasCls(n, "now"))[0].style.left, nowPct.toFixed(2).replace(/0+$/, "") + "%");
+  assert.equal(cls(hb(h.ids), "nowl")[0].style.left, nowPct.toFixed(2).replace(/0+$/, "") + "%", "now is labelled where it is");
+  assert.equal(text(cls(hb(h.ids), "hbrk")[0]), "+3.2 ahead", "the bracket, unchanged");
+  // a 7 d window has no projection
+  btn("7 d").fire("click"); await h.settle();
+  assert.equal(cls(hb(h.ids), "hproj")[0].style.display, "none");
+  assert.equal(svgCls(h.ids, "u-proj")[0].getAttribute("d"), "M0 0");
 });
 
 test("stage 4: a failed read says so; the other views read nothing for History", async () => {

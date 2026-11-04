@@ -14,6 +14,7 @@
    "source": "signoff"
   },
   "id": "clock-g2",
+  "phase": null,
   "progress": {
    "done": 9,
    "held": 0,

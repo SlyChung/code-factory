@@ -27,14 +27,17 @@
 
   // ---------------------------------------------------------------- the document
   // doc: {days: [day records, oldest first], wos: [{n, a, b, l}], upgrades: [...], recomputed_at?}. Upgrades are numbered by
-  // date from the oldest (v1 ...), fixed to the upgrade whatever the window (§4.2).
+  // date from the oldest (v1 ...), fixed to the upgrade whatever the window (§4.2); one whose short name is a kit release
+  // (vN or vN.M, v14.2 K1) is labelled by it, and one day's releases go in release order.
   function prepare(doc) {
     var days = (doc.days || []).slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
-    var ups = (doc.upgrades || []).slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; })
+    var ups = (doc.upgrades || []).slice().sort(function (a, b) {
+      return a.d < b.d ? -1 : a.d > b.d ? 1 : releaseOrder(a.short, b.short);
+    })
       .map(function (u, i) {
         var proposed = /^proposed/i.test(u.status || "");
         var kind = u.kind === "baseline" ? "baseline" : u.kind === "mail" ? "mail" : "other";
-        return { v: i + 1, d: u.d, short: u.short || "", name: u.name || u.short || "", kind: kind, proposed: proposed,
+        return { v: RELEASE.test(u.short || "") ? u.short.slice(1) : i + 1, d: u.d, short: u.short || "", name: u.name || u.short || "", kind: kind, proposed: proposed,
           note: u.note || (kind === "other" ? "not mail" : ""), moves: (u.moves || []).filter(function (m) { return METRICS[m]; }),
           cuts: kind !== "other" };                       // §4.8: only mail and baseline markers cut windows (proposed ones too)
       });
@@ -44,6 +47,22 @@
     return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
       stemLetters: doc.stemLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit) };
+  }
+  // v14.2 (K1): a kit release is vN or vN.M, each part 1 to 4 digits, ordered by part: v14 < v14.2 < v14.10 < v15. A name
+  // that is no release sorts first. As bin/fleetkit.py's RELEASE and number().
+  var RELEASE = /^v([0-9]{1,4})(?:\.([0-9]{1,4}))?$/;
+  function releaseNumber(name) {
+    var m = RELEASE.exec(name || "");
+    return m ? [+m[1]].concat(m[2] === undefined ? [] : [+m[2]]) : [-1];
+  }
+  function releaseOrder(a, b) {
+    var x = releaseNumber(a), y = releaseNumber(b);
+    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+      if (i >= x.length) return -1;
+      if (i >= y.length) return 1;
+      if (x[i] !== y[i]) return x[i] - y[i];
+    }
+    return 0;
   }
   // v14 (K6): how far the factory is behind the kit checkout's tags, as `factory status` says it
   function kitStanding(k) {

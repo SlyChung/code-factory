@@ -64,7 +64,7 @@ response >= 400, console error, page error or failed request, or if the page is 
 | history-1h-desktop-dark.png | History, 1 h | dark | 1440 | same |
 | history-6h-desktop-dark.png | History, 6 h | dark | 1440 | same |
 | history-24h-desktop-dark.png | History, 24 h | dark | 1440 | same |
-| history-reset-desktop-dark.png | History, Since reset | dark | 1440 | same |
+| history-reset-desktop-dark.png | History, This week | dark | 1440 | same |
 | strips-awaiting-desktop-dark.png | Strips | dark | 1440 | item 7, `--awaiting` (the merged awaiting sample) |
 | strips-awaiting-desktop-light.png | Strips | light | 1440 | same |
 | strips-awaiting-phone-dark.png | Strips | dark | 390 | same |

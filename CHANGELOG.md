@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v14.2 | at the tag | Point releases, and two monitor fixes | monitor | proposed |
 | v14 | at the tag | The owner designs, the factory builds | mail | proposed |
 | v13 | at the tag | The run console you drive with the arrow keys | console | proposed |
 | v12 | at the tag | The vault check: `factory check vault` proves a vault chore | check | proposed |
@@ -19,6 +20,55 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v14.2
+
+Point releases, and two monitor fixes, from claude_code_dev's V14.2-BRIEF: only what the owner added after v14's
+brief went out. **No agent's own files change** and no charter changes, so there is no `upgrades/v14.2.toml`;
+`method/spec-system.md` gains the goal's `phase:` line, which the vault reads at its next restart.
+
+### What v14.2 is
+
+- **K1 · Point releases, `vN.M`.** A release is `vN` or `vN.M`, each part 1 to 4 digits; `v14.`, `v14.2.1` and `14.2`
+  are refused. The order is numeric by part, v14 < v14.2 < v14.10 < v15, everywhere a release is read or compared:
+  `factory apply kit v14.2` and `factory verify`, the catch-up walk (from v13 to v14.2 it walks v14, then v14.2), how
+  far behind, `upgrades/vN.M.toml`, the CHANGELOG's table (a test holds it newest first by release), the vault's
+  `factory: v14.2 | ...` line, and the monitor's Health and Roadmap upgrade rows (one day's releases in release
+  order; Health labels a release by its name). The vault's letter for v14.2 is
+  `...-factory-upgrade-v14-2.md`: a letter's file name has no dot; its subject and its `factory:` line keep it.
+- **K2 · The Roadmap labels phases.** A goal may carry `phase:` in its front matter, a number, `0.5` allowed
+  (`spec-system.md`); `factory check vault` refuses anything else (`board.malformed`). The Roadmap's card reads
+  `PHASE <n> · <title>`, the ID small and muted beside it; a goal without `phase:` reads as before. The line
+  `NOW · PHASE i OF n` uses the current goal's `phase:`, of the highest `phase:` on the line, and so does the
+  Board's summary.
+- **K2 · History's This week.** Since reset becomes This week: the whole week, `week_start` to `reset_at`, on a fixed
+  axis with a day label from the reset day to the next, so the rest of the week shows and its bins after now are
+  empty (the collector ends a segment still open at now). The dashed pace line runs 0 at `week_start` to
+  `target_pct` at `reset_at`; the projection, from now's reading to `reset_at` at the week's average rate so far
+  (the projects N% at reset figure), is a second dashed line in the used line's colour, its end value labelled. A
+  now marker, labelled; the ahead/behind bracket unchanged; ‹ and › step a whole week within the kept history.
+
+### Defaults taken, each reversible
+
+- **`v14.0` is a release,** after v14 and before v14.2; parts are compared as numbers, so `v14.02` is v14.2's place.
+- **A phase is a whole number up to three digits, or one decimal place** (`0.5`, `2.5`), kept as written. Two goals
+  may share a phase.
+- **`PHASE i OF n` with phases:** i is the current goal's `phase:`, n the highest `phase:` on the line (0.5, 1, 2, 3
+  ends `PHASE 3 OF 3`); when the current goal has none, i is its place on the line and n the number of goals, as
+  before. The Board's `phase i of n` follows the same rule.
+- **The projection shows only while following live in the current week;** past 100% it is drawn to the top and
+  labelled with its real value. A past week has none.
+- **The span keeps its key, `reset`,** so a page that remembered Since reset opens This week.
+
+### Upgrading from v14
+
+1. **Fetch, then `git -C <kit> checkout v14.2`:** v14's own `fleet-apply` knows only whole releases and refuses the
+   name `v14.2`, so the checkout moves first and the apply runs v14.2's code.
+2. **`factory apply kit v14.2`.** Nothing opens an update window: no agent's files change.
+3. **`factory verify`.**
+4. **Restart the monitor's collector** (and reload the page) for the Roadmap's phases and History's This week.
+5. **`factory restart` the vault** when it suits, so it reads `phase:` in `spec-system.md`; a goal without `phase:`
+   reads as before, so nothing needs it.
 
 ## v14
 

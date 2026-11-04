@@ -46,6 +46,32 @@ class TestManifests(unittest.TestCase):
                         self.assertTrue(pick == "*" or pick.startswith("type:"), "a manifest never names a stem: %r" % pick)
 
 
+class TestReleaseNames(unittest.TestCase):
+    """v14.2, K1: a release is vN or vN.M; the CHANGELOG's table and the manifests use those names, in release order."""
+
+    def fleetkit(self):
+        sys.path.insert(0, str(BIN))
+        import fleetkit
+        return fleetkit
+
+    def test_the_changelog_table_is_newest_first_by_release(self):
+        fleetkit = self.fleetkit()
+        rows = [l.strip().strip("|").split("|")[0].strip() for l in (REPO / "CHANGELOG.md").read_text().splitlines()
+                if l.startswith("| v")]
+        self.assertTrue(rows)
+        for name in rows:
+            with self.subTest(row=name):
+                self.assertTrue(fleetkit.RELEASE.match(name))
+        self.assertEqual(rows, sorted(rows, key=fleetkit.number, reverse=True))
+        self.assertEqual(len(rows), len(set(rows)))
+
+    def test_every_manifest_is_named_for_a_release(self):
+        fleetkit = self.fleetkit()
+        for path in sorted(UPGRADES.glob("*.toml")):
+            with self.subTest(manifest=path.name):
+                self.assertTrue(fleetkit.RELEASE.match(path.name[:-len(".toml")]))
+
+
 class TestChangelogV11(unittest.TestCase):
     """W6: the v11 release's CHANGELOG entry, and the line factory apply sends the vault from it (W0)."""
 
@@ -199,6 +225,45 @@ class TestChangelogV14(unittest.TestCase):
         for agent in ("**The vault**", "**The orchestrator**", "**A trade**", "**The inspector**", "**The millwright**"):
             with self.subTest(agent=agent):
                 self.assertIn(agent, self.entry.split("### What changes for each agent type", 1)[1])
+
+
+class TestChangelogV14_2(unittest.TestCase):
+    """The v14.2 release's CHANGELOG entry: point releases, and two monitor fixes. No agent's files change."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v14.2\n", 1)[1].split("\n## v14\n", 1)[0] if "\n## v14.2\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v14.2", "2026-11-04")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-04 factory: v14\.2 \| Point releases, and two monitor fixes \| "
+                               r"kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_what_changed_the_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v14.2 section above ## v14")
+        for heading in ("### What v14.2 is", "### Defaults taken, each reversible", "### Upgrading from v14"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("`vN.M`", "v14 < v14.2 < v14.10 < v15", "`factory apply kit v14.2`", "`v14.`", "`v14.2.1`",
+                       "`phase:`", "`0.5`", "PHASE <n> · <title>", "NOW · PHASE i OF n", "`factory check vault`",
+                       "This week", "week_start", "reset_at", "pace line", "projection", "projects N% at reset",
+                       "No agent's own files change", "no charter", "no `upgrades/v14.2.toml`", "factory-upgrade-v14-2.md",
+                       "the highest", "restart the monitor", "`factory verify`",
+                       # v14's own apply refuses the name: the checkout moves to v14.2 first
+                       "git -C <kit> checkout v14.2"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest_for_v14_2(self):
+        self.assertFalse((REPO / "upgrades" / "v14.2.toml").exists())
 
 
 class TestManifestV14(unittest.TestCase):

@@ -541,6 +541,8 @@ class HistoryStore:
                         out[i] += k
             return out
 
+        now = self.clock()
+
         def flags(ids, since=None):
             rank = [0] * n
             word = [""] * n
@@ -550,7 +552,8 @@ class HistoryStore:
                         continue
                     r, w = FLAG_RANK[state]
                     a = max(t0, frm, since or frm)
-                    b = min(to if t1 is None else t1, to)
+                    # a segment still open ends now: a window past now (v14.2's This week) has empty bins after it
+                    b = min(now if t1 is None else t1, to)
                     if b <= a:
                         continue
                     for i in range(int((a - frm) // size), min(n - 1, int((b - frm - 1e-6) // size)) + 1):

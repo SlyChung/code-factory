@@ -45,7 +45,8 @@ import tomllib
 
 BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
-RELEASE = re.compile(r"^v[0-9]{1,4}$")
+# a release is vN or vN.M (v14.2), each part 1 to 4 digits; \Z, so a name with a newline after it is no release
+RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
 CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
@@ -400,8 +401,12 @@ def set_hooks_paths(config, repos):
 
 
 def number(release):
-    """A release's place in the order: the one comparison every walk, plan and check uses (v14.2 widens it to vN.M)."""
-    return int(release[1:]) if isinstance(release, str) and RELEASE.match(release) else -1
+    """A release's place in the order: the one comparison every walk, plan and check uses. Numeric by part (v14.2):
+    v9 (9,) < v14 (14,) < v14.2 (14, 2) < v14.10 (14, 10) < v15 (15,). A name that is no release sorts first."""
+    m = RELEASE.match(release) if isinstance(release, str) else None
+    if not m:
+        return (-1,)
+    return tuple(int(part) for part in m.groups() if part is not None)
 
 
 # ---------------------------------------------------------------- v14 (K6): catching up across several releases
@@ -724,7 +729,7 @@ def apply_release(argv, ctx, config):
     yes, downgrade = "--yes" in argv, "--downgrade" in argv
     args = [a for a in argv if a not in ("--yes", "--downgrade")]
     if len(args) != 1 or not RELEASE.match(args[0]):
-        refuse("usage: kit vN [--yes] [--downgrade]  |  kit verify")
+        refuse("usage: kit vN or vN.M [--yes] [--downgrade]  |  kit verify")
     release = args[0]
     older = RELEASE.match(config.kit_release or "") and number(release) < number(config.kit_release)
     if older and not downgrade:
