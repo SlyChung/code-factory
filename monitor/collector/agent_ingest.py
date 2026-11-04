@@ -478,6 +478,9 @@ class Fleet:
         rec.last = now
         self._recompute(rec, now)
         self._publish(rec, now)
+        # v15 (K8): a session the collector has not seen: the ledger counts a start, and its first tokens are startup.
+        # A collector restart sees every running session as new, so it counts one start for each (approximate).
+        self.emit("session_start", {"id": agent, "t": self.iso(now)})
         return "ok"
 
     def _apply(self, event, f):

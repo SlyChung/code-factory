@@ -239,18 +239,28 @@ as the page does. **Metadata only:**
 |---|---|
 | `agents` | id, kind, parent, name, model |
 | `segments` | agent, display state (`working`, `waiting`, `idle`, `stale`, `offline`), from, to |
-| `calls` | per minute and agent: how many tool calls (the tool's NAME is not kept) |
+| `calls` | per minute and agent: how many tool calls (the tool's NAME is kept only in `ledger_tools`) |
 | `usage` | per minute and agent: weighted tokens = each kind × its weight (v15: input 1, output 5, cache read 0.1, cache write 1.25; a v1.3 session's input includes its cache, weighed as input) × model weight (Opus, Fable 5; Sonnet 3; Haiku 1) |
 | `runs` | per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome (`live`, `done`; `unknown` when the collector stopped mid-run) |
 | `tasks`, `runs.title` | task titles (and done/total) **only with `--history-task-titles`** (off by default) |
 | `owed` | item 7: agent, recipient mailbox, since, until (null while open) for each period an agent is owed a letter reply |
 | `mail_open` | mail health: per local day, the open items at the top of `<owner>/` and the oldest one's age in days (not pruned: two numbers a day) |
+| `ledger` | v15 (K8): per minute, agent, subagent type, model, activity and task ID: each kind of token **unweighted** (input, output, cache read, cache write), tool calls and session starts. Never pruned by the history's retention (`monitor.ledger_retention_days`, default 0: kept) |
+| `ledger_tools` | v15: per minute, agent and subagent type, tool calls by tool NAME |
 
-No prompt, argument, result, answer, tool name, path or mail is written. The file is created **mode 0600** in a directory
+**The ledger's attribution (approximate, and the screen says so).** A session's tokens go to the activity of its last
+tool call before them (the mod sends tokens after each request, protocol v1.4); before its first call they are
+`startup`, and a subagent's before its first call `other`. A turn's `orientation` is held until the turn ends (the
+agent goes idle, offline or away) and then goes to the turn's first edit (`code` or `tests`) if it made one. A new
+session (a hello the collector has not seen) counts a start; a collector restart sees every running session as new,
+so it counts a start for each, but never counts their tokens twice (its first figure is a baseline). Weights are
+applied when a figure is computed, never stored.
+
+No prompt, argument, result, answer, path or mail is written; a tool's NAME only in `ledger_tools`. The file is created **mode 0600** in a directory
 created 0700 (a group/other-accessible directory, a symlink or a non-file in its place, or a path inside this repository
 is refused; an existing looser file is tightened); SQLite's journal is created under a 0077 umask. Writes are buffered
-and flushed in one transaction every 15 s (and before every read). Rows older than `--history-retention-days` (default
-7) are deleted hourly. After a restart, segments and runs the last run left open are closed at its last flush (nothing
+and flushed in one transaction every 15 s (and before every read). Rows older than `monitor.history_retention_days` (or
+`--history-retention-days`; v15's default 0 keeps everything) are deleted hourly. After a restart, segments and runs the last run left open are closed at its last flush (nothing
 is invented for the gap). Several sessions of one agent share its `tokens` figure (the primary session's), so its
 weighted tokens are an approximation when sessions run in parallel.
 

@@ -209,6 +209,14 @@ class Lines(Base):
         self.post(ev("subagent_stop", subagent="x1"))
         self.assertIn(("agent_removed", {"id": "pipeworks/gmail_ingest"}), self.drained())
 
+    def test_a_new_session_is_announced_once(self):
+        # v15, K8: the ledger counts session starts, and a session's first tokens are its startup
+        self.post(hello(), ev("state", state="working"))
+        self.post(ev("state", state="idle"), hello())                  # the same session's hello again: not a new one
+        self.post(hello(session="s2"))                                  # a restart: a new session of the same agent
+        starts = [d for e, d in self.drained() if e == "session_start"]
+        self.assertEqual([s["id"] for s in starts], ["pipeworks", "pipeworks"])
+
     def test_a_call_s_activity_rides_on_its_tool_call(self):
         # v15, K2 (protocol v1.4): tool.activity, one of the nine categories, is passed on with the call; `rework` is the
         # collector's own and an unknown one drops the line, as any bad line

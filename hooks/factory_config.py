@@ -109,6 +109,10 @@ DEFAULTS = {
         "working_day_files": 20,
         "pace_tolerance": 1.0,
         "model_weights": {"opus": 5, "fable": 5, "sonnet": 3, "haiku": 1, "default": 3},
+        # v15: each kind of token's weight (K1); how long the history is kept, 0 = everything, and the ledger (K8)
+        "token_weights": {"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25},
+        "history_retention_days": 0,
+        "ledger_retention_days": 0,
     },
 }
 

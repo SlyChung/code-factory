@@ -127,7 +127,9 @@ class DataRule(Base):
         self.feed(self.store)
         d = self.dump()
         self.assertNotIn(self.CANARY, d, "task titles stay off disk unless the flag is set")
-        self.assertNotIn("SecretToolName", d, "tool names are never kept")
+        # v15 (K8): a tool's NAME is kept in the ledger's calls by tool, and nowhere else
+        self.assertNotIn("SecretToolName", "\n".join(l for l in d.splitlines() if "ledger_tools" not in l),
+                         "tool names are kept only as the ledger's calls by tool")
         self.assertIn("pipeworks/Explore", d)
         self.assertIn("vault", d)
 
@@ -138,7 +140,7 @@ class DataRule(Base):
         self.feed(self.store)
         d = self.dump()
         self.assertIn(self.CANARY, d)
-        self.assertNotIn("SecretToolName", d)
+        self.assertNotIn("SecretToolName", "\n".join(l for l in d.splitlines() if "ledger_tools" not in l))
 
     def test_the_schema_has_no_place_for_content(self):
         con = sqlite3.connect(self.path)
@@ -153,11 +155,17 @@ class DataRule(Base):
             "usage_samples": ["t", "used_pct", "source", "resets_at"],
             "owed": ["agent", "recipient", "t0", "t1"],
             "mail_open": ["day", "open", "oldest"],                 # mail health: two numbers a day
-        "goal_days": ["day", "goal", "done", "total"]})         # the board (v11): a goal's ID and two numbers a day
+        "goal_days": ["day", "goal", "done", "total"],         # the board (v11): a goal's ID and two numbers a day
+            # v15 (K8): the ledger, counts and names only (an agent stem, a subagent type, a model, an activity, a task ID)
+            "ledger": ["minute", "agent", "sub", "model", "activity", "task", "input", "output", "cache_read", "cache_write",
+                       "calls", "starts", "weighted_only", "w"],
+            "ledger_tools": ["minute", "agent", "sub", "tool", "n"]})
 
 
 class Retention(Base):
     def test_rows_older_than_the_retention_are_deleted(self):
+        self.store.close()
+        self.store = self.make(retention_days=7)                   # v15: a number of days prunes (the default keeps all)
         self.store.observe("agent", agent())
         self.store.observe("tool_call", {"id": "vault", "t": iso(T0)})
         self.at(T0 + 60)
@@ -170,12 +178,13 @@ class Retention(Base):
         self.assertEqual(con.execute("SELECT state FROM segments").fetchall(), [("idle",)], "the open segment is kept")
         con.close()
 
-    def test_the_retention_is_configurable_and_must_be_positive(self):
+    def test_the_retention_is_configurable_and_0_keeps_everything(self):
         s = H.HistoryStore(":memory:", iso, retention_days=2)
         self.assertEqual(s.retention, 2 * 86400)
+        self.assertIsNone(H.HistoryStore(":memory:", iso, retention_days=0).retention, "v15: 0 keeps everything")
         with self.assertRaises(ValueError):
-            H.HistoryStore(":memory:", iso, retention_days=0)
-        self.assertEqual(H.DEFAULT_RETENTION_DAYS, 7)
+            H.HistoryStore(":memory:", iso, retention_days=-1)
+        self.assertEqual(H.DEFAULT_RETENTION_DAYS, 0, "v15: the owner keeps all of it")
 
 
 class Restart(Base):
@@ -342,7 +351,7 @@ class Endpoint(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertEqual(set(d), {"from", "to", "now", "bin_minutes", "bins", "week", "usage", "share_basis", "agents",
                                   "specialists", "live", "retention_days", "owed"})
-        self.assertEqual(d["retention_days"], 7)
+        self.assertIsNone(d["retention_days"], "v15: kept whole, so stepping back has no floor")
         self.assertEqual(set(d["usage"]), {"points", "burn_pts", "burn_pct_per_h_3h", "used_pts"})
         self.assertEqual(len(d["bins"]), 60)
         self.assertEqual(set(d["week"]), {"start", "reset_at", "target_pct"})
@@ -388,7 +397,14 @@ class Cli(unittest.TestCase):
     def test_flags_and_defaults(self):
         ap = collector.build_parser()
         a = ap.parse_args([])
-        self.assertEqual((a.history_db, a.history_retention_days, a.history_task_titles, a.no_history), (None, 7.0, False, False))
+        self.assertEqual((a.history_db, a.history_retention_days, a.history_task_titles, a.no_history), (None, None, False, False))
+        # v15 (K8): with no flag, the factory's settings: 0 (everything) unless they say otherwise; the ledger's its own
+        self.assertEqual(collector.retention_of(a, {}), (0.0, 0.0))
+        self.assertEqual(collector.retention_of(a, {"history_retention_days": 30, "ledger_retention_days": 400}), (30.0, 400.0))
+        self.assertEqual(collector.retention_of(ap.parse_args(["--history-retention-days", "3"]), {"history_retention_days": 30}),
+                         (3.0, 0.0), "the flag wins")
+        self.assertEqual(collector.retention_of(a, {"history_retention_days": -1})[0], None)
+        self.assertEqual(collector.retention_of(a, {"ledger_retention_days": "a week"})[1], None)
         a = ap.parse_args(["--history-db", "/x/h.sqlite3", "--history-retention-days", "3", "--history-task-titles"])
         self.assertEqual((a.history_db, a.history_retention_days, a.history_task_titles), ("/x/h.sqlite3", 3.0, True))
 

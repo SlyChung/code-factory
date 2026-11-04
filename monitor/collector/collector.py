@@ -602,6 +602,19 @@ def default_socket_path(folder="factory-monitor"):
     return os.path.join(os.path.expanduser("~"), ".local", "state", folder, "mod.sock")
 
 
+def retention_of(args, mon):
+    """v15 (K8): (history days, ledger days): the flag, else monitor.history_retention_days; the ledger's from
+    monitor.ledger_retention_days. 0 keeps everything; None for a value that is neither 0 nor a number of days."""
+    def days(v):
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return None
+        return v if v >= 0 and v == v and v != float("inf") else None
+    hist = args.history_retention_days if args.history_retention_days is not None else mon.get("history_retention_days", 0)
+    return days(hist), days(mon.get("ledger_retention_days", 0))
+
+
 def build_parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--config", metavar="FACTORY_TOML", help="the factory's settings (default $FACTORY_TOML, else "
@@ -614,8 +627,8 @@ def build_parser():
     ap.add_argument("--series-file", help="persist the hourly usage series here (atomic write; off by default)")
     ap.add_argument("--history-db", help="the history database (default monitor.history_db; must be outside the "
                     "repository)")
-    ap.add_argument("--history-retention-days", type=float, default=history_store.DEFAULT_RETENTION_DAYS, metavar="DAYS",
-                    help="delete history older than this (default %(default)g)")
+    ap.add_argument("--history-retention-days", type=float, default=None, metavar="DAYS",
+                    help="delete history older than this; 0 keeps everything (default monitor.history_retention_days, 0)")
     ap.add_argument("--history-task-titles", action="store_true",
                     help="also keep agent task titles and subagent run titles in the history (off by default)")
     ap.add_argument("--no-history", action="store_true", help="keep no history (GET /api/history answers 503)")
@@ -675,6 +688,10 @@ def main(argv=None):
         history_store.DEFAULT_MODEL_WEIGHT = float(weights.pop("default"))
     if weights:
         history_store.MODEL_WEIGHT = {k.capitalize(): float(v) for k, v in weights.items()}
+    kinds = dict(mon.get("token_weights") or {})       # v15 (K1): input, output, cache_read, cache_write
+    history_store.TOKEN_WEIGHT = dict(history_store.TOKEN_WEIGHT, **{k: float(v) for k, v in kinds.items()
+                                                                     if k in history_store.TOKEN_KINDS})
+    retention, ledger_retention = retention_of(args, mon)
     meter = args.meter or config.at_root(config.gate["meter_file"])
     cmd = args.status_cmd if args.status_cmd is not None else (mon.get("status_cmd") or "")
     sock = args.socket or expand_runtime(mon["socket"])
@@ -690,15 +707,15 @@ def main(argv=None):
             sys.exit("--awaiting-mailboxes must be a comma-separated list of mailbox folder names")
     if not args.poll_interval > 0:
         sys.exit("--poll-interval must be greater than 0")
-    if not args.history_retention_days > 0:
-        sys.exit("--history-retention-days must be greater than 0")
+    if retention is None or ledger_retention is None:
+        sys.exit("history_retention_days and ledger_retention_days must be 0 (keep everything) or a number of days")
     token = secrets.token_urlsafe(32)   # in memory only; no flag or env var sets or shows it (a command line is visible in ps)
     history = None
     if not args.no_history:
         tz_iso = usage_source.UsageSource(meter).iso
         try:
             history = history_store.HistoryStore(args.history_db or expand_runtime(mon["history_db"]), tz_iso,
-                                                 retention_days=args.history_retention_days,
+                                                 retention_days=retention, ledger_retention_days=ledger_retention,
                                                  keep_titles=args.history_task_titles, repo=REPO)
         except (history_store.HistoryRefused, OSError, history_store.sqlite3.Error) as e:
             sys.exit("cannot open the history database: %s" % e)
@@ -737,8 +754,8 @@ def main(argv=None):
                                                                   src.get("aliases", 0)) if st["ok"] else st["error"])
     print("serving on http://localhost:%d (bound %s); meter %s; socket %s; history %s; letters %s; health %s; handled POST %s"
           % (srv.server_address[1], host, meter, sock,
-             "off" if history is None else "%s (%g days%s)" % (history.path, args.history_retention_days,
-                                                              ", with task titles" if args.history_task_titles else ""),
+             "off" if history is None else "%s (%s%s)" % (history.path, "kept whole" if not retention else "%g days" % retention,
+                                                         ", with task titles" if args.history_task_titles else ""),
              letters, health, "enabled (answers 501/404)" if args.enable_handled else "disabled"), flush=True)
     announce_login(srv.server_address[1], token)
     try:
