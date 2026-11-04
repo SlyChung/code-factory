@@ -345,6 +345,17 @@ class Endpoint(unittest.TestCase):
         from urllib.parse import quote
         return "/api/history?from=%s&to=%s&bin=%d" % (quote(iso(frm)), quote(iso(to)), b)
 
+    def test_the_efficiency_route(self):
+        # v15 (K5): the route answers 503 while the screen's source is off, and the source's document once it is on
+        st, d = self.http.get_json("/api/efficiency")
+        self.assertEqual((st, d), (503, {"error": "efficiency is off"}))
+
+        class Fake:
+            def doc(self, query):
+                return 200, {"query": query}
+        self.app.efficiency = Fake()
+        self.assertEqual(self.http.get_json("/api/efficiency?from=2026-11-01")[1], {"query": "from=2026-11-01"})
+
     def test_shape_per_spec_3_6(self):
         now = self.clock() + 1      # the roster was seeded at the clock: include that instant
         st, d = self.http.get_json(self.url(now - 3600, now, 1))

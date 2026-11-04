@@ -37,6 +37,7 @@ import mail_source       # noqa: E402
 import agent_ingest      # noqa: E402
 import datastack_source  # noqa: E402
 import board_source      # noqa: E402
+import efficiency_source  # noqa: E402
 import health_source     # noqa: E402
 import history_store     # noqa: E402
 import letters_source    # noqa: E402
@@ -94,7 +95,7 @@ class App:
     def __init__(self, meter_path, threshold_path=None, status_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
-                 threshold=None, status_cwd=None, board=None, kit_status=None):
+                 threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -137,6 +138,8 @@ class App:
         self.board = board
         if board is not None:
             board.inputs = self._board_inputs
+        # v15: the Efficiency screen (efficiency_source.EfficiencySource), or None: GET /api/efficiency answers 503
+        self.efficiency = efficiency
 
     def _fleet_event(self, event, data):
         if self.history is not None:
@@ -185,6 +188,19 @@ class App:
     def poll_board(self):
         if self.board is not None:
             self.board.poll()
+        if self.efficiency is not None:
+            self.efficiency.poll()      # v15: the records the ledger's task and rework come from
+
+    def efficiency_doc(self, query):
+        """GET /api/efficiency (v15). -> (status, body)."""
+        if self.efficiency is None:
+            return 503, {"error": "efficiency is off"}
+        return self.efficiency.doc(query)
+
+    def week_start(self):
+        usage, _ = self.usage_src.poll(live=self.fleet.seven_day())
+        t = history_store._ts(usage.get("week_start")) if usage else None
+        return t
 
     def board_doc(self, which):
         """GET /api/board or /api/roadmap. -> (status, body)."""
@@ -451,6 +467,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             code, doc = app.health_doc(urlsplit(self.path).query)
             return self._json(code, doc)
+        if path == "/api/efficiency":
+            code, doc = app.efficiency_doc(urlsplit(self.path).query)
+            return self._json(code, doc)
         if path.startswith("/api/runs/"):
             code, doc = app.run_doc(path[len("/api/runs/"):])
             return self._json(code, doc)
@@ -602,6 +621,26 @@ def default_socket_path(folder="factory-monitor"):
     return os.path.join(os.path.expanduser("~"), ".local", "state", folder, "mod.sock")
 
 
+def efficiency_of(config, vault_dir, history, app):
+    """v15 (K5): the Efficiency screen's source, from the factory's layout: its roster's types, its crew repositories,
+    the run queue, the kit. The Roadmap's goals and Health's upgrades feed its timeline."""
+    import fleetkit
+    tz = app.usage_src.tz
+
+    def goals():
+        code, doc = app.board_doc("roadmap")
+        return [{"id": g["id"], "phase": g.get("phase"), "started": g.get("started"), "accomplished": g.get("accomplished")}
+                for g in (doc.get("goals") or [])] if code == 200 else []
+
+    def upgrades():
+        return health_source.read_upgrades(vault_dir, config.vault["decisions"])[0] if vault_dir else []
+    return efficiency_source.EfficiencySource(
+        vault=vault_dir, mail=config.correspondence, runs=os.path.join(config.correspondence, config.layout["runs"]),
+        roster={s: a["type"] for s, a in config.agents.items()}, owner=config.owner_mailbox,
+        crew={repo: trade for repo, _, trade in fleetkit.crew(config)}, kit=site.KIT, tz=tz, store=history,
+        clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades)
+
+
 def retention_of(args, mon):
     """v15 (K8): (history days, ledger days): the flag, else monitor.history_retention_days; the ledger's from
     monitor.ledger_retention_days. 0 keeps everything; None for a value that is neither 0 nor a number of days."""
@@ -726,6 +765,8 @@ def main(argv=None):
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
                   config=config, store=history, decisions=config.vault["decisions"]))
+    if history is not None and not args.no_board:
+        app.efficiency = efficiency_of(config, vault_dir, history, app)
     ingest = agent_ingest.IngestServer(app.fleet, sock)
     try:
         ingest.start()

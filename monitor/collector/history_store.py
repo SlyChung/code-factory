@@ -585,6 +585,26 @@ class HistoryStore:
                 except sqlite3.Error:
                     pass
 
+    # ------------------------------------------------------------------ reads for the Efficiency screen (v15)
+    LEDGER_COLS = ("minute", "agent", "sub", "model", "activity", "task", "input", "output", "cache_read", "cache_write",
+                   "calls", "starts", "weighted_only", "w")
+
+    def ledger_rows(self, frm=None, to=None):
+        """The ledger's rows as dicts, oldest first, between two epoch times (None: everything kept)."""
+        self.flush()
+        lo = int(frm // 60) if frm is not None else -(1 << 62)
+        hi = int(to // 60) if to is not None else 1 << 62
+        with self.lock:
+            got = self.db.execute("SELECT %s FROM ledger WHERE minute >= ? AND minute < ? ORDER BY minute"
+                                  % ", ".join(self.LEDGER_COLS), (lo, hi)).fetchall()
+        return [dict(zip(self.LEDGER_COLS, r)) for r in got]
+
+    def meter_samples(self):
+        """The weekly usage readings kept: [(t, used_pct, resets_at)], oldest first."""
+        self.flush()
+        with self.lock:
+            return [tuple(r) for r in self.db.execute("SELECT t, used_pct, resets_at FROM usage_samples ORDER BY t").fetchall()]
+
     def load_rows(self, agents=(), segments=(), calls=(), usage=(), runs=(), samples=(), owed=()):
         """Bulk rows (the dev server's sample history). agents: (id, kind, parent, name, model); segments: (agent, state,
         t0, t1|None); calls / usage: (minute, agent, n); runs: (row, parent, name, t0, t1|None, calls, w, outcome);

@@ -114,3 +114,186 @@ def share_of_week(weighted, f):
     se = f.get("se")
     return {"pct": f["slope"] * weighted / 1e6, "err": None if se is None else se * weighted / 1e6,
             "r2": f["r2"], "n": f["n"]}
+
+
+# ------------------------------------------------------------------ the screen's figures (K3, K5)
+DAY_S, WEEK_S = 86400.0, 7 * 86400.0
+JUDGE_MIN = 10        # requirements proven on each side of a model change before a before-and-after is a verdict
+
+APPROXIMATE = [
+    "Tokens go to the activity of the call before them: a request's tokens follow the last tool call made before it.",
+    "A turn's orientation (reading a repository) counts as code or tests when the turn makes an edit.",
+    "Tokens on a task after its first rework event (tests rejected, done not accepted, resumed after parking) are rework.",
+    "Tests rejected is read from the inspector's letter about the task, whose name or subject says so.",
+    "An agent's active task runs from the work package (or inspection) it received to its next letter about that task.",
+    "The meter covers the whole account: the residual is outside the fleet (design and cloud sessions).",
+]
+
+
+def _days(t, tz):
+    import datetime
+    return datetime.datetime.fromtimestamp(t, tz).date().isoformat()
+
+
+def _day_start(day, tz):
+    import datetime
+    y, m, d = (int(x) for x in day.split("-"))
+    return datetime.datetime(y, m, d, tzinfo=tz).timestamp()
+
+
+def _per(a, b):
+    return a / b if b else None
+
+
+def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_start, frm=None, to=None, goals=(),
+            upgrades=(), trials=()):
+    """The Efficiency document. rows: the ledger's rows (dicts); rec: efficiency_records.read(); samples: the meter's
+    readings [(t, used_pct, resets_at)]; week_start: this week's start (the meter's). frm/to bound the agents' table and
+    the days (None: everything kept). Every figure is computed here; nothing is stored."""
+    lo = frm if frm is not None else float("-inf")
+    hi = to if to is not None else float("inf")
+    wt = [(r, weigh(r, token_weights, model_weights), r["minute"] * 60.0) for r in rows]
+    proven = [(_day_start(p["day"], tz), p) for p in rec.get("proven", [])]
+    done = [(_day_start(x["day"], tz), x) for x in rec.get("tasks_done", [])]
+    mistakes = rec.get("mistakes", [])
+
+    def span(a, b):
+        w = sum(x for _, x, t in wt if a <= t < b)
+        n = sum(p["n"] for t, p in proven if a <= t < b)
+        k = sum(1 for t, _ in done if a <= t < b)
+        return {"weighted": w, "proven": n, "tasks": k, "per_req": _per(w, n), "per_task": _per(w, k)}
+
+    # the fit and the residual (K1)
+    def fleet_between(a, b):
+        return sum(x for _, x, t in wt if a < t <= b)
+    f = fit(intervals(sorted(samples), fleet_between))
+
+    this, last = span(week_start, now + 1), span(week_start - WEEK_S, week_start)
+    for h in (this, last):
+        h["share"] = share_of_week(h["per_req"], f) if h["per_req"] is not None else None
+    change = (this["per_req"] / last["per_req"] - 1) if this["per_req"] and last["per_req"] else None
+
+    in_range = [(r, x, t) for r, x, t in wt if lo <= t < hi]
+    by_day = {}
+    for r, x, t in in_range:
+        day = by_day.setdefault(_days(t, tz), {})
+        day[r["activity"]] = day.get(r["activity"], 0) + x
+    days = [{"day": k, "by": v} for k, v in sorted(by_day.items())]
+
+    # agents, and a trade's subagents by type
+    agents = {}
+    for r, x, t in in_range:
+        a = agents.setdefault(r["agent"], {"agent": r["agent"], "weighted": 0, "rework": 0, "overhead": 0, "models": {},
+                                           "subs": {}, "weeks": {}})
+        a["weighted"] += x
+        a["rework"] += x if r["activity"] == "rework" else 0
+        a["overhead"] += x if not r["task"] else 0
+        wk = int((t - week_start) // WEEK_S)
+        a["weeks"][wk] = a["weeks"].get(wk, 0) + x
+        if r["sub"]:
+            s = a["subs"].setdefault(r["sub"], {"sub": r["sub"], "weighted": 0, "models": {}, "activities": {}})
+            s["weighted"] += x
+            s["models"][r["model"]] = s["models"].get(r["model"], 0) + x
+            s["activities"][r["activity"]] = s["activities"].get(r["activity"], 0) + x
+        else:
+            a["models"][r["model"]] = a["models"].get(r["model"], 0) + x
+    out_agents = []
+    top = lambda m: max(m.items(), key=lambda kv: kv[1])[0] if m else None  # noqa: E731
+    for name, a in sorted(agents.items()):
+        n = sum(p["n"] for t, p in proven if p["agent"] == name and lo <= t < hi)
+        k = sum(1 for t, x in done if x["agent"] == name and lo <= t < hi)
+        mine = [m for m in mistakes if m["agent"] == name and (m["t"] is None or lo <= m["t"] < hi)]
+        kinds = {}
+        for m in mine:
+            kinds[m["kind"]] = kinds.get(m["kind"], 0) + 1
+        weeks = []
+        for wk in sorted(a["weeks"]):
+            ws = week_start + wk * WEEK_S
+            pn = sum(p["n"] for t, p in proven if p["agent"] == name and ws <= t < ws + WEEK_S)
+            weeks.append({"week": _days(ws, tz), "per_req": _per(a["weeks"][wk], pn)})
+        subs = []
+        for sname, s in sorted(a["subs"].items()):
+            sk = {}
+            for m in mine:
+                if m["sub"] == sname:
+                    sk[m["kind"]] = sk.get(m["kind"], 0) + 1
+            subs.append({"sub": sname, "model": top(s["models"]), "weighted": s["weighted"], "per_req": _per(s["weighted"], n),
+                         "activities": s["activities"], "mistakes": sk})
+        out_agents.append({"agent": name, "model": top(a["models"]) or (subs[0]["model"] if subs else None),
+                           "weighted": a["weighted"], "tasks": k, "proven": n, "per_req": _per(a["weighted"], n),
+                           "per_task": _per(a["weighted"], k), "rework_share": _per(a["rework"], a["weighted"]),
+                           "overhead_share": _per(a["overhead"], a["weighted"]), "mistakes": kinds,
+                           "mistakes_per_10": (10.0 * len(mine) / k) if k else None, "weeks": weeks, "subs": subs})
+
+    # model changes, with the weeks either side
+    seen, models = {}, []
+    for r, x, t in sorted(wt, key=lambda z: z[2]):
+        key = (r["agent"], r["sub"])
+        if not r["model"]:
+            continue
+        if key in seen and seen[key] != r["model"]:
+            models.append({"agent": r["agent"], "sub": r["sub"], "from": seen[key], "to": r["model"], "t": t,
+                           "day": _days(t, tz)})
+        seen[key] = r["model"]
+    for i, ch in enumerate(models):
+        nxt = next((c["t"] for c in models[i + 1:] if (c["agent"], c["sub"]) == (ch["agent"], ch["sub"])), float("inf"))
+        prev = max([c["t"] for c in models[:i] if (c["agent"], c["sub"]) == (ch["agent"], ch["sub"])] or [float("-inf")])
+
+        def side(a, b, agent=ch["agent"], sub=ch["sub"]):
+            w = sum(x for r, x, t in wt if r["agent"] == agent and (not sub or r["sub"] == sub) and a <= t < b)
+            rw = sum(x for r, x, t in wt if r["agent"] == agent and (not sub or r["sub"] == sub) and a <= t < b
+                     and r["activity"] == "rework")
+            n = sum(p["n"] for t, p in proven if p["agent"] == agent and a <= t < b)
+            k = sum(1 for t, x in done if x["agent"] == agent and a <= t < b)
+            m = sum(1 for x in mistakes if x["agent"] == agent and (not sub or x["sub"] == sub) and x["t"] is not None
+                    and a <= x["t"] < b)
+            return {"proven": n, "per_req": _per(w, n), "rework_share": _per(rw, w), "mistakes_per_10": (10.0 * m / k) if k else None}
+        # requirements and tasks are placed by day: the sides split at the start of the change's day
+        at = _day_start(ch["day"], tz)
+        ch["before"], ch["after"] = side(prev, at), side(at, nxt)
+        ch["verdict"] = None if min(ch["before"]["proven"], ch["after"]["proven"]) >= JUDGE_MIN else "not enough to judge yet"
+
+    # startup: per session start, and starts per day
+    st, starts_day = {}, {}
+    for r, x, t in in_range:
+        if r["activity"] == "startup":
+            s = st.setdefault(r["agent"], [0, 0])
+            s[0] += x
+            s[1] += r["starts"]
+            if r["starts"]:
+                dd = _days(t, tz)
+                starts_day[dd] = starts_day.get(dd, 0) + r["starts"]
+    startup = [{"agent": a, "starts": s[1], "per_start": s[0] / s[1]} for a, s in sorted(st.items()) if s[1]]
+
+    # the residual, by week: the meter's points in the week minus the fit's share for the fleet's tokens
+    res_weeks = []
+    weeks = sorted({w for _, _, w in samples})
+    for wk in weeks:
+        pts = sorted((t, u) for t, u, w in samples if w == wk)
+        if len(pts) < 2:
+            continue
+        r = residual(pts[-1][1] - pts[0][1], fleet_between(pts[0][0], pts[-1][0]), f)
+        if r is not None:
+            res_weeks.append(dict(r, week=_days(wk - WEEK_S, tz)))
+
+    # per phase and per kit release
+    def window(a_day, b_day):
+        a = _day_start(a_day, tz)
+        b = _day_start(b_day, tz) + DAY_S if b_day else now + 1
+        return span(a, b)
+    phases = [dict(window(g["started"], g.get("accomplished")), goal=g["id"], phase=g.get("phase"))
+              for g in goals if g.get("started")]
+    phases = [{"goal": p["goal"], "phase": p["phase"], "per_req": p["per_req"], "per_task": p["per_task"],
+               "proven": p["proven"]} for p in phases]
+    rel = sorted(({"release": u["short"], "d": u["d"]} for u in upgrades if u.get("d")), key=lambda u: u["d"])
+    releases = []
+    for i, u in enumerate(rel):
+        a = _day_start(u["d"], tz)
+        b = _day_start(rel[i + 1]["d"], tz) if i + 1 < len(rel) else now + 1
+        s = span(a, b)
+        releases.append({"release": u["release"], "per_req": s["per_req"], "per_task": s["per_task"], "proven": s["proven"]})
+
+    return {"weights": weights_text(token_weights, model_weights), "approximate": list(APPROXIMATE),
+            "fit": f, "headline": {"this": this, "last": last, "change": change}, "days": days, "agents": out_agents,
+            "models": models, "startup": startup, "starts_by_day": [{"day": k, "n": v} for k, v in sorted(starts_day.items())],
+            "residual": res_weeks, "phases": phases, "releases": releases, "trials": list(trials)}

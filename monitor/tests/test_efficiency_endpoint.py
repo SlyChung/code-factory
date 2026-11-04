@@ -1,0 +1,74 @@
+"""GET /api/efficiency (v15, K5) and the ledger's task and rework (K3, K4): collector/efficiency_source.py on the toy
+factory of test_efficiency_records.
+
+  Hooks     a ledger row carries the agent's active task when it was spent; tokens on a task after its first rework
+            event are rework
+  Document  the screen's figures from the ledger, the records and the meter; the weights named; no subject, path or
+            title in it
+"""
+import json
+import os
+
+from test_collector_history import iso
+from test_efficiency_records import DAY, T0, UTC, Toy
+
+import efficiency_source as ES
+import history_store as H
+
+
+class Endpoint(Toy):
+    def setUp(self):
+        super().setUp()
+        self.store_repo = self.store                    # the toy's crew repository, before the name is the history's
+        self.t = [T0 + 2 * DAY]
+        self.store = H.HistoryStore(":memory:", iso, clock=lambda: self.t[0])
+        self.src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"),
+                                       roster=self.roster, owner="amelia", crew={self.store_path(): "builders"}, kit=self.kit,
+                                       tz=UTC, store=self.store, clock=lambda: self.t[0], week_start=lambda: T0 + 2 * DAY)
+        self.src.poll()
+
+    def store_path(self):
+        return self.store_repo
+
+    def at(self, days):
+        self.t[0] = T0 + days * DAY
+
+    def spend(self, days, agent, i, activity="code"):
+        self.at(days)
+        self.store.observe("tool_call", {"id": agent, "t": iso(self.t[0]), "tool": "Edit", "activity": activity})
+        self.store.observe("agent", {"id": agent, "kind": "trade", "model": "Sonnet", "state": "working",
+                                     "last_update": iso(self.t[0]), "tokens": {"input": i, "output": 0}})
+
+    def ledger(self):
+        return [(r["agent"], r["activity"], r["task"], r["input"]) for r in self.store.ledger_rows()]
+
+    def test_a_row_carries_the_active_task_and_rework_after_the_first_rework_event(self):
+        self.spend(2.1, "builders", 0)                  # a baseline
+        self.spend(2.5, "builders", 100)                # inside clock-t1's work package (day 2 10:00 .. day 3 09:00)
+        self.spend(3 + 10.5 / 24, "builders", 130)      # after its report: no task (overhead)
+        got = self.ledger()
+        self.assertIn(("builders", "code", "clock-t1", 100), got)
+        self.assertIn(("builders", "code", "", 30), got, "between tasks: overhead")
+
+    def test_tokens_on_a_task_after_its_first_rework_event_are_rework(self):
+        self.src.records["active"]["builders"] = [(T0 + 3 * DAY, None, "clock-t1")]   # back on the task, still open
+        self.spend(3.1, "builders", 0)
+        self.spend(3.6, "builders", 40)                 # after the rejection (day 3 11:00)
+        self.assertIn(("builders", "rework", "clock-t1", 40), self.ledger())
+
+    def test_the_document_and_its_privacy(self):
+        self.spend(2.1, "builders", 0)
+        self.spend(2.5, "builders", 100)
+        code, doc = self.src.doc("")
+        self.assertEqual(code, 200)
+        self.assertIn("input 1 · output 5", doc["weights"])
+        self.assertEqual(doc["agents"][0]["agent"], "builders")
+        text = json.dumps(doc)
+        for needle in ("CANARY", self.root):
+            self.assertNotIn(needle, text)
+        self.assertEqual(self.src.doc("from=nope")[0], 400)
+
+    def test_off_without_a_history(self):
+        off = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                                  owner="amelia", crew={}, kit=None, tz=UTC, store=None)
+        self.assertEqual(off.doc("")[0], 503)
