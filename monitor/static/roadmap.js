@@ -137,6 +137,8 @@
       el("span", "rm-st st-" + item.place + (g.signoff ? " tone-you" : ""), status)]));
     var meta = el("p", "rm-meta", item.date[0] + (item.date[1] ? " · " + item.date[1] : ""));
     append(card, [head, meta]);
+    var cost = B.estimateText(g);       // v15 (K7): what the phase will cost, read during its readiness review
+    if (cost) card.appendChild(el("p", "rm-cost", cost));
     if (item.place === "planned" && g.after && g.after.length) card.appendChild(el("p", "rm-after", "after: " + g.after.join(", ")));
     if (item.place === "current" && parts()) {
       var P = parts(), day = B.today(S.doc);

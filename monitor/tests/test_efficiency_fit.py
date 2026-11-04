@@ -115,3 +115,28 @@ class Residual(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Estimate(unittest.TestCase):
+    """v15, K7: what a phase will cost: its requirements times the fleet's weighted tokens per requirement over the last
+    four weeks, as a share of the weekly limit and in weeks at the recent rate, with a range from the weekly spread."""
+    FIT = {"slope": 0.05, "rate": 0.1, "r2": 0.97, "n": 40}
+    WEEKS = [(4e6, 20), (6e6, 20), (5e6, 25), (3e6, 15)]       # (weighted, proven): 200k, 300k, 200k, 200k a requirement
+
+    def test_a_goal_with_its_tasks_written(self):
+        e = E.estimate(10, self.WEEKS, self.FIT)
+        self.assertEqual(e["label"], "estimate")
+        self.assertEqual((e["n"], e["per_req"]), (10, 18e6 / 80))
+        self.assertEqual(e["tokens"], 10 * 18e6 / 80)
+        self.assertEqual(e["range"], [10 * 200000, 10 * 300000])
+        self.assertAlmostEqual(e["share_pct"], 0.05 * e["tokens"] / 1e6)
+        self.assertAlmostEqual(e["weeks"], e["tokens"] / (18e6 / 4))
+
+    def test_no_fit_gives_tokens_and_weeks_only(self):
+        e = E.estimate(10, self.WEEKS, {"slope": None, "n": 2, "reason": "x"})
+        self.assertIsNone(e["share_pct"])
+        self.assertIsNotNone(e["weeks"])
+
+    def test_not_broken_down_yet_and_no_rate_yet(self):
+        self.assertEqual(E.estimate(None, self.WEEKS, self.FIT), {"label": "estimate", "text": "not broken down yet"})
+        self.assertEqual(E.estimate(10, [(1e6, 0)], self.FIT)["text"], "no requirement proven in the last four weeks to price it")

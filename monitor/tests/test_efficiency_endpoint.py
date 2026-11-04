@@ -80,6 +80,23 @@ class Endpoint(Toy):
         self.assertIn((day(10), "store.ledger_rows"), kept, "what keeping everything costs, day by day")
         self.assertEqual(sorted(os.listdir(out)), ["base-%s.csv" % day(10), "ledger-%s.csv" % day(10)])
 
+    def test_the_roadmap_s_estimates(self):
+        # v15, K7: a planned goal is priced on its requirements, a working one on those left, a goal with no tasks is not
+        self.spend(2.1, "builders", 0)
+        self.spend(2.5, "builders", 1000)                # 3000 weighted (Sonnet), in the week clock-t3 and clock-t1 were done
+        src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                                  owner="amelia", crew={self.store_repo: "builders"}, kit=self.kit, tz=UTC, store=self.store,
+                                  clock=lambda: T0 + 16 * DAY, week_start=lambda: T0 + 16 * DAY)
+        src.poll()
+        got = src.estimates([{"id": "g-planned", "place": "planned", "req_total": 6, "req_left": 6},
+                             {"id": "g-working", "place": "current", "req_total": 6, "req_left": 2},
+                             {"id": "g-empty", "place": "planned", "req_total": None, "req_left": None},
+                             {"id": "g-done", "place": "accomplished", "req_total": 3, "req_left": 0}])
+        self.assertEqual(sorted(got), ["g-empty", "g-planned", "g-working"])
+        self.assertEqual((got["g-planned"]["n"], got["g-working"]["n"]), (6, 2))
+        self.assertEqual(got["g-empty"]["text"], "not broken down yet")
+        self.assertEqual(got["g-planned"]["per_req"], 3000 / 4, "3000 weighted over the 4 requirements proven those weeks")
+
     def test_off_without_a_history(self):
         off = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                                   owner="amelia", crew={}, kit=None, tz=UTC, store=None)

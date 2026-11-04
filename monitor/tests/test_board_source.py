@@ -275,6 +275,19 @@ class Roadmap(Board):
         self.assertEqual(self.board()["phase"], {"index": "1", "of": "3"}, "the goal's phase, of the highest phase")
         self.assertEqual(self.board()["goal"]["phase"], "1")
 
+    def test_each_goal_counts_its_requirements_in_total_and_still_left(self):
+        # v15, K7: the Roadmap's estimate prices a goal's requirements: its tasks' and its own; a working goal's left
+        goals = {g["id"]: g for g in self.roadmap()["goals"]}
+        for gid, g in goals.items():
+            with self.subTest(goal=gid):
+                self.assertIn("req_total", g)
+                self.assertIn("req_left", g)
+                if g["req_total"] is not None:
+                    self.assertLessEqual(g["req_left"], g["req_total"])
+        self.assertIsNone(goals["ledger-g1"]["req_total"], "no tasks yet: not broken down yet (the brief: a goal with no tasks)")
+        self.assertEqual(goals["clock-g1"]["req_left"], 0, "accomplished")
+        self.assertGreater(goals["clock-g2"]["req_left"], 0)
+
     def test_the_upgrades_from_the_decision_notes(self):
         ups = self.roadmap()["upgrades"]
         self.assertEqual([(u["d"], u["short"], u["kind"]) for u in ups], [("2026-10-29", "v10", "other")])

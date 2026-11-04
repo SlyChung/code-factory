@@ -297,3 +297,23 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
             "fit": f, "headline": {"this": this, "last": last, "change": change}, "days": days, "agents": out_agents,
             "models": models, "startup": startup, "starts_by_day": [{"day": k, "n": v} for k, v in sorted(starts_day.items())],
             "residual": res_weeks, "phases": phases, "releases": releases, "trials": list(trials)}
+
+
+# ------------------------------------------------------------------ what a phase will cost (K7)
+def estimate(n, weeks, f):
+    """n: a goal's requirements (None: its tasks are not written yet); weeks: the last four complete weeks'
+    [(weighted, proven)]; f: the fit. -> {label: "estimate", n, per_req, tokens, range: [lo, hi], share_pct, weeks} or
+    {label, text} when there is nothing to price. The range is n times the weekly spread of tokens per requirement."""
+    if n is None:
+        return {"label": "estimate", "text": "not broken down yet"}
+    w = sum(x for x, _ in weeks)
+    p = sum(k for _, k in weeks)
+    if not p:
+        return {"label": "estimate", "text": "no requirement proven in the last four weeks to price it"}
+    per = w / p
+    each = [x / k for x, k in weeks if k]
+    tokens = n * per
+    weekly = w / len(weeks) if weeks else 0
+    share = share_of_week(tokens, f)
+    return {"label": "estimate", "n": n, "per_req": per, "tokens": tokens, "range": [n * min(each), n * max(each)],
+            "share_pct": share["pct"] if share else None, "weeks": tokens / weekly if weekly else None}

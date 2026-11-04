@@ -104,6 +104,35 @@ class EfficiencySource:
         doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()
         return 200, doc
 
+    def estimates(self, goals):
+        """K7: {goal id: estimate} for the Roadmap: a planned goal on its requirements, a working one on those left, a goal
+        with no tasks `not broken down yet`; none for an accomplished goal. Priced at the last four complete weeks."""
+        if self.store is None:
+            return {}
+        self.poll()
+        now = self.clock()
+        ws = self.week_start()
+        ws = ws if ws is not None else now
+        tw = dict(history_store.TOKEN_WEIGHT)
+        mw = {k.lower(): v for k, v in history_store.MODEL_WEIGHT.items()}
+        mw["default"] = history_store.DEFAULT_MODEL_WEIGHT
+        rows = self.store.ledger_rows(ws - 28 * 86400.0, ws)
+        weeks = []
+        for i in range(4, 0, -1):
+            a, b = ws - i * 7 * 86400.0, ws - (i - 1) * 7 * 86400.0
+            w = sum(efficiency.weigh(r, tw, mw) for r in rows if a <= r["minute"] * 60.0 < b)
+            n = sum(p["n"] for p in self.records.get("proven", []) if a <= self._day(p["day"]) < b)
+            weeks.append((w, n))
+        f = efficiency.fit(efficiency.intervals(sorted(self.store.meter_samples()), lambda a, b: sum(
+            efficiency.weigh(r, tw, mw) for r in self.store.ledger_rows(a, b + 60))))
+        out = {}
+        for g in goals:
+            if g.get("place") == "accomplished":
+                continue
+            n = g.get("req_left") if g.get("place") == "current" else g.get("req_total")
+            out[g["id"]] = efficiency.estimate(n if g.get("req_total") is not None else None, weeks, f)
+        return out
+
     def _day(self, s):
         if s is None:
             return None

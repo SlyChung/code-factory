@@ -208,7 +208,16 @@ class App:
         """GET /api/board or /api/roadmap. -> (status, body)."""
         if self.board is None:
             return 503, {"error": "the board is off"}
-        return self.board.board_doc() if which == "board" else self.board.roadmap_doc()
+        if which == "board":
+            return self.board.board_doc()
+        code, doc = self.board.roadmap_doc()
+        if code == 200 and self.efficiency is not None:     # v15 (K7): what each phase will cost
+            try:
+                costs = self.efficiency.estimates(doc.get("goals") or [])
+            except Exception:
+                costs = {}
+            doc = dict(doc, goals=[dict(g, estimate=costs[g["id"]]) if g.get("id") in costs else g for g in doc.get("goals") or []])
+        return code, doc
 
     def run_doc(self, rid):
         """GET /api/runs/<id> (W4). -> (status, body)."""
