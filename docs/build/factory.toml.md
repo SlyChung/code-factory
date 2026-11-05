@@ -93,6 +93,7 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 | `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for vault, `sonnet` otherwise |
 | `context` | by type (BRIEF) | 400000; 500000 for a trade |
+| `subagent_models` | none (v15): a trade's subagent's model, `{ review = "haiku" }` (`test-maker`, `implementation`, `review`, `triage`; `opus`, `sonnet`, `haiku`, `fable` or `inherit`). `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
 | `branch` | `"main"` | a trade's: the branch its repositories' merge trigger watches (v10); a commit or merge there pokes the inspector |
@@ -242,12 +243,20 @@ conversion; the explicit project form still runs on 3.10.
 | `working_day_files` | 20 | 20 |
 | `pace_tolerance` | 1.0 | 1.0 |
 | `model_weights` | `{opus=5, fable=5, sonnet=3, haiku=1, default=3}` | same |
+| `token_weights` | `{input=1, output=5, cache_read=0.1, cache_write=1.25}` (v15) | same |
+| `history_retention_days` | 0 (v15: keep everything; a number of days prunes History's tables) | 0 |
+| `ledger_retention_days` | 0 (v15: the ledger is kept; a number of days prunes it) | 0 |
 
 The usage target the monitor draws is `gate.threshold`; it no longer keeps its own 87.
 
 `socket` and `history_db` expand `~` and `$VARS`; an unset `$XDG_RUNTIME_DIR` or `$XDG_STATE_HOME` becomes
 `~/.local/state`. The collector sends the page `title`, `pace_tolerance`, the owner and the roster (kinds, table order)
-as the snapshot's `factory` block; `model_weights` weigh the history's token usage.
+as the snapshot's `factory` block. A weighted token (v15) is each kind of token times its `token_weights` entry (the
+API's price ratios as a stand-in), times the model's `model_weights` entry; both weigh History's usage and every
+figure on the Efficiency screen, and are applied when a figure is computed, so changing one recomputes every week
+that has passed. The history database keeps everything by default; the ledger (the plugin's stream, one row per agent
+or subagent per minute per activity) is never pruned by `history_retention_days`. The collector's
+`--history-retention-days` flag overrides the setting.
 
 ## `[ops]` (the `fleet-*` commands)
 

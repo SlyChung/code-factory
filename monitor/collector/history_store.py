@@ -4,17 +4,23 @@ What is kept, and nothing else:
   agents    id, kind, parent, name, model (the row's identity as the collector built it)
   segments  agent, display state (working | waiting | idle | stale | offline), from, to
   calls     per minute and agent: the number of tool calls (never the tool's name)
-  usage     per minute and agent: weighted token usage (input + OUTPUT_WEIGHT x output, x the model's weight)
+  usage     per minute and agent: weighted token usage (each kind x its TOKEN_WEIGHT, x the model's weight)
   runs      one row per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome
   tasks     agent task title / done / total changes, and runs.title: ONLY with keep_titles (collector flag, default off)
   usage_samples  weekly usage readings: time, percent used, source ("rate_limits" | "meter"), the week's reset time
   mail_open mail health: per local day, the open items at the top of the owner's mailbox and the oldest one's age in days (two
             numbers a day, not pruned)
   meta      schema version and the last flush time
+  ledger    (v15, K8) per minute, agent, subagent type, model, activity and task: each kind of token unweighted (input,
+            output, cache read, cache write), tool calls and session starts. Weights are applied when a figure is
+            computed, never stored. Never pruned by the history's retention; its own ledger_retention_days (0: kept)
+  ledger_tools  (v15) per minute, agent and subagent type: tool calls by tool NAME (a name, never an argument)
+  base_days (v15, K8) per day and measure (base_measures.py): a count, and whether the day was filled back on the first
+            pass. Never pruned
 
-No prompt, argument, result, answer, tool name, path or mail is ever written. The database file is created mode 0600 in
+No prompt, argument, result, answer, path or mail is ever written; a tool's name only in ledger_tools. The database file is created mode 0600 in
 a directory that must be mode 0700 (it is created so); it must lie outside the repository. Rows older than the retention
-are deleted every PRUNE_EVERY seconds. Standard library only (sqlite3).
+are deleted every PRUNE_EVERY seconds; a retention of 0 (v15's default) keeps everything. Standard library only (sqlite3).
 
 Writes are buffered in memory and flushed in one transaction by tick() (every TICK seconds) and before every query, so
 an ingest never waits on the disk. One connection, guarded by a lock; ":memory:" works the same (tests, the dev server).
@@ -29,15 +35,22 @@ import time
 
 import factory_site as site  # noqa: E402
 
-SCHEMA_VERSION = 5            # 2: usage_samples (stage 4); 3: owed (item 7); 4: mail_open (mail health); 5: goal_days (the board, v11)
+SCHEMA_VERSION = 6            # 2: usage_samples (stage 4); 3: owed (item 7); 4: mail_open (mail health); 5: goal_days (the board, v11); 6: ledger (v15)
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
 PRUNE_EVERY = 3600.0         # seconds between retention passes
-DEFAULT_RETENTION_DAYS = 7.0
+DEFAULT_RETENTION_DAYS = 0.0  # v15: keep everything (monitor.history_retention_days); a number of days prunes
+# v15 (K2): the activities a call can be given (the mod's nine; `rework` is set here, K4)
+ACTIVITIES = ("mail", "spec", "code", "tests", "review", "setup", "orientation", "startup", "other", "rework")
 STALE_SECONDS = 60.0         # as the page: working and silent for longer, with no tool call in flight
-BINS = (1, 5, 15, 60)        # bin sizes, minutes
+BINS = (1, 5, 15, 60, 1440)  # bin sizes, minutes; v15 (K9): a day, for the 4 weeks and All spans
 MAX_BINS = 2400              # a 7-day request at 5-minute bins is 2016
 MAX_SPAN_DAYS = 10
-OUTPUT_WEIGHT = 5            # an output token weighs this many input tokens
+MAX_DAILY_SPAN_DAYS = 2400   # v15: daily bins reach back over everything kept (MAX_BINS days)
+# v15 (K1): each kind of token's weight against an input token (monitor.token_weights): the API's price ratios as a
+# stand-in. A v1.3 session sends no cache kinds (its input includes them, weighed as input, as before).
+TOKEN_KINDS = ("input", "output", "cache_read", "cache_write")
+TOKEN_WEIGHT = {"input": 1.0, "output": 5.0, "cache_read": 0.1, "cache_write": 1.25}
+OUTPUT_WEIGHT = TOKEN_WEIGHT["output"]
 MODEL_WEIGHT = {"Opus": 5.0, "Fable": 5.0, "Sonnet": 3.0, "Haiku": 1.0}
 DEFAULT_MODEL_WEIGHT = 3.0
 STATES = ("working", "waiting", "idle", "stale", "offline")
@@ -98,8 +111,10 @@ def display_state(agent, now):
     return st if st in ("waiting", "idle") else "offline"
 
 
-def weighted(input_tokens, output_tokens, model):
-    return int(round((input_tokens + OUTPUT_WEIGHT * output_tokens) * MODEL_WEIGHT.get(model, DEFAULT_MODEL_WEIGHT)))
+def weighted(kinds, model):
+    """kinds: {kind: tokens} (a kind not given counts 0) -> weighted tokens, each kind x its weight x the model's."""
+    w = sum(TOKEN_WEIGHT.get(k, 0.0) * (kinds.get(k) or 0) for k in TOKEN_KINDS)
+    return int(round(w * MODEL_WEIGHT.get(model, DEFAULT_MODEL_WEIGHT)))
 
 
 def prepare_path(path, repo):
@@ -130,13 +145,16 @@ def prepare_path(path, repo):
 
 
 class HistoryStore:
-    def __init__(self, path, iso, clock=time.time, retention_days=DEFAULT_RETENTION_DAYS, keep_titles=False, repo=None):
-        """path: a file (prepared by prepare_path) or ":memory:". iso(ts) renders an epoch time for the API."""
-        if not retention_days > 0:
-            raise ValueError("retention must be positive")
+    def __init__(self, path, iso, clock=time.time, retention_days=DEFAULT_RETENTION_DAYS, keep_titles=False, repo=None,
+                 ledger_retention_days=0.0):
+        """path: a file (prepared by prepare_path) or ":memory:". iso(ts) renders an epoch time for the API.
+        retention_days prunes the history's tables (0: keep everything); ledger_retention_days the ledger (0: kept)."""
+        if not (retention_days >= 0 and ledger_retention_days >= 0):
+            raise ValueError("retention must be 0 (keep everything) or positive")
         self.path = path if path == ":memory:" else prepare_path(path, repo)
         self.iso, self.clock = iso, clock
-        self.retention = retention_days * 86400.0
+        self.retention = retention_days * 86400.0 if retention_days > 0 else None
+        self.ledger_retention = ledger_retention_days * 86400.0 if ledger_retention_days > 0 else None
         self.keep_titles = bool(keep_titles)
         self.lock = threading.Lock()
         old = os.umask(0o077)    # any journal file SQLite creates is private too
@@ -157,7 +175,18 @@ class HistoryStore:
         self.owed_open = {}    # (agent, mailbox) -> t0 of its open owed span (item 7)
         self.owed_closed = {}  # (agent, mailbox) -> t1 of its last closed span: a new one never starts before it
         self.owed_gap = None   # the previous run's last flush, while its open spans are not yet reconciled
+        # v15 (K8): the ledger, buffered like the rest
+        self.ledger = {}       # (minute, agent, sub, model, activity, task) -> [input, output, cache_read, cache_write, calls, starts]
+        self.ledger_tools = {} # (minute, agent, sub, tool) -> calls
+        self.act = {}          # row id -> the activity of its last call this session (absent: none yet)
+        self.relearned = set()  # rows whose session the collector re-learned without a start: no startup tokens
+        self.held = {}         # row id -> [(t, values)]: this turn's orientation, until the turn ends (K2)
+        self.turn_edit = {}    # row id -> the first edit's activity (code, tests) in this turn
+        self.task_of = None    # K3: callable(agent stem, sub, t) -> the agent's active task id, or None
+        self.model_of = None   # K6: callable(row dict) -> the model it ran on, or None for the row's own
+        self.activity_of = None  # K4: callable(agent stem, sub, task, t, activity) -> the activity to record (rework)
         self._recover()
+        self._ledger_backfill()
 
     # ------------------------------------------------------------------ schema and restart
     def _schema(self):
@@ -183,6 +212,17 @@ class HistoryStore:
                 CREATE TABLE IF NOT EXISTS mail_open(day TEXT PRIMARY KEY, open INTEGER NOT NULL, oldest INTEGER);
                 CREATE TABLE IF NOT EXISTS goal_days(day TEXT NOT NULL, goal TEXT NOT NULL, done INTEGER NOT NULL,
                                                      total INTEGER NOT NULL, PRIMARY KEY(day, goal)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS ledger(minute INTEGER NOT NULL, agent TEXT NOT NULL, sub TEXT NOT NULL,
+                    model TEXT NOT NULL, activity TEXT NOT NULL, task TEXT NOT NULL,
+                    input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0,
+                    cache_read INTEGER NOT NULL DEFAULT 0, cache_write INTEGER NOT NULL DEFAULT 0,
+                    calls INTEGER NOT NULL DEFAULT 0, starts INTEGER NOT NULL DEFAULT 0,
+                    weighted_only INTEGER NOT NULL DEFAULT 0, w INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(minute, agent, sub, model, activity, task)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS ledger_tools(minute INTEGER NOT NULL, agent TEXT NOT NULL, sub TEXT NOT NULL,
+                    tool TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(minute, agent, sub, tool)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS base_days(day TEXT NOT NULL, measure TEXT NOT NULL, n REAL NOT NULL,
+                    backfilled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, measure)) WITHOUT ROWID;
             """)
             self.db.execute("INSERT INTO meta(k, v) VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
                             (str(SCHEMA_VERSION),))
@@ -204,6 +244,82 @@ class HistoryStore:
             self.db.execute("UPDATE segments SET t1 = MAX(t0, ?) WHERE t1 IS NULL", (t,))
             self.db.execute("UPDATE runs SET t1 = MAX(t0, ?), outcome = 'unknown' WHERE t1 IS NULL", (t,))
             self.db.execute("COMMIT")
+
+    def _ledger_backfill(self):
+        """v15 (K8): the ledger's first start copies the history's usage it still holds, one row per minute and agent,
+        marked weighted_only (its kinds of token and activity were never kept). Once."""
+        with self.lock:
+            if self.db.execute("SELECT 1 FROM meta WHERE k = 'ledger_backfilled'").fetchone():
+                return
+            agents = {r[0]: r[1:] for r in self.db.execute("SELECT id, kind, parent, name, model FROM agents")}
+            rows = []
+            for minute, aid, w in self.db.execute("SELECT minute, agent, w FROM usage").fetchall():
+                kind, parent, name, model = agents.get(aid, (None, None, None, None))
+                if kind == "subagent" or (kind is None and "/" in aid):
+                    agent, sub = parent or aid.split("/", 1)[0], name or aid.split("/", 1)[1].split("~", 1)[0]
+                else:
+                    agent, sub = aid, ""
+                rows.append((minute, agent, sub, model or "", "other", "", w))
+            self.db.execute("BEGIN")
+            self.db.executemany("INSERT INTO ledger(minute, agent, sub, model, activity, task, weighted_only, w) "
+                                "VALUES (?, ?, ?, ?, ?, ?, 1, ?) ON CONFLICT(minute, agent, sub, model, activity, task) "
+                                "DO UPDATE SET w = w + excluded.w, weighted_only = 1", rows)
+            self.db.execute("INSERT INTO meta(k, v) VALUES ('ledger_backfilled', ?) ON CONFLICT(k) DO NOTHING",
+                            (repr(self.clock()),))
+            self.db.execute("COMMIT")
+
+    def record_base(self, days, today):
+        """v15 (K8): base_days from base_measures.days(). The first pass writes every day the records reach, the days
+        before today marked backfilled; later passes rewrite yesterday and today (a record can land late)."""
+        self.flush()
+        with self.lock:
+            empty = self.db.execute("SELECT 1 FROM base_days LIMIT 1").fetchone() is None
+            yesterday = (datetime.date.fromisoformat(today) - datetime.timedelta(days=1)).isoformat()
+            rows = []
+            for day, measures in days.items():
+                if not empty and day < yesterday:
+                    continue
+                for m, n in measures.items():
+                    rows.append((day, m, float(n), 1 if empty and day < today else 0))
+            try:
+                self.db.execute("BEGIN")
+                self.db.executemany("INSERT INTO base_days(day, measure, n, backfilled) VALUES (?, ?, ?, ?) "
+                                    "ON CONFLICT(day, measure) DO UPDATE SET n = excluded.n", rows)
+                self.db.execute("COMMIT")
+            except sqlite3.Error:
+                try:
+                    self.db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+
+    def base_rows(self, frm=None, to=None):
+        """base_days between two days (YYYY-MM-DD, inclusive; None: open): [(day, measure, n, backfilled)]."""
+        with self.lock:
+            return self.db.execute("SELECT day, measure, n, backfilled FROM base_days WHERE day >= ? AND day <= ? "
+                                   "ORDER BY day, measure", (frm or "", to or "9999")).fetchall()
+
+    def earliest(self):
+        """v15 (K9): the first time anything was kept (a segment, a call, a reading, a ledger row), where All starts."""
+        self.flush()
+        with self.lock:
+            got = [r[0] for r in (
+                self.db.execute("SELECT MIN(t0) FROM segments").fetchone(),
+                self.db.execute("SELECT MIN(minute) * 60.0 FROM calls").fetchone(),
+                self.db.execute("SELECT MIN(t) FROM usage_samples").fetchone(),
+                self.db.execute("SELECT MIN(minute) * 60.0 FROM ledger").fetchone()) if r and r[0] is not None]
+        return min(got) if got else None
+
+    def size(self):
+        """v15 (K8): what keeping everything costs: the file's bytes and the ledger's rows (Health shows them)."""
+        self.flush()
+        with self.lock:
+            rows = self.db.execute("SELECT COUNT(*) FROM ledger").fetchone()[0]
+            first = self.db.execute("SELECT MIN(minute) FROM ledger").fetchone()[0]
+        try:
+            size = os.path.getsize(self.path) if self.path != ":memory:" else None
+        except OSError:
+            size = None
+        return {"bytes": size, "ledger_rows": rows, "since": None if first is None else first * 60.0}
 
     def close(self):
         try:
@@ -228,7 +344,12 @@ class HistoryStore:
                 elif event == "tool_call" and isinstance(data, dict) and isinstance(data.get("id"), str):
                     t = _ts(data.get("t"))
                     self._call(data["id"], now if t is None else t)
+                    self._ledger_call(data["id"], now if t is None else t, data.get("activity"), data.get("tool"))
+                elif event == "session_start" and isinstance(data, dict) and isinstance(data.get("id"), str):
+                    t = _ts(data.get("t"))
+                    self._session_start(data["id"], now if t is None else t, data.get("start") is True)
                 elif event == "agent_removed" and isinstance(data, dict) and isinstance(data.get("id"), str):
+                    self._settle(data["id"])
                     self._removed(data["id"], now)
         except Exception:
             pass   # history is best effort; the live board is unaffected
@@ -273,29 +394,117 @@ class HistoryStore:
         c["state"] = state
         if state is not None:
             self.ops.append(("INSERT INTO segments(agent, state, t0, t1) VALUES (?, ?, ?, NULL)", (aid, state, now)))
+        if state in ("idle", "offline", None):
+            self._settle(aid)      # v15: the turn is over; its orientation goes to its edit, if it made one
 
     def _tokens(self, c, aid, a, now):
         tok = a.get("tokens")
         if not isinstance(tok, dict):
             return
-        i, o = tok.get("input"), tok.get("output")
-        if not (isinstance(i, int) and isinstance(o, int)) or isinstance(i, bool) or isinstance(o, bool):
+        now_t = tuple(tok.get(k, 0) for k in TOKEN_KINDS)
+        if any(not isinstance(x, int) or isinstance(x, bool) for x in now_t) or "input" not in tok or "output" not in tok:
             return
         prev = c["tokens"]
-        c["tokens"] = (i, o)
+        c["tokens"] = now_t
         if prev is None:
             return      # the first figure seen: its past is not this minute's usage
-        di, do = i - prev[0], o - prev[1]
-        if di < 0 or do < 0:
-            di, do = i, o   # a new session (totals restarted)
-        if di == 0 and do == 0:
+        delta = tuple(x - y for x, y in zip(now_t, prev))
+        if any(d < 0 for d in delta):
+            delta = now_t   # a new session (totals restarted)
+        if not any(delta):
             return
-        w = weighted(di, do, a.get("model"))
+        w = weighted(dict(zip(TOKEN_KINDS, delta)), a.get("model"))
+        self._ledger_tokens(aid, now, list(delta))
         k = (int(now // 60), aid)
         self.usage[k] = self.usage.get(k, 0) + w
         key = self.live.get(aid)
         if key:
             self.run_add.setdefault(key, [0, 0])[1] += w
+
+    # ------------------------------------------------------------------ the ledger (v15, K8)
+    def _row(self, aid):
+        """A row id -> (agent stem, subagent type or "", model): a subagent's tokens are its own, under its parent."""
+        c = self.cur.get(aid)
+        a = c["agent"] if c else {"id": aid}
+        if a.get("kind") == "subagent" or (c is None and "/" in aid):
+            agent = a.get("parent") or aid.split("/", 1)[0]
+            sub = a.get("name") or aid.split("/", 1)[1].split("~", 1)[0]
+        else:
+            agent, sub = aid, ""
+        model = None
+        if self.model_of is not None:
+            try:
+                model = self.model_of(a)
+            except Exception:
+                model = None
+        return agent, sub, model or a.get("model") or ""
+
+    def _ledger_add(self, aid, t, activity, values, tool=None):
+        agent, sub, model = self._row(aid)
+        task = None
+        if self.task_of is not None:
+            try:
+                task = self.task_of(agent, sub, t)
+            except Exception:
+                task = None
+        if self.activity_of is not None:
+            try:
+                activity = self.activity_of(agent, sub, task, t, activity) or activity
+            except Exception:
+                pass
+        minute = int(t // 60)
+        key = (minute, agent, sub, model, activity, task or "")
+        row = self.ledger.setdefault(key, [0, 0, 0, 0, 0, 0])
+        for i, v in enumerate(values):
+            row[i] += v
+        if tool:
+            k = (minute, agent, sub, tool)
+            self.ledger_tools[k] = self.ledger_tools.get(k, 0) + 1
+
+    def _record(self, aid, t, activity, values, tool=None):
+        """A turn's orientation is held until the turn ends (K2): it goes to the turn's first edit, if any."""
+        if activity == "orientation":
+            self.held.setdefault(aid, []).append((t, values, tool))
+        else:
+            self._ledger_add(aid, t, activity, values, tool)
+
+    def _settle(self, aid):
+        held = self.held.pop(aid, None)
+        act = self.turn_edit.pop(aid, None) or "orientation"
+        for t, values, tool in held or ():
+            self._ledger_add(aid, t, act, values, tool)
+
+    def _ledger_call(self, aid, t, activity, tool):
+        activity = activity if activity in ACTIVITIES and activity != "rework" else "other"
+        self.act[aid] = activity
+        if activity in ("code", "tests") and aid not in self.turn_edit:
+            self.turn_edit[aid] = activity
+        name = tool if isinstance(tool, str) and 0 < len(tool) <= 64 else None
+        self._record(aid, t, activity, [0, 0, 0, 0, 1, 0], name)
+
+    def _session_start(self, aid, t, real=True):
+        """A session the collector had not seen. real: the plugin's hello marked it the session's start (v15 review);
+        otherwise it is only re-learned (a collector restart, the 409 resend): no start, its totals and its last call's
+        activity stand, and tokens before its next call are `other`, never startup."""
+        if not real:
+            if aid not in self.act:
+                self.relearned.add(aid)
+            return
+        self.relearned.discard(aid)
+        self._settle(aid)
+        self.act.pop(aid, None)
+        # a new session's totals start from nothing, when this store saw the last one's; after the collector's own
+        # restart it saw none, and the first figure stays a baseline (a running session is never counted twice)
+        if aid in self.cur and self.cur[aid]["tokens"] is not None:
+            self.cur[aid]["tokens"] = (0,) * len(TOKEN_KINDS)
+        self._ledger_add(aid, t, "startup", [0, 0, 0, 0, 0, 1])
+
+    def _ledger_tokens(self, aid, t, delta):
+        act = self.act.get(aid)
+        if act is None:     # no call yet this session: loading the rules, or a subagent's first request
+            c = self.cur.get(aid)
+            act = "other" if (c and c["agent"].get("kind") == "subagent") or aid in self.relearned else "startup"
+        self._record(aid, t, act, delta + [0, 0])
 
     def _call(self, aid, t):
         k = (int(t // 60), aid)
@@ -305,6 +514,7 @@ class HistoryStore:
             self.run_add.setdefault(key, [0, 0])[0] += 1
 
     def _removed(self, aid, now):
+        self.relearned.discard(aid)
         key = self.live.pop(aid, None)
         if key:
             self.ops.append(("UPDATE runs SET t1 = ?, outcome = 'done' WHERE key = ?", (now, key)))
@@ -403,10 +613,12 @@ class HistoryStore:
     # ------------------------------------------------------------------ disk
     def flush(self):
         with self.lock:
-            if not (self.ops or self.calls or self.usage or self.run_add):
+            if not (self.ops or self.calls or self.usage or self.run_add or self.ledger or self.ledger_tools):
                 return
             ops, calls, usage, run_add = self.ops, self.calls, self.usage, self.run_add
+            ledger, tools = self.ledger, self.ledger_tools
             self.ops, self.calls, self.usage, self.run_add = [], {}, {}, {}
+            self.ledger, self.ledger_tools = {}, {}
             try:
                 self.db.execute("BEGIN")
                 for sql, params in ops:
@@ -419,6 +631,16 @@ class HistoryStore:
                                     [(m, a, w) for (m, a), w in usage.items()])
                 self.db.executemany("UPDATE runs SET calls = calls + ?, w = w + ? WHERE key = ?",
                                     [(v[0], v[1], k) for k, v in run_add.items()])
+                self.db.executemany(
+                    "INSERT INTO ledger(minute, agent, sub, model, activity, task, input, output, cache_read, cache_write, "
+                    "calls, starts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(minute, agent, sub, model, activity, task) DO UPDATE SET input = input + excluded.input, "
+                    "output = output + excluded.output, cache_read = cache_read + excluded.cache_read, "
+                    "cache_write = cache_write + excluded.cache_write, calls = calls + excluded.calls, "
+                    "starts = starts + excluded.starts", [k + tuple(v) for k, v in ledger.items()])
+                self.db.executemany("INSERT INTO ledger_tools(minute, agent, sub, tool, n) VALUES (?, ?, ?, ?, ?) "
+                                    "ON CONFLICT(minute, agent, sub, tool) DO UPDATE SET n = n + excluded.n",
+                                    [k + (n,) for k, n in tools.items()])
                 self.db.execute("INSERT INTO meta(k, v) VALUES ('flushed', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
                                 (repr(self.clock()),))
                 self.db.execute("COMMIT")
@@ -433,22 +655,47 @@ class HistoryStore:
         with self.lock:
             now = self.clock()
             self.last_prune = now
-            cut = now - self.retention
             try:
                 self.db.execute("BEGIN")
-                self.db.execute("DELETE FROM segments WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
-                self.db.execute("DELETE FROM calls WHERE minute < ?", (int(cut // 60),))
-                self.db.execute("DELETE FROM usage WHERE minute < ?", (int(cut // 60),))
-                self.db.execute("DELETE FROM runs WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
-                self.db.execute("DELETE FROM tasks WHERE t < ?", (cut,))
-                self.db.execute("DELETE FROM usage_samples WHERE t < ?", (cut,))
-                self.db.execute("DELETE FROM owed WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
+                if self.retention is not None:     # 0 keeps everything (v15's default)
+                    cut = now - self.retention
+                    self.db.execute("DELETE FROM segments WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
+                    self.db.execute("DELETE FROM calls WHERE minute < ?", (int(cut // 60),))
+                    self.db.execute("DELETE FROM usage WHERE minute < ?", (int(cut // 60),))
+                    self.db.execute("DELETE FROM runs WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
+                    self.db.execute("DELETE FROM tasks WHERE t < ?", (cut,))
+                    self.db.execute("DELETE FROM usage_samples WHERE t < ?", (cut,))
+                    self.db.execute("DELETE FROM owed WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
+                if self.ledger_retention is not None:   # the ledger's own; the history's never reaches it
+                    lcut = int((now - self.ledger_retention) // 60)
+                    self.db.execute("DELETE FROM ledger WHERE minute < ?", (lcut,))
+                    self.db.execute("DELETE FROM ledger_tools WHERE minute < ?", (lcut,))
                 self.db.execute("COMMIT")
             except sqlite3.Error:
                 try:
                     self.db.execute("ROLLBACK")
                 except sqlite3.Error:
                     pass
+
+    # ------------------------------------------------------------------ reads for the Efficiency screen (v15)
+    LEDGER_COLS = ("minute", "agent", "sub", "model", "activity", "task", "input", "output", "cache_read", "cache_write",
+                   "calls", "starts", "weighted_only", "w")
+
+    def ledger_rows(self, frm=None, to=None):
+        """The ledger's rows as dicts, oldest first, between two epoch times (None: everything kept)."""
+        self.flush()
+        lo = int(frm // 60) if frm is not None else -(1 << 62)
+        hi = int(to // 60) if to is not None else 1 << 62
+        with self.lock:
+            got = self.db.execute("SELECT %s FROM ledger WHERE minute >= ? AND minute < ? ORDER BY minute"
+                                  % ", ".join(self.LEDGER_COLS), (lo, hi)).fetchall()
+        return [dict(zip(self.LEDGER_COLS, r)) for r in got]
+
+    def meter_samples(self):
+        """The weekly usage readings kept: [(t, used_pct, resets_at)], oldest first."""
+        self.flush()
+        with self.lock:
+            return [tuple(r) for r in self.db.execute("SELECT t, used_pct, resets_at FROM usage_samples ORDER BY t").fetchall()]
 
     def load_rows(self, agents=(), segments=(), calls=(), usage=(), runs=(), samples=(), owed=()):
         """Bulk rows (the dev server's sample history). agents: (id, kind, parent, name, model); segments: (agent, state,
@@ -476,10 +723,10 @@ class HistoryStore:
         before `from` and runs whole bins forward; the response's from / to / bins say exactly which. Raises ValueError
         for a request outside the limits."""
         if bin_minutes not in BINS:
-            raise ValueError("bin must be one of 1, 5, 15, 60")
+            raise ValueError("bin must be one of 1, 5, 15, 60, 1440")
         if not (math.isfinite(frm) and math.isfinite(to)) or to <= frm:
             raise ValueError("to must be after from")
-        if to - frm > MAX_SPAN_DAYS * 86400:
+        if to - frm > (MAX_DAILY_SPAN_DAYS if bin_minutes == 1440 else MAX_SPAN_DAYS) * 86400:
             raise ValueError("span too long")
         # Calls are kept per minute, so bins sit on whole minutes: the window ends on the minute at or after `to` and holds
         # as many bins as the requested span needs (24 h at 15 min is 96), counted back from there.
@@ -614,7 +861,7 @@ class HistoryStore:
                                  "segments": segments([row], since=t0)})
         return {"from": self.iso(frm), "to": self.iso(to), "bin_minutes": bin_minutes,
                 "bins": [self.iso(frm + i * size) for i in range(n)], "usage": usage, "share_basis": basis,
-                "retention_days": round(self.retention / 86400.0, 3),
+                "retention_days": None if self.retention is None else round(self.retention / 86400.0, 3),
                 "agents": agents, "specialists": specialists, "live": live_out,
                 "owed": [{"agent": a, "to": r, "since": self.iso(t0), "until": None if t1 is None else self.iso(t1)}
                          for a, r, t0, t1 in owed_rows]}

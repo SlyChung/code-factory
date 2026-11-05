@@ -4,7 +4,7 @@ import { makeHost, EVENTS, hookNameOf, CANARY } from './_host.js';
 
 // The wire-content table (protocol v1.3). Every key a line may carry; anything else fails the test.
 const ALLOWED_KEYS = {
-  hello: ['agent', 'model'], ping: [], state: ['state'], tool: ['tool', 'subagent', 'call', 'resume'], task: ['title', 'done', 'total', 'subagent'],
+  hello: ['agent', 'model', 'start'], ping: [], state: ['state'], tool: ['tool', 'subagent', 'call', 'resume', 'activity'], task: ['title', 'done', 'total', 'subagent'],
   context: ['context_pct', 'tokens', 'subagent', 'context_tokens', 'context_limit', 'context_limit_kind'], subagent_start: ['subagent', 'name', 'task'], subagent_stop: ['subagent'], bye: [],
   tool_done: ['call', 'subagent'], rate_limit: ['window', 'pct', 'resets_at'],
 };
@@ -138,7 +138,7 @@ test('state transitions and message content for a normal turn', async () => {
   assert.deepEqual(m.filter((x) => x.event === 'state').map((x) => x.state), ['idle', 'working', 'waiting', 'idle']);
   assert.deepEqual(m.filter((x) => x.event === 'tool').map((x) => x.tool), ['Bash', 'TodoWrite']);
   assert.deepEqual(m.find((x) => x.event === 'task'), { v: 1, event: 'task', session: m[0].session, title: 'Write parser', done: 1, total: 3 });
-  assert.deepEqual(m.filter((x) => x.event === 'context').pop().tokens, { input: 135, output: 20 });
+  assert.deepEqual(m.filter((x) => x.event === 'context').pop().tokens, { input: 100, output: 20, cache_read: 30, cache_write: 5 });   // v1.4: cache apart
   const ctx = m.filter((x) => x.event === 'context').pop();
   // v1.3: 50 000 tokens over the 160 000 compaction window (not session.measure's 25 % of the 200 000 model window)
   assert.deepEqual([ctx.context_pct, ctx.context_tokens, ctx.context_limit, ctx.context_limit_kind], [31, 50000, 160000, 'compaction']);

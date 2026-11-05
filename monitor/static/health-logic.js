@@ -46,7 +46,7 @@
     var complete = days.filter(function (r) { return !r.today; });
     return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
       stemLetters: doc.stemLetters || [],
-      recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit) };
+      recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store) };
   }
   // v14.2 (K1): a kit release is vN or vN.M, each part 1 to 4 digits, ordered by part: v14 < v14.2 < v14.10 < v15. A name
   // that is no release sorts first. As bin/fleetkit.py's RELEASE and number().
@@ -64,11 +64,24 @@
     }
     return 0;
   }
+  // v15 (K8): what keeping everything costs: the history's size, its growth in the last week, the ledger's rows
+  function storeLine(s) {
+    if (!s || typeof s.bytes !== "number") return null;
+    var mb = function (b) { return (b / 1048576).toFixed(1) + " MB"; };
+    return "history " + mb(s.bytes) + (typeof s.week === "number" ? " · +" + mb(s.week) + " in the last week" : "") +
+      " · ledger " + thousandsOf(s.ledger_rows || 0) + " rows";
+  }
+  function thousandsOf(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
   // v14 (K6): how far the factory is behind the kit checkout's tags, as `factory status` says it
   function kitStanding(k) {
     if (!k) return null;
     return { line: "kit " + (k.release || "none") + " · latest " + (k.latest || "none") + " · " +
-      (k.behind ? k.behind + " behind" : "up to date"), missed: k.missed || [] };
+      (k.behind ? k.behind + " behind" : "up to date"), missed: k.missed || [],
+      // v15 (K6): each model trial running, with its days left
+      trials: (k.trials || []).map(function (t) {
+        return "trial: " + t.agent + (t.sub ? "." + t.sub : "") + " runs " + t.during + " (its own " + t.before + "), " +
+          t.left + (t.left === 1 ? " day" : " days") + " left";
+      }) };
   }
   function index(days) { var o = {}; days.forEach(function (r) { o[r.d] = r; }); return o; }
   function inForce(u) { return u.kind !== "other" && !u.proposed; }

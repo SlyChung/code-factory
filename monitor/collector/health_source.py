@@ -687,7 +687,7 @@ class HealthSource:
             except Exception:          # git missing, no checkout: Health goes on without the line
                 kit = None
         doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups, "stemLetters": offending[:MAX_STEM_LETTERS],
-               "kit": kit,
+               "kit": kit, "store": self._store_size(today),
                "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}
         with self.lock:
             self._asks = asks_seen
@@ -695,6 +695,20 @@ class HealthSource:
             self.computed_on = today
             self._status = {"ok": True}
         return doc
+
+    def _store_size(self, today):
+        """v15 (K8): what keeping everything costs: the history's bytes, their growth since a week ago (base_days'
+        store.bytes), the ledger's rows. None without a store that can say."""
+        if self.store is None or not hasattr(self.store, "size"):
+            return None
+        try:
+            size = self.store.size()
+            ago = (datetime.date.fromisoformat(str(today)) - datetime.timedelta(days=7)).isoformat()
+            then = [n for d, m, n, _ in self.store.base_rows(ago, ago) if m == "store.bytes"]
+        except Exception:
+            return None
+        week = int(size["bytes"] - then[0]) if then and size.get("bytes") is not None else None
+        return {"bytes": size.get("bytes"), "ledger_rows": size.get("ledger_rows"), "week": week}
 
     def poll(self):
         """One collector pass: the open items, and the full recompute when it is due."""

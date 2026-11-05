@@ -510,6 +510,8 @@
     if (P.kit) {                                  // v14 (K6): the releases this factory has not installed yet
       var kb = append(el("div", "hb-kit"), [el("strong", null, P.kit.line)]);
       P.kit.missed.forEach(function (m) { kb.appendChild(el("div", "hb-kit-m", m.release + " · " + m.title)); });
+      (P.kit.trials || []).forEach(function (t) { kb.appendChild(el("div", "hb-kit-m", t)); });   // v15 (K6)
+      if (P.store) kb.appendChild(el("div", "hb-kit-m", P.store));                               // v15 (K8)
       sec.appendChild(kb);
     }
     var ug = el("div", "ug"), list = el("div", "ulist");

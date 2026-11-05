@@ -45,6 +45,11 @@ sample-history-owed.json owed spans (moved by the same whole minutes), so /api/h
 GET /api/board and GET /api/roadmap (v11) serve samples/fleet-monitor-board/sample-board.json and sample-roadmap.json byte
 for byte: the board sample as the collector builds it (tools/board_sample.py), at Fri 30 Oct 12:00. SYNTHETIC.
 
+GET /api/efficiency (v15) serves the collector's own Efficiency document over a SYNTHETIC ledger (sample_efficiency: 35
+days of rows for the sample's agents before its now, invented records and meter readings), with ?from=&to= as the
+collector; its timeline (the roadmap sample's goals as bands, SAMPLE_RELEASES as ticks, a trial and a model change) is
+also on every GET /api/history, and ?from=all starts History at the first record kept, as collector.py does.
+
 GET /api/health (mail health) serves the mail health sample, sample-mail-health.json, 07 Sep to Mon 12 Oct noon, with
 full dates, `sample: true`, `recomputed_at` 03:00 and `open: null` on the days the sample marks
 as having no record; ?from=YYYY-MM-DD&to=YYYY-MM-DD narrows the days. --moment health moves the snapshot (and its usage
@@ -77,7 +82,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.join(ROOT, "collector"))
@@ -86,6 +91,7 @@ import agent_ingest  # noqa: E402  (stdlib only; used by the subagent scenario)
 import factory_site  # noqa: E402  (stdlib only; the sample's factory: its roster, owner and old names)
 import history_store  # noqa: E402  (stdlib only; GET /api/history from an in-memory store)
 import health_source  # noqa: E402  (stdlib only; the ?from=&to= range of GET /api/health, as the collector)
+import efficiency_source  # noqa: E402  (stdlib only; GET /api/efficiency and the timeline, as the collector)
 sys.dont_write_bytecode = _bytecode
 
 STATIC = os.path.join(ROOT, "static")
@@ -470,6 +476,121 @@ def at_history_moment(sample):
     return snap
 
 
+# v15: the sample Efficiency document. SYNTHETIC: a ledger, records and meter readings drawn from a seeded generator
+# for the sample's agents over the LEDGER_DAYS before the sample's now, fed to the collector's own EfficiencySource, so
+# the document, its ?from=&to= and the timeline (the roadmap sample's goals as bands, SAMPLE_RELEASES as ticks, a trial
+# and a model change as marks) are the real code's. Invented values only.
+LEDGER_DAYS = 35
+SAMPLE_RELEASES = [{"d": "2026-09-21", "short": "v9", "name": "The run queue"},
+                   {"d": "2026-10-02", "short": "v9.2", "name": "Shorter ids"},
+                   {"d": "2026-10-02", "short": "v9.1", "name": "Console fixes"}]
+
+
+class SampleLedger:
+    """What EfficiencySource reads from a history store, over fixed rows: ledger_rows, meter_samples, size."""
+
+    def __init__(self, rows, samples):
+        self.rows, self.samples = rows, samples
+
+    def ledger_rows(self, frm=None, to=None):
+        lo = -float("inf") if frm is None else frm
+        hi = float("inf") if to is None else to
+        return [r for r in self.rows if lo <= r["minute"] * 60.0 < hi]
+
+    def meter_samples(self):
+        return list(self.samples)
+
+    def size(self):
+        return {"since": self.rows[0]["minute"] * 60.0 if self.rows else None, "ledger_rows": len(self.rows), "bytes": None}
+
+
+def sample_efficiency(sample):
+    """An EfficiencySource over a SYNTHETIC ledger ending at the sample's now (see LEDGER_DAYS)."""
+    import random
+    import zoneinfo
+    rng = random.Random(15)
+    tz = zoneinfo.ZoneInfo(SAMPLE_ZONE)
+    now = datetime.datetime.fromisoformat(sample["now"]).timestamp()
+    week_start = datetime.datetime.fromisoformat(sample["usage"]["week_start"]).timestamp()
+    day0 = datetime.datetime.fromtimestamp(now, tz).replace(hour=0, minute=0, second=0, microsecond=0)
+    subs = {}
+    for a in sample["agents"]:
+        if a.get("kind") == "subagent" and a.get("parent"):
+            subs.setdefault(a["parent"], []).append(a["name"])
+    trades = [TRADE_A, TRADE_B]
+    who = [(ROSTER[0], "Opus", 0.5), (ROSTER[1], "Opus", 0.7), (ROSTER[2], "Sonnet", 0.6),
+           (TRADE_A, "Sonnet", 1.4), (TRADE_B, "Sonnet", 1.1), (DAEMON_A, "Haiku", 0.3)]
+    acts = {"trade": [("code", 5), ("tests", 3), ("orientation", 2), ("mail", 1), ("setup", 1)],
+            "core": [("mail", 4), ("spec", 3), ("review", 2), ("orientation", 1), ("other", 1)]}
+    switch = now - 10 * 86400.0                      # TRADE_B moves to Haiku ten days ago (a model change)
+    rows, proven, done, mistakes, task_n = [], [], [], [], [100]
+    for back in range(LEDGER_DAYS, -1, -1):
+        day = day0 - datetime.timedelta(days=back)
+        dstr = day.date().isoformat()
+        for agent, model, scale in who:
+            is_trade = agent in trades
+            task = None
+            rework = is_trade and rng.random() < 0.25
+            for i, minute in enumerate(range(9 * 60, 18 * 60, 10)):
+                t = day.timestamp() + minute * 60.0
+                if t > now:
+                    break
+                if is_trade and (task is None or rng.random() < 0.03):
+                    task_n[0] += 1
+                    task = "clock-t%d" % task_n[0]
+                act = "startup" if i == 0 else rng.choices(*zip(*acts["trade" if is_trade else "core"]))[0]
+                if rework and act in ("code", "tests") and minute > 15 * 60:
+                    act = "rework"
+                m = "Haiku" if agent == TRADE_B and t >= switch else model
+                n = scale * rng.uniform(0.5, 1.5)
+                rows.append({"minute": int(t // 60), "agent": agent, "sub": "", "model": m, "activity": act,
+                             "task": task if is_trade and act not in ("startup", "mail") else None,
+                             "input": int(800 * n), "output": int(1500 * n), "cache_read": int(40000 * n),
+                             "cache_write": int(3000 * n), "calls": rng.randint(1, 6), "starts": 1 if i == 0 else 0,
+                             "weighted_only": 0, "w": None})
+                for sub in (subs.get(agent, []) if is_trade and i % 6 == 3 else []):
+                    rows.append(dict(rows[-1], sub=sub, activity=rng.choice(["code", "tests", "review"]), starts=0,
+                                     input=int(300 * n), output=int(600 * n), cache_read=int(15000 * n)))
+            if is_trade and day.timestamp() <= now:
+                k = rng.randint(1, 3)
+                for _ in range(k):
+                    done.append({"day": dstr, "task": "clock-t%d" % rng.randint(100, task_n[0]), "agent": agent})
+                    proven.append({"day": dstr, "task": done[-1]["task"], "agent": agent, "n": rng.randint(1, 4)})
+                if rework:
+                    mistakes.append({"kind": rng.choice(["tests rejected", "done not accepted", "run failed"]),
+                                     "agent": agent, "sub": "", "task": task, "t": day.timestamp() + 15 * 3600.0})
+    rows.sort(key=lambda r: r["minute"])
+    tw = dict(history_store.TOKEN_WEIGHT)
+    mw = {k.lower(): v for k, v in history_store.MODEL_WEIGHT.items()}
+    mw["default"] = history_store.DEFAULT_MODEL_WEIGHT
+    import efficiency
+    per_min = {}
+    for r in rows:
+        per_min[r["minute"]] = per_min.get(r["minute"], 0.0) + efficiency.weigh(r, tw, mw)
+    samples, used, last = [], 0.0, None
+    t = rows[0]["minute"] * 60.0
+    while t <= now:                                    # hourly readings: 0.9 points a million, 0.05 an hour, noise
+        reset = week_start + 7 * 86400.0 * (1 + (t - week_start) // (7 * 86400.0))
+        if last is not None and reset != last:
+            used = 0.0
+        used += 0.9 * sum(per_min.get(m, 0.0) for m in range(int((t - 3600) // 60) + 1, int(t // 60) + 1)) / 1e6
+        used += 0.05 + rng.uniform(-0.01, 0.01)
+        samples.append((t, round(used, 3), reset))
+        last, t = reset, t + 3600.0
+    with open(os.path.join(SAMPLE_BOARD, "sample-roadmap.json"), "rb") as f:
+        goals = [dict(g, phase=g.get("phase")) for g in json.loads(f.read().decode("utf-8"))["goals"]]
+    trials = [{"agent": TRADE_A, "sub": (subs.get(TRADE_A) or ["review"])[0], "during": "haiku", "before": "inherit",
+               "start": now - 6 * 86400.0, "end": now - 2 * 86400.0}]
+    roster = {name: name for name in ROSTER[:3]}      # the sample's vault, orchestrator and inspector, by their type
+    src = efficiency_source.EfficiencySource(None, None, None, roster, None, {}, None, tz, SampleLedger(rows, samples),
+                                             clock=lambda: now, week_start=lambda: week_start, goals=lambda: goals,
+                                             upgrades=lambda: SAMPLE_RELEASES, trials=lambda: trials)
+    src.records = {"active": {}, "rework_from": {}, "proven": proven, "tasks_done": done, "mistakes": mistakes,
+                   "history": {}, "done": {}}
+    src.read_at = now                                  # the records are these: poll() never reads a vault
+    return src
+
+
 def load_sample_history(sample, week=False, owed=False):
     """An in-memory history store (the collector's own HistoryStore, so GET /api/history runs the real query) holding
     the sample-history.json sample: moved in time so its `now` is the snapshot's `now`, to the minute (the two samples are of
@@ -704,6 +825,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/history":
             code, doc = self.server.history_doc(urlsplit(self.path).query)
             return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
+        if path == "/api/efficiency":
+            code, doc = self.server.efficiency_doc(urlsplit(self.path).query)
+            return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
         if path == "/api/health":
             code, doc = self.server.health_doc(urlsplit(self.path).query)
             return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
@@ -789,6 +913,8 @@ class Server(ThreadingHTTPServer):
 
     def __init__(self, addr, handler, replay_interval, ping_interval, handled_enabled=False,
                  request_timeout=REQUEST_TIMEOUT, scenario=None, moment="snapshot", history_week=False, awaiting=False):
+        self.stop = threading.Event()   # before the bind: a port in use calls server_close() from inside __init__
+        self.history = None
         super().__init__(addr, handler)
         self.moment = moment
         self.awaiting = awaiting
@@ -802,7 +928,7 @@ class Server(ThreadingHTTPServer):
         elif moment == "health":
             self.sample = moved(self.sample, datetime.datetime.fromisoformat(HEALTH_MOMENT), usage=True)
         self.health = load_health()
-        self.stop = threading.Event()
+        self._efficiency = None
         self.errors = []
         self.handled_enabled = handled_enabled
         self.lock = threading.Lock()
@@ -812,8 +938,25 @@ class Server(ThreadingHTTPServer):
         self.clock = Replay(self.sample)  # handled_at = sample.now + seconds since the server started
         self.history, self.history_sample = load_sample_history(self.sample, week=history_week, owed=awaiting)
 
+    def efficiency(self):
+        with self.lock:
+            if self._efficiency is None:
+                self._efficiency = sample_efficiency(self.sample)
+            return self._efficiency
+
+    def efficiency_doc(self, query):
+        """GET /api/efficiency from the SYNTHETIC sample ledger (sample_efficiency): the collector's own document."""
+        return self.efficiency().doc(query)
+
     def history_doc(self, query):
-        """GET /api/history from the in-memory sample history: the collector's own query code."""
+        """GET /api/history from the in-memory sample history: the collector's own query code. from=all starts at the
+        first record kept, and the document carries the timeline, as collector.py's."""
+        if "from=all" in (query or ""):
+            first = self.history.earliest()
+            start = first if first is not None else datetime.datetime.fromisoformat(self.sample["now"]).timestamp() - 7 * 86400.0
+            offset = datetime.datetime.fromisoformat(self.sample["now"]).utcoffset()
+            iso = datetime.datetime.fromtimestamp(start, datetime.timezone(offset)).isoformat()
+            query = query.replace("from=all", "from=" + quote(iso))
         try:
             doc = self.history.query(*history_store.parse_request(query))
         except ValueError as e:
@@ -821,6 +964,7 @@ class Server(ThreadingHTTPServer):
         u = self.sample["usage"]
         doc["now"] = self.clock.now_iso()
         doc["week"] = {"start": u["week_start"], "reset_at": u["reset_at"], "target_pct": u["target_pct"]}
+        doc["timeline"] = self.efficiency().timeline()
         return 200, doc
 
     def health_doc(self, query):
@@ -894,10 +1038,11 @@ class Server(ThreadingHTTPServer):
     def server_close(self):
         self.stop.set()
         super().server_close()
-        try:
-            self.history.close()
-        except Exception:
-            pass
+        if self.history is not None:
+            try:
+                self.history.close()
+            except Exception:
+                pass
 
     def handle_error(self, request, client_address):
         self.errors.append(sys.exc_info()[1])

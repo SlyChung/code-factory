@@ -25,6 +25,8 @@
     "to_do": 0,
     "total": 1
    },
+   "req_left": 0,
+   "req_total": 2,
    "requirements": [
     {
      "check": null,
@@ -85,6 +87,8 @@
     "to_do": 2,
     "total": 9
    },
+   "req_left": 9,
+   "req_total": 12,
    "requirements": [
     {
      "check": null,
@@ -130,6 +134,8 @@
     "to_do": 0,
     "total": 0
    },
+   "req_left": null,
+   "req_total": null,
    "requirements": [
     {
      "check": null,
@@ -167,6 +173,8 @@
     "to_do": 0,
     "total": 0
    },
+   "req_left": null,
+   "req_total": null,
    "requirements": [
     {
      "check": null,

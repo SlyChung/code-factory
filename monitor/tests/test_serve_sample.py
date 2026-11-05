@@ -862,5 +862,86 @@ class HealthEndpointTest(unittest.TestCase):
         self.assertEqual([m["received_at"] for m in snap["mail"]], [moved(m["received_at"]) for m in base["mail"]])
 
 
+class EfficiencyEndpointTest(unittest.TestCase):
+    """v15 review: GET /api/efficiency serves a sample Efficiency document built by the collector's own figures (with
+    phases and releases, so the timeline draws), and GET /api/history?from=all is translated as the collector does."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = serve_sample.make_server(0, replay_interval=3600, moment="history", history_week=True)
+        cls.t = threading.Thread(target=cls.srv.serve_forever, daemon=True)
+        cls.t.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        EventsTest._stop(cls.srv, cls.t)
+
+    def get(self, path):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)
+        c.request("GET", path)
+        r = c.getresponse()
+        body = json.loads(r.read().decode("utf-8"))
+        c.close()
+        return r.status, body
+
+    def test_the_sample_efficiency_document(self):
+        st, d = self.get("/api/efficiency")
+        self.assertEqual(st, 200)
+        for k in ("weights", "approximate", "fit", "headline", "days", "agents", "models", "startup", "starts_by_day",
+                  "residual", "phases", "releases", "trials", "timeline", "from", "to"):
+            self.assertIn(k, d, k)
+        self.assertGreaterEqual(len(d["days"]), 28, "four weeks of bars")
+        self.assertIsNotNone(d["headline"]["this"]["per_req"])
+        self.assertIsNotNone(d["fit"]["slope"], "enough readings to fit")
+        self.assertTrue(any(a["subs"] for a in d["agents"]), "a trade opens to its subagents")
+        self.assertTrue(d["models"] and d["trials"] and d["startup"])
+        self.assertTrue(any(day["by"].get("rework") for day in d["days"]))
+        a = {x["agent"]: x for x in d["agents"]}
+        self.assertEqual(d["fleet_measured"], sorted(serve_sample.ROSTER[:3]))
+        self.assertIsNotNone(a[serve_sample.ROSTER[1]]["per_req"], "the orchestrator against the fleet's requirements")
+        tl = d["timeline"]
+        self.assertTrue([g for g in tl["goals"] if g["started"]], "phases to draw as bands")
+        days = {r["d"] for r in tl["releases"]}
+        self.assertGreaterEqual(len(tl["releases"]), 3)
+        self.assertLess(len(days), len(tl["releases"]), "two releases on one day share a tick")
+        self.assertTrue(tl["marks"] and tl["ledger_since"])
+        first, last = d["days"][0]["day"], d["days"][-1]["day"]
+        self.assertTrue(any(first <= r["d"] <= last for r in tl["releases"]), "a release inside the bars")
+
+    def test_from_and_to_narrow_the_days_and_a_bad_day_is_refused(self):
+        st, d = self.get("/api/efficiency")
+        mid = d["days"][10]["day"]
+        st, n = self.get("/api/efficiency?from=%s&to=%s" % (mid, mid))
+        self.assertEqual(st, 200)
+        self.assertEqual([x["day"] for x in n["days"]], [mid])
+        self.assertEqual((n["from"], n["to"]), (mid, mid))
+        st, e = self.get("/api/efficiency?from=10-01")
+        self.assertEqual(st, 400)
+
+    def test_history_from_all_starts_at_the_first_record(self):
+        from urllib.parse import quote
+        now = self.srv.sample["now"]
+        st, d = self.get("/api/history?from=all&to=%s&bin=1440" % quote(now))
+        self.assertEqual(st, 200, d)
+        first = self.srv.history.earliest()
+        self.assertEqual(datetime.datetime.fromisoformat(d["from"]).timestamp(), first)
+        self.assertIn("timeline", d)
+        self.assertTrue(d["timeline"]["goals"])
+        hour = (datetime.datetime.fromisoformat(now) - datetime.timedelta(hours=1)).isoformat()
+        st, d = self.get("/api/history?from=%s&to=%s&bin=60" % (quote(hour), quote(now)))
+        self.assertEqual(st, 200, d)
+        self.assertIn("timeline", d, "every history read carries the timeline, as the collector's")
+
+
+class PortInUseTest(unittest.TestCase):
+    def test_a_port_in_use_is_an_os_error_not_an_attribute_error(self):
+        srv = serve_sample.make_server(0)
+        try:
+            with self.assertRaises(OSError):
+                serve_sample.make_server(srv.server_address[1])
+        finally:
+            srv.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

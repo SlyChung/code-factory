@@ -239,18 +239,47 @@ as the page does. **Metadata only:**
 |---|---|
 | `agents` | id, kind, parent, name, model |
 | `segments` | agent, display state (`working`, `waiting`, `idle`, `stale`, `offline`), from, to |
-| `calls` | per minute and agent: how many tool calls (the tool's NAME is not kept) |
-| `usage` | per minute and agent: weighted tokens = (input + 5 × output) × model weight (Opus, Fable 5; Sonnet 3; Haiku 1) |
+| `calls` | per minute and agent: how many tool calls (the tool's NAME is kept only in `ledger_tools`) |
+| `usage` | per minute and agent: weighted tokens = each kind × its weight (v15: input 1, output 5, cache read 0.1, cache write 1.25; a v1.3 session's input includes its cache, weighed as input) × model weight (Opus, Fable 5; Sonnet 3; Haiku 1) |
 | `runs` | per subagent run: row id, parent, name, start, end, calls, weighted tokens, outcome (`live`, `done`; `unknown` when the collector stopped mid-run) |
 | `tasks`, `runs.title` | task titles (and done/total) **only with `--history-task-titles`** (off by default) |
 | `owed` | item 7: agent, recipient mailbox, since, until (null while open) for each period an agent is owed a letter reply |
 | `mail_open` | mail health: per local day, the open items at the top of `<owner>/` and the oldest one's age in days (not pruned: two numbers a day) |
+| `ledger` | v15 (K8): per minute, agent, subagent type, model, activity and task ID: each kind of token **unweighted** (input, output, cache read, cache write), tool calls and session starts. Never pruned by the history's retention (`monitor.ledger_retention_days`, default 0: kept) |
+| `ledger_tools` | v15: per minute, agent and subagent type, tool calls by tool NAME |
 
-No prompt, argument, result, answer, tool name, path or mail is written. The file is created **mode 0600** in a directory
+**Base measures (v15, K8).** `base_days` holds a daily count of everything the records hold (`base_measures.py`:
+tasks and goals by state and their changes, goals reviewed and accomplished; requirements at each day's end and as
+changes that day (written, tests accepted, pending, passing, failing, owner run, replaced, proven), from the vault's
+history of the board and the conformance notes as each stood; letters by stem, sender and recipient, corrections, words
+in total and by sender (from each letter's size, as Health: none is opened), the digest; inspections asked, tests
+accepted and rejected, done accepted and not, merges rerun (one per commit the inspector first read rows at, other than an
+accepted one: approximate, since a ruling on a task also writes rows at a commit); work orders issued, their tests and
+code stages released, reported done (the trade's first letter about the task back after its code stage); run requests
+filed, run, failed and denied and the seconds they waited; commits and reverts per crew repository; session starts per
+agent; the kit's release in force and its days on it (the `factory:` lines, not proposed); the meter's readings and its
+share at the day's end; and the store's own size),
+one row per day per measure, never pruned. The first pass fills back as far as the records reach, each of those days
+marked `backfilled`; the ledger's first start copies the history's usage it still holds, marked `weighted_only`.
+`GET /api/ledger?from=&to=` and `GET /api/base?from=&to=` (days, inclusive) serve them, and each pass writes the day's
+`ledger-<day>.csv` and `base-<day>.csv` to `<tools_dir>/monitor/export/`, where a design session reads them through the
+mailroom's file tools. Health shows the history's size, its growth in the last week and the ledger's rows.
+
+**The ledger's attribution (approximate, and the screen says so).** A session's tokens go to the activity of its last
+tool call before them (the mod sends tokens after each request, protocol v1.4); before its first call they are
+`startup`, and a subagent's before its first call `other`. A turn's `orientation` is held until the turn ends (the
+agent goes idle, offline or away) and then goes to the turn's first edit (`code` or `tests`) if it made one. A session
+start is counted only on a hello the mod marks `start` (protocol v1.4: the hello it owes for the session's real start,
+until the collector takes one). A session the collector only re-learns (its own restart, or the 409 `need hello`
+resend) is no start: its totals and its last call's activity stand, its tokens are never counted twice (after a
+collector restart the first figure is a baseline), and those before its next call are `other`, not `startup`. Weights are
+applied when a figure is computed, never stored.
+
+No prompt, argument, result, answer, path or mail is written; a tool's NAME only in `ledger_tools`. The file is created **mode 0600** in a directory
 created 0700 (a group/other-accessible directory, a symlink or a non-file in its place, or a path inside this repository
 is refused; an existing looser file is tightened); SQLite's journal is created under a 0077 umask. Writes are buffered
-and flushed in one transaction every 15 s (and before every read). Rows older than `--history-retention-days` (default
-7) are deleted hourly. After a restart, segments and runs the last run left open are closed at its last flush (nothing
+and flushed in one transaction every 15 s (and before every read). Rows older than `monitor.history_retention_days` (or
+`--history-retention-days`; v15's default 0 keeps everything) are deleted hourly. After a restart, segments and runs the last run left open are closed at its last flush (nothing
 is invented for the gap). Several sessions of one agent share its `tokens` figure (the primary session's), so its
 weighted tokens are an approximation when sessions run in parallel.
 

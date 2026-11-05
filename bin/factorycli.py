@@ -37,6 +37,9 @@ USAGE = """usage: factory <command> [arguments]
   apply kit vN[.M] [--downgrade] | apply <repo>
                                     install a kit release (every release since this factory's, in order), or
                                     one repository's cron block or units
+  trial <agent>[.<subagent>] <model> <days>  |  trial end <agent>[.<subagent>] keep|revert
+                                    switch one model for a fixed time, asking first; the next up, restart or status
+                                    after its end reverts it (factory.toml is never edited)
   apply settings [--yes]            bring every agent's settings into line with factory.toml: each diff shown,
                                     asked first; a hand edit factory.toml does not explain is never overwritten
   verify                            read a kit release back and close its update window; report every agent
@@ -70,7 +73,7 @@ def run(command, argv, prog=None):
         return 0
     if command == "init":
         return fleetagent.init_main(argv, prog or "factory init")
-    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check"):
+    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check", "trial"):
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
     try:
@@ -85,11 +88,17 @@ def run(command, argv, prog=None):
         return fleetagent.main(prog or "factory new", fleetagent.new_body, argv)
     if command == "retire":
         return fleetagent.main(prog or "factory retire", fleetagent.retire_body, argv)
+    if command == "trial":       # v15 (K6)
+        import fleetmodels
+        return fleetagent.main(prog or "factory trial", fleetmodels.trial_body, argv)
     if command in ("runs", "run", "deny"):
         import fleetruns
         body = {"runs": fleetruns.runs_body, "run": fleetruns.run_body, "deny": fleetruns.deny_body}[command]
         return fleetagent.main(prog or "factory " + command, body, argv)
     script, first = SCRIPTS[command]
+    if command in ("up", "restart", "status"):
+        import fleetmodels
+        fleetmodels.before_command(command)     # v15 (K6): a trial whose days are up is reverted first
     if command == "status":
         standing()
     path = os.path.join(BIN, script)

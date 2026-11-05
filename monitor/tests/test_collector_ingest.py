@@ -93,6 +93,16 @@ class Lines(Base):
         self.assertEqual((a["tool"], a["context_pct"]), ("Bash", 22))
         self.assertEqual(a["task"], {"title": "Ingest the archive", "done": 6, "total": 9})
         self.assertEqual(a["tokens"], {"input": 1200, "output": 340})
+        # v15 (protocol v1.4): the cache reads and writes, apart from input, are kept; anything else in tokens is not
+        self.post(ev("context", context_pct=23, tokens={"input": 1300, "output": 350, "cache_read": 9000, "cache_write": 70,
+                                                        "junk": 1}))
+        self.assertEqual(self.agents()["pipeworks"]["tokens"],
+                         {"input": 1300, "output": 350, "cache_read": 9000, "cache_write": 70})
+        dropped = self.fleet.status()["dropped"]
+        self.post(ev("context", context_pct=23, tokens={"input": 1, "output": 1, "cache_read": -1}))   # dropped, as any bad line
+        self.assertEqual(self.fleet.status()["dropped"], dropped + 1)
+        self.assertEqual(self.agents()["pipeworks"]["tokens"]["cache_read"], 9000)
+        self.post(ev("context", context_pct=22, tokens={"input": 1200, "output": 340}))
         self.assertIsNone(a["waiting_message_id"])
         self.assertEqual(set(a), {"id", "name", "kind", "parent", "model", "state", "task", "tool", "tool_running", "context_pct", "context_tokens", "context_limit", "context_limit_kind",
                                   "last_update", "state_since", "waiting_message_id", "history", "tokens"})
@@ -198,6 +208,36 @@ class Lines(Base):
         self.assertIn("agent", names)
         self.post(ev("subagent_stop", subagent="x1"))
         self.assertIn(("agent_removed", {"id": "pipeworks/gmail_ingest"}), self.drained())
+
+    def test_a_new_session_is_announced_once(self):
+        # v15, K8: the ledger counts session starts, and a session's first tokens are its startup
+        self.post(hello(), ev("state", state="working"))
+        self.post(ev("state", state="idle"), hello())                  # the same session's hello again: not a new one
+        self.post(hello(session="s2"))                                  # a restart: a new session of the same agent
+        starts = [d for e, d in self.drained() if e == "session_start"]
+        self.assertEqual([s["id"] for s in starts], ["pipeworks", "pipeworks"])
+
+    def test_only_a_hello_marked_start_is_a_session_s_real_start(self):
+        # v15 review: hello.start (protocol v1.4) is true on the hello the plugin owes for a real session start; a session
+        # the collector only re-learns (the 409 "need hello" resend, a collector restart) sends none and is no start
+        self.post(dict(hello(), start=True))
+        self.post(hello(session="s2", agent="parcels"))
+        self.post(dict(hello(session="s3", agent="vault"), start="yes"))   # not `true`: the field is dropped, the line kept
+        starts = {d["id"]: d["start"] for e, d in self.drained() if e == "session_start"}
+        self.assertEqual(starts, {"pipeworks": True, "parcels": False, "vault": False})
+
+    def test_a_call_s_activity_rides_on_its_tool_call(self):
+        # v15, K2 (protocol v1.4): tool.activity, one of the nine categories, is passed on with the call; `rework` is the
+        # collector's own and an unknown one drops the line, as any bad line
+        self.post(hello(), ev("tool", tool="Edit", activity="code"), ev("subagent_start", subagent="x1", name="review"),
+                  ev("tool", tool="Grep", subagent="x1", activity="review"), ev("tool", tool="Bash"))
+        calls = [d for e, d in self.drained() if e == "tool_call"]
+        self.assertEqual([(c["id"], c.get("activity")) for c in calls],
+                         [("pipeworks", "code"), ("pipeworks/review", "review"), ("pipeworks", None)])
+        dropped = self.fleet.status()["dropped"]
+        self.post(ev("tool", tool="Edit", activity="rework"), ev("tool", tool="Edit", activity="CANARY"))
+        self.assertEqual(self.fleet.status()["dropped"], dropped + 2)
+        self.assertEqual([e for e, _ in self.drained() if e == "tool_call"], [])
 
 
 class Subagents(Base):

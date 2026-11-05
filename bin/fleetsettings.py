@@ -38,10 +38,13 @@ def settings_path(config, stem):
 
 
 def desired(config, stem):
-    """The settings factory.toml gives the agent today, from its type's template: as `factory init` writes them."""
+    """The settings factory.toml gives the agent today, from its type's template: as `factory init` writes them; with a
+    running trial's model in place of its own (v15, K6)."""
     import fleetagent
+    import fleetmodels
     a = config.agents[stem]
-    values = fleetagent.values_for(config, stem, a["type"], config.at_root(a["dir"]), a["model"], a["context"])
+    values = fleetagent.values_for(config, stem, a["type"], config.at_root(a["dir"]), fleetmodels.agent_model(config, stem),
+                                   a["context"])
     return fleetagent.fill_json(fleetagent.template(a["type"], "settings.template.json"), values)
 
 
@@ -105,10 +108,61 @@ WHY = {
 }
 
 
+def definitions(config):
+    """v15 (K6): every trade's subagent definitions, as the model in force gives them: [(stem, name, path)]."""
+    import fleetmodels
+    return [(stem, name, os.path.join(config.at_root(a["dir"]), ".claude", "agents", name + ".md"))
+            for stem, a in config.agents.items() if a["type"] == "trade" for name in fleetmodels.SUBAGENTS]
+
+
+def definition_status(config, stem, name, path):
+    """A subagent's definition against the release's with the model in force (subagent_models, or a trial): in line,
+    toml (only its model line differs: apply writes it), hand (anything else differs: never overwritten), missing."""
+    import fleetagent
+    import fleetmodels
+    want = fleetmodels.with_model(fleetagent.template("trade", name + ".md"), fleetmodels.subagent_model(config, stem, name))
+    out = {"stem": stem, "path": path, "want": want, "diff": [], "hand": [], "definition": name}
+    try:
+        with open(path, encoding="utf-8") as h:
+            current = h.read()
+    except FileNotFoundError:
+        out["state"] = "missing"
+        return out
+    except OSError:
+        out["state"] = "unreadable"
+        return out
+    if current == want:
+        out["state"] = "in line"
+        return out
+    out["diff"] = list(difflib.unified_diff(current.splitlines(), want.splitlines(), path, "what factory.toml gives",
+                                            lineterm=""))
+    strip = lambda t: fleetmodels.MODEL_LINE.sub("model:", t)  # noqa: E731
+    out["state"] = "toml" if strip(current) == strip(want) else "hand"
+    if out["state"] == "hand":
+        out["hand"] = out["diff"]
+    return out
+
+
 def report(config, out=None):
-    """`factory verify`'s part: a WARN and the diff for every agent whose settings are not in line. -> the states."""
+    """`factory verify`'s part: a WARN and the diff for every agent whose settings (or a trade's subagent definitions,
+    v15) are not in line, and a line for each trial running. -> the states."""
+    import fleetmodels
     out = out or sys.stdout
     states = []
+    for t in fleetmodels.running(config):
+        name = t["agent"] + ("." + t["sub"] if t.get("sub") else "")
+        left = max(0, int((t["end"] - fleetmodels.now() + 86399) // 86400))
+        out.write("  a trial is on: %s runs %s (its own model %s), %d day%s left\n"
+                  % (name, t["during"], t["before"], left, "" if left == 1 else "s"))
+    for stem, name, path in definitions(config):
+        s = definition_status(config, stem, name, path)
+        states.append(s)
+        if s["state"] in ("in line", "missing"):
+            continue
+        out.write("  WARN settings %s: %s (%s)\n" % (stem, "its %s subagent's model is not what factory.toml gives" % name
+                                                     if s["state"] == "toml" else "edited by hand; never overwritten", path))
+        for line in s["diff"]:
+            out.write("       %s\n" % line)
     for stem in config.agents:
         s = status(config, stem)
         states.append(s)
@@ -135,6 +189,23 @@ def apply_body(argv, ctx, config):
     if argv not in ([], ["--yes"]):
         lib().refuse("usage: factory apply settings [--yes]")
     yes, changed = argv == ["--yes"], 0
+    for stem, name, path in definitions(config):       # v15 (K6): a trade's subagents' models
+        s = definition_status(config, stem, name, path)
+        if s["state"] != "toml":
+            if s["state"] == "hand":
+                print("%s: its %s definition was edited by hand; not overwritten" % (stem, name))
+            continue
+        print("%s: its %s subagent's model" % (stem, name))
+        for line in s["diff"]:
+            print("    " + line)
+        if not yes and not ask("Write %s as factory.toml gives it?" % path):
+            print("    left as it is")
+            continue
+        with open(path + ".tmp", "w", encoding="utf-8") as handle:
+            handle.write(s["want"])
+        os.replace(path + ".tmp", path)
+        changed += 1
+        print("    written; %s's next %s subagent runs on it" % (stem, name))
     for stem in config.agents:
         s = status(config, stem)
         if s["state"] == "in line":

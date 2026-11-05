@@ -109,6 +109,10 @@ DEFAULTS = {
         "working_day_files": 20,
         "pace_tolerance": 1.0,
         "model_weights": {"opus": 5, "fable": 5, "sonnet": 3, "haiku": 1, "default": 3},
+        # v15: each kind of token's weight (K1); how long the history is kept, 0 = everything, and the ledger (K8)
+        "token_weights": {"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25},
+        "history_retention_days": 0,
+        "ledger_retention_days": 0,
     },
 }
 
@@ -120,6 +124,11 @@ TYPE_DEFAULTS = {
     "trade": ("sonnet", 500000),
     "millwright": ("sonnet", 400000),
 }
+
+
+# v15 (K6): a trade's subagents (agents/trade/<name>.md) and the models agents.<stem>.subagent_models may name
+SUBAGENT_NAMES = ("test-maker", "implementation", "review", "triage")
+SUBAGENT_MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")
 
 
 class ConfigError(ValueError):
@@ -250,7 +259,13 @@ class Config:
             aliases = entry.get("aliases", [])
             if not isinstance(aliases, list) or not all(isinstance(x, str) and x for x in aliases):
                 raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))
-            self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also),
+            # v15 (K6): a trade's subagent's model, {subagent: model}; the definitions as released when unset
+            subs = entry.get("subagent_models", {})
+            if not isinstance(subs, dict) or (subs and kind != "trade") or any(
+                    k not in SUBAGENT_NAMES or v not in SUBAGENT_MODELS for k, v in subs.items()):
+                raise ConfigError("%s: agents.%s.subagent_models is not a table of a trade's subagents (%s) to a model (%s)"
+                                  % (self.path, stem, ", ".join(SUBAGENT_NAMES), ", ".join(SUBAGENT_MODELS)))
+            self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also), subagent_models=dict(subs),
                                      kind=entry.get("kind", kind), aliases=list(aliases),
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=int(entry.get("context", context)),

@@ -209,6 +209,9 @@ start_one() {
   # killing the tmux server.
   if [ -n "$PLUGIN_DIRS" ]; then
     cmd="$cmd && export CLAUDE_CODE_PLUGIN_DIRS=$(printf '%q' "$PLUGIN_DIRS")"
+    # v15 (K2): the folders the monitor's mod sorts this agent's tool calls by (mail, vault, repositories, its rules)
+    local act; act="$(python3 "$HELPER" activity "$name")" || { warn "$name: not started"; return 1; }
+    cmd="$cmd && export FACTORY_ACTIVITY_PATHS=$(printf '%q' "$act")"
   fi
   cmd="$cmd && export $AGENT_VAR=$(printf '%q' "$name")"
   # The monitor's mod reports on this socket (monitor.socket, expanded); none when the monitor is off.

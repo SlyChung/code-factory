@@ -159,7 +159,7 @@ test('a subagent call carries subagent + call on tool and on tool_done; it ends 
   assert.equal(h.msgs().filter((m) => m.event === 'tool_done').length, 1);
 });
 
-test('the main loop going idle forgets its calls; v1.3 tool lines carry no content', async () => {
+test('the main loop going idle forgets its calls; v1.3 tool lines carry no content (v1.4 adds only the category)', async () => {
   let known = true; const reqs = [];
   const h = makeHost({ fetch: async (u, i) => {
     const objs = i.body.split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -177,7 +177,7 @@ test('the main loop going idle forgets its calls; v1.3 tool lines carry no conte
   assert.ok(!reqs.flat().some((m) => m.resume), 'no call is resumed after the turn ended');
   d.resolve({}); await settle();
   for (const m of h.msgs().filter((x) => x.event.startsWith('tool'))) {
-    for (const k of Object.keys(m)) assert.ok(['v', 'event', 'session', 'tool', 'subagent', 'call', 'resume'].includes(k), k);
+    for (const k of Object.keys(m)) assert.ok(['v', 'event', 'session', 'tool', 'subagent', 'call', 'resume', 'activity'].includes(k), k);
   }
   assert.ok(!h.rawBodies().join('').includes(CANARY));
   assert.ok(!h.rawBodies().join('').includes('tool_use_id'));

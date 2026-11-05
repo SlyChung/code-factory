@@ -228,6 +228,22 @@
     return 0;
   }
 
+  // v15 (K7): a planned or working goal's estimate, as the card reads it; none once accomplished
+  function kfmt(n) {
+    var a = Math.abs(n), t = function (s) { return s.indexOf(".") === -1 ? s : s.replace(/0+$/, "").replace(/\.$/, ""); };
+    return a >= 1e6 ? t((n / 1e6).toFixed(2)) + "M" : a >= 1e3 ? t((n / 1e3).toFixed(1)) + "k" : String(Math.round(n));
+  }
+  function estimateText(g) {
+    var e = g && g.estimate;
+    if (!e || g.place === "accomplished") return null;
+    if (e.text) return "estimate \u00b7 " + e.text;
+    var head = g.place === "current" ? "estimate for the " + e.n + " requirements left \u00b7 " + e.n
+      : "estimate \u00b7 " + e.n + (e.n === 1 ? " requirement" : " requirements");
+    var share = e.share_pct == null ? "" : " \u00b7 " + String(Number(e.share_pct.toPrecision(2))) + "% of a week";
+    var weeks = e.weeks == null ? "" : " \u00b7 " + String(Number(e.weeks.toPrecision(2))) + " weeks at the recent rate";
+    return head + " \u00d7 " + kfmt(e.per_req) + " = " + kfmt(e.tokens) + " (" + kfmt(e.range[0]) + "\u2013" + kfmt(e.range[1]) + ")" +
+      share + weeks;
+  }
   // v14.2 (K2): "PHASE i OF n". When the current goal has a phase:, i is it and n the highest phase: on the line (as
   // written); else i is its place on the line and n the number of goals, as before. The collector's phase_of says the same.
   function phaseOf(goals, ph) {
@@ -289,7 +305,7 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

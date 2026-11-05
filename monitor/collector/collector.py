@@ -15,6 +15,7 @@ own Unix socket file, the history database (--history-db, metadata only, mode 06
 import argparse
 import hmac
 import json
+import math
 import mimetypes
 import os
 import queue
@@ -27,7 +28,7 @@ import threading
 import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -37,6 +38,8 @@ import mail_source       # noqa: E402
 import agent_ingest      # noqa: E402
 import datastack_source  # noqa: E402
 import board_source      # noqa: E402
+import efficiency_source  # noqa: E402
+import base_export       # noqa: E402
 import health_source     # noqa: E402
 import history_store     # noqa: E402
 import letters_source    # noqa: E402
@@ -94,7 +97,7 @@ class App:
     def __init__(self, meter_path, threshold_path=None, status_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
-                 threshold=None, status_cwd=None, board=None, kit_status=None):
+                 threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -137,6 +140,8 @@ class App:
         self.board = board
         if board is not None:
             board.inputs = self._board_inputs
+        # v15: the Efficiency screen (efficiency_source.EfficiencySource), or None: GET /api/efficiency answers 503
+        self.efficiency = efficiency
 
     def _fleet_event(self, event, data):
         if self.history is not None:
@@ -160,9 +165,14 @@ class App:
                 sys.stderr.write("board failed: %s\n" % type(e).__name__)
 
     def history_doc(self, query):
-        """GET /api/history?from=ISO&to=ISO&bin=N. -> (status, body)."""
+        """GET /api/history?from=ISO&to=ISO&bin=N. -> (status, body). v15 (K9): from=all starts at the first record kept;
+        the document carries the timeline when the Efficiency source is on."""
         if self.history is None:
             return 503, {"error": "history is off"}
+        if "from=all" in (query or ""):
+            first = self.history.earliest()
+            start = first if first is not None else self.clock() - 7 * 86400.0
+            query = query.replace("from=all", "from=" + quote(self.iso(start)))
         try:
             doc = self.history.query(*history_store.parse_request(query))
         except ValueError as e:
@@ -171,6 +181,11 @@ class App:
         doc["now"] = self.iso(self.clock())
         doc["week"] = None if usage is None else {"start": usage["week_start"], "reset_at": usage["reset_at"],
                                                   "target_pct": usage["target_pct"]}
+        if self.efficiency is not None:
+            try:
+                doc["timeline"] = self.efficiency.timeline()
+            except Exception:
+                doc["timeline"] = None
         return 200, doc
 
     def poll_health(self):
@@ -185,12 +200,34 @@ class App:
     def poll_board(self):
         if self.board is not None:
             self.board.poll()
+        if self.efficiency is not None:
+            self.efficiency.poll()      # v15: the records the ledger's task and rework come from
+
+    def efficiency_doc(self, query):
+        """GET /api/efficiency (v15). -> (status, body)."""
+        if self.efficiency is None:
+            return 503, {"error": "efficiency is off"}
+        return self.efficiency.doc(query)
+
+    def week_start(self):
+        usage, _ = self.usage_src.poll(live=self.fleet.seven_day())
+        t = history_store._ts(usage.get("week_start")) if usage else None
+        return t
 
     def board_doc(self, which):
         """GET /api/board or /api/roadmap. -> (status, body)."""
         if self.board is None:
             return 503, {"error": "the board is off"}
-        return self.board.board_doc() if which == "board" else self.board.roadmap_doc()
+        if which == "board":
+            return self.board.board_doc()
+        code, doc = self.board.roadmap_doc()
+        if code == 200 and self.efficiency is not None:     # v15 (K7): what each phase will cost
+            try:
+                costs = self.efficiency.estimates(doc.get("goals") or [])
+            except Exception:
+                costs = {}
+            doc = dict(doc, goals=[dict(g, estimate=costs[g["id"]]) if g.get("id") in costs else g for g in doc.get("goals") or []])
+        return code, doc
 
     def run_doc(self, rid):
         """GET /api/runs/<id> (W4). -> (status, body)."""
@@ -451,6 +488,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             code, doc = app.health_doc(urlsplit(self.path).query)
             return self._json(code, doc)
+        if path == "/api/efficiency":
+            code, doc = app.efficiency_doc(urlsplit(self.path).query)
+            return self._json(code, doc)
+        if path in ("/api/ledger", "/api/base"):      # v15 (K8): the exports for a design session
+            if app.history is None:
+                return self._json(503, {"error": "history is off"})
+            q = urlsplit(self.path).query
+            code, doc = (base_export.base_doc(app.history, q) if path == "/api/base"
+                         else base_export.ledger_doc(app.history, q, app.usage_src.tz))
+            return self._json(code, doc)
         if path.startswith("/api/runs/"):
             code, doc = app.run_doc(path[len("/api/runs/"):])
             return self._json(code, doc)
@@ -602,6 +649,61 @@ def default_socket_path(folder="factory-monitor"):
     return os.path.join(os.path.expanduser("~"), ".local", "state", folder, "mod.sock")
 
 
+def subagent_model_of(lookup):
+    """v15 (K3, K6): the ledger's model for a subagent's row: lookup(parent, subagent type) -> the model its definition
+    names (subagent_models, or a trial), or None. `inherit`, none, or not a subagent: None, the row's own (its parent's)."""
+    def model_of(a):
+        if a.get("kind") != "subagent":
+            return None
+        m = lookup(a.get("parent"), a.get("name"))
+        return m.capitalize() if m and m != "inherit" else None
+    return model_of
+
+
+def efficiency_of(config, vault_dir, history, app):
+    """v15 (K5): the Efficiency screen's source, from the factory's layout: its roster's types, its crew repositories,
+    the run queue, the kit. The Roadmap's goals and Health's upgrades feed its timeline."""
+    import fleetkit
+    tz = app.usage_src.tz
+
+    def goals():
+        code, doc = app.board.roadmap_doc() if app.board is not None else (503, {})
+        return [{"id": g["id"], "phase": g.get("phase"), "title": g.get("title"), "started": g.get("started"),
+                 "accomplished": g.get("accomplished")} for g in (doc.get("goals") or [])] if code == 200 else []
+
+    def trials():
+        import fleetmodels
+        return fleetmodels.running(config)
+
+    def subagent_model(parent, name):
+        import fleetmodels
+        a = config.agents.get(parent)
+        return fleetmodels.subagent_model(config, parent, name) if a and a["type"] == "trade" else None
+    history.model_of = subagent_model_of(subagent_model)
+
+    def upgrades():
+        return health_source.read_upgrades(vault_dir, config.vault["decisions"])[0] if vault_dir else []
+    return efficiency_source.EfficiencySource(
+        vault=vault_dir, mail=config.correspondence, runs=os.path.join(config.correspondence, config.layout["runs"]),
+        roster={s: a["type"] for s, a in config.agents.items()}, owner=config.owner_mailbox,
+        crew={repo: trade for repo, _, trade in fleetkit.crew(config)}, kit=site.KIT, tz=tz, store=history,
+        clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades, trials=trials,
+        export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")))
+
+
+def retention_of(args, mon):
+    """v15 (K8): (history days, ledger days): the flag, else monitor.history_retention_days; the ledger's from
+    monitor.ledger_retention_days. 0 keeps everything; None for a value that is neither 0 nor a number of days."""
+    def days(v):
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return None
+        return v if v >= 0 and v == v and v != float("inf") else None
+    hist = args.history_retention_days if args.history_retention_days is not None else mon.get("history_retention_days", 0)
+    return days(hist), days(mon.get("ledger_retention_days", 0))
+
+
 def build_parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--config", metavar="FACTORY_TOML", help="the factory's settings (default $FACTORY_TOML, else "
@@ -614,8 +716,8 @@ def build_parser():
     ap.add_argument("--series-file", help="persist the hourly usage series here (atomic write; off by default)")
     ap.add_argument("--history-db", help="the history database (default monitor.history_db; must be outside the "
                     "repository)")
-    ap.add_argument("--history-retention-days", type=float, default=history_store.DEFAULT_RETENTION_DAYS, metavar="DAYS",
-                    help="delete history older than this (default %(default)g)")
+    ap.add_argument("--history-retention-days", type=float, default=None, metavar="DAYS",
+                    help="delete history older than this; 0 keeps everything (default monitor.history_retention_days, 0)")
     ap.add_argument("--history-task-titles", action="store_true",
                     help="also keep agent task titles and subagent run titles in the history (off by default)")
     ap.add_argument("--no-history", action="store_true", help="keep no history (GET /api/history answers 503)")
@@ -643,11 +745,20 @@ def build_parser():
     return ap
 
 
+def trials_brief(config):
+    """v15 (K6): the model trials running ([{agent, sub, during, before, left}], left in whole days, rounded up)."""
+    import fleetmodels
+    now = fleetmodels.now()
+    return [{"agent": t.get("agent"), "sub": t.get("sub"), "during": t.get("during"), "before": t.get("before"),
+             "left": max(0, int(math.ceil((t.get("end", now) - now) / 86400.0)))} for t in fleetmodels.running(config)]
+
+
 def kit_standing(config):
-    """v14 (K6): Health's `kit vM · latest vN · K behind`, from the kit checkout's tags (bin/fleetkit.behind)."""
+    """v14 (K6): Health's `kit vM · latest vN · K behind`, from the kit checkout's tags (bin/fleetkit.behind); v15: and
+    the model trials running."""
     def standing():
         import fleetkit
-        return fleetkit.behind(config)
+        return dict(fleetkit.behind(config), trials=trials_brief(config))
     return standing
 
 
@@ -675,6 +786,10 @@ def main(argv=None):
         history_store.DEFAULT_MODEL_WEIGHT = float(weights.pop("default"))
     if weights:
         history_store.MODEL_WEIGHT = {k.capitalize(): float(v) for k, v in weights.items()}
+    kinds = dict(mon.get("token_weights") or {})       # v15 (K1): input, output, cache_read, cache_write
+    history_store.TOKEN_WEIGHT = dict(history_store.TOKEN_WEIGHT, **{k: float(v) for k, v in kinds.items()
+                                                                     if k in history_store.TOKEN_KINDS})
+    retention, ledger_retention = retention_of(args, mon)
     meter = args.meter or config.at_root(config.gate["meter_file"])
     cmd = args.status_cmd if args.status_cmd is not None else (mon.get("status_cmd") or "")
     sock = args.socket or expand_runtime(mon["socket"])
@@ -690,15 +805,15 @@ def main(argv=None):
             sys.exit("--awaiting-mailboxes must be a comma-separated list of mailbox folder names")
     if not args.poll_interval > 0:
         sys.exit("--poll-interval must be greater than 0")
-    if not args.history_retention_days > 0:
-        sys.exit("--history-retention-days must be greater than 0")
+    if retention is None or ledger_retention is None:
+        sys.exit("history_retention_days and ledger_retention_days must be 0 (keep everything) or a number of days")
     token = secrets.token_urlsafe(32)   # in memory only; no flag or env var sets or shows it (a command line is visible in ps)
     history = None
     if not args.no_history:
         tz_iso = usage_source.UsageSource(meter).iso
         try:
             history = history_store.HistoryStore(args.history_db or expand_runtime(mon["history_db"]), tz_iso,
-                                                 retention_days=args.history_retention_days,
+                                                 retention_days=retention, ledger_retention_days=ledger_retention,
                                                  keep_titles=args.history_task_titles, repo=REPO)
         except (history_store.HistoryRefused, OSError, history_store.sqlite3.Error) as e:
             sys.exit("cannot open the history database: %s" % e)
@@ -709,6 +824,8 @@ def main(argv=None):
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
                   config=config, store=history, decisions=config.vault["decisions"]))
+    if history is not None and not args.no_board:
+        app.efficiency = efficiency_of(config, vault_dir, history, app)
     ingest = agent_ingest.IngestServer(app.fleet, sock)
     try:
         ingest.start()
@@ -737,8 +854,8 @@ def main(argv=None):
                                                                   src.get("aliases", 0)) if st["ok"] else st["error"])
     print("serving on http://localhost:%d (bound %s); meter %s; socket %s; history %s; letters %s; health %s; handled POST %s"
           % (srv.server_address[1], host, meter, sock,
-             "off" if history is None else "%s (%g days%s)" % (history.path, args.history_retention_days,
-                                                              ", with task titles" if args.history_task_titles else ""),
+             "off" if history is None else "%s (%s%s)" % (history.path, "kept whole" if not retention else "%g days" % retention,
+                                                         ", with task titles" if args.history_task_titles else ""),
              letters, health, "enabled (answers 501/404)" if args.enable_handled else "disabled"), flush=True)
     announce_login(srv.server_address[1], token)
     try:

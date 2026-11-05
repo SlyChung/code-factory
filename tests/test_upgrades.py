@@ -266,6 +266,43 @@ class TestChangelogV14_2(unittest.TestCase):
         self.assertFalse((REPO / "upgrades" / "v14.2.toml").exists())
 
 
+class TestChangelogV15(unittest.TestCase):
+    """The v15 release's CHANGELOG entry: token efficiency. No agent's files change; agents restart for protocol v1.4."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v15\n", 1)[1].split("\n## v14.2\n", 1)[0] if "\n## v15\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v15", "2026-11-05")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-05 factory: v15 \| Token efficiency \| kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_what_changed_the_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v15 section above ## v14.2")
+        for heading in ("### What v15 is", "### Defaults taken, each reversible", "### What is approximate",
+                        "### Upgrading from v14.2"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("protocol v1.4", "cache_read", "cache_write", "token_weights", "model_weights", "r²", "residual",
+                       "tool.activity", "FACTORY_ACTIVITY_PATHS", "startup", "rework", "requirement proven",
+                       "subagent_models", "factory trial", "trials.json", "history_retention_days", "ledger_retention_days",
+                       "base_days", "/api/efficiency", "/api/ledger", "/api/base", "monitor/export", "4 weeks", "All",
+                       "restart every agent", "no `upgrades/v15.toml`", "factory.toml is never edited", "Efficiency"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest_for_v15(self):
+        self.assertFalse((UPGRADES / "v15.toml").exists())
+
+
 class TestManifestV14(unittest.TestCase):
     """v14 changes the millwright's settings: a standing session that drains its issues mailbox (K2)."""
 

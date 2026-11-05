@@ -25,6 +25,8 @@ RUNNING_TIMEOUT = 1800.0      # ...unless a tool call of it is in flight (v1.3):
 MAX_RUNNING = 32              # tool calls in flight remembered per row (oldest forgotten first)
 MAX_CALL = 2 ** 31 - 1
 MAX_CTX_TOKENS = 100000000    # v1.3 context_tokens / context_limit upper bound
+# v15 (K2, protocol v1.4): what a call was spent on, as the mod works it out; `rework` is the collector's own, never sent
+ACTIVITIES = ("mail", "spec", "code", "tests", "review", "setup", "orientation", "startup", "other")
 LIMIT_KINDS = ("compaction", "window")
 SWEEP_INTERVAL = 15.0         # seconds between sweeps for dead sessions
 MAX_LINE = 4096
@@ -48,11 +50,12 @@ PREC = {"working": 3, "waiting": 2, "idle": 1}
 # `call` on tool (the mod's own number for that call) and `resume` (true: a call still in flight, re-sent after a
 # reconnect; registered as running, not counted as a new call); `tool_done` ends the call. On context (v1.3):
 # `context_tokens` (the live window's input tokens), `context_limit` + `context_limit_kind` (compaction | window, the
-# limit those tokens are measured against); `context_pct` is then optional (tokens not known yet).
+# limit those tokens are measured against); `context_pct` is then optional (tokens not known yet). Protocol v1.4 (v15):
+# `start` on hello (true: the hello the plugin owes for a session's real start; absent on a hello re-sent after a 409).
 EVENT_FIELDS = {
-    "hello": {"session": "sid", "agent": "name", "model": "model?"},
+    "hello": {"session": "sid", "agent": "name", "model": "model?", "start": "flag?"},
     "state": {"session": "sid", "state": "state"},
-    "tool": {"session": "sid", "tool": "tool", "subagent": "id?", "call": "call?", "resume": "flag?"},
+    "tool": {"session": "sid", "tool": "tool", "subagent": "id?", "call": "call?", "resume": "flag?", "activity": "activity?"},
     "tool_done": {"session": "sid", "call": "call", "subagent": "id?"},
     "task": {"session": "sid", "title": "title", "done": "count", "total": "count", "subagent": "id?"},
     "context": {"session": "sid", "context_pct": "pct?", "tokens": "tokens?", "subagent": "id?",
@@ -105,6 +108,10 @@ def _validate_field(kind, value):
         return value
     if kind == "tool":
         return clean_text(value, 64)
+    if kind == "activity":
+        if value not in ACTIVITIES:
+            raise Invalid("bad activity")
+        return value
     if kind == "title":
         return clean_text(value, 80)
     if kind == "label":
@@ -148,7 +155,11 @@ def _validate_field(kind, value):
     if kind == "tokens?":
         if not isinstance(value, dict):
             raise Invalid("tokens not an object")
-        return {"input": _int(value.get("input"), 0, 10 ** 12), "output": _int(value.get("output"), 0, 10 ** 12)}
+        out = {"input": _int(value.get("input"), 0, 10 ** 12), "output": _int(value.get("output"), 0, 10 ** 12)}
+        for k in ("cache_read", "cache_write"):      # v15, protocol v1.4: the cache kinds apart from input
+            if k in value:
+                out[k] = _int(value.get(k), 0, 10 ** 12)
+        return out
     raise Invalid("unknown validator")
 
 
@@ -181,8 +192,8 @@ def parse_line(raw):
             except Invalid:
                 # A subagent's description is a nicety: an unusable one costs the task text, not the row. A
                 # `subagent` tag that is present but unusable drops the whole line (it must not land on the parent).
-                if event == "subagent_start" and key == "task":
-                    continue
+                if (event, key) in (("subagent_start", "task"), ("hello", "start")):
+                    continue                     # a bad `start` is no start; the hello itself must not be lost
                 raise
         if event == "task" and fields["done"] > fields["total"]:
             raise Invalid("done exceeds total")
@@ -468,6 +479,9 @@ class Fleet:
         rec.last = now
         self._recompute(rec, now)
         self._publish(rec, now)
+        # v15 (K8): a session the collector has not seen. The ledger counts a start only when the plugin marks the hello
+        # as the session's real start (`start`); a session only re-learned (a collector restart, the 409 resend) is none.
+        self.emit("session_start", {"id": agent, "t": self.iso(now), "start": bool(f.get("start"))})
         return "ok"
 
     def _apply(self, event, f):
@@ -500,7 +514,8 @@ class Fleet:
                     self._run(s.running, f["call"], f["tool"], now)
                 if not f.get("resume"):
                     rec.tool_calls.append(now)
-                    self.emit("tool_call", {"id": rec.name, "t": self.iso(now), "tool": s.tool})
+                    self.emit("tool_call", dict({"id": rec.name, "t": self.iso(now), "tool": s.tool},
+                                                **({"activity": f["activity"]} if "activity" in f else {})))
             elif event == "tool_done":
                 s.running.pop(f["call"], None)
             elif event == "rate_limit":
@@ -540,7 +555,8 @@ class Fleet:
             if not f.get("resume"):
                 sub.tool_calls.append(now)
                 sub.tool_calls = [t for t in sub.tool_calls if t >= now - HISTORY_SECONDS]
-                self.emit("tool_call", {"id": sub.id, "t": self.iso(now), "tool": sub.tool})
+                self.emit("tool_call", dict({"id": sub.id, "t": self.iso(now), "tool": sub.tool},
+                                            **({"activity": f["activity"]} if "activity" in f else {})))
         elif event == "tool_done":
             sub.running.pop(f["call"], None)
         elif event == "task":

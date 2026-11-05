@@ -1,0 +1,170 @@
+"""The Efficiency screen's source (v15, K5): GET /api/efficiency, and the ledger's task and rework (K3, K4).
+
+It re-reads what the factory records (efficiency_records.read: the board's history, conformance, letters' header lines,
+run verdicts, the repositories' logs) at most every CACHE_SECONDS, and gives the history store two hooks so every ledger
+row is written with what it was spent on:
+
+  task_of(agent, sub, t)      the agent's active task at t (a subagent's is its parent's), or None: overhead
+  activity_of(..., activity)  `rework` for tokens on a task after its first rework event; rework replaces the activity,
+                              never adds to it, so no token is counted twice
+
+The document is efficiency.figures over the ledger, the records and the meter's readings, with the weights the history
+uses (monitor.token_weights and monitor.model_weights). It holds counts, names, IDs and times only.
+"""
+import datetime
+import threading
+import time
+from urllib.parse import parse_qs
+
+import base_export
+import base_measures
+import efficiency
+import efficiency_records
+import history_store
+
+CACHE_SECONDS = 60.0
+FLEET_TYPES = ("vault", "orchestrator", "inspector")   # serve every task: measured against the fleet's requirements
+
+
+class EfficiencySource:
+    def __init__(self, vault, mail, runs, roster, owner, crew, kit, tz, store, clock=time.time, week_start=None,
+                 goals=None, upgrades=None, trials=None, export_dir=None):
+        """roster: {stem: type}; crew: {repository: trade}; week_start(): this week's start (the meter's), or None;
+        goals() and upgrades(): the Roadmap's goals and Health's upgrades, for the timeline; trials(): K6's."""
+        self.args = dict(vault=vault, mail=mail, runs=runs, roster=roster, owner=owner, crew=crew, kit=kit, tz=tz)
+        self.tz, self.store, self.clock = tz, store, clock
+        self.week_start = week_start or (lambda: None)
+        self.goals, self.upgrades, self.trials = goals or (lambda: []), upgrades or (lambda: []), trials or (lambda: [])
+        self.records = {"active": {}, "rework_from": {}, "proven": [], "tasks_done": [], "mistakes": [], "history": {},
+                        "done": {}}
+        self.read_at = None
+        self.export_dir = export_dir     # K8: <tools_dir>/monitor/export, or None: no CSV
+        self.lock = threading.Lock()
+        if store is not None:
+            store.task_of = self.task_of
+            store.activity_of = self.activity_of
+
+    def poll(self):
+        """Re-read the records when they are older than CACHE_SECONDS."""
+        now = self.clock()
+        if self.read_at is not None and now - self.read_at < CACHE_SECONDS:
+            return
+        rec = efficiency_records.read(**self.args)
+        with self.lock:
+            self.records, self.read_at = rec, now
+        if self.store is not None:
+            self.record_base(rec, now)
+
+    def record_base(self, rec, now):
+        """K8: the day's base measures (the records, the ledger's session starts, the meter, and what keeping it all
+        costs) into base_days, and the day's CSV of base_days and the ledger into the export folder."""
+        today = datetime.datetime.fromtimestamp(now, self.tz).date().isoformat()
+        try:
+            ups = self.upgrades() or []
+        except Exception:
+            ups = []
+        days = base_measures.days(rec, self.tz, ledger_rows=self.store.ledger_rows(now - 2 * 86400.0, None),
+                                  samples=self.store.meter_samples(), upgrades=ups, today=today)
+        size = self.store.size()
+        mine = days.setdefault(today, {})
+        mine["store.ledger_rows"] = size["ledger_rows"]
+        if size["bytes"] is not None:
+            mine["store.bytes"] = size["bytes"]
+        self.store.record_base(days, today)
+        if self.export_dir:
+            try:
+                base_export.write_csv(self.store, self.export_dir, today, self.tz)
+            except OSError:
+                pass
+
+    def task_of(self, agent, sub, t):
+        return efficiency_records.task_at(self.records.get("active", {}), agent, t)
+
+    def activity_of(self, agent, sub, task, t, activity):
+        start = self.records.get("rework_from", {}).get(task) if task else None
+        return "rework" if start is not None and t >= start else activity
+
+    def doc(self, query):
+        """GET /api/efficiency?from=YYYY-MM-DD&to=YYYY-MM-DD -> (status, body)."""
+        if self.store is None:
+            return 503, {"error": "history is off"}
+        q = parse_qs(query or "")
+        try:
+            frm = self._day(q.get("from", [None])[0])
+            to = self._day(q.get("to", [None])[0])
+        except ValueError:
+            return 400, {"error": "from and to are YYYY-MM-DD"}
+        if to is not None:
+            to += 86400.0
+        self.poll()
+        now = self.clock()
+        ws = self.week_start()
+        tw = dict(history_store.TOKEN_WEIGHT)
+        mw = {k.lower(): v for k, v in history_store.MODEL_WEIGHT.items()}
+        mw["default"] = history_store.DEFAULT_MODEL_WEIGHT
+        doc = efficiency.figures(self.store.ledger_rows(), self.records, self.store.meter_samples(), tw, mw, now=now,
+                                 tz=self.tz, week_start=ws if ws is not None else now - 7 * 86400.0, frm=frm, to=to,
+                                 goals=self.goals(), upgrades=self.upgrades(), trials=self.trials(),
+                                 fleet=[s for s, kind in (self.args["roster"] or {}).items() if kind in FLEET_TYPES])
+        doc["timeline"] = self.timeline()
+        doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
+        doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()
+        return 200, doc
+
+    def timeline(self):
+        """K9: what History's and Efficiency's charts mark over time: the goals (as the Roadmap labels them), the kit's
+        releases (one day's in release order), trials and model changes, and where the ledger starts."""
+        rel = sorted(self.upgrades() or [], key=lambda u: (u.get("d") or "", efficiency.release_key(u.get("short"))))
+        marks = []
+        for t in self.trials() or []:
+            name = t["agent"] + ("." + t["sub"] if t.get("sub") else "")
+            marks.append({"kind": "trial", "t": self._iso(t["start"]), "label": "trial: %s on %s" % (name, t["during"])})
+            marks.append({"kind": "trial", "t": self._iso(t["end"]), "label": "trial ends: %s" % name})
+        if self.store is not None:
+            for c in efficiency.model_changes(self.store.ledger_rows()):
+                marks.append({"kind": "model", "t": self._iso(c["t"]),
+                              "label": "%s%s: %s \u2192 %s" % (c["agent"], "." + c["sub"] if c["sub"] else "", c["from"], c["to"])})
+        marks.sort(key=lambda m: m["t"])
+        since = self.store.size()["since"] if self.store is not None else None
+        return {"goals": [{"id": g["id"], "phase": g.get("phase"), "title": g.get("title"), "started": g.get("started"),
+                           "accomplished": g.get("accomplished")} for g in self.goals() or []],
+                "releases": [{"d": u.get("d"), "short": u.get("short"), "name": u.get("name")} for u in rel],
+                "marks": marks, "ledger_since": self._iso(since) if since is not None else None}
+
+    def _iso(self, t):
+        return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat()
+
+    def estimates(self, goals):
+        """K7: {goal id: estimate} for the Roadmap: a planned goal on its requirements, a working one on those left, a goal
+        with no tasks `not broken down yet`; none for an accomplished goal. Priced at the last four complete weeks."""
+        if self.store is None:
+            return {}
+        self.poll()
+        now = self.clock()
+        ws = self.week_start()
+        ws = ws if ws is not None else now
+        tw = dict(history_store.TOKEN_WEIGHT)
+        mw = {k.lower(): v for k, v in history_store.MODEL_WEIGHT.items()}
+        mw["default"] = history_store.DEFAULT_MODEL_WEIGHT
+        rows = self.store.ledger_rows(ws - 28 * 86400.0, ws)
+        weeks = []
+        for i in range(4, 0, -1):
+            a, b = ws - i * 7 * 86400.0, ws - (i - 1) * 7 * 86400.0
+            w = sum(efficiency.weigh(r, tw, mw) for r in rows if a <= r["minute"] * 60.0 < b)
+            n = sum(p["n"] for p in self.records.get("proven", []) if a <= self._day(p["day"]) < b)
+            weeks.append((w, n))
+        f = efficiency.fit(efficiency.intervals(sorted(self.store.meter_samples()), lambda a, b: sum(
+            efficiency.weigh(r, tw, mw) for r in self.store.ledger_rows(a, b + 60))))
+        out = {}
+        for g in goals:
+            if g.get("place") == "accomplished":
+                continue
+            n = g.get("req_left") if g.get("place") == "current" else g.get("req_total")
+            out[g["id"]] = efficiency.estimate(n if g.get("req_total") is not None else None, weeks, f)
+        return out
+
+    def _day(self, s):
+        if s is None:
+            return None
+        d = datetime.date.fromisoformat(s)
+        return datetime.datetime(d.year, d.month, d.day, tzinfo=self.tz).timestamp()

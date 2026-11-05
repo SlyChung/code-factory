@@ -131,8 +131,13 @@
     // The Board screen (v11) reads /api/board; a hold on a letter takes the letter's subject from the snapshot's mail.
     if (window.FleetBoard) { if (r.view === "board") window.FleetBoard.show(boardCtx, r.id); else window.FleetBoard.hide(); }
     if (window.FleetRoadmap) { if (r.view === "roadmap") window.FleetRoadmap.show(boardCtx); else window.FleetRoadmap.hide(); }
+    // v15: the Efficiency screen reads its own document, /api/efficiency
+    if (window.FleetEfficiency) { if (r.view === "efficiency") window.FleetEfficiency.show(effCtx); else window.FleetEfficiency.hide(); }
   }
   var healthCtx = { mono: function () { return window.performance.now(); } };
+  // v15: Efficiency's span ends on the factory's today by the synced clock (the browser's until the first snapshot)
+  var effCtx = { mono: healthCtx.mono, now: function () { return cur ? nowMs() : Date.now(); },
+    offsetMin: function () { return cur ? cur.offsetMin : 0; } };
   var boardCtx = { mono: function () { return window.performance.now(); },
     subjectOf: function (id) {
       var m = cur && Array.isArray(cur.snap.mail) ? cur.snap.mail.find(function (x) { return x.id === id; }) : null;
@@ -1108,6 +1113,10 @@
     h.brk = el("span", "hbrk"); h.brkL = el("span"); h.brk.appendChild(h.brkL);
     h.rd = el("div", "hrd"); h.rdK = el("span", "hrk"); h.rdB = el("b"); h.rdT = el("span");
     append(h.rd, [h.rdK, h.rdB, h.rdT]);
+    // v15 (K9): phases as bands, releases, trials and model changes as ticks, in a strip of their own above the plot
+    // (the re-review: inside it, their labels sat on the chart's own)
+    h.tl = el("div", "htl");
+    var tlrow = append(el("div", "hrow htlrow"), [el("div"), h.tl, el("div")]);
     append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.projL, h.brk, h.rd]));
     h.sUsed = el("b"); h.sNeed = el("b"); h.s3 = el("b"); h.sProj = el("b");
     h.projRow = append(el("span"), [document.createTextNode("projects "), h.sProj, document.createTextNode(" at reset")]);
@@ -1132,11 +1141,40 @@
     h.colh = el("span", "hcolh");
     append(arow, [el("div"), h.ticks, h.colh]);
     h.rowsHost = el("div", "hrows");
-    append(sec, [h.note, urow, brow, arow, h.rowsHost]);
+    append(sec, [h.note, tlrow, urow, brow, arow, h.rowsHost]);
     append(body, [bar, sec]);
     // the highlighted column follows the pointer (or a tap) over the chart, the burn bars and every row.
     [h.chart, h.burn].forEach(function (n) { hoverOn(n); });
     return h;
+  }
+  // v15 (K9): the timeline behind a chart: a band per phase (opens the Roadmap), a tick per release day, trial and model
+  // change, and where the ledger starts. Hover says what each is and its dates.
+  function drawTimeline(host, tl, from, to, now) {
+    while (host.firstChild) host.removeChild(host.firstChild);
+    if (!tl || !window.EfficiencyLogic) return;
+    var g = window.EfficiencyLogic.timeline(tl, from, to, now, cur ? cur.offsetMin : 0, host.clientWidth || 0);
+    host.style.height = (g.bands.length || g.ticks.length || g.partial) ? (24 + g.rows * 14) + "px" : "0px";
+    g.bands.forEach(function (b, i) {
+      var n = el("a", "htl-band" + (i % 2 ? " alt" : ""), b.label);
+      n.href = b.href; n.title = b.title;
+      n.style.left = r2(b.left) + "%"; n.style.width = r2(b.width) + "%";
+      host.appendChild(n);
+    });
+    g.ticks.forEach(function (t) {
+      var n = el("span", "htl-tick " + t.kind);
+      n.title = t.title; n.style.left = r2(t.pct) + "%";
+      if (t.row !== null) {   // close labels stack in rows; with no room, the tick's title says it on hover
+        var lab = el("span", "htl-tl" + (t.flip ? " flip" : ""), t.label);
+        lab.style.top = (t.row * 14) + "px";
+        n.appendChild(lab);
+      }
+      host.appendChild(n);
+    });
+    if (g.partial) {
+      var p = el("span", "htl-partial", g.partial.text);
+      p.style.left = r2(g.partial.pct) + "%";
+      host.appendChild(p);
+    }
   }
   function hoverOn(n) {
     function at(e) {
@@ -1179,7 +1217,7 @@
     var bin = L.HISTORY_SPANS[hState.span].bin, seq = ++hState.seq;
     hState.win = w; hState.readAt = mono();
     if (!hState.doc) hState.state = "loading";
-    fetch("/api/history?from=" + encodeURIComponent(isoAt(w.fromMs, cur.offsetMin)) + "&to=" +
+    fetch("/api/history?from=" + (w.all ? "all" : encodeURIComponent(isoAt(w.fromMs, cur.offsetMin))) + "&to=" +
       encodeURIComponent(isoAt(w.toMs, cur.offsetMin)) + "&bin=" + bin, { cache: "no-store" }).then(function (r) {
       return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
         if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
@@ -1212,8 +1250,9 @@
     // This week steps a whole week (v14.2)
     var keptDays = hState.doc && typeof hState.doc.retention_days === "number" ? hState.doc.retention_days : null;
     var spMs = L.HISTORY_SPANS[hState.span].ms || 7 * 86400000;
-    h.prev.disabled = keptDays !== null && w.fromMs - spMs < nowMs() - keptDays * 86400000 - 60000;
-    h.next.disabled = hState.back === 0;
+    h.prev.disabled = !!w.all || (keptDays !== null && w.fromMs - spMs < nowMs() - keptDays * 86400000 - 60000);
+    h.next.disabled = !!w.all || hState.back === 0;
+    if (w.all && d && !isNaN(Date.parse(d.from))) { w = hState.win = { fromMs: Date.parse(d.from), toMs: w.toMs, live: true, all: true }; }
     setText(h.winB, L.windowText(w, cur.offsetMin));
     setText(h.winS, w.live ? "Following live \u00b7 redraws each minute" : "Paused on a past window \u00b7 \u203a returns toward now");
     setCls(h.winS, w.live ? "live" : "");
@@ -1226,6 +1265,7 @@
     var from = Date.parse(d.from), to = Date.parse(d.to), n = d.bins.length, binMs = d.bin_minutes * 60000;
     var live = w.live, now = nowMs();
     var target = d.week && typeof d.week.target_pct === "number" ? d.week.target_pct : 87;
+    drawTimeline(h.tl, d.timeline, from, to, now);
     var geo = L.chartGeometry(d, from, to);
     attr(h.pUsed, "d", geo.used || "M0 0");
     attr(h.pTarget, "d", geo.target || "M0 0");
@@ -1256,6 +1296,9 @@
     // reset markers, the now edge and the ahead/behind bracket
     syncSpans(h.resets, geo.resets, "hmk reset", function (dn, r) {
       setLeft(dn, r2(r.pct));
+      // near the right edge (v15's 4 weeks puts a reset there) the label sits on the marker's left, never off the page
+      var cn = "hmk reset" + (r.pct > 70 ? " flip" : "");
+      if (dn.className !== cn) dn.className = cn;
       if (!dn._rl) {   // "Weekly reset" and, beside it (hidden on a phone), " · Thu 08 Oct 05:00"
         dn._rl = el("span", "rl");
         dn.appendChild(append(el("span"), [document.createTextNode("Weekly reset"), dn._rl]));
@@ -1982,6 +2025,7 @@
     if (viewIs("health") && window.FleetHealth) window.FleetHealth.tick(healthCtx);
     if (viewIs("board") && window.FleetBoard) window.FleetBoard.tick(boardCtx);
     if (viewIs("roadmap") && window.FleetRoadmap) window.FleetRoadmap.tick(boardCtx);
+    if (viewIs("efficiency") && window.FleetEfficiency) window.FleetEfficiency.tick(effCtx);
     Object.keys(removing).forEach(function (id) {
       if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row
     });

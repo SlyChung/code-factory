@@ -224,3 +224,15 @@ test("v14.2 K2: NOW · PHASE i OF n uses the current goal's phase:, of the highe
   const s = B.summary({ phase: { index: "1", of: "3" }, summary: { tasks: 0 } });
   assert.equal(s[0].text, "phase 1 of 3", "the Board's summary reads the doc's phase as given");
 });
+
+test("v15 K7: a planned goal's card reads its estimate; one with no tasks reads not broken down yet", () => {
+  assert.equal(B.estimateText({ place: "planned", estimate: { label: "estimate", n: 10, per_req: 225000, tokens: 2250000,
+    range: [2000000, 3000000], share_pct: 0.1125, weeks: 0.5 } }),
+    "estimate · 10 requirements × 225k = 2.25M (2M–3M) · 0.11% of a week · 0.5 weeks at the recent rate");
+  assert.equal(B.estimateText({ place: "current", estimate: { label: "estimate", n: 4, per_req: 225000, tokens: 900000,
+    range: [800000, 1200000], share_pct: null, weeks: 0.2 } }),
+    "estimate for the 4 requirements left · 4 × 225k = 900k (800k–1.2M) · 0.2 weeks at the recent rate");
+  assert.equal(B.estimateText({ place: "planned", estimate: { label: "estimate", text: "not broken down yet" } }), "estimate · not broken down yet");
+  assert.equal(B.estimateText({ place: "accomplished", estimate: { label: "estimate", n: 1 } }), null, "none once accomplished");
+  assert.equal(B.estimateText({ place: "planned" }), null);
+});

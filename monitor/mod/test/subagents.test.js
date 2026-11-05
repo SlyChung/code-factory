@@ -50,7 +50,7 @@ test('tool, task and context from a subagent are tagged and never reach the pare
   await step(h, 'turn.step', EVENTS['turn.step:sub'], async () => ({ usage: usage(1000, 50, 3000, 0), answer: CANARY, toolUses: [{ input: CANARY }] }));
   await step(h, 'turn.complete', { turnId: 't2', agentId: 'a1', usage: usage(1000, 50, 3000, 0), answer: CANARY });
   await step(h, 'tool.call', EVENTS['tool.call:Bash']);          // the parent's own
-  await step(h, 'turn.complete', EVENTS['turn.complete']);       // the parent's own: 135 in, 20 out
+  await step(h, 'turn.complete', EVENTS['turn.complete']);       // the parent's own: 100 in, 20 out, 30 + 5 cache
 
   const m = h.msgs();
   assert.deepEqual(m.filter((x) => x.event === 'tool' && !x.subagent).map((x) => x.tool), ['Bash']);
@@ -59,11 +59,11 @@ test('tool, task and context from a subagent are tagged and never reach the pare
   assert.deepEqual([t.title, t.done, t.total], ['Read inbox', 0, 2]);
   assert.equal(m.filter((x) => x.event === 'task' && !x.subagent).length, 0, 'no task on the parent');
   const subCtx = m.filter((x) => x.event === 'context' && x.subagent === 'a1');
-  assert.deepEqual(subCtx.at(-1).tokens, { input: 4000, output: 50 }, 'summed once: the step counted, turn.complete not added again');
+  assert.deepEqual(subCtx.at(-1).tokens, { input: 1000, output: 50, cache_read: 3000, cache_write: 0 }, 'summed once: the step counted, turn.complete not added again');
   assert.equal(subCtx.at(-1).context_pct, 3);            // 4000 / the 160 000 compaction window (2.5, rounded)
   assert.deepEqual([subCtx.at(-1).context_tokens, subCtx.at(-1).context_limit, subCtx.at(-1).context_limit_kind], [4000, 160000, 'compaction']);
   const parentCtx = m.filter((x) => x.event === 'context' && !x.subagent).at(-1);
-  assert.deepEqual(parentCtx.tokens, { input: 135, output: 20 }, "the parent's tokens exclude its subagent's");
+  assert.deepEqual(parentCtx.tokens, { input: 100, output: 20, cache_read: 30, cache_write: 5 }, "the parent's tokens exclude its subagent's");
 });
 
 test('turn.complete alone (no step seen) counts the subagent turn once', async () => {
@@ -71,17 +71,19 @@ test('turn.complete alone (no step seen) counts the subagent turn once', async (
   await step(h, 'classic.SubagentStart', sa('a1'));
   await step(h, 'turn.complete', { turnId: 't2', agentId: 'a1', usage: usage(100, 10) });
   await step(h, 'turn.complete', { turnId: 't3', agentId: 'a1', usage: usage(100, 10) });
-  assert.deepEqual(ofSub(h, 'a1').filter((x) => x.event === 'context').at(-1).tokens, { input: 200, output: 20 });
+  assert.deepEqual(ofSub(h, 'a1').filter((x) => x.event === 'context').at(-1).tokens, { input: 200, output: 20, cache_read: 0, cache_write: 0 });
   assert.equal(h.msgs().filter((x) => x.event === 'context' && !x.subagent).length, 0);
 });
 
-test('turn.step: a main-loop step is ignored and the hook returns the result and chunks untouched', async () => {
+// v1.4: a main-loop step is no longer ignored (its usage is counted per request, test/usage.test.js); the hook still
+// returns the result and its chunks untouched, and nothing of the answer leaves.
+test('turn.step: a main-loop step returns the result and chunks untouched and sends nothing of the answer', async () => {
   const h = makeHost({ agents: [A] });
   const result = { usage: usage(5, 5), answer: CANARY };
   const [r] = await h.fire('turn.step', { turnId: 't1', index: 0, model: 'm', messageCount: 1 }, async () => result);
   assert.equal(r, result);
   await h.pump();
-  assert.equal(h.calls.length, 0, 'main-loop step: nothing to say');
+  assert.ok(!JSON.stringify(h.msgs()).includes(CANARY));
 });
 
 test('an agent id that $.agent.list() does not name (engine fork) is never sent', async () => {

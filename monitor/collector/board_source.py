@@ -396,9 +396,20 @@ class Derive:
         out = []
         for part, goals in (("accomplished", acc), ("current", current), ("planned", planned)):
             for g in goals:
-                rows = [self.task_row(t) for t in self.goal_tasks(g["id"])]
-                out.append(dict(self.goal_card(g, rows), place=part, coverage=self.coverage(g, rows)))
+                tasks = self.goal_tasks(g["id"])
+                rows = [self.task_row(t) for t in tasks]
+                out.append(dict(self.goal_card(g, rows), place=part, coverage=self.coverage(g, rows), **self.req_counts(g, tasks)))
         return {"goals": out, "upgrades": self.v["upgrades"]}, problems.named
+
+    def req_counts(self, g, tasks):
+        """v15 (K7): a goal's requirements, its tasks' and its own: in total (None while it has no tasks: not broken down
+        yet), and still left (in tasks not done, and its own until it is accomplished)."""
+        own = len(g["requirements"])
+        total = own + sum(len(t["requirements"]) for t in tasks)
+        if not tasks:
+            return {"req_total": None, "req_left": None}
+        left = sum(len(t["requirements"]) for t in tasks if t["state"] != "done") + (0 if g["state"] == "accomplished" else own)
+        return {"req_total": total, "req_left": left}
 
 
 def phase_of(line, goal):

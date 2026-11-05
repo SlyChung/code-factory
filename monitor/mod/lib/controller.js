@@ -28,11 +28,15 @@ export class Controller {
     this.sessionId = sessionId;
     this.sm = new StateMachine();
     this.tasks = new TaskTracker();
-    this.tokens = { input: 0, output: 0 };
+    this.tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    this.stepSeen = false;       // v1.4: a main-loop request was counted from turn.step this turn
+    this.startup = true;         // v15 (K2): until the first call that is not a read of the agent's own rules
     this.pct = undefined;
     this.model = null;
     this.agent = null;
     this.silent = false;
+    this.startOwed = false;   // v1.4: session.start seen, and no hello marked `start` accepted yet
+    this.sentStart = false;
     this.ready = null;
     this.transport = null;
     this.io = null;
@@ -79,6 +83,7 @@ export class Controller {
         after: (ms, fn) => this.io.after(ms, fn),
         now: () => this.io.now(),
         snapshot: () => this.snapshotLines(),
+        onSnapshot: () => { if (this.sentStart) this.startOwed = false; },   // the start hello was taken
         socketPath,
       });
       try { this.lastPing = await io.now(); } catch { this.lastPing = undefined; }
@@ -90,7 +95,8 @@ export class Controller {
 
   snapshotLines() {
     const e = (m) => M.encodeLine({ ...m, session: this.sessionId });
-    const out = [e(M.hello(this.agent, this.model)), e(M.state(this.sm.state))];
+    this.sentStart = this.startOwed;
+    const out = [e(M.hello(this.agent, this.model, this.startOwed)), e(M.state(this.sm.state))];
     const t = this.tasks.snapshot();
     if (t) out.push(e(M.task(t.title, t.done, t.total)));
     if (this.pct !== undefined || this.limit) out.push(e(this._contextMsg()));
@@ -157,7 +163,9 @@ export class Controller {
   // with autocompactSource other than 'auto'); else the model's context window. context_pct is tokens / limit when both
   // are known, else session.measure's own percent (tokens / window).
   _win() { return this.limit ? { tokens: this.ctxTokens, limit: this.limit.value, kind: this.limit.kind } : { tokens: this.ctxTokens }; }
-  _contextMsg() { return M.context(this.pct, this.tokens.input, this.tokens.output, undefined, this._win()); }
+  _contextMsg() { return M.context(this.pct, this.tokens.input, this.tokens.output, undefined, this._win(), this.tokens); }
+  // v1.4: a request's or a turn's usage, added to a token total
+  static _add(t, d) { t.input += d.input; t.output += d.output; t.cacheRead += d.cacheRead || 0; t.cacheWrite += d.cacheWrite || 0; }
   _emitContext() { if (this.pct !== undefined || this.limit) this._emit(this._contextMsg()); }
   // v1.3: the weekly rate limit, sent when its percentage or reset time changed
   _rate(r) {
@@ -197,7 +205,7 @@ export class Controller {
     if (this.subs.size >= MAX_SUBS) return null;
     const sub = {
       id, name: type || 'agent', desc, tasks: new TaskTracker(), lastTask: null,
-      tokens: { input: 0, output: 0 }, pct: undefined, stepSeen: false, inList: false,
+      tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, pct: undefined, stepSeen: false, inList: false,
     };
     this.subs.set(id, sub);
     this._emit(M.subagentStart(id, sub.name, desc));
@@ -264,29 +272,41 @@ export class Controller {
   // for the percentage and no limit is sent.
   _subContextMsg(sub) {
     const win = this.limit ? { tokens: sub.ctxTokens, limit: this.limit.value, kind: this.limit.kind } : { tokens: sub.ctxTokens };
-    return M.context(sub.pct, sub.tokens.input, sub.tokens.output, sub.id, win);
+    return M.context(sub.pct, sub.tokens.input, sub.tokens.output, sub.id, win, sub.tokens);
   }
   _emitSubContext(sub) { if (sub.pct !== undefined) this._emit(this._subContextMsg(sub)); }
   _pctOf(tokens) { return (tokens / ((this.limit && this.limit.value) || this.window || DEFAULT_WINDOW)) * 100; }
+
+  // v15 (K2): the call's category. startup: the session's calls until the first that is not a read of its own rules.
+  // review: the inspector's work and a trade's `review` subagent's, mail staying mail.
+  _activity(d, sub) {
+    if (!sub && this.startup) {
+      if (d.rules) return 'startup';
+      this.startup = false;
+    }
+    if (d.activity !== 'mail' && (d.agentType === 'inspector' || (sub && sub.name === 'review'))) return 'review';
+    return d.activity;
+  }
 
   async _subTool(d) {
     const sub = await this._sub(d.agentId);
     if (!sub) return;
     this._started(d.call, d.tool, sub.id);
-    this._emit(M.tool(d.tool, sub.id, d.call));
+    this._emit(M.tool(d.tool, sub.id, d.call, false, this._activity(d, sub)));
     if (d.todos) { sub.tasks.setTodos(d.todos); this._emitSubTask(sub); }
     else if (d.tool === 'TaskUpdate') { sub.tasks.update(d.taskId, { subject: d.subject, status: d.status }); this._emitSubTask(sub); }
   }
 
   // A subagent's tokens are its own: summed per step (turn.step), never added to the parent's count.
   // turn.complete adds a turn's usage only when none of that turn's steps was seen.
-  async _subUsage(id, input, output, fromStep) {
+  async _subUsage(id, d, fromStep) {
     const sub = await this._sub(id);
     if (!sub) return;
     if (fromStep) sub.stepSeen = true;
     else if (sub.stepSeen) { sub.stepSeen = false; return; }
-    sub.tokens.input += input; sub.tokens.output += output;
-    if (fromStep || sub.pct === undefined) { sub.pct = Math.max(0, Math.min(100, this._pctOf(input))); sub.ctxTokens = input; }
+    Controller._add(sub.tokens, d);
+    const window = d.input + (d.cacheRead || 0) + (d.cacheWrite || 0);   // the request's whole input: its context
+    if (fromStep || sub.pct === undefined) { sub.pct = Math.max(0, Math.min(100, this._pctOf(window))); sub.ctxTokens = window; }
     this._emitSubContext(sub);
   }
 
@@ -305,25 +325,34 @@ export class Controller {
     try { await this._checkSubs(); } catch { /* silent */ }
     switch (kind) {
       case 'session.start':   // the pump after this event sends hello + state (+ the limit): a fresh agent shows at once
+        this.startOwed = true;
         await this._readLimit();
         break;
       case 'session.end':
         if (d.reason === 'clear') { this.tasks.reset(); this.lastTask = null; this._setState('idle'); break; }
         this._emit(M.bye()); this.over = true; break;
-      case 'turn.start': this._setState('working'); break;
+      case 'turn.start': this.stepSeen = false; this._setState('working'); break;
       case 'turn.complete':
         if (d.agentId) {
-          await this._subUsage(d.agentId, d.input, d.output, false);
+          await this._subUsage(d.agentId, d, false);
           await this._checkSubs(true);
           this._armRecheck();
           break;
         }
-        this.tokens.input += d.input; this.tokens.output += d.output;
+        // v1.4: the turn's usage only when none of its requests was counted from turn.step
+        if (!this.stepSeen) Controller._add(this.tokens, d);
+        this.stepSeen = false;
         this._forgetMain();   // the main loop's turn is over: none of its calls is still running
         this._setState('idle');
         this._emitContext();
         break;
-      case 'turn.step': if (d.agentId) await this._subUsage(d.agentId, d.input, d.output, true); break;
+      case 'turn.step':
+        if (d.agentId) { await this._subUsage(d.agentId, d, true); break; }
+        // v1.4: the main loop's tokens after each request, so the collector can give them to the call before
+        this.stepSeen = true;
+        Controller._add(this.tokens, d);
+        this._emitContext();
+        break;
       case 'session.measure':
         if (d.window > 0) this.window = d.window;
         if (!this.limit || this.window !== this.limitFor) await this._readLimit();   // first reading, or a model switch
@@ -337,7 +366,7 @@ export class Controller {
         if (d.agentId) { await this._subTool(d); break; }   // protocol v1.2: tagged `subagent`, never the parent's
         this._setState('working');
         this._started(d.call, d.tool, undefined);
-        this._emit(M.tool(d.tool, undefined, d.call));
+        this._emit(M.tool(d.tool, undefined, d.call, false, this._activity(d, undefined)));
         if (d.todos) { this.tasks.setTodos(d.todos); this._emitTask(); }
         else if (d.tool === 'TaskUpdate') { this.tasks.update(d.taskId, { subject: d.subject, status: d.status }); this._emitTask(); }
         break;

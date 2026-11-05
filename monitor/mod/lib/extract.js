@@ -2,11 +2,19 @@
 // into a small plain object; the controller never sees `e`. Arguments, paths, commands, prompt
 // text, responses and tool results are not copied (the single exception is the todo/task item
 // text, which is the title the harness itself shows).
+import { classify } from './activity.js';
+
 const str = (x) => (typeof x === 'string' ? x : undefined);
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
-export function fromToolCall(e, call) {
+// v15 (K2): `map` is the parsed FACTORY_ACTIVITY_PATHS (lib/activity.js), or null. The call's path and command are
+// compared here and dropped: only the category (`activity`), whether it read the agent's own rules (`rules`) and the
+// agent's type leave this function.
+export function fromToolCall(e, call, map) {
   const out = { tool: str(e && e.tool), agentId: str(e && e.agentId), call: Number.isInteger(call) ? call : undefined };
+  const path = str(e && e.file_path) || str(e && e.path) || str(e && e.notebook_path);
+  const c = classify({ tool: out.tool, path, command: str(e && e.command) }, map);
+  out.activity = c.activity; out.rules = c.rules; out.agentType = map ? map.type : undefined;
   if (out.tool === 'TodoWrite' && Array.isArray(e.todos)) {
     out.todos = e.todos.map((t) => ({ content: str(t && t.content), status: str(t && t.status) }));
   } else if (out.tool === 'TaskCreate') {
@@ -20,14 +28,14 @@ export const fromTaskCreateResult = (r, e) => {
   const t = r && r.result && r.result.task;
   return t ? { id: str(t.id), subject: str(t.subject), agentId: str(e && e.agentId) } : null;
 };
-export const fromTurnComplete = (e) => {
-  const u = e && e.usage;
-  return {
-    agentId: str(e && e.agentId),
-    input: u ? num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens) : 0,
-    output: u ? num(u.output_tokens) : 0,
-  };
-};
+// v1.4: the uncached input, the output, and the cache reads and writes apart (v1.3 folded the cache into input).
+const usageOf = (u) => ({
+  input: u ? num(u.input_tokens) : 0,
+  output: u ? num(u.output_tokens) : 0,
+  cacheRead: u ? num(u.cache_read_input_tokens) : 0,
+  cacheWrite: u ? num(u.cache_creation_input_tokens) : 0,
+});
+export const fromTurnComplete = (e) => ({ agentId: str(e && e.agentId), ...usageOf(e && e.usage) });
 const pos = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : undefined);
 export const fromMeasure = (e) => ({
   percent: e && e.context && typeof e.context.percent === 'number' ? e.context.percent : undefined,
@@ -63,14 +71,7 @@ export const fromUsage = (u) => {
 };
 // turn.step: the step INPUT's agentId and the RESULT's usage counts only. The result's `answer`, `toolUses`
 // and `serverToolUses` (text and arguments) are never read.
-export const fromStep = (e, r) => {
-  const u = r && r.usage;
-  return {
-    agentId: str(e && e.agentId),
-    input: u ? num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens) : 0,
-    output: u ? num(u.output_tokens) : 0,
-  };
-};
+export const fromStep = (e, r) => ({ agentId: str(e && e.agentId), ...usageOf(r && r.usage) });
 export const fromNotification = (e) => ({ type: str(e && e.notification_type) });
 export const fromSubagent = (e) => ({ id: str(e && e.agent_id), type: str(e && e.agent_type) });
 export const fromSessionEnd = (e) => ({ reason: str(e && e.reason) });

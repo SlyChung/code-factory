@@ -44,8 +44,9 @@ export class Transport {
    * fetch(url, init) -> Promise<{status, ok}>; after(ms, fn) -> timer handle (best effort: it may never fire);
    * now() -> ms (or a promise of it); snapshot() -> string[] lines (hello, state, task?, context?, ...); socketPath string.
    */
-  constructor({ fetch, after, now, snapshot, socketPath, maxQueue = 256 }) {
+  constructor({ fetch, after, now, snapshot, socketPath, maxQueue = 256, onSnapshot }) {
     this.fetch = fetch; this.after = after; this.snapshot = snapshot; this.socketPath = socketPath;
+    this.onSnapshot = onSnapshot || (() => {});   // the snapshot (hello first) was accepted
     this.now = now || (() => undefined);
     this.queue = new BoundedQueue(maxQueue);
     this.needSnapshot = true;
@@ -124,7 +125,11 @@ export class Transport {
           body: chunks[i].join(''), socketPath: this.socketPath,
         });
       } catch { res = null; }
-      if (res && res.ok) { this.failures = 0; this.lastFail = undefined; if (i === 0 && withSnap) this.needSnapshot = false; continue; }
+      if (res && res.ok) {
+        this.failures = 0; this.lastFail = undefined;
+        if (i === 0 && withSnap) { this.needSnapshot = false; try { this.onSnapshot(); } catch { /* silent */ } }
+        continue;
+      }
       const st = res ? res.status : 0;
       const rest = keep(chunks.slice(i).flat());
       if (st === 409) {

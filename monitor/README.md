@@ -39,6 +39,8 @@ refuses path traversal, and answers nothing else except the handled POST below (
 `http://localhost:PORT/` and use the Strips / Wall / Lanes / History / Mail tabs.
 
     python3 tools/serve_sample.py --moment history --history-week   # History at Sun 11 Oct 19:18:04, a whole week
+                                                                    # (and Efficiency: four weeks of a synthetic ledger;
+                                                                    # History's All, with phases and releases)
 
 `--moment history` serves the snapshot moved to the history sample's moment (every agent and mail time shifted by the
 same amount; usage from the history sample: 47.9 %), the moment the Lanes and History references show and where the
@@ -213,6 +215,21 @@ returns toward now`) and the legend. Rows share one time axis (`230px | 1fr | 22
   usage labels go above a full-width 190 px chart.
 
 The reserved "Weekly consumption" and "Burn rate per hour" slots are gone from Strips, Wall and Lanes.
+
+## Efficiency (`#/efficiency`, v15)
+
+A reading screen after History, from `GET /api/efficiency` (`collector/efficiency.py`, `efficiency_source.py`;
+`static/efficiency-logic.js`, `efficiency.js`). From the top: **the headline**, weighted tokens per requirement proven
+this week, the change from last week, the share of the weekly limit a requirement costs with its error bar (r² and the
+readings, or why there is no fit yet), tokens per task done beside it; **where the tokens went**, a bar a day by
+activity (rework in the danger colour), 4 weeks (‹ › step four weeks) or All, with the phases as bands and the kit's
+releases, trials and model changes as ticks; **agents**, one row each (model, tasks done and requirements proven,
+tokens per requirement with per task on hover, rework share, mistakes per 10 tasks with the kinds on hover, overhead
+share, a sparkline by week), sortable by any column, a trade opening to its subagents; **model changes and trials**,
+each with its weeks before and after (`not enough to judge yet` under 10 requirements a side); **startup** per session
+start; **outside the fleet**, the residual by week. The foot names the weights in use and what is approximate. History
+gains **4 weeks** and **All** at daily bins and the same timeline; the Roadmap's planned and working cards read what the
+phase will cost (an estimate).
 
 ## Lanes spans (15 m · 1 h · 6 h · 24 h)
 

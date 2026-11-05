@@ -7,9 +7,11 @@
 // in io(), and lib/ never sees `$`.
 import { Controller } from '../lib/controller.js';
 import * as X from '../lib/extract.js';
+import { parseMap } from '../lib/activity.js';
 
 let ctl = null;
 let calls = 0;   // tool calls started in this module load
+let map;         // v15 (K2): FACTORY_ACTIVITY_PATHS, parsed once (null when absent or unusable)
 
 function io($) {
   return {
@@ -36,13 +38,17 @@ function note($, kind, pick) {
 export const register = (on) => {
   ctl = new Controller();
   calls = 0;
+  map = undefined;
 
   // A tool call is in flight from here until next(e) settles (v1.3 `tool` with `call`, then `tool_done`). The call number
   // is this module's own counter; the engine's tool_use_id is never read. next(e)'s result, or its rejection, is
   // handed back unchanged.
   on('tool.call', async ($, e, next) => {
     const call = ++calls;
-    note($, 'tool.call', () => X.fromToolCall(e, call));
+    if (map === undefined) {
+      try { map = parseMap(await $.env.get('FACTORY_ACTIVITY_PATHS')); } catch { map = null; }
+    }
+    note($, 'tool.call', () => X.fromToolCall(e, call, map));
     try {
       const r = await next(e);
       if (e && e.tool === 'TaskCreate') note($, 'task.created', () => X.fromTaskCreateResult(r, e));
@@ -55,11 +61,11 @@ export const register = (on) => {
   on('session.end', ($, e, next) => { note($, 'session.end', () => X.fromSessionEnd(e)); return next(e); });
   on('turn.start', ($, e, next) => { note($, 'turn.start', () => ({})); return next(e); });
   on('turn.complete', ($, e, next) => { note($, 'turn.complete', () => X.fromTurnComplete(e)); return next(e); });
-  // The one streaming hook: it forwards every chunk and the result untouched and reads only the usage counts of a
-  // step that ran inside a subagent's loop (a main-loop step is ignored).
+  // The one streaming hook: it forwards every chunk and the result untouched and reads only the step's usage counts
+  // (v1.4: the main loop's steps too, so its tokens arrive per request).
   on('turn.step', async function* ($, e, next) {
     const r = yield* next(e);
-    if (e && e.agentId) note($, 'turn.step', () => X.fromStep(e, r));
+    note($, 'turn.step', () => X.fromStep(e, r));
     return r;
   });
   on('session.measure', ($, e, next) => { note($, 'session.measure', () => X.fromMeasure(e)); return next(e); });

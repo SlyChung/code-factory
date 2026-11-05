@@ -23,14 +23,14 @@ test('(f) a real Unix socket server receives the exact expected lines in order (
     const s = m[0].session;
     assert.match(s, /^[0-9a-f]{24}$/);
     assert.deepEqual(m, [
-      { v: 1, event: 'hello', session: s, agent: 'pipeworks', model: 'Opus' },
+      { v: 1, event: 'hello', session: s, agent: 'pipeworks', model: 'Opus', start: true },   // v1.4: a real start
       { v: 1, event: 'state', session: s, state: 'idle' },
-      { v: 1, event: 'context', session: s, tokens: { input: 0, output: 0 }, context_limit: 160000, context_limit_kind: 'compaction' },
+      { v: 1, event: 'context', session: s, tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, context_limit: 160000, context_limit_kind: 'compaction' },
       { v: 1, event: 'rate_limit', session: s, window: 'seven_day', pct: 9 },
       { v: 1, event: 'state', session: s, state: 'working' },
-      { v: 1, event: 'tool', session: s, tool: 'Bash', call: 1 },
+      { v: 1, event: 'tool', session: s, tool: 'Bash', call: 1, activity: 'other' },   // v1.4: its category
       { v: 1, event: 'tool_done', session: s, call: 1 },
-      { v: 1, event: 'tool', session: s, tool: 'TodoWrite', call: 2 },
+      { v: 1, event: 'tool', session: s, tool: 'TodoWrite', call: 2, activity: 'other' },
       { v: 1, event: 'task', session: s, title: 'Write parser', done: 1, total: 3 },
       { v: 1, event: 'tool_done', session: s, call: 2 },
       { v: 1, event: 'subagent_start', session: s, subagent: 'a1', name: 'Explore' },
