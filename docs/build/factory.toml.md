@@ -246,6 +246,7 @@ conversion; the explicit project form still runs on 3.10.
 | `token_weights` | `{input=1, output=5, cache_read=0.1, cache_write=1.25}` (v15) | same |
 | `history_retention_days` | 0 (v15: keep everything; a number of days prunes History's tables) | 0 |
 | `ledger_retention_days` | 0 (v15: the ledger is kept; a number of days prunes it) | 0 |
+| `handled` | true (v15.2: the Mail screen's Handled button moves the owner's letter to his `handled/`; false answers 403) | true |
 
 The usage target the monitor draws is `gate.threshold`; it no longer keeps its own 87.
 

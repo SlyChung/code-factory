@@ -167,6 +167,42 @@ class MailSource:
         vis = [k for _, _, k in un[:self.max_unhandled]] + [k for _, _, k in ha[:self.max_handled]]
         return vis, len(un), len(ha), len(win)
 
+    def mark_handled(self, mid):
+        """v15.2 (K4): move the owner's letter <mid>.md, and its package folder <mid>/ if it has one, into his
+        handled/, as the mailroom's handled() does. -> "moved" | "unknown" | "already". Only a regular file at the
+        mailbox's root, by a name the mail reader accepts; nothing is moved over what handled/ holds; never a link."""
+        if not NAME_RE.fullmatch(mid + ".md") or mid.startswith("."):
+            return "unknown"
+        src = os.path.join(self.dir, mid + ".md")
+        hd = os.path.join(self.dir, "handled")
+        dst = os.path.join(hd, mid + ".md")
+        try:
+            st = os.lstat(src)
+        except OSError:
+            return "already" if os.path.lexists(dst) else "unknown"
+        if not stat.S_ISREG(st.st_mode):
+            return "unknown"
+        moves = [(src, dst)]
+        pkg = os.path.join(self.dir, mid)
+        if os.path.isdir(pkg) and not os.path.islink(pkg):
+            moves.append((pkg, os.path.join(hd, mid)))
+        if any(os.path.lexists(d) for _, d in moves):
+            return "already"
+        if os.path.islink(hd):
+            return "unknown"
+        os.makedirs(hd, exist_ok=True)
+        for s_, d in moves:
+            os.rename(s_, d)              # same filesystem: atomic, no copy
+        return "moved"
+
+    def message(self, mid):
+        """The visible message of that id, or None."""
+        with self.lock:
+            for key, msg in self._bodies.items():
+                if msg["id"] == mid:
+                    return msg
+        return None
+
     def refresh(self):
         """Rescan both directories; read only new or changed files (and, when a letter re-enters the visible set, that
         one letter again). -> the messages that are new or changed in the visible set (empty on the first call: the
