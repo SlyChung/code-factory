@@ -115,6 +115,10 @@
     clear(b.main);
     var cols = H.columns(P, W), sel = P.ups.filter(function (u) { return u.d === S.sel; })[0] || null;
     var cmp = sel ? H.comparison(P, sel) : null;
+    // v15.1: a collector part that keeps failing, first, so the owner need not read the terminal to learn of it
+    if (P.failing && P.failing.length) b.main.appendChild(append(el("div", "hb-failing", null), P.failing.map(function (f) {
+      return el("p", null, f);
+    })));
     append(b.main, [headline(P, W), daily(P, W, cols, sel, cmp),
       append(el("div", "hb-duo"), [routingPanel(P, W), conventionsPanel(P, W)]), upgradesPanel(P, sel),
       el("p", "hb-foot", (S.doc && S.doc.sample ? "Sample data is synthetic. Its period averages reproduce the 10-12 audit. " : "") +

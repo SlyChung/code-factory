@@ -518,9 +518,11 @@ class HealthSource:
     store (open items per day), or None. exclude: names whose letters (sent by or to them) are left out, for the
     with/without check (one sender's effect on the figures)."""
 
-    def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=(), kit_status=None):
+    def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=(), kit_status=None,
+                 failing=None):
         self.root, self.tz, self.vault, self.store, self.clock = root, tz, vault, store, clock
         self.kit_status = kit_status   # v14 (K6): -> how far the factory is behind the kit's tags (bin/fleetkit.behind)
+        self.failing = failing         # v15.1: -> the collector's parts that keep failing, [{source, since, error}]
         self._roster = roster
         self.exclude = set(exclude)
         self.lock = threading.Lock()
@@ -726,6 +728,10 @@ class HealthSource:
         out = dict(doc)
         out["days"] = [dict(r, open=opens[r["d"]][0], oldest=opens[r["d"]][1]) if r["d"] in opens else r for r in doc["days"]]
         out["now"] = self._now().replace(microsecond=0).isoformat()
+        try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
+            out["failing"] = list(self.failing()) if self.failing else []
+        except Exception:
+            out["failing"] = []
         try:
             return 200, select(out, query)
         except ValueError as e:
