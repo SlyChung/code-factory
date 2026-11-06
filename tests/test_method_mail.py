@@ -187,6 +187,25 @@ class TestMillwrightLetters(unittest.TestCase):
                 self.assertIn(needle, text)
 
 
+class TestMillwrightRunRequest(unittest.TestCase):
+    """v15.2, K6: the millwright may file a run request, `batch: fix`, naming its issues letter; its charter says
+    when, in one line each, and what it never does through the owner."""
+
+    def test_the_charter_says_when(self):
+        text = " ".join((REPO / "agents" / "millwright" / "charter.md").read_text().split())
+        for needle in ("`batch: fix`", "`letter:`", "the diff, verbatim, as the block", "reading back the root-owned parts",
+                       "`sudo` only where a file is root's", "a fix the owner approved that needs root",
+                       "Never** to do through the owner"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_the_template_and_the_readme(self):
+        tpl = (MAIL / "templates" / "run-request.md").read_text()
+        self.assertIn("letter:", tpl)
+        self.assertIn("the millwright", tpl)
+        self.assertIn("the millwright", (MAIL / "README.md").read_text().split("`run-request.md`", 1)[1].split("\n", 1)[0])
+
+
 class TestWorkingWithTheOwner(unittest.TestCase):
     """v14, K3: design is finished before a goal opens; the build asks nothing; one letter a day, the digest."""
 

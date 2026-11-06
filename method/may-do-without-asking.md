@@ -20,7 +20,7 @@ adds its own rows on the page your overlay names; it may add, and it may narrow.
 | **Brief a subagent** for work inside your crew (trades): `test-maker`, `implementation`, `review`, `triage`. **Each has a named `Agent(...)` allow rule in your settings, so the spawn prompts no one** | the brief states what not to run as a command exclusion, not as prose; the code stage only once the orchestrator has released it |
 | **Take the default you named in a letter** when nobody has answered | only if one edit can undo it |
 | **Write a letter to the factory's `issues` mailbox** about the hooks, the fence or the kit (`a fix in the kit`), or a stale line of your own rules (`a rules edit`) | a report, never a fix |
-| **File a run request** for a command you may not run (trades and the inspector) | one purpose per request; never a script |
+| **File a run request** for a command you may not run (trades and the inspector; the millwright, `batch: fix` only) | one purpose per request; never a script |
 
 ## Still the owner's, and only these
 

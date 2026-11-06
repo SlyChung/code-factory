@@ -8,9 +8,10 @@ into a terminal for anyone, and what runs is exactly what the owner read.
 A request is front matter and one command block, nothing else:
 
     ---
-    task: clock-t2                  the board's task (the name carries it too)
-    wo: 7                           the work order, or none (the name carries it when there is one)
-    from: builders                  the sender: a trade or the inspector, and the name's sender
+    task: clock-t2                  the board's task (the name carries it too); none for the millwright's
+    wo: 7                           the work order, or none (the name carries it when there is one); none for the millwright's
+    from: builders                  the sender: a trade, the inspector or the millwright, and the name's sender
+    letter: <name>                  v15.2: the millwright's only, and required: the issues letter the job came from
     purpose: one line: why
     cwd: /an/absolute/folder        one folder
     user: root                      one user; root and any other user than the owner's go through sudo
@@ -52,7 +53,7 @@ import unicodedata
 BIN = os.path.dirname(os.path.abspath(__file__))
 
 FIELDS = ("task", "wo", "from", "purpose", "cwd", "user", "changes", "undo", "batch")
-OPTIONAL = ("output", "notify", "id", "kind", "check")
+OPTIONAL = ("output", "notify", "id", "kind", "check", "letter")   # v15.2 (K6): letter, the millwright's only
 # v14 (K4): setup comes in two batches per goal, <goal>-open and <goal>-close; anything else is a fault fix, `fix`
 BATCH_RE = re.compile(r"(?:[a-z0-9]+-)+g[0-9]+-(?:open|close)|fix")
 KINDS = ("environment", "install", "reinstall", "test", "other")
@@ -63,7 +64,9 @@ FENCE_RE = re.compile(r"^(```|~~~)[A-Za-z0-9_+-]*$")
 OUTPUT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 RUN_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 SUDO_RE = re.compile(r"(^|[\s;&|(`$])sudo(\s|$)")
-SENDER_TYPES = ("trade", "inspector")
+SENDER_TYPES = ("trade", "inspector", "millwright")
+# v15.2 (K6): the millwright's request has no task or work order; it names its issues letter and is a fault fix
+WRIGHT_OPTIONAL = ("task", "wo")
 
 
 def lib():
@@ -223,7 +226,10 @@ def parse(config, path):
         if key in fields:
             raise Invalid("more than one %s: one request has one of each; a second one is a second request" % key)
         fields[key] = value
-    missing = [f for f in FIELDS if not fields.get(f)]
+    wright = (config.agents.get(fields.get("from")) or {}).get("type") == "millwright"
+    missing = [f for f in FIELDS if not fields.get(f) and not (wright and f in WRIGHT_OPTIONAL)]
+    if wright and not fields.get("letter"):
+        missing.append("letter: (the issues letter the job came from)")
     if missing:
         raise Invalid("missing %s" % ", ".join(missing))
     body = [l for l in lines[close + 1:]]
@@ -244,14 +250,23 @@ def parse(config, path):
         raise Invalid("from: %s, but the name's sender is %s" % (fields["from"], named["sender"]))
     sender = config.agents.get(fields["from"])
     if sender is None or sender["type"] not in SENDER_TYPES:
-        raise Invalid("from: %s: only trades and the inspector file run requests" % fields["from"])
-    if fields["task"] != named["task"]:
-        raise Invalid("task: %s, but the name carries %s" % (fields["task"], named["task"]))
-    wo = None if fields["wo"] == "none" else fields["wo"]
+        raise Invalid("from: %s: only trades, the inspector and the millwright file run requests" % fields["from"])
+    if wright:
+        if fields["batch"] != "fix":
+            raise Invalid("batch: %s: the millwright files batch: fix only" % fields["batch"])
+        box = os.path.join(config.correspondence, config.mailbox(fields["from"]))
+        if mailnames.parse(fields["letter"]) is None or not any(
+                os.path.isfile(os.path.join(box, sub, fields["letter"])) for sub in ("", config.layout["handled"])):
+            raise Invalid("letter: %s is not in %s, the millwright's inbox" % (fields["letter"], config.mailbox(fields["from"])))
+    elif "letter" in fields:
+        raise Invalid("letter: belongs to the millwright's request; a trade's or the inspector's names its task")
+    if fields.get("task") != named["task"] and (fields.get("task") or not wright):
+        raise Invalid("task: %s, but the name carries %s" % (fields.get("task"), named["task"]))
+    wo = None if fields.get("wo", "none") == "none" else fields["wo"]
     if wo is not None and not re.fullmatch(r"[1-9][0-9]*", wo):
         raise Invalid("wo: %s is not a work-order number or none" % fields["wo"])
     if (int(wo) if wo else None) != named["wo"]:
-        raise Invalid("wo: %s, but the name carries %s" % (fields["wo"], "wo-%d" % named["wo"] if named["wo"] else "none"))
+        raise Invalid("wo: %s, but the name carries %s" % (fields.get("wo", "none"), "wo-%d" % named["wo"] if named["wo"] else "none"))
     if not BATCH_RE.fullmatch(fields["batch"]):
         raise Invalid("batch: %s is not <goal>-open, <goal>-close or fix" % fields["batch"])
     if "kind" in fields and fields["kind"] not in KINDS:
@@ -311,7 +326,7 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
     if isinstance(req_or_sender, dict):
         fields, named, rid = req_or_sender["fields"], req_or_sender["named"], req_or_sender["id"]
         to = [fields["from"]] + ([fields["notify"]] if fields.get("notify") and fields["notify"] != fields["from"] else [])
-        task, wo, about = fields["task"], named["wo"], "run " + named["slug"]
+        task, wo, about = fields.get("task"), named["wo"], "run " + named["slug"]
     else:
         rid, to, task, wo = req_or_sender
         to, about = [to], "run request"
@@ -323,11 +338,11 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
     if output:
         lines.append("**Output:** `%s`" % output)
     lines.append("")
-    lines.append("The output is in the log, not in this letter: a letter carries no output, which may hold data. "
-                 "Tell the orchestrator the hold has cleared.")
+    lines.append("The output is in the log, not in this letter: a letter carries no output, which may hold data. " +
+                 ("Tell the orchestrator the hold has cleared." if task else "Reply to the letter the job came from."))
     printed = []
     for stem in to:
-        box = os.path.join(config.correspondence, stem)
+        box = os.path.join(config.correspondence, config.mailbox(stem))     # v15.2: the millwright's is issues
         os.makedirs(box, exist_ok=True)
         name = mailnames.build(today, config.owner_mailbox, about, task=task, wo=wo)
         path, n = os.path.join(box, name), 2
@@ -389,7 +404,7 @@ def entries(config, owner=None):
                 entry["lines"] = visible(raw.decode("utf-8", "replace"))[0].rstrip("\n").split("\n")
         else:
             f = req["fields"]
-            entry.update(fingerprint=fingerprint(req["raw"]), task=f["task"], user=f["user"], purpose=shown(f["purpose"]),
+            entry.update(fingerprint=fingerprint(req["raw"]), task=f.get("task") or f.get("letter"), user=f["user"], purpose=shown(f["purpose"]),
                          sudo=bool(SUDO_RE.search(req["block"])), lines=preview_lines(req, owner), batch=f["batch"])
             entry["from"] = f["from"]
         out.append(entry)

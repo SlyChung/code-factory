@@ -48,7 +48,7 @@ RULES = {
     "CONFORMANCE": "only the inspector writes the vault's conformance record (<vault>/Conformance/, its own repository)",
     "VAULT_GIT": "the vault never writes its repository's git hooks or config: what git runs there would read past the read hook",
     "HOOKS_PATH": "core.hooksPath is the factory's (`factory apply` sets it): no agent writes git config by any route (git config, git -c, GIT_CONFIG_*, GIT_DIR), edits a .git/config*, or deletes a crew repository's .git",
-    "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/; nobody edits, moves or deletes one",
+    "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/, and the millwright one with `batch: fix` naming its issues letter (`letter:`), by the Write tool (v15.2); nobody edits, moves or deletes one",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
@@ -273,14 +273,18 @@ class Fence:
             if parts[0] == self.runs:
                 import mailnames
                 named = mailnames.parse(parts[-1])
-                if (self.kind in ("trade", "inspector") and len(parts) == 2 and named is not None
+                writer = self.kind in ("trade", "inspector") or (self.kind == "millwright" and real == getattr(self, "_fix_request", None))
+                if (writer and len(parts) == 2 and named is not None
                         and named["sender"] == self.agent
                         and op in ("write", "create") and not makes_directory
                         and not os.path.lexists(real) and not os.path.lexists(literal)):
                     return
                 raise Refusal("RUNS", "%s (%s) in the run-request queue; lane missed: %s" % (
                     real, op, "a NEW .md directly at %s/%s/<date>-%s-<task>[-wo-<n>]-<slug>.md" % (self.corr, self.runs, self.agent)
-                    if self.kind in ("trade", "inspector") else "only trades and the inspector file run requests"))
+                    if self.kind in ("trade", "inspector") else
+                    "the millwright files one by the Write tool, `from:` its own name, `batch: fix` and `letter:` naming "
+                    "the issues letter the job came from" if self.kind == "millwright" else
+                    "only trades, the inspector and the millwright file run requests"))
             if parts[0] == self.broadcast:
                 if op == "delete":
                     raise Refusal("BROADCAST_DELETE", "%s is in the broadcast folder; lane: edit in place only" % real)
@@ -355,6 +359,7 @@ class Fence:
             op = "write" if tool == "Write" else "modify"
             if getattr(self, "kind", None) == "millwright" and isinstance(path, str) and path:
                 self.judge_upkeep(tool, inp, path)
+                self.read_fix_request(tool, inp, path)
             self.judge(path, op)
             if getattr(self, "kind", None) == "vault":
                 self.judge_vault_content(tool, inp, path)
@@ -454,6 +459,27 @@ class Fence:
 
     def crew_claude_mds(self):
         return {os.path.join(r, "CLAUDE.md") for r in self.crew_repos()}
+
+    def read_fix_request(self, tool, inp, raw):
+        """v15.2 (K6): a run request the millwright files, read from the Write tool's content: `from:` its own name,
+        `batch: fix`, and `letter:` naming a letter. Only then may the RUNS lane take it (judge reads _fix_request)."""
+        self._fix_request = None
+        literal, real = self.resolve(raw)
+        if os.path.dirname(real) != os.path.join(self.corr, self.runs) or tool != "Write":
+            return
+        text = inp.get("content")
+        if not isinstance(text, str) or not text.startswith("---\n"):
+            return
+        front = text[4:].split("\n---", 1)[0]
+        fields = {}
+        for line in front.splitlines():
+            key, sep, value = line.partition(":")
+            if sep:
+                fields.setdefault(key.strip(), value.strip())
+        import mailnames
+        letter = mailnames.parse(fields.get("letter", ""))
+        if fields.get("from") == self.agent and fields.get("batch") == "fix" and letter is not None:
+            self._fix_request = real
 
     def judge_upkeep(self, tool, inp, raw):
         """A crew repository's CLAUDE.md, written below its first import line and nothing else: every line up to and

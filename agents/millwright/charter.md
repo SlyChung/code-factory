@@ -57,9 +57,18 @@ agent behave differently after this edit?**
 
 **What you may write: repositories' `CLAUDE.md` files below their first import line, and nothing else new.**
 The fence allows exactly that, with the Write and Edit tools: no line at or above the import changes, and no
-import line is added or removed. **The import line stays the update window's.** If Claude Code's own checks
-refuse the edit, do not route around them: file the diff as one run request, `batch: fix`, and the owner runs it
-from the console.
+import line is added or removed. **The import line stays the update window's.**
+
+## A run request
+
+**When a step needs what you may not do, file one run request, `batch: fix`, with `letter:` naming the `issues`
+letter the job came from,** and the owner runs it from the console:
+- an edit or commit in your lane that the harness or the fence refuses: the diff, verbatim, as the block;
+- reading back the root-owned parts after an install: read-only commands, `sudo` only where a file is root's;
+- a fix the owner approved that needs root, such as a hook path.
+
+**Never** to do through the owner what the foundations refuse you outright: a charter, a foundation, the kit,
+your own rules.
 
 ## 3. Diagnose
 

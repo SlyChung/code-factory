@@ -192,9 +192,9 @@ class Refusals(Console):
                      task="Clock T2")
 
     def test_who_may_file_one(self):
-        self.refused(request(cwd=self.P("builders"), user=self.user, sender="orchestrator"), "trades and the inspector",
+        self.refused(request(cwd=self.P("builders"), user=self.user, sender="orchestrator"), "trades, the inspector and the millwright",
                      sender="orchestrator")
-        self.refused(request(cwd=self.P("builders"), user=self.user, sender="ghost"), "trades and the inspector",
+        self.refused(request(cwd=self.P("builders"), user=self.user, sender="ghost"), "trades, the inspector and the millwright",
                      sender="ghost")
 
     def test_output_and_notify(self):

@@ -1123,6 +1123,20 @@ def runs():
     W("runs v10 review: no request in another agent's name", "builders", P(q + "/2026-10-29-inspector-clock-t2-x.md"), 2, "RUNS")
     W("runs v10 review: nor one with no sender to read", "builders", P(q + "/request.md"), 2, "RUNS")
     W("runs v10 review: the inspector files its own", "inspector", P(q + "/2026-10-29-inspector-clock-t2-w.md"), 0)
+    # v15.2 (K6): the millwright files a request too, only `batch: fix`, naming the issues letter, by the Write tool
+    req = ("---\nfrom: millwright\nletter: 2026-11-05-builders-the-hook-path.md\npurpose: re-point a hook path\n"
+           "cwd: /tmp\nuser: root\nchanges: a hook path\nundo: set it back\nbatch: %s\n---\n\n```sh\ntrue\n```\n")
+    name = q + "/2026-11-05-millwright-the-hook-path.md"
+    expect("runs v15.2: the millwright files a batch: fix request [millwright Write]", "millwright", "Write",
+           {"file_path": P(name), "content": req % "fix"}, 0)
+    expect("runs v15.2: but no other batch [millwright Write]", "millwright", "Write",
+           {"file_path": P(name), "content": req % "clock-g3-open"}, 2, "RUNS")
+    expect("runs v15.2: nor one that names no letter [millwright Write]", "millwright", "Write",
+           {"file_path": P(name), "content": (req % "fix").replace("letter: 2026-11-05-builders-the-hook-path.md\n", "")}, 2, "RUNS")
+    B("runs v15.2: nor one by Bash, whose text the fence cannot read", "millwright",
+      "cat > %s <<'EOF'\nx\nEOF" % P(name), 2, "RUNS")
+    W("runs v15.2: nor one in another's name", "millwright", P(q + "/2026-11-05-builders-x.md"), 2, "RUNS")
+    W("runs v15.2: a trade's request is unchanged", "builders", P(q + "/2026-11-05-builders-clock-t2-v.md"), 0)
 
 
 def hooks_path():
