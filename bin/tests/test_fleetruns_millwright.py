@@ -6,9 +6,11 @@ goes to the millwright's inbox, `issues`. A trade's request is unchanged.
     python3 -m unittest discover -s bin/tests -p 'test_fleetruns_millwright.py'
 """
 import os
+import sys
 import unittest
 
-import test_fleetruns as T
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # tests/test_bin.py loads this file by its path
+import test_fleetruns as T  # noqa: E402
 
 LETTER = "2026-11-05-builders-the-hook-path.md"
 

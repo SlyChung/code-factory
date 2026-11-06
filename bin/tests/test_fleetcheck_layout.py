@@ -22,7 +22,8 @@ import subprocess
 import sys
 import unittest
 
-from test_fleetcheck import Vault
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # tests/test_bin.py loads this file by its path
+from test_fleetcheck import Vault  # noqa: E402
 
 GOAL_OF = {"clock-t1": "clock-g1", "clock-t2": "clock-g1", "clock-t3": "clock-g2", "clock-t4": "clock-g2",
            "clock-t5": "clock-g2", "clock-t6": "clock-g2"}
