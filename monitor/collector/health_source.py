@@ -416,11 +416,11 @@ def vault_chores(vault):
     if binp not in sys.path:
         sys.path.insert(0, binp)
     import vaultnotes
-    found = vaultnotes._notes(os.path.join(vault, vaultnotes.TASKS), vault=vault)
+    found = vaultnotes.grouped_notes(os.path.join(vault, vaultnotes.TASKS), vault=vault)   # v15.2: flat or by goal
     out = set()
     for rel, path in (found if isinstance(found, list) else [])[:MAX_DECISIONS]:
         try:
-            task = vaultnotes.parse_task(vaultnotes.read_note(path), rel[:-3])
+            task = vaultnotes.parse_task(vaultnotes.read_note(path), vaultnotes.note_id(rel))
         except vaultnotes.Malformed:
             continue
         if task["component"] == VAULT_COMPONENT:
@@ -465,9 +465,8 @@ def read_upgrades(vault, decisions=None):
     try:
         if stat.S_ISDIR(os.lstat(folder).st_mode):
             src["decisions"] = "ok"
-            names = sorted(n for n in os.listdir(folder) if n.endswith(".md") and not n.startswith("."))[:MAX_DECISIONS]
-            for n in names:
-                text = _read_small(os.path.join(folder, n))
+            for path in decision_files(folder)[:MAX_DECISIONS]:
+                text = _read_small(path)
                 if text is not None and "factory:" in text.lower():
                     take(text)
     except OSError:
@@ -480,6 +479,24 @@ def read_upgrades(vault, decisions=None):
     newest_first(ups)
     src["upgrades"] = len(ups)
     return ups, src
+
+
+def decision_files(folder):
+    """v15.2 (method/vault-layout.md): the decision notes flat in the folder and in each folder below it (a goal's, or
+    Before phases), by name; a link to a folder is never followed."""
+    out = []
+    for name in sorted(os.listdir(folder)):
+        if name.startswith("."):
+            continue
+        path = os.path.join(folder, name)
+        if name.endswith(".md"):
+            out.append((name, path))
+        elif stat.S_ISDIR(os.lstat(path).st_mode):
+            try:
+                out += [(n, os.path.join(path, n)) for n in sorted(os.listdir(path)) if n.endswith(".md") and not n.startswith(".")]
+            except OSError:
+                continue
+    return [p for _, p in sorted(out)]
 
 
 def _read_small(path):
