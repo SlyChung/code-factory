@@ -470,6 +470,115 @@ def applied_path(config):
     return config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "applied.json"))
 
 
+def installs_path(config):
+    """v15.3 (K1): the record of every install, one JSON line each; the owner's, in tools_dir, never an agent's."""
+    return config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "installs.jsonl"))
+
+
+def read_installs(config):
+    """The record's lines, oldest first; a line that is not a JSON object naming a release is left out."""
+    out = []
+    try:
+        with open(installs_path(config), encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    item = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(item, dict) and RELEASE.match(str(item.get("release") or "")):
+                    out.append(item)
+    except OSError:
+        pass
+    return out
+
+
+def installed(config):
+    """-> the last install's line, or None when there is no record (a factory that installed before v15.3)."""
+    found = read_installs(config)
+    return found[-1] if found else None
+
+
+def append_install(config, line):
+    path = installs_path(config)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(line) + "\n")
+
+
+def local_now(config):
+    """-> (the time as UTC ISO, the factory's day)."""
+    import datetime
+    now = datetime.datetime.now(datetime.timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        day = now.astimezone(ZoneInfo(config.timezone)).date().isoformat()
+    except Exception:
+        day = now.date().isoformat()
+    return now.strftime("%Y-%m-%dT%H:%M:%SZ"), day
+
+
+def note_day(config, release):
+    """The day of the vault's decision note whose factory: line names release (Decisions/, flat or one folder deep, as
+    method/vault-layout.md files them), or None."""
+    folder = os.path.join(config.vault_dir, config.vault.get("decisions") or "Decisions")
+    line = re.compile(r"(\d{4}-\d\d-\d\d)[^\n]*?factory:\s*[*`_]*%s[*`_]*\s*\|" % re.escape(release), re.I)
+    paths = []
+    try:
+        for name in sorted(os.listdir(folder)):
+            path = os.path.join(folder, name)
+            if name.endswith(".md"):
+                paths.append(path)
+            elif os.path.isdir(path) and not os.path.islink(path) and not name.startswith("."):
+                paths += [os.path.join(path, n) for n in sorted(os.listdir(path)) if n.endswith(".md")]
+    except OSError:
+        return None
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                m = line.search(handle.read(2 * 1024 * 1024))
+        except OSError:
+            continue
+        if m:
+            return m.group(1)
+    return None
+
+
+def backfill(config):
+    """v15.3 (K1): a factory with no record yet gets one line, from kit_release and applied.json, marked backfilled and
+    dated from the vault's note for that release, else now. Nothing when the record exists or no release is set."""
+    if os.path.exists(installs_path(config)):
+        return None
+    release = config.kit_release
+    if not RELEASE.match(release or ""):
+        return None
+    applied = read_json(applied_path(config), {})
+    releases = applied.get("releases") if applied.get("release") == release and isinstance(applied.get("releases"), list) \
+        else [release]
+    at, day = local_now(config)
+    noted = note_day(config, release)
+    line = {"at": at, "day": noted or day, "from": None, "release": release, "releases": releases,
+            "commit": applied.get("commit"), "downgrade": False, "backfilled": True, "dated": "note" if noted else "now"}
+    append_install(config, line)
+    return line
+
+
+def record_install(config):
+    """After a read-back that passed: the install apply left pending in applied.json becomes the record's next line; with
+    nothing pending, the record is backfilled if it is missing."""
+    applied = read_json(applied_path(config), {})
+    if not applied.get("pending") or applied.get("release") != config.kit_release:
+        backfill(config)
+        return None
+    at, day = local_now(config)
+    line = {"at": at, "day": day, "from": applied.get("from"), "release": applied["release"],
+            "releases": applied.get("releases") or [applied["release"]], "commit": applied.get("commit"),
+            "downgrade": bool(applied.get("downgrade"))}
+    append_install(config, line)
+    write_json(applied_path(config), {k: v for k, v in applied.items() if k != "pending"})
+    print("recorded: %s installed (%s)" % (line["release"], installs_path(config)))
+    return line
+
+
 def read_json(path, default):
     try:
         with open(path, encoding="utf-8") as handle:
@@ -501,9 +610,11 @@ def behind(config, kit=None):
     """How far the factory is behind the kit checkout's newest tag: {release, latest, behind, missed: [{release,
     title}]}. `factory status` and the monitor's Health show it."""
     found = tags(kit)
-    current = config.kit_release
+    last = installed(config)                     # v15.3: the release the record says is installed, else kit_release
+    current = last["release"] if last else config.kit_release
     missed = [t for t in found if number(t) > number(current)]
-    return {"release": current, "latest": found[-1] if found else None, "behind": len(missed),
+    return {"release": current, "installed_on": last.get("day") if last else None,
+            "latest": found[-1] if found else None, "behind": len(missed),
             "missed": [{"release": t, "title": title_of(t, kit)} for t in missed]}
 
 
@@ -747,6 +858,7 @@ def apply_release(argv, ctx, config):
     if len(args) != 1 or not RELEASE.match(args[0]):
         refuse("usage: kit vN or vN.M [--yes] [--downgrade]  |  kit verify")
     release = args[0]
+    backfill(config)                             # v15.3: the release this run starts from, if the record is missing
     older = RELEASE.match(config.kit_release or "") and number(release) < number(config.kit_release)
     if older and not downgrade:
         refuse("%s is older than this factory's %s. Going back applies only %s's own changes and undoes nothing of the "
@@ -905,13 +1017,17 @@ def apply_release(argv, ctx, config):
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))
-    write_json(applied_path(config), {"release": release, "releases": releases})
+    # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
+    write_json(applied_path(config), {"release": release, "releases": releases, "from": config.kit_release,
+                                      "commit": ctx.commit, "downgrade": bool(older), "pending": True})
     if changes:
         window = write_window(config, release, millwright, changes, time.time(), releases)
         spawn_millwright(config, millwright, release, window)
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
-        print("installed %s" % release)
+        print("installed %s; reading it back" % release)
+        config.kit_release = release
+        verify([], ctx, config)
 
 
 def window_releases(path):
@@ -923,6 +1039,8 @@ def window_releases(path):
 def verify(argv, ctx, config):
     refuse = lib().refuse
     path = window_path(config)
+    if not os.path.exists(path):
+        backfill(config)       # v15.3: never while a window is open, when kit_release may name a release not read back
     window = True
     try:
         with open(path, encoding="utf-8") as handle:
@@ -996,8 +1114,9 @@ def verify(argv, ctx, config):
         os.remove(path)
         print("window closed")
     if failures:
-        raise lib().Failed("%d check(s) failed%s. Fix by hand, or re-run the release" % (
-            len(failures), "; the window is closed" if window else ""))
+        raise lib().Failed("%d check(s) failed%s. Fix by hand, or re-run the release; the install is not recorded "
+                           "until a kit verify passes" % (len(failures), "; the window is closed" if window else ""))
+    record_install(config)
 
 
 def body(argv, ctx, config):
