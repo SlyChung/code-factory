@@ -520,13 +520,26 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
                     start = None
             if start is not None:
                 active.setdefault(orch, []).append((start, None, tid))
-    for spans in active.values():
-        spans.sort()
+    dropped = sort_spans(active)
     notes = notes_history(vault)
     return {"history": history, "done": done, "proven": proven, "tasks_done": tasks_done, "mistakes": mistakes,
             "rework_from": rework, "active": active, "letters": letters, "runs": run_list, "commits": commits,
             "requirements": notes["requirements"], "goals": notes["goals"], "reviewed": notes["reviewed"],
-            "accepted": notes["accepted"], "reruns": notes["reruns"]}
+            "accepted": notes["accepted"], "reruns": notes["reruns"], "spans_dropped": dropped}
+
+
+def sort_spans(active):
+    """Each agent's (start, end, task) spans in place, by start, then end (an open span, end None, after every closed
+    one), then task. A real board starts spans together (one commit claims several tasks; two letters share a minute),
+    so the key never compares None with a time. A span whose start is unknown is dropped, never guessed. -> how many
+    were dropped."""
+    dropped = 0
+    for agent, spans in active.items():
+        kept = [s for s in spans if s[0] is not None]
+        dropped += len(spans) - len(kept)
+        kept.sort(key=lambda s: (s[0], float("inf") if s[1] is None else s[1], s[2] or ""))
+        spans[:] = kept
+    return dropped
 
 
 def task_at(active, agent, t):
