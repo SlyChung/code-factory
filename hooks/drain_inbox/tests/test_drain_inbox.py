@@ -259,6 +259,48 @@ class TestMillwright(DrainCase):
         self.assertNotIn("NO INBOX", err)
 
 
+class TestFormat(DrainCase):
+    """v15.2 (K5): an agent that filed a letter today not in the protocol's header block (YAML front matter, or none)
+    is shown the template path, once per letter; the letter stays as it is. Every agent, the vault and the millwright
+    included."""
+
+    def setUp(self):
+        super().setUp()
+        import datetime
+        self.today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+
+    def wright(self):
+        f = self.factory(mail=False, extra_toml='\n[agents.wright]\ntype = "millwright"\n')
+        os.makedirs(os.path.join(f.root, "mail", "issues", "handled"))
+        os.makedirs(os.path.join(f.root, "mail", "owner", "handled"))
+        return f
+
+    def test_a_front_matter_letter_brings_the_template_path_once(self):
+        f = self.wright()
+        path = f.letter("%s-wright-install-report.md" % self.today, "---\nfrom: wright\nto: owner\nsubject: x\n---\n\nBody\n",
+                        folder=os.path.join(f.root, "mail", "owner"))
+        before = f.snapshot()
+        code, err = f.run(agent="wright")
+        self.assertEqual(code, 2, err)
+        self.assertIn(os.path.basename(path), err)
+        self.assertIn("not in the protocol's header block", err)
+        self.assertIn(os.path.join(f.kit, "mail", "templates"), err)
+        self.assertEqual(f.run(agent="wright")[0], 0, "once per letter")
+        self.assertEqual(f.snapshot(), before, "the letter stays as it is")
+
+    def test_a_letter_in_the_protocol_s_block_brings_nothing(self):
+        f = self.wright()
+        f.letter("%s-wright-install-report.md" % self.today, "**From:** wright\n**To:** owner\n**Asking for:** awareness\n",
+                 folder=os.path.join(f.root, "mail", "owner"))
+        self.assertEqual(f.run(agent="wright")[0], 0)
+
+    def test_another_day_s_or_another_sender_s_brings_nothing(self):
+        f = self.wright()
+        f.letter("2026-01-02-wright-old.md", "---\nfrom: wright\n---\n", folder=os.path.join(f.root, "mail", "owner"))
+        f.letter("%s-builders-x.md" % self.today, "---\nfrom: builders\n---\n", folder=os.path.join(f.root, "mail", "owner"))
+        self.assertEqual(f.run(agent="wright")[0], 0)
+
+
 class TestMissing(DrainCase):
     def test_no_inbox_is_loud(self):
         code, err = self.factory().run(agent="nobody")

@@ -88,6 +88,26 @@ def read_capped(path):
     return text + TRUNCATED if cut else text
 
 
+_FM_KEYS = {"from": "from", "subject": "subject", "date": "date", "asking for": "asking", "asking_for": "asking"}
+
+
+def front_matter(text):
+    """v15.2 (K5): the from, subject, date and asking-for of a letter that opens with a YAML block (`---` ... `---`)
+    in place of the protocol's header block, so the owner never sees a blank letter. -> {} when it has none."""
+    lines = text.lstrip("\ufeff").split("\n")
+    if not lines or lines[0].strip() != "---":
+        return {}
+    found = {}
+    for line in lines[1:HEADER_LINES]:
+        if line.strip() == "---":
+            return found
+        k, sep, v = line.partition(":")
+        key = _FM_KEYS.get(k.strip().lower())
+        if sep and key and key not in found:
+            found[key] = v.strip().strip("'\"")
+    return {}
+
+
 def build_message(stem, text, mtime, handled, tz):
     """The Message object for one letter. Headers are looked for in the first HEADER_LINES lines only."""
     found = {}
@@ -96,6 +116,8 @@ def build_message(stem, text, mtime, handled, tz):
             m = rx.match(line.strip())
             if m and key not in found:
                 found[key] = m.group(1)
+    if not found:
+        found = front_matter(text)       # v15.2 (K5): a letter written with YAML front matter still shows who and what
     sender = plain(found.get("from", ""), 64)
     subject = plain(found.get("subject", ""), 200) or "(no subject)"
     mt = datetime.datetime.fromtimestamp(mtime, tz).replace(microsecond=0)

@@ -148,6 +148,28 @@ class Parsing(MailBase):
         self.assertEqual(s.status(), {"ok": False, "error": "no mail directory"})
 
 
+class FrontMatter(MailBase):
+    """v15.2 (K5): a letter written with YAML front matter in place of the protocol's header block shows its sender,
+    subject and ask, so the owner never sees a blank letter from no one."""
+
+    def test_a_front_matter_letter_shows_who_and_what(self):
+        self.put("2026-11-05-millwright-install-report.md",
+                 "---\nfrom: millwright\nto: amelia\nsubject: \"v15 installed\"\ndate: 2026-11-05\n"
+                 "asking for: awareness, no action\n---\n\nThe report.\n")
+        src = self.src()
+        src.refresh()
+        m = src.messages()[0]
+        self.assertEqual((m["from"], m["subject"], m["tag"]), ("millwright", "v15 installed", "awareness, no action"))
+
+    def test_the_protocol_s_block_still_wins_and_a_bare_letter_stays_blank(self):
+        self.put("2026-11-05-vault-a.md", "**From:** vault\n**Subject:** S\n\n---\nfrom: other\n---\n")
+        self.put("2026-11-05-vault-b.md", "Just text.\n")
+        src = self.src()
+        src.refresh()
+        got = {m["id"]: (m["from"], m["subject"]) for m in src.messages()}
+        self.assertEqual(got, {"2026-11-05-vault-a": ("vault", "S"), "2026-11-05-vault-b": ("", "(no subject)")})
+
+
 class Changes(MailBase):
     def test_initial_load_is_silent_new_and_moved_files_are_one_event_each(self):
         self.put("one.md")

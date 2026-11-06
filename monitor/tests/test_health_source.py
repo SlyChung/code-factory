@@ -663,6 +663,22 @@ class Stems(Base):
              "mail_id": None}])
         self.assertNotIn("order", json.dumps(src.doc["stemLetters"]), "no slug of a letter outside the owner's mailbox")
 
+    def test_v15_2_a_letter_not_in_the_protocol_s_block_is_counted_and_listed_by_sender(self):
+        # v15.2 (K5): the millwright's first letters had YAML front matter; Health counts them as it counts wrong stems
+        self.letter("vault/2026-10-11-orchestrator-clock-t2-claim.md", "a vault update: claimed")
+        self.put("issues/2026-10-11-orchestrator-install-report.md",
+                 "---\nfrom: orchestrator\nto: owner\nsubject: SUBJ-CANARY\n---\n\nBODY-CANARY\n")
+        self.put("amelia/2026-10-11-orchestrator-install-done.md", "---\nfrom: orchestrator\nsubject: x\n---\n\nBody\n")
+        self.put("vault/2026-10-11-pipeworks-a-note.md", "Just a line of text.\n")
+        self.assertEqual(self.days()["2026-10-11"]["badFormat"], 3)
+        src = self.source()
+        src.compute()
+        self.assertEqual(src.doc["formatLetters"], [
+            {"d": "2026-10-11", "sender": "orchestrator", "to": "amelia", "mail_id": "2026-10-11-orchestrator-install-done"},
+            {"d": "2026-10-11", "sender": "orchestrator", "to": "issues", "mail_id": None},
+            {"d": "2026-10-11", "sender": "pipeworks", "to": "vault", "mail_id": None}])
+        self.assertNotIn("CANARY", json.dumps(src.doc))
+
     def chore(self, tid, component):
         write(os.path.join(self.vault, "Board", "Tasks", tid + ".md"),
               '---\ntype: chore\nid: %s\ngoal: "[[clock-g2]]"\ncomponent: %s\nrank: 1\nstate: claimed\ntags: [chore]\n---\n\n'

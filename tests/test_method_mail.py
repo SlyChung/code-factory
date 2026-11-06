@@ -25,7 +25,7 @@ PAGES = (
     "working-with-the-owner.md",
     "vault-layout.md",
 )
-TEMPLATES = ("done.md", "blocked.md", "work-order.md", "report.md", "question.md", "issue.md")
+TEMPLATES = ("done.md", "blocked.md", "work-order.md", "report.md", "question.md", "issue.md", "install-report.md")
 PAGE_WORDS = 2000  # a method page or the protocol
 HEADER = ("**From:**", "**To:**", "**Date:**", "**Subject:**", "**Asking for:**")
 
@@ -168,6 +168,23 @@ class TestUpkeepCommit(unittest.TestCase):
         for rel in ("agents/millwright/charter.md", "method/how-the-factory-works.md"):
             with self.subTest(page=rel):
                 self.assertIn(self.FORM, " ".join((REPO / rel).read_text().split()))
+
+
+class TestMillwrightLetters(unittest.TestCase):
+    """v15.2, K5: the millwright's first letters had YAML front matter. Its charter names the template for its install
+    report and its bug reports, and says a reply opens with the same block."""
+
+    def test_the_charter_names_its_templates(self):
+        text = " ".join((REPO / "agents" / "millwright" / "charter.md").read_text().split())
+        for needle in ("`mail/templates/install-report.md`", "`mail/templates/issue.md`", "header block", "a reply"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_the_install_report_template(self):
+        text = (MAIL / "templates" / "install-report.md").read_text()
+        for needle in ("**Asking for:** awareness, no action", "**Release:**", "read back", "half-done"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
 
 
 class TestWorkingWithTheOwner(unittest.TestCase):

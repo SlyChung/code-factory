@@ -157,13 +157,28 @@ if [ "${NUDGE:-0}" = "1" ] && [ -d "$OWNER_INBOX" ]; then
   done < <(find "$OWNER_INBOX" "$OWNER_INBOX/$HANDLED_NAME" -maxdepth 1 -type f -name "${TODAY}-${AGENT}-*.md" 2>/dev/null | sort)
 fi
 
-total=$(( ${#new_mail[@]} + ${#new_bcast[@]} + ${#new_owner[@]} ))
+# v15.2 (K5): letters this agent filed today, in any mailbox or its handled/, whose header is not the protocol's block
+# (a YAML front matter block, or none): shown with the template path once per letter. Only the first line that is not
+# blank is read, never the rest; the letter is never touched.
+new_format=()
+if [ -n "${CORR:-}" ] && [ -d "$CORR" ]; then
+  while IFS= read -r f; do
+    [ -e "$f" ] || continue
+    grep -qxF "format:$(basename "$f")" "$SEEN" && continue
+    first="$(grep -m1 -v '^[[:space:]]*$' "$f" 2>/dev/null || true)"
+    case "$first" in '**'[A-Za-z]*':**'*) continue ;; esac
+    new_format+=("$f")
+  done < <(find "$CORR" -mindepth 2 -maxdepth 3 -type f -name "${TODAY}-${AGENT}-*.md" -not -path '*/.*' 2>/dev/null | sort)
+fi
+
+total=$(( ${#new_mail[@]} + ${#new_bcast[@]} + ${#new_owner[@]} + ${#new_format[@]} ))
 [ "$total" -eq 0 ] && exit 0
 
 # Record before emitting, so a crash mid-emit cannot cause a re-surface loop.
 for f in ${new_mail[@]+"${new_mail[@]}"};  do echo "mail:$(basename "$f")"  >> "$SEEN"; done
 for f in ${new_bcast[@]+"${new_bcast[@]}"}; do echo "bcast:$(basename "$f"):$(stat -c %Y "$f")" >> "$SEEN"; done
 for f in ${new_owner[@]+"${new_owner[@]}"}; do echo "owner:$(basename "$f")" >> "$SEEN"; done
+for f in ${new_format[@]+"${new_format[@]}"}; do echo "format:$(basename "$f")" >> "$SEEN"; done
 
 emit_headers() {
   # The header block is universal: **From:** appears within the first lines of
@@ -227,6 +242,18 @@ emit_headers() {
     echo "A question for him goes to the vault, which carries it in its daily digest; an emergency"
     echo "goes to the vault too, which sends it at once. Send the vault what you asked, and say"
     echo "which letter it replaces. The letter above stays as it is: never edit or delete it."
+    echo
+  fi
+
+  if [ "${#new_format[@]}" -gt 0 ]; then
+    echo "== Letters you filed today not in the protocol's header block (${#new_format[@]}) =="
+    echo
+    for f in "${new_format[@]}"; do echo "    $f"; done
+    echo
+    echo "A letter opens with the protocol's header block, **From:**, **To:**, **Date:**, **Subject:** and"
+    echo "**Asking for:**, one per line, as the templates in $KIT/mail/templates/ show. A YAML front matter"
+    echo "block is not read as one: the owner's monitor shows such a letter from no one. Write the next one"
+    echo "from a template. The letter above stays as it is: never edit or delete it."
     echo
   fi
 

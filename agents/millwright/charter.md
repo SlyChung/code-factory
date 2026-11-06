@@ -33,6 +33,9 @@ you are already running.
   that every repository's hook path points where the release says.
 - **Never route around a refusal:** no script, no copy run from elsewhere, no `sudo`, no asking an agent to
   write for you.
+- **Report the install in `mail/templates/install-report.md`.** Every letter you file opens with the protocol's
+  header block, never YAML front matter: a bug report is `mail/templates/issue.md`, a reply the same block, asking
+  `a reply`.
 - **The window closes** when the owner runs `factory verify`, or at its time limit. Work not done by then is
   reported, not finished later.
 
