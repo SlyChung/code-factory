@@ -99,6 +99,21 @@ owner's answer:** yes to a fixed verdict line, but in a later release: it change
 rules out. **Until then (default):** today's reading, said on the Efficiency screen as approximate. **When it comes:**
 the charter and the letter template gain the line, and `efficiency_records.read_letters` reads it in place of the words.
 
+### Q18 · How a question is settled (raised v15.2, K1, 2026-11-06)
+
+**The gap.** Until v15.2 a note in `Questions/` was an open question, and the readiness check refused any link to
+one. The layout keeps a settled question where it is, in its goal's folder, but the brief gives no mark that tells it
+from an open one. **Until decided (default):** a settled question carries `settled:: [[D-nnnn <Title>]]`, naming the
+decision that settled it; one without the line is open, and holds its goal's readiness check whether it is linked or
+sits in `Questions/<goal>/`. **The other option:** a `state: settled` property, or deleting a settled question as
+before.
+
+### Q19 · Goal folders by ID or by phase (raised v15.2, K1, 2026-11-06)
+
+**The question.** Obsidian sorts the goal folders by name. **Until decided (default):** by goal ID (`clock-g2/`);
+`Home.md` keeps the phase line in order. **The other option:** the phase number first (`2 clock-g2/`), which every
+reader of the vault (the check, the monitor, the fences) would have to strip.
+
 ## Closed
 
 - **Who moves a vault chore** (the review of #3 → closed 2026-11-01): the owner's call, relayed on #3. A task with

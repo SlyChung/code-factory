@@ -339,6 +339,44 @@ class TestChangelogV15_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v15.1.toml").exists())
 
 
+class TestChangelogV15_2(unittest.TestCase):
+    """The v15.2 point release's CHANGELOG entry: a vault you can browse, and the faults of the first v15 night. The
+    vault's, the inspector's and the millwright's charters change; no agent's settings do, so there is no manifest."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v15.2\n", 1)[1].split("\n## v15.1\n", 1)[0] if "\n## v15.2\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v15.2", "2026-11-06")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-06 factory: v15\.2 \| A vault you can browse, and the first v15 night's faults \| "
+                               r"kind: not mail \(vault\) \| status: in force$")
+
+    def test_the_entry_says_what_changed_the_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v15.2 section above ## v15.1")
+        for heading in ("### What v15.2 is", "### Defaults taken, each reversible", "### Upgrading from v15.1"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("method/vault-layout.md", "layout.ungrouped", "layout.path-link", "layout.goal",
+                       "layout.decision-goal", "`settled::`", "git mv", "Conformance/", "`git -C <repo> commit -m",
+                       "monitor.handled", "install-report.md", "front matter", "`batch: fix`", "`letter:`",
+                       "no `upgrades/v15.2.toml`", "`factory apply kit v15.2`", "restart the vault, the inspector and the millwright",
+                       "reorganization prompt"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest_for_v15_2(self):
+        self.assertFalse((UPGRADES / "v15.2.toml").exists())
+
+
 class TestManifestV14(unittest.TestCase):
     """v14 changes the millwright's settings: a standing session that drains its issues mailbox (K2)."""
 
