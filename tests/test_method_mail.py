@@ -158,6 +158,18 @@ class TestVaultLayout(unittest.TestCase):
                 self.assertIn("vault-layout.md", (REPO / rel).read_text())
 
 
+class TestUpkeepCommit(unittest.TestCase):
+    """v15.2, K3: the millwright commits its own rules edit in exactly one form, which the fence allows and the
+    charter and the method page name."""
+
+    FORM = '`git -C <repo> commit -m "<message>" -- CLAUDE.md`'
+
+    def test_the_charter_and_the_method_page_name_the_one_form(self):
+        for rel in ("agents/millwright/charter.md", "method/how-the-factory-works.md"):
+            with self.subTest(page=rel):
+                self.assertIn(self.FORM, " ".join((REPO / rel).read_text().split()))
+
+
 class TestWorkingWithTheOwner(unittest.TestCase):
     """v14, K3: design is finished before a goal opens; the build asks nothing; one letter a day, the digest."""
 

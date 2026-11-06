@@ -1347,8 +1347,20 @@ def v14_upkeep():
     B("v14 upkeep: nobody else does", "builders", "mv %s %s" % (
         P(issues + "/2026-11-03-builders-stale-line.md"), P(issues + "/handled/x.md")), 2)
     W("v14 upkeep: a trade files a letter to issues", "builders", P(issues + "/2026-11-03-builders-another.md"), 0)
-    B("v14 upkeep: the millwright commits in the crew repository", m, "git -C %s commit -m 'rules: re-point a citation'"
-      % P("builders"), 0)
+    # v15.2, K3: exactly one form commits the rules edit: its CLAUDE.md as the only pathspec, by git -C
+    B("v15.2 upkeep: the millwright commits its CLAUDE.md edit by pathspec", m,
+      "git -C %s commit -m 'rules: re-point a citation, issues/2026-11-03-builders-stale-line.md' -- CLAUDE.md" % P("builders"), 0)
+    B("v15.2 upkeep: a commit with no pathspec takes whatever is staged: refused", m,
+      "git -C %s commit -m 'rules: re-point a citation'" % P("builders"), 2, "RULES_UPKEEP")
+    B("v15.2 upkeep: -a is refused", m, "git -C %s commit -a -m x -- CLAUDE.md" % P("builders"), 2, "RULES_UPKEEP")
+    B("v15.2 upkeep: -am is refused", m, "git -C %s commit -am x" % P("builders"), 2, "RULES_UPKEEP")
+    B("v15.2 upkeep: a second path is refused", m, "git -C %s commit -m x -- CLAUDE.md notes.md" % P("builders"), 2)
+    B("v15.2 upkeep: a path that is not the CLAUDE.md is refused", m, "git -C %s commit -m x -- notes.md" % P("builders"), 2)
+    B("v15.2 upkeep: staging another file is refused", m, "git -C %s add notes.md" % P("builders"), 2)
+    B("v15.2 upkeep: a message built at run time is not the lane's (the first night's refusal)", m,
+      "git -C %s commit -m \"$(cat <<'EOF'\nrules: re-point\nEOF\n)\" -- CLAUDE.md" % P("builders"), 2, "RULES_UPKEEP")
+    B("v15.2 upkeep: the cd form is not the lane's", m,
+      "cd %s && git commit -m x -- CLAUDE.md" % P("builders"), 2, "RULES_UPKEEP")
 
 
 def v15_2():

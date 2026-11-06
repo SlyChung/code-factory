@@ -52,7 +52,8 @@ someone's work is unfinished.**
 - **One literal `git` command per repository.** The write fence refuses one built in a loop.
 - **Write only in your own crew's repositories.** Another trade's is a letter to its trade.
 - **A diff that touches a `CLAUDE.md` may still be denied** by the permission classifier, and no setting
-  changes that. **That case is an `issues` letter asking `a rules edit`,** with the diff: the millwright makes it.
+  changes that. **That case is an `issues` letter asking `a rules edit`,** with the diff: the millwright makes it, and
+  commits it alone as `git -C <repo> commit -m "<message>" -- CLAUDE.md`.
 
 ## Commands you may not run
 

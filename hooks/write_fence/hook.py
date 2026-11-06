@@ -406,6 +406,7 @@ class Fence:
                 raise Refusal("UNRESOLVED", "unresolved %s: %s. The fence reads command text only; it cannot see what a script or program opens, and does not pretend to." % (u.operation, u.note))
         names = {seen.name for seen in scan.commands}
         filed = self.filings(scan) if getattr(self, "kind", None) == "vault" else set()
+        committed = self.upkeep_commit(scan) if getattr(self, "kind", None) == "millwright" else None
         for a in scan.accesses:
             if a.operation not in WRITE_OPS:
                 continue
@@ -414,9 +415,13 @@ class Fence:
                 if real in self.crew_claude_mds() or literal in self.crew_claude_mds():
                     raise Refusal("RULES_UPKEEP", "%s is a crew repository's CLAUDE.md; lane missed: the Write or Edit tool, "
                                   "whose new text the fence can read" % real)
-                # git's own writes in a crew repository, for the commit of its rules edit (v14)
-                if a.operation == "modify" and names == {"git"} | (names & {"cd"}) and real in self.crew_repos():
-                    continue
+                # git's own writes in a crew repository: only for the commit of its rules edit, in its one form (v15.2)
+                if a.operation == "modify" and "git" in names and real in self.crew_repos():
+                    if committed == real:
+                        continue
+                    raise Refusal("RULES_UPKEEP", "%s is a crew repository; lane missed: commit the rules edit alone, as "
+                                  "`git -C <repo> commit -m \"<message>\" -- CLAUDE.md`, the message plain text, nothing "
+                                  "else in the command" % real)
             self.judge(a.path, a.operation, bool(a.makes_directory))
             for dest in (a.move_to or []):
                 self.judge(dest, "create")
@@ -426,6 +431,24 @@ class Fence:
                         self.judge_vault_bash(path, op)
 
     # ---------------------------------------------------------------- v14, K2: the millwright's rules upkeep
+    def upkeep_commit(self, scan):
+        """v15.2 (K3): the one command that commits the rules edit -> the crew repository it commits in, else None:
+        `git -C <repo> commit -m "<message>" -- CLAUDE.md`, alone, the message fixed text, so the commit takes that
+        file and nothing else staged (no -a, no other path, no cd, no substitution)."""
+        seen = [c for c in scan.commands if c.name]
+        if len(seen) != 1:
+            return None
+        c = seen[0]
+        a = list(c.args)
+        if c.name != "git" or c.assigned or c.expanded or len(a) != 7:
+            return None
+        if a[0] != "-C" or a[2] != "commit" or a[3] != "-m" or a[5] != "--" or a[6] != "CLAUDE.md" or not a[4].strip():
+            return None
+        repo = os.path.realpath(os.path.join(c.cwd or "/", a[1]))
+        if repo not in self.crew_repos() or not os.path.isfile(os.path.join(repo, "CLAUDE.md")):
+            return None
+        return repo
+
     def crew_repos(self):
         return {os.path.dirname(g) for g in self.crew_gits()}
 

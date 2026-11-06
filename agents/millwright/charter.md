@@ -44,7 +44,8 @@ agent behave differently after this edit?**
 
 - **No: maintenance, and you make the edit yourself.** Re-pointing a citation to the new page or block, where the
   target exists; dropping an obsolete ID or section number; fixing a broken path; updating a release version.
-  **One commit per repository, naming the letter.** Then reply to the requester with the diff, and send the vault
+  **One commit per repository, naming the letter, in the one form the fence allows:**
+  `git -C <repo> commit -m "<message>" -- CLAUDE.md`, alone, the message plain text. Then reply to the requester with the diff, and send the vault
   `a vault update` with a line for the vault's digest.
 - **Yes: a change of meaning.** Write the diff and **ask the vault** with it, `a decision`: it puts it in the
   digest as a design question. You make nothing.
