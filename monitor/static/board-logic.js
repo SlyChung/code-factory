@@ -264,6 +264,13 @@
   //   {type: "now", main, text}               the purple Now line, always drawn
   //   {type: "empty", text}                   nothing shown under Now
   // show: {accomplished, current, planned} booleans (the toggles). Upgrades show with the accomplished.
+  // v15.3 (K2): a badge's hover, the release installed and the point releases its walk carried
+  function upTitle(u) {
+    var c = u.carried || [];
+    return u.short + " " + (u.name || u.short) + (c.length ? ", carrying " +
+      c.map(function (x) { return x.release + " " + x.title; }).join("; ") : "");
+  }
+
   function spine(doc, show) {
     show = show || { accomplished: true, current: true, planned: true };
     var day = today(doc), out = [], goals = doc.goals || [];
@@ -280,7 +287,7 @@
       past.forEach(function (p) {
         var m = p.at ? monthHeader(p.at) : "DATE UNKNOWN";
         if (m !== month) { out.push({ type: "month", text: m }); month = m; }
-        if (p.up) out.push({ type: "upgrade", up: p.up, date: [dayLabel(p.up.d), ""] });
+        if (p.up) out.push({ type: "upgrade", up: p.up, date: [dayLabel(p.up.d), ""], title: upTitle(p.up) });
         else out.push({ type: "goal", goal: p.goal, place: "accomplished", date: [p.at ? dayLabel(p.at) : "no date", "signed off"],
           marker: { kind: "filled", fill: 1, tone: "moving" } });
       });

@@ -207,6 +207,14 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
     heading above. `factory apply kit vN` sends the vault each new release's line. The page `vault.moved_paths` names,
     only when set (lines `old → new` or table rows `| old | new |`; a pair counts when the new name is a roster agent or
     the owner); an agent's old names are otherwise its `aliases` in `factory.toml`. No page is read at a default path.
+  - **v15.3: the record of installs,** `<tools_dir>/fleet/installs.jsonl`, which `factory apply kit` appends once a
+    read-back passes (never through a link; a line that is not one is skipped and counted). When it exists, each
+    install is an upgrade on its day, labelled with the release installed, with `carried`: the releases its walk applied
+    before it, each with its line from the kit checkout's `CHANGELOG.md`. A note naming an installed release gives it
+    its name, kind and moves; one naming a carried release gives nothing a tick; one for a release before the record is
+    drawn as before; any other names a release never installed, and is listed in `notInstalled` (`{short, d}`) and
+    drawn nowhere. With no record, the notes alone, as before. Health, the Roadmap, the timeline, Efficiency's
+    per-release figures and the base measures all read it this one way.
   - A day also counts `task`: the letter files whose name carries a task's or goal's ID (`hooks/mailnames.py`), the v10
     convention. "Work released by the orchestrator" is gone (v11): under v10 only the orchestrator sends work orders.
 
@@ -224,7 +232,8 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   `dist`, `words` (over distinct letters), `med`, `wl` (the day's word counts, sorted, so a window's median is exact),
   `over`, `ack`, `toA`, `ask` [hands, decision, awareness, none], `wA`, `wo`, `woTD`, `woOrch`, `snd[7]`, `mx[49]` (sender
   group × mailbox group), `ds` {session: [from it, to it]} (a key is served only when it is a mailbox name under the correspondence root; letters from any other sender fragment of a file name are counted under the single fixed key `unknown sender`, which holds a space and so cannot be a mailbox name, and the fragment itself is never served), `open`, `oldest`. `wos`: `{n, a, b, l}` per work order
-  number. `upgrades`: `{d, short, name, kind (mail | baseline | other), status ("proposed" or ""), moves, note?}`.
+  number. `upgrades`: `{d, short, name, kind (mail | baseline | other), status ("proposed" or ""), moves, note?,
+  carried?, source?, backfilled?, downgrade?}`; `notInstalled`: `[{short, d}]` (v15.3).
   `sources.mail`: counts and `ok` / `missing` only. **Privacy: no slug, subject, ask line, body, Decision Log text or path
   is ever served, logged or stored**; stderr shows `mail health failed: <exception type>` only, and the startup line
   shows counts (`health 2,617 letter files, 7 upgrades, 4 old names`).

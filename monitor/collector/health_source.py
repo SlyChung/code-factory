@@ -21,6 +21,7 @@ The mail figures are recomputed nightly (RECOMPUTE_AT, local time) and at startu
 listing) on every collector pass. The open count is recorded per day in the history store; its last value of a day is
 that day's end-of-day count. Standard library only."""
 import datetime
+import json
 import os
 import re
 import stat
@@ -478,9 +479,106 @@ def read_upgrades(vault, decisions=None):
         src["decision_log"] = "missing" if text is None else "ok"
         if text is not None:
             take(text)
+    src.update(record="off" if not site.SITE.installs else "missing", record_skipped=0, not_installed=[])
+    installs = read_installs(site.SITE.installs, src) if site.SITE.installs else None
+    if installs:
+        ups = with_record(ups, installs, changelog_rows(site.SITE.changelog), src)
     newest_first(ups)
     src["upgrades"] = len(ups)
     return ups, src
+
+
+# ------------------------------------------------------------------ v15.3 (K2): the record of installs
+MAX_INSTALLS = 5000
+DAY_RE = re.compile(r"^\d{4}-\d\d-\d\d\Z")
+
+
+def read_installs(path, src):
+    """The record's lines (fleetkit's installs.jsonl), oldest first, each {d, short, releases, backfilled, downgrade};
+    a line that is not one is left out and counted (src["record_skipped"]). A link is never followed."""
+    text = _read_small(path)
+    if text is None:
+        return None
+    src["record"] = "ok"
+    out = []
+    for line in text.splitlines()[:MAX_INSTALLS]:
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line)
+        except ValueError:
+            item = None
+        rel = item.get("releases") if isinstance(item, dict) else None
+        if not isinstance(item, dict) or not RELEASE.match(str(item.get("release") or "")) \
+                or not DAY_RE.match(str(item.get("day") or "")) or not isinstance(rel, list) \
+                or not all(isinstance(r, str) and RELEASE.match(r) for r in rel):
+            src["record_skipped"] += 1
+            continue
+        out.append({"d": item["day"], "short": item["release"], "releases": rel,
+                    "backfilled": bool(item.get("backfilled")), "downgrade": bool(item.get("downgrade"))})
+    return out
+
+
+_ROWS = {}
+
+
+def changelog_rows(path):
+    """{release: {title, kind}} from the kit checkout's CHANGELOG table (| vN | tagged | upgrade | kind | status |), read
+    once per change of the file."""
+    try:
+        key = (path, os.stat(path).st_mtime_ns)
+    except (OSError, TypeError):
+        return {}
+    if key not in _ROWS:
+        rows = {}
+        for line in (_read_small(path) or "").splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) >= 4 and RELEASE.match(cells[0]) and cells[0] not in rows:
+                rows[cells[0]] = {"title": cells[2] or cells[0], "kind": cells[3] or "kit"}
+        _ROWS.clear()
+        _ROWS[key] = rows
+    return _ROWS[key]
+
+
+def with_record(notes, installs, rows, src):
+    """The upgrades drawn when the record exists: one per install, on its day, labelled with the release installed and
+    carrying the releases its walk applied before it; a note naming that release gives it its words (name, kind,
+    moves). A note for a release the walks carried gives nothing a tick; one for a release before the record is drawn as
+    before; any other names a release never installed, and Health lists it (src["not_installed"])."""
+    covered = {r for i in installs for r in [i["short"]] + i["releases"]}
+    first = min(release_number(r) for r in covered)
+    named = {}
+    for u in sorted(notes, key=lambda u: u["d"]):
+        named[u["short"]] = u
+    out = []
+    for i in installs:
+        note, row = named.get(i["short"]), rows.get(i["short"])
+        u = {"d": i["d"], "short": i["short"], "status": "", "carried": [
+            {"release": r, "title": rows.get(r, {}).get("title", r)} for r in i["releases"] if r != i["short"]],
+            "source": "install"}
+        if note:
+            u.update(name=note["name"] or i["short"], kind=note["kind"], moves=list(note["moves"]))
+            if note.get("note"):
+                u["note"] = note["note"]
+        else:
+            kind = (row or {}).get("kind", "kit")
+            u.update(name=(row or {}).get("title", i["short"]), moves=[],
+                     kind=kind if kind in ("mail", "baseline") else "other")
+            if u["kind"] == "other":
+                u["note"] = "%s, not mail" % kind
+        for flag in ("backfilled", "downgrade"):
+            if i[flag]:
+                u[flag] = True
+        out.append(u)
+    for u in notes:
+        if u["short"] in covered:
+            continue
+        if release_number(u["short"]) < first:
+            out.append(u)
+        else:
+            src["not_installed"].append({"short": u["short"], "d": u["d"]})
+    src["not_installed"].sort(key=lambda n: (n["d"] or "", release_number(n["short"])))
+    return out
 
 
 def decision_files(folder):
@@ -715,7 +813,8 @@ class HealthSource:
                 kit = self.kit_status()
             except Exception:          # git missing, no checkout: Health goes on without the line
                 kit = None
-        doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups, "stemLetters": offending[:MAX_STEM_LETTERS],
+        doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups,
+               "notInstalled": list(src.get("not_installed") or []), "stemLetters": offending[:MAX_STEM_LETTERS],
                "formatLetters": misformed[:MAX_STEM_LETTERS],
                "kit": kit, "store": self._store_size(today),
                "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}

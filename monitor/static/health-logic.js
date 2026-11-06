@@ -39,7 +39,9 @@
         var kind = u.kind === "baseline" ? "baseline" : u.kind === "mail" ? "mail" : "other";
         return { v: RELEASE.test(u.short || "") ? u.short.slice(1) : i + 1, d: u.d, short: u.short || "", name: u.name || u.short || "", kind: kind, proposed: proposed,
           note: u.note || (kind === "other" ? "not mail" : ""), moves: (u.moves || []).filter(function (m) { return METRICS[m]; }),
-          cuts: kind !== "other" };                       // §4.8: only mail and baseline markers cut windows (proposed ones too)
+          cuts: kind !== "other",                         // §4.8: only mail and baseline markers cut windows (proposed ones too)
+          hover: (u.short || "") + " " + (u.name || u.short || "") + ((u.carried || []).length ? ", carrying " +
+            u.carried.map(function (c) { return c.release + " " + c.title; }).join("; ") : "") };
       });
     var today = null;
     days.forEach(function (r) { if (r.today) today = r; });
@@ -47,7 +49,9 @@
     return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
       stemLetters: doc.stemLetters || [], formatLetters: doc.formatLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
-      failing: failingLines(doc.failing) };
+      failing: failingLines(doc.failing),
+      // v15.3 (K2): a decision note whose factory: line names a release the record never installed
+      notInstalled: (doc.notInstalled || []).map(function (n) { return "a note for a release not installed: " + n.short + " (" + n.d + ")"; }) };
   }
   // v15.1: the collector's parts that keep failing: "efficiency: failing since 2026-11-05 14:02, TypeError" (the type only)
   function failingLines(list) {
@@ -85,6 +89,7 @@
     if (!k) return null;
     return { line: "kit " + (k.release || "none") + " · latest " + (k.latest || "none") + " · " +
       (k.behind ? k.behind + " behind" : "up to date"), missed: k.missed || [],
+      installed: k.installed_on ? "installed " + k.release + " on " + k.installed_on : null,   // v15.3: from the record
       // v15 (K6): each model trial running, with its days left
       trials: (k.trials || []).map(function (t) {
         return "trial: " + t.agent + (t.sub ? "." + t.sub : "") + " runs " + t.during + " (its own " + t.before + "), " +

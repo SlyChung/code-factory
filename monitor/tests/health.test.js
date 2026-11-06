@@ -275,3 +275,17 @@ test("v15.1: a source that keeps failing is named on Health, since when and its 
   delete d.failing;
   assert.deepEqual(H.prepare(d).failing, []);
 });
+
+test("v15.3 K2: Health says when the release was installed, lists a note for a release not installed, and each install's hover", () => {
+  const d = sample();
+  d.kit = { release: "v16", installed_on: "2026-11-05", latest: "v16", behind: 0, missed: [] };
+  d.notInstalled = [{ short: "v17", d: "2026-11-08" }];
+  d.upgrades = [{ d: "2026-11-05", short: "v16", name: "The whole version", kind: "other", status: "", moves: [],
+    carried: [{ release: "v15.1", title: "First" }] }];
+  const P = H.prepare(d);
+  assert.equal(P.kit.installed, "installed v16 on 2026-11-05");
+  assert.deepEqual(P.notInstalled, ["a note for a release not installed: v17 (2026-11-08)"]);
+  assert.equal(P.ups[0].hover, "v16 The whole version, carrying v15.1 First");
+  d.kit = { release: "v15", latest: "v16", behind: 1, missed: [] };
+  assert.equal(H.prepare(d).kit.installed, null, "a factory with no record yet says nothing more");
+});
