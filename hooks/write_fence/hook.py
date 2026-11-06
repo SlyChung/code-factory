@@ -405,6 +405,7 @@ class Fence:
             if u.operation in WRITE_OPS or u.operation == "exec":
                 raise Refusal("UNRESOLVED", "unresolved %s: %s. The fence reads command text only; it cannot see what a script or program opens, and does not pretend to." % (u.operation, u.note))
         names = {seen.name for seen in scan.commands}
+        filed = self.filings(scan) if getattr(self, "kind", None) == "vault" else set()
         for a in scan.accesses:
             if a.operation not in WRITE_OPS:
                 continue
@@ -421,7 +422,8 @@ class Fence:
                 self.judge(dest, "create")
             if getattr(self, "kind", None) == "vault":
                 for path, op in [(a.path, a.operation)] + [(d, "create") for d in (a.move_to or [])]:
-                    self.judge_vault_bash(path, op)
+                    if self.resolve(path)[1] not in filed:
+                        self.judge_vault_bash(path, op)
 
     # ---------------------------------------------------------------- v14, K2: the millwright's rules upkeep
     def crew_repos(self):
@@ -463,12 +465,33 @@ class Fence:
 
     # ---------------------------------------------------------------- v14, K3: the vault's gate and its letters
     def board_note(self, real):
-        """-> "goal" or "task" for a note in the vault's Board/Goals or Board/Tasks, else None."""
+        """-> "goal" or "task" for a note in the vault's Board/Goals or Board/Tasks, at any depth (v15.2: a task in its
+        goal's folder, and anything deeper, so a note filed where the layout has no place is still gated), else None."""
         for kind, folder in zip(("goal", "task"), BOARD):
             base = os.path.join(self.config.vault_dir, folder)
-            if os.path.dirname(real) == base and real.endswith(".md"):
+            if real.startswith(base + os.sep) and real.endswith(".md"):
                 return kind
         return None
+
+    def filings(self, scan):
+        """v15.2 (method/vault-layout.md): the board notes a vault command files into a new folder by `git mv` or `mv`,
+        same name and kind, onto no note: a move changes no state, so the gate has nothing to judge. A rename, a move
+        from outside the board or over another note stays gated."""
+        moved = {}
+        for a in scan.accesses:
+            if a.operation == "delete" and "removes its source" in a.note:
+                real = self.resolve(a.path)[1]
+                kind = self.board_note(real)
+                if kind:
+                    moved[os.path.basename(real)] = kind
+        out = set()
+        for a in scan.accesses:
+            if a.operation == "write" and a.note.startswith("mv destination"):
+                real = self.resolve(a.path)[1]
+                kind = self.board_note(real)
+                if kind and moved.get(os.path.basename(real)) == kind and not os.path.lexists(real):
+                    out.add(real)
+        return out
 
     def owner_letter(self, real):
         box = os.path.join(self.corr, self.config.owner_mailbox)

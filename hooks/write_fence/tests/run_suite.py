@@ -1351,10 +1351,47 @@ def v14_upkeep():
       % P("builders"), 0)
 
 
+def v15_2():
+    """v15.2 (method/vault-layout.md): the gate finds a task in its goal's folder, and fails closed on a board note at
+    any depth; the vault files a note into its goal's folder with `git mv`, which changes no state; the conformance
+    record's lane covers every folder below it."""
+    v = VAULT_DIR
+    task = lambda t, g, block, state: V14_TASK % {"t": t, "g": g, "block": block, "state": state, "what": "rings"}
+
+    def write(name, rel, text, code, rule=None):
+        expect(name + " [vault Write]", VAULT, "Write", {"file_path": P(rel), "content": text}, code, rule)
+
+    touch(v + "/Board/Tasks/bell-g2/bell-t7.md", task("bell-t7", "bell-g2", "bell-quiet", "planned"))
+    touch(v + "/Board/Tasks/bell-g1/bell-t8.md", task("bell-t8", "bell-g1", "bell-rings", "planned"))
+    write("v15.2 gate: a task in an unready goal's folder does not open", v + "/Board/Tasks/bell-g2/bell-t7.md",
+          task("bell-t7", "bell-g2", "bell-quiet", "open"), 2, "READY")
+    write("v15.2 gate: a task in a ready goal's folder opens", v + "/Board/Tasks/bell-g1/bell-t8.md",
+          task("bell-t8", "bell-g1", "bell-rings", "open"), 0)
+    write("v15.2 gate: a task two folders down is still gated", v + "/Board/Tasks/bell-g2/x/bell-t6.md",
+          task("bell-t6", "bell-g2", "bell-quiet", "open"), 2, "READY")
+    write("v15.2 gate: a goal in a folder is still gated", v + "/Board/Goals/x/bell-g2.md",
+          V14_GOAL % {"g": "bell-g2", "state": "working"}, 2, "READY")
+    B("v15.2 gate: a task in a goal's folder by Bash is refused", VAULT,
+      "echo x > %s" % P(v + "/Board/Tasks/bell-g1/bell-t8.md"), 2, "READY")
+    B("v15.2 layout: the vault files a task into its goal's folder with git mv", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md" % P(v), 0)
+    B("v15.2 layout: but a git mv over another board note is refused", VAULT,
+      "git -C %s mv -f Board/Tasks/bell-t2.md Board/Tasks/bell-g1/bell-t8.md" % P(v), 2, "READY")
+    touch(v + "/Design/bell-t5.md", task("bell-t5", "bell-g2", "bell-quiet", "open"))
+    B("v15.2 layout: a note moved onto the board from outside it is still gated", VAULT,
+      "git -C %s mv Design/bell-t5.md Board/Tasks/bell-g2/bell-t5.md" % P(v), 2, "READY")
+    B("v15.2 layout: so is a move that renames the note", VAULT,
+      "git -C %s mv Board/Tasks/bell-t2.md Board/Tasks/bell-g2/bell-t5.md" % P(v), 2, "READY")
+    W("v15.2 layout: the vault never writes conformance in a goal's folder", VAULT,
+      P(v + "/Conformance/bell-g1/bell-t1.md"), 2, "CONFORMANCE")
+    B("v15.2 layout: nor moves it", VAULT,
+      "git -C %s mv Conformance/bell-t1.md Conformance/bell-g1/bell-t1.md" % P(v), 2, "CONFORMANCE")
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
