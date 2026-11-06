@@ -23,6 +23,7 @@ PAGES = (
     "spec-system.md",
     "foundations.md",
     "working-with-the-owner.md",
+    "vault-layout.md",
 )
 TEMPLATES = ("done.md", "blocked.md", "work-order.md", "report.md", "question.md", "issue.md")
 PAGE_WORDS = 2000  # a method page or the protocol
@@ -125,6 +126,36 @@ class TestFoundations(unittest.TestCase):
 
     def test_the_readme_lists_it(self):
         self.assertIn("foundations.md", (METHOD / "README.md").read_text())
+
+
+class TestVaultLayout(unittest.TestCase):
+    """v15.2, K1: the vault's folders, for a person browsing in Obsidian; spec-system.md says what a note is, this
+    page where it lives. Under 1,200 words; the vault's and the inspector's charters cite it in one line each."""
+
+    def setUp(self):
+        self.path = METHOD / "vault-layout.md"
+        self.assertTrue(self.path.is_file(), "method/vault-layout.md is v15.2's page")
+        self.raw = self.path.read_text()
+        self.text = " ".join(self.raw.split())
+
+    def test_under_1200_words(self):
+        self.assertLess(len(self.raw.split()), 1200)
+
+    def test_where_each_note_lives(self):
+        for needle in ("At most one level of folders", "`Board/Goals/<goal>.md`", "`Board/Tasks/<goal>/<task>.md`",
+                       "never moves", "`Conformance/<goal>/<task>.md`", "`Questions/<goal>/<title>.md`",
+                       "`Questions/Later/`", "`git mv`", "`settled::`", "`Decisions/<goal>/D-nnnn <Title>.md`",
+                       "`Decisions/Before phases/`", "`Specs/<Area>/<Page>.md`", "`Specs/Interfaces/`",
+                       "the owner approves them as a decision note", "`Design/<goal> readiness review.md`",
+                       "Nothing moves to an archive", "Links are by note name, never by path", "`layout.path-link`",
+                       "`Specs/<Area>/<Area>.md`", "Goal folders sort by ID", "`Home.md`", "`layout.ungrouped`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_cited_by_the_vault_the_inspector_and_spec_system(self):
+        for rel in ("agents/vault/charter.md", "agents/inspector/charter.md", "method/spec-system.md", "method/README.md"):
+            with self.subTest(page=rel):
+                self.assertIn("vault-layout.md", (REPO / rel).read_text())
 
 
 class TestWorkingWithTheOwner(unittest.TestCase):

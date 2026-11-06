@@ -42,7 +42,7 @@ writes the conformance record, and **tells you when a task is done, or why it is
 ## What governs
 
 **The shared rules are the kit's `method/how-the-factory-works.md`; how the spec and the board are
-written is the kit's `method/spec-system.md`; working with the owner, the kit's
+written, `method/spec-system.md`; where each note lives, `method/vault-layout.md`; working with the owner,
 `method/working-with-the-owner.md`.** Your project's rules page, named in your overlay, adds
 this project's. **Read them before relying on any other page;** where another page disagrees, they win.
 
