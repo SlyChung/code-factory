@@ -271,6 +271,16 @@ the plugin is loaded from the kit, so there is no `upgrades/v15.toml` (agents re
 - [x] K9 · A timeline: phases and releases on History and Efficiency; 4 weeks and All.
 - [x] Release: the CHANGELOG's v15 entry, a pull request.
 
+## v15.1 · The Efficiency source survives a real board (claude_code_dev's V15.1-BRIEF, 2026-11-05)
+
+From `main` at `v15`; a fix release, no new behaviour, no `upgrades/v15.1.toml`; restart the monitor's collector.
+
+- [x] Spans sorted by a key that cannot fail; an unknown start dropped and counted; the other sorts read for the same.
+- [x] The board and the Efficiency source polled apart, each failure logged under its own name.
+- [x] Health names a part that keeps failing, since when and its type.
+- [x] A test from a board shaped like the real one, red first on v15.
+- [x] Release: the CHANGELOG's v15.1 entry, a pull request.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

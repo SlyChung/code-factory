@@ -265,6 +265,11 @@ marked `backfilled`; the ledger's first start copies the history's usage it stil
 `ledger-<day>.csv` and `base-<day>.csv` to `<tools_dir>/monitor/export/`, where a design session reads them through the
 mailroom's file tools. Health shows the history's size, its growth in the last week and the ledger's rows.
 
+**A part that keeps failing (v15.1).** The board thread polls the board and the Efficiency source apart; each failure
+is logged under its own name, by type only (`board failed: <type>`, `efficiency failed: <type>`), and one never stops
+the other. `GET /api/health` carries `failing`, `[{source, since, error}]` (the first failure's time, the type only),
+read when Health is served; the screen shows it first, and a part that answers again leaves the list.
+
 **The ledger's attribution (approximate, and the screen says so).** A session's tokens go to the activity of its last
 tool call before them (the mod sends tokens after each request, protocol v1.4); before its first call they are
 `startup`, and a subagent's before its first call `other`. A turn's `orientation` is held until the turn ends (the

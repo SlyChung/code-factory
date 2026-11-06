@@ -303,6 +303,42 @@ class TestChangelogV15(unittest.TestCase):
         self.assertFalse((UPGRADES / "v15.toml").exists())
 
 
+class TestChangelogV15_1(unittest.TestCase):
+    """The v15.1 point release's CHANGELOG entry: the Efficiency source crashed on a real board. A fix, no new
+    behaviour; no agent's files change; restart the monitor's collector."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v15.1\n", 1)[1].split("\n## v15\n", 1)[0] if "\n## v15.1\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v15.1", "2026-11-06")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-06 factory: v15\.1 \| The Efficiency source survives a real board \| "
+                               r"kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_what_broke_why_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v15.1 section above ## v15")
+        for heading in ("### What broke, and why", "### What v15.1 changes", "### Upgrading from v15"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("TypeError", "spans.sort()", "one commit", "the same minute", "efficiency failed:", "board failed",
+                       "failing since", "No agent's own files change", "restart the monitor's collector",
+                       "no `upgrades/v15.1.toml`", "`factory apply kit v15.1`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest_for_v15_1(self):
+        self.assertFalse((UPGRADES / "v15.1.toml").exists())
+
+
 class TestManifestV14(unittest.TestCase):
     """v14 changes the millwright's settings: a standing session that drains its issues mailbox (K2)."""
 

@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v15.1 | at the tag | The Efficiency source survives a real board | monitor | proposed |
 | v15 | at the tag | Token efficiency | monitor | proposed |
 | v14.2 | at the tag | Point releases, and two monitor fixes | monitor | proposed |
 | v14 | at the tag | The owner designs, the factory builds | mail | proposed |
@@ -21,6 +22,49 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v15.1
+
+The Efficiency source survives a real board, from claude_code_dev's V15.1-BRIEF: a fix release, no new behaviour.
+**No agent's own files change** and no charter changes, so there is no `upgrades/v15.1.toml`; restart the monitor's
+collector.
+
+### What broke, and why
+
+The first factory to take v15 logged a `TypeError` on every Efficiency poll (`'<' not supported between instances of
+'NoneType' and 'float'`), at `spans.sort()` in `efficiency_records.read`, and as `board failed: TypeError` on every
+board pass, since `poll_board` polled the Efficiency source after the board. `GET /api/efficiency` failed, the
+Efficiency tab showed nothing, the Roadmap's estimates were empty, and the ledger lost each row's task and rework.
+
+Each agent's active task is a list of `(start, end, task)` spans, `end` None while a span is open, and the list was
+sorted with no key: two spans with the same start were then ordered by their ends, and None cannot be compared with a
+time. A real board makes such spans every day: the vault claims several tasks in one commit, so the orchestrator's
+spans share a start, and two letters stamped the same minute do the same for a trade's or the inspector's. The tests
+had given every span a time of its own.
+
+### What v15.1 changes
+
+- **The spans are sorted by a key that cannot fail:** start, then end (an open span after every closed one), then
+  task. A span whose start is unknown is dropped and counted (`spans_dropped`), never guessed. The other sorts,
+  `min` and `max` in `efficiency_records.py`, `efficiency.py`, `base_measures.py` and the ledger's
+  (`history_store.py`) were read for the same fault: none of the rest can meet a None (the meter's readings are
+  `NOT NULL`; the requirement, goal, rerun and acceptance lists hold times and IDs only; the mistakes already sort by a
+  key that guards one).
+- **One poll's failure no longer takes the other down.** `poll_board` polls the board and the Efficiency source
+  apart; a failure is logged under the part that broke, by type only: `efficiency failed: TypeError`, never
+  `board failed`.
+- **Health names a part that keeps failing,** first on the screen: `efficiency: failing since 2026-11-05 14:02,
+  TypeError`, from its first failure, the type only, read when Health is served, not at its nightly compute. It
+  clears when the part answers again.
+- **A test from a board shaped like the real one:** three tasks claimed in one commit (one still claimed, two proposed
+  done at different times) and two work packages to one trade stamped the same minute; red on v15 with the owner's
+  `TypeError`, and now `read()` returns, the orchestrator's tokens land on its tasks, and `GET /api/efficiency` answers
+  200.
+
+### Upgrading from v15
+
+1. `git -C <kit> fetch --tags`, then **`factory apply kit v15.1`**, then `factory verify`.
+2. **Restart the monitor's collector.** No agent restarts: nothing they load changes.
 
 ## v15
 
