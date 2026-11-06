@@ -247,3 +247,14 @@ test("v15 K8: what keeping everything costs, on Health", () => {
   delete d.store;
   assert.equal(H.prepare(d).store, null);
 });
+
+// ---- v15.1: a collector part that keeps failing, shown on Health (the type only, as the other sources)
+test("v15.1: a source that keeps failing is named on Health, since when and its type", () => {
+  const d = sample();
+  d.failing = [{ source: "efficiency", since: "2026-11-05T14:02:31-05:00", error: "TypeError" }];
+  assert.deepEqual(H.prepare(d).failing, ["efficiency: failing since 2026-11-05 14:02, TypeError"]);
+  d.failing = [];
+  assert.deepEqual(H.prepare(d).failing, []);
+  delete d.failing;
+  assert.deepEqual(H.prepare(d).failing, []);
+});

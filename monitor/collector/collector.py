@@ -116,6 +116,7 @@ class App:
         self.subscribers = []
         self.stop = threading.Event()
         self._sent = {}     # event name -> last JSON broadcast by poll_once
+        self.failing = {}   # v15.1: a polled part that keeps failing -> {since, error}, its first failure and its type
         self.mail = None
         if mail_dir:
             self.mail = mail_source.MailSource(mail_dir, self.usage_src.tz)
@@ -133,7 +134,7 @@ class App:
         self.health = None
         if health_dir:
             self.health = health_source.HealthSource(health_dir, self.usage_src.tz, vault=vault_dir, store=history,
-                                                     clock=clock, kit_status=kit_status)
+                                                     clock=clock, kit_status=kit_status, failing=self.failing_sources)
             self.poll_health()      # the first compute, so /api/health answers from the start
         # The board and the roadmap (v11): a board_source.BoardSource, given the letters' verdicts and loops and the
         # fleet's agents. None = off: GET /api/board and /api/roadmap answer 503.
@@ -198,10 +199,27 @@ class App:
         return ((last or {}).get("verdicts", {}), (last or {}).get("loops", []), self.fleet.agents())
 
     def poll_board(self):
-        if self.board is not None:
-            self.board.poll()
-        if self.efficiency is not None:
-            self.efficiency.poll()      # v15: the records the ledger's task and rework come from
+        """The board, then the Efficiency source (v15: the records the ledger's task and rework come from), each on its
+        own: one's failure never stops the other, and is logged under its own name, by type only (v15.1)."""
+        for name, part in (("board", self.board), ("efficiency", self.efficiency)):
+            if part is None:
+                continue
+            try:
+                part.poll()
+            except Exception as e:     # the type only: never a note's name or content
+                sys.stderr.write("%s failed: %s\n" % (name, type(e).__name__))
+                with self.lock:
+                    was = self.failing.get(name)
+                    self.failing[name] = {"since": was["since"] if was else self.clock(), "error": type(e).__name__}
+            else:
+                with self.lock:
+                    self.failing.pop(name, None)
+
+    def failing_sources(self):
+        """v15.1: the polled parts failing now, for Health: [{source, since (ISO, its first failure), error (the type)}]."""
+        with self.lock:
+            items = sorted(self.failing.items())
+        return [{"source": n, "since": self.iso(f["since"]), "error": f["error"]} for n, f in items]
 
     def efficiency_doc(self, query):
         """GET /api/efficiency (v15). -> (status, body)."""

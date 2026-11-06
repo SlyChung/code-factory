@@ -1265,6 +1265,8 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-history .htl-tick.model, #view-efficiency .ef-tick.model { border-color: var(--wait); }
 #view-history .htl-partial, #view-efficiency .ef-partial { position: absolute; bottom: 2px; font-size: 11px; color: var(--muted);
   border-left: 2px solid var(--bad); padding-left: 4px; white-space: nowrap; }
+#view-health .hb-failing { border-left: 3px solid var(--bad); padding: 4px 10px; margin: 0 0 12px; color: var(--bad); font-size: 13px; }
+#view-health .hb-failing p { margin: 2px 0; }
 #view-efficiency .ef-tl { position: relative; height: 38px; margin-bottom: 4px; }
 #view-efficiency .ef-tick { position: absolute; top: 20px; bottom: 0; border-left: 1px dashed var(--muted); }
 #view-efficiency .ef-tick .ef-tl-l { position: absolute; left: 3px; font-family: var(--font-mono); font-size: 11px;

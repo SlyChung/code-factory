@@ -804,6 +804,41 @@ class Served(unittest.TestCase):
         self.assertEqual(err.getvalue(), "mail health failed: RuntimeError\n")
 
 
+    def test_v15_1_one_poll_s_failure_does_not_take_the_board_down_and_health_names_it(self):
+        # v15.1: the board and the Efficiency source are polled apart; a failure is logged under the part that broke,
+        # by type only, and Health shows a source that keeps failing, since when and its type
+        class Part:
+            def __init__(self, fail=None):
+                self.polls, self.fail = 0, fail
+
+            def poll(self):
+                self.polls += 1
+                if self.fail:
+                    raise self.fail("PATH-CANARY " + self.fail.__name__)
+        board, eff = Part(), Part(TypeError)
+        app = self.t.app(clock=self.clock, health_dir=self.corr, vault_dir=self.vault, board=board, efficiency=eff)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            app.poll_board()
+            self.clock.t += 60
+            app.poll_board()
+        self.assertEqual(board.polls, 2, "the board is polled whatever the Efficiency source does")
+        self.assertEqual(err.getvalue(), "efficiency failed: TypeError\nefficiency failed: TypeError\n")
+        since = app.iso(NOON)
+        self.assertEqual(app.failing_sources(), [{"source": "efficiency", "since": since, "error": "TypeError"}],
+                         "since the first failure, not the last")
+        h = Http(app)
+        self.addCleanup(h.close)
+        self.assertEqual(h.get_json("/api/health")[1]["failing"], [{"source": "efficiency", "since": since, "error": "TypeError"}])
+        board.fail, eff.fail = RuntimeError, None
+        with contextlib.redirect_stderr(io.StringIO()) as err2:
+            app.poll_board()
+        self.assertEqual(err2.getvalue(), "board failed: RuntimeError\n")
+        self.assertEqual(eff.polls, 3, "and the other way round")
+        self.assertEqual([f["source"] for f in app.failing_sources()], ["board"], "a source that answers again is cleared")
+        self.assertNotIn("CANARY", json.dumps(app.failing_sources()))
+
+
 CANARIES = ("SLUG-CANARY", "ASK-CANARY", "BODY-CANARY", "SUBJ-CANARY", "LOG-CANARY", "PATH-CANARY")
 
 

@@ -46,7 +46,15 @@
     var complete = days.filter(function (r) { return !r.today; });
     return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
       stemLetters: doc.stemLetters || [],
-      recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store) };
+      recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
+      failing: failingLines(doc.failing) };
+  }
+  // v15.1: the collector's parts that keep failing: "efficiency: failing since 2026-11-05 14:02, TypeError" (the type only)
+  function failingLines(list) {
+    return (list || []).map(function (f) {
+      var s = String(f.since || "");
+      return f.source + ": failing since " + (s.length >= 16 ? s.slice(0, 10) + " " + s.slice(11, 16) : "—") + ", " + f.error;
+    });
   }
   // v14.2 (K1): a kit release is vN or vN.M, each part 1 to 4 digits, ordered by part: v14 < v14.2 < v14.10 < v15. A name
   // that is no release sorts first. As bin/fleetkit.py's RELEASE and number().
