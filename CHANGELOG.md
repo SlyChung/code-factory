@@ -48,7 +48,8 @@ the charters are imported from the kit, read at each agent's next start.
     `git mv`, so a task's states and a requirement's proven day survive the move, and the conformance history is
     read from `Conformance/`'s own repository (v15 read it from the vault's, which ignores it).
   - **The fences:** `READY` gates a board note at any depth below `Board/`; the vault may file one by `git mv` (same
-    name, onto no note); a move onto the board from outside it, a rename, or over another note stays gated.
+    name, onto no note), the move alone: any other write to the note in the same command is judged as any Bash
+    write, and refused. A move onto the board from outside it, a rename, or over another note stays gated.
     `CONFORMANCE` already covered every folder below `Conformance/`. The millwright's list of vault pages
     (`spec-system.md`) names `Questions/` with its folders; no hook narrows its reading.
 - **K3 · The millwright commits its own rules edit, in one form:** `git -C <repo> commit -m "<message>" --

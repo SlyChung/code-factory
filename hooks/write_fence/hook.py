@@ -410,7 +410,7 @@ class Fence:
             if u.operation in WRITE_OPS or u.operation == "exec":
                 raise Refusal("UNRESOLVED", "unresolved %s: %s. The fence reads command text only; it cannot see what a script or program opens, and does not pretend to." % (u.operation, u.note))
         names = {seen.name for seen in scan.commands}
-        filed = self.filings(scan) if getattr(self, "kind", None) == "vault" else set()
+        filed, filed_paths = self.filings(scan) if getattr(self, "kind", None) == "vault" else (set(), set())
         committed = self.upkeep_commit(scan) if getattr(self, "kind", None) == "millwright" else None
         for a in scan.accesses:
             if a.operation not in WRITE_OPS:
@@ -431,9 +431,11 @@ class Fence:
             for dest in (a.move_to or []):
                 self.judge(dest, "create")
             if getattr(self, "kind", None) == "vault":
-                for path, op in [(a.path, a.operation)] + [(d, "create") for d in (a.move_to or [])]:
-                    if self.resolve(path)[1] not in filed:
-                        self.judge_vault_bash(path, op)
+                if id(a) not in filed:
+                    self.judge_vault_bash(a.path, a.operation)
+                for d in (a.move_to or []):
+                    if self.resolve(d)[1] not in filed_paths:
+                        self.judge_vault_bash(d, "create")
 
     # ---------------------------------------------------------------- v14, K2: the millwright's rules upkeep
     def upkeep_commit(self, scan):
@@ -523,24 +525,49 @@ class Fence:
         return None
 
     def filings(self, scan):
-        """v15.2 (method/vault-layout.md): the board notes a vault command files into a new folder by `git mv` or `mv`,
-        same name and kind, onto no note: a move changes no state, so the gate has nothing to judge. A rename, a move
-        from outside the board or over another note stays gated."""
-        moved = {}
+        """v15.2 (method/vault-layout.md): the destination accesses of the board notes a vault command files into a new
+        folder by `git mv` or `mv`, same name and kind, onto no note: a move changes no state, so the gate has nothing
+        to judge. Only the move's own destination is exempt, paired with a source in the same mv; any other write to
+        that path in the command stays judged (the review of #9), and a path two writes reach is exempt for neither. A
+        rename, a move from outside the board or over another note stays gated. -> (the exempt accesses' ids, their
+        paths: a plain mv's source names the same destination in its move_to)."""
+        groups, current, seen_dest = [], None, False
         for a in scan.accesses:
-            if a.operation == "delete" and "removes its source" in a.note:
+            source = (a.operation == "read" and a.note == "mv source") or (
+                a.operation == "delete" and "removes its source" in a.note)
+            dest = a.operation == "write" and a.note.startswith("mv destination")
+            if source and (current is None or seen_dest):
+                current, seen_dest = ([], []), False
+                groups.append(current)
+            if source and current is not None:
+                current[0].append(a)
+            elif dest and current is not None:
+                current[1].append(a)
+                seen_dest = True
+            else:
+                current, seen_dest = None, False
+        writes = {}
+        for a in scan.accesses:
+            if a.operation in WRITE_OPS:
+                real = self.resolve(a.path)[1]
+                writes[real] = writes.get(real, 0) + 1
+        out, paths = set(), set()
+        for sources, dests in groups:
+            moved = {}
+            for a in sources:
+                if a.operation == "delete":
+                    real = self.resolve(a.path)[1]
+                    kind = self.board_note(real)
+                    if kind:
+                        moved[os.path.basename(real)] = kind
+            for a in dests:
                 real = self.resolve(a.path)[1]
                 kind = self.board_note(real)
-                if kind:
-                    moved[os.path.basename(real)] = kind
-        out = set()
-        for a in scan.accesses:
-            if a.operation == "write" and a.note.startswith("mv destination"):
-                real = self.resolve(a.path)[1]
-                kind = self.board_note(real)
-                if kind and moved.get(os.path.basename(real)) == kind and not os.path.lexists(real):
-                    out.add(real)
-        return out
+                if kind and moved.get(os.path.basename(real)) == kind and not os.path.lexists(real) \
+                        and writes.get(real) == 1:
+                    out.add(id(a))
+                    paths.add(real)
+        return out, paths
 
     def owner_letter(self, real):
         box = os.path.join(self.corr, self.config.owner_mailbox)

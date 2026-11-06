@@ -1408,6 +1408,25 @@ def v15_2():
       "git -C %s mv Design/bell-t5.md Board/Tasks/bell-g2/bell-t5.md" % P(v), 2, "READY")
     B("v15.2 layout: so is a move that renames the note", VAULT,
       "git -C %s mv Board/Tasks/bell-t2.md Board/Tasks/bell-g2/bell-t5.md" % P(v), 2, "READY")
+    # the review of #9: only the move's own accesses are exempt; a write by Bash to the filed note in the same command
+    # is judged as any other, and a destination two writes reach is exempt for neither
+    dest = P(v + "/Board/Tasks/bell-g1/bell-t1.md")
+    B("v15.2 layout: a move then sed -i on the filed note is refused", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && sed -i 's/^state: planned/state: working/' %s"
+      % (P(v), dest), 2, "READY")
+    B("v15.2 layout: a move then a redirection onto the filed note is refused", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && echo x > %s" % (P(v), dest), 2, "READY")
+    touch(v + "/Design/bell-t1.md", task("bell-t1", "bell-g1", "bell-rings", "open"))
+    B("v15.2 layout: a second move onto the filed note, from outside the board, is refused", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && git -C %s mv -f Design/bell-t1.md "
+      "Board/Tasks/bell-g1/bell-t1.md" % (P(v), P(v)), 2, "READY")
+    B("v15.2 layout: a plain mv into the goal's folder passes", VAULT,
+      "cd %s && mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md" % P(v), 0)
+    B("v15.2 layout: two notes into the goal's folder in one git mv pass", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-t2.md Board/Tasks/bell-g1/" % P(v), 0)
+    B("v15.2 layout: two moves, one after the other, pass", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && git -C %s mv Board/Tasks/bell-t2.md "
+      "Board/Tasks/bell-g2/bell-t2.md" % (P(v), P(v)), 0)
     W("v15.2 layout: the vault never writes conformance in a goal's folder", VAULT,
       P(v + "/Conformance/bell-g1/bell-t1.md"), 2, "CONFORMANCE")
     B("v15.2 layout: nor moves it", VAULT,
