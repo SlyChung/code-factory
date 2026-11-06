@@ -113,6 +113,8 @@ DEFAULTS = {
         "token_weights": {"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25},
         "history_retention_days": 0,
         "ledger_retention_days": 0,
+        # v15.2 (K4): the Mail screen's Handled button moves the owner's letter to his handled/
+        "handled": True,
     },
 }
 

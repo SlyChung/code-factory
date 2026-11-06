@@ -48,9 +48,12 @@ kinds and old names are the `[agents.*]` tables (the millwright is left out); th
 ## Endpoints
 
 `GET /`, `/static/...`, `/api/snapshot`, `/api/mail/{id}` (full text of one letter), `/api/data-stack` (the document, or 503 with the source error),
-`/api/history?from=ISO&to=ISO&bin=N` (below), `/api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]` (mail health, below), `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` answers 403 unless `--enable-handled`; enabled, a known id
-answers 501 `{"error":"handled move not implemented"}` and an unknown id 404, changing nothing (the move into
-`handled/` is a separate reviewed change; a cross-origin `Origin` gets 403). Everything else is 404/405. No CORS headers.
+`/api/history?from=ISO&to=ISO&bin=N` (below), `/api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]` (mail health, below), `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` (v15.2) answers 403 when `monitor.handled` is off (it is on by default;
+`--enable-handled` turns it on whatever the setting); on, `{"handled": true}` moves the owner's letter, and its package
+folder if it has one, to his `handled/`, as the mailroom's `handled()` does, and answers the updated message: 404 for
+an id that is no letter at his mailbox's root (a link, a dotfile, anything that escapes it), 409 `already handled` when
+`handled/` holds it, 400 for `{"handled": false}` (a handled letter stays handled) or a bad body; a cross-origin
+`Origin` gets 403. Everything else is 404/405. No CORS headers.
 A slow SSE client whose queue overflows is disconnected, so the page re-syncs from the snapshot.
 
 ## Sign-in
@@ -464,7 +467,7 @@ link out of the vault is named (`a link out of the vault, not read`) and not rea
 
 ## Not done
 
-No move of a letter into `handled/` (POST answers 501); no persistent install (systemd or cron is the owner's); no data-stack panel; no
+No un-handling of a letter (v15.2 moves one into `handled/` only); no persistent install (systemd or cron is the owner's); no data-stack panel; no
 rate limit on ingest beyond the size limits; never run against the real meter, status command or mod in tests.
 
 ## Tests

@@ -356,6 +356,30 @@ def parse_conformance(text, nid):
 OUTSIDE = "outside"
 
 
+def grouped_notes(folder, vault=None):
+    """v15.2 (method/vault-layout.md): -> sorted [(rel inside folder, path)] of the notes flat in a folder or in one
+    folder below it (a goal's, an area's), each note ID (its file's name) once: the first found, flat before grouped,
+    so a vault part-way through its move reads as before. None or OUTSIDE as _notes."""
+    found = _notes(folder, recursive=True, vault=vault)
+    if found is None or found == OUTSIDE:
+        return found
+    out, seen = [], set()
+    for rel, path in sorted(found, key=lambda rp: (rp[0].count(os.sep), rp[0])):
+        if rel.count(os.sep) > 1:
+            continue
+        nid = os.path.basename(rel)[:-3]
+        if nid in seen:
+            continue
+        seen.add(nid)
+        out.append((rel, path))
+    return sorted(out)
+
+
+def note_id(rel):
+    """A note's ID from its path inside its folder: the file's name, whichever folder it is filed in (v15.2)."""
+    return os.path.basename(rel)[:-3]
+
+
 def _notes(folder, recursive=False, vault=None):
     """-> sorted [(rel inside folder, path)] of the .md files; None when the folder is missing; OUTSIDE when it, or a
     folder on the way to it, is a link that leads out of the vault (review of #2: only the last part was checked)."""

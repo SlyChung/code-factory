@@ -606,12 +606,33 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         if origin is not None and origin not in ("http://localhost:%d" % port, "http://127.0.0.1:%d" % port):
             return self._json(403, {"error": "cross-origin request refused"})
-        # Read-only mail: a known id is answered 501 (the move into handled/ is a separate reviewed change), an
-        # unknown one 404. Nothing is changed either way. The id from the URL is never echoed.
+        # v15.2 (K4): the owner's letter, and its package folder, move to his handled/, as the mailroom's handled()
+        # moves them. The id from the URL is never echoed; a letter is only ever one at his mailbox's root.
+        cl = (self.headers.get("Content-Length") or "").strip()
+        n = int(cl) if cl.isascii() and cl.isdigit() else -1
+        if n < 0 or n > LOGIN_MAX_BODY:
+            return self._json(400, {"error": "bad request"})
+        body = self.rfile.read(n) if n else b""
+        try:
+            doc = json.loads(body.decode("utf-8"))
+        except (ValueError, RecursionError):
+            doc = None
+        if not isinstance(doc, dict) or not isinstance(doc.get("handled"), bool):
+            return self._json(400, {"error": 'the body is {"handled": true}'})
+        if doc["handled"] is False:
+            return self._json(400, {"error": "a handled letter stays handled: the mailroom files a letter one way"})
         app = self.server.app
-        if app.mail is not None and app.mail.has(m.group(1)):
-            return self._json(501, {"error": "handled move not implemented"})
-        return self._json(404, {"error": "unknown message id"})
+        if app.mail is None:
+            return self._json(404, {"error": "unknown message id"})
+        with app.lock:
+            moved = app.mail.mark_handled(m.group(1))
+        if moved == "unknown":
+            return self._json(404, {"error": "unknown message id"})
+        if moved == "already":
+            return self._json(409, {"error": "already handled"})
+        app.poll_mail()
+        msg = app.mail.message(m.group(1))
+        return self._json(200, app._asking(msg) if msg else {"id": m.group(1), "handled": True})
 
     def _no(self):
         if self._guard():
@@ -709,6 +730,11 @@ def efficiency_of(config, vault_dir, history, app):
         export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")))
 
 
+def handled_of(args, mon):
+    """v15.2 (K4): the Mail screen's Handled button: monitor.handled (default on), or on with --enable-handled."""
+    return bool(args.enable_handled) or bool(mon.get("handled", True))
+
+
 def retention_of(args, mon):
     """v15 (K8): (history days, ledger days): the flag, else monitor.history_retention_days; the ledger's from
     monitor.ledger_retention_days. 0 keeps everything; None for a value that is neither 0 nor a number of days."""
@@ -741,7 +767,8 @@ def build_parser():
     ap.add_argument("--no-history", action="store_true", help="keep no history (GET /api/history answers 503)")
     ap.add_argument("--static-dir", default=DEFAULT_STATIC, help=argparse.SUPPRESS)
     ap.add_argument("--poll-interval", type=float, default=POLL_INTERVAL, metavar="SECONDS")
-    ap.add_argument("--enable-handled", action="store_true", help="enable POST /api/mail/{id}/handled (answers 501 for a known id, 404 otherwise: the move is not built)")
+    ap.add_argument("--enable-handled", action="store_true", help="POST /api/mail/{id}/handled on whatever monitor.handled "
+                    "says (v15.2: it moves the owner's letter to handled/; the setting is on by default)")
     ap.add_argument("--mail-dir", help="the letters for the owner (default <correspondence>/<owner.mailbox>/; read-only; "
                     "*.md here are unhandled, *.md in handled/ are handled)")
     ap.add_argument("--correspondence", metavar="DIR",
@@ -836,7 +863,7 @@ def main(argv=None):
         except (history_store.HistoryRefused, OSError, history_store.sqlite3.Error) as e:
             sys.exit("cannot open the history database: %s" % e)
     app = App(meter, status_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,
-              handled_enabled=args.enable_handled, mail_dir=mail_dir, token=token, history=history,
+              handled_enabled=handled_of(args, mon), mail_dir=mail_dir, token=token, history=history,
               letters_dir=letters_dir, awaiting_mailboxes=boxes, health_dir=health_dir, vault_dir=vault_dir,
               threshold=config.gate.get("threshold"), status_cwd=config.root, kit_status=kit_standing(config),
               board=None if args.no_board else board_source.BoardSource(
@@ -874,7 +901,7 @@ def main(argv=None):
           % (srv.server_address[1], host, meter, sock,
              "off" if history is None else "%s (%s%s)" % (history.path, "kept whole" if not retention else "%g days" % retention,
                                                          ", with task titles" if args.history_task_titles else ""),
-             letters, health, "enabled (answers 501/404)" if args.enable_handled else "disabled"), flush=True)
+             letters, health, "on (moves the owner's letter to handled/)" if handled_of(args, mon) else "off"), flush=True)
     announce_login(srv.server_address[1], token)
     try:
         srv.serve_forever()

@@ -24,17 +24,18 @@ Board/
   Tasks/         one note per task or chore
 Decisions/       one note per decision, linked from the sections it shaped
 Conformance/     one note per task: its proof
-Questions/       one note per open question
+Questions/       one note per question
 Design/          undecided notes; never binding
 _roots/          every agent's overlay
 ```
 
+**Where each note lives: `method/vault-layout.md`.**
+
 - **Only the vault edits the vault, and only on a decision from the owner or a design session.** The one
   exception is `Conformance/`: its own git repository inside the vault folder, written and committed only by
   the inspector, and ignored by the vault's repository.
-- **Folder names are plain:** no numbers, no audience folders.
 - **Who reads what:** everyone reads the vault, except `Design/` (the owner and the vault) and the millwright
-  (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each trade reads only
+  (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` with its folders, and `_roots/`). Each trade reads only
   its own overlay.
 - **Git is the history:** no archive folder or version notes; a retired page is deleted.
 

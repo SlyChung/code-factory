@@ -1123,6 +1123,20 @@ def runs():
     W("runs v10 review: no request in another agent's name", "builders", P(q + "/2026-10-29-inspector-clock-t2-x.md"), 2, "RUNS")
     W("runs v10 review: nor one with no sender to read", "builders", P(q + "/request.md"), 2, "RUNS")
     W("runs v10 review: the inspector files its own", "inspector", P(q + "/2026-10-29-inspector-clock-t2-w.md"), 0)
+    # v15.2 (K6): the millwright files a request too, only `batch: fix`, naming the issues letter, by the Write tool
+    req = ("---\nfrom: millwright\nletter: 2026-11-05-builders-the-hook-path.md\npurpose: re-point a hook path\n"
+           "cwd: /tmp\nuser: root\nchanges: a hook path\nundo: set it back\nbatch: %s\n---\n\n```sh\ntrue\n```\n")
+    name = q + "/2026-11-05-millwright-the-hook-path.md"
+    expect("runs v15.2: the millwright files a batch: fix request [millwright Write]", "millwright", "Write",
+           {"file_path": P(name), "content": req % "fix"}, 0)
+    expect("runs v15.2: but no other batch [millwright Write]", "millwright", "Write",
+           {"file_path": P(name), "content": req % "clock-g3-open"}, 2, "RUNS")
+    expect("runs v15.2: nor one that names no letter [millwright Write]", "millwright", "Write",
+           {"file_path": P(name), "content": (req % "fix").replace("letter: 2026-11-05-builders-the-hook-path.md\n", "")}, 2, "RUNS")
+    B("runs v15.2: nor one by Bash, whose text the fence cannot read", "millwright",
+      "cat > %s <<'EOF'\nx\nEOF" % P(name), 2, "RUNS")
+    W("runs v15.2: nor one in another's name", "millwright", P(q + "/2026-11-05-builders-x.md"), 2, "RUNS")
+    W("runs v15.2: a trade's request is unchanged", "builders", P(q + "/2026-11-05-builders-clock-t2-v.md"), 0)
 
 
 def hooks_path():
@@ -1347,14 +1361,82 @@ def v14_upkeep():
     B("v14 upkeep: nobody else does", "builders", "mv %s %s" % (
         P(issues + "/2026-11-03-builders-stale-line.md"), P(issues + "/handled/x.md")), 2)
     W("v14 upkeep: a trade files a letter to issues", "builders", P(issues + "/2026-11-03-builders-another.md"), 0)
-    B("v14 upkeep: the millwright commits in the crew repository", m, "git -C %s commit -m 'rules: re-point a citation'"
-      % P("builders"), 0)
+    # v15.2, K3: exactly one form commits the rules edit: its CLAUDE.md as the only pathspec, by git -C
+    B("v15.2 upkeep: the millwright commits its CLAUDE.md edit by pathspec", m,
+      "git -C %s commit -m 'rules: re-point a citation, issues/2026-11-03-builders-stale-line.md' -- CLAUDE.md" % P("builders"), 0)
+    B("v15.2 upkeep: a commit with no pathspec takes whatever is staged: refused", m,
+      "git -C %s commit -m 'rules: re-point a citation'" % P("builders"), 2, "RULES_UPKEEP")
+    B("v15.2 upkeep: -a is refused", m, "git -C %s commit -a -m x -- CLAUDE.md" % P("builders"), 2, "RULES_UPKEEP")
+    B("v15.2 upkeep: -am is refused", m, "git -C %s commit -am x" % P("builders"), 2, "RULES_UPKEEP")
+    B("v15.2 upkeep: a second path is refused", m, "git -C %s commit -m x -- CLAUDE.md notes.md" % P("builders"), 2)
+    B("v15.2 upkeep: a path that is not the CLAUDE.md is refused", m, "git -C %s commit -m x -- notes.md" % P("builders"), 2)
+    B("v15.2 upkeep: staging another file is refused", m, "git -C %s add notes.md" % P("builders"), 2)
+    B("v15.2 upkeep: a message built at run time is not the lane's (the first night's refusal)", m,
+      "git -C %s commit -m \"$(cat <<'EOF'\nrules: re-point\nEOF\n)\" -- CLAUDE.md" % P("builders"), 2, "RULES_UPKEEP")
+    B("v15.2 upkeep: the cd form is not the lane's", m,
+      "cd %s && git commit -m x -- CLAUDE.md" % P("builders"), 2, "RULES_UPKEEP")
+
+
+def v15_2():
+    """v15.2 (method/vault-layout.md): the gate finds a task in its goal's folder, and fails closed on a board note at
+    any depth; the vault files a note into its goal's folder with `git mv`, which changes no state; the conformance
+    record's lane covers every folder below it."""
+    v = VAULT_DIR
+    task = lambda t, g, block, state: V14_TASK % {"t": t, "g": g, "block": block, "state": state, "what": "rings"}
+
+    def write(name, rel, text, code, rule=None):
+        expect(name + " [vault Write]", VAULT, "Write", {"file_path": P(rel), "content": text}, code, rule)
+
+    touch(v + "/Board/Tasks/bell-g2/bell-t7.md", task("bell-t7", "bell-g2", "bell-quiet", "planned"))
+    touch(v + "/Board/Tasks/bell-g1/bell-t8.md", task("bell-t8", "bell-g1", "bell-rings", "planned"))
+    write("v15.2 gate: a task in an unready goal's folder does not open", v + "/Board/Tasks/bell-g2/bell-t7.md",
+          task("bell-t7", "bell-g2", "bell-quiet", "open"), 2, "READY")
+    write("v15.2 gate: a task in a ready goal's folder opens", v + "/Board/Tasks/bell-g1/bell-t8.md",
+          task("bell-t8", "bell-g1", "bell-rings", "open"), 0)
+    write("v15.2 gate: a task two folders down is still gated", v + "/Board/Tasks/bell-g2/x/bell-t6.md",
+          task("bell-t6", "bell-g2", "bell-quiet", "open"), 2, "READY")
+    write("v15.2 gate: a goal in a folder is still gated", v + "/Board/Goals/x/bell-g2.md",
+          V14_GOAL % {"g": "bell-g2", "state": "working"}, 2, "READY")
+    B("v15.2 gate: a task in a goal's folder by Bash is refused", VAULT,
+      "echo x > %s" % P(v + "/Board/Tasks/bell-g1/bell-t8.md"), 2, "READY")
+    B("v15.2 layout: the vault files a task into its goal's folder with git mv", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md" % P(v), 0)
+    B("v15.2 layout: but a git mv over another board note is refused", VAULT,
+      "git -C %s mv -f Board/Tasks/bell-t2.md Board/Tasks/bell-g1/bell-t8.md" % P(v), 2, "READY")
+    touch(v + "/Design/bell-t5.md", task("bell-t5", "bell-g2", "bell-quiet", "open"))
+    B("v15.2 layout: a note moved onto the board from outside it is still gated", VAULT,
+      "git -C %s mv Design/bell-t5.md Board/Tasks/bell-g2/bell-t5.md" % P(v), 2, "READY")
+    B("v15.2 layout: so is a move that renames the note", VAULT,
+      "git -C %s mv Board/Tasks/bell-t2.md Board/Tasks/bell-g2/bell-t5.md" % P(v), 2, "READY")
+    # the review of #9: only the move's own accesses are exempt; a write by Bash to the filed note in the same command
+    # is judged as any other, and a destination two writes reach is exempt for neither
+    dest = P(v + "/Board/Tasks/bell-g1/bell-t1.md")
+    B("v15.2 layout: a move then sed -i on the filed note is refused", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && sed -i 's/^state: planned/state: working/' %s"
+      % (P(v), dest), 2, "READY")
+    B("v15.2 layout: a move then a redirection onto the filed note is refused", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && echo x > %s" % (P(v), dest), 2, "READY")
+    touch(v + "/Design/bell-t1.md", task("bell-t1", "bell-g1", "bell-rings", "open"))
+    B("v15.2 layout: a second move onto the filed note, from outside the board, is refused", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && git -C %s mv -f Design/bell-t1.md "
+      "Board/Tasks/bell-g1/bell-t1.md" % (P(v), P(v)), 2, "READY")
+    B("v15.2 layout: a plain mv into the goal's folder passes", VAULT,
+      "cd %s && mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md" % P(v), 0)
+    B("v15.2 layout: two notes into the goal's folder in one git mv pass", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-t2.md Board/Tasks/bell-g1/" % P(v), 0)
+    B("v15.2 layout: two moves, one after the other, pass", VAULT,
+      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && git -C %s mv Board/Tasks/bell-t2.md "
+      "Board/Tasks/bell-g2/bell-t2.md" % (P(v), P(v)), 0)
+    W("v15.2 layout: the vault never writes conformance in a goal's folder", VAULT,
+      P(v + "/Conformance/bell-g1/bell-t1.md"), 2, "CONFORMANCE")
+    B("v15.2 layout: nor moves it", VAULT,
+      "git -C %s mv Conformance/bell-t1.md Conformance/bell-g1/bell-t1.md" % P(v), 2, "CONFORMANCE")
 
 
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

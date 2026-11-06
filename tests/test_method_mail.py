@@ -23,8 +23,9 @@ PAGES = (
     "spec-system.md",
     "foundations.md",
     "working-with-the-owner.md",
+    "vault-layout.md",
 )
-TEMPLATES = ("done.md", "blocked.md", "work-order.md", "report.md", "question.md", "issue.md")
+TEMPLATES = ("done.md", "blocked.md", "work-order.md", "report.md", "question.md", "issue.md", "install-report.md")
 PAGE_WORDS = 2000  # a method page or the protocol
 HEADER = ("**From:**", "**To:**", "**Date:**", "**Subject:**", "**Asking for:**")
 
@@ -125,6 +126,84 @@ class TestFoundations(unittest.TestCase):
 
     def test_the_readme_lists_it(self):
         self.assertIn("foundations.md", (METHOD / "README.md").read_text())
+
+
+class TestVaultLayout(unittest.TestCase):
+    """v15.2, K1: the vault's folders, for a person browsing in Obsidian; spec-system.md says what a note is, this
+    page where it lives. Under 1,200 words; the vault's and the inspector's charters cite it in one line each."""
+
+    def setUp(self):
+        self.path = METHOD / "vault-layout.md"
+        self.assertTrue(self.path.is_file(), "method/vault-layout.md is v15.2's page")
+        self.raw = self.path.read_text()
+        self.text = " ".join(self.raw.split())
+
+    def test_under_1200_words(self):
+        self.assertLess(len(self.raw.split()), 1200)
+
+    def test_where_each_note_lives(self):
+        for needle in ("At most one level of folders", "`Board/Goals/<goal>.md`", "`Board/Tasks/<goal>/<task>.md`",
+                       "never moves", "`Conformance/<goal>/<task>.md`", "`Questions/<goal>/<title>.md`",
+                       "`Questions/Later/`", "`git mv`", "`settled::`", "`Decisions/<goal>/D-nnnn <Title>.md`",
+                       "`Decisions/Before phases/`", "`Specs/<Area>/<Page>.md`", "`Specs/Interfaces/`",
+                       "the owner approves them as a decision note", "`Design/<goal> readiness review.md`",
+                       "Nothing moves to an archive", "Links are by note name, never by path", "`layout.path-link`",
+                       "`Specs/<Area>/<Area>.md`", "Goal folders sort by ID", "`Home.md`", "`layout.ungrouped`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.text)
+
+    def test_cited_by_the_vault_the_inspector_and_spec_system(self):
+        for rel in ("agents/vault/charter.md", "agents/inspector/charter.md", "method/spec-system.md", "method/README.md"):
+            with self.subTest(page=rel):
+                self.assertIn("vault-layout.md", (REPO / rel).read_text())
+
+
+class TestUpkeepCommit(unittest.TestCase):
+    """v15.2, K3: the millwright commits its own rules edit in exactly one form, which the fence allows and the
+    charter and the method page name."""
+
+    FORM = '`git -C <repo> commit -m "<message>" -- CLAUDE.md`'
+
+    def test_the_charter_and_the_method_page_name_the_one_form(self):
+        for rel in ("agents/millwright/charter.md", "method/how-the-factory-works.md"):
+            with self.subTest(page=rel):
+                self.assertIn(self.FORM, " ".join((REPO / rel).read_text().split()))
+
+
+class TestMillwrightLetters(unittest.TestCase):
+    """v15.2, K5: the millwright's first letters had YAML front matter. Its charter names the template for its install
+    report and its bug reports, and says a reply opens with the same block."""
+
+    def test_the_charter_names_its_templates(self):
+        text = " ".join((REPO / "agents" / "millwright" / "charter.md").read_text().split())
+        for needle in ("`mail/templates/install-report.md`", "`mail/templates/issue.md`", "header block", "a reply"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_the_install_report_template(self):
+        text = (MAIL / "templates" / "install-report.md").read_text()
+        for needle in ("**Asking for:** awareness, no action", "**Release:**", "read back", "half-done"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+
+class TestMillwrightRunRequest(unittest.TestCase):
+    """v15.2, K6: the millwright may file a run request, `batch: fix`, naming its issues letter; its charter says
+    when, in one line each, and what it never does through the owner."""
+
+    def test_the_charter_says_when(self):
+        text = " ".join((REPO / "agents" / "millwright" / "charter.md").read_text().split())
+        for needle in ("`batch: fix`", "`letter:`", "the diff, verbatim, as the block", "reading back the root-owned parts",
+                       "`sudo` only where a file is root's", "a fix the owner approved that needs root",
+                       "Never** to do through the owner"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_the_template_and_the_readme(self):
+        tpl = (MAIL / "templates" / "run-request.md").read_text()
+        self.assertIn("letter:", tpl)
+        self.assertIn("the millwright", tpl)
+        self.assertIn("the millwright", (MAIL / "README.md").read_text().split("`run-request.md`", 1)[1].split("\n", 1)[0])
 
 
 class TestWorkingWithTheOwner(unittest.TestCase):

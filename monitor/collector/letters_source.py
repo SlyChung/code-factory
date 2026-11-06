@@ -35,12 +35,18 @@ USED = ("from", "asking for", "decision needed", "status", "in reply to", "super
 
 
 # ------------------------------------------------------------------ reading
-def read_headers(path, labels=USED):
+def read_headers(path, labels=USED, form=None):
     """-> {label: [values]} for the labels in labels (USED unless the board asks for its letters' subjects), from the
     header block at the top of the file, or None when it is not a regular file that can be read. Never follows a
-    symlink. Errors are swallowed (nothing about the file goes anywhere)."""
+    symlink. Errors are swallowed (nothing about the file goes anywhere). form: a dict given gets "form", the header's
+    kind from the first line that is not blank (v15.2, K5): "block", "front matter" or "other"."""
     fd = None
     found = {}
+    first = [None]
+
+    def note(line):
+        if first[0] is None and line.strip():
+            first[0] = line.decode("utf-8", errors="replace").strip().lstrip("\ufeff")
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         if not stat.S_ISREG(os.fstat(fd).st_mode):
@@ -53,6 +59,7 @@ def read_headers(path, labels=USED):
                 chunk = os.read(fd, min(CHUNK, MAX_HEADER_BYTES - total))
                 if not chunk:
                     if buf:
+                        note(buf)
                         _take(buf, found, labels)
                     break
                 total += len(chunk)
@@ -60,8 +67,11 @@ def read_headers(path, labels=USED):
                 continue
             line, buf = buf.split(b"\n", 1)
             lines += 1
+            note(line)
             if not _take(line, found, labels):
                 break
+        if form is not None:
+            form["form"] = _form_of(first[0] if first[0] is not None else buf.decode("utf-8", errors="replace").strip())
         return found
     except OSError:
         return None
@@ -71,6 +81,14 @@ def read_headers(path, labels=USED):
                 os.close(fd)
             except OSError:
                 pass
+
+
+def _form_of(first):
+    """v15.2 (K5): a letter's header kind from its first line that is not blank: "block" (the protocol's `**From:**`
+    header block), "front matter" (a YAML block, `---`) or "other"."""
+    if re.match(r"^\*\*[A-Za-z][A-Za-z ]*:\*\*", first or ""):
+        return "block"
+    return "front matter" if (first or "") == "---" else "other"
 
 
 def _may_be_header(partial):

@@ -48,7 +48,7 @@ RULES = {
     "CONFORMANCE": "only the inspector writes the vault's conformance record (<vault>/Conformance/, its own repository)",
     "VAULT_GIT": "the vault never writes its repository's git hooks or config: what git runs there would read past the read hook",
     "HOOKS_PATH": "core.hooksPath is the factory's (`factory apply` sets it): no agent writes git config by any route (git config, git -c, GIT_CONFIG_*, GIT_DIR), edits a .git/config*, or deletes a crew repository's .git",
-    "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/; nobody edits, moves or deletes one",
+    "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/, and the millwright one with `batch: fix` naming its issues letter (`letter:`), by the Write tool (v15.2); nobody edits, moves or deletes one",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
@@ -273,14 +273,18 @@ class Fence:
             if parts[0] == self.runs:
                 import mailnames
                 named = mailnames.parse(parts[-1])
-                if (self.kind in ("trade", "inspector") and len(parts) == 2 and named is not None
+                writer = self.kind in ("trade", "inspector") or (self.kind == "millwright" and real == getattr(self, "_fix_request", None))
+                if (writer and len(parts) == 2 and named is not None
                         and named["sender"] == self.agent
                         and op in ("write", "create") and not makes_directory
                         and not os.path.lexists(real) and not os.path.lexists(literal)):
                     return
                 raise Refusal("RUNS", "%s (%s) in the run-request queue; lane missed: %s" % (
                     real, op, "a NEW .md directly at %s/%s/<date>-%s-<task>[-wo-<n>]-<slug>.md" % (self.corr, self.runs, self.agent)
-                    if self.kind in ("trade", "inspector") else "only trades and the inspector file run requests"))
+                    if self.kind in ("trade", "inspector") else
+                    "the millwright files one by the Write tool, `from:` its own name, `batch: fix` and `letter:` naming "
+                    "the issues letter the job came from" if self.kind == "millwright" else
+                    "only trades, the inspector and the millwright file run requests"))
             if parts[0] == self.broadcast:
                 if op == "delete":
                     raise Refusal("BROADCAST_DELETE", "%s is in the broadcast folder; lane: edit in place only" % real)
@@ -355,6 +359,7 @@ class Fence:
             op = "write" if tool == "Write" else "modify"
             if getattr(self, "kind", None) == "millwright" and isinstance(path, str) and path:
                 self.judge_upkeep(tool, inp, path)
+                self.read_fix_request(tool, inp, path)
             self.judge(path, op)
             if getattr(self, "kind", None) == "vault":
                 self.judge_vault_content(tool, inp, path)
@@ -405,6 +410,8 @@ class Fence:
             if u.operation in WRITE_OPS or u.operation == "exec":
                 raise Refusal("UNRESOLVED", "unresolved %s: %s. The fence reads command text only; it cannot see what a script or program opens, and does not pretend to." % (u.operation, u.note))
         names = {seen.name for seen in scan.commands}
+        filed, filed_paths = self.filings(scan) if getattr(self, "kind", None) == "vault" else (set(), set())
+        committed = self.upkeep_commit(scan) if getattr(self, "kind", None) == "millwright" else None
         for a in scan.accesses:
             if a.operation not in WRITE_OPS:
                 continue
@@ -413,22 +420,68 @@ class Fence:
                 if real in self.crew_claude_mds() or literal in self.crew_claude_mds():
                     raise Refusal("RULES_UPKEEP", "%s is a crew repository's CLAUDE.md; lane missed: the Write or Edit tool, "
                                   "whose new text the fence can read" % real)
-                # git's own writes in a crew repository, for the commit of its rules edit (v14)
-                if a.operation == "modify" and names == {"git"} | (names & {"cd"}) and real in self.crew_repos():
-                    continue
+                # git's own writes in a crew repository: only for the commit of its rules edit, in its one form (v15.2)
+                if a.operation == "modify" and "git" in names and real in self.crew_repos():
+                    if committed == real:
+                        continue
+                    raise Refusal("RULES_UPKEEP", "%s is a crew repository; lane missed: commit the rules edit alone, as "
+                                  "`git -C <repo> commit -m \"<message>\" -- CLAUDE.md`, the message plain text, nothing "
+                                  "else in the command" % real)
             self.judge(a.path, a.operation, bool(a.makes_directory))
             for dest in (a.move_to or []):
                 self.judge(dest, "create")
             if getattr(self, "kind", None) == "vault":
-                for path, op in [(a.path, a.operation)] + [(d, "create") for d in (a.move_to or [])]:
-                    self.judge_vault_bash(path, op)
+                if id(a) not in filed:
+                    self.judge_vault_bash(a.path, a.operation)
+                for d in (a.move_to or []):
+                    if self.resolve(d)[1] not in filed_paths:
+                        self.judge_vault_bash(d, "create")
 
     # ---------------------------------------------------------------- v14, K2: the millwright's rules upkeep
+    def upkeep_commit(self, scan):
+        """v15.2 (K3): the one command that commits the rules edit -> the crew repository it commits in, else None:
+        `git -C <repo> commit -m "<message>" -- CLAUDE.md`, alone, the message fixed text, so the commit takes that
+        file and nothing else staged (no -a, no other path, no cd, no substitution)."""
+        seen = [c for c in scan.commands if c.name]
+        if len(seen) != 1:
+            return None
+        c = seen[0]
+        a = list(c.args)
+        if c.name != "git" or c.assigned or c.expanded or len(a) != 7:
+            return None
+        if a[0] != "-C" or a[2] != "commit" or a[3] != "-m" or a[5] != "--" or a[6] != "CLAUDE.md" or not a[4].strip():
+            return None
+        repo = os.path.realpath(os.path.join(c.cwd or "/", a[1]))
+        if repo not in self.crew_repos() or not os.path.isfile(os.path.join(repo, "CLAUDE.md")):
+            return None
+        return repo
+
     def crew_repos(self):
         return {os.path.dirname(g) for g in self.crew_gits()}
 
     def crew_claude_mds(self):
         return {os.path.join(r, "CLAUDE.md") for r in self.crew_repos()}
+
+    def read_fix_request(self, tool, inp, raw):
+        """v15.2 (K6): a run request the millwright files, read from the Write tool's content: `from:` its own name,
+        `batch: fix`, and `letter:` naming a letter. Only then may the RUNS lane take it (judge reads _fix_request)."""
+        self._fix_request = None
+        literal, real = self.resolve(raw)
+        if os.path.dirname(real) != os.path.join(self.corr, self.runs) or tool != "Write":
+            return
+        text = inp.get("content")
+        if not isinstance(text, str) or not text.startswith("---\n"):
+            return
+        front = text[4:].split("\n---", 1)[0]
+        fields = {}
+        for line in front.splitlines():
+            key, sep, value = line.partition(":")
+            if sep:
+                fields.setdefault(key.strip(), value.strip())
+        import mailnames
+        letter = mailnames.parse(fields.get("letter", ""))
+        if fields.get("from") == self.agent and fields.get("batch") == "fix" and letter is not None:
+            self._fix_request = real
 
     def judge_upkeep(self, tool, inp, raw):
         """A crew repository's CLAUDE.md, written below its first import line and nothing else: every line up to and
@@ -463,12 +516,58 @@ class Fence:
 
     # ---------------------------------------------------------------- v14, K3: the vault's gate and its letters
     def board_note(self, real):
-        """-> "goal" or "task" for a note in the vault's Board/Goals or Board/Tasks, else None."""
+        """-> "goal" or "task" for a note in the vault's Board/Goals or Board/Tasks, at any depth (v15.2: a task in its
+        goal's folder, and anything deeper, so a note filed where the layout has no place is still gated), else None."""
         for kind, folder in zip(("goal", "task"), BOARD):
             base = os.path.join(self.config.vault_dir, folder)
-            if os.path.dirname(real) == base and real.endswith(".md"):
+            if real.startswith(base + os.sep) and real.endswith(".md"):
                 return kind
         return None
+
+    def filings(self, scan):
+        """v15.2 (method/vault-layout.md): the destination accesses of the board notes a vault command files into a new
+        folder by `git mv` or `mv`, same name and kind, onto no note: a move changes no state, so the gate has nothing
+        to judge. Only the move's own destination is exempt, paired with a source in the same mv; any other write to
+        that path in the command stays judged (the review of #9), and a path two writes reach is exempt for neither. A
+        rename, a move from outside the board or over another note stays gated. -> (the exempt accesses' ids, their
+        paths: a plain mv's source names the same destination in its move_to)."""
+        groups, current, seen_dest = [], None, False
+        for a in scan.accesses:
+            source = (a.operation == "read" and a.note == "mv source") or (
+                a.operation == "delete" and "removes its source" in a.note)
+            dest = a.operation == "write" and a.note.startswith("mv destination")
+            if source and (current is None or seen_dest):
+                current, seen_dest = ([], []), False
+                groups.append(current)
+            if source and current is not None:
+                current[0].append(a)
+            elif dest and current is not None:
+                current[1].append(a)
+                seen_dest = True
+            else:
+                current, seen_dest = None, False
+        writes = {}
+        for a in scan.accesses:
+            if a.operation in WRITE_OPS:
+                real = self.resolve(a.path)[1]
+                writes[real] = writes.get(real, 0) + 1
+        out, paths = set(), set()
+        for sources, dests in groups:
+            moved = {}
+            for a in sources:
+                if a.operation == "delete":
+                    real = self.resolve(a.path)[1]
+                    kind = self.board_note(real)
+                    if kind:
+                        moved[os.path.basename(real)] = kind
+            for a in dests:
+                real = self.resolve(a.path)[1]
+                kind = self.board_note(real)
+                if kind and moved.get(os.path.basename(real)) == kind and not os.path.lexists(real) \
+                        and writes.get(real) == 1:
+                    out.add(id(a))
+                    paths.add(real)
+        return out, paths
 
     def owner_letter(self, real):
         box = os.path.join(self.corr, self.config.owner_mailbox)

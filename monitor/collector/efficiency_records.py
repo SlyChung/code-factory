@@ -36,8 +36,8 @@ for _part in ("hooks", "bin"):
     _p = os.path.join(KIT, _part)
     if _p not in sys.path:
         sys.path.insert(0, _p)
-from vaultnotes import (REQ_ID_RE, REQ_LINE_RE, Malformed, parse_conformance, parse_goal, parse_result,  # noqa: E402
-                        parse_task, read_note)
+from vaultnotes import (REQ_ID_RE, REQ_LINE_RE, Malformed, grouped_notes, note_id, parse_conformance,  # noqa: E402
+                        parse_goal, parse_result, parse_task, read_note)
 
 TASKS, GOALS, CONFORMANCE = os.path.join("Board", "Tasks"), os.path.join("Board", "Goals"), "Conformance"
 BYTES_PER_WORD = 6.3      # as Health counts a letter's words: from its size, so no letter is opened for them
@@ -70,9 +70,10 @@ def _day(t, tz):
 
 # ------------------------------------------------------------------ the board
 def board_history(vault):
-    """{task id: [(t, state)]}, oldest first, one entry per change of state, from the vault's git history."""
+    """{task id: [(t, state)]}, oldest first, one entry per change of state, from the vault's git history. v15.2: a
+    note flat or in its goal's folder, and a `git mv` between them is a rename (-M), not a new note."""
     out = run = None
-    text = _git(vault, "log", "--reverse", "--format=%x01%ct", "-p", "--unified=0", "--no-color", "--", TASKS)
+    text = _git(vault, "log", "--reverse", "-M", "--format=%x01%ct", "-p", "--unified=0", "--no-color", "--", TASKS)
     if text is None:
         return None
     out, t, tid = {}, None, None
@@ -83,7 +84,7 @@ def board_history(vault):
             except ValueError:
                 t = None
         elif line.startswith("diff --git "):
-            m = re.search(r" b/Board/Tasks/([^/]+)\.md$", line)
+            m = re.search(r" b/Board/Tasks/(?:[^/]+/)?([^/]+)\.md$", line)
             tid = m.group(1) if m else None
         elif tid and t is not None and line.startswith("+state:"):
             state = line[len("+state:"):].strip()
@@ -93,16 +94,16 @@ def board_history(vault):
     return out
 
 
+def _grouped(folder):
+    """v15.2: a folder's notes flat or in their goal's folder, each ID once (vaultnotes.grouped_notes)."""
+    found = grouped_notes(folder)
+    return [(note_id(rel), path) for rel, path in found] if isinstance(found, list) else []
+
+
 def read_tasks(vault):
     """{id: {type, component, state, t}} from the board's notes as they are now (t: the note's time)."""
-    folder = os.path.join(vault, TASKS)
     out = {}
-    try:
-        names = sorted(n for n in os.listdir(folder) if n.endswith(".md"))
-    except OSError:
-        return out
-    for name in names:
-        nid, path = name[:-3], os.path.join(folder, name)
+    for nid, path in _grouped(os.path.join(vault, TASKS)):
         try:
             task = parse_task(read_note(path), nid)
             out[nid] = {"type": task["type"], "component": task["component"], "state": task["state"],
@@ -113,15 +114,10 @@ def read_tasks(vault):
 
 
 def read_conformance(vault):
-    folder = os.path.join(vault, CONFORMANCE)
     out = {}
-    try:
-        names = sorted(n for n in os.listdir(folder) if n.endswith(".md"))
-    except OSError:
-        return out
-    for name in names:
+    for nid, path in _grouped(os.path.join(vault, CONFORMANCE)):
         try:
-            out[name[:-3]] = parse_conformance(read_note(os.path.join(folder, name)), name[:-3])["rows"]
+            out[nid] = parse_conformance(read_note(path), nid)["rows"]
         except (Malformed, OSError, ValueError):
             continue
     return out
@@ -178,7 +174,8 @@ def notes_history(vault):
                 run.append((t, st))
 
     def note_of(path):
-        m = re.match(r"^(Board/Tasks|Board/Goals|Conformance)/([^/]+)\.md$", path)
+        # v15.2: a note flat or in its goal's folder (method/vault-layout.md)
+        m = re.match(r"^(Board/Tasks|Board/Goals|Conformance)/(?:[^/]+/)?([^/]+)\.md$", path)
         return (m.group(1), m.group(2)) if m else (None, None)
 
     def apply(t, kind, nid, sign, text, touched):
@@ -224,36 +221,40 @@ def notes_history(vault):
             if commit:
                 seen_commits.add(commit)
 
-    text = _git(vault, "log", "--reverse", "--format=%x01%ct", "-p", "--unified=0", "--no-color", "--", "Board", CONFORMANCE)
-    t, kind, nid, touched = None, None, None, set()
-    for line in (text or "").split("\n"):
-        if line.startswith("\x01"):
-            if t is not None:
-                settle(t, touched)
-            touched = set()
-            try:
-                t = float(line[1:])
-            except ValueError:
-                t = None
-        elif line.startswith("diff --git "):
-            m = re.search(r" b/(.+)$", line)
-            kind, nid = note_of(m.group(1)) if m else (None, None)
-        elif kind and t is not None and line[:1] in ("+", "-") and not line.startswith(("+++", "---")):
-            apply(t, kind, nid, line[0], line[1:], touched)
-    if t is not None:
+    def commits(repo, prefix, *paths):
+        """-> [(t, [(kind, nid, sign, text)])] of one repository's history, oldest first; prefix: where it sits in the
+        vault ("" for the vault's own, "Conformance/" for the record's own repository, which the vault's ignores)."""
+        text = _git(repo, "log", "--reverse", "-M", "--format=%x01%ct", "-p", "--unified=0", "--no-color", "--", *paths)
+        out, t, kind, nid = [], None, None, None
+        for line in (text or "").split("\n"):
+            if line.startswith("\x01"):
+                try:
+                    t = float(line[1:])
+                except ValueError:
+                    t = None
+                out.append((t, []))
+            elif line.startswith("diff --git "):
+                m = re.search(r" b/(.+)$", line)
+                kind, nid = note_of(prefix + m.group(1)) if m else (None, None)
+            elif out and kind and t is not None and line[:1] in ("+", "-") and not line.startswith(("+++", "---")):
+                out[-1][1].append((kind, nid, line[0], line[1:]))
+        return [c for c in out if c[0] is not None]
+
+    history = commits(vault, "", "Board", CONFORMANCE)
+    if os.path.isdir(os.path.join(vault, CONFORMANCE, ".git")):
+        history += commits(os.path.join(vault, CONFORMANCE), CONFORMANCE + "/", ".")
+    for t, changes in sorted(history, key=lambda c: c[0]):        # stable: the vault's before the record's at one time
+        touched = set()
+        for kind, nid, sign, text in changes:
+            apply(t, kind, nid, sign, text, touched)
         settle(t, touched)
 
     # the notes as they stand now, at each one's time, where they differ from the history (or there is none)
     def notes(folder):
-        try:
-            names = sorted(n for n in os.listdir(os.path.join(vault, folder)) if n.endswith(".md"))
-        except OSError:
-            return []
         got = []
-        for name in names:
-            path = os.path.join(vault, folder, name)
+        for nid, path in _grouped(os.path.join(vault, folder)):
             try:
-                got.append((name[:-3], read_note(path), os.stat(path).st_mtime))
+                got.append((nid, read_note(path), os.stat(path).st_mtime))
             except (Malformed, OSError, ValueError):
                 continue
         return sorted(got, key=lambda x: x[2])

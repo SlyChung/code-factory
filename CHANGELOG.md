@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v15.2 | at the tag | A vault you can browse, and the first v15 night's faults | vault | proposed |
 | v15.1 | at the tag | The Efficiency source survives a real board | monitor | proposed |
 | v15 | at the tag | Token efficiency | monitor | proposed |
 | v14.2 | at the tag | Point releases, and two monitor fixes | monitor | proposed |
@@ -22,6 +23,71 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v15.2
+
+A vault you can browse, and the first v15 night's faults, from claude_code_dev's V15.2-BRIEF. **The vault's, the
+inspector's and the millwright's charters change; no agent's settings do,** so there is no `upgrades/v15.2.toml`:
+the charters are imported from the kit, read at each agent's next start.
+
+### What v15.2 is
+
+- **K1 · `method/vault-layout.md`, the vault's folders, for a person browsing them in Obsidian.** At most one level
+  of folders: `Board/Tasks/<goal>/`, `Conformance/<goal>/`, `Questions/<goal>/` (or `Later/`), `Decisions/<goal>/`
+  (or `Before phases/`), `Specs/<Area>/`; goals stay flat. A note is filed once and never moves, but for a question a
+  goal takes from `Later/`, by `git mv`. Links by name, never by path. A settled question carries a `settled::` line
+  naming its decision. The vault's and the inspector's charters, and `spec-system.md`, cite the page.
+- **K2 · Every reader follows the layout, and the flat one during the move.**
+  - **`factory check vault`:** a board note by its ID, flat or in its goal's folder. New failures: `layout.folder` (a
+    folder the layout has no place for, or a second level), `layout.goal` (a task or conformance note under another
+    goal), `layout.decision-goal` (a decision under a goal that started after it was first committed, from git),
+    `board.duplicate`. New findings, reported but never failing: `layout.ungrouped` (a note not moved yet) and
+    `layout.path-link`. `--ready` finds the goal's open questions in `Questions/<goal>/`.
+  - **The monitor:** the board source, Health (vault chores; decision notes in every folder under `Decisions/`) and
+    the efficiency records read a note flat or one folder deep. The board's history and the notes' history follow a
+    `git mv`, so a task's states and a requirement's proven day survive the move, and the conformance history is
+    read from `Conformance/`'s own repository (v15 read it from the vault's, which ignores it).
+  - **The fences:** `READY` gates a board note at any depth below `Board/`; the vault may file one by `git mv` (same
+    name, onto no note), the move alone: any other write to the note in the same command is judged as any Bash
+    write, and refused. A move onto the board from outside it, a rename, or over another note stays gated.
+    `CONFORMANCE` already covered every folder below `Conformance/`. The millwright's list of vault pages
+    (`spec-system.md`) names `Questions/` with its folders; no hook narrows its reading.
+- **K3 · The millwright commits its own rules edit, in one form:** `git -C <repo> commit -m "<message>" --
+  CLAUDE.md`, alone, the message plain text. v15's fence let every form through when the command ran only git, and
+  refused one that ran anything else, such as a message built with `$(cat <<EOF ...)`: likely the first night's
+  refusal. Any other git write the millwright makes in a crew repository is refused (`RULES_UPKEEP`, naming the form).
+- **K4 · Handled works from the dashboard.** `POST /api/mail/{id}/handled` moves the owner's letter, and its package
+  folder, to his `handled/`, as the mailroom's `handled()` does: 404 outside his mailbox, 409 `already handled`.
+  `monitor.handled`, on by default; false gives the old 403.
+- **K5 · A letter's header block, from every agent.** The Mail screen reads a letter written with YAML front matter;
+  Health counts letters not in the protocol's block per day and lists them by sender; the drain shows an agent that
+  filed one today the template path, once per letter. A new template, `mail/templates/install-report.md`, which the
+  millwright's charter names with `issue.md`.
+- **K6 · The millwright may file a run request,** `batch: fix` only, with `letter:` naming the `issues` letter the
+  job came from, by the Write tool (the fence reads the request's text there); no task or work order. The console
+  lists the letter in the task column; the result letter goes to `issues`. Its charter says when, one line each.
+
+### Defaults taken, each reversible
+
+- **A settled question carries `settled:: [[D-nnnn ...]]`;** one without it is open, and an open question in a
+  goal's folder holds that goal's readiness check (a decision for the owner, in `OPEN.md`).
+- **Goal folders are named by goal ID,** not by phase (the brief's question for the owner).
+- **A decision's day is its first commit in the vault,** following moves; one never committed is not checked.
+- **A `check:: vault` line names paths:** the move rewrites it in the same commit (said in the layout page).
+- **Un-handling a letter from the dashboard is refused** (400): the mailroom files a letter one way.
+- **`monitor.handled` is read by the collector itself,** as v15's retention settings; `factory-monitor.sh` needs no
+  change, and `--enable-handled` still turns it on.
+- **A run request the millwright files by Bash is refused:** the fence cannot read its batch there.
+
+### Upgrading from v15.1
+
+1. `git -C <kit> fetch --tags`, then **`factory apply kit v15.2`**, then `factory verify`.
+2. **Restart the vault, the inspector and the millwright** (`factory restart`), so each reads its charter, and
+   restart the monitor's collector, so `monitor.handled` takes effect.
+3. **Send the vault and the inspector the reorganization prompt** (claude_code_dev has it). The vault proposes its
+   spec areas as a decision for the owner before it moves `Specs/`; the inspector moves `Conformance/` in its own
+   repository.
+4. Until each folder is moved, `factory check vault` lists its notes as `layout.ungrouped`: findings, not failures.
 
 ## v15.1
 

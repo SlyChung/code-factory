@@ -53,6 +53,8 @@ def settings(config, agent):
         "OWNER_INBOX": os.path.join(corr, config.owner_mailbox),
         "TODAY": today(config),
         "NUDGE": 0 if kind in ("vault", "millwright") or agent == config.owner_mailbox else 1,
+        # v15.2 (K5): every agent's letters filed today, anywhere in the mail folder, checked for the protocol's block
+        "CORR": corr,
     }
 
 

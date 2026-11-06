@@ -45,7 +45,7 @@
     days.forEach(function (r) { if (r.today) today = r; });
     var complete = days.filter(function (r) { return !r.today; });
     return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
-      stemLetters: doc.stemLetters || [],
+      stemLetters: doc.stemLetters || [], formatLetters: doc.formatLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
       failing: failingLines(doc.failing) };
   }
@@ -177,6 +177,8 @@
     // the owner, 2026-10-30: a work package from anyone but the orchestrator, an inspection from anyone but the
     // orchestrator or the owner; every day counts, a working day or not
     badStem: { label: "Stem from the wrong sender", better: "lower", f: function (s) { var d = s.all.filter(function (r) { return typeof r.badStem === "number"; }); return d.length ? sum(d, function (r) { return r.badStem; }) : null; }, fmt: "int" },
+    // v15.2 (K5): a letter whose header is not the protocol's **From:** block (YAML front matter, or nothing)
+    badFormat: { label: "Letters in the wrong format", better: "lower", f: function (s) { var d = s.all.filter(function (r) { return typeof r.badFormat === "number"; }); return d.length ? sum(d, function (r) { return r.badFormat; }) : null; }, fmt: "int" },
     taskFile: { label: "Task ID in filename", better: "higher", f: function (s) { var d = s.wd.filter(function (r) { return typeof r.task === "number"; }); return ratio(sum(d, function (r) { return r.task; }), sum(d, function (r) { return r.files; })); }, fmt: "pct" },
     perWO: { label: "Letters per work order", better: "lower", f: function (s) { return medianOf(s.wos.map(function (w) { return w.l; })); }, fmt: "int" },
     sameDay: { label: "Same-day close", better: "higher", f: function (s) { return ratio(s.wos.filter(function (w) { return w.a === w.b; }).length, s.wos.length); }, fmt: "pct" },
@@ -483,7 +485,10 @@
         letters: (P.stemLetters || []).filter(function (l) { return l.d >= W.from && l.d <= W.to; }),
         ctx: (W.days.some(function (r) { return typeof r.stems === "number"; })
           ? "of " + thousands(sum(W.days, function (r) { return r.stems || 0; })) + " work packages, inspections and vault updates"
-          : "no record in this window") + " · a work package from the orchestrator only, an inspection from the orchestrator or the owner, a vault update to the vault only" }
+          : "no record in this window") + " · a work package from the orchestrator only, an inspection from the orchestrator or the owner, a vault update to the vault only" },
+      { id: "badFormat", name: "Letters in the wrong format", v: value("badFormat", s), text: fmt(value("badFormat", s), "int"),
+        letters: (P.formatLetters || []).filter(function (l) { return l.d >= W.from && l.d <= W.to; }),
+        ctx: "a header other than the protocol's **From:** block, such as YAML front matter, by sender" }
     ];
   }
 

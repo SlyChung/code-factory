@@ -9,7 +9,11 @@ What it checks, each failure one line: the note's path in the vault, the line, t
   layout.*      the kit's pages and folders exist (factory_config.VAULT_PAGES, VAULT_FOLDERS); nothing else at the top
                 but the roots folder, .git, .obsidian, .gitignore, and the vault agent's own CLAUDE.md and .claude when
                 its directory is the vault's (and vault.rules_page, may_do_page or index_page when they name a page
-                there); no folder in Specs/ but Interfaces/, none in Questions/
+                there). v15.2 (method/vault-layout.md): one level of folders, a goal's ID in Board/Tasks/, Conformance/,
+                Questions/ (or Later) and Decisions/ (or Before phases), a system area in Specs/ (no number for order),
+                none in Board/Goals/ or Specs/Interfaces/ (layout.folder); a task or conformance note filed under its
+                goal (layout.goal); a decision under a goal that had started on the day it was first committed
+                (layout.decision-goal, from the vault's git history)
   spec.*        a spec page has `type` and `tags` and no `status`, `version` or `source`; every `##` section has a
                 `state:: planned|built|pending ... ^block-id` line directly under its heading; a pending section has a
                 `> [!pending] [[<task>]]` callout naming a task on the board, a planned or built one none; a built or
@@ -27,10 +31,14 @@ What it checks, each failure one line: the note's path in the vault, the line, t
                 note, which takes the same name by design); no link into Design/ from outside it; a task's `holds:` link
                 names a file in the mail folder, not in a handled/ folder
   cap           capcheck's caps (hooks/capcheck/capcheck.py)
+Findings (v15.2), reported but never failing: a note not filed in a folder yet (layout.ungrouped), a link by path
+(layout.path-link). A board note is found by its ID flat or in its goal's folder, so a vault part-way through its
+move checks as it did before.
   note.missing  a path given on the command line is no note of the vault
 --ready <goal>: its readiness review (Design/<goal> readiness review.md) settled and signed off, and every section its
 tasks build and every contract those sections name ready: ready.goal, ready.after, ready.reviewed, ready.setup,
-ready.requirements, ready.contract, ready.question, ready.approved, ready.review, ready.item, ready.listed. The write
+ready.requirements, ready.contract, ready.question (a link to an open question, or an open question in
+Questions/<goal>/; a question with a `settled::` line is settled), ready.approved, ready.review, ready.item, ready.listed. The write
 fence runs it on the vault's edit that would open the goal or one of its tasks, and refuses while it reports anything.
 With paths, only the failures in those notes are reported; the whole vault is still read, so their links resolve.
 Text inside code (``` fences and `spans`) is not read as links, headings or block IDs.
@@ -38,9 +46,11 @@ Text inside code (``` fences and `spans`) is not read as links, headings or bloc
 Exit 0 when everything passes, 1 when anything fails, 2 when the settings cannot be read or a path lies outside the
 vault. Standard library only.
 """
+import datetime
 import json
 import os
 import re
+import subprocess
 import sys
 
 BIN = os.path.dirname(os.path.realpath(__file__))
@@ -63,6 +73,10 @@ ITEM_RE = re.compile(r"^-\s+")
 DECISION_RE = re.compile(r"D-[0-9]{4} \S.*")
 SENTENCE_BREAK_RE = re.compile(r"[.?!]\s+[A-Z0-9]")
 MAX_FOUND = 120
+# v15.2 (method/vault-layout.md): the folders a goal's notes are filed in, and the other names allowed there
+GROUPED = {"Board/Tasks": (), "Conformance": (), "Questions": ("Later",), "Decisions": ("Before phases",)}
+UNGROUPED_TOPS = ("Board/Tasks", "Conformance", "Questions", "Decisions", "Specs")
+SETTLED_RE = re.compile(r"^settled::\s*\[\[")
 
 
 class Refused(Exception):
@@ -147,6 +161,8 @@ class Check:
         self.overrides = dict(overrides or {})   # {rel: text}: notes as a write would leave them (v14, the fence's gate)
         self.vault = os.path.realpath(config.vault_dir)
         self.failures = []
+        self.findings = []                     # v15.2: reported, never failing (layout.ungrouped, layout.path-link)
+        self.board_rel = {}                    # a goal's or task's ID -> the rel of its note, flat or in its goal's folder
         self.notes = {}                        # rel -> Note
         self.files = {}                        # a file's name (not a note) -> [rel]
         self.titles = {}                       # title -> [rel]
@@ -155,6 +171,9 @@ class Check:
 
     def fail(self, path, line, rule, found):
         self.failures.append({"path": path, "line": line, "rule": rule, "found": shown(found)})
+
+    def find(self, path, line, rule, found):
+        self.findings.append({"path": path, "line": line, "rule": rule, "found": shown(found)})
 
     # ------------------------------------------------------------------ reading
     def read(self):
@@ -204,22 +223,105 @@ class Check:
             if name not in allowed:
                 shown_name = name + ("/" if os.path.isdir(os.path.join(self.vault, name)) else "")
                 self.fail(shown_name, 0, "layout.unknown", "%s is not part of the vault's layout" % shown_name)
-        for folder, keep in (("Specs", {"Interfaces"}), ("Specs/Interfaces", set()), ("Questions", set())):
-            where = os.path.join(self.vault, folder)
-            if not os.path.isdir(where):
+
+    def folders(self, top):
+        where = os.path.join(self.vault, top)
+        try:
+            return [n for n in sorted(os.listdir(where)) if not n.startswith(".") and os.path.isdir(os.path.join(where, n))]
+        except OSError:
+            return []
+
+    def grouped(self):
+        """v15.2 (method/vault-layout.md): at most one level of folders, each a goal's ID (or Later, Before phases) or a
+        system area; a task and its conformance note under the task's goal; a decision under a goal that had started."""
+        tops = dict(GROUPED, **{"Specs": None, "Board/Goals": False})
+        for top, also in sorted(tops.items()):
+            for name in self.folders(top):
+                if also is False:
+                    ok = False
+                elif also is None:             # a system area: plain words, no number standing for order
+                    ok = not name[:1].isdigit()
+                else:
+                    ok = name in self.goals or name in also
+                if not ok:
+                    self.fail("%s/%s/" % (top, name), 0, "layout.folder",
+                              "a folder in %s/ that the layout has no place for: %s" % (top, LAYOUT_SAYS[top]))
+                    continue
+                for inner in self.folders("%s/%s" % (top, name)):     # Specs/Interfaces/ included: contracts are flat
+                    self.fail("%s/%s/%s/" % (top, name, inner), 0, "layout.folder",
+                              "a folder inside %s/%s/: at most one level of folders" % (top, name))
+        for top in UNGROUPED_TOPS:
+            for note in self.under(top):
+                if "/" not in note.rel[len(top) + 1:]:
+                    self.find(note.rel, 0, "layout.ungrouped", "%s is not filed in a folder yet (method/vault-layout.md)"
+                              % note.rel)
+        for top in ("Board/Tasks", "Conformance"):
+            for note in self.under(top):
+                parts = note.rel[len(top) + 1:].split("/")
+                if len(parts) != 2 or parts[0] not in self.goals:
+                    continue
+                nid = note.title
+                goal = nid if nid in self.goals else self.tasks[nid]["goal"] if nid in self.tasks else None
+                if goal is not None and goal != parts[0]:
+                    self.fail(note.rel, 0, "layout.goal", "%s belongs to %s, filed under %s" % (nid, goal, parts[0]))
+        made = None
+        for note in self.under("Decisions"):
+            parts = note.rel[len("Decisions/"):].split("/")
+            if len(parts) != 2 or parts[0] not in self.goals:
                 continue
-            for name in sorted(os.listdir(where)):
-                if os.path.isdir(os.path.join(where, name)) and name not in keep and not name.startswith("."):
-                    self.fail("%s/%s/" % (folder, name), 0, "layout.folder",
-                              "a folder in %s/: folder names are plain, with no numbers or audiences" % folder)
+            started = self.goals[parts[0]].get("started")
+            if not started:
+                continue
+            if made is None:
+                made = self.first_committed("Decisions")
+            day = made.get(note.rel)
+            if day is not None and day < started:
+                self.fail(note.rel, 0, "layout.decision-goal", "made on %s, before %s started on %s"
+                          % (day, parts[0], started))
+
+    def first_committed(self, folder):
+        """-> {rel: the day (the project's) its note was first committed}, following moves; {} without a repository."""
+        try:
+            r = subprocess.run(["git", "-C", self.vault, "-c", "core.quotePath=false", "log", "--reverse", "-M",
+                                "--format=%x01%ct", "--name-status", "--", folder], capture_output=True, text=True,
+                               timeout=60, env=dict(os.environ, GIT_PAGER="cat", LC_ALL="C"))
+        except (OSError, subprocess.SubprocessError):
+            return {}
+        if r.returncode != 0:
+            return {}
+        try:
+            from zoneinfo import ZoneInfo
+            zone = ZoneInfo(self.config.timezone)
+        except Exception:
+            zone = datetime.timezone.utc
+        out, t = {}, None
+        for line in r.stdout.split("\n"):
+            if line.startswith("\x01"):
+                t = float(line[1:])
+                continue
+            parts = line.split("\t")
+            if t is None or len(parts) < 2:
+                continue
+            day = datetime.datetime.fromtimestamp(t, zone).date().isoformat()
+            if parts[0] == "A":
+                out.setdefault(parts[1], day)
+            elif parts[0].startswith("R") and len(parts) == 3:
+                out[parts[2]] = out.pop(parts[1], day)
+            elif parts[0] == "D":
+                out.pop(parts[1], None)
+        return out
 
     # ------------------------------------------------------------------ 3. the board, read as the monitor reads it
     def board(self):
-        for folder, parse, into in ((vn.GOALS, vn.parse_goal, self.goals), (vn.TASKS, vn.parse_task, self.tasks)):
+        for folder, parse, into, depth in ((vn.GOALS, vn.parse_goal, self.goals, 0), (vn.TASKS, vn.parse_task, self.tasks, 1)):
             for note in self.under(folder.replace(os.sep, "/")):
-                if "/" in note.rel[len(folder) + 1:] or note.error:
-                    continue
+                if note.rel[len(folder) + 1:].count("/") > depth or note.error:
+                    continue                   # v15.2: a task flat or in its goal's folder; a goal flat
                 nid = note.title
+                if nid in self.board_rel:
+                    self.fail(note.rel, 1, "board.duplicate", "%s is also %s" % (nid, self.board_rel[nid]))
+                    continue
+                self.board_rel[nid] = note.rel
                 if not vn.ID_RE.fullmatch(nid):
                     self.fail(note.rel, 1, "board.malformed", "the name is not a board ID")
                     continue
@@ -236,7 +338,7 @@ class Check:
         specs = {n.title: n for n in self.under("Specs")}
         sections = {title: self.state_blocks(n) for title, n in specs.items()}
         for tid, t in sorted(self.tasks.items()):
-            note = self.notes["Board/Tasks/%s.md" % tid]
+            note = self.notes[self.board_rel[tid]]
             if t["goal"] not in self.goals:
                 self.fail(note.rel, note.key_line("goal"), "board.resolve", "its goal %s is not on the board" % t["goal"])
             for w in t["waits_for"]:
@@ -258,7 +360,7 @@ class Check:
                 elif b["block"] not in sections[b["page"]]:
                     self.fail(note.rel, note.key_line("builds"), "board.builds", "builds %s: no such section" % target)
         for gid, g in sorted(self.goals.items()):
-            note = self.notes["Board/Goals/%s.md" % gid]
+            note = self.notes[self.board_rel[gid]]
             body_start = (note.fm_end or 0) + 1
             for line, problem in vn.parse_setup(note.lines[body_start:])[1]:
                 self.fail(note.rel, body_start + line, "board.setup", problem)
@@ -272,7 +374,7 @@ class Check:
         current = sorted(gid for gid, g in self.goals.items() if g["state"] in CURRENT)
         if len(current) > 1:
             for gid in current:
-                note = self.notes["Board/Goals/%s.md" % gid]
+                note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("state"), "board.current",
                           "%d goals are working or ready for review: %s" % (len(current), ", ".join(current)))
 
@@ -310,7 +412,7 @@ class Check:
                 return
             if gid in seen:
                 loop = seen[seen.index(gid):] + [gid]
-                note = self.notes["Board/Goals/%s.md" % gid]
+                note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("after"), "board.after-loop", "after: loops: %s" % " -> ".join(loop))
                 return
             seen.append(gid)
@@ -467,6 +569,8 @@ class Check:
         target = inner.split("|", 1)[0]
         name, _, frag = target.partition("#")
         name, frag = name.strip(), frag.strip()
+        if "/" in name:
+            self.find(note.rel, line, "layout.path-link", "[[%s]] links by path: links are by note name" % target)
         if name:
             where = self.titles.get(name) or [r for r in self.notes if r[:-3] == name]
             if not where and name in self.files:
@@ -505,6 +609,7 @@ class Check:
         self.read()
         self.layout()
         self.board()
+        self.grouped()
         self.spec_pages()
         self.blocks()
         self.decisions_and_questions()
@@ -531,11 +636,14 @@ def prove(config, paths):
     return check_vault(config, list(paths) or None)
 
 
-def check_vault(config, paths=None):
-    """-> the failures, each {path, line, rule, found}; with paths, only those in the named notes."""
+def check_vault(config, paths=None, findings=None):
+    """-> the failures, each {path, line, rule, found}; with paths, only those in the named notes. findings: a list the
+    findings are added to (v15.2: reported, never failing)."""
     wanted = named(config, paths) if paths else None    # refused before anything is read
     check = Check(config)
     failures = check.run()
+    if findings is not None:
+        findings.extend(f for f in check.findings if wanted is None or f["path"] in wanted)
     if not paths:
         return failures
     kept = [f for f in failures if f["path"] in wanted]
@@ -543,6 +651,11 @@ def check_vault(config, paths=None):
         if rel not in check.notes:
             kept.append({"path": rel, "line": 0, "rule": "note.missing", "found": shown("%s is no note of the vault" % rel)})
     return kept
+
+
+LAYOUT_SAYS = {"Board/Tasks": "a goal's ID", "Conformance": "a goal's ID", "Questions": "a goal's ID or Later",
+               "Decisions": "a goal's ID or Before phases", "Specs": "a system area, with no number for order",
+               "Board/Goals": "goals are flat"}
 
 
 # ---------------------------------------------------------------------- v14, K3: the readiness review is the phase gate
@@ -594,6 +707,11 @@ class Readiness:
         end = next((j for j in range(h + 1, len(note.plain)) if HEADING_RE.match(note.plain[j])), len(note.plain))
         return note, h, end, note.plain[h + 1]
 
+    @staticmethod
+    def settled(note):
+        """v15.2: a question with a `settled::` line naming the decision that settled it is settled; any other, open."""
+        return any(SETTLED_RE.match(line) for line in note.plain)
+
     def links_in(self, note, start, end):
         out = []
         for i in range(start, end):
@@ -608,7 +726,7 @@ class Readiness:
         if g is None:
             self.fail("Board/Goals/%s.md" % gid, 0, "ready.goal", "%s is not a goal on the board" % gid)
             return self.failures
-        gnote = c.notes["Board/Goals/%s.md" % gid]
+        gnote = c.notes[c.board_rel[gid]]
         for a in g["after"]:
             state = c.goals[a]["state"] if a in c.goals else "not on the board"
             if state != "accomplished":
@@ -628,11 +746,14 @@ class Readiness:
         sections = []
         for tid, t in tasks:
             if not t["requirements"]:
-                self.fail("Board/Tasks/%s.md" % tid, 1, "ready.requirements", "%s carries no requirement" % tid)
+                self.fail(c.board_rel[tid], 1, "ready.requirements", "%s carries no requirement" % tid)
             for b in t["builds"]:
                 key = (b["page"], b["block"])
                 if b["block"] and key not in sections:
                     sections.append(key)
+        for note in c.under("Questions/%s" % gid):         # v15.2: the goal's own questions, by their folder
+            if not note.error and not self.settled(note):
+                self.fail(note.rel, 1, "ready.question", "an open question in Questions/%s/: %s" % (gid, note.title))
         contracts = []
         for page, block in sections:
             found = self.section(page, block)
@@ -665,7 +786,7 @@ class Readiness:
         linked = self.links_in(note, h, end)
         for line, name, _ in linked:
             rel = self.resolve(name)
-            if rel and rel.startswith("Questions/"):
+            if rel and rel.startswith("Questions/") and not self.settled(c.notes[rel]):
                 self.fail(note.rel, line, "ready.question", "%s links the open question %s" % (target, name))
         approved = {}
         for i in range(h, end):
@@ -795,22 +916,26 @@ def main(argv, out=sys.stdout, err=sys.stderr):
             out.write("%s is ready\n" % goal if not failures else "%s is not ready: %d failure%s\n"
                       % (goal, len(failures), "" if len(failures) == 1 else "s"))
         return 1 if failures else 0
+    findings = []
     try:
-        failures = check_vault(config, paths or None)
+        failures = check_vault(config, paths or None, findings=findings)
     except Refused as problem:
         print("factory check vault: %s" % problem, file=err)
         return 2
     if as_json:
         json.dump({"vault": config.vault_dir, "paths": named(config, paths) if paths else None, "ok": not failures,
-                   "failures": failures}, out, indent=1, ensure_ascii=False)
+                   "failures": failures, "findings": findings}, out, indent=1, ensure_ascii=False)
         out.write("\n")
     else:
         for f in failures:
             out.write("%(path)s:%(line)d: %(rule)s: %(found)s\n" % f)
+        for f in findings:
+            out.write("%(path)s:%(line)d: %(rule)s (a finding): %(found)s\n" % f)
+        more = (", with %d finding%s" % (len(findings), "" if len(findings) == 1 else "s")) if findings else ""
         if failures:
             out.write("%d failure%s in %d note%s\n" % (len(failures), "" if len(failures) == 1 else "s",
                                                        len({f["path"] for f in failures}),
                                                        "" if len({f["path"] for f in failures}) == 1 else "s"))
         else:
-            out.write("the vault passes%s\n" % (" for " + ", ".join(named(config, paths)) if paths else ""))
+            out.write("the vault passes%s%s\n" % (" for " + ", ".join(named(config, paths)) if paths else "", more))
     return 1 if failures else 0

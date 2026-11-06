@@ -13,7 +13,8 @@ never block a merge.**
 requirement it proves, and every requirement names the spec section it proves, so the suite is the proof
 that the built parts of the spec are true.
 
-**The conformance record is yours alone:** one note per task in the vault's conformance folder, a table
+**The conformance record is yours alone:** one note per task in the vault's conformance folder, filed
+under its goal as `method/vault-layout.md` says, a table
 with one row per requirement: which test proves it, its result and the commit you read it at, in the form
 and the result words `method/spec-system.md` gives. Nobody else writes it; the vault reads it to mark the
 spec built, and the owner's monitor shows it.

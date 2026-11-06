@@ -80,9 +80,24 @@ test("a stem from the wrong sender: counted over every day that records it, with
     { d: "2026-10-27", wd: true, files: 8 }];
   assert.equal(H.value("badStem", { wd: days.filter((r) => r.wd), all: days }), 2, "every day counts: a wrong sender on a quiet day is still one");
   assert.equal(H.value("badStem", { wd: [], all: [{ d: "2026-10-27", files: 8 }] }), null);
-  const c = H.conventions({ days: days, wos: [], complete: days, byDay: {} }, { days: days, wd: days.filter((r) => r.wd), from: "2026-10-27", to: "2026-10-29" }).slice(-1)[0];
+  const c = H.conventions({ days: days, wos: [], complete: days, byDay: {} }, { days: days, wd: days.filter((r) => r.wd), from: "2026-10-27", to: "2026-10-29" })
+    .filter((r) => r.id === "badStem")[0];   // v15.2: no longer the last row
   assert.deepEqual([c.name, c.text, c.ctx], ["Stem from the wrong sender", "2",
     "of 6 work packages, inspections and vault updates · a work package from the orchestrator only, an inspection from the orchestrator or the owner, a vault update to the vault only"]);
+});
+
+test("v15.2: letters in the wrong format, counted over every day that records it, each listed by sender", () => {
+  const days = [{ d: "2026-10-28", wd: true, files: 10, badFormat: 2 }, { d: "2026-10-29", wd: false, files: 3, badFormat: 1 },
+    { d: "2026-10-27", wd: true, files: 8 }];
+  assert.equal(H.value("badFormat", { wd: days.filter((r) => r.wd), all: days }), 3);
+  const P = { days: days, wos: [], complete: days, byDay: {},
+    formatLetters: [{ d: "2026-10-29", sender: "millwright", to: "issues", mail_id: null }, { d: "2026-10-20", sender: "x", to: "y" }] };
+  const c = H.conventions(P, { days: days, wd: days.filter((r) => r.wd), from: "2026-10-27", to: "2026-10-29" })
+    .filter((r) => r.id === "badFormat")[0];
+  assert.deepEqual([c.name, c.text], ["Letters in the wrong format", "3"]);
+  assert.match(c.ctx, /protocol's \*\*From:\*\* block/);
+  assert.deepEqual(c.letters.map((l) => l.sender), ["millwright"], "the window's only");
+  assert.deepEqual(H.prepare({ days: [], formatLetters: [{ d: "2026-10-29", sender: "m", to: "i" }] }).formatLetters.length, 1);
 });
 
 test("W5: task IDs in filenames over working days that record them; a day before v11 has no record", () => {
@@ -141,11 +156,13 @@ test("§4.7 conventions and work orders", () => {
     ["Same-day close", "57%", "orders whose first and last letters share a date"],
     ["Copy share", "20%", "1 − distinct letters ÷ letter files"],
     ["Acknowledgements", "4.6%", "slugs like received, noted, thanks, logged"],
-    ["Stem from the wrong sender", "—", "no record in this window · a work package from the orchestrator only, an inspection from the orchestrator or the owner, a vault update to the vault only"]]);
-  assert.deepEqual(H.conventions(P, H.windowOf(P, "7d")).map((c) => c.text), ["—", "62%", "4", "67%", "29%", "1.8%", "—"]);
+    ["Stem from the wrong sender", "—", "no record in this window · a work package from the orchestrator only, an inspection from the orchestrator or the owner, a vault update to the vault only"],
+    // v15.2 (K5): the sample's days predate the count
+    ["Letters in the wrong format", "—", "a header other than the protocol's **From:** block, such as YAML front matter, by sender"]]);
+  assert.deepEqual(H.conventions(P, H.windowOf(P, "7d")).map((c) => c.text), ["—", "62%", "4", "67%", "29%", "1.8%", "—", "—"]);
   // the owner, 2026-10-30: work packages and inspections from the right sender; the sample's days predate the count
-  assert.deepEqual(H.conventions(P, H.windowOf(P, "30d")).map((c) => c.name).slice(-1), ["Stem from the wrong sender"]);
-  assert.equal(H.conventions(P, H.windowOf(P, "30d")).slice(-1)[0].text, "—");
+  assert.deepEqual(H.conventions(P, H.windowOf(P, "30d")).map((c) => c.name).slice(-2, -1), ["Stem from the wrong sender"]);
+  assert.equal(H.conventions(P, H.windowOf(P, "30d")).slice(-2)[0].text, "—");
   // an upgrade that named the retired figure keeps only the figures that still exist
   assert.equal(H.movesText(P.ups.find((u) => u.d === "2026-10-12")), "should move: plan traffic");
 });

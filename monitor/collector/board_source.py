@@ -34,8 +34,8 @@ for _part in ("hooks", "bin"):
         sys.path.insert(0, _p)
 import mailnames  # noqa: E402
 from vaultnotes import (  # noqa: E402  the one parser of the vault's formats, shared with `factory check vault`
-    CONFORMANCE, GOALS, ID_RE, MAX_AFTER, OUTSIDE, SPECS, TASKS, Malformed, _notes, link, parse_conformance,
-    parse_goal, parse_spec_page, parse_task, read_note)
+    CONFORMANCE, GOALS, ID_RE, MAX_AFTER, OUTSIDE, SPECS, TASKS, Malformed, _notes, grouped_notes, link, note_id,
+    parse_conformance, parse_goal, parse_spec_page, parse_task, read_note)
 
 DECISIONS = "Decisions"                          # vault.decisions
 MAX_NOTES = 5000                                 # notes of one kind read at once; past this they are counted
@@ -59,8 +59,9 @@ def read_vault(vault, decisions=DECISIONS):
     problems, missing, counts = Problems(), [], {}
     goals, tasks, specs, conf, ups = {}, {}, {}, {}, []
 
-    def each(sub, parse, into, recursive=False, keyed=True):
-        found = _notes(os.path.join(vault, sub), recursive, vault=vault)
+    def each(sub, parse, into, recursive=False, keyed=True, grouped=False):
+        # v15.2 (method/vault-layout.md): tasks and conformance flat or in their goal's folder, keyed by the file's name
+        found = grouped_notes(os.path.join(vault, sub), vault=vault) if grouped else _notes(os.path.join(vault, sub), recursive, vault=vault)
         if found is None or found == OUTSIDE:
             missing.append(sub.replace(os.sep, "/"))
             counts[sub.replace(os.sep, "/")] = 0
@@ -70,7 +71,7 @@ def read_vault(vault, decisions=DECISIONS):
         counts[sub.replace(os.sep, "/")] = len(found)
         for rel, path in found[:MAX_NOTES]:
             name = os.path.join(sub, rel).replace(os.sep, "/")
-            nid = rel[:-3]
+            nid = note_id(rel) if grouped else rel[:-3]
             if keyed and not ID_RE.fullmatch(nid):
                 problems.add(name, "the name is not a board ID")
                 continue
@@ -91,9 +92,9 @@ def read_vault(vault, decisions=DECISIONS):
 
 
     each(GOALS, parse_goal, put(goals))
-    each(TASKS, parse_task, put(tasks))
+    each(TASKS, parse_task, put(tasks), grouped=True)
     each(SPECS, parse_spec_page, put_spec, recursive=True, keyed=False)
-    each(CONFORMANCE, parse_conformance, put(conf))
+    each(CONFORMANCE, parse_conformance, put(conf), grouped=True)
     for tid, t in list(tasks.items()):
         if t["goal"] not in goals:
             problems.add("%s/%s.md" % (TASKS.replace(os.sep, "/"), tid), "its goal is not on the board")

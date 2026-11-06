@@ -495,7 +495,8 @@
     var ul = el("ul", "stem-list");
     ul.setAttribute("aria-label", "Letters from the wrong sender");
     letters.forEach(function (l) {
-      var line = l.stem + " from " + l.sender + " to " + l.to + (l.task ? " · " + l.task : "") + (l.wo ? " · wo-" + l.wo : "") + " · " + l.d;
+      // a stem from the wrong sender names its stem; a letter in the wrong format (v15.2) its sender and mailbox only
+      var line = (l.stem ? l.stem + " from " : "from ") + l.sender + " to " + l.to + (l.task ? " · " + l.task : "") + (l.wo ? " · wo-" + l.wo : "") + " · " + l.d;
       var li = el("li");
       if (l.mail_id) { var a = el("a", null, line); a.setAttribute("href", "#/mail/" + encodeURIComponent(l.mail_id)); li.appendChild(a); }
       else li.appendChild(el("span", null, line));

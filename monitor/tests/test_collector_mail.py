@@ -148,6 +148,28 @@ class Parsing(MailBase):
         self.assertEqual(s.status(), {"ok": False, "error": "no mail directory"})
 
 
+class FrontMatter(MailBase):
+    """v15.2 (K5): a letter written with YAML front matter in place of the protocol's header block shows its sender,
+    subject and ask, so the owner never sees a blank letter from no one."""
+
+    def test_a_front_matter_letter_shows_who_and_what(self):
+        self.put("2026-11-05-millwright-install-report.md",
+                 "---\nfrom: millwright\nto: amelia\nsubject: \"v15 installed\"\ndate: 2026-11-05\n"
+                 "asking for: awareness, no action\n---\n\nThe report.\n")
+        src = self.src()
+        src.refresh()
+        m = src.messages()[0]
+        self.assertEqual((m["from"], m["subject"], m["tag"]), ("millwright", "v15 installed", "awareness, no action"))
+
+    def test_the_protocol_s_block_still_wins_and_a_bare_letter_stays_blank(self):
+        self.put("2026-11-05-vault-a.md", "**From:** vault\n**Subject:** S\n\n---\nfrom: other\n---\n")
+        self.put("2026-11-05-vault-b.md", "Just text.\n")
+        src = self.src()
+        src.refresh()
+        got = {m["id"]: (m["from"], m["subject"]) for m in src.messages()}
+        self.assertEqual(got, {"2026-11-05-vault-a": ("vault", "S"), "2026-11-05-vault-b": ("", "(no subject)")})
+
+
 class Changes(MailBase):
     def test_initial_load_is_silent_new_and_moved_files_are_one_event_each(self):
         self.put("one.md")
@@ -387,8 +409,7 @@ class Served(MailBase):
         h = Http(app)
         self.addCleanup(h.close)
         before = sorted(os.listdir(self.mail))
-        st, _, body = h.request("POST", url % "2026-10-08-relabel", body=b'{"handled": true}')
-        self.assertEqual((st, json.loads(body)), (501, {"error": "handled move not implemented"}))
+        # v15.2 (K4): the move is built (HandledMove below); an unknown id still changes nothing
         st, _, body = h.request("POST", url % "nope", body=b'{"handled": true}')
         self.assertEqual((st, json.loads(body)), (404, {"error": "unknown message id"}))
         self.assertEqual(sorted(os.listdir(self.mail)), before)
@@ -410,6 +431,80 @@ class Served(MailBase):
         self.app.poll_mail()
         self.app.poll_once()
         self.assertEqual(listing(), before)
+
+
+class HandledMove(MailBase):
+    """v15.2 (K4): POST /api/mail/{id}/handled moves the owner's letter, and its package folder, to his handled/,
+    exactly as the mailroom's handled() does: only a letter at his mailbox's root, never over one already there."""
+
+    def setUp(self):
+        super().setUp()
+        self.t.write_meter()
+        self.put("2026-10-08-relabel.md")
+        self.app = self.t.app(clock=Clock(), mail_dir=self.mail, handled_enabled=True)
+        self.h = Http(self.app)
+        self.addCleanup(self.h.close)
+
+    def post(self, mid, body=b'{"handled": true}'):
+        st, _, raw = self.h.request("POST", "/api/mail/%s/handled" % mid, body=body)
+        return st, json.loads(raw)
+
+    def test_the_letter_moves_and_the_page_hears_it(self):
+        st, msg = self.post("2026-10-08-relabel")
+        self.assertEqual((st, msg["id"], msg["handled"]), (200, "2026-10-08-relabel", True))
+        self.assertEqual(sorted(os.listdir(self.handled)), ["2026-10-08-relabel.md"])
+        self.assertNotIn("2026-10-08-relabel.md", os.listdir(self.mail))
+        self.assertEqual(self.h.get_json("/api/snapshot")[1]["mail"][0]["handled"], True)
+
+    def test_its_package_folder_moves_with_it(self):
+        pkg = os.path.join(self.mail, "2026-10-08-relabel")
+        os.makedirs(pkg)
+        with open(os.path.join(pkg, "diff.patch"), "w") as h:
+            h.write("x\n")
+        self.assertEqual(self.post("2026-10-08-relabel")[0], 200)
+        self.assertTrue(os.path.isfile(os.path.join(self.handled, "2026-10-08-relabel", "diff.patch")))
+        self.assertFalse(os.path.exists(pkg))
+
+    def test_a_second_press_answers_already_handled(self):
+        self.assertEqual(self.post("2026-10-08-relabel")[0], 200)
+        self.assertEqual(self.post("2026-10-08-relabel"), (409, {"error": "already handled"}))
+
+    def test_nothing_is_moved_over_a_letter_already_in_handled(self):
+        self.put("2026-10-08-relabel.md", handled=True)
+        self.app.poll_mail()
+        self.assertEqual(self.post("2026-10-08-relabel"), (409, {"error": "already handled"}))
+        self.assertIn("2026-10-08-relabel.md", os.listdir(self.mail))
+
+    def test_nothing_outside_the_owner_s_mailbox(self):
+        outside = os.path.join(self.t.root, "vault", "canary.md")
+        os.symlink(outside, os.path.join(self.mail, "2026-10-09-link.md"))
+        self.app.poll_mail()
+        for mid in ("..", "../vault/canary", "2026-10-09-link", "handled", ".hidden"):
+            with self.subTest(mid=mid):
+                st = self.h.request("POST", "/api/mail/%s/handled" % mid.replace("/", "%2F"), body=b'{"handled": true}')[0]
+                self.assertIn(st, (404, 405))
+        self.assertTrue(os.path.isfile(outside))
+        self.assertEqual(os.listdir(self.handled), [])
+
+    def test_un_handling_is_refused(self):
+        st, body = self.post("2026-10-08-relabel", b'{"handled": false}')
+        self.assertEqual(st, 400)
+        self.assertIn("stays handled", body["error"])
+        self.assertIn("2026-10-08-relabel.md", os.listdir(self.mail))
+
+    def test_the_setting_off_answers_today_s_403(self):
+        app = self.t.app(clock=Clock(), mail_dir=self.mail, handled_enabled=False)
+        h = Http(app)
+        self.addCleanup(h.close)
+        st, _, body = h.request("POST", "/api/mail/2026-10-08-relabel/handled", body=b'{"handled": true}')
+        self.assertEqual((st, json.loads(body)), (403, {"error": "handled POST is disabled"}))
+
+    def test_monitor_handled_is_on_by_default(self):
+        import collector
+        args = collector.argparse.Namespace(enable_handled=False)
+        self.assertTrue(collector.handled_of(args, {}))
+        self.assertFalse(collector.handled_of(args, {"handled": False}))
+        self.assertTrue(collector.handled_of(collector.argparse.Namespace(enable_handled=True), {"handled": False}))
 
 
 class Privacy(MailBase):
@@ -578,7 +673,7 @@ class RequestLog(MailBase):
         out = err.getvalue()
         self.assertNotIn("CANARY", out)
         lines = [x for x in out.split("\n") if x]
-        self.assertIn("POST 501", lines)
+        self.assertIn("POST 400", lines)        # v15.2: the move is built; an empty body is refused
         self.assertIn("GET 200", lines)
         self.assertIn("GET 404", lines)
         self.assertIn("GET 421", lines)

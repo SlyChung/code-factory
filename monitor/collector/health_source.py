@@ -280,9 +280,10 @@ def stem_rule(line, sender, box=None, task=None, chores=frozenset()):
 
 class Letter:
     """One letter file, as counted: no slug kept beyond the flags derived from it."""
-    __slots__ = ("date", "sender", "key", "box", "words", "ack", "wos", "ask", "task", "stem")
+    __slots__ = ("date", "sender", "key", "box", "words", "ack", "wos", "ask", "task", "stem", "bad_form")
 
-    def __init__(self, date, sender, slug, box, size, ask, task=False, stem=None):
+    def __init__(self, date, sender, slug, box, size, ask, task=False, stem=None, bad_form=False):
+        self.bad_form = bool(bad_form)   # v15.2 (K5): its header is not the protocol's **From:** block
         self.task = bool(task)       # its name carries a task's or goal's ID (hooks/mailnames.py)
         self.stem = stem             # None: neither stem; True: from a sender who may send it; False: from one who may not
         self.date, self.sender, self.box, self.ask = date, sender, box, ask
@@ -332,7 +333,7 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
         wl = sorted(int(round(L.words)) for L in ls)
         snd, mx = [0] * 7, [0] * 49
         ask = [0, 0, 0, 0]
-        to_a = w_a = wo = wo_td = wo_orch = ack = over = task = stems = bad_stem = 0
+        to_a = w_a = wo = wo_td = wo_orch = ack = over = task = stems = bad_stem = bad_form = 0
         frz = False
         ds = {}
         for L in ls:
@@ -356,6 +357,7 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
             if L.stem is not None:
                 stems += 1
                 bad_stem += not L.stem
+            bad_form += L.bad_form
             if L.wos:
                 wo += 1
                 if r is not None and GROUPS[r] in ("trades", "daemons"):
@@ -376,7 +378,7 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
         days.append({"d": k, "dow": d.strftime("%a"), "wd": not is_today and len(ls) >= WORKING_DAY_FILES,
                      "frz": frz, "today": is_today, "files": len(ls), "dist": len(dist),
                      "words": int(round(sum(dist.values()))), "med": int(round(_median(wl))), "wl": wl, "over": over,
-                     "ack": ack, "toA": to_a, "ask": ask, "wA": int(round(w_a)), "wo": wo, "task": task, "stems": stems, "badStem": bad_stem, "woTD": wo_td,
+                     "ack": ack, "toA": to_a, "ask": ask, "wA": int(round(w_a)), "wo": wo, "task": task, "stems": stems, "badStem": bad_stem, "badFormat": bad_form, "woTD": wo_td,
                      "woOrch": wo_orch, "snd": snd, "mx": mx, "ds": ds,
                      "open": None if op is None else op[0], "oldest": None if op is None else op[1]})
         d += datetime.timedelta(days=1)
@@ -416,11 +418,11 @@ def vault_chores(vault):
     if binp not in sys.path:
         sys.path.insert(0, binp)
     import vaultnotes
-    found = vaultnotes._notes(os.path.join(vault, vaultnotes.TASKS), vault=vault)
+    found = vaultnotes.grouped_notes(os.path.join(vault, vaultnotes.TASKS), vault=vault)   # v15.2: flat or by goal
     out = set()
     for rel, path in (found if isinstance(found, list) else [])[:MAX_DECISIONS]:
         try:
-            task = vaultnotes.parse_task(vaultnotes.read_note(path), rel[:-3])
+            task = vaultnotes.parse_task(vaultnotes.read_note(path), vaultnotes.note_id(rel))
         except vaultnotes.Malformed:
             continue
         if task["component"] == VAULT_COMPONENT:
@@ -465,9 +467,8 @@ def read_upgrades(vault, decisions=None):
     try:
         if stat.S_ISDIR(os.lstat(folder).st_mode):
             src["decisions"] = "ok"
-            names = sorted(n for n in os.listdir(folder) if n.endswith(".md") and not n.startswith("."))[:MAX_DECISIONS]
-            for n in names:
-                text = _read_small(os.path.join(folder, n))
+            for path in decision_files(folder)[:MAX_DECISIONS]:
+                text = _read_small(path)
                 if text is not None and "factory:" in text.lower():
                     take(text)
     except OSError:
@@ -480,6 +481,24 @@ def read_upgrades(vault, decisions=None):
     newest_first(ups)
     src["upgrades"] = len(ups)
     return ups, src
+
+
+def decision_files(folder):
+    """v15.2 (method/vault-layout.md): the decision notes flat in the folder and in each folder below it (a goal's, or
+    Before phases), by name; a link to a folder is never followed."""
+    out = []
+    for name in sorted(os.listdir(folder)):
+        if name.startswith("."):
+            continue
+        path = os.path.join(folder, name)
+        if name.endswith(".md"):
+            out.append((name, path))
+        elif stat.S_ISDIR(os.lstat(path).st_mode):
+            try:
+                out += [(n, os.path.join(path, n)) for n in sorted(os.listdir(path)) if n.endswith(".md") and not n.startswith(".")]
+            except OSError:
+                continue
+    return [p for _, p in sorted(out)]
 
 
 def _read_small(path):
@@ -505,12 +524,14 @@ def _read_small(path):
 
 
 def _ask_line(path):
-    """The `Asking for:` value of one letter, through the item 7 header reader (header block only)."""
-    h = letters_source.read_headers(path)
+    """-> (the `Asking for:` value of one letter, its header's kind), through the item 7 header reader, one read of the
+    header block only (v15.2: the kind, for letters not in the protocol's block)."""
+    form = {}
+    h = letters_source.read_headers(path, form=form)
     if h is None:
-        return None
+        return None, None
     v = h.get("asking for")
-    return v[0] if v else None
+    return (v[0] if v else None), form.get("form")
 
 
 class HealthSource:
@@ -641,7 +662,7 @@ class HealthSource:
             return self.doc
         names = set(self.roster) | {site.SITE.owner} | set(aliases) | {b.lower() for b in boxes if b not in not_a_group()}
         known = sorted(names, key=len, reverse=True)
-        letters, asks_seen, offending = [], {}, []
+        letters, asks_seen, offending, misformed = [], {}, [], []
         for box in boxes:
             mailbox = _alias(box.lower(), aliases) if box not in not_a_group() else box
             for handled in (False, True):
@@ -663,15 +684,19 @@ class HealthSource:
                     key = (box, handled, name)
                     prev = self._asks.get(key)
                     if prev is not None and prev[0] == size and prev[1] == mtime_ns:
-                        line = prev[2]
+                        line, form = prev[2], prev[3]
                     else:
-                        line = _ask_line(fpath)
+                        line, form = _ask_line(fpath)
                     kind = ask_kind(line) if mailbox == site.SITE.owner else None
                     named = _named(name)
                     stem = stem_rule(line, sender, mailbox, named["task"] if named else None, chores)
-                    asks_seen[key] = (size, mtime_ns, line)
+                    asks_seen[key] = (size, mtime_ns, line, form)
+                    bad_form = form is not None and form != "block"
                     letters.append(Letter(date, sender, slug, mailbox, size, kind, task=_carries_task(name),
-                                          stem=None if stem is None else stem[1]))
+                                          stem=None if stem is None else stem[1], bad_form=bad_form))
+                    if bad_form:
+                        misformed.append({"d": date, "sender": sender if sender in names else UNKNOWN_SENDER, "to": mailbox,
+                                          "mail_id": name[:-3] if mailbox == site.SITE.owner else None})
                     if stem is not None and not stem[1]:
                         offending.append({"d": date, "sender": sender, "to": mailbox, "task": named["task"] if named else None,
                                           "wo": named["wo"] if named else None, "stem": stem[0],
@@ -682,6 +707,8 @@ class HealthSource:
                                mailboxes={_alias(b.lower(), aliases) for b in boxes if b not in not_a_group()})
         offending.sort(key=lambda o: (o["to"], o["sender"]))
         offending.sort(key=lambda o: o["d"], reverse=True)
+        misformed.sort(key=lambda o: (o["sender"], o["to"]))
+        misformed.sort(key=lambda o: o["d"], reverse=True)
         kit = None
         if self.kit_status is not None:
             try:
@@ -689,6 +716,7 @@ class HealthSource:
             except Exception:          # git missing, no checkout: Health goes on without the line
                 kit = None
         doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups, "stemLetters": offending[:MAX_STEM_LETTERS],
+               "formatLetters": misformed[:MAX_STEM_LETTERS],
                "kit": kit, "store": self._store_size(today),
                "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}
         with self.lock:

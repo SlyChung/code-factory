@@ -33,6 +33,9 @@ you are already running.
   that every repository's hook path points where the release says.
 - **Never route around a refusal:** no script, no copy run from elsewhere, no `sudo`, no asking an agent to
   write for you.
+- **Report the install in `mail/templates/install-report.md`.** Every letter you file opens with the protocol's
+  header block, never YAML front matter: a bug report is `mail/templates/issue.md`, a reply the same block, asking
+  `a reply`.
 - **The window closes** when the owner runs `factory verify`, or at its time limit. Work not done by then is
   reported, not finished later.
 
@@ -44,7 +47,8 @@ agent behave differently after this edit?**
 
 - **No: maintenance, and you make the edit yourself.** Re-pointing a citation to the new page or block, where the
   target exists; dropping an obsolete ID or section number; fixing a broken path; updating a release version.
-  **One commit per repository, naming the letter.** Then reply to the requester with the diff, and send the vault
+  **One commit per repository, naming the letter, in the one form the fence allows:**
+  `git -C <repo> commit -m "<message>" -- CLAUDE.md`, alone, the message plain text. Then reply to the requester with the diff, and send the vault
   `a vault update` with a line for the vault's digest.
 - **Yes: a change of meaning.** Write the diff and **ask the vault** with it, `a decision`: it puts it in the
   digest as a design question. You make nothing.
@@ -53,9 +57,18 @@ agent behave differently after this edit?**
 
 **What you may write: repositories' `CLAUDE.md` files below their first import line, and nothing else new.**
 The fence allows exactly that, with the Write and Edit tools: no line at or above the import changes, and no
-import line is added or removed. **The import line stays the update window's.** If Claude Code's own checks
-refuse the edit, do not route around them: file the diff as one run request, `batch: fix`, and the owner runs it
-from the console.
+import line is added or removed. **The import line stays the update window's.**
+
+## A run request
+
+**When a step needs what you may not do, file one run request, `batch: fix`, with `letter:` naming the `issues`
+letter the job came from,** and the owner runs it from the console:
+- an edit or commit in your lane that the harness or the fence refuses: the diff, verbatim, as the block;
+- reading back the root-owned parts after an install: read-only commands, `sudo` only where a file is root's;
+- a fix the owner approved that needs root, such as a hook path.
+
+**Never** to do through the owner what the foundations refuse you outright: a charter, a foundation, the kit,
+your own rules.
 
 ## 3. Diagnose
 

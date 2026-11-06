@@ -88,6 +88,26 @@ def read_capped(path):
     return text + TRUNCATED if cut else text
 
 
+_FM_KEYS = {"from": "from", "subject": "subject", "date": "date", "asking for": "asking", "asking_for": "asking"}
+
+
+def front_matter(text):
+    """v15.2 (K5): the from, subject, date and asking-for of a letter that opens with a YAML block (`---` ... `---`)
+    in place of the protocol's header block, so the owner never sees a blank letter. -> {} when it has none."""
+    lines = text.lstrip("\ufeff").split("\n")
+    if not lines or lines[0].strip() != "---":
+        return {}
+    found = {}
+    for line in lines[1:HEADER_LINES]:
+        if line.strip() == "---":
+            return found
+        k, sep, v = line.partition(":")
+        key = _FM_KEYS.get(k.strip().lower())
+        if sep and key and key not in found:
+            found[key] = v.strip().strip("'\"")
+    return {}
+
+
 def build_message(stem, text, mtime, handled, tz):
     """The Message object for one letter. Headers are looked for in the first HEADER_LINES lines only."""
     found = {}
@@ -96,6 +116,8 @@ def build_message(stem, text, mtime, handled, tz):
             m = rx.match(line.strip())
             if m and key not in found:
                 found[key] = m.group(1)
+    if not found:
+        found = front_matter(text)       # v15.2 (K5): a letter written with YAML front matter still shows who and what
     sender = plain(found.get("from", ""), 64)
     subject = plain(found.get("subject", ""), 200) or "(no subject)"
     mt = datetime.datetime.fromtimestamp(mtime, tz).replace(microsecond=0)
@@ -166,6 +188,42 @@ class MailSource:
         ha.sort(reverse=True)
         vis = [k for _, _, k in un[:self.max_unhandled]] + [k for _, _, k in ha[:self.max_handled]]
         return vis, len(un), len(ha), len(win)
+
+    def mark_handled(self, mid):
+        """v15.2 (K4): move the owner's letter <mid>.md, and its package folder <mid>/ if it has one, into his
+        handled/, as the mailroom's handled() does. -> "moved" | "unknown" | "already". Only a regular file at the
+        mailbox's root, by a name the mail reader accepts; nothing is moved over what handled/ holds; never a link."""
+        if not NAME_RE.fullmatch(mid + ".md") or mid.startswith("."):
+            return "unknown"
+        src = os.path.join(self.dir, mid + ".md")
+        hd = os.path.join(self.dir, "handled")
+        dst = os.path.join(hd, mid + ".md")
+        try:
+            st = os.lstat(src)
+        except OSError:
+            return "already" if os.path.lexists(dst) else "unknown"
+        if not stat.S_ISREG(st.st_mode):
+            return "unknown"
+        moves = [(src, dst)]
+        pkg = os.path.join(self.dir, mid)
+        if os.path.isdir(pkg) and not os.path.islink(pkg):
+            moves.append((pkg, os.path.join(hd, mid)))
+        if any(os.path.lexists(d) for _, d in moves):
+            return "already"
+        if os.path.islink(hd):
+            return "unknown"
+        os.makedirs(hd, exist_ok=True)
+        for s_, d in moves:
+            os.rename(s_, d)              # same filesystem: atomic, no copy
+        return "moved"
+
+    def message(self, mid):
+        """The visible message of that id, or None."""
+        with self.lock:
+            for key, msg in self._bodies.items():
+                if msg["id"] == mid:
+                    return msg
+        return None
 
     def refresh(self):
         """Rescan both directories; read only new or changed files (and, when a letter re-enters the visible set, that

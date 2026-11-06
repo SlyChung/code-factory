@@ -281,6 +281,20 @@ From `main` at `v15`; a fix release, no new behaviour, no `upgrades/v15.1.toml`;
 - [x] A test from a board shaped like the real one, red first on v15.
 - [x] Release: the CHANGELOG's v15.1 entry, a pull request.
 
+## v15.2 · A vault you can browse, and the first v15 night's faults (claude_code_dev's V15.2-BRIEF, 2026-11-05)
+
+From `main` after v15.1 is merged; the owner merges and tags. The vault's, the inspector's and the millwright's
+charters change; no agent's settings do, so there is no `upgrades/v15.2.toml`.
+
+- [x] K1 · `method/vault-layout.md`, cited by the vault's and the inspector's charters and `spec-system.md`.
+- [x] K2 · Every reader follows the grouped layout and the flat one: the vault check, the monitor, the fences, the
+      histories through a `git mv`.
+- [x] K3 · The millwright commits its rules edit in one form, which the fence allows.
+- [x] K4 · Handled works from the dashboard; `monitor.handled`.
+- [x] K5 · A letter's header block: the Mail screen, Health, the drain, the install report's template.
+- [x] K6 · The millwright may file a run request, `batch: fix`, naming its `issues` letter.
+- [x] Release: the CHANGELOG's v15.2 entry, a pull request.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
