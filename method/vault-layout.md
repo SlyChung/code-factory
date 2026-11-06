@@ -76,6 +76,8 @@ monitor, the vault check, the fences and the records all find a note by its ID w
 - **Move with `git mv`,** one folder at a time, in its own commit, so each note's history follows it: a task's
   states and a requirement's proven day survive the move. The inspector moves `Conformance/` in its own
   repository.
+- **A `check:: vault` line names paths,** the one place the vault does: the commit that moves a note rewrites
+  every `check::` line that names it.
 - **Until a folder is moved, `factory check vault` lists each of its notes as `layout.ungrouped`:** a finding, not
   a failure, so nothing is held while the move is under way.
 - **The vault proposes its spec areas as a decision for the owner before it moves `Specs/`.**
