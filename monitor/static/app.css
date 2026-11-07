@@ -1322,3 +1322,16 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
   .rt-pair { grid-template-columns: 1fr; }
   .rt-side + .rt-side { border-left: 0; border-top: 1px solid var(--line); }
 }
+
+/* v16.1 (K3): tracing one agent's lines: everything not on its lines dims to a fifth; its edges are thicker */
+.ledger .node:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
+.ledger .node { cursor: pointer; }
+.ledger .edges .e { pointer-events: stroke; }
+.ledger.tracing .node:not(.on), .ledger.tracing .el:not(.on), .ledger.tracing .ah:not(.on), .ledger.tracing .e:not(.on),
+.ledger.tracing .brk { opacity: .2; }
+.ledger .e.on { stroke-width: 2.75px; }
+.wrow .wn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.wrow .wr { color: inherit; }
+.wlf { display: none; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.wn-all { background: none; border: 0; padding: 0; font: inherit; color: var(--good); cursor: pointer; text-decoration: underline; }
+@media (max-width: 820px) { .wlf:not([hidden]) { display: block; } }

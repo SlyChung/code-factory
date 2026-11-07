@@ -513,6 +513,7 @@ class TestChangelogV16_1(unittest.TestCase):
             with self.subTest(heading=heading):
                 self.assertIn(heading, self.entry)
         for needle in ("`monitor.waiting_stale_days`", "7", "show all", "issues", "millwright", "so far", "legend",
+                       "trace one agent's lines", "escape", "older hidden", "show everyone",
                        "`factory apply kit v16.1`", "`factory verify`", "restart the monitor", "no `upgrades/v16.1.toml`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())

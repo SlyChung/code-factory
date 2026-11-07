@@ -262,6 +262,14 @@
   // v16.1 (K1): whether the waiting graph shows letters older than monitor.waiting_stale_days (hidden by default)
   var WAITS_ALL_KEY = "fleet.waits.all";
   var waitsAll = load(WAITS_ALL_KEY) === "1";
+  // v16.1 (K3): what the waiting graph traces (the node or edge pointed at, the node pinned), and the phone list's name
+  var trace = L.traceInitial();
+  var listName = null;
+  function traceDo(a) {
+    var before = JSON.stringify(trace);
+    trace = L.traceReduce(trace, a);
+    if (JSON.stringify(trace) !== before) renderCur();
+  }
   function syncChips(host, list) {
     while (host.children.length > list.length) host.removeChild(host.children[host.children.length - 1]);
     list.forEach(function (c, i) {
@@ -1581,7 +1589,22 @@
     append(g.ledger, [append(el("span", "lh lh-l"), [document.createTextNode("Waiting")]),
       append(el("span", "lh lh-r"), [document.createTextNode("Owes a reply")]), g.svg, g.brks, g.nodes, g.heads, g.labels]);
     g.list = el("div", "wlist");
-    append(g.body, [g.ledger, g.list]);
+    // v16.1 (K3): the phone list, filtered to a tapped name, with a way back
+    g.lf = el("p", "wlf");
+    g.lfT = el("span");
+    g.lfB = el("button", "wn-all", "show everyone");
+    attr(g.lfB, "type", "button");
+    g.lfB.addEventListener("click", function () { listName = null; renderCur(); });
+    append(g.lf, [g.lfT, document.createTextNode(" \u00b7 "), g.lfB]);
+    g.lf.hidden = true;
+    // a click on the ledger's empty space, or Escape anywhere, clears a pinned trace
+    g.ledger.addEventListener("click", function (ev) {
+      if (ev && (ev.target === g.ledger || ev.target === g.svg)) traceDo({ type: "empty" });
+    });
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("keydown", function (ev) { if (ev && ev.key === "Escape" && L.traceActive(trace)) traceDo({ type: "escape" }); });
+    }
+    append(g.body, [g.ledger, g.lf, g.list]);
     g.foot = el("p", "wfoot");
     append(g.root, [append(el("div", "wh"), [h2, g.ws, g.all, key]), g.note, g.body, g.foot]);
     return g;
@@ -1602,9 +1625,10 @@
   function renderWaits(g, snap, now) {
     var ok = L.lettersOk(snap), w = L.waits(snap, now, { hideStale: !waitsAll }), t = L.waitsText(w);
     var letters = snap.sources && snap.sources.letters;
-    setText(g.wsT, t.head);
-    setText(g.lpn, t.loops);
-    setText(g.hid, t.hidden);
+    var active = L.traceActive(trace), T = L.traced(w, active);
+    setText(g.wsT, T ? L.traceText(W || w, w, active) : t.head);      // v16.1 (K3): the traced node's totals
+    setText(g.lpn, T ? "" : t.loops);
+    setText(g.hid, T ? "" : t.hidden);
     var older = (W && W.edges.length) !== w.edges.length || waitsAll && W && W.edges.some(function (e) { return e.ageSec > w.hidden.days * 86400; });
     setShow(g.all, !!older);
     setText(g.all, waitsAll ? "hide older" : "show all");
@@ -1619,14 +1643,22 @@
     if (empty) return;
     var geo = L.ledger(w);
     attr(g.ledger, "aria-label", t.aria);
+    setCls(g.ledger, "ledger" + (T ? " tracing" : ""));
+    var onEdge = function (e) { return !!(T && T.edges[e.from + ">" + e.to]); };
     setStyle(g.ledger, "height", geo.height + "px");
     attr(g.svg, "viewBox", "0 0 1000 " + geo.height);
     while (g.paths.children.length > geo.edges.length) g.paths.removeChild(g.paths.children[g.paths.children.length - 1]);
     geo.edges.forEach(function (e, i) {
       var p = g.paths.children[i];
       if (!p || p._svg !== true) { var np = svg("path"); np._svg = true; if (p) { g.paths.insertBefore(np, p); g.paths.removeChild(p); } else g.paths.appendChild(np); p = np; }
-      attr(p, "class", "e " + e.cls);
+      attr(p, "class", "e " + e.cls + (onEdge(e) ? " on" : ""));
       attr(p, "d", e.d);
+      p._edge = e.from + ">" + e.to;
+      if (!p._lis) {
+        p._lis = true;
+        p.addEventListener("mouseenter", function () { traceDo({ type: "enter", edge: p._edge }); });
+        p.addEventListener("mouseleave", function () { traceDo({ type: "leave" }); });
+      }
     });
     syncSpans(g.brks, geo.brackets, "brk", function (d, b) {
       setStyle(d, "top", b.top + "px"); setStyle(d, "height", b.height + "px"); attr(d, "title", b.title);
@@ -1635,8 +1667,19 @@
       var kind = n.you ? "You \u00b7 " + (w.ownerOwed ? w.ownerOwed + " owed" : "nothing owed")
         : w.rank[n.id] !== undefined ? (w.kindOf[n.id] || "agent") : "design session";
       if (!d._n) { d._n = el("span", "n"); d._k = el("span", "k"); d._kt = el("span"); d._l = el("span", "l"); append(d._k, [d._kt, d._l]); append(d, [d._n, d._k]); }
-      setCls(d, "node" + (n.you ? " you" : "") + (n.loop ? " lp" : ""));
+      setCls(d, "node" + (n.you ? " you" : "") + (n.loop ? " lp" : "") + (T && T.nodes[n.id] ? " on" : ""));
       setText(d._n, n.id);
+      d._id = n.id;
+      attr(d, "tabindex", "0");
+      if (!d._lis) {                     // v16.1 (K3): point, focus, click or Enter to trace this node's lines
+        d._lis = true;
+        d.addEventListener("mouseenter", function () { traceDo({ type: "enter", node: d._id }); });
+        d.addEventListener("mouseleave", function () { traceDo({ type: "leave" }); });
+        d.addEventListener("focus", function () { traceDo({ type: "focus", node: d._id }); });
+        d.addEventListener("blur", function () { traceDo({ type: "blur" }); });
+        d.addEventListener("click", function () { traceDo({ type: "click", node: d._id }); });
+        d.addEventListener("keydown", function (ev) { if (ev && ev.key === "Enter") traceDo({ type: "key", key: "Enter", node: d._id }); });
+      }
       setText(d._kt, kind);
       setText(d._l, n.loop ? " \u00b7 loop" : "");
       setShow(d._l, !!n.loop);
@@ -1649,17 +1692,38 @@
       }
     });
     syncSpans(g.heads, geo.edges, "ah", function (d, e) {
-      setCls(d, "ah " + e.cls); setStyle(d, "left", "calc(80% - 9px)"); setStyle(d, "top", (e.y2 - 5) + "px");
+      setCls(d, "ah " + e.cls + (onEdge(e) ? " on" : "")); setStyle(d, "left", "calc(80% - 9px)"); setStyle(d, "top", (e.y2 - 5) + "px");
     });
     syncKids(g.labels, geo.edges, function (e) { return e.href ? "a.el" : "span.el"; }, function (d, e) {
-      setCls(d, "el " + e.cls); setText(d, e.label);
+      setCls(d, "el " + e.cls + (onEdge(e) ? " on" : "")); setText(d, e.label);
       setStyle(d, "left", "calc(18% + 10px)"); setStyle(d, "top", e.y1 + "px");
       if (e.href) attr(d, "href", e.href);
+      d._edge = e.from + ">" + e.to;
+      if (!d._lis) {
+        d._lis = true;
+        d.addEventListener("mouseenter", function () { traceDo({ type: "enter", edge: d._edge }); });
+        d.addEventListener("mouseleave", function () { traceDo({ type: "leave" }); });
+      }
     });
-    syncKids(g.list, t.rows, function (r) { return r.href ? "a.wrow" : "div.wrow"; }, function (d, r) {
+    // v16.1 (K3): each name in a row is a button that filters the list to that name's lines
+    var rows = L.rowsTouching(t.rows, listName);
+    g.lf.hidden = !listName;
+    setText(g.lfT, listName ? "Showing " + listName + "'s lines" : "");
+    syncKids(g.list, rows, function () { return "div.wrow"; }, function (d, r) {
       if (!d._l) { d._l = el("span", "l"); d._r = el("span", "r"); append(d, [d._l, d._r]); }
-      setCls(d, "wrow " + r.cls); setText(d._l, r.l); setText(d._r, r.r);
-      if (r.href) attr(d, "href", r.href);
+      setCls(d, "wrow " + r.cls);
+      d._l.textContent = "";
+      var names = r.names || [], sep = r.cls === "loop" ? (names.length === 2 ? " \u21c4 " : " \u2192 ") : " \u2192 ";
+      names.forEach(function (name, i) {
+        if (i) d._l.appendChild(document.createTextNode(sep));
+        var b = el("button", "wn", name);
+        attr(b, "type", "button");
+        b.addEventListener("click", function () { listName = name; renderCur(); });
+        d._l.appendChild(b);
+      });
+      if (r.cls === "loop" && names.length > 2) d._l.appendChild(document.createTextNode(sep + names[0]));
+      d._r.textContent = "";
+      if (r.href) { var a = el("a", "wr", r.r); attr(a, "href", r.href); d._r.appendChild(a); } else d._r.appendChild(document.createTextNode(r.r));
     });
   }
   function firstOwnerId(w) {

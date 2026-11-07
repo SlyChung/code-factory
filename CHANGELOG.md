@@ -47,6 +47,17 @@ first morning on v16 found two of the monitor's panels hard to use. **No agent's
     its mailbox, `issues`, and its name were drawn as design sessions. The snapshot's factory block now names the
     agents outside the sections with their mailbox; an ower named `issues` or `millwright` is the millwright, drawn
     once.
+- **K3 · Trace one agent's lines** (the owner: "when I highlight someone it traces their lines"):
+  - **Pointing at a node** (a waiter or an ower) keeps its edges, their labels and the nodes at their other ends at
+    full strength, its edges a little thicker; everything else dims to a fifth. Pointing at one edge, or its label,
+    keeps that edge and its two ends.
+  - **A click or a tap pins it,** so the pointer can move along a wire to its label or its oldest letter's link; the
+    same node again, empty space or Escape clears it, and another node moves it. Every node is focusable: focus
+    highlights, Enter pins.
+  - **The header reads the traced node's totals** ("orchestrator · waiting on 3 · owed by 1 · 28 letters · oldest 5d
+    10h"); edges the old-letters toggle hides stay hidden, and the line says how many of its letters are ("· 3 older
+    hidden").
+  - **The phone list:** tapping a name keeps the rows that touch it, with "show everyone".
 - **K2 · "Where the tokens went": how much, and on what:**
   - **Each bar's height is the day's weighted tokens,** on one scale for the span shown, with a y axis of round ticks
     (`1.5M`); the segments are the day's activities.
@@ -60,7 +71,7 @@ first morning on v16 found two of the monitor's panels hard to use. **No agent's
 ### Defaults taken, each reversible
 
 - **`monitor.waiting_stale_days` 7:** an edge older than that is hidden until "show all".
-- **"Show all" is remembered per browser,** not per factory.
+- **"Show all" is remembered per browser,** not per factory; a pinned trace is not remembered.
 - **One waiter's letters to the millwright, by mailbox or by name, are one edge,** its oldest letter's age.
 - **A narrow screen scrolls the bars inside their box,** opened at today.
 

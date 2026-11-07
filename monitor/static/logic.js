@@ -1262,10 +1262,11 @@
     var aria = "Who is waiting on whom. " + w.edges.map(function (e) {
       return e.from + " waits on " + e.to + ", " + (e.loop ? "loop · " : "") + plural(e.count, "letter") + " · " + formatOwedAge(e.ageSec);
     }).join(". ");
-    var rows = w.loops.map(function (l) { return { cls: "loop", l: l.title, r: "loop · " + formatOwedAge(l.ageSec), href: null }; })
-      .concat(w.edges.filter(function (e) { return !e.loop; }).map(function (e) {
+    var rows = w.loops.map(function (l) {
+      return { cls: "loop", l: l.title, r: "loop · " + formatOwedAge(l.ageSec), href: null, names: l.members.slice() };
+    }).concat(w.edges.filter(function (e) { return !e.loop; }).map(function (e) {
         return { cls: e.kind, l: e.from + " → " + e.to, r: plural(e.count, "letter") + " · " + formatOwedAge(e.ageSec),
-          href: e.oldestId ? "#/mail/" + encodeURIComponent(e.oldestId) : null };
+          href: e.oldestId ? "#/mail/" + encodeURIComponent(e.oldestId) : null, names: [e.from, e.to] };
       }));
     var h = w.hidden || { edges: 0, letters: 0, days: WAITING_STALE_DAYS };
     return { head: head, loops: loopsText, aria: aria, rows: rows,
@@ -1273,6 +1274,59 @@
       allHidden: h.letters && !w.edges.length ? "All " + plural(h.letters, "owed letter") + " are older than " +
         plural(h.days, "day") + ": show all to see them." : "",
       foot: w.notWaiting.length ? "Not waiting on a reply: " + w.notWaiting.join(" · ") : "" };
+  }
+
+  // ---------------------------------------------------------------- v16.1 (K3): trace one agent's lines
+  // target: {node: id} (a waiter, an ower, or both) or {edge: "from>to"} -> {nodes: {id: true}, edges: {"from>to": true}},
+  // what stays at full strength; null for none. Only the edges w holds: a hidden one stays hidden.
+  function traced(w, target) {
+    if (!target) return null;
+    var nodes = {}, edges = {};
+    w.edges.forEach(function (e) {
+      var key = e.from + ">" + e.to;
+      if (target.edge ? target.edge === key : e.from === target.node || e.to === target.node) {
+        edges[key] = true; nodes[e.from] = true; nodes[e.to] = true;
+      }
+    });
+    if (target.node) nodes[target.node] = true;
+    return { nodes: nodes, edges: edges };
+  }
+  // The highlight: what the pointer or the focus is on (hover) and what a click or Enter pinned. A pin wins; a click on
+  // the pinned node, on empty space, or Escape clears it; a click on another node moves it.
+  function traceInitial() { return { hover: null, pin: null }; }
+  function traceReduce(s, a) {
+    var hover = s.hover, pin = s.pin;
+    if (a.type === "enter") hover = a.node ? { node: a.node } : a.edge ? { edge: a.edge } : null;
+    else if (a.type === "leave" || a.type === "blur") hover = null;
+    else if (a.type === "focus") hover = { node: a.node };
+    else if (a.type === "click" || (a.type === "key" && a.key === "Enter" && a.node)) {
+      if (pin === a.node) { pin = null; hover = null; } else pin = a.node;
+    } else if (a.type === "empty" || a.type === "escape" || (a.type === "key" && a.key === "Escape")) { pin = null; hover = null; }
+    return { hover: hover, pin: pin };
+  }
+  function traceActive(s) { return s.pin ? { node: s.pin } : s.hover; }
+  // The header while a node or an edge is highlighted: its totals over the edges shown; a node's own hidden letters.
+  // all: every edge (waits without hideStale); shown: what the graph draws.
+  function traceText(all, shown, target) {
+    if (!target) return "";
+    if (target.edge) {
+      var e = shown.edges.filter(function (x) { return x.from + ">" + x.to === target.edge; })[0];
+      return e ? e.from + " → " + e.to + " · " + plural(e.count, "letter") + " · " + formatOwedAge(e.ageSec) : "";
+    }
+    var id = target.node, touch = function (x) { return x.from === id || x.to === id; };
+    var mine = shown.edges.filter(touch), outs = mine.filter(function (x) { return x.from === id; }).length;
+    var ins = mine.length - outs, letters = 0, oldest = 0, every = 0;
+    mine.forEach(function (x) { letters += x.count; oldest = Math.max(oldest, x.ageSec); });
+    all.edges.filter(touch).forEach(function (x) { every += x.count; });
+    var parts = [id];
+    if (outs) parts.push("waiting on " + outs);
+    if (ins) parts.push("owed by " + ins);
+    if (mine.length) parts.push(plural(letters, "letter"), "oldest " + formatOwedAge(oldest));
+    return parts.join(" · ") + (every > letters ? " · " + (every - letters) + " older hidden" : "");
+  }
+  // The phone list's rows that touch a name (every row when none is given).
+  function rowsTouching(rows, id) {
+    return id ? rows.filter(function (r) { return (r.names || []).indexOf(id) !== -1; }) : rows;
   }
 
   var api = { configure: configure, owner: owner, VIEWS: VIEWS, BAR: BAR, START: START, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
@@ -1297,7 +1351,9 @@
     fromParts: fromParts, syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt,
     formatOwedAge: formatOwedAge, lettersOk: lettersOk, awaitingOf: awaitingOf, rosterOf: rosterOf, loopEdges: loopEdges,
     waits: waits, chips: chips, othersOwe: othersOwe, owedBands: owedBands, awaitingSpans: awaitingSpans,
-    historySpans: historySpans, ledger: ledger, LEDGER: LEDGER, ledgerBoxes: ledgerBoxes, waitsText: waitsText };
+    historySpans: historySpans, ledger: ledger, LEDGER: LEDGER, ledgerBoxes: ledgerBoxes, waitsText: waitsText,
+    traced: traced, traceInitial: traceInitial, traceReduce: traceReduce, traceActive: traceActive, traceText: traceText,
+    rowsTouching: rowsTouching };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.FleetLogic = api;
 })();
