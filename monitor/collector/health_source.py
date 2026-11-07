@@ -514,7 +514,7 @@ def read_installs(path, src):
                 or not all(isinstance(r, str) and RELEASE.match(r) for r in rel):
             src["record_skipped"] += 1
             continue
-        out.append({"d": item["day"], "short": item["release"], "releases": rel,
+        out.append({"d": item["day"], "short": item["release"], "releases": rel, "at": str(item.get("at") or ""),
                     "backfilled": bool(item.get("backfilled")), "downgrade": bool(item.get("downgrade"))})
     return out
 
@@ -553,7 +553,7 @@ def with_record(notes, installs, rows, src):
     out = []
     for i in installs:
         note, row = named.get(i["short"]), rows.get(i["short"])
-        u = {"d": i["d"], "short": i["short"], "status": "", "carried": [
+        u = {"d": i["d"], "at": i["at"], "short": i["short"], "status": "", "carried": [
             {"release": r, "title": rows.get(r, {}).get("title", r)} for r in i["releases"] if r != i["short"]],
             "source": "install"}
         if note:

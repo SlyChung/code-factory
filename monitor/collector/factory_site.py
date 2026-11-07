@@ -20,7 +20,7 @@ KIT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 class Site:
     def __init__(self, owner="owner", owner_name=None, roster=(), aliases=None, timezone="UTC", title="FLEET",
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
-                 pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None):
+                 pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs"):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
@@ -38,6 +38,7 @@ class Site:
         self.pace_tolerance = pace_tolerance
         self.installs = installs              # v15.3: <tools_dir>/fleet/installs.jsonl, the record of installs, or None
         self.changelog = changelog            # v15.3: the kit checkout's CHANGELOG.md, each release's one line
+        self.runs = runs                      # v15.4: the run-request queue's folder (layout.runs): not mail
 
     def for_owner_re(self):
         """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
@@ -76,7 +77,7 @@ def from_config(config):
                 decisions=vault.get("decisions") or "Decisions",
                 pace_tolerance=float(config.monitor.get("pace_tolerance", 1.0)),
                 installs=config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "installs.jsonl")),
-                changelog=os.path.join(KIT, "CHANGELOG.md"))
+                changelog=os.path.join(KIT, "CHANGELOG.md"), runs=config.layout.get("runs", "runs"))
 
 
 def load_config(path=None):
