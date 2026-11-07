@@ -236,3 +236,13 @@ test("v15 K7: a planned goal's card reads its estimate; one with no tasks reads 
   assert.equal(B.estimateText({ place: "accomplished", estimate: { label: "estimate", n: 1 } }), null, "none once accomplished");
   assert.equal(B.estimateText({ place: "planned" }), null);
 });
+
+test("v15.3 K2: an install's badge is labelled with the release installed; its hover lists the point releases carried", () => {
+  const d = road();
+  d.upgrades = [{ d: "2026-10-20", short: "v16", name: "The whole version", kind: "mail", status: "",
+    carried: [{ release: "v15.1", title: "First" }, { release: "v15.2", title: "Second" }, { release: "v15.3", title: "Third" }] },
+    { d: "2026-10-10", short: "v11", name: "From a note", kind: "mail", status: "" }];
+  const ups = B.spine(d).filter((i) => i.type === "upgrade");
+  assert.deepEqual(ups.map((i) => [i.up.short, i.title]), [["v11", "v11 From a note"],
+    ["v16", "v16 The whole version, carrying v15.1 First; v15.2 Second; v15.3 Third"]]);
+});

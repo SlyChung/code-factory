@@ -169,3 +169,14 @@ test("the agents measured against the whole fleet's requirements are named in on
   assert.equal(E.fleetNote({ fleet_measured: [] }), "");
   assert.equal(E.fleetNote({}), "");
 });
+
+test("v15.3 K2: an install's tick reads the release installed, and its hover lists the point releases it carried", () => {
+  const tl = { goals: [], marks: [], releases: [{ d: "2026-11-05", short: "v16", name: "The whole version", carried: [
+    { release: "v15.1", title: "The Efficiency source survives" }, { release: "v15.2", title: "A vault you can browse" },
+    { release: "v15.3", title: "The installed version on every screen" }] }] };
+  const g = E.timeline(tl, T, T + 10 * DAYMS, T + 9.5 * DAYMS, 0);
+  const rel = g.ticks.filter((t) => t.kind === "release");
+  assert.equal(rel[0].label, "v16");
+  assert.equal(rel[0].title, "2026-11-05 · v16 The whole version, carrying v15.1 The Efficiency source survives; " +
+    "v15.2 A vault you can browse; v15.3 The installed version on every screen");
+});

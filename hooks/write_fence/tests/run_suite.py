@@ -1433,10 +1433,25 @@ def v15_2():
       "git -C %s mv Conformance/bell-t1.md Conformance/bell-g1/bell-t1.md" % P(v), 2, "CONFORMANCE")
 
 
+def v15_3():
+    """v15.3 (K1): the record of installs is the owner's, in tools_dir: no agent writes it, by any tool, the millwright
+    in an open update window included (the window lists the files it may write, and never this one)."""
+    record = P("_tools/fleet/installs.jsonl")
+    for agent in AGENTS:
+        W("v15.3 the install record is never an agent's", agent, record, 2)
+        W("v15.3 nor edited", agent, record, 2, tool="Edit")
+        B("v15.3 nor appended to by Bash", agent, "echo '{}' >> %s" % record, 2)
+        B("v15.3 nor removed", agent, "rm -f %s" % record, 2)
+    m = next(a for a, e in ROSTER.items() if e[0] == "millwright")
+    set_window({"release": "v99", "agent": m, "paths": ["builders/CLAUDE.md"], "expires_at": time.time() + 3600})
+    W("v15.3 a window does not open it to the millwright", m, record, 2)
+    set_window(None)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

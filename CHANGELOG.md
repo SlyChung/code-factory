@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v15.3 | at the tag | The dashboard shows the release installed, from the install itself | monitor | proposed |
 | v15.2 | at the tag | A vault you can browse, and the first v15 night's faults | vault | proposed |
 | v15.1 | at the tag | The Efficiency source survives a real board | monitor | proposed |
 | v15 | at the tag | Token efficiency | monitor | proposed |
@@ -23,6 +24,52 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v15.3
+
+The dashboard shows the release installed, from the install itself, from claude_code_dev's V15.3-BRIEF. Until now
+every screen learned the factory's release from the `factory:` lines of the vault's decision notes, which the vault
+may move, rename or never write. **No agent's files change,** so there is no `upgrades/v15.3.toml`.
+
+### What v15.3 is
+
+- **K1 · The installer keeps a record of every install:** `<tools_dir>/fleet/installs.jsonl`, one JSON line per
+  install: the time, the factory's day, the release before, the release installed, the releases its walk applied in
+  order, the tag's commit, and whether it was a `--downgrade`.
+  - **Appended only once a read-back passes:** `factory verify` closing the update window, or, when no window opens,
+    the same read-back `factory apply kit` now runs itself before it says installed. A failed install, one stopped
+    before `verify`, or a `verify` that fails writes no line; the next `verify` that passes writes it.
+  - **The file is the owner's,** in `tools_dir`: the write fence's rules on `tools_dir` already refuse it to every
+    agent, by any tool, the millwright in an open window included (now tested).
+  - **Backfill:** a factory with no record gets one line, from `factory.toml`'s `kit_release` and `applied.json`,
+    marked `backfilled`, dated from the vault's decision note for that release (`dated: note`) or now (`dated: now`).
+    `factory apply kit` backfills the release it starts from; `factory verify` backfills only with no window open.
+  - **`factory status`** prints `installed vN on <day>` from the record, and its `kit vM · latest vN · K behind` line
+    reads the record too.
+- **K2 · Every screen takes the version from the record:** Health's kit line, the Roadmap's release badges, History's
+  and Efficiency's release ticks, Efficiency's per-release figures and the base measures' release in force.
+  - **One tick per install, labelled with the release installed** (a whole version, for example `v16`). Its hover
+    lists the point releases the walk carried, each with its line from the kit checkout's `CHANGELOG.md`.
+  - **The decision notes are descriptions only:** a note whose `factory:` line names an installed release gives it its
+    name, kind and moves; the record's day wins. A note naming a release never installed is drawn nowhere, and Health
+    lists it as "a note for a release not installed".
+  - **Releases before the record** (v1 to v8, and v9 to v15.2 in a factory that installed them earlier) still come
+    from the decision notes, drawn as before. A factory with no record reads the notes alone.
+
+### Defaults taken, each reversible
+
+- **Backfill on:** the first run writes the backfilled line; nothing else ever edits the record.
+- **Notes as descriptions only** where the record speaks; before it, the notes as before.
+- **An install with no window reads itself back** before it says installed, so its line is written at once.
+- **The hover's lines come from the kit checkout's `CHANGELOG.md`,** the file as checked out, not each tag's.
+- **The point releases carried** are the walk's releases before the one installed; a downgrade carries none.
+
+### Upgrading from v15.2
+
+1. `git -C <kit> fetch --tags`, then **`factory apply kit v15.3`**, then **`factory verify`**. v15.2's installer runs
+   the apply, so it leaves nothing pending: the `verify`, v15.3's, writes the first line, backfilled from v15.3 and
+   `applied.json`, and every install after it writes its own.
+2. **Restart the monitor's collector,** so the screens read the record.
 
 ## v15.2
 

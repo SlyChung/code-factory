@@ -377,6 +377,42 @@ class TestChangelogV15_2(unittest.TestCase):
         self.assertFalse((UPGRADES / "v15.2.toml").exists())
 
 
+class TestChangelogV15_3(unittest.TestCase):
+    """The v15.3 point release's CHANGELOG entry: the dashboard shows the release installed, from the record of installs.
+    No agent's files change, so there is no manifest."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v15.3\n", 1)[1].split("\n## v15.2\n", 1)[0] if "\n## v15.3\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v15.3", "2026-11-06")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-06 factory: v15\.3 \| The dashboard shows the release installed, from the install "
+                               r"itself \| kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_what_changed_the_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v15.3 section above ## v15.2")
+        for heading in ("### What v15.3 is", "### Defaults taken, each reversible", "### Upgrading from v15.2"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("<tools_dir>/fleet/installs.jsonl", "`factory verify`", "backfilled", "`factory status`",
+                       "carried", "a note for a release not installed", "descriptions only", "no `upgrades/v15.3.toml`",
+                       "`factory apply kit v15.3`", "restart the monitor's collector"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest_for_v15_3(self):
+        self.assertFalse((UPGRADES / "v15.3.toml").exists())
+
+
 class TestManifestV14(unittest.TestCase):
     """v14 changes the millwright's settings: a standing session that drains its issues mailbox (K2)."""
 

@@ -510,20 +510,23 @@
     var sec = el("section", "hb-panel hb-ups");
     sec.setAttribute("aria-label", "Upgrades");
     var h = el("span");
-    append(h, [txt("from the Decision Log's "), el("code", null, "factory:"), txt(" entries · each compared on up to 4 working days either side")]);
+    append(h, [txt("from the factory's installs, named by the decision notes' "), el("code", null, "factory:"), txt(" lines · each compared on up to 4 working days either side")]);
     append(sec, [append(el("div", "hb-ph"), [el("h2", null, "Upgrades"), h])]);
     if (P.kit) {                                  // v14 (K6): the releases this factory has not installed yet
       var kb = append(el("div", "hb-kit"), [el("strong", null, P.kit.line)]);
+      if (P.kit.installed) kb.appendChild(el("div", "hb-kit-m", P.kit.installed));                // v15.3
       P.kit.missed.forEach(function (m) { kb.appendChild(el("div", "hb-kit-m", m.release + " · " + m.title)); });
       (P.kit.trials || []).forEach(function (t) { kb.appendChild(el("div", "hb-kit-m", t)); });   // v15 (K6)
       if (P.store) kb.appendChild(el("div", "hb-kit-m", P.store));                               // v15 (K8)
       sec.appendChild(kb);
     }
+    (P.notInstalled || []).forEach(function (t) { sec.appendChild(el("div", "hb-kit-m", t)); });   // v15.3
     var ug = el("div", "ug"), list = el("div", "ulist");
     P.ups.slice().reverse().forEach(function (u) {
       var tg = H.tagOf(u), on = sel && u.d === sel.d;
       var bt = el("button", "ui" + (on ? " sel" : "") + (u.kind === "other" ? " other" : ""));
       bt.type = "button"; bt.setAttribute("aria-pressed", on ? "true" : "false"); bt.setAttribute("data-hk", "ui" + u.v);
+      if (u.hover) bt.title = u.hover;                                                               // v15.3
       append(bt, [append(el("span", "dt"), [el("span", "vv", "v" + u.v), txt(H.mmdd(u.d))]),
         append(el("span", "nmu"), [txt(u.name), tg ? el("span", "tg" + (tg.cls ? " " + tg.cls : ""), tg.text) : null]),
         el("span", "mv", H.movesText(u))]);

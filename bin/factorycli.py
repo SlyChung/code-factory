@@ -114,6 +114,8 @@ def standing():
         b = fleetkit.behind(fleetlib.config())
     except Exception:
         return
+    if b.get("installed_on"):                  # v15.3: from the record of installs
+        print("installed %s on %s" % (b["release"], b["installed_on"]))
     print(fleetkit.behind_line(b))
     for m in b["missed"]:
         print("  %s · %s" % (m["release"], m["title"]))

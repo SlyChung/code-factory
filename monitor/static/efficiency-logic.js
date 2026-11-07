@@ -141,6 +141,11 @@
   function approximate(doc) { return ((doc && doc.approximate) || []).slice(); }
 
   // ---------------------------------------------------------------- K9: the timeline on every chart over time
+  // v15.3 (K2): what an install carried, the point releases its walk applied before the release installed
+  function carrying(list) {
+    return list && list.length ? ", carrying " + list.map(function (c) { return c.release + " " + c.title; }).join("; ") : "";
+  }
+
   // tl: the document's `timeline` ({goals, releases, marks, ledger_since}); the window [fromMs, toMs); nowMs ends a goal
   // still working; offsetMin: the factory's offset east of UTC (its days). -> {bands, ticks, partial}: bands and ticks in
   // % across the window; one day's releases share a tick, in release order; where the ledger starts, when it does in it.
@@ -193,7 +198,7 @@
         return a[0] - b[0] || a[1] - b[1];
       });
       out.ticks.push({ kind: "release", pct: pctOf(t), label: rs.map(function (r) { return r.short; }).join(" \u00b7 "),
-        title: d + " \u00b7 " + rs.map(function (r) { return r.short + " " + (r.name || ""); }).join(" \u00b7 ") });
+        title: d + " \u00b7 " + rs.map(function (r) { return r.short + " " + (r.name || "") + carrying(r.carried); }).join(" \u00b7 ") });
     });
     (tl.marks || []).forEach(function (m) {
       var t = Date.parse(m.t);

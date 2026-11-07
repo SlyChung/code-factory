@@ -128,7 +128,8 @@ class EfficiencySource:
         since = self.store.size()["since"] if self.store is not None else None
         return {"goals": [{"id": g["id"], "phase": g.get("phase"), "title": g.get("title"), "started": g.get("started"),
                            "accomplished": g.get("accomplished")} for g in self.goals() or []],
-                "releases": [{"d": u.get("d"), "short": u.get("short"), "name": u.get("name")} for u in rel],
+                "releases": [{"d": u.get("d"), "short": u.get("short"), "name": u.get("name"),
+                              "carried": list(u.get("carried") or [])} for u in rel],
                 "marks": marks, "ledger_since": self._iso(since) if since is not None else None}
 
     def _iso(self, t):

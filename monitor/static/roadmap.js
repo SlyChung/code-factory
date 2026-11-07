@@ -110,6 +110,7 @@
     if (item.type === "upgrade") {
       var u = item.up;
       var li = el("li", "rm-item rm-up");
+      if (item.title) li.title = item.title;          // v15.3: the point releases the install carried
       return append(li, [dateCol(item.date), marker({ kind: "badge", tone: "muted" }),
         append(el("div", "rm-card rm-upc"), [el("span", "rm-vb", u.short), el("span", "rm-ut", u.name || u.short),
           el("span", "rm-us", u.status === "proposed" ? "PROPOSED" : "FACTORY UPGRADE")])]);

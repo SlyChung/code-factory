@@ -20,7 +20,7 @@ KIT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 class Site:
     def __init__(self, owner="owner", owner_name=None, roster=(), aliases=None, timezone="UTC", title="FLEET",
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
-                 pace_tolerance=1.0, decisions="Decisions"):
+                 pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
@@ -36,6 +36,8 @@ class Site:
         self.moved_paths = moved_paths
         self.name = name
         self.pace_tolerance = pace_tolerance
+        self.installs = installs              # v15.3: <tools_dir>/fleet/installs.jsonl, the record of installs, or None
+        self.changelog = changelog            # v15.3: the kit checkout's CHANGELOG.md, each release's one line
 
     def for_owner_re(self):
         """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
@@ -72,7 +74,9 @@ def from_config(config):
                 wo_prefix=config.mail.get("wo_prefix", "WO"),
                 decision_log=vault.get("decision_log"), moved_paths=vault.get("moved_paths"), name=config.name,
                 decisions=vault.get("decisions") or "Decisions",
-                pace_tolerance=float(config.monitor.get("pace_tolerance", 1.0)))
+                pace_tolerance=float(config.monitor.get("pace_tolerance", 1.0)),
+                installs=config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "installs.jsonl")),
+                changelog=os.path.join(KIT, "CHANGELOG.md"))
 
 
 def load_config(path=None):

@@ -295,6 +295,16 @@ charters change; no agent's settings do, so there is no `upgrades/v15.2.toml`.
 - [x] K6 · The millwright may file a run request, `batch: fix`, naming its `issues` letter.
 - [x] Release: the CHANGELOG's v15.2 entry, a pull request.
 
+## v15.3 · The dashboard shows the release installed, from the install itself (claude_code_dev's V15.3-BRIEF, 2026-11-05)
+
+From `main` after v15.2 is merged; the owner merges and tags. No agent's files change, so no `upgrades/v15.3.toml`.
+
+- [x] K1 · `<tools_dir>/fleet/installs.jsonl`, appended after a read-back passes; backfill; `factory status`.
+- [x] K2 · Every screen takes the version from it; decision notes as descriptions only; a note for a release not
+      installed listed on Health.
+- [x] K3 · Tests, red first.
+- [x] Release: the CHANGELOG's v15.3 entry, a pull request.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
