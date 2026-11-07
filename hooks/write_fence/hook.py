@@ -364,6 +364,8 @@ class Fence:
             self.judge(path, op)
             if getattr(self, "kind", None) == "vault":
                 self.judge_vault_content(tool, inp, path)
+            if tool == "Write":
+                self.judge_request(inp, path)
             return
         if tool == "Bash":
             if not isinstance(inp, dict) or not isinstance(inp.get("command"), str):
@@ -459,6 +461,31 @@ class Fence:
 
     def crew_repos(self):
         return {os.path.dirname(g) for g in self.crew_gits()}
+
+    def judge_request(self, inp, raw):
+        """v16.3 (K1): a run request filed by the Write tool is judged by fleetruns' own validation, on the content and
+        the name it is written under, so the trade corrects it in the same turn. Fails closed: content that is not text,
+        or a validation that cannot run, is refused."""
+        if getattr(self, "corr", None) is None:          # a session in no agent's lane: the lanes already judged it
+            return
+        literal, real = self.resolve(raw)
+        if os.path.dirname(real) != os.path.join(self.corr, self.runs):
+            return
+        text = inp.get("content")
+        if not isinstance(text, str):
+            raise Refusal("RUNS", "%s: the request's content is not text; lane missed: file it with the Write tool's "
+                          "content" % real)
+        sys.path[:0] = [p for p in (os.path.join(self.kit, "bin"),) if p not in sys.path]
+        try:
+            import fleetruns
+            fleetruns.parse_bytes(self.config, os.path.basename(real), text.encode("utf-8"))
+        except Refusal:
+            raise
+        except Exception as problem:
+            if type(problem).__name__ == "Invalid" and hasattr(problem, "reason"):
+                raise Refusal("RUNS", "%s is %s; lane missed: %s" % (os.path.basename(real), problem.reason(), problem.fix))
+            raise Refusal("RUNS", "the fence could not validate %s (%s: %s), so it is not filed; lane missed: none"
+                          % (real, type(problem).__name__, problem))
 
     def crew_claude_mds(self):
         return {os.path.join(r, "CLAUDE.md") for r in self.crew_repos()}

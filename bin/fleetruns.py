@@ -226,12 +226,22 @@ def parse(config, path):
     name = os.path.basename(path)
     named = mailnames.parse(name)
     if named is None:
-        raise Invalid("%s is not a run request's name (<date>-<sender>-<task>[-wo-<n>]-<slug>.md)" % name,
-                      "Refile it named <date>-<your stem>-<task>[-wo-<n>]-<slug>.md, as mail/templates/run-request.md shows.")
+        return parse_bytes(config, name, b"")       # refused on its name, as before: the file is never read
     try:
         raw = read_request(path)
     except OSError:
         raise Invalid("%s cannot be read as a file" % name, "Refile it as a plain file the owner can read.")
+    return parse_bytes(config, name, raw, named)
+
+
+def parse_bytes(config, name, raw, named=None):
+    """parse on a request's bytes, as filed under name: the console's reading, and the write fence's on a Write's
+    content before the file exists (v16.3, K1). Raises Invalid with the problem and its fix."""
+    import mailnames
+    named = named or mailnames.parse(name)
+    if named is None:
+        raise Invalid("%s is not a run request's name (<date>-<sender>-<task>[-wo-<n>]-<slug>.md)" % name,
+                      "Refile it named <date>-<your stem>-<task>[-wo-<n>]-<slug>.md, as mail/templates/run-request.md shows.")
     if b"\0" in raw:
         raise Invalid("the file holds a NUL byte", "Write it again as plain text, with no NUL byte.")
     try:

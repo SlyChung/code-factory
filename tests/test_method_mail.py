@@ -515,3 +515,16 @@ class TestDecisionBy(unittest.TestCase):
     def test_the_method_page_names_the_marked_default(self):
         self.assertIn("`by_default: true`", self.owner)
         self.assertIn("decision.by", self.owner)
+
+
+class TestRunRequestsChecked(unittest.TestCase):
+    """v16.3 (K1): a run request filed by the Write tool is checked as it is written; one by Bash is not, and the
+    trades' charter and the run-request page say so in one line."""
+
+    def test_the_trades_charter_and_the_page(self):
+        for path in (REPO / "agents" / "trade" / "charter.md", METHOD / "how-the-factory-works.md"):
+            text = " ".join(path.read_text().split())
+            with self.subTest(page=path.name):
+                self.assertIn("with the Write tool", text)
+                self.assertRegex(text, r"(?i)by Bash is not checked")
+                self.assertIn("denied with", text)

@@ -1106,7 +1106,8 @@ def runs():
     with open(P(q + "/2026-10-29-builders-clock-t2-filed.md"), "w") as h:
         h.write("filed\n")
     for agent in ("builders", "inspector"):
-        W("runs: %s files a request" % agent, agent, P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), 0)
+        expect("runs: %s files a request [%s Write]" % (agent, agent), agent, "Write",
+               {"file_path": P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), "content": v16_3_request(agent)}, 0)
     B("runs: a trade files one by bash", "builders", "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-10-29-builders-clock-t2-y.md"), 0)
     for agent in ("vault", "orchestrator", "millwright"):
         W("runs: %s files no request" % agent, agent, P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), 2, "RUNS")
@@ -1122,11 +1123,13 @@ def runs():
     # the review's finding 6: a request's name carries its writer as the sender
     W("runs v10 review: no request in another agent's name", "builders", P(q + "/2026-10-29-inspector-clock-t2-x.md"), 2, "RUNS")
     W("runs v10 review: nor one with no sender to read", "builders", P(q + "/request.md"), 2, "RUNS")
-    W("runs v10 review: the inspector files its own", "inspector", P(q + "/2026-10-29-inspector-clock-t2-w.md"), 0)
+    expect("runs v10 review: the inspector files its own [inspector Write]", "inspector", "Write",
+           {"file_path": P(q + "/2026-10-29-inspector-clock-t2-w.md"), "content": v16_3_request("inspector")}, 0)
     # v15.2 (K6): the millwright files a request too, only `batch: fix`, naming the issues letter, by the Write tool
     req = ("---\nfrom: millwright\nletter: 2026-11-05-builders-the-hook-path.md\npurpose: re-point a hook path\n"
            "cwd: /tmp\nuser: root\nchanges: a hook path\nundo: set it back\nbatch: %s\n---\n\n```sh\ntrue\n```\n")
     name = q + "/2026-11-05-millwright-the-hook-path.md"
+    touch("correspondence/issues/2026-11-05-builders-the-hook-path.md", "the letter the job came from\n")
     expect("runs v15.2: the millwright files a batch: fix request [millwright Write]", "millwright", "Write",
            {"file_path": P(name), "content": req % "fix"}, 0)
     expect("runs v15.2: but no other batch [millwright Write]", "millwright", "Write",
@@ -1136,7 +1139,8 @@ def runs():
     B("runs v15.2: nor one by Bash, whose text the fence cannot read", "millwright",
       "cat > %s <<'EOF'\nx\nEOF" % P(name), 2, "RUNS")
     W("runs v15.2: nor one in another's name", "millwright", P(q + "/2026-11-05-builders-x.md"), 2, "RUNS")
-    W("runs v15.2: a trade's request is unchanged", "builders", P(q + "/2026-11-05-builders-clock-t2-v.md"), 0)
+    expect("runs v15.2: a trade's request is unchanged [builders Write]", "builders", "Write",
+           {"file_path": P(q + "/2026-11-05-builders-clock-t2-v.md"), "content": v16_3_request("builders")}, 0)
 
 
 def hooks_path():
@@ -1490,10 +1494,52 @@ def v16_2():
       "printf x > %s" % P(v + "/Decisions/D-0005 Y.md"), 0)
 
 
+V16_3_ORDER = 7          # built, so no work-order number is written out in the kit
+
+
+def v16_3_request(sender, task="clock-t2", wo="none"):
+    return ("---\ntask: %s\nwo: %s\nfrom: %s\npurpose: install the ledger\ncwd: /tmp\nuser: root\nchanges: a package\n"
+            "undo: remove it\nbatch: fix\n---\n\n```sh\ntrue\n```\n" % (task, wo, sender))
+
+
+def v16_3():
+    """v16.3 (K1): a run request filed by the Write tool is judged by fleetruns' own validation, on the content and the
+    name it is written under: an invalid one is refused with the problem and its fix, for a name that disagrees with
+    task: or wo: the corrected name (mailnames.build). One the fence cannot judge is refused. A Bash write cannot be
+    judged on its content: it passes, and the trades' charter carries the rule."""
+    q = "correspondence/runs"
+    slug = "install-ledger-1-7-0-into-pipes"
+    wrong = q + "/2026-11-07-builders-clock-t2-%s.md" % slug                  # the file says wo: 7, the name none
+    right = "2026-11-07-builders-clock-t2-wo-%d-%s.md" % (V16_3_ORDER, slug)
+    body = v16_3_request("builders", wo=V16_3_ORDER)
+
+    def write(name, rel, text, code, needle=None):
+        expect(name + " [builders Write]", "builders", "Write", {"file_path": P(rel), "content": text}, code,
+               "RUNS" if code == 2 else None)
+        if needle:
+            got, err = drive("builders", {"tool_name": "Write", "tool_input": {"file_path": P(rel), "content": text},
+                                          "cwd": ROOT, "scratchpad_dir": SCRATCH})
+            record(name + ": the refusal says the fix", got == 2 and needle in err, err)
+
+    write("v16.3 runs: a name with no work order is refused", wrong, body, 2,
+          "wo: %d, but the name carries none" % V16_3_ORDER)
+    write("v16.3 runs: with the corrected name to refile it under", wrong, body, 2, "`%s`" % right)
+    write("v16.3 runs: a name with the wrong task is refused", q + "/2026-11-07-builders-clock-t3-wo-%d-%s.md"
+          % (V16_3_ORDER, slug), body, 2, "`%s`" % right)
+    write("v16.3 runs: the corrected name is filed", q + "/" + right, body, 0)
+    write("v16.3 runs: any other case, with its fix in words", q + "/2026-11-07-builders-clock-t2-x2.md",
+          body.replace("wo: %d" % V16_3_ORDER, "wo: none").replace("user: root\n", "user: root\ncolour: red\n"), 2,
+          "unknown field colour")
+    write("v16.3 runs: content that is no request is refused", q + "/2026-11-07-builders-clock-t2-x3.md", "y", 2,
+          "front matter")
+    B("v16.3 runs: a Bash write cannot be judged on its content, and passes", "builders",
+      "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-11-07-builders-clock-t2-x4.md"), 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
