@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v16 (K2): the catch-up ELIOT runs, as a test. A toy factory on v15, made before v14 (no settings record), every
+"""v16 (K2): the catch-up a factory on v15 runs, as a test. A toy factory on v15, made before v14 (no settings record), every
 agent's settings carrying "autoCompactWindow": "400000" as the kit rendered it since v10; a kit with v15, v15.1 to
 v15.4 (v15.4's own manifest) and v16; the checkout moved to v16 by hand (the v16 entry's step 2); then
 `factory apply kit v16`, the millwright's edits, `factory verify`, `factory status` and `factory apply settings`.
@@ -71,7 +71,7 @@ class CatchUpV16(T.Kit):
         except FileNotFoundError:
             return []
 
-    def test_the_catch_up_eliot_runs(self):
+    def test_the_catch_up_from_v15_to_v16(self):
         agents = self.agents()
         self.assertEqual({t for t, _, _ in agents.values()}, {"vault", "orchestrator", "inspector", "trade", "millwright"})
         self.assertFalse(os.path.exists(self.P("_tools/fleet/settings")), "made before v14: no settings record")
