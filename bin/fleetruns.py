@@ -48,6 +48,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import unicodedata
 
 BIN = os.path.dirname(os.path.abspath(__file__))
@@ -75,7 +76,35 @@ def lib():
 
 
 class Invalid(Exception):
-    """The request is not a run request the console will run."""
+    """The request is not a run request the console will run. str() is the problem; .fix the sentence that says how to
+    put it right (v16.3, K1): the corrected name where one can be built, else what to change, in words."""
+
+    def __init__(self, problem, fix):
+        super().__init__(problem)
+        self.fix = fix
+
+    def reason(self):
+        """The denial's reason: "invalid: <problem>. <fix>"."""
+        return "invalid: %s. %s" % (str(self).rstrip("."), self.fix)
+
+
+TEMPLATE = "mail/templates/run-request.md"
+
+
+def refile(named, fields):
+    """The fix for a name that disagrees with task: or wo:: the name the fields give, built with mailnames.build (the
+    request's date, sender and slug as named); in words when the fields cannot make a name."""
+    import mailnames
+    task = fields.get("task") or None
+    wo = fields.get("wo", "none")
+    try:
+        wo = None if wo == "none" else int(wo)
+        right = mailnames.build(named["date"], named["sender"], named["slug"], task=task, wo=wo)
+    except (ValueError, TypeError):
+        return "Make the name's task and work order the same as task: and wo:."
+    if mailnames.parse(right) is None:
+        return "Make the name's task and work order the same as task: and wo:."
+    return "Refile the same body as `%s`." % right
 
 
 # ---------------------------------------------------------------- the queue
@@ -172,9 +201,10 @@ def read_request(path):
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
-            raise Invalid("%s is not a regular file" % os.path.basename(path))
+            raise Invalid("%s is not a regular file" % os.path.basename(path), "File the request as a plain file, with the Write tool.")
         if st.st_size > MAX_REQUEST:
-            raise Invalid("%s is larger than 64 KiB; a request is one short block" % os.path.basename(path))
+            raise Invalid("%s is larger than 64 KiB; a request is one short block" % os.path.basename(path),
+                          "Cut it to one short command block; a long script belongs in a repository, run from the block.")
         chunks, total = [], 0
         while total <= MAX_REQUEST:
             b = os.read(fd, 65536)
@@ -183,7 +213,8 @@ def read_request(path):
             chunks.append(b)
             total += len(b)
         if total > MAX_REQUEST:      # it grew while being read
-            raise Invalid("%s is larger than 64 KiB; a request is one short block" % os.path.basename(path))
+            raise Invalid("%s is larger than 64 KiB; a request is one short block" % os.path.basename(path),
+                          "Cut it to one short command block; a long script belongs in a repository, run from the block.")
         return b"".join(chunks)
     finally:
         os.close(fd)
@@ -195,24 +226,25 @@ def parse(config, path):
     name = os.path.basename(path)
     named = mailnames.parse(name)
     if named is None:
-        raise Invalid("%s is not a run request's name (<date>-<sender>-<task>[-wo-<n>]-<slug>.md)" % name)
+        raise Invalid("%s is not a run request's name (<date>-<sender>-<task>[-wo-<n>]-<slug>.md)" % name,
+                      "Refile it named <date>-<your stem>-<task>[-wo-<n>]-<slug>.md, as mail/templates/run-request.md shows.")
     try:
         raw = read_request(path)
     except OSError:
-        raise Invalid("%s cannot be read as a file" % name)
+        raise Invalid("%s cannot be read as a file" % name, "Refile it as a plain file the owner can read.")
     if b"\0" in raw:
-        raise Invalid("the file holds a NUL byte")
+        raise Invalid("the file holds a NUL byte", "Write it again as plain text, with no NUL byte.")
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        raise Invalid("the file is not UTF-8 text")
+        raise Invalid("the file is not UTF-8 text", "Write it again as UTF-8 text.")
     lines = text.split("\n")
     if not lines or lines[0].strip() != "---":
-        raise Invalid("it does not open with front matter (---)")
+        raise Invalid("it does not open with front matter (---)", "Open the file with its fields between two --- lines, as %s shows." % TEMPLATE)
     try:
         close = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
     except StopIteration:
-        raise Invalid("its front matter is never closed (---)")
+        raise Invalid("its front matter is never closed (---)", "Close the fields with a --- line before the command block.")
     fields = {}
     for line in lines[1:close]:
         if not line.strip():
@@ -220,82 +252,92 @@ def parse(config, path):
         key, sep, value = line.partition(":")
         key, value = key.strip(), value.strip()
         if not sep or not key:
-            raise Invalid("front-matter line %r is not `key: value`" % line)
+            raise Invalid("front-matter line %r is not `key: value`" % line, "Write each field on its own line as `key: value`.")
         if key not in FIELDS + OPTIONAL:
-            raise Invalid("unknown field %s" % key)
+            raise Invalid("unknown field %s" % key, "Remove %s: the fields are those %s lists." % (key, TEMPLATE))
         if key in fields:
-            raise Invalid("more than one %s: one request has one of each; a second one is a second request" % key)
+            raise Invalid("more than one %s: one request has one of each; a second one is a second request" % key,
+                          "Keep one %s line, and file the second as a request of its own." % key)
         fields[key] = value
     wright = (config.agents.get(fields.get("from")) or {}).get("type") == "millwright"
     missing = [f for f in FIELDS if not fields.get(f) and not (wright and f in WRIGHT_OPTIONAL)]
     if wright and not fields.get("letter"):
         missing.append("letter: (the issues letter the job came from)")
     if missing:
-        raise Invalid("missing %s" % ", ".join(missing))
+        raise Invalid("missing %s" % ", ".join(missing), "Add %s, as %s shows." % (", ".join(missing), TEMPLATE))
     body = [l for l in lines[close + 1:]]
     while body and not body[0].strip():
         body.pop(0)
     while body and not body[-1].strip():
         body.pop()
     if len(body) < 2 or not FENCE_RE.match(body[0].strip()) or body[-1].strip() != body[0].strip()[:3]:
-        raise Invalid("the body must be one command block and nothing else")
+        raise Invalid("the body must be one command block and nothing else",
+                      "Put the commands in one fenced block after the fields, and nothing else.")
     inner = body[1:-1]
     if any(FENCE_RE.match(l.strip()) for l in inner):
-        raise Invalid("the body must be one command block and nothing else")
+        raise Invalid("the body must be one command block and nothing else",
+                      "Put the commands in one fenced block after the fields, and nothing else.")
     block = "\n".join(inner).strip("\n")
     if not block.strip():
-        raise Invalid("the command block is empty")
+        raise Invalid("the command block is empty", "Put the commands to run inside the block.")
     # the name and the fields say the same
     if fields["from"] != named["sender"]:
-        raise Invalid("from: %s, but the name's sender is %s" % (fields["from"], named["sender"]))
+        raise Invalid("from: %s, but the name's sender is %s" % (fields["from"], named["sender"]),
+                      "Set from: to %s, the name's sender, the agent that files it." % named["sender"])
     sender = config.agents.get(fields["from"])
     if sender is None or sender["type"] not in SENDER_TYPES:
-        raise Invalid("from: %s: only trades, the inspector and the millwright file run requests" % fields["from"])
+        raise Invalid("from: %s: only trades, the inspector and the millwright file run requests" % fields["from"],
+                      "Ask the trade that owns the work, or the inspector, to file it.")
     if wright:
         if fields["batch"] != "fix":
-            raise Invalid("batch: %s: the millwright files batch: fix only" % fields["batch"])
+            raise Invalid("batch: %s: the millwright files batch: fix only" % fields["batch"], "Set batch: fix.")
         box = os.path.join(config.correspondence, config.mailbox(fields["from"]))
         if mailnames.parse(fields["letter"]) is None or not any(
                 os.path.isfile(os.path.join(box, sub, fields["letter"])) for sub in ("", config.layout["handled"])):
-            raise Invalid("letter: %s is not in %s, the millwright's inbox" % (fields["letter"], config.mailbox(fields["from"])))
+            raise Invalid("letter: %s is not in %s, the millwright's inbox" % (fields["letter"], config.mailbox(fields["from"])),
+                          "Set letter: to the file name of the %s letter the job came from." % config.mailbox(fields["from"]))
     elif "letter" in fields:
-        raise Invalid("letter: belongs to the millwright's request; a trade's or the inspector's names its task")
+        raise Invalid("letter: belongs to the millwright's request; a trade's or the inspector's names its task",
+                      "Remove letter: and name the task in task:.")
     if fields.get("task") != named["task"] and (fields.get("task") or not wright):
-        raise Invalid("task: %s, but the name carries %s" % (fields.get("task"), named["task"]))
+        raise Invalid("task: %s, but the name carries %s" % (fields.get("task"), named["task"]), refile(named, fields))
     wo = None if fields.get("wo", "none") == "none" else fields["wo"]
     if wo is not None and not re.fullmatch(r"[1-9][0-9]*", wo):
-        raise Invalid("wo: %s is not a work-order number or none" % fields["wo"])
+        raise Invalid("wo: %s is not a work-order number or none" % fields["wo"], "Set wo: to the work order's number, or to none.")
     if (int(wo) if wo else None) != named["wo"]:
-        raise Invalid("wo: %s, but the name carries %s" % (fields.get("wo", "none"), "wo-%d" % named["wo"] if named["wo"] else "none"))
+        raise Invalid("wo: %s, but the name carries %s" % (fields.get("wo", "none"), "wo-%d" % named["wo"] if named["wo"] else "none"),
+                      refile(named, fields))
     if not BATCH_RE.fullmatch(fields["batch"]):
-        raise Invalid("batch: %s is not <goal>-open, <goal>-close or fix" % fields["batch"])
+        raise Invalid("batch: %s is not <goal>-open, <goal>-close or fix" % fields["batch"],
+                      "Set batch: to the goal's open or close batch (<goal>-open, <goal>-close), or fix.")
     if "kind" in fields and fields["kind"] not in KINDS:
-        raise Invalid("kind: %s is not one of %s" % (fields["kind"], ", ".join(KINDS)))
+        raise Invalid("kind: %s is not one of %s" % (fields["kind"], ", ".join(KINDS)), "Set kind: to one of %s, or remove it." % ", ".join(KINDS))
     if fields.get("kind") == "reinstall" and not fields.get("check"):
         raise Invalid("kind: reinstall carries a check: command, run first, that fails when the installer would make "
-                      "anything new")
+                      "anything new", "Add check: with a command that fails when the installer would make anything new.")
     if "check" in fields and fields.get("kind") != "reinstall":
-        raise Invalid("check: belongs to a kind: reinstall request")
+        raise Invalid("check: belongs to a kind: reinstall request", "Remove check:, or set kind: reinstall.")
     last = [l for l in block.split("\n") if l.strip() and not l.strip().startswith("#")][-1].strip()
     if EXIT_REPORT_RE.search(last) and not re.fullmatch(r"exit\s+\"?\$(?:\?|\{\?\})\"?", last):
         raise Invalid("the block's last line reports $? (%s), which makes every run look green: let the block fail "
-                      "instead" % last)
+                      "instead" % last, "Drop the line that reports $?: the block's own exit is the verdict.")
     if fields.get("id") not in (None, name[:-3]):
-        raise Invalid("id: %s is not the file's name" % fields["id"])
+        raise Invalid("id: %s is not the file's name" % fields["id"], "Set id: to %s, or remove it." % name[:-3])
     if not os.path.isabs(fields["cwd"]) or "," in fields["cwd"]:
-        raise Invalid("cwd: %s: a request runs in one absolute cwd" % fields["cwd"])
+        raise Invalid("cwd: %s: a request runs in one absolute cwd" % fields["cwd"], "Set cwd: to one absolute folder.")
     if not os.path.isdir(fields["cwd"]):
-        raise Invalid("cwd: %s is not a folder" % fields["cwd"])
+        raise Invalid("cwd: %s is not a folder" % fields["cwd"], "Set cwd: to a folder that exists on this machine.")
     if not USER_RE.fullmatch(fields["user"]):
-        raise Invalid("user: %s: a request runs as one user" % fields["user"])
+        raise Invalid("user: %s: a request runs as one user" % fields["user"], "Set user: to one user's name.")
     if "output" in fields:
         if not OUTPUT_RE.fullmatch(fields["output"]):
             raise Invalid("output: %s must be a file name (letters, digits, . _ -): the console writes it in %s"
-                          % (fields["output"], results_dir(config)))
+                          % (fields["output"], results_dir(config)), "Set output: to a plain file name, letters, digits, . _ and -.")
         if os.path.lexists(os.path.join(results_dir(config), fields["output"])):
-            raise Invalid("output: %s already exists in %s; the console never overwrites" % (fields["output"], results_dir(config)))
+            raise Invalid("output: %s already exists in %s; the console never overwrites" % (fields["output"], results_dir(config)),
+                          "Choose an output: name that is not in %s yet." % results_dir(config))
     if "notify" in fields and fields["notify"] not in config.agents:
-        raise Invalid("notify: %s is not an agent" % fields["notify"])
+        raise Invalid("notify: %s is not an agent" % fields["notify"], "Set notify: to an agent's stem, or remove it.")
     return {"fields": fields, "block": block, "named": named, "raw": raw, "id": name[:-3]}
 
 
@@ -358,7 +400,7 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
     return printed
 
 
-def close(config, rid, verdict, print_fingerprint, src=None):
+def close(config, rid, verdict, print_fingerprint, src=None, by=None):
     """Move the request (from src, its claimed copy in running/, or the queue) to the queue's handled/, unchanged,
     with <id>.verdict.md beside it."""
     handled = os.path.join(queue(config), config.layout["handled"])
@@ -370,7 +412,7 @@ def close(config, rid, verdict, print_fingerprint, src=None):
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     with open(os.path.join(handled, base + ".verdict.md"), "x", encoding="utf-8") as handle:
         handle.write("**Verdict:** %s\n**When:** %s\n**By:** %s\n**Fingerprint:** %s\n"
-                     % (shown(verdict), stamp, config.owner_mailbox, print_fingerprint or "-"))
+                     % (shown(verdict), stamp, by or config.owner_mailbox, print_fingerprint or "-"))
     os.rename(src or os.path.join(queue(config), rid + ".md"), dest)
     return dest
 
@@ -392,6 +434,7 @@ def entries(config, owner=None):
             req = parse(config, path)
         except Invalid as problem:
             entry["problem"] = shown(str(problem))
+            entry["reason"] = shown(problem.reason())          # v16.3 (K1): its denial, problem and fix
             try:
                 raw = read_request(path)
             except (Invalid, OSError):
@@ -451,6 +494,8 @@ def runs_body(argv, ctx):
         fleetconsole.main(config, ctx)
         return
     folder = queue(config)
+    for rid, reason in auto_deny(config):         # v16.3 (K1): an invalid request never waits for the owner
+        print(shown("denied automatically: %s: %s" % (rid, reason)))
     listed = entries(config)
     if not listed:
         print("no run requests in %s" % folder)
@@ -602,6 +647,39 @@ def write_output(config, name, text):
     return os.path.join(folder, name)
 
 
+AUTO_SETTLE_SECONDS = 10      # a request untouched this long is not being written: only then is it denied on its own
+
+
+def auto_deny(config, listed=None, now=None):
+    """v16.3 (K1): every invalid request in the queue, settled, denied through deny with "invalid: <problem>. <fix>",
+    its result letter filed as any denial's, each logged as `factory deny (auto)`. Never a valid request, never one
+    being run. Off (runs.auto_deny_invalid = false): nothing. -> [(id, reason)] denied."""
+    if not config.runs.get("auto_deny_invalid", True):
+        return []
+    now = time.time() if now is None else now
+    done = []
+    for e in entries(config) if listed is None else listed:
+        if e["problem"] is None or e["running"] or not e.get("reason"):
+            continue
+        try:
+            if now - os.lstat(e["path"]).st_mtime < AUTO_SETTLE_SECONDS:
+                continue
+        except OSError:
+            continue
+        try:
+            deny(config, e["id"], e["path"], e["reason"], auto=True)
+            status = "ok"
+        except lib().Refused as refusal:          # run or denied elsewhere meanwhile
+            status = "refused: %s" % refusal
+        try:
+            lib().log_append("factory deny (auto)", [e["id"], e["reason"]], e["fingerprint"], status)
+        except OSError:
+            pass
+        if status == "ok":
+            done.append((e["id"], e["reason"]))
+    return done
+
+
 def deny_body(argv, ctx):
     if len(argv) != 2 or not argv[1].strip():
         lib().refuse('usage: factory deny <id> "<reason>"')
@@ -611,7 +689,7 @@ def deny_body(argv, ctx):
         print(line)
 
 
-def deny(config, rid, path, reason):
+def deny(config, rid, path, reason, auto=False):
     """Deny a request with a reason, as `factory deny` and the console both do (v13): the verdict `denied: <reason>`, the
     move to handled/, the letter to the sender. Nothing runs. -> the lines to print."""
     reason = shown(" ".join(reason.split()))
@@ -632,7 +710,7 @@ def deny(config, rid, path, reason):
     except Invalid:
         req = None
     verdict = "denied: %s" % reason
-    close(config, rid, verdict, fingerprint(raw), src=claimed)
+    close(config, rid, verdict, fingerprint(raw), src=claimed, by="%s (auto)" % config.owner_mailbox if auto else None)
     if req is None:
         import mailnames
         named = mailnames.parse(rid + ".md")

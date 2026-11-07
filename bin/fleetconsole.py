@@ -167,7 +167,10 @@ def close_preview(st, message=None):
 
 
 def ask_reason(st, rid, came_from):
-    st.mode, st.reason, st.reason_for, st.reason_from = "reason", "", rid, came_from
+    """The Deny prompt; for an invalid request, pre-filled with its reason, problem and fix (v16.3, K1), so the owner
+    never types one: Enter files it."""
+    e = entry_of(st, rid) or {}
+    st.mode, st.reason, st.reason_for, st.reason_from = "reason", e.get("reason") or "", rid, came_from
 
 
 def press(st, key):
@@ -339,14 +342,19 @@ def handled_verdicts(config, fleetruns):
             raw = fleetruns.read_request(os.path.join(folder, n))
         except (OSError, fleetruns.Invalid):
             continue
-        first = raw.decode("utf-8", "replace").split("\n", 1)[0].replace("**Verdict:**", "").strip()
-        rows.append({"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first)})
+        text = raw.decode("utf-8", "replace")
+        first = text.split("\n", 1)[0].replace("**Verdict:**", "").strip()
+        by = next((l for l in text.split("\n") if l.startswith("**By:**")), "")
+        rows.append({"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first), "auto": by.rstrip().endswith("(auto)")})
     return rows
 
 
 def poll(config, st):
     """One look at the queue: its entries, and the last verdicts only while their pane is open."""
     import fleetruns
+    denied = fleetruns.auto_deny(config)          # v16.3 (K1): an invalid request never waits for the owner
+    if denied:
+        st.message = fleetruns.shown("denied automatically: %s" % "; ".join("%s (%s)" % d for d in denied))
     update(st, fleetruns.entries(config, st.owner), handled_verdicts(config, fleetruns) if st.show_handled else [])
 
 
