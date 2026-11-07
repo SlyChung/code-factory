@@ -316,6 +316,14 @@ From `main` after v15.3 is merged; the owner merges and tags. Every agent's sett
 - [x] K4 · Tests, red first.
 - [x] Release: the CHANGELOG's v15.4 entry, a pull request.
 
+## v16 · The whole version a factory on v15 installs, carrying v15.1 to v15.4 (claude_code_dev's V16-BRIEF, 2026-11-06)
+
+From `main` after v15.4 is merged (`672f242`); the owner installs it on 2026-11-07. No `upgrades/v16.toml`.
+
+- [x] K1 · An older installer hands the run to the target release's own, exported from its tag.
+- [x] K2 · The catch-up ELIOT runs, as a test.
+- [x] K3 · The CHANGELOG's v16 entry: what it carries, the defaults, one upgrade list.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

@@ -5,7 +5,9 @@ Called by fleet-apply inside fleetlib.run_script, so the CLAUDECODE refusal and 
 Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
 
 `kit vN`, in order; every check runs before anything changes:
-  1. the kit is a git checkout with no tracked changes, and tag vN exists
+  1. the kit is a git checkout with no tracked changes, and tag vN exists; when the checkout is not at vN, the run is
+     handed to vN's own installer, exported from its tag, which does everything below (v16: an older installer never
+     judges a newer release's manifest)
   2. the release's manifest, upgrades/vN.toml read from the tag (optional), parses, and every path it names
      expands inside the project root and outside what no window may open
   3. the plan is printed; `y` (or --yes) to go on
