@@ -965,6 +965,7 @@ class Readiness:
             for _, name, frag in self.links_in(note, i, i + 1):
                 listed.add(name)
                 listed.add("%s#%s" % (name, frag) if frag else name)
+        listed |= {"%s#^%s" % key for key in self.review_sections()}     # v16.2: an item under "Sections ..." too
         for page, block in sections:
             if "%s#^%s" % (page, block) not in listed:
                 self.fail(rel, 0, "ready.listed", "the review leaves out the section %s#^%s" % (page, block))

@@ -13,6 +13,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import test_fleetcheck_ready as R  # noqa: E402  (the module, so its own tests are not found here again)
+from test_fleetcheck import Vault  # noqa: E402
 
 GOAL, REVIEW_REL = R.GOAL, R.REVIEW_REL
 
@@ -71,9 +72,16 @@ R4 = "Design/clock-g4 readiness review.md"
 CHIME_REL = "Specs/The Chime.md"
 
 
-class ReviewSections(R.Ready):
+class ReviewSections(Vault):
     def setUp(self):
-        super().setUp()
+        super().setUp()                         # the toy vault, and test_fleetcheck_ready's ready goal clock-g3
+        with open(self.P("Specs/The Tick Clock.md"), "a") as h:
+            h.write(R.SECTION)
+        self.write("Specs/Interfaces/Clock to Bell.md", R.INTERFACE)
+        self.write("Decisions/D-0002 The Bell Rings Hourly.md", R.DECISION)
+        self.write("Board/Goals/clock-g3.md", R.GOAL)
+        self.write("Board/Tasks/clock-t7.md", R.TASK)
+        self.write(REVIEW_REL, R.REVIEW)
         self.write(CHIME_REL, CHIME)
         self.write("Decisions/D-0003 The Chime Is Quiet.md", decision("D-0003 The Chime Is Quiet", ""))
         self.write("Decisions/D-0004 The Chime Keeps Hours.md", decision("D-0004 The Chime Keeps Hours", "by: owner\n"))
@@ -96,6 +104,10 @@ class ReviewSections(R.Ready):
         got = fleetcheck.ready(self.config(), "clock-g4")
         self.assertEqual(sum(1 for f in got if f["rule"] == "ready.question" and f["path"] == CHIME_REL), 1)
         self.assertFalse([f for f in got if "clock-bell" in f["found"]], "## Misses is not the goal's list")
+
+    def test_a_section_listed_under_the_heading_is_listed(self):
+        got = self.got("clock-g4")
+        self.assertEqual([r for r in got if r[0] == "ready.listed"], [], "an item under 'Sections the goal leans on'")
 
     def test_fixed_they_pass(self):
         self.edit("Decisions/D-0003 The Chime Is Quiet.md", "type: decision\n", "type: decision\nby: vault\nby_default: true\n")
