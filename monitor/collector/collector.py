@@ -98,7 +98,7 @@ class App:
     def __init__(self, meter_path, threshold_path=None, status_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
-                 threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None):
+                 threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None, citations=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -135,7 +135,8 @@ class App:
         self.health = None
         if health_dir:
             self.health = health_source.HealthSource(health_dir, self.usage_src.tz, vault=vault_dir, store=history,
-                                                     clock=clock, kit_status=kit_status, failing=self.failing_sources)
+                                                     clock=clock, kit_status=kit_status, failing=self.failing_sources,
+                                                     citations=citations)
             self.poll_health()      # the first compute, so /api/health answers from the start
         # v15.4: who writes to whom, by release, from the same letters' names (GET /api/routes)
         self.routes = routes_source.RoutesSource(health_dir, self.usage_src.tz, vault=vault_dir, clock=clock) \
@@ -811,6 +812,15 @@ def trials_brief(config):
              "left": max(0, int(math.ceil((t.get("end", now) - now) / 86400.0)))} for t in fleetmodels.running(config)]
 
 
+def citation_findings(config):
+    """v16.2 (K4): Health's count of the vault's citations in the crews' repositories that break when a page moves
+    (bin/citations.py: `git ls-files`, each tracked file's text; nothing is written)."""
+    def count():
+        import citations
+        return citations.count(config)
+    return count
+
+
 def kit_standing(config):
     """v14 (K6): Health's `kit vM · latest vN · K behind`, from the kit checkout's tags (bin/fleetkit.behind); v15: and
     the model trials running."""
@@ -879,6 +889,7 @@ def main(argv=None):
               handled_enabled=handled_of(args, mon), mail_dir=mail_dir, token=token, history=history,
               letters_dir=letters_dir, awaiting_mailboxes=boxes, health_dir=health_dir, vault_dir=vault_dir,
               threshold=config.gate.get("threshold"), status_cwd=config.root, kit_status=kit_standing(config),
+              citations=citation_findings(config),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
                   config=config, store=history, decisions=config.vault["decisions"]))

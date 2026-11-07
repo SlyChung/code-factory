@@ -521,6 +521,7 @@
       sec.appendChild(kb);
     }
     (P.notInstalled || []).forEach(function (t) { sec.appendChild(el("div", "hb-kit-m", t)); });   // v15.3
+    (P.vault || []).forEach(function (t) { sec.appendChild(el("div", "hb-kit-m hb-vault", t)); });  // v16.2
     var ug = el("div", "ug"), list = el("div", "ulist");
     P.ups.slice().reverse().forEach(function (u) {
       var tg = H.tagOf(u), on = sel && u.d === sel.d;

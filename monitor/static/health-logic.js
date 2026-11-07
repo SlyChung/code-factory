@@ -49,9 +49,26 @@
     return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
       stemLetters: doc.stemLetters || [], formatLetters: doc.formatLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
-      failing: failingLines(doc.failing),
+      failing: failingLines(doc.failing), vault: vaultLines(doc),
       // v15.3 (K2): a decision note whose factory: line names a release the record never installed
       notInstalled: (doc.notInstalled || []).map(function (n) { return "a note for a release not installed: " + n.short + " (" + n.d + ")"; }) };
+  }
+  // v16.2: the vault's counts, so a default stays visible and never reads as who decided: the decision notes by the
+  // marked default (by: vault, by_default: true) and with no by: (K1); the crews' citations that break on a move (K4)
+  function vaultLines(doc) {
+    var out = [], d = doc.decisions, c = doc.citations;
+    if (d && typeof d.notes === "number") {
+      var parts = [d.notes + " decision note" + (d.notes === 1 ? "" : "s")];
+      if (d.defaulted) parts.push(d.defaulted + " by the marked default (by: vault)");
+      if (d.no_by) parts.push(d.no_by + " with no by:");
+      if (!d.defaulted && !d.no_by) parts.push("each says who decided");
+      out.push(parts.join(" · "));
+    }
+    if (typeof c === "number") {
+      out.push(c ? c + " citation" + (c === 1 ? "" : "s") + " in the crews' repositories break" + (c === 1 ? "s" : "") +
+        " when a page moves (factory check citations)" : "no citation in the crews' repositories breaks when a page moves");
+    }
+    return out;
   }
   // v15.1: the collector's parts that keep failing: "efficiency: failing since 2026-11-05 14:02, TypeError" (the type only)
   function failingLines(list) {

@@ -289,3 +289,20 @@ test("v15.3 K2: Health says when the release was installed, lists a note for a r
   d.kit = { release: "v15", latest: "v16", behind: 1, missed: [] };
   assert.equal(H.prepare(d).kit.installed, null, "a factory with no record yet says nothing more");
 });
+
+test("v16.2: the vault's counts: decision notes by the marked default, without by:, and the citation findings", () => {
+  const d = sample();
+  d.decisions = { notes: 203, defaulted: 145, no_by: 3 };
+  d.citations = 12;
+  assert.deepEqual(H.prepare(d).vault, ["203 decision notes · 145 by the marked default (by: vault) · 3 with no by:",
+    "12 citations in the crews' repositories break when a page moves (factory check citations)"]);
+  d.decisions = { notes: 40, defaulted: 0, no_by: 0 };
+  d.citations = 0;
+  assert.deepEqual(H.prepare(d).vault, ["40 decision notes · each says who decided",
+    "no citation in the crews' repositories breaks when a page moves"]);
+  d.decisions = { notes: 1, defaulted: 1, no_by: 0 };
+  d.citations = 1;
+  assert.deepEqual(H.prepare(d).vault, ["1 decision note · 1 by the marked default (by: vault)",
+    "1 citation in the crews' repositories breaks when a page moves (factory check citations)"]);
+  assert.deepEqual(H.prepare(sample()).vault, [], "a document without them: no line");
+});
