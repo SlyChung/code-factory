@@ -99,9 +99,10 @@ expect = "{hooks}/drain_inbox/drain-inbox.sh {stem}"
 | `contains` | the file contains `expect` |
 | `settings_hook` | the settings file has a hook on `event` whose command is exactly `expect` |
 | `exists` | the file exists (`expect` not needed) |
+| `settings_value` | the settings file's top-level `key` is the JSON value `expect` gives, of the same type: `expect = "{context}"` passes `400000`, never `"400000"` (v15.4) |
 | `same_as` | the file is byte for byte the kit's file `expect` names (a path in the kit, `agents/trade/review.md`), as the release has it at its tag. For kit-owned files: a check for a string in them passes a rewritten one |
 
-Placeholders in `path` and `expect`, filled per agent: `{stem}`, `{type}`, `{dir}`, `{model}`, `{root}`,
+Placeholders in `path` and `expect`, filled per agent: `{stem}`, `{type}`, `{dir}`, `{model}`, `{context}`, `{root}`,
 `{kit}`, `{hooks}`, `{roots}`, `{vault}`, `{correspondence}`. An unknown placeholder refuses the release.
 
 ## What a window never opens

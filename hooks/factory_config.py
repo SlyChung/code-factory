@@ -118,6 +118,9 @@ DEFAULTS = {
     },
 }
 
+# v15.4 (K3): the compaction window Claude Code takes (autoCompactWindow); it ignores any other value without a word
+CONTEXT_MIN, CONTEXT_MAX = 100000, 1000000
+
 # Model and context by agent type (the BRIEF's defaults); an [agents.<stem>] table may override either.
 TYPE_DEFAULTS = {
     "vault": ("opus", 400000),
@@ -254,6 +257,11 @@ class Config:
             if not isinstance(directory, str) or not directory:
                 raise ConfigError("%s: agents.%s.dir is empty" % (self.path, stem))
             model, context = TYPE_DEFAULTS[kind]
+            context = entry.get("context", context)
+            if type(context) is not int or not CONTEXT_MIN <= context <= CONTEXT_MAX:
+                raise ConfigError("%s: agents.%s.context %r is not a whole number from %d to %d: Claude Code takes the "
+                                  "window only there and ignores any other in silence" % (
+                                      self.path, stem, context, CONTEXT_MIN, CONTEXT_MAX))
             env = entry.get("env", "auto" if kind == "trade" else "-")
             branch = entry.get("branch", "main")
             if not isinstance(branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch) or ".." in branch:
@@ -270,7 +278,7 @@ class Config:
             self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also), subagent_models=dict(subs),
                                      kind=entry.get("kind", kind), aliases=list(aliases),
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
-                                     model=entry.get("model", model), context=int(entry.get("context", context)),
+                                     model=entry.get("model", model), context=context,
                                      env=env, poke=bool(entry.get("poke", True)), branch=branch)
         self.ops.setdefault("trades_dirs", [a["dir"] for a in self.agents.values() if a["type"] == "trade"])
         self.vault_stem, self.orchestrator, self.inspector = (

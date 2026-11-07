@@ -84,8 +84,14 @@ def fill_text(text, values):
     return re.sub(r"\{\{([a-z_]+)\}\}", one, text)
 
 
+# v15.4 (K3): the placeholders a settings template's string renders as an integer when it is exactly that placeholder.
+# Claude Code takes autoCompactWindow only as an integer and ignores a string without a word.
+INTEGERS = ("context",)
+
+
 def fill_json(template, values):
-    """A settings template: a string that is exactly a list placeholder expands to that many strings (none if empty)."""
+    """A settings template: a string that is exactly a list placeholder expands to that many strings (none if empty);
+    one that is exactly {{context}} renders as an integer. Text around it, or any other placeholder, renders as text."""
     def walk(node):
         if isinstance(node, dict):
             return {k: walk(v) for k, v in node.items()}
@@ -99,6 +105,9 @@ def fill_json(template, values):
                     out.append(walk(item))
             return out
         if isinstance(node, str):
+            whole = re.fullmatch(r"\{\{([a-z_]+)\}\}", node)
+            if whole and whole.group(1) in INTEGERS:
+                return int(values[whole.group(1)])
             return fill_text(node, values)
         return node
     return walk(json.loads(template))
@@ -414,8 +423,9 @@ def new_body(argv, ctx):
         if not confirm("Right?"):
             refuse("not confirmed: name it with `factory new %s <name> --dir <directory>`" % args.type)
     check_free(config, name, directory)
-    if args.context is not None and args.context <= 0:
-        refuse("--context must be a positive number")
+    if args.context is not None and not factory_config.CONTEXT_MIN <= args.context <= factory_config.CONTEXT_MAX:
+        refuse("--context must be from %d to %d: Claude Code ignores any other window" % (
+            factory_config.CONTEXT_MIN, factory_config.CONTEXT_MAX))
     steps = plan_new(config, args.type, name, directory, args.adopt, args.model or type_model, args.context or type_context)
     print("new %s %s in %s" % (args.type, name, directory))
     print("   1  the name is free: agents, mailboxes, tmux sessions, environments, lanes")
