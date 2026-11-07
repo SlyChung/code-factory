@@ -1535,6 +1535,7 @@
     append(m.viewer, [m.empty, m.msg]);
     append(m.root, [m.list, m.viewer]);
     append(host, [m.waits.root, m.root]);
+    if (window.FleetRoutes) window.FleetRoutes.mount(host);     // v15.4 (K2): who writes to whom, by release
     return m;
   }
 

@@ -1277,3 +1277,31 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-efficiency .ef-span button { background: none; border: 1px solid var(--line); color: var(--muted); padding: 2px 10px; cursor: pointer; }
 #view-efficiency .ef-span button.on { color: var(--fg); border-color: var(--fg); }
 #view-efficiency .ef-span button:disabled { opacity: .4; cursor: default; }
+
+/* v15.4 (K2): Routes, on the Mail screen: two sender-by-mailbox matrices side by side, one shared scale; stacked on a phone */
+.routes { margin: 20px var(--gutter) 28px; border: 1px solid var(--line); background: var(--panel); font-family: var(--font-sans); }
+.rt-head { display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.rt-head h2 { margin: 0; font: 600 13px var(--font-cond); letter-spacing: .08em; text-transform: uppercase; }
+.rt-sub { color: var(--muted); font-size: 12px; }
+.rt-pair { display: grid; grid-template-columns: 1fr 1fr; }
+.rt-side { padding: 12px 16px; min-width: 0; overflow-x: auto; }
+.rt-side + .rt-side { border-left: 1px solid var(--line); }
+.rt-sel { background: var(--row2); color: var(--fg); border: 1px solid var(--line2); font: 12px var(--font-mono); padding: 4px 6px; }
+.rt-note { color: var(--muted); font-size: 12px; margin: 8px 0; }
+.rt-m { border-collapse: collapse; font: 12px var(--font-mono); }
+.rt-m th { color: var(--muted); font-weight: 400; padding: 4px 6px; text-align: left; white-space: nowrap; }
+.rt-m th.rt-col { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; }
+.rt-c { min-width: 40px; height: 26px; text-align: right; padding: 0 6px; border: 1px solid var(--line); }
+.rt-c.l1 { background: color-mix(in srgb, var(--good) 12%, transparent); }
+.rt-c.l2 { background: color-mix(in srgb, var(--good) 28%, transparent); }
+.rt-c.l3 { background: color-mix(in srgb, var(--good) 45%, transparent); }
+.rt-c.l4 { background: color-mix(in srgb, var(--good) 65%, transparent); }
+.rt-c.l5 { background: color-mix(in srgb, var(--good) 85%, transparent); color: var(--bg); }
+.rt-empty { color: var(--muted); padding: 8px 0; }
+.rt-sum { list-style: none; margin: 10px 0 0; padding: 0; color: var(--muted); font-size: 12px; }
+.rt-sum li + li { margin-top: 2px; }
+@media (max-width: 820px) {
+  .routes { margin: 14px var(--gutter) 20px; }
+  .rt-pair { grid-template-columns: 1fr; }
+  .rt-side + .rt-side { border-left: 0; border-top: 1px solid var(--line); }
+}

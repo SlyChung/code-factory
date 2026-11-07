@@ -486,6 +486,47 @@ SAMPLE_RELEASES = [{"d": "2026-09-21", "short": "v9", "name": "The run queue"},
                    {"d": "2026-10-02", "short": "v9.1", "name": "Console fixes"}]
 
 
+def sample_routes(sample):
+    """v15.4 (K2): a RoutesSource over a SYNTHETIC mail folder (made once, in a temporary folder, removed at exit): about
+    thirty letters a day among the sample's agents, the owner and a design session, for four weeks to the sample's now,
+    under three installs (SAMPLE_RELEASES' days, at noon). The collector's own code counts them."""
+    import atexit
+    import random
+    import routes_source
+    import shutil
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="routes-sample-")
+    atexit.register(shutil.rmtree, tmp, True)
+    root = os.path.join(tmp, "correspondence")
+    record = os.path.join(tmp, "installs.jsonl")
+    with open(record, "w") as h:
+        for u in sorted(SAMPLE_RELEASES, key=lambda u: (u["d"], u["short"])):
+            at = {"v9.1": "T13:00:00Z", "v9.2": "T21:00:00Z"}.get(u["short"], "T16:00:00Z")     # one day, eight hours apart
+            h.write(json.dumps({"at": u["d"] + at, "day": u["d"], "from": None, "release": u["short"],
+                                "releases": [u["short"]], "commit": None, "downgrade": False}) + "\n")
+    factory_site.SITE.installs = record
+    now = datetime.datetime.fromisoformat(sample["now"])
+    rng = random.Random(15.4)
+    names = ROSTER + [sample_owner()]
+    senders = names + ["design_session"]
+    for back in range(28, -1, -1):
+        day = (now - datetime.timedelta(days=back)).date()
+        n = 0 if day.weekday() == 6 else rng.randint(18, 40)
+        for i in range(n):
+            frm = rng.choice(senders)
+            to = rng.choice([x for x in names if x != frm])
+            folder = os.path.join(root, to, *(["handled"] if rng.random() < 0.7 else []))
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, "%s-%s-letter-%02d.md" % (day.isoformat(), frm, i))
+            with open(path, "w") as h:
+                h.write("synthetic\n")
+            t = datetime.datetime(day.year, day.month, day.day, rng.randint(7, 22), rng.randint(0, 59),
+                                  tzinfo=now.tzinfo).timestamp()
+            if t < now.timestamp():
+                os.utime(path, (t, t))
+    return routes_source.RoutesSource(root, now.tzinfo, clock=lambda: now.timestamp())
+
+
 class SampleLedger:
     """What EfficiencySource reads from a history store, over fixed rows: ledger_rows, meter_samples, size."""
 
@@ -825,6 +866,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/history":
             code, doc = self.server.history_doc(urlsplit(self.path).query)
             return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
+        if path == "/api/routes":
+            code, doc = self.server.routes_doc(urlsplit(self.path).query)
+            return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
         if path == "/api/efficiency":
             code, doc = self.server.efficiency_doc(urlsplit(self.path).query)
             return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
@@ -929,6 +973,7 @@ class Server(ThreadingHTTPServer):
             self.sample = moved(self.sample, datetime.datetime.fromisoformat(HEALTH_MOMENT), usage=True)
         self.health = load_health()
         self._efficiency = None
+        self._routes = None
         self.errors = []
         self.handled_enabled = handled_enabled
         self.lock = threading.Lock()
@@ -943,6 +988,13 @@ class Server(ThreadingHTTPServer):
             if self._efficiency is None:
                 self._efficiency = sample_efficiency(self.sample)
             return self._efficiency
+
+    def routes_doc(self, query):
+        """GET /api/routes from the SYNTHETIC sample mail folder (sample_routes): the collector's own document."""
+        with self.lock:
+            if self._routes is None:
+                self._routes = sample_routes(self.sample)
+        return self._routes.doc(query)
 
     def efficiency_doc(self, query):
         """GET /api/efficiency from the SYNTHETIC sample ledger (sample_efficiency): the collector's own document."""
