@@ -522,6 +522,43 @@ class TestChangelogV16_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
+class TestChangelogV16_3(unittest.TestCase):
+    """v16.3: the run console you can look at, and invalid requests that deny themselves. A charter line arrives with
+    the kit checkout and no agent's settings change: no manifest."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v16.3\n", 1)[1].split("\n## v16.2\n", 1)[0] if "\n## v16.3\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v16.3", "2026-11-08")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-08 factory: v16\.3 \| The run console you can look at, and invalid requests "
+                               r"that deny themselves \| kind: not mail \(console\) \| status: in force$")
+
+    def test_the_entry_says_the_refusal_the_denial_the_setting_the_colours_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v16.3 section above ## v16.2")
+        for heading in ("### What v16.3 is", "### Defaults taken, each reversible", "### Upgrading from v16.2"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("mailnames.build", "a Bash write", "factory deny (auto)", "`runs.auto_deny_invalid`", "on by default",
+                       "pre-fill", "36", "never automatic for a valid request", "10 seconds", "NO_COLOR", "256",
+                       "reverse video", "`factory apply kit v16.3`", "`factory verify`", "restart the trades",
+                       "no `upgrades/v16.3.toml`", "dispatcher"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest_for_v16_3(self):
+        self.assertFalse((UPGRADES / "v16.3.toml").exists())
+
+
 class TestChangelogV16_2(unittest.TestCase):
     """v16.2: the vault check catches the readiness review's mechanical items before the review. The charters arrive
     with the kit checkout and no agent's settings change: no manifest."""
