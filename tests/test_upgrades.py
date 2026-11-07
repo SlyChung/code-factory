@@ -413,6 +413,39 @@ class TestChangelogV15_3(unittest.TestCase):
         self.assertFalse((UPGRADES / "v15.3.toml").exists())
 
 
+class TestChangelogV15_4(unittest.TestCase):
+    """The v15.4 point release's CHANGELOG entry: the routes by version, and the context window that never applied. Every
+    agent's settings change, so it carries upgrades/v15.4.toml, and the agents need a restart."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v15.4\n", 1)[1].split("\n## v15.3\n", 1)[0] if "\n## v15.4\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v15.4", "2026-11-07")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-07 factory: v15\.4 \| Who writes to whom, by version; and the agents' context "
+                               r"window applies \| kind: not mail \(settings\) \| status: in force$")
+
+    def test_the_entry_says_what_changed_the_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v15.4 section above ## v15.3")
+        for heading in ("### What v15.4 is", "### Defaults taken, each reversible", "### Upgrading from v15.3"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("`GET /api/routes", "Routes panel", "`monitor.working_day_files`", "`autoCompactWindow`",
+                       "100000", "1000000", "`factory verify`", "upgrades/v15.4.toml", "`settings_value`",
+                       "`factory apply kit v15.4`", "restart every agent", "restart the monitor's collector", "/ 400k"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+
 class TestManifestV14(unittest.TestCase):
     """v14 changes the millwright's settings: a standing session that drains its issues mailbox (K2)."""
 

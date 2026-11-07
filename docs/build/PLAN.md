@@ -305,6 +305,17 @@ From `main` after v15.2 is merged; the owner merges and tags. No agent's files c
 - [x] K3 · Tests, red first.
 - [x] Release: the CHANGELOG's v15.3 entry, a pull request.
 
+## v15.4 · Who writes to whom, by version; and the agents' context window applies (claude_code_dev's V15.4-BRIEF, 2026-11-05)
+
+From `main` after v15.3 is merged; the owner merges and tags. Every agent's settings change: `upgrades/v15.4.toml`.
+
+- [x] K1 · `GET /api/routes?period=<release>|current`, from the letters' names and the record of installs.
+- [x] K2 · The Routes panel on the Mail screen.
+- [x] K3 · `{{context}}` renders as an integer; `factory.toml` refuses a context out of range; `factory verify` reads it back;
+      the manifest and its walk.
+- [x] K4 · Tests, red first.
+- [x] Release: the CHANGELOG's v15.4 entry, a pull request.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
