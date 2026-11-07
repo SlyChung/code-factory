@@ -21,14 +21,21 @@ A goal opens only when every spec section it builds is ready. **A section is rea
 - **any decision of the owner's is recorded on it as `approved::`**, a line in the section naming the decision
   note: `approved:: [[D-0042 The store keeps raw ticks]]`. A decision note says who decided in its `by:` property,
   `by: owner`, `by: vault` or a design session's stem; one linked from the section with `by: owner` and no
-  `approved::` naming it is an unrecorded call, and one with no `by:` is not ready either;
+  `approved::` naming it is an unrecorded call, and one with no `by:` is not ready either. A note whose body names
+  no one takes the marked default, `by: vault` with `by_default: true`, and needs no `approved::`;
 - **its goal states its setup,** a `setup::` block (`spec-system.md`), or `setup:: none`.
+
+**The mechanical conditions are found the day a note is written,** not at the gate: the everyday `factory check
+vault` reports a decision note with no `by:` (`decision.by`), an interface page without its three parts
+(`interface.contract`), a section linking an open question (`section.question`; the question links the section
+instead) and a section linking an interface page its `contracts::` does not name (`section.contracts`).
 
 ## The readiness review is the phase gate
 
 **Before a goal opens, the vault writes `Design/<goal> readiness review.md`** (`type: review`, `goal:` linking the
-goal, `tags: [review]`). It lists every section the goal builds and every contract its tasks rely on, each as one
-checkbox item linking it:
+goal, `tags: [review]`). It lists every section the goal builds or leans on and every contract its tasks rely on,
+each as one checkbox item linking it. Every section it lists is held to the readiness test, whether or not a task
+builds it yet:
 
 ```markdown
 - [x] [[The Tick Clock#^clock-store-commits]] ready

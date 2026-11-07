@@ -32,7 +32,10 @@ What it checks, each failure one line: the note's path in the vault, the line, t
                 names a file in the mail folder, not in a handled/ folder
   cap           capcheck's caps (hooks/capcheck/capcheck.py)
 Findings (v15.2), reported but never failing: a note not filed in a folder yet (layout.ungrouped), a link by path
-(layout.path-link). A board note is found by its ID flat or in its goal's folder, so a vault part-way through its
+(layout.path-link). v16.2: a decision note with no `by:` (decision.by; `by: vault` with `by_default: true` is the
+marked default), an interface page without sections headed Shapes, Examples and Failure behaviour, each with a body
+(interface.contract), a spec section linking an open question (section.question), and a section outside
+Specs/Interfaces/ linking an interface page its `contracts::` does not name (section.contracts). A board note is found by its ID flat or in its goal's folder, so a vault part-way through its
 move checks as it did before.
   note.missing  a path given on the command line is no note of the vault
 --ready <goal>: its readiness review (Design/<goal> readiness review.md) settled and signed off, and every section its
