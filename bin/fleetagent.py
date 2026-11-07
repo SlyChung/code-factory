@@ -34,7 +34,9 @@ import subprocess
 import sys
 
 BIN = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.dirname(BIN)
+# v16 (K1): handed over, this code runs from an export of its tag; the kit is still the checkout (bin/fleetkit.py)
+KIT = os.environ["FACTORY_KIT_CHECKOUT"] if os.environ.get("FACTORY_KIT_HANDOVER") and os.environ.get(
+    "FACTORY_KIT_CHECKOUT") else os.path.dirname(BIN)
 AGENTS = os.path.join(KIT, "agents")
 DECLARATIONS = ("environment.yml", "environment.yaml", "requirements.txt", "pyproject.toml", "setup.py")
 TYPES = ("trade",)
