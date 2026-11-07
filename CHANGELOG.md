@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v16 | at the tag | The whole version: v15.1 to v15.4, and an installer that hands over to the release it installs | kit | proposed |
 | v15.4 | at the tag | Who writes to whom, by version; and the agents' context window applies | settings | proposed |
 | v15.3 | at the tag | The dashboard shows the release installed, from the install itself | monitor | proposed |
 | v15.2 | at the tag | A vault you can browse, and the first v15 night's faults | vault | proposed |
@@ -25,6 +26,63 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v16
+
+**v16: the release ELIOT installs, carrying v15.1 to v15.4.** A brief is a point release; the release the owner
+installs in a factory is the next whole version, carrying the point releases since its last install (the owner,
+2026-11-05). From claude_code_dev's V16-BRIEF. v16 adds no feature of its own, and there is **no `upgrades/v16.toml`**:
+v15.4's manifest carries the one settings change.
+
+### What v16 carries
+
+- **v15.1:** the Efficiency source survives a real board.
+- **v15.2:** the vault layout (a folder per goal), Handled on the dashboard, the millwright's commit of its rules edit
+  and its run requests, and every agent's letters read in the protocol's header block or YAML front matter.
+- **v15.3:** the record of installs, `<tools_dir>/fleet/installs.jsonl`, so every screen shows the installed release.
+- **v15.4:** the Routes matrices on the Mail screen, and every agent's context window as a number Claude Code takes.
+
+### What v16 adds
+
+- **An older installer never judges a newer release's manifest.** `factory apply kit vN` ran from the checkout as it
+  stood, so the release a factory was on validated the manifests of the releases it installed, and refused one that
+  used a check new in its own release (v15's installer refuses v15.4's `settings_value`). Now, when the checkout is not
+  at vN, the run hands over to vN's own installer: vN is exported from its tag to a temporary folder and its
+  `fleet-apply` runs with the same arguments, the real checkout named, and a marker against a second hand-over. The
+  plan says so in one line, and the run log says "handed over". Every check still runs before anything changes: the
+  checkout moves only once vN's code has passed its checks and the owner has said yes. A downgrade runs the target's
+  code too; a target whose installer predates the hand-over (before v16) is installed by the running code, as before.
+- **This does not help the install of v16 itself,** because the code that runs is the factory's own (v15.4 or older):
+  hence step 2 below, once.
+
+### Defaults taken, each reversible
+
+- **`monitor.handled` on** (v15.2): the dashboard's Handled moves the owner's letter to his `handled/`.
+- **`monitor.working_day_files` 20** (v15.4): a working day, for Health and the Routes panel.
+- **`settled::` marks a settled question** (v15.2), naming its decision.
+- **Goal folders are named by goal ID** (v15.2), not by phase.
+- **The record's backfilled first line** (v15.3): the release a factory starts from, dated from the vault's note for it
+  or the day of the install, marked `backfilled`; v16's own line follows it, with the walk.
+
+### Upgrading from v15
+
+1. `git -C <kit> fetch --tags`.
+2. **Once, for a factory on v15.4 or older:** `git -C <kit> checkout --detach v16`, so v16's installer reads v15.4's
+   manifest. It is safe: the fence a factory runs is pinned in `tools_dir`, not read from the checkout, and `apply`
+   checks out v16 itself a moment later.
+3. **`factory apply kit v16`,** and `y`. The plan lists the walk (v15.1, v15.2, v15.3, v15.4, v16) and an update window
+   for the millwright: each agent's `autoCompactWindow`, as a number. The record's first line, the release the
+   factory starts from, is written now, marked backfilled.
+4. **Wait for the millwright's install report** in the owner's mailbox, then **`factory verify`**. It reads the windows
+   back, closes the window, and writes v16's line in `installs.jsonl`, with the walk. A factory made before v14 shows
+   its settings as `no record`: reported, not a failure.
+5. **Restart every agent** (`factory restart`), so the windows apply and the vault, the inspector and the millwright
+   load their new charters.
+6. **Restart the monitor's collector:** Handled, the Routes panel and the record of installs. Check that Health reads
+   "kit v16", and that the lanes read "/ 400k" (or "/ 500k").
+7. **Send the vault and the inspector the reorganization prompt** (from claude_code_dev). The vault proposes its spec
+   areas as a decision for the owner before it moves `Specs/`. Until each folder is moved, `factory check vault` lists
+   its notes as `layout.ungrouped`, a finding and not a failure.
 
 ## v15.4
 

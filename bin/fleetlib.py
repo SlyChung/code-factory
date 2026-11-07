@@ -29,6 +29,14 @@ EXIT_OK, EXIT_ERROR, EXIT_REFUSED = 0, 1, 2
 _CONFIG = None
 
 
+class HandedOver(Exception):
+    """v16 (K1): `fleet-apply kit vN` handed the run to vN's own installer; code is its exit status, logged as such."""
+
+    def __init__(self, release, code):
+        super().__init__("handed over to %s's own installer (exit %d)" % (release, code))
+        self.code = code
+
+
 class Refused(Exception):
     """A check said no. Nothing was changed. Exit 2."""
 
@@ -149,6 +157,8 @@ def run_script(script, argv, body):
     try:
         body(argv, ctx)
         status, code = "ok", EXIT_OK
+    except HandedOver as handed:
+        status, code = str(handed), handed.code
     except Refused as refusal:
         print("%s: refused: %s" % (script, refusal), file=sys.stderr)
         status, code = "refused: %s" % (getattr(refusal, "log_reason", None) or refusal), EXIT_REFUSED

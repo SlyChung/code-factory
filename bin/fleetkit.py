@@ -5,7 +5,9 @@ Called by fleet-apply inside fleetlib.run_script, so the CLAUDECODE refusal and 
 Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
 
 `kit vN`, in order; every check runs before anything changes:
-  1. the kit is a git checkout with no tracked changes, and tag vN exists
+  1. the kit is a git checkout with no tracked changes, and tag vN exists; when the checkout is not at vN, the run is
+     handed to vN's own installer, exported from its tag, which does everything below (v16: an older installer never
+     judges a newer release's manifest)
   2. the release's manifest, upgrades/vN.toml read from the tag (optional), parses, and every path it names
      expands inside the project root and outside what no window may open
   3. the plan is printed; `y` (or --yes) to go on
@@ -44,7 +46,10 @@ import time
 import tomllib
 
 BIN = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.dirname(BIN)
+# v16 (K1): run handed over, this code is the target release's, exported from its tag to a temporary folder; the kit
+# it installs, and every path a setting or a manifest names, is still the checkout it was handed over from
+HANDOVER, CHECKOUT = "FACTORY_KIT_HANDOVER", "FACTORY_KIT_CHECKOUT"
+KIT = os.environ[CHECKOUT] if os.environ.get(HANDOVER) and os.environ.get(CHECKOUT) else os.path.dirname(BIN)
 # a release is vN or vN.M (v14.2), each part 1 to 4 digits; \Z, so a name with a newline after it is no release
 RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
 CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as", "settings_value")
@@ -891,6 +896,7 @@ def apply_release(argv, ctx, config):
     if tag.returncode != 0:
         refuse("the kit has no release %s (no tag)" % release)
     ctx.commit = tag.stdout.strip()[:12]
+    hand_over(release, argv, config, tag.stdout.strip())     # v16 (K1): the target's own code judges what follows
     if os.path.exists(window_path(config)):
         refuse("an update window is already open (%s): run kit verify first" % window_path(config))
 
@@ -951,6 +957,8 @@ def apply_release(argv, ctx, config):
 
     # 3. the plan
     print("kit %s (%s) at %s" % (release, ctx.commit, KIT))
+    if os.environ.get(HANDOVER) == release:
+        print("  installer: %s's own, handed over; the checkout moves only on yes" % release)
     if len(releases) > 1:
         print("  from %s, %d releases, in order:" % (config.kit_release, len(releases)))
     for r in releases if len(releases) > 1 else []:
@@ -1068,6 +1076,44 @@ def window_wrong(config, stem, entry):
     return None
 
 
+def hand_over(release, argv, config, target):
+    """v16 (K1): when the code running is not the target release's, hand the run to the target's own installer before
+    anything else is judged: its tag exported (git archive) to a temporary folder and its fleet-apply run there with the
+    same arguments, the real checkout named, and a marker that stops a second hand-over. Nothing has changed yet, and
+    the checkout moves only once that code's checks pass and the owner says yes. A target whose installer predates the
+    hand-over (before v16) cannot find the checkout from its export, so this code installs it, as before."""
+    if os.environ.get(HANDOVER) == release:
+        return
+    head = git_ok("rev-parse", "HEAD")
+    if head.returncode == 0 and head.stdout.strip() == target:
+        return
+    try:
+        own = kit_file(release, "bin/fleetkit.py").decode("utf-8", "replace")
+    except FileNotFoundError:
+        own = ""
+    if CHECKOUT not in own:
+        print("%s's installer predates the hand-over (v16): this one installs it" % release)
+        return
+    r = subprocess.run(["git", "-C", KIT, "archive", "--format=tar", release], capture_output=True)
+    if r.returncode != 0:
+        lib().refuse("cannot export %s's installer: %s" % (release, r.stderr.decode(errors="replace").strip()))
+    tmp = tempfile.mkdtemp(prefix="factory-kit-%s-" % release)
+    try:
+        with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tar:
+            try:
+                tar.extractall(tmp, filter="data")
+            except TypeError:                          # a Python without extraction filters
+                tar.extractall(tmp)
+        print("handing over to %s's own installer, exported from its tag; the kit checkout stays at %s until it says "
+              "yes" % (release, head.stdout.strip()[:12]))
+        sys.stdout.flush()
+        env = dict(os.environ, FACTORY_TOML=config.path, **{HANDOVER: release, CHECKOUT: KIT})
+        code = subprocess.call([sys.executable, os.path.join(tmp, "bin", "fleet-apply"), "kit"] + list(argv), env=env)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    raise lib().HandedOver(release, code)
+
+
 def window_releases(path):
     data = read_json(path, {})
     found = data.get("releases")
@@ -1163,6 +1209,9 @@ def verify(argv, ctx, config):
 
 
 def body(argv, ctx, config):
+    if os.environ.get(HANDOVER) and os.environ.get(CHECKOUT):     # v16 (K1): the plugin paths verify reads, too
+        import factory_config
+        factory_config.KIT = KIT
     if argv[:1] == ["verify"]:
         if len(argv) != 1:
             lib().refuse("usage: kit verify")

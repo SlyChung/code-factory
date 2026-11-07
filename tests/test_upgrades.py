@@ -446,6 +446,47 @@ class TestChangelogV15_4(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV16(unittest.TestCase):
+    """v16: the whole version a factory on v15 installs, carrying v15.1 to v15.4, and an installer that hands the run to
+    the release it installs (K1). No manifest of its own: v15.4's carries the settings."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v16\n", 1)[1].split("\n## v15.4\n", 1)[0] if "\n## v16\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v16", "2026-11-07")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-07 factory: v16 \| The whole version: v15\.1 to v15\.4, and an installer that "
+                               r"hands over to the release it installs \| kind: not mail \(kit\) \| status: in force$")
+
+    def test_the_entry_carries_each_point_release_the_defaults_and_one_upgrade_list(self):
+        self.assertTrue(self.entry, "a ## v16 section above ## v15.4")
+        self.assertIn("v16: the release ELIOT installs, carrying v15.1 to v15.4.", self.entry)
+        for heading in ("### What v16 carries", "### What v16 adds", "### Defaults taken, each reversible",
+                        "### Upgrading from v15"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("v15.1", "v15.2", "v15.3", "v15.4", "`monitor.handled`", "`monitor.working_day_files`",
+                       "`settled::`", "goal ID", "backfilled", "own installer", "`git -C <kit> checkout --detach v16`",
+                       "`factory apply kit v16`", "`factory verify`", "`factory restart`", "kit v16", "/ 400k",
+                       "reorganization prompt", "layout.ungrouped", "no `upgrades/v16.toml`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+        steps = [l for l in self.entry.split("### Upgrading from v15", 1)[1].splitlines() if l[:3].rstrip(". ").isdigit()]
+        self.assertEqual([int(l.split(".", 1)[0]) for l in steps], [1, 2, 3, 4, 5, 6, 7], "one list, in order")
+
+    def test_no_manifest_for_v16(self):
+        self.assertFalse((UPGRADES / "v16.toml").exists())
+
+
 class TestManifestV14(unittest.TestCase):
     """v14 changes the millwright's settings: a standing session that drains its issues mailbox (K2)."""
 
