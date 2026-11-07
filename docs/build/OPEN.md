@@ -114,6 +114,14 @@ before.
 `Home.md` keeps the phase line in order. **The other option:** the phase number first (`2 clock-g2/`), which every
 reader of the vault (the check, the monitor, the fences) would have to strip.
 
+### Q20 · One name per component (parked by the V16.2-BRIEF, 2026-11-07)
+
+**The gap.** A design session found a component named one way on `Components` and another in the names its code
+derives. A check comparing them can't be written generically: how a repository derives a component's name is the
+repository's own. **Until decided (default):** the kit checks nothing; a rename reconciles the component's names in
+the same change, which is the vault's and the owning trade's work, not the kit's. **The other option:** a setting in
+`factory.toml` naming, per repository, where its component name is declared, for the check to compare.
+
 ## Closed
 
 - **Who moves a vault chore** (the review of #3 → closed 2026-11-01): the owner's call, relayed on #3. A task with

@@ -332,6 +332,18 @@ From `main` after v16 is merged (`cfce800`). No agent's files change: no manifes
 - [x] K2 · Where the tokens went: bar heights in tokens, a y axis, a line in words, a legend of what is present.
 - [x] Release: the CHANGELOG's v16.1 entry, screenshots, a pull request.
 
+## v16.2 · The vault check catches the readiness review's mechanical items before the review (claude_code_dev's V16.2-BRIEF, 2026-11-07)
+
+Built ahead on v16.1's head (`256a9b4`) while v16.1 waited; moved onto `main` when it is merged. No manifest.
+
+- [x] K1 · `decision.by` and the marked default (`by: vault`, `by_default: true`); the template; the fence's
+      `DECISION_BY`; Health counts defaulted notes.
+- [x] K2 · `--ready` reads every section the readiness review lists, not only what tasks build.
+- [x] K3 · `interface.contract`, `section.question`, `section.contracts` in the everyday check.
+- [x] K4 · `factory check citations`; the inspector runs it; Health shows the count.
+- [x] Release: which cause explained "reported clean" (cause 2), the CHANGELOG's v16.2 entry, Q20 parked, a pull
+      request.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
