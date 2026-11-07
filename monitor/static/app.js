@@ -259,6 +259,9 @@
   // Item 7: the "awaiting" chips. W is the whole who-waits-on-whom picture, derived once per render
   // from every agent's `awaiting` (renderAll). Chips never flash; their ages re-render with the tick like every age.
   var W = null;
+  // v16.1 (K1): whether the waiting graph shows letters older than monitor.waiting_stale_days (hidden by default)
+  var WAITS_ALL_KEY = "fleet.waits.all";
+  var waitsAll = load(WAITS_ALL_KEY) === "1";
   function syncChips(host, list) {
     while (host.children.length > list.length) host.removeChild(host.children[host.children.length - 1]);
     list.forEach(function (c, i) {
@@ -1549,8 +1552,16 @@
     attr(g.root, "aria-labelledby", "waits-h");
     var h2 = el("h2", "wk", "Who is waiting on whom");
     attr(h2, "id", "waits-h");
-    g.ws = el("span", "ws"); g.wsT = el("span"); g.lpn = el("span", "lpn");
-    append(g.ws, [g.wsT, g.lpn]);
+    g.ws = el("span", "ws"); g.wsT = el("span"); g.lpn = el("span", "lpn"); g.hid = el("span", "whid");
+    // v16.1 (K1): old letters behind a toggle, its state remembered in this browser
+    g.all = el("button", "wall-t");
+    attr(g.all, "type", "button");
+    g.all.addEventListener("click", function () {
+      waitsAll = !waitsAll;
+      store(WAITS_ALL_KEY, waitsAll ? "1" : "0");
+      renderCur();
+    });
+    append(g.ws, [g.wsT, g.lpn, g.hid]);
     var key = el("div", "wkey");
     attr(key, "aria-label", "Key");
     [["k-you", "owed by you"], ["k-ses", "owed by a design session"], ["", "owed by an agent"], ["k-lp", "loop"]].forEach(function (k) {
@@ -1572,7 +1583,7 @@
     g.list = el("div", "wlist");
     append(g.body, [g.ledger, g.list]);
     g.foot = el("p", "wfoot");
-    append(g.root, [append(el("div", "wh"), [h2, g.ws, key]), g.note, g.body, g.foot]);
+    append(g.root, [append(el("div", "wh"), [h2, g.ws, g.all, key]), g.note, g.body, g.foot]);
     return g;
   }
   function syncKids(host, list, make, fill) {
@@ -1589,14 +1600,19 @@
     });
   }
   function renderWaits(g, snap, now) {
-    var ok = L.lettersOk(snap), w = W, t = L.waitsText(w);
+    var ok = L.lettersOk(snap), w = L.waits(snap, now, { hideStale: !waitsAll }), t = L.waitsText(w);
     var letters = snap.sources && snap.sources.letters;
     setText(g.wsT, t.head);
     setText(g.lpn, t.loops);
+    setText(g.hid, t.hidden);
+    var older = (W && W.edges.length) !== w.edges.length || waitsAll && W && W.edges.some(function (e) { return e.ageSec > w.hidden.days * 86400; });
+    setShow(g.all, !!older);
+    setText(g.all, waitsAll ? "hide older" : "show all");
+    attr(g.all, "aria-pressed", waitsAll ? "true" : "false");
     var empty = !w.edges.length;
     g.note.hidden = !(empty || !ok);
     setText(g.note, !ok ? "Letters unavailable: " + (letters && typeof letters.error === "string" && letters.error ? letters.error : "unavailable")
-      : "Nobody is waiting on a reply.");
+      : t.allHidden || "Nobody is waiting on a reply.");
     g.body.hidden = empty;
     setText(g.foot, empty ? "" : t.foot);
     g.foot.hidden = empty || !t.foot;

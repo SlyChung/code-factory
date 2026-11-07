@@ -1883,3 +1883,37 @@ test("v15 K9: History's 4 weeks and All read daily bins; All starts at the first
   assert.deepEqual([q.get("from"), q.get("bin")], ["all", "1440"]);
   assert.equal(earlier.disabled, true); assert.equal(later.disabled, true);
 });
+
+// v16.1 (K1): old letters behind a toggle, its state remembered in this browser (and nothing breaks without storage)
+const asStale = (s) => { asMerged(s); const p = s.agents.find((a) => a.id === "parcels"); p.awaiting[0].since = "2026-09-29T08:00:00-04:00"; };
+
+test("v16.1: letters older than 7 days are hidden behind show all, which is remembered", async () => {
+  const saved = {};
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const { ids } = await boot(asStale, { hash: "#/mail", storage });
+  const g = cls(ids["body-mail"], "waits")[0];
+  assert.match(cls(g, "ws")[0].textContent, / · 2 older than 7 days hidden$/);
+  assert.equal(cls(g, "wrow").length, 6, "parcels → claude_alpha is hidden, on the phone list too");
+  const t = cls(g, "wall-t")[0];
+  assert.equal(t.textContent, "show all");
+  t.fire("click");
+  assert.equal(saved["fleet.waits.all"], "1");
+  assert.equal(cls(g, "wrow").length, 7);
+  assert.equal(t.textContent, "hide older");
+  assert.doesNotMatch(cls(g, "ws")[0].textContent, /hidden/);
+  const again = await boot(asStale, { hash: "#/mail", storage });
+  assert.equal(cls(cls(again.ids["body-mail"], "waits")[0], "wrow").length, 7, "remembered in this browser");
+});
+
+test("v16.1: with no storage the toggle still works, and a panel with everything hidden says so in one line", async () => {
+  const broken = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+  const { ids } = await boot((s) => { asStale(s); s.agents.forEach((a) => { if (a.awaiting) a.awaiting.forEach((e) => { e.since = "2026-09-20T08:00:00-04:00"; }); }); },
+    { hash: "#/mail", storage: broken });
+  const g = cls(ids["body-mail"], "waits")[0];
+  const note = cls(g, "wnone")[0];
+  assert.equal(note.hidden, false);
+  assert.match(note.textContent, /^All 9 owed letters are older than 7 days: show all to see them\.$/);
+  cls(g, "wall-t")[0].fire("click");
+  assert.equal(note.hidden, true);
+  assert.equal(cls(g, "wrow").length, 7);
+});

@@ -59,6 +59,12 @@
   var DAEMON_ORDER = [];
   var MEMORY_ORDER = [];
   var OWNER = { mailbox: "owner", name: "Owner" };
+  // v16.1 (K1): agents outside the fleet's sections (the millwright), by name -> kind; every mailbox that is not its
+  // agent's name (the millwright's, issues) -> the agent; how many days an owed letter waits before the waiting graph
+  // hides it (monitor.waiting_stale_days). From the snapshot's factory block, like the rest.
+  var OUTSIDE = {};
+  var MAILBOX_OF = {};
+  var WAITING_STALE_DAYS = 7;
 
   // factory: {owner: {mailbox, name}, roster: [{name, kind}]} (the collector's snapshot.factory). Missing parts keep
   // what they had. The order arrays are refilled in place.
@@ -70,6 +76,17 @@
       OWNER.mailbox = o.mailbox;
       OWNER.name = typeof o.name === "string" && o.name ? o.name : o.mailbox.charAt(0).toUpperCase() + o.mailbox.slice(1);
     }
+    if (Array.isArray(factory.outside)) {
+      Object.keys(OUTSIDE).forEach(function (k) { delete OUTSIDE[k]; });
+      factory.outside.forEach(function (o) { if (o && typeof o.name === "string" && o.name) OUTSIDE[o.name] = o.kind || "agent"; });
+    }
+    if (factory.mailboxes && typeof factory.mailboxes === "object") {
+      Object.keys(MAILBOX_OF).forEach(function (k) { delete MAILBOX_OF[k]; });
+      Object.keys(factory.mailboxes).forEach(function (m) {
+        if (typeof factory.mailboxes[m] === "string" && factory.mailboxes[m]) MAILBOX_OF[m] = factory.mailboxes[m];
+      });
+    }
+    WAITING_STALE_DAYS = typeof factory.waiting_stale_days === "number" && factory.waiting_stale_days > 0 ? factory.waiting_stale_days : 7;
     if (!Array.isArray(factory.roster)) return;
     var by = { core: CORE_ORDER, trade: TRADE_ORDER, daemon: DAEMON_ORDER, memory: MEMORY_ORDER };
     Object.keys(by).forEach(function (k) { by[k].length = 0; });
@@ -1001,18 +1018,40 @@
 
   // The whole "who is waiting on whom" picture, from every agent's awaiting. Edges come in roster order of the waiter,
   // then in the order of its list. kinds: "you" (owed by the owner), "session" (a design session), "agent".
-  function waits(snap, nowMs) {
+  // v16.1 (K1): an ower named by a mailbox that is not its agent's name (the millwright's, issues) is that agent, and an
+  // agent outside the sections (the millwright) is an agent; one waiter's letters to one agent are one edge.
+  // opts.hideStale: leave out every edge whose oldest letter is older than monitor.waiting_stale_days (w.hidden says
+  // how many); without it, every edge, as the chips and bands read them.
+  function waits(snap, nowMs, opts) {
     var roster = rosterOf(snap), rank = {}, kindOf = {};
     roster.forEach(function (a, i) { rank[a.id] = i; kindOf[a.id] = a.kind; });
-    var edges = [];
+    Object.keys(OUTSIDE).forEach(function (name, i) {
+      if (rank[name] === undefined) { rank[name] = roster.length + i; kindOf[name] = OUTSIDE[name]; }
+    });
+    var edges = [], byKey = {};
     roster.forEach(function (a) {
       awaitingOf(a, snap).forEach(function (e) {
-        var t = ms(e.since);
-        edges.push({ from: a.id, to: e.to, count: e.count, sinceMs: t, ageSec: Math.max(0, (nowMs - t) / 1000),
-          oldestId: e.to === OWNER.mailbox && typeof e.oldest_id === "string" && e.oldest_id ? e.oldest_id : null,
-          kind: e.to === OWNER.mailbox ? "you" : rank[e.to] !== undefined ? "agent" : "session", loop: false });
+        var t = ms(e.since), to = MAILBOX_OF[e.to] || e.to, key = a.id + ">" + to;
+        var oid = to === OWNER.mailbox && typeof e.oldest_id === "string" && e.oldest_id ? e.oldest_id : null;
+        var have = byKey[key];
+        if (have) {
+          have.count += e.count;
+          if (t < have.sinceMs) { have.sinceMs = t; have.ageSec = Math.max(0, (nowMs - t) / 1000); if (oid) have.oldestId = oid; }
+          return;
+        }
+        edges.push(byKey[key] = { from: a.id, to: to, count: e.count, sinceMs: t, ageSec: Math.max(0, (nowMs - t) / 1000),
+          oldestId: oid, kind: to === OWNER.mailbox ? "you" : rank[to] !== undefined ? "agent" : "session", loop: false });
       });
     });
+    var hidden = { edges: 0, letters: 0, days: WAITING_STALE_DAYS };
+    if (opts && opts.hideStale) {
+      var limit = WAITING_STALE_DAYS * 86400;
+      edges = edges.filter(function (e) {
+        if (e.ageSec <= limit) return true;
+        hidden.edges += 1; hidden.letters += e.count;
+        return false;
+      });
+    }
     var lp = loopEdges(edges.filter(function (e) { return e.kind === "agent"; }));
     edges.forEach(function (e) { e.loop = !!lp.on[e.from + ">" + e.to]; });
     var loops = lp.groups.map(function (members) {
@@ -1039,12 +1078,12 @@
     var owers = [OWNER.mailbox], sessions = [];
     edges.forEach(function (e) { if (e.kind === "session" && sessions.indexOf(e.to) === -1) sessions.push(e.to); });
     sessions.sort();
-    owers = owers.concat(sessions).concat(roster.map(function (a) { return a.id; }).filter(function (id) {
-      return edges.some(function (e) { return e.to === id; });
+    owers = owers.concat(sessions).concat(roster.map(function (a) { return a.id; }).concat(Object.keys(OUTSIDE)).filter(function (id, i, all) {
+      return all.indexOf(id) === i && edges.some(function (e) { return e.to === id; });
     }));
     var letters = 0, oldest = null;
     edges.forEach(function (e) { letters += e.count; if (oldest === null || e.sinceMs < oldest) oldest = e.sinceMs; });
-    return { edges: edges, loops: loops, waiting: waiting, owers: owers, kindOf: kindOf, rank: rank,
+    return { edges: edges, loops: loops, waiting: waiting, owers: owers, kindOf: kindOf, rank: rank, hidden: hidden,
       notWaiting: roster.filter(function (a) { return waiting.indexOf(a.id) === -1; }).map(function (a) { return a.id; }),
       letters: letters, oldestSec: oldest === null ? null : Math.max(0, (nowMs - oldest) / 1000),
       ownerOwed: edges.reduce(function (n, e) { return n + (e.kind === "you" ? e.count : 0); }, 0) };
@@ -1060,8 +1099,13 @@
   // §8.1: the chips of one agent. At most two, then a "+N" chip whose title lists the rest.
   // -> [{text, cls ("aw an" | "aw lp" | "aw"), href (the owner only), title, aria}]
   function chips(agent, w, snap) {
-    var list = awaitingOf(agent, snap).map(function (e) {
+    var seen = {};
+    var list = awaitingOf(agent, snap).map(function (raw) {
+      var e = { to: MAILBOX_OF[raw.to] || raw.to, count: raw.count };      // v16.1: issues is the millwright
       var edge = edgeOf(w, agent.id, e.to), loop = !!(edge && edge.loop);
+      if (seen[e.to]) return null;
+      seen[e.to] = true;
+      if (edge) e.count = edge.count;
       var text = "awaiting " + e.to + (e.count > 1 ? " ×" + e.count : "") + " · " +
         formatOwedAge(edge ? edge.ageSec : 0) + (loop ? " · loop" : "");
       if (e.to === OWNER.mailbox) {
@@ -1075,7 +1119,7 @@
         title += " · " + e.to + " is also waiting on " + back.join(", ");
       }
       return { text: text, cls: "aw" + (loop ? " lp" : ""), href: null, title: title, aria: null };
-    });
+    }).filter(Boolean);
     if (list.length <= 2) return list;
     var rest = list.slice(2);
     return list.slice(0, 2).concat([{ text: "+" + rest.length, cls: "aw", href: null,
@@ -1156,24 +1200,29 @@
   // owers on the right (the owner first in a 52 px node, then design sessions alphabetically, then agents in roster order).
   // Edges are cubic curves in a 1000-wide viewBox from x 180 (18 %) to x 800 (80 %), fanned 18 px apart at a waiter and
   // 10 px apart at an ower. Labels sit at the waiting end.
-  var LEDGER = { top: 30, row: 56, node: 40, you: 52, gap: 12, fanOut: 18, fanIn: 10, x1: 180, x2: 800, pad: 22 };
+  // v16.1 (K1): a row is as tall as its edges need, the row height or perEdge px an edge, whichever is more, its node in
+  // the row's middle, so a waiter's labels, fanOut px apart, never reach the next row's; the owers' rows the same.
+  var LEDGER = { top: 30, row: 56, node: 40, you: 52, gap: 12, fanOut: 18, fanIn: 10, x1: 180, x2: 800, pad: 22, perEdge: 20 };
   function ledger(w) {
     var G = LEDGER, left = {}, right = {}, nodes = [];
-    w.waiting.forEach(function (id, i) {
-      var top = G.top + i * G.row;
-      left[id] = { top: top, mid: top + G.node / 2 };
-      nodes.push({ side: "left", id: id, top: top, h: G.node, loop: w.edges.some(function (e) { return e.loop && (e.from === id || e.to === id); }) });
-    });
-    var y = G.top;
-    w.owers.forEach(function (name) {
-      var h = name === OWNER.mailbox ? G.you : G.node;
-      right[name] = { top: y, mid: y + h / 2 };
-      nodes.push({ side: "right", id: name, top: y, h: h, you: name === OWNER.mailbox,
-        loop: w.edges.some(function (e) { return e.loop && (e.from === name || e.to === name); }) });
-      y += h + (name === OWNER.mailbox ? G.gap : G.row - G.node);
-    });
     var outs = {}, ins = {};
     w.edges.forEach(function (e) { (outs[e.from] = outs[e.from] || []).push(e); (ins[e.to] = ins[e.to] || []).push(e); });
+    var y = G.top;
+    w.waiting.forEach(function (id) {
+      var rowH = Math.max(G.row, (outs[id] || []).length * G.perEdge), top = y + (rowH - G.row) / 2;
+      left[id] = { top: top, mid: top + G.node / 2 };
+      nodes.push({ side: "left", id: id, top: top, h: G.node, loop: w.edges.some(function (e) { return e.loop && (e.from === id || e.to === id); }) });
+      y += rowH;
+    });
+    y = G.top;
+    w.owers.forEach(function (name) {
+      var you = name === OWNER.mailbox, h = you ? G.you : G.node, base = you ? G.you + G.gap : G.row;
+      var rowH = Math.max(base, (ins[name] || []).length * G.perEdge), top = y + (rowH - base) / 2;
+      right[name] = { top: top, mid: top + h / 2 };
+      nodes.push({ side: "right", id: name, top: top, h: h, you: you,
+        loop: w.edges.some(function (e) { return e.loop && (e.from === name || e.to === name); }) });
+      y += rowH;
+    });
     function fan(list, e, step) { var i = list.indexOf(e); return (i - (list.length - 1) / 2) * step; }
     var edges = w.edges.map(function (e) {
       var y1 = left[e.from].mid + fan(outs[e.from], e, G.fanOut), y2 = right[e.to].mid + fan(ins[e.to], e, G.fanIn);
@@ -1190,7 +1239,22 @@
     nodes.forEach(function (n) { bottom = Math.max(bottom, n.top + n.h); });
     return { height: nodes.length ? bottom + G.pad : 0, nodes: nodes, edges: edges, brackets: brackets };
   }
+  // v16.1 (K1): the boxes the ledger draws, in px, for a ledger width px wide: nodes (the waiters' 18 %, the owers' 20 %)
+  // and the labels (12 px monospace, 6 px padding each side, centred on their y), as the CSS draws them.
+  var LABEL = { offset: 10, pad: 12, ch: 7.3, half: 8 };
+  function ledgerBoxes(g, width) {
+    var nodes = g.nodes.map(function (n) {
+      var l = n.side === "left" ? 0 : width * 0.8, r = n.side === "left" ? width * 0.18 : width;
+      return { id: n.id, left: l, right: r, top: n.top, bottom: n.top + n.h };
+    });
+    var labels = g.edges.map(function (e) {
+      var l = width * 0.18 + LABEL.offset;
+      return { left: l, right: l + LABEL.pad + e.label.length * LABEL.ch, top: e.y1 - LABEL.half, bottom: e.y1 + LABEL.half };
+    });
+    return { nodes: nodes, labels: labels };
+  }
   // The graph's words: the header line, the aria-label and the phone list (loops first, then every other edge).
+  // v16.1 (K1): what the toggle hides, and the one line the panel shows when it hides everything.
   function waitsText(w) {
     var head = plural(w.waiting.length, "agent") + " · " + plural(w.letters, "letter") + " owed a reply" +
       (w.oldestSec === null ? "" : " · oldest " + formatOwedAge(w.oldestSec));
@@ -1203,7 +1267,11 @@
         return { cls: e.kind, l: e.from + " → " + e.to, r: plural(e.count, "letter") + " · " + formatOwedAge(e.ageSec),
           href: e.oldestId ? "#/mail/" + encodeURIComponent(e.oldestId) : null };
       }));
+    var h = w.hidden || { edges: 0, letters: 0, days: WAITING_STALE_DAYS };
     return { head: head, loops: loopsText, aria: aria, rows: rows,
+      hidden: h.letters ? " · " + h.letters + " older than " + plural(h.days, "day") + " hidden" : "",
+      allHidden: h.letters && !w.edges.length ? "All " + plural(h.letters, "owed letter") + " are older than " +
+        plural(h.days, "day") + ": show all to see them." : "",
       foot: w.notWaiting.length ? "Not waiting on a reply: " + w.notWaiting.join(" · ") : "" };
   }
 
@@ -1229,7 +1297,7 @@
     fromParts: fromParts, syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt,
     formatOwedAge: formatOwedAge, lettersOk: lettersOk, awaitingOf: awaitingOf, rosterOf: rosterOf, loopEdges: loopEdges,
     waits: waits, chips: chips, othersOwe: othersOwe, owedBands: owedBands, awaitingSpans: awaitingSpans,
-    historySpans: historySpans, ledger: ledger, LEDGER: LEDGER, waitsText: waitsText };
+    historySpans: historySpans, ledger: ledger, LEDGER: LEDGER, ledgerBoxes: ledgerBoxes, waitsText: waitsText };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.FleetLogic = api;
 })();
