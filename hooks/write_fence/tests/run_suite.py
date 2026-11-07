@@ -1448,10 +1448,52 @@ def v15_3():
     set_window(None)
 
 
+def v16_2_decision(by):
+    return "---\ntype: decision\n%stags: [decision]\n---\n\n# D-0003 The Bell Is Quiet\n\nWhy.\n" % by
+
+
+def v16_2():
+    """v16.2 (K1): every decision note says who decided. The vault's Write of a new note in Decisions/ (any folder) with
+    no `by:` is refused, with the template's path; so is an Edit, or a Write over a note, that removes it. A Bash write
+    cannot be judged on its content: it passes, and the vault's charter carries the rule."""
+    v = VAULT_DIR
+    d = v + "/Decisions/D-0003 The Bell Is Quiet.md"
+    old = v + "/Decisions/D-0001 An Old Call.md"
+    touch(old, "---\ntype: decision\ntags: [decision]\n---\n\n# D-0001 An Old Call\n\nWhy.\n")
+
+    def write(name, rel, text, code, rule=None):
+        expect(name + " [vault Write]", VAULT, "Write", {"file_path": P(rel), "content": text}, code, rule)
+
+    def edit(name, rel, old_s, new_s, code, rule=None):
+        expect(name + " [vault Edit]", VAULT, "Edit", {"file_path": P(rel), "old_string": old_s, "new_string": new_s}, code, rule)
+
+    write("v16.2 by: a new decision note with no by: is refused", d, v16_2_decision(""), 2, "DECISION_BY")
+    got, err = drive(VAULT, {"tool_name": "Write", "tool_input": {"file_path": P(d), "content": v16_2_decision("")},
+                             "cwd": ROOT, "scratchpad_dir": SCRATCH})
+    record("v16.2 by: the refusal names the template", got == 2 and "agents/vault/templates/decision.md" in err, err)
+    write("v16.2 by: nor with an empty by:", d, v16_2_decision("by:\n"), 2, "DECISION_BY")
+    write("v16.2 by: nor filed in a folder", v + "/Decisions/Before phases/D-0004 X.md", v16_2_decision(""), 2, "DECISION_BY")
+    write("v16.2 by: nor with front matter that does not close", d, "---\ntype: decision\nby: owner\n# x\n", 2, "DECISION_BY")
+    write("v16.2 by: by: owner is written", d, v16_2_decision("by: owner\n"), 0)
+    write("v16.2 by: the marked default is written", d, v16_2_decision("by: vault\nby_default: true\n"), 0)
+    write("v16.2 by: a design session by its stem", d, v16_2_decision("by: claude_alpha\n"), 0)
+    touch(d, v16_2_decision("by: owner\n"))
+    edit("v16.2 by: an edit that keeps it", d, "Why.", "Why, in full.", 0)
+    edit("v16.2 by: an edit that removes it is refused", d, "by: owner\n", "", 2, "DECISION_BY")
+    edit("v16.2 by: nor one that empties it", d, "by: owner", "by:", 2, "DECISION_BY")
+    write("v16.2 by: nor a Write over the note without it", d, v16_2_decision(""), 2, "DECISION_BY")
+    edit("v16.2 by: an edit the fence cannot apply is refused", d, "no such text", "x", 2, "DECISION_BY")
+    edit("v16.2 by: an old note with none is still edited (the backfill is the vault's)", old, "Why.", "Why, again.", 0)
+    edit("v16.2 by: and backfilled", old, "type: decision\n", "type: decision\nby: vault\nby_default: true\n", 0)
+    write("v16.2 by: a page outside Decisions/ is not held to it", v + "/Specs/Quiet.md", "---\ntype: spec\n---\n", 0)
+    B("v16.2 by: a Bash write cannot be judged on its content, and passes", VAULT,
+      "printf x > %s" % P(v + "/Decisions/D-0005 Y.md"), 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
