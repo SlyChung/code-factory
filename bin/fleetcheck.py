@@ -39,7 +39,8 @@ Specs/Interfaces/ linking an interface page its `contracts::` does not name (sec
 move checks as it did before.
   note.missing  a path given on the command line is no note of the vault
 --ready <goal>: its readiness review (Design/<goal> readiness review.md) settled and signed off, and every section its
-tasks build and every contract those sections name ready: ready.goal, ready.after, ready.reviewed, ready.setup,
+tasks build, every section the review lists (v16.2: a checkbox item, or an item under a heading that starts
+"Sections"), and every contract those sections name ready: ready.goal, ready.after, ready.reviewed, ready.setup,
 ready.requirements, ready.contract, ready.question (a link to an open question, or an open question in
 Questions/<goal>/; a question with a `settled::` line is settled), ready.approved, ready.review, ready.item, ready.listed. The write
 fence runs it on the vault's edit that would open the goal or one of its tasks, and refuses while it reports anything.
@@ -833,6 +834,9 @@ class Readiness:
                 key = (b["page"], b["block"])
                 if b["block"] and key not in sections:
                     sections.append(key)
+        for key in self.review_sections():                  # v16.2 (K2): every section the review lists, too
+            if key not in sections:
+                sections.append(key)
         for note in c.under("Questions/%s" % gid):         # v15.2: the goal's own questions, by their folder
             if not note.error and not self.settled(note):
                 self.fail(note.rel, 1, "ready.question", "an open question in Questions/%s/: %s" % (gid, note.title))
@@ -848,6 +852,31 @@ class Readiness:
             self.ready_contract(name)
         self.ready_review(sections, contracts)
         return self.failures
+
+    def review_sections(self):
+        """v16.2 (K2): [(page, block)] of the spec sections the readiness review lists: every checkbox item's, and every
+        list item's under a heading that starts "Sections" ("Sections the goal builds", "... leans on"). `## Misses` is
+        a record of the build, not the goal's list."""
+        note = self.check.notes.get(review_rel(self.goal))
+        if note is None:
+            return []
+        out, under = [], None
+        for i, line in enumerate(note.plain):
+            if note.in_front_matter(i):
+                continue
+            m = ANY_HEADING_RE.match(line)
+            if m:
+                under = m.group(2).strip().lower()
+                continue
+            if not (CHECKBOX_RE.match(line) or (ITEM_RE.match(line.strip()) and (under or "").startswith("sections"))):
+                continue
+            if (under or "").startswith("misses"):
+                continue
+            for _, name, frag in self.links_in(note, i, i + 1):
+                key = (name, frag[1:])
+                if frag.startswith("^") and key not in out and self.section(*key) is not None:
+                    out.append(key)
+        return out
 
     def ready_section(self, found):
         """One section's conditions; -> the contracts it names that exist in Specs/Interfaces/."""
