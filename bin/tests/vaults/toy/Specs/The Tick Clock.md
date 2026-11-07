@@ -20,6 +20,6 @@ The store commits once per tick, batching whatever arrived since the last one. T
 > The store posts a still checkpoint every 30 seconds instead of every minute.
 
 ## The ledger posts each tick
-state:: planned · tasks:: [[clock-t3]] ^clock-ledger-posts
+state:: planned · tasks:: [[clock-t3]] · contracts:: [[Store to Ledger]] ^clock-ledger-posts
 
 The ledger posts one entry per tick, from what the store hands it ([[Store to Ledger#^iface-hand-off]]).
