@@ -1536,10 +1536,25 @@ def v16_3():
       "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-11-07-builders-clock-t2-x4.md"), 0)
 
 
+def v16_4():
+    """v16.4: the monitor's remembered devices, <tools_dir>/monitor/devices.json, are the owner's: no agent writes them,
+    by any tool, the millwright in an open update window included."""
+    record = P("_tools/monitor/devices.json")
+    for agent in AGENTS:
+        W("v16.4 the devices file is never an agent's", agent, record, 2)
+        W("v16.4 nor edited", agent, record, 2, tool="Edit")
+        B("v16.4 nor written by Bash", agent, "echo '{}' > %s" % record, 2)
+        B("v16.4 nor removed", agent, "rm -f %s" % record, 2)
+    m = next(a for a, e in ROSTER.items() if e[0] == "millwright")
+    set_window({"release": "v99", "agent": m, "paths": ["builders/CLAUDE.md"], "expires_at": time.time() + 3600})
+    W("v16.4 a window does not open it to the millwright", m, record, 2)
+    set_window(None)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
