@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v16.1 | at the tag | The waiting graph you can read, and token bars that show how much | monitor | proposed |
 | v16 | at the tag | The whole version: v15.1 to v15.4, and an installer that hands over to the release it installs | kit | proposed |
 | v15.4 | at the tag | Who writes to whom, by version; and the agents' context window applies | settings | proposed |
 | v15.3 | at the tag | The dashboard shows the release installed, from the install itself | monitor | proposed |
@@ -26,6 +27,48 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v16.1
+
+The waiting graph you can read, and token bars that show how much, from claude_code_dev's V16.1-BRIEF: the owner's
+first morning on v16 found two of the monitor's panels hard to use. **No agent's files change,** so there is no
+`upgrades/v16.1.toml`.
+
+### What v16.1 is
+
+- **K1 · "Who is waiting on whom", spaced:**
+  - **Each row is as tall as its edges need,** 56 px or 20 px an edge, whichever is more, so a waiter's labels stay
+    18 px apart and never reach the next row; the owers' rows grow the same way. Labels never overlap a node or
+    another label, at any width the page allows.
+  - **Old letters behind a toggle:** an edge whose oldest letter is older than `monitor.waiting_stale_days` is hidden
+    by default; the header says how many letters are hidden ("· 52 older than 7 days hidden") and holds a "show all"
+    toggle, remembered in the browser. With everything hidden the panel says so in one line. The phone list follows.
+  - **The millwright is an agent:** the collector leaves it out of the fleet's sections, so the page never knew it, and
+    its mailbox, `issues`, and its name were drawn as design sessions. The snapshot's factory block now names the
+    agents outside the sections with their mailbox; an ower named `issues` or `millwright` is the millwright, drawn
+    once.
+- **K2 · "Where the tokens went": how much, and on what:**
+  - **Each bar's height is the day's weighted tokens,** on one scale for the span shown, with a y axis of round ticks
+    (`1.5M`); the segments are the day's activities.
+  - **A line in words** above the chart: "Today so far: 1.2M tokens · 4% building (code, tests, review) · busiest:
+    spec", and the same line for the day under the pointer. Today's bar says "so far" under its day and in its hover;
+    the hover lists each activity's tokens and share, largest first.
+  - **The legend lists only the activities present** in the span, in stacking order.
+  - **The colours are told apart:** spec yellow, mail magenta, rework the one red, other a neutral grey; checked
+    against each theme's surface, with the light theme's own steps.
+
+### Defaults taken, each reversible
+
+- **`monitor.waiting_stale_days` 7:** an edge older than that is hidden until "show all".
+- **"Show all" is remembered per browser,** not per factory.
+- **One waiter's letters to the millwright, by mailbox or by name, are one edge,** its oldest letter's age.
+- **A narrow screen scrolls the bars inside their box,** opened at today.
+
+### Upgrading from v16
+
+1. **`factory apply kit v16.1`.**
+2. **`factory verify`.**
+3. **Restart the monitor** (its collector), so the page gets the factory block with the millwright and the setting.
 
 ## v16
 
