@@ -47,7 +47,7 @@ BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
 # a release is vN or vN.M (v14.2), each part 1 to 4 digits; \Z, so a name with a newline after it is no release
 RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
-CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as")
+CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as", "settings_value")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
 FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny")
@@ -78,6 +78,7 @@ def placeholders(config, stem):
         "vault": config.vault_dir,
         "correspondence": config.correspondence,
         "model": agent["model"],
+        "context": str(agent["context"]),
     }
 
 
@@ -146,6 +147,9 @@ def expand(config, manifest, release=None):
         for key in ("path", "what") + (() if check == "exists" else ("expect",)):
             if not isinstance(change.get(key), str) or not change[key]:
                 refuse("manifest: change %d has no %s" % (n, key))
+        if check == "settings_value":
+            if not isinstance(change.get("key"), str) or not change["key"]:
+                refuse("manifest: change %d: settings_value needs a key" % n)
         if check == "settings_hook" and change.get("event") not in ("PreToolUse", "PostToolUse", "Stop", "SessionStart", "UserPromptSubmit", "SubagentStop"):
             refuse("manifest: change %d: settings_hook needs an event" % n)
         for stem in selected(config, change.get("agents", "*")):
@@ -163,6 +167,12 @@ def expand(config, manifest, release=None):
                 if real == bad or real.startswith(bad + os.sep):
                     refuse("manifest: change %d: %s is never opened by an update window" % (n, path))
             item = {"path": path, "check": check, "expect": expect, "event": change.get("event"), "what": change["what"], "agent": stem}
+            if check == "settings_value":
+                try:
+                    item["want"] = json.loads(expect)
+                except ValueError:
+                    refuse("manifest: change %d: settings_value's expect %r is not a JSON value" % (n, expect))
+                item["key"] = change["key"]
             if check == "same_as":
                 if os.path.isabs(expect) or ".." in expect.split("/"):
                     refuse("manifest: change %d: same_as names a kit file by its path in the kit, not %r" % (n, expect))
@@ -221,6 +231,13 @@ def read_back(change):
         return None if first == change["expect"] else "first line is %r" % first[:80]
     if change["check"] == "contains":
         return None if change["expect"] in text else "does not contain the expected text"
+    if change["check"] == "settings_value":       # v15.4: the value and its JSON type, so "400000" is not 400000
+        try:
+            got = json.loads(text).get(change["key"], None)
+        except (ValueError, AttributeError):
+            return "not settings JSON"
+        same = got == change["want"] and type(got) is type(change["want"])
+        return None if same else "%s is %s, not %s" % (change["key"], json.dumps(got), json.dumps(change["want"]))
     try:
         settings = json.loads(text)
         entries = settings.get("hooks", {}).get(change["event"], [])
@@ -1030,6 +1047,27 @@ def apply_release(argv, ctx, config):
         verify([], ctx, config)
 
 
+def window_wrong(config, stem, entry):
+    """v15.4 (K3): what is wrong with an agent's rendered autoCompactWindow, read back from its settings, or None. Claude
+    Code takes only an integer from 100000 to 1000000 and ignores anything else in silence."""
+    import factory_config
+    path = os.path.join(config.at_root(entry["dir"]), ".claude", "settings.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            settings = json.load(handle)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return "%s is not settings JSON" % path
+    if not isinstance(settings, dict) or "autoCompactWindow" not in settings:
+        return None
+    got = settings["autoCompactWindow"]
+    if type(got) is not int or not factory_config.CONTEXT_MIN <= got <= factory_config.CONTEXT_MAX:
+        return "%s: autoCompactWindow is %s, not an integer from %d to %d: Claude Code ignores it" % (
+            path, json.dumps(got), factory_config.CONTEXT_MIN, factory_config.CONTEXT_MAX)
+    return None
+
+
 def window_releases(path):
     data = read_json(path, {})
     found = data.get("releases")
@@ -1108,6 +1146,11 @@ def verify(argv, ctx, config):
         if not any(os.path.realpath(factory_up_settings.plugin_path(config, p)) == mod for p in config.launcher["plugin_dirs"]):
             print("  WARN the monitor is on, but no launcher.plugin_dirs entry is the kit's mod (%s): agents start "
                   "without it, and the monitor shows them with no heartbeat" % mod)
+    for stem, entry in config.agents.items():          # v15.4 (K3): the window Claude Code takes, an integer, or none
+        wrong = window_wrong(config, stem, entry)
+        if wrong:
+            print("  FAIL %-14s %s" % (stem, wrong))
+            failures.append("%s autoCompactWindow" % stem)
     import fleetsettings                     # v14 (K5): settings that differ from what factory.toml gives, as diffs
     fleetsettings.report(config)
     if window:

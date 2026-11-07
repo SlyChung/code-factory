@@ -1,0 +1,46 @@
+# What the millwright installs inside v15.4's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). Since v10 every rendered settings.json carried "autoCompactWindow": "400000", a string: Claude
+# Code takes the setting only as an integer from 100000 to 1000000 and ignores any other value without a word, so every
+# session ran on the model's own window (K3). The kit now renders it as an integer; a factory's existing settings get the
+# same value as a number, the agent's context from factory.toml. Agents are named by type only.
+release = "v15.4"
+
+[[change]]
+what = "the vault's compaction window, as a number Claude Code takes"
+agents = "type:vault"
+path = "{dir}/.claude/settings.json"
+check = "settings_value"
+key = "autoCompactWindow"
+expect = "{context}"
+
+[[change]]
+what = "the orchestrator's compaction window, as a number Claude Code takes"
+agents = "type:orchestrator"
+path = "{dir}/.claude/settings.json"
+check = "settings_value"
+key = "autoCompactWindow"
+expect = "{context}"
+
+[[change]]
+what = "the inspector's compaction window, as a number Claude Code takes"
+agents = "type:inspector"
+path = "{dir}/.claude/settings.json"
+check = "settings_value"
+key = "autoCompactWindow"
+expect = "{context}"
+
+[[change]]
+what = "each trade's compaction window, as a number Claude Code takes"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "settings_value"
+key = "autoCompactWindow"
+expect = "{context}"
+
+[[change]]
+what = "the millwright's compaction window, as a number Claude Code takes"
+agents = "type:millwright"
+path = "{dir}/.claude/settings.json"
+check = "settings_value"
+key = "autoCompactWindow"
+expect = "{context}"

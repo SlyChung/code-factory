@@ -241,6 +241,30 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   `python3 collector/health_source.py CORRESPONDENCE --vault VAULT [--without NAME]` prints the same document once (counts
   only; `--without graph` leaves out graph's letters, both ways), and `node tools/health_report.js FILE...` prints the table from it, for the with/without graph check.
 
+## Routes (v15.4: `GET /api/routes`)
+
+`GET /api/routes?period=<id>` (cookie required; 503 with mail health off; 400 for a period not listed; the default is
+`current`): who writes to whom under one factory release, for the Routes panel on the Mail screen
+(`collector/routes_source.py`).
+
+- **What is read:** the names and modification times of the letter files under the correspondence root, as Health
+  reads them, outstanding and `handled/` together, and each retired mailbox in the frozen folder. The run queue
+  (`layout.runs`) is not mail and is left out; a folder inside a mailbox is never entered, so a package counts once, by
+  its cover letter. No letter is opened.
+- **Rows and columns:** the sender is the stem in the file name, old stems through the agents' `aliases`; an agent on
+  the roster, the owner or a retired agent is its own row, any other sender is a design session, one `design` row. The
+  column is the mailbox the letter is filed in. A letter's time is its file's, held to the day its name gives.
+- **Periods:** one per release installed, from the record of installs, or before it from the vault's `factory:` lines
+  (Health's upgrades); `current` runs from the last install to now, and the last install's release names it too. The
+  same release installed twice is `<release>@<day>` the second time.
+- **The document:** `{period, release, start, end, hours, working_days, total, working_total, partial,
+  per_working_day, owner_share, busiest: {from, to, n}, senders, mailboxes, cells: [{from, to, n, wd, per_day}],
+  periods: [{id, release, start, end, hours, working_days, total}], working_day_min, owner}`. A working day is a whole
+  day inside the period with at least `monitor.working_day_files` letter files in the factory (Health's rule, default
+  20); `per_day` and `per_working_day` count the letters of those days only, and are `null` when the period has none
+  (`partial`), so the page shows raw counts and the hours instead. Counts, stems and mailbox names only: never a slug,
+  a subject, a body or a path. The letters are listed again at most once a minute.
+
 ## History (stage 3: `--history-db`, `GET /api/history`)
 
 `collector/history_store.py`, SQLite from the standard library. It is fed every fleet event the page gets (the `agent`,

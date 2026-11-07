@@ -808,6 +808,18 @@ class Served(unittest.TestCase):
         self.addCleanup(h.close)
         self.assertEqual(h.get_json("/api/health"), (503, {"error": "mail health is off"}))
 
+    def test_api_routes_needs_the_login_and_answers_the_matrix(self):
+        # v15.4 (K1): who writes to whom, from the same letters' names, under the release the vault's note names
+        app = self.t.app(clock=self.clock, health_dir=self.corr, vault_dir=self.vault)
+        h = Http(app)
+        self.addCleanup(h.close)
+        self.assertEqual(h.request("GET", "/api/routes", auth=False)[0], 401)
+        st, doc = h.get_json("/api/routes")
+        self.assertEqual(st, 200, doc)
+        self.assertEqual((doc["period"], doc["release"], doc["total"]), ("current", "A", 2))
+        self.assertEqual(h.get_json("/api/routes?period=nope")[0], 400)
+        self.assertEqual(self.t.app(clock=self.clock).routes_doc("")[0], 503)
+
     def test_a_failing_pass_is_logged_by_type_only(self):
         app = self.t.app(clock=self.clock, health_dir=self.corr, vault_dir=self.vault)
 

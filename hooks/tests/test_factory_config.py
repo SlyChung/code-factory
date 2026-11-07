@@ -220,3 +220,31 @@ class TestRefusals(ConfigCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ContextWindow(unittest.TestCase):
+    """v15.4 (K3): Claude Code takes autoCompactWindow only as an integer from 100000 to 1000000 and ignores anything else
+    without a word, so factory.toml refuses an agent's context outside it, naming the agent."""
+
+    def setUp(self):
+        self.sb = tempfile.mkdtemp(prefix="factory-config-context-")
+        self.addCleanup(shutil.rmtree, self.sb, ignore_errors=True)
+
+    def load(self, context):
+        path = os.path.join(self.sb, "factory.toml")
+        with open(path, "w") as h:
+            h.write(MINIMAL % (self.sb, '[agents.builders]\ntype = "trade"\ncontext = %s\n' % context))
+        return factory_config.load(path)
+
+    def test_the_bounds_are_taken(self):
+        for n in (100000, 1000000, 400000):
+            with self.subTest(context=n):
+                self.assertEqual(self.load(n).agents["builders"]["context"], n)
+
+    def test_outside_them_is_refused_naming_the_agent(self):
+        for n in ("99999", "1000001", "0", '"400000"', "4.5e5"):
+            with self.subTest(context=n):
+                with self.assertRaises(factory_config.ConfigError) as caught:
+                    self.load(n)
+                self.assertIn("agents.builders.context", str(caught.exception))
+                self.assertIn("100000", str(caught.exception))

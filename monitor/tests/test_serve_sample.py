@@ -884,6 +884,18 @@ class EfficiencyEndpointTest(unittest.TestCase):
         c.close()
         return r.status, body
 
+    def test_the_sample_routes_document(self):
+        # v15.4 (K2): the Routes panel's document, from a synthetic mail folder under three installs
+        st, d = self.get("/api/routes")
+        self.assertEqual(st, 200, d)
+        self.assertEqual([p["id"] for p in d["periods"]], ["v9", "v9.1", "current"])
+        self.assertEqual(d["release"], "v9.2")
+        self.assertGreater(d["total"], 0)
+        st, old = self.get("/api/routes?period=v9")
+        self.assertEqual((st, old["period"]), (200, "v9"))
+        self.assertGreater(old["working_days"], 0)
+        self.assertIn("design", old["senders"])
+
     def test_the_sample_efficiency_document(self):
         st, d = self.get("/api/efficiency")
         self.assertEqual(st, 200)

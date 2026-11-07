@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v15.4 | at the tag | Who writes to whom, by version; and the agents' context window applies | settings | proposed |
 | v15.3 | at the tag | The dashboard shows the release installed, from the install itself | monitor | proposed |
 | v15.2 | at the tag | A vault you can browse, and the first v15 night's faults | vault | proposed |
 | v15.1 | at the tag | The Efficiency source survives a real board | monitor | proposed |
@@ -24,6 +25,67 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v15.4
+
+Who writes to whom, by factory version, on the monitor; and the context window every agent was given now applies,
+from claude_code_dev's V15.4-BRIEF. **Every agent's `.claude/settings.json` changes,** so this release carries
+`upgrades/v15.4.toml`, and every agent needs a restart to pick it up.
+
+### What v15.4 is
+
+- **K1 · `GET /api/routes?period=<release>|current`:** the letter files filed under one release, sender by mailbox.
+  - **Counted:** by the stem in the file name (old stems through the agents' `aliases`; any sender that is no agent,
+    not the owner and no retired agent counts in one `design` row) and the mailbox filed in, outstanding and
+    `handled/` together. A retired mailbox in `_frozen/` counts; the run queue does not; a package counts once, by its
+    cover letter. No letter is opened.
+  - **Periods:** one per release installed, from v15.3's record of installs, and before it from the vault's
+    `factory:` lines, as the timeline reads them; `current` runs from the last install to now. Each carries its start,
+    end and hours, its working days (whole days in it with at least `monitor.working_day_files` letter files) and its
+    total.
+  - **Counts and stems only:** no subject, no slug, no path.
+- **K2 · A Routes panel on the Mail screen,** under the inbox: two matrices side by side, each with a dropdown of
+  periods; the left defaults to the version before the current one, the right to current.
+  - **Cells** are letters per working day, coloured on one scale shared by both, so they compare by eye; hovering
+    shows the raw count.
+  - **A period with no whole working day yet** (current, just after an install) shows raw counts and "so far, N hours",
+    never a per-day figure.
+  - **Below each matrix:** letters per working day, the share filed to the owner, the busiest route. At phone width the
+    two stack.
+- **K3 · The context window every agent was given never applied.** Since v10 every rendered settings file carried
+  `"autoCompactWindow": "400000"`, a string; Claude Code takes the setting only as an integer from 100000 to 1000000
+  and ignores any other value without a word, so every session ran on the model's own 1M window (the monitor's
+  "/ 1.0M").
+  - **A settings template's string that is exactly `{{context}}` renders as an integer.** Text around it, or any other
+    placeholder, renders as before.
+  - **`factory.toml` refuses a `context`** that is not a whole number from 100000 to 1000000, naming the agent;
+    `factory new --context` the same.
+  - **`factory verify` reads every agent's rendered `autoCompactWindow` back** and fails on one that is not such an
+    integer.
+  - **`upgrades/v15.4.toml`** names every agent type, with a new check, `settings_value` (a settings key's JSON value
+    and its type, so `"400000"` is not `400000`), and a `{context}` placeholder: the millwright sets each agent's window
+    as a number inside the update window.
+  - **The monitor's meter is unchanged:** once the setting applies, the engine names a compaction window, and the lanes
+    show "/ 400k" on their own.
+
+### Defaults taken, each reversible
+
+- **The working-day rule is `monitor.working_day_files`** (default 20), the setting Health already reads for the
+  audit's rule; the brief's `monitor.working_day_min` would have been a second setting for the same number.
+- **Old stems come from each agent's `aliases`** in `factory.toml`, where the kit keeps them.
+- **A per-working-day figure counts the letters of whole working days only;** the raw count, on hover, counts every
+  letter in the period. The install's own day is whole for neither period.
+- **A retired agent is its own row and column,** never a design session.
+- **The same release installed twice** is `<release>@<day>` the second time.
+- **A `context` given as a string is refused,** as one outside the range is.
+
+### Upgrading from v15.3
+
+1. `git -C <kit> fetch --tags`, then **`factory apply kit v15.4`**: the update window lists every agent's
+   `.claude/settings.json`, and the millwright sets each `autoCompactWindow` to the agent's context as a number.
+2. **`factory verify`** when it reports: it reads every window back.
+3. **Restart every agent** (`factory restart`), so each session takes its window, and **restart the monitor's
+   collector**, so the Routes panel is served.
 
 ## v15.3
 

@@ -41,6 +41,7 @@ import board_source      # noqa: E402
 import efficiency_source  # noqa: E402
 import base_export       # noqa: E402
 import health_source     # noqa: E402
+import routes_source     # noqa: E402
 import history_store     # noqa: E402
 import letters_source    # noqa: E402
 import usage_source      # noqa: E402
@@ -136,6 +137,9 @@ class App:
             self.health = health_source.HealthSource(health_dir, self.usage_src.tz, vault=vault_dir, store=history,
                                                      clock=clock, kit_status=kit_status, failing=self.failing_sources)
             self.poll_health()      # the first compute, so /api/health answers from the start
+        # v15.4: who writes to whom, by release, from the same letters' names (GET /api/routes)
+        self.routes = routes_source.RoutesSource(health_dir, self.usage_src.tz, vault=vault_dir, clock=clock) \
+            if health_dir else None
         # The board and the roadmap (v11): a board_source.BoardSource, given the letters' verdicts and loops and the
         # fleet's agents. None = off: GET /api/board and /api/roadmap answer 503.
         self.board = board
@@ -252,6 +256,12 @@ class App:
         if self.board is None:
             return 503, {"error": "the board is off"}
         return self.board.run_doc(rid)
+
+    def routes_doc(self, query):
+        """GET /api/routes?period=<release>|current (v15.4). -> (status, body)."""
+        if getattr(self, "routes", None) is None:
+            return 503, {"error": "mail health is off"}
+        return self.routes.doc(query)
 
     def health_doc(self, query):
         """GET /api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]. -> (status, body)."""
@@ -505,6 +515,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(code, doc)
         if path == "/api/health":
             code, doc = app.health_doc(urlsplit(self.path).query)
+            return self._json(code, doc)
+        if path == "/api/routes":
+            code, doc = app.routes_doc(urlsplit(self.path).query)
             return self._json(code, doc)
         if path == "/api/efficiency":
             code, doc = app.efficiency_doc(urlsplit(self.path).query)
