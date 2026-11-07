@@ -331,7 +331,7 @@ def render_spans(st, width, height):
             line([("THE LAST %d VERDICTS" % HANDLED_SHOWN, "title")], "title")
             for h in st.handled[:HANDLED_SHOWN] or [{"id": "none yet", "verdict": ""}]:
                 if h.get("auto"):            # v16.3 (K1): an invalid request denied on its own, marked so
-                    line([("    %s  %s  auto" % (h["id"], h["verdict"]), "auto")])
+                    line([("    %s  auto  %s" % (h["id"], h["verdict"]), "auto")])
                 else:
                     line([("    %s  %s" % (h["id"], h["verdict"]), "text")])
     else:

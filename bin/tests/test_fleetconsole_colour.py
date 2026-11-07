@@ -62,7 +62,8 @@ class Spans(T.Machine):
         lines = self.lines()
         auto = next(l for l in lines if BAD in "".join(t for t, _ in l["spans"]))
         self.assertEqual({r for t, r in auto["spans"] if t.strip()}, {"auto"})
-        self.assertTrue("".join(t for t, _ in auto["spans"]).rstrip().endswith("auto"), "marked auto")
+        self.assertEqual("".join(t for t, _ in auto["spans"]), "    %s  auto  denied: invalid: x. Fix it." % BAD,
+                         "marked auto ahead of its verdict, so a narrow screen still shows it")
         ran = next(l for l in lines if T.C in "".join(t for t, _ in l["spans"]))
         self.assertNotIn("auto", "".join(t for t, _ in ran["spans"]))
 
