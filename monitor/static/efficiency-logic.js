@@ -45,6 +45,63 @@
     });
   }
 
+  // v16.1 (K2): how much, and on what. Each bar is the day's weighted tokens on one scale for the span (a percentage
+  // of the axis' top), its segments the day's activities stacked in the fixed order; three or four round ticks; the
+  // legend only what the span holds; a line in words for today (so far), and the same line on any day's hover, with
+  // each activity's tokens and share, largest first. today: the factory's day (YYYY-MM-DD).
+  var BUILDING = ["code", "tests", "review"];
+  var STEPS = [1, 2, 2.5, 5];
+  function niceTop(max) {
+    if (!(max > 0)) return { step: 1, n: 1 };
+    for (var e = Math.floor(Math.log10(max)) - 1; e < 20; e++) {
+      for (var i = 0; i < STEPS.length; i++) {
+        var step = STEPS[i] * Math.pow(10, e), n = Math.ceil(max / step - 1e-9);
+        if (n <= 3) return { step: step, n: Math.max(n, 2) };
+      }
+    }
+    return { step: max, n: 1 };
+  }
+  function dayLine(day, today, total, by) {
+    var head = (day === today ? "Today so far" : day) + ": ";
+    if (!total) return head + "no tokens yet";
+    var building = BUILDING.reduce(function (n, a) { return n + (by[a] || 0); }, 0);
+    var busiest = ACTIVITIES.filter(function (a) { return by[a] > 0; })
+      .sort(function (x, y) { return by[y] - by[x] || ACTIVITIES.indexOf(x) - ACTIVITIES.indexOf(y); })[0];
+    return head + k(total) + " tokens · " + Math.round(building / total * 100) + "% building (" + BUILDING.join(", ") +
+      ") · busiest: " + busiest;
+  }
+  function chart(doc, today) {
+    var days = (doc && doc.days) || [];
+    var max = 0, present = {};
+    var rows = days.map(function (d) {
+      var by = d.by || {}, total = 0;
+      ACTIVITIES.forEach(function (a) { if (by[a] > 0) { total += by[a]; present[a] = true; } });
+      max = Math.max(max, total);
+      return { day: d.day, by: by, total: total };
+    });
+    var nice = niceTop(max), top = nice.step * nice.n;
+    var ticks = [];
+    for (var i = 0; i <= nice.n; i++) ticks.push({ value: i * nice.step, label: k(i * nice.step), pct: i / nice.n * 100 });
+    var bars = rows.map(function (r) {
+      var line = dayLine(r.day, today, r.total, r.by), isToday = r.day === today;
+      var parts = ACTIVITIES.filter(function (a) { return r.by[a] > 0; }).map(function (a) {
+        return { activity: a, weighted: r.by[a], share: r.total ? r.by[a] / r.total : 0, height: top ? r.by[a] / top * 100 : 0,
+          cls: "a-" + a + (a === "rework" ? " danger" : "") };
+      });
+      var listed = parts.slice().sort(function (x, y) { return y.weighted - x.weighted; }).map(function (p) {
+        return p.activity + " " + k(p.weighted) + " (" + Math.round(p.share * 100) + "%)";
+      });
+      return { day: r.day, total: r.total, height: top ? r.total / top * 100 : 0, parts: parts, today: isToday,
+        label: r.day.slice(5) + (isToday ? " so far" : ""), line: line, title: [line].concat(listed).join("\n") };
+    });
+    var mine = bars.filter(function (b) { return b.today; })[0];
+    return { top: top, ticks: ticks, bars: bars,
+      legend: ACTIVITIES.filter(function (a) { return present[a]; }).map(function (a) {
+        return { activity: a, cls: "a-" + a + (a === "rework" ? " danger" : "") };
+      }),
+      headline: mine ? mine.line : dayLine(today, today, 0, {}) };
+  }
+
   // ---------------------------------------------------------------- 3. the agents
   function initial() { return { sort: "weighted", dir: -1, open: {} }; }
   function sortBy(s, key) {
@@ -222,7 +279,7 @@
     return "?from=" + day(to - 27 * 86400000) + "&to=" + day(to);
   }
 
-  var api = { ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, initial: initial,
+  var api = { ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

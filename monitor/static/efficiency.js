@@ -90,22 +90,50 @@
     return bar;
   }
 
+  // the factory's day now (YYYY-MM-DD), for today's bar
+  function todayDay() { return new Date(nowMs() + offsetMin() * 60000).toISOString().slice(0, 10); }
+
+  // v16.1 (K2): a bar a day, its height the day's weighted tokens on one scale for the span, its segments the day's
+  // activities; a y axis in tokens; a line in words above (today, or the day under the pointer); the legend only what
+  // the span holds.
   function barsNode(d) {
-    var list = E.bars(d);
+    var c = E.chart(d, todayDay()), list = c.bars;
     if (!list.length) return el("p", "ef-note", "No tokens recorded yet.");
+    var words = el("p", "ef-tw", c.headline);
+    words.setAttribute("aria-live", "polite");
+    var plot = el("div", "ef-plot");
+    var axis = el("div", "ef-axis");
+    axis.setAttribute("aria-hidden", "true");
+    c.ticks.forEach(function (t) {
+      var tick = el("span", "ef-yt", t.label);
+      tick.style.bottom = t.pct.toFixed(2) + "%";
+      var line = el("i", "ef-grid");
+      line.style.bottom = t.pct.toFixed(2) + "%";
+      append(axis, [line, tick]);
+    });
     var wrap = el("div", "ef-bars");
     wrap.setAttribute("role", "img");
-    wrap.setAttribute("aria-label", "Weighted tokens by activity, a bar a day");
+    wrap.setAttribute("aria-label", "Weighted tokens a day, by activity. " + c.headline);
     list.forEach(function (b) {
-      var col = el("div", "ef-bar");
-      col.title = b.day + ": " + b.parts.map(function (p) { return p.activity + " " + E.pct(p.share); }).join(", ");
+      var bar = el("div", "ef-bar" + (b.today ? " today" : ""));
+      bar.title = b.title;
+      bar.style.height = b.height.toFixed(2) + "%";
       b.parts.forEach(function (p) {
         var seg = el("span", "ef-seg " + p.cls);
-        seg.style.height = (p.share * 100).toFixed(2) + "%";
-        col.appendChild(seg);
+        seg.style.height = (b.height ? p.height / b.height * 100 : 0).toFixed(2) + "%";
+        bar.appendChild(seg);
       });
-      append(wrap, [append(el("div", "ef-day"), [col, el("span", "ef-dl", b.day.slice(5))])]);
+      var col = append(el("div", "ef-col"), [bar]);
+      var lab = append(el("span", "ef-dl"), [b.day.slice(5)]);
+      if (b.today) lab.appendChild(el("span", "ef-sofar", "so far"));
+      var day = append(el("div", "ef-day"), [col, lab]);
+      day.addEventListener("mouseenter", function () { words.textContent = b.line; });
+      day.addEventListener("mouseleave", function () { words.textContent = c.headline; });
+      wrap.appendChild(day);
     });
+    append(plot, [axis, wrap]);
+    // a narrow screen scrolls the bars inside their box: open it at today's end
+    if (typeof setTimeout === "function") setTimeout(function () { wrap.scrollLeft = wrap.scrollWidth; }, 0);
     // K9: the phases and releases behind the bars, over the days they cover
     var off = offsetMin() * 60000;
     var from = Date.parse(list[0].day + "T00:00:00Z") - off, to = Date.parse(list[list.length - 1].day + "T00:00:00Z") + DAY - off;
@@ -134,10 +162,10 @@
       tl.appendChild(p);
     }
     var key = el("div", "ef-key");
-    E.ACTIVITIES.forEach(function (a) {
-      append(key, [append(el("span"), [el("i", "ef-sw a-" + a + (a === "rework" ? " danger" : "")), a])]);
+    c.legend.forEach(function (l) {
+      append(key, [append(el("span"), [el("i", "ef-sw " + l.cls), l.activity])]);
     });
-    return append(el("div"), [tl, wrap, key]);
+    return append(el("div"), [words, tl, plot, key]);
   }
 
   function tableNode(d) {

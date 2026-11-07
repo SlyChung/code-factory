@@ -170,12 +170,16 @@ def old_names(roster):
     return out
 
 
+WAITING_STALE_DAYS = 7     # v16.1: monitor.waiting_stale_days; --waiting-stale-days changes it, to see the toggle
+
+
 def sample_site():
     """The samples' factory as a collector site: the board then names and orders things exactly as the samples do."""
     roster = [(name, kind, name if kind == "core" else "trade")
               for name, kind in sample_roster()]
     owner = sample_owner()
-    return factory_site.Site(owner=owner, roster=roster, aliases=old_names(ROSTER), timezone=SAMPLE_ZONE)
+    return factory_site.Site(owner=owner, roster=roster, aliases=old_names(ROSTER), timezone=SAMPLE_ZONE,
+                             waiting_stale_days=WAITING_STALE_DAYS)
 
 
 RENAME = old_names(ROSTER)   # the history sample uses the pre-rename names; the board uses the roster's
@@ -1131,7 +1135,14 @@ def main(argv=None):
                     help="serve the item 7 sample (letters awaiting a reply; with --moment history, its owed spans too)")
     ap.add_argument("--history-week", action="store_true",
                     help="extend the 24-hour sample history back over 8 days with SYNTHETIC repeats (7 d / This week)")
+    ap.add_argument("--waiting-stale-days", type=float, default=7, metavar="DAYS",
+                    help="the waiting graph hides an edge older than this (monitor.waiting_stale_days, default 7); with "
+                         "--awaiting, a fraction of a day shows the toggle on the sample's hour-old letters")
     args = ap.parse_args(argv)
+    global WAITING_STALE_DAYS
+    if not args.waiting_stale_days > 0:
+        ap.error("--waiting-stale-days must be greater than 0")
+    WAITING_STALE_DAYS = args.waiting_stale_days
     factory_site.use(sample_site())    # the collector code it runs (Fleet, history, health) names things as the samples do
     if not args.replay_interval > 0:
         ap.error("--replay-interval must be greater than 0")

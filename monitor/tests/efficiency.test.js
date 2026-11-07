@@ -180,3 +180,51 @@ test("v15.3 K2: an install's tick reads the release installed, and its hover lis
   assert.equal(rel[0].title, "2026-11-05 · v16 The whole version, carrying v15.1 The Efficiency source survives; " +
     "v15.2 A vault you can browse; v15.3 The installed version on every screen");
 });
+
+// ---------------------------------------------------------------- v16.1 (K2): where the tokens went, how much and on what
+function span() {
+  return { days: [
+    { day: "2026-11-05", by: { spec: 600000, code: 30000, mail: 120000, other: 50000 } },
+    { day: "2026-11-06", by: { code: 900000, tests: 300000, review: 100000, spec: 200000 } },
+    { day: "2026-11-07", by: { spec: 1100000, code: 30000, tests: 10000, review: 8000, mail: 52000 } }] };
+}
+
+test("v16.1: each bar's height is the day's tokens, on one scale for the span", () => {
+  const c = E.chart(span(), "2026-11-07");
+  assert.deepEqual(c.bars.map((b) => b.total), [800000, 1500000, 1200000]);
+  assert.ok(c.bars[0].height < c.bars[2].height && c.bars[2].height < c.bars[1].height, "different totals, different heights");
+  assert.equal(c.bars[1].height, c.bars[1].total / c.top * 100, "a percentage of the axis' top");
+  const segs = c.bars[1].parts;
+  assert.deepEqual(segs.map((p) => p.activity), ["code", "tests", "review", "spec"], "stacked in the fixed order");
+  assert.ok(Math.abs(segs.reduce((n, p) => n + p.height, 0) - c.bars[1].height) < 1e-9, "the segments add up to the bar");
+});
+
+test("v16.1: a y axis of three or four round ticks in tokens", () => {
+  const c = E.chart(span(), "2026-11-07");
+  assert.ok(c.ticks.length >= 3 && c.ticks.length <= 4, c.ticks.map((t) => t.label).join(" "));
+  assert.deepEqual(c.ticks.map((t) => t.label), ["0", "500k", "1M", "1.5M"]);
+  assert.equal(c.top, 1500000);
+  assert.deepEqual(E.chart({ days: [{ day: "2026-11-07", by: { code: 1234567 } }] }, "2026-11-07").ticks.map((t) => t.label),
+    ["0", "500k", "1M", "1.5M"]);
+});
+
+test("v16.1: the legend lists only the activities present in the span, in stacking order", () => {
+  const c = E.chart(span(), "2026-11-07");
+  assert.deepEqual(c.legend.map((l) => l.activity), ["code", "tests", "review", "spec", "mail", "other"]);
+  assert.equal(E.chart({ days: [{ day: "2026-11-07", by: { rework: 5 } }] }, "2026-11-07").legend[0].cls, "a-rework danger");
+});
+
+test("v16.1: today's bar says so far, under its day and in its hover", () => {
+  const c = E.chart(span(), "2026-11-07");
+  assert.deepEqual(c.bars.map((b) => [b.label, b.today]), [["11-05", false], ["11-06", false], ["11-07 so far", true]]);
+  assert.match(c.bars[2].title, /^Today so far: 1\.2M tokens/);
+  assert.match(c.bars[1].title, /^2026-11-06: 1\.5M tokens/);
+});
+
+test("v16.1: the headline in words, for today; the same line, with each activity largest first, on hover", () => {
+  const c = E.chart(span(), "2026-11-07");
+  assert.equal(c.headline, "Today so far: 1.2M tokens · 4% building (code, tests, review) · busiest: spec");
+  assert.equal(c.bars[1].line, "2026-11-06: 1.5M tokens · 87% building (code, tests, review) · busiest: code");
+  assert.equal(c.bars[2].title, c.headline + "\nspec 1.1M (92%)\nmail 52k (4%)\ncode 30k (3%)\ntests 10k (1%)\nreview 8k (1%)");
+  assert.equal(E.chart(span(), "2026-11-09").headline, "Today so far: no tokens yet", "a day with none says so");
+});
