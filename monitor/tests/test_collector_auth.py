@@ -156,11 +156,13 @@ class Login(AuthBase):
         self.assertRegex(raw_request("Content-Length: 99999999999\r\n").split(b"\r\n", 1)[0], rb" 413 ")
         self.assertRegex(raw_request("Transfer-Encoding: chunked\r\n").split(b"\r\n", 1)[0], rb" 411 ")
 
-    def test_right_token_sets_exactly_the_three_attributes(self):
+    def test_right_token_sets_a_device_cookie_with_its_lifetime(self):
+        # v16.4: the cookie is a remembered device's secret, never the token, and lasts the device's lifetime
         st, h, body = self.login_post(json.dumps({"token": self.token}).encode())
         self.assertEqual((st, body), (204, b""))
         parts = [x.strip() for x in h["set-cookie"].split(";")]
-        self.assertEqual(parts, ["factory_monitor=" + self.token, "HttpOnly", "SameSite=Strict", "Path=/"])
+        self.assertTrue(parts[0].startswith("factory_monitor=") and parts[0] != "factory_monitor=" + self.token, parts[0])
+        self.assertEqual(parts[1:], ["HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=%d" % (90 * 86400)])
         self.assertEqual(h["cache-control"], "no-store")
         self.assertNotIn("location", h)
 
