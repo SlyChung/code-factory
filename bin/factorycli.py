@@ -51,6 +51,7 @@ USAGE = """usage: factory <command> [arguments]
                                     <id> may be any part of an id that names one request
   deny <id> "<reason>"              refuse one; the sender gets the reason
   check vault [path ...] [--json]   check the vault, or those notes, against method/spec-system.md; read-only
+  check citations [--json]          the vault's citations in every crew repository's tracked files; read-only
 
 Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
 
@@ -82,6 +83,9 @@ def run(command, argv, prog=None):
         print("%s: error: %s" % (prog or "factory " + command, failure), file=sys.stderr)
         return 1
     if command == "check":
+        if argv[:1] == ["citations"]:     # v16.2 (K4)
+            import citations
+            return citations.main(argv)
         import fleetcheck  # read-only, so it keeps no run log: it does not go through fleetagent.main
         return fleetcheck.main(argv)
     if command == "new":

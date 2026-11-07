@@ -225,7 +225,8 @@ class TheVaultRunsTheVaultCheck(ReadFence):
 
     def test_no_other_factory_command(self):
         for command in ("factory", "factory up", "factory run 2026-10-29-shop-x", "factory deny x y", "factory apply kit v12",
-                        "factory check", "factory check repo", "factory init --yes", "factory help"):
+                        "factory check", "factory check repo", "factory init --yes", "factory help",
+                        "factory check citations", "factory check citations --json"):   # v16.2: it reads the crews' code
             with self.subTest(command=command):
                 self.refused("vault", "Bash", {"command": command}, "VAULT_BASH")
 

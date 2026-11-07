@@ -148,6 +148,13 @@ class TestDraft3Charters(unittest.TestCase):
         self.assertIn("factory check vault", text)
         self.assertIn("bare, the whole vault", text)          # v13, the review of #4, item 5
 
+    def test_inspector_runs_the_citations_check_with_its_readings(self):
+        # v16.2 (K4): one line in its charter; the vault never runs it (the read hook: it reads the crews' code)
+        text = " ".join(self.charter("inspector").split())
+        self.assertIn("`factory check citations`", text)
+        self.assertIn("tell the vault", text.split("`factory check citations`", 1)[1][:200])
+        self.assertNotIn("factory check citations", self.charter("vault"))
+
     def test_a_vault_chore_is_the_vault_s(self):
         # v12, the owner's call of 2026-11-01: the vault claims a component: vault task and asks the inspector for
         # the verdict; the orchestrator never claims one
