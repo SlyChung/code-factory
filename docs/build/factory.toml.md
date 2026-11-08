@@ -248,6 +248,8 @@ conversion; the explicit project form still runs on 3.10.
 | `ledger_retention_days` | 0 (v15: the ledger is kept; a number of days prunes it) | 0 |
 | `handled` | true (v15.2: the Mail screen's Handled button moves the owner's letter to his `handled/`; false answers 403) | true |
 | `waiting_stale_days` | 7 (v16.1: the Mail screen's waiting graph hides an edge whose oldest letter is older than this many days, behind a "show all" toggle) | 7 |
+| `public_host` | unset (v16.4: one more host the collector answers, through Tailscale Serve, the server's full MagicDNS name: a host name, no scheme, port or path; the collector still binds 127.0.0.1) | unset |
+| `device_days` | 90 (v16.4: a new remembered device's lifetime: a whole number of days from 1 to 3650, or `"never"`; anything else is refused) | 90 |
 
 The usage target the monitor draws is `gate.threshold`; it no longer keeps its own 87.
 

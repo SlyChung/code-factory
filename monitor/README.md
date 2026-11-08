@@ -320,6 +320,25 @@ in place, keyed by agent id: only text, class, width and position are written, n
 age text is the only thing that changes on a plain age tick. The pace tolerance is `PACE_TOLERANCE_PTS` at
 the top of `app.js`.
 
+## On your phone (v16.4)
+
+The collector binds 127.0.0.1 only. Tailscale Serve, on your tailnet only, puts it at a fixed private address.
+
+1. Set `monitor.public_host` in `factory.toml` to the server's full MagicDNS name (the name Tailscale's admin page shows for it), and
+   restart the monitor. `factory-monitor.sh` prints, after the login line, the one command to run once, yourself:
+   `tailscale serve --bg --https=443 http://127.0.0.1:<port>`. The kit never runs `tailscale`.
+2. In your tailnet's admin page, turn HTTPS and MagicDNS on. On the phone, sign the Tailscale app in to the same tailnet.
+3. On the desktop, sign in with the printed link: name the device and choose how long it is remembered (30 days,
+   90 days, 1 year or never; `monitor.device_days` is the default). Then Health → Add a device: an 8-character code,
+   valid 5 minutes, once.
+4. On the phone, open `https://<public_host>/login` and enter the code.
+
+**Remembered devices** live in `<tools_dir>/monitor/devices.json` (mode 0600, the secret's SHA-256 only; no agent reads
+or writes it), so a restart keeps them. A device past its expiry is dropped. **To revoke** one: Health → Revoke, or
+`factory monitor devices --revoke <name|all>` from the terminal, which works with the monitor stopped; the device's next
+request is refused. A wrong token or code counts; over 20 a minute, every login answers 429 for a minute, and 5 wrong
+codes void the code outstanding.
+
 ## One command to start the monitor
 
     tools/factory-monitor.sh [collector args]

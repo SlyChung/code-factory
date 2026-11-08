@@ -354,6 +354,15 @@ onto `main` after v16.2 was merged (`14e9c53`). No manifest.
 - [x] K2 · `factory runs` in colour: lines as spans with roles, the palette at 256 and 8 colours, today's look with none.
 - [x] Release: the trades' charter line, the CHANGELOG's v16.3 entry, screenshots.
 
+## v16.4 · The monitor on the owner's phone, at a fixed private address, remembered per device (claude_code_dev's V16.4-BRIEF, 2026-11-07)
+
+Built ahead, stacked on v16.3's local branch; moved onto `main` when v16.3 is merged. No manifest. Closes Q6.
+
+- [x] `monitor.public_host`: the host, its origin, Secure through it only; unset, as before.
+- [x] Remembered devices with a lifetime each (`monitor.device_days`), the devices file, the fences.
+- [x] Pairing codes and the login limit; the login form; Health's devices; `factory monitor devices`.
+- [x] The printed `tailscale serve` line; README's "On your phone"; the CHANGELOG's v16.4 entry; screenshots.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
