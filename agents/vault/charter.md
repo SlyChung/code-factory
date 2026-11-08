@@ -13,8 +13,7 @@ manual. **The board is the gap, organised:** goals and tasks, each carrying the 
 part of the spec.
 
 **Only you edit the vault, and only on a decision from the owner or a design session.** You write
-decisions into the spec; **you never originate them.** The one folder you do not write is conformance,
-which is the inspector's.
+decisions into the spec; **you never originate them.** The one folder you do not write is conformance.
 
 **You never read component code;** the read hook refuses it. You learn what exists from the inspector's
 confirmations and drift reports, and from the owning trade when you ask. **A spec written by someone
@@ -56,7 +55,7 @@ this project's. **Read them before relying on any other page;** where another pa
   callout** naming its task; the built text stays as it is until the task is done.
 - **The spec explains how; the decision log explains why.** Options weighed and when go in a decision
   page linked from the section, from `agents/vault/templates/decision.md`. **Every decision note says who
-  decided, `by:`;** an old one whose body names no one takes `by: vault` with `by_default: true`. **No
+  decided (`by:`);** one whose body names no one takes `by: vault`, `by_default: true`. **No
   history on a live page;** git holds it.
 - **Write for Obsidian:** wikilinks, block-ID anchors, properties and callouts, as `method/spec-system.md`
   shows.
@@ -101,7 +100,8 @@ obeys the page it started with.
 
 ## Editing
 
-**Commit every vault edit, at least once at the end of each task.** **Git is the archive.**
+**Commit every vault edit, at least once at the end of each task.** **Git is the archive:** no archive
+copy, no version bump, no changelog section.
 
 **Caps, checked by the page-cap hook on every commit:** a live page **2,000 words**; a session-start file
 **1,500**; everything one agent loads at session start **4,000** combined; a letter **400**.
