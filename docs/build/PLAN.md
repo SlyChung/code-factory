@@ -334,7 +334,7 @@ From `main` after v16 is merged (`cfce800`). No agent's files change: no manifes
 
 ## v16.2 · The vault check catches the readiness review's mechanical items before the review (claude_code_dev's V16.2-BRIEF, 2026-11-07)
 
-Built ahead on v16.1's head (`256a9b4`) while v16.1 waited; moved onto `main` when it is merged. No manifest.
+Built ahead on v16.1's head (`256a9b4`) while v16.1 waited; moved onto `main` after v16.1 was merged (`912e39a`). No manifest.
 
 - [x] K1 · `decision.by` and the marked default (`by: vault`, `by_default: true`); the template; the fence's
       `DECISION_BY`; Health counts defaulted notes.
