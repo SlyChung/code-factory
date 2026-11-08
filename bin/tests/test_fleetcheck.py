@@ -151,8 +151,7 @@ class SpecPages(Vault):
         self.assertFails("spec.pending", self.SPEC, 19, "clock-t99")
 
     def test_a_planned_or_built_section_has_no_pending_callout(self):
-        self.edit(self.SPEC, "state:: planned · tasks:: [[clock-t3]] ^clock-ledger-posts\n",
-                  "state:: planned · tasks:: [[clock-t3]] ^clock-ledger-posts\n\n> [!pending] [[clock-t5]]\n> More.\n")
+        self.edit(self.SPEC, "^clock-ledger-posts\n", "^clock-ledger-posts\n\n> [!pending] [[clock-t5]]\n> More.\n")
         self.assertFails("spec.pending", self.SPEC, 25)
 
     def test_a_built_section_s_tasks_exist_and_are_done(self):
@@ -291,11 +290,11 @@ class Links(Vault):
 
     def test_a_link_to_no_block_on_the_note(self):
         self.edit("Decisions/D-0001 Ticks Are UTC.md", "#^clock-store-commits", "#^clock-store-commitz")
-        self.assertFails("link.unresolved", "Decisions/D-0001 Ticks Are UTC.md", 9, "clock-store-commitz")
+        self.assertFails("link.unresolved", "Decisions/D-0001 Ticks Are UTC.md", 10, "clock-store-commitz")
 
     def test_a_link_to_a_heading_not_a_block(self):
         self.edit("Decisions/D-0001 Ticks Are UTC.md", "#^clock-store-commits", "#The store commits each tick")
-        self.assertFails("link.heading", "Decisions/D-0001 Ticks Are UTC.md", 9)
+        self.assertFails("link.heading", "Decisions/D-0001 Ticks Are UTC.md", 10)
 
     def test_a_link_into_design_from_outside_it(self):
         self.edit("Home.md", "[[Glossary]]", "[[Glossary]] · [[A Second Clock]]")

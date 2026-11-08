@@ -9,9 +9,13 @@ What is read, and nothing else:
     the header block only, never the body), which item 7 already reads. For a letter in <owner>/ it is classified at
     once into one of four kinds; for any letter, whether its stem is `a work package` or `an inspection` and whether its
     sender may send that stem (the owner, 2026-10-30). The line itself is never kept;
-  * from the vault: the notes in vault.decisions (`Decisions/`), only their `factory:` lines (v11); and, only when the
+  * from the vault: the notes in vault.decisions (`Decisions/`), only their `factory:` lines (v11) and their front
+    matter's `by:` and `by_default:`, counted, never kept (v16.2); and, only when the
     settings name them, the page vault.decision_log names (only its `factory:` lines; a factory part-way through moving
     its vault) and vault.moved_paths (old agent names -> new ones). No page is read at a default path.
+
+v16.2 (K4): the number of citation findings in the crews' repositories, from the collector's reader (bin/citations.py),
+at each full recompute; never a path or a line.
 
 What is served: counts per day and per group, word counts as numbers, work order numbers with their first and
 last dates, design session names (only when they are mailbox names; any other sender counts under one fixed key) and the upgrade entries vault writes for this screen. Never a
@@ -468,8 +472,11 @@ def read_upgrades(vault, decisions=None):
     try:
         if stat.S_ISDIR(os.lstat(folder).st_mode):
             src["decisions"] = "ok"
+            src["by"] = {"notes": 0, "defaulted": 0, "no_by": 0}      # v16.2 (K1), from the same one read
             for path in decision_files(folder)[:MAX_DECISIONS]:
                 text = _read_small(path)
+                if text is not None:
+                    count_decided(src["by"], text)
                 if text is not None and "factory:" in text.lower():
                     take(text)
     except OSError:
@@ -486,6 +493,33 @@ def read_upgrades(vault, decisions=None):
     newest_first(ups)
     src["upgrades"] = len(ups)
     return ups, src
+
+
+# ------------------------------------------------------------------ v16.2 (K1): who decided
+def decided_by(text):
+    """-> (by, by_default) from a decision note's front matter, as written; ("", False) when it has none."""
+    lines = (text or "").split("\n")
+    by, default = "", False
+    if not lines or lines[0].strip() != "---":
+        return by, default
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        key, sep, value = line.partition(":")
+        value = value.split(" #", 1)[0].strip().strip("\"'").strip()
+        if sep and key.strip() == "by":
+            by = value
+        elif sep and key.strip() == "by_default":
+            default = value.lower() == "true"
+    return by, default
+
+
+def count_decided(counts, text):
+    """Adds one decision note to {notes, defaulted (`by: vault`, `by_default: true`), no_by}, from its front matter."""
+    by, default = decided_by(text)
+    counts["notes"] += 1
+    counts["defaulted"] += 1 if by == "vault" and default else 0
+    counts["no_by"] += 0 if by else 1
 
 
 # ------------------------------------------------------------------ v15.3 (K2): the record of installs
@@ -638,10 +672,11 @@ class HealthSource:
     with/without check (one sender's effect on the figures)."""
 
     def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=(), kit_status=None,
-                 failing=None):
+                 failing=None, citations=None):
         self.root, self.tz, self.vault, self.store, self.clock = root, tz, vault, store, clock
         self.kit_status = kit_status   # v14 (K6): -> how far the factory is behind the kit's tags (bin/fleetkit.behind)
         self.failing = failing         # v15.1: -> the collector's parts that keep failing, [{source, since, error}]
+        self.citations = citations     # v16.2 (K4): -> the citation findings in the crews' repositories (bin/citations.py)
         self._roster = roster
         self.exclude = set(exclude)
         self.lock = threading.Lock()
@@ -740,7 +775,7 @@ class HealthSource:
         today = now.date()
         src = {"ok": True, "letters": 0, "mailboxes": 0, "skipped": 0, "aliases": 0, "moved_paths": "off",
                "decision_log": "off", "decisions": "missing", "upgrades": 0, "unknown_moves": 0, "skipped_entries": 0}
-        aliases, ups = {}, []
+        aliases, ups, by = {}, [], None
         if self.vault:
             if site.SITE.moved_paths:
                 text = _read_small(os.path.join(self.vault, site.SITE.moved_paths))
@@ -749,6 +784,7 @@ class HealthSource:
                     aliases = parse_moved_paths(text, self.roster)
                     src["aliases"] = len(aliases)
             ups, found = read_upgrades(self.vault)
+            by = found.pop("by", None)
             src.update(found)
         chores = vault_chores(self.vault)          # the vault's own tasks: it may send `an inspection` for them (v12)
         try:
@@ -813,7 +849,14 @@ class HealthSource:
                 kit = self.kit_status()
             except Exception:          # git missing, no checkout: Health goes on without the line
                 kit = None
+        cited = None
+        if self.citations is not None:
+            try:
+                cited = int(self.citations())
+            except Exception:          # git missing, a repository unreadable: Health goes on without the line
+                cited = None
         doc = {"groups": list(groups()), "days": days, "wos": wos, "upgrades": ups,
+               "decisions": by, "citations": cited,
                "notInstalled": list(src.get("not_installed") or []), "stemLetters": offending[:MAX_STEM_LETTERS],
                "formatLetters": misformed[:MAX_STEM_LETTERS],
                "kit": kit, "store": self._store_size(today),

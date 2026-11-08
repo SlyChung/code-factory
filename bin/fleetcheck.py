@@ -32,11 +32,15 @@ What it checks, each failure one line: the note's path in the vault, the line, t
                 names a file in the mail folder, not in a handled/ folder
   cap           capcheck's caps (hooks/capcheck/capcheck.py)
 Findings (v15.2), reported but never failing: a note not filed in a folder yet (layout.ungrouped), a link by path
-(layout.path-link). A board note is found by its ID flat or in its goal's folder, so a vault part-way through its
+(layout.path-link). v16.2: a decision note with no `by:` (decision.by; `by: vault` with `by_default: true` is the
+marked default), an interface page without sections headed Shapes, Examples and Failure behaviour, each with a body
+(interface.contract), a spec section linking an open question (section.question), and a section outside
+Specs/Interfaces/ linking an interface page its `contracts::` does not name (section.contracts). A board note is found by its ID flat or in its goal's folder, so a vault part-way through its
 move checks as it did before.
   note.missing  a path given on the command line is no note of the vault
 --ready <goal>: its readiness review (Design/<goal> readiness review.md) settled and signed off, and every section its
-tasks build and every contract those sections name ready: ready.goal, ready.after, ready.reviewed, ready.setup,
+tasks build, every section the review lists (v16.2: a checkbox item, or an item under a heading that starts
+"Sections"), and every contract those sections name ready: ready.goal, ready.after, ready.reviewed, ready.setup,
 ready.requirements, ready.contract, ready.question (a link to an open question, or an open question in
 Questions/<goal>/; a question with a `settled::` line is settled), ready.approved, ready.review, ready.item, ready.listed. The write
 fence runs it on the vault's edit that would open the goal or one of its tasks, and refuses while it reports anything.
@@ -199,6 +203,38 @@ class Check:
     def under(self, folder):
         prefix = folder.rstrip("/") + "/"
         return [n for rel, n in sorted(self.notes.items()) if rel.startswith(prefix)]
+
+    def resolve(self, name):
+        """A link's note: the rel of the one note of that title (a board note before its conformance note), or None."""
+        where = self.titles.get(name) or [r for r in self.notes if r[:-3] == name]
+        board = [r for r in where if r.startswith(("Board/Goals/", "Board/Tasks/"))]
+        if len(where) > 1 and len(board) == 1:
+            where = board
+        return where[0] if len(where) == 1 else None
+
+    @staticmethod
+    def settled(note):
+        """v15.2: a question with a `settled::` line naming the decision that settled it is settled; any other, open."""
+        return any(SETTLED_RE.match(line) for line in note.plain)
+
+    @staticmethod
+    def links_in(note, start, end):
+        """[(line, name, fragment)] of the wikilinks on note's lines start to end (code left out)."""
+        out = []
+        for i in range(start, end):
+            for m in WIKILINK_RE.finditer(note.plain[i]):
+                name, _, frag = m.group(1).split("|")[0].partition("#")
+                out.append((i + 1, name.strip(), frag.strip()))
+        return out
+
+    def spec_sections(self, note):
+        """[(block, heading index, end index, state line)] of a page's sections that have a state line."""
+        out = []
+        for block, line in sorted(self.state_blocks(note).items(), key=lambda kv: kv[1]):
+            h = line - 2
+            end = next((j for j in range(h + 1, len(note.plain)) if HEADING_RE.match(note.plain[j])), len(note.plain))
+            out.append((block, h, end, note.plain[h + 1]))
+        return out
 
     # ------------------------------------------------------------------ 1. layout
     def layout(self):
@@ -596,6 +632,47 @@ class Check:
         elif frag and frag[1:] not in dest.blocks:
             self.fail(note.rel, line, "link.unresolved", "[[%s]]: no block %s on %s" % (target, frag, dest.rel))
 
+    # ------------------------------------------------------------------ 5. v16.2: the readiness review's mechanical items
+    def everyday(self):
+        """Findings, never failures (v16.2, K1 and K3): what a readiness review found by hand, found when it is written."""
+        for note in self.under("Decisions"):
+            if note.error:
+                continue
+            try:
+                props = note.props()
+            except vn.Malformed:
+                continue                       # named once, as decision.type
+            by = props.get("by")
+            by = by.strip() if isinstance(by, str) else by
+            default = str(props.get("by_default", "")).strip().lower() == "true"
+            if not by:
+                self.find(note.rel, note.key_line("by"), "decision.by", "%s says not who decided (`by:` owner, vault, a "
+                          "design session or an agent; `by: vault` with `by_default: true` where its body names no one)"
+                          % note.title)
+            elif default and by != "vault":
+                self.find(note.rel, note.key_line("by_default"), "decision.by", "%s: a marked default is `by: vault` with "
+                          "`by_default: true`, not by: %s" % (note.title, by))
+        for note in self.under(INTERFACES):
+            if not note.error:
+                for line, problem in contract_problems(note):
+                    self.find(note.rel, line, "interface.contract", problem)
+        for note in self.under("Specs"):
+            if note.error:
+                continue
+            for block, h, end, state in self.spec_sections(note):
+                target = "%s#^%s" % (note.title, block)
+                named = {n.split("#")[0].strip() for n in field_links(state, "contracts")}
+                for line, name, _ in self.links_in(note, h + 2, end):
+                    rel = self.resolve(name) if name else None
+                    if rel is None:
+                        continue                   # the link check names it
+                    if rel.startswith("Questions/") and not self.settled(self.notes[rel]):
+                        self.find(note.rel, line, "section.question", "%s links the open question %s: the question "
+                                  "links the section, never the other way" % (target, name))
+                    elif (rel.startswith(INTERFACES) and not note.rel.startswith(INTERFACES) and name not in named):
+                        self.find(note.rel, line, "section.contracts", "%s links the interface %s and its `contracts::` "
+                                  "does not name it" % (target, name))
+
     # ------------------------------------------------------------------ 6. caps
     def caps(self):
         import capcheck
@@ -614,6 +691,7 @@ class Check:
         self.blocks()
         self.decisions_and_questions()
         self.links()
+        self.everyday()
         self.caps()
         return self.failures
 
@@ -670,6 +748,27 @@ def review_rel(goal):
     return "Design/%s readiness review.md" % goal
 
 
+def contract_problems(note):
+    """[(line, problem)]: an interface page is a contract when it has sections headed Shapes, Examples and Failure
+    behaviour, each with a body (v14 K3's test; v16.2 K3 runs it every day)."""
+    heads, out = [], []
+    for i, line in enumerate(note.plain):
+        m = ANY_HEADING_RE.match(line) if not note.in_front_matter(i) else None
+        if m:
+            heads.append((i, m.group(2)))
+    for part in CONTRACT_PARTS:
+        at = next(((n, i) for n, (i, text) in enumerate(heads) if text.lower().startswith(part.lower())), None)
+        if at is None:
+            out.append((1, "the contract %s has no section headed %s" % (note.title, part)))
+            continue
+        n, i = at
+        end = heads[n + 1][0] if n + 1 < len(heads) else len(note.plain)
+        body = [l for l in note.plain[i + 1:end] if l.strip() and not l.startswith("state::")]
+        if not body:
+            out.append((i + 1, "the contract %s's %s section is empty" % (note.title, part)))
+    return out
+
+
 class Readiness:
     """`factory check vault --ready <goal>` (method/working-with-the-owner.md): the goal's readiness review settled and
     signed off, and every section it builds and every contract its tasks rely on ready. Each failure as the vault
@@ -686,13 +785,7 @@ class Readiness:
         self.failures.append({"path": path, "line": line, "rule": rule, "found": shown(found)})
 
     def resolve(self, name):
-        """A link's note: the rel of the one note of that title (a board note before its conformance note), or None."""
-        c = self.check
-        where = c.titles.get(name) or [r for r in c.notes if r[:-3] == name]
-        board = [r for r in where if r.startswith(("Board/Goals/", "Board/Tasks/"))]
-        if len(where) > 1 and len(board) == 1:
-            where = board
-        return where[0] if len(where) == 1 else None
+        return self.check.resolve(name)
 
     def section(self, page, block):
         """-> (note, heading index, end index, state line) of the section with that block, or None."""
@@ -707,18 +800,8 @@ class Readiness:
         end = next((j for j in range(h + 1, len(note.plain)) if HEADING_RE.match(note.plain[j])), len(note.plain))
         return note, h, end, note.plain[h + 1]
 
-    @staticmethod
-    def settled(note):
-        """v15.2: a question with a `settled::` line naming the decision that settled it is settled; any other, open."""
-        return any(SETTLED_RE.match(line) for line in note.plain)
-
-    def links_in(self, note, start, end):
-        out = []
-        for i in range(start, end):
-            for m in WIKILINK_RE.finditer(note.plain[i]):
-                name, _, frag = m.group(1).split("|")[0].partition("#")
-                out.append((i + 1, name.strip(), frag.strip()))
-        return out
+    settled = staticmethod(Check.settled)
+    links_in = staticmethod(Check.links_in)
 
     def run(self):
         c, gid = self.check, self.goal
@@ -751,6 +834,9 @@ class Readiness:
                 key = (b["page"], b["block"])
                 if b["block"] and key not in sections:
                     sections.append(key)
+        for key in self.review_sections():                  # v16.2 (K2): every section the review lists, too
+            if key not in sections:
+                sections.append(key)
         for note in c.under("Questions/%s" % gid):         # v15.2: the goal's own questions, by their folder
             if not note.error and not self.settled(note):
                 self.fail(note.rel, 1, "ready.question", "an open question in Questions/%s/: %s" % (gid, note.title))
@@ -766,6 +852,31 @@ class Readiness:
             self.ready_contract(name)
         self.ready_review(sections, contracts)
         return self.failures
+
+    def review_sections(self):
+        """v16.2 (K2): [(page, block)] of the spec sections the readiness review lists: every checkbox item's, and every
+        list item's under a heading that starts "Sections" ("Sections the goal builds", "... leans on"). `## Misses` is
+        a record of the build, not the goal's list."""
+        note = self.check.notes.get(review_rel(self.goal))
+        if note is None:
+            return []
+        out, under = [], None
+        for i, line in enumerate(note.plain):
+            if note.in_front_matter(i):
+                continue
+            m = ANY_HEADING_RE.match(line)
+            if m:
+                under = m.group(2).strip().lower()
+                continue
+            if not (CHECKBOX_RE.match(line) or (ITEM_RE.match(line.strip()) and (under or "").startswith("sections"))):
+                continue
+            if (under or "").startswith("misses"):
+                continue
+            for _, name, frag in self.links_in(note, i, i + 1):
+                key = (name, frag[1:])
+                if frag.startswith("^") and key not in out and self.section(*key) is not None:
+                    out.append(key)
+        return out
 
     def ready_section(self, found):
         """One section's conditions; -> the contracts it names that exist in Specs/Interfaces/."""
@@ -824,21 +935,8 @@ class Readiness:
 
     def ready_contract(self, name):
         note = self.check.notes[self.resolve(name)]
-        heads = []
-        for i, line in enumerate(note.plain):
-            m = ANY_HEADING_RE.match(line) if not note.in_front_matter(i) else None
-            if m:
-                heads.append((i, m.group(2)))
-        for part in CONTRACT_PARTS:
-            at = next(((n, i) for n, (i, text) in enumerate(heads) if text.lower().startswith(part.lower())), None)
-            if at is None:
-                self.fail(note.rel, 1, "ready.contract", "the contract %s has no section headed %s" % (name, part))
-                continue
-            n, i = at
-            end = heads[n + 1][0] if n + 1 < len(heads) else len(note.plain)
-            body = [l for l in note.plain[i + 1:end] if l.strip() and not l.startswith("state::")]
-            if not body:
-                self.fail(note.rel, i + 1, "ready.contract", "the contract %s's %s section is empty" % (name, part))
+        for line, problem in contract_problems(note):
+            self.fail(note.rel, line, "ready.contract", problem)
 
     def ready_review(self, sections, contracts):
         c, gid, rel = self.check, self.goal, review_rel(self.goal)
@@ -867,6 +965,7 @@ class Readiness:
             for _, name, frag in self.links_in(note, i, i + 1):
                 listed.add(name)
                 listed.add("%s#%s" % (name, frag) if frag else name)
+        listed |= {"%s#^%s" % key for key in self.review_sections()}     # v16.2: an item under "Sections ..." too
         for page, block in sections:
             if "%s#^%s" % (page, block) not in listed:
                 self.fail(rel, 0, "ready.listed", "the review leaves out the section %s#^%s" % (page, block))

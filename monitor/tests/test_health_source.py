@@ -17,6 +17,7 @@ import io
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -808,6 +809,25 @@ class Served(unittest.TestCase):
         self.addCleanup(h.close)
         self.assertEqual(h.get_json("/api/health"), (503, {"error": "mail health is off"}))
 
+    def test_api_health_carries_the_vault_s_counts(self):
+        # v16.2 (K1, K4): the decision notes by who decided, and the citation findings from the collector's reader
+        app = self.t.app(clock=self.clock, health_dir=self.corr, vault_dir=self.vault, citations=lambda: 4)
+        h = Http(app)
+        self.addCleanup(h.close)
+        st, doc = h.get_json("/api/health")
+        self.assertEqual((st, doc["citations"], doc["decisions"]), (200, 4, {"notes": 1, "defaulted": 0, "no_by": 1}))
+
+    def test_the_collector_s_reader_is_bin_citations(self):
+        import types
+        import collector
+        seen = []
+        fake = types.ModuleType("citations")
+        fake.count = lambda config: seen.append(config) or 9
+        sys.modules["citations"] = fake
+        self.addCleanup(sys.modules.pop, "citations", None)
+        self.assertEqual(collector.citation_findings("the-config")(), 9)
+        self.assertEqual(seen, ["the-config"])
+
     def test_api_routes_needs_the_login_and_answers_the_matrix(self):
         # v15.4 (K1): who writes to whom, from the same letters' names, under the release the vault's note names
         app = self.t.app(clock=self.clock, health_dir=self.corr, vault_dir=self.vault)
@@ -996,3 +1016,42 @@ class Privacy(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VaultCounts(Base):
+    """v16.2 (K1, K4): Health counts the decision notes by the marked default (`by: vault`, `by_default: true`), and the
+    ones with no `by:`, so a default stays visible and never reads as a real attribution; and the citation findings in
+    the crews' repositories (`factory check citations`), from the collector's reader."""
+
+    def note(self, name, front):
+        write(os.path.join(self.vault, "Decisions", name), "---\ntype: decision\n%stags: [decision]\n---\n\n# %s\n\nWhy.\n"
+              % (front, name[:-3]))
+
+    def test_the_decision_notes_by_who_decided(self):
+        self.note("D-0001 A.md", "by: owner\n")
+        self.note("D-0002 B.md", "by: vault\nby_default: true\n")
+        self.note("D-0003 C.md", "by: vault\nby_default: true\n")
+        self.note("D-0004 D.md", "")
+        os.makedirs(os.path.join(self.vault, "Decisions", "Before phases"))
+        self.note("Before phases/D-0005 E.md", "by: vault\n")
+        src = self.source(vault=self.vault)
+        src.compute()
+        self.assertEqual(src.doc["decisions"], {"notes": 5, "defaulted": 2, "no_by": 1})
+
+    def test_no_vault_no_counts(self):
+        src = self.source()
+        src.compute()
+        self.assertIsNone(src.doc["decisions"])
+
+    def test_the_citation_findings_from_the_collector_s_reader(self):
+        src = self.source(vault=self.vault)
+        src.citations = lambda: 12
+        src.compute()
+        self.assertEqual(src.doc["citations"], 12)
+
+        def broken():
+            raise OSError("no git")
+        src.citations = broken
+        src.compute()
+        self.assertIsNone(src.doc["citations"], "a reader that fails: Health goes on without the line")
+        self.assertIsNone(self.source().compute()["citations"])

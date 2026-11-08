@@ -483,3 +483,35 @@ class TestTemplates(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDecisionBy(unittest.TestCase):
+    """v16.2 (K1): `by:` on every decision note, with a marked default (`by: vault`, `by_default: true`)."""
+
+    def setUp(self):
+        self.template = REPO / "agents" / "vault" / "templates" / "decision.md"
+        self.charter = " ".join((REPO / "agents" / "vault" / "charter.md").read_text().split())
+        self.owner = " ".join((METHOD / "working-with-the-owner.md").read_text().split())
+
+    def test_the_template_carries_by_and_its_values(self):
+        self.assertTrue(self.template.is_file())
+        import sys
+        sys.path.insert(0, str(REPO / "bin"))
+        import vaultnotes
+        text = self.template.read_text()
+        props, _ = vaultnotes.front_matter(text)
+        self.assertEqual(props.get("type"), "decision")
+        self.assertTrue(props.get("by"), "the template carries by:")
+        flat = " ".join(text.split())
+        for needle in ("owner", "vault", "design session", "agent", "by_default: true", "approved::"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, flat)
+
+    def test_the_vault_s_charter_carries_the_rule_and_the_default(self):
+        for needle in ("`by:`", "`by: vault`", "`by_default: true`", "agents/vault/templates/decision.md"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.charter)
+
+    def test_the_method_page_names_the_marked_default(self):
+        self.assertIn("`by_default: true`", self.owner)
+        self.assertIn("decision.by", self.owner)

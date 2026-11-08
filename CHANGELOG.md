@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v16.2 | at the tag | The vault check catches the readiness review's mechanical items before the review | check | proposed |
 | v16.1 | at the tag | The waiting graph you can read, and token bars that show how much | monitor | proposed |
 | v16 | at the tag | The whole version: v15.1 to v15.4, and an installer that hands over to the release it installs | kit | proposed |
 | v15.4 | at the tag | Who writes to whom, by version; and the agents' context window applies | settings | proposed |
@@ -27,6 +28,70 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v16.2
+
+The vault check catches the readiness review's mechanical items before the review, from claude_code_dev's
+V16.2-BRIEF and a design session's finding: clearing a goal's readiness review by hand found eleven items, and four
+were mechanical (decision notes with no `by:`, owner's calls with no `approved::`, interface pages that were not
+contracts, sections linking open questions). They surfaced at the last gate instead of when the notes were written.
+The charters arrive with the kit checkout and no agent's settings change, so there is **no `upgrades/v16.2.toml`**.
+
+**Why the check "reported clean":** the everyday `factory check vault` checked none of these (cause 2): on a toy
+vault shaped like the project's it says "the vault passes". `--ready` did not say clean, but it reads only the
+sections the goal's tasks build (cause 1), so a goal with no tasks yet reported "the goal has no tasks" and nothing
+else.
+
+### What v16.2 is
+
+- **K1 · `by:` on every decision note, with a marked default:**
+  - **`decision.by`:** the everyday check finds a note in `Decisions/` (any folder) with no non-empty `by:`.
+  - **The marked default is `by: vault` with `by_default: true`,** written only where the note's body names no one, so
+    the vault can backfill the old notes as the owner asked. The rule accepts it; a `by_default: true` with any other
+    `by:` is a finding. A defaulted note never needs `approved::`, which stays for `by: owner`.
+  - **The template, `agents/vault/templates/decision.md`,** carries `by:` and says when each value applies: `owner`,
+    `vault`, a design session's or an agent's stem. The vault's charter and `method/working-with-the-owner.md` say
+    the rule.
+  - **The fence (`DECISION_BY`):** the vault's Write of a new decision note with no `by:` in its front matter is
+    refused, naming the template; so is a Write or an Edit that removes `by:`, and one the fence cannot apply. An old
+    note without `by:` is still edited (the backfill is the vault's). **A Bash write cannot be judged on its
+    content:** it passes, and the vault's charter carries the rule.
+  - **Health counts them:** the decision notes, those by the marked default and those with no `by:`, so a default
+    stays visible and never reads as who decided.
+- **K2 · `--ready` reads every section the review lists:** its sections are the goal's tasks' `builds:` and every
+  section its readiness review links, as a checkbox item or as an item under a heading that starts "Sections" ("the
+  goal builds", "leans on"). A section the goal reads but does not build is held to the same test (`by:`,
+  `approved::`, `contracts::`, open questions). `## Misses` is not the goal's list.
+- **K3 · Contracts and question links, every day,** as findings:
+  - **`interface.contract`:** a page in `Specs/Interfaces/` without sections headed Shapes, Examples and Failure
+    behaviour, each with a body (the readiness test's own).
+  - **`section.question`:** a spec section linking an open question; the question links the section instead.
+  - **`section.contracts`:** a section outside `Specs/Interfaces/` linking an interface page its `contracts::` does
+    not name.
+- **K4 · `factory check citations`:** every crew repository's tracked files (`git ls-files`; an untracked file is
+  never read, a link never followed) are read for citations of the vault. A path into the vault, a section number
+  (`§3`), a link to a heading, and a page or block that no longer exists are findings; `[[Page#^block]]` is the one
+  accepted form. **The inspector runs it with its readings** and tells the vault each new one; **Health shows the
+  count.** The vault never runs it: the read hook keeps it from the crews' code.
+
+### Defaults taken, each reversible
+
+- **Every new rule is a finding,** reported and never failing, as v15.2's: the everyday check still exits 0, so a
+  vault mid-backfill is not red. `--ready` still fails on them.
+- **A bare `[[Page]]` in a repository is accepted** when the page exists: it names a page, which a move keeps. In
+  code, a `[[...]]` with no `#` is not read as a citation (`a[[i]]`).
+- **A path into the vault** is the vault's own folder, or `Specs/`, `Decisions/`, `Questions/`, `Board/Goals/`,
+  `Board/Tasks/` or `Conformance/` to a `.md` that is no tracked file of the repository itself.
+- **`factory check citations` exits 0** with or without findings; 2 only for its usage or unreadable settings.
+- **The fence refuses only a new note without `by:` and a write that removes it,** never an edit to an old note that
+  has none.
+
+### Upgrading from v16.1
+
+1. **`factory apply kit v16.2`,** then **`factory verify`.**
+2. **Restart the vault, the inspector and the monitor,** so the vault and the inspector read their new lines and
+   Health gets the counts.
+3. **The vault backfills `by:`,** under the owner's instruction: claude_code_dev sends it the letter.
 
 ## v16.1
 

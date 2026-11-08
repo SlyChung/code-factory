@@ -121,6 +121,13 @@ class TestDraft3Charters(unittest.TestCase):
                 self.assertIn(needle, text)
         self.assertNotRegex(text, r"(?i)send them to the orchestrator|checking scripts")
 
+    def test_vault_keeps_no_archive_copy_version_bump_or_changelog_section(self):
+        # git is the archive: a rule the vault obeys, not wording (the owner's review of #14, v16.2)
+        text = " ".join(self.charter("vault").split())
+        for needle in ("no archive copy", "no version bump", "no changelog section"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
     def test_vault_runs_the_vault_check_before_reporting_a_vault_chore(self):
         # v12: the owner's call of 2026-10-31; the read hook lets the vault run this one program
         text = self.charter("vault")
@@ -147,6 +154,13 @@ class TestDraft3Charters(unittest.TestCase):
         self.assertIn("check:: vault", text)
         self.assertIn("factory check vault", text)
         self.assertIn("bare, the whole vault", text)          # v13, the review of #4, item 5
+
+    def test_inspector_runs_the_citations_check_with_its_readings(self):
+        # v16.2 (K4): one line in its charter; the vault never runs it (the read hook: it reads the crews' code)
+        text = " ".join(self.charter("inspector").split())
+        self.assertIn("`factory check citations`", text)
+        self.assertIn("tell the vault", text.split("`factory check citations`", 1)[1][:200])
+        self.assertNotIn("factory check citations", self.charter("vault"))
 
     def test_a_vault_chore_is_the_vault_s(self):
         # v12, the owner's call of 2026-11-01: the vault claims a component: vault task and asks the inspector for

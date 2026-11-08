@@ -522,6 +522,44 @@ class TestChangelogV16_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
+class TestChangelogV16_2(unittest.TestCase):
+    """v16.2: the vault check catches the readiness review's mechanical items before the review. The charters arrive
+    with the kit checkout and no agent's settings change: no manifest."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v16.2\n", 1)[1].split("\n## v16.1\n", 1)[0] if "\n## v16.2\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v16.2", "2026-11-08")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-08 factory: v16\.2 \| The vault check catches the readiness review's mechanical "
+                               r"items before the review \| kind: not mail \(check\) \| status: in force$")
+
+    def test_the_entry_says_the_rules_the_default_the_fence_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v16.2 section above ## v16.1")
+        for heading in ("### What v16.2 is", "### Defaults taken, each reversible", "### Upgrading from v16.1"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("decision.by", "interface.contract", "section.question", "section.contracts", "`by: vault`",
+                       "`by_default: true`", "agents/vault/templates/decision.md", "DECISION_BY", "a Bash write",
+                       "--ready", "leans on", "factory check citations", "`[[Page#^block]]`", "git ls-files",
+                       "Health", "`factory apply kit v16.2`", "`factory verify`", "restart the vault, the inspector and the monitor",
+                       "backfill", "no `upgrades/v16.2.toml`", "cause 2"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest_for_v16_2(self):
+        self.assertFalse((UPGRADES / "v16.2.toml").exists())
+
+
 class TestManifestV14(unittest.TestCase):
     """v14 changes the millwright's settings: a standing session that drains its issues mailbox (K2)."""
 

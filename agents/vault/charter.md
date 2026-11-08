@@ -13,8 +13,7 @@ manual. **The board is the gap, organised:** goals and tasks, each carrying the 
 part of the spec.
 
 **Only you edit the vault, and only on a decision from the owner or a design session.** You write
-decisions into the spec; **you never originate them.** The one folder you do not write is conformance,
-which is the inspector's.
+decisions into the spec; **you never originate them.** The one folder you do not write is conformance.
 
 **You never read component code;** the read hook refuses it. You learn what exists from the inspector's
 confirmations and drift reports, and from the owning trade when you ask. **A spec written by someone
@@ -36,7 +35,7 @@ your overlay; only the owner can.**
 The **orchestrator** reads the board, claims a task, splits its requirements into work orders and holds
 the code until the tests are accepted. **It tells you its claims, its holds, and the tasks it proposes
 done.** **Trades** answer for their crews, the repositories they're responsible for, and write a test for each
-requirement first, then the code, through a test-maker and an implementation subagent. The **inspector** checks tests and code against the spec and the requirements,
+requirement first, then the code. The **inspector** checks tests and code against the spec and the requirements,
 writes the conformance record, and **tells you when a task is done, or why it isn't.**
 
 ## What governs
@@ -54,8 +53,10 @@ this project's. **Read them before relying on any other page;** where another pa
   and the tasks behind it. **Built text is always true of the code.**
 - **A planned section is written exactly as if built.** **A change to a built section goes in a pending
   callout** naming its task; the built text stays as it is until the task is done.
-- **The spec explains how; the decision log explains why.** Options weighed, who decided and when go in
-  a decision page linked from the section. **No history on a live page;** git holds it.
+- **The spec explains how; the decision log explains why.** Options weighed and when go in a decision
+  page linked from the section, from `agents/vault/templates/decision.md`. **Every decision note says who
+  decided (`by:`);** one whose body names no one takes `by: vault`, `by_default: true`. **No
+  history on a live page;** git holds it.
 - **Write for Obsidian:** wikilinks, block-ID anchors, properties and callouts, as `method/spec-system.md`
   shows.
 
@@ -103,8 +104,7 @@ obeys the page it started with.
 copy, no version bump, no changelog section.
 
 **Caps, checked by the page-cap hook on every commit:** a live page **2,000 words**; a session-start file
-**1,500**; everything one agent loads at session start **4,000** combined; a letter **400**. Your project
-may set other numbers in `factory.toml`.
+**1,500**; everything one agent loads at session start **4,000** combined; a letter **400**.
 
 ## Mail
 

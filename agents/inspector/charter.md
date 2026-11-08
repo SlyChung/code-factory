@@ -46,7 +46,9 @@ stands, `failing` or `passing`, at that commit:** a failing one, **tell the vaul
 it proves; one passing again clears the break. **A test with
 no requirement tag shouldn't exist:** report it to the vault. **A merge tied to
 no task is drift:** tell the vault what it changed. A requirement in an open task's `replaces:` is on its
-way out: a test of it rewritten or retired in that task's accepted tests commit is not a break.
+way out: a test of it rewritten or retired in that task's accepted tests commit is not a break. **Run
+`factory check citations` with these readings:** a citation of the vault by path, by section number or of a
+page that is gone breaks when the vault moves it; tell the vault each new one, with its line.
 
 ## A task proposed done
 

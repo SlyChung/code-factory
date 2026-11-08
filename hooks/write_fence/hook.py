@@ -53,6 +53,7 @@ RULES = {
     "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
+    "DECISION_BY": "every decision note says who decided: the vault's Write of a new note in <vault>/Decisions/ carries `by:` in its front matter, and no Write or Edit removes it (a Bash write is not judged on its content: the vault's charter carries the rule)",
 }
 BOARD = ("Board/Goals", "Board/Tasks")   # v14: the board notes whose state the fence reads (READY)
 EMERGENCY = "an emergency"
@@ -589,6 +590,53 @@ class Fence:
         kind = self.board_note(real)
         if kind:
             self.judge_opening(kind, tool, inp, real)
+        if self.decision_note(real):
+            self.judge_decision(tool, inp, real)
+
+    # ---------------------------------------------------------------- v16.2, K1: who decided
+    def decision_note(self, real):
+        base = os.path.join(self.config.vault_dir, self.config.vault.get("decisions") or "Decisions")
+        return real.startswith(os.path.realpath(base) + os.sep) and real.endswith(".md")
+
+    @staticmethod
+    def decided_by(text):
+        """A decision note's `by:` as written, "" when it has none; None when its front matter does not open and close."""
+        lines = (text or "").split("\n")
+        if not lines or lines[0].strip() != "---":
+            return None
+        by = ""
+        for line in lines[1:]:
+            if line.strip() == "---":
+                return by
+            key, sep, value = line.partition(":")
+            if sep and key.strip() == "by" and not line[:1].isspace():
+                by = value.split(" #", 1)[0].strip().strip("\"'").strip()
+        return None
+
+    def judge_decision(self, tool, inp, real):
+        """A new decision note says who decided; a write over one keeps it (method/working-with-the-owner.md)."""
+        template = os.path.join(self.kit, "agents", "vault", "templates", "decision.md")
+        try:
+            with open(real, encoding="utf-8") as handle:
+                before = handle.read()
+        except FileNotFoundError:
+            before = None
+        except (OSError, UnicodeDecodeError):
+            raise Refusal("DECISION_BY", "%s cannot be read, so the fence cannot tell whether the write keeps `by:`; lane "
+                          "missed: none" % real)
+        after = self.written_text(tool, inp, before)
+        if after is None:
+            raise Refusal("DECISION_BY", "%s: the fence cannot apply this %s to the note, so it cannot tell whether it keeps "
+                          "`by:`; lane missed: write the note whole with the Write tool" % (real, tool))
+        if self.decided_by(after):
+            return
+        if before is None:
+            raise Refusal("DECISION_BY", "%s is a new decision note with no `by:` in its front matter; lane missed: write it "
+                          "from %s, `by:` naming who decided (owner, vault, a design session or an agent; `by: vault` with "
+                          "`by_default: true` where no one is named)" % (real, template))
+        if self.decided_by(before):
+            raise Refusal("DECISION_BY", "%s: the write removes the note's `by:`; lane missed: keep who decided, as %s "
+                          "shows" % (real, template))
 
     def today(self):
         import datetime
