@@ -232,3 +232,44 @@ class FactoryMonitor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_TMUX, "tmux is not installed")
+class TheTailnetLine(FactoryMonitor):
+    """v16.4: with monitor.public_host set, the one command the owner runs once is printed after the login line, with
+    what his tailnet and his phone need; never run (the kit never runs tailscale). Unset, nothing is added."""
+
+    def with_public_host(self):
+        toml = self.env["FACTORY_TOML"]
+        with open(toml, "a") as f:
+            f.write('\n[monitor]\npublic_host = "monitor.example-tailnet.invalid"\nport = 8799\n')
+        fakes = os.path.join(self.tmp, "fakes")
+        os.mkdir(fakes)
+        with open(os.path.join(fakes, "tailscale"), "w") as f:
+            f.write("#!/bin/sh\necho ran >> %s\n" % os.path.join(self.tmp, "tailscale-ran"))
+        os.chmod(os.path.join(fakes, "tailscale"), 0o755)
+        self.env["PATH"] = fakes + os.pathsep + self.env.get("PATH", "/usr/bin:/bin")
+
+    def test_the_serve_command_is_printed_after_the_login_line_and_never_run(self):
+        self.with_public_host()
+        self.stub("time.sleep(60)")
+        rc, out = self.run_script()
+        self.assertEqual(rc, 0, out)
+        lines = [l for l in out.split("\n") if l.strip()]
+        at = next(i for i, l in enumerate(lines) if l.startswith("open http://"))
+        after = "\n".join(lines[at + 1:])
+        self.assertIn("tailscale serve --bg --https=443 http://127.0.0.1:8799", after)
+        self.assertIn("https://monitor.example-tailnet.invalid", after)
+        for needle in ("HTTPS", "MagicDNS", "Tailscale app", "same tailnet"):
+            self.assertIn(needle, after)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "tailscale-ran")), "printed, never run")
+
+    def test_unset_nothing_is_added(self):
+        self.stub("time.sleep(60)")
+        rc, out = self.run_script()
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("tailscale", out)
+
+
+for _name in [n for n in dir(FactoryMonitor) if n.startswith("test_")]:
+    setattr(TheTailnetLine, _name, None)        # FactoryMonitor's own tests run once, under FactoryMonitor

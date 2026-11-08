@@ -909,6 +909,9 @@ def build_parser():
     ap.add_argument("--vault", metavar="DIR",
                     help="the vault root, for the Health screen's upgrades and old names (its vault.decision_log and "
                          "vault.moved_paths pages; default layout.vault; read-only)")
+    ap.add_argument("--print-serve", action="store_true",
+                    help="v16.4: print monitor.public_host and the port when the factory sets one (factory-monitor.sh's "
+                         "tailscale line), else nothing, and exit")
     ap.add_argument("--print-tmux-session", action="store_true",
                     help="print monitor.tmux_session from the factory's settings and exit (for tools/factory-monitor.sh)")
     ap.add_argument("--no-health", action="store_true",
@@ -960,6 +963,10 @@ def main(argv=None):
     mon = config.monitor
     if args.print_tmux_session:
         print(mon["tmux_session"])
+        return
+    if args.print_serve:
+        if mon.get("public_host"):
+            print("%s %d" % (mon["public_host"], args.port if args.port is not None else int(mon["port"])))
         return
     COOKIE_NAME = mon["cookie_name"]
     host = mon.get("bind") or HOST
