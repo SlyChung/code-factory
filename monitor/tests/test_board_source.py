@@ -663,3 +663,35 @@ class Privacy(Board):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RunNumbers(Board):
+    """v16.5: the run-queue panel names each request by its number, read from <tools_dir>/fleet/run-numbers.jsonl. The
+    monitor only reads the record: a request no owner-side reader has numbered yet has none here."""
+
+    def numbered(self):
+        import runnumbers
+        path = runnumbers.path(self.config)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            h.write(json.dumps({"n": 12, "id": "2026-10-27-pipeworks-clock-t2-reindex", "seen": "x", "batch": "fix"}) + "\n")
+            h.write(json.dumps({"n": 57, "id": "2026-10-28-parcels-clock-t5-load-test", "seen": "x", "batch": "fix"}) + "\n")
+        return path
+
+    def test_waiting_and_handled_carry_their_numbers(self):
+        self.numbered()
+        doc = self.board()
+        self.assertEqual(doc["queue"][0]["number"], 57)
+        self.assertEqual(doc["handled"][0]["number"], 12)
+
+    def test_the_request_s_commands_use_its_number(self):
+        self.numbered()
+        code, doc = self.source().run_doc("2026-10-28-parcels-clock-t5-load-test")
+        self.assertEqual((doc["number"], doc["commands"]["run"], doc["commands"]["deny"]),
+                         (57, "factory run R-57", 'factory deny R-57 "<reason>"'))
+
+    def test_the_monitor_never_writes_the_record(self):
+        import runnumbers
+        doc = self.board()
+        self.assertNotIn("number", doc["queue"][0])
+        self.assertFalse(os.path.exists(runnumbers.path(self.config)))

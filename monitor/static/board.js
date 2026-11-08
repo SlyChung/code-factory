@@ -211,7 +211,8 @@
     d.queue.forEach(function (q) {
       var r = B.requestRow(q, day);
       var row = el("div", "rq-row");
-      var line = append(el("p", "rq-line"), [el("span", "bd-id", r.task), el("span", "rq-from", r.from), el("span", "rq-p", r.purpose),
+      var line = append(el("p", "rq-line"), [r.number ? el("span", "rq-n", r.number) : null, el("span", "bd-id", r.task),
+        el("span", "rq-from", r.from), el("span", "rq-p", r.purpose),
         r.root ? el("span", "rq-root", "ROOT") : el("span", "rq-user", "as " + r.user), el("span", "rq-age", r.age)]);
       row.appendChild(line);
       if (r.test) row.appendChild(el("p", "rq-test", r.test));
@@ -235,7 +236,8 @@
     h.appendChild(el("p", "rq-hk", "Handled in the last 7 days"));
     var ul = el("ul");
     handled.forEach(function (x) {
-      ul.appendChild(append(el("li"), [el("span", "bd-id", x.task || ""), el("span", "rq-from", x.from), el("span", "rq-v", x.verdict || "no verdict"),
+      ul.appendChild(append(el("li"), [x.number ? el("span", "rq-n", B.numberLabel(x)) : null, el("span", "bd-id", x.task || ""),
+        el("span", "rq-from", x.from), el("span", "rq-v", x.verdict || "no verdict"),
         el("span", "rq-age", x.date)]));
     });
     h.appendChild(ul);

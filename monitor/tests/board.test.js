@@ -246,3 +246,11 @@ test("v15.3 K2: an install's badge is labelled with the release installed; its h
   assert.deepEqual(ups.map((i) => [i.up.short, i.title]), [["v11", "v11 From a note"],
     ["v16", "v16 The whole version, carrying v15.1 First; v15.2 Second; v15.3 Third"]]);
 });
+
+test("v16.5: a waiting request's row and a handled one lead with the request's number, when it has one", () => {
+  const q = S.load("fleet-monitor-board", "sample-board.json").queue[0];
+  assert.equal(B.requestRow(Object.assign({}, q, { number: 57 }), "2026-10-30").number, "R-57");
+  assert.equal(B.requestRow(q, "2026-10-30").number, undefined, "none yet: the row reads as before");
+  assert.equal(B.numberLabel({ number: 12 }), "R-12");
+  assert.equal(B.numberLabel({}), "");
+});
