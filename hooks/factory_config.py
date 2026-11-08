@@ -115,6 +115,8 @@ DEFAULTS = {
         "ledger_retention_days": 0,
         # v15.2 (K4): the Mail screen's Handled button moves the owner's letter to his handled/
         "handled": True,
+        # v16.1 (K1): the waiting graph hides an edge whose oldest letter is older than this many days (a toggle shows it)
+        "waiting_stale_days": 7,
     },
 }
 

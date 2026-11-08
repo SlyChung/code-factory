@@ -20,7 +20,8 @@ KIT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 class Site:
     def __init__(self, owner="owner", owner_name=None, roster=(), aliases=None, timezone="UTC", title="FLEET",
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
-                 pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs"):
+                 pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
+                 waiting_stale_days=7):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
@@ -39,6 +40,10 @@ class Site:
         self.installs = installs              # v15.3: <tools_dir>/fleet/installs.jsonl, the record of installs, or None
         self.changelog = changelog            # v15.3: the kit checkout's CHANGELOG.md, each release's one line
         self.runs = runs                      # v15.4: the run-request queue's folder (layout.runs): not mail
+        # v16.1: the agents outside the fleet's sections (the millwright), [(stem, type, mailbox)], so the page knows
+        # its mailbox (issues) as an agent's; and how many days an owed letter waits before the waiting graph hides it
+        self.outside = [tuple(o) for o in outside]
+        self.waiting_stale_days = waiting_stale_days
 
     def for_owner_re(self):
         """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
@@ -47,7 +52,10 @@ class Site:
     def block(self):
         """The `factory` block of the snapshot: what the page needs to name and order things."""
         return {"name": self.name, "title": self.title, "owner": {"name": self.owner_name, "mailbox": self.owner},
-                "roster": [{"name": s, "kind": k} for s, k in self.roster.items()], "pace_tolerance": self.pace_tolerance}
+                "roster": [{"name": s, "kind": k} for s, k in self.roster.items()], "pace_tolerance": self.pace_tolerance,
+                "outside": [{"name": s, "kind": t, "mailbox": m} for s, t, m in self.outside],
+                "mailboxes": {m: s for s, _, m in self.outside if m != s},
+                "waiting_stale_days": self.waiting_stale_days}
 
 
 SITE = Site()
@@ -77,7 +85,9 @@ def from_config(config):
                 decisions=vault.get("decisions") or "Decisions",
                 pace_tolerance=float(config.monitor.get("pace_tolerance", 1.0)),
                 installs=config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "installs.jsonl")),
-                changelog=os.path.join(KIT, "CHANGELOG.md"), runs=config.layout.get("runs", "runs"))
+                changelog=os.path.join(KIT, "CHANGELOG.md"), runs=config.layout.get("runs", "runs"),
+                outside=[(stem, a["type"], config.mailbox(stem)) for stem, a in config.agents.items() if a["type"] in LEFT_OUT],
+                waiting_stale_days=int(config.monitor.get("waiting_stale_days", 7)))
 
 
 def load_config(path=None):

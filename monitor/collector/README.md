@@ -390,7 +390,11 @@ control characters removed and is truncated to the cap.
 Roster (the collector alone decides kind, parent, order): the `[agents.*]` tables in table order, the millwright left
 out; types vault, orchestrator and inspector are `core`, else the agent's `kind` (default: its type: `trade`; a
 specialist sets `daemon` or `memory`). A `hello` for a name off the roster is refused (400) and gets no row.
-`snapshot.factory` = `{name, title, owner: {name, mailbox}, roster: [{name, kind}]}`, for the page's labels and order. Subagents: `kind: subagent`, `parent` = the agent,
+`snapshot.factory` = `{name, title, owner: {name, mailbox}, roster: [{name, kind}], outside: [{name, kind, mailbox}],
+mailboxes: {mailbox: name}, waiting_stale_days}`, for the page's labels and order. v16.1: `outside` names the agents
+kept out of the roster's sections (the millwright) with their mailbox, and `mailboxes` every mailbox that is not its
+agent's name (the millwright's, `issues`), so the waiting graph draws them as an agent, not a design session;
+`waiting_stale_days` is `monitor.waiting_stale_days`. Subagents: `kind: subagent`, `parent` = the agent,
 `id` = `<agent>/<name>` (`~2` suffix on a clash), at most 32 per agent, model inherited from the parent.
 A session is dead on `bye` or when no accepted line (ping included) arrived for 300 s (`SESSION_TIMEOUT`, swept every
 15 s); its subagents are removed with `agent_removed`; an agent with no live session is `offline`. Parallel sessions of

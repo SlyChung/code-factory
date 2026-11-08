@@ -324,6 +324,14 @@ From `main` after v15.4 is merged (`672f242`); the owner installs it on 2026-11-
 - [x] K2 · The catch-up ELIOT runs, as a test.
 - [x] K3 · The CHANGELOG's v16 entry: what it carries, the defaults, one upgrade list.
 
+## v16.1 · The waiting graph you can read, and token bars that show how much (claude_code_dev's V16.1-BRIEF, 2026-11-07)
+
+From `main` after v16 is merged (`cfce800`). No agent's files change: no manifest.
+
+- [x] K1 · The waiting graph, spaced; old letters behind a toggle; the millwright by its mailbox.
+- [x] K2 · Where the tokens went: bar heights in tokens, a y axis, a line in words, a legend of what is present.
+- [x] Release: the CHANGELOG's v16.1 entry, screenshots, a pull request.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

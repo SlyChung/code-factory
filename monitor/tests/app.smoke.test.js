@@ -1883,3 +1883,108 @@ test("v15 K9: History's 4 weeks and All read daily bins; All starts at the first
   assert.deepEqual([q.get("from"), q.get("bin")], ["all", "1440"]);
   assert.equal(earlier.disabled, true); assert.equal(later.disabled, true);
 });
+
+// v16.1 (K1): old letters behind a toggle, its state remembered in this browser (and nothing breaks without storage)
+const asStale = (s) => { asMerged(s); const p = s.agents.find((a) => a.id === "parcels"); p.awaiting[0].since = "2026-09-29T08:00:00-04:00"; };
+
+test("v16.1: letters older than 7 days are hidden behind show all, which is remembered", async () => {
+  const saved = {};
+  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  const { ids } = await boot(asStale, { hash: "#/mail", storage });
+  const g = cls(ids["body-mail"], "waits")[0];
+  assert.match(cls(g, "ws")[0].textContent, / · 2 older than 7 days hidden$/);
+  assert.equal(cls(g, "wrow").length, 6, "parcels → claude_alpha is hidden, on the phone list too");
+  const t = cls(g, "wall-t")[0];
+  assert.equal(t.textContent, "show all");
+  t.fire("click");
+  assert.equal(saved["fleet.waits.all"], "1");
+  assert.equal(cls(g, "wrow").length, 7);
+  assert.equal(t.textContent, "hide older");
+  assert.doesNotMatch(cls(g, "ws")[0].textContent, /hidden/);
+  const again = await boot(asStale, { hash: "#/mail", storage });
+  assert.equal(cls(cls(again.ids["body-mail"], "waits")[0], "wrow").length, 7, "remembered in this browser");
+});
+
+test("v16.1: with no storage the toggle still works, and a panel with everything hidden says so in one line", async () => {
+  const broken = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+  const { ids } = await boot((s) => { asStale(s); s.agents.forEach((a) => { if (a.awaiting) a.awaiting.forEach((e) => { e.since = "2026-09-20T08:00:00-04:00"; }); }); },
+    { hash: "#/mail", storage: broken });
+  const g = cls(ids["body-mail"], "waits")[0];
+  const note = cls(g, "wnone")[0];
+  assert.equal(note.hidden, false);
+  assert.match(note.textContent, /^All 9 owed letters are older than 7 days: show all to see them\.$/);
+  cls(g, "wall-t")[0].fire("click");
+  assert.equal(note.hidden, true);
+  assert.equal(cls(g, "wrow").length, 7);
+});
+
+// v16.1 (K3): trace one agent's lines: pointing highlights, a click pins, Escape, a second click or empty space clears;
+// the header reads the node's totals; the phone list filters to a tapped name
+const nodeNamed = (g, name, side) => cls(g, "node").filter((n) => cls(n, "n")[0].textContent === name)[side === "right" ? 1 : 0];
+const onIds = (g) => [...new Set(cls(g, "node").filter((n) => /\bon\b/.test(n.className)).map((n) => cls(n, "n")[0].textContent))].sort();
+
+test("v16.1 K3: pointing at a node traces its lines; a click pins it; Escape, a second click or empty space clears it", async () => {
+  const { ids, sandbox } = await boot(asMerged, { hash: "#/mail" });
+  const g = cls(ids["body-mail"], "waits")[0], led = cls(g, "ledger")[0];
+  assert.doesNotMatch(led.className, /tracing/);
+  nodeNamed(g, "dragline").fire("mouseenter");
+  assert.match(led.className, /\btracing\b/);
+  assert.deepEqual(onIds(g), ["claude_sigma", "dragline"]);
+  assert.equal(cls(g, "el").filter((n) => /\bon\b/.test(n.className)).length, 1, "its one label");
+  assert.match(cls(g, "ws")[0].textContent, /^dragline · waiting on 1 · 1 letter · oldest 41m$/);
+  nodeNamed(g, "dragline").fire("mouseleave");
+  assert.doesNotMatch(led.className, /tracing/);
+  nodeNamed(g, "vault").fire("click");
+  nodeNamed(g, "vault").fire("mouseleave");
+  assert.deepEqual(onIds(g), ["claude_sigma", "orchestrator", "vault"], "pinned: it stays when the pointer leaves");
+  assert.equal(nodeNamed(g, "vault").getAttribute("tabindex"), "0", "every node is focusable");
+  nodeNamed(g, "graph").fire("click");
+  assert.deepEqual(onIds(g), ["graph", "trove"], "another node moves the pin");
+  sandbox.winListeners.keydown.forEach((f) => f({ key: "Escape" }));
+  assert.doesNotMatch(led.className, /tracing/);
+  nodeNamed(g, "graph").fire("click");
+  nodeNamed(g, "graph").fire("click");
+  assert.doesNotMatch(led.className, /tracing/, "the same node again clears it");
+  nodeNamed(g, "graph").fire("click");
+  led.fire("click", { target: led });
+  assert.doesNotMatch(led.className, /tracing/, "a click on empty space clears it");
+  nodeNamed(g, "graph").fire("focus");
+  assert.match(led.className, /tracing/, "focus highlights as pointing does");
+  nodeNamed(g, "graph").fire("keydown", { key: "Enter" });
+  nodeNamed(g, "graph").fire("blur");
+  assert.deepEqual(onIds(g), ["graph", "trove"], "Enter pinned it");
+});
+
+test("v16.1 K3: pointing at an edge's label traces that edge and its two ends", async () => {
+  const { ids } = await boot(asMerged, { hash: "#/mail" });
+  const g = cls(ids["body-mail"], "waits")[0];
+  const label = cls(g, "el").find((n) => n.textContent === "1 letter · 56m");
+  label.fire("mouseenter");
+  assert.deepEqual(onIds(g), ["graph", "trove"]);
+  assert.equal(cls(g, "ws")[0].textContent, "graph → trove · 1 letter · 56m");
+});
+
+test("v16.1 K3: a pinned node keeps its hidden edges hidden, and says how many letters are", async () => {
+  const staleDragline = (s) => { asMerged(s); s.agents.find((a) => a.id === "dragline").awaiting[0].since = "2026-09-29T08:00:00-04:00"; };
+  const { ids } = await boot(staleDragline, { hash: "#/mail" });
+  const g = cls(ids["body-mail"], "waits")[0];
+  const sigma = cls(g, "node").find((n) => cls(n, "n")[0].textContent === "claude_sigma");
+  sigma.fire("click");
+  assert.equal(cls(g, "ws")[0].textContent, "claude_sigma · owed by 1 · 1 letter · oldest 4h 20m · 1 older hidden");
+  assert.deepEqual(onIds(g), ["claude_sigma", "vault"], "dragline's edge stays hidden while claude_sigma is pinned");
+});
+
+test("v16.1 K3: the phone list filters to a tapped name, with show everyone", async () => {
+  const { ids } = await boot(asMerged, { hash: "#/mail" });
+  const g = cls(ids["body-mail"], "waits")[0];
+  assert.equal(cls(g, "wrow").length, 7);
+  const name = cls(g, "wn").find((b) => b.textContent === "claude_sigma");
+  name.fire("click");
+  assert.deepEqual(cls(g, "wrow").map((r) => cls(r, "l")[0].textContent), ["vault → claude_sigma", "dragline → claude_sigma"]);
+  const back = cls(g, "wlf")[0];
+  assert.equal(back.hidden, false);
+  assert.match(back.textContent, /claude_sigma.*show everyone/);
+  cls(back, "wn-all")[0].fire("click");
+  assert.equal(cls(g, "wrow").length, 7);
+  assert.equal(back.hidden, true);
+});
