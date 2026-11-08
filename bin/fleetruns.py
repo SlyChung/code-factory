@@ -54,7 +54,7 @@ import unicodedata
 BIN = os.path.dirname(os.path.abspath(__file__))
 
 FIELDS = ("task", "wo", "from", "purpose", "cwd", "user", "changes", "undo", "batch")
-OPTIONAL = ("output", "notify", "id", "kind", "check", "letter")   # v15.2 (K6): letter, the millwright's only
+OPTIONAL = ("output", "notify", "id", "kind", "check", "letter", "refiles")   # v16.5: refiles, its predecessor's R-<n>   # v15.2 (K6): letter, the millwright's only
 # v14 (K4): setup comes in two batches per goal, <goal>-open and <goal>-close; anything else is a fault fix, `fix`
 BATCH_RE = re.compile(r"(?:[a-z0-9]+-)+g[0-9]+-(?:open|close)|fix")
 KINDS = ("environment", "install", "reinstall", "test", "other")
@@ -346,6 +346,9 @@ def parse_bytes(config, name, raw, named=None):
         if os.path.lexists(os.path.join(results_dir(config), fields["output"])):
             raise Invalid("output: %s already exists in %s; the console never overwrites" % (fields["output"], results_dir(config)),
                           "Choose an output: name that is not in %s yet." % results_dir(config))
+    if "refiles" in fields and not re.fullmatch(r"R-[1-9][0-9]*", fields["refiles"]):
+        raise Invalid("refiles: %s is not a request's number" % fields["refiles"],
+                      "Set refiles: to the number of the request this one replaces, as R-57, or remove it.")
     if "notify" in fields and fields["notify"] not in config.agents:
         raise Invalid("notify: %s is not an agent" % fields["notify"], "Set notify: to an agent's stem, or remove it.")
     return {"fields": fields, "block": block, "named": named, "raw": raw, "id": name[:-3]}
@@ -435,11 +438,14 @@ def entries(config, owner=None):
     when it is not, and the lines `factory run` shows for it (preview_lines), or for an invalid one its file written out."""
     folder = queue(config)
     names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+    import runnumbers
+    numbers = runnumbers.ensure(config)           # v16.5: every request numbered at first sight
     out = []
     for name in names:
         path = os.path.join(folder, name)
         entry = {"id": name[:-3], "path": path, "problem": None, "fingerprint": None, "task": None, "from": None,
-                 "user": None, "sudo": False, "purpose": None, "lines": [], "running": None, "batch": None}
+                 "user": None, "sudo": False, "purpose": None, "lines": [], "running": None, "batch": None,
+                 "number": numbers.get(name[:-3]), "refiles": None}
         try:
             req = parse(config, path)
         except Invalid as problem:
@@ -457,6 +463,7 @@ def entries(config, owner=None):
                 entry["lines"] = visible(raw.decode("utf-8", "replace"))[0].rstrip("\n").split("\n")
         else:
             f = req["fields"]
+            entry["refiles"] = f.get("refiles")
             entry.update(fingerprint=fingerprint(req["raw"]), task=f.get("task") or f.get("letter"), user=f["user"], purpose=shown(f["purpose"]),
                          sudo=bool(SUDO_RE.search(req["block"])), lines=preview_lines(req, owner), batch=f["batch"])
             entry["from"] = f["from"]
@@ -467,7 +474,7 @@ def entries(config, owner=None):
         path, named = os.path.join(held, name), mailnames.parse(name)
         out.append({"id": name[:-3], "path": path, "problem": None, "fingerprint": None,
                     "task": named["task"] if named else None, "from": named["sender"] if named else None, "user": None,
-                    "sudo": False, "purpose": None, "running": since(path), "batch": None,
+                    "sudo": False, "purpose": None, "running": since(path), "batch": None, "number": numbers.get(name[:-3]), "refiles": None,
                     "lines": ["%s is being run, or a run that stopped short left it in %s; nothing runs it again from "
                               "here. Move it back into the queue to run it again." % (name[:-3], held)]})
     return out

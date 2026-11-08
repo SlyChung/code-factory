@@ -29,7 +29,7 @@ class EveryCase(unittest.TestCase):
             tree = ast.parse(h.read())
         raised = [n.exc for n in ast.walk(tree) if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)
                   and getattr(n.exc.func, "id", None) == "Invalid"]
-        self.assertEqual(len(raised), 36, "fleetruns' 36 cases")
+        self.assertEqual(len(raised), 37, "fleetruns' 36 cases, and v16.5's refiles:")
         for call in raised:
             with self.subTest(line=call.lineno):
                 self.assertEqual(len(call.args), 2, "Invalid(problem, fix)")
