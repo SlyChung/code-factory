@@ -195,29 +195,30 @@ class Devices:
         return max(0, int(device["expires"] - now))
 
     # ---------------------------------------------------------------- pairing codes and the limit
-    def new_code(self):
-        """-> (code, expiry)."""
+    def new_code(self, days=None):
+        """-> (code, expiry). days: the lifetime the device it adds will have (None: the login's own, or the default)."""
         now = self.clock()
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
         with self.lock:
-            self.codes = {c: t for c, t in self.codes.items() if t > now}
-            self.codes[code] = now + CODE_SECONDS
+            self.codes = {c: v for c, v in self.codes.items() if v[0] > now}
+            self.codes[code] = (now + CODE_SECONDS, days)
             self.code_wrong = 0
         return code, now + CODE_SECONDS
 
     def take_code(self, code):
-        """True once for a code that is outstanding and unexpired; a wrong try counts against every code outstanding."""
+        """-> (True, the lifetime it was made with) once for a code that is outstanding and unexpired, else (False, None);
+        a wrong try counts against every code outstanding."""
         code, now = normal_code(code), self.clock()
         with self.lock:
-            self.codes = {c: t for c, t in self.codes.items() if t > now}
+            self.codes = {c: v for c, v in self.codes.items() if v[0] > now}
             for c in list(self.codes):
                 if hmac.compare_digest(c, code):
-                    del self.codes[c]
-                    return True
+                    days = self.codes.pop(c)[1]
+                    return True, days
             self.code_wrong += 1
             if self.code_wrong >= CODE_TRIES:
                 self.codes, self.code_wrong = {}, 0
-        return False
+        return False, None
 
     def locked(self):
         return self.clock() < self.locked_until

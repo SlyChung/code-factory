@@ -248,6 +248,18 @@ class Pairing(Base):
             self.assertEqual(self.login(code="ZZZZZZZZ")[0], 401)
         self.assertEqual(self.login(code=code)[0], 401)
 
+    def test_a_code_carries_the_lifetime_chosen_on_the_desktop(self):
+        st, _, body = self.http.request("POST", "/api/devices/pair", auth=False, headers={"Cookie": self.desk},
+                                        body=b'{"days": "never"}')
+        code = json.loads(body)["code"]
+        _, h, _ = self.login(code=code, name="phone")
+        self.assertIn("Max-Age=%d" % (400 * DAY), self.attrs(h))
+        self.assertIsNone(self.stored()[1]["expires"])
+
+    def test_the_login_page_reads_the_lifetimes_and_the_default(self):
+        st, _, body = self.http.request("GET", "/api/login-options", auth=False)
+        self.assertEqual((st, json.loads(body)), (200, {"lifetimes": [30, 90, 365, "never"], "device_days": 90}))
+
     def test_a_code_needs_a_logged_in_device(self):
         self.assertEqual(self.http.request("POST", "/api/devices/pair", auth=False, body=b"{}")[0], 401)
 

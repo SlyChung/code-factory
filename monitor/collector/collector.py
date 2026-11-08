@@ -483,8 +483,11 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _protected(raw):
-        """/api/* (except POST /api/login, handled before this is asked) and /events need the cookie."""
+        """/api/* (except POST /api/login, handled before this is asked, and GET /api/login-options) and /events need
+        the cookie."""
         p = unquote(raw)
+        if raw == "/api/login-options":
+            return False
         return raw.startswith("/api/") or p.startswith("/api/") or p == "/events" or raw == "/events"
 
     def _unauthorized(self):
@@ -540,10 +543,14 @@ class Handler(BaseHTTPRequestHandler):
         if name is not None and not isinstance(name, str):
             return self._json(400, {"error": "bad request"})
         try:
-            days = devices_mod.offered(doc["days"]) if "days" in doc else app.device_days
+            days = devices_mod.offered(doc["days"]) if "days" in doc else None
         except ValueError as problem:
             return self._json(400, {"error": str(problem)})
-        ok = token_matches(token, app.token) if token is not None else app.devices.take_code(code)
+        if token is not None:
+            ok, carried = token_matches(token, app.token), None
+        else:
+            ok, carried = app.devices.take_code(code)
+        days = days or carried or app.device_days
         if not ok:
             app.devices.wrong_try()
             return self._json(401, {"error": "unauthorized"})
@@ -567,7 +574,11 @@ class Handler(BaseHTTPRequestHandler):
         if bad:
             return self._json(bad[0], {"error": bad[1]})
         if raw == "/api/devices/pair":
-            code, expires = app.devices.new_code()
+            try:
+                days = devices_mod.offered(doc["days"]) if "days" in doc else None
+            except ValueError as problem:
+                return self._json(400, {"error": str(problem)})
+            code, expires = app.devices.new_code(days)
             return self._json(200, {"code": code, "expires": expires})
         m = DEVICE_ROUTE.match(raw)
         if not m:
@@ -603,6 +614,8 @@ class Handler(BaseHTTPRequestHandler):
         if "%2f" in raw.lower() or "%5c" in raw.lower() or "%00" in raw:
             return self._text(400, "bad path")
         path = unquote(raw)
+        if raw == "/api/login-options":               # v16.4: what the login form offers; nothing secret
+            return self._json(200, {"lifetimes": list(devices_mod.LIFETIMES), "device_days": app.device_days})
         if path == "/api/snapshot":
             if self._device and self._device.get("expires") is None:      # v16.4: a visit renews a lasting device
                 self._refresh = self._cookie(self._secret, devices_mod.NEVER_MAX_AGE)
