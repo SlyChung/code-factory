@@ -1,8 +1,7 @@
 # The mail protocol
 
 **Mail between the agents of a factory: one folder per mailbox, one file per letter.** It is how one agent
-tells another something it cannot act on itself. **It is not a queue, not a build artifact, and not part of
-any component's behaviour.** The folder is the factory's `layout.correspondence`; templates are in
+tells another something it cannot act on itself, **never part of any component's behaviour.** The folder is the factory's `layout.correspondence`; templates are in
 `mail/templates/`.
 
 ## The two hard rules
@@ -29,8 +28,7 @@ forwarded letters included.**
 **Everyone may read the whole mail folder. The sender in a filename you create is your own stem, always:**
 the path is the only record of who sent a thing.
 
-**Never write to another agent's repository or to the vault.** Not a fix, not a typo: send its owner a
-letter. **Read the vault before asking anyone;** a question it answers is not a question, and one it cannot
+**Never write to another agent's repository or to the vault:** send its owner a letter. **Read the vault before asking anyone;** a question it answers is not a question, and one it cannot
 answer tells the vault it is behind.
 
 ## Layout
@@ -52,8 +50,8 @@ makes it. **A subagent has no mailbox;** mail is its trade's, because a disposab
 **`To:` names the agent; the component a letter concerns goes in `Component:`, straight after `To:`.** The
 drain hook quotes only a letter's first lines, and `Asking for:` must stay inside them.
 
-**The folder is not versioned:** nothing is recoverable once deleted. **Anything that must survive belongs
-in a repository;** a letter is a prompt to put it there. **No secrets, credentials or personal data,** and
+**The folder is not versioned:** nothing deleted comes back. **Anything that must survive belongs in a
+repository.** **No secrets, credentials or personal data,** and
 no large output: link to a path instead.
 
 ## Sending a letter
@@ -64,7 +62,8 @@ no large output: link to a path instead.
    (write `t-3`), so a name reads back one way. A run request is named the same way.
 2. **Open with the header block.** Every field is required; `Component:` only when there is one.
 3. **Say what you want the reader to do, near the top.**
-4. **Anchor every claim with a `path:line`.** A claim the reader cannot check is a rumour.
+4. **Anchor every claim with a `path:line`.** A claim the reader cannot check is a rumour. **Name a run request
+   by its number, `R-57`, once it has one,** as a decision is `D-0042` and a task its ID.
 5. **Check the file exists, then poke.**
 
 ```markdown

@@ -63,7 +63,8 @@ named as a letter is. One request is one purpose, one `cwd`, one `user`, in one 
 result, or the owner's reason for denying it, comes back as a letter, with the output's log path, never the
 output. **Tell the orchestrator the order is held on it.** **File it with the Write tool:** the fence checks it as
 you write it and refuses one that cannot run, with the fix; one written by Bash is not checked, and one the console
-finds invalid is denied with its fix.
+finds invalid is denied with its fix. **Every request gets a number, `R-57`, the first time the owner's console
+sees it:** name it so in letters; a refile names the one it replaces in `refiles:`.
 
 ## Decide it yourself
 

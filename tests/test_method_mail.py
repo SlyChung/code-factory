@@ -528,3 +528,30 @@ class TestRunRequestsChecked(unittest.TestCase):
                 self.assertIn("with the Write tool", text)
                 self.assertRegex(text, r"(?i)by Bash is not checked")
                 self.assertIn("denied with", text)
+
+
+class TestRunNumbersNamed(unittest.TestCase):
+    """v16.5 (K2): once a run request has a number, letters refer to it as R-57. The protocol lists it with the other
+    references a letter may use; the trades' charter and the run-request page say it in one line; the template carries
+    the optional refiles: field. The mailroom's own reading of a name never takes R-57 for a task."""
+
+    def test_the_protocol_the_charter_and_the_page(self):
+        protocol = " ".join((MAIL / "PROTOCOL.md").read_text().split())
+        self.assertIn("`R-57`", protocol)
+        self.assertIn("`D-0042`", protocol)
+        self.assertLess(words(MAIL / "PROTOCOL.md"), PAGE_WORDS)
+        for path in (REPO / "agents" / "trade" / "charter.md", METHOD / "how-the-factory-works.md"):
+            text = " ".join(path.read_text().split())
+            with self.subTest(page=path.name):
+                self.assertIn("`R-57`", text)
+
+    def test_the_template_names_refiles(self):
+        tpl = (MAIL / "templates" / "run-request.md").read_text()
+        self.assertIn("refiles: <", tpl)
+
+    def test_the_mailroom_never_reads_r_57_as_a_task(self):
+        import re
+        src = (REPO / "mailroom" / "mailroom.py").read_text()
+        task_re = re.compile(re.search(r'TASK_RE = re\.compile\(r"(.+?)"\)', src).group(1))
+        self.assertIsNone(task_re.fullmatch("r-57"))
+        self.assertIsNone(task_re.search("see R-57 and D-0042".lower()))
