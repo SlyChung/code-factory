@@ -522,6 +522,44 @@ class TestChangelogV16_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
+class TestChangelogV16_6(unittest.TestCase):
+    """v16.6: progress words that agree, and lanes that say what each agent is on. No agent's files change: no
+    manifest."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v16.6\n", 1)[1].split("\n## v16.5\n", 1)[0] if "\n## v16.6\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v16.6", "2026-11-10")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-10 factory: v16\.6 \| Progress words that agree, and lanes that say what each "
+                               r"agent is on \| kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_the_snapshot_stuck_the_estimate_the_lane_line_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v16.6 section above ## v16.5")
+        for heading in ("### What v16.6 is", "### Defaults taken, each reversible", "### Upgrading from v16.5"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("snapshot", "`board` event", "once a minute", "waiting on a stale agent", "in a loop",
+                       "`#/lanes/<agent>`", "red segment", "whatever its state", "no figure yet", "165 × 0",
+                       "since the ledger began", "the task and its work order", "the activity", "oldest letter",
+                       "run request", "idle since", "subagent", "no path", "`factory apply kit v16.6`", "`factory verify`",
+                       "restart the monitor", "no `upgrades/v16.6.toml`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest_for_v16_6(self):
+        self.assertFalse((UPGRADES / "v16.6.toml").exists())
+
+
 class TestChangelogV16_5(unittest.TestCase):
     """v16.5: every run request has a number. A charter line arrives with the kit checkout; no agent's settings change:
     no manifest."""
