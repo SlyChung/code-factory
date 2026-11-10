@@ -38,6 +38,7 @@ import mail_source       # noqa: E402
 import agent_ingest      # noqa: E402
 import datastack_source  # noqa: E402
 import board_source      # noqa: E402
+import lane_line         # noqa: E402
 import efficiency_source  # noqa: E402
 import base_export       # noqa: E402
 import health_source     # noqa: E402
@@ -105,6 +106,7 @@ class App:
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
+        self._lanes = {}      # v16.6 (K2): {agent id: what its lane says it is on}; first, as the Fleet emits while built
         # v16.4: the remembered devices (<tools_dir>/monitor/devices.json; None: in memory only), the one more host the
         # collector answers (monitor.public_host, through Tailscale Serve; None: localhost only, as before), and a new
         # device's default lifetime (monitor.device_days)
@@ -162,7 +164,48 @@ class App:
     def _fleet_event(self, event, data):
         if self.history is not None:
             self.history.observe(event, data)
+        if event == "agent" and isinstance(data, dict):
+            data = self._with_line(data)
         self.broadcast(event, data)
+
+    def _with_line(self, a):
+        """v16.6 (K2): the agent object with its lane's line (`on`), when there is one."""
+        with self.lock:
+            line = self._lanes.get(a.get("id"))
+        return dict(a, on=dict(line)) if line is not None else a
+
+    def agents(self):
+        """The fleet's agents, each with its lane's line (v16.6)."""
+        return [self._with_line(a) for a in self.fleet.agents()]
+
+    def lane_lines(self):
+        """v16.6 (K2): {agent id: line} from what the collector already reads: the Efficiency source's spans and work
+        packages, the board's tasks and run queue, the letters scan, the ledger's last hours and the conformance notes."""
+        rec = getattr(self.efficiency, "records", None) or {}       # a part without records (a test's stand-in): none
+        tasks, waiting, vault = {}, [], None
+        if self.board is not None and hasattr(self.board, "tasks"):
+            tasks = self.board.tasks()
+            code, doc = self.board.board_doc()
+            waiting = doc.get("queue") or [] if code == 200 else []
+            vault = self.board.vault
+        last = self.letters.last if self.letters is not None and self.letters.status().get("ok") else None
+        now = self.clock()
+        ledger = self.history.ledger_rows(now - lane_line.LEDGER_SECONDS) if self.history is not None else []
+        return lane_line.build(self.fleet.agents(), active=rec.get("active") or {}, tasks=tasks, roster=site.SITE.types,
+                               work_packages=rec.get("letters") or [], inbox=lane_line.inbox_of((last or {}).get("verdicts")),
+                               waiting=waiting, ledger=ledger, conformance=lane_line.conformance_times(vault), now=now,
+                               iso=self.iso)
+
+    def poll_lanes(self):
+        """v16.6 (K2): rebuild the lanes' lines; an `agent` event for each agent whose line changed."""
+        lines = self.lane_lines()
+        with self.lock:
+            changed = {i for i, line in lines.items() if self._lanes.get(i) != line}
+            self._lanes = {i: dict(line) for i, line in lines.items()}
+        if changed:
+            for a in self.fleet.agents():
+                if a.get("id") in changed:
+                    self.broadcast("agent", self._with_line(a))
 
     def history_loop(self, interval=history_store.TICK):
         while not self.stop.wait(interval):
@@ -231,6 +274,10 @@ class App:
             else:
                 with self.lock:
                     self.failing.pop(name, None)
+        try:
+            self.poll_lanes()                 # v16.6 (K2): after the board and the Efficiency source it reads
+        except Exception as e:                # the type only
+            sys.stderr.write("lanes failed: %s\n" % type(e).__name__)
 
     def _board_changed(self):
         """v16.6 (K1): a `board` event when the documents' snapshot changed since the last one sent, so the Board and the
@@ -362,7 +409,7 @@ class App:
             sources["mail"] = self.mail.status()
         if self.letters is not None:
             sources["letters"] = self.letters.status()
-        return {"now": self.iso(self.clock()), "factory": site.SITE.block(), "agents": self.fleet.agents(), "usage": usage,
+        return {"now": self.iso(self.clock()), "factory": site.SITE.block(), "agents": self.agents(), "usage": usage,
                 "mail": self.messages(),
                 "data_stack": data_stack, "sources": sources}
 

@@ -454,7 +454,20 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
   "Letters awaiting a reply" and "Owed spans". There is no new SSE event.
 - Mail health: `GET /api/health`, see "Mail health". No SSE event: the page reads it when the Health screen opens and
   every 10 minutes while it is shown.
-- The board (v11): `GET /api/board` and `GET /api/roadmap`, see "The board". No SSE event.
+- The board (v11): `GET /api/board` and `GET /api/roadmap`, see "The board". v16.6: SSE `board` `{snapshot}` when a
+  build changes what the two documents say (once per change), so both screens read the same build.
+- A lane's line (v16.6, K2): each agent in the snapshot and in its `agent` events carries `on`: `{task, wo, stage,
+  activity, activity_since, activity_last, letter: {slug, sender}, run: {number}, idle_since}` (each null when it does
+  not apply), rebuilt after each board build (`collector/lane_line.py`), an `agent` event sent for each agent whose line
+  changed. Most specific first: a trade's, the orchestrator's or the vault's active task at now (the Efficiency
+  source's spans, `efficiency_records.task_at`), the inspector's the task of its newest conformance note on a task not
+  done; the task's newest order (its last `orders:` entry); the stage, `tests` or `code`, from the newest work package
+  about the task in the agent's mailbox (the board holds no stage). With no task, the oldest letter still in its
+  mailbox, by its name's slug and sender; else its newest waiting run request; else, idle or offline, `idle_since` (its
+  last task's end, else its state's start; a working agent is never called idle). `activity`: the ledger's activity for its last active minute in words, with the first and
+  last minutes of that run (same activity, no more than 5 minutes apart), from the last 6 hours. A subagent's line is
+  its parent's task line (task, order, stage) with its own activity. Only IDs, words and times: never a path, a letter's text or a tool's arguments.
+  Without the board (`--no-board`) there is no line. The session's own task (`task`) is unchanged.
 
 ## The board (v11)
 
@@ -473,10 +486,14 @@ link out of the vault is named (`a link out of the vault, not read`) and not rea
   handled, now, sources: {board}}`. `goal`: the current phase (`working` or `ready for review`), `{id, title, state,
   target, after, started, accomplished, progress: {done, in_progress, held, to_do, total, pct}, week (the change in
   pct since 7 days ago, or null), first_hold, signoff ({mail_id} while ready for review), requirements, broken}`.
+  v16.6: `progress` adds `stuck` (the tasks whose first hold is a loop or a stale agent, whatever their state: the
+  summary's stuck), and `held` counts the held tasks not stuck. Both documents carry `snapshot`, the build's stamp (a
+  hash of their content without `now`).
   A task, in rank order: `{id, title, type (task | chore), component, state, rank, orders (while claimed, held or
   proposed done), owners, holds, broken, requirements: [{id, text, owner_run, result, replaced_by, commit}], builds:
   [{page, block, state}], replaces, waits_for}`. A result is `passing`, `failing`, `pending`, `owner run`, `replaced`
-  or null (no record). `summary: {tasks, you, stuck, others, moving, broken}`, each task counted by its first hold; `broken` counts the
+  or null (no record). `summary: {tasks, you, stuck, stale, loop, stale_agents, loop_agents, others, moving, broken}`, each
+  task counted by its first hold (v16.6: `stuck` is `stale` plus `loop`, each with the agents it names); `broken` counts the
   phase on screen, and `broken_elsewhere: [{task, goal, requirements}]` lists the breaks in other phases.
 - A hold, in order you, loop, stale, then the others oldest first: `{kind: you, source: letter, mail_id, letter, since,
   sender, wo, subject}` (an owed letter in the owner's mailbox whose name carries the task's ID; the subject is read

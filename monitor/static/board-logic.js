@@ -141,7 +141,7 @@
     { key: "done", cls: "seg-done", text: "done" },
     { key: "in_progress", cls: "seg-prog", text: "in progress" },
     { key: "stuck", cls: "seg-stuck tone-stuck", text: "stuck: waiting on a stale agent or in a loop, whatever its state" },
-    { key: "held", cls: "seg-held tone-you", text: "held, not stuck (amber when on you)" },
+    { key: "held", cls: "seg-held tone-you", text: "held, not stuck" },
     { key: "to_do", cls: "seg-todo", text: "to do" }];
   function legend() { return LEGEND.map(function (l) { return { key: l.key, cls: l.cls, text: l.text }; }); }
   function laneHref(agent) { return "#/lanes/" + encodeURIComponent(agent); }

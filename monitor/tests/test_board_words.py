@@ -49,7 +49,7 @@ class Snapshot(Board):
         t.write_meter()
         app = t.app(clock=self.clock, board=self.source())
         sent = []
-        app.broadcast = lambda event, data: sent.append((event, data))
+        app.broadcast = lambda event, data: sent.append((event, data)) if event == "board" else None   # K2's agents aside
         app.poll_board()
         stamp = app.board.board_doc()[1]["snapshot"]
         self.assertEqual(sent, [("board", {"snapshot": stamp})], "the first build is news")

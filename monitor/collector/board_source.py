@@ -468,6 +468,7 @@ class BoardSource:
         self.crew = crew if crew is not None else (crew_of(config) if config is not None else {})
         self.lock = threading.Lock()
         self._built = None        # (time, board doc, roadmap doc)
+        self._tasks = {}          # v16.6: every task's state and orders, from the last build (the lanes' lines)
         self.inputs = lambda: ((), (), ())   # -> (letters verdicts, loops, agents): set by the collector
 
     def _today(self):
@@ -480,6 +481,7 @@ class BoardSource:
             doc = {"error": "no vault folder"}
             return now, doc, doc
         v = read_vault(self.vault, self.decisions)
+        self._tasks = {tid: {"state": t["state"], "orders": list(t["orders"])} for tid, t in v["tasks"].items()}
         problems = Problems()
         problems.named = list(v["problems"])
         waiting, handled = read_queue(self.queue_dir, self.config, today, problems) if self.config is not None else ([], [])
@@ -515,6 +517,11 @@ class BoardSource:
         board.update(now=iso, snapshot=stamp)
         roadmap.update(now=iso, snapshot=stamp)
         return now, board, roadmap
+
+    def tasks(self):
+        """v16.6 (K2): {task: {state, orders}} for every task the last build read."""
+        with self.lock:
+            return dict(self._tasks)
 
     def snapshot(self):
         """v16.6: the stamp of the documents built last (None before the first build, or with no vault)."""

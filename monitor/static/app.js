@@ -698,7 +698,8 @@
     o = { a: a, tickSig: "" };
     o.root = el("div", "lane");
     o.nm = el("span", "nm"); o.km = el("span", "km");
-    o.who = append(el("div", "who"), [o.nm, o.km]);
+    o.on = el("span", "on"); o.on.hidden = true; o.onSig = null;   // v16.6 (K2): what the agent is on
+    o.who = append(el("div", "who"), [o.nm, o.km, o.on]);
     o.tl = el("div", "track-l"); o.tl.setAttribute("aria-hidden", "true");
     o.grid = el("span", "grid-l"); o.segs = el("span", "segs"); o.ticks = el("span", "ticks-h"); o.bins = el("span", "bins");
     o.owe = el("span", "owes");                  // item 7: the 3 px "owed a reply" band along the bottom of the track
@@ -721,6 +722,22 @@
     l.lanes[a.id] = o;
     return o;
   }
+  // v16.6 (K2): the line under the name (L.laneLine), rebuilt only when its words change
+  function drawOn(o, a, now) {
+    var line = L.laneLine(a.on, now, cur ? cur.offsetMin : 0);
+    var sig = line ? JSON.stringify(line.parts) : "";
+    if (sig === o.onSig) return;
+    o.onSig = sig;
+    o.on.textContent = "";
+    o.on.hidden = !line;
+    if (!line) return;
+    line.parts.forEach(function (p) {
+      var n;
+      if (p.href) { n = el("a", "on-task", p.text); n.setAttribute("href", p.href); }
+      else n = p.cls ? el("span", p.cls, p.text) : document.createTextNode(p.text);
+      o.on.appendChild(n);
+    });
+  }
   function updateLane(o, a, nested, now, win) {
     var m = vm(a, now);
     syncChips(o.aws, chipsOf(a));
@@ -732,6 +749,7 @@
     attr(o.root, "aria-label", a.name + ", " + STATE_LABEL[m.st].toLowerCase());
     setText(o.nm, a.name);
     setText(o.km, (KIND_LABEL[a.kind] || a.kind) + " · " + (a.model || ""));
+    drawOn(o, a, now);
     setText(o.stLabel, STATE_LABEL[m.st]);
     setText(o.tool, L.longRun(a, now) && !removing[a.id] ? "" : (a.tool || "")); // "running <tool> <age>" names it already
     setText(o.age, ageFor(a, now, "lanes"));

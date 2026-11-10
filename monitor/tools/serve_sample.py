@@ -7,7 +7,7 @@ samples' roster and owner, read from the samples themselves, which the page name
 scripted, deterministic sequence of events built from that sample. Binds 127.0.0.1 only.
 Writes no file, ever.
 
-    python3 tools/serve_sample.py [--port 8765] [--replay-interval 3] [--enable-handled] [--scenario subagents]
+    python3 tools/serve_sample.py [--port 8765] [--replay-interval 3] [--enable-handled] [--scenario subagents|long-tool|context|lanes]
 
 POST /api/mail/{id}/handled is BUILT but OFF by default: without --enable-handled it answers
 403 {"error": "handled POST is disabled"} and changes nothing. With it, a body {"handled": true|false} updates the
@@ -24,6 +24,10 @@ reconnect to see it again. --replay-interval scales its timing (3 = the nominal 
 --scenario long-tool (stage 1) plays one long tool call the same way (protocol v1.3 wire lines through the real Fleet):
 the sample's second trade started `Bash` 130 s before the page opened and has sent nothing since, so it reads "running Bash 2m 10s"
 (working, not stale) beside the sample's stale `pdf_extract`; 20 s in, the call ends and the agent goes idle.
+
+--scenario lanes (v16.6) sends the sample's agents once as `agent` events, each with the line its lane says it is on
+(`on`), built by the collector's own lane_line.build from invented inputs (the board sample's tasks and queue, a work
+package, a letter waiting, a conformance note, a few ledger minutes).
 
 --moment history (stage 4) serves the snapshot at the history sample's moment: every time in the sample snapshot
 (agents, their 15-minute histories, mail) moved so its `now` is Sun 11 Oct 19:18:04, and its usage replaced by the
@@ -293,7 +297,7 @@ def build_script(sample):
             usage_update, mail_arrives, subagent_removed, reset_and_heartbeat]
 
 
-SCENARIOS = ("subagents", "long-tool", "context")
+SCENARIOS = ("subagents", "long-tool", "context", "lanes")
 # (agent id, context_tokens or None, context_limit) as the v2 Lanes reference shows them; the second memory agent is
 # not in the reference
 CONTEXT_FIGURES = (("vault", 256000, 400000), ("orchestrator", 164000, 400000), ("inspector", 112000, 400000),
@@ -403,6 +407,37 @@ def build_context_scenario(sample, scale=1.0):
             a.update({k: built[a["id"]][k] for k in CONTEXT_KEYS})
             out.append((0.3 * scale, "agent", a))
     return out
+
+
+def build_lanes_scenario(sample, scale=1.0):
+    """v16.6 (K2): the sample's agents, each with the line its lane says it is on, built by the collector's own
+    lane_line.build from invented inputs: the board sample's tasks and run queue, a work package, a letter waiting, a
+    conformance note and a few ledger minutes. Sent once as `agent` events; nothing else about the agents changes."""
+    import lane_line
+    base = datetime.datetime.fromisoformat(sample["now"])
+    now, tz = base.timestamp(), base.tzinfo
+    with open(os.path.join(SAMPLE_BOARD, "sample-board.json"), "rb") as f:
+        board = json.loads(f.read().decode("utf-8"))
+    tasks = {t["id"]: {"state": t["state"], "orders": t["orders"]} for t in board["tasks"]}
+    vault, orch, insp = ROSTER[:3]
+    roster = {vault: "vault", orch: "orchestrator", insp: "inspector", TRADE_A: "trade", TRADE_B: "trade"}
+    active = {TRADE_A: [(now - 3 * 3600, None, "clock-t10")], orch: [(now - 5400, None, "clock-t4")]}
+    packages = [{"box": TRADE_A, "tasks": ["clock-t10"], "ask": "a work package: the tests stage", "t": now - 3 * 3600},
+                {"box": TRADE_A, "tasks": ["clock-t10"], "ask": "a work package: the code stage", "t": now - 1800}]
+    inbox = [{"box": TRADE_B, "name": "2026-10-28-%s-clock-t9-old-test-list.md" % TRADE_A}]
+    minute = int(now // 60)
+    ledger = [{"minute": minute - m, "agent": who, "sub": sub, "activity": act} for who, sub, act, ms in (
+        (TRADE_A, "", "code", range(1, 13)), (TRADE_B, "", "mail", range(2, 5)), (orch, "", "mail", range(1, 3)),
+        (insp, "", "review", range(1, 9)), (vault, "", "spec", range(3, 20)))
+        for m in ms]
+    for a in sample["agents"]:
+        if a.get("kind") == "subagent":
+            ledger += [{"minute": minute - m, "agent": a["parent"], "sub": a["name"], "activity": "tests"} for m in range(1, 5)]
+    lines = lane_line.build(sample["agents"], active=active, tasks=tasks, roster=roster, work_packages=packages,
+                            inbox=inbox, waiting=board.get("queue") or [], ledger=ledger,
+                            conformance={"clock-t4": now - 600}, now=now,
+                            iso=lambda t: datetime.datetime.fromtimestamp(t, tz).isoformat())
+    return [(0.3 * scale, "agent", dict(copy.deepcopy(a), on=lines[a["id"]])) for a in sample["agents"]]
 
 
 def moved(sample, new, usage=False):
@@ -823,6 +858,8 @@ class Handler(BaseHTTPRequestHandler):
             timeline = build_long_tool_scenario(srv.sample, interval / REPLAY_INTERVAL)
         elif srv.scenario == "context":
             timeline = build_context_scenario(srv.sample, interval / REPLAY_INTERVAL)
+        elif srv.scenario == "lanes":
+            timeline = build_lanes_scenario(srv.sample, interval / REPLAY_INTERVAL)
         next_step_at = t0 + (timeline[0][0] if timeline is not None else interval)
         next_ping_at = t0 + ping_every
         i = 0

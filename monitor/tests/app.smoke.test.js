@@ -2088,3 +2088,34 @@ test("v16.6: the Roadmap carries the Board's key for its bars", async () => {
   await b.settle();
   assert.match(text(cls(rm(b.ids), "bd-key")[0]), /stuck: waiting on a stale agent or in a loop, whatever its state/);
 });
+
+// ---------------------------------------------------------------- v16.6 (K2): each lane says what its agent is on
+test("v16.6: a lane's line under the agent's name, its task linked to the Board; the session's own task as before", async () => {
+  const on = { task: "clock-t4", wo: "job-12", stage: "tests", activity: "writing tests", activity_since: null, activity_last: null,
+    letter: null, run: null, idle_since: null };
+  const b = await boot((snap) => { snap.agents.find((a) => a.id === "parcels").on = on; }, { hash: "#/lanes" });
+  await b.settle();
+  const lane = cls(b.ids["body-lanes"], "lane").find((n) => /^parcels,/.test(n.attrs["aria-label"] || ""));
+  const line = cls(lane, "on")[0];
+  assert.ok(line, "a line in the lane");
+  assert.ok(cls(lane, "who")[0].all((n) => n === line).length, "under the agent's name");
+  assert.equal(text(line), "clock-t4 · job-12 · tests · writing tests");
+  assert.equal(line.all((n) => n.tag === "a")[0].attrs.href, "#/board/clock-t4");
+  assert.equal(text(cls(lane, "task")[0]), "no active task", "the session's own task list shows as before");
+  const vault = cls(b.ids["body-lanes"], "lane").find((n) => /^vault,/.test(n.attrs["aria-label"] || ""));
+  assert.equal(text(cls(vault, "task")[0]), "Reconcile vault index after TOYWORKS docs restructure");
+  assert.equal(cls(vault, "on")[0].hidden, true, "no line from the collector: none shown");
+});
+
+test("v16.6: an agent event carrying a new line redraws it in place", async () => {
+  const b = await boot(null, { hash: "#/lanes", es: true });
+  await b.settle();
+  b.es().open();
+  const a = JSON.parse(JSON.stringify(snapshot.agents.find((x) => x.id === "parcels")));
+  a.on = { task: null, wo: null, stage: null, activity: null, activity_since: null, activity_last: null,
+    letter: { slug: "store-question", sender: "vault" }, run: null, idle_since: null };
+  b.es().emit("agent", a);
+  b.advance(1);
+  const lane = cls(b.ids["body-lanes"], "lane").find((n) => /^parcels,/.test(n.attrs["aria-label"] || ""));
+  assert.equal(text(cls(lane, "on")[0]), "answering store-question from vault");
+});
