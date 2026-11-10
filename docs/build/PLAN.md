@@ -378,7 +378,7 @@ Built ahead, stacked on v16.5's local branch; moved onto `main` when v16.5 is me
 - [x] K1 · One snapshot for the Board and the Roadmap, both redrawn on its event; "stuck" said one way (the summary's
       two kinds, the bar's red segment, the key); no rate, no estimate.
 - [x] K2 · Each lane's line: its task, work order and stage, or its letter, its run request or idle; the activity now.
-- [ ] Release: the CHANGELOG's v16.6 entry, screenshots of the Board, the Roadmap and the Lanes.
+- [x] Release: the CHANGELOG's v16.6 entry, screenshots of the Board, the Roadmap and the Lanes.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
