@@ -329,6 +329,9 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
 
 
 # ------------------------------------------------------------------ what a phase will cost (K7)
+NO_FIGURE = "no figure yet (no requirement proven since the ledger began)"
+
+
 def estimate(n, weeks, f):
     """n: a goal's requirements (None: its tasks are not written yet); weeks: the last four complete weeks'
     [(weighted, proven)]; f: the fit. -> {label: "estimate", n, per_req, tokens, range: [lo, hi], share_pct, weeks} or
@@ -337,8 +340,8 @@ def estimate(n, weeks, f):
         return {"label": "estimate", "text": "not broken down yet"}
     w = sum(x for x, _ in weeks)
     p = sum(k for _, k in weeks)
-    if not p:
-        return {"label": "estimate", "text": "no requirement proven in the last four weeks to price it"}
+    if not p or not w:            # v16.6 (K1): no rate, no estimate: never a product with 0
+        return {"label": "estimate", "text": NO_FIGURE}
     per = w / p
     each = [x / k for x, k in weeks if k]
     tokens = n * per

@@ -1009,6 +1009,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-board .seg-prog { background: repeating-linear-gradient(135deg, var(--good) 0 3px, color-mix(in oklab, var(--good) 30%, transparent) 3px 6px); }
 #view-board .seg-held { background: repeating-linear-gradient(135deg, currentColor 0 3px, color-mix(in oklab, currentColor 25%, transparent) 3px 6px); }
 #view-board .seg-held.tone-other { color: var(--off); }
+#view-board .seg-stuck { background: var(--stale); }
 #view-board .seg-todo { background: var(--track); }
 #view-board .bd-banner { margin: 16px var(--gutter) 0; padding: 14px 18px; border: 2px solid var(--wait);
   background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--wait) 16%, var(--row)) 0 8px, var(--row) 8px 16px); }
@@ -1147,6 +1148,10 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-roadmap .seg-prog { background: repeating-linear-gradient(135deg, var(--good) 0 3px, color-mix(in oklab, var(--good) 30%, transparent) 3px 6px); }
 #view-roadmap .seg-held { background: repeating-linear-gradient(135deg, currentColor 0 3px, color-mix(in oklab, currentColor 25%, transparent) 3px 6px); }
 #view-roadmap .seg-held.tone-other { color: var(--off); }
+#view-roadmap .seg-stuck { background: var(--stale); }
+#view-roadmap .bd-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+#view-roadmap .bd-ki { display: inline-flex; align-items: center; gap: 6px; }
+#view-roadmap .bd-sw { display: inline-block; width: 14px; height: 10px; }
 #view-roadmap .seg-todo { background: var(--track); }
 #view-roadmap .bd-pct { font-family: var(--font-mono); font-size: 15px; font-weight: 700; min-width: 3.5em; text-align: right; }
 #view-roadmap .bd-under { margin: 6px 0 0; font-size: 13px; color: var(--muted); }

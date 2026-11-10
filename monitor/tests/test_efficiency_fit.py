@@ -139,4 +139,5 @@ class Estimate(unittest.TestCase):
 
     def test_not_broken_down_yet_and_no_rate_yet(self):
         self.assertEqual(E.estimate(None, self.WEEKS, self.FIT), {"label": "estimate", "text": "not broken down yet"})
-        self.assertEqual(E.estimate(10, [(1e6, 0)], self.FIT)["text"], "no requirement proven in the last four weeks to price it")
+        # v16.6 (K1): one wording for no rate, whichever way it has none
+        self.assertEqual(E.estimate(10, [(1e6, 0)], self.FIT)["text"], E.NO_FIGURE)

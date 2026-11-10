@@ -153,6 +153,7 @@ class App:
         # The board and the roadmap (v11): a board_source.BoardSource, given the letters' verdicts and loops and the
         # fleet's agents. None = off: GET /api/board and /api/roadmap answer 503.
         self.board = board
+        self._board_sent = None          # v16.6: the snapshot the last `board` event carried
         if board is not None:
             board.inputs = self._board_inputs
         # v15: the Efficiency screen (efficiency_source.EfficiencySource), or None: GET /api/efficiency answers 503
@@ -220,6 +221,8 @@ class App:
                 continue
             try:
                 part.poll()
+                if name == "board":
+                    self._board_changed()
             except Exception as e:     # the type only: never a note's name or content
                 sys.stderr.write("%s failed: %s\n" % (name, type(e).__name__))
                 with self.lock:
@@ -228,6 +231,14 @@ class App:
             else:
                 with self.lock:
                     self.failing.pop(name, None)
+
+    def _board_changed(self):
+        """v16.6 (K1): a `board` event when the documents' snapshot changed since the last one sent, so the Board and the
+        Roadmap redraw from the same build."""
+        stamp = self.board.snapshot() if hasattr(self.board, "snapshot") else None
+        if stamp is not None and stamp != self._board_sent:
+            self._board_sent = stamp
+            self.broadcast("board", {"snapshot": stamp})
 
     def failing_sources(self):
         """v15.1: the polled parts failing now, for Health: [{source, since (ISO, its first failure), error (the type)}]."""

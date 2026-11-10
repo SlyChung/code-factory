@@ -30,6 +30,7 @@
       if (seq !== S.seq) return;
       if (!d || !Array.isArray(d.tasks)) throw new Error("bad board document");
       S.doc = d; S.state = "ok"; S.error = null;
+      if (S.ctx && d.snapshot) S.ctx.latest = d.snapshot;     // v16.6: the newest build either screen has heard of
       if (S.fresh && d.tasks.length && !S.want) S.open[d.tasks[0].id] = true;   // a fresh visit opens the first row
       S.fresh = false;
       render();
@@ -40,6 +41,9 @@
     });
     render();
   }
+
+  // v16.6 (K1): this screen's copy is older than the build the Board, the Roadmap or the collector's event last named
+  function behind(ctx) { return !!(S.doc && ctx && ctx.latest && S.doc.snapshot !== ctx.latest); }
 
   function body() { return document.getElementById("body-board"); }
   function viewShown() { var v = document.getElementById("view-board"); return !!v && !v.hidden; }
@@ -83,15 +87,27 @@
     var line = el("p", "bd-summary");
     B.summary(d).forEach(function (part, i) {
       if (i) line.appendChild(document.createTextNode(" · "));
-      line.appendChild(el("span", "tone-" + part.tone, part.text));
+      var span = el("span", "tone-" + part.tone, part.text);
+      if (part.agents && part.agents.length) {           // v16.6: the agents a kind of stuck names, each to its lane
+        span.appendChild(document.createTextNode(" ("));
+        part.agents.forEach(function (a, j) {
+          if (j) span.appendChild(document.createTextNode(", "));
+          span.appendChild(link(B.laneHref(a), "bd-lane", a));
+        });
+        span.appendChild(document.createTextNode(")"));
+      }
+      line.appendChild(span);
     });
+    return append(n, [line, barKey()]);
+  }
+
+  function barKey() {               // v16.6: one key for both screens, saying what each segment counts
     var key = el("p", "bd-key");
-    [["seg-done", "done"], ["seg-prog", "in progress"], ["seg-held tone-you", "held on you"],
-      ["seg-held tone-stuck", "held: loop or stale"], ["seg-held tone-other", "held on others"], ["seg-todo", "to do"]].forEach(function (k) {
-      var sw = el("span", "bd-sw " + k[0]); sw.setAttribute("aria-hidden", "true");
-      key.appendChild(append(el("span", "bd-ki"), [sw, k[1]]));
+    B.legend().forEach(function (k) {
+      var sw = el("span", "bd-sw " + k.cls); sw.setAttribute("aria-hidden", "true");
+      key.appendChild(append(el("span", "bd-ki"), [sw, k.text]));
     });
-    return append(n, [line, key]);
+    return key;
   }
 
   function banner(g, day) {
@@ -330,7 +346,12 @@
     show: function (ctx, id) {
       S.ctx = ctx;
       if (id) { S.open[id] = true; S.want = id; }
-      if (!S.doc || S.state === "fail" || !S.readAt || ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc(); else render();
+      if (!S.doc || S.state === "fail" || !S.readAt || ctx.mono() - S.readAt >= RELOAD_MS || behind(ctx)) fetchDoc(); else render();
+    },
+    // v16.6 (K1): the collector's `board` event, or the other screen's read, named a newer build: read it now if shown
+    changed: function (ctx) {
+      S.ctx = ctx;
+      if (viewShown() && behind(ctx)) fetchDoc();
     },
     tick: function (ctx) {
       S.ctx = ctx;
@@ -339,6 +360,6 @@
     hide: function () {},
     redraw: function () { if (S.doc && viewShown()) render(); },
     // shared with the Roadmap screen, so the current phase's bar and hold read the same on both
-    parts: { progressBar: progressBar, holdNode: holdNode }
+    parts: { progressBar: progressBar, holdNode: holdNode, barKey: barKey }
   };
 })();

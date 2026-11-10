@@ -38,6 +38,7 @@
       if (seq !== S.seq) return;
       if (!d || !Array.isArray(d.goals)) throw new Error("bad roadmap document");
       S.doc = d; S.state = "ok"; S.error = null;
+      if (S.ctx && d.snapshot) S.ctx.latest = d.snapshot;     // v16.6: the newest build either screen has heard of
       render();
     }).catch(function (e) {
       if (seq !== S.seq) return;
@@ -46,6 +47,9 @@
     });
     render();
   }
+
+  // v16.6 (K1): this screen's copy is older than the build the Board, the Roadmap or the collector's event last named
+  function behind(ctx) { return !!(S.doc && ctx && ctx.latest && S.doc.snapshot !== ctx.latest); }
 
   function body() { return document.getElementById("body-roadmap"); }
   function viewShown() { var v = document.getElementById("view-roadmap"); return !!v && !v.hidden; }
@@ -85,7 +89,8 @@
       group.appendChild(btn);
     });
     var note = el("p", "rm-legend", "Oldest first. Accomplished by the day it was signed off, the current phase at Now, planned along after:.");
-    return append(n, [group, note]);
+    var P = parts();
+    return append(n, [group, note, P && P.barKey ? P.barKey() : null]);     // v16.6: the bars' key, the Board's
   }
 
   function marker(m) {
@@ -175,7 +180,12 @@
   window.FleetRoadmap = {
     show: function (ctx) {
       S.ctx = ctx;
-      if (!S.doc || S.state === "fail" || !S.readAt || ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc(); else render();
+      if (!S.doc || S.state === "fail" || !S.readAt || ctx.mono() - S.readAt >= RELOAD_MS || behind(ctx)) fetchDoc(); else render();
+    },
+    // v16.6 (K1): the collector's `board` event, or the other screen's read, named a newer build: read it now if shown
+    changed: function (ctx) {
+      S.ctx = ctx;
+      if (viewShown() && behind(ctx)) fetchDoc();
     },
     tick: function (ctx) {
       S.ctx = ctx;

@@ -1582,7 +1582,8 @@ test("Board: draws the sample's current phase from /api/board, its rows in rank 
   await settle();
   assert.ok(fetches.includes("/api/board"));
   const t = text(bd(ids));
-  assert.match(t, /phase 2 of 4 · 9 tasks · 2 waiting on you · 0 stuck · 3 waiting on others · 2 moving · 1 broken/);
+  // v16.6 (K1): "stuck" said two ways
+  assert.match(t, /phase 2 of 4 · 9 tasks · 2 waiting on you · 0 waiting on a stale agent · 0 in a loop · 3 waiting on others · 2 moving · 1 broken/);
   assert.match(t, /clock-g2The store commits each ticktarget Nov 2026 · working since 2026-10-05/);
   assert.match(t, /22%2 of 9 tasks done · 3 in progress · 2 held · 2 to do · no figure for this week/);
   assert.match(t, /Broken after done: clock-t2-r1/);
@@ -1987,4 +1988,103 @@ test("v16.1 K3: the phone list filters to a tapped name, with show everyone", as
   cls(back, "wn-all")[0].fire("click");
   assert.equal(cls(g, "wrow").length, 7);
   assert.equal(back.hidden, true);
+});
+
+// ---------------------------------------------------------------- v16.6 (K1): one snapshot, one meaning per word
+// A server whose vault changes between two polls: state 1, then a task claimed (state 2). Both documents carry the
+// build's stamp, as board_source builds them.
+function twoStates() {
+  const server = { n: 1 };
+  const board = () => {
+    const d = boardSample();
+    d.snapshot = "s" + server.n;
+    if (server.n === 2) { d.goal.progress.in_progress += 1; d.goal.progress.to_do -= 1; }
+    return d;
+  };
+  const roadmap = () => {
+    const d = roadmapSample();
+    d.snapshot = "s" + server.n;
+    const cur = d.goals.find((g) => g.place === "current");
+    if (server.n === 2) { cur.progress.in_progress += 1; cur.progress.to_do -= 1; }
+    return d;
+  };
+  const ok = (f) => () => Promise.resolve({ ok: true, json: () => Promise.resolve(f()) });
+  return { server, opts: { board: ok(board), roadmap: ok(roadmap) } };
+}
+const go = async (b, hash) => { b.sandbox.location.hash = hash; b.sandbox.winListeners.hashchange.forEach((f) => f()); await b.settle(); };
+const underOf = (root) => text(cls(root, "bd-under")[0]);
+
+test("v16.6: a task claimed between two polls shows the same counts on both screens after the next event", async () => {
+  const { server, opts } = twoStates();
+  const b = await boot(null, Object.assign({ hash: "#/board", es: true }, opts));
+  await b.settle();
+  assert.match(underOf(bd(b.ids)), /^2 of 9 tasks done · 3 in progress · 2 held · 2 to do/);
+  await go(b, "#/roadmap");
+  assert.match(underOf(rm(b.ids)), /^2 of 9 tasks done · 3 in progress · 2 held · 2 to do/);
+  server.n = 2;
+  b.es().emit("board", { snapshot: "s2" });
+  await b.settle();
+  assert.match(underOf(rm(b.ids)), /^2 of 9 tasks done · 4 in progress · 2 held · 1 to do/, "the Roadmap redraws on the event");
+  await go(b, "#/board");
+  assert.equal(underOf(bd(b.ids)).split(" · ").slice(0, 4).join(" · "), underOf(rm(b.ids)).split(" · ").slice(0, 4).join(" · "),
+    "the Board reads the same snapshot when it opens, not its copy of a minute ago");
+});
+
+test("v16.6: with no event, the screen opened second catches up with the newer snapshot the first one read", async () => {
+  const { server, opts } = twoStates();
+  const b = await boot(null, Object.assign({ hash: "#/roadmap" }, opts));
+  await b.settle();
+  server.n = 2;
+  await go(b, "#/board");
+  assert.match(underOf(bd(b.ids)), /4 in progress/);
+  const before = b.fetches.filter((u) => u.startsWith("/api/roadmap")).length;
+  await go(b, "#/roadmap");
+  assert.equal(b.fetches.filter((u) => u.startsWith("/api/roadmap")).length, before + 1, "its copy was older: read again");
+  assert.match(underOf(rm(b.ids)), /4 in progress/);
+});
+
+test("v16.6: an unchanged snapshot is not read again when the view opens", async () => {
+  const { opts } = twoStates();
+  const b = await boot(null, Object.assign({ hash: "#/roadmap", es: true }, opts));
+  await b.settle();
+  await go(b, "#/board");
+  b.es().emit("board", { snapshot: "s1" });
+  await b.settle();
+  const n = b.fetches.filter((u) => u.startsWith("/api/")).length;
+  await go(b, "#/roadmap");
+  assert.equal(b.fetches.filter((u) => u.startsWith("/api/")).length, n);
+});
+
+test("v16.6: the summary's stuck parts link to the lanes of the agents they name; the legend says which is which", async () => {
+  const board = () => {
+    const d = boardSample();
+    Object.assign(d.summary, { stuck: 3, stale: 3, loop: 0, stale_agents: ["parcels"], loop_agents: [] });
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) });
+  };
+  const b = await boot(null, { hash: "#/board", board });
+  await b.settle();
+  const line = cls(bd(b.ids), "bd-summary")[0];
+  assert.match(text(line), /3 waiting on a stale agent \(parcels\) · 0 in a loop · /);
+  const a = line.all((n) => n.tag === "a" && n.attrs.href === "#/lanes/parcels");
+  assert.equal(a.length, 1);
+  assert.equal(a[0].textContent, "parcels");
+  const key = text(cls(bd(b.ids), "bd-key")[0]);
+  assert.match(key, /stuck: waiting on a stale agent or in a loop, whatever its state/);
+  assert.match(key, /held, not stuck/);
+  assert.doesNotMatch(key, /held: loop or stale/, "one word, one meaning");
+});
+
+test("v16.6: #/lanes/<agent> opens the Lanes and marks that agent's lane", async () => {
+  const b = await boot(null, { hash: "#/lanes/parcels" });
+  await b.settle();
+  const views = b.documentStub.querySelectorAll(".view");
+  assert.equal(views.find((v) => v.attrs["data-view"] === "lanes").hidden, false);
+  const lane = cls(b.ids["body-lanes"], "lane").find((n) => /^parcels,/.test(n.attrs["aria-label"] || ""));
+  assert.match(lane.className, /\bhl\b/);
+});
+
+test("v16.6: the Roadmap carries the Board's key for its bars", async () => {
+  const b = await boot(null, { hash: "#/roadmap" });
+  await b.settle();
+  assert.match(text(cls(rm(b.ids), "bd-key")[0]), /stuck: waiting on a stale agent or in a loop, whatever its state/);
 });

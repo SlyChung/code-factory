@@ -43,7 +43,8 @@ test("the headline: tokens per requirement this week, the change, the share of t
   const d = doc(); d.headline.this.share = null; d.fit = { slope: null, n: 3, reason: "too few readings to fit: 3 of the 8 needed" };
   assert.equal(E.headline(d).share, "share of the week: too few readings to fit: 3 of the 8 needed");
   const e = doc(); e.headline.this.per_req = null; e.headline.change = null;
-  assert.deepEqual([E.headline(e).value, E.headline(e).change], ["—", "no requirement proven yet this week"]);
+  // v16.6 (K1): no rate reads as words, as the Roadmap's estimate does
+  assert.deepEqual([E.headline(e).value, E.headline(e).change], ["no figure yet", "no requirement proven yet this week"]);
 });
 
 test("where the tokens went: one bar a day, shares by activity in a fixed order, rework in the danger colour", () => {

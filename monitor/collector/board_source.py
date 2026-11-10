@@ -203,11 +203,23 @@ def owed_letters(verdicts, root=None):
     return sorted(out, key=lambda o: (o["date"], o["name"]))
 
 
+STUCK = ("loop", "stale")      # v16.6: a task whose first hold is one of these is stuck, whatever its state
+
+
+def stuck(row):
+    """v16.6 (K1): the one meaning of "stuck": the task's first hold is a loop or a stale agent. The summary and the bar's
+    red segment both count by this."""
+    holds = row.get("holds") or []
+    return bool(holds) and holds[0]["kind"] in STUCK
+
+
 def progress(tasks):
-    n = {"done": 0, "in_progress": 0, "held": 0, "to_do": 0}
+    """The bar's segments: done, in progress, stuck (v16.6: whatever its state), held (the held ones not stuck), to do."""
+    n = {"done": 0, "in_progress": 0, "stuck": 0, "held": 0, "to_do": 0}
     for t in tasks:
         s = t["state"]
-        n["done" if s == "done" else "in_progress" if s in IN_PROGRESS else "held" if s == "held" else "to_do"] += 1
+        n["done" if s == "done" else "stuck" if stuck(t) else "in_progress" if s in IN_PROGRESS else "held" if s == "held"
+          else "to_do"] += 1
     total = len(tasks)
     return dict(n, total=total, pct=(n["done"] / total) if total else None)
 
@@ -374,8 +386,9 @@ class Derive:
         goal = current[0] if current else None
         rows = [self.task_row(t) for t in self.goal_tasks(goal["id"])] if goal else []
         # review of #2, item 8: the summary counts the phase on screen; a break in another phase is listed under it
-        summary = {"tasks": len(rows), "you": 0, "stuck": 0, "others": 0, "moving": 0,
+        summary = {"tasks": len(rows), "you": 0, "stuck": 0, "stale": 0, "loop": 0, "others": 0, "moving": 0,
                    "broken": sum(len(r["broken"]) for r in rows)}
+        named = {"stale": set(), "loop": set()}       # v16.6: the agents each part of "stuck" names, for their lanes
         elsewhere = []
         for t in sorted(self.v["tasks"].values(), key=lambda t: (t["goal"], t["rank"], t["id"])):
             if goal and t["goal"] == goal["id"]:
@@ -388,12 +401,16 @@ class Derive:
             first = r["holds"][0]["kind"] if r["holds"] else None
             if first == "you":
                 summary["you"] += 1
-            elif first in ("loop", "stale"):
+            elif first in STUCK:
                 summary["stuck"] += 1
+                summary[first] += 1
+                h = r["holds"][0]
+                named[first].update([h["agent"]] if first == "stale" else h["agents"])
             elif first is not None:
                 summary["others"] += 1
             elif r["state"] in IN_PROGRESS:
                 summary["moving"] += 1
+        summary["stale_agents"], summary["loop_agents"] = sorted(named["stale"]), sorted(named["loop"])
         card = self.goal_card(goal, rows) if goal else None
         if card and card["signoff"] is not None:
             summary["you"] += 1
@@ -419,6 +436,15 @@ class Derive:
             return {"req_total": None, "req_left": None}
         left = sum(len(t["requirements"]) for t in tasks if t["state"] != "done") + (0 if g["state"] == "accomplished" else own)
         return {"req_total": total, "req_left": left}
+
+
+def snapshot_of(board, roadmap):
+    """v16.6 (K1): the stamp both screens compare: a hash of the two documents' content, `now` left out, so it changes
+    exactly when what they show does."""
+    import hashlib
+    import json
+    raw = json.dumps([board, roadmap], sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]
 
 
 def phase_of(line, goal):
@@ -483,9 +509,17 @@ class BoardSource:
                              "missing": v["missing"], "malformed": len(named), "named": named,
                              "queue": "off" if self.config is None else len(waiting)}}
         iso = datetime.datetime.fromtimestamp(now, self.tz).replace(microsecond=0).isoformat()
-        board.update(now=iso, sources=sources)
-        roadmap.update(now=iso, sources=sources)
+        board.update(sources=sources)
+        roadmap.update(sources=sources)
+        stamp = snapshot_of(board, roadmap)           # v16.6 (K1): one build, one stamp on both, unchanged by time alone
+        board.update(now=iso, snapshot=stamp)
+        roadmap.update(now=iso, snapshot=stamp)
         return now, board, roadmap
+
+    def snapshot(self):
+        """v16.6: the stamp of the documents built last (None before the first build, or with no vault)."""
+        with self.lock:
+            return self._built[1].get("snapshot") if self._built is not None else None
 
     def documents(self):
         with self.lock:

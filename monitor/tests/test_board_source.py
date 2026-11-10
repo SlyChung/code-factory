@@ -214,7 +214,8 @@ class Holds(Board):
     def test_the_summary_counts_tasks_by_their_first_hold(self):
         doc = self.board()
         self.assertEqual(doc["phase"], {"index": 2, "of": 4})
-        self.assertEqual(doc["summary"], {"tasks": 9, "you": 2, "stuck": 0, "others": 3, "moving": 2, "broken": 1})
+        self.assertEqual(doc["summary"], {"tasks": 9, "you": 2, "stuck": 0, "stale": 0, "loop": 0, "stale_agents": [],
+                                          "loop_agents": [], "others": 3, "moving": 2, "broken": 1})   # v16.6: stuck split
 
     def test_the_goal_awaiting_sign_off_is_waiting_on_the_owner(self):
         self.edit("vault/Board/Goals/clock-g2.md", "state: working", "state: ready for review")

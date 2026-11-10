@@ -16,7 +16,7 @@
     var parts = h.split("/").filter(function (p) { return p !== ""; });
     var view = parts[0];
     if (VIEWS.indexOf(view) === -1) return { view: START, id: null };
-    if ((view === "mail" || view === "board") && parts.length === 2) {
+    if ((view === "mail" || view === "board" || view === "lanes") && parts.length === 2) {   // lanes: v16.6, an agent
       var id = parts[1];
       try { id = decodeURIComponent(id); } catch (e) { /* keep raw */ }
       return { view: view, id: id };

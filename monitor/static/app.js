@@ -14,7 +14,7 @@
   var HISTORY_VIEW_MS = 60000;        // the History view, following live, re-reads and redraws this often
   var READOUT_FLIP_PCT = 62;          // the readout card sits left of the column past this much of the width
   var MAIL_HINT = "Copies title, sender and body as Markdown";
-  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources"]; // ping is a comment line; sources: collector README
+  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources", "board"]; // ping is a comment line; sources: collector README; board: v16.6
 
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -113,6 +113,8 @@
   var mailBusy = {};            // id -> true while its POST is in flight
   var mailStatus = { timer: null };
 
+  var laneWanted = null;          // v16.6: an agent named by #/lanes/<agent>, marked once its lane is drawn
+
   // ---- Routing ----
   var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
   var views = Array.prototype.slice.call(document.querySelectorAll(".view"));
@@ -126,6 +128,8 @@
     store(KEY_VIEW, r.view);
     if (r.view === "mail") { mailSel = r.id; mailRouteId = r.id; if (cur) renderCur(); }
     if (r.view === "history" && cur) loadHistoryView();
+    laneWanted = r.view === "lanes" ? r.id : null;      // v16.6: #/lanes/<agent> marks that agent's lane
+    if (laneWanted && cur) renderCur();
     // The Health screen (mail health) reads its own document, /api/health; it needs no snapshot.
     if (window.FleetHealth) { if (r.view === "health") window.FleetHealth.show(healthCtx); else window.FleetHealth.hide(); }
     // The Board screen (v11) reads /api/board; a hold on a letter takes the letter's subject from the snapshot's mail.
@@ -138,7 +142,7 @@
   // v15: Efficiency's span ends on the factory's today by the synced clock (the browser's until the first snapshot)
   var effCtx = { mono: healthCtx.mono, now: function () { return cur ? nowMs() : Date.now(); },
     offsetMin: function () { return cur ? cur.offsetMin : 0; } };
-  var boardCtx = { mono: function () { return window.performance.now(); },
+  var boardCtx = { mono: function () { return window.performance.now(); }, latest: null,   // latest: v16.6, the newest build heard of
     subjectOf: function (id) {
       var m = cur && Array.isArray(cur.snap.mail) ? cur.snap.mail.find(function (x) { return x.id === id; }) : null;
       return m && m.subject ? m.subject : null;
@@ -1033,6 +1037,12 @@
     secs.forEach(function (sec) {
       sec.items.forEach(function (it) { updateLane(l.lanes[it.agent.id], it.agent, it.nested, now, win); });
     });
+    if (laneWanted) {               // v16.6: the lane #/lanes/<agent> names, by id or by name, marked once
+      var want = (snap.agents || []).find(function (a) { return a.id === laneWanted; }) ||
+        (snap.agents || []).find(function (a) { return a.name === laneWanted && a.kind !== "subagent"; });
+      laneWanted = null;
+      if (want) { highlightLane(l, want.id); updateLane(l.lanes[want.id], want, !!want.parent, now, win); }
+    }
     var c = L.counts(snap.agents, now);
     COUNTERS.forEach(function (k) { setText(l.tally[k[0]], String(c[k[0]])); });
     var u = snap.usage;
@@ -1989,6 +1999,14 @@
     return null;
   }
   function onEvent(name, data) {
+    if (name === "board") {          // v16.6 (K1): a new build of the board; both screens read the same one
+      if (data && typeof data.snapshot === "string") {
+        boardCtx.latest = data.snapshot;
+        if (window.FleetBoard && window.FleetBoard.changed) window.FleetBoard.changed(boardCtx);
+        if (window.FleetRoadmap && window.FleetRoadmap.changed) window.FleetRoadmap.changed(boardCtx);
+      }
+      return;
+    }
     if (!cur) { pending.push([name, data]); if (pending.length > 500) pending.shift(); return; }
     if (name === "agent_removed") { if (data && typeof data.id === "string") startRemoval(data.id); return; }
     var now = nowMs(), prevSnap = cur.snap, next = L.applyEvent(prevSnap, name, data);

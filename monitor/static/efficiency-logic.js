@@ -28,7 +28,8 @@
     var share = t.share ? "≈ " + shown + "% of the week" + (t.share.err != null ? " ± " + sig(t.share.err) : "") +
       " (r² " + t.share.r2.toFixed(2) + ", " + t.share.n + " readings)"
       : "share of the week: " + (f.reason || "no requirement to price yet");
-    return { value: k(t.per_req), unit: "weighted tokens per requirement proven", change: change,
+    // v16.6 (K1): no rate, no figure: a rate of 0 or none reads as words, as the Roadmap's estimate does
+    return { value: t.per_req ? k(t.per_req) : "no figure yet", unit: "weighted tokens per requirement proven", change: change,
       tone: h.change == null ? "flat" : h.change <= 0 ? "good" : "bad", share: share,
       perTask: k(t.per_task) + " per task done", last: k((h.last || {}).per_req) + " last week" };
   }

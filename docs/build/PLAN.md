@@ -371,6 +371,15 @@ Built ahead, stacked on v16.4's local branch; moved onto `main` after v16.4 was 
 - [x] K2 · Numbers in the console, the commands (`run`, `deny`, `runs show`, `runs list`), letters, the monitor, the protocol.
 - [x] Release: the fence's guard, the CHANGELOG's v16.5 entry, a screenshot.
 
+## v16.6 · Progress words that agree, and lanes that say what each agent is on (claude_code_dev's V16.6-BRIEF, 2026-11-09)
+
+Built ahead, stacked on v16.5's local branch; moved onto `main` when v16.5 is merged. No manifest.
+
+- [x] K1 · One snapshot for the Board and the Roadmap, both redrawn on its event; "stuck" said one way (the summary's
+      two kinds, the bar's red segment, the key); no rate, no estimate.
+- [ ] K2 · Each lane's line: its task, work order and stage, or its letter, its run request or idle; the activity now.
+- [ ] Release: the CHANGELOG's v16.6 entry, screenshots of the Board, the Roadmap and the Lanes.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
