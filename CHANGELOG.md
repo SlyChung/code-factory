@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v16.3 | at the tag | The run console you can look at, and invalid requests that deny themselves | console | proposed |
 | v16.2 | at the tag | The vault check catches the readiness review's mechanical items before the review | check | proposed |
 | v16.1 | at the tag | The waiting graph you can read, and token bars that show how much | monitor | proposed |
 | v16 | at the tag | The whole version: v15.1 to v15.4, and an installer that hands over to the release it installs | kit | proposed |
@@ -28,6 +29,55 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v16.3
+
+The run console you can look at, and invalid requests that deny themselves, from claude_code_dev's V16.3-BRIEF: the
+owner opened `factory runs` and found both of a trade's requests invalid (the file said `wo:`, the name carried
+none), with Deny and a reason to type the only thing he could do, on a screen whose selected row was a bright block.
+A charter line arrives with the kit checkout and no agent's settings change, so there is **no `upgrades/v16.3.toml`**.
+
+### What v16.3 is
+
+- **K1 · An invalid request is refused when it is written, and denied with its fix if it gets through:**
+  - **Every one of fleetruns' 36 invalid cases carries a fix sentence.** For a name that disagrees with `task:` or
+    `wo:`, the fix is the corrected name, built with `mailnames.build` from the request's own date, sender and slug
+    and its fields' task and work order ("Refile the same body as `<name>`."); a case with no mechanical fix says
+    what to change, in words.
+  - **The fence:** a run request filed with the Write tool is judged by fleetruns' own validation, on its content and
+    the name it is written under, and an invalid one is refused with the problem and its fix, so the trade corrects
+    it in the same turn. One the fence cannot judge is refused. **A Bash write cannot be judged on its content:** it
+    passes, and the trades' charter and `method/how-the-factory-works.md` say so in one line.
+  - **In the queue:** an invalid request is denied on its own when the console's poll or `factory runs --list` reads
+    it, with "invalid: <problem>. <fix>", through `fleetruns.deny`, so its result letter reaches the requester as any
+    denial's. It is logged as `factory deny (auto)`, its verdict says `By: <owner> (auto)`, and the console marks it
+    `auto` among the last verdicts. The dispatcher has no poll of the queue, and the monitor writes nothing, so those
+    two are the readers that deny.
+  - **`runs.auto_deny_invalid`, on by default.** Off, the console keeps the request and the Deny prompt opens
+    pre-filled with the same reason; Enter files it. Either way the owner never types a reason for an invalid request.
+  - **Never automatic for a valid request,** for any reason. A request that changed after it was opened stays as
+    before: nothing runs, and the owner reopens it.
+- **K2 · `factory runs` in colour,** on the terminal's own background. At 256 colours: titles bold purple, a batch's
+  name purple and its count warm grey, `new` purple, `invalid:` and its reason red with the request's name in the
+  ordinary colour, an auto-denial warm grey and marked `auto`, `ROOT` and `sudo` bold red, the focused button on
+  purple with light text and the others warm grey, warnings red, the footer warm grey. **The selected row is a warm
+  dark-grey band across the width with a purple bar in its first column, never reverse video.** At 8 colours, purple
+  is magenta and red is red, and the selected row keeps its bar, with bold. With no colour, or `NO_COLOR` set, the
+  look is exactly the one before. Screenshots: `docs/build/screens/v16.3/`.
+
+### Defaults taken, each reversible
+
+- **`runs.auto_deny_invalid` true.**
+- **A request is denied on its own only once it has been untouched for 10 seconds,** so one still being written is
+  never denied half-written.
+- **The corrected name takes the fields' task and work order,** not the name's: the file is what its writer meant.
+- **An auto-denial's mark sits ahead of its verdict,** so a narrow screen still shows it.
+- **The selected row's bar is left out** in a locale that cannot write it.
+
+### Upgrading from v16.2
+
+1. **`factory apply kit v16.3`,** then **`factory verify`.**
+2. **Restart the trades,** so they read the new line in their charter.
 
 ## v16.2
 

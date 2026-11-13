@@ -344,6 +344,16 @@ Built ahead on v16.1's head (`256a9b4`) while v16.1 waited; moved onto `main` af
 - [x] Release: which cause explained "reported clean" (cause 2), the CHANGELOG's v16.2 entry, Q20 parked, a pull
       request.
 
+## v16.3 · The run console you can look at, and invalid requests that deny themselves (claude_code_dev's V16.3-BRIEF, 2026-11-07)
+
+Built ahead, stacked on v16.2's local branch (the owner's call, 11-07: build ahead, one pull request at a time); moved
+onto `main` after v16.2 was merged (`14e9c53`). No manifest.
+
+- [x] K1 · Every invalid case's fix; the fence refuses an invalid request filed by the Write tool; the console and
+      `factory runs --list` deny one with its fix (`runs.auto_deny_invalid`, on); never a valid request.
+- [x] K2 · `factory runs` in colour: lines as spans with roles, the palette at 256 and 8 colours, today's look with none.
+- [x] Release: the trades' charter line, the CHANGELOG's v16.3 entry, screenshots.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

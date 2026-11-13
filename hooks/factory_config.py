@@ -118,6 +118,10 @@ DEFAULTS = {
         # v16.1 (K1): the waiting graph hides an edge whose oldest letter is older than this many days (a toggle shows it)
         "waiting_stale_days": 7,
     },
+    # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
+    "runs": {
+        "auto_deny_invalid": True,
+    },
 }
 
 # v15.4 (K3): the compaction window Claude Code takes (autoCompactWindow); it ignores any other value without a word
@@ -200,6 +204,9 @@ class Config:
         self.ops.setdefault("seal_bin", "/usr/local/sbin/fleet-seal-%s" % self.slug)
         self.mail = dict(data.get("mail", {}))
         self.timezone = project.get("timezone", "UTC")
+        self.runs = self.section(data, "runs")
+        if not isinstance(self.runs.get("auto_deny_invalid"), bool):
+            raise ConfigError("%s: runs.auto_deny_invalid is true or false" % self.path)
         self.mailroom = self.section(data, "mailroom")
         self.mailroom.setdefault("senders", [self.owner_mailbox, "claude_*"])
         self.mailroom.setdefault("poke_skip", list(self.mailroom["senders"]))

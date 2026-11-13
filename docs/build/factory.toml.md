@@ -260,6 +260,12 @@ that has passed. The history database keeps everything by default; the ledger (t
 or subagent per minute per activity) is never pruned by `history_retention_days`. The collector's
 `--history-retention-days` flag overrides the setting.
 
+## `[runs]` (the run console, v16.3)
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `auto_deny_invalid` | true | An invalid run request, untouched for 10 seconds, is denied with its problem and fix when the console or `factory runs --list` reads it, its letter filed as any denial's, logged as `factory deny (auto)`. False: the console keeps it and pre-fills the same reason in the Deny prompt. A valid request is never denied on its own. |
+
 ## `[ops]` (the `fleet-*` commands)
 
 | Key | Default | ELIOT |

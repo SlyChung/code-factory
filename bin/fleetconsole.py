@@ -9,7 +9,12 @@ the one way a request runs, in the ordinary terminal; Deny asks for a reason and
 The screen is a thin layer (`main`) over a pure state machine: `update` takes the queue's entries (fleetruns.entries),
 `press` takes a key and returns an action, ("run", id, fingerprint), ("deny", id, reason) or ("quit",), and `render`
 gives the lines to draw. The tests drive the machine without a terminal (bin/tests/test_fleetconsole.py). Everything
-the console draws is plain ASCII (a request through fleetruns.visible), so it draws the same in any locale.
+the console draws is plain ASCII (a request through fleetruns.visible), so it draws the same in any locale, but the
+selected row's bar (v16.3), left out where the locale cannot write it.
+
+v16.3 (K2): render_spans gives each line as spans with roles; role_map gives each role its colours, on the terminal's
+own background: at 256 colours the owner's palette, at 8 magenta and red, and with none or NO_COLOR exactly the look
+before v16.3; paint turns the lines into what draw writes.
 """
 import os
 import sys
@@ -167,7 +172,10 @@ def close_preview(st, message=None):
 
 
 def ask_reason(st, rid, came_from):
-    st.mode, st.reason, st.reason_for, st.reason_from = "reason", "", rid, came_from
+    """The Deny prompt; for an invalid request, pre-filled with its reason, problem and fix (v16.3, K1), so the owner
+    never types one: Enter files it."""
+    e = entry_of(st, rid) or {}
+    st.mode, st.reason, st.reason_for, st.reason_from = "reason", e.get("reason") or "", rid, came_from
 
 
 def press(st, key):
@@ -255,66 +263,180 @@ def cut(text, width):
     return text if len(text) <= width else text[:max(0, width - 1)] + "~"
 
 
-def batch_text(n, row, width):
+def cut_spans(spans, width):
+    """cut() on a line of spans: the joined text as cut gives it, each character keeping its span's role."""
+    text = "".join(s for s, _ in spans)
+    if len(text) <= width:
+        return [(s, r) for s, r in spans if s]
+    out, room = [], max(0, width - 1)
+    for s, r in spans:
+        if room <= 0:
+            break
+        out.append((s[:room], r))
+        room -= len(s[:room])
+    if width >= 1:
+        out.append(("~", out[-1][1] if out else "text"))
+    return [(s, r) for s, r in out if s]
+
+
+def batch_spans(n, row):
     members = row["members"]
     marks = sorted({"ROOT" if m["user"] == "root" else "sudo" for m in members if m["user"] == "root" or m["sudo"]})
-    return cut("    %2d  BATCH %s  %d request%s%s" % (n, row["batch"], len(members), "" if len(members) == 1 else "s",
-                                                 "  " + " ".join(marks) if marks else ""), width)
+    return ([("    %2d  " % n, "text"), ("BATCH %s" % row["batch"], "batch"),
+             ("  %d request%s" % (len(members), "" if len(members) == 1 else "s"), "count")] +
+            ([("  ", "text"), (" ".join(marks), "root")] if marks else []))
+
+
+def row_spans(n, e, new, member=False):
+    lead = [("new ", "new")] if new else [("    ", "text")]
+    if member:
+        return lead + [("  ", "text")] + row_spans(n, e, False)[1:]
+    if e.get("running"):
+        return lead + [("%2d  %-14s %-12s running since %s" % (n, e["task"] or "?", e["from"] or "?", e["running"]), "text")]
+    if e["problem"] is not None:
+        return lead + [("%2d  %s  " % (n, e["id"]), "text"), ("invalid: %s" % e["problem"], "invalid")]
+    mark = "ROOT" if e["user"] == "root" else ("sudo" if e["sudo"] else "")
+    return lead + [("%2d  %-14s %-12s " % (n, e["task"], e["from"]), "text"), ("%-4s" % mark, "root" if mark else "text"),
+                   (" %s" % e["purpose"], "text")]
+
+
+def batch_text(n, row, width):
+    return "".join(s for s, _ in cut_spans(batch_spans(n, row), width))
 
 
 def row_text(n, e, new, width, member=False):
-    if member:
-        return cut(("new " if new else "    ") + "  " + row_text(n, e, False, width)[4:], width)
-    if e.get("running"):
-        text = "%2d  %-14s %-12s running since %s" % (n, e["task"] or "?", e["from"] or "?", e["running"])
-    elif e["problem"] is not None:
-        text = "%2d  %s  invalid: %s" % (n, e["id"], e["problem"])
-    else:
-        mark = "ROOT" if e["user"] == "root" else ("sudo" if e["sudo"] else "")
-        text = "%2d  %-14s %-12s %-4s %s" % (n, e["task"], e["from"], mark, e["purpose"])
-    return cut(("new " if new else "    ") + text, width)
+    return "".join(s for s, _ in cut_spans(row_spans(n, e, new, member), width))
 
 
-def render(st, width, height):
-    """-> [(text, attr)], top to bottom, each at most width long. attr: None, "title", "selected" (the selected row),
-    "buttons" (the button line, the focused one in [ ]), "warn" or "footer"."""
+def render_spans(st, width, height):
+    """v16.3 (K2): -> [{"spans": [(text, role)], "line": attr}], top to bottom, each line at most width long. A span's
+    role is what it is (title, text, new, batch, count, invalid, root, auto, button, button_focus, warn, footer); the
+    line's attr is today's: None, "title", "selected" (the selected row), "buttons", "warn" or "footer". draw maps
+    roles to colours (role_map); render joins the spans."""
     out = []
+
+    def line(spans, attr=None):
+        out.append({"spans": cut_spans(spans, width), "line": attr})
+
     if st.mode == "list" or (st.mode == "reason" and st.preview is None):
-        out.append((cut("RUN REQUESTS WAITING - %d" % len(st.entries), width), "title"))
+        line([("RUN REQUESTS WAITING - %d" % len(st.entries), "title")], "title")
         if not st.entries:
-            out.append(("    nothing waits", None))
+            line([("    nothing waits", "text")])
         for n, r in enumerate(rows(st), 1):
-            text = batch_text(n, r, width) if r["kind"] == "batch" else row_text(n, r["entry"], r["id"] in st.new, width,
-                                                                                  r.get("member", False))
-            out.append((text, "selected" if r["id"] == st.selected else None))
+            spans = batch_spans(n, r) if r["kind"] == "batch" else row_spans(n, r["entry"], r["id"] in st.new,
+                                                                              r.get("member", False))
+            line(spans, "selected" if r["id"] == st.selected else None)
         if st.show_handled:
-            out.append(("", None))
-            out.append((cut("THE LAST %d VERDICTS" % HANDLED_SHOWN, width), "title"))
+            line([])
+            line([("THE LAST %d VERDICTS" % HANDLED_SHOWN, "title")], "title")
             for h in st.handled[:HANDLED_SHOWN] or [{"id": "none yet", "verdict": ""}]:
-                out.append((cut("    %s  %s" % (h["id"], h["verdict"]), width), None))
+                if h.get("auto"):            # v16.3 (K1): an invalid request denied on its own, marked so
+                    line([("    %s  auto  %s" % (h["id"], h["verdict"]), "auto")])
+                else:
+                    line([("    %s  %s" % (h["id"], h["verdict"]), "text")])
     else:
         p = st.preview
         body = height - 4
         st.page = max(1, body)
         if p["changed"]:
-            out.append((cut("This request changed since it was opened: nothing of it runs. Back, and open it again.",
-                            width), "warn"))
+            line([("This request changed since it was opened: nothing of it runs. Back, and open it again.", "warn")], "warn")
             body -= 1
-        for line in p["lines"][p["scroll"]:p["scroll"] + max(0, body)]:
-            out.append((cut(line, width), None))
+        for text in p["lines"][p["scroll"]:p["scroll"] + max(0, body)]:
+            line([(text, "text")])
         labels = buttons(st)
         if labels:
-            out.append(("", None))
-            out.append((cut("   ".join("[ %s ]" % l if i == st.focus else "  %s  " % l for i, l in enumerate(labels)),
-                            width), "buttons"))
+            line([])
+            spans = []
+            for i, l in enumerate(labels):
+                if i:
+                    spans.append(("   ", "text"))
+                spans.append(("[ %s ]" % l, "button_focus") if i == st.focus else ("  %s  " % l, "button"))
+            line(spans, "buttons")
     if st.mode == "reason":
-        out.append(("", None))
-        out.append((cut("Deny %s. Reason: %s_" % (st.reason_for, st.reason), width), "warn"))
+        line([])
+        line([("Deny %s. Reason: %s_" % (st.reason_for, st.reason), "warn")], "warn")
     help_line = {"list": KEYS_HELP, "preview": PREVIEW_HELP, "confirm": PREVIEW_HELP, "reason": REASON_HELP}[st.mode]
-    footer = [(cut(st.message, width), "footer")] if st.message else []
-    footer.append((cut(help_line, width), "footer"))
+    footer = []
+    if st.message:
+        footer.append({"spans": cut_spans([(st.message, "footer")], width), "line": "footer"})
+    footer.append({"spans": cut_spans([(help_line, "footer")], width), "line": "footer"})
     room = max(0, height - len(footer))
     return out[:room] + footer
+
+
+def render(st, width, height):
+    """-> [(text, attr)], top to bottom, each at most width long: render_spans' lines, joined. attr: None, "title",
+    "selected" (the selected row), "buttons" (the button line, the focused one in [ ]), "warn" or "footer"."""
+    return [("".join(s for s, _ in l["spans"]), l["line"]) for l in render_spans(st, width, height)]
+
+
+# ---------------------------------------------------------------- v16.3 (K2): the colours
+
+BAR = "\u258c"          # the selected row's mark in its first column, purple
+PURPLE, RED, FOCUS_BG = 141, 167, 97
+GREY_COUNT, GREY_FOOTER, GREY_ROW, LIGHT = 246, 244, 237, 255
+TODAY = {"title": ("bold",), "selected": ("reverse",), "buttons": ("bold",), "warn": ("bold",), "footer": ("dim",)}
+
+
+def no_color(environ=None):
+    """NO_COLOR set to anything but empty (no-color.org)."""
+    return bool((os.environ if environ is None else environ).get("NO_COLOR"))
+
+
+def role_map(colors, no_color=False):
+    """-> {role: (foreground, background, attributes)} on the terminal's own background (-1). 256 colours: the owner's
+    palette, dark with warm greys, a purple and a red. 8: purple is magenta, red is red, the greys the terminal's own,
+    the selected row bold behind its bar. Fewer, or NO_COLOR: today's look, by the line's attr (TODAY)."""
+    if no_color or colors < 8:
+        return {attr: (-1, -1, a) for attr, a in TODAY.items()}
+    if colors >= 256:
+        return {"title": (PURPLE, -1, ("bold",)), "batch": (PURPLE, -1, ()), "count": (GREY_COUNT, -1, ()),
+                "text": (-1, -1, ()), "new": (PURPLE, -1, ()), "invalid": (RED, -1, ()), "auto": (GREY_COUNT, -1, ()),
+                "root": (RED, -1, ("bold",)), "button_focus": (LIGHT, FOCUS_BG, ()), "button": (GREY_COUNT, -1, ()),
+                "warn": (RED, -1, ()), "footer": (GREY_FOOTER, -1, ()), "selected": (-1, GREY_ROW, ()),
+                "bar": (PURPLE, GREY_ROW, ())}
+    import curses
+    magenta, red = curses.COLOR_MAGENTA, curses.COLOR_RED
+    return {"title": (magenta, -1, ("bold",)), "batch": (magenta, -1, ()), "count": (-1, -1, ("dim",)),
+            "text": (-1, -1, ()), "new": (magenta, -1, ()), "invalid": (red, -1, ()), "auto": (-1, -1, ("dim",)),
+            "root": (red, -1, ("bold",)), "button_focus": (-1, magenta, ("bold",)), "button": (-1, -1, ("dim",)),
+            "warn": (red, -1, ()), "footer": (-1, -1, ("dim",)), "selected": (-1, -1, ("bold",)),
+            "bar": (magenta, -1, ("bold",))}
+
+
+def paint(lines, width, height, scheme):
+    """-> [(y, x, text, (fg, bg, attrs))], what draw writes: the footer at the screen's foot, as before. With colours,
+    each span in its role's colour; the selected row the selected background across the width, its bar in the first
+    column (on its blank), the spans on that background and with its attributes. With today's scheme (no "text" role),
+    each line whole, in its attr's look."""
+    ops = []
+    for y, l in enumerate(lines[:height]):
+        if y == len(lines) - 1 or l["line"] == "footer":
+            y = height - (len(lines) - y)
+        text = "".join(s for s, _ in l["spans"])
+        if "text" not in scheme:
+            ops.append((y, 0, text, scheme.get(l["line"], (-1, -1, ()))))
+            continue
+        selected = l["line"] == "selected"
+        sel = scheme["selected"]
+        if selected and sel[1] != -1:
+            ops.append((y, 0, " " * width, sel))
+        x, spans = 0, list(l["spans"])
+        if selected:
+            ops.append((y, 0, BAR, scheme["bar"]))
+            if spans and spans[0][0][:1] == " ":
+                spans[0] = (spans[0][0][1:], spans[0][1])
+                x = 1
+        for s, role in spans:
+            if not s:
+                continue
+            fg, bg, attrs = scheme.get(role, scheme["text"])
+            if selected:
+                bg = sel[1] if bg == -1 else bg
+                attrs = tuple(sorted(set(attrs) | set(sel[2])))
+            ops.append((y, x, s, (fg, bg, attrs)))
+            x += len(s)
+    return ops
 
 
 # ---------------------------------------------------------------- the terminal
@@ -339,14 +461,19 @@ def handled_verdicts(config, fleetruns):
             raw = fleetruns.read_request(os.path.join(folder, n))
         except (OSError, fleetruns.Invalid):
             continue
-        first = raw.decode("utf-8", "replace").split("\n", 1)[0].replace("**Verdict:**", "").strip()
-        rows.append({"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first)})
+        text = raw.decode("utf-8", "replace")
+        first = text.split("\n", 1)[0].replace("**Verdict:**", "").strip()
+        by = next((l for l in text.split("\n") if l.startswith("**By:**")), "")
+        rows.append({"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first), "auto": by.rstrip().endswith("(auto)")})
     return rows
 
 
 def poll(config, st):
     """One look at the queue: its entries, and the last verdicts only while their pane is open."""
     import fleetruns
+    denied = fleetruns.auto_deny(config)          # v16.3 (K1): an invalid request never waits for the owner
+    if denied:
+        st.message = fleetruns.shown("denied automatically: %s" % "; ".join("%s (%s)" % d for d in denied))
     update(st, fleetruns.entries(config, st.owner), handled_verdicts(config, fleetruns) if st.show_handled else [])
 
 
@@ -496,26 +623,45 @@ def main(config, ctx):
     def refresh():
         poll(config, st)
 
+    pairs = {}
+
+    def look(curses, spec):
+        """A (fg, bg, attrs) as a curses attribute: its colour pair, made on first use, and its attributes."""
+        fg, bg, attrs = spec
+        value = 0
+        if (fg, bg) != (-1, -1) and curses.has_colors():
+            if (fg, bg) not in pairs and len(pairs) + 1 < curses.COLOR_PAIRS:
+                curses.init_pair(len(pairs) + 1, fg, bg)
+                pairs[(fg, bg)] = len(pairs) + 1
+            value |= curses.color_pair(pairs.get((fg, bg), 0))
+        for a in attrs:
+            value |= {"bold": curses.A_BOLD, "dim": curses.A_DIM, "reverse": curses.A_REVERSE}[a]
+        return value
+
     def draw(screen):
         screen.erase()
         height, width = screen.getmaxyx()
-        attrs = {"title": curses.A_BOLD, "selected": curses.A_REVERSE, "buttons": curses.A_BOLD, "warn": curses.A_BOLD,
-                 "footer": curses.A_DIM}
-        lines = render(st, width - 1, height)
-        for y, (text, attr) in enumerate(lines[:height]):
-            if y == len(lines) - 1 or attr == "footer":
-                y = height - (len(lines) - y)
+        lines = render_spans(st, width - 1, height)
+        for y, x, text, spec in paint(lines, width - 1, height, scheme[0]):
             try:
-                screen.addstr(y, 0, text, attrs.get(attr, curses.A_NORMAL))
-            except curses.error:
+                screen.addstr(y, x, text, look(curses, spec))
+            except (curses.error, UnicodeEncodeError):   # the bar, in a locale that cannot write it: left out
                 pass
         if st.bell:
             curses.beep()
             st.bell = False
         screen.refresh()
 
+    scheme = [role_map(0)]
+
     def loop(screen):
         curses.curs_set(0)
+        if not no_color() and curses.has_colors():      # v16.3 (K2): on the terminal's own background
+            try:
+                curses.use_default_colors()
+                scheme[0] = role_map(curses.COLORS)
+            except curses.error:
+                scheme[0] = role_map(0)
         screen.keypad(True)
         screen.timeout(POLL_SECONDS * 1000)
         refresh()

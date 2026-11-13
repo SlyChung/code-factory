@@ -101,7 +101,8 @@ the orchestrator the order is held.**
 - **Edit a frozen test,** or let a subagent do it, outside a tests stage whose `replaces:` names its requirements.
 - **Write a test with no requirement tag.**
 - **Start a code stage the orchestrator hasn't released.**
-- **Run a command you aren't allowed to:** that's a run request.
+- **Run a command you aren't allowed to:** that's a run request, **filed with the Write tool,** which the fence
+  checks as you write it; one written by Bash is not checked, and an invalid one is denied with its fix.
 - **Keep a local copy of a vault page.** Read it where it is.
 - **Rewrite history to clear a disclosure without the owner.** **Anything that could put personal data in
   git, or that is irreversible, goes to the vault** with the options and your default.
