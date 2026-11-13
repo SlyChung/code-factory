@@ -356,7 +356,7 @@ onto `main` after v16.2 was merged (`14e9c53`). No manifest.
 
 ## v16.4 · The monitor on the owner's phone, at a fixed private address, remembered per device (claude_code_dev's V16.4-BRIEF, 2026-11-07)
 
-Built ahead, stacked on v16.3's local branch; moved onto `main` when v16.3 is merged. No manifest. Closes Q6.
+Built ahead, stacked on v16.3's local branch; moved onto `main` after v16.3 was merged (`19d9201`). No manifest. Closes Q6.
 
 - [x] `monitor.public_host`: the host, its origin, Secure through it only; unset, as before.
 - [x] Remembered devices with a lifetime each (`monitor.device_days`), the devices file, the fences.
