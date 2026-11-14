@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v16.7 | at the tag | Smaller windows for the trades, a ledger that counts every call, and a fresh session per task | settings | proposed |
 | v16.6 | at the tag | Progress words that agree, and lanes that say what each agent is on | monitor | proposed |
 | v16.5 | at the tag | Every run request has a number | console | proposed |
 | v16.4 | at the tag | The monitor on your phone, at a fixed private address, remembered per device | monitor | proposed |
@@ -32,6 +33,72 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v16.7
+
+Smaller windows for the trades, a ledger that counts every call, and a fresh session per task, from claude_code_dev's
+V16.7-BRIEF. The owner's first three days on v16 used about 35 points of his weekly allowance; the trades' own sessions
+were about 45% of it, running at 130k to 250k of context a call, mostly on mail and coordination. The trades' settings
+change, so it carries **`upgrades/v16.7.toml`**; the trades' charter gains a section.
+
+### What v16.7 is
+
+- **K1 · Trades default to a 150,000-token window.** A trade's main session coordinates and its subagents do the heavy
+  reading, so the default `context` for a trade is 150,000; the core agents (vault, orchestrator, inspector,
+  millwright) stay at 400,000; an agent's own `context` in `factory.toml` still wins. `upgrades/v16.7.toml` gives each
+  trade's settings the window `factory.toml` gives it; a trade that names its own is already in place.
+  - **The owner's 11-09 fault, fixed:** v15.4's window turned `"500000"` into `500000`, but the settings record
+    (`<tools_dir>/fleet/settings/<stem>.json`) kept the string, so setting `context = 150000` read as a hand edit and
+    `factory apply settings` wrote nothing. `factory verify`, closing a window, now folds every settings file the
+    window wrote into its record; a later change to `factory.toml` applies as a plain diff.
+- **K2 · The ledger counts every call, and `w` is filled.**
+  - **Why `w` was 0 on every row:** the live ledger never wrote it. Now each row's `w` is its weighted tokens from the
+    price ratios (input 1, output 5, cache read 0.1, cache write 1.25; Opus at 5 to Sonnet's 3), marked estimated
+    until the meter's fit covers its time, then fitted. A ledger made before has its `w` filled once. Efficiency's
+    footer says how many rows are fitted and how many estimated; the daily CSV carries `w`, `est` and `no_usage`.
+  - **Why rows carried calls but no tokens (11-08), reproduced on a toy session:** in the monitor's plugin, a main-loop
+    request that reported no usage marked the turn's tokens as counted, so the turn's own usage was skipped and every
+    request of it reached the ledger as a call with zero tokens. Now such a request is counted apart (`no_usage`),
+    never as zero tokens, and Health shows "calls without tokens" per agent per day.
+- **K3 · A trade starts fresh when it is idle and its context is large: `factory fresh`.** An owner-side watcher,
+  never the agent and never the monitor's collector, which `factory up` starts as `factory fresh --watch` in its own
+  tmux session.
+  - **When:** a trade's main session is running and idle (no tool call for `fresh.idle_minutes`, 5), its context is
+    over `fresh.threshold` (80,000), its inbox is empty, no subagent of it is running and no request it filed is
+    running. Each condition alone blocks it.
+  - **How:** one line to the session ("Write your handoff note now, then stop."), the note's change awaited for 3
+    minutes, the conditions checked again (a letter that arrived cancels the restart; the note stays for next time),
+    `factory restart <agent>`, and one line in `<tools_dir>/fresh/fresh.jsonl`: the agent, context before, the note's
+    size and the time. A note that never changes times out with no restart, and is logged.
+  - **The note:** `.factory/handoff.md` in the agent's directory, at most 150 words of in-flight reasoning, replaced
+    each time, never committed (its folder ignores itself). The trades' charter: read it at startup, after the rules
+    and before the inbox; write it when asked, then stop. No other agent reads it (the read hook's `HANDOFF`) or
+    writes it (the fence's lanes, now held by its suite).
+  - **The lanes** come from the monitor's history database, read-only: the history now keeps each lane as it stands
+    (`lanes_now`). The Lanes screen marks a lane restarted fresh in the last hour ("fresh 21:52, from 184k"), and the
+    ledger counts a fresh session's first tokens as `startup`, as any new session's, so Efficiency shows what restarts
+    cost against what they save.
+  - `factory fresh --once` runs one pass; `--dry-run` prints what it would do and changes nothing. A bare `factory down`
+    stops the watcher first.
+
+### Defaults taken, each reversible
+
+- **A trade's `context`: 150,000** (the core agents: 400,000).
+- **`[fresh]`: `enabled` true, `agents` every trade, `threshold` 80,000, `idle_minutes` 5.**
+- **The watcher acts only on an agent whose tmux session is up:** after `factory down` the history still holds its
+  last lane, idle and large.
+- **The watcher reads the lanes from the monitor's history database,** since the collector's login token lives only in
+  its memory; the history keeps each lane's state for it.
+- **A search of a folder that holds a handoff note is not refused,** only the note itself: refusing it would refuse
+  every search of the project.
+- **A row is fitted when it lies between the first and the last meter reading the fit read;** every other row stays
+  estimated.
+
+### Upgrading from v16.6
+
+1. **`factory apply kit v16.7`,** then **`factory verify`** (the millwright gives each trade's settings its window).
+2. **Restart the trades and the monitor.**
+3. **`factory up`** starts the watcher, or start it alone with **`factory fresh --watch`**.
 
 ## v16.6
 
