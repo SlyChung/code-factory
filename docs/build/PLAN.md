@@ -403,7 +403,7 @@ Built ahead, stacked on v16.7's local branch; moved onto `main` when v16.7 is me
 - [x] K5 · "Passes when" per new test; the inspector refuses tests that cannot all pass.
 - [x] K6 · A run request can be withdrawn by its requester.
 - [x] K7 · A time on every letter's `Date:` line.
-- [ ] Release: the CHANGELOG's v16.8 entry.
+- [x] Release: the CHANGELOG's v16.8 entry.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 

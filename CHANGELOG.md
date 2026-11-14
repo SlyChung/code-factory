@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v16.8 | at the tag | Work never sits unread | mail | proposed |
 | v16.7 | at the tag | Smaller windows for the trades, a ledger that counts every call, and a fresh session per task | settings | proposed |
 | v16.6 | at the tag | Progress words that agree, and lanes that say what each agent is on | monitor | proposed |
 | v16.5 | at the tag | Every run request has a number | console | proposed |
@@ -33,6 +34,71 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v16.8
+
+Work never sits unread, from claude_code_dev's V16.8-BRIEF. A design session's stall log for the owner (11-06 to 11-13,
+23 stalls) found the factory idle, not slow: letters sat unread while their recipients were idle, an opened task sent
+no letter, a kit defect waited five days in `issues`, three code stages stopped on frozen tests that could not pass,
+a withdrawn run request looked live, and no letter could be aged by eye. It answers the issues letter of 11-07 on the
+pending list (K3). No agent's settings change: the hooks arrive with the kit, so there is **no `upgrades/v16.8.toml`**.
+The inspector's, the trades', the orchestrator's and the millwright's charters change.
+
+### What v16.8 is
+
+- **K1 · No letter waits on an idle agent.** `factory watch` is the owner-side loop v16.7 began (`factory fresh --watch`
+  runs the same loop); `factory up` starts it in its own tmux session, `<prefix>watch`, and a bare `factory down`
+  stops it first. Every 2 minutes, while the usage gate is open:
+  - **The mail pass:** an agent idle 3 minutes (no tool call, from the monitor's lanes) with a letter waiting longer
+    than `watch.mail_minutes` and not poked about in that long gets one line through `fleetagent.poke`, "N letters
+    waiting: <slug>", the oldest unread letter named first. Each poke is a line in `<tools_dir>/watch/pokes.jsonl`.
+  - **Stuck:** after `watch.mail_pokes` unanswered pokes a letter is stuck, once: a red line on Health while it still
+    waits, a letter to the vault for its digest's "Mail nobody serves", and no poke about it again.
+  - **The open pass:** a task open on the board longer than `watch.open_minutes`, by its note's file time, pokes an idle
+    orchestrator: "open, unclaimed: clock-t45, clock-t46".
+  - **The Stop hook** surfaces a letter again when it is still waiting `drain.resurface_minutes` after it last surfaced
+    it in the session; each surfacing is a line of the session's ledger, so `drain.max_surfaced` still caps them.
+- **K2 · A letter's first read is recorded.** The read hook appends `{agent, letter, first_read}` to
+  `<tools_dir>/watch/reads.jsonl` the first time an agent's Read, or a Bash command whose text names the file (cat,
+  head, less, grep and the like), opens a letter at the top of its own mailbox. It records and allows; a record it
+  cannot write changes nothing. **What a Bash read can't be recorded on:** a script, a variable or a command the hook
+  does not count as printing a file (`ls` is no read). The waiting graph and Mail's "Others owe" say "unread 3h 00m"
+  apart from "read, not answered 2h 00m". No agent reads or writes `reads.jsonl` or `pokes.jsonl`.
+- **K3 · Pending is per test.** Under a listed requirement, a test marked existing runs and passes and the rest are
+  strictly expected to fail, so an adoption order (adopted passing tests and new failing ones under one requirement)
+  commits. An ID whose every test is marked existing is still refused on the list. `method/testing.md` says so.
+- **K4 · `issues` is a mailbox someone sees.** Health shows its count and its oldest letter's age, amber from 2 days and
+  red from 5. The digest's new fifth part lists every `issues` letter older than 2 days. Each morning the millwright
+  files the kit defects waiting there to the owner as one summary letter for the kit's maintainer, never as a fix, and
+  keeps a crew-rules issue to act on (the exception OPEN.md's Q14 already makes for its letters to the owner).
+- **K5 · A frozen test is checked for being passable.** The tests stage's done letter carries one "passes when" line per
+  new test; the orchestrator sends them with the inspection; the inspector refuses two that cannot both hold, a
+  fixture against its own assertion, or setup pinned as outcome, naming the pair.
+- **K6 · A run request can be withdrawn.** Its requester, and only it, moves its own waiting request into the queue's
+  `withdrawn/` by a plain `mv` and appends `withdrawn: <reason>` with the Edit or Write tool; the fence's RUNS lane
+  allows exactly that. A running request or one with a verdict cannot be. The console lists it among the verdicts as
+  withdrawn, never as waiting, never runs or denies it, and keeps its number.
+- **K7 · A time on every letter.** `**Date:** 2026-11-12 22:25 -05:00`. The protocol and every template carry the time
+  with its zone; the monitor reads both forms, and a date alone is no format error; the kit's own letters (`factory`'s,
+  the run console's results, the mailroom's) write it in `project.timezone`. Names keep their date alone.
+
+### Defaults taken, each reversible
+
+- `watch.mail_enabled = true`, `watch.open_enabled = true`, `watch.mail_minutes = 5`, `watch.mail_pokes = 3`,
+  `watch.open_minutes = 5`; the mail and open passes every 2 minutes; idle is 3 minutes without a tool call.
+- `drain.resurface_minutes = 30`. A ledger line written before v16.8 carries no time and is never surfaced again.
+- The stuck report is a letter from the owner's mailbox to the vault, `awareness, no action`, once per letter.
+- A task's open time is its note's file time: an edit to an open task's note restarts its clock.
+- The first read counts only a letter at the top of the agent's own mailbox; a letter read before v16.8 shows unread
+  until it is read again.
+- A withdrawal is two steps, the move and then the line; between them the console shows "withdrawn" with no reason.
+- The millwright's summary is written "for the kit's maintainer": no session's name goes in the kit.
+
+### Upgrading from v16.7
+
+1. `factory apply kit v16.8`, then `factory verify`.
+2. Restart every agent and the monitor; `factory up` starts `factory watch` (a v16.7 `<prefix>fresh` session is stopped
+   by a bare `factory down`).
 
 ## v16.7
 
