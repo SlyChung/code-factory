@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 KIT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -51,6 +52,19 @@ def config():
     if _CONFIG is None:
         _CONFIG = factory_config.load()
     return _CONFIG
+
+
+def letter_date(config, now=None):
+    """v16.8 (K7): -> (day, stamp) for a letter written now, in the factory's time zone (project.timezone): the day for
+    its name's date-only prefix, the stamp for its `**Date:**` line, `2026-11-12 22:25 -05:00`."""
+    try:
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo(config.timezone)
+    except Exception:
+        raise Failed("project.timezone %r is not a time zone" % config.timezone)
+    at = datetime.fromtimestamp(time.time() if now is None else now, zone)
+    offset = at.strftime("%z")
+    return at.strftime("%Y-%m-%d"), at.strftime("%Y-%m-%d %H:%M ") + offset[:3] + ":" + offset[3:]
 
 
 def home():

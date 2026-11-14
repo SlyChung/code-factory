@@ -1,6 +1,6 @@
 **From:** {{stem}}
 **To:** issues
-**Date:** YYYY-MM-DD
+**Date:** YYYY-MM-DD HH:MM ±HH:MM
 **Subject:** One line naming the part of the kit and what it did
 **Asking for:** a fix in the kit
 

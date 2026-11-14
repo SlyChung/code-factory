@@ -1,6 +1,6 @@
 **From:** {{stem}}
 **To:** the owner
-**Date:** YYYY-MM-DD
+**Date:** YYYY-MM-DD HH:MM ±HH:MM
 **Subject:** {{release}} installed / stopped at <step>
 **Asking for:** awareness, no action
 

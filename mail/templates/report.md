@@ -1,6 +1,6 @@
 **From:** {{stem}}
 **To:** vault
-**Date:** YYYY-MM-DD
+**Date:** YYYY-MM-DD HH:MM ±HH:MM
 **Subject:** <task>: claimed / held / cleared / proposed done / done / not done
 **Asking for:** a vault update
 **Task:** the task's ID, linked: `Board/Tasks/<task>.md`

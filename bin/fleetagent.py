@@ -218,7 +218,7 @@ def file_letter(config, to, slug, subject, asking, body, next_free=False):
     """A letter from the owner, named and headed by the protocol; returns its path. Never overwrites: a name already
     taken fails, or with next_free takes -2, -3. It goes in the agent's own mailbox (the millwright's is issues, v14)."""
     import mailnames
-    today = datetime.date.today().isoformat()
+    today, stamp = lib().letter_date(config)            # v16.8 (K7): the name keeps the day, the Date line the time
     box = os.path.join(config.correspondence, config.mailbox(to) if to in config.agents else to)
     path = os.path.join(box, mailnames.build(today, config.owner_mailbox, slug))
     n = 2
@@ -228,7 +228,7 @@ def file_letter(config, to, slug, subject, asking, body, next_free=False):
         raise lib().Failed("%s already exists" % path)
     os.makedirs(box, exist_ok=True)
     text = "**From:** %s\n**To:** %s\n**Date:** %s\n**Subject:** %s\n**Asking for:** %s\n\n%s\n" % (
-        config.owner_mailbox, to, today, subject, asking, body)
+        config.owner_mailbox, to, stamp, subject, asking, body)
     with open(path, "x", encoding="utf-8") as handle:
         handle.write(text)
     return path

@@ -390,6 +390,21 @@ Built ahead, stacked on v16.6's local branch; moved onto `main` after v16.6 was 
 - [x] K3 · `factory fresh`: an idle trade over its threshold writes its handoff note and restarts fresh.
 - [x] Release: the CHANGELOG's v16.7 entry.
 
+## v16.8 · Work never sits unread (claude_code_dev's V16.8-BRIEF, 2026-11-13)
+
+Built ahead, stacked on v16.7's local branch; moved onto `main` when v16.7 is merged. Answers the `issues` letter of
+11-07 on the pending list (K3).
+
+- [ ] K1 · `factory watch`'s mail pass and open-task pass; a letter stuck after three pokes on Health and in the
+      digest; the Stop hook raises a letter again after `drain.resurface_minutes`.
+- [ ] K2 · A letter's first read recorded by the read hook; the monitor tells unread from read.
+- [x] K3 · Pending is per test: an adoption order commits.
+- [ ] K4 · `issues` on Health, in the digest, and in the millwright's morning.
+- [ ] K5 · "Passes when" per new test; the inspector refuses tests that cannot all pass.
+- [ ] K6 · A run request can be withdrawn by its requester.
+- [x] K7 · A time on every letter's `Date:` line.
+- [ ] Release: the CHANGELOG's v16.8 entry.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

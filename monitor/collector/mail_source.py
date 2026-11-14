@@ -44,6 +44,8 @@ POLL_INTERVAL = 5.0
 _FIELD = {"from": re.compile(r"^\*\*From:\*\*\s*(.*)$", re.I), "subject": re.compile(r"^\*\*Subject:\*\*\s*(.*)$", re.I),
           "date": re.compile(r"^\*\*Date:\*\*\s*(.*)$", re.I), "asking": re.compile(r"^\*\*Asking for:\*\*\s*(.*)$", re.I)}
 _DATE = re.compile(r"(\d{4})-(\d\d)-(\d\d)")
+# v16.8 (K7): `**Date:** 2026-11-12 22:25 -05:00`, the time and its zone optional (a date alone is still a date)
+_DATETIME = re.compile(r"(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d)(?:\s*(Z|[+-]\d\d:?\d\d))?)?")
 
 
 def plain(text, cap):
@@ -122,11 +124,20 @@ def build_message(stem, text, mtime, handled, tz):
     subject = plain(found.get("subject", ""), 200) or "(no subject)"
     mt = datetime.datetime.fromtimestamp(mtime, tz).replace(microsecond=0)
     received = mt
-    d = _DATE.search(found.get("date", ""))
+    d = _DATETIME.search(found.get("date", ""))
     if d:
         try:
             day = datetime.date(int(d.group(1)), int(d.group(2)), int(d.group(3)))
-            received = datetime.datetime.combine(day, mt.time(), tzinfo=tz)
+            if d.group(4) is None:              # a date alone: the letter's day at the file's time, as before
+                received = datetime.datetime.combine(day, mt.time(), tzinfo=tz)
+            else:                               # v16.8 (K7): the letter's own time, in its zone or the factory's
+                zone = tz
+                if d.group(6):
+                    z = d.group(6).replace(":", "")
+                    zone = datetime.timezone.utc if z == "Z" else datetime.timezone(
+                        (1 if z[0] == "+" else -1) * datetime.timedelta(hours=int(z[1:3]), minutes=int(z[3:5])))
+                received = datetime.datetime.combine(day, datetime.time(int(d.group(4)), int(d.group(5))),
+                                                     tzinfo=zone).astimezone(tz)
         except ValueError:
             received = mt
     token = re.match(r"[A-Za-z_]+", sender)

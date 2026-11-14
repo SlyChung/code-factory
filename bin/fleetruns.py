@@ -414,7 +414,7 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
     else:
         rid, to, task, wo = req_or_sender
         to, about = [to], "run request"
-    today = datetime.date.today().isoformat()
+    today, stamp = lib().letter_date(config)            # v16.8 (K7): the name keeps the day, the Date line the time
     import runnumbers
     number = runnumbers.numbers_by_id(config).get(rid)          # v16.5: the letter leads with it
     tag = "R-%d " % number if number else ""
@@ -435,7 +435,7 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
         path, n = os.path.join(box, name), 2
         while os.path.lexists(path):
             path, n = os.path.join(box, name[:-3] + "-%d.md" % n), n + 1
-        header = ["**From:** %s" % config.owner_mailbox, "**To:** %s" % stem, "**Date:** %s" % today,
+        header = ["**From:** %s" % config.owner_mailbox, "**To:** %s" % stem, "**Date:** %s" % stamp,
                   "**Subject:** %s" % (("R-%d %s" % (number, short_verdict(verdict))) if number else
                                        "run request %s: %s" % (shown(rid), shown(verdict.split("\n")[0][:120]))),
                   "**Asking for:** awareness, no action"] + (["**Task:** %s" % task] if task else [])

@@ -135,8 +135,9 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   symlink, including a symlinked `handled/`); names must match `[A-Za-z0-9._-]+\.md` and the file must be a regular
   file. A file is read up to 256 KB (then `\n\n[truncated]`); unreadable files are skipped silently. Fields: `id` =
   filename stem; `from` / `from_name` = the `**From:**` line (markdown stripped, 64 chars); `subject` = `**Subject:**`
-  (200 chars; `(no subject)` when absent); `received_at` = the `**Date:**` day (YYYY-MM-DD) plus the time of day of
-  the file's mtime in `project.timezone`, or the mtime alone when Date is missing or invalid; `handled_at` = the mtime
+  (200 chars; `(no subject)` when absent); `received_at` = the `**Date:**` line's own time when it carries one
+  (`2026-11-12 22:25 -05:00`; without a zone, `project.timezone`'s), shown in `project.timezone` (v16.8); for a date
+  alone, that day plus the time of day of the file's mtime; the mtime alone when Date is missing or invalid; `handled_at` = the mtime
   for handled files, else `null`; `tag` = the first words of `**Asking for:**` up to 40 chars, else `""`;
   `from_kind` from the roster when the sender's first word is a roster name, else `null`; `from_model` is always `null`
   (nothing in a letter says it). Headers are looked for in the first 15 lines only. **Snapshot size: every unhandled

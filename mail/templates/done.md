@@ -1,7 +1,7 @@
 **From:** {{stem}}
 **To:** orchestrator
 **Component:** {{component}}
-**Date:** YYYY-MM-DD
+**Date:** YYYY-MM-DD HH:MM ±HH:MM
 **Subject:** Done: wo-N, one line on what landed
 **Asking for:** awareness, no action
 **Task:** the task's ID, and which stage: tests or code
