@@ -43,7 +43,7 @@ names.
 **Add each new requirement ID to the repository's pending list,** except an ID whose every test is marked existing, as
 `method/testing.md` says. **Then run the suite:** the new tests fail as listed (or pass, where marked
 existing) and everything else stays green. **Commit the tests and the list alone,** naming the paths, and
-report the tests commit to the orchestrator.
+report the tests commit to the orchestrator, **with one line per new test: "passes when …",** what makes it pass.
 
 ### The code stage
 

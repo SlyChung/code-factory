@@ -119,6 +119,36 @@ class TestPendingPerTest(unittest.TestCase):
         self.assertIn("except an ID whose every test is marked existing", charter)
 
 
+class TestPassesWhen(unittest.TestCase):
+    """v16.8 (K5): a frozen test is checked for being passable. The tests stage's done letter says, per new test, what
+    makes it pass ("passes when ..."); the inspector checks those lines against each other and against the task's other
+    frozen tests before it accepts: two that cannot both hold, a fixture against its own assertion, or setup pinned as
+    outcome is a refusal."""
+
+    def flat(self, path):
+        return " ".join(path.read_text().split())
+
+    def test_the_tests_stage_letter_carries_the_line(self):
+        self.assertIn("**Passes when:**", (REPO / "mail" / "templates" / "done.md").read_text())
+
+    def test_the_trade_has_it_written(self):
+        self.assertIn("passes when", self.flat(AGENTS / "trade" / "charter.md"))
+
+    def test_the_inspector_checks_it_before_accepting(self):
+        text = self.flat(AGENTS / "inspector" / "charter.md")
+        self.assertIn("passes when", text)
+        for phrase in ("cannot both hold", "contradicts its own assertion", "pins more than its requirement"):
+            self.assertIn(phrase, text)
+
+    def test_the_orchestrator_passes_the_lines_on(self):
+        self.assertIn('as `an inspection`,** with the trade\'s "passes when" lines', self.flat(AGENTS / "orchestrator" / "charter.md"))
+
+    def test_the_testing_page_says_so(self):
+        text = self.flat(REPO / "method" / "testing.md")
+        self.assertIn("passes when", text)
+        self.assertIn("can pass", text)
+
+
 class TestHandoffNote(unittest.TestCase):
     """v16.7 (K3): a trade's startup reads its handoff note after its rules and before its inbox, and it writes the note
     when `factory fresh` asks, in the words the watcher sends."""

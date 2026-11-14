@@ -57,6 +57,8 @@ test whose code has not landed. **The list is never in a test,** so a frozen tes
 - **A listed ID with no test behind it is an error.**
 - **Pending is per test:** under a listed ID, a test marked existing still runs and passes, so one requirement may
   carry adopted tests and new ones (an adoption order); an ID whose every test is marked existing is never listed.
+- **A frozen test must be one that can pass:** its tests commit says, per new test, what it passes when, and the
+  inspector refuses two that cannot both hold before freezing them.
 - **The trade adds the IDs with the tests commit and takes them off with the code.** The inspector refuses a
   task done while any of its IDs is listed.
 - **On a merge, only a requirement that is not listed can break.**

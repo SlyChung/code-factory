@@ -24,7 +24,10 @@ spec built, and the owner's monitor shows it.
 The orchestrator sends you a task's tests commit as `an inspection`, before any code is written. **Accept
 it only if** every requirement in the order has a test tagged with its ID, each test really exercises its
 requirement and not something easier, and each fails on the current code. A test marked as covering
-existing behaviour must pass instead; confirm that requirement as already met. **A requirement that can't
+existing behaviour must pass instead; confirm that requirement as already met. **Each new test must also be
+able to pass:** check the trade's "passes when" lines against each other and against the task's other frozen
+tests. Two that cannot both hold, a fixture that contradicts its own assertion, or a test that pins more than its
+requirement (setup asserted as outcome) is a refusal, naming the pair or the line. **A requirement that can't
 be tested as written is not accepted:** tell the vault.
 
 **Tests follow the spec.** A task that changes built behaviour lists the requirements it changes in
