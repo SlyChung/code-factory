@@ -316,3 +316,20 @@ test("v16.7: Health shows calls without tokens per agent per day", () => {
   delete d.calls_without_tokens;
   assert.deepEqual(H.prepare(d).noTokens, []);
 });
+
+// ---- v16.8 (K4): the `issues` mailbox on Health, its count and its oldest letter's age, amber from 2 days, red from 5
+test("v16.8: Health shows the issues mailbox, amber after 2 days and red after 5", () => {
+  const d = sample();
+  d.issues = { count: 6, oldest_days: 11 };
+  assert.deepEqual(H.prepare(d).issues, { text: "issues: 6 letters waiting · the oldest 11 d", tone: "red" });
+  d.issues = { count: 1, oldest_days: 5 };
+  assert.deepEqual(H.prepare(d).issues, { text: "issues: 1 letter waiting · the oldest 5 d", tone: "red" });
+  d.issues = { count: 2, oldest_days: 2 };
+  assert.equal(H.prepare(d).issues.tone, "amber");
+  d.issues = { count: 2, oldest_days: 1 };
+  assert.equal(H.prepare(d).issues.tone, "");
+  d.issues = { count: 0, oldest_days: 0 };
+  assert.equal(H.prepare(d).issues, null, "an empty mailbox: no line");
+  delete d.issues;
+  assert.equal(H.prepare(d).issues, null);
+});

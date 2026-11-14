@@ -727,6 +727,32 @@ class HealthSource:
             self.store.record_mail_open(key, val[0], val[1])
         return val
 
+    ISSUES = "issues"                  # v16.8 (K4): the millwright's mailbox (mail/PROTOCOL.md)
+
+    def issues_now(self):
+        """v16.8 (K4): the `issues` mailbox, read at each request: {count, oldest_days} of the letters waiting at its top
+        (handled/ and a README left out), each aged by its name's date in the factory's zone. Names only, never a
+        letter."""
+        today = self._now().date()
+        n, oldest = 0, 0
+        try:
+            with os.scandir(os.path.join(self.root, self.ISSUES)) as it:
+                for e in it:
+                    if e.name.startswith(".") or not e.name.endswith(".md") or not e.is_file(follow_symlinks=False):
+                        continue
+                    if e.name.lower().startswith("readme"):
+                        continue
+                    n += 1
+                    m = LETTER_RE.match(e.name)
+                    if m:
+                        try:
+                            oldest = max(oldest, (today - datetime.date.fromisoformat(m.group(1))).days)
+                        except ValueError:
+                            continue
+        except OSError:
+            pass
+        return {"count": n, "oldest_days": oldest if n else 0}
+
     def opens(self):
         out = dict(self.store.mail_opens()) if self.store is not None else {}
         with self.lock:
@@ -898,6 +924,7 @@ class HealthSource:
         out = dict(doc)
         out["days"] = [dict(r, open=opens[r["d"]][0], oldest=opens[r["d"]][1]) if r["d"] in opens else r for r in doc["days"]]
         out["now"] = self._now().replace(microsecond=0).isoformat()
+        out["issues"] = self.issues_now()
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
             out["failing"] = list(self.failing()) if self.failing else []
         except Exception:

@@ -149,6 +149,23 @@ class TestPassesWhen(unittest.TestCase):
         self.assertIn("can pass", text)
 
 
+class TestIssuesSeen(unittest.TestCase):
+    """v16.8 (K4): `issues` is a mailbox someone sees. Each morning the millwright files the kit defects waiting there over
+    2 days to the owner as one summary letter for the kit's maintainer, never as a fix, and keeps a crew-rules issue,
+    which it acts on; the vault's digest lists every `issues` letter over 2 days, one line each."""
+
+    def test_the_millwright_s_morning(self):
+        text = " ".join((AGENTS / "millwright" / "charter.md").read_text().split())
+        for phrase in ("Each morning", "older than 2 days", "one summary letter", "for the kit's maintainer",
+                       "never as a fix", "crew-rules issue"):
+            self.assertIn(phrase, text)
+
+    def test_the_digest_lists_them(self):
+        page = " ".join((REPO / "method" / "working-with-the-owner.md").read_text().split())
+        self.assertIn("**Mail nobody serves:** each `issues` letter older than 2 days, one line each", page)
+        self.assertIn("the millwright's morning summary", page, "the one other letter to the owner is named")
+
+
 class TestHandoffNote(unittest.TestCase):
     """v16.7 (K3): a trade's startup reads its handoff note after its rules and before its inbox, and it writes the note
     when `factory fresh` asks, in the words the watcher sends."""

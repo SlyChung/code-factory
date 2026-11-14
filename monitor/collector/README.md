@@ -307,6 +307,10 @@ is logged under its own name, by type only (`board failed: <type>`, `efficiency 
 the other. `GET /api/health` carries `failing`, `[{source, since, error}]` (the first failure's time, the type only),
 read when Health is served; the screen shows it first, and a part that answers again leaves the list.
 
+**The `issues` mailbox (v16.8).** `GET /api/health` carries `issues`, `{count, oldest_days}`: the letters waiting at
+the top of `issues/` (handled/ and a README left out), each aged by its name's date in `project.timezone`, read when
+Health is served. Names only, never a letter. The screen shows one line, amber from 2 days and red from 5.
+
 **The ledger's attribution (approximate, and the screen says so).** A session's tokens go to the activity of its last
 tool call before them (the mod sends tokens after each request, protocol v1.4); before its first call they are
 `startup`, and a subagent's before its first call `other`. A turn's `orientation` is held until the turn ends (the

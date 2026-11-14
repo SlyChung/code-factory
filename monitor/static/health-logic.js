@@ -50,6 +50,7 @@
       stemLetters: doc.stemLetters || [], formatLetters: doc.formatLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
       failing: failingLines(doc.failing), vault: vaultLines(doc), noTokens: noTokenLines(doc.calls_without_tokens),
+      issues: issuesLine(doc.issues),
       // v15.3 (K2): a decision note whose factory: line names a release the record never installed
       notInstalled: (doc.notInstalled || []).map(function (n) { return "a note for a release not installed: " + n.short + " (" + n.d + ")"; }) };
   }
@@ -73,6 +74,14 @@
   // v16.7 (K2): requests the plugin saw with no usage, per agent per day: "2026-11-08 · vault: calls without tokens: 1413"
   function noTokenLines(list) {
     return (list || []).map(function (r) { return r.day + " \u00b7 " + r.agent + ": calls without tokens: " + r.n; });
+  }
+  // v16.8 (K4): the `issues` mailbox, so a kit defect nobody serves is seen: its count and its oldest letter's age, amber
+  // from 2 days and red from 5 (as a stuck letter shows); null when nothing waits
+  function issuesLine(box) {
+    if (!box || !box.count) return null;
+    var d = box.oldest_days || 0;
+    return { text: "issues: " + box.count + (box.count === 1 ? " letter" : " letters") + " waiting \u00b7 the oldest " + d + " d",
+      tone: d >= 5 ? "red" : d >= 2 ? "amber" : "" };
   }
   // v15.1: the collector's parts that keep failing: "efficiency: failing since 2026-11-05 14:02, TypeError" (the type only)
   function failingLines(list) {
