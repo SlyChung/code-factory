@@ -218,7 +218,7 @@ def file_letter(config, to, slug, subject, asking, body, next_free=False):
     """A letter from the owner, named and headed by the protocol; returns its path. Never overwrites: a name already
     taken fails, or with next_free takes -2, -3. It goes in the agent's own mailbox (the millwright's is issues, v14)."""
     import mailnames
-    today = datetime.date.today().isoformat()
+    today, stamp = lib().letter_date(config)            # v16.8 (K7): the name keeps the day, the Date line the time
     box = os.path.join(config.correspondence, config.mailbox(to) if to in config.agents else to)
     path = os.path.join(box, mailnames.build(today, config.owner_mailbox, slug))
     n = 2
@@ -228,19 +228,20 @@ def file_letter(config, to, slug, subject, asking, body, next_free=False):
         raise lib().Failed("%s already exists" % path)
     os.makedirs(box, exist_ok=True)
     text = "**From:** %s\n**To:** %s\n**Date:** %s\n**Subject:** %s\n**Asking for:** %s\n\n%s\n" % (
-        config.owner_mailbox, to, today, subject, asking, body)
+        config.owner_mailbox, to, stamp, subject, asking, body)
     with open(path, "x", encoding="utf-8") as handle:
         handle.write(text)
     return path
 
 
-def poke(config, to, subject, path):
+def poke(config, to, subject, path, line=None):
     """The one-line notice in the agent's session (launcher.session_prefix + stem): the letter's path only, never its
-    subject, which stays in the letter. Reports when it is owed instead (the session is not running)."""
+    subject, which stays in the letter. Reports when it is owed instead (the session is not running). line: the
+    watcher's own line instead (v16.8, K1: "N letters waiting: <slug>")."""
     session = config.session(to)
     if session not in tmux_sessions():
         return "poke owed to %s (not running)" % to
-    line = "New mail: %s" % path
+    line = line or "New mail: %s" % path
     subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", line], capture_output=True)
     subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
     return "poked %s" % session
@@ -584,6 +585,8 @@ def plan_init(config):
         folder_step("mailbox %s" % box, os.path.join(config.correspondence, box))
     folder_step("the run-request queue %s/ with %s/" % (config.layout["runs"], config.layout["handled"]),
                 os.path.join(config.correspondence, config.layout["runs"], config.layout["handled"]))
+    folder_step("the run-request queue's withdrawn/ (v16.8)",            # a requester's own requests, withdrawn
+                os.path.join(config.correspondence, config.layout["runs"], "withdrawn"))
     for stem, entry in config.agents.items():
         kind = entry["type"]
         directory = config.at_root(entry["dir"])

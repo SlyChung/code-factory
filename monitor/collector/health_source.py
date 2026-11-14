@@ -666,6 +666,9 @@ def _ask_line(path):
     return (v[0] if v else None), form.get("form")
 
 
+LETTER_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,200}\.md")      # v16.8: a name in the watcher's record, never a path
+
+
 class HealthSource:
     """root: the correspondence root; vault: the vault root (Moved Paths, Decision Log), or None; store: the history
     store (open items per day), or None. exclude: names whose letters (sent by or to them) are left out, for the
@@ -726,6 +729,65 @@ class HealthSource:
         if changed and self.store is not None:
             self.store.record_mail_open(key, val[0], val[1])
         return val
+
+    ISSUES = "issues"                  # v16.8 (K4): the millwright's mailbox (mail/PROTOCOL.md)
+
+    def issues_now(self):
+        """v16.8 (K4): the `issues` mailbox, read at each request: {count, oldest_days} of the letters waiting at its top
+        (handled/ and a README left out), each aged by its name's date in the factory's zone. Names only, never a
+        letter."""
+        today = self._now().date()
+        n, oldest = 0, 0
+        try:
+            with os.scandir(os.path.join(self.root, self.ISSUES)) as it:
+                for e in it:
+                    if e.name.startswith(".") or not e.name.endswith(".md") or not e.is_file(follow_symlinks=False):
+                        continue
+                    if e.name.lower().startswith("readme"):
+                        continue
+                    n += 1
+                    m = LETTER_RE.match(e.name)
+                    if m:
+                        try:
+                            oldest = max(oldest, (today - datetime.date.fromisoformat(m.group(1))).days)
+                        except ValueError:
+                            continue
+        except OSError:
+            pass
+        return {"count": n, "oldest_days": oldest if n else 0}
+
+    def stuck_now(self):
+        """v16.8 (K1): the letters `factory watch` marked stuck ({kind: stuck} in <tools_dir>/watch/pokes.jsonl) that still
+        wait at the top of their agent's mailbox, oldest first: [{agent, letter, pokes, since}], read at each request.
+        Names only, never a letter."""
+        path = getattr(site.SITE, "pokes", None)
+        if not path:
+            return []
+        box_of = {s: m for s, _, m in getattr(site.SITE, "outside", ())}
+        found = {}
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(e, dict) and e.get("kind") == "stuck" and isinstance(e.get("agent"), str) \
+                            and isinstance(e.get("letter"), str) and LETTER_NAME_RE.fullmatch(e["letter"]):
+                        found[(e["agent"], e["letter"])] = e
+        except OSError:
+            return []
+        out = []
+        for (agent, letter), e in found.items():
+            box = box_of.get(agent, agent)
+            if not LETTER_NAME_RE.fullmatch(box + ".md") or not os.path.isfile(os.path.join(self.root, box, letter)):
+                continue
+            since = e.get("since") if isinstance(e.get("since"), (int, float)) else None
+            out.append({"agent": agent, "letter": letter, "pokes": e.get("pokes"),
+                        "since": None if since is None else
+                        datetime.datetime.fromtimestamp(since, self.tz).replace(microsecond=0).isoformat(), "_t": since or 0})
+        out.sort(key=lambda r: (r.pop("_t"), r["agent"]))
+        return out
 
     def opens(self):
         out = dict(self.store.mail_opens()) if self.store is not None else {}
@@ -898,6 +960,8 @@ class HealthSource:
         out = dict(doc)
         out["days"] = [dict(r, open=opens[r["d"]][0], oldest=opens[r["d"]][1]) if r["d"] in opens else r for r in doc["days"]]
         out["now"] = self._now().replace(microsecond=0).isoformat()
+        out["issues"] = self.issues_now()
+        out["stuck"] = self.stuck_now()
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
             out["failing"] = list(self.failing()) if self.failing else []
         except Exception:

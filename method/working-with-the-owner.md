@@ -73,13 +73,15 @@ accomplished, the vault opens the goal's tasks, and the orchestrator takes them 
 ## One letter a day: the digest
 
 **`YYYY-MM-DD-vault-daily-digest.md`, from the vault to the owner,** `Asking for: awareness, no action`. It is a
-report, not a set of questions, in four parts:
+report, not a set of questions, in five parts:
 
 1. **Decided for you:** each reversible call since the last digest, with its decision ID and the section it shaped.
 2. **Setup waiting:** each run-request batch filed and not yet run, and anything else only he can do (a
    `factory new`, a restart).
 3. **Built since yesterday:** the tasks the inspector confirmed done, and the goals ready for his sign-off.
 4. **Gaps found in the build:** each miss recorded, the task it parked, and what the vault did.
+5. **Mail nobody serves:** each `issues` letter older than 2 days, one line each (its name and age), and each letter
+   `factory watch` reports stuck after its pokes (the agent, the letter, its age).
 
 - **A pending readiness review is named in it with its path, never carried in it.**
 - **It is written for a design session to read with him:** dense, with `path:line` and decision IDs, no prose
@@ -91,7 +93,8 @@ report, not a set of questions, in four parts:
 **A question for the owner goes to the vault, which carries it in the digest,** or in the next readiness review
 when it is a design question. A refusal of a job, a conflict, a disclosure and a stalled hold all go to the vault.
 **Run requests are unchanged:** the queue is not a mailbox. The millwright's report of an install the owner started
-goes to him as before: it answers his own command.
+goes to him as before: it answers his own command; so does the millwright's morning summary of kit defects waiting in
+`issues` (v16.8), for the kit's maintainer.
 
 **The mechanics:**
 

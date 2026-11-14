@@ -477,7 +477,10 @@ def send_letter(
         raise MailError(f"wo {wo!r} is not a work-order number")
 
     # --- filename: YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md
-    today = datetime.now(TZ).strftime("%Y-%m-%d")
+    now = datetime.now(TZ)
+    today = now.strftime("%Y-%m-%d")
+    zone = now.strftime("%z")
+    stamp = now.strftime("%Y-%m-%d %H:%M ") + zone[:3] + ":" + zone[3:]   # v16.8 (K7): the Date line carries the time
     s = _slugify(slug or subject)
     if wo is not None and s.startswith(f"wo-{wo}-"):
         s = s[len(f"wo-{wo}-"):] or "letter"
@@ -490,7 +493,7 @@ def send_letter(
     if component:
         header.append(f"**Component:** {component}")   # immediately after To: (README)
     header += [
-        f"**Date:** {today}",
+        f"**Date:** {stamp}",
         f"**Subject:** {subject}",
         f"**Asking for:** {asking_for}",
     ]

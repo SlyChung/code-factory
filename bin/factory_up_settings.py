@@ -76,7 +76,9 @@ def settings(config):
         ("ENV_PREFIX", config.naming["env_prefix"]),
         ("MONITOR_SOCKET", monitor_socket(config)),
         ("SESSION_PREFIX", launcher["session_prefix"]),
-        ("FRESH", "1" if config.fresh["enabled"] else "0"),     # v16.7 (K3): `factory up` starts the fresh watcher
+        # v16.7 (K3), v16.8 (K1): `factory up` starts `factory watch` when any of its passes is on
+        ("WATCH", "1" if (config.fresh["enabled"] or config.watch["mail_enabled"] or config.watch["open_enabled"])
+         else "0"),
     ]
 
 

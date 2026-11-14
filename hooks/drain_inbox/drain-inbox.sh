@@ -128,9 +128,18 @@ new_bcast=()
 
 # Outstanding mail is exactly the *.md files at the top level of the inbox.
 # The handled folder is the finished pile. There is no status field, by design.
+# v16.8 (K1): a ledger line is `mail:<name> <epoch>`, the time it was surfaced. A letter still here RESURFACE_SECONDS after
+# its last line is surfaced again (a letter seen and deferred is not lost); each surfacing is a line, so MAX_SURFACED still
+# caps them. A line without a time (written before v16.8) is never surfaced again, as before.
+NOW_S="$(date +%s)"
 while IFS= read -r f; do
   [ -e "$f" ] || continue
-  grep -qxF "mail:$(basename "$f")" "$SEEN" && continue
+  last="$(awk -v n="mail:$(basename "$f")" '$1 == n { t = (NF > 1 ? $2 : "never") } END { print t }' "$SEEN")"
+  if [ -n "$last" ]; then
+    [ "$last" = "never" ] && continue
+    case "$last" in *[!0-9]*) continue ;; esac
+    [ $(( NOW_S - last )) -lt "${RESURFACE_SECONDS:-1800}" ] && continue
+  fi
   # a letter the agent filed itself is not mail to it: the millwright files its reports in issues, its own inbox (v14)
   case "$(basename "$f")" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"$AGENT"-*) continue ;; esac
   new_mail+=("$f")
@@ -175,7 +184,7 @@ total=$(( ${#new_mail[@]} + ${#new_bcast[@]} + ${#new_owner[@]} + ${#new_format[
 [ "$total" -eq 0 ] && exit 0
 
 # Record before emitting, so a crash mid-emit cannot cause a re-surface loop.
-for f in ${new_mail[@]+"${new_mail[@]}"};  do echo "mail:$(basename "$f")"  >> "$SEEN"; done
+for f in ${new_mail[@]+"${new_mail[@]}"};  do echo "mail:$(basename "$f") $NOW_S"  >> "$SEEN"; done
 for f in ${new_bcast[@]+"${new_bcast[@]}"}; do echo "bcast:$(basename "$f"):$(stat -c %Y "$f")" >> "$SEEN"; done
 for f in ${new_owner[@]+"${new_owner[@]}"}; do echo "owner:$(basename "$f")" >> "$SEEN"; done
 for f in ${new_format[@]+"${new_format[@]}"}; do echo "format:$(basename "$f")" >> "$SEEN"; done

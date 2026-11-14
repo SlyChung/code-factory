@@ -168,6 +168,19 @@ class SettingsTests(Mailroom):
 
 
 class LetterTests(Mailroom):
+    def test_the_date_line_carries_the_time_with_its_zone(self):
+        # v16.8 (K7): `**Date:** 2026-11-12 22:25 -05:00`; the name keeps the date alone, the same day
+        import re
+        m = self.factory_project()
+        sent = m.send_letter("toyworks", "claude_design", "builders", "Timed", "awareness, no action", "Body.")
+        name = sent["filed"][0]["file"]
+        with open(os.path.join(self.root, "correspondence", name)) as h:
+            date = [l for l in h.read().splitlines() if l.startswith("**Date:**")]
+        self.assertEqual(len(date), 1, date)
+        found = re.fullmatch(r"\*\*Date:\*\* (\d{4}-\d\d-\d\d) \d\d:\d\d [+-]\d\d:\d\d", date[0])
+        self.assertIsNotNone(found, date[0])
+        self.assertTrue(os.path.basename(name).startswith(found.group(1) + "-"), name)
+
     def test_send_then_file_as_handled(self):
         m = self.factory_project()
         sent = m.send_letter("toyworks", "claude_design", "builders", "Try the new reader", "a reply",

@@ -1,7 +1,7 @@
 **From:** {{stem}}
 **To:** {{owner_mailbox}}
 **Component:** {{component}}
-**Date:** YYYY-MM-DD
+**Date:** YYYY-MM-DD HH:MM ±HH:MM
 **Subject:** Blocked on wo-N: one line on what stops it
 **Asking for:** a decision, and I have moved on to my next job
 **Task:** the task's ID, if the block holds one; tell the orchestrator it is held

@@ -1,7 +1,7 @@
 **From:** {{stem}}
 **To:** the agent who can answer
 **Component:** {{component}}
-**Date:** YYYY-MM-DD
+**Date:** YYYY-MM-DD HH:MM ±HH:MM
 **Subject:** One line, phrased as the question
 **Asking for:** a reply, by when it matters
 

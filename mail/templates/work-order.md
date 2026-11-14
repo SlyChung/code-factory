@@ -1,7 +1,7 @@
 **From:** {{orchestrator}}
 **To:** the trade that owns the code
 **Component:** {{component}}
-**Date:** YYYY-MM-DD
+**Date:** YYYY-MM-DD HH:MM ±HH:MM
 **Subject:** wo-N: one line on what must become true
 **Asking for:** a work package: the tests stage
 **Task:** the task's ID, linked: `Board/Tasks/<task>.md`

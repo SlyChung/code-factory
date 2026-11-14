@@ -13,6 +13,7 @@ import json
 import os
 import stat
 import select
+import re
 import shutil
 import subprocess
 import sys
@@ -435,6 +436,18 @@ class Running(Console):
         code, out = self.factory("run", rid, answers="y\n")
         self.assertIn("runs sudo itself", out.split("Run it?")[0])
         self.assertIn("sudo -k", self.calls_text())
+
+    def test_the_result_letter_s_date_carries_the_time_with_its_zone(self):
+        # v16.8 (K7): `**Date:** 2026-11-12 22:25 -05:00`; the name keeps the date alone, the same day
+        rid, _ = self.file(request(cwd=self.P("builders"), user=self.user))
+        code, out = self.factory("run", rid, answers="y\n")
+        self.assertEqual(code, 0, out)
+        [name] = self.mailbox("builders")
+        with open(self.P("correspondence/builders/" + name)) as h:
+            date = [l for l in h.read().splitlines() if l.startswith("**Date:**")]
+        found = re.fullmatch(r"\*\*Date:\*\* (\d{4}-\d\d-\d\d) \d\d:\d\d [+-]\d\d:\d\d", date[0])
+        self.assertIsNotNone(found, date)
+        self.assertTrue(name.startswith(found.group(1) + "-"), name)
 
     def test_two_result_letters_of_one_name_both_arrive(self):
         for sender, slug in (("builders", "same-slug"), ("readers", "same-slug")):

@@ -555,3 +555,32 @@ class TestRunNumbersNamed(unittest.TestCase):
         task_re = re.compile(re.search(r'TASK_RE = re\.compile\(r"(.+?)"\)', src).group(1))
         self.assertIsNone(task_re.fullmatch("r-57"))
         self.assertIsNone(task_re.search("see R-57 and D-0042".lower()))
+
+
+class TestLetterTime(unittest.TestCase):
+    """v16.8 (K7): a time on every letter. The protocol's header block and every template carry the time with its zone;
+    a letter's name keeps its date-only prefix, and a date without a time is still read (not a format error)."""
+
+    FORM = "**Date:** YYYY-MM-DD HH:MM ±HH:MM"
+
+    def test_the_protocol_and_every_template_carry_the_time(self):
+        for path in [MAIL / "PROTOCOL.md"] + [MAIL / "templates" / t for t in TEMPLATES]:
+            dated = [line for line in path.read_text().splitlines() if line.startswith("**Date:**")]
+            self.assertEqual(dated, [self.FORM], path.name)
+
+    def test_the_protocol_says_names_keep_the_date_and_a_date_alone_is_read(self):
+        text = (MAIL / "PROTOCOL.md").read_text()
+        self.assertIn("a date without a time is still read", text)
+        self.assertIn("the name keeps the date alone", text)
+
+
+class TestWithdrawn(unittest.TestCase):
+    """v16.8 (K6): a run request can be withdrawn by its requester: the mail README's run-request row and the trades'
+    charter say how (a plain `mv` into the queue's withdrawn/, then `withdrawn: <reason>` by the Edit tool)."""
+
+    def test_the_readme_and_the_trades_charter_say_how(self):
+        row = (MAIL / "README.md").read_text().split("`run-request.md`", 1)[1].split("\n", 1)[0]
+        charter = " ".join((REPO / "agents" / "trade" / "charter.md").read_text().split())
+        for text in (row, charter):
+            self.assertIn("withdrawn/", text)
+            self.assertIn("`withdrawn: <reason>`", text)

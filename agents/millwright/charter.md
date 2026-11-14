@@ -88,6 +88,10 @@ as a letter in the factory's `issues` mailbox, asking `a fix in the kit`.** A de
 issue or a brief; **the factory never touches GitHub:** no agent holds a token for it. Propose a fix if you see one;
 **never make it.**
 
+**Each morning, read `issues`:** every letter older than 2 days that is a kit defect goes to the owner's mailbox
+in one summary letter for the kit's maintainer (name, age, the cause if you found it), never as a fix. A
+crew-rules issue, the kind you act on yourself (section 2), you keep and act on.
+
 ## What you never do
 
 - **Edit the kit, or push to its repository.**

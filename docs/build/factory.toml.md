@@ -175,6 +175,7 @@ update window is open, the millwright may write exactly the files it lists (docs
 | --- | --- | --- |
 | `max_listed` | 8 | 8 |
 | `max_surfaced` | 25 | 25 |
+| `resurface_minutes` | 30 | 30 (v16.8: a letter still waiting this long after the Stop hook last surfaced it is surfaced again; each surfacing counts toward `max_surfaced`) |
 | `broadcast_days` | 7 | 7 |
 | `header_lines` | 10 | 10 |
 | `state_dir` | `"$XDG_STATE_HOME/<slug>-drain"` | `eliot-drain` |
@@ -272,7 +273,7 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `enabled` | true | `factory up` (bare) starts `factory fresh --watch` in its own tmux session (`<prefix>fresh`); a bare `factory down` stops it first. |
+| `enabled` | true | The fresh pass of `factory watch` (v16.8; `factory fresh --watch` runs the same loop). |
 | `agents` | every agent of type `trade` | The agents the watcher restarts; name a core agent here to opt it in. |
 | `threshold` | 80000 | A context over this many tokens is large. A whole number from 1000 to 1000000. |
 | `idle_minutes` | 5 | No tool call for this long is idle. A whole number from 1 to 1440. |
@@ -280,6 +281,23 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 An agent restarts fresh only when its session is running, idle and large, its inbox empty, no subagent of it running
 and no request it filed running. It writes `.factory/handoff.md` first (3 minutes at most), a letter that arrives
 meanwhile cancels the restart, and each attempt is one line in `<tools_dir>/fresh/fresh.jsonl`.
+
+## `[watch]` (`factory watch`, v16.8)
+
+`factory up` (bare) starts `factory watch` in its own tmux session (`<prefix>watch`) when any of its passes is on
+(`fresh.enabled`, `mail_enabled`, `open_enabled`); a bare `factory down` stops it first. While the usage gate is shut
+it pokes no one and restarts no one.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `mail_enabled` | true | The mail pass, every 2 minutes: an agent idle 3 minutes with a letter waiting longer than `mail_minutes`, not poked about in that long, gets one line, "N letters waiting: <slug>", the oldest unread letter named first. |
+| `mail_minutes` | 5 | A whole number from 1 to 1440. |
+| `mail_pokes` | 3 | Pokes about one letter before it is stuck: shown red on Health, reported to the vault for its digest, never poked about again. 1 to 50. |
+| `open_enabled` | true | The open pass: tasks open on the board longer than `open_minutes` (by their notes' file times) poke an idle orchestrator, "open, unclaimed: ...". |
+| `open_minutes` | 5 | A whole number from 1 to 1440. |
+
+Each poke is a line in `<tools_dir>/watch/pokes.jsonl`; the read hook's first reads are in `reads.jsonl` beside it.
+Both are the owner's: no agent reads or writes them.
 
 ## `[ops]` (the `fleet-*` commands)
 

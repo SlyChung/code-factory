@@ -18,7 +18,8 @@ The lanes are read from the monitor's history database (monitor.history_db), rea
 calls the monitor's lanes show, kept there by the collector's history store (its lanes_now table).
 
     factory fresh --once [--dry-run]     one pass; --dry-run prints what it would do and changes nothing
-    factory fresh --watch [--every N]    a pass every N seconds (60); `factory up` starts it in its own tmux session
+    factory fresh --watch                the loop of `factory watch` (v16.8), which `factory up` starts in its own
+                                         tmux session: this pass every 60 seconds, its mail and open passes too
 """
 import json
 import os
@@ -34,7 +35,6 @@ LINE = "Write your handoff note now, then stop."
 NOTE = os.path.join(".factory", "handoff.md")
 NOTE_WAIT = 180.0          # seconds the watcher waits for the note to change
 LOG = os.path.join("fresh", "fresh.jsonl")
-WATCH_EVERY = 60.0
 SUB_LIVE = 600.0           # a subagent's lane seen this recently and working counts as running
 
 
@@ -261,18 +261,8 @@ def main(argv):
         for stem, outcome in pass_once(config, time.time(), dry_run=dry):
             print("%-14s %s" % (stem, outcome))
         return 0
-    if "--watch" in args:
-        every = WATCH_EVERY
-        if "--every" in args:
-            every = float(args[args.index("--every") + 1])
-        while True:
-            try:
-                config = lib().config()
-                for stem, outcome in pass_once(config, time.time()):
-                    if not outcome.startswith("not:"):
-                        print("%s %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
-            except Exception as problem:          # a pass that fails is said, and the watcher carries on
-                print("fresh: a pass failed: %s" % type(problem).__name__, file=sys.stderr, flush=True)
-            time.sleep(every)
+    if "--watch" in args:                 # v16.8 (K1): the loop is `factory watch`'s, its fresh pass this one
+        import fleetwatch
+        return fleetwatch.main([a for a in args if a != "--watch"])
     print("usage: factory fresh --once [--dry-run] | --watch [--every SECONDS]", file=sys.stderr)
     return 2

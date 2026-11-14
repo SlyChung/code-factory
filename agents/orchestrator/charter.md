@@ -40,7 +40,7 @@ ask the owning trade** rather than reading a repository end to end.
 
 1. **Release the tests stage.** The trade's test-maker commits a tagged test for each requirement, and the
    tests fail on the current code.
-2. **Send that commit to the inspector as `an inspection`.** When it accepts, the tests are frozen.
+2. **Send that commit to the inspector as `an inspection`,** with the trade's "passes when" lines. When it accepts, the tests are frozen.
 3. **Only then release the code stage.** The trade's implementation subagent writes the code until the frozen tests pass.
    **Never release it early, and never on the trade's word that the tests are fine.**
 

@@ -135,8 +135,9 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   symlink, including a symlinked `handled/`); names must match `[A-Za-z0-9._-]+\.md` and the file must be a regular
   file. A file is read up to 256 KB (then `\n\n[truncated]`); unreadable files are skipped silently. Fields: `id` =
   filename stem; `from` / `from_name` = the `**From:**` line (markdown stripped, 64 chars); `subject` = `**Subject:**`
-  (200 chars; `(no subject)` when absent); `received_at` = the `**Date:**` day (YYYY-MM-DD) plus the time of day of
-  the file's mtime in `project.timezone`, or the mtime alone when Date is missing or invalid; `handled_at` = the mtime
+  (200 chars; `(no subject)` when absent); `received_at` = the `**Date:**` line's own time when it carries one
+  (`2026-11-12 22:25 -05:00`; without a zone, `project.timezone`'s), shown in `project.timezone` (v16.8); for a date
+  alone, that day plus the time of day of the file's mtime; the mtime alone when Date is missing or invalid; `handled_at` = the mtime
   for handled files, else `null`; `tag` = the first words of `**Asking for:**` up to 40 chars, else `""`;
   `from_kind` from the roster when the sender's first word is a roster name, else `null`; `from_model` is always `null`
   (nothing in a letter says it). Headers are looked for in the first 15 lines only. **Snapshot size: every unhandled
@@ -176,7 +177,10 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   - `agent.awaiting` (roster agents only, never subagents): `[{"to", "count", "since", "oldest_id"}]`, the owner first,
     then oldest; absent when nothing is owed. `since` is the oldest owed letter's mtime as first seen (an edit does not
     reset it); `oldest_id` is the Mail id (file name without `.md`) of the oldest owed letter in `<owner>/`, else `null`.
-    An `agent` event goes out only for an agent whose list changed.
+    An `agent` event goes out only for an agent whose list changed. v16.8 (K2): with the read hook's record of first
+    reads (`<tools_dir>/watch/reads.jsonl`, read only), each row and edge also carries `unread` and `read` (counts) and
+    `unread_since` and `read_since` (the oldest of each, or `null`): a letter is read when the agent whose mailbox holds
+    it (the millwright's is `issues`) has opened it. The page words an edge "unread 3h 00m · read, not answered 2h 00m".
   - `message.asks` (every Mail message): `true` when the letter is owed a reply and not handled. A message whose `asks`
     changes is sent again as a `mail` event.
   - `sources.letters`: `{"ok": true, "mailboxes": n, "letters": n, "skipped": n}` (watched mailboxes; letters in them,
@@ -305,6 +309,13 @@ mailroom's file tools. Health shows the history's size, its growth in the last w
 is logged under its own name, by type only (`board failed: <type>`, `efficiency failed: <type>`), and one never stops
 the other. `GET /api/health` carries `failing`, `[{source, since, error}]` (the first failure's time, the type only),
 read when Health is served; the screen shows it first, and a part that answers again leaves the list.
+
+**The `issues` mailbox (v16.8).** `GET /api/health` carries `issues`, `{count, oldest_days}`: the letters waiting at
+the top of `issues/` (handled/ and a README left out), each aged by its name's date in `project.timezone`, read when
+Health is served. Names only, never a letter. The screen shows one line, amber from 2 days and red from 5.
+It also carries `stuck`, `[{agent, letter, pokes, since}]` oldest first: the letters `factory watch` marked stuck after
+its pokes (`<tools_dir>/watch/pokes.jsonl`, read only) that still wait at the top of their agent's mailbox (the
+millwright's is `issues`); the screen shows each in red.
 
 **The ledger's attribution (approximate, and the screen says so).** A session's tokens go to the activity of its last
 tool call before them (the mod sends tokens after each request, protocol v1.4); before its first call they are

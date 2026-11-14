@@ -107,6 +107,74 @@ class TestCharters(unittest.TestCase):
                 self.assertNotIn("fleet-", text, "the owner's commands are `factory ...` now")
 
 
+class TestPendingPerTest(unittest.TestCase):
+    """v16.8 (K3): pending is a property of the test: one requirement may carry adopted tests that pass and new ones
+    that are pending; an ID whose every test is marked existing is not listed."""
+
+    def test_the_testing_page_and_the_trades_charter_say_so(self):
+        page = " ".join((REPO / "method" / "testing.md").read_text().split())
+        self.assertIn("Pending is per test", page)
+        self.assertIn("adoption order", page)
+        charter = " ".join((AGENTS / "trade" / "charter.md").read_text().split())
+        self.assertIn("except an ID whose every test is marked existing", charter)
+
+
+class TestPassesWhen(unittest.TestCase):
+    """v16.8 (K5): a frozen test is checked for being passable. The tests stage's done letter says, per new test, what
+    makes it pass ("passes when ..."); the inspector checks those lines against each other and against the task's other
+    frozen tests before it accepts: two that cannot both hold, a fixture against its own assertion, or setup pinned as
+    outcome is a refusal."""
+
+    def flat(self, path):
+        return " ".join(path.read_text().split())
+
+    def test_the_tests_stage_letter_carries_the_line(self):
+        self.assertIn("**Passes when:**", (REPO / "mail" / "templates" / "done.md").read_text())
+
+    def test_the_trade_has_it_written(self):
+        self.assertIn("passes when", self.flat(AGENTS / "trade" / "charter.md"))
+
+    def test_the_inspector_checks_it_before_accepting(self):
+        text = self.flat(AGENTS / "inspector" / "charter.md")
+        self.assertIn("passes when", text)
+        for phrase in ("cannot both hold", "contradicts its own assertion", "pins more than its requirement"):
+            self.assertIn(phrase, text)
+
+    def test_the_orchestrator_passes_the_lines_on(self):
+        self.assertIn('as `an inspection`,** with the trade\'s "passes when" lines', self.flat(AGENTS / "orchestrator" / "charter.md"))
+
+    def test_the_testing_page_says_so(self):
+        text = self.flat(REPO / "method" / "testing.md")
+        self.assertIn("passes when", text)
+        self.assertIn("can pass", text)
+
+
+class TestIssuesSeen(unittest.TestCase):
+    """v16.8 (K4): `issues` is a mailbox someone sees. Each morning the millwright files the kit defects waiting there over
+    2 days to the owner as one summary letter for the kit's maintainer, never as a fix, and keeps a crew-rules issue,
+    which it acts on; the vault's digest lists every `issues` letter over 2 days, one line each."""
+
+    def test_the_millwright_s_morning(self):
+        text = " ".join((AGENTS / "millwright" / "charter.md").read_text().split())
+        for phrase in ("Each morning", "older than 2 days", "one summary letter", "for the kit's maintainer",
+                       "never as a fix", "crew-rules issue"):
+            self.assertIn(phrase, text)
+
+    def test_the_digest_lists_them(self):
+        page = " ".join((REPO / "method" / "working-with-the-owner.md").read_text().split())
+        self.assertIn("**Mail nobody serves:** each `issues` letter older than 2 days, one line each", page)
+        self.assertIn("the millwright's morning summary", page, "the one other letter to the owner is named")
+
+
+class TestStuckInTheDigest(unittest.TestCase):
+    """v16.8 (K1): a letter `factory watch` marks stuck after its pokes reaches the vault as a letter, and the digest's
+    "Mail nobody serves" lists it."""
+
+    def test_the_digest_lists_them(self):
+        page = " ".join((REPO / "method" / "working-with-the-owner.md").read_text().split())
+        self.assertIn("and each letter `factory watch` reports stuck after its pokes (the agent, the letter, its age)", page)
+
+
 class TestHandoffNote(unittest.TestCase):
     """v16.7 (K3): a trade's startup reads its handoff note after its rules and before its inbox, and it writes the note
     when `factory fresh` asks, in the words the watcher sends."""

@@ -1016,6 +1016,27 @@
     if (sec < 86400) return Math.floor(sec / 3600) + "h " + pad(Math.floor((sec % 3600) / 60)) + "m";
     return Math.floor(sec / 86400) + "d " + Math.floor((sec % 86400) / 3600) + "h";
   }
+  // v16.8 (K2): the read hook's first reads, when the collector has them: an edge's unread and read-not-answered letters,
+  // each with the age of its oldest. Without them (no record) the edge keeps its one age.
+  function addReads(edge, e, nowMs) {
+    if (typeof e.unread !== "number" || typeof e.read !== "number") return;
+    edge.unread = (edge.unread || 0) + e.unread;
+    edge.read = (edge.read || 0) + e.read;
+    [["unread_since", "unreadSec"], ["read_since", "readSec"]].forEach(function (k) {
+      var t = ms(e[k[0]]);
+      if (t === null) return;
+      var age = Math.max(0, (nowMs - t) / 1000);
+      if (edge[k[1]] === undefined || age > edge[k[1]]) edge[k[1]] = age;
+    });
+  }
+  // "unread 3h 00m · read, not answered 2h 00m", or the edge's one age when there is no record of reads
+  function owedAge(e) {
+    if (typeof e.unread !== "number") return formatOwedAge(e.ageSec);
+    var parts = [];
+    if (e.unread && e.unreadSec !== undefined) parts.push("unread " + formatOwedAge(e.unreadSec));
+    if (e.read && e.readSec !== undefined) parts.push("read, not answered " + formatOwedAge(e.readSec));
+    return parts.length ? parts.join(" · ") : formatOwedAge(e.ageSec);
+  }
   // §10: with sources.letters failing the page shows no chips (and the existing sources notice).
   function lettersOk(snap) {
     var s = snap && snap.sources && snap.sources.letters;
@@ -1081,11 +1102,13 @@
         var have = byKey[key];
         if (have) {
           have.count += e.count;
+          addReads(have, e, nowMs);
           if (t < have.sinceMs) { have.sinceMs = t; have.ageSec = Math.max(0, (nowMs - t) / 1000); if (oid) have.oldestId = oid; }
           return;
         }
         edges.push(byKey[key] = { from: a.id, to: to, count: e.count, sinceMs: t, ageSec: Math.max(0, (nowMs - t) / 1000),
           oldestId: oid, kind: to === OWNER.mailbox ? "you" : rank[to] !== undefined ? "agent" : "session", loop: false });
+        addReads(byKey[key], e, nowMs);
       });
     });
     var hidden = { edges: 0, letters: 0, days: WAITING_STALE_DAYS };
@@ -1173,17 +1196,19 @@
 
   // §8.2 "Others owe": every owed letter not owed by the owner, owers by count then by age.
   function othersOwe(w) {
-    var by = {}, total = 0, oldest = null;
+    var by = {}, total = 0, oldest = null, unread = 0, read = 0, known = false;
     w.edges.forEach(function (e) {
       if (e.kind === "you") return;
       total += e.count;
+      if (typeof e.unread === "number") { known = true; unread += e.unread; read += e.read || 0; }   // v16.8 (K2)
       if (oldest === null || e.ageSec > oldest) oldest = e.ageSec;
       var o = by[e.to] || (by[e.to] = { name: e.to, count: 0, age: 0 });
       o.count += e.count;
       o.age = Math.max(o.age, e.ageSec);
     });
     var owers = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.count - a.count || b.age - a.age || (a.name < b.name ? -1 : 1); });
-    return { total: total, oldestSec: oldest, text: owers.map(function (o) { return o.name + " " + o.count; }).join(" · ") };
+    return { total: total, oldestSec: oldest, text: owers.map(function (o) { return o.name + " " + o.count; }).join(" · "),
+      reads: known ? [unread ? unread + " unread" : "", read ? read + " read, not answered" : ""].filter(Boolean).join(" · ") : "" };
   }
 
   // §8.2 / §8.5 bands: spans [{agent, to, since (ms), until (ms | null = still open)}] over [fromMs, toMs] -> per
@@ -1271,7 +1296,7 @@
     function fan(list, e, step) { var i = list.indexOf(e); return (i - (list.length - 1) / 2) * step; }
     var edges = w.edges.map(function (e) {
       var y1 = left[e.from].mid + fan(outs[e.from], e, G.fanOut), y2 = right[e.to].mid + fan(ins[e.to], e, G.fanIn);
-      var label = (e.loop ? "loop · " : "") + plural(e.count, "letter") + " · " + formatOwedAge(e.ageSec);
+      var label = (e.loop ? "loop · " : "") + plural(e.count, "letter") + " · " + owedAge(e);
       return { from: e.from, to: e.to, y1: y1, y2: y2, cls: e.loop ? "loop" : e.kind, label: label, href: e.oldestId ? "#/mail/" + encodeURIComponent(e.oldestId) : null,
         d: "M" + G.x1 + " " + y1 + " C" + (G.x1 + 260) + " " + y1 + " " + (G.x2 - 260) + " " + y2 + " " + G.x2 + " " + y2 };
     });
@@ -1305,12 +1330,12 @@
       (w.oldestSec === null ? "" : " · oldest " + formatOwedAge(w.oldestSec));
     var loopsText = w.loops.length ? " · " + plural(w.loops.length, "loop") + ": " + w.loops.map(function (l) { return l.title; }).join(", ") : "";
     var aria = "Who is waiting on whom. " + w.edges.map(function (e) {
-      return e.from + " waits on " + e.to + ", " + (e.loop ? "loop · " : "") + plural(e.count, "letter") + " · " + formatOwedAge(e.ageSec);
+      return e.from + " waits on " + e.to + ", " + (e.loop ? "loop · " : "") + plural(e.count, "letter") + " · " + owedAge(e);
     }).join(". ");
     var rows = w.loops.map(function (l) {
       return { cls: "loop", l: l.title, r: "loop · " + formatOwedAge(l.ageSec), href: null, names: l.members.slice() };
     }).concat(w.edges.filter(function (e) { return !e.loop; }).map(function (e) {
-        return { cls: e.kind, l: e.from + " → " + e.to, r: plural(e.count, "letter") + " · " + formatOwedAge(e.ageSec),
+        return { cls: e.kind, l: e.from + " → " + e.to, r: plural(e.count, "letter") + " · " + owedAge(e),
           href: e.oldestId ? "#/mail/" + encodeURIComponent(e.oldestId) : null, names: [e.from, e.to] };
       }));
     var h = w.hidden || { edges: 0, letters: 0, days: WAITING_STALE_DAYS };
@@ -1394,7 +1419,7 @@
     resolveSelection: resolveSelection, nextAfterHandled: nextAfterHandled, mailKicker: mailKicker,
     parseInline: parseInline, parseMarkdown: parseMarkdown,
     fromParts: fromParts, syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt,
-    formatOwedAge: formatOwedAge, lettersOk: lettersOk, awaitingOf: awaitingOf, rosterOf: rosterOf, loopEdges: loopEdges,
+    formatOwedAge: formatOwedAge, owedAge: owedAge, lettersOk: lettersOk, awaitingOf: awaitingOf, rosterOf: rosterOf, loopEdges: loopEdges,
     waits: waits, chips: chips, othersOwe: othersOwe, owedBands: owedBands, awaitingSpans: awaitingSpans,
     historySpans: historySpans, ledger: ledger, LEDGER: LEDGER, ledgerBoxes: ledgerBoxes, waitsText: waitsText,
     traced: traced, traceInitial: traceInitial, traceReduce: traceReduce, traceActive: traceActive, traceText: traceText,

@@ -23,6 +23,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import sys
 import time
 
@@ -48,7 +49,7 @@ RULES = {
     "CONFORMANCE": "only the inspector writes the vault's conformance record (<vault>/Conformance/, its own repository)",
     "VAULT_GIT": "the vault never writes its repository's git hooks or config: what git runs there would read past the read hook",
     "HOOKS_PATH": "core.hooksPath is the factory's (`factory apply` sets it): no agent writes git config by any route (git config, git -c, GIT_CONFIG_*, GIT_DIR), edits a .git/config*, or deletes a crew repository's .git",
-    "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/, and the millwright one with `batch: fix` naming its issues letter (`letter:`), by the Write tool (v15.2); nobody edits, moves or deletes one",
+    "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/, and the millwright one with `batch: fix` naming its issues letter (`letter:`), by the Write tool (v15.2); nobody edits, moves or deletes one, but its requester withdraws its own waiting one (v16.8): a plain `mv` into <runs>/withdrawn/ under the same name, then one line `withdrawn: <reason>` appended by the Write or Edit tool",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
@@ -60,6 +61,19 @@ EMERGENCY = "an emergency"
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
 WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 WRITE_OPS = ("write", "create", "modify", "delete")
+WITHDRAWN = "withdrawn"      # v16.8 (K6): <runs>/withdrawn/, a requester's own waiting requests, withdrawn
+
+
+def request_fields(text):
+    """A run request's front matter -> {field: value}, the first of each; None when it has none."""
+    if not text.startswith("---\n"):
+        return None
+    fields = {}
+    for line in text[4:].split("\n---", 1)[0].splitlines():
+        key, sep, value = line.partition(":")
+        if sep:
+            fields.setdefault(key.strip(), value.strip())
+    return fields
 HARMLESS = ("/dev/null", "/dev/stdout", "/dev/stderr")
 MAX_DELETE_WALK = 200000  # entries read below a folder being deleted, looking for settings files
 
@@ -272,6 +286,8 @@ class Fence:
         if self.under(real, self.corr):
             parts = os.path.relpath(real, self.corr).split(os.sep)
             if parts[0] == self.runs:
+                if real == getattr(self, "_withdrawal", None) and op in ("write", "modify") and not makes_directory:
+                    return                            # v16.8 (K6): the requester's reason line, judged on its text
                 import mailnames
                 named = mailnames.parse(parts[-1])
                 writer = self.kind in ("trade", "inspector") or (self.kind == "millwright" and real == getattr(self, "_fix_request", None))
@@ -361,6 +377,8 @@ class Fence:
             if getattr(self, "kind", None) == "millwright" and isinstance(path, str) and path:
                 self.judge_upkeep(tool, inp, path)
                 self.read_fix_request(tool, inp, path)
+            if isinstance(path, str) and path:
+                self.judge_withdrawal(tool, inp, path)
             self.judge(path, op)
             if getattr(self, "kind", None) == "vault":
                 self.judge_vault_content(tool, inp, path)
@@ -415,8 +433,9 @@ class Fence:
         names = {seen.name for seen in scan.commands}
         filed, filed_paths = self.filings(scan) if getattr(self, "kind", None) == "vault" else (set(), set())
         committed = self.upkeep_commit(scan) if getattr(self, "kind", None) == "millwright" else None
+        withdrawn = self.withdrawals(scan)
         for a in scan.accesses:
-            if a.operation not in WRITE_OPS:
+            if a.operation not in WRITE_OPS or id(a) in withdrawn:
                 continue
             if getattr(self, "kind", None) == "millwright":
                 literal, real = self.resolve(a.path)
@@ -486,6 +505,89 @@ class Fence:
                 raise Refusal("RUNS", "%s is %s; lane missed: %s" % (os.path.basename(real), problem.reason(), problem.fix))
             raise Refusal("RUNS", "the fence could not validate %s (%s: %s), so it is not filed; lane missed: none"
                           % (real, type(problem).__name__, problem))
+
+    # ---------------------------------------------------------------- v16.8, K6: a run request withdrawn
+    def withdrawn_dir(self):
+        return os.path.join(self.corr, self.runs, WITHDRAWN) if getattr(self, "corr", None) else None
+
+    def requester(self, real):
+        """The agent a request in the queue is filed by: the sender in its name, which must be its `from:` too; None when
+        the two disagree, the file cannot be read, or it is no request."""
+        import mailnames
+        named = mailnames.parse(os.path.basename(real))
+        try:
+            with open(real, encoding="utf-8") as handle:
+                text = handle.read(65536)
+        except (OSError, UnicodeDecodeError):
+            return None
+        fields = request_fields(text)
+        if named is None or fields is None or fields.get("from") != named["sender"]:
+            return None
+        return named["sender"]
+
+    def withdrawals(self, scan):
+        """v16.8 (K6): the accesses of a plain `mv` that withdraws the agent's own waiting request: its source directly in
+        the queue, its one destination <runs>/withdrawn/<the same name>, onto nothing, the request's name and `from:`
+        both the agent's, and no other write in the command reaching either path. -> the exempt accesses' ids (the
+        source's delete and the destination's write); everything else stays judged."""
+        out = set()
+        box = self.withdrawn_dir()
+        if box is None or getattr(self, "kind", None) not in ("trade", "inspector", "millwright"):
+            return out
+        writes = {}
+        for a in scan.accesses:
+            if a.operation in WRITE_OPS:
+                real = self.resolve(a.path)[1]
+                writes[real] = writes.get(real, 0) + 1
+        for a in scan.accesses:
+            if a.operation != "delete" or "removes its source" not in a.note or not a.move_to or len(a.move_to) != 1:
+                continue
+            src = self.resolve(a.path)[1]
+            dest = into = self.resolve(a.move_to[0])[1]
+            if dest == box and os.path.isdir(box) and not os.path.islink(box):
+                dest = os.path.join(box, os.path.basename(src))          # `mv <request> <runs>/withdrawn/`
+            if (os.path.dirname(src) != os.path.join(self.corr, self.runs) or not src.endswith(".md")
+                    or dest != os.path.join(box, os.path.basename(src)) or os.path.lexists(dest)
+                    or not os.path.isfile(src) or os.path.islink(src) or self.requester(src) != self.agent
+                    or writes.get(src) != 1 or writes.get(dest) != 1):
+                continue
+            pair = [b for b in scan.accesses if b.operation in WRITE_OPS and b.note.startswith("mv destination")
+                    and self.resolve(b.path)[1] == dest]
+            folder = [b for b in scan.accesses if into == box and b.operation in WRITE_OPS
+                      and b.note == "mv destination" and self.resolve(b.path)[1] == box]
+            if len(pair) == 1 and writes.get(box, 0) == len(folder) <= 1:
+                out.update([id(a), id(pair[0])] + [id(b) for b in folder])
+        return out
+
+    def judge_withdrawal(self, tool, inp, raw):
+        """v16.8 (K6): the one write in <runs>/withdrawn/: the requester appends `withdrawn: <reason>`, once, to its own
+        request, by the Write or Edit tool, everything above the line unchanged. Passed, the write is in the RUNS lane
+        (judge reads _withdrawal); anything else there is refused, with this lane named."""
+        self._withdrawal = None
+        box = self.withdrawn_dir()
+        if box is None:
+            return
+        literal, real = self.resolve(raw)
+        if os.path.dirname(real) != box:
+            return
+        lane = ("the requester appends one line, `withdrawn: <reason>`, to its own request moved here, by the Write or "
+                "Edit tool, everything above it unchanged")
+        if not os.path.isfile(real) or os.path.islink(real) or self.requester(real) != self.agent:
+            raise Refusal("RUNS", "%s is not a request of yours withdrawn here; lane missed: %s" % (real, lane))
+        try:
+            with open(real, encoding="utf-8") as handle:
+                before = handle.read()
+        except (OSError, UnicodeDecodeError):
+            raise Refusal("RUNS", "%s cannot be read, so the fence cannot tell what the write changes; lane missed: none"
+                          % real)
+        after = self.written_text(tool, inp, before)
+        base = before if before.endswith("\n") else before + "\n"
+        added = after[len(base):] if isinstance(after, str) and after.startswith(base) else None
+        if (any(l.startswith("withdrawn:") for l in before.splitlines()) or added is None
+                or re.fullmatch(r"withdrawn: *\S[^\n]*\n?", added) is None):
+            raise Refusal("RUNS", "%s: the write is not one `withdrawn: <reason>` line appended to the request; lane "
+                          "missed: %s" % (real, lane))
+        self._withdrawal = real
 
     def crew_claude_mds(self):
         return {os.path.join(r, "CLAUDE.md") for r in self.crew_repos()}

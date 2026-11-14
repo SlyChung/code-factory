@@ -144,3 +144,29 @@ test("§8.6 nobody waiting: no edges, no graph", () => {
   assert.deepEqual(w.owers, ["amelia"]);                   // Amelia's node is always there; the page hides an empty graph
   assert.equal(w.notWaiting.length, 9);
 });
+
+// ---- v16.8 (K2): the read hook's first reads tell an unread letter from one read and not answered
+test("v16.8: an edge says unread apart from read, not answered", () => {
+  const snap = JSON.parse(JSON.stringify(merged));
+  const parcels = snap.agents.find((a) => a.id === "parcels");
+  const row = parcels.awaiting.find((e) => e.to === "claude_alpha");
+  Object.assign(row, { unread: 1, unread_since: row.since, read: 1, read_since: new Date(NOW - 3 * 3600 * 1000).toISOString() });
+  const graph = snap.agents.find((a) => a.id === "graph");
+  Object.assign(graph.awaiting[0], { unread: 0, unread_since: null, read: 1, read_since: graph.awaiting[0].since });
+  const w = L.waits(snap, NOW), t = L.waitsText(w);
+  const r = (l) => t.rows.find((x) => x.l === l).r;
+  assert.equal(r("parcels → claude_alpha"), "2 letters · unread 1d 2h · read, not answered 3h 00m");
+  assert.equal(r("graph → trove"), "1 letter · read, not answered 56m");
+  assert.equal(r("inspector → amelia"), "1 letter · 22m", "no record: worded as before");
+  assert.match(t.aria, /parcels waits on claude_alpha, 2 letters · unread 1d 2h · read, not answered 3h 00m/);
+  assert.equal(L.ledger(w).edges.find((e) => e.from === "parcels").label, "2 letters · unread 1d 2h · read, not answered 3h 00m");
+});
+
+test("v16.8: Mail's Others owe counts the unread apart from the read, not answered", () => {
+  const snap = JSON.parse(JSON.stringify(merged));
+  const row = snap.agents.find((a) => a.id === "parcels").awaiting.find((e) => e.to === "claude_alpha");
+  Object.assign(row, { unread: 1, unread_since: row.since, read: 1, read_since: row.since });
+  const o = L.othersOwe(L.waits(snap, NOW));
+  assert.equal(o.reads, "1 unread · 1 read, not answered");
+  assert.equal(L.othersOwe(L.waits(merged, NOW)).reads, "", "no record: no words");
+});

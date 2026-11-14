@@ -464,6 +464,7 @@ def handled_verdicts(config, fleetruns):
         except OSError:
             continue
     dated.sort(reverse=True)
+    dated_at = {n: t for t, n in dated}
     rows = []
     for _, n in dated[:HANDLED_SHOWN]:
         try:
@@ -475,7 +476,30 @@ def handled_verdicts(config, fleetruns):
         by = next((l for l in text.split("\n") if l.startswith("**By:**")), "")
         num = next((l[len("**Number:** R-"):].strip() for l in text.split("\n") if l.startswith("**Number:** R-")), "")
         rows.append({"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first), "auto": by.rstrip().endswith("(auto)"),
-                     "number": int(num) if num.isdigit() else None})
+                     "number": int(num) if num.isdigit() else None, "t": dated_at.get(n)})
+    rows += withdrawn_verdicts(config, fleetruns)              # v16.8 (K6): among the verdicts, newest first
+    rows.sort(key=lambda r: -(r.pop("t") or 0))
+    return rows[:HANDLED_SHOWN]
+
+
+def withdrawn_verdicts(config, fleetruns):
+    """v16.8 (K6): the requests their requesters withdrew, as verdict rows: `withdrawn: <reason>`, their numbers."""
+    import runnumbers
+    folder = fleetruns.withdrawn_dir(config)
+    try:
+        names = [n for n in os.listdir(folder) if n.endswith(".md")]
+    except OSError:
+        return []
+    numbers = runnumbers.numbers_by_id(config)
+    rows = []
+    for n in names:
+        p = os.path.join(folder, n)
+        try:
+            t = os.lstat(p).st_mtime
+        except OSError:
+            continue
+        rows.append({"id": n[:-3], "verdict": fleetruns.shown(fleetruns.withdrawn_reason(p)), "auto": False,
+                     "number": numbers.get(n[:-3]), "t": t})
     return rows
 
 

@@ -191,31 +191,35 @@ class TestUp(Sandbox):
         code, out, err = self.run_up("up")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.sessions(), ["toy-inspector", "toy-vault", "toy-orchestrator", "toy-builders", "toy-store",
-                                           "toy-millwright", "toy-fresh"])     # v16.7 (K3): and the fresh watcher
+                                           "toy-millwright", "toy-watch"])     # v16.8 (K1): and the watcher
         self.assertEqual([c["agent"] for c in self.lines("claude.log")],
                          ["inspector", "vault", "orchestrator", "builders", "store", "millwright"])
 
-    def test_bare_up_starts_the_fresh_watcher_in_its_own_session_once(self):
-        # v16.7 (K3): `factory fresh --watch`, given to tmux as the session's command (never typed into it)
+    def test_bare_up_starts_the_watcher_in_its_own_session_once(self):
+        # v16.7 (K3), v16.8 (K1): `factory watch` (its fresh, mail and open passes), given to tmux as the session's
+        # command (never typed into it)
         self.run_up("up")
-        self.assertIn("toy-fresh", self.sessions())
-        made = [a for a in self.lines("tmux.log") if a[:1] == ["new-session"] and "toy-fresh" in a]
+        self.assertIn("toy-watch", self.sessions())
+        made = [a for a in self.lines("tmux.log") if a[:1] == ["new-session"] and "toy-watch" in a]
         self.assertEqual(len(made), 1)
-        self.assertIn("fresh --watch", made[0][-1])
+        self.assertTrue(made[0][-1].endswith("factory watch"), made[0][-1])
         self.run_up("up")
-        self.assertEqual(self.sessions().count("toy-fresh"), 1, "already up: not started twice")
+        self.assertEqual(self.sessions().count("toy-watch"), 1, "already up: not started twice")
 
-    def test_naming_agents_or_fresh_off_starts_no_watcher(self):
+    def test_naming_agents_or_every_pass_off_starts_no_watcher(self):
         self.run_up("up", "store")
-        self.assertNotIn("toy-fresh", self.sessions())
+        self.assertNotIn("toy-watch", self.sessions())
+        self.write_toml(extra="[fresh]\nenabled = false\n[watch]\nmail_enabled = false\nopen_enabled = false\n")
+        self.run_up("up")
+        self.assertNotIn("toy-watch", self.sessions())
         self.write_toml(extra="[fresh]\nenabled = false\n")
         self.run_up("up")
-        self.assertNotIn("toy-fresh", self.sessions())
+        self.assertIn("toy-watch", self.sessions(), "one pass on is enough")
 
     def test_bare_down_stops_the_watcher(self):
         self.run_up("up")
         self.run_up("down")
-        self.assertNotIn("toy-fresh", self.sessions())
+        self.assertNotIn("toy-watch", self.sessions())
 
     def test_the_session_prefix_is_a_setting_and_may_be_empty(self):
         self.write_toml('session_prefix = ""\n')

@@ -13,8 +13,8 @@ the monitor's collector (headers only), the mailroom. **If a component imports i
 produces, it is the dependency this rule forbids.**
 
 **2. Every letter is followed by a poke.** **Filing a letter does not deliver it.** After you file it, send
-the recipient a one-line `SendMessage` naming the file: an idle session has already ended its turn, and
-nothing gives it another except a poke or the owner typing. **One poke per inbox you file into, routed and
+the recipient a one-line `SendMessage` naming the file: an idle session waits for a poke or the owner
+typing. **One poke per inbox you file into, routed and
 forwarded letters included.**
 
 ## Who may write what
@@ -45,7 +45,7 @@ answer tells the vault it is behind.
 
 **Every mailbox has a `handled/` and is named for its agent's stem,** but `issues`, the millwright's.
 **`ls` is the authority,** not this listing. **A mailbox exists before its agent,** or the first letter has nowhere to go: `factory new`
-makes it. **A subagent has no mailbox;** mail is its trade's, because a disposable agent never holds a queue.
+makes it. **A subagent has no mailbox;** mail is its trade's.
 
 **`To:` names the agent; the component a letter concerns goes in `Component:`, straight after `To:`.** The
 drain hook quotes only a letter's first lines, and `Asking for:` must stay inside them.
@@ -60,7 +60,8 @@ no large output: link to a path instead.
    when the letter is about one, then the work order's number when there is one, never a made-up one.
    `2026-10-29-pipes-clock-t2-lock-timeout.md`. **No word of a slug looks like `t<n>` or `g<n>`**
    (write `t-3`), so a name reads back one way. A run request is named the same way.
-2. **Open with the header block.** Every field is required; `Component:` only when there is one.
+2. **Open with the header block.** Every field is required; `Component:` only when there is one. **`Date:`
+   carries the time and zone;** the name keeps the date alone, and a date without a time is still read.
 3. **Say what you want the reader to do, near the top.**
 4. **Anchor every claim with a `path:line`.** A claim the reader cannot check is a rumour. **Name a run request
    by its number, `R-57`, once it has one,** as a decision is `D-0042` and a task its ID.
@@ -70,7 +71,7 @@ no large output: link to a path instead.
 **From:** <your stem>
 **To:** <recipient>
 **Component:** <component, if any>
-**Date:** YYYY-MM-DD
+**Date:** YYYY-MM-DD HH:MM ±HH:MM
 **Subject:** <one line>
 **Asking for:** <a stem from the table below>, then anything you like
 ```
