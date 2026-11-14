@@ -226,7 +226,7 @@ class HistoryStore:
                     cache_read INTEGER NOT NULL DEFAULT 0, cache_write INTEGER NOT NULL DEFAULT 0,
                     calls INTEGER NOT NULL DEFAULT 0, starts INTEGER NOT NULL DEFAULT 0,
                     weighted_only INTEGER NOT NULL DEFAULT 0, w INTEGER NOT NULL DEFAULT 0,
-                    no_usage INTEGER NOT NULL DEFAULT 0, est INTEGER NOT NULL DEFAULT 1,
+                    no_usage INTEGER NOT NULL DEFAULT 0, estimated INTEGER NOT NULL DEFAULT 1,
                     PRIMARY KEY(minute, agent, sub, model, activity, task)) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS ledger_tools(minute INTEGER NOT NULL, agent TEXT NOT NULL, sub TEXT NOT NULL,
                     tool TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(minute, agent, sub, tool)) WITHOUT ROWID;
@@ -237,7 +237,7 @@ class HistoryStore:
             """)
             # v16.7 (K2): a ledger made before has neither column; its rows the live ledger wrote never had their `w`
             have = {r[1] for r in self.db.execute("PRAGMA table_info(ledger)").fetchall()}
-            for col, default in (("no_usage", 0), ("est", 1)):
+            for col, default in (("no_usage", 0), ("estimated", 1)):
                 if col not in have:
                     self.db.execute("ALTER TABLE ledger ADD COLUMN %s INTEGER NOT NULL DEFAULT %d" % (col, default))
             if self.db.execute("SELECT 1 FROM meta WHERE k = 'ledger_w_filled'").fetchone() is None:
@@ -731,7 +731,7 @@ class HistoryStore:
 
     # ------------------------------------------------------------------ reads for the Efficiency screen (v15)
     LEDGER_COLS = ("minute", "agent", "sub", "model", "activity", "task", "input", "output", "cache_read", "cache_write",
-                   "calls", "starts", "weighted_only", "w", "est", "no_usage")    # est, no_usage: v16.7 (K2)
+                   "calls", "starts", "weighted_only", "w", "estimated", "no_usage")    # estimated, no_usage: v16.7 (K2)
 
     def ledger_rows(self, frm=None, to=None):
         """The ledger's rows as dicts, oldest first, between two epoch times (None: everything kept)."""
@@ -747,7 +747,7 @@ class HistoryStore:
         """v16.7 (K2): the rows between two epoch times are covered by the meter's fit: no longer estimated."""
         self.flush()
         with self.lock:
-            self.db.execute("UPDATE ledger SET est = 0 WHERE est = 1 AND minute >= ? AND minute < ?",
+            self.db.execute("UPDATE ledger SET estimated = 0 WHERE estimated = 1 AND minute >= ? AND minute < ?",
                             (int(frm // 60), int(to // 60) + 1))
 
     def calls_without_tokens(self, tz, days=7):

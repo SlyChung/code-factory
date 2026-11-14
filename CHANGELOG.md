@@ -55,7 +55,7 @@ change, so it carries **`upgrades/v16.7.toml`**; the trades' charter gains a sec
   - **Why `w` was 0 on every row:** the live ledger never wrote it. Now each row's `w` is its weighted tokens from the
     price ratios (input 1, output 5, cache read 0.1, cache write 1.25; Opus at 5 to Sonnet's 3), marked estimated
     until the meter's fit covers its time, then fitted. A ledger made before has its `w` filled once. Efficiency's
-    footer says how many rows are fitted and how many estimated; the daily CSV carries `w`, `est` and `no_usage`.
+    footer says how many rows are fitted and how many estimated; the daily CSV carries `w`, `estimated` and `no_usage`.
   - **Why rows carried calls but no tokens (11-08), reproduced on a toy session:** in the monitor's plugin, a main-loop
     request that reported no usage marked the turn's tokens as counted, so the turn's own usage was skipped and every
     request of it reached the ledger as a call with zero tokens. Now such a request is counted apart (`no_usage`),

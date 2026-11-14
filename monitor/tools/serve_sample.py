@@ -584,7 +584,7 @@ class SampleLedger:
         """v16.7 (K2): as the store marks them: the sample's rows the fit covers are no longer estimated."""
         for r in self.rows:
             if frm // 60 <= r["minute"] <= to // 60 + 1:
-                r["est"] = 0
+                r["estimated"] = 0
 
     def size(self):
         return {"since": self.rows[0]["minute"] * 60.0 if self.rows else None, "ledger_rows": len(self.rows), "bytes": None}
@@ -655,7 +655,7 @@ def sample_efficiency(sample):
         per_min[r["minute"]] = per_min.get(r["minute"], 0.0) + efficiency.weigh(r, tw, mw)
     for r in rows:                                     # v16.7 (K2): every row's w, from the price ratios, estimated
         r.update(w=history_store.row_weight(r["model"], (r["input"], r["output"], r["cache_read"], r["cache_write"])),
-                 est=1, no_usage=0)
+                 estimated=1, no_usage=0)
     samples, used, last = [], 0.0, None
     t = rows[0]["minute"] * 60.0
     while t <= now:                                    # hourly readings: 0.9 points a million, 0.05 an hour, noise

@@ -120,7 +120,7 @@ class EfficiencySource:
             if samples:
                 self.store.mark_fitted(samples[0][0], samples[-1][0])
         rows = self.store.ledger_rows()
-        fitted = sum(1 for r in rows if r.get("est") == 0)
+        fitted = sum(1 for r in rows if r.get("estimated") == 0)
         return {"fitted": fitted, "estimated": len(rows) - fitted}
 
     def timeline(self):

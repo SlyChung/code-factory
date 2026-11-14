@@ -2,11 +2,11 @@
 
   Weight    every ledger row carries `w`, its weighted tokens from the price ratios (cache read 0.1, cache write 1.25,
             input 1, output 5; the model's weight, Opus 5 to Sonnet's 3), never left at 0: the live ledger never wrote
-            it, so the owner's three days read w = 0 on every row. A row is marked estimated (`est` 1) until the meter's
+            it, so the owner's three days read w = 0 on every row. A row is marked estimated (`estimated` 1) until the meter's
             fit covers its time; Efficiency then marks it fitted and says how many are which
   No usage  a request the plugin saw with no usage reaches the ledger as such (`no_usage`), never as a call with zero
             tokens; Health shows "calls without tokens" per agent per day
-  Export    the daily CSV carries `w`, `est` and `no_usage`
+  Export    the daily CSV carries `w`, `estimated` and `no_usage`
 """
 import csv
 import datetime
@@ -67,7 +67,7 @@ class Weight(Store):
         self.call(70, aid="parcels")
         self.see(80, aid="parcels", model="Sonnet", tokens=toks(0, 0))
         self.see(90, aid="parcels", model="Sonnet", tokens=toks(10, 2))   # Sonnet: (10 + 10) x 3
-        got = {(a, act): (w, est) for a, act, w, est in self.rows("agent, activity, w, est") if w}
+        got = {(a, act): (w, estimated) for a, act, w, estimated in self.rows("agent, activity, w, estimated") if w}
         self.assertEqual(got[("vault", "code")], (1500, 1))
         self.assertEqual(got[("parcels", "code")], (60, 1))
         self.assertEqual(self.store.meter_samples(), [], "no meter sample at all")
@@ -80,8 +80,8 @@ class Weight(Store):
         self.see(4010, tokens=toks(200, 20))
         self.store.flush()
         self.store.mark_fitted(T0, T0 + 3600)
-        est = {m * 60 - T0 < 3600: e for m, e in self.rows("minute, est")}
-        self.assertEqual(est, {True: 0, False: 1}, "fitted inside the fit's span, estimated after it")
+        estimated = {m * 60 - T0 < 3600: e for m, e in self.rows("minute, estimated")}
+        self.assertEqual(estimated, {True: 0, False: 1}, "fitted inside the fit's span, estimated after it")
 
 
 class NoUsage(Store):
@@ -121,9 +121,9 @@ class Export(Store):
         base_export.write_csv(self.store, out, day, datetime.timezone.utc)
         with open(os.path.join(out, "ledger-%s.csv" % day)) as h:
             rows = list(csv.DictReader(h))
-        self.assertTrue({"w", "est", "no_usage"} <= set(rows[0]))
+        self.assertTrue({"w", "estimated", "no_usage"} <= set(rows[0]))
         coded = [r for r in rows if r["activity"] == "code"][0]
-        self.assertEqual((coded["w"], coded["est"], coded["no_usage"]), ("750", "1", "1"))
+        self.assertEqual((coded["w"], coded["estimated"], coded["no_usage"]), ("750", "1", "1"))
 
 
 class Ingest(unittest.TestCase):
@@ -195,14 +195,14 @@ class Efficiency(unittest.TestCase):
         self.assertEqual(code, 200, doc)
         self.assertIsNotNone(doc["fit"]["slope"], doc["fit"])
         rows = store.ledger_rows()
-        before = [r["est"] for r in rows if r["minute"] * 60 < T0 + 3600 and r["w"]]
-        inside = [r["est"] for r in rows if T0 + 3600 <= r["minute"] * 60 < T0 + 12 * 3600 + 60 and r["w"]]
-        after = [r["est"] for r in rows if r["minute"] * 60 >= T0 + 30 * 3600 and r["w"]]
+        before = [r["estimated"] for r in rows if r["minute"] * 60 < T0 + 3600 and r["w"]]
+        inside = [r["estimated"] for r in rows if T0 + 3600 <= r["minute"] * 60 < T0 + 12 * 3600 + 60 and r["w"]]
+        after = [r["estimated"] for r in rows if r["minute"] * 60 >= T0 + 30 * 3600 and r["w"]]
         self.assertTrue(inside and set(inside) == {0}, inside)
         self.assertEqual(set(before), {1}, "spent before the first reading the fit read: estimated")
         self.assertEqual(set(after), {1}, "after the last: estimated")
-        self.assertEqual(doc["weights_rows"], {"fitted": sum(1 for r in rows if r["est"] == 0),
-                                               "estimated": sum(1 for r in rows if r["est"] == 1)})
+        self.assertEqual(doc["weights_rows"], {"fitted": sum(1 for r in rows if r["estimated"] == 0),
+                                               "estimated": sum(1 for r in rows if r["estimated"] == 1)})
 
 
 class Upgrade(unittest.TestCase):
@@ -230,4 +230,4 @@ class Upgrade(unittest.TestCase):
         store = H.HistoryStore(path, iso, clock=lambda: T0, repo=REPO)
         self.addCleanup(store.close)
         row = store.ledger_rows()[0]
-        self.assertEqual((row["w"], row["est"], row["no_usage"]), (90, 1, 0), "(10 + 10 + 10) x 3")
+        self.assertEqual((row["w"], row["estimated"], row["no_usage"]), (90, 1, 0), "(10 + 10 + 10) x 3")
