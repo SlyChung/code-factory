@@ -373,7 +373,7 @@ Built ahead, stacked on v16.4's local branch; moved onto `main` after v16.4 was 
 
 ## v16.6 · Progress words that agree, and lanes that say what each agent is on (claude_code_dev's V16.6-BRIEF, 2026-11-09)
 
-Built ahead, stacked on v16.5's local branch; moved onto `main` when v16.5 is merged. No manifest.
+Built ahead, stacked on v16.5's local branch; moved onto `main` after v16.5 was merged (`355721c`). No manifest.
 
 - [x] K1 · One snapshot for the Board and the Roadmap, both redrawn on its event; "stuck" said one way (the summary's
       two kinds, the bar's red segment, the key); no rate, no estimate.
