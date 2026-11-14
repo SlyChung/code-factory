@@ -365,7 +365,7 @@ Built ahead, stacked on v16.3's local branch; moved onto `main` after v16.3 was 
 
 ## v16.5 · Every run request has a number (claude_code_dev's V16.5-BRIEF, 2026-11-08)
 
-Built ahead, stacked on v16.4's local branch; moved onto `main` when v16.4 is merged. No manifest.
+Built ahead, stacked on v16.4's local branch; moved onto `main` after v16.4 was merged (`08e303a`). No manifest.
 
 - [x] K1 · `R-<n>` at first sight, never reused; run-numbers.jsonl under flock; the backfill; `refiles:`.
 - [x] K2 · Numbers in the console, the commands (`run`, `deny`, `runs show`, `runs list`), letters, the monitor, the protocol.
