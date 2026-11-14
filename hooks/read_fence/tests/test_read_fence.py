@@ -405,3 +405,71 @@ class TheHandoffNote(ReadFence):
                 self.refused(agent, "Read", {"file_path": self.note}, "HANDOFF")
                 code, err = self.run_hook(agent, "Bash", {"command": "cat %s" % self.note})
                 self.assertEqual(code, 2, err)
+
+
+class TheFirstRead(ReadFence):
+    """v16.8 (K2): a letter's first read is recorded. When an agent's Read, or a Bash command the hook parses, opens a
+    letter at the top of its own mailbox, the hook appends {agent, letter, first_read} to <tools_dir>/watch/reads.jsonl,
+    the first time only, and allows the read as before; a record it cannot write changes nothing. The record is the
+    owner's: no agent reads it (OWNER_FILE), and the write fence refuses every agent's write to it."""
+
+    LETTER = "2026-11-13-orchestrator-clock-t4-tests-ready.md"
+
+    def setUp(self):
+        super().setUp()
+        for rel in ("mail/shop/" + self.LETTER, "mail/shop/2026-11-13-store-clock-t4-a-question.md",
+                    "mail/shop/handled/2026-11-01-orchestrator-clock-t2-old.md", "mail/issues/2026-11-12-shop-the-hook.md"):
+            os.makedirs(os.path.dirname(self.P(rel)), exist_ok=True)
+            with open(self.P(rel), "w") as h:
+                h.write("**From:** x\n")
+        self.record = self.P("_tools/watch/reads.jsonl")
+
+    def reads(self):
+        try:
+            with open(self.record) as h:
+                return [json.loads(line) for line in h if line.strip()]
+        except FileNotFoundError:
+            return []
+
+    def test_the_first_read_is_recorded_once(self):
+        path = self.P("mail/shop/" + self.LETTER)
+        self.allowed("shop", "Read", {"file_path": path})
+        self.allowed("shop", "Read", {"file_path": path})
+        got = self.reads()
+        self.assertEqual([(r["agent"], r["letter"]) for r in got], [("shop", self.LETTER)])
+        self.assertRegex(got[0]["first_read"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_another_agent_s_mailbox_is_not_recorded(self):
+        self.allowed("store", "Read", {"file_path": self.P("mail/shop/" + self.LETTER)})
+        self.allowed("orchestrator", "Bash", {"command": "cat %s" % self.P("mail/shop/" + self.LETTER)})
+        self.assertEqual(self.reads(), [])
+
+    def test_nor_a_handled_letter(self):
+        self.allowed("shop", "Read", {"file_path": self.P("mail/shop/handled/2026-11-01-orchestrator-clock-t2-old.md")})
+        self.assertEqual(self.reads(), [])
+
+    def test_a_letter_read_by_cat_is_recorded(self):
+        self.allowed("shop", "Bash", {"command": "cat mail/shop/2026-11-13-store-clock-t4-a-question.md"}, cwd=self.root)
+        self.assertEqual([r["letter"] for r in self.reads()], ["2026-11-13-store-clock-t4-a-question.md"])
+
+    def test_a_listing_is_no_read(self):
+        self.allowed("shop", "Bash", {"command": "ls -l mail/shop/%s" % self.LETTER}, cwd=self.root)
+        self.assertEqual(self.reads(), [])
+
+    def test_the_millwright_s_mailbox_is_issues(self):
+        self.allowed("millwright", "Read", {"file_path": self.P("mail/issues/2026-11-12-shop-the-hook.md")})
+        self.assertEqual([(r["agent"], r["letter"]) for r in self.reads()], [("millwright", "2026-11-12-shop-the-hook.md")])
+
+    def test_a_record_that_cannot_be_written_changes_nothing(self):
+        os.makedirs(self.P("_tools"))
+        with open(self.P("_tools/watch"), "w") as h:               # a file where the folder should be
+            h.write("x")
+        self.allowed("shop", "Read", {"file_path": self.P("mail/shop/" + self.LETTER)})
+
+    def test_no_agent_reads_the_record(self):
+        self.allowed("shop", "Read", {"file_path": self.P("mail/shop/" + self.LETTER)})
+        for agent in ("vault", "shop", "store", "orchestrator", "inspector", "millwright"):
+            with self.subTest(agent=agent):
+                self.refused(agent, "Read", {"file_path": self.record}, "OWNER_FILE")
+                code, err = self.run_hook(agent, "Bash", {"command": "cat %s" % self.record})
+                self.assertEqual(code, 2, err)

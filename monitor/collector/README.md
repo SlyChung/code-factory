@@ -177,7 +177,10 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
   - `agent.awaiting` (roster agents only, never subagents): `[{"to", "count", "since", "oldest_id"}]`, the owner first,
     then oldest; absent when nothing is owed. `since` is the oldest owed letter's mtime as first seen (an edit does not
     reset it); `oldest_id` is the Mail id (file name without `.md`) of the oldest owed letter in `<owner>/`, else `null`.
-    An `agent` event goes out only for an agent whose list changed.
+    An `agent` event goes out only for an agent whose list changed. v16.8 (K2): with the read hook's record of first
+    reads (`<tools_dir>/watch/reads.jsonl`, read only), each row and edge also carries `unread` and `read` (counts) and
+    `unread_since` and `read_since` (the oldest of each, or `null`): a letter is read when the agent whose mailbox holds
+    it (the millwright's is `issues`) has opened it. The page words an edge "unread 3h 00m · read, not answered 2h 00m".
   - `message.asks` (every Mail message): `true` when the letter is owed a reply and not handled. A message whose `asks`
     changes is sent again as a `mail` event.
   - `sources.letters`: `{"ok": true, "mailboxes": n, "letters": n, "skipped": n}` (watched mailboxes; letters in them,

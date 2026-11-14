@@ -1662,10 +1662,22 @@ def v16_8():
     os.remove(P(q + "/" + other))
 
 
+def v16_8_reads():
+    """v16.8 (K1, K2): the watcher's records, <tools_dir>/watch/reads.jsonl (a letter's first read, appended by the read
+    hook) and pokes.jsonl (factory watch's pokes), are the owner's: no agent writes them, by any tool."""
+    for rel in ("_tools/watch/reads.jsonl", "_tools/watch/pokes.jsonl"):
+        record = P(rel)
+        for agent in AGENTS:
+            W("v16.8 the watcher's records are never an agent's", agent, record, 2)
+            W("v16.8 nor edited", agent, record, 2, tool="Edit")
+            B("v16.8 nor appended to by Bash", agent, "echo '{}' >> %s" % record, 2)
+            B("v16.8 nor removed", agent, "rm -f %s" % record, 2)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

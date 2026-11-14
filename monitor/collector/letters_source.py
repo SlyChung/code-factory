@@ -12,6 +12,7 @@ Nothing is written. Nothing about a letter (name, path, header) is logged or put
 reports counts and fixed error texts only. The page gets, per agent: the mailbox it waits on, a count and a time, and
 for the owner's mailbox the Mail id of the oldest letter (the Mail view already shows those letters)."""
 import datetime
+import json
 import os
 import re
 import stat
@@ -32,6 +33,35 @@ HEADER_RE = re.compile(r"^\*\*([^*\r\n]{1,40}?):\*\*(.*)$")
 FILE_SENDER_RE = re.compile(r"^\d{4}-\d\d-\d\d-([^-]+)-")
 SENDER_CUT_RE = re.compile(r",|\s*\(")
 USED = ("from", "asking for", "decision needed", "status", "in reply to", "supersedes")
+READ_KEYS = ("unread", "read", "unread_since", "read_since")
+SITE_READS = object()          # LettersSource's default: the factory's record of first reads (site.SITE.reads)
+MAX_READS = 4 * 1024 * 1024    # bytes of the record read; past this the newest are not seen (the scan never fails on it)
+
+
+def first_reads(path):
+    """v16.8 (K2): {(agent, letter name)} from the read hook's record, one JSON line a first read; set() when it is
+    missing or unreadable. Only the two names are kept."""
+    out = set()
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return out
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return out
+        raw = os.read(fd, MAX_READS)
+    except OSError:
+        return out
+    finally:
+        os.close(fd)
+    for line in raw.decode("utf-8", "replace").splitlines():
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and isinstance(r.get("agent"), str) and isinstance(r.get("letter"), str):
+            out.add((r["agent"], r["letter"]))
+    return out
 
 
 # ------------------------------------------------------------------ reading
@@ -240,8 +270,9 @@ class LettersSource:
     mailboxes: the watched mailboxes (--awaiting-mailboxes), or None for every folder under the root except _frozen
     and everybody. Unwatched folders are still read for the reply rule (§5.2), never judged as owed."""
 
-    def __init__(self, root, tz, mailboxes=None, roster=None, clock=time.time):
+    def __init__(self, root, tz, mailboxes=None, roster=None, clock=time.time, reads=SITE_READS):
         self.root, self.tz, self.clock = root, tz, clock
+        self._reads = reads    # v16.8 (K2): <tools_dir>/watch/reads.jsonl; SITE_READS: the factory's (site.SITE.reads)
         self.only = None if mailboxes is None else list(mailboxes)
         self._roster = roster
         self.lock = threading.Lock()
@@ -372,28 +403,40 @@ class LettersSource:
         for L in owed:
             groups.setdefault((L.sender, L.mailbox), []).append(L)
         awaiting, edges = {}, []
+        path = getattr(site.SITE, "reads", None) if self._reads is SITE_READS else self._reads
+        reads = first_reads(path) if path else None
+        reader = {m: s for s, _, m in getattr(site.SITE, "outside", ())}      # a mailbox's agent: issues, the millwright's
         for (agent, to), ls in groups.items():
             ls.sort(key=lambda L: (first[L.rel], L.name))
             since = first[ls[0].rel]
             mail = next((L.name[:-3] for L in ls if L.name.endswith(".md")), None) if to == owner else None
-            awaiting.setdefault(agent, []).append({"to": to, "count": len(ls), "since": since,
-                                                   "oldest_file": ls[0].rel if to == owner else None,
-                                                   "oldest_id": mail})
-            edges.append({"from": agent, "to": to, "count": len(ls), "since": since})
+            row = {"to": to, "count": len(ls), "since": since, "oldest_file": ls[0].rel if to == owner else None,
+                   "oldest_id": mail}
+            if reads is not None:          # v16.8 (K2): unread apart from read and not answered, each with its oldest
+                done = [L for L in ls if (reader.get(to, to), L.name) in reads]
+                todo = [L for L in ls if (reader.get(to, to), L.name) not in reads]
+                row.update(unread=len(todo), read=len(done), unread_since=first[todo[0].rel] if todo else None,
+                           read_since=first[done[0].rel] if done else None)
+            awaiting.setdefault(agent, []).append(row)
+            edges.append(dict({"from": agent, "to": to, "count": len(ls), "since": since},
+                              **{k: row[k] for k in READ_KEYS if k in row}))
         for rows in awaiting.values():
             rows.sort(key=lambda r: (r["to"] != owner, r["since"], r["to"]))
         edges.sort(key=lambda e: (e["to"] != owner, e["since"], e["from"], e["to"]))
         for rows in awaiting.values():
             for r in rows:
-                r["since"] = self._iso(r["since"])
+                for k in ("since", "unread_since", "read_since"):
+                    if r.get(k) is not None:
+                        r[k] = self._iso(r[k])
         asks = {L.rel: verdicts[L.rel] == "owed" for L in letters if L.mailbox == owner and not L.handled
                 and L.mailbox in watched}
         return {"mailboxes": watched, "asks": asks, "verdicts": verdicts, "loops": find_loops(edges, self.roster),
-                "awaiting": {a: [{k: r[k] for k in ("to", "count", "since", "oldest_file")} for r in rows]
-                             for a, rows in awaiting.items()},
-                "edges": [dict(e, since=self._iso(e["since"])) for e in edges],
-                "fleet": {a: [{k: r[k] for k in ("to", "count", "since", "oldest_id")} for r in rows]
-                          for a, rows in awaiting.items()}}
+                "awaiting": {a: [{k: r[k] for k in ("to", "count", "since", "oldest_file") + READ_KEYS if k in r}
+                                 for r in rows] for a, rows in awaiting.items()},
+                "edges": [dict(e, **{k: self._iso(e[k]) for k in ("since", "unread_since", "read_since")
+                                     if e.get(k) is not None}) for e in edges],
+                "fleet": {a: [{k: r[k] for k in ("to", "count", "since", "oldest_id") + READ_KEYS if k in r}
+                              for r in rows] for a, rows in awaiting.items()}}
 
     def _verdict(self, L, by_box, first):
         owner = site.SITE.owner

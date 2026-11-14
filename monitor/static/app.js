@@ -915,7 +915,7 @@
     }
     if (others.total && l.otLbl) {
       setText(l.otLbl, "Others owe \u00b7 oldest " + L.formatOwedAge(others.oldestSec));
-      setText(l.otTtl, others.total === 1 ? "1 reply" : others.total + " replies");
+      setText(l.otTtl, (others.total === 1 ? "1 reply" : others.total + " replies") + (others.reads ? " \u00b7 " + others.reads : ""));
       setText(l.otSub, others.text);
     }
   }

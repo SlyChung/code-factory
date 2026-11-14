@@ -22,6 +22,11 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
 - **No agent but its owner** reads an agent's handoff note, <agent dir>/.factory/handoff.md (v16.7, HANDOFF): not by a
   read tool, not a command whose text names it. A search of a folder that holds one is not refused: the note holds only
   its owner's in-flight reasoning, and refusing it would refuse every search of the project.
+- **A letter's first read is recorded** (v16.8, K2): a Read, or a Bash command whose text names the file, of a letter at
+  the top of the agent's own mailbox appends {agent, letter, first_read} to <tools_dir>/watch/reads.jsonl, once a
+  letter. It records and allows: the decision is unchanged, and a record it cannot write is skipped. The record, and
+  the watcher's pokes beside it, are owner files: no agent reads them (OWNER_FILE). A script that opens a letter
+  without naming it is not seen.
 
 Usage: hook.py (--agent NAME | --managed [--strict]) [--config FACTORY_TOML] [--tmp-dir DIR]
 """
@@ -42,11 +47,13 @@ RULES = {
     "CODE_BLIND": "the vault reads no repository in any trade's crew: it learns what exists from the inspector and the trades",
     "VAULT_BASH": "the vault's Bash runs only the commands on its allowed list, with nothing computed at run time",
     "OVERLAY": "a trade reads its own overlay and no other agent's",
-    "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json) are the owner's: no agent reads them",
+    "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json) and the watcher's records (<tools_dir>/watch/) are the owner's: no agent reads them",
     "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
 }
 HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/fleetfresh.py writes it
-OWNER_FILES = ("monitor/devices.json",)     # v16.4: below tools_dir
+OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl")   # below tools_dir (v16.4, v16.8)
+LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
+READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
 
 # The vault's Bash, an allow-list of commands and of their options (the v10 review: a list of options to refuse does
@@ -236,6 +243,9 @@ class Reader:
         self.owner_files = [os.path.join(tools, rel) for rel in OWNER_FILES]
         self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
                                for stem, a in config.agents.items() if stem != agent)
+        self.inbox = os.path.realpath(os.path.join(config.correspondence, config.mailbox(agent)))
+        self.reads = os.path.join(tools, READS)
+        self.opened = []                       # v16.8 (K2): the files this call reads, recorded once it is allowed
         # the vault check's two names: `factory` on the PATH (install.sh) and the kit's own bin/factory
         self.factory = {"factory"} | ({os.path.join(os.path.realpath(kit), "bin", "factory")} if kit else set())
 
@@ -255,7 +265,7 @@ class Reader:
                 raise Refusal("HANDOFF", "%s is another agent's handoff note" % path)
             for owned in self.owner_files:             # v16.4: every agent, whatever its kind
                 if path == owned or (content and recursive and under(owned, path) and os.path.exists(owned)):
-                    raise Refusal("OWNER_FILE", "%s %s %s, the owner's record of the monitor's devices" % (
+                    raise Refusal("OWNER_FILE", "%s %s %s, an owner's record" % (
                         path, "is" if path == owned else "holds", owned))
             if self.kind == "vault":
                 # a path in a crew, or any read of a folder that holds one (a plain listing of its names excepted): a
@@ -270,6 +280,48 @@ class Reader:
                         raise Refusal("OVERLAY", "%s %s %s, another agent's overlay; read your own, %s.md, or search a "
                                       "folder that holds none" % (path, "is" if path == other else "holds", other, self.agent))
 
+    def saw(self, scan):
+        """The files a Bash command's text names as read: recorded as opened once it is allowed. An operand counts only
+        when every command in the text is one that prints a file (cat, head, less ...), so `ls <letter>` is no read."""
+        readers = all(seen.name in LETTER_READERS for seen in scan.commands if seen.name)
+        for access in scan.accesses:
+            if access.recursive:
+                continue
+            if access.operation == "read" or (access.operation == "maybe_read" and readers):
+                self.opened.append(os.path.realpath(os.path.normpath(access.path)))
+
+    def record_reads(self, now=None):
+        """v16.8 (K2): the letters at the top of the agent's own mailbox this allowed call opened, each appended once to
+        <tools_dir>/watch/reads.jsonl as {agent, letter, first_read}. Records and decides nothing: any failure is
+        skipped."""
+        import time
+        letters = sorted({os.path.basename(p) for p in self.opened
+                          if os.path.dirname(p) == self.inbox and p.endswith(".md") and os.path.isfile(p)
+                          and not os.path.basename(p).lower().startswith("readme")})
+        if not letters:
+            return
+        try:
+            import fcntl
+            os.makedirs(os.path.dirname(self.reads), mode=0o700, exist_ok=True)
+            fd = os.open(self.reads, os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "a+", encoding="utf-8") as handle:
+                fcntl.flock(handle, fcntl.LOCK_EX)
+                handle.seek(0)
+                seen = set()
+                for line in handle:
+                    try:
+                        r = json.loads(line)
+                        seen.add((r.get("agent"), r.get("letter")))
+                    except ValueError:
+                        continue
+                stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() if now is None else now))
+                for name in letters:
+                    if (self.agent, name) not in seen:
+                        handle.write(json.dumps({"agent": self.agent, "letter": name, "first_read": stamp},
+                                                sort_keys=True) + "\n")
+        except (OSError, ValueError):
+            return
+
     def judge_payload(self, payload, scanner):
         tool, inp = payload.get("tool_name"), payload.get("tool_input")
         if tool not in READ_TOOLS:
@@ -277,7 +329,9 @@ class Reader:
         if not isinstance(inp, dict):
             raise Refusal("FAIL_CLOSED", "tool_input of a %s call is not an object" % tool)
         if tool == "Read":
-            self.judge_path(*self.resolve(inp.get("file_path")), recursive=False)
+            literal, real = self.resolve(inp.get("file_path"))
+            self.judge_path(literal, real, recursive=False)
+            self.opened.append(real)
         elif tool == "LS":
             self.judge_path(*self.resolve(inp.get("path")), recursive=False, content=False)
         elif tool == "Grep":
@@ -317,6 +371,7 @@ class Reader:
                 literal = os.path.normpath(access.path)
                 self.judge_path(literal, os.path.realpath(literal), access.recursive or access.operation == "search",
                                 access.operation in ("read", "search", "maybe_read"))
+            self.saw(scan)
             return
         if self.kind == "vault":
             for seen in scan.commands:
@@ -331,6 +386,7 @@ class Reader:
             recursive = access.recursive or access.operation == "search"
             literal = os.path.normpath(access.path)
             self.judge_path(literal, os.path.realpath(literal), recursive, content)
+        self.saw(scan)
 
     def judge_vault_command(self, seen):
         name, args = seen.name, seen.args
@@ -494,6 +550,7 @@ def run(argv, stdin_text, environment):
         if r.rule == "FAIL_CLOSED":
             return 2, message("FAIL_CLOSED", ["Why: %s" % r.why], title)
         return 2, message(r.rule, ["Agent: %s   Tool: %s" % (agent, payload.get("tool_name")), "Why: %s" % r.why], title)
+    reader.record_reads()
     return 0, ""
 
 
