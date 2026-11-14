@@ -392,7 +392,7 @@ Built ahead, stacked on v16.6's local branch; moved onto `main` after v16.6 was 
 
 ## v16.8 · Work never sits unread (claude_code_dev's V16.8-BRIEF, 2026-11-13)
 
-Built ahead, stacked on v16.7's local branch; moved onto `main` when v16.7 is merged. Answers the `issues` letter of
+Built ahead, stacked on v16.7's local branch; moved onto `main` after v16.7 was merged (`93f7be6`). Answers the `issues` letter of
 11-07 on the pending list (K3).
 
 - [x] K1 · `factory watch`'s mail pass and open-task pass; a letter stuck after three pokes on Health and in the
