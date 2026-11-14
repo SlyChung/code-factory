@@ -641,6 +641,35 @@ class ContextScenarioTest(unittest.TestCase):
 
 
 
+class LanesScenarioTest(unittest.TestCase):
+    """v16.6 (K2): --scenario lanes sends the sample's agents once as `agent` events, each with the line its lane says it
+    is on, built by the collector's own lane_line.build from invented inputs (the board sample's tasks and queue)."""
+
+    def test_every_agent_gets_its_line_and_nothing_else_changes(self):
+        import lane_line
+        sample = serve_sample.load_sample()
+        before = json.dumps(sample, sort_keys=True)
+        tl = serve_sample.build_lanes_scenario(sample)
+        self.assertEqual(json.dumps(sample, sort_keys=True), before)
+        got = {d["id"]: d for t, e, d in tl if e == "agent"}
+        self.assertEqual(sorted(got), sorted(a["id"] for a in sample["agents"]))
+        for a in sample["agents"]:
+            self.assertEqual(set(got[a["id"]]["on"]), set(lane_line.KEYS), a["id"])
+            rest = {k: v for k, v in got[a["id"]].items() if k != "on"}
+            self.assertEqual(rest, a, a["id"])
+        on = {i: d["on"] for i, d in got.items()}
+        self.assertEqual((on[S.TRADE_A]["task"], on[S.TRADE_A]["wo"], on[S.TRADE_A]["stage"]), ("clock-t10", "job-16", "code"))
+        self.assertEqual(on[S.TRADE_A]["activity"], "writing code")
+        sub = next(a["id"] for a in sample["agents"] if a.get("parent") == S.TRADE_A)
+        self.assertEqual(on[sub]["task"], "clock-t10", "a subagent inherits its parent's task")
+        self.assertEqual(on[S.TRADE_B]["letter"], {"slug": "old-test-list", "sender": S.TRADE_A})
+        self.assertEqual(on["inspector"]["task"], "clock-t4")
+        self.assertIsNotNone(on[S.MEMORY_A]["idle_since"])
+
+    def test_the_flag_is_accepted(self):
+        serve_sample.make_server(0, scenario="lanes").server_close()
+
+
 class HistoryEndpointTest(unittest.TestCase):
     """GET /api/history (stage 3): the v2 sample history in an in-memory collector HistoryStore."""
 

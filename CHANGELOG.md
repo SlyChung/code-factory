@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v16.6 | at the tag | Progress words that agree, and lanes that say what each agent is on | monitor | proposed |
 | v16.5 | at the tag | Every run request has a number | console | proposed |
 | v16.4 | at the tag | The monitor on your phone, at a fixed private address, remembered per device | monitor | proposed |
 | v16.3 | at the tag | The run console you can look at, and invalid requests that deny themselves | console | proposed |
@@ -31,6 +32,60 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v16.6
+
+Progress words that agree, and lanes that say what each agent is on, from claude_code_dev's V16.6-BRIEF: on 11-09 the
+owner found the Roadmap and the Board disagreeing about one phase, the Board's summary saying "17 stuck" beside a bar
+showing 1 held in red, a Roadmap estimate of "165 × 0 = 0", and Lanes that read "no active task" for nearly every agent.
+**No agent's files change,** so there is **no `upgrades/v16.6.toml`**.
+
+### What v16.6 is
+
+- **K1 · One snapshot, one meaning per word.**
+  - **Why the Roadmap lagged:** the collector already built both documents in one pass, but each screen kept its own
+    copy and read it again only once a minute, so a Roadmap opened soon after its last read showed that older copy
+    beside a Board read just now. Now both documents carry the build's `snapshot` stamp, the collector sends a `board`
+    event when a build changes it, and each screen reads again when its copy is not the newest it has heard of: at
+    once if it is shown, else when it opens.
+  - **"Stuck" said one way:** the summary splits it, "12 waiting on a stale agent (parcels) · 0 in a loop", each
+    agent's name a link to its lane (`#/lanes/<agent>`, a new route that marks the lane). The bar has a red segment
+    for the same tasks, whatever its state: claimed, planned or held. The held segment counts the held tasks that are
+    not stuck, and is never red. One key, on the Board and now the Roadmap, says which is which; "held: loop or
+    stale" is gone.
+  - **No rate, no estimate:** with no requirement proven since the ledger began, or a rate of 0, a phase's estimate
+    reads "estimate: no figure yet (no requirement proven since the ledger began)", never 165 × 0. A requirement proven
+    before the ledger's first day no longer prices one. The Efficiency headline's value reads "no figure yet" by the
+    same rule. The Board shows no estimate; its "this week" line already said "no figure for this week".
+- **K2 · Each lane says what its agent is on,** in a line under its name (on the phone too), built from what the
+  collector already reads, most specific first:
+  - **The task and its work order:** `clock-t4 · job-12 · tests`, the task linked to its Board row. The task is a
+    trade's, the orchestrator's or the vault's active task (the Efficiency source's spans); the inspector's is the
+    task of its newest conformance note on a task not done. The order is the task's newest on the board; the stage
+    comes from the work package that released it.
+  - **The activity:** the ledger's activity for the agent's last active minute, with how long it has run ("writing
+    tests for 6 min").
+  - **With no task:** the oldest letter waiting in its inbox ("answering `wo-7-tests-ready` from orchestrator"); else
+    its newest run request still waiting ("waiting on R-57"); else, idle or offline, "idle since 21:40".
+  - **A subagent** shows its parent's task line with its own activity.
+  - **Only IDs, words and times:** no path, file or argument reaches it, and the session's own task list shows as before.
+  - The collector carries it as `on` on the snapshot's agents and their `agent` events. `serve_sample.py --scenario
+    lanes` shows it.
+
+### Defaults taken, each reversible
+
+- **The stage comes from the work package's letter,** "Asking for: a work package: the tests stage" or "the code
+  stage", since the board holds no stage.
+- **The inspector's "open readings" are its conformance notes on tasks not yet done,** the newest by its time.
+- **A working agent is never called idle:** with nothing else to show, its line is its activity.
+- **The bar's line adds "· N stuck" only when there are any;** with none it reads as before.
+- **The held segment is amber when the goal's first hold is on you,** grey otherwise.
+- **The lines are rebuilt with the board** (every 10 s); with `--no-board` there are none.
+
+### Upgrading from v16.5
+
+1. **`factory apply kit v16.6`,** then **`factory verify`.**
+2. **Restart the monitor.**
 
 ## v16.5
 

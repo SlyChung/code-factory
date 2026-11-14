@@ -16,7 +16,7 @@
     var parts = h.split("/").filter(function (p) { return p !== ""; });
     var view = parts[0];
     if (VIEWS.indexOf(view) === -1) return { view: START, id: null };
-    if ((view === "mail" || view === "board") && parts.length === 2) {
+    if ((view === "mail" || view === "board" || view === "lanes") && parts.length === 2) {   // lanes: v16.6, an agent
       var id = parts[1];
       try { id = decodeURIComponent(id); } catch (e) { /* keep raw */ }
       return { view: view, id: id };
@@ -340,6 +340,42 @@
     if (!m) return null;
     if (m[1] === "Z") return 0;
     return (m[2] === "-" ? -1 : 1) * (+m[3] * 60 + +m[4]);
+  }
+
+  // v16.6 (K2): the line under a lane's name, from the collector's `on` (collector/lane_line.py), most specific first:
+  // "clock-t4 · job-12 · tests", else "answering <slug> from <sender>", else "waiting on R-57", else "idle since 21:40";
+  // then "· writing tests for 6 min". -> {parts: [{text, href?, cls?}], text} or null when the collector sent none.
+  function laneLine(on, nowMs, offsetMin) {
+    if (!on || typeof on !== "object") return null;
+    var parts = [], tail = [];
+    var sep = function () { if (parts.length) parts.push({ text: " \u00b7 " }); };
+    if (on.task) {
+      parts.push({ text: on.task, href: "#/board/" + encodeURIComponent(on.task) });
+      if (on.wo) { sep(); parts.push({ text: on.wo }); }
+      if (on.stage) { sep(); parts.push({ text: on.stage }); }
+    } else if (on.letter) {
+      parts.push({ text: "answering " }, { text: on.letter.slug, cls: "mono" }, { text: " from " + on.letter.sender });
+    } else if (on.run) {
+      parts.push({ text: "waiting on " + (on.run.number ? "R-" + on.run.number : "a run request") });
+    } else if (on.idle_since) {
+      var t = Date.parse(on.idle_since);
+      if (isFinite(t)) {
+        var d = new Date(t + (offsetMin || 0) * 60000);
+        var hm = pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes());
+        parts.push({ text: "idle since " + (nowMs - t >= 86400000 ? formatDayTime(t, offsetMin) : hm) });
+      }
+    }
+    if (on.activity) {
+      var a = Date.parse(on.activity_since), b = Date.parse(on.activity_last), dur = "";
+      if (isFinite(a) && isFinite(b) && b >= a) {
+        var min = Math.round((b - a) / 60000) + 1;
+        dur = " for " + (min < 60 ? min + " min" : Math.floor(min / 60) + "h " + (min % 60) + "m");
+      }
+      tail.push({ text: on.activity + dur });
+    }
+    tail.forEach(function (p) { sep(); parts.push(p); });
+    if (!parts.length) return null;
+    return { parts: parts, text: parts.map(function (p) { return p.text; }).join("") };
   }
 
   // Like formatClock, but for an instant (ms) shown at a fixed offset, independent of the browser timezone.
@@ -1329,7 +1365,7 @@
     return id ? rows.filter(function (r) { return (r.names || []).indexOf(id) !== -1; }) : rows;
   }
 
-  var api = { configure: configure, owner: owner, VIEWS: VIEWS, BAR: BAR, START: START, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
+  var api = { laneLine: laneLine, configure: configure, owner: owner, VIEWS: VIEWS, BAR: BAR, START: START, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts, runningOf: runningOf, longRun: longRun,
     formatTokens: formatTokens, contextOf: contextOf,

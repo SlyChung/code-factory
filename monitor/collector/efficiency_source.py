@@ -148,11 +148,15 @@ class EfficiencySource:
         mw = {k.lower(): v for k, v in history_store.MODEL_WEIGHT.items()}
         mw["default"] = history_store.DEFAULT_MODEL_WEIGHT
         rows = self.store.ledger_rows(ws - 28 * 86400.0, ws)
+        # v16.6 (K1): a requirement proven before the ledger began is not priced by tokens the ledger never saw
+        began = self.store.size()["since"]
+        began = None if began is None else self._day(datetime.datetime.fromtimestamp(began, self.tz).date().isoformat())
         weeks = []
         for i in range(4, 0, -1):
             a, b = ws - i * 7 * 86400.0, ws - (i - 1) * 7 * 86400.0
             w = sum(efficiency.weigh(r, tw, mw) for r in rows if a <= r["minute"] * 60.0 < b)
-            n = sum(p["n"] for p in self.records.get("proven", []) if a <= self._day(p["day"]) < b)
+            n = sum(p["n"] for p in self.records.get("proven", [])
+                    if began is not None and a <= self._day(p["day"]) < b and self._day(p["day"]) >= began)
             weeks.append((w, n))
         f = efficiency.fit(efficiency.intervals(sorted(self.store.meter_samples()), lambda a, b: sum(
             efficiency.weigh(r, tw, mw) for r in self.store.ledger_rows(a, b + 60))))

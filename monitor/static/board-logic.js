@@ -114,33 +114,49 @@
     return "plain";
   }
 
-  // The bar's four segments in order, as fractions of the whole, with the held segment's tone (the goal's first hold).
+  // The bar's segments in order, as fractions of the whole. v16.6 (K1): stuck (the summary's stuck: a first hold on a
+  // loop or a stale agent, whatever the task's state) is its own red segment; held is the held tasks not stuck, amber
+  // when the goal's first hold is on you, grey otherwise, never red.
   function segments(progress, firstHold) {
     var total = progress && progress.total ? progress.total : 0;
-    var heldTone = firstHold ? (KINDS[firstHold.kind] || KINDS.agent).tone : "other";
+    var heldTone = firstHold && firstHold.kind === "you" ? "you" : "other";
     return [
       { key: "done", n: total ? progress.done : 0, cls: "seg-done" },
       { key: "in_progress", n: total ? progress.in_progress : 0, cls: "seg-prog" },
+      { key: "stuck", n: total ? progress.stuck || 0 : 0, cls: "seg-stuck tone-stuck" },
       { key: "held", n: total ? progress.held : 0, cls: "seg-held tone-" + heldTone },
       { key: "to_do", n: total ? progress.to_do : 0, cls: "seg-todo" }
     ].map(function (s) { return { key: s.key, n: s.n, cls: s.cls, frac: total ? s.n / total : 0 }; });
   }
 
-  // "2 of 9 tasks done · 3 in progress · 2 held · 2 to do"
+  // "2 of 9 tasks done · 3 in progress · 2 held · 2 to do"; v16.6: "· 12 stuck" after in progress when there are any
   function barLine(p) {
     if (!p || !p.total) return "no tasks yet";
     return p.done + " of " + p.total + (p.total === 1 ? " task" : " tasks") + " done · " + p.in_progress + " in progress · " +
-      p.held + " held · " + p.to_do + " to do";
+      (p.stuck ? p.stuck + " stuck · " : "") + p.held + " held · " + p.to_do + " to do";
   }
 
-  // The summary line's parts: [{text, tone}]. "phase 2 of 4 · 9 tasks · 2 waiting on you · 0 stuck · 3 waiting on others
-  // · 2 moving", with "1 broken" in red when there is one.
+  // v16.6 (K1): the bar's key, one entry a segment, saying what each counts
+  var LEGEND = [
+    { key: "done", cls: "seg-done", text: "done" },
+    { key: "in_progress", cls: "seg-prog", text: "in progress" },
+    { key: "stuck", cls: "seg-stuck tone-stuck", text: "stuck: waiting on a stale agent or in a loop, whatever its state" },
+    { key: "held", cls: "seg-held tone-you", text: "held, not stuck" },
+    { key: "to_do", cls: "seg-todo", text: "to do" }];
+  function legend() { return LEGEND.map(function (l) { return { key: l.key, cls: l.cls, text: l.text }; }); }
+  function laneHref(agent) { return "#/lanes/" + encodeURIComponent(agent); }
+
+  // The summary line's parts: [{text, tone, agents?}]. "phase 2 of 4 · 9 tasks · 2 waiting on you · 0 waiting on a stale
+  // agent · 0 in a loop · 3 waiting on others · 2 moving", with "1 broken" in red when there is one. v16.6: the two kinds
+  // of stuck apart, each with the agents it names (the page links them to their lanes).
   function summary(doc) {
     var s = doc.summary || {}, ph = doc.phase || {};
+    var stale = s.stale !== undefined ? s.stale : (s.stuck || 0), loop = s.loop || 0;
     var out = [{ text: ph.index ? "phase " + ph.index + " of " + ph.of : "no phase under way", tone: "plain" },
       { text: (s.tasks || 0) + ((s.tasks || 0) === 1 ? " task" : " tasks"), tone: "plain" },
       { text: (s.you || 0) + " waiting on you", tone: s.you ? "you" : "muted" },
-      { text: (s.stuck || 0) + " stuck", tone: s.stuck ? "stuck" : "muted" },
+      { text: stale + " waiting on a stale agent", tone: stale ? "stuck" : "muted", agents: (s.stale_agents || []).slice() },
+      { text: loop + " in a loop", tone: loop ? "stuck" : "muted", agents: (s.loop_agents || []).slice() },
       { text: (s.others || 0) + " waiting on others", tone: "plain" },
       { text: (s.moving || 0) + " moving", tone: s.moving ? "moving" : "muted" }];
     if (s.broken) out.push({ text: s.broken + " broken", tone: "stuck" });
@@ -237,9 +253,13 @@
     var a = Math.abs(n), t = function (s) { return s.indexOf(".") === -1 ? s : s.replace(/0+$/, "").replace(/\.$/, ""); };
     return a >= 1e6 ? t((n / 1e6).toFixed(2)) + "M" : a >= 1e3 ? t((n / 1e3).toFixed(1)) + "k" : String(Math.round(n));
   }
+  var NO_FIGURE = "no figure yet (no requirement proven since the ledger began)";
   function estimateText(g) {
     var e = g && g.estimate;
     if (!e || g.place === "accomplished") return null;
+    // v16.6 (K1): no rate, no estimate: never a product with 0
+    if (e.text && /^no figure yet/.test(e.text)) return "estimate: " + e.text;
+    if (!e.text && !e.per_req) return "estimate: " + NO_FIGURE;
     if (e.text) return "estimate \u00b7 " + e.text;
     var head = g.place === "current" ? "estimate for the " + e.n + " requirements left \u00b7 " + e.n
       : "estimate \u00b7 " + e.n + (e.n === 1 ? " requirement" : " requirements");
@@ -316,7 +336,7 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

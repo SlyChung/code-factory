@@ -22,6 +22,7 @@
    "held": 2,
    "in_progress": 3,
    "pct": 0.2222222222222222,
+   "stuck": 0,
    "to_do": 2,
    "total": 9
   },
@@ -72,6 +73,7 @@
    "wo": null
   }
  ],
+ "snapshot": "ff0ca0d8fc4c13da",
  "sources": {
   "board": {
    "conformance": 5,
@@ -88,8 +90,12 @@
  },
  "summary": {
   "broken": 1,
+  "loop": 0,
+  "loop_agents": [],
   "moving": 2,
   "others": 3,
+  "stale": 0,
+  "stale_agents": [],
   "stuck": 0,
   "tasks": 9,
   "you": 2

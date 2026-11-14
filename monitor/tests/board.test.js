@@ -72,11 +72,12 @@ test("a row's edge: broken red, first hold's tone, purple while moving, plain ot
   assert.equal(B.rowTone(task(d, "clock-t7")), "other");
 });
 
-test("the bar: four segments in order, the held one in the goal's first hold's tone, and its line", () => {
+test("the bar: its segments in order, the held one amber when the goal's first hold is on you, and its line", () => {
   const g = doc().goal;
   const segs = B.segments(g.progress, g.first_hold);
-  assert.deepEqual(segs.map((s) => [s.key, s.n]), [["done", 2], ["in_progress", 3], ["held", 2], ["to_do", 2]]);
-  assert.equal(segs[2].cls, "seg-held tone-you");
+  // v16.6 (K1): a stuck segment (none stuck in the sample) between in progress and held
+  assert.deepEqual(segs.map((s) => [s.key, s.n]), [["done", 2], ["in_progress", 3], ["stuck", 0], ["held", 2], ["to_do", 2]]);
+  assert.equal(segs[3].cls, "seg-held tone-you");
   assert.ok(Math.abs(segs.reduce((a, s) => a + s.frac, 0) - 1) < 1e-9);
   assert.equal(B.barLine(g.progress), "2 of 9 tasks done · 3 in progress · 2 held · 2 to do");
   assert.equal(B.pct(g.progress.pct), "22%");
@@ -85,8 +86,9 @@ test("the bar: four segments in order, the held one in the goal's first hold's t
 
 test("the summary line and its colours", () => {
   const parts = B.summary(doc());
-  assert.equal(parts.map((p) => p.text).join(" · "), "phase 2 of 4 · 9 tasks · 2 waiting on you · 0 stuck · 3 waiting on others · 2 moving · 1 broken");
-  assert.deepEqual(parts.map((p) => p.tone), ["plain", "plain", "you", "muted", "plain", "moving", "stuck"]);
+  // v16.6 (K1): "stuck" said two ways
+  assert.equal(parts.map((p) => p.text).join(" · "), "phase 2 of 4 · 9 tasks · 2 waiting on you · 0 waiting on a stale agent · 0 in a loop · 3 waiting on others · 2 moving · 1 broken");
+  assert.deepEqual(parts.map((p) => p.tone), ["plain", "plain", "you", "muted", "muted", "plain", "moving", "stuck"]);
   const none = B.summary({ phase: { index: null, of: 4 }, summary: { tasks: 0 } });
   assert.equal(none[0].text, "no phase under way");
 });
