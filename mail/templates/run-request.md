@@ -11,6 +11,7 @@ undo: <the command that undoes it, or none>
 batch: <goal>-open for an environment the goal's setup lists, <goal>-close for an install once its tasks are done, or fix for a fault fix (the millwright's is always fix)
 kind: <environment, install, reinstall, test or other; delete the line if none fits>
 check: <for kind: reinstall only, a command that exits non-zero when the installer would make anything new; delete it otherwise>
+refiles: <the number of the request this one replaces, as R-57; delete the line otherwise>
 ---
 
 ```sh

@@ -54,7 +54,7 @@ import unicodedata
 BIN = os.path.dirname(os.path.abspath(__file__))
 
 FIELDS = ("task", "wo", "from", "purpose", "cwd", "user", "changes", "undo", "batch")
-OPTIONAL = ("output", "notify", "id", "kind", "check", "letter")   # v15.2 (K6): letter, the millwright's only
+OPTIONAL = ("output", "notify", "id", "kind", "check", "letter", "refiles")   # v16.5: refiles, its predecessor's R-<n>   # v15.2 (K6): letter, the millwright's only
 # v14 (K4): setup comes in two batches per goal, <goal>-open and <goal>-close; anything else is a fault fix, `fix`
 BATCH_RE = re.compile(r"(?:[a-z0-9]+-)+g[0-9]+-(?:open|close)|fix")
 KINDS = ("environment", "install", "reinstall", "test", "other")
@@ -164,14 +164,43 @@ def shown(text):
     return visible(str(text))[0]
 
 
+def state_of(config, rid):
+    """-> (state, verdict, letters) of a request: waiting, running, or its verdict's (run, denied, refused)."""
+    folder = queue(config)
+    if os.path.isfile(os.path.join(folder, rid + ".md")):
+        return "waiting", None, []
+    if os.path.isfile(os.path.join(running_dir(config), rid + ".md")):
+        return "running", None, []
+    try:
+        with open(os.path.join(folder, config.layout["handled"], rid + ".verdict.md"), encoding="utf-8") as h:
+            text = h.read()
+    except OSError:
+        return None, None, []
+    verdict = next((l[len("**Verdict:**"):].strip() for l in text.splitlines() if l.startswith("**Verdict:**")), "")
+    letters = next((l[len("**Letters:**"):].split() for l in text.splitlines() if l.startswith("**Letters:**")), [])
+    return ("run" if verdict.startswith("ran") else "denied" if verdict.startswith("denied") else "refused"), verdict, letters
+
+
 def resolve(config, part):
-    """-> (the full id, its path) for an id, or for any part of one that names exactly one request in the queue (v13).
-    Several matches are refused with the matches listed; a number is refused, since `runs --list` renumbers its rows."""
+    """-> (the full id, its path) for a number (v16.5: 57 or R-57), an id, or any part of one that names exactly one
+    request in the queue (v13). Several matches are refused with the matches listed. A bare number is a request's number
+    and only that: never a part of an id (it would match dates and work orders)."""
+    import runnumbers
     if not part or "/" in part or "\0" in part or part.startswith("."):
         lib().refuse("%s is not a run request's id (its file name without .md)" % shown(repr(part)))
-    if part.isdigit():
-        lib().refuse("%s: a number is not an id (the rows of `factory runs --list` renumber); give a part of the id, "
-                     "like its task or its slug" % shown(part))
+    n = runnumbers.parse_number(part)
+    if n is not None or part.isdigit():
+        ids = {r: i for i, r in runnumbers.ensure(config).items()}
+        rid = ids.get(n)
+        if rid is None:
+            lib().refuse("no request R-%s" % (n if n is not None else shown(part)))
+        state, verdict, _ = state_of(config, rid)
+        if state == "waiting":
+            return rid, os.path.join(queue(config), rid + ".md")
+        if state == "running":
+            lib().refuse("R-%d (%s) is being run, or a run that stopped short left it in %s; nothing ran"
+                         % (n, shown(rid), running_dir(config)))
+        lib().refuse("R-%d is %s (%s): %s; nothing ran" % (n, state or "gone", shown(rid), shown(verdict or "no verdict")))
     folder = queue(config)
     if os.path.isfile(os.path.join(folder, part + ".md")):
         return part, os.path.join(folder, part + ".md")
@@ -346,6 +375,9 @@ def parse_bytes(config, name, raw, named=None):
         if os.path.lexists(os.path.join(results_dir(config), fields["output"])):
             raise Invalid("output: %s already exists in %s; the console never overwrites" % (fields["output"], results_dir(config)),
                           "Choose an output: name that is not in %s yet." % results_dir(config))
+    if "refiles" in fields and not re.fullmatch(r"R-[1-9][0-9]*", fields["refiles"]):
+        raise Invalid("refiles: %s is not a request's number" % fields["refiles"],
+                      "Set refiles: to the number of the request this one replaces, as R-57, or remove it.")
     if "notify" in fields and fields["notify"] not in config.agents:
         raise Invalid("notify: %s is not an agent" % fields["notify"], "Set notify: to an agent's stem, or remove it.")
     return {"fields": fields, "block": block, "named": named, "raw": raw, "id": name[:-3]}
@@ -383,7 +415,10 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
         rid, to, task, wo = req_or_sender
         to, about = [to], "run request"
     today = datetime.date.today().isoformat()
-    lines = ["**Request:** `%s`" % shown(os.path.join(queue(config), config.layout["handled"], rid + ".md")),
+    import runnumbers
+    number = runnumbers.numbers_by_id(config).get(rid)          # v16.5: the letter leads with it
+    tag = "R-%d " % number if number else ""
+    lines = ["**Request:** %s`%s`" % (tag, shown(os.path.join(queue(config), config.layout["handled"], rid + ".md"))),
              "**Verdict:** %s" % shown(verdict)]
     if log:
         lines.append("**Log:** `%s`" % log)
@@ -401,13 +436,29 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
         while os.path.lexists(path):
             path, n = os.path.join(box, name[:-3] + "-%d.md" % n), n + 1
         header = ["**From:** %s" % config.owner_mailbox, "**To:** %s" % stem, "**Date:** %s" % today,
-                  "**Subject:** run request %s: %s" % (shown(rid), shown(verdict.split("\n")[0][:120])),
+                  "**Subject:** %s" % (("R-%d %s" % (number, short_verdict(verdict))) if number else
+                                       "run request %s: %s" % (shown(rid), shown(verdict.split("\n")[0][:120]))),
                   "**Asking for:** awareness, no action"] + (["**Task:** %s" % task] if task else [])
         with open(path, "x", encoding="utf-8") as handle:
             handle.write("\n".join(header) + "\n\n" + "\n".join(lines) + "\n")
         printed.append("letter %s" % path)
         printed.append(fleetagent.poke(config, stem, None, path))
     return printed
+
+
+def short_verdict(verdict):
+    """A letter's subject after the number: "run: exit 0", "denied: <reason>"."""
+    first = shown(verdict.split("\n")[0][:120])
+    m = re.match(r"ran, exit (-?\d+)$", first)
+    return "run: exit %s" % m.group(1) if m else first
+
+
+def note_letters(dest, printed):
+    """The result letters' names in the verdict file beside a closed request (v16.5: `factory runs show`)."""
+    names = [os.path.basename(l[len("letter "):]) for l in printed if l.startswith("letter ")]
+    if names:
+        with open(dest[:-3] + ".verdict.md", "a", encoding="utf-8") as h:
+            h.write("**Letters:** %s\n" % " ".join(names))
 
 
 def close(config, rid, verdict, print_fingerprint, src=None, by=None):
@@ -420,9 +471,12 @@ def close(config, rid, verdict, print_fingerprint, src=None, by=None):
         base, n = "%s-%d" % (rid, n), n + 1
     dest = os.path.join(handled, base + ".md")
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    import runnumbers
+    number = runnumbers.ensure(config).get(rid)
     with open(os.path.join(handled, base + ".verdict.md"), "x", encoding="utf-8") as handle:
         handle.write("**Verdict:** %s\n**When:** %s\n**By:** %s\n**Fingerprint:** %s\n"
-                     % (shown(verdict), stamp, by or config.owner_mailbox, print_fingerprint or "-"))
+                     % (shown(verdict), stamp, by or config.owner_mailbox, print_fingerprint or "-") +
+                     ("**Number:** R-%d\n" % number if number else ""))
     os.rename(src or os.path.join(queue(config), rid + ".md"), dest)
     return dest
 
@@ -435,11 +489,14 @@ def entries(config, owner=None):
     when it is not, and the lines `factory run` shows for it (preview_lines), or for an invalid one its file written out."""
     folder = queue(config)
     names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+    import runnumbers
+    numbers = runnumbers.ensure(config)           # v16.5: every request numbered at first sight
     out = []
     for name in names:
         path = os.path.join(folder, name)
         entry = {"id": name[:-3], "path": path, "problem": None, "fingerprint": None, "task": None, "from": None,
-                 "user": None, "sudo": False, "purpose": None, "lines": [], "running": None, "batch": None}
+                 "user": None, "sudo": False, "purpose": None, "lines": [], "running": None, "batch": None,
+                 "number": numbers.get(name[:-3]), "refiles": None}
         try:
             req = parse(config, path)
         except Invalid as problem:
@@ -457,8 +514,9 @@ def entries(config, owner=None):
                 entry["lines"] = visible(raw.decode("utf-8", "replace"))[0].rstrip("\n").split("\n")
         else:
             f = req["fields"]
+            entry["refiles"] = f.get("refiles")
             entry.update(fingerprint=fingerprint(req["raw"]), task=f.get("task") or f.get("letter"), user=f["user"], purpose=shown(f["purpose"]),
-                         sudo=bool(SUDO_RE.search(req["block"])), lines=preview_lines(req, owner), batch=f["batch"])
+                         sudo=bool(SUDO_RE.search(req["block"])), lines=preview_lines(req, owner, numbers.get(name[:-3])), batch=f["batch"])
             entry["from"] = f["from"]
         out.append(entry)
     import mailnames
@@ -467,18 +525,22 @@ def entries(config, owner=None):
         path, named = os.path.join(held, name), mailnames.parse(name)
         out.append({"id": name[:-3], "path": path, "problem": None, "fingerprint": None,
                     "task": named["task"] if named else None, "from": named["sender"] if named else None, "user": None,
-                    "sudo": False, "purpose": None, "running": since(path), "batch": None,
+                    "sudo": False, "purpose": None, "running": since(path), "batch": None, "number": numbers.get(name[:-3]), "refiles": None,
                     "lines": ["%s is being run, or a run that stopped short left it in %s; nothing runs it again from "
                               "here. Move it back into the queue to run it again." % (name[:-3], held)]})
     return out
 
 
-def preview_lines(req, owner=None):
-    """What `factory run` shows before it asks: the id and fingerprint, the file verbatim through visible(), the warning
-    for characters that are not plain printable ASCII, the line saying who it runs as and where, the sudo warning."""
+def preview_lines(req, owner=None, number=None):
+    """What `factory run` shows before it asks: the number (v16.5), the id and fingerprint, the file verbatim through
+    visible(), the warning for characters that are not plain printable ASCII, the line saying who it runs as and where,
+    the sudo warning."""
     f, owner = req["fields"], owner or getpass.getuser()
     text, odd = visible(req["raw"].decode("utf-8"))
-    lines = ["run request %s, fingerprint %s" % (req["id"], fingerprint(req["raw"])), ""] + text.rstrip("\n").split("\n") + [""]
+    lines = ["%srun request %s, fingerprint %s" % ("R-%d  " % number if number else "", req["id"], fingerprint(req["raw"])),
+             ""] + text.rstrip("\n").split("\n") + [""]
+    if f.get("refiles"):
+        lines.append("It refiles %s." % shown(f["refiles"]))
     if odd:
         lines.append("WARNING: %d characters that are not plain printable ASCII, written out above by code point." % odd)
     lines.append(shown("It runs as %s in %s, with bash -e: it stops at the first line that fails; a bare environment, "
@@ -495,9 +557,71 @@ def preview_lines(req, owner=None):
     return lines
 
 
+RUN_STATES = ("waiting", "running", "run", "denied", "refused")
+RUNS_USAGE = ("usage: factory runs [--list] | factory runs list [--state waiting|running|run|denied|refused] [--batch B] "
+              "| factory runs show <R-n|id>")
+
+
+def runs_list(config, argv):
+    """v16.5: every numbered request, newest first: `R-57  <state>  <batch>  <id>`, filtered by --state and --batch."""
+    import runnumbers
+    want = {}
+    rest = list(argv)
+    while rest:
+        key = rest.pop(0)
+        if key not in ("--state", "--batch") or not rest or key in want:
+            lib().refuse(RUNS_USAGE)
+        want[key] = rest.pop(0)
+    if want.get("--state") not in (None,) + RUN_STATES:
+        lib().refuse("--state is one of %s" % ", ".join(RUN_STATES))
+    numbers = runnumbers.ensure(config)
+    batches = {r["id"]: r.get("batch") for r in runnumbers.read(config)}
+    for rid, n in sorted(numbers.items(), key=lambda kv: -kv[1]):
+        state = state_of(config, rid)[0] or "gone"
+        batch = batches.get(rid) or "-"
+        if want.get("--state") not in (None, state) or want.get("--batch") not in (None, batch):
+            continue
+        print(shown("R-%d  %-7s  %s  %s" % (n, state, batch, rid)))
+
+
+def runs_show(config, part):
+    """v16.5: one request: its number, id, state, verdict and result letters, then the file as written."""
+    import runnumbers
+    n = runnumbers.parse_number(part)
+    numbers = runnumbers.ensure(config)
+    if n is not None:
+        rid = {v: k for k, v in numbers.items()}.get(n)
+        if rid is None:
+            lib().refuse("no request R-%d" % n)
+    else:
+        rid = resolve(config, part)[0]
+        n = numbers.get(rid)
+    state, verdict, letters = state_of(config, rid)
+    print(shown("R-%d  %s" % (n, rid)) if n else shown(rid))
+    print("state: %s" % (state or "gone"))
+    if verdict:
+        print(shown("verdict: %s" % verdict))
+    for name in letters:
+        print(shown("letter: %s" % name))
+    where = {"waiting": queue(config), "running": running_dir(config)}.get(
+        state, os.path.join(queue(config), config.layout["handled"]))
+    try:
+        raw = read_request(os.path.join(where, rid + ".md"))
+    except (Invalid, OSError):
+        return
+    print("")
+    print(visible(raw.decode("utf-8", "replace"))[0].rstrip("\n"))
+
+
 def runs_body(argv, ctx):
+    if argv[:1] == ["list"]:
+        return runs_list(lib().config(), argv[1:])
+    if argv[:1] == ["show"]:
+        if len(argv) != 2:
+            lib().refuse(RUNS_USAGE)
+        return runs_show(lib().config(), argv[1])
     if argv not in ([], ["--list"]):
-        lib().refuse("usage: factory runs [--list]")
+        lib().refuse(RUNS_USAGE)
     config = lib().config()
     if not argv and sys.stdin.isatty() and sys.stdout.isatty():
         import fleetconsole            # on a terminal: the console you drive with the arrow keys (v13)
@@ -510,11 +634,11 @@ def runs_body(argv, ctx):
     if not listed:
         print("no run requests in %s" % folder)
         return
-    numbered = argv == ["--list"]          # for reading: a row's number is never an id (resolve)
+    numbered = argv == ["--list"]          # v16.5: each row leads with its request's number, which commands take
     if not numbered:
         listed = [e for e in listed if not e["running"]]       # the plain list is v12's, unchanged
-    for n, e in enumerate(listed, 1):
-        lead = "%2d  " % n if numbered else ""
+    for e in listed:
+        lead = "%-6s" % ("R-%d" % e["number"] if e.get("number") else "-") if numbered else ""
         if e["running"]:
             print(shown("%s%s  running since %s" % (lead, e["id"], e["running"])))
             continue
@@ -536,7 +660,7 @@ def ask(question):
 
 def run_body(argv, ctx):
     if len(argv) != 1:
-        lib().refuse("usage: factory run <id>")
+        lib().refuse("usage: factory run <R-n|id>")
     config = lib().config()
     rid, path = resolve(config, argv[0])
     try:
@@ -545,7 +669,8 @@ def run_body(argv, ctx):
         lib().refuse(shown("%s is not a request the console runs: %s. Deny it with a reason: factory deny %s \"<reason>\""
                            % (rid, problem, rid)))
     shown_print = fingerprint(req["raw"])
-    print("\n".join(preview_lines(req)))
+    import runnumbers
+    print("\n".join(preview_lines(req, number=runnumbers.numbers_by_id(config).get(rid))))
     sys.stdout.flush()
     if not ask("Run it?"):
         lib().refuse("not run: the request stays in the queue")
@@ -605,8 +730,10 @@ def execute(config, req, path, shown_print):
             if done.returncode != 0:
                 handle.close()
                 verdict = "not run: its check exited %d" % done.returncode
-                close(config, rid, verdict, shown_print, src=claimed)
-                for line in file_result(config, req, verdict, log=log):
+                dest = close(config, rid, verdict, shown_print, src=claimed)
+                printed = file_result(config, req, verdict, log=log)
+                note_letters(dest, printed)
+                for line in printed:
                     print(line)
                 raise lib().Failed("%s: its check exited %d, so nothing in the request ran; log %s"
                                    % (shown(rid), done.returncode, log))
@@ -635,8 +762,10 @@ def execute(config, req, path, shown_print):
         output = write_output(config, f["output"], "".join(captured))
         print("output written to %s" % output)
     verdict = "ran, exit %d" % code
-    close(config, rid, verdict, shown_print, src=claimed)
-    for line in file_result(config, req, verdict, log=log, output=output):
+    dest = close(config, rid, verdict, shown_print, src=claimed)
+    printed = file_result(config, req, verdict, log=log, output=output)
+    note_letters(dest, printed)
+    for line in printed:
         print(line)
     return code
 
@@ -692,7 +821,7 @@ def auto_deny(config, listed=None, now=None):
 
 def deny_body(argv, ctx):
     if len(argv) != 2 or not argv[1].strip():
-        lib().refuse('usage: factory deny <id> "<reason>"')
+        lib().refuse('usage: factory deny <R-n|id> "<reason>"')
     config = lib().config()
     rid, path = resolve(config, argv[0])
     for line in deny(config, rid, path, argv[1]):
@@ -720,12 +849,15 @@ def deny(config, rid, path, reason, auto=False):
     except Invalid:
         req = None
     verdict = "denied: %s" % reason
-    close(config, rid, verdict, fingerprint(raw), src=claimed, by="%s (auto)" % config.owner_mailbox if auto else None)
+    dest = close(config, rid, verdict, fingerprint(raw), src=claimed, by="%s (auto)" % config.owner_mailbox if auto else None)
     if req is None:
         import mailnames
         named = mailnames.parse(rid + ".md")
         sender = named["sender"] if named else None
         if sender not in config.agents:
             return [shown("the request's sender %s is no agent; no letter filed" % sender)]
-        return file_result(config, (rid, sender, named["task"] if named else None, named["wo"] if named else None), verdict)
-    return file_result(config, req, verdict)
+        printed = file_result(config, (rid, sender, named["task"] if named else None, named["wo"] if named else None), verdict)
+    else:
+        printed = file_result(config, req, verdict)
+    note_letters(dest, printed)
+    return printed

@@ -363,6 +363,14 @@ Built ahead, stacked on v16.3's local branch; moved onto `main` after v16.3 was 
 - [x] Pairing codes and the login limit; the login form; Health's devices; `factory monitor devices`.
 - [x] The printed `tailscale serve` line; README's "On your phone"; the CHANGELOG's v16.4 entry; screenshots.
 
+## v16.5 · Every run request has a number (claude_code_dev's V16.5-BRIEF, 2026-11-08)
+
+Built ahead, stacked on v16.4's local branch; moved onto `main` after v16.4 was merged (`08e303a`). No manifest.
+
+- [x] K1 · `R-<n>` at first sight, never reused; run-numbers.jsonl under flock; the backfill; `refiles:`.
+- [x] K2 · Numbers in the console, the commands (`run`, `deny`, `runs show`, `runs list`), letters, the monitor, the protocol.
+- [x] Release: the fence's guard, the CHANGELOG's v16.5 entry, a screenshot.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

@@ -102,7 +102,8 @@ the orchestrator the order is held.**
 - **Write a test with no requirement tag.**
 - **Start a code stage the orchestrator hasn't released.**
 - **Run a command you aren't allowed to:** that's a run request, **filed with the Write tool,** which the fence
-  checks as you write it; one written by Bash is not checked, and an invalid one is denied with its fix.
+  checks as you write it; one written by Bash is not checked, and an invalid one is denied with its fix. Once it
+  has a number, name it `R-57` in letters.
 - **Keep a local copy of a vault page.** Read it where it is.
 - **Rewrite history to clear a disclosure without the owner.** **Anything that could put personal data in
   git, or that is irreversible, goes to the vault** with the options and your default.

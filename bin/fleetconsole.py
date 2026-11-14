@@ -279,11 +279,18 @@ def cut_spans(spans, width):
     return [(s, r) for s, r in out if s]
 
 
+def tag(e):
+    """v16.5: a request's number as it is said, "R-57", or "" while it has none."""
+    return "R-%d" % e["number"] if e.get("number") else ""
+
+
 def batch_spans(n, row):
     members = row["members"]
     marks = sorted({"ROOT" if m["user"] == "root" else "sudo" for m in members if m["user"] == "root" or m["sudo"]})
-    return ([("    %2d  " % n, "text"), ("BATCH %s" % row["batch"], "batch"),
-             ("  %d request%s" % (len(members), "" if len(members) == 1 else "s"), "count")] +
+    numbers = ", ".join(tag(m) for m in members if tag(m))
+    return ([("    %2d  " % n, "text"), ("BATCH %s" % row["batch"], "batch")] +
+            ([("  " + numbers, "text")] if numbers else []) +
+            [("  %d request%s" % (len(members), "" if len(members) == 1 else "s"), "count")] +
             ([("  ", "text"), (" ".join(marks), "root")] if marks else []))
 
 
@@ -291,13 +298,14 @@ def row_spans(n, e, new, member=False):
     lead = [("new ", "new")] if new else [("    ", "text")]
     if member:
         return lead + [("  ", "text")] + row_spans(n, e, False)[1:]
+    lead = lead + [("%2d  " % n, "text")] + ([("%s  " % tag(e), "text")] if tag(e) else [])
     if e.get("running"):
-        return lead + [("%2d  %-14s %-12s running since %s" % (n, e["task"] or "?", e["from"] or "?", e["running"]), "text")]
+        return lead + [("%-14s %-12s running since %s" % (e["task"] or "?", e["from"] or "?", e["running"]), "text")]
     if e["problem"] is not None:
-        return lead + [("%2d  %s  " % (n, e["id"]), "text"), ("invalid: %s" % e["problem"], "invalid")]
+        return lead + [("%s  " % e["id"], "text"), ("invalid: %s" % e["problem"], "invalid")]
     mark = "ROOT" if e["user"] == "root" else ("sudo" if e["sudo"] else "")
-    return lead + [("%2d  %-14s %-12s " % (n, e["task"], e["from"]), "text"), ("%-4s" % mark, "root" if mark else "text"),
-                   (" %s" % e["purpose"], "text")]
+    return lead + [("%-14s %-12s " % (e["task"], e["from"]), "text"), ("%-4s" % mark, "root" if mark else "text"),
+                   (" %s" % e["purpose"], "text")] + ([("  refiles %s" % e["refiles"], "count")] if e.get("refiles") else [])
 
 
 def batch_text(n, row, width):
@@ -330,10 +338,11 @@ def render_spans(st, width, height):
             line([])
             line([("THE LAST %d VERDICTS" % HANDLED_SHOWN, "title")], "title")
             for h in st.handled[:HANDLED_SHOWN] or [{"id": "none yet", "verdict": ""}]:
+                num = "R-%d  " % h["number"] if h.get("number") else ""    # v16.5
                 if h.get("auto"):            # v16.3 (K1): an invalid request denied on its own, marked so
-                    line([("    %s  auto  %s" % (h["id"], h["verdict"]), "auto")])
+                    line([("    %s%s  auto  %s" % (num, h["id"], h["verdict"]), "auto")])
                 else:
-                    line([("    %s  %s" % (h["id"], h["verdict"]), "text")])
+                    line([("    %s%s  %s" % (num, h["id"], h["verdict"]), "text")])
     else:
         p = st.preview
         body = height - 4
@@ -464,7 +473,9 @@ def handled_verdicts(config, fleetruns):
         text = raw.decode("utf-8", "replace")
         first = text.split("\n", 1)[0].replace("**Verdict:**", "").strip()
         by = next((l for l in text.split("\n") if l.startswith("**By:**")), "")
-        rows.append({"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first), "auto": by.rstrip().endswith("(auto)")})
+        num = next((l[len("**Number:** R-"):].strip() for l in text.split("\n") if l.startswith("**Number:** R-")), "")
+        rows.append({"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first), "auto": by.rstrip().endswith("(auto)"),
+                     "number": int(num) if num.isdigit() else None})
     return rows
 
 

@@ -112,9 +112,11 @@ def read_queue(queue, config, today, problems):
     """-> (waiting requests, handled ones of the last HANDLED_DAYS days with their verdicts). Each request as the panel
     needs it, through the console's parser; one it refuses is named in problems, never served."""
     import fleetruns
+    import runnumbers
     waiting, handled = [], []
     if not queue or not os.path.isdir(queue):
         return waiting, handled
+    numbers = runnumbers.numbers_by_id(config)          # v16.5: read only; the owner's readers give the numbers
     for name in sorted(os.listdir(queue)):
         path = os.path.join(queue, name)
         if not name.endswith(".md") or name.startswith(".") or not os.path.isfile(path) or os.path.islink(path):
@@ -125,7 +127,10 @@ def read_queue(queue, config, today, problems):
             problems.add("runs/" + name, "not a run request the console will run" if isinstance(e, fleetruns.Invalid)
                          else "cannot be read")
             continue
-        waiting.append(request_row(req, fleetruns))
+        row = request_row(req, fleetruns)
+        if numbers.get(row["id"]):
+            row["number"] = numbers[row["id"]]
+        waiting.append(row)
     hdir = os.path.join(queue, "handled")
     if os.path.isdir(hdir) and not os.path.islink(hdir):
         cutoff = (today - datetime.timedelta(days=HANDLED_DAYS)).isoformat()
@@ -143,8 +148,11 @@ def read_queue(queue, config, today, problems):
                 verdict = fleetruns.shown(first.strip()[:200])
             except Malformed:
                 pass
-            handled.append({"id": name[:-3], "task": named["task"], "from": named["sender"], "date": named["date"],
-                            "verdict": verdict})
+            done = {"id": name[:-3], "task": named["task"], "from": named["sender"], "date": named["date"],
+                    "verdict": verdict}
+            if numbers.get(done["id"]):
+                done["number"] = numbers[done["id"]]
+            handled.append(done)
     return waiting, handled
 
 
@@ -512,10 +520,16 @@ class BoardSource:
             return missing
         text = req["raw"].decode("utf-8")
         names = char_names(text)
-        return 200, {"id": req["id"], "text": text, "fingerprint": fleetruns.fingerprint(req["raw"]), "names": names,
-                     "odd": fleetruns.visible(text)[1], "user": req["fields"]["user"], "root": req["fields"]["user"] == "root",
-                     "sudo": bool(fleetruns.SUDO_RE.search(req["block"])),
-                     "commands": {"run": "factory run %s" % req["id"], "deny": 'factory deny %s "<reason>"' % req["id"]}}
+        import runnumbers
+        number = runnumbers.numbers_by_id(self.config).get(req["id"])          # v16.5: the commands name its number
+        name = "R-%d" % number if number else req["id"]
+        doc = {"id": req["id"], "text": text, "fingerprint": fleetruns.fingerprint(req["raw"]), "names": names,
+               "odd": fleetruns.visible(text)[1], "user": req["fields"]["user"], "root": req["fields"]["user"] == "root",
+               "sudo": bool(fleetruns.SUDO_RE.search(req["block"])),
+               "commands": {"run": "factory run %s" % name, "deny": 'factory deny %s "<reason>"' % name}}
+        if number:
+            doc["number"] = number
+        return 200, doc
 
 
 def crew_of(config):

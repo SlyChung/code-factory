@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v16.5 | at the tag | Every run request has a number | console | proposed |
 | v16.4 | at the tag | The monitor on your phone, at a fixed private address, remembered per device | monitor | proposed |
 | v16.3 | at the tag | The run console you can look at, and invalid requests that deny themselves | console | proposed |
 | v16.2 | at the tag | The vault check catches the readiness review's mechanical items before the review | check | proposed |
@@ -30,6 +31,57 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v16.5
+
+Every run request has a number, from claude_code_dev's V16.5-BRIEF: the owner wants to say which requests to run or
+deny, tell a design session what he has done, and name them in letters, none of which a 60-character file name allows.
+A charter line arrives with the kit checkout and no agent's settings change, so there is **no `upgrades/v16.5.toml`**.
+
+### What v16.5 is
+
+- **K1 · A number for every request, `R-57`, given once and never reused,** even after a denial. Counted from 1 for
+  each factory, no padding, so it can be said aloud.
+  - **Given at first sight:** the first owner-side reader to see a request gives it the next number: `factory runs`
+    and the console, `factory run`, `factory deny`, and v16.3's auto-denial. (The brief's "dispatcher's poll" does not
+    exist: the dispatcher has no poll of the queue, as v16.3 found; the monitor reads the numbers and never gives one.)
+  - **The record** is `<tools_dir>/fleet/run-numbers.jsonl`, mode 0600, one line a request (number, id, first seen,
+    batch), written under `fcntl.flock`: eight processes racing for one new request give it one number. No agent
+    writes it: tools_dir is in no lane, and the fence's suite holds it.
+  - **One request, one number:** a rewritten request keeps its number; a refiled one is a new file under a new id and
+    gets a new number. **`refiles:`** (`refiles: R-57`), a new optional field, names its predecessor; the console and `factory run`
+    show it.
+  - **The backfill:** on its first run, every request already in the queue, `running/` or `handled/` is numbered,
+    oldest first, by its first verdict's time, else its file's. After that it numbers only what is new: idempotent.
+- **K2 · Numbers wherever a request is named:**
+  - **The console:** each row leads with its number after its position (the `1-9` keys still pick positions), a batch
+    row lists its numbers (`BATCH clock-g1-close  R-57, R-58  2 requests`), the verdicts pane leads with them.
+  - **Commands take a number wherever they take an id:** `factory run 57` or `R-57`, `factory deny R-57 "<reason>"`,
+    and a new `factory runs show 57` (the request, its state, its verdict, its result letters' names). A number not
+    in the record is refused ("no request R-57"); one already run or denied says its verdict. The full id still works.
+  - **`factory runs list`:** one line a request, `R-57  waiting|running|run|denied|refused  <batch>  <id>`, newest
+    first, with `--state` and `--batch`, to paste to a design session.
+  - **`runs --list` (`factory runs --list`) leads each row with its number,** in place of v13's row positions: a position beside
+    commands that take numbers would invite the mistake v13 refused numbers to prevent.
+  - **Letters:** the result letter's subject leads with the number (`R-57 run: exit 0`, `R-58 denied: <reason>`), and
+    so does its first line; the verdict file in `handled/` records it (`**Number:**`) and the letters' names.
+  - **The monitor** shows the number on the run-queue panel's waiting and handled rows, and its copied commands use it.
+  - **The mail protocol:** a run request is named `R-57` once it has one, as a decision is `D-0042` and a task its ID;
+    the trades' charter and the run-request page say so in one line. Neither the monitor nor the mailroom reads such a
+    reference into anything else.
+
+### Defaults taken, each reversible
+
+- **A bare number is a request's number, and only that:** never a part of an id (v13's reason: it would match dates
+  and work orders).
+- **A request that is not run or denied (its check failed) reads `refused`** in `factory runs list`.
+- **The protocol was trimmed by a few words** to stay under its cap.
+
+### Upgrading from v16.4
+
+1. **`factory apply kit v16.5`,** then **`factory verify`.**
+2. **Open `factory runs` once,** so the backfill numbers the history.
+3. **Restart the trades,** so they read the new line in their charter.
 
 ## v16.4
 
