@@ -401,7 +401,7 @@ Built ahead, stacked on v16.7's local branch; moved onto `main` when v16.7 is me
 - [x] K3 · Pending is per test: an adoption order commits.
 - [ ] K4 · `issues` on Health, in the digest, and in the millwright's morning.
 - [x] K5 · "Passes when" per new test; the inspector refuses tests that cannot all pass.
-- [ ] K6 · A run request can be withdrawn by its requester.
+- [x] K6 · A run request can be withdrawn by its requester.
 - [x] K7 · A time on every letter's `Date:` line.
 - [ ] Release: the CHANGELOG's v16.8 entry.
 

@@ -572,3 +572,15 @@ class TestLetterTime(unittest.TestCase):
         text = (MAIL / "PROTOCOL.md").read_text()
         self.assertIn("a date without a time is still read", text)
         self.assertIn("the name keeps the date alone", text)
+
+
+class TestWithdrawn(unittest.TestCase):
+    """v16.8 (K6): a run request can be withdrawn by its requester: the mail README's run-request row and the trades'
+    charter say how (a plain `mv` into the queue's withdrawn/, then `withdrawn: <reason>` by the Edit tool)."""
+
+    def test_the_readme_and_the_trades_charter_say_how(self):
+        row = (MAIL / "README.md").read_text().split("`run-request.md`", 1)[1].split("\n", 1)[0]
+        charter = " ".join((REPO / "agents" / "trade" / "charter.md").read_text().split())
+        for text in (row, charter):
+            self.assertIn("withdrawn/", text)
+            self.assertIn("`withdrawn: <reason>`", text)

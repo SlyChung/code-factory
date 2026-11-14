@@ -1579,10 +1579,93 @@ def v16_7():
         B("v16.7 nor by Bash", agent, "echo note > %s" % note, 2)
 
 
+def v16_8():
+    """v16.8 (K6): a run request can be withdrawn. Its requester, and only its requester (the request's own `from:` and
+    the sender in its name), moves its waiting request into <runs>/withdrawn/ by a plain `mv`, under the same name, onto
+    nothing; then appends one line, `withdrawn: <reason>`, by the Write or Edit tool, whose new text the fence reads. A
+    request that is running or has a verdict is not in the queue, so it cannot be withdrawn; nothing else changes."""
+    q = "correspondence/runs"
+    w = q + "/withdrawn"
+    name = "2026-11-13-builders-clock-t2-tag-the-release.md"
+    other = "2026-11-13-inspector-clock-t2-tag-the-release.md"
+    body = v16_3_request("builders")
+
+    def fresh():
+        for d in (w, q + "/running", q + "/handled"):
+            shutil.rmtree(P(d), ignore_errors=True)
+        os.makedirs(P(w))                                  # `factory init` makes it, beside running/ and handled/
+        touch(q + "/" + name, body)
+        touch(q + "/" + other, v16_3_request("inspector"))
+
+    fresh()
+    B("v16.8 withdraw: the requester moves its waiting request into withdrawn/", "builders",
+      "mv %s %s" % (P(q + "/" + name), P(w + "/" + name)), 0)
+    fresh()
+    B("v16.8 withdraw: or into the folder, by its name", "builders", "mv %s %s/" % (P(q + "/" + name), P(w)), 0)
+    fresh()
+    for agent in ("readers", "inspector", "vault", "orchestrator", "millwright"):
+        B("v16.8 withdraw: no other agent moves it", agent, "mv %s %s" % (P(q + "/" + name), P(w + "/" + name)), 2,
+          "RUNS")
+    B("v16.8 withdraw: nor the trade another's request", "builders",
+      "mv %s %s" % (P(q + "/" + other), P(w + "/" + other)), 2, "RUNS")
+    B("v16.8 withdraw: nor under another name", "builders",
+      "mv %s %s" % (P(q + "/" + name), P(w + "/2026-11-13-builders-clock-t2-other.md")), 2, "RUNS")
+    B("v16.8 withdraw: nor anywhere but withdrawn/", "builders",
+      "mv %s %s" % (P(q + "/" + name), P(q + "/handled/" + name)), 2, "RUNS")
+    B("v16.8 withdraw: nor with cp, which leaves it waiting", "builders",
+      "cp %s %s" % (P(q + "/" + name), P(w + "/" + name)), 2, "RUNS")
+    touch(w + "/" + name, "already\n")
+    B("v16.8 withdraw: nor onto a request already there", "builders",
+      "mv %s %s" % (P(q + "/" + name), P(w + "/" + name)), 2, "RUNS")
+    B("v16.8 withdraw: nor with a second write to it in the same command", "builders",
+      "mv %s %s && echo 'withdrawn: x' >> %s" % (P(q + "/" + name), P(w + "/" + name), P(w + "/" + name)), 2, "RUNS")
+    B("v16.8 withdraw: nor another's request beside its own in one mv", "builders",
+      "mv %s %s %s/" % (P(q + "/" + name), P(q + "/" + other), P(w)), 2, "RUNS")
+    fresh()
+    forged = "2026-11-13-builders-clock-t2-forged.md"
+    touch(q + "/" + forged, v16_3_request("inspector"))
+    B("v16.8 withdraw: nor one whose from: is another's, whatever its name", "builders",
+      "mv %s %s" % (P(q + "/" + forged), P(w + "/" + forged)), 2, "RUNS")
+    os.remove(P(q + "/" + forged))
+    touch(q + "/running/" + name, body)
+    os.remove(P(q + "/" + name))
+    B("v16.8 withdraw: a running request cannot be withdrawn", "builders",
+      "mv %s %s" % (P(q + "/running/" + name), P(w + "/" + name)), 2, "RUNS")
+    touch(q + "/handled/" + name, body)
+    B("v16.8 withdraw: nor one with a verdict", "builders",
+      "mv %s %s" % (P(q + "/handled/" + name), P(w + "/" + name)), 2, "RUNS")
+    # the line appended, once, by the requester, by a tool whose new text the fence reads
+    touch(w + "/" + name, body)
+    last = "true\n```"                                 # the request's last lines, once in it
+
+    def edit(label, agent, old, new, code):
+        expect(label + " [%s Edit]" % agent, agent, "Edit",
+               {"file_path": P(w + "/" + name), "old_string": old, "new_string": new}, code, "RUNS" if code else None)
+
+    edit("v16.8 withdraw: no other agent appends the reason", "readers", last, last + "\nwithdrawn: superseded", 2)
+    edit("v16.8 withdraw: the requester's edit must only append the line", "builders", "purpose: install the ledger",
+         "purpose: something else", 2)
+    edit("v16.8 withdraw: nor a line of another kind", "builders", last, last + "\nnote: superseded", 2)
+    edit("v16.8 withdraw: nor an empty reason", "builders", last, last + "\nwithdrawn: ", 2)
+    edit("v16.8 withdraw: the requester appends the reason", "builders", last, last + "\nwithdrawn: superseded", 0)
+    expect("v16.8 withdraw: or writes it whole, the request unchanged above it [builders Write]", "builders", "Write",
+           {"file_path": P(w + "/" + name), "content": body + "withdrawn: superseded\n"}, 0)
+    touch(w + "/" + name, body + "withdrawn: superseded\n")
+    edit("v16.8 withdraw: once", "builders", "withdrawn: superseded", "withdrawn: superseded\nwithdrawn: again", 2)
+    B("v16.8 withdraw: not by Bash, whose text the fence cannot read", "builders",
+      "echo 'withdrawn: x' >> %s" % P(w + "/" + name), 2, "RUNS")
+    W("v16.8 withdraw: nothing new is written in withdrawn/", "builders", P(w + "/2026-11-13-builders-clock-t2-new.md"),
+      2, "RUNS")
+    B("v16.8 withdraw: nor removed from it", "builders", "rm %s" % P(w + "/" + name), 2, "RUNS")
+    for d in (w, q + "/running", q + "/handled"):
+        shutil.rmtree(P(d), ignore_errors=True)
+    os.remove(P(q + "/" + other))
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

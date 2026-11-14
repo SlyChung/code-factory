@@ -6,7 +6,7 @@ is <tools_dir>/fleet/run-numbers.jsonl, mode 0600, the owner's (no agent writes 
 {"n", "id", "seen", "batch"}. Every writer holds fcntl.flock on the file while it reads and appends, so two readers
 seeing one new request at once give it one number.
 
-ensure() numbers every request not yet numbered in the queue, in running/ and in handled/, oldest first: a handled one
+ensure() numbers every request not yet numbered in the queue, in running/, withdrawn/ and handled/, oldest first: a handled one
 by its first verdict's time, any other by its file's. On a factory's first run that is the backfill of its history; after
 that, the new requests. A request is its id (its file name without .md): one rewritten keeps its number; one refiled is
 a new file under a new id, and gets a new number (`refiles: R-<n>` names its predecessor).
@@ -101,11 +101,12 @@ def _when(verdict_path):
 
 
 def seen_requests(config):
-    """[(time, id, batch)] of every request in the queue, running/ and handled/, oldest first."""
+    """[(time, id, batch)] of every request in the queue, running/, withdrawn/ (v16.8) and handled/, oldest first."""
     import fleetruns
     found = []
     handled = os.path.join(fleetruns.queue(config), config.layout["handled"])
-    for folder, kind in ((handled, "handled"), (fleetruns.running_dir(config), "running"), (fleetruns.queue(config), "queue")):
+    for folder, kind in ((handled, "handled"), (fleetruns.withdrawn_dir(config), "withdrawn"),
+                         (fleetruns.running_dir(config), "running"), (fleetruns.queue(config), "queue")):
         try:
             names = sorted(n for n in os.listdir(folder) if n.endswith(".md") and not n.endswith(".verdict.md"))
         except OSError:

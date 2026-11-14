@@ -114,6 +114,22 @@ def queue(config):
 
 
 RUNNING = "running"
+WITHDRAWN = "withdrawn"        # v16.8 (K6): a requester's own waiting requests, withdrawn (the fence's RUNS lane)
+
+
+def withdrawn_dir(config):
+    """<runs>/withdrawn/: a request its requester withdrew while it waited, with its `withdrawn: <reason>` line. Never
+    waiting, never run or denied; listed among the verdicts."""
+    return os.path.join(queue(config), WITHDRAWN)
+
+
+def withdrawn_reason(path):
+    """The request's `withdrawn: <reason>` line, else "withdrawn" (moved, its line not yet appended)."""
+    try:
+        text = read_request(path).decode("utf-8", "replace")
+    except (OSError, Invalid):
+        return "withdrawn"
+    return next((l.strip() for l in reversed(text.splitlines()) if l.startswith("withdrawn:")), "withdrawn")
 
 
 def running_dir(config):
@@ -165,12 +181,16 @@ def shown(text):
 
 
 def state_of(config, rid):
-    """-> (state, verdict, letters) of a request: waiting, running, or its verdict's (run, denied, refused)."""
+    """-> (state, verdict, letters) of a request: waiting, running, withdrawn (v16.8), or its verdict's (run, denied,
+    refused)."""
     folder = queue(config)
     if os.path.isfile(os.path.join(folder, rid + ".md")):
         return "waiting", None, []
     if os.path.isfile(os.path.join(running_dir(config), rid + ".md")):
         return "running", None, []
+    gone = os.path.join(withdrawn_dir(config), rid + ".md")
+    if os.path.isfile(gone):
+        return "withdrawn", withdrawn_reason(gone), []
     try:
         with open(os.path.join(folder, config.layout["handled"], rid + ".verdict.md"), encoding="utf-8") as h:
             text = h.read()
@@ -213,6 +233,12 @@ def resolve(config, part):
         if busy:
             lib().refuse("%s is being run (in %s since %s), or a run that stopped short left it there; nothing ran"
                          % (shown(busy[0]), held, since(os.path.join(held, busy[0] + ".md"))))
+        gone = withdrawn_dir(config)
+        out = sorted(n[:-3] for n in os.listdir(gone) if n.endswith(".md")) if os.path.isdir(gone) else []
+        out = [n for n in out if part in n]
+        if out:                                   # v16.8 (K6): withdrawn by its requester, never run or denied
+            lib().refuse("%s is withdrawn (%s); nothing ran" % (shown(out[0]), shown(withdrawn_reason(
+                os.path.join(gone, out[0] + ".md")))))
         lib().refuse("no run request %s in %s" % (shown(part), folder))
     if len(found) > 1:
         lib().refuse(shown("%s names %d run requests; give more of the id:\n  %s" % (part, len(found), "\n  ".join(found))))
@@ -557,8 +583,8 @@ def preview_lines(req, owner=None, number=None):
     return lines
 
 
-RUN_STATES = ("waiting", "running", "run", "denied", "refused")
-RUNS_USAGE = ("usage: factory runs [--list] | factory runs list [--state waiting|running|run|denied|refused] [--batch B] "
+RUN_STATES = ("waiting", "running", "run", "denied", "refused", "withdrawn")
+RUNS_USAGE = ("usage: factory runs [--list] | factory runs list [--state waiting|running|run|denied|refused|withdrawn] [--batch B] "
               "| factory runs show <R-n|id>")
 
 
@@ -581,7 +607,7 @@ def runs_list(config, argv):
         batch = batches.get(rid) or "-"
         if want.get("--state") not in (None, state) or want.get("--batch") not in (None, batch):
             continue
-        print(shown("R-%d  %-7s  %s  %s" % (n, state, batch, rid)))
+        print(shown("R-%d  %-9s  %s  %s" % (n, state, batch, rid)))
 
 
 def runs_show(config, part):
@@ -603,7 +629,7 @@ def runs_show(config, part):
         print(shown("verdict: %s" % verdict))
     for name in letters:
         print(shown("letter: %s" % name))
-    where = {"waiting": queue(config), "running": running_dir(config)}.get(
+    where = {"waiting": queue(config), "running": running_dir(config), "withdrawn": withdrawn_dir(config)}.get(
         state, os.path.join(queue(config), config.layout["handled"]))
     try:
         raw = read_request(os.path.join(where, rid + ".md"))

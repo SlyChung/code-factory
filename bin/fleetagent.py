@@ -584,6 +584,8 @@ def plan_init(config):
         folder_step("mailbox %s" % box, os.path.join(config.correspondence, box))
     folder_step("the run-request queue %s/ with %s/" % (config.layout["runs"], config.layout["handled"]),
                 os.path.join(config.correspondence, config.layout["runs"], config.layout["handled"]))
+    folder_step("the run-request queue's withdrawn/ (v16.8)",            # a requester's own requests, withdrawn
+                os.path.join(config.correspondence, config.layout["runs"], "withdrawn"))
     for stem, entry in config.agents.items():
         kind = entry["type"]
         directory = config.at_root(entry["dir"])
