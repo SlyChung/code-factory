@@ -12,10 +12,13 @@ never in a test, so a frozen test is never edited to change it.
 
 - A listed test runs as strictly expected to fail: the suite stays green while the code is unwritten, and a listed
   test that starts passing fails the suite, so the code cannot land without its ID coming off.
+- Pending is a property of the test (v16.8): under a listed ID, a test marked existing still runs and passes, so one
+  requirement may carry adopted tests that pass and new tests that are pending (an adoption order).
 - A listed ID with no test behind it is an error, whatever paths the run names; only --req-partial, a trade's quick
   targeted run, makes it a note (the v10 review: naming `.` or `tests` switched it off). The inspector's runs and the
   repository's own test command never pass it. A test deselected with -k or -m still counts as there.
-- A malformed or doubled line, a listed requirement marked existing, and a bad marker are errors.
+- A malformed or doubled line, a listed ID whose every test is marked existing (nothing under it is pending), and a
+  bad marker are errors.
 - The summary counts the tagged tests, the IDs and the pending ones, and names every untagged test.
 
 Load it with `-p factory_req` and the kit's testing/ folder on PYTHONPATH. It runs in the agents' environments, so it
@@ -91,6 +94,7 @@ def pytest_collection_modifyitems(session, config, items):
     state["pending"] = pending
     listed = set(pending)
     run_owner = config.getoption("run_owner")
+    pending_tests = set()           # v16.8: the listed IDs with a test not marked existing
     for item in items:
         reqs = requirements_of(item)
         if not reqs:
@@ -99,13 +103,15 @@ def pytest_collection_modifyitems(session, config, items):
         state["tagged"] += 1
         for rid, existing, run in reqs:
             state["ids"].add(rid)
-            if rid in listed:
-                if existing:
-                    raise pytest.UsageError("%s: %s is listed in %s but marked existing: an existing requirement passes "
-                                            "from the start and is never pending" % (item.nodeid, rid, rel))
+            if rid in listed and not existing:      # v16.8: pending per test; an adopted (existing) one passes
+                pending_tests.add(rid)
                 item.add_marker(pytest.mark.xfail(strict=True, reason="pending: %s" % rid))
             if run == "owner" and not run_owner:
                 item.add_marker(pytest.mark.skip(reason="run:: owner: %s needs the owner's run (--run-owner)" % rid))
+    only_existing = [rid for rid in pending if rid in state["ids"] and rid not in pending_tests]
+    if only_existing:
+        raise pytest.UsageError("%s lists %s, but every test of it is marked existing: nothing under it is pending, "
+                                "so it comes off the list" % (rel, ", ".join(only_existing)))
     missing = [rid for rid in pending if rid not in state["ids"]]
     if missing and config.getoption("req_partial"):
         state["unchecked"] = missing

@@ -107,6 +107,18 @@ class TestCharters(unittest.TestCase):
                 self.assertNotIn("fleet-", text, "the owner's commands are `factory ...` now")
 
 
+class TestPendingPerTest(unittest.TestCase):
+    """v16.8 (K3): pending is a property of the test: one requirement may carry adopted tests that pass and new ones
+    that are pending; an ID whose every test is marked existing is not listed."""
+
+    def test_the_testing_page_and_the_trades_charter_say_so(self):
+        page = " ".join((REPO / "method" / "testing.md").read_text().split())
+        self.assertIn("Pending is per test", page)
+        self.assertIn("adoption order", page)
+        charter = " ".join((AGENTS / "trade" / "charter.md").read_text().split())
+        self.assertIn("except an ID whose every test is marked existing", charter)
+
+
 class TestHandoffNote(unittest.TestCase):
     """v16.7 (K3): a trade's startup reads its handoff note after its rules and before its inbox, and it writes the note
     when `factory fresh` asks, in the words the watcher sends."""

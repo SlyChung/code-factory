@@ -55,6 +55,8 @@ test whose code has not landed. **The list is never in a test,** so a frozen tes
 - **A listed test runs as strictly expected to fail.** The suite stays green while the code is unwritten, and
   **a listed test that starts passing turns the suite red,** so the code cannot land without its ID coming off.
 - **A listed ID with no test behind it is an error.**
+- **Pending is per test:** under a listed ID, a test marked existing still runs and passes, so one requirement may
+  carry adopted tests and new ones (an adoption order); an ID whose every test is marked existing is never listed.
 - **The trade adds the IDs with the tests commit and takes them off with the code.** The inspector refuses a
   task done while any of its IDs is listed.
 - **On a merge, only a requirement that is not listed can break.**

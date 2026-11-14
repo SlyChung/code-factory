@@ -40,7 +40,7 @@ names.
   on the current code, or retires it where the behaviour goes away. **No other frozen test is touched;** the
   inspector refuses the commit if one is.
 
-**Add each new requirement ID to the repository's pending list,** except those marked existing, as
+**Add each new requirement ID to the repository's pending list,** except an ID whose every test is marked existing, as
 `method/testing.md` says. **Then run the suite:** the new tests fail as listed (or pass, where marked
 existing) and everything else stays green. **Commit the tests and the list alone,** naming the paths, and
 report the tests commit to the orchestrator.

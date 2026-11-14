@@ -135,6 +135,50 @@ class FactoryReq(unittest.TestCase):
         self.assertIn("clock-t2-r2", out)
         self.assertIn("existing", out)
 
+    # v16.8 (K3): pending is a property of the test, not of its requirement ID (an issues letter of 11-07, option 1)
+    ADOPTION = """
+import pytest
+
+@pytest.mark.req("clock-t5-r1", existing=True)
+def test_adopted_one():
+    assert True
+
+@pytest.mark.req("clock-t5-r1", existing=True)
+def test_adopted_two():
+    assert True
+
+@pytest.mark.req("clock-t5-r1")
+def test_new_one():
+    assert BUILT
+
+@pytest.mark.req("clock-t5-r1")
+def test_new_two():
+    assert BUILT
+"""
+
+    def test_an_adoption_order_collects_its_adopted_tests_pass_and_its_new_ones_xfail_strictly(self):
+        self.write("tests/test_clock.py", "BUILT = False\n" + self.ADOPTION)
+        self.pending("clock-t5-r1")
+        code, out = self.run_pytest()
+        self.assertEqual(code, 0, out)
+        self.assertIn("2 passed", out)
+        self.assertIn("2 xfailed", out)
+
+    def test_a_new_test_that_passes_while_listed_still_fails_the_run(self):
+        self.write("tests/test_clock.py", "BUILT = True\n" + self.ADOPTION)
+        self.pending("clock-t5-r1")
+        code, out = self.run_pytest()
+        self.assertEqual(code, 1, out)
+        self.assertIn("XPASS(strict)", out)
+
+    def test_an_unlisted_id_behaves_as_before(self):
+        self.write("tests/test_clock.py", "BUILT = False\n" + self.ADOPTION)
+        self.pending("# nothing pending", "")
+        code, out = self.run_pytest()
+        self.assertEqual(code, 1, out)
+        self.assertIn("2 failed", out)
+        self.assertIn("2 passed", out)
+
     def test_a_bad_marker_is_an_error(self):
         for marker in ('@pytest.mark.req()', '@pytest.mark.req("Not An Id")', '@pytest.mark.req("clock-t3-r1", run="me")',
                        '@pytest.mark.req("clock-t3-r1", extra=1)'):
