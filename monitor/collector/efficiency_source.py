@@ -107,9 +107,21 @@ class EfficiencySource:
                                  goals=self.goals(), upgrades=self.upgrades(), trials=self.trials(),
                                  fleet=[s for s, kind in (self.args["roster"] or {}).items() if kind in FLEET_TYPES])
         doc["timeline"] = self.timeline()
+        doc["weights_rows"] = self.mark_fitted(doc.get("fit") or {})
         doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
         doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()
         return 200, doc
+
+    def mark_fitted(self, f):
+        """v16.7 (K2): with a fit, the ledger's rows between the first and the last meter reading it read are fitted;
+        every other row's `w` stays estimated from the price ratios. -> {fitted, estimated}: how many rows are which."""
+        if f.get("slope") is not None:
+            samples = sorted(self.store.meter_samples())
+            if samples:
+                self.store.mark_fitted(samples[0][0], samples[-1][0])
+        rows = self.store.ledger_rows()
+        fitted = sum(1 for r in rows if r.get("est") == 0)
+        return {"fitted": fitted, "estimated": len(rows) - fitted}
 
     def timeline(self):
         """K9: what History's and Efficiency's charts mark over time: the goals (as the Roadmap labels them), the kit's

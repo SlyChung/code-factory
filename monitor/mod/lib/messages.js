@@ -15,7 +15,7 @@ export const SCHEMA = Object.freeze({
   tool: ['tool', 'subagent', 'call', 'resume', 'activity'],
   tool_done: ['call', 'subagent'],
   task: ['title', 'done', 'total', 'subagent'],
-  context: ['context_pct', 'tokens', 'subagent', 'context_tokens', 'context_limit', 'context_limit_kind'],
+  context: ['context_pct', 'tokens', 'subagent', 'context_tokens', 'context_limit', 'context_limit_kind', 'no_usage'],
   subagent_start: ['subagent', 'name', 'task'],
   subagent_stop: ['subagent'],
   rate_limit: ['window', 'pct', 'resets_at'],
@@ -53,7 +53,8 @@ export const MAX_TOKENS = 100000000;
 const tok = (n) => (Number.isFinite(n) && n >= 0 ? Math.min(MAX_TOKENS, Math.floor(n)) : undefined);
 // v1.4: `cache` = {cacheRead, cacheWrite}: the session's cache reads and writes, sent apart from `input` (which v1.3
 // folded them into) as tokens.cache_read and tokens.cache_write.
-export const context = (pct, input, output, subagent, win, cache) => {
+// v16.7 (K2): `noUsage`, the session's requests that reported no usage, sent as no_usage when there are any.
+export const context = (pct, input, output, subagent, win, cache, noUsage) => {
   const w = win || {};
   const c = cache ? { cache_read: int(cache.cacheRead), cache_write: int(cache.cacheWrite) } : {};
   const limit = tok(w.limit) || undefined;
@@ -64,6 +65,7 @@ export const context = (pct, input, output, subagent, win, cache) => {
     tokens: { input: int(input), output: int(output), ...c }, ...tag(subagent),
     ...(tokens !== undefined ? { context_tokens: tokens } : {}),
     ...(limit && LIMIT_KINDS.includes(w.kind) ? { context_limit: limit, context_limit_kind: w.kind } : {}),
+    ...(noUsage > 0 ? { no_usage: int(noUsage) } : {}),
   };
 };
 export const subagentStart = (id, name, taskText) => ({
@@ -118,6 +120,7 @@ export function validate(m) {
       if (!t || !Number.isInteger(t.input) || !Number.isInteger(t.output)) return null;
       // v1.4: cache_read and cache_write, optional counts; any other key in tokens is dropped
       for (const k of ['cache_read', 'cache_write']) if (t[k] !== undefined && !n(t[k], 0)) return null;
+      if (out.no_usage !== undefined && !n(out.no_usage, 0)) return null;   // v16.7 (K2)
       out.tokens = { input: t.input, output: t.output,
         ...(t.cache_read !== undefined ? { cache_read: t.cache_read } : {}), ...(t.cache_write !== undefined ? { cache_write: t.cache_write } : {}) };
       break;

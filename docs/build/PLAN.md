@@ -380,6 +380,16 @@ Built ahead, stacked on v16.5's local branch; moved onto `main` after v16.5 was 
 - [x] K2 · Each lane's line: its task, work order and stage, or its letter, its run request or idle; the activity now.
 - [x] Release: the CHANGELOG's v16.6 entry, screenshots of the Board, the Roadmap and the Lanes.
 
+## v16.7 · Smaller windows for the trades, a ledger that counts every call, a fresh session per task (claude_code_dev's V16.7-BRIEF, 2026-11-09)
+
+Built ahead, stacked on v16.6's local branch; moved onto `main` when v16.6 is merged. Carries upgrades/v16.7.toml.
+
+- [x] K1 · Trades default to a 150k window (core agents 400k); upgrades/v16.7.toml; verify folds a window's settings
+      files into their records.
+- [x] K2 · `w` on every ledger row (estimated, then fitted); a request with no usage counted apart; Health's line.
+- [ ] K3 · `factory fresh`: an idle trade over its threshold writes its handoff note and restarts fresh.
+- [ ] Release: the CHANGELOG's v16.7 entry.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

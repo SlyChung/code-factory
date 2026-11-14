@@ -195,7 +195,15 @@
     return names + (n.length === 1 ? " serves every task: it is" : " serve every task: they are") +
       " measured against the whole fleet's requirements and tasks.";
   }
-  function footer(doc) { return "Weights: " + ((doc && doc.weights) || "—"); }
+  // v16.7 (K2): and how many ledger rows the meter's fit covers, the rest estimated from the price ratios
+  function footer(doc) {
+    var out = "Weights: " + ((doc && doc.weights) || "—"), r = doc && doc.weights_rows;
+    if (r && typeof r.fitted === "number") {
+      out += " \u00b7 ledger rows: " + (r.fitted ? r.fitted + " fitted against the meter, " + r.estimated + " estimated from the price ratios"
+        : r.estimated + " estimated from the price ratios (no fit yet)");
+    }
+    return out;
+  }
   function approximate(doc) { return ((doc && doc.approximate) || []).slice(); }
 
   // ---------------------------------------------------------------- K9: the timeline on every chart over time

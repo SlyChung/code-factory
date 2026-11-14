@@ -281,13 +281,15 @@ class DataRule(Base):
         self.assertEqual(set(agent_ingest.EVENT_FIELDS["tool_done"]), {"session", "call", "subagent"})
         self.assertEqual(set(agent_ingest.EVENT_FIELDS["task"]), {"session", "title", "done", "total", "subagent"})
         self.assertEqual(set(agent_ingest.EVENT_FIELDS["context"]),
-                         {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind"})
+                         {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind",
+                          "no_usage"})      # v16.7 (K2): a count of requests with no usage, never content
         # every event and field the collector accepts (wire protocol v1.4); a new one must be added here on purpose
         self.assertEqual({e: set(f) for e, f in agent_ingest.EVENT_FIELDS.items()}, {
             "hello": {"session", "agent", "model", "start"}, "state": {"session", "state"},
             "tool": {"session", "tool", "subagent", "call", "resume", "activity"}, "tool_done": {"session", "call", "subagent"},
             "task": {"session", "title", "done", "total", "subagent"},
-            "context": {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind"},
+            "context": {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind",
+                        "no_usage"},
             "subagent_start": {"session", "subagent", "name", "task"}, "subagent_stop": {"session", "subagent"},
             "ping": {"session"}, "bye": {"session"},
             "rate_limit": {"session", "window", "pct", "resets_at"}})

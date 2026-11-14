@@ -158,7 +158,7 @@ class DataRule(Base):
         "goal_days": ["day", "goal", "done", "total"],         # the board (v11): a goal's ID and two numbers a day
             # v15 (K8): the ledger, counts and names only (an agent stem, a subagent type, a model, an activity, a task ID)
             "ledger": ["minute", "agent", "sub", "model", "activity", "task", "input", "output", "cache_read", "cache_write",
-                       "calls", "starts", "weighted_only", "w"],
+                       "calls", "starts", "weighted_only", "w", "no_usage", "est"],    # v16.7 (K2): two counts
             "ledger_tools": ["minute", "agent", "sub", "tool", "n"],
             # v15 (K8): a day's count of a named measure (base_measures.py)
             "base_days": ["day", "measure", "n", "backfilled"]})

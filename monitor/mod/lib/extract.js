@@ -71,7 +71,8 @@ export const fromUsage = (u) => {
 };
 // turn.step: the step INPUT's agentId and the RESULT's usage counts only. The result's `answer`, `toolUses`
 // and `serverToolUses` (text and arguments) are never read.
-export const fromStep = (e, r) => ({ agentId: str(e && e.agentId), ...usageOf(r && r.usage) });
+// v16.7 (K2): hasUsage, so a request that reported none is counted as such, never as a request of zero tokens
+export const fromStep = (e, r) => ({ agentId: str(e && e.agentId), hasUsage: !!(r && r.usage), ...usageOf(r && r.usage) });
 export const fromNotification = (e) => ({ type: str(e && e.notification_type) });
 export const fromSubagent = (e) => ({ id: str(e && e.agent_id), type: str(e && e.agent_type) });
 export const fromSessionEnd = (e) => ({ reason: str(e && e.reason) });

@@ -61,3 +61,37 @@ test('v1.4: the whitelist takes the two cache kinds as counts and nothing else i
   for (const bad of [-1, 1.5, '3', 1e12]) assert.equal(validate({ ...base, tokens: { input: 1, output: 2, cache_read: bad } }), null, String(bad));
   assert.ok(!encodeLine({ ...context(5, 1, 2, undefined, {}, { cacheRead: 3, cacheWrite: 4 }), session: 's1' }).includes(CANARY));
 });
+
+// v16.7 (K2): on 11-08 the vault's and the inspector's rows carried calls but no tokens. Reproduced here: a main-loop
+// request whose result carries no usage set "a step was seen", so the turn's own usage at turn.complete was skipped and
+// every request of the turn reached the ledger as a call with zero tokens.
+test('v16.7: a request that reports no usage never hides the turn\'s usage, and is counted apart', async () => {
+  const h = makeHost();
+  await step(h, 'session.start', EVENTS['session.start']);
+  await step(h, 'turn.start', EVENTS['turn.start']);
+  const main = { turnId: 't1', index: 0, model: 'm', messageCount: 1 };
+  await step(h, 'turn.step', main, async () => ({ answer: CANARY }));          // no usage on the result
+  await step(h, 'turn.step', { ...main, index: 1 }, async () => ({ answer: CANARY }));
+  await step(h, 'turn.complete', { ...EVENTS['turn.complete'], usage: usage(15, 9, 2100, 50) });
+  assert.deepEqual(mainCtx(h).at(-1).tokens, { input: 15, output: 9, cache_read: 2100, cache_write: 50 },
+    'the turn\'s usage counts when no request of it reported one');
+  assert.equal(mainCtx(h).at(-1).no_usage, 2, 'two requests without usage, counted as such, never as zero tokens');
+});
+
+test('v16.7: a request with usage beside one without: the counted one is kept, the other counted apart', async () => {
+  const h = makeHost();
+  await step(h, 'session.start', EVENTS['session.start']);
+  await step(h, 'turn.start', EVENTS['turn.start']);
+  const main = { turnId: 't1', index: 0, model: 'm', messageCount: 1 };
+  await step(h, 'turn.step', main, async () => ({ usage: usage(10, 2, 1000, 50), answer: CANARY }));
+  await step(h, 'turn.step', { ...main, index: 1 }, async () => ({ answer: CANARY }));
+  await step(h, 'turn.complete', { ...EVENTS['turn.complete'], usage: usage(15, 9, 2100, 50) });
+  assert.deepEqual(mainCtx(h).at(-1).tokens, { input: 10, output: 2, cache_read: 1000, cache_write: 50 }, 'steps counted: not twice');
+  assert.equal(mainCtx(h).at(-1).no_usage, 1);
+});
+
+test('v16.7: the whitelist takes no_usage as a count', () => {
+  const base = { v: 1, event: 'context', session: 's1', context_pct: 5, tokens: { input: 1, output: 2 } };
+  assert.equal(validate({ ...base, no_usage: 3 }).no_usage, 3);
+  for (const bad of [-1, 1.5, '3']) assert.equal(validate({ ...base, no_usage: bad }), null, String(bad));
+});

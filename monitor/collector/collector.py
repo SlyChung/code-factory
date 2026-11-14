@@ -335,7 +335,14 @@ class App:
         """GET /api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]. -> (status, body)."""
         if self.health is None:
             return 503, {"error": "mail health is off"}
-        return self.health.document(query)
+        code, doc = self.health.document(query)
+        if code == 200:                        # v16.7 (K2): requests the plugin saw with no usage, per agent per day
+            try:
+                doc["calls_without_tokens"] = (self.history.calls_without_tokens(self.health.tz)
+                                               if self.history is not None else [])
+            except Exception:
+                doc["calls_without_tokens"] = []
+        return code, doc
 
     def _asking(self, msg):
         return dict(msg, asks=msg["id"] in self._asks and not msg.get("handled"))

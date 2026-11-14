@@ -208,6 +208,10 @@
     if (P.failing && P.failing.length) b.main.appendChild(append(el("div", "hb-failing", null), P.failing.map(function (f) {
       return el("p", null, f);
     })));
+    // v16.7 (K2): calls the plugin saw with no usage, so a day of calls with no tokens is never read as a quiet day
+    if (P.noTokens && P.noTokens.length) b.main.appendChild(append(el("div", "hb-failing", null), P.noTokens.map(function (f) {
+      return el("p", null, f);
+    })));
     append(b.main, [headline(P, W), daily(P, W, cols, sel, cmp),
       append(el("div", "hb-duo"), [routingPanel(P, W), conventionsPanel(P, W)]), upgradesPanel(P, sel),
       el("p", "hb-foot", (S.doc && S.doc.sample ? "Sample data is synthetic. Its period averages reproduce the 10-12 audit. " : "") +

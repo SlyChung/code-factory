@@ -59,7 +59,8 @@ EVENT_FIELDS = {
     "tool_done": {"session": "sid", "call": "call", "subagent": "id?"},
     "task": {"session": "sid", "title": "title", "done": "count", "total": "count", "subagent": "id?"},
     "context": {"session": "sid", "context_pct": "pct?", "tokens": "tokens?", "subagent": "id?",
-                "context_tokens": "ctxtokens?", "context_limit": "ctxlimit?", "context_limit_kind": "limitkind?"},
+                "context_tokens": "ctxtokens?", "context_limit": "ctxlimit?", "context_limit_kind": "limitkind?",
+                "no_usage": "count?"},                     # v16.7 (K2): the session's requests with no usage
     "subagent_start": {"session": "sid", "subagent": "id", "name": "label", "task": "title?"},
     "subagent_stop": {"session": "sid", "subagent": "id"},
     "ping": {"session": "sid"},
@@ -316,6 +317,8 @@ class Fleet:
             row.ctx_limit = (f["context_limit"], f["context_limit_kind"])
         if "tokens" in f:
             row.tokens = f["tokens"]
+        if "no_usage" in f:
+            row.no_usage = f["no_usage"]
 
     def _history(self, segments, calls, now):
         cut = now - HISTORY_SECONDS
@@ -334,6 +337,8 @@ class Fleet:
         self._ctx_fields(obj, p.ctx_tokens if p else None, (p.ctx_limit if p else None) or rec.ctx_limit)
         if p and p.tokens:
             obj["tokens"] = dict(p.tokens)
+        if p and getattr(p, "no_usage", None):
+            obj["no_usage"] = p.no_usage              # v16.7 (K2)
         if rec.awaiting:
             obj["awaiting"] = [dict(a) for a in rec.awaiting]
         return obj
