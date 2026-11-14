@@ -382,7 +382,7 @@ Built ahead, stacked on v16.5's local branch; moved onto `main` after v16.5 was 
 
 ## v16.7 · Smaller windows for the trades, a ledger that counts every call, a fresh session per task (claude_code_dev's V16.7-BRIEF, 2026-11-09)
 
-Built ahead, stacked on v16.6's local branch; moved onto `main` when v16.6 is merged. Carries upgrades/v16.7.toml.
+Built ahead, stacked on v16.6's local branch; moved onto `main` after v16.6 was merged (`d5cabf1`). Carries upgrades/v16.7.toml.
 
 - [x] K1 · Trades default to a 150k window (core agents 400k); upgrades/v16.7.toml; verify folds a window's settings
       files into their records.
