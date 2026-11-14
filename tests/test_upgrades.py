@@ -522,6 +522,47 @@ class TestChangelogV16_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
+class TestChangelogV16_4(unittest.TestCase):
+    """v16.4: the monitor on the owner's phone, at a fixed private address, remembered per device. No agent's files
+    change: no manifest. Q6 (serving the monitor over Tailscale) closes."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v16.4\n", 1)[1].split("\n## v16.3\n", 1)[0] if "\n## v16.4\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v16.4", "2026-11-08")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-08 factory: v16\.4 \| The monitor on your phone, at a fixed private address, "
+                               r"remembered per device \| kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_the_settings_the_devices_the_codes_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v16.4 section above ## v16.3")
+        for heading in ("### What v16.4 is", "### Defaults taken, each reversible", "### Upgrading from v16.3"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("`monitor.public_host`", "unset", "`monitor.device_days`", "90", '"never"', "devices.json", "0600",
+                       "sha-256", "pairing code", "5 minutes", "429", "`factory monitor devices`", "--revoke",
+                       "tailscale serve --bg --https=443", "never runs", "x-forwarded-proto", "secure",
+                       "`factory apply kit v16.4`", "`factory verify`", "restart the monitor", "add a device",
+                       "no `upgrades/v16.4.toml`", "q6"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest_for_v16_4_and_q6_is_closed(self):
+        self.assertFalse((UPGRADES / "v16.4.toml").exists())
+        open_md = (REPO / "docs" / "build" / "OPEN.md").read_text()
+        self.assertNotIn("### Q6 ", open_md.split("## Closed", 1)[0])
+        self.assertIn("Q6 · Serving the monitor over Tailscale", open_md.split("## Closed", 1)[1])
+
+
 class TestChangelogV16_3(unittest.TestCase):
     """v16.3: the run console you can look at, and invalid requests that deny themselves. A charter line arrives with
     the kit checkout and no agent's settings change: no manifest."""

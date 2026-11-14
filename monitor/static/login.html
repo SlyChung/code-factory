@@ -13,6 +13,18 @@
 <main class="login">
   <h1>FLEET</h1>
   <p class="note" id="login-msg" role="status">Signing in…</p>
+  <form id="login-form" class="login-form" hidden>
+    <label id="code-row" hidden>Pairing code
+      <input id="code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12">
+    </label>
+    <label>This device's name
+      <input id="name" name="name" maxlength="40" placeholder="the browser's, if left empty">
+    </label>
+    <label>Remember it for
+      <select id="days" name="days"></select>
+    </label>
+    <button type="submit">Sign in</button>
+  </form>
 </main>
 <script src="/static/login.js"></script>
 </body>

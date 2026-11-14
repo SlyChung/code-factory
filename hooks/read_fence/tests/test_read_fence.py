@@ -346,3 +346,39 @@ class FailsClosed(ReadFence):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheOwnersDevicesFile(ReadFence):
+    """v16.4: the monitor's remembered devices, <tools_dir>/monitor/devices.json, are the owner's: no agent reads them,
+    by any read tool or a command that names them, nor searches a folder that holds them."""
+
+    AGENTS = ("vault", "shop", "orchestrator", "inspector", "millwright")
+
+    def setUp(self):
+        super().setUp()
+        self.file = self.P("_tools/monitor/devices.json")
+        os.makedirs(os.path.dirname(self.file))
+        with open(self.file, "w") as h:
+            h.write('{"devices": []}')
+        os.makedirs(self.P("_tools/fleet"))
+        with open(self.P("_tools/fleet/registry.json"), "w") as h:
+            h.write("{}")
+
+    def test_no_agent_reads_it(self):
+        for agent in self.AGENTS:
+            with self.subTest(agent=agent):
+                self.refused(agent, "Read", {"file_path": self.file}, "OWNER_FILE")
+                self.refused(agent, "Grep", {"pattern": "hash", "path": self.file}, "OWNER_FILE")
+                self.refused(agent, "Grep", {"pattern": "hash", "path": self.P("_tools")}, "OWNER_FILE")
+
+    def test_nor_by_a_command(self):
+        for agent in self.AGENTS:
+            for command in ("cat %s" % self.file, "grep hash %s" % self.P("_tools/monitor/devices.json"),
+                            "cd %s && cat devices.json" % self.P("_tools/monitor")):
+                with self.subTest(agent=agent, command=command):
+                    code, err = self.run_hook(agent, "Bash", {"command": command})
+                    self.assertEqual(code, 2, err)
+
+    def test_the_rest_of_tools_dir_is_as_before(self):
+        self.allowed("orchestrator", "Read", {"file_path": self.P("_tools/fleet/registry.json")})
+        self.allowed("shop", "Bash", {"command": "cat %s" % self.P("_tools/fleet/registry.json")})

@@ -75,6 +75,19 @@ fail() {
     exit 1
 }
 
+# v16.4: with monitor.public_host set, the one command the owner runs once to reach the monitor from his tailnet,
+# printed after the login line and never run (tailscale is the owner's, and system-wide).
+serve_line() {
+    local serve host port
+    serve="$(python3 "$here/../collector/collector.py" --print-serve "$@" 2>/dev/null)" || return 0
+    [ -n "$serve" ] || return 0
+    host="${serve% *}"; port="${serve##* }"
+    printf '%s\n' "On your phone: https://$host (through Tailscale Serve). Run this once, yourself:" \
+        "  tailscale serve --bg --https=443 http://127.0.0.1:$port" \
+        "HTTPS and MagicDNS must be on in your tailnet's admin page, and the phone needs the Tailscale app signed in" \
+        "to the same tailnet. Then on Health, Add a device, and enter the code on the phone."
+}
+
 # Wait up to wait_s seconds for the login line. Capture first, then check the pane is alive, so a collector that
 # printed the line and then died is a failure.
 wait_for_login() {
@@ -103,6 +116,7 @@ if tm has-session -t "=$name" 2>/dev/null; then
         0*)
             echo "factory-monitor: already running (tmux session $name)"
             wait_for_login
+            serve_line "$@"
             exit 0
             ;;
         *)
@@ -124,3 +138,4 @@ tm new-session -d -s "$name" -x 200 -y 50 "${env_args[@]}" \
 
 echo "factory-monitor: started (tmux session $name)"
 wait_for_login
+serve_line "$@"

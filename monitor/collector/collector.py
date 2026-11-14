@@ -44,6 +44,7 @@ import health_source     # noqa: E402
 import routes_source     # noqa: E402
 import history_store     # noqa: E402
 import letters_source    # noqa: E402
+import devices as devices_mod  # noqa: E402
 import usage_source      # noqa: E402
 import factory_site as site  # noqa: E402
 
@@ -54,6 +55,7 @@ PING_INTERVAL = 15.0
 POLL_INTERVAL = 30.0
 SUBSCRIBER_QUEUE = 1000
 HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
+DEVICE_ROUTE = re.compile(r"^/api/devices/([0-9a-f]{12})/(revoke|lifetime)$")     # v16.4
 COOKIE_NAME = "factory_monitor"   # main() sets monitor.cookie_name
 LOGIN_MAX_BODY = 1024
 REQUEST_TIMEOUT = 10.0   # seconds a client may stall while sending a request (line, headers or body); not applied to /events
@@ -98,10 +100,17 @@ class App:
     def __init__(self, meter_path, threshold_path=None, status_argv=None, series_file=None, static_dir=DEFAULT_STATIC,
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
-                 threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None, citations=None):
+                 threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None, citations=None,
+                 devices_path=None, public_host=None, device_days=90):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
+        # v16.4: the remembered devices (<tools_dir>/monitor/devices.json; None: in memory only), the one more host the
+        # collector answers (monitor.public_host, through Tailscale Serve; None: localhost only, as before), and a new
+        # device's default lifetime (monitor.device_days)
+        self.devices = devices_mod.Devices(devices_path, clock=clock)
+        self.public_host = (public_host or "").strip().lower() or None
+        self.device_days = devices_mod.lifetime(device_days)
         self.static = os.path.realpath(static_dir)
         self.handled_enabled = handled_enabled
         self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock, history=history,
@@ -404,6 +413,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, code, body, ctype):
         self.send_response(code)
+        refresh = getattr(self, "_refresh", None)
+        if refresh:                       # v16.4: a device that never expires has its cookie renewed on a visit
+            self.send_header("Set-Cookie", refresh)
+            self._refresh = None
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -420,7 +433,28 @@ class Handler(BaseHTTPRequestHandler):
     def _allowed_host(self):
         port = self.server.server_address[1]
         host = (self.headers.get("Host") or "").strip().lower()
-        return host in ("localhost:%d" % port, "127.0.0.1:%d" % port)
+        return host in ("localhost:%d" % port, "127.0.0.1:%d" % port) or self._public()
+
+    def _public(self):
+        """v16.4: the request came through monitor.public_host (Tailscale Serve), with no port or :443."""
+        public = self.server.app.public_host
+        host = (self.headers.get("Host") or "").strip().lower()
+        return public is not None and host in (public, public + ":443")
+
+    def _secure(self):
+        """X-Forwarded-Proto: https, believed only on a request whose Host is the public host."""
+        return self._public() and (self.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
+
+    def _origins(self):
+        port = self.server.server_address[1]
+        out = {"http://localhost:%d" % port, "http://127.0.0.1:%d" % port}
+        if self.server.app.public_host:
+            out.add("https://" + self.server.app.public_host)
+        return out
+
+    def _cookie(self, secret, max_age):
+        return "%s=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=%d%s" % (COOKIE_NAME, secret, max_age,
+                                                                            "; Secure" if self._secure() else "")
 
     def _guard(self):
         """Host check against DNS rebinding. True when the request may proceed."""
@@ -432,20 +466,28 @@ class Handler(BaseHTTPRequestHandler):
 
     # -------------------------------------------------------------- login
     def _cookie_ok(self):
-        """True when the request carries the current token in the eliot_monitor cookie. A malformed Cookie header
-        is no cookie."""
+        """True when the request carries a remembered device's secret in the login cookie (v16.4; the device is kept in
+        self._device). A malformed Cookie header is no cookie."""
+        self._device, self._secret = None, None
         try:
             jar = SimpleCookie()
             jar.load("; ".join(self.headers.get_all("Cookie") or []))
             morsel = jar.get(COOKIE_NAME)
-            return morsel is not None and token_matches(morsel.value, self.server.app.token)
+            if morsel is None or not morsel.value:
+                return False
+            self._device = self.server.app.devices.check(morsel.value)
+            self._secret = morsel.value if self._device else None
+            return self._device is not None
         except Exception:
             return False
 
     @staticmethod
     def _protected(raw):
-        """/api/* (except POST /api/login, handled before this is asked) and /events need the cookie."""
+        """/api/* (except POST /api/login, handled before this is asked, and GET /api/login-options) and /events need
+        the cookie."""
         p = unquote(raw)
+        if raw == "/api/login-options":
+            return False
         return raw.startswith("/api/") or p.startswith("/api/") or p == "/events" or raw == "/events"
 
     def _unauthorized(self):
@@ -459,36 +501,99 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             pass
 
-    def _login(self):
-        """POST /api/login {"token": "..."} -> 204 + Set-Cookie, 401 for a wrong token, 400/411/413 for a bad request."""
-        self.close_connection = True
+    def _body(self):
+        """A small JSON object from the request's body -> (doc, None), or (None, (status, error)) to answer."""
         cl = self.headers.get("Content-Length")
         if cl is None:
-            return self._json(411, {"error": "length required"})
+            return None, (411, "length required")
         cl = cl.strip()
         if not (cl.isascii() and cl.isdigit()):
-            return self._json(400, {"error": "bad request"})
+            return None, (400, "bad request")
         n = int(cl)
         if n > LOGIN_MAX_BODY:
             if n <= 65536:
                 self._drain(n)   # a client that sent its body gets to read the answer; a huge claim is just closed on
-            return self._json(413, {"error": "too large"})
+            return None, (413, "too large")
         body = self.rfile.read(n) if n else b""
         if len(body) != n:
-            return self._json(400, {"error": "bad request"})
+            return None, (400, "bad request")
         try:
             doc = json.loads(body.decode("utf-8"))
         except (ValueError, RecursionError):    # UnicodeDecodeError is a ValueError
+            return None, (400, "bad request")
+        if not isinstance(doc, dict):
+            return None, (400, "bad request")
+        return doc, None
+
+    def _login(self):
+        """POST /api/login {"token": "..."} or {"code": "..."}, with "name" and "days" (30, 90, 365 or "never") if
+        given -> 204 + Set-Cookie for a new device (v16.4), 401 for a wrong token or code, 429 over the limit,
+        400/411/413 for a bad request."""
+        self.close_connection = True
+        app = self.server.app
+        if app.devices.locked():
+            return self._json(429, {"error": "too many tries: wait a minute"})
+        doc, bad = self._body()
+        if bad:
+            return self._json(bad[0], {"error": bad[1]})
+        token, code = doc.get("token"), doc.get("code")
+        if not (isinstance(token, str) or isinstance(code, str)) or (token is not None and code is not None):
             return self._json(400, {"error": "bad request"})
-        if not isinstance(doc, dict) or not isinstance(doc.get("token"), str):
+        name = doc.get("name")
+        if name is not None and not isinstance(name, str):
             return self._json(400, {"error": "bad request"})
-        if not token_matches(doc["token"], self.server.app.token):
+        try:
+            days = devices_mod.offered(doc["days"]) if "days" in doc else None
+        except ValueError as problem:
+            return self._json(400, {"error": str(problem)})
+        if token is not None:
+            ok, carried = token_matches(token, app.token), None
+        else:
+            ok, carried = app.devices.take_code(code)
+        days = days or carried or app.device_days
+        if not ok:
+            app.devices.wrong_try()
             return self._json(401, {"error": "unauthorized"})
+        secret, device = app.devices.add(name if name and name.strip() else
+                                         devices_mod.browser_name(self.headers.get("User-Agent")), days)
         self.send_response(204)
-        self.send_header("Set-Cookie", "%s=%s; HttpOnly; SameSite=Strict; Path=/" % (COOKIE_NAME, self.server.app.token))
+        self.send_header("Set-Cookie", self._cookie(secret, devices_mod.Devices.max_age(device, app.clock())))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
+
+    def _device_post(self, raw):
+        """v16.4: POST /api/devices/pair, /api/devices/<id>/revoke, /api/devices/<id>/lifetime {"days": ...}, from a
+        logged-in device on this host's own origin."""
+        app = self.server.app
+        self.close_connection = True
+        origin = self.headers.get("Origin")
+        if origin is not None and origin not in self._origins():
+            return self._json(403, {"error": "cross-origin request refused"})
+        doc, bad = self._body()
+        if bad:
+            return self._json(bad[0], {"error": bad[1]})
+        if raw == "/api/devices/pair":
+            try:
+                days = devices_mod.offered(doc["days"]) if "days" in doc else None
+            except ValueError as problem:
+                return self._json(400, {"error": str(problem)})
+            code, expires = app.devices.new_code(days)
+            return self._json(200, {"code": code, "expires": expires})
+        m = DEVICE_ROUTE.match(raw)
+        if not m:
+            return self._text(405, "method not allowed")
+        if m.group(2) == "revoke":
+            if not app.devices.revoke(m.group(1)):
+                return self._json(404, {"error": "no such device"})
+            return self._send(204, b"", "text/plain; charset=utf-8")
+        try:
+            done = app.devices.set_lifetime(m.group(1), devices_mod.offered(doc.get("days")))
+        except ValueError as problem:
+            return self._json(400, {"error": str(problem)})
+        if not done:
+            return self._json(404, {"error": "no such device"})
+        return self._send(204, b"", "text/plain; charset=utf-8")
 
     def do_GET(self):
         if not self._guard():
@@ -509,8 +614,16 @@ class Handler(BaseHTTPRequestHandler):
         if "%2f" in raw.lower() or "%5c" in raw.lower() or "%00" in raw:
             return self._text(400, "bad path")
         path = unquote(raw)
+        if raw == "/api/login-options":               # v16.4: what the login form offers; nothing secret
+            return self._json(200, {"lifetimes": list(devices_mod.LIFETIMES), "device_days": app.device_days})
         if path == "/api/snapshot":
+            if self._device and self._device.get("expires") is None:      # v16.4: a visit renews a lasting device
+                self._refresh = self._cookie(self._secret, devices_mod.NEVER_MAX_AGE)
             return self._json(200, app.snapshot())
+        if path == "/api/devices":                     # v16.4: the remembered devices, never their hashes
+            now = app.clock()
+            return self._json(200, {"now": now, "devices": [dict(d, this=d["id"] == self._device["id"])
+                                                           for d in app.devices.listing()]})
         if path == "/api/history":
             code, doc = app.history_doc(urlsplit(self.path).query)
             return self._json(code, doc)
@@ -610,6 +723,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._login()
         if self._protected(raw) and not self._cookie_ok():
             return self._unauthorized()
+        if raw.startswith("/api/devices/"):
+            return self._device_post(raw)
         m = HANDLED_ROUTE.match(unquote(raw)) if "%2f" not in raw.lower() and "%5c" not in raw.lower() else None
         if not m:
             return self._text(405, "method not allowed")
@@ -617,8 +732,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.server.app.handled_enabled:
             return self._json(403, {"error": "handled POST is disabled"})
         origin = self.headers.get("Origin")
-        port = self.server.server_address[1]
-        if origin is not None and origin not in ("http://localhost:%d" % port, "http://127.0.0.1:%d" % port):
+        if origin is not None and origin not in self._origins():
             return self._json(403, {"error": "cross-origin request refused"})
         # v15.2 (K4): the owner's letter, and its package folder, move to his handled/, as the mailroom's handled()
         # moves them. The id from the URL is never echoed; a letter is only ever one at his mailbox's root.
@@ -795,6 +909,9 @@ def build_parser():
     ap.add_argument("--vault", metavar="DIR",
                     help="the vault root, for the Health screen's upgrades and old names (its vault.decision_log and "
                          "vault.moved_paths pages; default layout.vault; read-only)")
+    ap.add_argument("--print-serve", action="store_true",
+                    help="v16.4: print monitor.public_host and the port when the factory sets one (factory-monitor.sh's "
+                         "tailscale line), else nothing, and exit")
     ap.add_argument("--print-tmux-session", action="store_true",
                     help="print monitor.tmux_session from the factory's settings and exit (for tools/factory-monitor.sh)")
     ap.add_argument("--no-health", action="store_true",
@@ -821,6 +938,11 @@ def citation_findings(config):
     return count
 
 
+def devices_path(config):
+    """v16.4: the remembered devices, <tools_dir>/monitor/devices.json: the owner's, kept from every agent."""
+    return os.path.join(config.at_root(config.layout["tools_dir"]), "monitor", "devices.json")
+
+
 def kit_standing(config):
     """v14 (K6): Health's `kit vM · latest vN · K behind`, from the kit checkout's tags (bin/fleetkit.behind); v15: and
     the model trials running."""
@@ -841,6 +963,10 @@ def main(argv=None):
     mon = config.monitor
     if args.print_tmux_session:
         print(mon["tmux_session"])
+        return
+    if args.print_serve:
+        if mon.get("public_host"):
+            print("%s %d" % (mon["public_host"], args.port if args.port is not None else int(mon["port"])))
         return
     COOKIE_NAME = mon["cookie_name"]
     host = mon.get("bind") or HOST
@@ -889,7 +1015,8 @@ def main(argv=None):
               handled_enabled=handled_of(args, mon), mail_dir=mail_dir, token=token, history=history,
               letters_dir=letters_dir, awaiting_mailboxes=boxes, health_dir=health_dir, vault_dir=vault_dir,
               threshold=config.gate.get("threshold"), status_cwd=config.root, kit_status=kit_standing(config),
-              citations=citation_findings(config),
+              citations=citation_findings(config), devices_path=devices_path(config),
+              public_host=mon.get("public_host"), device_days=mon.get("device_days", 90),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
                   config=config, store=history, decisions=config.vault["decisions"]))

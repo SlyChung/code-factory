@@ -52,6 +52,8 @@ USAGE = """usage: factory <command> [arguments]
   deny <id> "<reason>"              refuse one; the sender gets the reason
   check vault [path ...] [--json]   check the vault, or those notes, against method/spec-system.md; read-only
   check citations [--json]          the vault's citations in every crew repository's tracked files; read-only
+  monitor devices [--revoke <name|all>]
+                                    the monitor's remembered devices; --revoke works with the monitor stopped
 
 Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
 
@@ -74,7 +76,7 @@ def run(command, argv, prog=None):
         return 0
     if command == "init":
         return fleetagent.init_main(argv, prog or "factory init")
-    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check", "trial"):
+    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor"):
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
     try:
@@ -88,6 +90,9 @@ def run(command, argv, prog=None):
             return citations.main(argv)
         import fleetcheck  # read-only, so it keeps no run log: it does not go through fleetagent.main
         return fleetcheck.main(argv)
+    if command == "monitor":             # v16.4: the monitor's remembered devices
+        import monitordevices
+        return monitordevices.main(argv)
     if command == "new":
         return fleetagent.main(prog or "factory new", fleetagent.new_body, argv)
     if command == "retire":

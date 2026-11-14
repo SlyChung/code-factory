@@ -117,6 +117,10 @@ DEFAULTS = {
         "handled": True,
         # v16.1 (K1): the waiting graph hides an edge whose oldest letter is older than this many days (a toggle shows it)
         "waiting_stale_days": 7,
+        # v16.4: one more host the collector answers, through Tailscale Serve (unset: localhost only); a new device's
+        # lifetime, a whole number of days from 1 to 3650 or "never"
+        "public_host": None,
+        "device_days": 90,
     },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     "runs": {
@@ -215,6 +219,15 @@ class Config:
         self.monitor.setdefault("tmux_session", self.launcher["session_prefix"] + "monitor")
         self.monitor.setdefault("socket", "$XDG_RUNTIME_DIR/%s-monitor/mod.sock" % self.slug)
         self.monitor.setdefault("history_db", "$XDG_STATE_HOME/%s-monitor/history.sqlite3" % self.slug)
+        days = self.monitor["device_days"]
+        if not (days == "never" or (type(days) is int and 1 <= days <= 3650)):
+            raise ConfigError('%s: monitor.device_days %r is a whole number of days from 1 to 3650, or "never"'
+                              % (self.path, days))
+        host = self.monitor["public_host"]
+        if host is not None and not (isinstance(host, str) and re.fullmatch(
+                r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+", host)):
+            raise ConfigError("%s: monitor.public_host %r is a host name, like monitor.example-tailnet.invalid: no scheme, "
+                              "port or path" % (self.path, host))
         # launcher.plugin_dirs left out: the kit's mod while the monitor is on, as docs/build/factory.toml.md says (the
         # review of #4: the code gave none, and every agent read "no heartbeat"); an explicit [] still means none
         if "plugin_dirs" not in (data.get("launcher") or {}):

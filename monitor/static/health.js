@@ -71,8 +71,97 @@
     append(bar, [segc, b.cust, append(el("div", "hb-win"), [b.winB, b.winS]), src]);
     b.note = el("p", "hb-note");
     b.main = el("div", "hb-main");
-    append(body, [bar, b.note, b.main]);
+    b.devices = el("section", "hb-panel hb-devices");      // v16.4: drawn on its own, so a re-render keeps it
+    b.devices.setAttribute("aria-label", "Devices");
+    append(body, [bar, b.note, b.main, b.devices]);
     return b;
+  }
+
+  // ---------------------------------------------------------------- v16.4: remembered devices
+  var DV = window.DevicesLogic;
+  var DEV = { doc: null, error: null, code: null, opts: null, busy: false };
+  function getJSON(url) {
+    return fetch(url, { cache: "no-store", credentials: "same-origin" }).then(function (r) {
+      return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
+        return j;
+      });
+    });
+  }
+  function postJSON(url, body) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+      body: JSON.stringify(body || {}) }).then(function (r) {
+      return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "status " + r.status);
+        return j;
+      });
+    });
+  }
+  function fetchDevices() {
+    if (typeof fetch !== "function" || !DV) return;
+    getJSON("/api/login-options").then(function (o) { DEV.opts = o; drawDevices(); }, function () {});
+    getJSON("/api/devices").then(function (d) { DEV.doc = d; DEV.error = null; drawDevices(); },
+      function (e) { DEV.error = (e && e.message) || "unavailable"; drawDevices(); });
+  }
+  function lifetimeSelect(label, chosen, onChange) {
+    var s = el("select");
+    s.setAttribute("aria-label", label);
+    if (chosen === null) { var keep = el("option", null, "Change…"); keep.value = ""; s.appendChild(keep); }
+    DV.lifetimes(DEV.opts).forEach(function (o) {
+      var n = el("option", null, o.label + (o.on ? " (default)" : ""));
+      n.value = String(o.value);
+      s.appendChild(n);
+    });
+    s.value = chosen === null ? "" : String(chosen);
+    s.addEventListener("change", function () { if (s.value) onChange(s.value === "never" ? "never" : Number(s.value)); });
+    return s;
+  }
+  function act(promise) {
+    DEV.busy = true;
+    promise.then(function () { DEV.busy = false; fetchDevices(); }, function (e) {
+      DEV.busy = false; DEV.error = (e && e.message) || "failed"; drawDevices();
+    });
+  }
+  function drawDevices() {
+    var b = S.built;
+    if (!b || !b.devices || !DV) return;
+    var sec = b.devices;
+    clear(sec);
+    var def = (DV.lifetimes(DEV.opts).filter(function (o) { return o.on; })[0] || {}).value;
+    var newDays = def === undefined ? 90 : def;
+    var add = el("button", "hb-add", "Add a device");
+    add.type = "button";
+    add.addEventListener("click", function () {
+      postJSON("/api/devices/pair", { days: newDays }).then(function (c) { DEV.code = c; drawDevices(); },
+        function (e) { DEV.error = (e && e.message) || "failed"; drawDevices(); });
+    });
+    var pick = lifetimeSelect("A new device lasts", newDays, function (v) { newDays = v; });
+    append(sec, [append(el("div", "hb-ph"), [el("h2", null, "Devices"),
+      el("span", null, "remembered across restarts · each until it expires or is revoked")]),
+      append(el("div", "hb-dev-add"), [add, el("span", null, "lasts"), pick])]);
+    if (DEV.code) {
+      var now = Date.now() / 1000;
+      append(sec, [append(el("div", "hb-code"), [el("strong", null, DV.codeText(DEV.code.code)),
+        el("span", null, DV.codeLeft(now, DEV.code.expires) + " · once · on the phone, open this monitor's address and " +
+          "enter it")])]);
+    }
+    if (DEV.error) sec.appendChild(el("p", "hb-note fail", "Devices: " + DEV.error));
+    var list = el("div", "hb-dev-list");
+    DV.rows(DEV.doc).forEach(function (r) {
+      var revoke = el("button", "hb-revoke", "Revoke");
+      revoke.type = "button";
+      revoke.setAttribute("aria-label", "Revoke " + r.name);
+      revoke.addEventListener("click", function () { act(postJSON("/api/devices/" + r.id + "/revoke", {})); });
+      var change = lifetimeSelect("How long " + r.name + " lasts from now", null, function (v) {
+        act(postJSON("/api/devices/" + r.id + "/lifetime", { days: v }));
+      });
+      append(list, [append(el("div", "hb-dev" + (r.this ? " this" : "")), [
+        append(el("div", "hb-dev-name"), [el("strong", null, r.name), r.this ? el("span", "hb-this", "this one") : null]),
+        el("div", "hb-dev-m", "made " + r.made + " · last seen " + r.seen + " · expires " + r.expires),
+        append(el("div", "hb-dev-act"), [change, revoke])])]);
+    });
+    if (DEV.doc && !DEV.doc.devices.length) list.appendChild(el("p", "hb-note", "No remembered device."));
+    sec.appendChild(list);
   }
   function setWindow(k) {
     if (k === S.key) return;
@@ -563,6 +652,7 @@
       S.ctx = ctx;
       if (!S.doc || S.state === "fail" || ctx.mono() - (S.readAt || 0) >= RELOAD_MS) fetchDoc();
       else render();
+      fetchDevices();                                  // v16.4
     },
     // Once a second while the view is shown: re-read when the last read is older than RELOAD_MS.
     tick: function (ctx) {

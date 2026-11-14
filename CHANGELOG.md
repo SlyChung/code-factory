@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v16.4 | at the tag | The monitor on your phone, at a fixed private address, remembered per device | monitor | proposed |
 | v16.3 | at the tag | The run console you can look at, and invalid requests that deny themselves | console | proposed |
 | v16.2 | at the tag | The vault check catches the readiness review's mechanical items before the review | check | proposed |
 | v16.1 | at the tag | The waiting graph you can read, and token bars that show how much | monitor | proposed |
@@ -29,6 +30,61 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v16.4
+
+The monitor on your phone, at a fixed private address, remembered per device, from claude_code_dev's V16.4-BRIEF: the
+owner asked to view the dashboard from his phone, by "a better avenue than a randomly generated link", and to log each
+device in once ("an infinite key so I dont have to relog my devices"). **No agent's files change,** so there is no
+`upgrades/v16.4.toml`. It closes OPEN.md's Q6, Tailscale in front of the collector, as Q6 framed it.
+
+### What v16.4 is
+
+- **`monitor.public_host`, unset by default:** one more host the collector answers (with no port, or `:443`), and its
+  `https://` origin for the Handled route and the device actions. A cookie set on a request that came through it is
+  `Secure`: Tailscale Serve sends `X-Forwarded-Proto: https`, believed only on a request whose Host is the public host.
+  The collector still binds 127.0.0.1 only. Unset, hosts and origins are exactly as before.
+- **Remembered devices.** A login no longer puts the token in the cookie: it makes a device, a random 32-byte secret
+  in the cookie (`HttpOnly; SameSite=Strict; Path=/; Max-Age`, and `Secure` as above), and only the secret's SHA-256
+  kept, with a name (the form's, or the browser's family), when it was made and last seen, in
+  `<tools_dir>/monitor/devices.json`, mode 0600. A restart reads the file, so a device stays logged in; the file is
+  read again when it changes, so a revoke from the terminal reaches a running monitor. The start-up token still logs
+  in, for the first device and as the way back.
+- **A lifetime per device:** 30 days, 90 days, 1 year or never, chosen when it is added (the login form and Add a
+  device), changed from Health's list; `monitor.device_days` (90, or `"never"`) is the default, a whole number from 1
+  to 3650 or `"never"`, else `factory.toml` refuses. A device past its expiry is dropped. One that never expires has a
+  400-day cookie, the most browsers keep, renewed on each visit.
+- **Pairing codes:** Health → Add a device shows an 8-character code (Crockford base32: no I, L, O or U), valid 5
+  minutes, once, carrying the lifetime chosen; the login page takes it in place of the token. 5 wrong codes void it;
+  over 20 wrong tokens and codes a minute, every login answers 429 for a minute.
+- **Revoking:** Health lists the devices (name, made, last seen, expiry, this one marked) with Revoke; `factory
+  monitor devices` prints the same list and `factory monitor devices --revoke <name|id|all>` revokes from the
+  terminal with the monitor stopped. The revoked device's next request answers 401.
+- **The fences:** no agent writes the devices file (tools_dir is in no lane) or reads it: the read hook's new
+  `OWNER_FILE` holds every agent's read tools, a search of a folder that holds it, and a command that names it.
+- **Setup, printed, never run:** with `monitor.public_host` set, `factory-monitor.sh` prints after the login line the
+  one command the owner runs once, `tailscale serve --bg --https=443 http://127.0.0.1:<port>`, and that HTTPS and
+  MagicDNS must be on in his tailnet and the phone needs the Tailscale app signed in to the same tailnet. The kit never
+  runs `tailscale`. `monitor/README.md` has the four steps, "On your phone".
+- **The login page is a form now:** the link's token (or a pairing code), the device's name and its lifetime; a
+  token pasted into a tab already on `/login` is read too. Screenshots: `docs/build/screens/v16.4/`.
+
+### Defaults taken, each reversible
+
+- **`monitor.public_host` unset; `monitor.device_days` 90.**
+- **A changed lifetime counts from now,** not from when the device was made.
+- **Last seen is written at most once a minute** per device.
+- **The device actions take the public host's origin as well as localhost's;** a missing `Origin` (curl) is let
+  through, as the Handled route does.
+
+### Upgrading from v16.3
+
+1. **`factory apply kit v16.4`,** then **`factory verify`.**
+2. **Set `monitor.public_host`** in `factory.toml` (the server's tailnet name).
+3. **Restart the monitor.**
+4. **Run the printed `tailscale serve` command once.**
+5. **On the desktop, Health → Add a device.**
+6. **On the phone, open the address and enter the code.**
 
 ## v16.3
 

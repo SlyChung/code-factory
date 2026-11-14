@@ -25,14 +25,6 @@ feed that shape to the kit's scanner in a test.
 **Default:** capture the exact payload of the next live refusal (the hook would need to log it, which is a
 change to the live fence and the owner's), then fix in the kit's scanner with a test.
 
-### Q6 · Serving the monitor over Tailscale (noted M6, 2026-10-25)
-
-**Today:** the collector binds `127.0.0.1` and is viewed over an SSH tunnel, behind a login token printed
-once on the owner's terminal. **The option:** `tailscale serve` in front of it (HTTPS on the tailnet, no
-tunnel), keeping the bind and the token. That's a change to a running service and the machine's network
-setup, so it's the owner's call, and the tailnet name stays instance config (`public_hosts`-style), never
-in the kit. Not built.
-
 ### Q8 · Only the fence is pinned per factory (noted M7c, 2026-10-26)
 
 **What happens.** `factory apply kit vN` pins the release's `hooks/` into each factory's `<tools_dir>/hooks`,
@@ -124,6 +116,11 @@ the same change, which is the vault's and the owning trade's work, not the kit's
 
 ## Closed
 
+- **Q6 · Serving the monitor over Tailscale** (M6 → closed 2026-11-07, v16.4): the owner's call ("can we make it
+  possible for me to view the dashboard from my phone? perhaps a better avenue than a randomly generated link"). Tailscale
+  Serve in front of the collector, which still binds 127.0.0.1; the tailnet's name is `monitor.public_host`, instance
+  config, never in the kit; the kit prints the one `tailscale serve` command and never runs it. A login is remembered
+  per device, each for its own lifetime or for good, and a phone is added with a pairing code.
 - **Who moves a vault chore** (the review of #3 → closed 2026-11-01): the owner's call, relayed on #3. A task with
   `component: vault` is the vault's own: it claims it and logs the claim, then asks the inspector for the verdict with
   `an inspection`, which Health allows from the vault only for its own chores. The orchestrator never claims one.

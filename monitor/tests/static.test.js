@@ -30,10 +30,10 @@ function checkAbsolute(name, refs) {
   }
 }
 
-test("index.html asset URLs are the fourteen absolute /static/ URLs, each an existing file, and no <base>", () => {
+test("index.html asset URLs are the fifteen absolute /static/ URLs, each an existing file, and no <base>", () => {
   const refs = assetRefs("index.html");
-  // v15: the Efficiency screen's two; v15.4: the Routes panel's two
-  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "board-logic.js", "board.js", "efficiency-logic.js", "efficiency.js", "fonts/plex.css", "health-logic.js", "health.js", "logic.js", "roadmap.js", "routes-logic.js", "routes.js", "tokens.css"].map((f) => SP + f));
+  // v15: the Efficiency screen's two; v15.4: the Routes panel's two; v16.4: Health's devices
+  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "board-logic.js", "board.js", "devices-logic.js", "efficiency-logic.js", "efficiency.js", "fonts/plex.css", "health-logic.js", "health.js", "logic.js", "roadmap.js", "routes-logic.js", "routes.js", "tokens.css"].map((f) => SP + f));
   checkAbsolute("index.html", refs);
 });
 

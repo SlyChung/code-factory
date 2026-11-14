@@ -16,7 +16,9 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   that holds one, nor runs git against the vault's repository, whose history holds every overlay. A reading command
   given a word the hook cannot resolve is refused. Otherwise its Bash is read as the write fence reads it: the paths
   the text names. A script it runs can still open an overlay; that part is a charter rule.
-- **The orchestrator, the inspector and the millwright** read everything.
+- **The orchestrator, the inspector and the millwright** read everything, but one file.
+- **No agent** reads the monitor's remembered devices, <tools_dir>/monitor/devices.json (v16.4, OWNER_FILE): not by a
+  read tool, not a search of a folder that holds it, not a command whose text names it.
 
 Usage: hook.py (--agent NAME | --managed [--strict]) [--config FACTORY_TOML] [--tmp-dir DIR]
 """
@@ -37,7 +39,9 @@ RULES = {
     "CODE_BLIND": "the vault reads no repository in any trade's crew: it learns what exists from the inspector and the trades",
     "VAULT_BASH": "the vault's Bash runs only the commands on its allowed list, with nothing computed at run time",
     "OVERLAY": "a trade reads its own overlay and no other agent's",
+    "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json) are the owner's: no agent reads them",
 }
+OWNER_FILES = ("monitor/devices.json",)     # v16.4: below tools_dir
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
 
 # The vault's Bash, an allow-list of commands and of their options (the v10 review: a list of options to refuse does
@@ -223,6 +227,8 @@ class Reader:
         self.roots = os.path.realpath(config.roots)
         self.vault = os.path.realpath(config.vault_dir)
         self.others = sorted(os.path.join(self.roots, stem + ".md") for stem in config.agents if stem != agent)
+        tools = os.path.realpath(config.at_root(config.layout["tools_dir"]))
+        self.owner_files = [os.path.join(tools, rel) for rel in OWNER_FILES]
         # the vault check's two names: `factory` on the PATH (install.sh) and the kit's own bin/factory
         self.factory = {"factory"} | ({os.path.join(os.path.realpath(kit), "bin", "factory")} if kit else set())
 
@@ -238,6 +244,10 @@ class Reader:
     def judge_path(self, literal, real, recursive, content=True):
         """Raises Refusal when this agent may not read the path (recursive: a search or listing that descends into it)."""
         for path in (literal, real):
+            for owned in self.owner_files:             # v16.4: every agent, whatever its kind
+                if path == owned or (content and recursive and under(owned, path) and os.path.exists(owned)):
+                    raise Refusal("OWNER_FILE", "%s %s %s, the owner's record of the monitor's devices" % (
+                        path, "is" if path == owned else "holds", owned))
             if self.kind == "vault":
                 # a path in a crew, or any read of a folder that holds one (a plain listing of its names excepted): a
                 # command given a folder may read every file below it (diff -r, cp -r, du, git diff --no-index)
@@ -253,7 +263,7 @@ class Reader:
 
     def judge_payload(self, payload, scanner):
         tool, inp = payload.get("tool_name"), payload.get("tool_input")
-        if tool not in READ_TOOLS or self.kind not in ("vault", "trade"):
+        if tool not in READ_TOOLS:
             return
         if not isinstance(inp, dict):
             raise Refusal("FAIL_CLOSED", "tool_input of a %s call is not an object" % tool)
@@ -265,7 +275,7 @@ class Reader:
             literal, real = self.resolve(inp.get("path") or self.cwd)
             self.judge_path(literal, real, recursive=os.path.isdir(real))
         elif tool == "Glob":
-            if self.kind != "vault":
+            if self.kind != "vault":       # a name in a listing is not the file's text
                 return  # a trade may see an overlay's name; only its text is refused
             pattern = inp.get("pattern")
             if not isinstance(pattern, str) or not pattern:
@@ -289,6 +299,15 @@ class Reader:
         except bs.Unparsable as problem:
             if self.kind == "vault":
                 raise Refusal("VAULT_BASH", "the command text could not be read (%s)" % problem)
+            if any(os.path.basename(f) in command for f in self.owner_files):
+                raise Refusal("OWNER_FILE", "the command names the owner's record of the monitor's devices and its text "
+                              "could not be read (%s)" % problem)
+            return
+        if self.kind not in ("vault", "trade"):    # v16.4: the orchestrator, the inspector, the millwright: only that file
+            for access in scan.accesses:
+                literal = os.path.normpath(access.path)
+                self.judge_path(literal, os.path.realpath(literal), access.recursive or access.operation == "search",
+                                access.operation in ("read", "search", "maybe_read"))
             return
         if self.kind == "vault":
             for seen in scan.commands:
