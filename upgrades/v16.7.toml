@@ -1,0 +1,14 @@
+# What the millwright installs inside v16.7's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). A trade's main session coordinates and its subagents do the heavy reading, so a trade's
+# default window is now 150,000 tokens (K1); the core agents stay at 400,000. Each trade's settings get the window
+# factory.toml gives it today: the new default, or the trade's own `context` when it names one (then the change is
+# already in place and stays out of the window). Agents are named by type only.
+release = "v16.7"
+
+[[change]]
+what = "each trade's compaction window, 150000 unless factory.toml names its own"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "settings_value"
+key = "autoCompactWindow"
+expect = "{context}"

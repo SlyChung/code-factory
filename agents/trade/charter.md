@@ -117,6 +117,13 @@ your overlay, adds this project's. **Together they win over any other page.** De
 parking, mail, refusing a job, coordination rounds. **Read them; they are not restated here.** Setup in two
 batches per goal, and why nothing of yours goes to the owner but run requests: `method/working-with-the-owner.md`.
 
+## Your handoff note
+
+**When you start, read your handoff note if there is one,** `.factory/handoff.md` in your directory: after
+these rules, before your inbox. **When a line asks you to write it** ("Write your handoff note now, then stop."),
+**replace it with at most 150 words of what is in flight and only in your head**, what you wait on and what comes
+next, never what a file already holds, **then stop:** a fresh session takes over. It is never committed.
+
 ## Your rules are imports
 
 **Your `CLAUDE.md` is one line importing your overlay, and your overlay's first line imports this page,**

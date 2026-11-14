@@ -306,3 +306,13 @@ test("v16.2: the vault's counts: decision notes by the marked default, without b
     "1 citation in the crews' repositories breaks when a page moves (factory check citations)"]);
   assert.deepEqual(H.prepare(sample()).vault, [], "a document without them: no line");
 });
+
+// ---- v16.7 (K2): requests the plugin saw with no usage, per agent per day, so a day of calls with no tokens shows
+test("v16.7: Health shows calls without tokens per agent per day", () => {
+  const d = sample();
+  d.calls_without_tokens = [{ day: "2026-11-08", agent: "vault", n: 1413 }, { day: "2026-11-08", agent: "inspector", n: 12 }];
+  assert.deepEqual(H.prepare(d).noTokens, ["2026-11-08 · vault: calls without tokens: 1413",
+    "2026-11-08 · inspector: calls without tokens: 12"]);
+  delete d.calls_without_tokens;
+  assert.deepEqual(H.prepare(d).noTokens, []);
+});

@@ -92,7 +92,7 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 | `also_dirs` | `[]` | further lanes the agent owns |
 | `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for vault, `sonnet` otherwise |
-| `context` | by type (BRIEF) | 400000; 500000 for a trade. A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
+| `context` | by type (BRIEF) | 400000; 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
 | `subagent_models` | none (v15): a trade's subagent's model, `{ review = "haiku" }` (`test-maker`, `implementation`, `review`, `triage`; `opus`, `sonnet`, `haiku`, `fable` or `inherit`). `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
@@ -267,6 +267,19 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 | Key | Default | Notes |
 | --- | --- | --- |
 | `auto_deny_invalid` | true | An invalid run request, untouched for 10 seconds, is denied with its problem and fix when the console or `factory runs --list` reads it, its letter filed as any denial's, logged as `factory deny (auto)`. False: the console keeps it and pre-fills the same reason in the Deny prompt. A valid request is never denied on its own. |
+
+## `[fresh]` (`factory fresh`, v16.7)
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `enabled` | true | `factory up` (bare) starts `factory fresh --watch` in its own tmux session (`<prefix>fresh`); a bare `factory down` stops it first. |
+| `agents` | every agent of type `trade` | The agents the watcher restarts; name a core agent here to opt it in. |
+| `threshold` | 80000 | A context over this many tokens is large. A whole number from 1000 to 1000000. |
+| `idle_minutes` | 5 | No tool call for this long is idle. A whole number from 1 to 1440. |
+
+An agent restarts fresh only when its session is running, idle and large, its inbox empty, no subagent of it running
+and no request it filed running. It writes `.factory/handoff.md` first (3 minutes at most), a letter that arrives
+meanwhile cancels the restart, and each attempt is one line in `<tools_dir>/fresh/fresh.jsonl`.
 
 ## `[ops]` (the `fleet-*` commands)
 

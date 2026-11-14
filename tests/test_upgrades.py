@@ -522,6 +522,45 @@ class TestChangelogV16_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
+class TestChangelogV16_7(unittest.TestCase):
+    """v16.7: smaller windows for the trades, a ledger that counts every call, a fresh session per task. The trades'
+    settings change, so it carries upgrades/v16.7.toml; the trades' charter gains a line."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v16.7\n", 1)[1].split("\n## v16.6\n", 1)[0] if "\n## v16.7\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v16.7", "2026-11-14")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-14 factory: v16\.7 \| Smaller windows for the trades, a ledger that counts every "
+                               r"call, and a fresh session per task \| kind: not mail \(settings\) \| status: in force$")
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v16.7 section above ## v16.6")
+        for heading in ("### What v16.7 is", "### Defaults taken, each reversible", "### Upgrading from v16.6"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("150,000", "400,000", "upgrades/v16.7.toml", "settings record", "`w`", "estimated",
+                       "fitted", "calls without tokens", "no_usage", "`factory fresh`", "`fresh.threshold`", "80,000",
+                       "`fresh.idle_minutes`", "`.factory/handoff.md`", "150 words", "`factory up`", "`startup`",
+                       "the trades' charter", "`factory apply kit v16.7`", "`factory verify`",
+                       "restart the trades and the monitor", "`factory fresh --watch`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_the_manifest_names_the_trades_by_type(self):
+        text = (UPGRADES / "v16.7.toml").read_text()
+        self.assertIn('agents = "type:trade"', text)
+
+
 class TestChangelogV16_6(unittest.TestCase):
     """v16.6: progress words that agree, and lanes that say what each agent is on. No agent's files change: no
     manifest."""

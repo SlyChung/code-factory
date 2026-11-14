@@ -1,0 +1,278 @@
+"""fleetfresh.py -- v16.7 (K3): `factory fresh`, a trade starts fresh when it is idle and its context is large.
+Standard library only. An owner-side watcher: never the agent, never the monitor's collector.
+
+A trade's context is a cache of files: tasks and orders are on the board, letters in its mailbox, code and tests in its
+repositories, requests in the queue. So when its main session has gone quiet with a large context, a fresh session
+costs less than the next call on the old one. The rule, for each agent fresh.agents names (every trade by default):
+
+  idle         no tool call for fresh.idle_minutes (5)
+  large        its context over fresh.threshold (80,000 tokens)
+  clear        its inbox empty, no subagent of it running, no request it filed running
+
+Then: one line to its session ("Write your handoff note now, then stop."), through the same tmux channel `factory`
+pokes an agent by; the note's change awaited (NOTE_WAIT, 3 minutes); the clear conditions checked again (a letter that
+arrived meanwhile cancels the restart, and the note stays for next time); `factory restart <agent>`; one line in
+<tools_dir>/fresh/fresh.jsonl (agent, the time, context before, the note's size, the outcome).
+
+The lanes are read from the monitor's history database (monitor.history_db), read-only: the same agents, contexts and
+calls the monitor's lanes show, kept there by the collector's history store (its lanes_now table).
+
+    factory fresh --once [--dry-run]     one pass; --dry-run prints what it would do and changes nothing
+    factory fresh --watch [--every N]    a pass every N seconds (60); `factory up` starts it in its own tmux session
+"""
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+
+BIN = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.dirname(BIN)
+
+LINE = "Write your handoff note now, then stop."
+NOTE = os.path.join(".factory", "handoff.md")
+NOTE_WAIT = 180.0          # seconds the watcher waits for the note to change
+LOG = os.path.join("fresh", "fresh.jsonl")
+WATCH_EVERY = 60.0
+SUB_LIVE = 600.0           # a subagent's lane seen this recently and working counts as running
+
+
+def lib():
+    import fleetlib
+    return fleetlib
+
+
+def note_path(config, stem):
+    """<agent dir>/.factory/handoff.md: at most 150 words, replaced each time, never committed."""
+    return os.path.join(config.at_root(config.agents[stem]["dir"]), NOTE)
+
+
+def prepare_note(config, stem):
+    """The note's folder, ignoring itself (a .gitignore of `*`), so the note is never committed whatever the
+    repository's own ignore rules say."""
+    folder = os.path.dirname(note_path(config, stem))
+    os.makedirs(folder, exist_ok=True)
+    ignore = os.path.join(folder, ".gitignore")
+    if not os.path.exists(ignore):
+        with open(ignore, "w", encoding="utf-8") as handle:
+            handle.write("*\n")
+
+
+def log_path(config):
+    return config.at_root(os.path.join(config.layout["tools_dir"], LOG))
+
+
+def history_db(config):
+    sys.path.insert(0, os.path.join(KIT, "monitor", "collector"))
+    fallback = os.path.join(os.path.expanduser("~"), ".local", "state")
+    path = config.monitor.get("history_db") or ""
+    for var in ("XDG_RUNTIME_DIR", "XDG_STATE_HOME"):
+        if not os.environ.get(var):
+            path = path.replace("${%s}" % var, fallback).replace("$%s" % var, fallback)
+    return os.path.expanduser(os.path.expandvars(path))
+
+
+def read_lanes(config, now=None):
+    """{stem: {context_tokens, last_call, state, subs_running}} from the monitor's history database, read-only; {}
+    when it is missing or unreadable (then nothing is restarted)."""
+    path = history_db(config)
+    if not os.path.isfile(path):
+        return {}
+    now = time.time() if now is None else now
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+        try:
+            rows = con.execute("SELECT id, kind, parent, state, context_tokens, last_call, t FROM lanes_now").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return {}
+    out = {}
+    for aid, kind, parent, state, ctx, last_call, t in rows:
+        if kind != "subagent":
+            out.setdefault(aid, {"subs_running": 0})
+            out[aid].update(context_tokens=ctx, last_call=last_call, state=state)
+    for aid, kind, parent, state, ctx, last_call, t in rows:
+        if kind == "subagent" and parent in out and state == "working" and t is not None and now - t < SUB_LIVE:
+            out[parent]["subs_running"] += 1
+    return out
+
+
+def inbox(config, stem):
+    """The letters waiting in the agent's mailbox (its handled/ is not waiting)."""
+    folder = os.path.join(config.correspondence, config.mailbox(stem))
+    try:
+        return sorted(n for n in os.listdir(folder) if n.endswith(".md") and os.path.isfile(os.path.join(folder, n)))
+    except OSError:
+        return []
+
+
+def running_requests(config, stem):
+    """The run requests the agent filed that are running now (<runs>/running/, its `from:`)."""
+    folder = os.path.join(config.correspondence, config.layout["runs"], "running")
+    out = []
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return out
+    for name in names:
+        if not name.endswith(".md"):
+            continue
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as handle:
+                head = handle.read(4096)
+        except OSError:
+            continue
+        for line in head.splitlines():
+            if line.strip().lower().startswith("from:") and line.split(":", 1)[1].strip() == stem:
+                out.append(name)
+                break
+    return out
+
+
+def agents(config):
+    """fresh.agents, else every agent of type trade, in factory.toml's order."""
+    named = config.fresh.get("agents")
+    if named is not None:
+        return [s for s in config.agents if s in named]
+    return [s for s, a in config.agents.items() if a["type"] == "trade"]
+
+
+def blocker(config, stem, lane, now):
+    """-> None when the agent may start fresh, else why not (one phrase)."""
+    if lane is None:
+        return "no lane in the monitor's history"
+    last = lane.get("last_call")
+    idle = config.fresh["idle_minutes"] * 60.0
+    if last is None or now - last < idle:
+        return "busy (a tool call %s)" % ("never seen" if last is None else "%d min ago" % ((now - last) // 60))
+    ctx = lane.get("context_tokens") or 0
+    if ctx <= config.fresh["threshold"]:
+        return "small (context %dk)" % (ctx // 1000)
+    return clear(config, stem, lane)
+
+
+def clear(config, stem, lane):
+    if inbox(config, stem):
+        return "a letter waiting"
+    if lane.get("subs_running"):
+        return "a subagent running"
+    if running_requests(config, stem):
+        return "a request running"
+    return None
+
+
+def note_words(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return len(handle.read().split())
+    except OSError:
+        return 0
+
+
+def mtime(path):
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+
+
+def wait_for_note(path, before, timeout=NOTE_WAIT, every=5.0):
+    """True once the note's modification time differs from `before` (None: it did not exist), within timeout."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if mtime(path) != before:
+            return True
+        time.sleep(every)
+    return mtime(path) != before
+
+
+def say(config, stem, line):
+    """One line in the agent's tmux session, as `factory` pokes an agent (fleetagent.poke's channel)."""
+    session = config.session(stem)
+    subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", line], capture_output=True)
+    subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
+
+
+def restart(config, stem):
+    subprocess.run([os.path.join(BIN, "factory-up"), "restart", stem], capture_output=True)
+
+
+def record(config, entry):
+    path = log_path(config)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+
+
+def is_running(config, stem):
+    """The agent's tmux session is up (after `factory down` the history still holds its last lane)."""
+    r = subprocess.run(["tmux", "has-session", "-t", "=" + config.session(stem)], capture_output=True)
+    return r.returncode == 0
+
+
+def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wait_for_note=None, running=None):
+    """One pass over the agents. -> [(stem, outcome)]: "would restart (context Nk)" (dry run), "restarted",
+    "cancelled: a letter arrived" (or what else came), "timed out: no handoff note", or "not: <why>"."""
+    if not config.fresh["enabled"]:
+        return []
+    live = lanes is None                     # read the lanes again before a restart, when they are the real ones
+    lanes = read_lanes(config, now) if live else lanes
+    say = say or (lambda stem, line: globals()["say"](config, stem, line))
+    restart = restart or (lambda stem: globals()["restart"](config, stem))
+    wait_for_note = wait_for_note or globals()["wait_for_note"]
+    running = running or (lambda stem: is_running(config, stem))
+    out = []
+    for stem in agents(config):
+        lane = lanes.get(stem)
+        why = blocker(config, stem, lane, now) or (None if running(stem) else "its session is not running")
+        if why:
+            out.append((stem, "not: " + why))
+            continue
+        ctx = lane.get("context_tokens") or 0
+        if dry_run:
+            out.append((stem, "would restart (context %dk)" % (ctx // 1000)))
+            continue
+        prepare_note(config, stem)
+        path = note_path(config, stem)
+        before = mtime(path)
+        say(stem, LINE)
+        entry = {"agent": stem, "t": now, "context_before": ctx}
+        if not wait_for_note(path, before, NOTE_WAIT):
+            outcome = "timed out: no handoff note"
+        else:
+            after = read_lanes(config).get(stem) if live else lanes.get(stem)
+            again = clear(config, stem, after or {})
+            outcome = ("cancelled: " + ("a letter arrived" if again == "a letter waiting" else again)) if again else "restarted"
+            if outcome == "restarted":
+                restart(stem)
+        entry.update(note_words=note_words(path), outcome=outcome)
+        record(config, entry)
+        out.append((stem, outcome))
+    return out
+
+
+def main(argv):
+    args = list(argv)
+    dry = "--dry-run" in args
+    if "--once" in args:
+        config = lib().config()
+        for stem, outcome in pass_once(config, time.time(), dry_run=dry):
+            print("%-14s %s" % (stem, outcome))
+        return 0
+    if "--watch" in args:
+        every = WATCH_EVERY
+        if "--every" in args:
+            every = float(args[args.index("--every") + 1])
+        while True:
+            try:
+                config = lib().config()
+                for stem, outcome in pass_once(config, time.time()):
+                    if not outcome.startswith("not:"):
+                        print("%s %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
+            except Exception as problem:          # a pass that fails is said, and the watcher carries on
+                print("fresh: a pass failed: %s" % type(problem).__name__, file=sys.stderr, flush=True)
+            time.sleep(every)
+    print("usage: factory fresh --once [--dry-run] | --watch [--every SECONDS]", file=sys.stderr)
+    return 2

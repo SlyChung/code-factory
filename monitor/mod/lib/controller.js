@@ -29,6 +29,7 @@ export class Controller {
     this.sm = new StateMachine();
     this.tasks = new TaskTracker();
     this.tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    this.noUsage = 0;            // v16.7 (K2): the main loop's requests that reported no usage, this session
     this.stepSeen = false;       // v1.4: a main-loop request was counted from turn.step this turn
     this.startup = true;         // v15 (K2): until the first call that is not a read of the agent's own rules
     this.pct = undefined;
@@ -163,7 +164,7 @@ export class Controller {
   // with autocompactSource other than 'auto'); else the model's context window. context_pct is tokens / limit when both
   // are known, else session.measure's own percent (tokens / window).
   _win() { return this.limit ? { tokens: this.ctxTokens, limit: this.limit.value, kind: this.limit.kind } : { tokens: this.ctxTokens }; }
-  _contextMsg() { return M.context(this.pct, this.tokens.input, this.tokens.output, undefined, this._win(), this.tokens); }
+  _contextMsg() { return M.context(this.pct, this.tokens.input, this.tokens.output, undefined, this._win(), this.tokens, this.noUsage); }
   // v1.4: a request's or a turn's usage, added to a token total
   static _add(t, d) { t.input += d.input; t.output += d.output; t.cacheRead += d.cacheRead || 0; t.cacheWrite += d.cacheWrite || 0; }
   _emitContext() { if (this.pct !== undefined || this.limit) this._emit(this._contextMsg()); }
@@ -349,6 +350,12 @@ export class Controller {
       case 'turn.step':
         if (d.agentId) { await this._subUsage(d.agentId, d, true); break; }
         // v1.4: the main loop's tokens after each request, so the collector can give them to the call before
+        if (d.hasUsage === false) {
+          // v16.7 (K2): no usage on this request: counted apart, and it never hides the turn's own usage at turn.complete
+          this.noUsage += 1;
+          this._emitContext();
+          break;
+        }
         this.stepSeen = true;
         Controller._add(this.tokens, d);
         this._emitContext();

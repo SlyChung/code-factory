@@ -229,3 +229,14 @@ test("v16.1: the headline in words, for today; the same line, with each activity
   assert.equal(c.bars[2].title, c.headline + "\nspec 1.1M (92%)\nmail 52k (4%)\ncode 30k (3%)\ntests 10k (1%)\nreview 8k (1%)");
   assert.equal(E.chart(span(), "2026-11-09").headline, "Today so far: no tokens yet", "a day with none says so");
 });
+
+// v16.7 (K2): the ledger's weighted tokens, fitted against the meter or estimated from the price ratios
+test("v16.7: the footer says how many ledger rows are fitted and how many estimated", () => {
+  const d = doc();
+  d.weights_rows = { fitted: 1200, estimated: 35 };
+  assert.match(E.footer(d), /· ledger rows: 1200 fitted against the meter, 35 estimated from the price ratios$/);
+  d.weights_rows = { fitted: 0, estimated: 12 };
+  assert.match(E.footer(d), /· ledger rows: 12 estimated from the price ratios \(no fit yet\)$/);
+  delete d.weights_rows;
+  assert.match(E.footer(d), /^Weights: input 1/);
+});

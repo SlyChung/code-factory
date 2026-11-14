@@ -49,7 +49,7 @@
     return { days: days, complete: complete, today: today, wos: doc.wos || [], ups: ups, byDay: index(days),
       stemLetters: doc.stemLetters || [], formatLetters: doc.formatLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
-      failing: failingLines(doc.failing), vault: vaultLines(doc),
+      failing: failingLines(doc.failing), vault: vaultLines(doc), noTokens: noTokenLines(doc.calls_without_tokens),
       // v15.3 (K2): a decision note whose factory: line names a release the record never installed
       notInstalled: (doc.notInstalled || []).map(function (n) { return "a note for a release not installed: " + n.short + " (" + n.d + ")"; }) };
   }
@@ -69,6 +69,10 @@
         " when a page moves (factory check citations)" : "no citation in the crews' repositories breaks when a page moves");
     }
     return out;
+  }
+  // v16.7 (K2): requests the plugin saw with no usage, per agent per day: "2026-11-08 · vault: calls without tokens: 1413"
+  function noTokenLines(list) {
+    return (list || []).map(function (r) { return r.day + " \u00b7 " + r.agent + ": calls without tokens: " + r.n; });
   }
   // v15.1: the collector's parts that keep failing: "efficiency: failing since 2026-11-05 14:02, TypeError" (the type only)
   function failingLines(list) {

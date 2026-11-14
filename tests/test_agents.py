@@ -22,7 +22,7 @@ DEFAULTS = {
     "vault": ("opus", 400000),
     "orchestrator": ("sonnet", 400000),
     "inspector": ("sonnet", 400000),
-    "trade": ("sonnet", 500000),
+    "trade": ("sonnet", 150000),      # v16.7 (K1)
     "millwright": ("sonnet", 400000),
 }
 
@@ -105,6 +105,22 @@ class TestCharters(unittest.TestCase):
                 self.assertNotRegex(text, r"(?i)specialist")
                 self.assertNotRegex(text, r"(?i)\b(brief|spawn|choose|pick)s? (a|its|their|your own) crews?\b")
                 self.assertNotIn("fleet-", text, "the owner's commands are `factory ...` now")
+
+
+class TestHandoffNote(unittest.TestCase):
+    """v16.7 (K3): a trade's startup reads its handoff note after its rules and before its inbox, and it writes the note
+    when `factory fresh` asks, in the words the watcher sends."""
+
+    def test_the_trade_charter_reads_and_writes_the_note(self):
+        text = " ".join((AGENTS / "trade" / "charter.md").read_text().split())
+        self.assertIn("`.factory/handoff.md`", text)
+        self.assertIn("before your inbox", text)
+        self.assertIn('"Write your handoff note now, then stop."', text)
+        self.assertIn("at most 150 words", text)
+        import sys
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetfresh
+        self.assertEqual(fleetfresh.LINE, "Write your handoff note now, then stop.", "the charter quotes the watcher's line")
 
 
 class TestDraft3Charters(unittest.TestCase):

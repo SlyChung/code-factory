@@ -111,6 +111,14 @@ def display_state(agent, now):
     return st if st in ("waiting", "idle") else "offline"
 
 
+def row_weight(model, values):
+    """v16.7 (K2): a ledger row's `w`, its weighted tokens from the price ratios: values (input, output, cache_read,
+    cache_write) x their weights x the model's (any case: rows carry "Opus" or "opus")."""
+    kinds = sum(TOKEN_WEIGHT[k] * (v or 0) for k, v in zip(TOKEN_KINDS, values))
+    by_lower = {k.lower(): v for k, v in MODEL_WEIGHT.items()}
+    return int(round(kinds * by_lower.get((model or "").lower(), DEFAULT_MODEL_WEIGHT)))
+
+
 def weighted(kinds, model):
     """kinds: {kind: tokens} (a kind not given counts 0) -> weighted tokens, each kind x its weight x the model's."""
     w = sum(TOKEN_WEIGHT.get(k, 0.0) * (kinds.get(k) or 0) for k in TOKEN_KINDS)
@@ -176,7 +184,7 @@ class HistoryStore:
         self.owed_closed = {}  # (agent, mailbox) -> t1 of its last closed span: a new one never starts before it
         self.owed_gap = None   # the previous run's last flush, while its open spans are not yet reconciled
         # v15 (K8): the ledger, buffered like the rest
-        self.ledger = {}       # (minute, agent, sub, model, activity, task) -> [input, output, cache_read, cache_write, calls, starts]
+        self.ledger = {}       # (minute, agent, sub, model, activity, task) -> [input, output, cache_read, cache_write, calls, starts, no_usage]
         self.ledger_tools = {} # (minute, agent, sub, tool) -> calls
         self.act = {}          # row id -> the activity of its last call this session (absent: none yet)
         self.relearned = set()  # rows whose session the collector re-learned without a start: no startup tokens
@@ -218,12 +226,29 @@ class HistoryStore:
                     cache_read INTEGER NOT NULL DEFAULT 0, cache_write INTEGER NOT NULL DEFAULT 0,
                     calls INTEGER NOT NULL DEFAULT 0, starts INTEGER NOT NULL DEFAULT 0,
                     weighted_only INTEGER NOT NULL DEFAULT 0, w INTEGER NOT NULL DEFAULT 0,
+                    no_usage INTEGER NOT NULL DEFAULT 0, estimated INTEGER NOT NULL DEFAULT 1,
                     PRIMARY KEY(minute, agent, sub, model, activity, task)) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS ledger_tools(minute INTEGER NOT NULL, agent TEXT NOT NULL, sub TEXT NOT NULL,
                     tool TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(minute, agent, sub, tool)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS lanes_now(id TEXT PRIMARY KEY, kind TEXT, parent TEXT, state TEXT,
+                    context_tokens INTEGER, last_call REAL, t REAL);
                 CREATE TABLE IF NOT EXISTS base_days(day TEXT NOT NULL, measure TEXT NOT NULL, n REAL NOT NULL,
                     backfilled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, measure)) WITHOUT ROWID;
             """)
+            # v16.7 (K2): a ledger made before has neither column; its rows the live ledger wrote never had their `w`
+            have = {r[1] for r in self.db.execute("PRAGMA table_info(ledger)").fetchall()}
+            for col, default in (("no_usage", 0), ("estimated", 1)):
+                if col not in have:
+                    self.db.execute("ALTER TABLE ledger ADD COLUMN %s INTEGER NOT NULL DEFAULT %d" % (col, default))
+            if self.db.execute("SELECT 1 FROM meta WHERE k = 'ledger_w_filled'").fetchone() is None:
+                rows = self.db.execute("SELECT minute, agent, sub, model, activity, task, input, output, cache_read, "
+                                       "cache_write FROM ledger WHERE weighted_only = 0 AND w = 0").fetchall()
+                self.db.execute("BEGIN")
+                self.db.executemany("UPDATE ledger SET w = ? WHERE minute = ? AND agent = ? AND sub = ? AND model = ? "
+                                    "AND activity = ? AND task = ?",
+                                    [(row_weight(r[3], r[6:10]),) + tuple(r[:6]) for r in rows])
+                self.db.execute("INSERT INTO meta(k, v) VALUES ('ledger_w_filled', '1') ON CONFLICT(k) DO NOTHING")
+                self.db.execute("COMMIT")
             self.db.execute("INSERT INTO meta(k, v) VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
                             (str(SCHEMA_VERSION),))
 
@@ -345,6 +370,8 @@ class HistoryStore:
                     t = _ts(data.get("t"))
                     self._call(data["id"], now if t is None else t)
                     self._ledger_call(data["id"], now if t is None else t, data.get("activity"), data.get("tool"))
+                    self.ops.append(("INSERT INTO lanes_now(id, last_call, t) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
+                                     "SET last_call = excluded.last_call", (data["id"], now if t is None else t, now)))
                 elif event == "session_start" and isinstance(data, dict) and isinstance(data.get("id"), str):
                     t = _ts(data.get("t"))
                     self._session_start(data["id"], now if t is None else t, data.get("start") is True)
@@ -376,7 +403,14 @@ class HistoryStore:
             self.ops.append(("INSERT OR IGNORE INTO runs(key, row, parent, name, t0, t1, calls, w, outcome, title) "
                              "VALUES (?, ?, ?, ?, ?, NULL, 0, 0, 'live', ?)", (key, aid, a.get("parent"), a.get("name"), t0, title)))
         self._state(aid, display_state(a, now), now)
+        # v16.7 (K3): each lane as it stands now, for `factory fresh` (an owner-side watcher, reading this file)
+        ctx = a.get("context_tokens") if isinstance(a.get("context_tokens"), int) else None
+        self.ops.append(("INSERT INTO lanes_now(id, kind, parent, state, context_tokens, t) VALUES (?, ?, ?, ?, ?, ?) "
+                         "ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, parent = excluded.parent, state = excluded.state, "
+                         "context_tokens = excluded.context_tokens, t = excluded.t",
+                         (aid, a.get("kind"), a.get("parent"), display_state(a, now), ctx, now)))
         self._tokens(c, aid, a, now)
+        self._no_usage(c, aid, a, now)
         if self.keep_titles:
             task = a.get("task") if isinstance(a.get("task"), dict) else None
             sig = (task.get("title"), task.get("done"), task.get("total")) if task else None
@@ -396,6 +430,22 @@ class HistoryStore:
             self.ops.append(("INSERT INTO segments(agent, state, t0, t1) VALUES (?, ?, ?, NULL)", (aid, state, now)))
         if state in ("idle", "offline", None):
             self._settle(aid)      # v15: the turn is over; its orientation goes to its edit, if it made one
+
+    def _no_usage(self, c, aid, a, now):
+        """v16.7 (K2): the plugin's count of requests with no usage (cumulative per session; absent means none). Its
+        increase goes to the ledger as `no_usage`, at the activity of the last call, never as a call of zero tokens.
+        The first figure the store sees is a baseline (it may predate a collector restart); a drop is a new session."""
+        n = a.get("no_usage", 0)
+        if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+            return
+        prev = c.get("no_usage")
+        c["no_usage"] = n
+        if prev is None:
+            return
+        delta = n - prev if n >= prev else n
+        if delta:
+            act = self.act.get(aid) or "other"
+            self._record(aid, now, act, [0, 0, 0, 0, 0, 0, delta])
 
     def _tokens(self, c, aid, a, now):
         tok = a.get("tokens")
@@ -454,7 +504,7 @@ class HistoryStore:
                 pass
         minute = int(t // 60)
         key = (minute, agent, sub, model, activity, task or "")
-        row = self.ledger.setdefault(key, [0, 0, 0, 0, 0, 0])
+        row = self.ledger.setdefault(key, [0, 0, 0, 0, 0, 0, 0])   # v16.7: + no_usage
         for i, v in enumerate(values):
             row[i] += v
         if tool:
@@ -480,7 +530,7 @@ class HistoryStore:
         if activity in ("code", "tests") and aid not in self.turn_edit:
             self.turn_edit[aid] = activity
         name = tool if isinstance(tool, str) and 0 < len(tool) <= 64 else None
-        self._record(aid, t, activity, [0, 0, 0, 0, 1, 0], name)
+        self._record(aid, t, activity, [0, 0, 0, 0, 1, 0, 0], name)
 
     def _session_start(self, aid, t, real=True):
         """A session the collector had not seen. real: the plugin's hello marked it the session's start (v15 review);
@@ -497,14 +547,14 @@ class HistoryStore:
         # restart it saw none, and the first figure stays a baseline (a running session is never counted twice)
         if aid in self.cur and self.cur[aid]["tokens"] is not None:
             self.cur[aid]["tokens"] = (0,) * len(TOKEN_KINDS)
-        self._ledger_add(aid, t, "startup", [0, 0, 0, 0, 0, 1])
+        self._ledger_add(aid, t, "startup", [0, 0, 0, 0, 0, 1, 0])
 
     def _ledger_tokens(self, aid, t, delta):
         act = self.act.get(aid)
         if act is None:     # no call yet this session: loading the rules, or a subagent's first request
             c = self.cur.get(aid)
             act = "other" if (c and c["agent"].get("kind") == "subagent") or aid in self.relearned else "startup"
-        self._record(aid, t, act, delta + [0, 0])
+        self._record(aid, t, act, delta + [0, 0, 0])
 
     def _call(self, aid, t):
         k = (int(t // 60), aid)
@@ -515,6 +565,7 @@ class HistoryStore:
 
     def _removed(self, aid, now):
         self.relearned.discard(aid)
+        self.ops.append(("DELETE FROM lanes_now WHERE id = ?", (aid,)))
         key = self.live.pop(aid, None)
         if key:
             self.ops.append(("UPDATE runs SET t1 = ?, outcome = 'done' WHERE key = ?", (now, key)))
@@ -633,11 +684,12 @@ class HistoryStore:
                                     [(v[0], v[1], k) for k, v in run_add.items()])
                 self.db.executemany(
                     "INSERT INTO ledger(minute, agent, sub, model, activity, task, input, output, cache_read, cache_write, "
-                    "calls, starts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "calls, starts, no_usage, w) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT(minute, agent, sub, model, activity, task) DO UPDATE SET input = input + excluded.input, "
                     "output = output + excluded.output, cache_read = cache_read + excluded.cache_read, "
                     "cache_write = cache_write + excluded.cache_write, calls = calls + excluded.calls, "
-                    "starts = starts + excluded.starts", [k + tuple(v) for k, v in ledger.items()])
+                    "starts = starts + excluded.starts, no_usage = no_usage + excluded.no_usage, w = w + excluded.w",
+                    [k + tuple(v) + (row_weight(k[3], v[:4]),) for k, v in ledger.items()])
                 self.db.executemany("INSERT INTO ledger_tools(minute, agent, sub, tool, n) VALUES (?, ?, ?, ?, ?) "
                                     "ON CONFLICT(minute, agent, sub, tool) DO UPDATE SET n = n + excluded.n",
                                     [k + (n,) for k, n in tools.items()])
@@ -679,7 +731,7 @@ class HistoryStore:
 
     # ------------------------------------------------------------------ reads for the Efficiency screen (v15)
     LEDGER_COLS = ("minute", "agent", "sub", "model", "activity", "task", "input", "output", "cache_read", "cache_write",
-                   "calls", "starts", "weighted_only", "w")
+                   "calls", "starts", "weighted_only", "w", "estimated", "no_usage")    # estimated, no_usage: v16.7 (K2)
 
     def ledger_rows(self, frm=None, to=None):
         """The ledger's rows as dicts, oldest first, between two epoch times (None: everything kept)."""
@@ -690,6 +742,27 @@ class HistoryStore:
             got = self.db.execute("SELECT %s FROM ledger WHERE minute >= ? AND minute < ? ORDER BY minute"
                                   % ", ".join(self.LEDGER_COLS), (lo, hi)).fetchall()
         return [dict(zip(self.LEDGER_COLS, r)) for r in got]
+
+    def mark_fitted(self, frm, to):
+        """v16.7 (K2): the rows between two epoch times are covered by the meter's fit: no longer estimated."""
+        self.flush()
+        with self.lock:
+            self.db.execute("UPDATE ledger SET estimated = 0 WHERE estimated = 1 AND minute >= ? AND minute < ?",
+                            (int(frm // 60), int(to // 60) + 1))
+
+    def calls_without_tokens(self, tz, days=7):
+        """v16.7 (K2): [{day, agent, n}] for the requests the plugin saw with no usage, per agent per day, over the last
+        `days` days (the project's time zone), oldest day first."""
+        self.flush()
+        lo = self.clock() - days * 86400.0
+        with self.lock:
+            got = self.db.execute("SELECT minute, agent, no_usage FROM ledger WHERE no_usage > 0 AND minute >= ?",
+                                  (int(lo // 60),)).fetchall()
+        out = {}
+        for minute, agent_, n in got:
+            day = datetime.datetime.fromtimestamp(minute * 60.0, tz).date().isoformat()
+            out[(day, agent_)] = out.get((day, agent_), 0) + n
+        return [{"day": d, "agent": a, "n": n} for (d, a), n in sorted(out.items())]
 
     def meter_samples(self):
         """The weekly usage readings kept: [(t, used_pct, resets_at)], oldest first."""

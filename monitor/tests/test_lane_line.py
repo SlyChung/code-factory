@@ -211,3 +211,34 @@ class EndToEnd(Board):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FreshMark(unittest.TestCase):
+    """v16.7 (K3): a lane restarted fresh in the last hour says so ("fresh 21:52, from 184k"), from the watcher's own
+    log, <tools_dir>/fresh/fresh.jsonl, which the collector reads and never writes."""
+
+    def build(self, fresh):
+        return lane_line.build([agent("parcels")], roster=ROSTER, now=NOW, iso=iso, fresh=fresh)["parcels"]
+
+    def test_a_restart_in_the_last_hour_marks_the_lane(self):
+        on = self.build({"parcels": {"t": NOW - 600, "context_before": 184000}})
+        self.assertEqual(on["fresh"], {"at": iso(NOW - 600), "from": 184000})
+
+    def test_an_older_one_does_not(self):
+        self.assertIsNone(self.build({"parcels": {"t": NOW - 4000, "context_before": 184000}})["fresh"])
+        self.assertIsNone(self.build({})["fresh"])
+
+    def test_the_log_s_last_restart_per_agent(self):
+        import tempfile
+        d = tempfile.mkdtemp(prefix="fresh-log-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        path = os.path.join(d, "fresh.jsonl")
+        with open(path, "w") as h:
+            for e in ({"agent": "parcels", "t": NOW - 3000, "context_before": 90000, "outcome": "restarted"},
+                      {"agent": "parcels", "t": NOW - 600, "context_before": 184000, "outcome": "restarted"},
+                      {"agent": "pipeworks", "t": NOW - 300, "context_before": 120000, "outcome": "timed out: no handoff note"}):
+                h.write(json.dumps(e) + "\n")
+            h.write("not json\n")
+        got = lane_line.fresh_of(path)
+        self.assertEqual(got, {"parcels": {"t": NOW - 600, "context_before": 184000}}, "restarts only, the last one each")
+        self.assertEqual(lane_line.fresh_of(os.path.join(d, "none.jsonl")), {})
