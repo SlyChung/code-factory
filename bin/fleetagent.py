@@ -234,13 +234,14 @@ def file_letter(config, to, slug, subject, asking, body, next_free=False):
     return path
 
 
-def poke(config, to, subject, path):
+def poke(config, to, subject, path, line=None):
     """The one-line notice in the agent's session (launcher.session_prefix + stem): the letter's path only, never its
-    subject, which stays in the letter. Reports when it is owed instead (the session is not running)."""
+    subject, which stays in the letter. Reports when it is owed instead (the session is not running). line: the
+    watcher's own line instead (v16.8, K1: "N letters waiting: <slug>")."""
     session = config.session(to)
     if session not in tmux_sessions():
         return "poke owed to %s (not running)" % to
-    line = "New mail: %s" % path
+    line = line or "New mail: %s" % path
     subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", line], capture_output=True)
     subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
     return "poked %s" % session

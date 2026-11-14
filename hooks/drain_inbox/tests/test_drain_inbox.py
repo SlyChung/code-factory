@@ -197,6 +197,65 @@ class TestMail(DrainCase):
         self.assertEqual(f.snapshot(), before)
 
 
+class TestResurface(DrainCase):
+    """v16.8 (K1): a letter still outstanding drain.resurface_minutes (30) after it was last surfaced in this session is
+    surfaced again; not before. Each surfacing is a line of the session's ledger, with its time, so max_surfaced still
+    caps them: no loop."""
+
+    def seen(self, f, session="s1"):
+        import glob
+        found = glob.glob(os.path.join(f.sb, "state", "**", "*.%s.seen" % session), recursive=True)
+        self.assertEqual(len(found), 1, found)
+        return found[0]
+
+    def age(self, f, minutes):
+        """Every mail line of the ledger, as surfaced `minutes` ago."""
+        path = self.seen(f)
+        with open(path) as h:
+            lines = h.read().splitlines()
+        when = int(time.time()) - minutes * 60
+        with open(path, "w") as h:
+            for line in lines:
+                h.write((line.split(" ")[0] + " %d" % when if line.startswith("mail:") else line) + "\n")
+
+    def test_a_letter_still_waiting_is_surfaced_again_after_30_minutes_and_not_before(self):
+        f = self.factory()
+        self.assertEqual(f.run()[0], 2)
+        self.age(f, 29)
+        code, err = f.run()
+        self.assertEqual(code, 0, err)
+        self.age(f, 31)
+        code, err = f.run()
+        self.assertEqual(code, 2, err)
+        self.assertIn("2026-10-05-other-hello.md", err)
+        self.assertEqual(f.run()[0], 0, "and then not again for another 30 minutes")
+
+    def test_a_handled_letter_is_not_surfaced_again(self):
+        f = self.factory()
+        f.run()
+        os.rename(os.path.join(f.inbox, "2026-10-05-other-hello.md"),
+                  os.path.join(f.inbox, "handled", "2026-10-05-other-hello.md"))
+        self.age(f, 31)
+        self.assertEqual(f.run()[0], 0)
+
+    def test_the_setting(self):
+        f = self.factory(extra_toml="\n[drain]\nresurface_minutes = 10\n")
+        f.run()
+        self.age(f, 9)
+        self.assertEqual(f.run()[0], 0)
+        self.age(f, 11)
+        self.assertEqual(f.run()[0], 2)
+
+    def test_the_ceiling_still_holds(self):
+        f = self.factory(extra_toml="\n[drain]\nmax_surfaced = 2\n")
+        f.run()
+        for _ in range(3):
+            self.age(f, 31)
+            code, err = f.run()
+        self.assertEqual(code, 0, err)
+        self.assertIn("ceiling of 2", err)
+
+
 class TestNudge(DrainCase):
     """v14, K3: no agent but the vault writes to the owner. One that files in the owner's mailbox today is nudged toward
     the vault, once per letter; the letter stays as it is (method/working-with-the-owner.md)."""

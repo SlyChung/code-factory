@@ -50,7 +50,7 @@
       stemLetters: doc.stemLetters || [], formatLetters: doc.formatLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
       failing: failingLines(doc.failing), vault: vaultLines(doc), noTokens: noTokenLines(doc.calls_without_tokens),
-      issues: issuesLine(doc.issues),
+      issues: issuesLine(doc.issues), stuck: stuckLines(doc.stuck, doc.now),
       // v15.3 (K2): a decision note whose factory: line names a release the record never installed
       notInstalled: (doc.notInstalled || []).map(function (n) { return "a note for a release not installed: " + n.short + " (" + n.d + ")"; }) };
   }
@@ -82,6 +82,15 @@
     var d = box.oldest_days || 0;
     return { text: "issues: " + box.count + (box.count === 1 ? " letter" : " letters") + " waiting \u00b7 the oldest " + d + " d",
       tone: d >= 5 ? "red" : d >= 2 ? "amber" : "" };
+  }
+  // v16.8 (K1): the letters `factory watch` marked stuck after its pokes, still waiting: one red line each
+  function stuckLines(list, now) {
+    var at = Date.parse(now || "");
+    return (list || []).map(function (s) {
+      var h = isNaN(at) || !s.since ? null : Math.floor((at - Date.parse(s.since)) / 3600000);
+      return "stuck: " + s.agent + " has not answered " + s.letter + " after " + s.pokes + " pokes" +
+        (h === null || isNaN(h) ? "" : " \u00b7 waiting " + (h >= 48 ? Math.floor(h / 24) + " d" : h + " h"));
+    });
   }
   // v15.1: the collector's parts that keep failing: "efficiency: failing since 2026-11-05 14:02, TypeError" (the type only)
   function failingLines(list) {

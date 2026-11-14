@@ -313,6 +313,9 @@ read when Health is served; the screen shows it first, and a part that answers a
 **The `issues` mailbox (v16.8).** `GET /api/health` carries `issues`, `{count, oldest_days}`: the letters waiting at
 the top of `issues/` (handled/ and a README left out), each aged by its name's date in `project.timezone`, read when
 Health is served. Names only, never a letter. The screen shows one line, amber from 2 days and red from 5.
+It also carries `stuck`, `[{agent, letter, pokes, since}]` oldest first: the letters `factory watch` marked stuck after
+its pokes (`<tools_dir>/watch/pokes.jsonl`, read only) that still wait at the top of their agent's mailbox (the
+millwright's is `issues`); the screen shows each in red.
 
 **The ledger's attribution (approximate, and the screen says so).** A session's tokens go to the activity of its last
 tool call before them (the mod sends tokens after each request, protocol v1.4); before its first call they are

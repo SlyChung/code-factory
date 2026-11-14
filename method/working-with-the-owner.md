@@ -80,7 +80,8 @@ report, not a set of questions, in five parts:
    `factory new`, a restart).
 3. **Built since yesterday:** the tasks the inspector confirmed done, and the goals ready for his sign-off.
 4. **Gaps found in the build:** each miss recorded, the task it parked, and what the vault did.
-5. **Mail nobody serves:** each `issues` letter older than 2 days, one line each (its name and age).
+5. **Mail nobody serves:** each `issues` letter older than 2 days, one line each (its name and age), and each letter
+   `factory watch` reports stuck after its pokes (the agent, the letter, its age).
 
 - **A pending readiness review is named in it with its path, never carried in it.**
 - **It is written for a design session to read with him:** dense, with `path:line` and decision IDs, no prose

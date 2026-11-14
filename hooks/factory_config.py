@@ -57,6 +57,7 @@ DEFAULTS = {
     "drain": {
         "max_listed": 8,
         "max_surfaced": 25,
+        "resurface_minutes": 30,      # v16.8 (K1): a letter still waiting is surfaced again after this long
         "broadcast_days": 7,
         "header_lines": 10,
         "timeout_seconds": 20,
@@ -129,6 +130,16 @@ DEFAULTS = {
         "agents": None,
         "threshold": 80000,
         "idle_minutes": 5,
+    },
+    # v16.8 (K1): `factory watch`'s mail pass (an idle agent with a letter waiting longer than mail_minutes is poked, at
+    # most mail_pokes times, then the letter is stuck) and its open pass (a task open longer than open_minutes pokes an
+    # idle orchestrator)
+    "watch": {
+        "mail_enabled": True,
+        "open_enabled": True,
+        "mail_minutes": 5,
+        "mail_pokes": 3,
+        "open_minutes": 5,
     },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     "runs": {
@@ -329,6 +340,14 @@ class Config:
         if f.get("agents") is not None and (not isinstance(f["agents"], list)
                                             or any(a not in self.agents for a in f["agents"])):
             raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every trade)" % self.path)
+        self.watch = self.section(data, "watch")             # v16.8 (K1)
+        w = self.watch
+        for key in ("mail_enabled", "open_enabled"):
+            if not isinstance(w.get(key), bool):
+                raise ConfigError("%s: watch.%s is true or false" % (self.path, key))
+        for key, lo, hi in (("mail_minutes", 1, 1440), ("mail_pokes", 1, 50), ("open_minutes", 1, 1440)):
+            if type(w.get(key)) is not int or not lo <= w[key] <= hi:
+                raise ConfigError("%s: watch.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
 
     @staticmethod
     def table(data, name):

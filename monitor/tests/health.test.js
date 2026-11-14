@@ -333,3 +333,14 @@ test("v16.8: Health shows the issues mailbox, amber after 2 days and red after 5
   delete d.issues;
   assert.equal(H.prepare(d).issues, null);
 });
+
+// ---- v16.8 (K1): a letter the watcher marked stuck, in red, while it still waits
+test("v16.8: Health shows a stuck letter in red", () => {
+  const d = sample();
+  d.now = "2026-10-12T12:00:00-04:00";
+  d.stuck = [{ agent: "vault", letter: "2026-10-12-orchestrator-a-question.md", pokes: 3, since: "2026-10-12T10:00:00-04:00" }];
+  assert.deepEqual(H.prepare(d).stuck,
+    ["stuck: vault has not answered 2026-10-12-orchestrator-a-question.md after 3 pokes · waiting 2 h"]);
+  delete d.stuck;
+  assert.deepEqual(H.prepare(d).stuck, []);
+});

@@ -166,6 +166,15 @@ class TestIssuesSeen(unittest.TestCase):
         self.assertIn("the millwright's morning summary", page, "the one other letter to the owner is named")
 
 
+class TestStuckInTheDigest(unittest.TestCase):
+    """v16.8 (K1): a letter `factory watch` marks stuck after its pokes reaches the vault as a letter, and the digest's
+    "Mail nobody serves" lists it."""
+
+    def test_the_digest_lists_them(self):
+        page = " ".join((REPO / "method" / "working-with-the-owner.md").read_text().split())
+        self.assertIn("and each letter `factory watch` reports stuck after its pokes (the agent, the letter, its age)", page)
+
+
 class TestHandoffNote(unittest.TestCase):
     """v16.7 (K3): a trade's startup reads its handoff note after its rules and before its inbox, and it writes the note
     when `factory fresh` asks, in the words the watcher sends."""

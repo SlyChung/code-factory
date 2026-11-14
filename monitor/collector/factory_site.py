@@ -21,7 +21,7 @@ class Site:
     def __init__(self, owner="owner", owner_name=None, roster=(), aliases=None, timezone="UTC", title="FLEET",
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
-                 waiting_stale_days=7, reads=None):
+                 waiting_stale_days=7, reads=None, pokes=None):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
@@ -45,6 +45,7 @@ class Site:
         self.outside = [tuple(o) for o in outside]
         self.waiting_stale_days = waiting_stale_days
         self.reads = reads                    # v16.8 (K2): <tools_dir>/watch/reads.jsonl, the read hook's first reads
+        self.pokes = pokes                    # v16.8 (K1): <tools_dir>/watch/pokes.jsonl, `factory watch`'s pokes
 
     def for_owner_re(self):
         """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
@@ -89,7 +90,8 @@ def from_config(config):
                 changelog=os.path.join(KIT, "CHANGELOG.md"), runs=config.layout.get("runs", "runs"),
                 outside=[(stem, a["type"], config.mailbox(stem)) for stem, a in config.agents.items() if a["type"] in LEFT_OUT],
                 waiting_stale_days=int(config.monitor.get("waiting_stale_days", 7)),
-                reads=config.at_root(os.path.join(config.layout["tools_dir"], "watch", "reads.jsonl")))
+                reads=config.at_root(os.path.join(config.layout["tools_dir"], "watch", "reads.jsonl")),
+                pokes=config.at_root(os.path.join(config.layout["tools_dir"], "watch", "pokes.jsonl")))
 
 
 def load_config(path=None):

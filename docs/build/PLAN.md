@@ -395,7 +395,7 @@ Built ahead, stacked on v16.6's local branch; moved onto `main` after v16.6 was 
 Built ahead, stacked on v16.7's local branch; moved onto `main` when v16.7 is merged. Answers the `issues` letter of
 11-07 on the pending list (K3).
 
-- [ ] K1 · `factory watch`'s mail pass and open-task pass; a letter stuck after three pokes on Health and in the
+- [x] K1 · `factory watch`'s mail pass and open-task pass; a letter stuck after three pokes on Health and in the
       digest; the Stop hook raises a letter again after `drain.resurface_minutes`.
 - [x] K2 · A letter's first read recorded by the read hook; the monitor tells unread from read.
 - [x] K3 · Pending is per test: an adoption order commits.

@@ -52,9 +52,12 @@ USAGE = """usage: factory <command> [arguments]
   deny <id> "<reason>"              refuse one; the sender gets the reason
   check vault [path ...] [--json]   check the vault, or those notes, against method/spec-system.md; read-only
   check citations [--json]          the vault's citations in every crew repository's tracked files; read-only
+  watch [--once [--dry-run]]        the owner-side loop: the fresh pass, and every 2 minutes the mail pass (an idle
+                                    agent with a letter waiting is poked) and the open pass (open tasks poke an idle
+                                    orchestrator); `factory up` starts it in its own tmux session
   fresh --once [--dry-run] | --watch
                                     restart an idle trade whose context is large, after its handoff note
-                                    (`factory up` starts --watch in its own tmux session)
+                                    (--watch: the same loop as `factory watch`)
   monitor devices [--revoke <name|all>]
                                     the monitor's remembered devices; --revoke works with the monitor stopped
 
@@ -79,7 +82,7 @@ def run(command, argv, prog=None):
         return 0
     if command == "init":
         return fleetagent.init_main(argv, prog or "factory init")
-    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor", "fresh"):
+    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor", "fresh", "watch"):
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
     try:
@@ -96,6 +99,9 @@ def run(command, argv, prog=None):
     if command == "fresh":               # v16.7 (K3): an idle, large trade starts fresh
         import fleetfresh
         return fleetfresh.main(argv)
+    if command == "watch":               # v16.8 (K1): no letter waits on an idle agent
+        import fleetwatch
+        return fleetwatch.main(argv)
     if command == "monitor":             # v16.4: the monitor's remembered devices
         import monitordevices
         return monitordevices.main(argv)

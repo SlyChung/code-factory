@@ -43,6 +43,7 @@ def settings(config, agent):
         "STATE_DIR": state_dir(drain["state_dir"]),
         "MAX_LISTED": int(drain["max_listed"]),
         "MAX_SURFACED": int(drain["max_surfaced"]),
+        "RESURFACE_SECONDS": int(drain["resurface_minutes"]) * 60,      # v16.8 (K1)
         "BROADCAST_DAYS": int(drain["broadcast_days"]),
         "HEADER_LINES": int(drain["header_lines"]),
         "LETTER_CAP": int(config.caps["letter"]),

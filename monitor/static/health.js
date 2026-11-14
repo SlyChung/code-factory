@@ -208,6 +208,10 @@
     if (P.failing && P.failing.length) b.main.appendChild(append(el("div", "hb-failing", null), P.failing.map(function (f) {
       return el("p", null, f);
     })));
+    // v16.8 (K1): a letter the watcher marked stuck, red
+    if (P.stuck && P.stuck.length) b.main.appendChild(append(el("div", "hb-issues red", null), P.stuck.map(function (f) {
+      return el("p", null, f);
+    })));
     // v16.8 (K4): the issues mailbox, amber from 2 days and red from 5
     if (P.issues) b.main.appendChild(append(el("div", "hb-issues" + (P.issues.tone ? " " + P.issues.tone : ""), null),
       [el("p", null, P.issues.text)]));
