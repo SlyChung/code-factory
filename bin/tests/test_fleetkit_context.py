@@ -104,5 +104,94 @@ class Verify(T.Kit):
         self.assertEqual(code, 0, out)
 
 
+class TradeWindowManifest(Verify):
+    """v16.7 (K1): upgrades/v16.7.toml gives each trade's settings the window factory.toml gives it today: 150,000 by
+    default, or the trade's own context when it names one (then already in place, and out of the window). Agents are
+    named by type only."""
+
+    def manifest(self):
+        with open(os.path.join(T.KIT, "upgrades", "v16.7.toml")) as h:
+            return h.read()
+
+    def test_the_manifest_names_trades_by_type_and_the_window_holds_only_those_not_in_place(self):
+        text = self.manifest()
+        self.assertIn('agents = "type:trade"', text)
+        self.assertNotIn("type:vault", text)
+        with open(self.toml) as h:
+            toml = h.read()
+        with open(self.toml, "w") as h:                    # readers names its own window: in place already
+            h.write(toml.replace('[agents.readers]\ntype = "trade"\n', '[agents.readers]\ntype = "trade"\ncontext = 500000\n'))
+        self.commit("v16.7", manifest=True, text=text)
+        self.at_release("v1")
+        self.do_the_changes()
+        for stem in self.agents():
+            self.settings(stem, 500000)                    # what every trade had before v16.7
+        code, out = self.kit_cmd("v16.7", "--yes")
+        self.assertEqual(code, 0, out)
+        paths = [p for p in self.window()["paths"] if p.endswith("settings.json")]
+        self.assertEqual(paths, [self.settings("builders", 500000)], "builders only: readers names 500000 itself")
+        self.settings("builders", 150000)                  # the millwright's change
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, out)
+
+
+class RecordFolded(Verify):
+    """v16.7 (K1), the fault the owner hit on 11-09: v15.4's window rewrote each agent's autoCompactWindow from "400000"
+    to 400000, but the settings record (<tools_dir>/fleet/settings/<stem>.json) still held the string, so a later
+    change of factory.toml read as a hand edit and `factory apply settings` wrote nothing. Verify, closing a window, now
+    folds every settings file the window wrote into its record."""
+
+    def config(self):
+        import factory_config
+        return factory_config.load(self.toml)
+
+    def apply_settings(self):
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        env.update(FACTORY_TOML=self.toml, PATH=self.fakes + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
+        import subprocess
+        r = subprocess.run([sys.executable, os.path.join(self.kit, "bin", "fleet-apply"), "settings", "--yes"],
+                           capture_output=True, text=True, env=env, timeout=120)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_a_window_edit_then_a_factory_toml_change_applies_as_one_diff(self):
+        import fleetsettings
+        with open(os.path.join(T.KIT, "upgrades", "v15.4.toml")) as h:
+            text = h.read()
+        self.commit("v15.4", manifest=True, text=text)
+        self.at_release("v1")
+        self.do_the_changes()
+        config = self.config()
+        for stem in config.agents:                        # what the kit wrote before v15.4: the window as a string
+            data = fleetsettings.desired(config, stem)
+            data["autoCompactWindow"] = str(data["autoCompactWindow"])
+            data = json.loads(fleetsettings.text_of(data).replace(T.KIT, self.kit))   # the toy's kit, as its init wrote
+            path = fleetsettings.settings_path(config, stem)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write(fleetsettings.text_of(data))
+            fleetsettings.write_record(config, stem, data)
+        code, out = self.kit_cmd("v15.4", "--yes")
+        self.assertEqual(code, 0, out)
+        for stem in config.agents:                        # the millwright's fix, inside the window
+            path = fleetsettings.settings_path(config, stem)
+            with open(path) as h:
+                data = json.load(h)
+            data["autoCompactWindow"] = int(data["autoCompactWindow"])
+            with open(path, "w") as h:
+                h.write(fleetsettings.text_of(data))
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, out)
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace('[agents.builders]\ntype = "trade"\n', '[agents.builders]\ntype = "trade"\ncontext = 300000\n'))
+        code, out = self.apply_settings()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("edited since the kit wrote them", out)
+        self.assertEqual(out.count("+  \"autoCompactWindow\": 300000"), 1, out)
+        with open(fleetsettings.settings_path(self.config(), "builders")) as h:
+            self.assertEqual(json.load(h)["autoCompactWindow"], 300000, "written")
+
+
 if __name__ == "__main__":
     unittest.main()

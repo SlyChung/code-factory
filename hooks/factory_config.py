@@ -136,7 +136,7 @@ TYPE_DEFAULTS = {
     "vault": ("opus", 400000),
     "orchestrator": ("sonnet", 400000),
     "inspector": ("sonnet", 400000),
-    "trade": ("sonnet", 500000),
+    "trade": ("sonnet", 150000),      # v16.7 (K1): its main session coordinates; its subagents read
     "millwright": ("sonnet", 400000),
 }
 

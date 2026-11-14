@@ -1120,6 +1120,22 @@ def window_releases(path):
     return found if isinstance(found, list) and found else [data.get("release")]
 
 
+def fold_settings(config, changes, failures):
+    """v16.7 (K1): the window wrote these settings files, so they are now what the kit last wrote: each one read back
+    is folded into its record (<tools_dir>/fleet/settings/<stem>.json). Without this a window's edit (v15.4's
+    "400000" to 400000) left the record behind, and the next change of factory.toml read as a hand edit."""
+    import fleetsettings
+    wrote = {os.path.realpath(c["path"]) for c in changes if c["path"] not in failures}
+    for stem in config.agents:
+        path = fleetsettings.settings_path(config, stem)
+        if os.path.realpath(path) not in wrote:
+            continue
+        data, problem = fleetsettings.load(path)
+        if problem is None:
+            fleetsettings.write_record(config, stem, data)
+            print("  rec  %-14s the settings record now holds what the window wrote" % stem)
+
+
 def verify(argv, ctx, config):
     refuse = lib().refuse
     path = window_path(config)
@@ -1198,6 +1214,8 @@ def verify(argv, ctx, config):
             print("  FAIL %-14s %s" % (stem, wrong))
             failures.append("%s autoCompactWindow" % stem)
     import fleetsettings                     # v14 (K5): settings that differ from what factory.toml gives, as diffs
+    if window and release:
+        fold_settings(config, changes, failures)
     fleetsettings.report(config)
     if window:
         os.remove(path)

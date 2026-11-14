@@ -121,6 +121,23 @@ class TestDefaults(ConfigCase):
                 os.environ[factory_config.ENV] = old
 
 
+class TradeWindow(ConfigCase):
+    """v16.7 (K1): a trade's main session coordinates and its subagents do the heavy reading, so trades default to a
+    150,000-token window; the core agents stay at 400,000; an agent's own context still wins."""
+
+    def test_a_trade_defaults_to_150k_and_the_core_agents_to_400k(self):
+        c = self.load('[agents.builders]\ntype = "trade"\n[agents.keeper]\ntype = "vault"\n'
+                      '[agents.orchestrator]\ntype = "orchestrator"\n[agents.inspector]\ntype = "inspector"\n'
+                      '[agents.wright]\ntype = "millwright"\n')
+        self.assertEqual(c.agents["builders"]["context"], 150000)
+        for stem in ("keeper", "orchestrator", "inspector", "wright"):
+            self.assertEqual(c.agents[stem]["context"], 400000, stem)
+
+    def test_an_agent_s_own_context_still_wins(self):
+        c = self.load('[agents.builders]\ntype = "trade"\ncontext = 500000\n')
+        self.assertEqual(c.agents["builders"]["context"], 500000)
+
+
 class TestRefusals(ConfigCase):
     def assertRefused(self, agents, fragment):
         with self.assertRaises(factory_config.ConfigError) as caught:

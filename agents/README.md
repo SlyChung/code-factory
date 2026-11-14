@@ -63,7 +63,7 @@ From the BRIEF. A project changes them per agent in `factory.toml`.
 | vault | opus | 400000 |
 | orchestrator | sonnet | 400000 |
 | inspector | sonnet | 400000 |
-| trade | sonnet | 500000 |
+| trade | sonnet | 150000 |
 | millwright | sonnet | 400000 |
 
 ## A trade's subagents
