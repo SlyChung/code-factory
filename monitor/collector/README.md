@@ -467,7 +467,10 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
   last task's end, else its state's start; a working agent is never called idle). `activity`: the ledger's activity for its last active minute in words, with the first and
   last minutes of that run (same activity, no more than 5 minutes apart), from the last 6 hours. A subagent's line is
   its parent's task line (task, order, stage) with its own activity. Only IDs, words and times: never a path, a letter's text or a tool's arguments.
-  Without the board (`--no-board`) there is no line. The session's own task (`task`) is unchanged.
+  Without the board (`--no-board`) there is no line. The session's own task (`task`) is unchanged. v16.7 (K3): `fresh`
+  `{at, from}` when `factory fresh` restarted the agent in the last hour, from its log (`<tools_dir>/fresh/fresh.jsonl`,
+  read, never written), and the history keeps each lane as it stands (`lanes_now`: name, kind, parent, state, context
+  tokens, last call, time) for that owner-side watcher, which reads the database read-only.
 
 ## The board (v11)
 

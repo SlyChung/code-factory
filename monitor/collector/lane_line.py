@@ -18,6 +18,7 @@ A subagent's line is its parent's task line (task, order, stage), with its own a
 its name). Nothing here reads a letter's text, a path, a file name other than a letter's own, a tool's arguments or a
 command: the plugin sends none, and the line carries only IDs, words and times.
 """
+import json
 import os
 import sys
 
@@ -29,7 +30,8 @@ if _hooks not in sys.path:
 import efficiency_records  # noqa: E402
 import mailnames  # noqa: E402
 
-KEYS = ("task", "wo", "stage", "activity", "activity_since", "activity_last", "letter", "run", "idle_since")
+KEYS = ("task", "wo", "stage", "activity", "activity_since", "activity_last", "letter", "run", "idle_since", "fresh")
+FRESH_SECONDS = 3600.0          # v16.7 (K3): a lane restarted fresh within this long says so
 TASK_KINDS = ("trade", "orchestrator", "vault")
 IDLE_STATES = ("idle", "offline")       # the states "idle since" is said of
 LEDGER_SECONDS = 6 * 3600.0     # how far back the ledger is read for an agent's last active minute
@@ -67,8 +69,28 @@ def _letter(name):
     return {"slug": slug, "sender": p["sender"]}
 
 
+def fresh_of(path):
+    """v16.7 (K3): {agent: {t, context_before}}, each agent's last restart in `factory fresh`'s log
+    (<tools_dir>/fresh/fresh.jsonl); {} with no log. A line that is not JSON, or not a restart, is passed over."""
+    out = {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(e, dict) and e.get("outcome") == "restarted" and isinstance(e.get("agent"), str) \
+                        and isinstance(e.get("t"), (int, float)):
+                    if e["agent"] not in out or e["t"] >= out[e["agent"]]["t"]:
+                        out[e["agent"]] = {"t": e["t"], "context_before": e.get("context_before")}
+    except OSError:
+        return {}
+    return out
+
+
 def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=(), waiting=(), ledger=(), conformance=None,
-          now=0.0, iso=str):
+          now=0.0, iso=str, fresh=None):
     """agents: the fleet's agent objects; active: {agent: [(start, end, task)]} (efficiency_records); tasks: {task:
     {state, orders}} (the vault's board); roster: {stem: type}; work_packages: [{box, tasks, ask, t}] (the records'
     letters); inbox: [{box, name}] for each letter still in a mailbox (not handled); waiting: the run queue's waiting
@@ -135,6 +157,9 @@ def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=
         line["activity"] = words
         line["activity_since"] = iso(first * 60.0) if first is not None else None
         line["activity_last"] = iso(last * 60.0) if last is not None else None
+        f = (fresh or {}).get(a.get("name")) if a.get("kind") != "subagent" else None
+        line["fresh"] = ({"at": iso(f["t"]), "from": f.get("context_before")}
+                         if f and 0 <= now - f["t"] < FRESH_SECONDS else None)
         out[a["id"]] = line
     return out
 

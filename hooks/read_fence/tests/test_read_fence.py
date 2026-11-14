@@ -382,3 +382,26 @@ class TheOwnersDevicesFile(ReadFence):
     def test_the_rest_of_tools_dir_is_as_before(self):
         self.allowed("orchestrator", "Read", {"file_path": self.P("_tools/fleet/registry.json")})
         self.allowed("shop", "Bash", {"command": "cat %s" % self.P("_tools/fleet/registry.json")})
+
+
+class TheHandoffNote(ReadFence):
+    """v16.7 (K3): a trade's handoff note, <agent dir>/.factory/handoff.md, is its own: it reads it at startup; no other
+    agent reads it, by a read tool or a command that names it."""
+
+    def setUp(self):
+        super().setUp()
+        self.note = self.P("shop/.factory/handoff.md")
+        os.makedirs(os.path.dirname(self.note), exist_ok=True)
+        with open(self.note, "w") as h:
+            h.write("waiting on the inspector's verdict; next, the code stage for clock-t4\n")
+
+    def test_its_owner_reads_it(self):
+        self.allowed("shop", "Read", {"file_path": self.note})
+        self.allowed("shop", "Bash", {"command": "cat %s" % self.note})
+
+    def test_no_other_agent_reads_it(self):
+        for agent in ("store", "orchestrator", "inspector", "millwright", "vault"):
+            with self.subTest(agent=agent):
+                self.refused(agent, "Read", {"file_path": self.note}, "HANDOFF")
+                code, err = self.run_hook(agent, "Bash", {"command": "cat %s" % self.note})
+                self.assertEqual(code, 2, err)

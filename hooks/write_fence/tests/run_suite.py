@@ -1566,10 +1566,23 @@ def v16_5():
     set_window(None)
 
 
+def v16_7():
+    """v16.7 (K3): a trade's handoff note, <agent dir>/.factory/handoff.md, is its own lane's: it writes it; no other
+    agent does, by any tool."""
+    note = P("builders/.factory/handoff.md")
+    W("v16.7 a trade writes its own handoff note", "builders", note, 0)
+    W("v16.7 and edits it", "builders", note, 0, tool="Edit")
+    for agent in AGENTS:
+        if agent == "builders":
+            continue
+        W("v16.7 no other agent writes it", agent, note, 2)
+        B("v16.7 nor by Bash", agent, "echo note > %s" % note, 2)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

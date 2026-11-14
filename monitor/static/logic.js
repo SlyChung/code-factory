@@ -373,6 +373,15 @@
       }
       tail.push({ text: on.activity + dur });
     }
+    // v16.7 (K3): restarted fresh in the last hour, by `factory fresh`
+    if (on.fresh && on.fresh.at) {
+      var ft = Date.parse(on.fresh.at);
+      if (isFinite(ft)) {
+        var fd = new Date(ft + (offsetMin || 0) * 60000);
+        tail.push({ text: "fresh " + pad(fd.getUTCHours()) + ":" + pad(fd.getUTCMinutes()) +
+          (on.fresh.from ? ", from " + Math.round(on.fresh.from / 1000) + "k" : "") });
+      }
+    }
     tail.forEach(function (p) { sep(); parts.push(p); });
     if (!parts.length) return null;
     return { parts: parts, text: parts.map(function (p) { return p.text; }).join("") };

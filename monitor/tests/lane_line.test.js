@@ -51,3 +51,10 @@ test("no line from the collector: nothing (an older collector, or the board off)
   assert.equal(laneLine(undefined, NOW, 0), null);
   assert.equal(laneLine(null, NOW, 0), null);
 });
+
+test("v16.7 (K3): a lane restarted fresh in the last hour says so, after the rest of its line", () => {
+  const on = Object.assign(base(), { task: "clock-t4", fresh: { at: "2026-11-09T21:40:00+00:00", from: 184000 } });
+  assert.equal(words(laneLine(on, NOW, 0)), "clock-t4 · fresh 21:40, from 184k");
+  const idle = Object.assign(base(), { idle_since: "2026-11-09T21:41:00+00:00", fresh: { at: "2026-11-09T21:40:00+00:00", from: 90000 } });
+  assert.equal(words(laneLine(idle, NOW, 0)), "idle since 21:41 · fresh 21:40, from 90k");
+});

@@ -19,6 +19,9 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
 - **The orchestrator, the inspector and the millwright** read everything, but one file.
 - **No agent** reads the monitor's remembered devices, <tools_dir>/monitor/devices.json (v16.4, OWNER_FILE): not by a
   read tool, not a search of a folder that holds it, not a command whose text names it.
+- **No agent but its owner** reads an agent's handoff note, <agent dir>/.factory/handoff.md (v16.7, HANDOFF): not by a
+  read tool, not a command whose text names it. A search of a folder that holds one is not refused: the note holds only
+  its owner's in-flight reasoning, and refusing it would refuse every search of the project.
 
 Usage: hook.py (--agent NAME | --managed [--strict]) [--config FACTORY_TOML] [--tmp-dir DIR]
 """
@@ -40,7 +43,9 @@ RULES = {
     "VAULT_BASH": "the vault's Bash runs only the commands on its allowed list, with nothing computed at run time",
     "OVERLAY": "a trade reads its own overlay and no other agent's",
     "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json) are the owner's: no agent reads them",
+    "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
 }
+HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/fleetfresh.py writes it
 OWNER_FILES = ("monitor/devices.json",)     # v16.4: below tools_dir
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
 
@@ -229,6 +234,8 @@ class Reader:
         self.others = sorted(os.path.join(self.roots, stem + ".md") for stem in config.agents if stem != agent)
         tools = os.path.realpath(config.at_root(config.layout["tools_dir"]))
         self.owner_files = [os.path.join(tools, rel) for rel in OWNER_FILES]
+        self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
+                               for stem, a in config.agents.items() if stem != agent)
         # the vault check's two names: `factory` on the PATH (install.sh) and the kit's own bin/factory
         self.factory = {"factory"} | ({os.path.join(os.path.realpath(kit), "bin", "factory")} if kit else set())
 
@@ -244,6 +251,8 @@ class Reader:
     def judge_path(self, literal, real, recursive, content=True):
         """Raises Refusal when this agent may not read the path (recursive: a search or listing that descends into it)."""
         for path in (literal, real):
+            if path in self.handoffs:                  # v16.7: another agent's handoff note
+                raise Refusal("HANDOFF", "%s is another agent's handoff note" % path)
             for owned in self.owner_files:             # v16.4: every agent, whatever its kind
                 if path == owned or (content and recursive and under(owned, path) and os.path.exists(owned)):
                     raise Refusal("OWNER_FILE", "%s %s %s, the owner's record of the monitor's devices" % (

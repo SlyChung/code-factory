@@ -230,6 +230,8 @@ class HistoryStore:
                     PRIMARY KEY(minute, agent, sub, model, activity, task)) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS ledger_tools(minute INTEGER NOT NULL, agent TEXT NOT NULL, sub TEXT NOT NULL,
                     tool TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(minute, agent, sub, tool)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS lanes_now(id TEXT PRIMARY KEY, kind TEXT, parent TEXT, state TEXT,
+                    context_tokens INTEGER, last_call REAL, t REAL);
                 CREATE TABLE IF NOT EXISTS base_days(day TEXT NOT NULL, measure TEXT NOT NULL, n REAL NOT NULL,
                     backfilled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, measure)) WITHOUT ROWID;
             """)
@@ -368,6 +370,8 @@ class HistoryStore:
                     t = _ts(data.get("t"))
                     self._call(data["id"], now if t is None else t)
                     self._ledger_call(data["id"], now if t is None else t, data.get("activity"), data.get("tool"))
+                    self.ops.append(("INSERT INTO lanes_now(id, last_call, t) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
+                                     "SET last_call = excluded.last_call", (data["id"], now if t is None else t, now)))
                 elif event == "session_start" and isinstance(data, dict) and isinstance(data.get("id"), str):
                     t = _ts(data.get("t"))
                     self._session_start(data["id"], now if t is None else t, data.get("start") is True)
@@ -399,6 +403,12 @@ class HistoryStore:
             self.ops.append(("INSERT OR IGNORE INTO runs(key, row, parent, name, t0, t1, calls, w, outcome, title) "
                              "VALUES (?, ?, ?, ?, ?, NULL, 0, 0, 'live', ?)", (key, aid, a.get("parent"), a.get("name"), t0, title)))
         self._state(aid, display_state(a, now), now)
+        # v16.7 (K3): each lane as it stands now, for `factory fresh` (an owner-side watcher, reading this file)
+        ctx = a.get("context_tokens") if isinstance(a.get("context_tokens"), int) else None
+        self.ops.append(("INSERT INTO lanes_now(id, kind, parent, state, context_tokens, t) VALUES (?, ?, ?, ?, ?, ?) "
+                         "ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, parent = excluded.parent, state = excluded.state, "
+                         "context_tokens = excluded.context_tokens, t = excluded.t",
+                         (aid, a.get("kind"), a.get("parent"), display_state(a, now), ctx, now)))
         self._tokens(c, aid, a, now)
         self._no_usage(c, aid, a, now)
         if self.keep_titles:
@@ -555,6 +565,7 @@ class HistoryStore:
 
     def _removed(self, aid, now):
         self.relearned.discard(aid)
+        self.ops.append(("DELETE FROM lanes_now WHERE id = ?", (aid,)))
         key = self.live.pop(aid, None)
         if key:
             self.ops.append(("UPDATE runs SET t1 = ?, outcome = 'done' WHERE key = ?", (now, key)))

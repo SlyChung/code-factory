@@ -268,6 +268,19 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 | --- | --- | --- |
 | `auto_deny_invalid` | true | An invalid run request, untouched for 10 seconds, is denied with its problem and fix when the console or `factory runs --list` reads it, its letter filed as any denial's, logged as `factory deny (auto)`. False: the console keeps it and pre-fills the same reason in the Deny prompt. A valid request is never denied on its own. |
 
+## `[fresh]` (`factory fresh`, v16.7)
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `enabled` | true | `factory up` (bare) starts `factory fresh --watch` in its own tmux session (`<prefix>fresh`); a bare `factory down` stops it first. |
+| `agents` | every agent of type `trade` | The agents the watcher restarts; name a core agent here to opt it in. |
+| `threshold` | 80000 | A context over this many tokens is large. A whole number from 1000 to 1000000. |
+| `idle_minutes` | 5 | No tool call for this long is idle. A whole number from 1 to 1440. |
+
+An agent restarts fresh only when its session is running, idle and large, its inbox empty, no subagent of it running
+and no request it filed running. It writes `.factory/handoff.md` first (3 minutes at most), a letter that arrives
+meanwhile cancels the restart, and each attempt is one line in `<tools_dir>/fresh/fresh.jsonl`.
+
 ## `[ops]` (the `fleet-*` commands)
 
 | Key | Default | ELIOT |

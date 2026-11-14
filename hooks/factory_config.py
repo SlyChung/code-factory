@@ -122,6 +122,14 @@ DEFAULTS = {
         "public_host": None,
         "device_days": 90,
     },
+    # v16.7 (K3): `factory fresh` restarts an agent fresh when it is idle (idle_minutes) and its context is large
+    # (threshold); agents: the agents it watches (None: every trade)
+    "fresh": {
+        "enabled": True,
+        "agents": None,
+        "threshold": 80000,
+        "idle_minutes": 5,
+    },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     "runs": {
         "auto_deny_invalid": True,
@@ -311,6 +319,16 @@ class Config:
         if len(millwrights) > 1:
             raise ConfigError("%s: more than one millwright (%s); the issues mailbox has one reader" % (self.path, ", ".join(millwrights)))
         self.millwright = millwrights[0] if millwrights else None
+        self.fresh = self.section(data, "fresh")             # v16.7 (K3)
+        f = self.fresh
+        if not isinstance(f.get("enabled"), bool):
+            raise ConfigError("%s: fresh.enabled is true or false" % self.path)
+        for key, lo, hi in (("threshold", 1000, CONTEXT_MAX), ("idle_minutes", 1, 1440)):
+            if type(f.get(key)) is not int or not lo <= f[key] <= hi:
+                raise ConfigError("%s: fresh.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
+        if f.get("agents") is not None and (not isinstance(f["agents"], list)
+                                            or any(a not in self.agents for a in f["agents"])):
+            raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every trade)" % self.path)
 
     @staticmethod
     def table(data, name):

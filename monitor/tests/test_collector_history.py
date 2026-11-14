@@ -161,7 +161,9 @@ class DataRule(Base):
                        "calls", "starts", "weighted_only", "w", "no_usage", "est"],    # v16.7 (K2): two counts
             "ledger_tools": ["minute", "agent", "sub", "tool", "n"],
             # v15 (K8): a day's count of a named measure (base_measures.py)
-            "base_days": ["day", "measure", "n", "backfilled"]})
+            "base_days": ["day", "measure", "n", "backfilled"],
+            # v16.7 (K3): each lane now, for `factory fresh`: an agent's name, kind, parent, state, a count and two times
+            "lanes_now": ["id", "kind", "parent", "state", "context_tokens", "last_call", "t"]})
 
 
 class Retention(Base):
