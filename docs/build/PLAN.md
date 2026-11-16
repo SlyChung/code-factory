@@ -435,7 +435,7 @@ Stacked on v17.1 (#22) until it merges. Monitor only: no agent's files change, s
       agent with its URL.
 - [x] K2 · "By release": one row per install, by the record's timestamp; sortable, per agent, a column picker, CSV.
 - [x] K3 · The Design screen.
-- [ ] Release: the CHANGELOG's v17.2 entry.
+- [x] Release: the CHANGELOG's v17.2 entry.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 

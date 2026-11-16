@@ -523,6 +523,45 @@ class TestChangelogV16_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
+class TestChangelogV17_2(unittest.TestCase):
+    """v17.2: the Efficiency screen by activity, a table per release, and a Design screen. Monitor only: no agent's
+    files change, so there is no upgrades/v17.2.toml."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.2\n", 1)[1].split("\n## v17.1\n", 1)[0] if "\n## v17.2\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.2", "2026-11-16")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-16 factory: v17\.2 \| The Efficiency screen by activity, a table per release, and a "
+                               r"Design screen \| kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.2 section above ## v17.1")
+        for heading in ("### What v17.2 is", "### Defaults taken, each reversible", "### Upgrading from v17.1"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("`stacked | lines`", "lines by default", "activity_by_agent", "by agent", "top five", "others",
+                       "#/efficiency?activity=", "by release", "installs record", "two installs on one day", "<1 day",
+                       "judge_min", "overhead and gaps per requirement hidden", "csv", "the vault's notes", "design screen",
+                       "/api/design", "catch rate", "keeps getting through", "two phases", "open questions", "next goal",
+                       "never a note's body", "#/design?goal=", "no `upgrades/v17.2.toml`", "`factory apply kit v17.2`",
+                       "`factory verify`", "restart the monitor"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest(self):
+        self.assertFalse((UPGRADES / "v17.2.toml").exists())
+
+
 class TestChangelogV17_1(unittest.TestCase):
     """v17.1: design gaps counted and hunted, inboxes that empty themselves, a reply from the dashboard. Every agent
     type's charter changes, so upgrades/v17.1.toml names the five types: each reads its charter through its CLAUDE.md's
