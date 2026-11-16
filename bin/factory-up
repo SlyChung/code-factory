@@ -263,6 +263,10 @@ stop_one() {
 # v16.7 (K3), v16.8 (K1): `factory watch` (its fresh, mail and open passes) in its own tmux session, given as the
 # session's command (never typed into it)
 start_watch() {
+  # v17 (K1): v16.7 ran this loop as <prefix>fresh; one left from that install is stopped first, never run beside it
+  if session_up "${SESSION_PREFIX}fresh"; then
+    tmux kill-session -t "${SESSION_PREFIX}fresh" 2>/dev/null && printf 'x  watcher stopped (%s)\n' "${SESSION_PREFIX}fresh"
+  fi
   [ "${WATCH:-0}" = 1 ] || return 0
   local s="${SESSION_PREFIX}watch"
   if session_up "$s"; then printf '=  watcher already up\n'; return 0; fi

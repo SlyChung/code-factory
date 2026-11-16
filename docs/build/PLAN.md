@@ -405,6 +405,15 @@ Built ahead, stacked on v16.7's local branch; moved onto `main` after v16.7 was 
 - [x] K7 · A time on every letter's `Date:` line.
 - [x] Release: the CHANGELOG's v16.8 entry.
 
+## v17 · The release ELIOT installs, carrying v16.1 to v16.8 (claude_code_dev's V17-BRIEF, 2026-11-14)
+
+On `main` at `6e7e45c` (after v16.8). No feature: one upgrading list, a test of the catch-up, the loose ends joined.
+
+- [x] K1 · The catch-up from v16, as a test; each change already in place said per agent; a leftover `<prefix>fresh`
+      stopped by `factory up`.
+- [ ] K2 · Loose ends across the eight releases.
+- [ ] K3 · The CHANGELOG's v17 entry.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
