@@ -12,7 +12,7 @@ costs less than the next call on the old one. The rule, for each agent fresh.age
 Then: one line to its session ("Write your handoff note now, then stop."), through the same tmux channel `factory`
 pokes an agent by; the note's change awaited (NOTE_WAIT, 3 minutes); the clear conditions checked again (a letter that
 arrived meanwhile cancels the restart, and the note stays for next time); `factory restart <agent>`; one line in
-<tools_dir>/fresh/fresh.jsonl (agent, the time, context before, the note's size, the outcome).
+<tools_dir>/watch/fresh.jsonl (agent, the time, context before, the note's size, the outcome).
 
 The lanes are read from the monitor's history database (monitor.history_db), read-only: the same agents, contexts and
 calls the monitor's lanes show, kept there by the collector's history store (its lanes_now table).
@@ -34,7 +34,7 @@ KIT = os.path.dirname(BIN)
 LINE = "Write your handoff note now, then stop."
 NOTE = os.path.join(".factory", "handoff.md")
 NOTE_WAIT = 180.0          # seconds the watcher waits for the note to change
-LOG = os.path.join("fresh", "fresh.jsonl")
+LOG = os.path.join("watch", "fresh.jsonl")      # v17 (K2): the loop's one folder, beside pokes.jsonl and reads.jsonl
 SUB_LIVE = 600.0           # a subagent's lane seen this recently and working counts as running
 
 

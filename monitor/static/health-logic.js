@@ -51,6 +51,7 @@
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
       failing: failingLines(doc.failing), vault: vaultLines(doc), noTokens: noTokenLines(doc.calls_without_tokens),
       issues: issuesLine(doc.issues), stuck: stuckLines(doc.stuck, doc.now),
+      signals: signals(doc),
       // v15.3 (K2): a decision note whose factory: line names a release the record never installed
       notInstalled: (doc.notInstalled || []).map(function (n) { return "a note for a release not installed: " + n.short + " (" + n.d + ")"; }) };
   }
@@ -91,6 +92,20 @@
       return "stuck: " + s.agent + " has not answered " + s.letter + " after " + s.pokes + " pokes" +
         (h === null || isNaN(h) ? "" : " \u00b7 waiting " + (h >= 48 ? Math.floor(h / 24) + " d" : h + " h"));
     });
+  }
+  // v17 (K2): the signals the point releases added, in one list, most urgent first: a part of the collector that keeps
+  // failing (what follows may be stale), letters stuck after the watcher's pokes, the issues mailbox by age, calls without
+  // tokens, then the vault's decision notes and citations. [{kind, tone, text}]; [] when there is nothing to say.
+  function signals(doc) {
+    var out = [];
+    function add(kind, tone, lines) { lines.forEach(function (t) { out.push({ kind: kind, tone: tone, text: t }); }); }
+    add("failing", "red", failingLines(doc.failing));
+    add("stuck", "red", stuckLines(doc.stuck, doc.now));
+    var issues = issuesLine(doc.issues);
+    if (issues) out.push({ kind: "issues", tone: issues.tone, text: issues.text });
+    add("noTokens", "amber", noTokenLines(doc.calls_without_tokens));
+    add("vault", "", vaultLines(doc));
+    return out;
   }
   // v15.1: the collector's parts that keep failing: "efficiency: failing since 2026-11-05 14:02, TypeError" (the type only)
   function failingLines(list) {

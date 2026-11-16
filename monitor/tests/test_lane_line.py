@@ -215,7 +215,7 @@ if __name__ == "__main__":
 
 class FreshMark(unittest.TestCase):
     """v16.7 (K3): a lane restarted fresh in the last hour says so ("fresh 21:52, from 184k"), from the watcher's own
-    log, <tools_dir>/fresh/fresh.jsonl, which the collector reads and never writes."""
+    log, <tools_dir>/watch/fresh.jsonl, which the collector reads and never writes."""
 
     def build(self, fresh):
         return lane_line.build([agent("parcels")], roster=ROSTER, now=NOW, iso=iso, fresh=fresh)["parcels"]

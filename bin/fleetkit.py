@@ -993,6 +993,8 @@ def apply_release(argv, ctx, config):
         print("  no manifest changes: no window, no millwright")
     if changes and in_place:
         print("  %d change(s) already in place, left out of the window" % len(in_place))
+    for c in in_place:                    # v17 (K1): each change already as asked, said, never a window with nothing to do
+        print("    %-14s %s  already as asked (%s)" % (c["agent"], c["path"], c["what"]))
     confirm(yes, "Install %s?" % release)
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),

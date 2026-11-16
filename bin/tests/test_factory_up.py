@@ -216,6 +216,17 @@ class TestUp(Sandbox):
         self.run_up("up")
         self.assertIn("toy-watch", self.sessions(), "one pass on is enough")
 
+    def test_a_leftover_v16_7_fresh_session_is_stopped_not_doubled(self):
+        # v17 (K1): a factory that ran v16.7 has its watcher in <prefix>fresh; v16.8 renamed it <prefix>watch. A bare up
+        # stops the old one before it starts the new, so one loop pokes and restarts, never two.
+        with open(os.path.join(self.sb, "sessions"), "w") as h:
+            h.write("toy-fresh\n")
+        code, out, err = self.run_up("up")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("toy-fresh", self.sessions())
+        self.assertEqual(self.sessions().count("toy-watch"), 1)
+        self.assertIn("watcher stopped (toy-fresh)", out)
+
     def test_bare_down_stops_the_watcher(self):
         self.run_up("up")
         self.run_up("down")

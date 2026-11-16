@@ -204,20 +204,10 @@
     clear(b.main);
     var cols = H.columns(P, W), sel = P.ups.filter(function (u) { return u.d === S.sel; })[0] || null;
     var cmp = sel ? H.comparison(P, sel) : null;
-    // v15.1: a collector part that keeps failing, first, so the owner need not read the terminal to learn of it
-    if (P.failing && P.failing.length) b.main.appendChild(append(el("div", "hb-failing", null), P.failing.map(function (f) {
-      return el("p", null, f);
-    })));
-    // v16.8 (K1): a letter the watcher marked stuck, red
-    if (P.stuck && P.stuck.length) b.main.appendChild(append(el("div", "hb-issues red", null), P.stuck.map(function (f) {
-      return el("p", null, f);
-    })));
-    // v16.8 (K4): the issues mailbox, amber from 2 days and red from 5
-    if (P.issues) b.main.appendChild(append(el("div", "hb-issues" + (P.issues.tone ? " " + P.issues.tone : ""), null),
-      [el("p", null, P.issues.text)]));
-    // v16.7 (K2): calls the plugin saw with no usage, so a day of calls with no tokens is never read as a quiet day
-    if (P.noTokens && P.noTokens.length) b.main.appendChild(append(el("div", "hb-failing", null), P.noTokens.map(function (f) {
-      return el("p", null, f);
+    // v17 (K2): the signals in one block, most urgent first (health-logic.js signals): a part that keeps failing, stuck
+    // letters, the issues mailbox by age, calls without tokens, the vault's decision notes and citations
+    if (P.signals.length) b.main.appendChild(append(el("div", "hb-signals", null), P.signals.map(function (sg) {
+      return el("p", "hb-sig " + sg.kind + (sg.tone ? " " + sg.tone : ""), sg.text);
     })));
     append(b.main, [headline(P, W), daily(P, W, cols, sel, cmp),
       append(el("div", "hb-duo"), [routingPanel(P, W), conventionsPanel(P, W)]), upgradesPanel(P, sel),
@@ -621,7 +611,6 @@
       sec.appendChild(kb);
     }
     (P.notInstalled || []).forEach(function (t) { sec.appendChild(el("div", "hb-kit-m", t)); });   // v15.3
-    (P.vault || []).forEach(function (t) { sec.appendChild(el("div", "hb-kit-m hb-vault", t)); });  // v16.2
     var ug = el("div", "ug"), list = el("div", "ulist");
     P.ups.slice().reverse().forEach(function (u) {
       var tg = H.tagOf(u), on = sel && u.d === sel.d;

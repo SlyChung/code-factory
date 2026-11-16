@@ -280,7 +280,7 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 
 An agent restarts fresh only when its session is running, idle and large, its inbox empty, no subagent of it running
 and no request it filed running. It writes `.factory/handoff.md` first (3 minutes at most), a letter that arrives
-meanwhile cancels the restart, and each attempt is one line in `<tools_dir>/fresh/fresh.jsonl`.
+meanwhile cancels the restart, and each attempt is one line in `<tools_dir>/watch/fresh.jsonl`.
 
 ## `[watch]` (`factory watch`, v16.8)
 

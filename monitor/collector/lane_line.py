@@ -71,7 +71,7 @@ def _letter(name):
 
 def fresh_of(path):
     """v16.7 (K3): {agent: {t, context_before}}, each agent's last restart in `factory fresh`'s log
-    (<tools_dir>/fresh/fresh.jsonl); {} with no log. A line that is not JSON, or not a restart, is passed over."""
+    (<tools_dir>/watch/fresh.jsonl); {} with no log. A line that is not JSON, or not a restart, is passed over."""
     out = {}
     try:
         with open(path, encoding="utf-8", errors="replace") as handle:

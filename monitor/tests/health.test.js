@@ -344,3 +344,27 @@ test("v16.8: Health shows a stuck letter in red", () => {
   delete d.stuck;
   assert.deepEqual(H.prepare(d).stuck, []);
 });
+
+// ---- v17 (K2): the signals the point releases added sit in one place, most urgent first, not one block per release
+test("v17: Health's signals are one list, most urgent first", () => {
+  const d = sample();
+  d.now = "2026-10-12T12:00:00-04:00";
+  d.failing = [{ source: "efficiency", since: "2026-10-12T09:00:00-04:00", error: "TypeError" }];
+  d.stuck = [{ agent: "vault", letter: "2026-10-12-orchestrator-a.md", pokes: 3, since: "2026-10-12T10:00:00-04:00" }];
+  d.issues = { count: 2, oldest_days: 3 };
+  d.calls_without_tokens = [{ day: "2026-10-11", agent: "vault", n: 12 }];
+  d.decisions = { notes: 4, defaulted: 1, no_by: 0 };
+  d.citations = 0;
+  const s = H.prepare(d).signals;
+  assert.deepEqual(s.map((x) => [x.kind, x.tone]), [["failing", "red"], ["stuck", "red"], ["issues", "amber"],
+    ["noTokens", "amber"], ["vault", ""], ["vault", ""]]);
+  assert.equal(s[0].text, "efficiency: failing since 2026-10-12 09:00, TypeError");
+  assert.match(s[4].text, /1 by the marked default \(by: vault\)/);
+  assert.deepEqual(H.prepare(sample()).signals, [], "nothing to say: no list");
+});
+
+test("v17: health.js draws the signals in one block, and no longer one block per release", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "health.js"), "utf8");
+  assert.match(src, /P\.signals/);
+  for (const old of ["P.failing", "P.noTokens", "P.stuck", "P.issues", "P.vault"]) assert.ok(!src.includes(old), old);
+});

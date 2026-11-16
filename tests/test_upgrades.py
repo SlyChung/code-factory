@@ -7,6 +7,7 @@ the manifest asks for, so `factory verify` would pass on it, and an older factor
 import os
 import shutil
 import subprocess
+import re
 import sys
 import tempfile
 import tomllib
@@ -520,6 +521,90 @@ class TestChangelogV16_1(unittest.TestCase):
 
     def test_no_manifest_for_v16_1(self):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
+
+
+class TestChangelogV17(unittest.TestCase):
+    """v17: the release the first factory installs, carrying v16.1 to v16.8. No agent's settings change beyond v16.7's
+    manifest, which the catch-up finds in place, so there is no upgrades/v17.toml."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17\n", 1)[1].split("\n## v16.8\n", 1)[0] if "\n## v17\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17", "2026-11-16")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-16 factory: v17 \| The release the first factory installs, carrying v16\.1 to "
+                               r"v16\.8 \| kind: not mail \(kit\) \| status: in force$")
+
+    def test_one_line_per_point_release_the_defaults_and_one_upgrading_list(self):
+        self.assertTrue(self.entry, "a ## v17 section above ## v16.8")
+        self.assertIn("v17: the release ELIOT installs, carrying v16.1 to v16.8.", self.flat)
+        for heading in ("### What v17 carries", "### What v17 adds", "### Defaults taken, each reversible",
+                        "### Upgrading from v16"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for release in ["v16.%d" % n for n in range(1, 9)]:
+            with self.subTest(release=release):
+                self.assertRegex(self.entry, r"(?m)^- \*\*%s:\*\* " % re.escape(release))
+        steps = self.entry.split("### Upgrading from v16", 1)[1]
+        order = ["git -C <kit> fetch --tags", "factory apply kit v17", "factory verify", "factory down", "factory up",
+                 "Restart the monitor", "monitor.public_host", "factory runs"]
+        at = [steps.find(n) for n in order]
+        self.assertTrue(all(i >= 0 for i in at), dict(zip(order, at)))
+        self.assertEqual(at, sorted(at), "in order")
+        for needle in ("no manual checkout", "already as asked", "`<prefix>watch`", "`<prefix>fresh`", "no `upgrades/v17.toml`",
+                       "`watch.mail_minutes = 5`", "`drain.resurface_minutes = 30`", "`fresh.threshold`",
+                       "`monitor.device_days`", "`runs.auto_deny_invalid`", "`monitor.waiting_stale_days`",
+                       "<tools_dir>/watch/", "the history check"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest(self):
+        self.assertFalse((UPGRADES / "v17.toml").exists())
+
+
+class TestSettingsDocumented(unittest.TestCase):
+    """v17 (K2): every setting the kit's defaults define is in docs/build/factory.toml.md, in its own section: the eight
+    point releases since v16 each added some (monitor.public_host and device_days, runs.auto_deny_invalid, fresh.*,
+    watch.*, drain.resurface_minutes), and a factory reads the page to set them."""
+
+    def test_every_default_key_is_in_its_section(self):
+        sys.path.insert(0, str(REPO / "hooks"))
+        import factory_config
+        doc = (REPO / "docs" / "build" / "factory.toml.md").read_text()
+        sections = {m.group(1): m.group(2) for m in
+                    re.finditer(r"^## `\[([a-z_.<>]+)\]`[^\n]*\n(.*?)(?=^## |\Z)", doc, re.M | re.S)}
+        for name, values in factory_config.DEFAULTS.items():
+            if not isinstance(values, dict):
+                continue
+            with self.subTest(section=name):
+                self.assertIn(name, sections, "a `[%s]` section" % name)
+                for key in values:
+                    with self.subTest(key=key):
+                        self.assertIn("`%s`" % key, sections[name], "%s.%s with its default" % (name, key))
+
+
+class TestOneLoopOneFolder(unittest.TestCase):
+    """v17 (K2): v16.7's fresh pass and v16.8's mail and open passes are one loop, `factory watch`, and keep their logs in
+    one folder, <tools_dir>/watch/: fresh.jsonl (restarts), pokes.jsonl (pokes), reads.jsonl (first reads). The collector
+    reads the restarts from the path the watcher writes."""
+
+    def test_the_watcher_and_the_collector_name_one_path(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetfresh
+        import fleetwatch
+        self.assertEqual(fleetfresh.LOG, os.path.join("watch", "fresh.jsonl"))
+        self.assertEqual(os.path.dirname(fleetwatch.POKES), os.path.dirname(fleetfresh.LOG))
+        collector = (REPO / "monitor" / "collector" / "collector.py").read_text()
+        self.assertIn('os.path.join(config.layout["tools_dir"], "watch", "fresh.jsonl")', collector)
 
 
 class TestChangelogV16_8(unittest.TestCase):

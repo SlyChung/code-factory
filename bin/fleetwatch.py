@@ -16,8 +16,8 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
           watch.open_minutes. One line {kind: open, agent, tasks, t}.
 
     factory watch                        the loop (`factory up` starts it)
-    factory watch --once                 one mail pass and one open pass, each outcome printed
-    factory watch --once --dry-run       what the fresh pass would do; nothing changes
+    factory watch --once                 one turn of the loop: the fresh, mail and open passes, each outcome printed
+    factory watch --once --dry-run       what the fresh pass would do; nothing changes, mail and open not run
 """
 import json
 import os
@@ -247,12 +247,16 @@ def main(argv):
     every = MAIL_EVERY
     if "--every" in args:
         every = float(args[args.index("--every") + 1])
-    if "--once" in args:
+    if "--once" in args:                  # v17 (K2): one turn of the loop: fresh, then mail and open
         config = lib().config()
         now = time.time()
+        if not dry and gate_is_shut(config, now):         # as the loop: a shut gate runs no pass
+            print("the usage gate is shut: no pass runs")
+            return 0
+        for stem, outcome in fresh().pass_once(config, now, dry_run=dry):
+            print("%-6s %-14s %s" % ("fresh", stem, outcome))
         if dry:
-            for stem, outcome in fresh().pass_once(config, now, dry_run=True):
-                print("fresh  %-14s %s" % (stem, outcome))
+            print("mail and open passes: no dry run, not run")
             return 0
         for name, done in (("mail", mail_pass(config, now)), ("open", open_pass(config, now))):
             for stem, outcome in done:
