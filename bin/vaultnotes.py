@@ -38,6 +38,14 @@ SETUP_PARTS = ("environment", "unit", "crontab", "promotion")
 REVIEWED_RE = re.compile(r"^reviewed::\s*(.*?)\s*$")
 
 
+# v17.1 (K1): a design gap is a question note with `found:` and `kind:`; a working goal's build gaps are its review's
+# `## Misses`, one line each, built from the notes
+GAP_FOUND = ("build", "review")
+GAP_KINDS = ("silent", "contradiction", "interface", "untestable", "prerequisite", "ruling", "other")
+MISSES_HEADING_RE = re.compile(r"^##\s+misses\s*$", re.I)
+WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
+
+
 class Malformed(ValueError):
     """A note that is not what its format says. The message is a fixed short text, never the note's content."""
 
@@ -396,3 +404,32 @@ def _notes(folder, recursive=False, vault=None):
             if f.endswith(".md") and not f.startswith("."):
                 out.append((os.path.relpath(os.path.join(top, f), folder), os.path.join(top, f)))
     return sorted(out)
+
+
+# ------------------------------------------------------------------ v17.1 (K1): design gaps
+def parse_question(text):
+    """A question note -> {found, kind, backfilled, settled}: `found:` and `kind:` as written (None when missing; the
+    checks judge them), `backfilled: true`, and a `settled::` line. Raises Malformed for a note with no front matter."""
+    props, body = front_matter(text)
+    return {"found": props.get("found") or None, "kind": props.get("kind") or None,
+            "backfilled": str(props.get("backfilled", "")).lower() == "true",
+            "settled": any(re.match(r"^settled::\s*\[\[", line) for line in body)}
+
+
+def misses_items(lines):
+    """A readiness review's `## Misses` -> [(index, item text, [linked note titles])], one per top-level list item, in
+    order; [] with no such section."""
+    out, inside = [], False
+    for i, line in enumerate(lines):
+        if line.startswith("#"):
+            inside = bool(MISSES_HEADING_RE.match(line.strip()))
+            continue
+        if inside and re.match(r"^[-*]\s+", line):
+            text = re.sub(r"^[-*]\s+", "", line).rstrip()
+            out.append((i, text, [m.strip() for m in WIKILINK_RE.findall(text)]))
+    return out
+
+
+def misses_line(title, kind, backfilled=False):
+    """One build gap's line in `## Misses`: `- [[<title>]] · <kind>`, and `· backfilled` for one filed after the fact."""
+    return "- [[%s]] · %s%s" % (title, kind or "other", " · backfilled" if backfilled else "")

@@ -544,6 +544,35 @@ class Check:
         for note in self.under("Questions"):
             if not note.error:
                 self.typed(note, "question")
+        self.design_gaps()
+
+    def design_gaps(self):
+        """v17.1 (K1): a question note in a working goal's folder is a design gap: `found:` (build or review) and `kind:`
+        (vn.GAP_KINDS), each a finding when missing or unknown; a `found: build` gap its goal's review's `## Misses`
+        does not list is review.misses."""
+        for gid, g in sorted(self.goals.items()):
+            if g.get("state") != "working":
+                continue
+            review = self.notes.get(review_rel(gid))
+            listed = {n for _, _, names in vn.misses_items(review.plain) for n in names} if review is not None else set()
+            for note in self.under("Questions/%s" % gid):
+                if note.error:
+                    continue
+                try:
+                    q = vn.parse_question(note.text)
+                except vn.Malformed:
+                    continue                   # named once, as question.type
+                if q["found"] not in vn.GAP_FOUND:
+                    self.find(note.rel, note.key_line("found") or 1, "question.found",
+                              "found: is %r; a gap in a working goal's folder says found: build or found: review"
+                              % (q["found"] or ""))
+                if q["kind"] not in vn.GAP_KINDS:
+                    self.find(note.rel, note.key_line("kind") or 1, "question.kind",
+                              "kind: is %r, not one of %s" % (q["kind"] or "", ", ".join(vn.GAP_KINDS)))
+                if q["found"] == "build" and note.title not in listed:
+                    self.find(note.rel, 1, "review.misses", "%s does not list it under ## Misses (factory check vault "
+                              "--misses %s prints the section)" % (review_rel(gid) if review is not None else
+                                                                   "no readiness review (%s)" % review_rel(gid), gid))
 
     def typed(self, note, kind):
         try:
@@ -746,6 +775,29 @@ APPROVED_RE = re.compile(r"^approved::\s*(.*)$")
 
 def review_rel(goal):
     return "Design/%s readiness review.md" % goal
+
+
+def misses(config, goal):
+    """v17.1 (K1): a goal's readiness review's `## Misses`, built from its `found: build` question notes, one line each
+    with its kind, in title order, then the hand-written items already there that link none of them, kept as written.
+    -> the section's lines; the vault writes them into the review."""
+    check = Check(config)
+    check.read()
+    built, titles = [], set()
+    for note in check.under("Questions/%s" % goal):
+        if note.error:
+            continue
+        try:
+            q = vn.parse_question(note.text)
+        except vn.Malformed:
+            continue
+        if q["found"] == "build":
+            titles.add(note.title)
+            built.append(vn.misses_line(note.title, q["kind"], q["backfilled"]))
+    review = check.notes.get(review_rel(goal))
+    kept = ["- " + text for _, text, names in vn.misses_items(review.plain if review is not None else [])
+            if not any(n in titles for n in names)]
+    return ["## Misses", ""] + sorted(built) + kept
 
 
 def contract_problems(note):
@@ -980,15 +1032,28 @@ def ready(config, goal, overrides=None):
     return Readiness(config, goal, overrides).run()
 
 
-USAGE = "usage: factory check vault [path ...] [--json]\n       factory check vault --ready <goal> [--json]"
+USAGE = ("usage: factory check vault [path ...] [--json]\n       factory check vault --ready <goal> [--json]\n"
+         "       factory check vault --misses <goal>")
 
 
 def main(argv, out=sys.stdout, err=sys.stderr):
     """`factory check vault [path ...] [--json]` -> 0 passes, 1 fails, 2 refused (settings, a path, the usage)."""
     import factory_config
-    if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready") for a in argv[1:]):
+    if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready", "--misses") for a in argv[1:]):
         print(USAGE, file=err)
         return 2
+    if "--misses" in argv:                    # v17.1 (K1): one goal's ## Misses, built from its notes
+        rest = [a for a in argv[1:] if a != "--misses"]
+        if argv.count("--misses") != 1 or len(rest) != 1 or not vn.ID_RE.fullmatch(rest[0]):
+            print(USAGE, file=err)
+            return 2
+        try:
+            config = factory_config.load()
+        except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
+            print("factory check vault: cannot read the factory's settings: %s" % problem, file=err)
+            return 2
+        out.write("\n".join(misses(config, rest[0])) + "\n")
+        return 0
     as_json = "--json" in argv
     paths = [a for a in argv[1:] if a != "--json"]
     goal = None

@@ -219,6 +219,17 @@ class TheVaultRunsTheVaultCheck(ReadFence):
                 code, err = self.run_hook("vault", "Bash", {"command": command})
                 self.assertEqual(code, 2, command)
 
+    def test_the_misses_of_one_goal(self):
+        # v17.1 (K1): `factory check vault --misses <goal>` prints the review's ## Misses built from the goal's notes;
+        # a board ID, never a path, never with --ready
+        self.allowed("vault", "Bash", {"command": "factory check vault --misses clock-g3"})
+        for command in ("factory check vault --misses", "factory check vault --misses ../shop",
+                        "factory check vault --misses clock-g3 Home.md", "factory check vault --misses a --misses b",
+                        "factory check vault --misses clock-g3 --ready clock-g3"):
+            with self.subTest(command=command):
+                code, err = self.run_hook("vault", "Bash", {"command": command})
+                self.assertEqual(code, 2, command)
+
     def test_the_kit_s_own_factory_by_its_path(self):
         code, err = self.with_kit("%s/bin/factory check vault Specs/Clock.md" % self.KIT)
         self.assertEqual(code, 0, err)
