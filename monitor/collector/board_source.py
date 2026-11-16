@@ -20,6 +20,7 @@ Standard library only."""
 import datetime
 import heapq
 import os
+import re
 import sys
 import threading
 import time
@@ -129,13 +130,96 @@ def read_gaps(vault, goals):
     out = {}
     for gid in goals:
         built = {n["title"] for n in notes.get(gid, []) if n["found"] == "build"}
-        out[gid] = {"notes": notes.get(gid, []), "by_hand": vaultnotes.hand_misses(vault, gid, built)}
+        out[gid] = {"notes": notes.get(gid, []), "by_hand": vaultnotes.hand_misses(vault, gid, built),
+                    "review": review_state(vault, gid)}
     return out
+
+
+def review_state(vault, gid):
+    """v17.2 (K3): a goal's readiness review: written or not, with a `## Gap hunt`, its open items (`- [ ]`)."""
+    try:
+        lines = vaultnotes.read_note(os.path.join(vault, *vaultnotes.review_rel(gid).split("/"))).split("\n")
+    except vaultnotes.Malformed:
+        return {"exists": False, "gap_hunt": None, "open_items": 0}
+    return {"exists": True, "gap_hunt": any(re.match(r"^##\s+gap hunt\s*$", l.strip(), re.I) for l in lines),
+            "open_items": sum(1 for l in lines if re.match(r"^\s*[-*]\s+\[ \]", l))}
 
 
 def _ranked(counts):
     return [[k, n] for k, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0] == "by hand",
                                       vaultnotes.GAP_KINDS.index(kv[0]) if kv[0] in vaultnotes.GAP_KINDS else 99))]
+
+
+def design_doc(goals, gaps, now, kinds=vaultnotes.GAP_KINDS):
+    """v17.2 (K3): the Design screen, from the Roadmap's goal cards (in phase order, each with its design score) and the
+    gap notes read in the same pass. Counts, titles, paths and board IDs; never a note's body."""
+    def per_kind(g):
+        notes = gaps.get(g["id"], {}).get("notes", [])
+        d = g.get("design") or {}
+        b = {k: n for k, n in d.get("kinds", []) if k in kinds}
+        r = {k: n for k, n in d.get("review_kinds", []) if k in kinds}
+        return {"goal": g["id"], "phase": g.get("phase"), "build": {k: b.get(k, 0) for k in kinds},
+                "review": {k: r.get(k, 0) for k in kinds},
+                "per_req": {k: round(b.get(k, 0) / g["req_total"], 3) if g.get("req_total") else None for k in kinds},
+                "notes": len(notes)}
+    phases = []
+    for g in goals:
+        d = g.get("design") or {}
+        rv = gaps.get(g["id"], {}).get("review") or {"exists": False, "gap_hunt": None}
+        both = (d.get("build") or 0) + (d.get("review") or 0)
+        phases.append({"goal": g["id"], "phase": g.get("phase"), "title": g.get("title"), "state": g["state"],
+                       "place": g.get("place"), "requirements": g.get("req_total"), "review": d.get("review", 0),
+                       "build": d.get("build", 0), "per_req": d.get("per_req"),
+                       "catch_rate": round(d.get("review", 0) / both, 2) if both else None,
+                       "gap_hunt": rv["gap_hunt"] if rv.get("exists") else None, "backfilled": d.get("backfilled", 0),
+                       "frozen": bool(d.get("frozen"))})
+    by_kind = [per_kind(g) for g in goals if g.get("place") in ("accomplished", "current")]
+    seen = [p for p in by_kind if any(p["build"].values()) or any(p["review"].values())]
+    last_two = seen[-2:]
+    through = [k for k in kinds if len(last_two) == 2 and all(p["build"][k] > p["review"][k] for p in last_two)]
+    cur = next((g for g in goals if g.get("place") == "current"), None)
+    done = [g for g in goals if g.get("place") == "accomplished"]
+    last = done[-1] if done else None
+
+    def head(g):
+        return {"goal": g["id"], "per_req": (g.get("design") or {}).get("per_req"),
+                "build": (g.get("design") or {}).get("build", 0)} if g else None
+    h = {"current": head(cur), "last": head(last), "change": None, "text": ""}
+    parts = []
+    if cur:
+        pr = h["current"]["per_req"]
+        parts.append("%s: %s gaps found in build per requirement so far" % (cur["id"], "%.2f" % pr if pr is not None else "no figure yet:"
+                                                                             " no requirement written"))
+    if last:
+        pr = h["last"]["per_req"]
+        parts.append("%s ended at %s" % (last["id"], "%.2f" % pr if pr is not None else "no figure"))
+    if h["current"] and h["last"] and h["current"]["per_req"] is not None and h["last"]["per_req"]:
+        h["change"] = h["current"]["per_req"] / h["last"]["per_req"] - 1
+    h["text"] = " \u00b7 ".join(parts)
+    open_q = []
+    if cur:
+        for n in sorted(gaps.get(cur["id"], {}).get("notes", []), key=lambda n: (n["t"] or 0, n["title"])):
+            if n["settled"]:
+                continue
+            open_q.append({"title": n["title"], "rel": n["rel"], "kind": n["kind"], "found": n["found"],
+                           "age_days": int(max(0, now - (n["t"] or now)) // 86400), "tasks": list(n.get("links") or [])})
+    nxt = next((g for g in goals if g.get("place") == "planned" and cur and cur["id"] in (g.get("after") or [])),
+               next((g for g in goals if g.get("place") == "planned"), None))
+    next_doc = None
+    if nxt:
+        rv = gaps.get(nxt["id"], {}).get("review") or {"exists": False, "gap_hunt": None, "open_items": 0}
+        counts = {}
+        for n in gaps.get(nxt["id"], {}).get("notes", []):
+            if n["found"] in vaultnotes.GAP_FOUND:
+                k = n["kind"] if n["kind"] in kinds else "other"
+                counts[k] = counts.get(k, 0) + 1
+        next_doc = {"goal": nxt["id"], "title": nxt.get("title"), "phase": nxt.get("phase"),
+                    "review": {"exists": rv["exists"], "open_items": rv.get("open_items", 0),
+                               "reviewed": nxt.get("reviewed")},
+                    "gap_hunt": bool(rv.get("gap_hunt")), "kinds": _ranked(counts),
+                    "owner_items": [{"part": i["part"], "what": i["what"]} for i in nxt.get("setup_items") or []]}
+    return {"headline": h, "phases": phases, "kinds": {"order": list(kinds), "phases": by_kind, "through": through},
+            "open": open_q, "next": next_doc}
 
 
 def design_score(g, gaps, req_total, tz):
@@ -331,6 +415,7 @@ class Derive:
         self.v, self.owed, self.loops, self.crew, self.queue = vault, list(owed), [set(l) for l in loops], crew or {}, list(queue)
         self.now = now if now is not None else time.time()
         self.week = week or {}
+        self._design_extra = {}
         import history_store
         self.stale = {a.get("name") for a in agents if a.get("kind") != "subagent"
                       and history_store.display_state(a, self.now) == "stale"}
@@ -478,6 +563,7 @@ class Derive:
         return {"phase": phase_of(line, goal), "goal": card, "tasks": rows, "summary": summary, "broken_elsewhere": elsewhere, "queue": self.queue}, problems.named
 
     def roadmap(self):
+        self._design_extra = {}
         problems = Problems()
         acc, current, planned = order_goals(self.v["goals"], problems)
         out = []
@@ -489,6 +575,7 @@ class Derive:
                 gaps = self.v.get("gaps", {}).get(g["id"]) or {"notes": [], "by_hand": 0}
                 out.append(dict(self.goal_card(g, rows), place=part, coverage=self.coverage(g, rows),
                                 design=design_score(g, gaps, req["req_total"], self.tz), **req))
+                self._design_extra[g["id"]] = {"reviewed": g.get("reviewed"), "setup_items": g.get("setup") or []}
         return {"goals": out, "upgrades": self.v["upgrades"]}, problems.named
 
     def req_counts(self, g, tasks):
@@ -532,6 +619,7 @@ class BoardSource:
         self.crew = crew if crew is not None else (crew_of(config) if config is not None else {})
         self.lock = threading.Lock()
         self._built = None        # (time, board doc, roadmap doc)
+        self._design = None       # v17.2 (K3): the Design screen's document, built with them
         self._tasks = {}          # v16.6: every task's state and orders, from the last build (the lanes' lines)
         self.inputs = lambda: ((), (), ())   # -> (letters verdicts, loops, agents): set by the collector
 
@@ -556,6 +644,8 @@ class BoardSource:
         board, p1 = d.board()
         board["handled"] = handled
         roadmap, p2 = d.roadmap()
+        # v17.2 (K3): the Design screen, from the same pass: the cards just built and the gap notes already read
+        design = design_doc([dict(g, **d._design_extra.get(g["id"], {})) for g in roadmap["goals"]], v.get("gaps") or {}, now)
         if self.store is not None:
             counts = {}
             for t in v["tasks"].values():
@@ -580,6 +670,8 @@ class BoardSource:
         stamp = snapshot_of(board, roadmap)           # v16.6 (K1): one build, one stamp on both, unchanged by time alone
         board.update(now=iso, snapshot=stamp)
         roadmap.update(now=iso, snapshot=stamp)
+        design.update(now=iso, sources=sources)
+        self._design = design
         return now, board, roadmap
 
     def tasks(self):
@@ -609,6 +701,14 @@ class BoardSource:
     def roadmap_doc(self):
         _, r = self.documents()
         return (503, r) if "error" in r else (200, r)
+
+    def design_doc(self):
+        """v17.2 (K3): GET /api/design, built with the board and the roadmap (never a second walk of the vault)."""
+        _, r = self.documents()
+        if "error" in r:
+            return 503, r
+        with self.lock:
+            return 200, self._design
 
     def run_doc(self, rid):
         """GET /api/runs/<id>: a waiting request the console would run, as `factory run <id>` shows it: the file's text

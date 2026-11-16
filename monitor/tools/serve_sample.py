@@ -932,7 +932,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             code, doc = self.server.health_doc(urlsplit(self.path).query)
             return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
-        if path in ("/api/board", "/api/roadmap"):
+        if path in ("/api/board", "/api/roadmap", "/api/design"):     # v17.2: design, the board sample's gaps variant
             with open(os.path.join(SAMPLE_BOARD, "sample-%s.json" % path[len("/api/"):]), "rb") as f:
                 return self._send(200, f.read(), "application/json; charset=utf-8", head)
         if path == "/events":

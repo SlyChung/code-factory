@@ -146,10 +146,11 @@
     var cost = B.estimateText(g);       // v15 (K7): what the phase will cost, read during its readiness review
     if (cost) card.appendChild(el("p", "rm-cost", cost));
     var gaps = B.designText(g);         // v17.1 (K1): design gaps found in build and in review; the kinds on hover
-    if (gaps) {
-      var gl = el("p", "rm-cost rm-gaps", gaps.text);
+    if (gaps) {                         // v17.2 (K3): the line links to the Design screen at this goal
+      var gl = el("a", "rm-cost rm-gaps", gaps.text);
+      gl.setAttribute("href", gaps.href);
       gl.title = gaps.title;
-      card.appendChild(gl);
+      card.appendChild(append(el("p", "rm-gapsp"), [gl]));
     }
     if (item.place === "planned" && g.after && g.after.length) card.appendChild(el("p", "rm-after", "after: " + g.after.join(", ")));
     if (item.place === "current" && parts()) {

@@ -135,6 +135,8 @@
     // The Board screen (v11) reads /api/board; a hold on a letter takes the letter's subject from the snapshot's mail.
     if (window.FleetBoard) { if (r.view === "board") window.FleetBoard.show(boardCtx, r.id); else window.FleetBoard.hide(); }
     if (window.FleetRoadmap) { if (r.view === "roadmap") window.FleetRoadmap.show(boardCtx); else window.FleetRoadmap.hide(); }
+    // v17.2 (K3): the Design screen reads /api/design, built with the roadmap; #/design?goal=<id> selects a phase
+    if (window.FleetDesign) { if (r.view === "design") window.FleetDesign.show(boardCtx, (r.query || {}).goal); else window.FleetDesign.hide(); }
     // v15: the Efficiency screen reads its own document, /api/efficiency
     if (window.FleetEfficiency) { if (r.view === "efficiency") window.FleetEfficiency.show(effCtx); else window.FleetEfficiency.hide(); }
   }
@@ -2090,6 +2092,7 @@
         boardCtx.latest = data.snapshot;
         if (window.FleetBoard && window.FleetBoard.changed) window.FleetBoard.changed(boardCtx);
         if (window.FleetRoadmap && window.FleetRoadmap.changed) window.FleetRoadmap.changed(boardCtx);
+        if (window.FleetDesign) window.FleetDesign.changed(boardCtx);
       }
       return;
     }
@@ -2210,6 +2213,7 @@
     if (viewIs("health") && window.FleetHealth) window.FleetHealth.tick(healthCtx);
     if (viewIs("board") && window.FleetBoard) window.FleetBoard.tick(boardCtx);
     if (viewIs("roadmap") && window.FleetRoadmap) window.FleetRoadmap.tick(boardCtx);
+    if (viewIs("design") && window.FleetDesign) window.FleetDesign.tick(boardCtx);
     if (viewIs("efficiency") && window.FleetEfficiency) window.FleetEfficiency.tick(effCtx);
     Object.keys(removing).forEach(function (id) {
       if (L.removalPhase(mono() - removing[id].t0) === "gone") finishRemoval(id); // a throttled timer must not strand a row

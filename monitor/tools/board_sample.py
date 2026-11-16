@@ -30,7 +30,7 @@ TZ = datetime.timezone(datetime.timedelta(hours=-4))
 NOON = datetime.datetime(2026, 10, 30, 12, 0, tzinfo=TZ).timestamp()
 SAMPLE = os.path.join(_samples.SAMPLES, "fleet-monitor-board")
 CREW = {"store": "pipeworks", "clock": "pipeworks", "ledger": "parcels"}
-FILES = ("sample-board.json", "sample-roadmap.json", "sample-board-signoff.json")
+FILES = ("sample-board.json", "sample-roadmap.json", "sample-board-signoff.json", "sample-design.json")
 
 
 def ready_for_review(root):
@@ -60,15 +60,49 @@ def ready_for_review(root):
                 "**Asking for:** a decision: sign the phase off\n\nAn invented letter for the toy factory's board sample.\n")
 
 
+GAPS = (   # v17.2 (K3): invented gap notes for the Design sample: (goal, title, found, kind, day, settled, links)
+    ("clock-g1", "Which clock does the store read", "build", "silent", "2026-09-08", True, ""),
+    ("clock-g1", "Two answers for a missed tick", "build", "contradiction", "2026-09-12", True, ""),
+    ("clock-g1", "The tick event nobody raises", "build", "interface", "2026-09-15", True, ""),
+    ("clock-g1", "When a tick arrives late", "build", "silent", "2026-09-19", True, ""),
+    ("clock-g1", "The clock's zone", "review", "silent", "2026-08-28", True, ""),
+    ("clock-g2", "What the store keeps of a tick", "review", "silent", "2026-10-01", True, ""),
+    ("clock-g2", "The ledger's lag", "review", "untestable", "2026-10-02", True, ""),
+    ("clock-g2", "A commit that fails halfway", "build", "silent", "2026-10-20", False, "[[clock-t5]]"),
+    ("clock-g2", "The ledger key", "build", "prerequisite", "2026-10-27", False, "[[clock-t9]]"),
+    ("clock-g3", "Balancing across a month's end", "review", "silent", "2026-10-28", False, ""))
+
+
+def with_gaps(root):
+    """The sample with GAPS filed as question notes (dated by their files' times), clock-g2's and clock-g3's reviews."""
+    import datetime
+    for goal, title, found, kind, day, settled, links in GAPS:
+        folder = os.path.join(root, "vault", "Questions", goal)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, title + ".md")
+        with open(path, "w") as h:
+            h.write("---\ntype: question\nfound: %s\nkind: %s\ntags: [question]\n---\n\n# %s\n\nInvented. %s\n%s"
+                    % (found, kind, title, links, "\nsettled:: [[D-0002 Ticks Are UTC]]\n" if settled else ""))
+        t = datetime.datetime.fromisoformat(day + "T12:00:00").replace(tzinfo=TZ).timestamp()
+        os.utime(path, (t, t))
+    os.makedirs(os.path.join(root, "vault", "Design"), exist_ok=True)
+    for goal, text in (("clock-g2", "# clock-g2 readiness review\n\n- [x] [[The Ledger#^ledger-post]] ready\n\n## Gap hunt\n\n"
+                        "Steps 1 to 8. Found: silent 1 \u00b7 untestable 1.\n\n## Misses\n"),
+                       ("clock-g3", "# clock-g3 readiness review\n\n- [ ] [[The Ledger#^ledger-balance]] the month's end\n")):
+        with open(os.path.join(root, "vault", "Design", goal + " readiness review.md"), "w") as h:
+            h.write(text)
+
+
 def build():
-    """-> (board, roadmap, the board of the sign-off variant) for the sample."""
-    board, roadmap = build_one()
-    signoff, _ = build_one(ready_for_review)
-    return board, roadmap, signoff
+    """-> (board, roadmap, the board of the sign-off variant, the Design document of the gaps variant) for the sample."""
+    board, roadmap, _ = build_one()
+    signoff, _, _ = build_one(ready_for_review)
+    _, _, design = build_one(with_gaps)
+    return board, roadmap, signoff, design
 
 
 def build_one(change=None):
-    """-> (board, roadmap) for the sample, after change(root) when given."""
+    """-> (board, roadmap, design) for the sample, after change(root) when given."""
     previous = factory_site.SITE
     factory_site.use(_samples.toy_site())
     root = os.path.realpath(tempfile.mkdtemp(prefix="board-sample-"))
@@ -93,9 +127,9 @@ def build_one(change=None):
                                        config=config, crew=CREW, clock=clock, cache_seconds=0)
         letters = letters_source.LettersSource(os.path.join(root, "correspondence"), TZ, clock=clock)
         src.inputs = lambda: (letters.scan()["verdicts"], [], [])
-        (c1, board), (c2, roadmap) = src.board_doc(), src.roadmap_doc()
-        assert c1 == c2 == 200, (board, roadmap)
-        return board, roadmap
+        (c1, board), (c2, roadmap), (c3, design) = src.board_doc(), src.roadmap_doc(), src.design_doc()
+        assert c1 == c2 == c3 == 200, (board, roadmap)
+        return board, roadmap, design
     finally:
         shutil.rmtree(root, ignore_errors=True)
         factory_site.use(previous)
@@ -113,7 +147,7 @@ def main(argv):
                 h.write(dump(doc))
         print("wrote %s" % ", ".join(FILES))
     else:
-        sys.stdout.write(dump(dict(zip(("board", "roadmap", "signoff"), docs))))
+        sys.stdout.write(dump(dict(zip(("board", "roadmap", "signoff", "design"), docs))))
 
 
 if __name__ == "__main__":

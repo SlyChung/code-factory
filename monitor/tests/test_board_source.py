@@ -453,10 +453,8 @@ class Review(Board):
         self.assertEqual(doc["broken_elsewhere"], [{"task": "clock-t1", "goal": "clock-g1", "requirements": ["clock-t1-r1"]}])
 
 
-class DesignGaps(Board):
-    """v17.1 (K1): a goal's design gaps, from its Questions/<goal>/ notes (found:, kind:, backfilled:) and the hand-written
-    items of its review's ## Misses: the Roadmap card's counts, per requirement, kinds largest first, frozen at
-    accomplished. The sample vault is no repository: a note's time is its file's (os.utime sets it)."""
+class GapNotes(Board):
+    """The question notes the design tests write (no tests of its own)."""
 
     def gap(self, goal, title, found, kind, backfilled=False, day=None, settled=False):
         self.write("vault/Questions/%s/%s.md" % (goal, title),
@@ -469,6 +467,12 @@ class DesignGaps(Board):
 
     def card(self, gid):
         return {g["id"]: g for g in self.roadmap()["goals"]}[gid]
+
+
+class DesignGaps(GapNotes):
+    """v17.1 (K1): a goal's design gaps, from its Questions/<goal>/ notes (found:, kind:, backfilled:) and the hand-written
+    items of its review's ## Misses: the Roadmap card's counts, per requirement, kinds largest first, frozen at
+    accomplished. The sample vault is no repository: a note's time is its file's (os.utime sets it)."""
 
     def test_no_question_notes_count_nothing(self):
         d = self.card("clock-g2")["design"]
@@ -522,6 +526,90 @@ class DesignGaps(Board):
         raw = json.dumps(self.roadmap())
         self.assertNotIn("A private sounding title", raw)
         self.assertNotIn("What it needs", raw)
+
+
+class DesignScreen(GapNotes):
+    """v17.2 (K3): the Design screen's document, GET /api/design, from the same pass as the Roadmap's goals: the
+    headline, a row per goal in phase order with its catch rate, the kinds per phase and the ones that keep getting
+    through, the current goal's open questions, and the next goal by after:. Counts, titles and paths: never a body."""
+
+    def design(self):
+        code, doc = self.source().design_doc()
+        self.assertEqual(code, 200, doc)
+        return doc
+
+    def setUp(self):
+        super().setUp()
+        for i, kind in enumerate(["silent", "silent", "interface"]):
+            self.gap("clock-g1", "Old build gap %d" % i, "build", kind, day="2026-09-10")
+        self.gap("clock-g1", "Old review gap", "review", "silent", day="2026-08-30")
+        self.gap("clock-g2", "New build gap", "build", "silent")
+        self.gap("clock-g2", "New review gap A", "review", "silent")
+        self.gap("clock-g2", "New review gap B", "review", "interface")
+
+    def test_the_headline_current_against_the_last_finished(self):
+        h = self.design()["headline"]
+        g1 = self.card("clock-g1")["design"]["per_req"]
+        g2 = self.card("clock-g2")["design"]["per_req"]
+        self.assertEqual((h["current"]["goal"], h["current"]["per_req"]), ("clock-g2", g2))
+        self.assertEqual((h["last"]["goal"], h["last"]["per_req"]), ("clock-g1", g1))
+        self.assertEqual(h["text"], "clock-g2: %.2f gaps found in build per requirement so far \u00b7 clock-g1 ended at %.2f"
+                         % (g2, g1))
+
+    def test_a_row_per_goal_in_phase_order_with_the_catch_rate(self):
+        rows = {r["goal"]: r for r in self.design()["phases"]}
+        self.assertEqual([r["goal"] for r in self.design()["phases"]], ["clock-g1", "clock-g2", "clock-g3", "ledger-g1"])
+        self.assertEqual((rows["clock-g1"]["build"], rows["clock-g1"]["review"]), (3, 1))
+        self.assertEqual(rows["clock-g1"]["catch_rate"], 0.25, "review / (review + build)")
+        self.assertEqual(rows["clock-g2"]["catch_rate"], round(2 / 3, 2))
+        self.assertIsNone(rows["ledger-g1"]["catch_rate"], "no gap either way: no rate")
+        self.assertTrue(rows["clock-g1"]["frozen"])
+        self.assertIsNone(rows["clock-g2"]["gap_hunt"], "no review written")
+        self.write("vault/Design/clock-g2 readiness review.md", "# Review\n\n## Gap hunt\n\nSteps 1 to 8.\n")
+        self.assertTrue({r["goal"]: r for r in self.design()["phases"]}["clock-g2"]["gap_hunt"])
+
+    def test_kinds_per_phase_and_the_ones_that_keep_getting_through(self):
+        k = self.design()["kinds"]
+        self.assertEqual(k["order"], ["silent", "contradiction", "interface", "untestable", "prerequisite", "ruling", "other"])
+        g1 = next(p for p in k["phases"] if p["goal"] == "clock-g1")
+        self.assertEqual((g1["build"]["silent"], g1["review"]["silent"], g1["build"]["interface"]), (2, 1, 1))
+        self.assertEqual(k["through"], [], "silent got through in clock-g1 only: clock-g2 caught more than it missed")
+        self.gap("clock-g2", "New build gap 2", "build", "silent")
+        self.gap("clock-g2", "New build gap 3", "build", "silent")
+        self.assertEqual(self.design()["kinds"]["through"], ["silent"], "build above review in two phases")
+
+    def test_the_open_questions_of_the_current_goal_settled_ones_left_out(self):
+        self.gap("clock-g2", "Settled one", "build", "silent", settled=True)
+        self.write("vault/Questions/clock-g2/Parks a task.md",
+                   "---\ntype: question\nfound: build\nkind: prerequisite\ntags: [question]\n---\n\n# Parks a task\n\n"
+                   "Waits on the owner's key; [[clock-t5]] is held on it. BODY-CANARY\n")
+        open_ = {q["title"]: q for q in self.design()["open"]}
+        self.assertNotIn("Settled one", open_)
+        self.assertEqual(sorted(open_), ["New build gap", "New review gap A", "New review gap B", "Parks a task"])
+        q = open_["Parks a task"]
+        self.assertEqual((q["kind"], q["found"], q["tasks"], q["rel"]),
+                         ("prerequisite", "build", ["clock-t5"], "Questions/clock-g2/Parks a task.md"))
+        self.assertIsInstance(q["age_days"], int)
+
+    def test_the_next_goal_by_after(self):
+        self.gap("clock-g3", "Found early", "review", "untestable")
+        self.write("vault/Design/clock-g3 readiness review.md",
+                   "# Review\n\n- [x] [[The Ledger#^x]] ready\n- [ ] [[The Ledger#^y]] open\n\n## Gap hunt\n\nAll nine.\n")
+        self.edit("vault/Board/Goals/clock-g3.md", "## Requirements", "setup::\n  - crontab: the nightly balance \u00b7 store\n\n## Requirements")
+        n = self.design()["next"]
+        self.assertEqual(n["goal"], "clock-g3")
+        self.assertEqual(n["review"], {"exists": True, "open_items": 1, "reviewed": None})
+        self.assertTrue(n["gap_hunt"])
+        self.assertEqual(n["kinds"], [["untestable", 1]])
+        self.assertEqual(n["owner_items"], [{"part": "crontab", "what": "the nightly balance"}], "its setup:: items, the owner's")
+
+    def test_backfilled_rows_marked_and_no_body(self):
+        self.gap("clock-g1", "Backfilled gap", "build", "ruling", backfilled=True, day="2026-11-15")
+        doc = self.design()
+        self.assertEqual(next(r for r in doc["phases"] if r["goal"] == "clock-g1")["backfilled"], 1)
+        self.write("vault/Questions/clock-g2/Canary.md", "---\ntype: question\nfound: build\nkind: other\n---\n\nBODY-CANARY\n")
+        self.assertNotIn("BODY-CANARY", json.dumps(self.design()))
+        self.assertNotIn("What it needs", json.dumps(self.design()))
 
 
 class Queue(Board):
@@ -654,6 +742,11 @@ class Served(Board):
         st, doc = h.get_json("/api/roadmap")
         self.assertEqual((st, len(doc["goals"])), (200, 4))
         self.assertNotIn("board", app.snapshot()["sources"], "the snapshot is unchanged")
+        # v17.2 (K3): the Design screen's document, behind the same login
+        self.assertEqual(h.request("GET", "/api/design", auth=False)[0], 401)
+        st, doc = h.get_json("/api/design")
+        self.assertEqual((st, sorted(doc)), (200, ["headline", "kinds", "next", "now", "open", "phases", "sources"]))
+        self.assertEqual([r["goal"] for r in doc["phases"]], ["clock-g1", "clock-g2", "clock-g3", "ledger-g1"])
 
     def test_off_answers_503(self):
         t = Tree()
@@ -663,6 +756,7 @@ class Served(Board):
         self.addCleanup(h.close)
         self.assertEqual(h.get_json("/api/board"), (503, {"error": "the board is off"}))
         self.assertEqual(h.get_json("/api/roadmap"), (503, {"error": "the board is off"}))
+        self.assertEqual(h.get_json("/api/design"), (503, {"error": "the board is off"}))
 
 
 class Sample(unittest.TestCase):
@@ -674,6 +768,18 @@ class Sample(unittest.TestCase):
         for name, doc in zip(board_sample.FILES, board_sample.build()):
             with open(os.path.join(SAMPLE, name)) as h:
                 self.assertEqual(h.read(), board_sample.dump(doc), name + ": run tools/board_sample.py --write")
+
+
+class DesignSample(unittest.TestCase):
+    def test_the_design_sample_has_gaps_in_both_finished_and_current_phases(self):
+        # v17.2 (K3): sample-design.json, built from the sample with invented question notes (board_sample.with_gaps)
+        with open(os.path.join(SAMPLE, "sample-design.json")) as h:
+            doc = json.load(h)
+        rows = {r["goal"]: r for r in doc["phases"]}
+        self.assertGreater(rows["clock-g1"]["build"], 0)
+        self.assertGreater(rows["clock-g2"]["review"], 0)
+        self.assertTrue(doc["open"])
+        self.assertEqual(doc["next"]["goal"], "clock-g3")
 
 
 class SignoffSample(unittest.TestCase):

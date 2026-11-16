@@ -44,6 +44,7 @@ GAP_FOUND = ("build", "review")
 GAP_KINDS = ("silent", "contradiction", "interface", "untestable", "prerequisite", "ruling", "other")
 MISSES_HEADING_RE = re.compile(r"^##\s+misses\s*$", re.I)
 WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
+TASK_LINK_RE = re.compile(r"(?:[a-z0-9]+-)+t[0-9]+")         # a task's board ID, as a question links the task it parks
 
 
 class Malformed(ValueError):
@@ -471,7 +472,7 @@ def first_added(vault, folder):
 
 
 def gap_notes(vault, times=None):
-    """v17.1 (K1): -> {goal folder: [{title, rel, found, kind, backfilled, settled, t}]}: each question note in
+    """v17.1 (K1): -> {goal folder: [{title, rel, found, kind, backfilled, settled, t, links}]}: each question note in
     Questions/<goal>/, as parse_question reads it, with t its first commit (times, from first_added), else its file's
     time. A note that can't be read is left out (factory check vault names it). Titles and properties only."""
     root = os.path.join(vault, QUESTIONS)
@@ -487,11 +488,14 @@ def gap_notes(vault, times=None):
             continue
         for rel, path in found:
             try:
-                q = parse_question(read_note(path))
+                text = read_note(path)
+                q = parse_question(text)
                 t = times.get("%s/%s/%s" % (QUESTIONS, goal, rel.replace(os.sep, "/"))) or os.stat(path).st_mtime
             except (Malformed, OSError):
                 continue
-            out.setdefault(goal, []).append(dict(q, title=rel[:-3], t=t,
+            # v17.2 (K3): the board IDs it links, as the task it parks; the text itself goes no further
+            links = sorted({n.strip() for n in WIKILINK_RE.findall(text) if TASK_LINK_RE.fullmatch(n.strip())})
+            out.setdefault(goal, []).append(dict(q, title=rel[:-3], t=t, links=links,
                                                  rel="%s/%s/%s" % (QUESTIONS, goal, rel.replace(os.sep, "/"))))
     return out
 

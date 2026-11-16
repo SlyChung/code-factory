@@ -281,7 +281,7 @@
     function kinds(list) { return list && list.length ? list.map(function (k) { return k[0] + " " + k[1]; }).join(" \u00b7 ") : "none"; }
     var title = "found in build: " + kinds(d.kinds) + "\nfound in review: " + kinds(d.review_kinds);
     if (d.late) title += "\n" + d.late + " filed after it was accomplished, not counted";
-    return { text: text, title: title };
+    return { text: text, title: title, href: "#/design?goal=" + encodeURIComponent(g.id) };   // v17.2: the Design screen
   }
   // v14.2 (K2): "PHASE i OF n". When the current goal has a phase:, i is it and n the highest phase: on the line (as
   // written); else i is its place on the line and n the number of goals, as before. The collector's phase_of says the same.

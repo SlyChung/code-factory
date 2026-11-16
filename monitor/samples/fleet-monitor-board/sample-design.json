@@ -1,0 +1,211 @@
+{
+ "headline": {
+  "change": -0.915,
+  "current": {
+   "build": 2,
+   "goal": "clock-g2",
+   "per_req": 0.17
+  },
+  "last": {
+   "build": 4,
+   "goal": "clock-g1",
+   "per_req": 2.0
+  },
+  "text": "clock-g2: 0.17 gaps found in build per requirement so far · clock-g1 ended at 2.00"
+ },
+ "kinds": {
+  "order": [
+   "silent",
+   "contradiction",
+   "interface",
+   "untestable",
+   "prerequisite",
+   "ruling",
+   "other"
+  ],
+  "phases": [
+   {
+    "build": {
+     "contradiction": 1,
+     "interface": 1,
+     "other": 0,
+     "prerequisite": 0,
+     "ruling": 0,
+     "silent": 2,
+     "untestable": 0
+    },
+    "goal": "clock-g1",
+    "notes": 5,
+    "per_req": {
+     "contradiction": 0.5,
+     "interface": 0.5,
+     "other": 0.0,
+     "prerequisite": 0.0,
+     "ruling": 0.0,
+     "silent": 1.0,
+     "untestable": 0.0
+    },
+    "phase": null,
+    "review": {
+     "contradiction": 0,
+     "interface": 0,
+     "other": 0,
+     "prerequisite": 0,
+     "ruling": 0,
+     "silent": 1,
+     "untestable": 0
+    }
+   },
+   {
+    "build": {
+     "contradiction": 0,
+     "interface": 0,
+     "other": 0,
+     "prerequisite": 1,
+     "ruling": 0,
+     "silent": 1,
+     "untestable": 0
+    },
+    "goal": "clock-g2",
+    "notes": 4,
+    "per_req": {
+     "contradiction": 0.0,
+     "interface": 0.0,
+     "other": 0.0,
+     "prerequisite": 0.083,
+     "ruling": 0.0,
+     "silent": 0.083,
+     "untestable": 0.0
+    },
+    "phase": null,
+    "review": {
+     "contradiction": 0,
+     "interface": 0,
+     "other": 0,
+     "prerequisite": 0,
+     "ruling": 0,
+     "silent": 1,
+     "untestable": 1
+    }
+   }
+  ],
+  "through": []
+ },
+ "next": {
+  "gap_hunt": false,
+  "goal": "clock-g3",
+  "kinds": [
+   [
+    "silent",
+    1
+   ]
+  ],
+  "owner_items": [],
+  "phase": null,
+  "review": {
+   "exists": true,
+   "open_items": 1,
+   "reviewed": null
+  },
+  "title": "The ledger balances nightly"
+ },
+ "now": "2026-10-30T12:00:00-04:00",
+ "open": [
+  {
+   "age_days": 10,
+   "found": "build",
+   "kind": "silent",
+   "rel": "Questions/clock-g2/A commit that fails halfway.md",
+   "tasks": [
+    "clock-t5"
+   ],
+   "title": "A commit that fails halfway"
+  },
+  {
+   "age_days": 3,
+   "found": "build",
+   "kind": "prerequisite",
+   "rel": "Questions/clock-g2/The ledger key.md",
+   "tasks": [
+    "clock-t9"
+   ],
+   "title": "The ledger key"
+  }
+ ],
+ "phases": [
+  {
+   "backfilled": 0,
+   "build": 4,
+   "catch_rate": 0.2,
+   "frozen": true,
+   "gap_hunt": null,
+   "goal": "clock-g1",
+   "per_req": 2.0,
+   "phase": null,
+   "place": "accomplished",
+   "requirements": 2,
+   "review": 1,
+   "state": "accomplished",
+   "title": "The clock ticks"
+  },
+  {
+   "backfilled": 0,
+   "build": 2,
+   "catch_rate": 0.5,
+   "frozen": false,
+   "gap_hunt": true,
+   "goal": "clock-g2",
+   "per_req": 0.17,
+   "phase": null,
+   "place": "current",
+   "requirements": 12,
+   "review": 2,
+   "state": "working",
+   "title": "The store commits each tick"
+  },
+  {
+   "backfilled": 0,
+   "build": 0,
+   "catch_rate": 1.0,
+   "frozen": false,
+   "gap_hunt": false,
+   "goal": "clock-g3",
+   "per_req": null,
+   "phase": null,
+   "place": "planned",
+   "requirements": null,
+   "review": 1,
+   "state": "planned",
+   "title": "The ledger balances nightly"
+  },
+  {
+   "backfilled": 0,
+   "build": 0,
+   "catch_rate": null,
+   "frozen": false,
+   "gap_hunt": null,
+   "goal": "ledger-g1",
+   "per_req": null,
+   "phase": null,
+   "place": "planned",
+   "requirements": null,
+   "review": 0,
+   "state": "planned",
+   "title": "The ledger is archived"
+  }
+ ],
+ "sources": {
+  "board": {
+   "conformance": 5,
+   "goals": 4,
+   "malformed": 0,
+   "missing": [],
+   "named": [],
+   "ok": true,
+   "queue": 1,
+   "spec_pages": 3,
+   "tasks": 10,
+   "upgrades": 1
+  }
+ }
+}

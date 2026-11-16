@@ -434,7 +434,7 @@ Stacked on v17.1 (#22) until it merges. Monitor only: no agent's files change, s
 - [x] K1 · Lines by activity (stacked | lines), the legend's toggle and isolate, the day's hover, the drill-down by
       agent with its URL.
 - [x] K2 · "By release": one row per install, by the record's timestamp; sortable, per agent, a column picker, CSV.
-- [ ] K3 · The Design screen.
+- [x] K3 · The Design screen.
 - [ ] Release: the CHANGELOG's v17.2 entry.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
