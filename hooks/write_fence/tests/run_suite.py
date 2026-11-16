@@ -1247,6 +1247,10 @@ tags: [review]
 # bell-g1 readiness review
 
 - [x] [[Bell#^bell-rings]] ready
+
+## Gap hunt
+
+Steps 1 to 8 run. Found: none.
 """
 
 
@@ -1280,6 +1284,10 @@ def v14():
     write("v14 gate: a ready goal opens", g1, goal("bell-g1", "working"), 0)
     edit("v14 gate: a ready goal opens by an edit", g1, "state: planned", "state: working", 0)
     write("v14 gate: a goal with no review does not open", g2, goal("bell-g2", "working"), 2, "READY")
+    # v17.1 (K2): a review that says no gap hunt ran holds the goal too
+    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Gap hunt")[0] + "\n")
+    write("v17.1 gate: a review with no ## Gap hunt does not open its goal", g1, goal("bell-g1", "working"), 2, "READY")
+    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW)
     edit("v14 gate: nor by an edit", g2, "state: planned", "state: working", 2, "READY")
     expect("v14 gate: nor by a MultiEdit [vault MultiEdit]", VAULT, "MultiEdit", {"file_path": P(g2), "edits": [
         {"old_string": "target: later", "new_string": "target: 2026-12"}, {"old_string": "state: planned", "new_string": "state: working"}]},

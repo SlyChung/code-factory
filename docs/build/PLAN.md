@@ -418,10 +418,10 @@ On `main` at `6e7e45c` (after v16.8). No feature: one upgrading list, a test of 
 
 On `main` at `29d40c8` (after v17). Every agent type's charter changes: `upgrades/v17.1.toml`, by type.
 
-- [ ] K1 · A build's gap is a question note with `found:` and `kind:`; the checks; `## Misses` built from the notes;
+- [x] K1 · A build's gap is a question note with `found:` and `kind:`; the checks; `## Misses` built from the notes;
       the counts (base measures, the Roadmap's goal card, Efficiency by phase).
-- [ ] K2 · `method/gap-hunt.md`; the review's `## Gap hunt`; the vault's charter cites it.
-- [ ] K3 · The tests of K1 and K2 (with them).
+- [x] K2 · `method/gap-hunt.md`; the review's `## Gap hunt`; the vault's charter cites it.
+- [x] K3 · The tests of K1 and K2 (with them).
 - [ ] K4 · Inboxes that empty themselves: the filing rule, the closed-task test, the hook, `factory mail sweep`,
       Health's counts.
 - [ ] K5 · Reply from the dashboard.

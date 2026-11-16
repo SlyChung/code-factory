@@ -42,9 +42,10 @@ move checks as it did before.
 tasks build, every section the review lists (v16.2: a checkbox item, or an item under a heading that starts
 "Sections"), and every contract those sections name ready: ready.goal, ready.after, ready.reviewed, ready.setup,
 ready.requirements, ready.contract, ready.question (a link to an open question, or an open question in
-Questions/<goal>/; a question with a `settled::` line is settled), ready.approved, ready.review, ready.item, ready.listed. The write
-fence runs it on the vault's edit that would open the goal or one of its tasks, and refuses while it reports anything.
-With paths, only the failures in those notes are reported; the whole vault is still read, so their links resolve.
+Questions/<goal>/; a question with a `settled::` line is settled), ready.approved, ready.review, ready.item, ready.listed,
+ready.gaphunt (v17.1: a review with no `## Gap hunt`). The write fence runs it on the vault's edit that would open the
+goal or one of its tasks, and refuses while it reports anything. With paths, only the failures in those notes are
+reported; the whole vault is still read, so their links resolve.
 Text inside code (``` fences and `spans`) is not read as links, headings or block IDs.
 
 Exit 0 when everything passes, 1 when anything fails, 2 when the settings cannot be read or a path lies outside the
@@ -983,6 +984,9 @@ class Readiness:
             of = None
         if props.get("type") != "review" or of != gid:
             self.fail(rel, 1, "ready.review", "not a review of %s (`type: review`, `goal: \"[[%s]]\"`)" % (gid, gid))
+        if not any(re.match(r"^##\s+gap hunt\s*$", line.strip(), re.I) for line in note.plain):     # v17.1 (K2)
+            self.fail(rel, 0, "ready.gaphunt", "no ## Gap hunt: the steps of method/gap-hunt.md run, and the gaps "
+                      "found per kind")
         listed = set()
         for i, line in enumerate(note.plain):
             m = CHECKBOX_RE.match(line)
