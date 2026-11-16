@@ -304,7 +304,214 @@
     });
   }
 
-  var api = { designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
+  // ---------------------------------------------------------------- v17.2 (K1): lines, and each activity by agent
+  var CHART_MODES = ["lines", "stacked"];
+  function chartMode(saved) { return CHART_MODES.indexOf(saved) === -1 ? "lines" : saved; }
+  // a day's x, at the centre of its column (the columns share the width equally, as the bars do)
+  function xAt(i, n) { return n ? (i + 0.5) / n * 100 : 50; }
+  // One line per activity (weighted tokens a day, its swatch), the total dashed, today's point hollow ("so far"); on the
+  // same scale as the stacked bars, from the same `days`. hidden: {activity: true} for the lines the legend turned off.
+  function lines(doc, today, hidden) {
+    var days = (doc && doc.days) || [], hid = hidden || {};
+    var c = chart(doc, today), present = c.legend.map(function (l) { return l.activity; });
+    function pts(get) {
+      return days.map(function (d, i) {
+        var v = get(d.by || {});
+        return { day: d.day, value: v, x: xAt(i, days.length), y: c.top ? v / c.top * 100 : 0, hollow: d.day === today };
+      });
+    }
+    return { top: c.top, ticks: c.ticks, empty: !days.length, legend: c.legend,
+      series: present.map(function (a) {
+        return { activity: a, cls: "a-" + a + (a === "rework" ? " danger" : ""), hidden: !!hid[a],
+          points: pts(function (by) { return by[a] || 0; }) };
+      }),
+      total: { dashed: true, points: pts(function (by) { return ACTIVITIES.reduce(function (n, a) { return n + (by[a] > 0 ? by[a] : 0); }, 0); }) } };
+  }
+  function toggleLine(hidden, a) {
+    var out = {};
+    Object.keys(hidden || {}).forEach(function (k) { if (hidden[k]) out[k] = true; });
+    if (out[a]) delete out[a]; else out[a] = true;
+    return out;
+  }
+  // a double-click shows only that line; on the line already alone, every line again
+  function isolateLine(hidden, a, all) {
+    var alone = all.every(function (x) { return x === a ? !(hidden || {})[x] : !!(hidden || {})[x]; });
+    if (alone) return {};
+    var out = {};
+    all.forEach(function (x) { if (x !== a) out[x] = true; });
+    return out;
+  }
+  // a day's line, as the bar's hover says it, then every activity's tokens, largest first
+  function dayText(doc, day, today) {
+    var d = ((doc && doc.days) || []).filter(function (x) { return x.day === day; })[0];
+    var by = (d && d.by) || {}, total = 0;
+    ACTIVITIES.forEach(function (a) { if (by[a] > 0) total += by[a]; });
+    var listed = ACTIVITIES.filter(function (a) { return by[a] > 0; })
+      .sort(function (x, y) { return by[y] - by[x] || ACTIVITIES.indexOf(x) - ACTIVITIES.indexOf(y); })
+      .map(function (a) { return a + " " + k(by[a]); });
+    return dayLine(day, today, total, by) + (listed.length ? " — " + listed.join(" · ") : "");
+  }
+  // "<activity>, by agent": each agent's tokens in it and its share (they add to 100%), its subagents behind it; and a
+  // line a day for the top five agents, the rest summed as "others"
+  var DRILL_TOP = 5;
+  function drill(doc, activity) {
+    var by = ((doc && doc.activity_by_agent) || {})[activity] || {};
+    var names = Object.keys(by).filter(function (a) { return by[a].weighted > 0; });
+    var total = names.reduce(function (n, a) { return n + by[a].weighted; }, 0);
+    var title = activity + ", by agent";
+    if (!total) return { title: title, empty: true, text: "No " + activity + " tokens in this window.", agents: [], lines: [] };
+    names.sort(function (x, y) { return by[y].weighted - by[x].weighted || (x < y ? -1 : 1); });
+    var agents = names.map(function (a) {
+      var w = by[a].weighted, subs = Object.keys(by[a].subs || {}).sort(function (x, y) { return by[a].subs[y] - by[a].subs[x]; });
+      return { agent: a, weighted: w, share: w / total, shareText: Math.round(w / total * 100) + "%", text: k(w),
+        subs: subs.map(function (s) { return { sub: s, weighted: by[a].subs[s], share: by[a].subs[s] / w, text: s + " " + k(by[a].subs[s]) }; }) };
+    });
+    var days = ((doc && doc.days) || []).map(function (d) { return d.day; });
+    function series(agent, list) {
+      return { agent: agent, points: days.map(function (day, i) {
+        return { day: day, x: xAt(i, days.length), value: list.reduce(function (n, a) { return n + ((by[a].days || {})[day] || 0); }, 0) };
+      }) };
+    }
+    var out = names.slice(0, DRILL_TOP).map(function (a) { return series(a, [a]); });
+    if (names.length > DRILL_TOP) out.push(series("others", names.slice(DRILL_TOP)));
+    var top = 0;
+    out.forEach(function (s) { s.points.forEach(function (p) { top = Math.max(top, p.value); }); });
+    out.forEach(function (s) { s.points.forEach(function (p) { p.y = top ? p.value / top * 100 : 0; }); });
+    return { title: title, empty: false, agents: agents, lines: out, top: top };
+  }
+  // the day labels under the lines: every k-th, so each has 38 px; the last (today's) always
+  function labelStep(n, widthPx) { return n && widthPx > 0 ? Math.max(1, Math.ceil(n * 38 / widthPx)) : 1; }
+  function labelShown(i, n, step) { return i === n - 1 || (i % step === 0 && n - 1 - i >= Math.ceil(step / 2)); }
+  function activityHash(a) { return a ? "#/efficiency?activity=" + encodeURIComponent(a) : "#/efficiency"; }
+  function activityOf(route) { return (route && route.query && route.query.activity) || null; }
+
+  // ---------------------------------------------------------------- v17.2 (K2): tokens per release
+  var RELEASE_COLUMNS = [
+    { key: "release", label: "Release" }, { key: "installed", label: "Installed" }, { key: "live", label: "Live" },
+    { key: "perDay", label: "Tokens / day" }, { key: "perReq", label: "Per requirement" }, { key: "perTask", label: "Per task done" },
+    { key: "mix", label: "Mail · code · tests · spec · other" }, { key: "rework", label: "Rework" },
+    { key: "overhead", label: "Overhead" }, { key: "gaps", label: "Gaps per requirement" }, { key: "change", label: "Δ vs previous" }];
+  var RELEASE_HIDDEN = ["overhead", "gaps"];
+  function releaseInitial() { return { sort: "installed", dir: -1, open: {}, hidden: RELEASE_HIDDEN.slice() }; }
+  function releaseSort(s, key) {
+    var same = s.sort === key;
+    return { sort: key, dir: same ? -s.dir : (key === "release" ? 1 : -1), open: s.open, hidden: s.hidden };
+  }
+  function releaseToggle(s, release) {
+    var open = {};
+    Object.keys(s.open || {}).forEach(function (r) { open[r] = s.open[r]; });
+    open[release] = !open[release];
+    return { sort: s.sort, dir: s.dir, open: open, hidden: s.hidden };
+  }
+  function showColumn(s, key, on) {
+    var hidden = (s.hidden || []).filter(function (c) { return c !== key; });
+    if (!on) hidden.push(key);
+    return { sort: s.sort, dir: s.dir, open: s.open, hidden: hidden };
+  }
+  // the four largest activities named, the rest as other; they sum to 1
+  function mixParts(by) {
+    var keys = Object.keys(by || {}).filter(function (a) { return by[a] > 0; })
+      .sort(function (x, y) { return by[y] - by[x] || (x < y ? -1 : 1); });
+    var named = keys.slice(0, 4).map(function (a) { return { activity: a, share: by[a] }; });
+    var rest = keys.slice(4).reduce(function (n, a) { return n + by[a]; }, 0);
+    if (rest > 0) {
+      var o = named.filter(function (p) { return p.activity === "other"; })[0];
+      if (o) o.share += rest; else named.push({ activity: "other", share: rest });
+    }
+    return named;
+  }
+  function mixText(by) {
+    var parts = mixParts(by);
+    return parts.length ? parts.map(function (p) { return p.activity + " " + Math.round(p.share * 100) + "%"; }).join(" · ") : "—";
+  }
+  function stamp(t, offsetMin) {
+    var s = new Date(t * 1000 + (offsetMin || 0) * 60000).toISOString();
+    return s.slice(0, 10) + " " + s.slice(11, 16);
+  }
+  function relCells(r, offsetMin) {
+    return { release: r.release, installed: r.t0 != null ? stamp(r.t0, offsetMin) : "—",
+      live: r.short ? "<1 day" : (r.days != null ? r.days.toFixed(1) + " d" : "—"),
+      perDay: r.days ? k(r.weighted / r.days) : "—", perReq: k(r.per_req), perTask: k(r.per_task),
+      mix: mixText(r.by_activity), rework: pct(r.rework_share), overhead: pct(r.overhead_share),
+      gaps: r.gaps_per_req == null ? "—" : r.gaps_per_req.toFixed(2),
+      change: r.change == null ? "–" : (r.change > 0 ? "+" : "") + minus(Math.round(r.change * 100) + "%") };
+  }
+  function relValue(r, key) {
+    if (key === "release") return r.release;
+    if (key === "installed") return r.t0;
+    if (key === "live") return r.days;
+    if (key === "perDay") return r.days ? r.weighted / r.days : null;
+    if (key === "perReq") return r.per_req;
+    if (key === "perTask") return r.per_task;
+    if (key === "mix") return (r.by_activity || {}).mail;
+    if (key === "rework") return r.rework_share;
+    if (key === "overhead") return r.overhead_share;
+    if (key === "gaps") return r.gaps_per_req;
+    return r.change;
+  }
+  function releaseTable(doc, s, offsetMin) {
+    var list = ((doc && doc.releases) || []).slice();
+    list.sort(function (a, b) {
+      var x = relValue(a, s.sort), y = relValue(b, s.sort);
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return (x < y ? -1 : x > y ? 1 : 0) * s.dir;
+    });
+    var hidden = s.hidden || [];
+    return { columns: RELEASE_COLUMNS.filter(function (c) { return hidden.indexOf(c.key) === -1; }),
+      hiddenColumns: RELEASE_COLUMNS.filter(function (c) { return hidden.indexOf(c.key) !== -1; }),
+      rows: list.map(function (r) {
+        var open = !!(s.open || {})[r.release];
+        return { release: r.release, title: r.carried && r.carried.length ? "carried " + r.carried.join(", ") : "",
+          cells: relCells(r, offsetMin), changeTone: r.change == null ? "" : r.change < 0 ? "good" : "bad", open: open,
+          canOpen: !!(r.by_agent && r.by_agent.length), short: !!r.short, current: !!r.current,
+          agents: open ? (r.by_agent || []).slice().sort(function (a, b) { return b.weighted - a.weighted; }).map(function (a) {
+            var c = relCells({ release: a.agent, t0: null, days: r.days, short: r.short, weighted: a.weighted, per_req: a.per_req,
+              per_task: a.per_task, by_activity: a.by_activity, rework_share: a.rework_share, overhead_share: a.overhead_share,
+              gaps_per_req: null, change: null }, offsetMin);
+            c.installed = ""; c.change = "";
+            return { agent: a.agent, cells: c };
+          }) : [] };
+      }) };
+  }
+  // the table as shown, as CSV: its visible columns, numbers only (the mix as one column per named share), never a path
+  // or a letter's content
+  var CSV_MIX = ["mail", "code", "tests", "spec"];
+  function releaseCsv(doc, s, offsetMin) {
+    var t = releaseTable(doc, s, offsetMin), byRel = {};
+    ((doc && doc.releases) || []).forEach(function (r) { byRel[r.release] = r; });
+    var head = [], cols = t.columns.map(function (c) { return c.key; });
+    var NAMES = { release: "release", installed: "installed", live: "live_days", perDay: "tokens_per_day",
+      perReq: "per_requirement", perTask: "per_task", rework: "rework", overhead: "overhead", gaps: "gaps_per_requirement",
+      change: "change" };
+    cols.forEach(function (c) { if (c === "mix") head = head.concat(CSV_MIX, ["other"]); else head.push(NAMES[c]); });
+    function num(x) { return x == null || !isFinite(x) ? "" : String(Math.round(x * 100) / 100); }
+    var lines = [head.join(",")];
+    t.rows.forEach(function (row) {
+      var r = byRel[row.release], out = [];
+      cols.forEach(function (c) {
+        if (c === "release") out.push(r.release);
+        else if (c === "installed") out.push(row.cells.installed);
+        else if (c === "live") out.push(num(r.days));
+        else if (c === "perDay") out.push(r.days ? String(Math.round(r.weighted / r.days)) : "");
+        else if (c === "perReq") out.push(num(r.per_req));
+        else if (c === "perTask") out.push(num(r.per_task));
+        else if (c === "mix") {
+          var by = r.by_activity || {}, named = 0;
+          CSV_MIX.forEach(function (a) { named += by[a] || 0; out.push(num(by[a] || 0)); });
+          out.push(num(Math.max(0, 1 - named)));
+        } else if (c === "rework") out.push(num(r.rework_share));
+        else if (c === "overhead") out.push(num(r.overhead_share));
+        else if (c === "gaps") out.push(num(r.gaps_per_req));
+        else if (c === "change") out.push(num(r.change));
+      });
+      lines.push(out.join(","));
+    });
+    return lines.join("\n") + "\n";
+  }
+
+  var api = { labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -17,7 +17,22 @@
   function section(title, kids) { return append(el("section", "ef-sec"), [el("h3", "ef-h", title)].concat(kids)); }
 
   // K9: the span the screen covers: 4 weeks (‹ › step four weeks) or All
-  var S = { doc: null, state: "idle", error: null, readAt: null, q: null, seq: 0, table: E.initial(), ctx: null, span: "4w", back: 0 };
+  var S = { doc: null, state: "idle", error: null, readAt: null, q: null, seq: 0, table: E.initial(), ctx: null, span: "4w", back: 0,
+    mode: E.chartMode(load("fleet.efficiency.chart")), hidden: {}, activity: null, rel: relState() };
+  // v17.2: what is remembered per browser (the chart's mode, the release table's columns); private browsing keeps nothing
+  function load(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } }
+  function save(key, value) { try { window.localStorage.setItem(key, value); } catch (e) { /* not kept */ } }
+  function relState() {
+    var s = E.releaseInitial(), saved = load("fleet.efficiency.columns");
+    if (saved !== null) { try { var h = JSON.parse(saved); if (Array.isArray(h)) s.hidden = h.filter(function (x) { return typeof x === "string"; }); } catch (e) { /* default */ } }
+    return s;
+  }
+  function svg(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    return n;
+  }
+  function stroke(a) { return a === "rework" ? "var(--bad)" : "var(--a-" + a + ")"; }
   var DAY = 86400000;
   // the page's synced clock and the factory's offset (app.js's ctx), the browser's when there is none yet
   function nowMs() { return S.ctx && S.ctx.now ? S.ctx.now() : Date.now(); }
@@ -168,6 +183,232 @@
     return append(el("div"), [words, tl, plot, key]);
   }
 
+  // v17.2 (K1): stacked | lines, remembered per browser
+  function modeNode() {
+    var bar = el("div", "ef-span ef-mode");
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Chart");
+    E.CHART_MODES.slice().reverse().forEach(function (m) {
+      var b = el("button", S.mode === m ? "on" : null, m);
+      b.type = "button"; b.setAttribute("aria-pressed", S.mode === m ? "true" : "false");
+      b.addEventListener("click", function () { S.mode = m; save("fleet.efficiency.chart", m); render(); });
+      bar.appendChild(b);
+    });
+    return bar;
+  }
+
+  function openActivity(a) {
+    S.activity = a;
+    var h = E.activityHash(a);
+    try { history.replaceState(null, "", h); } catch (e) { location.hash = h; }
+    render();
+  }
+
+  // v17.2 (K1): a line a day per activity, the total dashed, today's point hollow; the legend toggles a line (a
+  // double-click isolates one), its "by agent" or a click on a line opens the drill-down; a day's hover fills the line
+  // in words above, every activity's value largest first
+  function linesNode(d) {
+    var today = todayDay(), c = E.lines(d, today, S.hidden);
+    if (c.empty) return el("p", "ef-note", "No tokens recorded yet.");
+    var words = el("p", "ef-tw", E.dayText(d, today, today));
+    words.setAttribute("aria-live", "polite");
+    var plot = el("div", "ef-plot");
+    var axis = el("div", "ef-axis");
+    axis.setAttribute("aria-hidden", "true");
+    c.ticks.forEach(function (t) {
+      var tick = el("span", "ef-yt", t.label);
+      tick.style.bottom = t.pct.toFixed(2) + "%";
+      var line = el("i", "ef-grid");
+      line.style.bottom = t.pct.toFixed(2) + "%";
+      append(axis, [line, tick]);
+    });
+    var wrap = el("div", "ef-lwrap");
+    var area = el("div", "ef-larea");
+    var g = svg("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", class: "ef-lines", role: "img",
+      "aria-label": "Weighted tokens a day, a line per activity. " + E.dayText(d, today, today) });
+    function poly(points, cls, color, dash) {
+      return svg("polyline", { points: points.map(function (p) { return p.x.toFixed(2) + "," + (100 - p.y).toFixed(2); }).join(" "),
+        class: cls, style: "stroke: " + color + (dash ? "; stroke-dasharray: 4 3" : "") });
+    }
+    g.appendChild(poly(c.total.points, "ef-total", "var(--muted)", true));
+    c.series.forEach(function (sr) {
+      if (sr.hidden) return;
+      var pl = poly(sr.points, "ef-line", stroke(sr.activity));
+      var hit = poly(sr.points, "ef-hit", "transparent");
+      hit.addEventListener("click", function () { openActivity(sr.activity); });
+      var t = svg("title"); t.textContent = sr.activity + ": open by agent";
+      hit.appendChild(t);
+      append(g, [pl, hit]);
+      sr.points.forEach(function (p) {
+        if (!p.hollow) return;
+        var dot = el("span", "ef-today");
+        dot.style.left = p.x.toFixed(2) + "%"; dot.style.bottom = p.y.toFixed(2) + "%";
+        dot.style.borderColor = stroke(sr.activity);
+        dot.title = sr.activity + ", today so far";
+        area.appendChild(dot);
+      });
+    });
+    area.insertBefore(g, area.firstChild);
+    var cols = el("div", "ef-lcols");
+    var b0 = body(), n = c.total.points.length, step = E.labelStep(n, ((b0 && b0.clientWidth) || 0) - 44);
+    c.total.points.forEach(function (p, i) {
+      var col = el("div", "ef-lcol");
+      if (E.labelShown(i, n, step)) {
+        var lab = append(el("span", "ef-dl"), [p.day.slice(5)]);
+        if (p.hollow) lab.appendChild(el("span", "ef-sofar", "so far"));
+        col.appendChild(lab);
+      }
+      col.addEventListener("mouseenter", function () { words.textContent = E.dayText(d, p.day, today); });
+      col.addEventListener("mouseleave", function () { words.textContent = E.dayText(d, today, today); });
+      cols.appendChild(col);
+    });
+    append(wrap, [area, cols]);
+    append(plot, [axis, wrap]);
+    var all = c.series.map(function (sr) { return sr.activity; });
+    var key = el("div", "ef-key ef-lkey");
+    c.series.forEach(function (sr) {
+      var b = append(el("button", "ef-lk" + (sr.hidden ? " off" : "")), [el("i", "ef-sw " + sr.cls), sr.activity]);
+      b.type = "button"; b.setAttribute("aria-pressed", sr.hidden ? "false" : "true");
+      b.title = "Click to show or hide; double-click to show only this";
+      var timer = null;
+      b.addEventListener("click", function () {     // a double-click is not two toggles
+        if (timer) return;
+        timer = setTimeout(function () { timer = null; S.hidden = E.toggleLine(S.hidden, sr.activity); render(); }, 220);
+      });
+      b.addEventListener("dblclick", function () {
+        if (timer) { clearTimeout(timer); timer = null; }
+        S.hidden = E.isolateLine(S.hidden, sr.activity, all); render();
+      });
+      var open = el("button", "ef-by", "by agent");
+      open.type = "button"; open.setAttribute("aria-label", sr.activity + ", by agent");
+      open.addEventListener("click", function () { openActivity(sr.activity); });
+      key.appendChild(append(el("span", "ef-lki"), [b, open]));
+    });
+    key.appendChild(append(el("span", "ef-lki"), [el("i", "ef-sw ef-sw-total"), "total"]));
+    return append(el("div"), [words, plot, key]);
+  }
+
+  // v17.2 (K1): "<activity>, by agent": a bar per agent (its tokens, its share; ▸ its subagents) and a line a day for the
+  // top five agents, the rest as others. Esc or × closes it.
+  var PALETTE = ["var(--a-code)", "var(--a-mail)", "var(--a-tests)", "var(--a-spec)", "var(--a-review)", "var(--muted)"];
+  function drillNode(d) {
+    var dr = E.drill(d, S.activity);
+    var close = el("button", "ef-close", "×");
+    close.type = "button"; close.setAttribute("aria-label", "Close");
+    close.addEventListener("click", function () { openActivity(null); });
+    var head = append(el("div", "ef-drill-h"), [el("h4", null, dr.title), close]);
+    var panel = append(el("div", "ef-drill"), [head]);
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-label", dr.title);
+    if (dr.empty) return append(panel, [el("p", "ef-note", dr.text)]);
+    var list = el("div", "ef-dbars");
+    dr.agents.forEach(function (a) {
+      var row = el("div", "ef-drow");
+      var name = el("span", "ef-dname");
+      if (a.subs.length) {
+        var x = el("button", "ef-x", S.dsub && S.dsub[a.agent] ? "▾" : "▸");
+        x.type = "button"; x.setAttribute("aria-expanded", S.dsub && S.dsub[a.agent] ? "true" : "false");
+        x.setAttribute("aria-label", "Show " + a.agent + "'s subagents");
+        x.addEventListener("click", function () { S.dsub = S.dsub || {}; S.dsub[a.agent] = !S.dsub[a.agent]; render(); });
+        name.appendChild(x);
+      }
+      name.appendChild(document.createTextNode(a.agent));
+      var bar = el("span", "ef-dbar");
+      var fill = el("i");
+      fill.style.width = (a.share * 100).toFixed(1) + "%";
+      fill.style.background = stroke(S.activity);
+      bar.appendChild(fill);
+      append(row, [name, bar, el("span", "ef-num", a.text + " · " + a.shareText)]);
+      list.appendChild(row);
+      if (S.dsub && S.dsub[a.agent]) a.subs.forEach(function (sb) { list.appendChild(el("div", "ef-dsub", sb.text)); });
+    });
+    var g = svg("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", class: "ef-dlines", "aria-hidden": "true" });
+    var key = el("div", "ef-key");
+    dr.lines.forEach(function (sr, i) {
+      g.appendChild(svg("polyline", { class: "ef-line", style: "stroke: " + PALETTE[i % PALETTE.length],
+        points: sr.points.map(function (p) { return p.x.toFixed(2) + "," + (100 - p.y).toFixed(2); }).join(" ") }));
+      var sw = el("i", "ef-sw");
+      sw.style.background = PALETTE[i % PALETTE.length];
+      key.appendChild(append(el("span"), [sw, sr.agent]));
+    });
+    return append(panel, [list, append(el("div", "ef-dplot"), [g]), key]);
+  }
+
+  // v17.2 (K2): tokens per release, one row per install; every column sorts; ▸ opens the same columns per agent; a picker
+  // shows the hidden columns (overhead and gaps, by default; remembered per browser); CSV downloads the table as shown
+  function releaseNode(d) {
+    var t = E.releaseTable(d, S.rel, offsetMin());
+    if (!t.rows.length) return el("p", "ef-note", "No release in the record yet.");
+    var table = el("table", "ef-table ef-rel");
+    var tr = el("tr");
+    t.columns.forEach(function (c) {
+      var th = el("th");
+      var b = el("button", "ef-sort", c.label);
+      b.type = "button";
+      if (S.rel.sort === c.key) th.setAttribute("aria-sort", S.rel.dir > 0 ? "ascending" : "descending");
+      b.addEventListener("click", function () { S.rel = E.releaseSort(S.rel, c.key); render(); });
+      th.appendChild(b);
+      tr.appendChild(th);
+    });
+    append(table, [append(el("thead"), [tr])]);
+    var tb = el("tbody");
+    t.rows.forEach(function (r) {
+      var row = el("tr", r.current ? "ef-cur" : null);
+      t.columns.forEach(function (c) {
+        var td = el("td", c.key === "release" || c.key === "installed" || c.key === "mix" ? null : "ef-num");
+        if (c.key === "release") {
+          if (r.canOpen) {
+            var x = el("button", "ef-x", r.open ? "▾" : "▸");
+            x.type = "button"; x.setAttribute("aria-expanded", r.open ? "true" : "false");
+            x.setAttribute("aria-label", (r.open ? "Hide " : "Show ") + r.release + " by agent");
+            x.addEventListener("click", function () { S.rel = E.releaseToggle(S.rel, r.release); render(); });
+            td.appendChild(x);
+          }
+          td.appendChild(document.createTextNode(r.cells.release));
+          if (r.title) td.title = r.title;
+        } else {
+          td.textContent = r.cells[c.key];
+          if (c.key === "change" && r.changeTone) td.className += " " + r.changeTone;
+          if (c.key === "live" && r.short) td.className += " ef-short";
+        }
+        row.appendChild(td);
+      });
+      tb.appendChild(row);
+      r.agents.forEach(function (a) {
+        var sub = el("tr", "ef-subrow");
+        t.columns.forEach(function (c) {
+          sub.appendChild(el("td", c.key === "release" ? "ef-name" : (c.key === "mix" ? null : "ef-num"),
+            c.key === "release" ? a.agent : a.cells[c.key]));
+        });
+        tb.appendChild(sub);
+      });
+    });
+    table.appendChild(tb);
+    var picker = el("details", "ef-cols");
+    picker.appendChild(el("summary", null, "Columns"));
+    E.RELEASE_COLUMNS.forEach(function (c) {
+      if (c.key === "release") return;
+      var box = el("input");
+      box.type = "checkbox"; box.checked = (S.rel.hidden || []).indexOf(c.key) === -1;
+      box.addEventListener("change", function () {
+        S.rel = E.showColumn(S.rel, c.key, box.checked);
+        save("fleet.efficiency.columns", JSON.stringify(S.rel.hidden));
+        render();
+      });
+      picker.appendChild(append(el("label"), [box, " " + c.label]));
+    });
+    var csv = el("button", "ef-csv", "CSV");
+    csv.type = "button";
+    csv.addEventListener("click", function () {
+      var blob = new Blob([E.releaseCsv(S.doc, S.rel, offsetMin())], { type: "text/csv" });
+      var a = el("a");
+      a.href = URL.createObjectURL(blob); a.download = "tokens-by-release.csv";
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 0);
+    });
+    return append(el("div"), [append(el("div", "ef-reltools"), [picker, csv]), append(el("div", "ef-scroll"), [table])]);
+  }
+
   function tableNode(d) {
     var t = el("table", "ef-table");
     var tr = el("tr");
@@ -244,7 +485,9 @@
     var start = E.startup(d), res = E.residual(d);
     append(b, [
       headlineNode(d),
-      section("Where the tokens went", [spanNode(), barsNode(d)]),
+      section("Where the tokens went", [append(el("div", "ef-bar-row"), [spanNode(), modeNode()]),
+        S.mode === "lines" ? linesNode(d) : barsNode(d), S.activity ? drillNode(d) : null]),
+      section("By release", [releaseNode(d)]),
       section("Agents", [tableNode(d)]),
       section("Model changes and trials", modelsNode(d)),
       section("Design gaps by phase", designNode(d)),
@@ -257,8 +500,19 @@
       })))]);
   }
 
+  // v17.2 (K1): a link opens the drill-down (#/efficiency?activity=mail); Esc closes it
+  function fromHash() {
+    var r = window.FleetLogic ? window.FleetLogic.parseRoute(location.hash) : null;
+    S.activity = E.activityOf(r);
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && S.activity && document.getElementById("view-efficiency") &&
+        !document.getElementById("view-efficiency").hidden) openActivity(null);
+  });
+
   function show(ctx) {
     S.ctx = ctx;
+    fromHash();
     if (!S.doc || (ctx && ctx.mono() - S.readAt > RELOAD_MS)) fetchDoc();
     else render();
   }

@@ -19,6 +19,7 @@ K1 · Weighted tokens
   The residual: the meter's points minus slope × the fleet's tokens, the share outside the fleet. Shown as its own
   slice, never spread over the agents; when the fit gives the fleet more than the meter read, it reads 0 and says so.
 """
+import datetime
 import math
 
 KINDS = ("input", "output", "cache_read", "cache_write")
@@ -207,6 +208,16 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
         day[r["activity"]] = day.get(r["activity"], 0) + x
     days = [{"day": k, "by": v} for k, v in sorted(by_day.items())]
 
+    # v17.2 (K1): each activity by agent over the window, its subagents and its days; per activity and day it sums to `days`
+    activity_by_agent = {}
+    for r, x, t in in_range:
+        a = activity_by_agent.setdefault(r["activity"], {}).setdefault(r["agent"], {"weighted": 0, "subs": {}, "days": {}})
+        a["weighted"] += x
+        if r["sub"]:
+            a["subs"][r["sub"]] = a["subs"].get(r["sub"], 0) + x
+        dd = _days(t, tz)
+        a["days"][dd] = a["days"].get(dd, 0) + x
+
     # agents, and a trade's subagents by type
     agents = {}
     for r, x, t in in_range:
@@ -319,19 +330,81 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
                        "proven": p["proven"], "requirements": g.get("req_total"), "gaps_build": de.get("build"),
                        "gaps_review": de.get("review"), "gaps_per_req": de.get("per_req"),
                        "frozen": bool(de.get("frozen")), "backfilled": de.get("backfilled") or 0})
-    rel = sorted(({"release": u["short"], "d": u["d"]} for u in upgrades if u.get("d")), key=lambda u: u["d"])
-    releases = []
-    for i, u in enumerate(rel):
-        a = _day_start(u["d"], tz)
-        b = _day_start(rel[i + 1]["d"], tz) if i + 1 < len(rel) else now + 1
-        s = span(a, b)
-        releases.append({"release": u["release"], "per_req": s["per_req"], "per_task": s["per_task"], "proven": s["proven"]})
-
+    releases = release_rows(upgrades, wt, proven, done, mistakes, rec.get("gaps") or [], fleet, now, tz)
     return {"weights": weights_text(token_weights, model_weights), "approximate": list(APPROXIMATE),
             "fit": f, "headline": {"this": this, "last": last, "change": change}, "days": days, "agents": out_agents,
             "models": models, "startup": startup, "starts_by_day": [{"day": k, "n": v} for k, v in sorted(starts_day.items())],
             "residual": res_weeks, "phases": phases, "releases": releases, "trials": list(trials),
+            "activity_by_agent": activity_by_agent,
             "fleet_measured": sorted(fleet)}
+
+
+# ------------------------------------------------------------------ v17.2 (K2): tokens per release
+def _install_time(u, tz):
+    """When a release came into force: an install's own time (the record's `at`, UTC), by the timestamp, so two
+    installs on one day each get their window; a backfilled install, or a vault note, at the start of its day."""
+    if u.get("source") == "install" and u.get("at") and not u.get("backfilled"):
+        try:
+            return datetime.datetime.strptime(u["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+        except ValueError:
+            pass
+    return _day_start(u["d"], tz)
+
+
+def _shares(by, total):
+    return {a: w / total for a, w in sorted(by.items())} if total else {}
+
+
+def release_rows(upgrades, wt, proven, done, mistakes, gaps, fleet, now, tz):
+    """One row per install in the installs record (the upgrades whose source is "install"); the vault's notes when there
+    is none. A row runs from its install to the next one's (to now for the current one). -> rows, oldest first:
+    {release, carried, t0, t1, days, short, current, weighted, proven, tasks, per_req, per_task, by_activity,
+    rework_share, overhead_share, gaps_build, gaps_per_req, by_agent, change}. Requirements and tasks are placed by
+    day (their records carry a day), so a window under a day counts those of its day only if it holds the day's start."""
+    ups = [u for u in upgrades if u.get("d")]
+    if any(u.get("source") == "install" for u in ups):
+        ups = [u for u in ups if u.get("source") == "install"]
+    rel = sorted(({"release": u["short"], "t0": _install_time(u, tz),
+                   "carried": [c["release"] for c in u.get("carried") or []]} for u in ups),
+                 key=lambda u: (u["t0"], release_key(u["release"])))     # one day's notes in release order
+    out, prev = [], None
+    for i, u in enumerate(rel):
+        a, b = u["t0"], rel[i + 1]["t0"] if i + 1 < len(rel) else now
+        rows = [(r, x) for r, x, t in wt if a <= t < b]
+        w = sum(x for _, x in rows)
+        n = sum(p["n"] for t, p in proven if a <= t < b)
+        k = sum(1 for t, _ in done if a <= t < b)
+        by, rework, overhead, agents = {}, 0, 0, {}
+        for r, x in rows:
+            by[r["activity"]] = by.get(r["activity"], 0) + x
+            rework += x if r["activity"] == "rework" else 0
+            overhead += x if not r["task"] else 0
+            g = agents.setdefault(r["agent"], {"agent": r["agent"], "weighted": 0, "by": {}, "rework": 0, "overhead": 0})
+            g["weighted"] += x
+            g["by"][r["activity"]] = g["by"].get(r["activity"], 0) + x
+            g["rework"] += x if r["activity"] == "rework" else 0
+            g["overhead"] += x if not r["task"] else 0
+        by_agent = []
+        for name, g in sorted(agents.items()):
+            mine = lambda p: name in fleet or p["agent"] == name  # noqa: E731
+            gn = sum(p["n"] for t, p in proven if a <= t < b and mine(p))
+            gk = sum(1 for t, x in done if a <= t < b and mine(x))
+            by_agent.append({"agent": name, "weighted": g["weighted"], "proven": gn, "tasks": gk,
+                             "per_req": _per(g["weighted"], gn), "per_task": _per(g["weighted"], gk),
+                             "by_activity": _shares(g["by"], g["weighted"]), "rework_share": _per(g["rework"], g["weighted"]),
+                             "overhead_share": _per(g["overhead"], g["weighted"])})
+        gaps_build = sum(1 for t, _, found, _, back in gaps if found == "build" and not back and a <= t < b)
+        days = (b - a) / DAY_S
+        row = {"release": u["release"], "carried": u["carried"], "t0": a, "t1": b, "days": round(days, 2),
+               "short": days < 1, "current": i == len(rel) - 1, "weighted": w, "proven": n, "tasks": k,
+               "per_req": _per(w, n), "per_task": _per(w, k), "by_activity": _shares(by, w),
+               "rework_share": _per(rework, w), "overhead_share": _per(overhead, w), "gaps_build": gaps_build,
+               "gaps_per_req": _per(gaps_build, n), "by_agent": by_agent, "change": None}
+        if prev is not None and min(prev["proven"], n) >= JUDGE_MIN and prev["per_req"] and row["per_req"] is not None:
+            row["change"] = row["per_req"] / prev["per_req"] - 1
+        out.append(row)
+        prev = row
+    return out
 
 
 # ------------------------------------------------------------------ what a phase will cost (K7)
