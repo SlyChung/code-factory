@@ -41,6 +41,9 @@ class FullList(unittest.TestCase):
                       "clock-g2": [(t(0), "planned")]},
             "reviewed": [(t(5, 13), "clock-g1")],
             "accepted": [(t(1), "clock-t4"), (t(2), "clock-t5")],
+            "gaps": [(t(1), "clock-g1", "build", "silent", False), (t(1, 15), "clock-g1", "build", "silent", False),
+                     (t(1), "clock-g1", "review", "interface", False), (t(4), "clock-g1", "build", "ruling", True),
+                     (t(2), "clock-g2", "build", "other", False)],
             "reruns": [(t(3, 9), "c1"), (t(3, 10), "c2"), (t(3, 11), "c1")],
             "letters": [
                 L("builders", t(1), "orchestrator", "a work package: the tests stage", ["clock-t4"], 120.4, "7"),
@@ -55,6 +58,14 @@ class FullList(unittest.TestCase):
 
     def n(self, d, measure):
         return self.got.get(day(d), {}).get(measure, 0)
+
+    def test_design_gaps_per_goal_and_day_by_found_and_kind(self):
+        # v17.1 (K1): gaps.<found>.<kind>.<goal>, on the day the note was first filed; a backfilled one marked apart
+        self.assertEqual(self.n(1, "gaps.build.silent.clock-g1"), 2)
+        self.assertEqual(self.n(1, "gaps.review.interface.clock-g1"), 1)
+        self.assertEqual(self.n(2, "gaps.build.other.clock-g2"), 1)
+        self.assertEqual((self.n(4, "gaps.build.ruling.clock-g1"), self.n(4, "gaps.backfilled.clock-g1")), (1, 1))
+        self.assertEqual(self.n(1, "gaps.backfilled.clock-g1"), 0)
 
     def test_a_requirement_s_states_at_each_day_s_end(self):
         want = {0: {"written": 2}, 1: {"written": 1, "tests accepted": 2}, 2: {"tests accepted": 1, "pending": 2},

@@ -13,6 +13,17 @@
      "planned": 0
     }
    ],
+   "design": {
+    "backfilled": 0,
+    "build": 0,
+    "by_hand": 0,
+    "frozen": true,
+    "kinds": [],
+    "late": 0,
+    "per_req": 0.0,
+    "review": 0,
+    "review_kinds": []
+   },
    "first_hold": null,
    "id": "clock-g1",
    "phase": null,
@@ -70,6 +81,17 @@
      "planned": 3
     }
    ],
+   "design": {
+    "backfilled": 0,
+    "build": 0,
+    "by_hand": 0,
+    "frozen": false,
+    "kinds": [],
+    "late": 0,
+    "per_req": 0.0,
+    "review": 0,
+    "review_kinds": []
+   },
    "first_hold": {
     "kind": "you",
     "run_id": "2026-10-28-parcels-clock-t5-load-test",
@@ -124,6 +146,17 @@
      "planned": 3
     }
    ],
+   "design": {
+    "backfilled": 0,
+    "build": 0,
+    "by_hand": 0,
+    "frozen": false,
+    "kinds": [],
+    "late": 0,
+    "per_req": null,
+    "review": 0,
+    "review_kinds": []
+   },
    "first_hold": null,
    "id": "clock-g3",
    "phase": null,
@@ -164,6 +197,17 @@
    ],
    "broken": [],
    "coverage": [],
+   "design": {
+    "backfilled": 0,
+    "build": 0,
+    "by_hand": 0,
+    "frozen": false,
+    "kinds": [],
+    "late": 0,
+    "per_req": null,
+    "review": 0,
+    "review_kinds": []
+   },
    "first_hold": null,
    "id": "ledger-g1",
    "phase": null,
@@ -199,7 +243,7 @@
   }
  ],
  "now": "2026-10-30T12:00:00-04:00",
- "snapshot": "ff0ca0d8fc4c13da",
+ "snapshot": "8fc7dda0ac6071ae",
  "sources": {
   "board": {
    "conformance": 5,

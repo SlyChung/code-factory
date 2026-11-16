@@ -430,6 +430,82 @@ def misses_items(lines):
     return out
 
 
+QUESTIONS = "Questions"
+
+
+def review_rel(goal):
+    """A goal's readiness review, inside the vault."""
+    return "Design/%s readiness review.md" % goal
+
+
+def first_added(vault, folder):
+    """-> {rel inside the vault: the epoch time its note was first committed}, following moves (`git log -M`); {}
+    without a repository or git. Read-only."""
+    import subprocess
+    try:
+        r = subprocess.run(["git", "-C", vault, "-c", "core.quotePath=false", "log", "--reverse", "-M",
+                            "--format=%x01%ct", "--name-status", "--", folder], capture_output=True, text=True,
+                           timeout=60, env=dict(os.environ, GIT_PAGER="cat", LC_ALL="C"))
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if r.returncode != 0:
+        return {}
+    out, t = {}, None
+    for line in r.stdout.split("\n"):
+        if line.startswith("\x01"):
+            try:
+                t = float(line[1:])
+            except ValueError:
+                t = None
+            continue
+        parts = line.split("\t")
+        if t is None or len(parts) < 2:
+            continue
+        if parts[0] == "A":
+            out.setdefault(parts[1], t)
+        elif parts[0].startswith("R") and len(parts) == 3:
+            out[parts[2]] = out.pop(parts[1], t)
+        elif parts[0] == "D":
+            out.pop(parts[1], None)
+    return out
+
+
+def gap_notes(vault, times=None):
+    """v17.1 (K1): -> {goal folder: [{title, rel, found, kind, backfilled, settled, t}]}: each question note in
+    Questions/<goal>/, as parse_question reads it, with t its first commit (times, from first_added), else its file's
+    time. A note that can't be read is left out (factory check vault names it). Titles and properties only."""
+    root = os.path.join(vault, QUESTIONS)
+    out = {}
+    try:
+        folders = sorted(os.listdir(root))
+    except OSError:
+        return out
+    times = times or {}
+    for goal in folders:
+        found = _notes(os.path.join(root, goal), vault=vault)
+        if not found or found == OUTSIDE:
+            continue
+        for rel, path in found:
+            try:
+                q = parse_question(read_note(path))
+                t = times.get("%s/%s/%s" % (QUESTIONS, goal, rel.replace(os.sep, "/"))) or os.stat(path).st_mtime
+            except (Malformed, OSError):
+                continue
+            out.setdefault(goal, []).append(dict(q, title=rel[:-3], t=t,
+                                                 rel="%s/%s/%s" % (QUESTIONS, goal, rel.replace(os.sep, "/"))))
+    return out
+
+
+def hand_misses(vault, goal, titles):
+    """The items of a goal's review's `## Misses` that link none of `titles` (its found: build notes): written by
+    hand, kept and counted. -> their number (0 without a review)."""
+    try:
+        lines = read_note(os.path.join(vault, *review_rel(goal).split("/"))).split("\n")
+    except Malformed:
+        return 0
+    return sum(1 for _, _, names in misses_items(lines) if not any(n in titles for n in names))
+
+
 def misses_line(title, kind, backfilled=False):
     """One build gap's line in `## Misses`: `- [[<title>]] · <kind>`, and `· backfilled` for one filed after the fact."""
     return "- [[%s]] · %s%s" % (title, kind or "other", " · backfilled" if backfilled else "")

@@ -903,8 +903,7 @@ def efficiency_of(config, vault_dir, history, app):
 
     def goals():
         code, doc = app.board.roadmap_doc() if app.board is not None else (503, {})
-        return [{"id": g["id"], "phase": g.get("phase"), "title": g.get("title"), "started": g.get("started"),
-                 "accomplished": g.get("accomplished")} for g in (doc.get("goals") or [])] if code == 200 else []
+        return efficiency_source.goals_from_roadmap(doc) if code == 200 else []
 
     def trials():
         import fleetmodels

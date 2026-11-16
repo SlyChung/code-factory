@@ -526,7 +526,21 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     return {"history": history, "done": done, "proven": proven, "tasks_done": tasks_done, "mistakes": mistakes,
             "rework_from": rework, "active": active, "letters": letters, "runs": run_list, "commits": commits,
             "requirements": notes["requirements"], "goals": notes["goals"], "reviewed": notes["reviewed"],
-            "accepted": notes["accepted"], "reruns": notes["reruns"], "spans_dropped": dropped}
+            "accepted": notes["accepted"], "reruns": notes["reruns"], "spans_dropped": dropped, "gaps": read_gaps(vault)}
+
+
+def read_gaps(vault):
+    """v17.1 (K1): [(t, goal, found, kind, backfilled)], one per question note in Questions/<goal>/ with found: build or
+    review, t its first commit to the vault (following moves), else its file's time; a kind not on the list counts as
+    other. No title."""
+    import vaultnotes
+    out = []
+    for goal, notes in vaultnotes.gap_notes(vault, vaultnotes.first_added(vault, vaultnotes.QUESTIONS)).items():
+        for n in notes:
+            if n["found"] in vaultnotes.GAP_FOUND:
+                out.append((n["t"], goal, n["found"], n["kind"] if n["kind"] in vaultnotes.GAP_KINDS else "other",
+                            n["backfilled"]))
+    return sorted(out)
 
 
 def sort_spans(active):

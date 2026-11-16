@@ -453,6 +453,77 @@ class Review(Board):
         self.assertEqual(doc["broken_elsewhere"], [{"task": "clock-t1", "goal": "clock-g1", "requirements": ["clock-t1-r1"]}])
 
 
+class DesignGaps(Board):
+    """v17.1 (K1): a goal's design gaps, from its Questions/<goal>/ notes (found:, kind:, backfilled:) and the hand-written
+    items of its review's ## Misses: the Roadmap card's counts, per requirement, kinds largest first, frozen at
+    accomplished. The sample vault is no repository: a note's time is its file's (os.utime sets it)."""
+
+    def gap(self, goal, title, found, kind, backfilled=False, day=None, settled=False):
+        self.write("vault/Questions/%s/%s.md" % (goal, title),
+                   "---\ntype: question\nfound: %s\nkind: %s\n%stags: [question]\n---\n\n# %s\n\nWhat it needs.\n%s"
+                   % (found, kind, "backfilled: true\n" if backfilled else "", title,
+                      "\nsettled:: [[D-0002 Ticks Are UTC]]\n" if settled else ""))
+        if day:
+            t = datetime.datetime.fromisoformat(day + "T12:00:00").replace(tzinfo=TZ).timestamp()
+            os.utime(self.P("vault", "Questions", goal, title + ".md"), (t, t))
+
+    def card(self, gid):
+        return {g["id"]: g for g in self.roadmap()["goals"]}[gid]
+
+    def test_no_question_notes_count_nothing(self):
+        d = self.card("clock-g2")["design"]
+        self.assertEqual((d["build"], d["review"], d["kinds"], d["by_hand"], d["backfilled"]), (0, 0, [], 0, 0))
+
+    def test_counts_by_found_and_kind_largest_first_per_requirement(self):
+        for i, kind in enumerate(["silent", "silent", "interface", "silent", "interface", "ruling"]):
+            self.gap("clock-g2", "Build gap %d" % i, "build", kind)
+        self.gap("clock-g2", "Review gap", "review", "contradiction")
+        self.gap("clock-g2", "Unfiled", "", "")                 # no found: counts nowhere (the check names it)
+        g = self.card("clock-g2")
+        d = g["design"]
+        self.assertEqual((d["build"], d["review"]), (6, 1))
+        self.assertEqual(d["kinds"], [["silent", 3], ["interface", 2], ["ruling", 1]])
+        self.assertEqual(d["review_kinds"], [["contradiction", 1]])
+        self.assertEqual(d["per_req"], round(6 / g["req_total"], 2), "per requirement: the goal's requirement count")
+        self.assertFalse(d["frozen"])
+
+    def test_hand_written_misses_stay_and_are_counted(self):
+        self.gap("clock-g2", "Filed gap", "build", "silent")
+        self.write("vault/Design/clock-g2 readiness review.md",
+                   "# Review\n\n## Misses\n\n- [[Filed gap]] · silent\n- the ledger's zone, found on 10-12\n"
+                   "- a test pinning more than its requirement\n\n## Rulings\n\n- not a miss\n")
+        d = self.card("clock-g2")["design"]
+        self.assertEqual((d["build"], d["by_hand"]), (3, 2), "two hand-written items, the filed note once")
+        self.assertIn(["by hand", 2], d["kinds"])
+
+    def test_no_requirements_yet_no_per_requirement(self):
+        self.gap("ledger-g1", "Early gap", "review", "silent")
+        d = self.card("ledger-g1")["design"]
+        self.assertEqual((d["review"], d["per_req"]), (1, None), "ledger-g1 has no tasks yet: not broken down")
+
+    def test_frozen_at_accomplished_backfilled_marked(self):
+        self.gap("clock-g1", "In time", "build", "silent", day="2026-09-20")
+        self.gap("clock-g1", "On the day", "build", "interface", day="2026-09-28")
+        self.gap("clock-g1", "After it ended", "build", "silent", day="2026-10-20")
+        self.gap("clock-g1", "Backfilled", "build", "ruling", backfilled=True, day="2026-11-15")
+        g = self.card("clock-g1")
+        d = g["design"]
+        self.assertTrue(d["frozen"])
+        self.assertEqual((d["build"], d["backfilled"], d["late"]), (3, 1, 1),
+                         "filed after accomplished: left out, unless backfilled (filed after the fact, marked)")
+        self.assertEqual(d["per_req"], round(3 / g["req_total"], 2))
+
+    def test_a_settled_gap_still_counts(self):
+        self.gap("clock-g2", "Settled one", "build", "silent", settled=True)
+        self.assertEqual(self.card("clock-g2")["design"]["build"], 1)
+
+    def test_the_card_carries_counts_never_titles_or_bodies(self):
+        self.gap("clock-g2", "A private sounding title", "build", "silent")
+        raw = json.dumps(self.roadmap())
+        self.assertNotIn("A private sounding title", raw)
+        self.assertNotIn("What it needs", raw)
+
+
 class Queue(Board):
     def test_the_waiting_requests_as_the_console_reads_them(self):
         q = self.board()["queue"]

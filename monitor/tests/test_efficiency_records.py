@@ -317,6 +317,32 @@ class NotesHistory(unittest.TestCase):
             self.assertNotIn(needle, text)
 
 
+class DesignGaps(Toy):
+    """v17.1 (K1): each question note's gap, timed by its first commit to the vault (else its file's time), for the
+    base measures gaps.<found>.<kind>.<goal>. Board IDs, found:, kind: and times only: never a title."""
+
+    def note(self, goal, title, found, kind, backfilled=False):
+        self.write("vault/Questions/%s/%s.md" % (goal, title), "---\ntype: question\nfound: %s\nkind: %s\n%s---\n\n# %s\n"
+                   % (found, kind, "backfilled: true\n" if backfilled else "", title))
+
+    def test_each_gap_on_its_first_commit_s_time(self):
+        self.note("clock-g1", "CANARY a silent spec", "build", "silent")
+        self.note("clock-g1", "CANARY two sections", "review", "contradiction")
+        git(self.vault, "add", "-A")
+        git(self.vault, "commit", "-q", "-m", "questions", when=T0 + 3 * DAY)
+        self.note("clock-g1", "CANARY filed later", "build", "ruling", backfilled=True)
+        os.utime(self.P("vault", "Questions", "clock-g1", "CANARY filed later.md"), (T0 + 5 * DAY, T0 + 5 * DAY))
+        git(self.vault, "mv", "Questions/clock-g1/CANARY a silent spec.md", "Questions/clock-g1/CANARY renamed.md")
+        git(self.vault, "commit", "-q", "-m", "rename", when=T0 + 4 * DAY)
+        rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                     owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
+        self.assertEqual(sorted(rec["gaps"]), [
+            (T0 + 3 * DAY, "clock-g1", "build", "silent", False),
+            (T0 + 3 * DAY, "clock-g1", "review", "contradiction", False),
+            (T0 + 5 * DAY, "clock-g1", "build", "ruling", True)], "a move keeps its first commit's time")
+        self.assertNotIn("CANARY", repr(rec["gaps"]))
+
+
 class LetterSize(Toy):
     def test_a_letter_s_words_from_its_size_and_its_work_order(self):
         slug = "clock-t2-%s-12-the-store" % _samples.TOY_WO_PREFIX.lower()   # the factory's own prefix, as Health reads it

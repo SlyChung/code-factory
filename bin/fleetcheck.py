@@ -54,7 +54,6 @@ import datetime
 import json
 import os
 import re
-import subprocess
 import sys
 
 BIN = os.path.dirname(os.path.realpath(__file__))
@@ -318,34 +317,12 @@ class Check:
     def first_committed(self, folder):
         """-> {rel: the day (the project's) its note was first committed}, following moves; {} without a repository."""
         try:
-            r = subprocess.run(["git", "-C", self.vault, "-c", "core.quotePath=false", "log", "--reverse", "-M",
-                                "--format=%x01%ct", "--name-status", "--", folder], capture_output=True, text=True,
-                               timeout=60, env=dict(os.environ, GIT_PAGER="cat", LC_ALL="C"))
-        except (OSError, subprocess.SubprocessError):
-            return {}
-        if r.returncode != 0:
-            return {}
-        try:
             from zoneinfo import ZoneInfo
             zone = ZoneInfo(self.config.timezone)
         except Exception:
             zone = datetime.timezone.utc
-        out, t = {}, None
-        for line in r.stdout.split("\n"):
-            if line.startswith("\x01"):
-                t = float(line[1:])
-                continue
-            parts = line.split("\t")
-            if t is None or len(parts) < 2:
-                continue
-            day = datetime.datetime.fromtimestamp(t, zone).date().isoformat()
-            if parts[0] == "A":
-                out.setdefault(parts[1], day)
-            elif parts[0].startswith("R") and len(parts) == 3:
-                out[parts[2]] = out.pop(parts[1], day)
-            elif parts[0] == "D":
-                out.pop(parts[1], None)
-        return out
+        return {rel: datetime.datetime.fromtimestamp(t, zone).date().isoformat()
+                for rel, t in vn.first_added(self.vault, folder).items()}
 
     # ------------------------------------------------------------------ 3. the board, read as the monitor reads it
     def board(self):
@@ -773,8 +750,7 @@ CHECKBOX_RE = re.compile(r"^\s*-\s+\[([ xX])\]\s")
 APPROVED_RE = re.compile(r"^approved::\s*(.*)$")
 
 
-def review_rel(goal):
-    return "Design/%s readiness review.md" % goal
+review_rel = vn.review_rel
 
 
 def misses(config, goal):

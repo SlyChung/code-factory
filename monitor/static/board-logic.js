@@ -268,6 +268,21 @@
     return head + " \u00d7 " + kfmt(e.per_req) + " = " + kfmt(e.tokens) + " (" + kfmt(e.range[0]) + "\u2013" + kfmt(e.range[1]) + ")" +
       share + weeks;
   }
+  // v17.1 (K1): a goal's design gaps, from its Questions/<goal>/ notes: found in build per requirement, and in review.
+  // Accomplished, it is the goal's design score, frozen. The hover lists the kinds, largest first. -> {text, title} or null.
+  function designText(g) {
+    var d = g && g.design;
+    if (!d || (!d.build && !d.review && g.place === "planned")) return null;
+    var extra = [];
+    if (d.per_req !== null && d.per_req !== undefined) extra.push("per requirement: " + d.per_req.toFixed(2));
+    if (d.backfilled) extra.push(d.backfilled + " backfilled");
+    var text = (d.frozen ? "design score: gaps" : "design gaps") + " found in build: " + d.build +
+      (extra.length ? " (" + extra.join(", ") + ")" : "") + " \u00b7 found in review: " + d.review;
+    function kinds(list) { return list && list.length ? list.map(function (k) { return k[0] + " " + k[1]; }).join(" \u00b7 ") : "none"; }
+    var title = "found in build: " + kinds(d.kinds) + "\nfound in review: " + kinds(d.review_kinds);
+    if (d.late) title += "\n" + d.late + " filed after it was accomplished, not counted";
+    return { text: text, title: title };
+  }
   // v14.2 (K2): "PHASE i OF n". When the current goal has a phase:, i is it and n the highest phase: on the line (as
   // written); else i is its place on the line and n the number of goals, as before. The collector's phase_of says the same.
   function phaseOf(goals, ph) {
@@ -336,7 +351,7 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

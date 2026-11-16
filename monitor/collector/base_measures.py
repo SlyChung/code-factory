@@ -13,6 +13,9 @@ Measures (a day's count of each):
   requirements.proven              requirements proven that day (K3's rule)
   goals.state.<state>              goals in that state at the day's end; goals.reviewed (a `reviewed::` line written),
                                    goals.accomplished (reached accomplished that day)
+  gaps.<found>.<kind>.<goal>       v17.1: design gaps filed that day (question notes in Questions/<goal>/, found: build
+                                   or review, kind: as written, else other); gaps.backfilled.<goal>, those filed after the
+                                   fact
   letters.stem.<stem>, letters.sender.<name>, letters.recipient.<mailbox>, letters.corrections, letters.digest
   letters.words, letters.words.sender.<name>
                                    words sent that day, from each letter's size (bytes / 6.3, as Health: none is opened)
@@ -155,6 +158,11 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
                 add(t, "goals.accomplished")
     for t, _ in rec.get("reviewed") or []:
         add(t, "goals.reviewed")
+    # v17.1 (K1): design gaps, on the day each question note was first filed
+    for t, goal, found, kind, backfilled in rec.get("gaps") or []:
+        add(t, "gaps.%s.%s.%s" % (found, kind, goal))
+        if backfilled:
+            add(t, "gaps.backfilled." + goal)
 
     # the inspector's tests accepted, and the merges it reran (one per commit)
     for t, _ in rec.get("accepted") or []:

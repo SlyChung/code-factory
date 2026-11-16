@@ -256,3 +256,29 @@ test("v16.5: a waiting request's row and a handled one lead with the request's n
   assert.equal(B.numberLabel({ number: 12 }), "R-12");
   assert.equal(B.numberLabel({}), "");
 });
+
+// ---- v17.1 (K1): the design-gap line on a Roadmap goal card, and its hover
+test("v17.1: the card's line counts gaps found in build, per requirement, and in review; kinds largest first on hover", () => {
+  const g = { place: "current", design: { build: 6, review: 1, per_req: 0.55, kinds: [["silent", 3], ["interface", 2], ["by hand", 1]],
+    review_kinds: [["contradiction", 1]], by_hand: 1, backfilled: 0, late: 0, frozen: false } };
+  const d = B.designText(g);
+  assert.equal(d.text, "design gaps found in build: 6 (per requirement: 0.55) · found in review: 1");
+  assert.equal(d.title, "found in build: silent 3 · interface 2 · by hand 1\nfound in review: contradiction 1");
+});
+
+test("v17.1: an accomplished goal's line is its design score, frozen; backfilled gaps are marked", () => {
+  const g = { place: "accomplished", design: { build: 3, review: 0, per_req: 0.27, kinds: [["silent", 2], ["ruling", 1]],
+    review_kinds: [], by_hand: 0, backfilled: 1, late: 2, frozen: true } };
+  const d = B.designText(g);
+  assert.equal(d.text, "design score: gaps found in build: 3 (per requirement: 0.27, 1 backfilled) · found in review: 0");
+  assert.match(d.title, /^found in build: silent 2 · ruling 1\n/);
+  assert.match(d.title, /2 filed after it was accomplished, not counted/);
+});
+
+test("v17.1: no requirements yet, no per requirement; nothing found and nothing planned, no line", () => {
+  assert.equal(B.designText({ place: "planned", design: { build: 0, review: 2, per_req: null, kinds: [], review_kinds: [["silent", 2]],
+    by_hand: 0, backfilled: 0, late: 0, frozen: false } }).text, "design gaps found in build: 0 · found in review: 2");
+  assert.equal(B.designText({ place: "planned", design: { build: 0, review: 0, per_req: null, kinds: [], review_kinds: [],
+    by_hand: 0, backfilled: 0, late: 0, frozen: false } }), null);
+  assert.equal(B.designText({ place: "current" }), null, "an older collector sends no design");
+});

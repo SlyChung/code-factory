@@ -309,10 +309,16 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
         a = _day_start(a_day, tz)
         b = _day_start(b_day, tz) + DAY_S if b_day else now + 1
         return span(a, b)
-    phases = [dict(window(g["started"], g.get("accomplished")), goal=g["id"], phase=g.get("phase"))
-              for g in goals if g.get("started")]
-    phases = [{"goal": p["goal"], "phase": p["phase"], "per_req": p["per_req"], "per_task": p["per_task"],
-               "proven": p["proven"]} for p in phases]
+    phases = []
+    for g in goals:
+        if not g.get("started"):
+            continue
+        p = window(g["started"], g.get("accomplished"))
+        de = g.get("design") or {}           # v17.1 (K1): the Roadmap card's design score, frozen at accomplished
+        phases.append({"goal": g["id"], "phase": g.get("phase"), "per_req": p["per_req"], "per_task": p["per_task"],
+                       "proven": p["proven"], "requirements": g.get("req_total"), "gaps_build": de.get("build"),
+                       "gaps_review": de.get("review"), "gaps_per_req": de.get("per_req"),
+                       "frozen": bool(de.get("frozen")), "backfilled": de.get("backfilled") or 0})
     rel = sorted(({"release": u["short"], "d": u["d"]} for u in upgrades if u.get("d")), key=lambda u: u["d"])
     releases = []
     for i, u in enumerate(rel):
