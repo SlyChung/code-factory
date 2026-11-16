@@ -412,7 +412,7 @@ On `main` at `6e7e45c` (after v16.8). No feature: one upgrading list, a test of 
 - [x] K1 · The catch-up from v16, as a test; each change already in place said per agent; a leftover `<prefix>fresh`
       stopped by `factory up`.
 - [x] K2 · Loose ends across the eight releases.
-- [ ] K3 · The CHANGELOG's v17 entry.
+- [x] K3 · The CHANGELOG's v17 entry.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 

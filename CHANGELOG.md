@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17 | at the tag | The release the first factory installs, carrying v16.1 to v16.8 | kit | proposed |
 | v16.8 | at the tag | Work never sits unread | mail | proposed |
 | v16.7 | at the tag | Smaller windows for the trades, a ledger that counts every call, and a fresh session per task | settings | proposed |
 | v16.6 | at the tag | Progress words that agree, and lanes that say what each agent is on | monitor | proposed |
@@ -34,6 +35,81 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17
+
+**v17: the release ELIOT installs, carrying v16.1 to v16.8.** From claude_code_dev's V17-BRIEF. Each brief is a point
+release, and the release a factory installs is the next whole version, carrying the point releases since its last
+install. v17 adds no feature: one upgrading list, a test of the catch-up from v16, and the loose ends the eight
+releases left. **No `upgrades/v17.toml`:** v16.7's manifest is the only one in the walk, and a factory whose trades
+already hold their windows finds it in place.
+
+### What v17 carries
+
+- **v16.1:** the waiting graph spaced and traced, token bars in tokens.
+- **v16.2:** the vault check catches the readiness review's mechanical items, plus `factory check citations`.
+- **v16.3:** invalid run requests refused at writing and auto-denied, and the console in colour.
+- **v16.4:** the monitor on the phone, remembered per device.
+- **v16.5:** numbered run requests.
+- **v16.6:** progress words that agree, and lane lines.
+- **v16.7:** trades at 150k, the ledger fixed, fresh sessions.
+- **v16.8:** work never sits unread.
+
+### What v17 adds
+
+- **K1 · The catch-up from v16, as a test.** A toy factory on v16, shaped as the first one stands (six trades at
+  `context = 150000`, settings and records as `factory apply settings` left them, the install record holding v15 and
+  v16, the checkout left at v16), runs `factory apply kit v17`. v16's installer hands over to v17's; the walk is
+  v16.1 … v16.8, v17; one vault letter per release; `factory verify` records v17 from v16 with the walk;
+  `factory status` reads it.
+  - **Fixed:** a change already in place was a count in the plan; it is now said per agent, "already as asked", and no
+    window opens with nothing to do.
+  - **Fixed:** a bare `factory up` started `<prefix>watch` beside a leftover v16.7 `<prefix>fresh`; it stops the old
+    session first.
+- **K2 · Loose ends.**
+  - **One loop:** v16.7's fresh pass and v16.8's mail and open passes are `factory watch`, one tmux session
+    (`<prefix>watch`), with its records in one folder, `<tools_dir>/watch/`: `fresh.jsonl` (restarts, moved from
+    `<tools_dir>/fresh/`), `pokes.jsonl`, `reads.jsonl`. `[fresh]` holds the restart pass's settings, `[watch]` the
+    mail and open passes'; the loop itself has none. `factory watch --once` is one turn of it: fresh, mail, open, none
+    while the usage gate is shut.
+  - **Health's signals in one place,** most urgent first: a part that keeps failing, stuck letters, `issues` by age,
+    calls without tokens, then the vault's decision notes and citations.
+  - **Every setting documented:** a test holds every default to its section of the settings page.
+  - **Parked:** OPEN.md Q21, the passes waiting on a handoff note.
+
+### Defaults taken, each reversible
+
+- **v16.1:** `monitor.waiting_stale_days` 7; "show all" remembered per browser; one waiter's letters to the millwright
+  are one edge.
+- **v16.2:** every new vault rule a finding, never a failure, outside `--ready`; `factory check citations` exits 0
+  with findings; the fence refuses only a new decision note without `by:` and a write that removes it.
+- **v16.3:** `runs.auto_deny_invalid` true; a request is denied on its own only after 10 untouched seconds; the
+  corrected name takes the fields' task and work order.
+- **v16.4:** `monitor.public_host` unset; `monitor.device_days` 90; a changed lifetime counts from now.
+- **v16.5:** a bare number is a request's number, never a part of an id; a request whose check failed reads `refused`.
+- **v16.6:** the stage from the work package's letter; a working agent never called idle; the lane lines rebuilt with
+  the board, every 10 s.
+- **v16.7:** a trade's `context` 150,000 (the core agents 400,000); `fresh.enabled` true, `fresh.agents` every trade,
+  `fresh.threshold` 80,000, `fresh.idle_minutes` 5; the watcher acts only on a running session.
+- **v16.8:** `watch.mail_minutes = 5`, `watch.mail_pokes = 3`, `watch.open_minutes = 5`, both passes on;
+  `drain.resurface_minutes = 30`; a task's open time is its note's file time; a withdrawal is two steps.
+- **v17:** the watcher's records in `<tools_dir>/watch/`; Health's signals in the order above.
+
+### Upgrading from v16
+
+1. `git -C <kit> fetch --tags`. The installer hands over to v17's own by itself: no manual checkout.
+2. `factory apply kit v17`, and `y`. The plan lists the walk, v16.1 … v16.8, v17. Trades that already hold their
+   windows are each "already as asked": no window for the millwright, and the install reads itself back.
+3. `factory verify` (it passes; the install is recorded).
+4. `factory down`, then `factory up`: every agent with the new charters, and the watcher, `<prefix>watch` (a leftover
+   `<prefix>fresh` is stopped).
+5. Restart the monitor, and check: Health reads "kit v17"; the lanes carry lines; Runs show numbers.
+6. Optional, for the phone: set `monitor.public_host`, run the printed `tailscale serve` command once, then Health →
+   Add a device.
+7. Open `factory runs` once, so v16.5 numbers the history.
+
+**About CI:** the history check is red on `main` from v16.7's commit `4e01440` (a word the deny list's pattern 5
+matches); it is not this release's, and the owner is narrowing the pattern.
 
 ## v16.8
 
