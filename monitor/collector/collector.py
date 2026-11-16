@@ -192,7 +192,7 @@ class App:
         now = self.clock()
         ledger = self.history.ledger_rows(now - lane_line.LEDGER_SECONDS) if self.history is not None else []
         config = getattr(self.board, "config", None)
-        fresh = (lane_line.fresh_of(config.at_root(os.path.join(config.layout["tools_dir"], "fresh", "fresh.jsonl")))
+        fresh = (lane_line.fresh_of(config.at_root(os.path.join(config.layout["tools_dir"], "watch", "fresh.jsonl")))
                  if config is not None else {})      # v16.7 (K3): the watcher's own log, read, never written
         return lane_line.build(self.fleet.agents(), active=rec.get("active") or {}, tasks=tasks, roster=site.SITE.types, fresh=fresh,
                                work_packages=rec.get("letters") or [], inbox=lane_line.inbox_of((last or {}).get("verdicts")),

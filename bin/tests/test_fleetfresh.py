@@ -106,7 +106,7 @@ class Fresh(unittest.TestCase):
                                     wait_for_note=wait_for_note, running=lambda stem: stem not in self.down)
 
     def log(self):
-        path = os.path.join(self.root, "_tools", "fresh", "fresh.jsonl")
+        path = os.path.join(self.root, "_tools", "watch", "fresh.jsonl")      # v17 (K2): one folder for the loop
         if not os.path.exists(path):
             return []
         with open(path) as h:

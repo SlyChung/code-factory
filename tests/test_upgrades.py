@@ -7,6 +7,7 @@ the manifest asks for, so `factory verify` would pass on it, and an older factor
 import os
 import shutil
 import subprocess
+import re
 import sys
 import tempfile
 import tomllib
@@ -520,6 +521,42 @@ class TestChangelogV16_1(unittest.TestCase):
 
     def test_no_manifest_for_v16_1(self):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
+
+
+class TestSettingsDocumented(unittest.TestCase):
+    """v17 (K2): every setting the kit's defaults define is in docs/build/factory.toml.md, in its own section: the eight
+    point releases since v16 each added some (monitor.public_host and device_days, runs.auto_deny_invalid, fresh.*,
+    watch.*, drain.resurface_minutes), and a factory reads the page to set them."""
+
+    def test_every_default_key_is_in_its_section(self):
+        sys.path.insert(0, str(REPO / "hooks"))
+        import factory_config
+        doc = (REPO / "docs" / "build" / "factory.toml.md").read_text()
+        sections = {m.group(1): m.group(2) for m in
+                    re.finditer(r"^## `\[([a-z_.<>]+)\]`[^\n]*\n(.*?)(?=^## |\Z)", doc, re.M | re.S)}
+        for name, values in factory_config.DEFAULTS.items():
+            if not isinstance(values, dict):
+                continue
+            with self.subTest(section=name):
+                self.assertIn(name, sections, "a `[%s]` section" % name)
+                for key in values:
+                    with self.subTest(key=key):
+                        self.assertIn("`%s`" % key, sections[name], "%s.%s with its default" % (name, key))
+
+
+class TestOneLoopOneFolder(unittest.TestCase):
+    """v17 (K2): v16.7's fresh pass and v16.8's mail and open passes are one loop, `factory watch`, and keep their logs in
+    one folder, <tools_dir>/watch/: fresh.jsonl (restarts), pokes.jsonl (pokes), reads.jsonl (first reads). The collector
+    reads the restarts from the path the watcher writes."""
+
+    def test_the_watcher_and_the_collector_name_one_path(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetfresh
+        import fleetwatch
+        self.assertEqual(fleetfresh.LOG, os.path.join("watch", "fresh.jsonl"))
+        self.assertEqual(os.path.dirname(fleetwatch.POKES), os.path.dirname(fleetfresh.LOG))
+        collector = (REPO / "monitor" / "collector" / "collector.py").read_text()
+        self.assertIn('os.path.join(config.layout["tools_dir"], "watch", "fresh.jsonl")', collector)
 
 
 class TestChangelogV16_8(unittest.TestCase):

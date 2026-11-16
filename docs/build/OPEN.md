@@ -114,6 +114,14 @@ repository's own. **Until decided (default):** the kit checks nothing; a rename 
 the same change, which is the vault's and the owning trade's work, not the kit's. **The other option:** a setting in
 `factory.toml` naming, per repository, where its component name is declared, for the check to compare.
 
+### Q21 · The watcher's passes wait on a handoff note (raised v17, K2, 2026-11-16)
+
+**The gap.** `factory watch` runs its passes in turn. When the fresh pass asks an agent for its handoff note, it waits
+up to 3 minutes for the note, and the mail and open passes wait with it, once per agent restarted. **Until decided
+(default):** they wait; a restart is rare and each wait is bounded. **The other option:** run the fresh pass's wait on
+its own thread, or let the mail pass run between agents. One change in `bin/fleetwatch.py`'s loop, and a test of the
+order.
+
 ## Closed
 
 - **Q6 · Serving the monitor over Tailscale** (M6 → closed 2026-11-07, v16.4): the owner's call ("can we make it

@@ -239,3 +239,46 @@ class Settings(Watch):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OncePass(Watch):
+    """v17 (K2): `factory watch --once` is one turn of the loop: the fresh pass (v16.7), then the mail and open passes
+    (v16.8); with --dry-run the fresh pass says what it would do and the mail and open passes, which have no dry run, are
+    left out and said so. Before, --once ran only mail and open, and --once --dry-run only fresh."""
+
+    def once(self, *args):
+        import contextlib
+        import io
+        import fleetfresh
+        import fleetwatch
+        ran = []
+        saved = (fleetfresh.pass_once, fleetwatch.mail_pass, fleetwatch.open_pass, fleetwatch.lib, fleetwatch.gate_is_shut)
+        self.addCleanup(lambda: (setattr(fleetfresh, "pass_once", saved[0]), setattr(fleetwatch, "mail_pass", saved[1]),
+                                 setattr(fleetwatch, "open_pass", saved[2]), setattr(fleetwatch, "lib", saved[3]),
+                                 setattr(fleetwatch, "gate_is_shut", saved[4])))
+        fleetwatch.gate_is_shut = lambda config, now=None: self.gate_shut
+        fleetfresh.pass_once = lambda config, now, dry_run=False, **kw: ran.append(("fresh", dry_run)) or []
+        fleetwatch.mail_pass = lambda config, now, **kw: ran.append(("mail", False)) or []
+        fleetwatch.open_pass = lambda config, now, **kw: ran.append(("open", False)) or []
+        config = self.config()
+        fleetwatch.lib = lambda: type("L", (), {"config": staticmethod(lambda: config)})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = fleetwatch.main(list(args))
+        return code, ran, out.getvalue()
+
+    def test_once_runs_the_three_passes_in_the_loop_s_order(self):
+        code, ran, _ = self.once("--once")
+        self.assertEqual((code, ran), (0, [("fresh", False), ("mail", False), ("open", False)]))
+
+    def test_a_dry_run_is_the_fresh_pass_s_and_says_the_others_are_left_out(self):
+        code, ran, out = self.once("--once", "--dry-run")
+        self.assertEqual((code, ran), (0, [("fresh", True)]))
+        self.assertIn("mail and open passes: no dry run, not run", out)
+
+
+    def test_the_gate_shut_runs_no_pass(self):
+        self.gate_shut = True
+        code, ran, out = self.once("--once")
+        self.assertEqual((code, ran), (0, []))
+        self.assertIn("the usage gate is shut", out)
