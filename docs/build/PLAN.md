@@ -424,7 +424,7 @@ On `main` at `29d40c8` (after v17). Every agent type's charter changes: `upgrade
 - [x] K3 · The tests of K1 and K2 (with them).
 - [x] K4 · Inboxes that empty themselves: the filing rule, the closed-task test, the hook, `factory mail sweep`,
       Health's counts.
-- [ ] K5 · Reply from the dashboard.
+- [x] K5 · Reply from the dashboard.
 - [ ] Release: the CHANGELOG's v17.1 entry and `upgrades/v17.1.toml`.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)

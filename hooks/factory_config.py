@@ -117,6 +117,8 @@ DEFAULTS = {
         "ledger_retention_days": 0,
         # v15.2 (K4): the Mail screen's Handled button moves the owner's letter to his handled/
         "handled": True,
+        # v17.1 (K5): the Mail screen's Reply box, under the same switch: a reply's body is at most this many characters
+        "reply_max_chars": 8000,
         # v16.1 (K1): the waiting graph hides an edge whose oldest letter is older than this many days (a toggle shows it)
         "waiting_stale_days": 7,
         # v16.4: one more host the collector answers, through Tailscale Serve (unset: localhost only); a new device's

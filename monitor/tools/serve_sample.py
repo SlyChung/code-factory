@@ -117,6 +117,7 @@ NEW_MAIL_ID = "msg-0419"                      # the message that arrives (not in
 REQUEST_TIMEOUT = 10.0                        # seconds a client may stall while sending a request; not applied to /events
 MAX_BODY = 1024                               # bytes; a larger POST body gets 413
 HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
+REPLY_ROUTE = re.compile(r"^/api/mail/([^/]+)/reply$")      # v17.1 (K5): answered in memory; no file is written
 DISABLED = {"error": "handled POST is disabled"}
 
 mimetypes.add_type("font/woff2", ".woff2")
@@ -189,11 +190,17 @@ def sample_site():
 RENAME = old_names(ROSTER)   # the history sample uses the pre-rename names; the board uses the roster's
 
 
-def with_factory(raw):
-    """The sample file's bytes with the samples' factory block appended as the last key; the rest byte for byte."""
+REPLY_BLOCK = {"enabled": True, "max_chars": 8000, "default": "awareness, no action",
+               "openings": ["a fix in your repo", "a decision", "awareness, no action", "a reply", "a vault update"]}
+
+
+def with_factory(raw, reply=False):
+    """The sample file's bytes with the samples' factory block appended as the last key (and, v17.1, the Reply box's
+    block when Handled is on); the rest byte for byte."""
     block = json.dumps(sample_site().block(), ensure_ascii=False).encode("utf-8")
     end = raw.rstrip().rfind(b"}")
-    return raw[:end].rstrip() + b',\n  "factory": ' + block + b"\n}\n"
+    tail = b',\n  "reply": ' + json.dumps(REPLY_BLOCK).encode("utf-8") if reply else b""
+    return raw[:end].rstrip() + b',\n  "factory": ' + block + tail + b"\n}\n"
 
 
 def frame(event, data):
@@ -959,6 +966,9 @@ class Handler(BaseHTTPRequestHandler):
         raw = urlsplit(self.path).path
         if "%2f" in raw.lower() or "%5c" in raw.lower() or "%00" in raw:
             return self._send(400, b"bad path\n", "text/plain; charset=utf-8")
+        r = REPLY_ROUTE.match(unquote(raw))
+        if r:
+            return self._reply(r.group(1))
         m = HANDLED_ROUTE.match(unquote(raw))
         if not m:
             return self._no()
@@ -988,6 +998,32 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(data, dict) or not isinstance(data.get("handled"), bool):
             return self._json(400, {"error": 'body must be {"handled": true|false}'})
         self._json(200, srv.set_handled(msg_id, data["handled"]))
+
+    def _reply(self, msg_id):
+        """v17.1 (K5): the collector's Reply, answered in memory: nothing is written; a ticked reply marks the letter
+        handled as the Handled button does."""
+        srv = self.server
+        self.close_connection = True
+        if not srv.handled_enabled:
+            return self._json(403, {"error": "replies are off (monitor.handled)"})
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        if length < 0 or length > 40000:
+            return self._json(413 if length > 0 else 400, {"error": "a reply is at most 8000 characters"})
+        try:
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return self._json(400, {"error": "body is not valid JSON"})
+        if not srv.has_mail(msg_id):
+            return self._json(404, {"error": "unknown message id"})
+        if not isinstance(data, dict) or not isinstance(data.get("body"), str) or not data["body"].strip():
+            return self._json(400, {"error": "the reply is empty"})
+        if data.get("handled", True):
+            srv.set_handled(msg_id, True)
+        self._json(200, {"written": "(the sample server writes no file)", "poke": "not poked: the sample server",
+                         "handled": "moved" if data.get("handled", True) else "left"})
 
     def log_request(self, code="-", size="-"):
         sys.stderr.write("%s %s\n" % (self.command or "-", code))   # METHOD and STATUS only, never the path
@@ -1083,9 +1119,11 @@ class Server(ThreadingHTTPServer):
             marks = dict(self.handled)
         if not marks and self.moment == "snapshot" and not self.awaiting:
             with open(SNAPSHOT, "rb") as f:
-                return with_factory(f.read())
+                return with_factory(f.read(), reply=self.handled_enabled)
         snap = copy.deepcopy(self.sample)
         snap["factory"] = sample_site().block()
+        if self.handled_enabled:          # v17.1 (K5): the Reply box shows under the same switch as Handled
+            snap["reply"] = dict(REPLY_BLOCK)
         for m in snap["mail"]:
             if m["id"] in marks:
                 m.update(marks[m["id"]])

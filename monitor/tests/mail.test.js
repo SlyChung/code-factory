@@ -163,3 +163,33 @@ test("collector mail: tag '' and null from_kind/from_model are handled (payload,
   assert.deepEqual(v.items.map((i) => i.tagText).sort(), ["", "handled"]);
   assert.deepEqual(L.fromParts(m), []);
 });
+
+// ---- v17.1 (K5): the Reply box under an open letter
+test("v17.1: the Reply box is hidden while the Handled switch is off, and for no letter", () => {
+  const on = { enabled: true, max_chars: 8000, openings: ["a fix in your repo", "a decision", "awareness, no action", "a reply",
+    "a vault update"], default: "awareness, no action" };
+  const msg = { id: "2026-10-08-relabel", handled: false };
+  assert.equal(L.replyBox({ reply: Object.assign({}, on, { enabled: false }) }, msg), null);
+  assert.equal(L.replyBox({}, msg), null, "an older collector: no box");
+  assert.equal(L.replyBox({ reply: on }, null), null);
+  const box = L.replyBox({ reply: on }, msg);
+  assert.deepEqual(box.openings, on.openings);
+  assert.equal(box.asking, "awareness, no action");
+  assert.equal(box.markHandled, true, "ticked by default");
+  assert.equal(box.showTick, true);
+  assert.equal(L.replyBox({ reply: on }, { id: "x", handled: true }).showTick, false, "already handled: nothing to tick");
+});
+
+test("v17.1: the count against the cap, and the request one Send makes", () => {
+  assert.deepEqual(L.replyCount("", 8000), { text: "0 / 8000", over: false, empty: true });
+  assert.deepEqual(L.replyCount("x".repeat(8001), 8000), { text: "8001 / 8000", over: true, empty: false });
+  assert.deepEqual(L.replyRequest("2026-10-08 relabel", "Go ahead.", "a decision", false), {
+    url: "/api/mail/2026-10-08%20relabel/reply", method: "POST",
+    body: JSON.stringify({ body: "Go ahead.", asking: "a decision", handled: false }) });
+  assert.equal(L.replyResult({ written: "pipeworks/2026-10-09-amelia-re-x.md", poke: "poked fleet-pipeworks", handled: "moved" }),
+    "Reply filed: pipeworks/2026-10-09-amelia-re-x.md · poked fleet-pipeworks · the original filed");
+  assert.equal(L.replyResult({ written: "pipeworks/n.md", poke: "failed: OSError", handled: "left", failed: "poke" }),
+    "Reply filed: pipeworks/n.md · the poke failed: poke it by hand");
+  assert.equal(L.replyResult({ error: "the reply could not be written; nothing was filed", step: "write" }),
+    "Not sent (write): the reply could not be written; nothing was filed");
+});

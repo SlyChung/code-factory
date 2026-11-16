@@ -34,6 +34,11 @@ from pathlib import Path
 from typing import Optional, Union
 from zoneinfo import ZoneInfo
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))     # the writer beside it (letterfile.py)
+import letterfile  # noqa: E402  the one writer of a letter, shared with the monitor's Reply (v17.1, K5)
+
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
@@ -239,15 +244,7 @@ def _mailbox_dir(p: Project, mailbox: str) -> Path:
     return _inside(p.root, d)
 
 
-def _slugify(text, limit=70):
-    """A slug from any text: lowercase words joined by hyphens, a task-shaped word split (t3 -> t-3), at most limit long."""
-    s = text.lower()
-    s = re.sub(r"[’'`]", "", s)
-    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
-    s = re.sub(r"(?<![a-z0-9])([tg])([0-9]+)(?![a-z0-9])", r"\1-\2", s)
-    if len(s) > limit:
-        s = s[:limit].rsplit("-", 1)[0]
-    return s or "letter"
+_slugify = letterfile.slugify
 
 
 def _one_line(text: str, limit: int = 200) -> str:
@@ -476,50 +473,15 @@ def send_letter(
     if wo is not None and (isinstance(wo, bool) or not isinstance(wo, int) or wo < 1):
         raise MailError(f"wo {wo!r} is not a work-order number")
 
-    # --- filename: YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md
-    now = datetime.now(TZ)
-    today = now.strftime("%Y-%m-%d")
-    zone = now.strftime("%z")
-    stamp = now.strftime("%Y-%m-%d %H:%M ") + zone[:3] + ":" + zone[3:]   # v16.8 (K7): the Date line carries the time
-    s = _slugify(slug or subject)
-    if wo is not None and s.startswith(f"wo-{wo}-"):
-        s = s[len(f"wo-{wo}-"):] or "letter"
-    base = "-".join([today, sender] + ([task] if task else []) + ([f"wo-{wo}"] if wo is not None else []) + [s])
-
-    header = [
-        f"**From:** {sender}",
-        f"**To:** {', '.join(recipients)}",
-    ]
-    if component:
-        header.append(f"**Component:** {component}")   # immediately after To: (README)
-    header += [
-        f"**Date:** {stamp}",
-        f"**Subject:** {subject}",
-        f"**Asking for:** {asking_for}",
-    ]
-    if task:
-        header.append(f"**Task:** {task}")
-    if in_reply_to:
-        header.append(f"**In reply to:** {in_reply_to}")
-    text = "\n".join(header) + "\n\n" + body.strip() + "\n"
-
-    # --- file it: exclusive create, never overwrite
+    # --- file it: letterfile.write names it YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md, exclusive create, never
+    # overwrites (v17.1, K5: the one writer, which the monitor's Reply uses too)
+    try:
+        written = letterfile.write(str(p.root), sender, recipients, subject, asking_for, body, datetime.now(TZ),
+                                   component=component, in_reply_to=in_reply_to, task=task, wo=wo, slug=slug)
+    except letterfile.WriteError as e:
+        raise MailError(str(e))
     filed = []
-    for r in recipients:
-        d = p.root / r
-        name = base + ".md"
-        n = 2
-        while True:
-            path = d / name
-            try:
-                with path.open("x", encoding="utf-8") as f:
-                    f.write(text)
-                break
-            except FileExistsError:
-                name = f"{base}-{n}.md"
-                n += 1
-                if n > 50:
-                    raise MailError("could not find a free filename")
+    for r, name in written:
         entry = {"mailbox": r, "file": f"{r}/{name}"}
         if poke:
             # the path only: every part of it is the server's own (folder, mailbox name, slug), so nothing the caller
@@ -529,7 +491,7 @@ def send_letter(
             entry["poke"] = "POKE OWED: poke=False was passed"
         filed.append(entry)
 
-    return {"filed": filed, "name": name if len(recipients) == 1 else base + ".md"}
+    return {"filed": filed, "name": written[0][1]}
 
 
 @mcp.tool()

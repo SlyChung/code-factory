@@ -1570,7 +1570,28 @@
     m.details = el("details", "payload");
     m.pre = el("pre");
     append(m.details, [el("summary", null, "What Copy for Claude Design puts on the clipboard"), m.pre]);
-    append(m.msg, [head, actions, m.body, m.details]);
+    // v17.1 (K5): Reply, under the letter: one Send writes the reply, pokes its recipient and files this letter if ticked
+    m.reply = el("section", "reply");
+    attr(m.reply, "aria-label", "Reply");
+    m.rText = el("textarea", "reply-body");
+    attr(m.rText, "rows", "5");
+    attr(m.rText, "aria-label", "Reply");
+    m.rAsk = el("select", "reply-ask");
+    attr(m.rAsk, "aria-label", "Asking for");
+    m.rTick = el("input");
+    attr(m.rTick, "type", "checkbox");
+    m.rTickL = append(el("label", "reply-tick"), [m.rTick, document.createTextNode(" Mark handled")]);
+    m.rCount = el("span", "reply-count");
+    m.rSend = el("button", "btn primary", "Send");
+    attr(m.rSend, "type", "button");
+    m.rNote = el("span", "note");
+    attr(m.rNote, "aria-live", "polite");
+    m.rText.addEventListener("input", function () { replyCountShown(); });
+    m.rSend.addEventListener("click", sendReply);
+    append(m.reply, [el("h3", "reply-h", "Reply"), m.rText,
+      append(el("div", "reply-row"), [append(el("label", "reply-askl"), [document.createTextNode("Asking for "), m.rAsk]),
+        m.rTickL, m.rCount, m.rSend]), m.rNote]);
+    append(m.msg, [head, actions, m.body, m.details, m.reply]);
     append(m.viewer, [m.empty, m.msg]);
     append(m.root, [m.list, m.viewer]);
     append(host, [m.waits.root, m.root]);
@@ -1859,6 +1880,7 @@
     setText(m.aTask, task || "");
     if (task) attr(m.aTask, "href", "#/board/" + encodeURIComponent(task)); else m.aTask.removeAttribute("href");
     setText(m.bHandled, msg.handled ? "Mark unhandled" : "Handled");
+    renderReply(msg);
     ensureFull(msg);
     var eff = effective(msg);
     if (!m.fullNote) { m.fullNote = el("div", "note"); m.body.parentNode.insertBefore(m.fullNote, m.body); }
@@ -1885,6 +1907,52 @@
     if (cur && mailSel !== null) location.hash = mailHash(mailSel);
   }
   function applyMail(msg) { cur.snap = L.applyEvent(cur.snap, "mail", msg); renderCur(); if (window.FleetBoard) window.FleetBoard.redraw(); if (window.FleetRoadmap) window.FleetRoadmap.redraw(); }
+
+  // v17.1 (K5): the Reply box, redrawn with the letter; its text is kept until it is sent or another letter is opened
+  function renderReply(msg) {
+    var m = mail;
+    var box = L.replyBox(cur && cur.snap, msg);
+    m.reply.hidden = !box;
+    if (!box) return;
+    if (m.rFor !== msg.id) {
+      m.rFor = msg.id;
+      m.rText.value = "";
+      while (m.rAsk.firstChild) m.rAsk.removeChild(m.rAsk.firstChild);
+      box.openings.forEach(function (o) { var op = el("option", null, o); op.value = o; m.rAsk.appendChild(op); });
+      m.rAsk.value = box.asking;
+      m.rTick.checked = box.markHandled;
+      setText(m.rNote, "");
+    }
+    m.rTickL.hidden = !box.showTick;
+    m.rMax = box.max;
+    replyCountShown();
+  }
+  function replyCountShown() {
+    var m = mail;
+    if (!m || !m.rText) return;
+    var c = L.replyCount(m.rText.value, m.rMax || 8000);
+    setText(m.rCount, c.text);
+    setCls(m.rCount, "reply-count" + (c.over ? " over" : ""));
+    m.rSend.disabled = c.over || c.empty || !!m.rBusy;
+  }
+  function sendReply() {
+    var m = mail;
+    if (!cur || mailSel === null || m.rBusy) return;
+    var msg = mailMsg(cur.snap, mailSel);
+    if (!msg) return;
+    var req = L.replyRequest(msg.id, m.rText.value, m.rAsk.value, !msg.handled && m.rTick.checked);
+    m.rBusy = true;
+    replyCountShown();
+    setText(m.rNote, "Sending…");
+    fetch(req.url, { method: req.method, headers: { "Content-Type": "application/json" }, body: req.body })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }, function () { return { ok: r.ok, j: null }; }); })
+      .then(function (res) {
+        setText(m.rNote, L.replyResult(res.j || { error: "no answer" }));
+        setCls(m.rNote, "note" + (res.ok ? "" : " bad"));
+        if (res.ok) m.rText.value = "";
+      }, function (e) { setText(m.rNote, "Not sent: " + e.message); setCls(m.rNote, "note bad"); })
+      .then(function () { m.rBusy = false; replyCountShown(); });
+  }
 
   function postHandled(id, handled) {
     return fetch("/api/mail/" + encodeURIComponent(id) + "/handled", {

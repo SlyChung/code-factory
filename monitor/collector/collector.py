@@ -6,13 +6,15 @@
 Every default comes from the factory's factory.toml ([monitor], [gate], [owner], [agents.*], [layout]), read through
 the kit's hooks/factory_config.py: --config, else $FACTORY_TOML, else factory.toml beside the kit. Flags override it.
 
-Binds 127.0.0.1 only. GET only (plus the disabled-by-default POST /api/mail/{id}/handled). Writes nothing but its
+Binds 127.0.0.1 only. GET only (plus POST /api/mail/{id}/handled and, v17.1, /api/mail/{id}/reply, both under
+monitor.handled; a reply is filed with the mailroom's own writer, mailroom/letterfile.py). Writes nothing but its
 own Unix socket file, the history database (--history-db, metadata only, mode 0600, outside the repository; off with
 --no-history) and, if --series-file is given, that file. Standard library only. See collector/README.md.
 
 /api/* and /events need the login cookie: the token is made at start, printed once on stdout and kept in memory.
 """
 import argparse
+import datetime
 import hmac
 import json
 import math
@@ -56,6 +58,8 @@ PING_INTERVAL = 15.0
 POLL_INTERVAL = 30.0
 SUBSCRIBER_QUEUE = 1000
 HANDLED_ROUTE = re.compile(r"^/api/mail/([^/]+)/handled$")
+REPLY_ROUTE = re.compile(r"^/api/mail/([^/]+)/reply$")       # v17.1 (K5)
+REPLY_MAX_CHARS = 8000                                        # monitor.reply_max_chars
 DEVICE_ROUTE = re.compile(r"^/api/devices/([0-9a-f]{12})/(revoke|lifetime)$")     # v16.4
 COOKIE_NAME = "factory_monitor"   # main() sets monitor.cookie_name
 LOGIN_MAX_BODY = 1024
@@ -102,7 +106,7 @@ class App:
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
                  threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None, citations=None,
-                 devices_path=None, public_host=None, device_days=90):
+                 devices_path=None, public_host=None, device_days=90, reply_poke=None, reply_max_chars=REPLY_MAX_CHARS):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -115,6 +119,10 @@ class App:
         self.device_days = devices_mod.lifetime(device_days)
         self.static = os.path.realpath(static_dir)
         self.handled_enabled = handled_enabled
+        # v17.1 (K5): the Reply box, under the same switch as Handled: its body's cap (monitor.reply_max_chars) and the
+        # poke (bin/fleetagent.poke, given by main(); None: the poke is owed and the answer says so)
+        self.reply_poke = reply_poke
+        self.reply_max_chars = int(reply_max_chars)
         self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock, history=history,
                                                   threshold=threshold)
         self.data_src = datastack_source.DataStackSource(status_argv or [], clock=mono, cache_seconds=data_stack_cache,
@@ -410,6 +418,53 @@ class App:
             except queue.Full:
                 s.lost = True
 
+    def reply_block(self):
+        """v17.1 (K5): what the Mail view's Reply box needs: on (the Handled switch, and a mailbox to reply from), its
+        cap, the protocol's five openings and the default one."""
+        lf = letterfile()
+        return {"enabled": bool(self.handled_enabled and self.mail is not None), "max_chars": self.reply_max_chars,
+                "openings": list(lf.OPENINGS), "default": "awareness, no action"}
+
+    def reply(self, mid, body, asking, file_it):
+        """v17.1 (K5): one reply from the owner to the sender of his letter <mid>: written, poked, and the original
+        filed when asked, in that order. -> (status, answer). The original is never filed unless its reply is written."""
+        lf = letterfile()
+        msg = self.mail.message(mid) if self.mail is not None else None
+        if msg is None:
+            return 404, {"error": "unknown message id"}
+        owner = site.SITE.owner
+        sender = re.split(r",|\s*\(", (msg.get("from") or "").replace("`", "").replace("*", ""), 1)[0].strip().lower()
+        sender = site.SITE.aliases.get(sender, sender)
+        box = {s: m for s, _, m in site.SITE.outside}.get(sender, sender)
+        root = os.path.dirname(self.mail.dir)
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_]*", box or "") or box == owner or os.path.islink(os.path.join(root, box)) \
+                or not os.path.isdir(os.path.join(root, box)):
+            return 409, {"error": "the sender has no mailbox to reply to", "step": "write"}
+        subject = msg.get("subject") or ""
+        subject = subject if subject.lower().startswith("re:") else "Re: " + subject
+        now = datetime.datetime.fromtimestamp(self.clock(), self.usage_src.tz)
+        try:
+            (_, name), = letterfile().write(root, owner, [box], subject, asking, body, now,
+                                            in_reply_to="%s/%s.md" % (owner, mid))
+        except lf.WriteError:
+            return 409, {"error": "the reply could not be written; nothing was filed", "step": "write"}
+        out = {"written": "%s/%s" % (box, name)}
+        path = os.path.join(root, box, name)
+        try:
+            out["poke"] = self.reply_poke(sender, path) if self.reply_poke else "poke owed: no poke configured"
+        except Exception as e:     # the reply stands: the poke is owed, and the answer says so
+            out["poke"], out["failed"] = "failed: %s" % type(e).__name__, "poke"
+        if file_it:
+            with self.lock:
+                moved = self.mail.mark_handled(mid)
+            out["handled"] = moved
+            if moved != "moved":
+                out.setdefault("failed", "handled")
+        else:
+            out["handled"] = "left"
+        self.poll_mail()
+        return 200, out
+
     # -------------------------------------------------------------- state
     def snapshot(self):
         usage, usage_src = self.usage_src.poll(live=self.fleet.seven_day())
@@ -420,7 +475,7 @@ class App:
         if self.letters is not None:
             sources["letters"] = self.letters.status()
         return {"now": self.iso(self.clock()), "factory": site.SITE.block(), "agents": self.agents(), "usage": usage,
-                "mail": self.messages(),
+                "mail": self.messages(), "reply": self.reply_block(),
                 "data_stack": data_stack, "sources": sources}
 
     def poll_once(self):
@@ -793,6 +848,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._unauthorized()
         if raw.startswith("/api/devices/"):
             return self._device_post(raw)
+        r = REPLY_ROUTE.match(unquote(raw)) if "%2f" not in raw.lower() and "%5c" not in raw.lower() else None
+        if r:
+            return self._reply(r.group(1))
         m = HANDLED_ROUTE.match(unquote(raw)) if "%2f" not in raw.lower() and "%5c" not in raw.lower() else None
         if not m:
             return self._text(405, "method not allowed")
@@ -829,6 +887,43 @@ class Handler(BaseHTTPRequestHandler):
         app.poll_mail()
         msg = app.mail.message(m.group(1))
         return self._json(200, app._asking(msg) if msg else {"id": m.group(1), "handled": True})
+
+    def _reply(self, mid):
+        """v17.1 (K5): POST /api/mail/{id}/reply {"body": "...", "asking": "<an opening>", "handled": true}. Only under
+        the Handled switch, from a logged-in device (the server's own screen, or a paired one: _protected checked the
+        cookie), same-origin. The body is never logged: the log line is its length."""
+        self.close_connection = True
+        app = self.server.app
+        if not app.handled_enabled or app.mail is None:
+            return self._json(403, {"error": "replies are off (monitor.handled)"})
+        if self._public() and getattr(self, "_device", None) is None:
+            return self._json(401, {"error": "unauthorized"})
+        origin = self.headers.get("Origin")
+        if origin is not None and origin not in self._origins():
+            return self._json(403, {"error": "cross-origin request refused"})
+        cl = (self.headers.get("Content-Length") or "").strip()
+        n = int(cl) if cl.isascii() and cl.isdigit() else -1
+        if n < 0 or n > app.reply_max_chars * 4 + 4096:
+            return self._json(413 if n > 0 else 400, {"error": "a reply is at most %d characters" % app.reply_max_chars})
+        try:
+            doc = json.loads(self.rfile.read(n).decode("utf-8")) if n else None
+        except (ValueError, RecursionError, UnicodeDecodeError):
+            doc = None
+        lf = letterfile()
+        if not isinstance(doc, dict) or not isinstance(doc.get("body"), str) \
+                or not isinstance(doc.get("asking", ""), str) or not isinstance(doc.get("handled", True), bool):
+            return self._json(400, {"error": 'the body is {"body": "...", "asking": "...", "handled": true}'})
+        body = doc["body"]
+        sys.stderr.write("reply %d chars\n" % len(body))
+        if len(body) > app.reply_max_chars:
+            return self._json(413, {"error": "a reply is at most %d characters" % app.reply_max_chars})
+        if not body.strip():
+            return self._json(400, {"error": "the reply is empty"})
+        asking = doc.get("asking") or "awareness, no action"
+        if asking not in lf.OPENINGS:
+            return self._json(400, {"error": "asking for is one of: " + "; ".join(lf.OPENINGS)})
+        status, out = app.reply(mid, body, asking, doc.get("handled", True))
+        return self._json(status, out)
 
     def _no(self):
         if self._guard():
@@ -923,6 +1018,23 @@ def efficiency_of(config, vault_dir, history, app):
         crew={repo: trade for repo, _, trade in fleetkit.crew(config)}, kit=site.KIT, tz=tz, store=history,
         clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades, trials=trials,
         export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")))
+
+
+def letterfile():
+    """The mailroom's one writer of a letter (mailroom/letterfile.py, standard library only), v17.1 (K5)."""
+    room = os.path.join(site.KIT, "mailroom")
+    if room not in sys.path:
+        sys.path.insert(0, room)
+    import letterfile as lf
+    return lf
+
+
+def reply_poke_of(config):
+    """v17.1 (K5): the Reply's poke: bin/fleetagent.poke, the line every owner's command types into a session."""
+    def poke(stem, path):
+        import fleetagent
+        return fleetagent.poke(config, stem, None, path)
+    return poke
 
 
 def handled_of(args, mon):
@@ -1084,6 +1196,7 @@ def main(argv=None):
               threshold=config.gate.get("threshold"), status_cwd=config.root, kit_status=kit_standing(config),
               citations=citation_findings(config), devices_path=devices_path(config),
               public_host=mon.get("public_host"), device_days=mon.get("device_days", 90),
+              reply_poke=reply_poke_of(config), reply_max_chars=mon.get("reply_max_chars", REPLY_MAX_CHARS),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
                   config=config, store=history, decisions=config.vault["decisions"]))
