@@ -176,6 +176,7 @@ update window is open, the millwright may write exactly the files it lists (docs
 | `max_listed` | 8 | 8 |
 | `max_surfaced` | 25 | 25 |
 | `resurface_minutes` | 30 | 30 (v16.8: a letter still waiting this long after the Stop hook last surfaced it is surfaced again; each surfacing counts toward `max_surfaced`) |
+| `notice_days` | 1 | 1 (v17.1: a letter asking for nothing (`nothing`, `none`, `awareness`) older than this many days is listed at every stop under "finished, file these", as is any letter about a closed task) |
 | `broadcast_days` | 7 | 7 |
 | `header_lines` | 10 | 10 |
 | `state_dir` | `"$XDG_STATE_HOME/<slug>-drain"` | `eliot-drain` |

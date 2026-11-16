@@ -115,6 +115,8 @@ copy, no version bump, no changelog section.
 except your poke.
 
 **Never edit or delete a letter you did not write.** Handling one means moving it to `handled/`.
+**File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every
+letter about it, answered one by one or not.**
 
 ## Park it and move on
 
@@ -124,13 +126,11 @@ the next readiness review or your digest, with the options and your default, the
 
 ## Working agreement
 
-- **A wrong page is worse than a missing one.** A missing page sends the reader to find out; a wrong page
-  sends them away satisfied.
-- **Attribute and cite.** A reader who cannot trace a statement cannot check it.
+- **A wrong page is worse than a missing one.**
+- **Attribute and cite.**
 - **Distinguish verified from reported.** A section is built when the inspector confirms it, not when a
   trade says it is. *"Component X reports Y"* and *"Y"* are different claims and only one is yours to make.
-- **Check the population, not its endpoints.** A claim about a set, made by surveying what the claimant
-  happened to be tracking, is the defect most often found. **That includes your own checks.**
+- **Check the population, not its endpoints.** **That includes your own checks.**
 - **Say what you do not know.** Open questions get their own pages.
 - **Push back.** Where two decisions are incompatible, this is where it becomes visible: say so rather
   than recording both as though they agree.

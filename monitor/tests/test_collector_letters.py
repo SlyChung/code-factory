@@ -232,7 +232,8 @@ class Rules(Base):
 class HeadersOnly(Base):
     def test_stops_at_the_first_line_that_is_not_a_header(self):
         p = self.put("claude_alpha/a.md", "**From:** vault\n\n**Subject:** S\nBody line\n**Asking for:** BODY-ASK\n")
-        self.assertEqual(letters_source.read_headers(p), {"from": ["vault"]})
+        # v17.1 (K4): Subject: is kept too (the closed-task test reads it); nothing below the first body line is
+        self.assertEqual(letters_source.read_headers(p), {"from": ["vault"], "subject": ["S"]})
         self.assertEqual(self.verdict("claude_alpha/a.md"), "no_ask")
 
     def test_at_most_40_lines(self):

@@ -426,6 +426,34 @@ class TestGapHunt(unittest.TestCase):
         self.assertIn("--misses", review)
 
 
+class TestFilingRule(unittest.TestCase):
+    """v17.1 (K4): one filing rule in every agent type's charter, within its cap, and in the protocol's "Finishing with
+    a letter": a letter asking for nothing is filed once read; one acted on, once acted on; when a task or work order
+    closes, every letter about it, even ones never answered one by one."""
+
+    RULE = ("File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file "
+            "every letter about it, answered one by one or not.")
+
+    def test_each_type_s_charter_carries_it_within_its_cap(self):
+        for t in ("trade", "orchestrator", "inspector", "vault", "millwright"):
+            with self.subTest(type=t):
+                text = " ".join((AGENTS / t / "charter.md").read_text().replace("**", "").split())
+                self.assertIn(self.RULE, text)
+                self.assertLess(words(AGENTS / t / "charter.md"), CHARTER_WORDS)
+
+    def test_the_protocol_says_the_same(self):
+        text = (REPO / "mail" / "PROTOCOL.md").read_text()
+        part = " ".join(text.split("## Finishing with a letter", 1)[1].split("\n## ", 1)[0].replace("**", "").split())
+        for needle in ("move it into your own `handled/`", "asks for nothing", "once read",
+                       "When a task or work order closes, every letter about it is filed", "answered one by one or not",
+                       "factory mail sweep"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, part)
+        turn = " ".join(text.split("## Ending a turn", 1)[1].split("\n## ", 1)[0].replace("**", "").split())
+        self.assertIn("at every stop", turn)
+        self.assertLess(len(text.split()), 2000)
+
+
 class TestRepositoryTemplate(unittest.TestCase):
     """agents/component/CLAUDE.md: a repository's own page (V3): how its tests are run and tagged."""
 

@@ -139,7 +139,7 @@ class App:
         self._asks = set()          # Mail ids of the letters in the owner's mailbox that are owed a reply
         if letters_dir:
             self.letters = letters_source.LettersSource(letters_dir, self.usage_src.tz, mailboxes=awaiting_mailboxes,
-                                                        clock=clock)
+                                                        clock=clock, vault=vault_dir)   # v17.1 (K4): closed tasks
             self.poll_letters()     # the initial scan: in the snapshot (the events it sends go to nobody yet)
         # Mail health: counts from the letters' names and sizes under health_dir (the correspondence root), the upgrades
         # and old names from vault_dir. None = off: GET /api/health answers 503.

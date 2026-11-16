@@ -105,6 +105,9 @@ A finding whose method is undisclosed cannot be checked.
 requests, and letters. Nothing else:** not code,
 not tests, not the spec, not the board, not settings.
 
+**File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every
+letter about it, answered one by one or not.**
+
 ## What you never do
 
 - **Block, gate or hold a merge.** You check after it lands.

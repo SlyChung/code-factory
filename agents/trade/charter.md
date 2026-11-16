@@ -119,6 +119,9 @@ your overlay, adds this project's. **Together they win over any other page.** De
 parking, mail, refusing a job, coordination rounds. **Read them; they are not restated here.** Setup in two
 batches per goal, and why nothing of yours goes to the owner but run requests: `method/working-with-the-owner.md`.
 
+**File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every
+letter about it, answered one by one or not.**
+
 ## Your handoff note
 
 **When you start, read your handoff note if there is one,** `.factory/handoff.md` in your directory: after

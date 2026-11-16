@@ -58,6 +58,7 @@ DEFAULTS = {
         "max_listed": 8,
         "max_surfaced": 25,
         "resurface_minutes": 30,      # v16.8 (K1): a letter still waiting is surfaced again after this long
+        "notice_days": 1,             # v17.1 (K4): a notice older than this is listed under "finished, file these"
         "broadcast_days": 7,
         "header_lines": 10,
         "timeout_seconds": 20,

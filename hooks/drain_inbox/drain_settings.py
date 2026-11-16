@@ -56,6 +56,11 @@ def settings(config, agent):
         "NUDGE": 0 if kind in ("vault", "millwright") or agent == config.owner_mailbox else 1,
         # v15.2 (K5): every agent's letters filed today, anywhere in the mail folder, checked for the protocol's block
         "CORR": corr,
+        # v17.1 (K4): the letters at the top of the inbox it may file at once: about a closed task (the board), or a
+        # notice older than drain.notice_days
+        "VAULT": config.vault_dir,
+        "WO_PREFIX": config.mail.get("wo_prefix", "WO"),
+        "NOTICE_DAYS": float(drain["notice_days"]),
     }
 
 
