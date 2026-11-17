@@ -200,6 +200,14 @@ class Ready(Vault):
         self.edit(REVIEW_REL, "## Gap hunt\n\nSteps 1 to 8 run. Found: silent 1.\n\n", "")
         self.assertNotReady("ready.gaphunt", REVIEW_REL, "## Gap hunt")
 
+    def test_a_working_goal_s_review_needs_no_gap_hunt(self):
+        # the review of #22, item 1: the hunt is a step before a goal opens; a goal already working (opened before v17.1)
+        # keeps opening its tasks, its signed review untouched
+        self.edit(REVIEW_REL, "## Gap hunt\n\nSteps 1 to 8 run. Found: silent 1.\n\n", "")
+        self.edit("Board/Goals/clock-g3.md", "state: planned", "state: working")
+        self.assertEqual([f for f in self.ready() if f["rule"] == "ready.gaphunt"], [])
+        self.assertEqual(self.ready(), [])
+
     def test_a_reversible_call_needs_no_approval(self):
         self.edit("Decisions/D-0002 The Bell Rings Hourly.md", "by: owner", "by: vault")
         self.edit("Specs/The Tick Clock.md", "approved:: [[D-0002 The Bell Rings Hourly]]\n", "")

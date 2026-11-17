@@ -43,7 +43,7 @@ tasks build, every section the review lists (v16.2: a checkbox item, or an item 
 "Sections"), and every contract those sections name ready: ready.goal, ready.after, ready.reviewed, ready.setup,
 ready.requirements, ready.contract, ready.question (a link to an open question, or an open question in
 Questions/<goal>/; a question with a `settled::` line is settled), ready.approved, ready.review, ready.item, ready.listed,
-ready.gaphunt (v17.1: a review with no `## Gap hunt`). The write fence runs it on the vault's edit that would open the
+ready.gaphunt (v17.1: a review with no `## Gap hunt`, while its goal is planned: once working, none is asked). The write fence runs it on the vault's edit that would open the
 goal or one of its tasks, and refuses while it reports anything. With paths, only the failures in those notes are
 reported; the whole vault is still read, so their links resolve.
 Text inside code (``` fences and `spans`) is not read as links, headings or block IDs.
@@ -967,6 +967,17 @@ class Readiness:
         for line, problem in contract_problems(note):
             self.fail(note.rel, line, "ready.contract", problem)
 
+    def state_on_disk(self, gid):
+        """The goal's state as its note now stands, before the write the fence is judging (its overrides show the goal as
+        the write would leave it, working when the write opens it). None when it cannot be read: then the hunt is asked."""
+        rel = self.check.board_rel.get(gid)
+        note = self.check.notes.get(rel) if rel else None
+        try:
+            with open(note.path, encoding="utf-8") as handle:
+                return vn.parse_goal(handle.read(), gid)["state"]
+        except (OSError, AttributeError, TypeError, vn.Malformed):
+            return None
+
     def ready_review(self, sections, contracts):
         c, gid, rel = self.check, self.goal, review_rel(self.goal)
         note = c.notes.get(rel)
@@ -984,7 +995,10 @@ class Readiness:
             of = None
         if props.get("type") != "review" or of != gid:
             self.fail(rel, 1, "ready.review", "not a review of %s (`type: review`, `goal: \"[[%s]]\"`)" % (gid, gid))
-        if not any(re.match(r"^##\s+gap hunt\s*$", line.strip(), re.I) for line in note.plain):     # v17.1 (K2)
+        # v17.1 (K2), and the review of #22 (item 1): the hunt is a step before a goal opens, so only a goal not yet working
+        # needs it; one already working (opened before v17.1) keeps opening its tasks, its signed review untouched
+        not_open = self.state_on_disk(gid) in (None, "planned")
+        if not_open and not any(re.match(r"^##\s+gap hunt\s*$", line.strip(), re.I) for line in note.plain):
             self.fail(rel, 0, "ready.gaphunt", "no ## Gap hunt: the steps of method/gap-hunt.md run, and the gaps "
                       "found per kind")
         listed = set()

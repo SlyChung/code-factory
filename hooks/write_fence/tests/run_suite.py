@@ -1287,6 +1287,11 @@ def v14():
     # v17.1 (K2): a review that says no gap hunt ran holds the goal too
     touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Gap hunt")[0] + "\n")
     write("v17.1 gate: a review with no ## Gap hunt does not open its goal", g1, goal("bell-g1", "working"), 2, "READY")
+    # the review of #22, item 1: once its goal is working, the review needs no hunt, and the goal's tasks still open
+    touch(g1, goal("bell-g1", "working"))
+    write("v17.1 gate: a working goal's task opens though its review has no ## Gap hunt", t1,
+          task("bell-t1", "bell-g1", "bell-rings", "open"), 0)
+    touch(g1, goal("bell-g1", "planned"))
     touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW)
     edit("v14 gate: nor by an edit", g2, "state: planned", "state: working", 2, "READY")
     expect("v14 gate: nor by a MultiEdit [vault MultiEdit]", VAULT, "MultiEdit", {"file_path": P(g2), "edits": [
