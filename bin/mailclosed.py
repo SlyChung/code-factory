@@ -171,6 +171,18 @@ def finished(path, brd, wo_prefix, notice_seconds, now=None):
     return None
 
 
+def is_package(name):
+    """The review of #22 (item 4): a folder named like a letter (mail/PROTOCOL.md's package: its cover letter of the same
+    name, with .md, at the mailbox's top)."""
+    return not name.startswith(".") and mailnames.parse(name + ".md") is not None
+
+
+def has_package(folder, name):
+    """A cover letter: its package folder sits beside it, so it stays with it, finished or not."""
+    path = os.path.join(folder, name[:-3])
+    return name.endswith(".md") and os.path.isdir(path) and not os.path.islink(path)
+
+
 def letters(folder):
     """The letters at a folder's top: [(name, path)] of its regular .md files, a README left out, sorted."""
     out = []
@@ -202,6 +214,8 @@ def main(argv):
     a = p.parse_args(argv)
     brd = board(a.vault)
     for name, path in letters(a.folder):
+        if has_package(a.folder, name):
+            continue                      # a cover letter stays beside its package (the review of #22, item 4)
         parsed = mailnames.parse(name)
         if a.skip_sender and parsed and parsed["sender"] == a.skip_sender:
             continue

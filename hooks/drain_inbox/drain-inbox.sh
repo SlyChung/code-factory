@@ -254,23 +254,38 @@ emit_headers() {
   if [ "${#finished[@]}" -gt 0 ]; then
     echo "== Finished, file these (${#finished[@]}) =="
     echo
-    i=0
+    # the review of #22 (item 2): a closed task's letters are filed unread or not; a notice is read, then filed
+    closed=(); notices=()
     for line in "${finished[@]}"; do
-      i=$((i+1))
-      if [ "$i" -gt 60 ]; then
-        echo "    ... and $(( ${#finished[@]} - 60 )) more"
-        break
-      fi
-      rule="${line%%$'\t'*}"; rest="${line#*$'\t'}"; name="${rest%%$'\t'*}"; why="${rest#*$'\t'}"
-      case "$rule" in
-        "closed task") echo "    $name · about a closed task: $why" ;;
-        *)             echo "    $name · a notice: $why" ;;
-      esac
+      if [ "${line%%$'\t'*}" = "closed task" ]; then closed+=("$line"); else notices+=("$line"); fi
     done
-    echo
-    echo "Each is about a task the board says is done, or asks for nothing and is past its day."
-    echo "Now move each to $HANDLED_NAME/, unread or not (mail/PROTOCOL.md, \"Finishing with a letter\")."
-    echo "They are listed at every stop until they are filed."
+    show() {
+      local i=0 line rest name why
+      for line in "$@"; do
+        i=$((i+1))
+        if [ "$i" -gt 60 ]; then
+          echo "    ... and $(( $# - 60 )) more"
+          break
+        fi
+        rest="${line#*$'\t'}"; name="${rest%%$'\t'*}"; why="${rest#*$'\t'}"
+        if [ "${line%%$'\t'*}" = "closed task" ]; then
+          echo "    $name · about a closed task: $why"
+        else
+          echo "    $name · a notice: $why"
+        fi
+      done
+    }
+    if [ "${#closed[@]}" -gt 0 ]; then
+      echo "About a closed task: move each to $HANDLED_NAME/, unread or not (${#closed[@]})"
+      show "${closed[@]}"
+      echo
+    fi
+    if [ "${#notices[@]}" -gt 0 ]; then
+      echo "Notices: read each, then move it to $HANDLED_NAME/ (${#notices[@]})"
+      show "${notices[@]}"
+      echo
+    fi
+    echo "mail/PROTOCOL.md, \"Finishing with a letter\". They are listed at every stop until they are filed."
     echo
   fi
 

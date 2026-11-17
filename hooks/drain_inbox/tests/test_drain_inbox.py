@@ -328,6 +328,30 @@ class TestFinished(DrainCase):
         self.assertNotIn("2026-11-03-vault-today.md ·", err)
         self.assertIn("--- %s" % new, err, "a new notice is mail like any other")
 
+    def test_two_headings_a_closed_task_s_letters_unread_or_not_a_notice_read_first(self):
+        # the review of #22, item 2: a notice is read, then filed; only a closed task's letters are filed unread or not
+        f = self.factory()
+        f.letter("2026-11-01-orchestrator-clock-t2-done.md", "**From:** orchestrator\n**Asking for:** a reply\n")
+        old = f.letter("2026-11-01-vault-broadcast.md", "**From:** vault\n**Asking for:** awareness, no action\n")
+        self.old(old, 1.5)
+        code, err = f.run()
+        self.assertEqual(code, 2, err)
+        closed = err.split("About a closed task: move each to handled/, unread or not (1)", 1)
+        self.assertEqual(len(closed), 2, err)
+        part, notices = closed[1].split("Notices: read each, then move it to handled/ (1)", 1)
+        self.assertIn("2026-11-01-orchestrator-clock-t2-done.md · about a closed task", part)
+        self.assertNotIn("broadcast", part)
+        self.assertIn("2026-11-01-vault-broadcast.md · a notice: awareness, no action", notices)
+        self.assertNotIn("unread or not", notices, "a notice is never filed unread")
+
+    def test_a_cover_letter_beside_its_package_is_not_listed(self):
+        # the review of #22, item 4: filed, it would leave its package folder looking undelivered
+        f = self.factory()
+        cover = f.letter("2026-11-01-orchestrator-clock-t2-package.md", "**From:** orchestrator\n**Asking for:** a reply\n")
+        os.makedirs(cover[:-3])
+        code, err = f.run()
+        self.assertNotIn("clock-t2-package.md ·", err)
+
     def test_the_setting(self):
         f = self.factory(extra_toml='\n[mail]\nwo_prefix = "job"\n\n[drain]\nnotice_days = 3\n')
         old = f.letter("2026-11-01-vault-broadcast.md", "**From:** vault\n**Asking for:** awareness, no action\n")

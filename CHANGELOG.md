@@ -93,7 +93,13 @@ install finds each change already as asked.
 - `found:` and `kind:` required in a working goal's folder (findings, never failures); `## Misses` built from the
   notes; hand-written misses counted as found in build, kind "by hand"; a kind off the list counted as other.
 - A goal's design score freezes at its `accomplished` day; backfilled notes count and are marked.
-- `--ready` requires `## Gap hunt`.
+- `--ready` requires `## Gap hunt` only while the goal is planned: a goal already working needs none, so its tasks
+  keep opening after the install, its signed review untouched (the review of #22).
+- The drain's finished list in two: a closed task's letters, filed unread or not; a notice: read it, then file it.
+- A package is a folder named like a letter (the protocol's), never a stray; its cover letter stays beside it, in the
+  sweep and the drain's list alike.
+- A letter about a closed task stops being owed in every mailbox but the owner's: the owner's mailbox stays owed, as
+  the sweep never touches it.
 - `drain.notice_days` 1; the sweep's `--days` 7; the sweep never reads `issues` (v17.4's brief says so already).
 - A work order's task is the one whose `orders:` lists it.
 - `monitor.reply_max_chars` 8,000; a reply sends a ticked "Mark handled".
@@ -101,9 +107,11 @@ install finds each change already as asked.
 ### Upgrading from v17
 
 1. `factory apply kit v17.1`, then `factory verify`. Each type's change reads "already as asked".
-2. `factory down`, then `factory up`, so every agent reads its new charter. Restart the monitor.
-3. `factory mail sweep`; read the dry run; then `factory mail sweep --apply`.
-4. claude_code_dev sends the vault a letter: backfill `clock-g1`'s gaps if the owner says so (`found: build`,
+2. `factory down`.
+3. `factory mail sweep`; read the dry run; then `factory mail sweep --apply`, while the agents are down, so none
+   starts with its backlog to file a turn at a time.
+4. `factory up`, so every agent reads its new charter. Restart the monitor.
+5. claude_code_dev sends the vault a letter: backfill `clock-g1`'s gaps if the owner says so (`found: build`,
    `backfilled: true`), and run the gap hunt on the next goal's review.
 
 **About CI:** the history check is still red on `main` from v16.7's commit `4e01440` (a word the deny list's pattern 5

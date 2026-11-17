@@ -10,7 +10,8 @@ for nothing) older than --days (7). A dry run unless --apply. Each move is one l
 
 It never moves a letter about an open task, anything in the owner's mailbox, `issues` (the millwright's: its letters
 are the kit's defects, v17.4), the run queue, the broadcast folder or a retired mailbox, a package folder (a folder
-holding a README.md), or onto a letter already filed under the same name. Anything else at a mailbox's top that is not
+named like a letter, or holding a README.md) or the cover letter beside it, or onto a letter already filed under the
+same name. Anything else at a mailbox's top that is not
 a letter (a `.pytest_cache/`, a stray file) is reported and left as it is.
 """
 import json
@@ -58,8 +59,9 @@ def strays(folder, handled):
         if e.name == handled:
             continue
         if e.is_dir(follow_symlinks=False):
-            if not e.name.startswith(".") and os.path.isfile(os.path.join(e.path, "README.md")):
-                continue                                            # a package folder
+            if not e.name.startswith(".") and (os.path.isfile(os.path.join(e.path, "README.md"))
+                                               or mailclosed.is_package(e.name)):
+                continue                                            # a package folder: by its name (the protocol's)
             out.append(e.name + "/")
         elif not (e.name.endswith(".md") and e.is_file(follow_symlinks=False)) or e.name.startswith("."):
             out.append(e.name)
@@ -82,6 +84,8 @@ def sweep(config, apply=False, days=DAYS, now=None):
     for box in mailboxes(config):
         folder = os.path.join(config.correspondence, box)
         for name, path in mailclosed.letters(folder):
+            if mailclosed.has_package(folder, name):
+                continue                      # a cover letter stays beside its package (the review of #22, item 4)
             got = mailclosed.finished(path, brd, prefix, days * 86400.0, now)
             if not got:
                 continue

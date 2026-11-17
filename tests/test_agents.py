@@ -444,9 +444,9 @@ class TestFilingRule(unittest.TestCase):
     def test_the_protocol_says_the_same(self):
         text = (REPO / "mail" / "PROTOCOL.md").read_text()
         part = " ".join(text.split("## Finishing with a letter", 1)[1].split("\n## ", 1)[0].replace("**", "").split())
-        for needle in ("move it into your own `handled/`", "asks for nothing", "once read",
+        for needle in ("move it into your own `handled/`", "asks for nothing", "read it, then file it",
                        "When a task or work order closes, every letter about it is filed", "answered one by one or not",
-                       "factory mail sweep"):
+                       "unread or not", "factory mail sweep"):       # the review of #22, item 2: the two, apart
             with self.subTest(needle=needle):
                 self.assertIn(needle, part)
         turn = " ".join(text.split("## Ending a turn", 1)[1].split("\n## ", 1)[0].replace("**", "").split())

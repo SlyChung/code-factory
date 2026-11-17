@@ -152,8 +152,8 @@ open the named file, and act on the letter, not on the line.**
 
 ## Finishing with a letter
 
-**When you have acted on a letter, move it into your own `handled/`;** a letter that asks for nothing, once read.
-**When a task or work order closes, every letter about it is filed,** answered one by one or not. Moving is the only change a recipient may make, and **anything still at
+**When you have acted on a letter, move it into your own `handled/`;** a letter that asks for nothing: read it, then file it.
+**When a task or work order closes, every letter about it is filed,** answered one by one or not, unread or not. Moving is the only change a recipient may make, and **anything still at
 a mailbox root is outstanding.** Reply first if a reply was asked for. The owner's `factory mail sweep` files what is
 left.
 

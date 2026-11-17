@@ -470,8 +470,10 @@ class LettersSource:
         for X in by_box.get(R, ()):                         # §5.3: a later letter from S in R supersedes it
             if X is not L and X.sender == S and first[X.rel] >= first[L.rel] and names_letter(X.supersedes, R, L.name):
                 return "superseded"
-        if brd is not None and _mailclosed().closed_named(L.about[0], L.about[1], brd, site.SITE.wo_prefix):
-            return "closed_task"                            # v17.1 (K4): its task is done: nothing is owed on it
+        # v17.1 (K4): its task is done, nothing is owed on it; never in the owner's mailbox (the review of #22, item 5),
+        # which the sweep never touches either
+        if R != owner and brd is not None and _mailclosed().closed_named(L.about[0], L.about[1], brd, site.SITE.wo_prefix):
+            return "closed_task"
         return "owed"
 
     # -------------------------------------------------------------- what the collector sends

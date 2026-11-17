@@ -107,6 +107,20 @@ class Sweep(T.Vault):
         self.assertNotIn("2026-11-01-orchestrator-clock-t2-package", out, "a package folder is no stray")
         self.assertTrue(os.path.isdir(os.path.join(self.mail, "builders", ".pytest_cache", "v")))
 
+    def test_a_package_is_known_by_its_name_and_keeps_its_cover_letter(self):
+        # the review of #22, item 4: the protocol's package is a folder named like a letter, its cover letter of the same
+        # name beside it; no README needed. It is no stray, and its cover letter stays even about a closed task
+        pkg = os.path.join(self.mail, "builders", "2026-11-03-orchestrator-clock-t2-wo-%d-package" % 7)
+        os.makedirs(pkg)
+        with open(os.path.join(pkg, "spec.md"), "w") as h:
+            h.write("the package's own file\n")
+        cover = self.put("builders", "2026-11-03-orchestrator-clock-t2-wo-%d-package.md" % 7, "a fix in your repo")
+        out = "\n".join(fleetmail.sweep(self.config(), apply=True))
+        self.assertNotIn("not a letter, left as it is: 2026-11-03-orchestrator-clock-t2-wo-%d-package/" % 7, out)
+        self.assertTrue(os.path.exists(cover), "the cover letter stays beside its folder")
+        self.assertTrue(os.path.isdir(pkg))
+        self.assertTrue(self.moved(self.closed), "a closed task's plain letter still goes")
+
     def test_the_days(self):
         out = "\n".join(fleetmail.sweep(self.config(), apply=False, days=1))
         self.assertIn("2026-11-12-vault-today.md  a notice", out)

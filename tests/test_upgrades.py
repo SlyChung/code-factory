@@ -546,6 +546,16 @@ class TestChangelogV17_1(unittest.TestCase):
                                r"phase opens, keep inboxes filed, and reply from the dashboard \| kind: (mail|not mail "
                                r"\(\w+\)) \| status: in force$")
 
+    def test_the_review_of_22_in_the_defaults(self):
+        # the review of #22: items 1, 2, 4 and 5 are rules a factory runs by, so the defaults say them
+        defaults = " ".join(self.entry.split("### Defaults taken, each reversible", 1)[1].split("###", 1)[0].split())
+        for needle in ("`--ready` requires `## Gap hunt` only while the goal is planned",
+                       "a goal already working needs none", "unread or not", "a notice: read it, then file it",
+                       "a package is a folder named like a letter", "its cover letter stays beside it",
+                       "the owner's mailbox stays owed"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), defaults.lower())
+
     def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
         self.assertTrue(self.entry, "a ## v17.1 section above ## v17")
         for heading in ("### What v17.1 is", "### Defaults taken, each reversible", "### Upgrading from v17"):
@@ -563,8 +573,9 @@ class TestChangelogV17_1(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
         steps = self.entry.split("### Upgrading from v17", 1)[1]
-        order = ["factory apply kit v17.1", "factory verify", "factory down", "factory up", "Restart the monitor",
-                 "factory mail sweep", "factory mail sweep --apply", "claude_code_dev"]
+        # the review of #22, item 3: the sweep runs while the agents are down, so none starts with its backlog to file
+        order = ["factory apply kit v17.1", "factory verify", "factory down", "factory mail sweep",
+                 "factory mail sweep --apply", "factory up", "Restart the monitor", "claude_code_dev"]
         at = [steps.find(n) for n in order]
         self.assertTrue(all(i >= 0 for i in at), dict(zip(order, at)))
         self.assertEqual(at, sorted(at), "in order")

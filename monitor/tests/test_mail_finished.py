@@ -67,10 +67,13 @@ class Graph(LettersBase):
         self.assertEqual(res["verdicts"]["vault/2026-10-09-parcels-held.md"], "closed_task")
         self.assertEqual(res["edges"][0]["count"], 2)
 
-    def test_the_owner_s_asks_too(self):
+    def test_the_owner_s_mailbox_is_still_owed(self):
+        # the review of #22, item 5: the sweep never touches the owner's mailbox, and neither does this verdict: a
+        # letter there about a done task (a sign-off) still waits on him
         self.put("amelia/2026-10-09-vault-clock-t2-sign-off.md", letter("vault", ask="a decision"), T0)
         res = self.scan()
-        self.assertEqual(res["asks"], {"amelia/2026-10-09-vault-clock-t2-sign-off.md": False})
+        self.assertEqual(res["asks"], {"amelia/2026-10-09-vault-clock-t2-sign-off.md": True})
+        self.assertEqual(res["verdicts"]["amelia/2026-10-09-vault-clock-t2-sign-off.md"], "owed")
 
     def test_without_a_vault_nothing_is_closed(self):
         self.put("vault/2026-10-09-parcels-clock-t2-a-question.md", letter("parcels", ask="a reply: which"), T0)
