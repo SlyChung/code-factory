@@ -317,6 +317,20 @@ test("v16.7: Health shows calls without tokens per agent per day", () => {
   assert.deepEqual(H.prepare(d).noTokens, []);
 });
 
+// ---- v17.3 (K3): the issues line says when the millwright's session is down; at least amber then
+test("v17.3: the issues line says the millwright is not running", () => {
+  const d = sample();
+  d.issues = { count: 2, oldest_days: 1, millwright: "down" };
+  assert.deepEqual(H.prepare(d).issues, { text: "issues: 2 letters waiting \u00b7 the oldest 1 d \u00b7 the millwright is not running",
+    tone: "amber" });
+  d.issues = { count: 2, oldest_days: 6, millwright: "down" };
+  assert.equal(H.prepare(d).issues.tone, "red");
+  d.issues = { count: 2, oldest_days: 1, millwright: "running" };
+  assert.deepEqual(H.prepare(d).issues, { text: "issues: 2 letters waiting \u00b7 the oldest 1 d", tone: "" });
+  d.issues = { count: 0, oldest_days: 0, millwright: "down" };
+  assert.equal(H.prepare(d).issues, null, "nothing waits: no line");
+});
+
 // ---- v16.8 (K4): the `issues` mailbox on Health, its count and its oldest letter's age, amber from 2 days, red from 5
 test("v16.8: Health shows the issues mailbox, amber after 2 days and red after 5", () => {
   const d = sample();

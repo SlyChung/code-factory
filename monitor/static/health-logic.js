@@ -78,11 +78,13 @@
   }
   // v16.8 (K4): the `issues` mailbox, so a kit defect nobody serves is seen: its count and its oldest letter's age, amber
   // from 2 days and red from 5 (as a stuck letter shows); null when nothing waits
+  // v17.3 (K3): "· the millwright is not running" when its session is down (at least amber then: nobody reads them)
   function issuesLine(box) {
     if (!box || !box.count) return null;
-    var d = box.oldest_days || 0;
-    return { text: "issues: " + box.count + (box.count === 1 ? " letter" : " letters") + " waiting \u00b7 the oldest " + d + " d",
-      tone: d >= 5 ? "red" : d >= 2 ? "amber" : "" };
+    var d = box.oldest_days || 0, down = box.millwright === "down";
+    return { text: "issues: " + box.count + (box.count === 1 ? " letter" : " letters") + " waiting \u00b7 the oldest " + d + " d" +
+      (down ? " \u00b7 the millwright is not running" : ""),
+      tone: d >= 5 ? "red" : d >= 2 || down ? "amber" : "" };
   }
   // v17.1 (K4): each mailbox's letters waiting at its top, and how many are about a closed task, which the sweep files:
   // "store: 124 waiting · 118 finished"; amber when any is finished

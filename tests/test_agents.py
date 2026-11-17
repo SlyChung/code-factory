@@ -454,6 +454,28 @@ class TestFilingRule(unittest.TestCase):
         self.assertLess(len(text.split()), 2000)
 
 
+class TestReleaseCloses(unittest.TestCase):
+    """v17.3 (K3): the millwright closes the `issues` letters a release names (`closes`, handed over by `factory apply
+    kit`), one charter line within its cap: a one-line reply "fixed in vN: ..." to each sender, then filed; a letter
+    the release does not name stays. The manifest page says the same."""
+
+    def test_the_millwright_s_charter_line_within_its_cap(self):
+        path = AGENTS / "millwright" / "charter.md"
+        text = " ".join(path.read_text().replace("**", "").split())
+        part = text.split("## 1. Install", 1)[1].split("## 2.", 1)[0]
+        for needle in ("closes", "still at the top of `issues`", "reply to its sender in one line",
+                       '"fixed in vN: <what changed>"', "then file it", "A letter it does not name stays"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, part)
+        self.assertLess(words(path), CHARTER_WORDS)
+
+    def test_the_manifest_page_says_it(self):
+        text = " ".join((REPO / "docs" / "upgrade-toml.md").read_text().split())
+        for needle in ('closes = ["<slug>", …]', "fixed in vN: <what changed>", "a letter the release does not name stays"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+
 class TestRepositoryTemplate(unittest.TestCase):
     """agents/component/CLAUDE.md: a repository's own page (V3): how its tests are run and tagged."""
 

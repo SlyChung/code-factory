@@ -36,5 +36,37 @@ class Issues(Base):
         self.assertEqual(src.document()[1]["issues"], {"count": 1, "oldest_days": 3})
 
 
+class MillwrightDown(Base):
+    """v17.3 (K3): the issues line says when nobody is there to read them: the millwright's tmux session (launcher's
+    prefix + its stem, factory_site.SITE.outside_sessions), asked through the `sessions` callable the collector passes
+    (tmux list-sessions). It cannot tell (no callable, tmux failing, no millwright): nothing is said."""
+
+    def doc(self, sessions):
+        self.settings(outside_sessions={"wright": "toyworks-wright"})
+        src = self.source(sessions=sessions)
+        src.compute()
+        return src.document()[1]["issues"]
+
+    def test_down(self):
+        self.put("issues/2026-10-05-builders-the-hook-path.md")
+        self.assertEqual(self.doc(lambda: {"toyworks-keeper"}),
+                         {"count": 1, "oldest_days": 7, "millwright": "down"})
+
+    def test_running(self):
+        self.put("issues/2026-10-05-builders-the-hook-path.md")
+        self.assertEqual(self.doc(lambda: {"toyworks-wright", "toyworks-keeper"})["millwright"], "running")
+
+    def test_cannot_tell(self):
+        self.put("issues/2026-10-05-builders-the-hook-path.md")
+        self.assertNotIn("millwright", self.doc(lambda: None), "tmux could not be asked")
+        self.assertNotIn("millwright", self.doc(None))
+
+    def test_the_collector_s_tmux_question_fails_quietly(self):
+        import health_source as hs
+        self.assertIsNone(hs.tmux_sessions(command=["false"]))
+        self.assertIsNone(hs.tmux_sessions(command=["/nonexistent/tmux"]))
+        self.assertEqual(hs.tmux_sessions(command=["printf", "a\nb\n"]), {"a", "b"})
+
+
 if __name__ == "__main__":
     unittest.main()

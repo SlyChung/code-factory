@@ -146,6 +146,13 @@ def standing():
     print(fleetkit.behind_line(b))
     for m in b["missed"]:
         print("  %s · %s" % (m["release"], m["title"]))
+    try:                                       # v17.3 (K3): issues, and whether anyone is there to read them
+        import fleetagent
+        line = fleetagent.issues_status(fleetlib.config())
+    except Exception:
+        line = None
+    if line:
+        print(line)
     sys.stdout.flush()
 
 

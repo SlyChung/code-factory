@@ -443,9 +443,11 @@ Stacked on v17.2 until it merges. The millwright's and the inspector's charters 
 
 - [x] K1 · The watcher pokes about unread mail only, reports once a pass, from `factory`; a first run replays nothing.
 - [x] K2 · A notice owes no reply: one function, the base measures' kinds, the stem cap.
-- [ ] K3 · `issues` closes: `closes` in a release, the millwright's reply and filing, Health's line.
+- [x] K3 · `issues` closes: `closes` in a release, the millwright's reply and filing, Health's line.
 - [ ] K4 · A letter to an old name: refused at the fence and the mailroom, found by `factory check`, moved by the sweep.
 - [ ] K5 · The inspector's verdict line (closes OPEN Q17).
+- [ ] A1-A4 · The watch addendum (2026-11-16): its own letters never mail and a ceiling; a silent agent and the fleet
+      alarm; no lane is not busy; the log kept small.
 - [ ] Release: the CHANGELOG's v17.3 entry and `upgrades/v17.3.toml`.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)

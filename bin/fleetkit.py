@@ -25,6 +25,8 @@ Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
      letter that cannot be filed stops the run there, kit_release unchanged, so the next run sends it
   8. if the manifest lists changes not already in place: the update window opens (ops.update_window, for
      ops.update_window_hours) for those only, and the millwright is started with its job
+  9. v17.3 (K3): the `issues` letters the walked releases close (`closes = [...]` in a manifest, or in the CHANGELOG
+     entry of a release without one) go to the millwright: a step of the window's job, or a job of their own
 `kit verify`: reads every listed change back, checks the managed settings, this factory's registry entry and every
 crew repository's hook path, closes the window. The manifest format is docs/upgrade-toml.md.
 
@@ -201,6 +203,64 @@ def read_manifest_at(release):
     if manifest.get("release") != release:
         lib().refuse("manifest upgrades/%s.toml says release %r" % (release, manifest.get("release")))
     return manifest
+
+
+CLOSES_SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+CLOSES_LINE = re.compile(r"^closes\s*=\s*\[.*\]\s*$")
+
+
+def closes_list(value, where):
+    """v17.3 (K3): a `closes` value -> the slugs it names, in order. Refuses anything but a list of `issues` letter slugs
+    (lower-case words and hyphens, as a letter's name carries them after its sender), so a project's name or a path is
+    never handed over by accident of format."""
+    if not isinstance(value, list) or not all(isinstance(v, str) and len(v) <= 80 and CLOSES_SLUG.fullmatch(v)
+                                              for v in value):
+        lib().refuse("%s: closes must be a list of issues letter slugs (lower-case words and hyphens), not %r" % (where, value))
+    return list(dict.fromkeys(value))
+
+
+def closes_at(release, manifest):
+    """The `issues` letters a release closes: its manifest's `closes`, or, when it has no manifest, a `closes = [...]`
+    line in its own CHANGELOG entry (the `## <release>` section at its tag). [] when it names none."""
+    if manifest is not None:
+        return closes_list(manifest["closes"], "upgrades/%s.toml" % release) if "closes" in manifest else []
+    r = subprocess.run(["git", "-C", KIT, "show", "%s:CHANGELOG.md" % release], capture_output=True, text=True)
+    inside = False
+    for line in (r.stdout if r.returncode == 0 else "").splitlines():
+        if line.startswith("## "):
+            inside = line[3:].split()[0:1] == [release]
+            continue
+        if inside and CLOSES_LINE.match(line.strip()):
+            try:
+                value = tomllib.loads(line.strip())["closes"]
+            except tomllib.TOMLDecodeError as problem:
+                lib().refuse("the CHANGELOG's %s entry: its closes line does not parse: %s" % (release, problem))
+            return closes_list(value, "the CHANGELOG's %s entry" % release)
+    return []
+
+
+def at_the_top(config, slugs):
+    """How many of the named letters wait at the top of `issues` (a letter's slug is its name after the sender)."""
+    import mailnames
+    box = os.path.join(config.correspondence, "issues")
+    try:
+        names = [n for n in os.listdir(box) if n.endswith(".md")]
+    except OSError:
+        return 0
+    found = 0
+    for n in names:
+        parsed = mailnames.parse(n)
+        slug = parsed["slug"] if parsed else ""
+        if any(slug == s or re.fullmatch(re.escape(s) + r"-[0-9]+", slug) for s in slugs):
+            found += 1
+    return found
+
+
+def closes_job(release, slugs):
+    """The millwright's words for closing them (its charter's rule, said again with the list)."""
+    return ("Release %s closes these issues letters, named by slug: %s. For each still at the top of issues, reply to its "
+            "sender in one line, \"fixed in %s: <what changed>\", then file it. A letter it does not name stays."
+            % (release, ", ".join(slugs), release))
 
 
 def wanted_bytes(config, path, raw):
@@ -829,13 +889,15 @@ def write_window(config, release, agent, changes, now, releases=None):
 def millwright_of(config):
     found = [s for s, a in config.agents.items() if a["type"] == "millwright"]
     if len(found) != 1:
-        lib().refuse("the manifest lists changes, and the factory has %d millwrights (needs exactly one)" % len(found))
+        lib().refuse("the manifest lists changes or issues to close, and the factory has %d millwrights (needs exactly one)"
+                     % len(found))
     return found[0]
 
 
-def spawn_millwright(config, stem, release, window):
+def spawn_millwright(config, stem, release, window, closes=()):
     """The millwright's job: as the first prompt of its session, through the launcher; or, when the session is already
-    running (v14: a standing session, idle until a letter in issues), as a letter in issues from the owner, poked."""
+    running (v14: a standing session, idle until a letter in issues), as a letter in issues from the owner, poked.
+    closes: v17.3 (K3), the issues letters the releases close, a step of the same job once the changes read back."""
     import fleetagent
     releases = window.get("releases") or [release]
     manifests = ", ".join("%s/upgrades/%s.toml" % (KIT, r) for r in releases)
@@ -845,6 +907,8 @@ def spawn_millwright(config, stem, release, window):
               "update window lets you write exactly those %d files until %s. Report what you changed, and anything you could "
               "not, in one letter to the owner's mailbox, then end. The owner runs the verify step."
               % (release, manifests, later, len(window["paths"]), time.strftime("%H:%M", time.localtime(window["expires_at"]))))
+    if closes:
+        prompt += " Once they read back: " + closes_job(release, closes)
     if config.session(stem) in fleetagent.tmux_sessions():
         path = fleetagent.file_letter(config, stem, "install kit %s" % release, "Install kit release %s" % release,
                                       "a reply: what you changed, once the update window's changes read back", prompt,
@@ -855,6 +919,23 @@ def spawn_millwright(config, stem, release, window):
     r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
     if r.returncode != 0:
         raise lib().Failed("the window is open but the millwright did not start (factory-up exit %d); start it by hand" % r.returncode)
+
+
+def hand_closes(config, stem, release, closes):
+    """v17.3 (K3): a release with no change to make that closes issues letters: the millwright's job is the list alone,
+    as its session's first prompt or, when it is running, a letter in issues (awareness: the work is its charter's)."""
+    import fleetagent
+    prompt = closes_job(release, closes) + " Then end."
+    if config.session(stem) in fleetagent.tmux_sessions():
+        path = fleetagent.file_letter(config, stem, "close kit %s issues" % release, "Kit %s closes issues letters" % release,
+                                      "awareness, no action", prompt, next_free=True)
+        print("  the millwright is running: its list is %s; %s" % (path, fleetagent.poke(config, stem, None, path)))
+        return
+    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+    r = subprocess.run([os.path.join(BIN, "factory-up"), "up", stem], env=env)
+    if r.returncode != 0:
+        raise lib().Failed("%s is installed but the millwright did not start (factory-up exit %d); the issues it closes are "
+                           "%s: start it by hand" % (release, r.returncode, ", ".join(closes)))
 
 
 # ---------------------------------------------------------------- the two commands
@@ -907,14 +988,17 @@ def apply_release(argv, ctx, config):
             refuse("the kit has no release %s (no tag)" % r)
     left_out = []
 
+    closes = []
+
     def changes_of(r):
         manifest = read_manifest_at(r)
+        closes.extend(s for s in closes_at(r, manifest) if s not in closes)     # v17.3 (K3)
         return expand(config, manifest, r) if manifest else []
     changes = merge(releases, changes_of, left_out.append)
     # a change already in place needs no window: a factory made at this release holds them all, millwright or not
     in_place = [c for c in changes if read_back(c) is None]
     changes = [c for c in changes if read_back(c) is not None]
-    millwright = millwright_of(config) if changes else None
+    millwright = millwright_of(config) if changes or closes else None
     lib_dir, seal_bin, python = dispatch_dir(config), config.ops["seal_bin"], config.ops["system_python"]
     if not PLAIN_PATH.match(lib_dir):
         refuse("ops.dispatch_dir must be an absolute path of letters, digits and _ . / - (it is written into a command): %r" % lib_dir)
@@ -995,6 +1079,9 @@ def apply_release(argv, ctx, config):
         print("  %d change(s) already in place, left out of the window" % len(in_place))
     for c in in_place:                    # v17 (K1): each change already as asked, said, never a window with nothing to do
         print("    %-14s %s  already as asked (%s)" % (c["agent"], c["path"], c["what"]))
+    if closes:
+        print("  issues it closes: %s (%d at the top of issues), handed to %s"
+              % (", ".join(closes), at_the_top(config, closes), millwright))
     confirm(yes, "Install %s?" % release)
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),
@@ -1049,12 +1136,14 @@ def apply_release(argv, ctx, config):
                                       "commit": ctx.commit, "downgrade": bool(older), "pending": True})
     if changes:
         window = write_window(config, release, millwright, changes, time.time(), releases)
-        spawn_millwright(config, millwright, release, window)
+        spawn_millwright(config, millwright, release, window, closes)
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
         print("installed %s; reading it back" % release)
         config.kit_release = release
         verify([], ctx, config)
+        if closes:
+            hand_closes(config, millwright, release, closes)
 
 
 def window_wrong(config, stem, entry):

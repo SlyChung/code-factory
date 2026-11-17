@@ -236,6 +236,27 @@ def file_letter(config, to, slug, subject, asking, body, next_free=False, sender
     return path
 
 
+def issues_status(config, sessions=False):
+    """v17.3 (K3): `factory status`'s line for `issues`: "issues: N letters waiting", and " · the millwright is not
+    running" when its session is down, as Health says it. None when nothing waits. sessions: the running tmux sessions
+    (asked when not given); None when tmux cannot be asked, and then nothing is said about the millwright."""
+    folder = os.path.join(config.correspondence, "issues")
+    try:
+        n = sum(1 for e in os.scandir(folder) if e.name.endswith(".md") and not e.name.startswith(".")
+                and not e.name.lower().startswith("readme") and e.is_file(follow_symlinks=False))
+    except OSError:
+        return None
+    if not n:
+        return None
+    line = "issues: %d letter%s waiting" % (n, "" if n == 1 else "s")
+    wrights = [s for s, a in config.agents.items() if a["type"] == "millwright"]
+    if sessions is False:
+        sessions = tmux_sessions() if shutil.which("tmux") else None
+    if wrights and sessions is not None and not any(config.session(s) in sessions for s in wrights):
+        line += " \u00b7 the millwright is not running"
+    return line
+
+
 def poke(config, to, subject, path, line=None):
     """The one-line notice in the agent's session (launcher.session_prefix + stem): the letter's path only, never its
     subject, which stays in the letter. Reports when it is owed instead (the session is not running). line: the

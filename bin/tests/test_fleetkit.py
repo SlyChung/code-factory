@@ -410,6 +410,96 @@ class PointReleases(Kit):
         self.assertEqual([m["release"] for m in behind["missed"]], ["v14.2", "v14.10"])
 
 
+class Closes(Kit):
+    """v17.3 (K3): a release names the `issues` letters it closes, by slug: `closes = [...]` in upgrades/vN.toml, or in
+    its CHANGELOG entry when it has no manifest. `kit vN` checks the list before anything changes, shows it in the plan
+    (with how many of them are at the top of issues), and hands it to the millwright with the manifest: in the window's
+    job, or as a job of its own when the release has no change to make. Nothing to close hands over nothing."""
+
+    def issue(self, name):
+        box = self.P("correspondence/issues")
+        os.makedirs(box, exist_ok=True)
+        with open(os.path.join(box, name), "w") as h:
+            h.write("**From:** builders\n**To:** wright\n**Subject:** a fault\n**Asking for:** a fix in the kit\n\nbody\n")
+
+    def job(self):
+        found = [json.loads(line[len("factory-up "):]) for line in self.calls_text().splitlines()
+                 if line.startswith("factory-up ")]
+        self.assertEqual(len(found), 1, self.calls_text())
+        return found[0][1]
+
+    def test_a_manifest_s_closes_go_to_the_millwright_with_its_job(self):
+        self.commit("v2", manifest=True, text=MANIFEST.format(release="v2").replace(
+            'release = "v2"\n', 'release = "v2"\ncloses = ["per-test-pending", "drain-loops"]\n'))
+        self.issue("2026-11-03-builders-per-test-pending.md")
+        self.at_release("v1")
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("issues it closes: per-test-pending, drain-loops (1 at the top of issues)", out)
+        job = self.job()
+        self.assertIn("per-test-pending, drain-loops", job)
+        self.assertIn('"fixed in v2: <what changed>"', job)
+        self.assertIn("A letter it does not name stays", job)
+
+    def test_a_release_without_a_manifest_closes_from_its_changelog_entry(self):
+        with open(os.path.join(self.kit, "CHANGELOG.md"), "w") as h:
+            h.write("# Changelog\n\n## v2\n\nWhat it is.\n\ncloses = [\"stale-import\"]\n\n## v1\n\ncloses = [\"not-mine\"]\n")
+        self.commit("v2")
+        self.at_release("v1")
+        self.do_the_changes()
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("update window for", out)
+        self.assertIn("issues it closes: stale-import (0 at the top of issues)", out)
+        job = self.job()
+        self.assertIn("stale-import", job)
+        self.assertNotIn("not-mine", job, "only the walked releases' entries")
+        self.assertIn("fixed in v2", job)
+
+    def test_a_release_that_closes_nothing_hands_nothing_over(self):
+        self.commit("v2")
+        self.at_release("v1")
+        self.do_the_changes()
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("issues it closes", out)
+        self.assertNotIn("factory-up", self.calls_text())
+
+    def test_a_standing_millwright_gets_the_list_as_a_letter_in_issues(self):
+        with open(os.path.join(self.fakes, "tmux"), "w") as h:
+            h.write("#!/bin/sh\necho \"tmux $*\" >> \"$FAKE_CALLS\"\n"
+                    "[ \"$1\" = list-sessions ] && echo toyworks-wright\nexit 0\n")
+        os.chmod(os.path.join(self.fakes, "tmux"), 0o755)
+        self.commit("v2", manifest=True, text='release = "v2"\ncloses = ["drain-loops"]\n')
+        self.at_release("v1")
+        self.do_the_changes()
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual(code, 0, out)
+        letters = sorted(n for n in os.listdir(self.P("correspondence/issues")) if n.endswith(".md"))
+        self.assertEqual(len(letters), 1, letters)
+        self.assertRegex(letters[0], r"^\d{4}-\d\d-\d\d-owner-close-kit-v2-issues\.md$")
+        with open(self.P("correspondence/issues/" + letters[0])) as h:
+            text = h.read()
+        self.assertIn("drain-loops", text)
+        self.assertIn("**Asking for:** awareness, no action", text)
+
+    def test_a_malformed_closes_is_refused_before_anything_changes(self):
+        for bad in ('"drain-loops"', '["Drain Loops"]', '["../x"]', '[3]'):
+            with self.subTest(closes=bad):
+                path = os.path.join(self.kit, "upgrades", "v2.toml")
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as h:
+                    h.write('release = "v2"\ncloses = %s\n' % bad)
+                self.git("add", ".")
+                self.git("commit", "-q", "-m", "v2 " + bad, "--allow-empty")
+                self.git("tag", "-f", "v2")
+                self.at_release("v1")
+                code, out = self.kit_cmd("v2", "--yes")
+                self.assertEqual(code, 2, out)
+                self.assertIn("closes", out)
+                self.assertEqual(self.release(), "v1")
+
+
 class ApplyTests(Kit):
     def test_a_standing_millwright_gets_the_job_as_a_letter_in_issues(self):
         # v14, K2: the millwright is a standing session; when it runs, the install is a letter in issues and a poke

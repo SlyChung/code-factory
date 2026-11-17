@@ -155,7 +155,7 @@ class App:
         if health_dir:
             self.health = health_source.HealthSource(health_dir, self.usage_src.tz, vault=vault_dir, store=history,
                                                      clock=clock, kit_status=kit_status, failing=self.failing_sources,
-                                                     citations=citations)
+                                                     citations=citations, sessions=health_source.tmux_sessions)
             self.poll_health()      # the first compute, so /api/health answers from the start
         # v15.4: who writes to whom, by release, from the same letters' names (GET /api/routes)
         self.routes = routes_source.RoutesSource(health_dir, self.usage_src.tz, vault=vault_dir, clock=clock) \

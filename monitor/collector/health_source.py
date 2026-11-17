@@ -669,14 +669,26 @@ def _ask_line(path):
 LETTER_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,200}\.md")      # v16.8: a name in the watcher's record, never a path
 
 
+def tmux_sessions(command=("tmux", "list-sessions", "-F", "#{session_name}")):
+    """v17.3 (K3): the names of the running tmux sessions, or None when tmux cannot be asked (not installed, no server,
+    slow): Health then says nothing about who is running. Read-only; two seconds at most."""
+    import subprocess
+    try:
+        r = subprocess.run(list(command), capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return set(r.stdout.split()) if r.returncode == 0 else None
+
+
 class HealthSource:
     """root: the correspondence root; vault: the vault root (Moved Paths, Decision Log), or None; store: the history
     store (open items per day), or None. exclude: names whose letters (sent by or to them) are left out, for the
     with/without check (one sender's effect on the figures)."""
 
     def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=(), kit_status=None,
-                 failing=None, citations=None):
+                 failing=None, citations=None, sessions=None):
         self.root, self.tz, self.vault, self.store, self.clock = root, tz, vault, store, clock
+        self.sessions = sessions       # v17.3 (K3): -> the running tmux sessions, or None when it cannot tell
         self.kit_status = kit_status   # v14 (K6): -> how far the factory is behind the kit's tags (bin/fleetkit.behind)
         self.failing = failing         # v15.1: -> the collector's parts that keep failing, [{source, since, error}]
         self.citations = citations     # v16.2 (K4): -> the citation findings in the crews' repositories (bin/citations.py)
@@ -791,7 +803,25 @@ class HealthSource:
                             continue
         except OSError:
             pass
-        return {"count": n, "oldest_days": oldest if n else 0}
+        out = {"count": n, "oldest_days": oldest if n else 0}
+        state = self.millwright_state()
+        if state:
+            out["millwright"] = state
+        return out
+
+    def millwright_state(self):
+        """v17.3 (K3): "running" or "down", the millwright's tmux session by the `sessions` callable; None when it
+        cannot tell (no millwright, no callable, tmux not answering)."""
+        names = list((getattr(site.SITE, "outside_sessions", None) or {}).values())
+        if not names or self.sessions is None:
+            return None
+        try:
+            running = self.sessions()
+        except Exception:
+            return None
+        if running is None:
+            return None
+        return "running" if any(n in running for n in names) else "down"
 
     def stuck_now(self):
         """v16.8 (K1): the letters `factory watch` marked stuck ({kind: stuck} in <tools_dir>/watch/pokes.jsonl) that still

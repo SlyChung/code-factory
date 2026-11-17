@@ -40,6 +40,8 @@ you are already running.
   `a reply`.
 - **The window closes** when the owner runs `factory verify`, or at its time limit. Work not done by then is
   reported, not finished later.
+- **A release that closes issues:** the job names `issues` letters by slug (`closes`). For each still at the top of
+  `issues`, reply to its sender in one line, "fixed in vN: <what changed>", then file it. A letter it does not name stays.
 
 ## 2. Rules upkeep
 

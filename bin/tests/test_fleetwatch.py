@@ -213,6 +213,21 @@ class Mail(Watch):
         self.assertEqual(self.poked, [])
 
 
+class IssuesForTheMillwright(Watch):
+    """v17.3 (K3): the millwright's mailbox is issues (v14): the mail pass pokes it for a letter there."""
+
+    def setUp(self):
+        super().setUp()
+        self.write_config('\n[agents.wright]\ntype = "millwright"\ndir = "kit"\n')
+        os.makedirs(os.path.join(self.root, "mail", "issues"), exist_ok=True)
+
+    def test_a_letter_in_issues_pokes_the_millwright(self):
+        name = self.letter("issues", "the-hook-path", 6, sender="builders")
+        self.mail({"wright": self.lane()})
+        self.assertEqual(self.poked, [("wright", "1 unread letter: the-hook-path")])
+        self.assertEqual([(e["agent"], e["letter"]) for e in self.log()], [("wright", name)])
+
+
 class WhatWaits(Watch):
     """v17.3 (K1): the mail pass pokes only about a letter at the mailbox's top that the agent has not read (no first
     read in watch/reads.jsonl), that is about no closed task, and that is no notice; a read letter is the agent's to
