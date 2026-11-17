@@ -340,6 +340,8 @@ def read_letters(mail, task_ids):
                 slug = m.group(3).lower()
                 tasks = [i for i in ids if re.search(r"(?:^|-)%s(?:-|$)" % re.escape(i), slug)]
                 sender = letters_source.sender_of(headers, name)[0] or m.group(2)
+                if sender == factory_site.KIT_SENDER:
+                    continue                  # v17.3 (K1): the kit's own letters (the watcher's) are no agent's
                 words = (slug + " " + " ".join(headers.get("subject", []))).lower()
                 verdict = None
                 if "reject" in words or "not accepted" in words or "not-accepted" in words or "not proven" in words:

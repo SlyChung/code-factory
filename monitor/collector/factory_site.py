@@ -60,6 +60,8 @@ class Site:
                 "waiting_stale_days": self.waiting_stale_days}
 
 
+KIT_SENDER = "factory"   # v17.3 (K1): the kit's own letters (the watcher's reports): never the owner, an agent or a design session
+
 SITE = Site()
 
 

@@ -17,6 +17,9 @@ Measures (a day's count of each):
                                    or review, kind: as written, else other); gaps.backfilled.<goal>, those filed after the
                                    fact
   letters.stem.<stem>, letters.sender.<name>, letters.recipient.<mailbox>, letters.corrections, letters.digest
+                                   (v17.3: a day's 20 most common stems, the rest letters.stem.other)
+  letters.kind.notice|asks|unclassified
+                                   v17.3: letters asking nothing (the kit's notice test), asking, or with no Asking for
   letters.words, letters.words.sender.<name>
                                    words sent that day, from each letter's size (bytes / 6.3, as Health: none is opened)
   inspector.inspections asked, inspector.tests rejected, inspector.done accepted, inspector.done not accepted,
@@ -39,6 +42,18 @@ Measures (a day's count of each):
 import datetime
 
 STATES = ("planned", "open", "claimed", "held", "proposed done", "done")
+STEM_CAP = 20          # v17.3 (K2): a day's letters.stem.* names the 20 most common stems; the rest are letters.stem.other
+
+
+def _notice_test():
+    """The kit's one notice test (bin/mailclosed.is_notice), shared with the watcher, the drain and the sweep."""
+    import os
+    import sys
+    kit_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "bin")
+    if kit_bin not in sys.path:
+        sys.path.insert(0, kit_bin)
+    import mailclosed
+    return mailclosed.is_notice
 
 
 def _day(t, tz):
@@ -173,10 +188,16 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
             rerun.add(commit)
             add(t, "inspector.merges rerun")
 
+    notice = _notice_test()
+    stems_by_day = {}
     for L in rec.get("letters") or []:
         stem = (L.get("ask") or "").split(":")[0].strip()
-        if stem:
-            add(L["t"], "letters.stem." + stem)
+        if stem:      # v17.3 (K2): counted per day below, the 20 most common named and the rest as letters.stem.other
+            sd = stems_by_day.setdefault(_day(L["t"], tz), {})
+            sd[stem] = sd.get(stem, 0) + 1
+        # v17.3 (K2): a notice (it asks nothing), an ask, or no Asking for line at all
+        add(L["t"], "letters.kind." + ("unclassified" if not (L.get("ask") or "").strip()
+                                       else "notice" if notice(L["ask"]) else "asks"))
         if L.get("sender"):
             add(L["t"], "letters.sender." + L["sender"])
         add(L["t"], "letters.recipient." + L["box"])
@@ -200,6 +221,15 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
             add(L["t"], "inspector.tests rejected")
         if L.get("sender") == "vault" and L.get("digest"):
             add(L["t"], "letters.digest")
+
+    for d, stems in stems_by_day.items():
+        ranked = sorted(stems.items(), key=lambda kv: (-kv[1], kv[0]))
+        row = out.setdefault(d, {})
+        for stem, n in ranked[:STEM_CAP]:
+            row["letters.stem." + stem] = row.get("letters.stem." + stem, 0) + n
+        rest = sum(n for _, n in ranked[STEM_CAP:])
+        if rest:
+            row["letters.stem.other"] = row.get("letters.stem.other", 0) + rest
 
     # a work order reported done: the trade's first letter about the task back to the orchestrator after its code stage
     letters = rec.get("letters") or []

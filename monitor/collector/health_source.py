@@ -912,8 +912,8 @@ class HealthSource:
                         src["skipped"] += 1
                         continue
                     date, sender, slug = p
-                    if sender in self.exclude or mailbox in self.exclude:
-                        continue
+                    if sender in self.exclude or mailbox in self.exclude or sender == site.KIT_SENDER:
+                        continue              # v17.3 (K1): the kit's own letters count for no group
                     key = (box, handled, name)
                     prev = self._asks.get(key)
                     if prev is not None and prev[0] == size and prev[1] == mtime_ns:

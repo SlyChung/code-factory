@@ -173,9 +173,9 @@ def ask_of(headers):
         return "status_no_reply"
     asks = (headers.get("asking for") or []) + (headers.get("decision needed") or [])
     if asks:
+        notice = _mailclosed().is_notice        # v17.3 (K2): the kit's one notice test; a notice is never owed
         for v in asks:
-            v = v.lower().lstrip("*` \t")
-            if not (v.startswith("nothing") or v.startswith("none")):
+            if not notice(v):
                 return None
         return "ask_nothing"
     return None if status else "no_ask"

@@ -9,8 +9,10 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
           fleetagent.poke, "N letters waiting: <slug>", naming the oldest unread letter first (the read hook's first
           reads, <tools_dir>/watch/reads.jsonl), and one line each in <tools_dir>/watch/pokes.jsonl {kind: poke, agent,
           letter, t}. A letter poked about watch.mail_pokes times and still waiting watch.mail_minutes after the last is
-          stuck: one line {kind: stuck, agent, letter, t, pokes, since}, one letter to the vault (awareness, for its
-          digest), Health's red line (the monitor reads pokes.jsonl); it is never poked about again.
+          stuck: one line {kind: stuck, agent, letter, t, pokes, since}, Health's red line (the monitor reads
+          pokes.jsonl); it is never poked about again. v17.3 (K1): one letter a pass to the vault, from `factory`,
+          listing what became stuck; only unread letters count (no first read), none about a closed task, no notice,
+          none older than the watcher's first run (watch/started.json): "N unread letters: <slug>".
   open    every 2 minutes, when watch.open_enabled: the board's tasks open (unclaimed) for watch.open_minutes, by their
           notes' file times, poke an idle orchestrator, "open, unclaimed: clock-t45, clock-t46"; again only after
           watch.open_minutes. One line {kind: open, agent, tasks, t}.
@@ -32,6 +34,8 @@ MAIL_EVERY = 120.0         # the mail and open passes
 FRESH_EVERY = 60.0         # the fresh pass, as v16.7
 POKES = os.path.join("watch", "pokes.jsonl")
 READS = os.path.join("watch", "reads.jsonl")
+STARTED = os.path.join("watch", "started.json")     # v17.3 (K1): when the watcher first ran in this factory
+SENDER = "factory"                                  # v17.3 (K1): the watcher's letters are the kit's, never the owner's
 
 
 def lib():
@@ -98,19 +102,71 @@ def gate_is_shut(config, now=None):
         return True
 
 
-def waiting(config, stem):
-    """[(name, mtime)] of the letters waiting at the top of the agent's mailbox: not its own, oldest first."""
-    folder = os.path.join(config.correspondence, config.mailbox(stem))
+def started_at(config, now):
+    """v17.3 (K1): when the watcher first ran here (<tools_dir>/watch/started.json), written on its first pass. A letter
+    older than that is never poked about or reported: it is the sweep's and Health's."""
+    path = log_path(config, STARTED)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            t = json.load(handle).get("t")
+        if isinstance(t, (int, float)):
+            return float(t)
+    except (OSError, ValueError, AttributeError):
+        pass
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump({"t": now}, handle)
+    return float(now)
+
+
+def moved_letters(config):
+    """v17.3 (K4): {(mailbox, letter)} that `factory mail sweep --old-names` moved: the first-run cutoff spares them."""
+    out = set()
+    try:
+        with open(config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "mail-sweeps.jsonl")),
+                  encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(r, dict) and r.get("rule") == "old-name":
+                    out.add((r.get("mailbox"), r.get("letter")))
+    except OSError:
+        pass
+    return out
+
+
+def waiting(config, stem, reads=frozenset(), board=None, since=None, moved=frozenset()):
+    """[(name, mtime)] of the letters at the top of the agent's mailbox the watcher may poke about, oldest first: not its
+    own; v17.3 (K1): not read (no first read on record: a read letter is the agent's to finish and file), about no
+    closed task and no notice (bin/mailclosed.py, the drain's and the monitor's test), and not older than the watcher's
+    first run (unless the old-name sweep moved it)."""
+    import mailclosed
+    box = config.mailbox(stem)
+    folder = os.path.join(config.correspondence, box)
     out = []
     import mailnames
+    prefix = config.mail.get("wo_prefix", "WO")
     for name in fresh().inbox(config, stem):
         named = mailnames.parse(name)
         if name.lower().startswith("readme") or (named is not None and named["sender"] == stem):
             continue                                  # a letter the agent filed itself is not mail to it (the drain's rule)
+        if (stem, name) in reads:
+            continue
+        path = os.path.join(folder, name)
         try:
-            out.append((name, os.lstat(os.path.join(folder, name)).st_mtime))
+            t = os.lstat(path).st_mtime
         except OSError:
             continue
+        if since is not None and t < since and (box, name) not in moved:
+            continue
+        hd = mailclosed.head(path)
+        if mailclosed.is_notice(hd.get("asking for")):
+            continue
+        if board is not None and mailclosed.closed(name, hd, board, prefix):
+            continue
+        out.append((name, t))
     return sorted(out, key=lambda nm: (nm[1], nm[0]))
 
 
@@ -146,6 +202,11 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
         return [("*", "not: the usage gate is shut")]
     reads = first_reads(config) if reads is None else reads
     every, most = w["mail_minutes"] * 60.0, w["mail_pokes"]
+    since = started_at(config, now)
+    moved = moved_letters(config)
+    import mailclosed
+    board = mailclosed.board(config.vault_dir)
+    newly = []
     log = read_log(config)
     pokes, stuck = {}, set()
     for e in log:
@@ -156,7 +217,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
             stuck.add(key)
     out = []
     for stem in config.agents:
-        letters = waiting(config, stem)
+        letters = waiting(config, stem, reads, board, since, moved)
         due = [(n, t) for n, t in letters if now - t >= every and (stem, n) not in stuck]
         if not due:
             continue
@@ -164,7 +225,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
             times = pokes.get((stem, n), [])
             if len(times) >= most and now - max(times) >= every:
                 record(config, {"kind": "stuck", "agent": stem, "letter": n, "t": now, "pokes": len(times), "since": t})
-                report_stuck(config, stem, n, t, len(times), now, file_letter)
+                newly.append((stem, n, t, len(times)))
                 stuck.add((stem, n))
                 out.append((stem, "stuck: %s" % n))
         pokable = [(n, t) for n, t in due if (stem, n) not in stuck and len(pokes.get((stem, n), [])) < most
@@ -177,27 +238,36 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
         if not running(stem):
             out.append((stem, "not: its session is not running"))
             continue
-        first = sorted(pokable, key=lambda nt: ((stem, nt[0]) in reads, nt[1], nt[0]))[0][0]
-        line = "%d letter%s waiting: %s" % (len(letters), "" if len(letters) == 1 else "s", slug_of(first))
+        first = sorted(pokable, key=lambda nt: (nt[1], nt[0]))[0][0]
+        line = "%d unread letter%s: %s" % (len(letters), "" if len(letters) == 1 else "s", slug_of(first))
         poke(stem, line)
         for n, _ in pokable:
             record(config, {"kind": "poke", "agent": stem, "letter": n, "t": now})
         out.append((stem, "poked: " + line))
+    if newly:
+        report_stuck(config, newly, now, file_letter)
     return out
 
 
-def report_stuck(config, stem, name, since, n, now, file_letter=None):
-    """One letter to the vault, for its digest's "Mail nobody serves": the agent, the letter, how long, how many pokes."""
+def report_stuck(config, newly, now, file_letter=None):
+    """v17.3 (K1): one letter a pass to the vault, from `factory` (never the owner), for its digest's "Mail nobody serves":
+    a line per agent and letter newly stuck, its age and its pokes. The vault cannot read <tools_dir>, where the stuck
+    lines are, so the letter stays; a pass with nothing newly stuck writes nothing."""
     vault = config.vault_stem
-    if not vault:
+    if not vault or not newly:
         return
     import fleetagent
-    hours = int((now - since) // 3600)
-    body = ("`%s` has waited in %s's mailbox for %s, and %d pokes from `factory watch` brought no answer; the watcher "
-            "stops poking about it. For the digest's \"Mail nobody serves\": one line, the agent, the letter, the age."
-            % (name, stem, "%d h" % hours if hours else "under an hour", n))
-    (file_letter or fleetagent.file_letter)(config, vault, "stuck-letter-%s" % stem, "Stuck: %s has not answered %s"
-                                            % (stem, name), "awareness, no action", body, next_free=True)
+
+    def age(since):
+        m = int((now - since) // 60)
+        return "%d min" % m if m < 120 else "%d h" % (m // 60)
+    lines = ["- %s: `%s` · waiting %s · %d pokes" % (stem, name, age(since), n) for stem, name, since, n in newly]
+    body = ("Newly stuck: %d letter%s that `factory watch` poked about and that brought no answer; it stops poking "
+            "about them. For the digest's \"Mail nobody serves\":\n\n%s"
+            % (len(newly), "" if len(newly) == 1 else "s", "\n".join(lines)))
+    (file_letter or fleetagent.file_letter)(config, vault, "stuck-letters", "Stuck: %d letter%s nobody has answered"
+                                            % (len(newly), "" if len(newly) == 1 else "s"), "awareness, no action", body,
+                                            next_free=True, sender=SENDER)
 
 
 def board_tasks(config):

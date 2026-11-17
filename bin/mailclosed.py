@@ -10,8 +10,8 @@ closed on the board:
     board is the record of which task a work order belongs to).
 Anything the board does not know (no such task, a work order no task lists) is not closed: nothing is filed on a guess.
 
-A letter is a **notice** when its `Asking for:` begins, markup ignored, with `nothing`, `none` or `awareness`: it asks
-nothing, and is filed once read (mail/PROTOCOL.md, "Finishing with a letter").
+A letter is a **notice** when its `Asking for:` asks nothing (is_notice: v17.3's openings, the first clause deciding):
+it is filed once read (mail/PROTOCOL.md, "Finishing with a letter").
 
 Only a letter's header block is read (the lines before its first blank line), never its body. Standard library and
 the kit's own vaultnotes and mailnames.
@@ -36,7 +36,11 @@ HEAD_BYTES = 8192
 HEADER_RE = re.compile(r"^\*\*([A-Za-z][A-Za-z ]{0,40}):\*\*\s*(.*)$")
 ID_IN_TEXT_RE = re.compile(r"(?<![a-z0-9-])((?:(?![tg][0-9]+-)[a-z0-9]+-)+[tg][0-9]+)(?![a-z0-9])")
 CLOSED = {"task": "done", "goal": "accomplished"}
-NOTICE_OPENINGS = ("nothing", "none", "awareness")
+NOTICE_OPENINGS = ("nothing", "none", "awareness", "no action", "for the record", "for your information", "fyi")   # v17.3
+CLAUSE_RE = re.compile(r"\s*[,;:\u2014\u2013]\s*|\s+-\s+")
+# a later clause that asks for something: the ask continues past its opening, so it is not a notice (v17.3, K2)
+ASKS_RE = re.compile(r"\b(decisions?|decide|reply|replies|answer|fix|approv\w*|sign[- ]?off|review|please|request\w*|"
+                     r"needs?|asks?|by (?:mon|tue|wed|thu|fri|sat|sun)\w*|by tomorrow|by today)\b")
 
 
 def board(vault):
@@ -150,9 +154,20 @@ def closed_named(ids, wos, brd, wo_prefix):
 
 
 def is_notice(ask):
-    """An `Asking for:` that asks nothing: it begins, markup ignored, with nothing, none or awareness."""
-    v = _bare(ask or "").lower()
-    return any(v.startswith(o) for o in NOTICE_OPENINGS)
+    """v17.3 (K2): an `Asking for:` that asks nothing. Case and markup (`*`, `_`, backticks) ignored, its first clause
+    begins with an opening (nothing, none, awareness, no action, for the record, for your information, fyi) as whole
+    words, and no later clause asks for something (a decision, a reply, a fix, an answer, an approval, a sign-off, a
+    review, a request, "by Friday"): "awareness, no action: the release is out" is a notice; "awareness; the owner's
+    decision on the zone" continues, and is not. The monitor, the watcher, the drain and the sweep all ask this."""
+    v = re.sub(r"[`*_]", "", str(ask or "")).strip().lower()
+    clauses = [c.strip(" .!") for c in CLAUSE_RE.split(v)]
+    clauses = [c for c in clauses if c]
+    if not clauses:
+        return False
+    first = clauses[0]
+    if not any(first == o or first.startswith(o + " ") for o in NOTICE_OPENINGS):
+        return False
+    return not any(ASKS_RE.search(c) for c in [first[len(o):] for o in NOTICE_OPENINGS if first.startswith(o)][:1] + clauses[1:])
 
 
 def finished(path, brd, wo_prefix, notice_seconds, now=None):
