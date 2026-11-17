@@ -39,6 +39,8 @@ like any other.
 **Tell the orchestrator accepted or rejected, with your reasons.** Record the accepted commit in the
 conformance note: **from then on those tests are frozen.**
 
+**Every ruling letter, by `mail/templates/verdict.md`, carries `**Verdict:** tests accepted | tests rejected | done accepted | done not accepted`;** reasons follow.
+
 ## Every merge
 
 **A git hook in each repository pokes you on every merge.** Look at every commit since the last one you

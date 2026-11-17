@@ -116,6 +116,11 @@
     if (issues) out.push({ kind: "issues", tone: issues.tone, text: issues.text });
     mailboxLines(doc.mailboxes).forEach(function (m) { out.push({ kind: "mailbox", tone: m.tone, text: m.text }); });
     add("noTokens", "amber", noTokenLines(doc.calls_without_tokens));
+    // v17.3 (K5): a Verdict line that is none of the four, which the Efficiency records do not guess at
+    add("verdict", "amber", (doc.verdictLetters || []).map(function (v) {
+      return v.d + " \u00b7 " + v.sender + " to " + v.to + ": a Verdict line that is none of tests accepted, tests rejected, " +
+        "done accepted, done not accepted";
+    }));
     add("vault", "", vaultLines(doc));
     return out;
   }

@@ -23,7 +23,9 @@ Measures (a day's count of each):
   letters.words, letters.words.sender.<name>
                                    words sent that day, from each letter's size (bytes / 6.3, as Health: none is opened)
   inspector.inspections asked, inspector.tests rejected, inspector.done accepted, inspector.done not accepted,
-  inspector.tests accepted         an `accepted:` written in a conformance note
+  inspector.tests accepted         an `accepted:` written in a conformance note; v17.3 (K5): from the inspector's first
+                                   letter with a Verdict line on, the four from the lines (a letter without one still
+                                   counts tests rejected by its words)
   inspector.merges rerun           commits the inspector first read rows at, other than accepted ones (approximate: a
                                    ruling on a task proposed done also writes its rows at a commit)
   work orders.issued               work packages sent, but for a code stage (an order's first letter)
@@ -94,6 +96,9 @@ def _release_key(name):
     return tuple(int(p) for p in m.groups() if p is not None) if m else (-1,)
 
 
+LINE_ONLY = ("tests accepted", "done accepted", "done not accepted")   # v17.3 (K5): what only the line gives
+
+
 def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
     """-> {day: {measure: n}}. upgrades: the factory: lines (Health's), for the kit's release; today: the factory's
     today (YYYY-MM-DD), so the states and the release run to it."""
@@ -104,6 +109,14 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
             return
         d = out.setdefault(_day(t, tz), {})
         d[measure] = d.get(measure, 0) + n
+
+    # v17.3 (K5): from the inspector's first letter with a Verdict line, its four counts come from the lines; before it,
+    # from the board (done accepted, done not accepted), the conformance notes (tests accepted) and the words
+    lined = [L["t"] for L in rec.get("letters") or [] if L.get("sender") == "inspector" and L.get("verdict_from") == "line"]
+    since = min(lined) if lined else None
+
+    def by_line(t):
+        return since is not None and t is not None and t >= since
 
     # tasks: their changes, and the states at each day's end from the first day the board knew to the last
     history = rec.get("history") or {}
@@ -122,8 +135,9 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
                 add(t, "tasks.resumed")
             if prev == "proposed done" and s == "open":
                 add(t, "tasks.done not accepted")
-                add(t, "inspector.done not accepted")
-            if prev == "proposed done" and s == "done":
+                if not by_line(t):
+                    add(t, "inspector.done not accepted")
+            if prev == "proposed done" and s == "done" and not by_line(t):
                 add(t, "inspector.done accepted")
     if first is not None:
         day = datetime.datetime.fromtimestamp(first, tz).date()
@@ -181,7 +195,8 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
 
     # the inspector's tests accepted, and the merges it reran (one per commit)
     for t, _ in rec.get("accepted") or []:
-        add(t, "inspector.tests accepted")
+        if not by_line(t):
+            add(t, "inspector.tests accepted")
     rerun = set()
     for t, commit in sorted(rec.get("reruns") or []):
         if commit not in rerun:
@@ -219,6 +234,8 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
                 add(L["t"], "letters.words.sender." + L["sender"], L["words"])
         if L.get("sender") == "inspector" and L.get("verdict") == "tests rejected":
             add(L["t"], "inspector.tests rejected")
+        elif L.get("sender") == "inspector" and L.get("verdict_from") == "line" and L.get("verdict") in LINE_ONLY:
+            add(L["t"], "inspector." + L["verdict"])      # v17.3 (K5): the three the words never gave
         if L.get("sender") == "vault" and L.get("digest"):
             add(L["t"], "letters.digest")
 

@@ -658,12 +658,18 @@ def _read_small(path):
 def _ask_line(path):
     """-> (the `Asking for:` value of one letter, its header's kind), through the item 7 header reader, one read of the
     header block only (v15.2: the kind, for letters not in the protocol's block)."""
+    return _head_of(path)[:2]
+
+
+def _head_of(path):
+    """_ask_line's two, and v17.3 (K5) the verdict line's reading (letters_source.verdict_of: "bad" for a Verdict line
+    that is none of the four), from the same one read."""
     form = {}
     h = letters_source.read_headers(path, form=form)
     if h is None:
-        return None, None
+        return None, None, None
     v = h.get("asking for")
-    return (v[0] if v else None), form.get("form")
+    return (v[0] if v else None), form.get("form"), letters_source.verdict_of(h.get("verdict"))
 
 
 LETTER_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,200}\.md")      # v16.8: a name in the watcher's record, never a path
@@ -1012,7 +1018,7 @@ class HealthSource:
             return self.doc
         names = set(self.roster) | {site.SITE.owner} | set(aliases) | {b.lower() for b in boxes if b not in not_a_group()}
         known = sorted(names, key=len, reverse=True)
-        letters, asks_seen, offending, misformed = [], {}, [], []
+        letters, asks_seen, offending, misformed, bad_verdict = [], {}, [], [], []
         for box in boxes:
             mailbox = _alias(box.lower(), aliases) if box not in not_a_group() else box
             for handled in (False, True):
@@ -1033,14 +1039,17 @@ class HealthSource:
                         continue              # v17.3 (K1): the kit's own letters count for no group
                     key = (box, handled, name)
                     prev = self._asks.get(key)
-                    if prev is not None and prev[0] == size and prev[1] == mtime_ns:
-                        line, form = prev[2], prev[3]
+                    if prev is not None and prev[0] == size and prev[1] == mtime_ns and len(prev) > 4:
+                        line, form, verdict = prev[2], prev[3], prev[4]
                     else:
-                        line, form = _ask_line(fpath)
+                        line, form, verdict = _head_of(fpath)
                     kind = ask_kind(line) if mailbox == site.SITE.owner else None
                     named = _named(name)
                     stem = stem_rule(line, sender, mailbox, named["task"] if named else None, chores)
-                    asks_seen[key] = (size, mtime_ns, line, form)
+                    asks_seen[key] = (size, mtime_ns, line, form, verdict)
+                    if verdict == "bad":           # v17.3 (K5): none of the four: a finding, never a guess
+                        bad_verdict.append({"d": date, "sender": sender if sender in names else UNKNOWN_SENDER,
+                                            "to": mailbox, "mail_id": name[:-3] if mailbox == site.SITE.owner else None})
                     bad_form = form is not None and form != "block"
                     letters.append(Letter(date, sender, slug, mailbox, size, kind, task=_carries_task(name),
                                           stem=None if stem is None else stem[1], bad_form=bad_form))
@@ -1075,6 +1084,7 @@ class HealthSource:
                "decisions": by, "citations": cited,
                "notInstalled": list(src.get("not_installed") or []), "stemLetters": offending[:MAX_STEM_LETTERS],
                "formatLetters": misformed[:MAX_STEM_LETTERS],
+               "verdictLetters": sorted(bad_verdict, key=lambda o: (o["d"], o["sender"], o["to"]))[:MAX_STEM_LETTERS],
                "kit": kit, "store": self._store_size(today),
                "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}
         with self.lock:

@@ -32,7 +32,18 @@ MAILBOX_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 HEADER_RE = re.compile(r"^\*\*([^*\r\n]{1,40}?):\*\*(.*)$")
 FILE_SENDER_RE = re.compile(r"^\d{4}-\d\d-\d\d-([^-]+)-")
 SENDER_CUT_RE = re.compile(r",|\s*\(")
-USED = ("from", "asking for", "decision needed", "status", "in reply to", "supersedes", "task", "subject")
+USED = ("from", "asking for", "decision needed", "status", "in reply to", "supersedes", "task", "subject", "verdict")
+# v17.3 (K5): the inspector's verdict line, `**Verdict:** <one of these>` (closes OPEN Q17)
+VERDICTS = ("tests accepted", "tests rejected", "done accepted", "done not accepted")
+
+
+def verdict_of(values):
+    """v17.3 (K5): the verdict a letter's `Verdict:` line gives: one of VERDICTS (case and markup ignored, a trailing
+    full stop allowed), "bad" for a line that is none of them (never a guess), None when the letter has no line."""
+    if not values:
+        return None
+    v = " ".join(re.sub(r"[`*_]", "", str(values[0])).split()).strip().rstrip(".").strip().lower()
+    return v if v in VERDICTS else "bad"
 READ_KEYS = ("unread", "read", "unread_since", "read_since")
 SITE_READS = object()          # LettersSource's default: the factory's record of first reads (site.SITE.reads)
 MAX_READS = 4 * 1024 * 1024    # bytes of the record read; past this the newest are not seen (the scan never fails on it)

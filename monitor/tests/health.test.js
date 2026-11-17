@@ -366,6 +366,17 @@ test("v17.3: Health names who is not answering, the alarm and the watcher", () =
     ["", "watch: the alarm of 23:31 cleared after 3 h 10 min"]]);
 });
 
+// ---- v17.3 (K5): an inspector's Verdict line that is none of the four is a finding on Health, never a guess
+test("v17.3: a Verdict line none of the four is a signal", () => {
+  const d = sample();
+  d.verdictLetters = [{ d: "2026-10-10", sender: "inspector", to: "orchestrator", mail_id: null }];
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "verdict"), [{ kind: "verdict", tone: "amber",
+    text: "2026-10-10 \u00b7 inspector to orchestrator: a Verdict line that is none of tests accepted, tests rejected, " +
+      "done accepted, done not accepted" }]);
+  delete d.verdictLetters;
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "verdict"), []);
+});
+
 // ---- v16.8 (K4): the `issues` mailbox on Health, its count and its oldest letter's age, amber from 2 days, red from 5
 test("v16.8: Health shows the issues mailbox, amber after 2 days and red after 5", () => {
   const d = sample();
