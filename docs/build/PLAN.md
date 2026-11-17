@@ -448,7 +448,7 @@ Stacked on v17.2 until it merges. The millwright's and the inspector's charters 
 - [x] K5 · The inspector's verdict line (closes OPEN Q17).
 - [x] A1-A4 · The watch addendum (2026-11-16): its own letters never mail and a ceiling; a silent agent and the fleet
       alarm; no lane is not busy; the log kept small.
-- [ ] Release: the CHANGELOG's v17.3 entry and `upgrades/v17.3.toml`.
+- [x] Release: the CHANGELOG's v17.3 entry and `upgrades/v17.3.toml`.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
