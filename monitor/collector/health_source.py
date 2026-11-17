@@ -669,6 +669,9 @@ def _ask_line(path):
 LETTER_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,200}\.md")      # v16.8: a name in the watcher's record, never a path
 
 
+STEM_RE = re.compile(r"[a-z][a-z0-9_-]{0,40}")      # an agent's stem, as the watcher names it
+
+
 def tmux_sessions(command=("tmux", "list-sessions", "-F", "#{session_name}")):
     """v17.3 (K3): the names of the running tmux sessions, or None when tmux cannot be asked (not installed, no server,
     slow): Health then says nothing about who is running. Read-only; two seconds at most."""
@@ -856,6 +859,42 @@ class HealthSource:
         out.sort(key=lambda r: (r.pop("_t"), r["agent"]))
         return out
 
+    def watch_records(self):
+        """The watcher's log, <tools_dir>/watch/pokes.jsonl, as dicts in order; [] when there is none."""
+        path = getattr(site.SITE, "pokes", None)
+        out = []
+        if not path:
+            return out
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(e, dict) and isinstance(e.get("t"), (int, float)):
+                        out.append(e)
+        except OSError:
+            pass
+        return out
+
+    def watch_now(self, records=None):
+        """v17.3, the watch addendum: the watcher's own state, read at each request, names and times only. ceiling (A1):
+        {limit, at} of today's last report held back by watch.reports_per_day, else None; nolane (A3): the agents whose
+        last record is `nolane` (no activity record while their session runs), each named once."""
+        records = self.watch_records() if records is None else records
+        today = self._now().date()
+        ceiling, lanes = None, {}
+        for e in records:
+            kind = e.get("kind")
+            if kind == "ceiling":
+                at = datetime.datetime.fromtimestamp(e["t"], self.tz)
+                if at.date() == today:
+                    ceiling = {"limit": e.get("limit"), "at": at.replace(microsecond=0).isoformat()}
+            elif kind in ("nolane", "lane") and isinstance(e.get("agent"), str) and STEM_RE.fullmatch(e["agent"]):
+                lanes[e["agent"]] = kind
+        return {"ceiling": ceiling, "nolane": sorted(a for a, k in lanes.items() if k == "nolane")}
+
     def opens(self):
         out = dict(self.store.mail_opens()) if self.store is not None else {}
         with self.lock:
@@ -1030,6 +1069,7 @@ class HealthSource:
         out["issues"] = self.issues_now()
         out["mailboxes"] = self.mailboxes_now()
         out["stuck"] = self.stuck_now()
+        out["watch"] = self.watch_now()
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
             out["failing"] = list(self.failing()) if self.failing else []
         except Exception:

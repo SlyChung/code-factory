@@ -115,12 +115,14 @@ class Watch(unittest.TestCase):
         return fleetwatch.open_pass(self.config(), now, lanes=lanes, poke=lambda stem, line: self.poked.append((stem, line)),
                                     running=lambda stem: stem not in self.down, gate_shut=lambda: self.gate_shut)
 
-    def log(self):
+    def log(self, every=False):
+        """The watcher's log; v17.3 (A3) leaves out its `nolane` and `lane` lines unless every."""
         path = os.path.join(self.root, "_tools", "watch", "pokes.jsonl")
         if not os.path.exists(path):
             return []
         with open(path) as h:
-            return [json.loads(line) for line in h if line.strip()]
+            found = [json.loads(line) for line in h if line.strip()]
+        return found if every else [e for e in found if e.get("kind") not in ("nolane", "lane")]
 
 
 class Mail(Watch):
@@ -143,10 +145,12 @@ class Mail(Watch):
         self.mail({"builders": self.lane()})
         self.assertEqual(self.poked, [])
 
-    def test_nor_an_agent_whose_session_is_down_or_with_no_lane(self):
+    def test_nor_an_agent_whose_session_is_down(self):
+        # v17.3 (A3) changed this test: an agent with no lane is idle when its session runs, and is poked
+        # (test_fleetwatch_addendum.NoLane); a session that is down still is not
         self.letter("builders", "clock-t4-tests-ready", 6)
         self.letter("readers", "clock-t5-question", 6)
-        self.down.add("builders")
+        self.down.update({"builders", "readers"})
         self.mail({"builders": self.lane()})
         self.assertEqual(self.poked, [])
 
@@ -204,7 +208,7 @@ class Mail(Watch):
         self.assertEqual(len(self.poked), 1)
         self.mail({"builders": self.lane()}, now=NOW + 16 * 60)
         self.assertEqual(len(self.poked), 1)
-        self.assertEqual([e["kind"] for e in self.log()], ["poke", "stuck"])
+        self.assertEqual([e["kind"] for e in self.log()], ["poke", "stuck", "report"])     # v17.3 (A1): its report
 
     def test_the_pass_can_be_turned_off(self):
         self.write_config('\n[watch]\nmail_enabled = false\n')

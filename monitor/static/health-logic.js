@@ -111,11 +111,24 @@
     function add(kind, tone, lines) { lines.forEach(function (t) { out.push({ kind: kind, tone: tone, text: t }); }); }
     add("failing", "red", failingLines(doc.failing));
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
+    watchLines(doc.watch).forEach(function (w) { out.push({ kind: "watch", tone: w.tone, text: w.text }); });
     var issues = issuesLine(doc.issues);
     if (issues) out.push({ kind: "issues", tone: issues.tone, text: issues.text });
     mailboxLines(doc.mailboxes).forEach(function (m) { out.push({ kind: "mailbox", tone: m.tone, text: m.text }); });
     add("noTokens", "amber", noTokenLines(doc.calls_without_tokens));
     add("vault", "", vaultLines(doc));
+    return out;
+  }
+  // v17.3, the watch addendum: the watcher's own state. A1: the day's ceiling of reports reached (red); A3: an agent
+  // with no activity record while its session runs (amber, once each). [{tone, text}]
+  function watchLines(w) {
+    var out = [];
+    if (!w) return out;
+    if (w.ceiling) out.push({ tone: "red", text: "watch: today's " + w.ceiling.limit +
+      " reports are written (the ceiling); what else got stuck is here only" });
+    (w.nolane || []).forEach(function (a) {
+      out.push({ tone: "amber", text: a + ": no activity record; its plugin may not be reporting" });
+    });
     return out;
   }
   // v15.1: the collector's parts that keep failing: "efficiency: failing since 2026-11-05 14:02, TypeError" (the type only)

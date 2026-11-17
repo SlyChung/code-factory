@@ -331,6 +331,21 @@ test("v17.3: the issues line says the millwright is not running", () => {
   assert.equal(H.prepare(d).issues, null, "nothing waits: no line");
 });
 
+// ---- v17.3, the watch addendum (A1, A3): the watcher's ceiling and the agents with no activity record
+test("v17.3: Health says the watcher's ceiling was reached, and which agents have no activity record", () => {
+  const d = sample();
+  d.watch = { ceiling: { limit: 6, at: "2026-10-12T11:50:00-04:00" }, nolane: ["inspector", "store"] };
+  const got = H.prepare(d).signals.filter((s) => s.kind === "watch");
+  assert.deepEqual(got, [
+    { kind: "watch", tone: "red", text: "watch: today's 6 reports are written (the ceiling); what else got stuck is here only" },
+    { kind: "watch", tone: "amber", text: "inspector: no activity record; its plugin may not be reporting" },
+    { kind: "watch", tone: "amber", text: "store: no activity record; its plugin may not be reporting" }]);
+  d.watch = { ceiling: null, nolane: [] };
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "watch"), []);
+  delete d.watch;
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "watch"), []);
+});
+
 // ---- v16.8 (K4): the `issues` mailbox on Health, its count and its oldest letter's age, amber from 2 days, red from 5
 test("v16.8: Health shows the issues mailbox, amber after 2 days and red after 5", () => {
   const d = sample();
