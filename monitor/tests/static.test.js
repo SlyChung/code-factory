@@ -81,3 +81,13 @@ test("the sign-off banner's text is the largest on the Board (review of #2, item
   assert.equal(Math.max(...board), banner, "nothing on the Board is larger than the banner's text");
   assert.ok(size("#view-board .bd-banner-k") > size("#view-board .bd-goal-t") - 1, "the kicker is not dwarfed by the phase's title");
 });
+
+// v17.3 (A2): the alarm's banner sits above every view, hidden until the snapshot carries an alarm, announced as an alert
+test("v17.3: index.html has the alarm banner, hidden, as an alert, before the views", () => {
+  const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "index.html"), "utf8");
+  const m = html.match(/<div[^>]*id="alarm-banner"[^>]*>/);
+  assert.ok(m, "the banner");
+  assert.match(m[0], /\bhidden\b/);
+  assert.match(m[0], /role="alert"/);
+  assert.ok(html.indexOf('id="alarm-banner"') < html.indexOf('id="view-'), "above the views");
+});

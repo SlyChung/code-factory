@@ -212,7 +212,7 @@ def is_running(config, stem):
     return r.returncode == 0
 
 
-def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wait_for_note=None, running=None):
+def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wait_for_note=None, running=None, silent=None):
     """One pass over the agents. -> [(stem, outcome)]: "would restart (context Nk)" (dry run), "restarted",
     "cancelled: a letter arrived" (or what else came), "timed out: no handoff note", or "not: <why>"."""
     if not config.fresh["enabled"]:
@@ -226,7 +226,8 @@ def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wa
     out = []
     for stem in agents(config):
         lane = lanes.get(stem)
-        why = blocker(config, stem, lane, now) or (None if running(stem) else "its session is not running")
+        why = ("silent, waiting for it to answer a probe" if stem in (silent or ()) else None) or \
+            blocker(config, stem, lane, now) or (None if running(stem) else "its session is not running")
         if why:
             out.append((stem, "not: " + why))
             continue

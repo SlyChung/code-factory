@@ -881,19 +881,67 @@ class HealthSource:
     def watch_now(self, records=None):
         """v17.3, the watch addendum: the watcher's own state, read at each request, names and times only. ceiling (A1):
         {limit, at} of today's last report held back by watch.reports_per_day, else None; nolane (A3): the agents whose
-        last record is `nolane` (no activity record while their session runs), each named once."""
+        last record is `nolane`; silent (A2): [{agent, since}] silent now; down: the agents whose session is down with
+        mail waiting; alarm: the open alarm {line, since, cause}; cleared: the last alarm closed in the past day {since,
+        lasted}; alarm_cmd: the latest alarm's failed command {error, at}; watcher: {last, every, late} from
+        last-pass.json, late after three intervals with no pass."""
         records = self.watch_records() if records is None else records
-        today = self._now().date()
-        ceiling, lanes = None, {}
+        now = self._now()
+        iso = lambda t: datetime.datetime.fromtimestamp(t, self.tz).replace(microsecond=0).isoformat()  # noqa: E731
+        ceiling, lanes, silent, down, alarm, cleared, cmd = None, {}, {}, {}, None, None, None
         for e in records:
-            kind = e.get("kind")
+            kind, agent = e.get("kind"), e.get("agent")
+            named = isinstance(agent, str) and STEM_RE.fullmatch(agent)
             if kind == "ceiling":
-                at = datetime.datetime.fromtimestamp(e["t"], self.tz)
-                if at.date() == today:
-                    ceiling = {"limit": e.get("limit"), "at": at.replace(microsecond=0).isoformat()}
-            elif kind in ("nolane", "lane") and isinstance(e.get("agent"), str) and STEM_RE.fullmatch(e["agent"]):
-                lanes[e["agent"]] = kind
-        return {"ceiling": ceiling, "nolane": sorted(a for a, k in lanes.items() if k == "nolane")}
+                if datetime.datetime.fromtimestamp(e["t"], self.tz).date() == now.date():
+                    ceiling = {"limit": e.get("limit"), "at": iso(e["t"])}
+            elif kind in ("nolane", "lane") and named:
+                lanes[agent] = kind
+            elif kind == "silent" and named and isinstance(e.get("since"), (int, float)):
+                silent[agent] = e["since"]
+            elif kind == "answered" and named:
+                silent.pop(agent, None)
+            elif kind in ("down", "up") and named:
+                down[agent] = kind
+            elif kind == "alarm":
+                since = e.get("since") if isinstance(e.get("since"), (int, float)) else e["t"]
+                alarm, cmd = {"line": str(e.get("line") or ""), "since": iso(since), "cause": e.get("cause")}, None
+            elif kind == "alarm_clear":
+                alarm = None
+                lasted = e.get("lasted") if isinstance(e.get("lasted"), (int, float)) else None
+                since = e.get("since") if isinstance(e.get("since"), (int, float)) else e["t"]
+                cleared = ({"since": iso(since), "lasted": lasted, "_t": e["t"]}
+                           if now.timestamp() - e["t"] < 86400 else None)
+            elif kind == "alarm_cmd":
+                cmd = None if e.get("ok") else {"error": str(e.get("error") or "failed"), "at": iso(e["t"])}
+        if cleared:
+            cleared.pop("_t")
+        return {"ceiling": ceiling, "nolane": sorted(a for a, k in lanes.items() if k == "nolane"),
+                "silent": [{"agent": a, "since": iso(t)} for a, t in sorted(silent.items(), key=lambda x: (x[1], x[0]))],
+                "down": sorted(a for a, k in down.items() if k == "down"), "alarm": alarm,
+                "cleared": None if alarm else cleared, "alarm_cmd": cmd, "watcher": self.watcher_now()}
+
+    def watcher_now(self):
+        """A2 (7): the watcher's last turn, <tools_dir>/watch/last-pass.json {t, every}; late with no turn for three times
+        its interval. None when the watcher has never written one."""
+        path = getattr(site.SITE, "pokes", None)
+        if not path:
+            return None
+        try:
+            with open(os.path.join(os.path.dirname(path), "last-pass.json"), encoding="utf-8") as handle:
+                beat = json.load(handle)
+            t, every = float(beat["t"]), float(beat.get("every") or 60)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+        return {"last": datetime.datetime.fromtimestamp(t, self.tz).replace(microsecond=0).isoformat(),
+                "every": int(every), "late": self._now().timestamp() - t > 3 * every}
+
+    def alarm_now(self):
+        """A2 (5): the open fleet alarm {line, since, cause}, for the banner on every screen; None when there is none."""
+        try:
+            return self.watch_now()["alarm"]
+        except Exception:
+            return None
 
     def opens(self):
         out = dict(self.store.mail_opens()) if self.store is not None else {}

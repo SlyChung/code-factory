@@ -83,8 +83,9 @@ async function boot(mutate, opts) {
   const ids = {};
   const mk = (tag) => new Node_(tag, ids);
   const body = mk("body");
-  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "body-board", "body-roadmap", "main", "agent-note", "auth-notice"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
+  for (const id of ["theme-toggle", "mail-badge", "clock-time", "conn", "mail-id", "body-mail", "body-strips", "body-wall", "body-lanes", "body-history", "body-health", "body-board", "body-roadmap", "main", "agent-note", "auth-notice", "alarm-banner"]) { const n = mk("x"); n.attrs.id = id; ids[id] = n; body.appendChild(n); }
   ids["auth-notice"].hidden = true;   // index.html ships it hidden
+  ids["alarm-banner"].hidden = true;  // v17.3 (A2): and the alarm's banner
   ids["clock"] = mk("x"); ids["clock"].attrs.id = "clock";
   ids["clock"].appendChild(ids["clock-time"]); ids["clock"].appendChild(ids["conn"]);
   const tabs = VIEW_IDS.map((v) => { const t = mk("a"); t.attrs["data-view"] = v; return t; });
@@ -2118,4 +2119,26 @@ test("v16.6: an agent event carrying a new line redraws it in place", async () =
   b.advance(1);
   const lane = cls(b.ids["body-lanes"], "lane").find((n) => /^parcels,/.test(n.attrs["aria-label"] || ""));
   assert.equal(text(cls(lane, "on")[0]), "answering store-question from vault");
+});
+
+// ---- v17.3, the watch addendum (A2, 5): the fleet alarm is a red banner at the top of every screen until it clears
+const ALARM = { line: "5 of 9 sessions have not answered since 23:31. Check the login, the network and the machine.",
+  since: "2026-10-09T23:31:00-04:00", cause: null };
+test("v17.3: the snapshot's alarm shows as a banner over every view; none, no banner", async () => {
+  let h = await boot((s) => { s.alarm = ALARM; });
+  assert.equal(h.ids["alarm-banner"].hidden, false);
+  assert.equal(h.ids["alarm-banner"].textContent, "Alarm: " + ALARM.line);
+  h = await boot((s) => { s.alarm = null; });
+  assert.equal(h.ids["alarm-banner"].hidden, true);
+  h = await boot();
+  assert.equal(h.ids["alarm-banner"].hidden, true, "a snapshot from before v17.3: no banner");
+});
+test("v17.3: an alarm event raises and clears the banner without a reload", async () => {
+  const h = await bootEs();
+  assert.equal(h.ids["alarm-banner"].hidden, true);
+  h.es().emit("alarm", ALARM);
+  assert.equal(h.ids["alarm-banner"].hidden, false);
+  assert.match(h.ids["alarm-banner"].textContent, /5 of 9 sessions/);
+  h.es().emit("alarm", null);
+  assert.equal(h.ids["alarm-banner"].hidden, true);
 });

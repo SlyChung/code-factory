@@ -14,7 +14,7 @@
   var HISTORY_VIEW_MS = 60000;        // the History view, following live, re-reads and redraws this often
   var READOUT_FLIP_PCT = 62;          // the readout card sits left of the column past this much of the width
   var MAIL_HINT = "Copies title, sender and body as Markdown";
-  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources", "board"]; // ping is a comment line; sources: collector README; board: v16.6
+  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources", "board", "alarm"];   // alarm: v17.3 // ping is a comment line; sources: collector README; board: v16.6
 
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -2052,6 +2052,7 @@
   }
 
   function onSnapshot(snap) {
+    showAlarm(snap.alarm);
     L.configure(snap.factory);    // the roster's order and the owner's name; a snapshot without the block keeps what was set
     if (snap.factory && typeof snap.factory.pace_tolerance === "number" && snap.factory.pace_tolerance >= 0) {
       PACE_TOLERANCE_PTS = snap.factory.pace_tolerance;
@@ -2086,7 +2087,16 @@
     for (var i = 0; i < snap.agents.length; i++) if (snap.agents[i].id === id) return snap.agents[i];
     return null;
   }
+  // v17.3 (A2): the watcher's fleet alarm, a red banner above every view until it clears ({line, since, cause} or null)
+  function showAlarm(a) {
+    var n = document.getElementById("alarm-banner");
+    if (!n) return;
+    var line = a && typeof a.line === "string" ? a.line : "";
+    n.textContent = line ? "Alarm: " + line : "";
+    n.hidden = !line;
+  }
   function onEvent(name, data) {
+    if (name === "alarm") { showAlarm(data); return; }
     if (name === "board") {          // v16.6 (K1): a new build of the board; both screens read the same one
       if (data && typeof data.snapshot === "string") {
         boardCtx.latest = data.snapshot;

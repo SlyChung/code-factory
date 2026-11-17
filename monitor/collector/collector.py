@@ -135,7 +135,7 @@ class App:
         self.lock = threading.Lock()
         self.subscribers = []
         self.stop = threading.Event()
-        self._sent = {}     # event name -> last JSON broadcast by poll_once
+        self._sent = {"alarm": "null"}     # event name -> last JSON broadcast by poll_once (v17.3: no alarm to start)
         self.failing = {}   # v15.1: a polled part that keeps failing -> {since, error}, its first failure and its type
         self.mail = None
         if mail_dir:
@@ -476,7 +476,11 @@ class App:
             sources["letters"] = self.letters.status()
         return {"now": self.iso(self.clock()), "factory": site.SITE.block(), "agents": self.agents(), "usage": usage,
                 "mail": self.messages(), "reply": self.reply_block(),
-                "data_stack": data_stack, "sources": sources}
+                "data_stack": data_stack, "sources": sources, "alarm": self.alarm()}
+
+    def alarm(self):
+        """v17.3 (A2): the watcher's open fleet alarm, the banner on every screen; None without one or without Health."""
+        return self.health.alarm_now() if self.health is not None else None
 
     def poll_once(self):
         """Re-read the sources and broadcast `usage`, `data_stack`, `sources` for what changed since the last poll.
@@ -490,7 +494,8 @@ class App:
         except Exception as e:     # the type only, as for the letters
             sys.stderr.write("mail health failed: %s\n" % type(e).__name__)
         snap = self.snapshot()
-        for name, value in (("usage", snap["usage"]), ("data_stack", snap["data_stack"]), ("sources", snap["sources"])):
+        for name, value in (("usage", snap["usage"]), ("data_stack", snap["data_stack"]), ("sources", snap["sources"]),
+                            ("alarm", snap["alarm"])):
             blob = json.dumps(value, ensure_ascii=False)
             if self._sent.get(name) != blob:
                 self._sent[name] = blob

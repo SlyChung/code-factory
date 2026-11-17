@@ -346,6 +346,26 @@ test("v17.3: Health says the watcher's ceiling was reached, and which agents hav
   assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "watch"), []);
 });
 
+// ---- v17.3, the watch addendum (A2): silent and down agents, the alarm, its command, the watcher's own passes
+test("v17.3: Health names who is not answering, the alarm and the watcher", () => {
+  const d = sample();
+  d.watch = { ceiling: null, nolane: [], silent: [{ agent: "readers", since: "2026-10-12T23:31:00-04:00" }], down: ["store"],
+    alarm: { line: "5 of 9 sessions have not answered since 23:31. Check the login, the network and the machine.",
+      since: "2026-10-12T23:31:00-04:00", cause: null },
+    cleared: null, alarm_cmd: { error: "exit 3", at: "2026-10-12T23:41:00-04:00" },
+    watcher: { last: "2026-10-12T23:58:00-04:00", every: 60, late: true } };
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "watch").map((s) => [s.tone, s.text]), [
+    ["red", "alarm: 5 of 9 sessions have not answered since 23:31. Check the login, the network and the machine."],
+    ["red", "watch: the alarm command failed: exit 3"],
+    ["red", "watch: no pass since 23:58; the watcher may be down"],
+    ["red", "readers: not answering since 23:31 (session up)"],
+    ["red", "store: session down"]]);
+  d.watch = { ceiling: null, nolane: [], silent: [], down: [], alarm: null, alarm_cmd: null,
+    cleared: { since: "2026-10-12T23:31:00-04:00", lasted: 11400 }, watcher: { last: "2026-10-13T02:40:00-04:00", every: 60, late: false } };
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "watch").map((s) => [s.tone, s.text]), [
+    ["", "watch: the alarm of 23:31 cleared after 3 h 10 min"]]);
+});
+
 // ---- v16.8 (K4): the `issues` mailbox on Health, its count and its oldest letter's age, amber from 2 days, red from 5
 test("v16.8: Health shows the issues mailbox, amber after 2 days and red after 5", () => {
   const d = sample();

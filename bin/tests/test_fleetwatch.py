@@ -89,6 +89,11 @@ class Watch(unittest.TestCase):
     def lane(self, idle_minutes=10):
         return {"context_tokens": 50000, "last_call": NOW - idle_minutes * 60, "state": "idle", "subs_running": 0}
 
+    def working(self, now):
+        """v17.3 (A2): an agent busy elsewhere, a tool call 200 s before each pass (idle enough to poke, and alive since
+        the last poke): its letters can go stuck. One with no sign of life goes silent instead (the addendum's tests)."""
+        return {"context_tokens": 50000, "last_call": now - 200, "state": "idle", "subs_running": 0}
+
     def letter(self, box, slug, minutes_old, sender="orchestrator", ask=None, task=None):
         name = "2026-11-13-%s-%s.md" % (sender, slug)
         path = os.path.join(self.root, "mail", box, name)
@@ -168,8 +173,8 @@ class Mail(Watch):
 
     def test_after_three_pokes_the_letter_is_stuck_and_the_pokes_stop(self):
         name = self.letter("builders", "clock-t4-tests-ready", 6)
-        for i in range(5):
-            self.mail({"builders": self.lane()}, now=NOW + i * 6 * 60)
+        for i in range(5):                             # v17.3 (A2) changed this test: an agent alive since each poke
+            self.mail({"builders": self.working(NOW + i * 6 * 60)}, now=NOW + i * 6 * 60)
         self.assertEqual(len(self.poked), 3)
         stuck = [e for e in self.log() if e["kind"] == "stuck"]
         self.assertEqual([(e["agent"], e["letter"], e["pokes"]) for e in stuck], [("builders", name, 3)], "marked once")
@@ -206,7 +211,7 @@ class Mail(Watch):
         self.assertEqual(self.poked, [])
         self.mail({"builders": self.lane()}, now=NOW + 5 * 60)
         self.assertEqual(len(self.poked), 1)
-        self.mail({"builders": self.lane()}, now=NOW + 16 * 60)
+        self.mail({"builders": self.working(NOW + 16 * 60)}, now=NOW + 16 * 60)     # v17.3 (A2): alive since the poke
         self.assertEqual(len(self.poked), 1)
         self.assertEqual([e["kind"] for e in self.log()], ["poke", "stuck", "report"])     # v17.3 (A1): its report
 
@@ -279,9 +284,10 @@ class WhatWaits(Watch):
 
     def test_three_stuck_letters_in_one_pass_give_one_letter(self):
         names = [self.letter("builders", "clock-t%d-x" % i, 6) for i in (4, 5)] + [self.letter("readers", "clock-t6-y", 6)]
-        lanes = {"builders": self.lane(), "readers": self.lane()}
-        for i in range(5):
-            self.mail(lanes, now=NOW + i * 6 * 60)
+        for i in range(5):                             # v17.3 (A2) changed this test: agents alive since each poke
+            now = NOW + i * 6 * 60
+            self.mail({"builders": self.working(now), "readers": self.working(now)}, now=now)
+        lanes = {"builders": self.working(NOW + 6 * 6 * 60), "readers": self.working(NOW + 6 * 6 * 60)}
         stuck = [e for e in self.log() if e["kind"] == "stuck"]
         self.assertEqual(sorted(e["letter"] for e in stuck), sorted(names), "one stuck line per letter, as before")
         vault = os.listdir(os.path.join(self.root, "mail", "keeper"))

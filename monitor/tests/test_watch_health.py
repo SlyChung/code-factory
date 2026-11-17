@@ -3,6 +3,10 @@ block, read at each request, names and times only:
 
   A1  ceiling  {limit, at} when a report was held back today (the factory's day) by watch.reports_per_day; else None
   A3  nolane   the agents whose last record is `nolane` (no activity record, their session running), each once
+  A2  silent   [{agent, since}] silent now (session up); down: the agents whose session is down with mail waiting;
+      alarm    the open alarm {line, since, cause}; cleared: the last one closed in the past day {since, lasted};
+      alarm_cmd the latest incident's failed command {error, at}; watcher: {last, every, late} from last-pass.json,
+               late when no pass for three times its interval; the snapshot carries the open alarm for the banner
 """
 import copy
 import json
@@ -36,7 +40,8 @@ class Watch(Base):
         return src.document()[1]["watch"]
 
     def test_nothing_to_say(self):
-        self.assertEqual(self.doc(), {"ceiling": None, "nolane": []})
+        self.assertEqual(self.doc(), {"ceiling": None, "nolane": [], "silent": [], "down": [], "alarm": None,
+                                      "cleared": None, "alarm_cmd": None, "watcher": None})
 
     def test_the_ceiling_reached_today(self):
         self.line(kind="report", to="vault", t=NOON - 3600, n=1)
@@ -54,6 +59,53 @@ class Watch(Base):
         self.line(kind="nolane", agent="inspector", t=NOON - 3600)
         self.line(kind="lane", agent="builders", t=NOON - 600)
         self.assertEqual(self.doc()["nolane"], ["inspector"])
+
+
+    def test_silent_and_down(self):
+        self.line(kind="silent", agent="builders", since=NOON - 3600, t=NOON - 3000)
+        self.line(kind="silent", agent="readers", since=NOON - 3600, t=NOON - 3000)
+        self.line(kind="answered", agent="readers", since=NOON - 3600, t=NOON - 600)
+        self.line(kind="down", agent="store", t=NOON - 600)
+        self.line(kind="down", agent="keeper", t=NOON - 900)
+        self.line(kind="up", agent="keeper", t=NOON - 300)
+        doc = self.doc()
+        self.assertEqual(doc["silent"], [{"agent": "builders", "since": "2026-10-12T11:00:00-04:00"}])
+        self.assertEqual(doc["down"], ["store"])
+
+    def test_the_open_alarm_and_its_failed_command(self):
+        line = "5 of 9 sessions have not answered since 11:00. Check the login, the network and the machine."
+        self.line(kind="alarm", t=NOON - 2400, since=NOON - 3600, silent=5, running=9, agents=["builders"], line=line,
+                  cause=None)
+        self.line(kind="alarm_cmd", t=NOON - 2400, ok=False, error="exit 3")
+        doc = self.doc()
+        self.assertEqual(doc["alarm"], {"line": line, "since": "2026-10-12T11:00:00-04:00", "cause": None})
+        self.assertEqual(doc["alarm_cmd"], {"error": "exit 3", "at": "2026-10-12T11:20:00-04:00"})
+        self.assertIsNone(doc["cleared"])
+
+    def test_a_cleared_alarm_says_how_long_it_lasted(self):
+        self.line(kind="alarm", t=NOON - 7000, since=NOON - 7200, silent=2, running=3, agents=[], line="x", cause=None)
+        self.line(kind="alarm_cmd", t=NOON - 7000, ok=True, error=None)
+        self.line(kind="alarm_clear", t=NOON - 600, since=NOON - 7200, lasted=6600)
+        doc = self.doc()
+        self.assertIsNone(doc["alarm"])
+        self.assertIsNone(doc["alarm_cmd"], "it ran")
+        self.assertEqual(doc["cleared"], {"since": "2026-10-12T10:00:00-04:00", "lasted": 6600})
+
+    def test_the_watcher_s_last_pass(self):
+        beat = os.path.join(os.path.dirname(self.pokes), "last-pass.json")
+        with open(beat, "w") as h:
+            json.dump({"t": NOON - 120, "every": 60}, h)
+        self.assertEqual(self.doc()["watcher"], {"last": "2026-10-12T11:58:00-04:00", "every": 60, "late": False})
+        with open(beat, "w") as h:
+            json.dump({"t": NOON - 200, "every": 60}, h)
+        self.assertTrue(self.doc()["watcher"]["late"], "no pass for over three intervals")
+
+    def test_the_snapshot_s_banner_is_the_open_alarm(self):
+        src = self.source()
+        self.assertIsNone(src.alarm_now())
+        self.line(kind="alarm", t=NOON - 2400, since=NOON - 3600, silent=5, running=9, agents=[], line="5 of 9 ...",
+                  cause="logged out")
+        self.assertEqual(src.alarm_now(), {"line": "5 of 9 ...", "since": "2026-10-12T11:00:00-04:00", "cause": "logged out"})
 
 
 if __name__ == "__main__":
