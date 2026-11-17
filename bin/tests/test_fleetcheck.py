@@ -454,7 +454,8 @@ class TheCommand(Vault):
         self.assertIn("settings", err)
 
     def test_only_check_vault_and_its_usage(self):
-        for args in (("check",), ("check", "repo"), ("check", "vault", "--fix")):
+        # v17.3 (K4) changed this test: a bare `factory check` is now the mail check (test_check_mail.py)
+        for args in (("check", "repo"), ("check", "vault", "--fix"), ("check", "mail", "x")):
             with self.subTest(args=args):
                 code, out, err = self.factory(*args)
                 self.assertEqual(code, 2, out + err)

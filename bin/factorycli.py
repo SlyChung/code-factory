@@ -52,6 +52,7 @@ USAGE = """usage: factory <command> [arguments]
   deny <id> "<reason>"              refuse one; the sender gets the reason
   check vault [path ...] [--json]   check the vault, or those notes, against method/spec-system.md; read-only
   check citations [--json]          the vault's citations in every crew repository's tracked files; read-only
+  check [mail]                      the mail folder's folders nobody owns, and old names still holding letters
   watch [--once [--dry-run]]        the owner-side loop: the fresh pass, and every 2 minutes the mail pass (an idle
                                     agent with a letter waiting is poked) and the open pass (open tasks poke an idle
                                     orchestrator); `factory up` starts it in its own tmux session

@@ -403,6 +403,19 @@ class Config:
         """An agent's own mailbox: its stem, but the millwright's is `issues` (v14, K2)."""
         return ISSUES if self.agents.get(stem, {}).get("type") == "millwright" else stem
 
+    def old_names(self):
+        """v17.3 (K4): {folder: the mailbox to use} for every name a letter may still be sent to by habit and that nothing
+        delivers: each agent's aliases, and an agent's stem when its mailbox is another (the millwright's is issues). A
+        name that is some agent's current mailbox is never an old one."""
+        current = {self.mailbox(s) for s in self.agents}
+        out = {}
+        for stem, a in self.agents.items():
+            box = self.mailbox(stem)
+            for old in list(a.get("aliases") or []) + ([stem] if box != stem else []):
+                if old not in current and old != self.owner_mailbox:
+                    out[old] = box
+        return out
+
     def env_name(self, stem):
         """The conda environment an agent runs in, or None: `auto` is <naming.env_prefix><stem>, `-` is none."""
         spec = self.agents[stem]["env"]
