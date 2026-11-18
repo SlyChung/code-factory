@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.1 | at the tag | Count the design gaps a build finds, hunt them before the phase opens, keep inboxes filed, and reply from the dashboard | mail | proposed |
 | v17 | at the tag | The release the first factory installs, carrying v16.1 to v16.8 | kit | proposed |
 | v16.8 | at the tag | Work never sits unread | mail | proposed |
 | v16.7 | at the tag | Smaller windows for the trades, a ledger that counts every call, and a fresh session per task | settings | proposed |
@@ -35,6 +36,86 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17.1
+
+**v17.1: count the design gaps a build finds, hunt them before the phase opens, keep inboxes filed, and reply from the
+dashboard.** From claude_code_dev's V17.1-BRIEF. Every agent type's charter changes, so `upgrades/v17.1.toml` names the
+five types; each reads its charter through its `CLAUDE.md`'s one import, which every factory already holds, so the
+install finds each change already as asked.
+
+### What v17.1 is
+
+- **K1 · A design gap is a question note, and the kit counts them.**
+  - **The rule** (`method/vault-layout.md`, the vault's charter): a gap found while a goal is `working` is filed in
+    `Questions/<goal>/` before any letter about it, with `found: build` (or `found: review`, found before the goal
+    opened) and a `kind:`: silent, contradiction, interface, untestable, prerequisite, ruling, other. The question
+    template (`agents/vault/templates/question.md`) carries both. A gap filed after the fact, with the owner's say,
+    carries `backfilled: true`.
+  - **The checks, findings only** (`factory check vault`), in a working goal's folder: `question.found`,
+    `question.kind`, and `review.misses` (a `found: build` note its review's `## Misses` doesn't list).
+    `factory check vault --misses <goal>` prints the section built from the notes, one line each with its kind, the
+    hand-written items kept; the vault writes it in (the check stays read-only), and the read hook lets it run.
+  - **The counts:** the base measures `gaps.build.<kind>.<goal>` and `gaps.review.<kind>.<goal>` per day (and
+    `gaps.backfilled.<goal>`); the Roadmap's goal card, "design gaps found in build: N (per requirement: x.xx) · found
+    in review: M", the kinds largest first on hover, frozen at `accomplished` as the goal's **design score** (a note
+    first committed after that day is left out, unless backfilled, which counts and is marked); the Efficiency screen's
+    "Design gaps by phase", build gaps per requirement phase by phase with the change against the phase before.
+- **K2 · The gap hunt** (`method/gap-hunt.md`): the seven kinds and nine steps, run before a goal opens. The
+  readiness review gains `## Gap hunt` (the steps run, the gaps found per kind), and `factory check vault --ready`
+  reports a review without it (`ready.gaphunt`), so the fence's gate holds the goal. The vault's charter cites the
+  page, within its 1,500 words, the room taken from description only; a test pins every rule it had.
+- **K4 · Inboxes that empty themselves.**
+  - **The filing rule,** one sentence in all five types' charters and in the protocol's "Finishing with a letter": a
+    letter asking for nothing is filed once read, one acted on once acted on, and when a task or work order closes
+    every letter about it, answered one by one or not.
+  - **One test of "finished"** (`bin/mailclosed.py`), used by the drain hook, the monitor and the sweep: a letter is
+    about a closed task when everything it names (its `**Task:**` header, a board ID or work order in its name or
+    subject) is closed on the board (a task done, a goal accomplished, a work order whose task, by `orders:`, is done);
+    anything the board doesn't know is not closed. A notice asks for nothing, awareness or none. Headers only.
+  - **The drain hook** lists, at every stop, the closed-task letters and the notices older than `drain.notice_days`
+    under "Finished, file these", one line each.
+  - **`factory mail sweep`** (a dry run unless `--apply`, `--days` 7) moves them into each mailbox's `handled/`, one
+    line per move in `<tools_dir>/fleet/mail-sweeps.jsonl` (time, mailbox, letter, rule; never a body). It never moves
+    an open task's letter, the owner's mailbox, `issues`, a package folder, or onto a filed name, and reports a
+    non-letter such as `.pytest_cache/` without touching it.
+  - **The monitor:** Health shows each mailbox's waiting count and how many are finished ("store: 124 waiting · 118
+    finished"); the waiting graph's verdict `closed_task` means no letter about a closed task is owed.
+- **K5 · Reply from the dashboard.** Under an open letter in Mail: a body, Asking for (the five openings, "awareness, no
+  action" chosen), and "Mark handled", ticked. One POST writes the reply into the sender's mailbox with the mailroom's
+  own writer (`mailroom/letterfile.py`, standard library, which `send_letter` now calls too), From the owner, `In reply
+  to: <owner mailbox>/<name>`, `Subject: Re: <subject>`; pokes the sender; then files the original if ticked. A failed
+  write files nothing; a failed poke or filing is reported by name. Only under the Handled switch, from a logged-in
+  device, same-origin, never a GET; the body is never logged.
+
+### Defaults taken, each reversible
+
+- `found:` and `kind:` required in a working goal's folder (findings, never failures); `## Misses` built from the
+  notes; hand-written misses counted as found in build, kind "by hand"; a kind off the list counted as other.
+- A goal's design score freezes at its `accomplished` day; backfilled notes count and are marked.
+- `--ready` requires `## Gap hunt` only while the goal is planned: a goal already working needs none, so its tasks
+  keep opening after the install, its signed review untouched (the review of #22).
+- The drain's finished list in two: a closed task's letters, filed unread or not; a notice: read it, then file it.
+- A package is a folder named like a letter (the protocol's), never a stray; its cover letter stays beside it, in the
+  sweep and the drain's list alike.
+- A letter about a closed task stops being owed in every mailbox but the owner's: the owner's mailbox stays owed, as
+  the sweep never touches it.
+- `drain.notice_days` 1; the sweep's `--days` 7; the sweep never reads `issues` (v17.4's brief says so already).
+- A work order's task is the one whose `orders:` lists it.
+- `monitor.reply_max_chars` 8,000; a reply sends a ticked "Mark handled".
+
+### Upgrading from v17
+
+1. `factory apply kit v17.1`, then `factory verify`. Each type's change reads "already as asked".
+2. `factory down`.
+3. `factory mail sweep`; read the dry run; then `factory mail sweep --apply`, while the agents are down, so none
+   starts with its backlog to file a turn at a time.
+4. `factory up`, so every agent reads its new charter. Restart the monitor.
+5. claude_code_dev sends the vault a letter: backfill `clock-g1`'s gaps if the owner says so (`found: build`,
+   `backfilled: true`), and run the gap hunt on the next goal's review.
+
+**About CI:** the history check is still red on `main` from v16.7's commit `4e01440` (a word the deny list's pattern 5
+matches); it is not this release's.
 
 ## v17
 

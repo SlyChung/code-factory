@@ -42,6 +42,9 @@ inspector files that.
 - **A settled question stays where it is.** It carries a `settled::` line naming the decision note that settled it:
   `settled:: [[D-0042 The store keeps raw ticks]]`. A question with no `settled::` line is open, and an open
   question in a goal's folder holds that goal's readiness check, as a link to one from a section does.
+- **A design gap is a question note in its goal's folder, filed before any letter about it,** with `found: build`
+  (found while the goal is `working`) or `found: review` (found before it opened), and a `kind:` from
+  `method/gap-hunt.md`. The kit counts them; `factory check vault` names one without either.
 
 ### Decisions
 

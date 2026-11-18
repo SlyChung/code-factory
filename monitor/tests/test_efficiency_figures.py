@@ -189,6 +189,27 @@ class Timeline(unittest.TestCase):
         self.assertEqual([(p["goal"], p["per_req"]) for p in doc["phases"]], [("clock-g1", 3000), ("clock-g2", 3000)])
         self.assertEqual([(r["release"], r["per_req"]) for r in doc["releases"]], [("v14", 3000), ("v14.2", 3000)])
 
+    def test_design_gaps_per_requirement_phase_by_phase(self):
+        # v17.1 (K1): each phase carries its goal's design score from the Roadmap card, so the next compares against it
+        goals = [{"id": "clock-g1", "phase": "1", "started": d(W0), "accomplished": d(W0 + 2 * DAY), "req_total": 11,
+                  "design": {"build": 3, "review": 2, "per_req": 0.27, "frozen": True, "backfilled": 1}},
+                 {"id": "clock-g2", "phase": "2", "started": d(W0 + 3 * DAY), "accomplished": None, "req_total": None,
+                  "design": None}]
+        doc = E.figures([], records([]), [], TW, MW, now=W0 + 5 * DAY, tz=UTC, week_start=W0, goals=goals)
+        self.assertEqual([(p["goal"], p["gaps_build"], p["gaps_review"], p["gaps_per_req"], p["requirements"],
+                           p["frozen"], p["backfilled"]) for p in doc["phases"]],
+                         [("clock-g1", 3, 2, 0.27, 11, True, 1), ("clock-g2", None, None, None, None, False, 0)])
+
+    def test_the_roadmap_s_goals_as_efficiency_reads_them(self):
+        import efficiency_source as ES
+        doc = {"goals": [{"id": "clock-g1", "phase": "1", "title": "The clock ticks", "started": "2026-09-01",
+                          "accomplished": "2026-09-28", "req_total": 11, "progress": {}, "coverage": [],
+                          "design": {"build": 3, "review": 2, "per_req": 0.27, "kinds": [["silent", 3]]}}]}
+        self.assertEqual(ES.goals_from_roadmap(doc), [{
+            "id": "clock-g1", "phase": "1", "title": "The clock ticks", "started": "2026-09-01",
+            "accomplished": "2026-09-28", "req_total": 11,
+            "design": {"build": 3, "review": 2, "per_req": 0.27, "kinds": [["silent", 3]]}}])
+
 
 if __name__ == "__main__":
     unittest.main()

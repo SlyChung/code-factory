@@ -176,6 +176,7 @@ update window is open, the millwright may write exactly the files it lists (docs
 | `max_listed` | 8 | 8 |
 | `max_surfaced` | 25 | 25 |
 | `resurface_minutes` | 30 | 30 (v16.8: a letter still waiting this long after the Stop hook last surfaced it is surfaced again; each surfacing counts toward `max_surfaced`) |
+| `notice_days` | 1 | 1 (v17.1: a letter asking for nothing (`nothing`, `none`, `awareness`) older than this many days is listed at every stop under "finished, file these", as is any letter about a closed task) |
 | `broadcast_days` | 7 | 7 |
 | `header_lines` | 10 | 10 |
 | `state_dir` | `"$XDG_STATE_HOME/<slug>-drain"` | `eliot-drain` |
@@ -248,6 +249,7 @@ conversion; the explicit project form still runs on 3.10.
 | `history_retention_days` | 0 (v15: keep everything; a number of days prunes History's tables) | 0 |
 | `ledger_retention_days` | 0 (v15: the ledger is kept; a number of days prunes it) | 0 |
 | `handled` | true (v15.2: the Mail screen's Handled button moves the owner's letter to his `handled/`; false answers 403) | true |
+| `reply_max_chars` | 8000 (v17.1: the Mail screen's Reply box, under the same switch as `handled`: a reply's body is at most this many characters; one POST writes it into the sender's mailbox with the mailroom's writer, pokes the sender and, ticked by default, files the letter) | 8000 |
 | `waiting_stale_days` | 7 (v16.1: the Mail screen's waiting graph hides an edge whose oldest letter is older than this many days, behind a "show all" toggle) | 7 |
 | `public_host` | unset (v16.4: one more host the collector answers, through Tailscale Serve, the server's full MagicDNS name: a host name, no scheme, port or path; the collector still binds 127.0.0.1) | unset |
 | `device_days` | 90 (v16.4: a new remembered device's lifetime: a whole number of days from 1 to 3650, or `"never"`; anything else is refused) | 90 |

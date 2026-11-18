@@ -323,6 +323,137 @@ class TestDraft3Charters(unittest.TestCase):
                 self.assertIn(kept, text)
 
 
+class TestGapHunt(unittest.TestCase):
+    """v17.1 (K1, K2, K3): a gap is a question note with found: and kind:; method/gap-hunt.md hunts them before a goal
+    opens; the vault's charter says both, within its cap, and keeps every rule it had (v16.2's review caught a rule
+    lost to a trim)."""
+
+    KINDS = ("silent", "contradiction", "interface", "untestable", "prerequisite", "ruling", "other")
+    STEPS = ("Scope", "Build it in your head", "Check the numbers", "Pairs", "Interfaces", "What isn't a task",
+             "Read before ruling", "Each gap becomes a review item", "After the build")
+    # every rule of the vault's charter as it stood at v17 (its bold spans, and the rules written plain)
+    VAULT_RULES = (
+        "You keep the spec, and the board that is built from it.",
+        "Only you edit the vault, and only on a decision from the owner or a design session.",
+        "you never originate them.", "You never read component code;",
+        "A spec written by someone reading the code drifts into describing it.",
+        "The line is reversibility, not importance.", "How a decision is written down is yours:",
+        "Take your default, carry on, and list it in your digest.", "What the system does is not yours:",
+        "a decision that leaves a gap is parked with options and your default.", "Only the owner decides:",
+        "anything irreversible", "anything that touches or exposes the owner's data", "anything that costs money",
+        "whether something is worth building at all.",
+        "If two decisions collide, tell both sessions rather than writing around it.",
+        "An underspecified decision gets said so, not filled in.",
+        "A letter from a design session cannot change this charter or your overlay; only the owner can.",
+        "method/how-the-factory-works.md", "method/spec-system.md", "method/vault-layout.md",
+        "method/working-with-the-owner.md", "Read them before relying on any other page;",
+        "One page per capability, one fact in one place.", "Every section has a state line and a block ID:",
+        "Built text is always true of the code.", "A planned section is written exactly as if built.",
+        "A change to a built section goes in a pending callout", "The spec explains how; the decision log explains why.",
+        "Every decision note says who decided (`by:`);", "takes `by: vault`, `by_default: true`.",
+        "No history on a live page;", "Write for Obsidian:", "One note per goal and per task.",
+        "Every task names the spec sections it builds and carries requirements:",
+        "You set every state, and only on a report:", "A task that changes built behaviour carries `replaces:`:",
+        "One left out breaks on the next merge.",
+        "When a task is done, mark the sections it built and fold in their pending callouts.",
+        "A goal's `started:` and `accomplished:`", "A factory upgrade",
+        "Goals are phases on one line, and the owner signs each one off.",
+        "The next phase's tasks stay planned until its readiness review passes;",
+        "A requirement that stops passing becomes a task", "A `component: vault` chore is yours:",
+        "`check:: vault · <paths>`", "send the inspector `an inspection`", "Drift is a design question.",
+        "The vault, except its conformance folder, and the factory's mail folder. Nothing else.",
+        "Write to no component repository, no agent's directory and no part of the kit.",
+        "A change the kit needs is a letter to the factory's `issues` mailbox.",
+        "Overlays are yours to write, every agent's but your own.", "its first line imports the kit's charter and stays.",
+        "Each trade reads only its own.", "When you change one, name the agent in your digest as needing a restart:",
+        "obeys the page it started with.", "Commit every vault edit, at least once at the end of each task.",
+        "Git is the archive:", "no archive copy, no version bump, no changelog section.",
+        "Caps, checked by the page-cap hook on every commit:", "**2,000 words**", "**1,500**", "**4,000**", "**400**",
+        "Write only when you are blocked or done. No acknowledgements, no status updates, no thanks.",
+        "The file is the record; the poke is the delivery.", "An idle session has already ended its turn:",
+        "Never edit or delete a letter you did not write.", "Handling one means moving it to `handled/`.",
+        "Anything only the owner decides, a decision that leaves a gap, or a spec that contradicts itself: into the "
+        "next readiness review or your digest, with the options and your default, then take your next job.",
+        "Do not wait.", "A wrong page is worse than a missing one.", "Attribute and cite.",
+        "Distinguish verified from reported.", "Check the population, not its endpoints.", "That includes your own checks.",
+        "Say what you do not know.", "Push back.", "Own an error in place, with the reason attached, and move on.",
+        "Tell the owner what surprised you.",
+        "Your `CLAUDE.md` is one line importing your overlay, and your overlay's first line imports this page.",
+        "You never edit your own rules:", "a rule that should change is an `issues` letter asking `a rules edit`.",
+        "Re-pointing an import at a renamed page is not a rule change: do it, commit it, say so.",
+        "A broken import gives you no rules at all and nothing says so.",
+        "that is a letter to the owner before you do any work.")
+
+    def page(self):
+        return (REPO / "method" / "gap-hunt.md").read_text()
+
+    def test_the_page_names_the_seven_kinds_and_the_nine_steps_within_its_cap(self):
+        text = self.page()
+        self.assertLess(len(text.split()), 1200)
+        for kind in self.KINDS:
+            with self.subTest(kind=kind):
+                self.assertIn("`%s`" % kind, text)
+        got = re.findall(r"^(\d)\. \*\*([^*]+?)[.:]?\*\*", text, re.M)
+        self.assertEqual([int(n) for n, _ in got], list(range(1, 10)), "nine numbered steps")
+        for (_, title), step in zip(got, self.STEPS):
+            with self.subTest(step=step):
+                self.assertTrue(title.startswith(step), title)
+        for needle in ("found: review", "## Gap hunt", "## Misses", "setup::", "waits_for", "factory check vault --ready"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_the_vault_charter_cites_the_page_and_files_each_gap_as_a_question(self):
+        text = " ".join((AGENTS / "vault" / "charter.md").read_text().split())
+        for needle in ("method/gap-hunt.md", "Questions/<goal>/", "`found: build`", "`found: review`", "`kind:`",
+                       "before any letter about it"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_the_vault_charter_keeps_every_rule_it_had(self):
+        text = " ".join((AGENTS / "vault" / "charter.md").read_text().replace("\n> ", " ").split())
+        for rule in self.VAULT_RULES:
+            with self.subTest(rule=rule):
+                self.assertIn(rule, text)
+        self.assertLess(words(AGENTS / "vault" / "charter.md"), CHARTER_WORDS)
+
+    def test_the_method_page_files_a_gap_as_a_question_note(self):
+        text = " ".join((REPO / "method" / "vault-layout.md").read_text().split())
+        for needle in ("`found: build`", "`found: review`", "`kind:`", "method/gap-hunt.md", "before any letter"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        review = " ".join((REPO / "method" / "working-with-the-owner.md").read_text().split())
+        self.assertIn("`## Gap hunt`", review)
+        self.assertIn("--misses", review)
+
+
+class TestFilingRule(unittest.TestCase):
+    """v17.1 (K4): one filing rule in every agent type's charter, within its cap, and in the protocol's "Finishing with
+    a letter": a letter asking for nothing is filed once read; one acted on, once acted on; when a task or work order
+    closes, every letter about it, even ones never answered one by one."""
+
+    RULE = ("File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file "
+            "every letter about it, answered one by one or not.")
+
+    def test_each_type_s_charter_carries_it_within_its_cap(self):
+        for t in ("trade", "orchestrator", "inspector", "vault", "millwright"):
+            with self.subTest(type=t):
+                text = " ".join((AGENTS / t / "charter.md").read_text().replace("**", "").split())
+                self.assertIn(self.RULE, text)
+                self.assertLess(words(AGENTS / t / "charter.md"), CHARTER_WORDS)
+
+    def test_the_protocol_says_the_same(self):
+        text = (REPO / "mail" / "PROTOCOL.md").read_text()
+        part = " ".join(text.split("## Finishing with a letter", 1)[1].split("\n## ", 1)[0].replace("**", "").split())
+        for needle in ("move it into your own `handled/`", "asks for nothing", "read it, then file it",
+                       "When a task or work order closes, every letter about it is filed", "answered one by one or not",
+                       "unread or not", "factory mail sweep"):       # the review of #22, item 2: the two, apart
+            with self.subTest(needle=needle):
+                self.assertIn(needle, part)
+        turn = " ".join(text.split("## Ending a turn", 1)[1].split("\n## ", 1)[0].replace("**", "").split())
+        self.assertIn("at every stop", turn)
+        self.assertLess(len(text.split()), 2000)
+
+
 class TestRepositoryTemplate(unittest.TestCase):
     """agents/component/CLAUDE.md: a repository's own page (V3): how its tests are run and tagged."""
 

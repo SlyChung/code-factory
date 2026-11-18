@@ -523,6 +523,107 @@ class TestChangelogV16_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
+class TestChangelogV17_1(unittest.TestCase):
+    """v17.1: design gaps counted and hunted, inboxes that empty themselves, a reply from the dashboard. Every agent
+    type's charter changes, so upgrades/v17.1.toml names the five types: each reads its charter through its CLAUDE.md's
+    one import, which a fresh factory already holds."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.1\n", 1)[1].split("\n## v17\n", 1)[0] if "\n## v17.1\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.1", "2026-11-16")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-16 factory: v17\.1 \| Count the design gaps a build finds, hunt them before the "
+                               r"phase opens, keep inboxes filed, and reply from the dashboard \| kind: (mail|not mail "
+                               r"\(\w+\)) \| status: in force$")
+
+    def test_the_review_of_22_in_the_defaults(self):
+        # the review of #22: items 1, 2, 4 and 5 are rules a factory runs by, so the defaults say them
+        defaults = " ".join(self.entry.split("### Defaults taken, each reversible", 1)[1].split("###", 1)[0].split())
+        for needle in ("`--ready` requires `## Gap hunt` only while the goal is planned",
+                       "a goal already working needs none", "unread or not", "a notice: read it, then file it",
+                       "a package is a folder named like a letter", "its cover letter stays beside it",
+                       "the owner's mailbox stays owed"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), defaults.lower())
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.1 section above ## v17")
+        for heading in ("### What v17.1 is", "### Defaults taken, each reversible", "### Upgrading from v17"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("question.found", "question.kind", "review.misses", "--misses", "`found: build`", "`kind:`",
+                       "`backfilled: true`", "gaps.build.", "per requirement", "design score", "efficiency",
+                       "method/gap-hunt.md", "`## gap hunt`", "ready.gaphunt", "the filing rule", "bin/mailclosed.py",
+                       "finished, file these", "`drain.notice_days`", "`factory mail sweep`", "mail-sweeps.jsonl",
+                       "`--days` 7", ".pytest_cache", "issues", "finished", "closed_task", "reply", "letterfile.py",
+                       "`monitor.reply_max_chars`", "8,000", "mark handled", "upgrades/v17.1.toml",
+                       "`factory apply kit v17.1`", "`factory verify`", "`factory down`", "`factory up`",
+                       "restart the monitor", "`factory mail sweep --apply`", "backfill", "the gap hunt",
+                       "the history check"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+        steps = self.entry.split("### Upgrading from v17", 1)[1]
+        # the review of #22, item 3: the sweep runs while the agents are down, so none starts with its backlog to file
+        order = ["factory apply kit v17.1", "factory verify", "factory down", "factory mail sweep",
+                 "factory mail sweep --apply", "factory up", "Restart the monitor", "claude_code_dev"]
+        at = [steps.find(n) for n in order]
+        self.assertTrue(all(i >= 0 for i in at), dict(zip(order, at)))
+        self.assertEqual(at, sorted(at), "in order")
+
+
+class TestManifestV17_1(unittest.TestCase):
+    def test_it_names_every_type_and_reads_the_import_back(self):
+        with open(UPGRADES / "v17.1.toml", "rb") as h:
+            manifest = tomllib.load(h)
+        self.assertEqual(manifest["release"], "v17.1")
+        self.assertEqual({c["agents"] for c in manifest["change"]},
+                         {"type:vault", "type:orchestrator", "type:inspector", "type:trade", "type:millwright"})
+        self.assertEqual({(c["path"], c["check"], c["expect"]) for c in manifest["change"]},
+                         {("{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")})
+
+    def test_a_fresh_factory_already_holds_it(self):
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-v17-1-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        root = os.path.join(tmp, "Toyworks")
+        os.makedirs(os.path.join(root, "shop"))
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
+        env.update(HOME=tmp, TZ="UTC")
+
+        def run(*args, cwd=root):
+            r = subprocess.run([str(BIN / "factory")] + list(args), cwd=cwd, env=env, capture_output=True, text=True,
+                               timeout=120, stdin=subprocess.DEVNULL)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        run("init", "--yes")
+        toml = os.path.join(root, "factory", "factory.toml")
+        with open(toml, "a") as h:
+            h.write('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
+        run("init", "--yes")
+        env["FACTORY_TOML"] = toml
+        run("new", "trade", "shop", "--dir", "shop", "--apply")
+        sys.path.insert(0, str(BIN))
+        sys.path.insert(0, str(REPO / "hooks"))
+        import factory_config
+        import fleetkit
+        config = factory_config.load(toml)
+        with open(UPGRADES / "v17.1.toml", "rb") as h:
+            changes = fleetkit.expand(config, tomllib.load(h))
+        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes},
+                         {"vault", "orchestrator", "inspector", "trade", "millwright"})
+        for change in changes:
+            with self.subTest(agent=change["agent"]):
+                self.assertIsNone(fleetkit.read_back(change))
+
+
 class TestChangelogV17(unittest.TestCase):
     """v17: the release the first factory installs, carrying v16.1 to v16.8. No agent's settings change beyond v16.7's
     manifest, which the catch-up finds in place, so there is no upgrades/v17.toml."""

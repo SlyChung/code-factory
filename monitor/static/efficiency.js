@@ -221,6 +221,19 @@
     return out;
   }
 
+  // v17.1 (K1): design gaps found in build per requirement, phase by phase
+  function designNode(d) {
+    var rows = E.designPhases(d);
+    if (!rows.length) return [el("p", "ef-note", "No phase started yet.")];
+    var t = append(el("table", "ef-ba ef-design"), [append(el("tr"), ["phase", "goal", "found in build", "found in review",
+      "per requirement", "change", ""].map(function (h) { return el("th", null, h); }))]);
+    rows.forEach(function (r) {
+      t.appendChild(append(el("tr"), [el("td", null, r.phase), el("td", null, r.goal), el("td", "ef-num", r.build),
+        el("td", "ef-num", r.review), el("td", "ef-num", r.perReq), el("td", "ef-num", r.change), el("td", "ef-note", r.state)]));
+    });
+    return [append(el("div", "ef-scroll"), [t])];
+  }
+
   function render() {
     var b = body();
     if (!b) return;
@@ -234,6 +247,7 @@
       section("Where the tokens went", [spanNode(), barsNode(d)]),
       section("Agents", [tableNode(d)]),
       section("Model changes and trials", modelsNode(d)),
+      section("Design gaps by phase", designNode(d)),
       section("Startup", start.length ? start.map(function (s) { return el("p", null, s.agent + ": " + s.text); })
         : [el("p", "ef-note", "No session start recorded yet.")]),
       section("Outside the fleet", res.length ? res.map(function (r) { return el("p", null, "week of " + r.week + ": " + r.text); })

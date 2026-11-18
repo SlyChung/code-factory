@@ -58,6 +58,7 @@ DEFAULTS = {
         "max_listed": 8,
         "max_surfaced": 25,
         "resurface_minutes": 30,      # v16.8 (K1): a letter still waiting is surfaced again after this long
+        "notice_days": 1,             # v17.1 (K4): a notice older than this is listed under "finished, file these"
         "broadcast_days": 7,
         "header_lines": 10,
         "timeout_seconds": 20,
@@ -116,6 +117,8 @@ DEFAULTS = {
         "ledger_retention_days": 0,
         # v15.2 (K4): the Mail screen's Handled button moves the owner's letter to his handled/
         "handled": True,
+        # v17.1 (K5): the Mail screen's Reply box, under the same switch: a reply's body is at most this many characters
+        "reply_max_chars": 8000,
         # v16.1 (K1): the waiting graph hides an edge whose oldest letter is older than this many days (a toggle shows it)
         "waiting_stale_days": 7,
         # v16.4: one more host the collector answers, through Tailscale Serve (unset: localhost only); a new device's

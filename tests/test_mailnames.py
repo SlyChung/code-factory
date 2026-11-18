@@ -14,7 +14,8 @@ import mailnames  # noqa: E402
 
 
 def mailroom_module():
-    """The mailroom's TASK_RE, LETTER_RE and _slugify, read from its source: loading the server needs its settings."""
+    """The mailroom's TASK_RE and LETTER_RE, read from its source (loading the server needs its settings), and the slug
+    its writer makes."""
     import ast
     import re
     import types
@@ -27,6 +28,12 @@ def mailroom_module():
     module = types.ModuleType("mailroom_patterns")
     module.re = re
     exec(compile(ast.Module(body=picked, type_ignores=[]), "mailroom.py", "exec"), module.__dict__)
+    # v17.1 (K5): the slug is made by the mailroom's one writer, mailroom/letterfile.py (standard library only)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("letterfile", REPO / "mailroom" / "letterfile.py")
+    writer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(writer)
+    module._slugify = writer.slugify
     return module
 
 

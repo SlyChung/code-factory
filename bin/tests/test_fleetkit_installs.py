@@ -133,7 +133,8 @@ class Installs(T.Kit):
         self.assertEqual(len(got), 1, out)
         self.assertEqual((got[0]["release"], got[0]["releases"], got[0]["backfilled"], got[0]["dated"]),
                          ("v1", ["v1"], True, "now"))
-        self.assertEqual(got[0]["day"], datetime.date.today().isoformat())
+        # the review of #22, item 6: the factory's day (the settings' zone, UTC here), never the machine's local date
+        self.assertEqual(got[0]["day"], datetime.datetime.now(datetime.timezone.utc).date().isoformat())
 
     def test_the_first_install_backfills_the_release_it_starts_from(self):
         self.point_releases()

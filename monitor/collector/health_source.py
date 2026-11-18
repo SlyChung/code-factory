@@ -685,6 +685,8 @@ class HealthSource:
         self.lock = threading.Lock()
         self._asks = {}          # (mailbox, handled, name) -> (size, mtime_ns, its Asking for line): letters already read
         self._opens = {}         # YYYY-MM-DD -> (open, oldest), this run's own readings
+        self._board = None       # v17.1 (K4): the board, read again at most every minute (bin/mailclosed.Cached)
+        self._about = {}         # (mailbox, name) -> (size, mtime_ns, what it names): letters at a top already read
         self.doc = None
         self.computed_on = None  # the local date of the last full compute
         self._status = {"ok": False, "error": "not computed yet"}
@@ -731,6 +733,41 @@ class HealthSource:
         return val
 
     ISSUES = "issues"                  # v16.8 (K4): the millwright's mailbox (mail/PROTOCOL.md)
+
+    def mailboxes_now(self):
+        """v17.1 (K4): each mailbox's outstanding letters (at its top; handled/ and a README left out) and how many are
+        about a closed task (bin/mailclosed.py, the drain's and the sweep's test), read at each request: [{mailbox,
+        count, finished}], largest first, those with none left out. The owner's mailbox, issues (its own line), the run
+        queue and the folders no agent reads are not counted. Header blocks only, each kept while its file is unchanged."""
+        mc = letters_source._mailclosed()
+        if self._board is None and self.vault:
+            self._board = mc.Cached(self.vault, clock=self.clock)
+        brd = self._board.get() if self._board is not None else {"states": {}, "orders": {}}
+        skip = set(site.SITE.excluded) | {site.SITE.owner, self.ISSUES, "runs", HANDLED}
+        out, seen = [], {}
+        try:
+            boxes = self._mailboxes()
+        except OSError:
+            return []
+        for box in boxes:
+            if box in skip:
+                continue
+            n = done = 0
+            for name, path in mc.letters(os.path.join(self.root, box)):
+                try:
+                    st = os.lstat(path)
+                except OSError:
+                    continue
+                key = (box, name)
+                prev = self._about.get(key)
+                about = prev[2] if prev and prev[:2] == (st.st_size, st.st_mtime_ns) else mc.named(name, mc.head(path), site.SITE.wo_prefix)
+                seen[key] = (st.st_size, st.st_mtime_ns, about)
+                n += 1
+                done += 1 if mc.closed_named(about[0], about[1], brd, site.SITE.wo_prefix) else 0
+            if n:
+                out.append({"mailbox": box, "count": n, "finished": done})
+        self._about = seen
+        return sorted(out, key=lambda r: (-r["count"], r["mailbox"]))
 
     def issues_now(self):
         """v16.8 (K4): the `issues` mailbox, read at each request: {count, oldest_days} of the letters waiting at its top
@@ -961,6 +998,7 @@ class HealthSource:
         out["days"] = [dict(r, open=opens[r["d"]][0], oldest=opens[r["d"]][1]) if r["d"] in opens else r for r in doc["days"]]
         out["now"] = self._now().replace(microsecond=0).isoformat()
         out["issues"] = self.issues_now()
+        out["mailboxes"] = self.mailboxes_now()
         out["stuck"] = self.stuck_now()
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
             out["failing"] = list(self.failing()) if self.failing else []

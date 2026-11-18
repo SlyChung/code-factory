@@ -1399,7 +1399,35 @@
     return id ? rows.filter(function (r) { return (r.names || []).indexOf(id) !== -1; }) : rows;
   }
 
-  var api = { laneLine: laneLine, configure: configure, owner: owner, VIEWS: VIEWS, BAR: BAR, START: START, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
+  // v17.1 (K5): the Reply box under an open letter: shown while the Handled switch is on (the snapshot's `reply`); the
+  // protocol's five openings, "awareness, no action" first chosen; "Mark handled" ticked unless the letter is filed.
+  function replyBox(snap, msg) {
+    var r = snap && snap.reply;
+    if (!r || !r.enabled || !msg) return null;
+    return { openings: (r.openings || []).slice(), asking: r.default || "awareness, no action", markHandled: true,
+      showTick: !msg.handled, max: r.max_chars || 8000 };
+  }
+  function replyCount(text, max) {
+    var n = (text || "").length;
+    return { text: n + " / " + max, over: n > max, empty: !(text || "").trim() };
+  }
+  // One Send, one POST: the reply written, its recipient poked, the original filed if ticked. Never a GET.
+  function replyRequest(id, body, asking, handled) {
+    return { url: "/api/mail/" + encodeURIComponent(id) + "/reply", method: "POST",
+      body: JSON.stringify({ body: body, asking: asking, handled: !!handled }) };
+  }
+  function replyResult(j) {
+    if (!j) return "Not sent";
+    if (j.error) return "Not sent" + (j.step ? " (" + j.step + ")" : "") + ": " + j.error;
+    var out = ["Reply filed: " + j.written];
+    if (j.failed === "poke") out.push("the poke failed: poke it by hand");
+    else if (j.poke) out.push(j.poke);
+    if (j.handled === "moved") out.push("the original filed");
+    else if (j.failed === "handled") out.push("the original was not filed (" + j.handled + ")");
+    return out.join(" \u00b7 ");
+  }
+
+  var api = { replyBox: replyBox, replyCount: replyCount, replyRequest: replyRequest, replyResult: replyResult, laneLine: laneLine, configure: configure, owner: owner, VIEWS: VIEWS, BAR: BAR, START: START, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts, runningOf: runningOf, longRun: longRun,
     formatTokens: formatTokens, contextOf: contextOf,

@@ -438,7 +438,8 @@ class HandledPostTest(unittest.TestCase):
         self.assertTrue(self.mail(srv.server_address[1], "msg-0412")["handled"])
         srv2 = self.serve(handled_enabled=True)
         with open(SNAP, "rb") as f:
-            self.assertEqual(snapshot(srv2.server_address[1]), serve_sample.with_factory(f.read()))
+            # v17.1 (K5): a server with Handled on carries the Reply box's block too
+            self.assertEqual(snapshot(srv2.server_address[1]), serve_sample.with_factory(f.read(), reply=True))
 
     def test_replayed_mail_can_be_marked_and_stays_marked_across_loops(self):
         srv = self.serve(handled_enabled=True)

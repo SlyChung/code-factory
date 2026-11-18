@@ -288,7 +288,23 @@
     return "?from=" + day(to - 27 * 86400000) + "&to=" + day(to);
   }
 
-  var api = { ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
+  // v17.1 (K1): design gaps found in build per requirement, phase by phase, each against the one before it; a finished
+  // phase's figure is final (frozen at accomplished), the working one's so far.
+  function designPhases(doc) {
+    var prev = null;
+    return ((doc && doc.phases) || []).map(function (p) {
+      var has = p.gaps_per_req !== null && p.gaps_per_req !== undefined;
+      var change = has && prev ? minus(Math.round((p.gaps_per_req / prev - 1) * 100) + "%") : "";
+      if (has && prev && p.gaps_per_req > prev) change = "+" + change;
+      if (has && p.gaps_per_req) prev = p.gaps_per_req;
+      var num = function (n) { return n === null || n === undefined ? "\u2014" : String(n); };
+      return { goal: p.goal, phase: p.phase || "", build: num(p.gaps_build), review: num(p.gaps_review),
+        perReq: has ? p.gaps_per_req.toFixed(2) : "\u2014", change: change,
+        state: (p.frozen ? "final" : "so far") + (p.backfilled ? " \u00b7 " + p.backfilled + " backfilled" : "") };
+    });
+  }
+
+  var api = { designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

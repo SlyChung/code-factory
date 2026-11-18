@@ -84,6 +84,14 @@
     return { text: "issues: " + box.count + (box.count === 1 ? " letter" : " letters") + " waiting \u00b7 the oldest " + d + " d",
       tone: d >= 5 ? "red" : d >= 2 ? "amber" : "" };
   }
+  // v17.1 (K4): each mailbox's letters waiting at its top, and how many are about a closed task, which the sweep files:
+  // "store: 124 waiting · 118 finished"; amber when any is finished
+  function mailboxLines(list) {
+    return (list || []).filter(function (m) { return m && m.count; }).map(function (m) {
+      return { text: m.mailbox + ": " + m.count + " waiting" +
+        (m.finished ? " \u00b7 " + m.finished + " finished (factory mail sweep files them)" : ""), tone: m.finished ? "amber" : "" };
+    });
+  }
   // v16.8 (K1): the letters `factory watch` marked stuck after its pokes, still waiting: one red line each
   function stuckLines(list, now) {
     var at = Date.parse(now || "");
@@ -103,6 +111,7 @@
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
     var issues = issuesLine(doc.issues);
     if (issues) out.push({ kind: "issues", tone: issues.tone, text: issues.text });
+    mailboxLines(doc.mailboxes).forEach(function (m) { out.push({ kind: "mailbox", tone: m.tone, text: m.text }); });
     add("noTokens", "amber", noTokenLines(doc.calls_without_tokens));
     add("vault", "", vaultLines(doc));
     return out;

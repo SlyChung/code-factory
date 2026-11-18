@@ -32,7 +32,7 @@ MAILBOX_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 HEADER_RE = re.compile(r"^\*\*([^*\r\n]{1,40}?):\*\*(.*)$")
 FILE_SENDER_RE = re.compile(r"^\d{4}-\d\d-\d\d-([^-]+)-")
 SENDER_CUT_RE = re.compile(r",|\s*\(")
-USED = ("from", "asking for", "decision needed", "status", "in reply to", "supersedes")
+USED = ("from", "asking for", "decision needed", "status", "in reply to", "supersedes", "task", "subject")
 READ_KEYS = ("unread", "read", "unread_since", "read_since")
 SITE_READS = object()          # LettersSource's default: the factory's record of first reads (site.SITE.reads)
 MAX_READS = 4 * 1024 * 1024    # bytes of the record read; past this the newest are not seen (the scan never fails on it)
@@ -213,8 +213,18 @@ def names_letter(refs, mailbox, name):
     return False
 
 
+def _mailclosed():
+    import sys
+    kit_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "bin")
+    if kit_bin not in sys.path:
+        sys.path.insert(0, kit_bin)
+    import mailclosed
+    return mailclosed
+
+
 class Letter:
-    __slots__ = ("mailbox", "handled", "name", "rel", "sender", "for_owner", "ask", "replies", "supersedes", "mtime")
+    __slots__ = ("mailbox", "handled", "name", "rel", "sender", "for_owner", "ask", "replies", "supersedes", "mtime",
+                 "about")
 
     def __init__(self, mailbox, handled, name, headers, mtime):
         self.mailbox, self.handled, self.name, self.mtime = mailbox, handled, name, mtime
@@ -223,6 +233,9 @@ class Letter:
         self.ask = ask_of(headers)                  # None = asks for a reply; else why not
         self.replies = targets(headers.get("in reply to") or [])
         self.supersedes = targets(headers.get("supersedes") or [])
+        # v17.1 (K4): the tasks and work orders it names (bin/mailclosed.py), judged against the board at each scan
+        hd = {k: (headers.get(k) or [""])[0] for k in ("task", "subject")}
+        self.about = _mailclosed().named(name, hd, site.SITE.wo_prefix)
 
 
 def find_loops(edges, roster):
@@ -270,8 +283,10 @@ class LettersSource:
     mailboxes: the watched mailboxes (--awaiting-mailboxes), or None for every folder under the root except _frozen
     and everybody. Unwatched folders are still read for the reply rule (§5.2), never judged as owed."""
 
-    def __init__(self, root, tz, mailboxes=None, roster=None, clock=time.time, reads=SITE_READS):
+    def __init__(self, root, tz, mailboxes=None, roster=None, clock=time.time, reads=SITE_READS, vault=None):
         self.root, self.tz, self.clock = root, tz, clock
+        # v17.1 (K4): the board, for "about a closed task" (bin/mailclosed.py); None: nothing is closed
+        self._board = _mailclosed().Cached(vault, clock=clock) if vault else None
         self._reads = reads    # v16.8 (K2): <tools_dir>/watch/reads.jsonl; SITE_READS: the factory's (site.SITE.reads)
         self.only = None if mailboxes is None else list(mailboxes)
         self._roster = roster
@@ -393,10 +408,11 @@ class LettersSource:
         for L in letters:
             by_box.setdefault(L.mailbox, []).append(L)
         verdicts, owed = {}, []
+        brd = self._board.get() if self._board is not None else None
         for L in letters:
             if L.mailbox not in watched:
                 continue
-            verdicts[L.rel] = v = self._verdict(L, by_box, first)
+            verdicts[L.rel] = v = self._verdict(L, by_box, first, brd)
             if v == "owed":
                 owed.append(L)
         groups = {}
@@ -438,7 +454,7 @@ class LettersSource:
                 "fleet": {a: [{k: r[k] for k in ("to", "count", "since", "oldest_id") + READ_KEYS if k in r}
                               for r in rows] for a, rows in awaiting.items()}}
 
-    def _verdict(self, L, by_box, first):
+    def _verdict(self, L, by_box, first, brd=None):
         owner = site.SITE.owner
         if L.handled:
             return "handled"
@@ -454,6 +470,10 @@ class LettersSource:
         for X in by_box.get(R, ()):                         # §5.3: a later letter from S in R supersedes it
             if X is not L and X.sender == S and first[X.rel] >= first[L.rel] and names_letter(X.supersedes, R, L.name):
                 return "superseded"
+        # v17.1 (K4): its task is done, nothing is owed on it; never in the owner's mailbox (the review of #22, item 5),
+        # which the sweep never touches either
+        if R != owner and brd is not None and _mailclosed().closed_named(L.about[0], L.about[1], brd, site.SITE.wo_prefix):
+            return "closed_task"
         return "owed"
 
     # -------------------------------------------------------------- what the collector sends

@@ -58,6 +58,9 @@ USAGE = """usage: factory <command> [arguments]
   fresh --once [--dry-run] | --watch
                                     restart an idle trade whose context is large, after its handoff note
                                     (--watch: the same loop as `factory watch`)
+  mail sweep [--apply] [--days N]   file the letters at each mailbox's top about a closed task, and notices older
+                                    than N days (7), into its handled/; a dry run unless --apply; never the owner's
+                                    mailbox, issues, an open task's letter or a package folder
   monitor devices [--revoke <name|all>]
                                     the monitor's remembered devices; --revoke works with the monitor stopped
 
@@ -82,7 +85,7 @@ def run(command, argv, prog=None):
         return 0
     if command == "init":
         return fleetagent.init_main(argv, prog or "factory init")
-    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor", "fresh", "watch"):
+    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor", "fresh", "watch", "mail"):
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
     try:
@@ -105,6 +108,9 @@ def run(command, argv, prog=None):
     if command == "monitor":             # v16.4: the monitor's remembered devices
         import monitordevices
         return monitordevices.main(argv)
+    if command == "mail":                # v17.1 (K4): file the finished letters
+        import fleetmail
+        return fleetagent.main(prog or "factory mail", fleetmail.mail_body, argv)
     if command == "new":
         return fleetagent.main(prog or "factory new", fleetagent.new_body, argv)
     if command == "retire":

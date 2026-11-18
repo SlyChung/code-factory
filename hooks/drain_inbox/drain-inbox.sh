@@ -126,6 +126,22 @@ fi
 new_mail=()
 new_bcast=()
 
+# v17.1 (K4): the letters at the top of the inbox that are finished: about a closed task (the board says done), or a
+# notice older than drain.notice_days. Listed at EVERY stop, one line each, never quoted as mail: they are safe to file,
+# so repeating them costs nothing and empties the inbox. bin/mailclosed.py decides (the monitor and `factory mail sweep`
+# use the same test); it reads only header blocks. Any failure lists nothing, and the mail is surfaced as before.
+finished=()
+declare -A finished_name=()
+if [ -n "${VAULT:-}" ] && [ -f "$KIT/bin/mailclosed.py" ]; then
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    finished+=("$line")
+    name="${line#*$'\t'}"; name="${name%%$'\t'*}"
+    finished_name["$name"]=1
+  done < <(python3 "$KIT/bin/mailclosed.py" list "$INBOX" --vault "$VAULT" --wo-prefix "${WO_PREFIX:-WO}" \
+             --notice-days "${NOTICE_DAYS:-1}" --skip-sender "$AGENT" 2>/dev/null || true)
+fi
+
 # Outstanding mail is exactly the *.md files at the top level of the inbox.
 # The handled folder is the finished pile. There is no status field, by design.
 # v16.8 (K1): a ledger line is `mail:<name> <epoch>`, the time it was surfaced. A letter still here RESURFACE_SECONDS after
@@ -142,6 +158,7 @@ while IFS= read -r f; do
   fi
   # a letter the agent filed itself is not mail to it: the millwright files its reports in issues, its own inbox (v14)
   case "$(basename "$f")" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"$AGENT"-*) continue ;; esac
+  [ -n "${finished_name[$(basename "$f")]:-}" ] && continue     # v17.1 (K4): listed below, to file
   new_mail+=("$f")
 done < <(find "$INBOX" -maxdepth 1 -type f -name '*.md' 2>/dev/null | sort)
 
@@ -181,7 +198,9 @@ if [ -n "${CORR:-}" ] && [ -d "$CORR" ]; then
 fi
 
 total=$(( ${#new_mail[@]} + ${#new_bcast[@]} + ${#new_owner[@]} + ${#new_format[@]} ))
-[ "$total" -eq 0 ] && exit 0
+[ $(( total + ${#finished[@]} )) -eq 0 ] && exit 0
+# a stop that lists finished letters is one line of the ledger, so max_surfaced still ends a session that cannot file
+[ "${#finished[@]}" -gt 0 ] && echo "finished-stop $NOW_S" >> "$SEEN"
 
 # Record before emitting, so a crash mid-emit cannot cause a re-surface loop.
 for f in ${new_mail[@]+"${new_mail[@]}"};  do echo "mail:$(basename "$f") $NOW_S"  >> "$SEEN"; done
@@ -204,6 +223,7 @@ emit_headers() {
 }
 
 {
+  if [ "$total" -gt 0 ]; then
   echo "UNREAD CORRESPONDENCE — $total item(s) for ${AGENT}."
   echo
   if [ -n "$RULES_PAGE" ]; then
@@ -226,6 +246,48 @@ emit_headers() {
   echo "Anything still in your directory afterwards is outstanding by design."
   echo "When nothing is left to act on, end your turn normally."
   echo
+  else
+  echo "MAIL TO FILE — ${#finished[@]} finished letter(s) for ${AGENT}."
+  echo
+  fi
+
+  if [ "${#finished[@]}" -gt 0 ]; then
+    echo "== Finished, file these (${#finished[@]}) =="
+    echo
+    # the review of #22 (item 2): a closed task's letters are filed unread or not; a notice is read, then filed
+    closed=(); notices=()
+    for line in "${finished[@]}"; do
+      if [ "${line%%$'\t'*}" = "closed task" ]; then closed+=("$line"); else notices+=("$line"); fi
+    done
+    show() {
+      local i=0 line rest name why
+      for line in "$@"; do
+        i=$((i+1))
+        if [ "$i" -gt 60 ]; then
+          echo "    ... and $(( $# - 60 )) more"
+          break
+        fi
+        rest="${line#*$'\t'}"; name="${rest%%$'\t'*}"; why="${rest#*$'\t'}"
+        if [ "${line%%$'\t'*}" = "closed task" ]; then
+          echo "    $name · about a closed task: $why"
+        else
+          echo "    $name · a notice: $why"
+        fi
+      done
+    }
+    if [ "${#closed[@]}" -gt 0 ]; then
+      echo "About a closed task: move each to $HANDLED_NAME/, unread or not (${#closed[@]})"
+      show "${closed[@]}"
+      echo
+    fi
+    if [ "${#notices[@]}" -gt 0 ]; then
+      echo "Notices: read each, then move it to $HANDLED_NAME/ (${#notices[@]})"
+      show "${notices[@]}"
+      echo
+    fi
+    echo "mail/PROTOCOL.md, \"Finishing with a letter\". They are listed at every stop until they are filed."
+    echo
+  fi
 
   if [ "${#new_mail[@]}" -gt 0 ]; then
     echo "== Mail addressed to you (${#new_mail[@]}) =="

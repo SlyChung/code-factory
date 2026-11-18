@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""mailclosed.py -- v17.1 (K4): is a letter finished? One test, shared by the drain hook ("finished, file these"), the
+monitor (Health's counts, the waiting graph) and `factory mail sweep`.
+
+A letter is **about a closed task** when it names at least one task, goal or work order, and every one it names is
+closed on the board:
+  - what it names: the `**Task:**` header's board IDs; a board ID in its file name (mailnames) or its subject; a work
+    order, `wo-<n>` in its name or `<wo_prefix>-<n>` (any case) in its subject;
+  - closed: a task `done`, a goal `accomplished`; a work order, when the task whose `orders:` lists it is done (the
+    board is the record of which task a work order belongs to).
+Anything the board does not know (no such task, a work order no task lists) is not closed: nothing is filed on a guess.
+
+A letter is a **notice** when its `Asking for:` begins, markup ignored, with `nothing`, `none` or `awareness`: it asks
+nothing, and is filed once read (mail/PROTOCOL.md, "Finishing with a letter").
+
+Only a letter's header block is read (the lines before its first blank line), never its body. Standard library and
+the kit's own vaultnotes and mailnames.
+
+    mailclosed.py list <folder> --vault <dir> [--wo-prefix WO] [--notice-days 1] [--skip-sender <stem>]
+        one line per finished letter at the folder's top: <rule><TAB><name><TAB><reason>; exit 0 (nothing, or an
+        unreadable vault, prints nothing)
+"""
+import os
+import re
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for _p in (HERE, os.path.join(os.path.dirname(HERE), "hooks")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+import mailnames  # noqa: E402
+import vaultnotes as vn  # noqa: E402
+
+HEAD_BYTES = 8192
+HEADER_RE = re.compile(r"^\*\*([A-Za-z][A-Za-z ]{0,40}):\*\*\s*(.*)$")
+ID_IN_TEXT_RE = re.compile(r"(?<![a-z0-9-])((?:(?![tg][0-9]+-)[a-z0-9]+-)+[tg][0-9]+)(?![a-z0-9])")
+CLOSED = {"task": "done", "goal": "accomplished"}
+NOTICE_OPENINGS = ("nothing", "none", "awareness")
+
+
+def board(vault):
+    """-> {"states": {board ID: state}, "orders": {prefix (lower case): {number: task ID}}} from the vault's goals and
+    tasks (flat or grouped); empty when the vault cannot be read."""
+    states, orders = {}, {}
+    for folder, parse in ((vn.GOALS, vn.parse_goal), (vn.TASKS, vn.parse_task)):
+        found = vn.grouped_notes(os.path.join(vault, folder), vault=vault)
+        if not found or found == vn.OUTSIDE:
+            continue
+        for rel, path in found:
+            nid = vn.note_id(rel)
+            try:
+                note = parse(vn.read_note(path), nid)
+            except vn.Malformed:
+                continue
+            states[nid] = note["state"]
+            for o in note.get("orders") or []:
+                m = re.fullmatch(r"\s*([A-Za-z][A-Za-z0-9_]*)-([0-9]{1,6})\s*", str(o))
+                if m:
+                    orders.setdefault(m.group(1).lower(), {})[int(m.group(2))] = nid
+    return {"states": states, "orders": orders}
+
+
+class Cached:
+    """board(vault), read again at most every `seconds` (the monitor asks at every scan and request)."""
+
+    def __init__(self, vault, seconds=60.0, clock=time.time):
+        self.vault, self.seconds, self.clock, self.at, self.value = vault, seconds, clock, None, None
+
+    def get(self):
+        now = self.clock()
+        if self.value is None or self.at is None or now - self.at >= self.seconds or now < self.at:
+            self.value, self.at = board(self.vault), now
+        return self.value
+
+
+def head(path):
+    """A letter's header block -> {label (lower case): value}: the `**Label:** value` lines before the first blank line
+    that follows one. A symlink or a file that cannot be read gives {}."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return {}
+    try:
+        data = os.read(fd, HEAD_BYTES)
+    except OSError:
+        return {}
+    finally:
+        os.close(fd)
+    out, started = {}, False
+    for line in data.decode("utf-8", "replace").split("\n"):
+        line = line.rstrip("\r")
+        if not line.strip():
+            if started:
+                break
+            continue
+        m = HEADER_RE.match(line.strip())
+        if not m:
+            if started:
+                break
+            continue
+        started = True
+        out.setdefault(" ".join(m.group(1).split()).lower(), m.group(2).strip())
+    return out
+
+
+def named(name, hd, wo_prefix):
+    """-> (board IDs, work-order numbers) a letter names: its Task header, its name, its subject."""
+    ids, wos = set(), set()
+    ids.update(ID_IN_TEXT_RE.findall(_bare(hd.get("task", "")).lower()))
+    subject = _bare(hd.get("subject", ""))
+    ids.update(ID_IN_TEXT_RE.findall(subject.lower()))
+    parsed = mailnames.parse(name)
+    if parsed:
+        if parsed["task"]:
+            ids.add(parsed["task"])
+        if parsed["wo"]:
+            wos.add(parsed["wo"])
+    for p in {(wo_prefix or "WO").lower(), "wo"}:
+        wos.update(int(n) for n in re.findall(r"(?<![a-z0-9])%s-([0-9]{1,6})(?![0-9])" % re.escape(p), subject.lower()))
+    return ids, wos
+
+
+def closed(name, hd, brd, wo_prefix):
+    """-> why a letter is about a closed task ("clock-t2 done", "job-7 (clock-t2) done"), or None: it names nothing,
+    names something open, or something the board does not know."""
+    ids, wos = named(name, hd, wo_prefix)
+    return closed_named(ids, wos, brd, wo_prefix)
+
+
+def closed_named(ids, wos, brd, wo_prefix):
+    """closed(), from what named() found (a reader that keeps it per letter asks again as the board changes)."""
+    if not ids and not wos:
+        return None
+    states = brd.get("states") or {}
+    by_number = (brd.get("orders") or {}).get((wo_prefix or "WO").lower(), {})
+    why = []
+    for i in sorted(ids):
+        st = states.get(i)
+        if st is None or st != CLOSED["goal" if re.search(r"-g[0-9]+$", i) else "task"]:
+            return None
+        why.append("%s %s" % (i, st))
+    for n in sorted(wos):
+        tid = by_number.get(n)
+        if tid is None or states.get(tid) != "done":
+            return None
+        if tid not in ids:
+            why.append("%s-%d (%s) done" % ((wo_prefix or "WO").lower(), n, tid))
+    return ", ".join(why)
+
+
+def is_notice(ask):
+    """An `Asking for:` that asks nothing: it begins, markup ignored, with nothing, none or awareness."""
+    v = _bare(ask or "").lower()
+    return any(v.startswith(o) for o in NOTICE_OPENINGS)
+
+
+def finished(path, brd, wo_prefix, notice_seconds, now=None):
+    """-> ("closed task", why) at any age; ("notice", its ask) once its file is older than notice_seconds; else None."""
+    hd = head(path)
+    why = closed(os.path.basename(path), hd, brd, wo_prefix)
+    if why:
+        return ("closed task", why)
+    if is_notice(hd.get("asking for")):
+        try:
+            age = (now if now is not None else time.time()) - os.lstat(path).st_mtime
+        except OSError:
+            return None
+        if age > notice_seconds:
+            return ("notice", _bare(hd["asking for"]))
+    return None
+
+
+def is_package(name):
+    """The review of #22 (item 4): a folder named like a letter (mail/PROTOCOL.md's package: its cover letter of the same
+    name, with .md, at the mailbox's top)."""
+    return not name.startswith(".") and mailnames.parse(name + ".md") is not None
+
+
+def has_package(folder, name):
+    """A cover letter: its package folder sits beside it, so it stays with it, finished or not."""
+    path = os.path.join(folder, name[:-3])
+    return name.endswith(".md") and os.path.isdir(path) and not os.path.islink(path)
+
+
+def letters(folder):
+    """The letters at a folder's top: [(name, path)] of its regular .md files, a README left out, sorted."""
+    out = []
+    try:
+        with os.scandir(folder) as it:
+            for e in it:
+                if (e.name.endswith(".md") and not e.name.startswith(".") and not e.name.lower().startswith("readme")
+                        and e.is_file(follow_symlinks=False)):
+                    out.append((e.name, e.path))
+    except OSError:
+        return []
+    return sorted(out)
+
+
+def _bare(v):
+    return str(v).replace("`", "").replace("*", "").strip()
+
+
+def main(argv):
+    import argparse
+    p = argparse.ArgumentParser(prog="mailclosed.py")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    ls = sub.add_parser("list")
+    ls.add_argument("folder")
+    ls.add_argument("--vault", required=True)
+    ls.add_argument("--wo-prefix", default="WO")
+    ls.add_argument("--notice-days", type=float, default=1.0)
+    ls.add_argument("--skip-sender", default="")
+    a = p.parse_args(argv)
+    brd = board(a.vault)
+    for name, path in letters(a.folder):
+        if has_package(a.folder, name):
+            continue                      # a cover letter stays beside its package (the review of #22, item 4)
+        parsed = mailnames.parse(name)
+        if a.skip_sender and parsed and parsed["sender"] == a.skip_sender:
+            continue
+        got = finished(path, brd, a.wo_prefix, a.notice_days * 86400)
+        if got:
+            print("%s\t%s\t%s" % (got[0], name, " ".join(got[1].split())[:120]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -32,6 +32,9 @@ class Factory:
         self.sb = tempfile.mkdtemp(dir=sb)
         self.kit = os.path.join(self.sb, "kit")
         shutil.copytree(HOOKS, os.path.join(self.kit, "hooks"), ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        os.makedirs(os.path.join(self.kit, "bin"))
+        for mod in ("mailclosed.py", "vaultnotes.py"):          # v17.1 (K4): the closed-task test the drain shares
+            shutil.copy(os.path.join(os.path.dirname(HOOKS), "bin", mod), os.path.join(self.kit, "bin", mod))
         if not gate_module:
             os.remove(os.path.join(self.kit, "hooks", "usage_gate", "meter_status.py"))
         self.root = os.path.join(self.sb, "root")
@@ -254,6 +257,129 @@ class TestResurface(DrainCase):
             code, err = f.run()
         self.assertEqual(code, 0, err)
         self.assertIn("ceiling of 2", err)
+
+
+TASK = """---
+type: task
+id: {id}
+goal: "[[clock-g1]]"
+component: store
+rank: 1
+state: {state}
+replaces: []
+orders: [{orders}]
+tags: [task]
+---
+
+# {id} · A task
+
+## Requirements
+
+- It works. ^{id}-r1
+"""
+
+
+class TestFinished(DrainCase):
+    """v17.1 (K4): at every stop, the letters at the top of the inbox about a closed task (mailclosed.py: the board says
+    done) and the notices older than drain.notice_days (1) are listed under "finished, file these", one line each. Not
+    once per session: they are safe to file, so repeating them costs nothing. They are not quoted as new mail."""
+
+    def board(self, f):
+        tasks = os.path.join(f.root, "docs", "vault", "Board", "Tasks")
+        os.makedirs(tasks)
+        for tid, state, orders in (("clock-t2", "done", "job-7"), ("clock-t3", "open", "")):
+            with open(os.path.join(tasks, tid + ".md"), "w") as h:
+                h.write(TASK.format(id=tid, state=state, orders=orders))
+
+    def old(self, path, days):
+        t = time.time() - days * 86400
+        os.utime(path, (t, t))
+
+    def factory(self, **kw):
+        kw.setdefault("extra_toml", '\n[mail]\nwo_prefix = "job"\n')
+        f = super().factory(mail=False, **kw)
+        self.board(f)
+        return f
+
+    def test_a_closed_task_s_letters_at_every_stop_one_line_each(self):
+        f = self.factory()
+        f.letter("2026-11-01-orchestrator-clock-t2-wo-%d-tests-stage.md" % 7, "**From:** orchestrator\n**Asking for:** a fix in your repo\n")
+        f.letter("2026-11-02-orchestrator-held.md", "**From:** orchestrator\n**Subject:** JOB-7 held\n**Asking for:** a reply\n")
+        f.letter("2026-11-03-orchestrator-clock-t3-code-stage.md", "**From:** orchestrator\n**Asking for:** a fix in your repo\n")
+        for session in ("s1", "s1", "s1"):
+            code, err = f.run(session=session)
+            self.assertEqual(code, 2, err)
+            self.assertIn("finished, file these (2)", err.lower())
+            self.assertIn("2026-11-01-orchestrator-clock-t2-wo-%d-tests-stage.md · about a closed task: clock-t2 done" % 7, err)
+            self.assertIn("2026-11-02-orchestrator-held.md · about a closed task: job-7 (clock-t2) done", err)
+        self.assertNotIn("--- %s" % os.path.join(f.inbox, "2026-11-01-orchestrator-clock-t2-wo-%d-tests-stage.md" % 7), err,
+                         "not quoted as mail")
+        self.assertNotIn("clock-t3-code-stage.md ·", err, "an open task's letter is not finished")
+
+    def test_a_notice_once_it_is_older_than_a_day(self):
+        f = self.factory()
+        old = f.letter("2026-11-01-vault-broadcast.md", "**From:** vault\n**Asking for:** awareness, no action\n")
+        self.old(old, 1.5)
+        new = f.letter("2026-11-03-vault-today.md", "**From:** vault\n**Asking for:** nothing now\n")
+        self.old(new, 0.5)
+        code, err = f.run()
+        self.assertEqual(code, 2, err)
+        self.assertIn("2026-11-01-vault-broadcast.md · a notice: awareness, no action", err)
+        self.assertNotIn("2026-11-03-vault-today.md ·", err)
+        self.assertIn("--- %s" % new, err, "a new notice is mail like any other")
+
+    def test_two_headings_a_closed_task_s_letters_unread_or_not_a_notice_read_first(self):
+        # the review of #22, item 2: a notice is read, then filed; only a closed task's letters are filed unread or not
+        f = self.factory()
+        f.letter("2026-11-01-orchestrator-clock-t2-done.md", "**From:** orchestrator\n**Asking for:** a reply\n")
+        old = f.letter("2026-11-01-vault-broadcast.md", "**From:** vault\n**Asking for:** awareness, no action\n")
+        self.old(old, 1.5)
+        code, err = f.run()
+        self.assertEqual(code, 2, err)
+        closed = err.split("About a closed task: move each to handled/, unread or not (1)", 1)
+        self.assertEqual(len(closed), 2, err)
+        part, notices = closed[1].split("Notices: read each, then move it to handled/ (1)", 1)
+        self.assertIn("2026-11-01-orchestrator-clock-t2-done.md · about a closed task", part)
+        self.assertNotIn("broadcast", part)
+        self.assertIn("2026-11-01-vault-broadcast.md · a notice: awareness, no action", notices)
+        self.assertNotIn("unread or not", notices, "a notice is never filed unread")
+
+    def test_a_cover_letter_beside_its_package_is_not_listed(self):
+        # the review of #22, item 4: filed, it would leave its package folder looking undelivered
+        f = self.factory()
+        cover = f.letter("2026-11-01-orchestrator-clock-t2-package.md", "**From:** orchestrator\n**Asking for:** a reply\n")
+        os.makedirs(cover[:-3])
+        code, err = f.run()
+        self.assertNotIn("clock-t2-package.md ·", err)
+
+    def test_the_setting(self):
+        f = self.factory(extra_toml='\n[mail]\nwo_prefix = "job"\n\n[drain]\nnotice_days = 3\n')
+        old = f.letter("2026-11-01-vault-broadcast.md", "**From:** vault\n**Asking for:** awareness, no action\n")
+        self.old(old, 2)
+        code, err = f.run()
+        self.assertNotIn("finished, file these", err.lower())
+        self.old(old, 4)
+        code, err = f.run(session="s2")
+        self.assertIn("2026-11-01-vault-broadcast.md · a notice", err)
+
+    def test_nothing_left_but_finished_letters_still_blocks_and_never_touches_the_mail(self):
+        f = self.factory()
+        f.letter("2026-11-01-orchestrator-clock-t2-done.md", "**From:** orchestrator\n**Asking for:** a reply\n")
+        before = f.snapshot()
+        code, err = f.run()
+        self.assertEqual(code, 2, err)
+        self.assertIn("move each to handled/", err)
+        self.assertEqual(f.snapshot(), before)
+
+    def test_its_own_letter_and_an_unreadable_vault(self):
+        f = self.factory()
+        f.letter("2026-11-01-builders-clock-t2-my-report.md", "**From:** builders\n**Asking for:** a reply\n")
+        self.assertEqual(f.run()[0], 0, "a letter it filed itself is not its mail")
+        shutil.rmtree(os.path.join(f.root, "docs", "vault"))
+        f.letter("2026-11-01-orchestrator-clock-t2-done.md", "**From:** orchestrator\n**Asking for:** a reply\n")
+        code, err = f.run(session="s2")
+        self.assertEqual(code, 2, err)
+        self.assertNotIn("finished, file these", err.lower(), "no board, nothing closed: it is mail like any other")
 
 
 class TestNudge(DrainCase):

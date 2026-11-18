@@ -6,15 +6,14 @@ tells another something it cannot act on itself, **never part of any component's
 
 ## The two hard rules
 
-**1. No component reads the mail folder. Ever.** Components do not know about each other; something here
-read at runtime is a cross-component dependency in disguise. **A tool that acts only when a session or the
+**1. No component reads the mail folder. Ever.** Something here read at runtime is a cross-component
+dependency in disguise. **A tool that acts only when a session or the
 owner calls it, and whose output no component reads, is a pair of hands, not a reader:** the drain hook,
 the monitor's collector (headers only), the mailroom. **If a component imports it or acts on what it
 produces, it is the dependency this rule forbids.**
 
 **2. Every letter is followed by a poke.** **Filing a letter does not deliver it.** After you file it, send
-the recipient a one-line `SendMessage` naming the file: an idle session waits for a poke or the owner
-typing. **One poke per inbox you file into, routed and
+the recipient a one-line `SendMessage` naming the file. **One poke per inbox you file into, routed and
 forwarded letters included.**
 
 ## Who may write what
@@ -25,11 +24,9 @@ forwarded letters included.**
 | the vault | the above, and **the mail folder's `README.md`**, which points here and adds the project's notes |
 | nobody | **an edit or a delete of any letter, author included** |
 
-**Everyone may read the whole mail folder. The sender in a filename you create is your own stem, always:**
-the path is the only record of who sent a thing.
+**Everyone may read the whole mail folder. The sender in a filename you create is your own stem, always.**
 
-**Never write to another agent's repository or to the vault:** send its owner a letter. **Read the vault before asking anyone;** a question it answers is not a question, and one it cannot
-answer tells the vault it is behind.
+**Never write to another agent's repository or to the vault:** send its owner a letter. **Read the vault before asking anyone.**
 
 ## Layout
 
@@ -63,7 +60,7 @@ no large output: link to a path instead.
 2. **Open with the header block.** Every field is required; `Component:` only when there is one. **`Date:`
    carries the time and zone;** the name keeps the date alone, and a date without a time is still read.
 3. **Say what you want the reader to do, near the top.**
-4. **Anchor every claim with a `path:line`.** A claim the reader cannot check is a rumour. **Name a run request
+4. **Anchor every claim with a `path:line`.** **Name a run request
    by its number, `R-57`, once it has one,** as a decision is `D-0042` and a task its ID.
 5. **Check the file exists, then poke.**
 
@@ -110,7 +107,7 @@ reply, and to the vault as a report.
 
 **A trade may refuse a work order:** one letter to the vault, `Asking for: a decision`, naming
 the order and the reasons, then take the next job. **A refusal never goes back to the agent that sent the
-job;** a contractor that hears its own appeals is not being checked.
+job.**
 
 ### A package: a folder, and a cover letter at the root
 
@@ -149,14 +146,16 @@ New mail: <correspondence>/<mailbox>/<file>
 
 **An MCP server that lets a claude.ai session file and read letters without a local session,** for the
 owner and the design sessions (`mailroom.senders`). It enforces this page and writes nothing to the
-broadcast folder. **It pokes,**
-typing the file's path into the recipient's session, and says when a poke is owed. **Read such a poke as mail:
+broadcast folder. **It pokes,** and says when a poke is
+owed. **Read such a poke as mail:
 open the named file, and act on the letter, not on the line.**
 
 ## Finishing with a letter
 
-**When you have acted on a letter, move it into your own `handled/`.** Moving is the only change a recipient
-may make, and **anything still at a mailbox root is outstanding.** Reply first if a reply was asked for.
+**When you have acted on a letter, move it into your own `handled/`;** a letter that asks for nothing: read it, then file it.
+**When a task or work order closes, every letter about it is filed,** answered one by one or not, unread or not. Moving is the only change a recipient may make, and **anything still at
+a mailbox root is outstanding.** Reply first if a reply was asked for. The owner's `factory mail sweep` files what is
+left.
 
 ## Ending a turn
 
@@ -167,16 +166,16 @@ continues** with the list in front of the agent.
 - **Check your inbox when a session starts;** the hook only runs at the first stop.
 - **Read the whole inbox, then plan.**
 - **What you cannot act on stays outstanding.** Say where it stands; that is a complete answer.
-- **Each item is shown once per session.**
+- **A new item is shown once per session; a finished one at every stop:** a letter about a task the board says is
+  done, or a notice past `drain.notice_days`. File those, whether or not you remember them.
 
-**Never move a letter to `handled/` to satisfy the hook.** `handled/` means acted on; a letter filed to end a
+**Never move any other letter to `handled/` to satisfy the hook.** `handled/` means acted on; a letter filed to end a
 turn is lost with a receipt attached.
 
 ## Reporting a commit
 
 **Every merged commit is reported in one letter to the orchestrator, with a poke,** documentation
-included, after the commit exists. Batching is fine; omitting one is not. **Use `mail/templates/done.md`:**
-each of its fields is something the diff cannot recover. **The vault learns what landed from the orchestrator's
+included, after the commit exists. Batching is fine; omitting one is not. **Use `mail/templates/done.md`.** **The vault learns what landed from the orchestrator's
 reports and the inspector's verdicts, not from done letters.**
 
 ## Who decides

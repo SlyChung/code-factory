@@ -54,8 +54,11 @@ builds it yet:
   reports anything, the write fence refuses the vault's edit that opens the goal** (its state to `working`) **or any
   of its tasks** (`planned` to `open`). Board notes are written with the Write and Edit tools, so the fence can read
   the state.
-- **`## Misses`**, at the end of the review, is where gaps found during the build are recorded, one plain item each
-  (not a checkbox): what was missing and which task it parked, for the next review to learn from.
+- **`## Gap hunt`** says which steps of `method/gap-hunt.md` ran before the review, and the gaps found per kind;
+  `--ready` reports a review without it.
+- **`## Misses`**, at the end of the review, records the gaps found during the build, for the next review to learn
+  from: one line per `found: build` question note with its kind, as `factory check vault --misses <goal>` prints it.
+  An item written by hand stays and is counted.
 
 **Ready goals are implemented in phase order without asking:** when the gate passes and the phase before is
 accomplished, the vault opens the goal's tasks, and the orchestrator takes them in rank order.
@@ -63,7 +66,7 @@ accomplished, the vault opens the goal's tasks, and the orchestrator takes them 
 ## During a build, nothing reaches the owner as a question
 
 - **A gap found mid-build parks that task only,** and the others go on. Whoever finds it writes to the vault; the
-  task is held on that letter; the vault records the gap under the review's `## Misses` and settles it as it would
+  task is held on that letter; the vault files the gap as a question note (`found: build`), lists it under the review's `## Misses` and settles it as it would
   have before the build: its own call if reversible, the next design session's if not.
 - **Only an emergency reaches him at once:** his data at risk, or something irreversible that has already happened.
   It goes to the vault, which sends it to him the same hour as `an emergency`.

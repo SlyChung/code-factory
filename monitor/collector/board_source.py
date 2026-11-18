@@ -36,6 +36,7 @@ import mailnames  # noqa: E402
 from vaultnotes import (  # noqa: E402  the one parser of the vault's formats, shared with `factory check vault`
     CONFORMANCE, GOALS, ID_RE, MAX_AFTER, OUTSIDE, SPECS, TASKS, Malformed, _notes, grouped_notes, link, note_id,
     parse_conformance, parse_goal, parse_spec_page, parse_task, read_note)
+import vaultnotes  # noqa: E402
 
 DECISIONS = "Decisions"                          # vault.decisions
 MAX_NOTES = 5000                                 # notes of one kind read at once; past this they are counted
@@ -99,12 +100,71 @@ def read_vault(vault, decisions=DECISIONS):
         if t["goal"] not in goals:
             problems.add("%s/%s.md" % (TASKS.replace(os.sep, "/"), tid), "its goal is not on the board")
             del tasks[tid]
+    gaps = read_gaps(vault, goals)
     import health_source
     ups, found = health_source.read_upgrades(vault, decisions)    # Health's own source, the old page too when named (W5)
     if found["decisions"] == "missing":
         missing.append(decisions)
-    return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups,
+    return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups, "gaps": gaps,
             "problems": problems.named, "missing": missing, "counts": counts}
+
+
+_TIMES = {}
+
+
+def read_gaps(vault, goals):
+    """v17.1 (K1): {goal: {"notes": [...], "by_hand": n}} for the goals on the board: their Questions/<goal>/ notes
+    (vaultnotes.gap_notes) and their reviews' hand-written ## Misses. An accomplished goal's notes are timed by their
+    first commit (its score freezes then), read again only when the vault's git index changes; else a file's time."""
+    notes = {g: n for g, n in vaultnotes.gap_notes(vault).items() if g in goals}
+    if any(goals[g]["state"] == "accomplished" for g in notes):
+        try:
+            key = os.stat(os.path.join(vault, ".git", "index")).st_mtime_ns
+        except OSError:
+            key = None
+        if key is None or _TIMES.get("key") != (vault, key):
+            _TIMES.update(key=(vault, key), times=vaultnotes.first_added(vault, vaultnotes.QUESTIONS) if key else {})
+        for n in (x for g in notes for x in notes[g]):
+            n["t"] = _TIMES["times"].get(n["rel"], n["t"])
+    out = {}
+    for gid in goals:
+        built = {n["title"] for n in notes.get(gid, []) if n["found"] == "build"}
+        out[gid] = {"notes": notes.get(gid, []), "by_hand": vaultnotes.hand_misses(vault, gid, built)}
+    return out
+
+
+def _ranked(counts):
+    return [[k, n] for k, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0] == "by hand",
+                                      vaultnotes.GAP_KINDS.index(kv[0]) if kv[0] in vaultnotes.GAP_KINDS else 99))]
+
+
+def design_score(g, gaps, req_total, tz):
+    """v17.1 (K1): a goal's design gaps, as its Roadmap card counts them: found in build (its notes and its review's
+    hand-written misses) and found in review, per requirement, the kinds largest first. When the goal is accomplished
+    the score freezes: a note first filed after its accomplished day is left out (counted in late), unless it is
+    backfilled (filed after the fact with the owner's say), which counts and is marked. Counts only."""
+    frozen = g["state"] == "accomplished"
+    end = None
+    if frozen and g.get("accomplished"):
+        d = datetime.date.fromisoformat(g["accomplished"])
+        end = datetime.datetime(d.year, d.month, d.day, tzinfo=tz).timestamp() + 86400
+    build, review, late, backfilled = {}, {}, 0, 0
+    for n in gaps["notes"]:
+        if n["found"] not in vaultnotes.GAP_FOUND:
+            continue
+        if end is not None and not n["backfilled"] and n["t"] is not None and n["t"] >= end:
+            late += 1
+            continue
+        kind = n["kind"] if n["kind"] in vaultnotes.GAP_KINDS else "other"
+        into = build if n["found"] == "build" else review
+        into[kind] = into.get(kind, 0) + 1
+        backfilled += 1 if n["backfilled"] else 0
+    if gaps["by_hand"]:
+        build["by hand"] = gaps["by_hand"]
+    nb = sum(build.values())
+    return {"build": nb, "review": sum(review.values()), "per_req": round(nb / req_total, 2) if req_total else None,
+            "kinds": _ranked(build), "review_kinds": _ranked(review), "by_hand": gaps["by_hand"],
+            "backfilled": backfilled, "late": late, "frozen": frozen}
 
 
 # ------------------------------------------------------------------ the run queue
@@ -266,7 +326,8 @@ class Derive:
     """One build of both documents from what was read. owed: owed_letters(); loops: [[agent, ...]]; agents: the fleet's
     agents (for stale); crew: {component: trade}; queue: read_queue()'s waiting list."""
 
-    def __init__(self, vault, owed=(), loops=(), agents=(), crew=None, queue=(), now=None, week=None):
+    def __init__(self, vault, owed=(), loops=(), agents=(), crew=None, queue=(), now=None, week=None, tz=None):
+        self.tz = tz or datetime.timezone.utc
         self.v, self.owed, self.loops, self.crew, self.queue = vault, list(owed), [set(l) for l in loops], crew or {}, list(queue)
         self.now = now if now is not None else time.time()
         self.week = week or {}
@@ -424,7 +485,10 @@ class Derive:
             for g in goals:
                 tasks = self.goal_tasks(g["id"])
                 rows = [self.task_row(t) for t in tasks]
-                out.append(dict(self.goal_card(g, rows), place=part, coverage=self.coverage(g, rows), **self.req_counts(g, tasks)))
+                req = self.req_counts(g, tasks)
+                gaps = self.v.get("gaps", {}).get(g["id"]) or {"notes": [], "by_hand": 0}
+                out.append(dict(self.goal_card(g, rows), place=part, coverage=self.coverage(g, rows),
+                                design=design_score(g, gaps, req["req_total"], self.tz), **req))
         return {"goals": out, "upgrades": self.v["upgrades"]}, problems.named
 
     def req_counts(self, g, tasks):
@@ -487,7 +551,7 @@ class BoardSource:
         waiting, handled = read_queue(self.queue_dir, self.config, today, problems) if self.config is not None else ([], [])
         verdicts, loops, agents = self.inputs()
         week = self.store.goal_counts_on((today - datetime.timedelta(days=7)).isoformat()) if self.store is not None else {}
-        d = Derive(v, owed=owed_letters(verdicts, self.config.correspondence if self.config is not None else None), loops=loops, agents=agents, crew=self.crew, queue=waiting, now=now,
+        d = Derive(v, owed=owed_letters(verdicts, self.config.correspondence if self.config is not None else None), loops=loops, agents=agents, crew=self.crew, queue=waiting, now=now, tz=self.tz,
                    week=week)
         board, p1 = d.board()
         board["handled"] = handled

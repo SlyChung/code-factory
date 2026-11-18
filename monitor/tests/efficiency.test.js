@@ -240,3 +240,18 @@ test("v16.7: the footer says how many ledger rows are fitted and how many estima
   delete d.weights_rows;
   assert.match(E.footer(d), /^Weights: input 1/);
 });
+
+// ---- v17.1 (K1): design gaps found in build per requirement, phase by phase
+test("v17.1: the phases' design gaps, oldest first, frozen ones marked, the change against the phase before", () => {
+  const d = doc();
+  d.phases = [
+    { goal: "clock-g1", phase: "1", requirements: 11, gaps_build: 3, gaps_review: 2, gaps_per_req: 0.27, frozen: true, backfilled: 1 },
+    { goal: "clock-g2", phase: "2", requirements: 20, gaps_build: 2, gaps_review: 5, gaps_per_req: 0.1, frozen: false, backfilled: 0 },
+    { goal: "clock-g3", phase: "3", requirements: null, gaps_build: null, gaps_review: null, gaps_per_req: null, frozen: false, backfilled: 0 }];
+  const rows = E.designPhases(d);
+  assert.deepEqual(rows.map((r) => [r.goal, r.phase, r.build, r.review, r.perReq, r.change, r.state]), [
+    ["clock-g1", "1", "3", "2", "0.27", "", "final · 1 backfilled"],
+    ["clock-g2", "2", "2", "5", "0.10", "−63%", "so far"],
+    ["clock-g3", "3", "—", "—", "—", "", "so far"]]);
+  assert.deepEqual(E.designPhases({ phases: [] }), []);
+});

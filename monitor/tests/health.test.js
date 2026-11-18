@@ -368,3 +368,18 @@ test("v17: health.js draws the signals in one block, and no longer one block per
   assert.match(src, /P\.signals/);
   for (const old of ["P.failing", "P.noTokens", "P.stuck", "P.issues", "P.vault"]) assert.ok(!src.includes(old), old);
 });
+
+// ---- v17.1 (K4): each mailbox's outstanding letters, and how many are about a closed task
+test("v17.1: a mailbox's outstanding count, with how many are finished, after the issues line", () => {
+  const d = sample();
+  d.issues = { count: 2, oldest_days: 3 };
+  d.mailboxes = [{ mailbox: "store", count: 124, finished: 118 }, { mailbox: "vault", count: 3, finished: 0 }];
+  const s = H.prepare(d).signals;
+  assert.deepEqual(s.map((x) => [x.kind, x.tone, x.text]), [
+    ["issues", "amber", "issues: 2 letters waiting · the oldest 3 d"],
+    ["mailbox", "amber", "store: 124 waiting · 118 finished (factory mail sweep files them)"],
+    ["mailbox", "", "vault: 3 waiting"]]);
+  d.mailboxes = [];
+  delete d.issues;
+  assert.deepEqual(H.prepare(d).signals, []);
+});

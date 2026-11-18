@@ -26,6 +26,13 @@ CACHE_SECONDS = 60.0
 FLEET_TYPES = ("vault", "orchestrator", "inspector")   # serve every task: measured against the fleet's requirements
 
 
+def goals_from_roadmap(doc):
+    """The Roadmap's goals as Efficiency reads them: the timeline's fields, the requirement count and (v17.1, K1) the
+    card's design score."""
+    keys = ("id", "phase", "title", "started", "accomplished", "req_total", "design")
+    return [{k: g.get(k) for k in keys} for g in (doc.get("goals") or [])]
+
+
 class EfficiencySource:
     def __init__(self, vault, mail, runs, roster, owner, crew, kit, tz, store, clock=time.time, week_start=None,
                  goals=None, upgrades=None, trials=None, export_dir=None):

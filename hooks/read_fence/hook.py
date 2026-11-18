@@ -418,12 +418,18 @@ class Reader:
                           "none runs a program, follows a link or reads a file named in its value" % option)
 
     def judge_vault_check(self, seen):
-        """`factory check vault [path ...] [--json]`, or `factory check vault --ready <goal> [--json]` (v14), and nothing
+        """`factory check vault [path ...] [--json]`, `factory check vault --ready <goal> [--json]` (v14) or `--misses
+        <goal>` (v17.1), and nothing
         else of `factory`; every path inside the vault, and a goal a board ID."""
         if seen.args[:2] != ["check", "vault"]:
             raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault` and no other factory command"
                           % " ".join(seen.args[:2]))
         rest = [a for a in seen.args[2:] if a != "--json"]
+        if "--misses" in rest:                # v17.1 (K1): one goal's ## Misses, built from its notes
+            if rest.count("--misses") != 1 or len(rest) != 2 or not READY_GOAL.fullmatch(rest[1 - rest.index("--misses")]):
+                raise Refusal("VAULT_BASH", "`factory check vault %s`: --misses takes one goal's board ID and no path"
+                              % " ".join(seen.args[2:]))
+            return
         if "--ready" in rest:
             if rest.count("--ready") != 1 or len(rest) != 2 or not READY_GOAL.fullmatch(rest[1 - rest.index("--ready")]):
                 raise Refusal("VAULT_BASH", "`factory check vault %s`: --ready takes one goal's board ID and no path"

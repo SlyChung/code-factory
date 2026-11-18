@@ -42,9 +42,10 @@ move checks as it did before.
 tasks build, every section the review lists (v16.2: a checkbox item, or an item under a heading that starts
 "Sections"), and every contract those sections name ready: ready.goal, ready.after, ready.reviewed, ready.setup,
 ready.requirements, ready.contract, ready.question (a link to an open question, or an open question in
-Questions/<goal>/; a question with a `settled::` line is settled), ready.approved, ready.review, ready.item, ready.listed. The write
-fence runs it on the vault's edit that would open the goal or one of its tasks, and refuses while it reports anything.
-With paths, only the failures in those notes are reported; the whole vault is still read, so their links resolve.
+Questions/<goal>/; a question with a `settled::` line is settled), ready.approved, ready.review, ready.item, ready.listed,
+ready.gaphunt (v17.1: a review with no `## Gap hunt`, while its goal is planned: once working, none is asked). The write fence runs it on the vault's edit that would open the
+goal or one of its tasks, and refuses while it reports anything. With paths, only the failures in those notes are
+reported; the whole vault is still read, so their links resolve.
 Text inside code (``` fences and `spans`) is not read as links, headings or block IDs.
 
 Exit 0 when everything passes, 1 when anything fails, 2 when the settings cannot be read or a path lies outside the
@@ -54,7 +55,6 @@ import datetime
 import json
 import os
 import re
-import subprocess
 import sys
 
 BIN = os.path.dirname(os.path.realpath(__file__))
@@ -318,34 +318,12 @@ class Check:
     def first_committed(self, folder):
         """-> {rel: the day (the project's) its note was first committed}, following moves; {} without a repository."""
         try:
-            r = subprocess.run(["git", "-C", self.vault, "-c", "core.quotePath=false", "log", "--reverse", "-M",
-                                "--format=%x01%ct", "--name-status", "--", folder], capture_output=True, text=True,
-                               timeout=60, env=dict(os.environ, GIT_PAGER="cat", LC_ALL="C"))
-        except (OSError, subprocess.SubprocessError):
-            return {}
-        if r.returncode != 0:
-            return {}
-        try:
             from zoneinfo import ZoneInfo
             zone = ZoneInfo(self.config.timezone)
         except Exception:
             zone = datetime.timezone.utc
-        out, t = {}, None
-        for line in r.stdout.split("\n"):
-            if line.startswith("\x01"):
-                t = float(line[1:])
-                continue
-            parts = line.split("\t")
-            if t is None or len(parts) < 2:
-                continue
-            day = datetime.datetime.fromtimestamp(t, zone).date().isoformat()
-            if parts[0] == "A":
-                out.setdefault(parts[1], day)
-            elif parts[0].startswith("R") and len(parts) == 3:
-                out[parts[2]] = out.pop(parts[1], day)
-            elif parts[0] == "D":
-                out.pop(parts[1], None)
-        return out
+        return {rel: datetime.datetime.fromtimestamp(t, zone).date().isoformat()
+                for rel, t in vn.first_added(self.vault, folder).items()}
 
     # ------------------------------------------------------------------ 3. the board, read as the monitor reads it
     def board(self):
@@ -544,6 +522,35 @@ class Check:
         for note in self.under("Questions"):
             if not note.error:
                 self.typed(note, "question")
+        self.design_gaps()
+
+    def design_gaps(self):
+        """v17.1 (K1): a question note in a working goal's folder is a design gap: `found:` (build or review) and `kind:`
+        (vn.GAP_KINDS), each a finding when missing or unknown; a `found: build` gap its goal's review's `## Misses`
+        does not list is review.misses."""
+        for gid, g in sorted(self.goals.items()):
+            if g.get("state") != "working":
+                continue
+            review = self.notes.get(review_rel(gid))
+            listed = {n for _, _, names in vn.misses_items(review.plain) for n in names} if review is not None else set()
+            for note in self.under("Questions/%s" % gid):
+                if note.error:
+                    continue
+                try:
+                    q = vn.parse_question(note.text)
+                except vn.Malformed:
+                    continue                   # named once, as question.type
+                if q["found"] not in vn.GAP_FOUND:
+                    self.find(note.rel, note.key_line("found") or 1, "question.found",
+                              "found: is %r; a gap in a working goal's folder says found: build or found: review"
+                              % (q["found"] or ""))
+                if q["kind"] not in vn.GAP_KINDS:
+                    self.find(note.rel, note.key_line("kind") or 1, "question.kind",
+                              "kind: is %r, not one of %s" % (q["kind"] or "", ", ".join(vn.GAP_KINDS)))
+                if q["found"] == "build" and note.title not in listed:
+                    self.find(note.rel, 1, "review.misses", "%s does not list it under ## Misses (factory check vault "
+                              "--misses %s prints the section)" % (review_rel(gid) if review is not None else
+                                                                   "no readiness review (%s)" % review_rel(gid), gid))
 
     def typed(self, note, kind):
         try:
@@ -744,8 +751,30 @@ CHECKBOX_RE = re.compile(r"^\s*-\s+\[([ xX])\]\s")
 APPROVED_RE = re.compile(r"^approved::\s*(.*)$")
 
 
-def review_rel(goal):
-    return "Design/%s readiness review.md" % goal
+review_rel = vn.review_rel
+
+
+def misses(config, goal):
+    """v17.1 (K1): a goal's readiness review's `## Misses`, built from its `found: build` question notes, one line each
+    with its kind, in title order, then the hand-written items already there that link none of them, kept as written.
+    -> the section's lines; the vault writes them into the review."""
+    check = Check(config)
+    check.read()
+    built, titles = [], set()
+    for note in check.under("Questions/%s" % goal):
+        if note.error:
+            continue
+        try:
+            q = vn.parse_question(note.text)
+        except vn.Malformed:
+            continue
+        if q["found"] == "build":
+            titles.add(note.title)
+            built.append(vn.misses_line(note.title, q["kind"], q["backfilled"]))
+    review = check.notes.get(review_rel(goal))
+    kept = ["- " + text for _, text, names in vn.misses_items(review.plain if review is not None else [])
+            if not any(n in titles for n in names)]
+    return ["## Misses", ""] + sorted(built) + kept
 
 
 def contract_problems(note):
@@ -938,6 +967,17 @@ class Readiness:
         for line, problem in contract_problems(note):
             self.fail(note.rel, line, "ready.contract", problem)
 
+    def state_on_disk(self, gid):
+        """The goal's state as its note now stands, before the write the fence is judging (its overrides show the goal as
+        the write would leave it, working when the write opens it). None when it cannot be read: then the hunt is asked."""
+        rel = self.check.board_rel.get(gid)
+        note = self.check.notes.get(rel) if rel else None
+        try:
+            with open(note.path, encoding="utf-8") as handle:
+                return vn.parse_goal(handle.read(), gid)["state"]
+        except (OSError, AttributeError, TypeError, vn.Malformed):
+            return None
+
     def ready_review(self, sections, contracts):
         c, gid, rel = self.check, self.goal, review_rel(self.goal)
         note = c.notes.get(rel)
@@ -955,6 +995,12 @@ class Readiness:
             of = None
         if props.get("type") != "review" or of != gid:
             self.fail(rel, 1, "ready.review", "not a review of %s (`type: review`, `goal: \"[[%s]]\"`)" % (gid, gid))
+        # v17.1 (K2), and the review of #22 (item 1): the hunt is a step before a goal opens, so only a goal not yet working
+        # needs it; one already working (opened before v17.1) keeps opening its tasks, its signed review untouched
+        not_open = self.state_on_disk(gid) in (None, "planned")
+        if not_open and not any(re.match(r"^##\s+gap hunt\s*$", line.strip(), re.I) for line in note.plain):
+            self.fail(rel, 0, "ready.gaphunt", "no ## Gap hunt: the steps of method/gap-hunt.md run, and the gaps "
+                      "found per kind")
         listed = set()
         for i, line in enumerate(note.plain):
             m = CHECKBOX_RE.match(line)
@@ -980,15 +1026,28 @@ def ready(config, goal, overrides=None):
     return Readiness(config, goal, overrides).run()
 
 
-USAGE = "usage: factory check vault [path ...] [--json]\n       factory check vault --ready <goal> [--json]"
+USAGE = ("usage: factory check vault [path ...] [--json]\n       factory check vault --ready <goal> [--json]\n"
+         "       factory check vault --misses <goal>")
 
 
 def main(argv, out=sys.stdout, err=sys.stderr):
     """`factory check vault [path ...] [--json]` -> 0 passes, 1 fails, 2 refused (settings, a path, the usage)."""
     import factory_config
-    if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready") for a in argv[1:]):
+    if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready", "--misses") for a in argv[1:]):
         print(USAGE, file=err)
         return 2
+    if "--misses" in argv:                    # v17.1 (K1): one goal's ## Misses, built from its notes
+        rest = [a for a in argv[1:] if a != "--misses"]
+        if argv.count("--misses") != 1 or len(rest) != 1 or not vn.ID_RE.fullmatch(rest[0]):
+            print(USAGE, file=err)
+            return 2
+        try:
+            config = factory_config.load()
+        except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
+            print("factory check vault: cannot read the factory's settings: %s" % problem, file=err)
+            return 2
+        out.write("\n".join(misses(config, rest[0])) + "\n")
+        return 0
     as_json = "--json" in argv
     paths = [a for a in argv[1:] if a != "--json"]
     goal = None
