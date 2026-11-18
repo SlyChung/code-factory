@@ -156,8 +156,8 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 | `hook_dir` | `"<pin_dir>/write_fence"` | `"_tools/write_fence"` today; at C1 ELIOT drops it and takes the default (the installed fence: no agent writes it; the orchestrator's old right is withdrawn) |
 
 Protected from every agent, the orchestrator included (M4): `factory.toml` itself and the kit's `hooks/`
-folder (and, for a pinned fence, the kit checkout's `hooks/` it came from). Since M5 also `hook_dir` and the update window (`ops.update_window`); the orchestrator's exception
-is only other agents' settings and roots. The policy file is gone: the lanes are `[agents.*]`. While an
+folder (and, for a pinned fence, the kit checkout's `hooks/` it came from). Since M5 also `hook_dir` and the update window (`ops.update_window`); since v17.5 the
+orchestrator has no exception: it writes no agent's settings, page or rules, its own included. The policy file is gone: the lanes are `[agents.*]`. While an
 update window is open, the millwright may write exactly the files it lists (docs/upgrade-toml.md).
 
 ## `[gate]` (usage gate)
