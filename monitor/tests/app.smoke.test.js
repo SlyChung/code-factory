@@ -115,6 +115,7 @@ async function boot(mutate, opts) {
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
   if (opts.reduced !== undefined) sandbox.matchMedia = (q) => ({ matches: !!opts.reduced && /reduce/.test(q) });
+  if (opts.width !== undefined) sandbox.innerWidth = opts.width;      // v17.5 (K3): the mail graph's list under 720 px
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(POISON_DATE, sandbox);
@@ -124,6 +125,7 @@ async function boot(mutate, opts) {
   vm.runInContext(rd("board-logic.js"), sandbox);
   vm.runInContext(rd("board.js"), sandbox);
   vm.runInContext(rd("roadmap.js"), sandbox);
+  vm.runInContext(rd("mailgraph-logic.js"), sandbox);
   vm.runInContext(rd("app.js"), sandbox);
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
@@ -1472,28 +1474,6 @@ test("item 7: the LOOP and Others owe cards hide when there is nothing to show",
   assert.deepEqual(cls(ids["body-lanes"], "card").map((c) => c.className), ["card w", "card mb"]);
 });
 
-test("item 7: Mail opens with who is waiting on whom: the ledger, its words and the phone list", async () => {
-  const { ids } = await boot(asMerged, { hash: "#/mail/msg-0412" });
-  const b = ids["body-mail"], g = cls(b, "waits")[0];
-  assert.equal(g.getAttribute("id"), "waits");
-  assert.equal(b.children[0], g, "the panel sits at the top of Mail");
-  assert.equal(cls(g, "ws")[0].textContent, "6 agents · 9 letters owed a reply · oldest 1d 2h · 1 loop: vault ⇄ orchestrator");
-  const nodes = cls(g, "node");
-  assert.equal(nodes.length, 12);
-  assert.deepEqual(nodes.filter((n) => n.tag === "a").map((n) => [cls(n, "n")[0].textContent, n.getAttribute("href")]),
-    [["amelia", "#/mail/msg-0412"]]);
-  assert.equal(nodes.filter((n) => /\blp\b/.test(n.className)).length, 4);
-  assert.equal(text(nodes.find((n) => cls(n, "n")[0].textContent === "graph")), "graphmemory");
-  assert.equal(g.all((n) => (n.getAttribute("class") || "").indexOf("e ") === 0).length, 8);
-  assert.deepEqual(cls(g, "el").filter((n) => n.tag === "a").map((n) => n.getAttribute("href")), ["#/mail/msg-0412", "#/mail/msg-0415"]);
-  assert.equal(cls(g, "brk").length, 1);
-  assert.equal(cls(g, "wrow").length, 7);
-  assert.equal(cls(g, "wfoot")[0].textContent, "Not waiting on a reply: pipeworks · sandpit · trove");
-  assert.match(cls(g, "ledger")[0].getAttribute("aria-label"), /^Who is waiting on whom\. vault waits on claude_sigma, 1 letter · 4h 20m\./);
-  assert.equal(cls(g, "wnone")[0].hidden, true);
-  assert.deepEqual(items(ids).map((n) => cls(n, "tag")[0].textContent), ["question", "review · reply owed", "design brief · reply owed"]);
-});
-
 test("item 7: with sources.letters failing there are no chips, no bands, no loop cards, and Mail says why", async () => {
   const { ids } = await boot((s) => { asMerged(s); s.sources.letters = { ok: false, error: "no correspondence directory" }; }, { hash: "#/mail" });
   for (const v of ["body-strips", "body-wall", "body-lanes"]) assert.equal(cls(ids[v], "aw").length, 0, v);
@@ -1887,108 +1867,147 @@ test("v15 K9: History's 4 weeks and All read daily bins; All starts at the first
 });
 
 // v16.1 (K1): old letters behind a toggle, its state remembered in this browser (and nothing breaks without storage)
-const asStale = (s) => { asMerged(s); const p = s.agents.find((a) => a.id === "parcels"); p.awaiting[0].since = "2026-09-29T08:00:00-04:00"; };
+// ---------------------------------------------------------------- v17.5 (K3): Mail between agents
+// The snapshot's mail_edges (the collector's: counts and times only) for the toy factory, at the sample's now.
+const NOW_MS = Date.parse(snapshot.now);
+const ago = (min) => new Date(NOW_MS - min * 60000).toISOString();
+const lt = (min, unread) => ({ t: ago(min), unread: !!unread, owed: true });
+const mailEdge = (from, to, letters) => ({ from, to, count: letters.length, unread: letters.filter((l) => l.unread).length,
+  read: letters.filter((l) => !l.unread).length, owed: letters.length, oldest: letters[0].t,
+  oldest_unread: (letters.find((l) => l.unread) || {}).t || null, letters });
+const withEdges = (s) => {
+  s.mail_edges = [
+    mailEdge("orchestrator", "pipeworks", [lt(37), lt(30), lt(20, true), lt(10), lt(9), lt(8), lt(7), lt(6), lt(2, true)]),
+    mailEdge("orchestrator", "sandpit", [lt(2, true)]),
+    mailEdge("vault", "amelia", [lt(60 * 30)]),
+    mailEdge("parcels", "vault", [lt(90, true)]),
+  ];
+};
+const withOld = (s) => { withEdges(s); s.mail_edges.push(mailEdge("trove", "graph", [lt(60 * 24 * 9)])); };
+// SVG nodes carry their class as an attribute
+const scls = (n, c) => n.all((x) => (x.getAttribute("class") || x.className || "").split(" ").includes(c));
+const mgPanel = (ids) => cls(ids["body-mail"], "waits")[0];
+const nodeOf = (g, name) => scls(g, "mg-n").find((n) => scls(n, "mg-name")[0].textContent === name);
+const onNames = (g) => scls(g, "mg-n").filter((n) => /\bon\b/.test(n.getAttribute("class"))).map((n) => scls(n, "mg-name")[0].textContent).sort();
+const tracing = (g) => /\btracing\b/.test(scls(g, "mg-svg")[0].getAttribute("class"));
+const mgStore = () => { const saved = {}; return { saved, getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); }, removeItem: (k) => { delete saved[k]; } }; };
 
-test("v16.1: letters older than 7 days are hidden behind show all, which is remembered", async () => {
-  const saved = {};
-  const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
-  const { ids } = await boot(asStale, { hash: "#/mail", storage });
-  const g = cls(ids["body-mail"], "waits")[0];
-  assert.match(cls(g, "ws")[0].textContent, / · 2 older than 7 days hidden$/);
-  assert.equal(cls(g, "wrow").length, 6, "parcels → claude_alpha is hidden, on the phone list too");
+test("v17.5 K3: Mail opens with the mail graph: every agent a node, a link per open pair, the strip under it", async () => {
+  const { ids } = await boot(withEdges, { hash: "#/mail" });
+  const b = ids["body-mail"], g = mgPanel(ids);
+  assert.equal(b.children[0], g, "the panel sits at the top of Mail");
+  assert.equal(cls(g, "wk")[0].textContent, "Mail between agents");
+  assert.equal(scls(g, "mg-n").length, 10, "the owner and the toy factory's nine agents");
+  assert.equal(scls(g, "mg-l").length, 4);
+  assert.deepEqual(scls(g, "mg-c").map((c) => c.textContent), ["1", "1", "9", "1"]);
+  assert.match(nodeOf(g, "amelia").getAttribute("class"), /\baccent\b/, "the owner's node while anything waits on them");
+  assert.match(nodeOf(g, "trove").getAttribute("class"), /\bdim\b/, "no link: dim");
+  assert.match(nodeOf(g, "vault").getAttribute("transform"), /^translate\([\d.]+ [\d.]+\)$/);
+  assert.equal(scls(g, "mg-l").filter((l) => /\bred\b/.test(l.getAttribute("class"))).length, 1, "vault → amelia, 30 h");
+  assert.equal(scls(g, "mg-dot").length, 3, "a dot on each link holding an unread letter");
+  assert.match(cls(g, "mg-strip")[0].textContent, /orchestrator: 9 to pipeworks \(2 unread, 7 read, oldest 37 m\) · 1 to sandpit \(unread 2 m\)/);
+  assert.deepEqual(cls(g, "mg-sl").map((a) => [a.textContent, a.getAttribute("href")]), [["1 to amelia (read, oldest 1 d)", "#/mail"]]);
+  assert.match(scls(g, "mg-svg")[0].getAttribute("aria-label"), /^Mail between agents\. /);
+  assert.equal(cls(g, "ws")[0].textContent, "4 links · 12 letters open");
+  assert.doesNotMatch(text(g), /\.md\b/, "counts and times only");
+});
+
+test("v17.5 K3: with reduced motion the graph is drawn still: no travelling dot", async () => {
+  const { ids } = await boot(withEdges, { hash: "#/mail", reduced: true });
+  assert.equal(scls(mgPanel(ids), "mg-dot").length, 0);
+  assert.equal(scls(mgPanel(ids), "mg-l").length, 4);
+});
+
+test("v17.5 K3: letters older than 7 days stay behind show all, which is remembered", async () => {
+  const store = mgStore();
+  const { ids } = await boot(withOld, { hash: "#/mail", storage: store });
+  const g = mgPanel(ids);
+  assert.equal(scls(g, "mg-l").length, 4);
+  assert.match(cls(g, "ws")[0].textContent, / · 1 older than 7 days hidden$/);
   const t = cls(g, "wall-t")[0];
   assert.equal(t.textContent, "show all");
   t.fire("click");
-  assert.equal(saved["fleet.waits.all"], "1");
-  assert.equal(cls(g, "wrow").length, 7);
+  assert.equal(store.saved["fleet.waits.all"], "1");
+  assert.equal(scls(g, "mg-l").length, 5);
   assert.equal(t.textContent, "hide older");
-  assert.doesNotMatch(cls(g, "ws")[0].textContent, /hidden/);
-  const again = await boot(asStale, { hash: "#/mail", storage });
-  assert.equal(cls(cls(again.ids["body-mail"], "waits")[0], "wrow").length, 7, "remembered in this browser");
+  const again = await boot(withOld, { hash: "#/mail", storage: store });
+  assert.equal(scls(mgPanel(again.ids), "mg-l").length, 5, "remembered in this browser");
 });
 
-test("v16.1: with no storage the toggle still works, and a panel with everything hidden says so in one line", async () => {
-  const broken = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
-  const { ids } = await boot((s) => { asStale(s); s.agents.forEach((a) => { if (a.awaiting) a.awaiting.forEach((e) => { e.since = "2026-09-20T08:00:00-04:00"; }); }); },
-    { hash: "#/mail", storage: broken });
-  const g = cls(ids["body-mail"], "waits")[0];
-  const note = cls(g, "wnone")[0];
-  assert.equal(note.hidden, false);
-  assert.match(note.textContent, /^All 9 owed letters are older than 7 days: show all to see them\.$/);
-  cls(g, "wall-t")[0].fire("click");
-  assert.equal(note.hidden, true);
-  assert.equal(cls(g, "wrow").length, 7);
-});
-
-// v16.1 (K3): trace one agent's lines: pointing highlights, a click pins, Escape, a second click or empty space clears;
-// the header reads the node's totals; the phone list filters to a tapped name
-const nodeNamed = (g, name, side) => cls(g, "node").filter((n) => cls(n, "n")[0].textContent === name)[side === "right" ? 1 : 0];
-const onIds = (g) => [...new Set(cls(g, "node").filter((n) => /\bon\b/.test(n.className)).map((n) => cls(n, "n")[0].textContent))].sort();
-
-test("v16.1 K3: pointing at a node traces its lines; a click pins it; Escape, a second click or empty space clears it", async () => {
-  const { ids, sandbox } = await boot(asMerged, { hash: "#/mail" });
-  const g = cls(ids["body-mail"], "waits")[0], led = cls(g, "ledger")[0];
-  assert.doesNotMatch(led.className, /tracing/);
-  nodeNamed(g, "dragline").fire("mouseenter");
-  assert.match(led.className, /\btracing\b/);
-  assert.deepEqual(onIds(g), ["claude_sigma", "dragline"]);
-  assert.equal(cls(g, "el").filter((n) => /\bon\b/.test(n.className)).length, 1, "its one label");
-  assert.match(cls(g, "ws")[0].textContent, /^dragline · waiting on 1 · 1 letter · oldest 41m$/);
-  nodeNamed(g, "dragline").fire("mouseleave");
-  assert.doesNotMatch(led.className, /tracing/);
-  nodeNamed(g, "vault").fire("click");
-  nodeNamed(g, "vault").fire("mouseleave");
-  assert.deepEqual(onIds(g), ["claude_sigma", "orchestrator", "vault"], "pinned: it stays when the pointer leaves");
-  assert.equal(nodeNamed(g, "vault").getAttribute("tabindex"), "0", "every node is focusable");
-  nodeNamed(g, "graph").fire("click");
-  assert.deepEqual(onIds(g), ["graph", "trove"], "another node moves the pin");
+test("v17.5 K3: pointing at a node traces its links, a click pins it; Escape or empty space clears; a link traces itself", async () => {
+  const { ids, sandbox } = await boot(withEdges, { hash: "#/mail" });
+  const g = mgPanel(ids), s = scls(g, "mg-svg")[0];
+  assert.equal(tracing(g), false);
+  nodeOf(g, "sandpit").fire("mouseenter");
+  assert.equal(tracing(g), true);
+  assert.deepEqual(onNames(g), ["orchestrator", "sandpit"]);
+  assert.equal(cls(g, "mg-strip")[0].textContent, "orchestrator: 1 to sandpit (unread 2 m)");
+  nodeOf(g, "sandpit").fire("mouseleave");
+  assert.equal(tracing(g), false);
+  nodeOf(g, "vault").fire("click");
+  nodeOf(g, "vault").fire("mouseleave");
+  assert.deepEqual(onNames(g), ["amelia", "parcels", "vault"], "pinned: it stays when the pointer leaves");
+  assert.equal(nodeOf(g, "vault").getAttribute("tabindex"), "0");
   sandbox.winListeners.keydown.forEach((f) => f({ key: "Escape" }));
-  assert.doesNotMatch(led.className, /tracing/);
-  nodeNamed(g, "graph").fire("click");
-  nodeNamed(g, "graph").fire("click");
-  assert.doesNotMatch(led.className, /tracing/, "the same node again clears it");
-  nodeNamed(g, "graph").fire("click");
-  led.fire("click", { target: led });
-  assert.doesNotMatch(led.className, /tracing/, "a click on empty space clears it");
-  nodeNamed(g, "graph").fire("focus");
-  assert.match(led.className, /tracing/, "focus highlights as pointing does");
-  nodeNamed(g, "graph").fire("keydown", { key: "Enter" });
-  nodeNamed(g, "graph").fire("blur");
-  assert.deepEqual(onIds(g), ["graph", "trove"], "Enter pinned it");
+  assert.equal(tracing(g), false);
+  nodeOf(g, "vault").fire("click");
+  s.fire("click", { target: s });
+  assert.equal(tracing(g), false, "a click on empty space clears it");
+  scls(g, "mg-l").find((l) => l._key === "parcels>vault").fire("mouseenter");
+  assert.deepEqual(onNames(g), ["parcels", "vault"]);
+  assert.equal(cls(g, "mg-strip")[0].textContent, "parcels: 1 to vault (unread 1 h)");
 });
 
-test("v16.1 K3: pointing at an edge's label traces that edge and its two ends", async () => {
-  const { ids } = await boot(asMerged, { hash: "#/mail" });
-  const g = cls(ids["body-mail"], "waits")[0];
-  const label = cls(g, "el").find((n) => n.textContent === "1 letter · 56m");
-  label.fire("mouseenter");
-  assert.deepEqual(onIds(g), ["graph", "trove"]);
-  assert.equal(cls(g, "ws")[0].textContent, "graph → trove · 1 letter · 56m");
+test("v17.5 K3: under 720 px the list, one row per link, the oldest first; on a desktop the switch, remembered", async () => {
+  const phone = await boot(withEdges, { hash: "#/mail", width: 600 });
+  const g = mgPanel(phone.ids);
+  assert.equal(cls(g, "mg-plot")[0].style.display, "none");
+  assert.equal(cls(g, "mg-sw")[0].style.display, "none", "no switch on a phone");
+  assert.deepEqual(cls(g, "wrow").map((r) => text(r)), ["vault → amelia1 · read · 1 d", "parcels → vault1 · unread · 1 h",
+    "orchestrator → pipeworks9 · 2 unread · 7 read · 37 m", "orchestrator → sandpit1 · unread · 2 m"]);
+  const store = mgStore();
+  const desk = await boot(withEdges, { hash: "#/mail", width: 1280, storage: store });
+  const d = mgPanel(desk.ids);
+  assert.equal(cls(d, "mg-list")[0].style.display, "none");
+  cls(d, "mg-v").find((b) => b.textContent === "list").fire("click");
+  assert.equal(store.saved["fleet.mail.view"], "list");
+  assert.equal(cls(d, "wrow").length, 4);
+  const again = await boot(withEdges, { hash: "#/mail", width: 1280, storage: store });
+  assert.equal(cls(mgPanel(again.ids), "mg-plot")[0].style.display, "none", "remembered in this browser");
 });
 
-test("v16.1 K3: a pinned node keeps its hidden edges hidden, and says how many letters are", async () => {
-  const staleDragline = (s) => { asMerged(s); s.agents.find((a) => a.id === "dragline").awaiting[0].since = "2026-09-29T08:00:00-04:00"; };
-  const { ids } = await boot(staleDragline, { hash: "#/mail" });
-  const g = cls(ids["body-mail"], "waits")[0];
-  const sigma = cls(g, "node").find((n) => cls(n, "n")[0].textContent === "claude_sigma");
-  sigma.fire("click");
-  assert.equal(cls(g, "ws")[0].textContent, "claude_sigma · owed by 1 · 1 letter · oldest 4h 20m · 1 older hidden");
-  assert.deepEqual(onIds(g), ["claude_sigma", "vault"], "dragline's edge stays hidden while claude_sigma is pinned");
+test("v17.5 K3: a dragged node stays where it is left, remembered; reset layout forgets", async () => {
+  const store = mgStore();
+  const { ids } = await boot(withEdges, { hash: "#/mail", storage: store });
+  const g = mgPanel(ids), s = scls(g, "mg-svg")[0];
+  nodeOf(g, "trove").fire("pointerdown");
+  s.fire("pointermove", { clientX: 100, clientY: 10 });
+  s.fire("pointerup");
+  const kept = JSON.parse(store.saved["fleet.mail.places"]);
+  assert.deepEqual(Object.keys(kept), ["trove"]);
+  assert.equal(kept.trove.x, 100);
+  assert.match(nodeOf(g, "trove").getAttribute("transform"), /^translate\(100\.0 /);
+  const reset = cls(g, "mg-reset")[0];
+  assert.notEqual(reset.style.display, "none");
+  reset.fire("click");
+  assert.equal(store.saved["fleet.mail.places"], undefined, "forgotten");
+  const broken = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); }, removeItem() { throw new Error("blocked"); } };
+  const b = await boot(withEdges, { hash: "#/mail", storage: broken });
+  nodeOf(mgPanel(b.ids), "trove").fire("pointerdown");
+  scls(mgPanel(b.ids), "mg-svg")[0].fire("pointermove", { clientX: 50, clientY: 5 });
+  scls(mgPanel(b.ids), "mg-svg")[0].fire("pointerup");
+  assert.match(nodeOf(mgPanel(b.ids), "trove").getAttribute("transform"), /^translate\(50\.0 /, "a storage that throws is no place to keep it");
 });
 
-test("v16.1 K3: the phone list filters to a tapped name, with show everyone", async () => {
-  const { ids } = await boot(asMerged, { hash: "#/mail" });
-  const g = cls(ids["body-mail"], "waits")[0];
-  assert.equal(cls(g, "wrow").length, 7);
-  const name = cls(g, "wn").find((b) => b.textContent === "claude_sigma");
-  name.fire("click");
-  assert.deepEqual(cls(g, "wrow").map((r) => cls(r, "l")[0].textContent), ["vault → claude_sigma", "dragline → claude_sigma"]);
-  const back = cls(g, "wlf")[0];
-  assert.equal(back.hidden, false);
-  assert.match(back.textContent, /claude_sigma.*show everyone/);
-  cls(back, "wn-all")[0].fire("click");
-  assert.equal(cls(g, "wrow").length, 7);
-  assert.equal(back.hidden, true);
+test("v17.5 K3: a mail_edges event redraws the links", async () => {
+  const h = await bootEs({ hash: "#/mail" });
+  await h.settle();
+  const g = mgPanel(h.ids);
+  assert.equal(scls(g, "mg-l").length, 0);
+  assert.equal(cls(g, "ws")[0].textContent, "No mail open between agents.");
+  const s = {}; withEdges(s);
+  h.es().emit("mail_edges", { mail_edges: s.mail_edges });
+  assert.equal(scls(g, "mg-l").length, 4);
 });
 
 // ---------------------------------------------------------------- v16.6 (K1): one snapshot, one meaning per word

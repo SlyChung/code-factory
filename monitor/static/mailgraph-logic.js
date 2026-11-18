@@ -8,7 +8,8 @@
   var VIEW_KEY = "fleet.mail.view", PLACES_KEY = "fleet.mail.places";
   var LIST_BELOW = 720;                                     // px: under this the panel shows the list
   var R = 22;                                               // a node's radius, px (the owner's 26)
-  var WIDTH = { base: 1.5, per: 1, cap: 7 };                // a link's stroke: 1.5 px for one letter, +1 a letter, to 7
+  var WIDTH = { base: 1.5, per: 1, cap: 7 };
+  var LABEL = 22;                                           // px under a node for its name                // a link's stroke: 1.5 px for one letter, +1 a letter, to 7
 
   function ms(iso) { var t = Date.parse(iso); return isNaN(t) ? null : t; }
   function num(v, d) { return typeof v === "number" && isFinite(v) ? v : d; }
@@ -189,7 +190,7 @@
       }
       N.forEach(function (n) {
         n.x = Math.max(n.r, Math.min(s.w - n.r, n.x));
-        n.y = Math.max(n.r, Math.min(s.h - n.r, n.y));
+        n.y = Math.max(n.r, Math.min(s.h - n.r - LABEL, n.y));   // its name sits under it
       });
     }
   }
