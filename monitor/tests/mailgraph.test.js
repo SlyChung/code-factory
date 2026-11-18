@@ -169,7 +169,7 @@ test("after it settles only a drift of a few pixels; none under reduced motion",
 test("the strip says each link's counts and ages, counts and times only", () => {
   const g = G.graph(firstFactory(), NOW);
   assert.equal(G.stripText(g, { node: "orchestrator" }),
-    "orchestrator: 9 to pipelines (2 unread, 7 read, oldest 37 m) · 1 to sandpit (unread 2 m)".replace("pipelines", "pipeworks"));
+    "orchestrator: 9 to pipeworks (2 unread, 7 read, oldest 37 m) · 1 to sandpit (unread 2 m)");
   const into = G.strip(g, { node: "amelia" });
   assert.deepEqual(into, [{ from: "vault", parts: [{ text: "1 to amelia (read, oldest 1 d)", href: "#/mail" }] }]);
   assert.equal(G.stripText(g, { edge: "parcels>vault" }), "parcels: 1 to vault (unread 1 h)");
