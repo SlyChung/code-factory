@@ -534,6 +534,16 @@ class MillwrightReadLimits(ReadFence):
         err = self.refused("millwright", "Read", {"file_path": self.P("data/primary/ledger.csv")}, "MILLWRIGHT_READS")
         self.assertIn("report the fault as needing that read", err)
 
+    def test_a_search_refused_says_how_to_go_on(self):
+        """The review of #25 (item 5): a search refused for a secret somewhere under its folder says to name the files
+        or search a folder that holds no secret, not to report a fault."""
+        for tool, inp in (("Grep", {"pattern": "x", "path": self.P("factory")}),
+                          ("Bash", {"command": "grep -r x %s" % self.P("factory")})):
+            with self.subTest(tool=tool):
+                err = self.refused("millwright", tool, inp, "MILLWRIGHT_READS")
+                self.assertIn("name the files you need, or search a folder that holds no secret", err)
+                self.assertNotIn("report the fault", err)
+
     def test_the_orchestrator_and_the_inspector_unchanged(self):
         with open(self.toml, "a") as h:
             h.write('\n[agents.orchestrator]\ntype = "orchestrator"\ndir = "factory/orchestrator"\n'

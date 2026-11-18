@@ -296,12 +296,13 @@ class Reader:
 
     def judge_millwright(self, path, recursive, content):
         """v17.4 (K5): data_dir, the session transcripts and secrets, refused to the millwright."""
-        why = None
+        why, search = None, False
         if under(path, self.data) or under(path, self.transcripts):
             why = "%s is under %s" % (path, self.data if under(path, self.data) else self.transcripts)
         elif never_served.secret_name(os.path.basename(path)):
             why = "%s is a secret by the mailroom's never-served names" % path
         elif recursive and content:
+            search = True
             for base in (self.data, self.transcripts):
                 if under(base, path) and os.path.exists(base):
                     why = "%s holds %s" % (path, base)
@@ -317,6 +318,9 @@ class Reader:
                     if hit:
                         why = "%s holds %s, a secret by the mailroom's never-served names" % (path, os.path.join(top, hit))
                         break
+        if why and search:          # the review of #25 (item 5): a search refused says how to go on
+            raise Refusal("MILLWRIGHT_READS", "%s. Do not search it whole: name the files you need, or search a folder "
+                          "that holds no secret" % why)
         if why:
             raise Refusal("MILLWRIGHT_READS", "%s. Do not read it: report the fault as needing that read, in your "
                           "report's \"what you could not check\"" % why)
