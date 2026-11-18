@@ -252,6 +252,7 @@ conversion; the explicit project form still runs on 3.10.
 | `handled` | true (v15.2: the Mail screen's Handled button moves the owner's letter to his `handled/`; false answers 403) | true |
 | `reply_max_chars` | 8000 (v17.1: the Mail screen's Reply box, under the same switch as `handled`: a reply's body is at most this many characters; one POST writes it into the sender's mailbox with the mailroom's writer, pokes the sender and, ticked by default, files the letter) | 8000 |
 | `waiting_stale_days` | 7 (v16.1: the Mail screen's waiting graph hides an edge whose oldest letter is older than this many days, behind a "show all" toggle) | 7 |
+| `mail_old_hours` | 24 (v17.5: the Mail screen's mail graph draws a link red when its oldest letter is older than this many hours) | 24 |
 | `public_host` | unset (v16.4: one more host the collector answers, through Tailscale Serve, the server's full MagicDNS name: a host name, no scheme, port or path; the collector still binds 127.0.0.1) | unset |
 | `device_days` | 90 (v16.4: a new remembered device's lifetime: a whole number of days from 1 to 3650, or `"never"`; anything else is refused) | 90 |
 

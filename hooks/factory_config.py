@@ -124,6 +124,8 @@ DEFAULTS = {
         "reply_max_chars": 8000,
         # v16.1 (K1): the waiting graph hides an edge whose oldest letter is older than this many days (a toggle shows it)
         "waiting_stale_days": 7,
+        # v17.5 (K3): the mail graph draws a link red when its oldest letter is older than this many hours
+        "mail_old_hours": 24,
         # v16.4: one more host the collector answers, through Tailscale Serve (unset: localhost only); a new device's
         # lifetime, a whole number of days from 1 to 3650 or "never"
         "public_host": None,

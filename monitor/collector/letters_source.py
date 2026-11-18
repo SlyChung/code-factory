@@ -45,6 +45,7 @@ def verdict_of(values):
     v = " ".join(re.sub(r"[`*_]", "", str(values[0])).split()).strip().rstrip(".").strip().lower()
     return v if v in VERDICTS else "bad"
 READ_KEYS = ("unread", "read", "unread_since", "read_since")
+MAX_EDGE_LETTERS = 200         # v17.5 (K3): per mail-graph link, the letters whose times are sent (the counts are whole)
 SITE_READS = object()          # LettersSource's default: the factory's record of first reads (site.SITE.reads)
 MAX_READS = 4 * 1024 * 1024    # bytes of the record read; past this the newest are not seen (the scan never fails on it)
 
@@ -457,13 +458,51 @@ class LettersSource:
                         r[k] = self._iso(r[k])
         asks = {L.rel: verdicts[L.rel] == "owed" for L in letters if L.mailbox == owner and not L.handled
                 and L.mailbox in watched}
+        mail_edges = self._mail_edges(letters, watched, verdicts, first, reads, reader, brd)
         return {"mailboxes": watched, "asks": asks, "verdicts": verdicts, "loops": find_loops(edges, self.roster),
+                "mail_edges": mail_edges,
                 "awaiting": {a: [{k: r[k] for k in ("to", "count", "since", "oldest_file") + READ_KEYS if k in r}
                                  for r in rows] for a, rows in awaiting.items()},
                 "edges": [dict(e, **{k: self._iso(e[k]) for k in ("since", "unread_since", "read_since")
                                      if e.get(k) is not None}) for e in edges],
                 "fleet": {a: [{k: r[k] for k in ("to", "count", "since", "oldest_id") + READ_KEYS if k in r}
                               for r in rows] for a, rows in awaiting.items()}}
+
+    def _mail_edges(self, letters, watched, verdicts, first, reads, reader, brd):
+        """v17.5 (K3): the mail graph's links. Per (from, to), the letters open between them: at the top of a watched
+        mailbox, not answered or superseded, not about a closed task (v17.1's function, as in _verdict), a notice
+        included. `to` is the mailbox's agent; the kit's own letters and an agent's to itself are no link. Counts and
+        times only: per letter its time and two flags, never a name."""
+        owner = site.SITE.owner
+        groups = {}
+        for L in letters:
+            if L.handled or L.mailbox not in watched or L.sender is None:
+                continue
+            if verdicts.get(L.rel) in ("answered", "superseded", "closed_task", "handled"):
+                continue
+            to = reader.get(L.mailbox, L.mailbox)
+            frm = owner if (L.for_owner or L.sender == owner) else L.sender
+            if frm == to or frm == site.KIT_SENDER:
+                continue
+            if (L.mailbox != owner and brd is not None
+                    and _mailclosed().closed_named(L.about[0], L.about[1], brd, site.SITE.wo_prefix)):
+                continue
+            groups.setdefault((frm, to), []).append(L)
+        out = []
+        for (frm, to), ls in groups.items():
+            ls.sort(key=lambda L: (first[L.rel], L.name))
+            unread = (lambda L: (to, L.name) not in reads) if reads is not None else (lambda L: None)
+            rows = [{"t": self._iso(first[L.rel]), "unread": unread(L), "owed": verdicts.get(L.rel) == "owed"}
+                    for L in ls[:MAX_EDGE_LETTERS]]
+            todo = [L for L in ls if unread(L)] if reads is not None else []
+            out.append({"from": frm, "to": to, "count": len(ls),
+                        "unread": len(todo) if reads is not None else None,
+                        "read": len(ls) - len(todo) if reads is not None else None,
+                        "owed": sum(1 for L in ls if verdicts.get(L.rel) == "owed"),
+                        "oldest": self._iso(first[ls[0].rel]),
+                        "oldest_unread": self._iso(first[todo[0].rel]) if todo else None, "letters": rows})
+        out.sort(key=lambda e: (e["oldest"], e["from"], e["to"]))
+        return out
 
     def _verdict(self, L, by_box, first, brd=None):
         owner = site.SITE.owner
@@ -495,7 +534,7 @@ class LettersSource:
 
 
 def empty(watched):
-    return {"mailboxes": sorted(watched), "awaiting": {}, "asks": {}, "verdicts": {}, "edges": [], "loops": [],
+    return {"mailboxes": sorted(watched), "awaiting": {}, "asks": {}, "verdicts": {}, "edges": [], "loops": [], "mail_edges": [],
             "fleet": {}, "letters": 0, "skipped": 0}
 
 
