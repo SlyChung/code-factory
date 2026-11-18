@@ -1795,10 +1795,32 @@ def v17_4_waiting():
     W("v17.4 a letter to issues stays at its top", "builders", P("correspondence/issues/2026-11-18-builders-y.md"), 0)
 
 
+def v17_5_page_delete():
+    """The review of #25 (item 2): an agent's delete or move of a page holding the kit's block is refused, and of the
+    millwright's page (its CLAUDE.md would import nothing, so it would run with no charter): retiring an agent is the
+    owner's command. A page with no block yet is the vault's as before."""
+    begin = "<!-- factory: the kit's block. The owner's commands write it; no agent edits these lines. -->"
+    end = "<!-- factory: end of the kit's block -->"
+    page = "# builders\n\n## This factory\n\n%s\n| **Kit** | `kit`, release v17.4 |\n%s\n\n## Own\n\nThe clock.\n" % (begin, end)
+    for stem in ("builders", "millwright"):
+        touch(ROOTS + "/%s.md" % stem, page.replace("builders", stem))
+    touch(ROOTS + "/readers.md", "# readers\n\nA page from before v17.4: no block yet.\n")
+    bp, mp, rp = P(ROOTS + "/builders.md"), P(ROOTS + "/millwright.md"), P(ROOTS + "/readers.md")
+    os.makedirs(P(VAULT_DIR + "/attic"), exist_ok=True)
+    for a in (VAULT, "orchestrator"):
+        B("v17.5 rm of a page holding the block", a, "rm %s" % bp, 2, "ROOT_BLOCK")
+        B("v17.5 nor a move away", a, "mv %s %s" % (bp, P(VAULT_DIR + "/attic/builders.md")), 2, "ROOT_BLOCK")
+        B("v17.5 nor git rm", a, "git -C %s rm -q %s" % (P(VAULT_DIR), bp), 2, "ROOT_BLOCK")
+        B("v17.5 nor the millwright's page", a, "rm -f %s" % mp, 2, "ROOT_BLOCK")
+        B("v17.5 nor its folder whole", a, "rm -rf %s" % P(ROOTS), 2, "ROOT_BLOCK")
+    B("v17.5 the millwright neither, its own page", "millwright", "rm %s" % mp, 2, "ROOT_BLOCK")
+    B("v17.5 a page with no block yet: the vault's, as before", VAULT, "mv %s %s" % (rp, P(VAULT_DIR + "/attic/readers.md")), 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

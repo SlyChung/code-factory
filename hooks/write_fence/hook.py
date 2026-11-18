@@ -55,7 +55,7 @@ RULES = {
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
     "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
-    "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4)",
+    "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
     "DECISION_BY": "every decision note says who decided: the vault's Write of a new note in <vault>/Decisions/ carries `by:` in its front matter, and no Write or Edit removes it (a Bash write is not judged on its content: the vault's charter carries the rule)",
@@ -581,9 +581,18 @@ class Fence:
     def judge_page_bash(self, raw, op):
         """A Bash write to a page holding the kit's block, or to the millwright's page: the fence cannot read what it
         puts there."""
-        if op not in ("write", "create", "modify") or not getattr(self, "roots_dir", None):
+        if op not in ("write", "create", "modify", "delete") or not getattr(self, "roots_dir", None):
             return
         literal, real = self.resolve(raw)
+        roots = os.path.realpath(self.roots_dir)
+        if op == "delete" and self.under(roots, real):     # the review of #25 (item 2): the pages' folder, or one holding it,
+            try:                                           # deleted or moved whole
+                names = sorted(n for n in os.listdir(roots) if n.endswith(".md"))
+            except OSError:
+                names = []
+            for name in names:
+                self.judge_page_bash(os.path.join(roots, name), op)
+            return
         kind = self.page_of(real)
         if kind is None:
             return
@@ -597,6 +606,10 @@ class Fence:
                 return
             except (OSError, UnicodeDecodeError, ob.Malformed):
                 pass
+        if op == "delete":          # the review of #25 (item 2): rm, a move away, git rm
+            raise Refusal("ROOT_BLOCK", "%s is %s; no agent deletes or moves it (retiring an agent is the owner's "
+                          "command); lane missed: none" % (real, "the millwright's page, which its CLAUDE.md imports"
+                                                           if kind == "millwright" else "an agent's page holding the kit's block"))
         raise Refusal("ROOT_BLOCK", "%s is an agent's page holding the kit's block; lane missed: the Write or Edit tool, "
                       "whose new text the fence can read" % real)
 
