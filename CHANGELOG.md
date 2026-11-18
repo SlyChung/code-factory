@@ -54,8 +54,8 @@ an empty `closes`.
     first pass) unless the sweep's old-name rule moved it. A letter the agent has read is its to finish and file. The
     poke says "N unread letters: <slug>".
   - **One letter a pass, from `factory`:** the newly stuck letters, a line per agent and letter (name, age, pokes).
-    `factory` is the kit's own sender; `file_letter` stays the owner's for his commands, with a `sender` argument for
-    the watcher. Health's counts and the Efficiency records (so the base measures) never count it.
+    `factory` is the kit's own sender; `file_letter` signs the owner's commands as before, with a `sender` argument
+    for the watcher. Health's counts and the Efficiency records (so the base measures) never count it.
   - **Health's "Mail nobody serves"** already reads the stuck records (v16.8). **The vault's letter stays:** the
     digest's part 5 needs the stuck letters, and the vault cannot read `<tools_dir>`.
 - **K2 · A notice owes no reply.** One function, `bin/mailclosed.is_notice`, for the monitor, the watcher, the drain's
