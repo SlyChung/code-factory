@@ -800,6 +800,28 @@ def seal_text(config):
 
 # ---------------------------------------------------------------- factory.toml and the window
 
+def rerender_pages(config, release=None):
+    """v17.4 (K1): every agent's page gets the kit's block as this release renders it (the millwright's page whole), in
+    the vault's repository, uncommitted, as `factory new` leaves an overlay. Prints each page whose block changed and each
+    the kit could not place. -> the stems whose page was written."""
+    import fleetagent
+    was = config.kit_release
+    if release:
+        config.kit_release = release
+    try:
+        found = fleetagent.render_pages(config, apply=True)
+    finally:
+        config.kit_release = was
+    words = {"written": "its block re-rendered", "marked": "the kit's block placed around its table (once)",
+             "no table": "NOT placed: no \"## This factory\" table to place the block on; fix the page, then run "
+                         "factory apply settings", "bad markers": "NOT placed: its block's markers are broken; fix them "
+                                                                  "by hand", "no page": None, "unchanged": None}
+    for stem, path, outcome in found:
+        if words.get(outcome):
+            print("  page %s: %s (%s)" % (stem, words[outcome], path))
+    return [stem for stem, _, outcome in found if outcome in ("written", "marked")]
+
+
 def set_release(config, release):
     """project.kit_release = release, by editing that one line of factory.toml (comments and order kept)."""
     with open(config.path, encoding="utf-8") as handle:
@@ -1135,9 +1157,10 @@ def apply_release(argv, ctx, config):
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))
+    pages = rerender_pages(config, release)
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
     write_json(applied_path(config), {"release": release, "releases": releases, "from": config.kit_release,
-                                      "commit": ctx.commit, "downgrade": bool(older), "pending": True})
+                                      "commit": ctx.commit, "downgrade": bool(older), "pending": True, "pages": pages})
     if changes:
         window = write_window(config, release, millwright, changes, time.time(), releases)
         spawn_millwright(config, millwright, release, window, closes)
@@ -1312,6 +1335,9 @@ def verify(argv, ctx, config):
     if window and release:
         fold_settings(config, changes, failures)
     fleetsettings.report(config)
+    import fleetagent                        # v17.4 (K1): a page whose block is not the kit's, or that has none
+    for stem, page, what in fleetagent.block_findings(config):
+        print("  WARN page %-9s %s: %s" % (stem, page, fleetagent.FINDING_WORDS[what]))
     if window:
         os.remove(path)
         print("window closed")

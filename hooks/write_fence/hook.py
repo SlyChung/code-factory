@@ -53,6 +53,7 @@ RULES = {
     "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/, and the millwright one with `batch: fix` naming its issues letter (`letter:`), by the Write tool (v15.2); nobody edits, moves or deletes one, but its requester withdraws its own waiting one (v16.8): a plain `mv` into <runs>/withdrawn/ under the same name, then one line `withdrawn: <reason>` appended by the Write or Edit tool",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
+    "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
     "DECISION_BY": "every decision note says who decided: the vault's Write of a new note in <vault>/Decisions/ carries `by:` in its front matter, and no Write or Edit removes it (a Bash write is not judged on its content: the vault's charter carries the rule)",
@@ -110,6 +111,35 @@ def load_bash_scan(here, config):
     return module
 
 
+def own_dirs(config, agent):
+    """An agent's folders: its dir and its also_dirs, the same write lane (judge, 4)."""
+    entry = config.agents[agent]
+    return [config.at_root(entry["dir"])] + [config.at_root(x) for x in entry["also_dirs"]]
+
+
+def window_file(config):
+    """The update window: a file only the owner writes (fleet-apply kit), naming what the millwright may write."""
+    return config.at_root(config.ops["update_window"])
+
+
+def trade_dirs(config):
+    """Every trade's dir and also_dirs: a crew repository is one of them, or a repository directly inside one."""
+    return [os.path.realpath(config.at_root(d)) for a in config.agents.values() if a["type"] == "trade"
+            for d in [a["dir"]] + a["also_dirs"]]
+
+
+def lane_text(config, agent):
+    """v17.4 (K1): what judge() lets the millwright write, in words, for the block on its page: rendered from the
+    settings the fence itself reads (own_dirs, its mailbox, window_file, trade_dirs), never from prose kept beside it."""
+    parts = ["your folder %s" % ", ".join("`%s`" % d for d in own_dirs(config, agent)),
+             "your mailbox `%s/%s/`" % (config.correspondence, config.mailbox(agent))]
+    if config.agents[agent]["type"] == "millwright":
+        parts.append("while an update window is open, exactly the paths it lists (`%s`)" % window_file(config))
+        parts.append("a crew repository's `CLAUDE.md` below its first import line, with the Write and Edit tools (the "
+                     "repositories in %s)" % ", ".join("`%s`" % d for d in trade_dirs(config)))
+    return "; ".join(parts) + ". Nothing else"
+
+
 class Fence:
     def __init__(self, config, agent, tmp_dir, scratchpad, cwd, home, here, now=None, kit=None):
         if agent not in config.agents:
@@ -122,7 +152,7 @@ class Fence:
         entry = config.agents[agent]
         self.repo = config.at_root(entry["dir"])
         # further directories an agent owns (also_dirs): the same write lane as the first
-        self.repos = [self.repo] + [config.at_root(x) for x in entry["also_dirs"]]
+        self.repos = own_dirs(config, agent)
         # the vault's conformance record: the inspector's lane inside the vault, and the one folder the vault never writes
         self.kind = entry["type"]
         self.conformance = os.path.join(config.vault_dir, "Conformance")
@@ -144,7 +174,7 @@ class Fence:
         # checkout a pinned copy came from) and the factory's settings
         self.kit_hooks = [os.path.realpath(os.path.dirname(here))] + ([os.path.realpath(os.path.join(kit, "hooks"))] if kit else [])
         # the update window: a file only the owner writes (fleet-apply kit), naming what the millwright may write
-        self.window_file = config.at_root(config.ops["update_window"])
+        self.window_file = window_file(config)
         self.policy_files = {config.path, self.window_file}
         self._window = "unread"
         self.roots_dir = config.roots
@@ -345,17 +375,13 @@ class Fence:
         repository directly inside it (as `factory apply` finds them for the merge trigger)."""
         if getattr(self, "_crew_gits", None) is None:
             found = set()
-            for agent in self.config.agents.values():
-                if agent["type"] != "trade":
-                    continue
-                for folder in [agent["dir"]] + agent["also_dirs"]:
-                    folder = os.path.realpath(self.config.at_root(folder))
-                    if os.path.isdir(os.path.join(folder, ".git")):
-                        found.add(os.path.join(folder, ".git"))
-                    elif os.path.isdir(folder):
-                        for name in os.listdir(folder):
-                            if os.path.isdir(os.path.join(folder, name, ".git")):
-                                found.add(os.path.realpath(os.path.join(folder, name, ".git")))
+            for folder in trade_dirs(self.config):
+                if os.path.isdir(os.path.join(folder, ".git")):
+                    found.add(os.path.join(folder, ".git"))
+                elif os.path.isdir(folder):
+                    for name in os.listdir(folder):
+                        if os.path.isdir(os.path.join(folder, name, ".git")):
+                            found.add(os.path.realpath(os.path.join(folder, name, ".git")))
             self._crew_gits = found
         return self._crew_gits
 
@@ -380,6 +406,8 @@ class Fence:
                 raise Refusal("FAIL_CLOSED", "tool_input of a %s call is not an object" % tool)
             path = inp.get(WRITERS[tool])
             op = "write" if tool == "Write" else "modify"
+            if isinstance(path, str) and path and getattr(self, "roots_dir", None):
+                self.judge_page(tool, inp, path)        # v17.4 (K1): the kit's block, and the millwright's page
             if getattr(self, "kind", None) == "millwright" and isinstance(path, str) and path:
                 self.judge_upkeep(tool, inp, path)
                 self.read_fix_request(tool, inp, path)
@@ -455,6 +483,9 @@ class Fence:
                     raise Refusal("RULES_UPKEEP", "%s is a crew repository; lane missed: commit the rules edit alone, as "
                                   "`git -C <repo> commit -m \"<message>\" -- CLAUDE.md`, the message plain text, nothing "
                                   "else in the command" % real)
+            self.judge_page_bash(a.path, a.operation)
+            for dest in (a.move_to or []):
+                self.judge_page_bash(dest, "create")
             self.judge(a.path, a.operation, bool(a.makes_directory))
             for dest in (a.move_to or []):
                 self.judge(dest, "create")
@@ -464,6 +495,71 @@ class Fence:
                 for d in (a.move_to or []):
                     if self.resolve(d)[1] not in filed_paths:
                         self.judge_vault_bash(d, "create")
+
+    # ---------------------------------------------------------------- v17.4 (K1): the kit's block on every page
+    def page_of(self, real):
+        """-> "millwright" for a millwright's page, "page" for any other agent's page in the roots folder, else None."""
+        if os.path.dirname(real) != os.path.realpath(self.roots_dir) or not real.endswith(".md"):
+            return None
+        stem = os.path.basename(real)[:-3]
+        return "millwright" if self.config.agents.get(stem, {}).get("type") == "millwright" else "page"
+
+    def judge_page(self, tool, inp, raw):
+        """A page's block between its markers stays as the kit wrote it: no line changed, no marker removed, moved or
+        added; a write the fence cannot apply to the page is refused. The millwright's page is the kit's whole: only the
+        millwright, inside an update window that lists it (judge, 0b)."""
+        literal, real = self.resolve(raw)
+        kind = self.page_of(real)
+        if kind is None:
+            return
+        if kind == "millwright":
+            if real in self.window_paths():
+                return
+            raise Refusal("ROOT_BLOCK", "%s is the millwright's page, which the kit writes whole; lane missed: none, "
+                          "`factory apply kit` and `factory apply settings` render it" % real)
+        import overlay_block as ob
+        try:
+            with open(real, encoding="utf-8") as handle:
+                before = handle.read()
+        except FileNotFoundError:
+            before = None
+        except (OSError, UnicodeDecodeError):
+            raise Refusal("ROOT_BLOCK", "%s cannot be read, so the fence cannot tell whether the write keeps the kit's "
+                          "block; lane missed: none" % real)
+        after = self.written_text(tool, inp, before)
+        if after is None:
+            raise Refusal("ROOT_BLOCK", "%s: the fence cannot apply this %s to the page, so it cannot tell whether it keeps "
+                          "the kit's block; lane missed: write the page whole with the Write tool, the block as it is" % (real, tool))
+        try:
+            same = ob.block_of(before or "") == ob.block_of(after)
+        except ob.Malformed:
+            same = False
+        if not same:
+            raise Refusal("ROOT_BLOCK", "%s: the write changes the kit's \"This factory\" block, or a marker around it; "
+                          "lane missed: the page's text outside the markers; a fact in the block is factory.toml's (factory "
+                          "apply settings renders it)" % real)
+
+    def judge_page_bash(self, raw, op):
+        """A Bash write to a page holding the kit's block, or to the millwright's page: the fence cannot read what it
+        puts there."""
+        if op not in ("write", "create", "modify") or not getattr(self, "roots_dir", None):
+            return
+        literal, real = self.resolve(raw)
+        kind = self.page_of(real)
+        if kind is None:
+            return
+        if kind == "page":
+            import overlay_block as ob
+            try:
+                with open(real, encoding="utf-8") as handle:
+                    if ob.find(handle.read()) is None:
+                        return
+            except FileNotFoundError:
+                return
+            except (OSError, UnicodeDecodeError, ob.Malformed):
+                pass
+        raise Refusal("ROOT_BLOCK", "%s is an agent's page holding the kit's block; lane missed: the Write or Edit tool, "
+                      "whose new text the fence can read" % real)
 
     # ---------------------------------------------------------------- v14, K2: the millwright's rules upkeep
     def upkeep_commit(self, scan):

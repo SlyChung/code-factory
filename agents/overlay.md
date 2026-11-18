@@ -8,14 +8,16 @@ mailbox naming both lines.
 
 ## This factory
 
+<!-- factory: the kit's block. The owner's commands write it; no agent edits these lines. -->
 | | |
 | --- | --- |
 | **You** | `{{stem}}`, a {{type}}. Your directory: `{{dir}}`. The write fence decides your lane |
 | **Owner** | {{owner}}. Mailbox: `{{correspondence}}/{{owner_mailbox}}/` |
-| **Mail** | `{{correspondence}}/`. Yours: `{{correspondence}}/{{stem}}/` |
+| **Mail** | `{{correspondence}}/`. Yours: `{{correspondence}}/{{mailbox}}/` |
 | **Kit** | `{{kit}}`, release {{release}}. Shared rules: `{{kit}}/method/how-the-factory-works.md` |
 | **Project rules** | `{{rules_page}}` |
 | **What you may do unasked** | `{{may_do_page}}` |
+<!-- factory: end of the kit's block -->
 
 ## What you own
 

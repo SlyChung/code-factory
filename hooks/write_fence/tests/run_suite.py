@@ -1715,10 +1715,61 @@ def v17_3_old_names():
         write_config(CONFIG)
 
 
+def v17_4_root_block():
+    """v17.4 (K1): the "This factory" block on every agent's page is the kit's. A write that changes anything between the
+    markers, or removes or moves one, is refused (ROOT_BLOCK) for every agent, the vault and the orchestrator included,
+    and the page's own agent; a write the fence cannot apply to the page to compare is refused; a Bash write to a page
+    holding the block is refused. The millwright's page is the kit's whole: refused to everyone, the vault and the
+    orchestrator too, outside an open update window that lists it."""
+    begin = "<!-- factory: the kit's block. The owner's commands write it; no agent edits these lines. -->"
+    end = "<!-- factory: end of the kit's block -->"
+    block = "%s\n| | |\n| --- | --- |\n| **Kit** | `kit`, release v17.4 |\n%s\n" % (begin, end)
+    page = "@kit/agents/trade/charter.md\n\n# builders\n\n## This factory\n\n" + block + "\n## What you own\n\nThe clock.\n"
+    for stem in ("builders", VAULT, "millwright"):
+        touch(ROOTS + "/%s.md" % stem, page.replace("builders", stem))
+    bp, vp, mp = P(ROOTS + "/builders.md"), P(ROOTS + "/vault.md"), P(ROOTS + "/millwright.md")
+
+    def edit(name, agent, path, old, new, code, rule=None):
+        expect(name + " [%s Edit]" % agent, agent, "Edit", {"file_path": path, "old_string": old, "new_string": new}, code, rule)
+
+    def write(name, agent, path, text, code, rule=None):
+        expect(name + " [%s Write]" % agent, agent, "Write", {"file_path": path, "content": text}, code, rule)
+
+    for a in (VAULT, "orchestrator"):
+        edit("v17.4 below the block, the project's text, is the vault's", a, bp, "The clock.", "The clock and its store.", 0)
+        write("v17.4 the page whole with the block as it is", a, bp, page + "\nMore.\n", 0)
+        edit("v17.4 the block is the kit's", a, bp, "release v17.4", "release v99", 2, "ROOT_BLOCK")
+        write("v17.4 nor by a whole write", a, bp, page.replace("release v17.4", "release v99"), 2, "ROOT_BLOCK")
+        edit("v17.4 a marker removed", a, bp, end + "\n", "", 2, "ROOT_BLOCK")
+        write("v17.4 a marker moved", a, bp, page.replace(end + "\n", "").replace("The clock.", "The clock.\n" + end), 2,
+              "ROOT_BLOCK")
+        edit("v17.4 a write the fence cannot apply", a, bp, "no such text", "x", 2, "ROOT_BLOCK")
+        write("v17.4 the millwright's page is the kit's whole", a, mp, page.replace("builders", "millwright") + "x\n", 2,
+              "ROOT_BLOCK")
+        edit("v17.4 even below its block", a, mp, "The clock.", "The clock and its store.", 2, "ROOT_BLOCK")
+    edit("v17.4 the page's own agent: the vault's block", VAULT, vp, "release v17.4", "release v99", 2, "ROOT_BLOCK")
+    edit("v17.4 and its own text below it", VAULT, vp, "The clock.", "The vault's own note.", 0)
+    B("v17.4 a Bash write to a page holding the block", VAULT, "echo x >> %s" % bp, 2, "ROOT_BLOCK")
+    B("v17.4 nor for the orchestrator", "orchestrator", "sed -i s/v17.4/v99/ %s" % bp, 2, "ROOT_BLOCK")
+    touch(ROOTS + "/readers.md", "# readers\n\nA page from before v17.4: no block yet.\n")
+    edit("v17.4 a page with no block yet: as before", VAULT, P(ROOTS + "/readers.md"), "no block yet", "no block", 0)
+    write("v17.4 but no block forged onto it", VAULT, P(ROOTS + "/readers.md"), "# readers\n\n" + block, 2, "ROOT_BLOCK")
+    write("v17.4 the millwright outside a window: refused", "millwright", mp, page.replace("builders", "millwright"), 2,
+          "ROOT_BLOCK")
+    set_window({"agent": "millwright", "release": "v17.4", "paths": [mp], "expires_at": time.time() + 3600})
+    try:
+        write("v17.4 the millwright inside a window that lists its page", "millwright", mp,
+              page.replace("builders", "millwright").replace("v17.4", "v17.5"), 0)
+        write("v17.4 the vault still not, window or none", VAULT, mp, page.replace("builders", "millwright") + "x\n", 2,
+              "ROOT_BLOCK")
+    finally:
+        set_window(None)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

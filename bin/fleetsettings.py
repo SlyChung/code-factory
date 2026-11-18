@@ -237,4 +237,6 @@ def apply_body(argv, ctx, config):
         changed += 1
         print("    written; restart %s to load it (factory restart %s)" % (stem, stem))
     print("%d agent%s' settings written" % (changed, "" if changed == 1 else "s"))
+    import fleetkit                          # v17.4 (K1): factory.toml may have changed what every page's block says
+    fleetkit.rerender_pages(config)
     ctx.commit = "settings"

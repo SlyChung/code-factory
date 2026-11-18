@@ -52,6 +52,8 @@ string in an array, such as `"{{allow}}"`, expands to that many strings.
 | `{{model}}` `{{context}}` | the agent's `model` and `context`, else the type's default; a string that is exactly `{{context}}` renders as an integer (v15.4: Claude Code ignores a string) |
 | `{{hooks}}` | the kit checkout's `hooks/` (absolute), where the drain and the status line run from; the fence runs from the factory's pin (`fence.pin_dir`) |
 | `{{orchestrator}}` | the stem of the factory's orchestrator |
+| `{{mailbox}}` | the agent's own mailbox: its stem, but the millwright's is `issues` (v17.4) |
+| `{{lane}}` | a millwright's lane, in the write fence's own words (`lane_text` in `hooks/write_fence/hook.py`, v17.4); empty for other types |
 | `{{allow}}` `{{deny}}` | the agent's extra permission rules (`agents.<stem>.allow`, `.deny`, `vault.deny_pages`) |
 
 ## Defaults by type

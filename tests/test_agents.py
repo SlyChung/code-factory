@@ -364,7 +364,9 @@ class TestGapHunt(unittest.TestCase):
         "The vault, except its conformance folder, and the factory's mail folder. Nothing else.",
         "Write to no component repository, no agent's directory and no part of the kit.",
         "A change the kit needs is a letter to the factory's `issues` mailbox.",
-        "Overlays are yours to write, every agent's but your own.", "its first line imports the kit's charter and stays.",
+        # v17.4 (K1) changed the first: the millwright's page is the kit's whole
+        "Overlays are yours to write, every agent's but your own and the millwright's",
+        "its first line imports the kit's charter and stays.",
         "Each trade reads only its own.", "When you change one, name the agent in your digest as needing a restart:",
         "obeys the page it started with.", "Commit every vault edit, at least once at the end of each task.",
         "Git is the archive:", "no archive copy, no version bump, no changelog section.",
