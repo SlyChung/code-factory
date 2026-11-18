@@ -772,6 +772,9 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/board", "/api/roadmap"):
             code, doc = app.board_doc(path[len("/api/"):])
             return self._json(code, doc)
+        if path == "/api/design":            # v17.2 (K3): the Design screen, from the board's own pass
+            code, doc = app.board.design_doc() if app.board is not None else (503, {"error": "the board is off"})
+            return self._json(code, doc)
         if path == "/api/data-stack":
             doc, src = app.data_src.get()
             if src.get("ok"):

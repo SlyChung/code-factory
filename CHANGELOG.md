@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.2 | at the tag | The Efficiency screen by activity, a table per release, and a Design screen | monitor | proposed |
 | v17.1 | at the tag | Count the design gaps a build finds, hunt them before the phase opens, keep inboxes filed, and reply from the dashboard | mail | proposed |
 | v17 | at the tag | The release the first factory installs, carrying v16.1 to v16.8 | kit | proposed |
 | v16.8 | at the tag | Work never sits unread | mail | proposed |
@@ -36,6 +37,63 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17.2
+
+**v17.2: the Efficiency screen by activity, a table per release, and a Design screen.** From claude_code_dev's
+V17.2-BRIEF. Monitor only: no agent's files change, so there is **no `upgrades/v17.2.toml`**.
+
+### What v17.2 is
+
+- **K1 · Where the tokens went, as lines.**
+  - **The chart:** a `stacked | lines` switch, lines by default and remembered per browser. One line per activity,
+    weighted tokens a day, on the bars' own scale and from the same numbers; the total a thin dashed line; today's
+    point hollow, "so far". The phases-and-releases strip stays above.
+  - **The legend:** a click hides or shows a line; a double-click shows only that one, and a second shows them all.
+  - **The hover:** a day's line in words, with every activity's tokens, largest first.
+  - **The drill-down, "<activity>, by agent":** opened by a line or the legend's "by agent". A bar per agent with its
+    share (they add to 100%) and its subagents behind ▸, and a small line chart of the top five agents, the rest as
+    "others". Esc or × closes it. The URL carries it (`#/efficiency?activity=mail`), so a link opens it.
+  - **The data:** `figures()` gains `activity_by_agent`, which sums per activity and day to `days`. Computed, never
+    stored. On a narrow screen the day labels thin out; today's always shows.
+- **K2 · By release**, above Agents: one row per install in the installs record. Each row's window runs from its
+  install's timestamp to the next install's (now for the current one), so two installs on one day get two windows. A
+  window under a day reads "<1 day", its figures shown. Columns:
+  - release (its hover lists the point releases it carried), installed, live;
+  - tokens a day, per requirement, per task done;
+  - the four largest activities' shares, then other;
+  - rework, overhead, gaps per requirement (build-found, not backfilled);
+  - the change against the row before, green when lower, withheld when either side proved fewer than `JUDGE_MIN`.
+
+  Every column sorts, newest first by default. ▸ opens the same columns per agent. A column picker keeps overhead and
+  gaps per requirement hidden at first. CSV downloads the table as shown, numbers only. Without a record, the vault's
+  notes are the fallback, one day's notes in release order.
+- **K3 · The Design screen**, a tab after Roadmap. GET `/api/design` is built in the Roadmap's own pass from its goal
+  cards and the gap notes already read, never a second walk of the vault. It holds counts, titles, paths and board
+  IDs, never a note's body. Its parts:
+  - **headline:** the current goal's build gaps per requirement so far against the last finished goal's;
+  - **phases:** requirements, found in review and in build, per requirement, the **catch rate** (review ÷ (review +
+    build)), whether the review has `## Gap hunt`, backfilled, final once frozen;
+  - **by kind:** a line per kind over the phases, and the selected phase's counts; a kind found in build more often
+    than in review in two phases running is flagged **"keeps getting through"**, the cue for a step in
+    `method/gap-hunt.md`;
+  - **open questions:** the current goal's notes not yet settled, with kind, found, age, the task each parks (the task it
+    links) and its path;
+  - **next goal:** by `after:`, with its review's state, the hunt, its gaps by kind and its `setup::` items.
+
+  The Roadmap card's gap line links to `#/design?goal=<id>`.
+
+### Defaults taken, each reversible
+
+- The chart opens as lines; the drill-down's top five agents, the rest as others.
+- Two columns hidden in "By release": overhead and gaps per requirement.
+- "Keeps getting through" after two phases running.
+- Notes before the installs record start at their day's midnight, in release order.
+
+### Upgrading from v17.1
+
+1. `factory apply kit v17.2`, then `factory verify`.
+2. Restart the monitor.
 
 ## v17.1
 

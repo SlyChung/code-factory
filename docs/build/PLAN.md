@@ -427,6 +427,16 @@ On `main` at `29d40c8` (after v17). Every agent type's charter changes: `upgrade
 - [x] K5 · Reply from the dashboard.
 - [x] Release: the CHANGELOG's v17.1 entry and `upgrades/v17.1.toml`.
 
+## v17.2 · The Efficiency screen by activity, a table per release, and a Design screen (claude_code_dev's V17.2-BRIEF, 2026-11-15)
+
+Stacked on v17.1 (#22) until it merges. Monitor only: no agent's files change, so no `upgrades/` file.
+
+- [x] K1 · Lines by activity (stacked | lines), the legend's toggle and isolate, the day's hover, the drill-down by
+      agent with its URL.
+- [x] K2 · "By release": one row per install, by the record's timestamp; sortable, per agent, a column picker, CSV.
+- [x] K3 · The Design screen.
+- [x] Release: the CHANGELOG's v17.2 entry.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

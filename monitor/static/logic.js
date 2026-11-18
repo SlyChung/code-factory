@@ -1,9 +1,9 @@
 /* Pure logic, no DOM. Works in a browser (window.FleetLogic) and in node (module.exports). */
 (function () {
   "use strict";
-  var VIEWS = ["strips", "wall", "lanes", "history", "mail", "health", "board", "roadmap", "efficiency"];
+  var VIEWS = ["strips", "wall", "lanes", "history", "mail", "health", "board", "roadmap", "efficiency", "design"];
   // The tab bar (the owner, 18:45): Strips and Wall are out of it but still route; the page starts on Lanes.
-  var BAR = ["lanes", "board", "roadmap", "mail", "history", "efficiency", "health"];   // v15: Efficiency after History
+  var BAR = ["lanes", "board", "roadmap", "design", "mail", "history", "efficiency", "health"];   // v17.2: Design after Roadmap   // v15: Efficiency after History
   var START = "lanes";
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -13,9 +13,20 @@
   // "#/mail/msg-0412" -> {view:"mail", id:"msg-0412"}. Unknown or empty -> strips.
   function parseRoute(hash) {
     var h = String(hash == null ? "" : hash).replace(/^#/, "");
+    var query = null, qi = h.indexOf("?");          // v17.2: a view may carry a query (#/efficiency?activity=mail)
+    if (qi !== -1) {
+      query = {};
+      h.slice(qi + 1).split("&").forEach(function (kv) {
+        if (!kv) return;
+        var eq = kv.indexOf("="), k = eq === -1 ? kv : kv.slice(0, eq), v = eq === -1 ? "" : kv.slice(eq + 1);
+        try { query[decodeURIComponent(k)] = decodeURIComponent(v); } catch (e) { /* a malformed pair is left out */ }
+      });
+      h = h.slice(0, qi);
+    }
     var parts = h.split("/").filter(function (p) { return p !== ""; });
     var view = parts[0];
     if (VIEWS.indexOf(view) === -1) return { view: START, id: null };
+    if (query && parts.length === 1) return { view: view, id: null, query: query };
     if ((view === "mail" || view === "board" || view === "lanes") && parts.length === 2) {   // lanes: v16.6, an agent
       var id = parts[1];
       try { id = decodeURIComponent(id); } catch (e) { /* keep raw */ }

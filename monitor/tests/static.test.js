@@ -30,17 +30,17 @@ function checkAbsolute(name, refs) {
   }
 }
 
-test("index.html asset URLs are the fifteen absolute /static/ URLs, each an existing file, and no <base>", () => {
+test("index.html asset URLs are the seventeen absolute /static/ URLs, each an existing file, and no <base>", () => {
   const refs = assetRefs("index.html");
-  // v15: the Efficiency screen's two; v15.4: the Routes panel's two; v16.4: Health's devices
-  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "board-logic.js", "board.js", "devices-logic.js", "efficiency-logic.js", "efficiency.js", "fonts/plex.css", "health-logic.js", "health.js", "logic.js", "roadmap.js", "routes-logic.js", "routes.js", "tokens.css"].map((f) => SP + f));
+  // v15: the Efficiency screen's two; v15.4: the Routes panel's two; v16.4: Health's devices; v17.2: the Design screen's two
+  assert.deepEqual(refs.slice().sort(), ["app.css", "app.js", "board-logic.js", "board.js", "design-logic.js", "design.js", "devices-logic.js", "efficiency-logic.js", "efficiency.js", "fonts/plex.css", "health-logic.js", "health.js", "logic.js", "roadmap.js", "routes-logic.js", "routes.js", "tokens.css"].map((f) => SP + f));
   checkAbsolute("index.html", refs);
 });
 
-test("the tab bar is Lanes · Board · Roadmap · Mail · History · Efficiency · Health; Strips and Wall keep their views, out of the bar (the owner, 18:45; v15: Efficiency after History)", () => {
+test("the tab bar is Lanes · Board · Roadmap · Design · Mail · History · Efficiency · Health; Strips and Wall keep their views, out of the bar (the owner, 18:45; v15: Efficiency after History; v17.2: Design after Roadmap)", () => {
   const html = read(path.join(sdir, "index.html"));
   const nav = html.split('<nav class="tabs"')[1].split("</nav>")[0];
-  assert.deepEqual([...nav.matchAll(/data-view="([a-z]+)"/g)].map((m) => m[1]), ["lanes", "board", "roadmap", "mail", "history", "efficiency", "health"]);
+  assert.deepEqual([...nav.matchAll(/data-view="([a-z]+)"/g)].map((m) => m[1]), ["lanes", "board", "roadmap", "design", "mail", "history", "efficiency", "health"]);
   for (const v of ["strips", "wall"]) assert.match(html, new RegExp('<section class="view" id="view-' + v + '"'), v + "'s view stays");
 });
 
