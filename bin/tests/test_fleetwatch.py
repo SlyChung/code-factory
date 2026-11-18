@@ -65,6 +65,17 @@ class Watch(unittest.TestCase):
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
         self.write_config()
         self.poked, self.down, self.gate_shut = [], set(), False
+        self.started(NOW - 86400)           # v17.3 (K1): a factory whose watcher first ran a day ago
+
+    def started(self, t):
+        path = os.path.join(self.root, "_tools", "watch", "started.json")
+        if t is None:
+            if os.path.exists(path):
+                os.remove(path)
+            return
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            json.dump({"t": t}, h)
 
     def write_config(self, extra=""):
         self.toml = os.path.join(self.root, "factory.toml")
@@ -78,11 +89,17 @@ class Watch(unittest.TestCase):
     def lane(self, idle_minutes=10):
         return {"context_tokens": 50000, "last_call": NOW - idle_minutes * 60, "state": "idle", "subs_running": 0}
 
-    def letter(self, box, slug, minutes_old, sender="orchestrator"):
+    def working(self, now):
+        """v17.3 (A2): an agent busy elsewhere, a tool call 200 s before each pass (idle enough to poke, and alive since
+        the last poke): its letters can go stuck. One with no sign of life goes silent instead (the addendum's tests)."""
+        return {"context_tokens": 50000, "last_call": now - 200, "state": "idle", "subs_running": 0}
+
+    def letter(self, box, slug, minutes_old, sender="orchestrator", ask=None, task=None):
         name = "2026-11-13-%s-%s.md" % (sender, slug)
         path = os.path.join(self.root, "mail", box, name)
         with open(path, "w") as h:
-            h.write("**From:** %s\n" % sender)
+            h.write("**From:** %s\n" % sender + ("**Asking for:** %s\n" % ask if ask else "")
+                    + ("**Task:** %s\n" % task if task else ""))
         os.utime(path, (NOW - minutes_old * 60, NOW - minutes_old * 60))
         return name
 
@@ -103,19 +120,21 @@ class Watch(unittest.TestCase):
         return fleetwatch.open_pass(self.config(), now, lanes=lanes, poke=lambda stem, line: self.poked.append((stem, line)),
                                     running=lambda stem: stem not in self.down, gate_shut=lambda: self.gate_shut)
 
-    def log(self):
+    def log(self, every=False):
+        """The watcher's log; v17.3 (A3) leaves out its `nolane` and `lane` lines unless every."""
         path = os.path.join(self.root, "_tools", "watch", "pokes.jsonl")
         if not os.path.exists(path):
             return []
         with open(path) as h:
-            return [json.loads(line) for line in h if line.strip()]
+            found = [json.loads(line) for line in h if line.strip()]
+        return found if every else [e for e in found if e.get("kind") not in ("nolane", "lane")]
 
 
 class Mail(Watch):
     def test_an_idle_agent_with_a_six_minute_old_letter_is_poked_once(self):
         name = self.letter("builders", "clock-t4-tests-ready", 6)
         self.mail({"builders": self.lane()})
-        self.assertEqual(self.poked, [("builders", "1 letter waiting: clock-t4-tests-ready")])
+        self.assertEqual(self.poked, [("builders", "1 unread letter: clock-t4-tests-ready")])
         self.assertEqual([(e["kind"], e["agent"], e["letter"], e["t"]) for e in self.log()],
                          [("poke", "builders", name, NOW)])
         self.mail({"builders": self.lane()}, now=NOW + 120)
@@ -131,10 +150,12 @@ class Mail(Watch):
         self.mail({"builders": self.lane()})
         self.assertEqual(self.poked, [])
 
-    def test_nor_an_agent_whose_session_is_down_or_with_no_lane(self):
+    def test_nor_an_agent_whose_session_is_down(self):
+        # v17.3 (A3) changed this test: an agent with no lane is idle when its session runs, and is poked
+        # (test_fleetwatch_addendum.NoLane); a session that is down still is not
         self.letter("builders", "clock-t4-tests-ready", 6)
         self.letter("readers", "clock-t5-question", 6)
-        self.down.add("builders")
+        self.down.update({"builders", "readers"})
         self.mail({"builders": self.lane()})
         self.assertEqual(self.poked, [])
 
@@ -145,15 +166,15 @@ class Mail(Watch):
         self.assertEqual(self.poked, [])
 
     def test_the_oldest_unread_letter_is_named_first(self):
-        old = self.letter("builders", "clock-t4-read-already", 40)
-        self.letter("builders", "clock-t5-not-read", 20)
-        self.mail({"builders": self.lane()}, reads={("builders", old)})
-        self.assertEqual(self.poked, [("builders", "2 letters waiting: clock-t5-not-read")])
+        self.letter("builders", "clock-t5-newer", 20)
+        self.letter("builders", "clock-t4-older", 40)
+        self.mail({"builders": self.lane()})
+        self.assertEqual(self.poked, [("builders", "2 unread letters: clock-t4-older")])
 
     def test_after_three_pokes_the_letter_is_stuck_and_the_pokes_stop(self):
         name = self.letter("builders", "clock-t4-tests-ready", 6)
-        for i in range(5):
-            self.mail({"builders": self.lane()}, now=NOW + i * 6 * 60)
+        for i in range(5):                             # v17.3 (A2) changed this test: an agent alive since each poke
+            self.mail({"builders": self.working(NOW + i * 6 * 60)}, now=NOW + i * 6 * 60)
         self.assertEqual(len(self.poked), 3)
         stuck = [e for e in self.log() if e["kind"] == "stuck"]
         self.assertEqual([(e["agent"], e["letter"], e["pokes"]) for e in stuck], [("builders", name, 3)], "marked once")
@@ -162,6 +183,7 @@ class Mail(Watch):
         with open(os.path.join(self.root, "mail", "keeper", vault[0])) as h:
             text = h.read()
         self.assertIn("**Asking for:** awareness, no action", text)
+        self.assertIn("**From:** factory", text, "v17.3: never signed as the owner")
         self.assertIn(name, text)
 
     def test_an_answered_letter_is_never_stuck(self):
@@ -189,15 +211,96 @@ class Mail(Watch):
         self.assertEqual(self.poked, [])
         self.mail({"builders": self.lane()}, now=NOW + 5 * 60)
         self.assertEqual(len(self.poked), 1)
-        self.mail({"builders": self.lane()}, now=NOW + 16 * 60)
+        self.mail({"builders": self.working(NOW + 16 * 60)}, now=NOW + 16 * 60)     # v17.3 (A2): alive since the poke
         self.assertEqual(len(self.poked), 1)
-        self.assertEqual([e["kind"] for e in self.log()], ["poke", "stuck"])
+        self.assertEqual([e["kind"] for e in self.log()], ["poke", "stuck", "report"])     # v17.3 (A1): its report
 
     def test_the_pass_can_be_turned_off(self):
         self.write_config('\n[watch]\nmail_enabled = false\n')
         self.letter("builders", "clock-t4-tests-ready", 6)
         self.mail({"builders": self.lane()})
         self.assertEqual(self.poked, [])
+
+
+class IssuesForTheMillwright(Watch):
+    """v17.3 (K3): the millwright's mailbox is issues (v14): the mail pass pokes it for a letter there."""
+
+    def setUp(self):
+        super().setUp()
+        self.write_config('\n[agents.wright]\ntype = "millwright"\ndir = "kit"\n')
+        os.makedirs(os.path.join(self.root, "mail", "issues"), exist_ok=True)
+
+    def test_a_letter_in_issues_pokes_the_millwright(self):
+        name = self.letter("issues", "the-hook-path", 6, sender="builders")
+        self.mail({"wright": self.lane()})
+        self.assertEqual(self.poked, [("wright", "1 unread letter: the-hook-path")])
+        self.assertEqual([(e["agent"], e["letter"]) for e in self.log()], [("wright", name)])
+
+
+class WhatWaits(Watch):
+    """v17.3 (K1): the mail pass pokes only about a letter at the mailbox's top that the agent has not read (no first
+    read in watch/reads.jsonl), that is about no closed task, and that is no notice; a read letter is the agent's to
+    finish and file. One report a pass, from `factory`. A first run replays nothing older than itself."""
+
+    def task(self, tid, state):
+        path = os.path.join(self.root, "vault", "Board", "Tasks", "clock-g1", tid + ".md")
+        with open(path, "w") as h:
+            h.write("---\ntype: task\nid: %s\ngoal: \"[[clock-g1]]\"\nstate: %s\nrank: 1\n---\n# %s · a task\n" % (tid, state, tid))
+
+    def test_a_read_letter_is_never_poked_about(self):
+        name = self.letter("builders", "clock-t4-tests-ready", 6)
+        self.mail({"builders": self.lane()}, reads={("builders", name)})
+        self.assertEqual(self.poked, [])
+
+    def test_a_work_order_in_progress_never_goes_stuck(self):
+        name = self.letter("builders", "clock-t4-wo-%d-tests-stage" % 7, 6, ask="a work package: the tests stage")
+        for i in range(8):
+            self.mail({"builders": self.lane()}, now=NOW + i * 6 * 60, reads={("builders", name)})
+        self.assertEqual((self.poked, [e for e in self.log() if e["kind"] == "stuck"]), ([], []))
+
+    def test_a_notice_and_a_closed_task_s_letter_are_skipped(self):
+        self.task("clock-t4", "done")
+        self.letter("builders", "a-broadcast", 30, ask="awareness, no action")
+        self.letter("builders", "clock-t4-code-stage", 30, ask="a work package: the code stage")
+        self.mail({"builders": self.lane()})
+        self.assertEqual(self.poked, [])
+        self.letter("builders", "clock-t5-question", 30, ask="a reply")
+        self.mail({"builders": self.lane()})
+        self.assertEqual(self.poked, [("builders", "1 unread letter: clock-t5-question")], "the line counts only these")
+
+    def test_a_first_run_replays_no_history(self):
+        self.started(None)
+        for i in range(124):
+            self.letter("builders", "old-letter-%d" % i, 600 + i)
+        for i in range(5):
+            self.mail({"builders": self.lane()}, now=NOW + i * 6 * 60)
+        self.assertEqual(self.poked, [], "older than the watcher's first run: the sweep's and Health's, not the watcher's")
+        self.assertEqual(os.listdir(os.path.join(self.root, "mail", "keeper")), [], "and never reported")
+        with open(os.path.join(self.root, "_tools", "watch", "started.json")) as h:
+            self.assertEqual(json.load(h)["t"], NOW, "recorded on the first run")
+        self.letter("builders", "clock-t6-new", -54)          # filed 54 minutes after the first run; 6 minutes old then
+        self.mail({"builders": self.lane()}, now=NOW + 3600)
+        self.assertEqual(self.poked, [("builders", "1 unread letter: clock-t6-new")], "a letter after it is mail as ever")
+
+    def test_three_stuck_letters_in_one_pass_give_one_letter(self):
+        names = [self.letter("builders", "clock-t%d-x" % i, 6) for i in (4, 5)] + [self.letter("readers", "clock-t6-y", 6)]
+        for i in range(5):                             # v17.3 (A2) changed this test: agents alive since each poke
+            now = NOW + i * 6 * 60
+            self.mail({"builders": self.working(now), "readers": self.working(now)}, now=now)
+        lanes = {"builders": self.working(NOW + 6 * 6 * 60), "readers": self.working(NOW + 6 * 6 * 60)}
+        stuck = [e for e in self.log() if e["kind"] == "stuck"]
+        self.assertEqual(sorted(e["letter"] for e in stuck), sorted(names), "one stuck line per letter, as before")
+        vault = os.listdir(os.path.join(self.root, "mail", "keeper"))
+        self.assertEqual(len(vault), 1, "one letter for the pass")
+        self.assertRegex(vault[0], r"^\d{4}-\d\d-\d\d-factory-")
+        with open(os.path.join(self.root, "mail", "keeper", vault[0])) as h:
+            text = h.read()
+        self.assertIn("**From:** factory", text)
+        for n in names:
+            self.assertIn(n, text)
+        self.assertIn("- builders: `%s` · waiting 24 min · 3 pokes" % names[0], text)
+        self.mail(lanes, now=NOW + 6 * 6 * 60)
+        self.assertEqual(len(os.listdir(os.path.join(self.root, "mail", "keeper"))), 1, "nothing newly stuck: no letter")
 
 
 class OpenTasks(Watch):

@@ -141,15 +141,31 @@ def share_of_week(weighted, f):
 DAY_S, WEEK_S = 86400.0, 7 * 86400.0
 JUDGE_MIN = 10        # requirements proven on each side of a model change before a before-and-after is a verdict
 
+VERDICT_NOTE = ("Tests rejected is read from the words of the inspector's letter about the task (its name or subject): no "
+                "letter carries the Verdict line (v17.3) yet.")
 APPROXIMATE = [
     "Tokens go to the activity of the call before them: a request's tokens follow the last tool call made before it.",
     "A turn's orientation (reading a repository) counts as code or tests when the turn makes an edit.",
     "Tokens on a task after its first rework event (tests rejected, done not accepted, resumed after parking) are rework.",
-    "Tests rejected is read from the inspector's letter about the task, whose name or subject says so.",
+    VERDICT_NOTE,
     "An agent's active task runs from the work package (or inspection) it received to its next letter about that task; "
     "the orchestrator's from a task's claim to the task proposed done.",
     "The meter covers the whole account: the residual is outside the fleet (design and cloud sessions).",
 ]
+
+
+def approximate(rec, tz):
+    """The approximations, the verdict's dated (v17.3, K5): the words apply only to letters before the inspector's first
+    letter with a Verdict line."""
+    import datetime
+    lined = [L["t"] for L in (rec or {}).get("letters") or []
+             if L.get("sender") == "inspector" and L.get("verdict_from") == "line"]
+    if not lined:
+        return list(APPROXIMATE)
+    since = datetime.datetime.fromtimestamp(min(lined), tz).date().isoformat()
+    note = ("Before %s, tests rejected is read from the words of the inspector's letter about the task (its name or "
+            "subject); since, from its Verdict line." % since)
+    return [note if a == VERDICT_NOTE else a for a in APPROXIMATE]
 
 
 def _days(t, tz):
@@ -331,7 +347,7 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
                        "gaps_review": de.get("review"), "gaps_per_req": de.get("per_req"),
                        "frozen": bool(de.get("frozen")), "backfilled": de.get("backfilled") or 0})
     releases = release_rows(upgrades, wt, proven, done, mistakes, rec.get("gaps") or [], fleet, now, tz)
-    return {"weights": weights_text(token_weights, model_weights), "approximate": list(APPROXIMATE),
+    return {"weights": weights_text(token_weights, model_weights), "approximate": approximate(rec, tz),
             "fit": f, "headline": {"this": this, "last": last, "change": change}, "days": days, "agents": out_agents,
             "models": models, "startup": startup, "starts_by_day": [{"day": k, "n": v} for k, v in sorted(starts_day.items())],
             "residual": res_weeks, "phases": phases, "releases": releases, "trials": list(trials),

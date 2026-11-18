@@ -119,6 +119,35 @@ def L(box, t, sender, ask, tasks, words, wo=None):
             "verdict": None, "digest": False, "words": words, "wo": wo}
 
 
+class LetterKinds(unittest.TestCase):
+    """v17.3 (K2): letters.kind.notice, letters.kind.asks, letters.kind.unclassified per day (the kit's one notice test,
+    bin/mailclosed.is_notice); letters.stem.* capped at the 20 most common a day, the rest summed as letters.stem.other."""
+
+    def test_the_three_kinds(self):
+        t = T0 + 3600
+        rec = {"letters": [L("vault", t, "builders", "awareness, no action", [], 10),
+                           L("vault", t, "builders", "for the record", [], 10),
+                           L("vault", t, "builders", "a reply: which zone", [], 10),
+                           L("vault", t, "builders", "awareness; the owner's decision on the zone", [], 10),
+                           L("vault", t, "builders", "", [], 10)]}
+        got = B.days(rec, tz=UTC)[day(0)]
+        self.assertEqual((got["letters.kind.notice"], got["letters.kind.asks"], got["letters.kind.unclassified"]), (2, 2, 1))
+
+    def test_the_stem_cap(self):
+        t = T0 + 3600
+        letters = []
+        for i in range(25):
+            for _ in range(25 - i):                     # stem-0 most common, stem-24 least
+                letters.append(L("vault", t, "builders", "stem-%d: x" % i, [], 1))
+        got = B.days({"letters": letters}, tz=UTC)[day(0)]
+        stems = {k: v for k, v in got.items() if k.startswith("letters.stem.")}
+        self.assertEqual(len(stems), 21, "the 20 most common, and other")
+        self.assertEqual(stems["letters.stem.stem-0"], 25)
+        self.assertNotIn("letters.stem.stem-20", stems)
+        self.assertEqual(stems["letters.stem.other"], sum(25 - i for i in range(20, 25)))
+        self.assertEqual(sum(stems.values()), len(letters))
+
+
 class Measures(Toy):
     def setUp(self):
         super().setUp()

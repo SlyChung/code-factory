@@ -43,6 +43,7 @@ RULES = {
     "OUT_OF_LANE": "an agent writes only its own repo, its own mailbox, letters into inboxes, broadcasts and working files",
     "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
     "MAILBOX_HANDLED": "nothing is written below another agent's handled/",
+    "MAILBOX_OLD_NAME": "nothing is written into a folder that is an agent's old name (its aliases, the millwright's stem): nothing delivers it; the refusal names the mailbox to use (v17.3)",
     "BROADCAST_DELETE": "the broadcast folder may be written and edited, never deleted from",
     "UNRESOLVED": "a Bash write whose target the command text does not fix is refused (Bash sees text, not what a script opens)",
     "NO_AGENT": "a session under a factory's root that is none of its agents writes nothing",
@@ -302,6 +303,11 @@ class Fence:
                     "the millwright files one by the Write tool, `from:` its own name, `batch: fix` and `letter:` naming "
                     "the issues letter the job came from" if self.kind == "millwright" else
                     "only trades, the inspector and the millwright file run requests"))
+            old_box = self.config.old_names().get(parts[0])
+            if old_box is not None and op != "delete":         # v17.3 (K4): an old name delivers nothing
+                raise Refusal("MAILBOX_OLD_NAME", "%s is in %s/%s/, an old name of %s's mailbox: no hook, drain or poke "
+                              "delivers it; lane missed: send it to %s/%s/<name>.md" % (real, self.corr, parts[0], old_box,
+                                                                                        self.corr, old_box))
             if parts[0] == self.broadcast:
                 if op == "delete":
                     raise Refusal("BROADCAST_DELETE", "%s is in the broadcast folder; lane: edit in place only" % real)

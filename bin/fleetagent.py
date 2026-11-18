@@ -214,24 +214,47 @@ def comment_out_table(text, stem, stamp):
 
 # ---------------------------------------------------------------- mail
 
-def file_letter(config, to, slug, subject, asking, body, next_free=False):
+def file_letter(config, to, slug, subject, asking, body, next_free=False, sender=None):
     """A letter from the owner, named and headed by the protocol; returns its path. Never overwrites: a name already
-    taken fails, or with next_free takes -2, -3. It goes in the agent's own mailbox (the millwright's is issues, v14)."""
+    taken fails, or with next_free takes -2, -3. It goes in the agent's own mailbox (the millwright's is issues, v14).
+    sender: v17.3 (K1), the kit's own `factory` for the watcher's reports; the owner's commands leave it unset."""
     import mailnames
+    who = sender or config.owner_mailbox
     today, stamp = lib().letter_date(config)            # v16.8 (K7): the name keeps the day, the Date line the time
     box = os.path.join(config.correspondence, config.mailbox(to) if to in config.agents else to)
-    path = os.path.join(box, mailnames.build(today, config.owner_mailbox, slug))
+    path = os.path.join(box, mailnames.build(today, who, slug))
     n = 2
     while next_free and os.path.lexists(path):
-        path, n = os.path.join(box, mailnames.build(today, config.owner_mailbox, slug)[:-3] + "-%d.md" % n), n + 1
+        path, n = os.path.join(box, mailnames.build(today, who, slug)[:-3] + "-%d.md" % n), n + 1
     if os.path.exists(path):
         raise lib().Failed("%s already exists" % path)
     os.makedirs(box, exist_ok=True)
     text = "**From:** %s\n**To:** %s\n**Date:** %s\n**Subject:** %s\n**Asking for:** %s\n\n%s\n" % (
-        config.owner_mailbox, to, stamp, subject, asking, body)
+        who, to, stamp, subject, asking, body)
     with open(path, "x", encoding="utf-8") as handle:
         handle.write(text)
     return path
+
+
+def issues_status(config, sessions=False):
+    """v17.3 (K3): `factory status`'s line for `issues`: "issues: N letters waiting", and " · the millwright is not
+    running" when its session is down, as Health says it. None when nothing waits. sessions: the running tmux sessions
+    (asked when not given); None when tmux cannot be asked, and then nothing is said about the millwright."""
+    folder = os.path.join(config.correspondence, "issues")
+    try:
+        n = sum(1 for e in os.scandir(folder) if e.name.endswith(".md") and not e.name.startswith(".")
+                and not e.name.lower().startswith("readme") and e.is_file(follow_symlinks=False))
+    except OSError:
+        return None
+    if not n:
+        return None
+    line = "issues: %d letter%s waiting" % (n, "" if n == 1 else "s")
+    wrights = [s for s, a in config.agents.items() if a["type"] == "millwright"]
+    if sessions is False:
+        sessions = tmux_sessions() if shutil.which("tmux") else None
+    if wrights and sessions is not None and not any(config.session(s) in sessions for s in wrights):
+        line += " \u00b7 the millwright is not running"
+    return line
 
 
 def poke(config, to, subject, path, line=None):

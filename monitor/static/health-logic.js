@@ -78,11 +78,13 @@
   }
   // v16.8 (K4): the `issues` mailbox, so a kit defect nobody serves is seen: its count and its oldest letter's age, amber
   // from 2 days and red from 5 (as a stuck letter shows); null when nothing waits
+  // v17.3 (K3): "· the millwright is not running" when its session is down (at least amber then: nobody reads them)
   function issuesLine(box) {
     if (!box || !box.count) return null;
-    var d = box.oldest_days || 0;
-    return { text: "issues: " + box.count + (box.count === 1 ? " letter" : " letters") + " waiting \u00b7 the oldest " + d + " d",
-      tone: d >= 5 ? "red" : d >= 2 ? "amber" : "" };
+    var d = box.oldest_days || 0, down = box.millwright === "down";
+    return { text: "issues: " + box.count + (box.count === 1 ? " letter" : " letters") + " waiting \u00b7 the oldest " + d + " d" +
+      (down ? " \u00b7 the millwright is not running" : ""),
+      tone: d >= 5 ? "red" : d >= 2 || down ? "amber" : "" };
   }
   // v17.1 (K4): each mailbox's letters waiting at its top, and how many are about a closed task, which the sweep files:
   // "store: 124 waiting · 118 finished"; amber when any is finished
@@ -109,11 +111,45 @@
     function add(kind, tone, lines) { lines.forEach(function (t) { out.push({ kind: kind, tone: tone, text: t }); }); }
     add("failing", "red", failingLines(doc.failing));
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
+    watchLines(doc.watch).forEach(function (w) { out.push({ kind: "watch", tone: w.tone, text: w.text }); });
     var issues = issuesLine(doc.issues);
     if (issues) out.push({ kind: "issues", tone: issues.tone, text: issues.text });
     mailboxLines(doc.mailboxes).forEach(function (m) { out.push({ kind: "mailbox", tone: m.tone, text: m.text }); });
     add("noTokens", "amber", noTokenLines(doc.calls_without_tokens));
+    // v17.3 (K5): a Verdict line that is none of the four, which the Efficiency records do not guess at
+    add("verdict", "amber", (doc.verdictLetters || []).map(function (v) {
+      return v.d + " \u00b7 " + v.sender + " to " + v.to + ": a Verdict line that is none of tests accepted, tests rejected, " +
+        "done accepted, done not accepted";
+    }));
     add("vault", "", vaultLines(doc));
+    return out;
+  }
+  // v17.3, the watch addendum: the watcher's own state. A1: the day's ceiling of reports reached (red); A3: an agent
+  // with no activity record while its session runs (amber, once each). [{tone, text}]
+  // A2: the alarm, its failed command, the watcher's own silence (red), each silent agent and each session down (red),
+  // and an alarm cleared in the past day with how long it lasted
+  function watchLines(w) {
+    var out = [];
+    if (!w) return out;
+    function hm(iso) { var s = String(iso || ""); return s.length >= 16 ? s.slice(11, 16) : "—"; }
+    if (w.alarm) out.push({ tone: "red", text: "alarm: " + w.alarm.line });
+    if (w.alarm_cmd) out.push({ tone: "red", text: "watch: the alarm command failed: " + w.alarm_cmd.error });
+    if (w.watcher && w.watcher.late) out.push({ tone: "red", text: "watch: no pass since " + hm(w.watcher.last) +
+      "; the watcher may be down" });
+    (w.silent || []).forEach(function (s) {
+      out.push({ tone: "red", text: s.agent + ": not answering since " + hm(s.since) + " (session up)" });
+    });
+    (w.down || []).forEach(function (a) { out.push({ tone: "red", text: a + ": session down" }); });
+    if (w.cleared) {
+      var m = Math.round((w.cleared.lasted || 0) / 60);
+      out.push({ tone: "", text: "watch: the alarm of " + hm(w.cleared.since) + " cleared after " +
+        (m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m + " min") });
+    }
+    if (w.ceiling) out.push({ tone: "red", text: "watch: today's " + w.ceiling.limit +
+      " reports are written (the ceiling); what else got stuck is here only" });
+    (w.nolane || []).forEach(function (a) {
+      out.push({ tone: "amber", text: a + ": no activity record; its plugin may not be reporting" });
+    });
     return out;
   }
   // v15.1: the collector's parts that keep failing: "efficiency: failing since 2026-11-05 14:02, TypeError" (the type only)

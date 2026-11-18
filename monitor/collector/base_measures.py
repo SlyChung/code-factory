@@ -17,10 +17,15 @@ Measures (a day's count of each):
                                    or review, kind: as written, else other); gaps.backfilled.<goal>, those filed after the
                                    fact
   letters.stem.<stem>, letters.sender.<name>, letters.recipient.<mailbox>, letters.corrections, letters.digest
+                                   (v17.3: a day's 20 most common stems, the rest letters.stem.other)
+  letters.kind.notice|asks|unclassified
+                                   v17.3: letters asking nothing (the kit's notice test), asking, or with no Asking for
   letters.words, letters.words.sender.<name>
                                    words sent that day, from each letter's size (bytes / 6.3, as Health: none is opened)
   inspector.inspections asked, inspector.tests rejected, inspector.done accepted, inspector.done not accepted,
-  inspector.tests accepted         an `accepted:` written in a conformance note
+  inspector.tests accepted         an `accepted:` written in a conformance note; v17.3 (K5): from the inspector's first
+                                   letter with a Verdict line on, the four from the lines (a letter without one still
+                                   counts tests rejected by its words)
   inspector.merges rerun           commits the inspector first read rows at, other than accepted ones (approximate: a
                                    ruling on a task proposed done also writes its rows at a commit)
   work orders.issued               work packages sent, but for a code stage (an order's first letter)
@@ -39,6 +44,18 @@ Measures (a day's count of each):
 import datetime
 
 STATES = ("planned", "open", "claimed", "held", "proposed done", "done")
+STEM_CAP = 20          # v17.3 (K2): a day's letters.stem.* names the 20 most common stems; the rest are letters.stem.other
+
+
+def _notice_test():
+    """The kit's one notice test (bin/mailclosed.is_notice), shared with the watcher, the drain and the sweep."""
+    import os
+    import sys
+    kit_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "bin")
+    if kit_bin not in sys.path:
+        sys.path.insert(0, kit_bin)
+    import mailclosed
+    return mailclosed.is_notice
 
 
 def _day(t, tz):
@@ -79,6 +96,9 @@ def _release_key(name):
     return tuple(int(p) for p in m.groups() if p is not None) if m else (-1,)
 
 
+LINE_ONLY = ("tests accepted", "done accepted", "done not accepted")   # v17.3 (K5): what only the line gives
+
+
 def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
     """-> {day: {measure: n}}. upgrades: the factory: lines (Health's), for the kit's release; today: the factory's
     today (YYYY-MM-DD), so the states and the release run to it."""
@@ -89,6 +109,14 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
             return
         d = out.setdefault(_day(t, tz), {})
         d[measure] = d.get(measure, 0) + n
+
+    # v17.3 (K5): from the inspector's first letter with a Verdict line, its four counts come from the lines; before it,
+    # from the board (done accepted, done not accepted), the conformance notes (tests accepted) and the words
+    lined = [L["t"] for L in rec.get("letters") or [] if L.get("sender") == "inspector" and L.get("verdict_from") == "line"]
+    since = min(lined) if lined else None
+
+    def by_line(t):
+        return since is not None and t is not None and t >= since
 
     # tasks: their changes, and the states at each day's end from the first day the board knew to the last
     history = rec.get("history") or {}
@@ -107,8 +135,9 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
                 add(t, "tasks.resumed")
             if prev == "proposed done" and s == "open":
                 add(t, "tasks.done not accepted")
-                add(t, "inspector.done not accepted")
-            if prev == "proposed done" and s == "done":
+                if not by_line(t):
+                    add(t, "inspector.done not accepted")
+            if prev == "proposed done" and s == "done" and not by_line(t):
                 add(t, "inspector.done accepted")
     if first is not None:
         day = datetime.datetime.fromtimestamp(first, tz).date()
@@ -166,17 +195,24 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
 
     # the inspector's tests accepted, and the merges it reran (one per commit)
     for t, _ in rec.get("accepted") or []:
-        add(t, "inspector.tests accepted")
+        if not by_line(t):
+            add(t, "inspector.tests accepted")
     rerun = set()
     for t, commit in sorted(rec.get("reruns") or []):
         if commit not in rerun:
             rerun.add(commit)
             add(t, "inspector.merges rerun")
 
+    notice = _notice_test()
+    stems_by_day = {}
     for L in rec.get("letters") or []:
         stem = (L.get("ask") or "").split(":")[0].strip()
-        if stem:
-            add(L["t"], "letters.stem." + stem)
+        if stem:      # v17.3 (K2): counted per day below, the 20 most common named and the rest as letters.stem.other
+            sd = stems_by_day.setdefault(_day(L["t"], tz), {})
+            sd[stem] = sd.get(stem, 0) + 1
+        # v17.3 (K2): a notice (it asks nothing), an ask, or no Asking for line at all
+        add(L["t"], "letters.kind." + ("unclassified" if not (L.get("ask") or "").strip()
+                                       else "notice" if notice(L["ask"]) else "asks"))
         if L.get("sender"):
             add(L["t"], "letters.sender." + L["sender"])
         add(L["t"], "letters.recipient." + L["box"])
@@ -198,8 +234,19 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
                 add(L["t"], "letters.words.sender." + L["sender"], L["words"])
         if L.get("sender") == "inspector" and L.get("verdict") == "tests rejected":
             add(L["t"], "inspector.tests rejected")
+        elif L.get("sender") == "inspector" and L.get("verdict_from") == "line" and L.get("verdict") in LINE_ONLY:
+            add(L["t"], "inspector." + L["verdict"])      # v17.3 (K5): the three the words never gave
         if L.get("sender") == "vault" and L.get("digest"):
             add(L["t"], "letters.digest")
+
+    for d, stems in stems_by_day.items():
+        ranked = sorted(stems.items(), key=lambda kv: (-kv[1], kv[0]))
+        row = out.setdefault(d, {})
+        for stem, n in ranked[:STEM_CAP]:
+            row["letters.stem." + stem] = row.get("letters.stem." + stem, 0) + n
+        rest = sum(n for _, n in ranked[STEM_CAP:])
+        if rest:
+            row["letters.stem.other"] = row.get("letters.stem.other", 0) + rest
 
     # a work order reported done: the trade's first letter about the task back to the orchestrator after its code stage
     letters = rec.get("letters") or []

@@ -523,6 +523,78 @@ class TestChangelogV16_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
+class TestChangelogV17_3(unittest.TestCase):
+    """v17.3: a watcher that doesn't flood (and the watch addendum), owed counts that are true, issues that close, old
+    names that deliver, the inspector's verdict line. The millwright's and the inspector's charters change:
+    upgrades/v17.3.toml, by type, with an empty `closes`."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.3\n", 1)[1].split("\n## v17.2\n", 1)[0] if "\n## v17.3\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.3", "2026-11-17")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-17 factory: v17\.3 \| A watcher that doesn't flood, owed counts that are true, "
+                               r"issues that close, old names that deliver, and the inspector's verdict line \| kind: mail "
+                               r"\| status: in force$")
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.3 section above ## v17.2")
+        for heading in ("### What v17.3 is", "### Defaults taken, each reversible", "### Upgrading from v17.2"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in (
+                # K1, K2
+                "unread", "first read", "one letter a pass", "from `factory`", "started.json", "is_notice",
+                "for the record", "for your information", "fyi", "letters.kind.notice", "letters.stem.other",
+                "the vault's letter stays",
+                # the addendum
+                "1,822 letters", "never mail", "the owner's mailbox", "reports_per_day", "answer_minutes",
+                "silent_minutes", "alarm_share", "alarm_cmd", "log_days", "no lane", "not answering", "session down",
+                "`claude auth status`", "the cli's documentation", "banner", "watcher-down",
+                # K3
+                "`closes`", "fixed in vn", "the millwright is not running",
+                # K4
+                "mailbox_old_name", "`factory check mail`", "--old-names",
+                # K5
+                "**verdict:**", "mail/templates/verdict.md", "q17",
+                # defaults
+                "a read letter is not poked about", "first-run cutoff", "the notice openings", "stem cap of 20",
+                "read by its words", "6", "10", "30", "one half", "unset", "14",
+                # upgrading
+                "`factory apply kit v17.3`", "`factory verify`", "`factory down`", "`factory up`", "restart the monitor",
+                "`factory mail sweep --old-names`", "--apply", "`factory check`", "restart the watcher",
+                "`upgrades/v17.3.toml`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+
+class TestManifestV17_3(unittest.TestCase):
+    def test_the_millwright_and_the_inspector_by_type_and_closes_nothing(self):
+        with open(UPGRADES / "v17.3.toml", "rb") as h:
+            manifest = tomllib.load(h)
+        self.assertEqual(manifest["release"], "v17.3")
+        self.assertEqual(manifest["closes"], [], "the kit can't name a factory's letters")
+        self.assertEqual({c["agents"] for c in manifest["change"]}, {"type:millwright", "type:inspector"})
+        self.assertEqual({(c["path"], c["check"], c["expect"]) for c in manifest["change"]},
+                         {("{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")})
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.lib
+        try:
+            self.assertEqual(fleetkit.closes_list(manifest["closes"], "v17.3"), [])
+        finally:
+            fleetkit.lib = real
+
+
 class TestChangelogV17_2(unittest.TestCase):
     """v17.2: the Efficiency screen by activity, a table per release, and a Design screen. Monitor only: no agent's
     files change, so there is no upgrades/v17.2.toml."""

@@ -83,14 +83,6 @@ the inbox of its one millwright, poked at its session, made by `factory init`; `
 is. A design session reads it through the mailroom as any mailbox. **If it lives elsewhere,** the poke map, the drain
 and init change.
 
-### Q17 · A fixed verdict line in the inspector's letters (raised v15, K4; the owner on #7, 2026-11-04)
-
-**The gap.** "Tests rejected" (a mistake, and a task's first rework event) is read from the words of the inspector's
-letter about the task, its name or subject, because the inspector writes its verdict in words, not a field. **The
-owner's answer:** yes to a fixed verdict line, but in a later release: it changes the inspector's charter, which v15
-rules out. **Until then (default):** today's reading, said on the Efficiency screen as approximate. **When it comes:**
-the charter and the letter template gain the line, and `efficiency_records.read_letters` reads it in place of the words.
-
 ### Q18 · How a question is settled (raised v15.2, K1, 2026-11-06)
 
 **The gap.** Until v15.2 a note in `Questions/` was an open question, and the readiness check refused any link to
@@ -124,6 +116,12 @@ order.
 
 ## Closed
 
+- **Q17 · A fixed verdict line in the inspector's letters** (raised v15, K4 → closed 2026-11-17, built in v17.3, K5):
+  the owner's yes of 11-04, for a later release. Every inspector letter that judges a commit carries
+  `**Verdict:** tests accepted | tests rejected | done accepted | done not accepted` (its charter, one line, and
+  `mail/templates/verdict.md`); `efficiency_records.read_letters` reads it, and a letter without it by its words as
+  before; a value that is none of the four is a Health finding, never a guess; the Efficiency screen's Approximate
+  note dates the switch.
 - **Q6 · Serving the monitor over Tailscale** (M6 → closed 2026-11-07, v16.4): the owner's call ("can we make it
   possible for me to view the dashboard from my phone? perhaps a better avenue than a randomly generated link"). Tailscale
   Serve in front of the collector, which still binds 127.0.0.1; the tailnet's name is `monitor.public_host`, instance

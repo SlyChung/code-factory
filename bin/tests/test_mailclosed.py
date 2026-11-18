@@ -87,6 +87,20 @@ class Closed(T.Vault):
             with self.subTest(ask=ask):
                 self.assertFalse(M.is_notice(ask))
 
+    def test_v17_3_every_opening_with_and_without_markup(self):
+        # v17.3 (K2): an ask is a notice when, case and markup ignored, it begins with one of the openings
+        for ask in ("nothing", "None.", "awareness", "No action", "for the record", "For your information",
+                    "FYI", "**fyi**", "`for the record`", "_No action_", "AWARENESS, no action", "nothing now, thanks"):
+            with self.subTest(ask=ask):
+                self.assertTrue(M.is_notice(ask))
+
+    def test_v17_3_an_ask_that_continues_is_not_a_notice(self):
+        # the first clause decides: one that goes on to ask for something is not a notice
+        for ask in ("awareness; the owner's decision on the ledger's zone", "FYI: a decision on the retry count",
+                    "for the record, and a reply by Friday", "no actionable fix yet", "nothingness", "a reply, fyi"):
+            with self.subTest(ask=ask):
+                self.assertFalse(M.is_notice(ask))
+
     def test_finished_a_closed_task_s_letter_at_any_age_a_notice_once_old(self):
         now = 1_800_000_000
         cases = [("2026-11-10-orchestrator-clock-t2-done.md", letter(), 0.0, ("closed task", "clock-t2 done")),

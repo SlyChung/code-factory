@@ -565,6 +565,9 @@ main { padding: 0; }
 .note { font-size: 13.5px; color: var(--muted); }
 #agent-note { margin: 0; padding: 8px var(--gutter) 0; font-family: var(--font-mono); }
 #agent-note[hidden] { display: none; }
+/* v17.3 (A2): the fleet alarm, above every view */
+.alarm-banner { margin: 0; padding: 10px var(--gutter); background: var(--stale); color: #fff; font-weight: 600;
+  overflow-wrap: anywhere; }
 #auth-notice { margin: 0; width: 100%; padding: 24px var(--gutter); font-family: var(--font-mono); overflow-wrap: anywhere; }
 main[data-auth="required"] > .view { display: none; }
 .login { padding: 24px var(--gutter); }

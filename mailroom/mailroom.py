@@ -92,6 +92,7 @@ class Project:
     queue: str = "runs"                      # the run-request queue's folder (layout.runs): not a mailbox, never written here
     vault_stem: str = "vault"                # the vault: its letters to the owner are one a day, but an emergency (v14)
     owner: Optional[str] = None              # the owner's mailbox; None in an explicit project that names none
+    old_names: dict[str, str] = field(default_factory=dict)  # v17.3 (K4): an agent's old name -> the mailbox to use
 
     def may_act_as(self, mailbox: str) -> bool:
         return any(fnmatch.fnmatchcase(mailbox, p) for p in self.senders)
@@ -143,6 +144,7 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         "vault": config.vault_dir,
         "vault_exclude": list(m["vault_exclude"]),
         "queue": config.layout["runs"],
+        "old_names": config.old_names(),
     }, config.timezone
 
 
@@ -187,6 +189,7 @@ def load_config(path: str) -> Config:
             vault_stem=str(p.get("vault_stem", "vault")),
             owner=p.get("owner"),
             file_roots=file_roots,
+            old_names={str(k): str(v) for k, v in (p.get("old_names") or {}).items()},
         )
     return Config(
         host=raw.get("host", "127.0.0.1"),
@@ -436,6 +439,8 @@ def send_letter(
     for r in recipients:
         if r == "everybody":
             raise MailError("everybody/ holds edit-in-place broadcasts, not letters; not sent from here")
+        if r in p.old_names:                     # v17.3 (K4): nothing delivers an old name's folder
+            raise MailError(f"{r!r} is an old name: nothing delivers its folder; send to {p.old_names[r]!r} instead")
         _mailbox_dir(p, r)
 
     # --- fields

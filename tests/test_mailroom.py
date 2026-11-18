@@ -341,6 +341,37 @@ class V14Tests(Mailroom):
             m.send_letter("toyworks", "keeper", "builders", "C", "an emergency", "x")
 
 
+class OldNameTests(Mailroom):
+    """v17.3 (K4): send_letter refuses a letter to an agent's old name (its aliases, the millwright's stem), naming the
+    mailbox to use, even while the old folder still exists; an unknown name is refused as before."""
+
+    def test_an_old_name_is_refused_with_the_mailbox_to_use(self):
+        text = FACTORY.format(root=self.root).replace('[agents.keeper]\ntype = "vault"\ndir = "vault"\n',
+                                                     '[agents.keeper]\ntype = "vault"\ndir = "vault"\naliases = ["archivist"]\n')
+        text += '\n[agents.wright]\ntype = "millwright"\ndir = "kit"\n'
+        with open(self.toml, "w") as h:
+            h.write(text)
+        for box in ("archivist", "wright", "issues"):
+            os.makedirs(os.path.join(self.root, "correspondence", box, "handled"), exist_ok=True)
+        m = self.factory_project()
+        for old, box in (("archivist", "keeper"), ("wright", "issues")):
+            with self.subTest(old=old):
+                with self.assertRaises(m.MailError) as got:
+                    m.send_letter("toyworks", "claude_design", old, "A question", "a reply", "x")
+                self.assertIn(old, str(got.exception))
+                self.assertIn("'%s'" % box, str(got.exception))
+                self.assertEqual(os.listdir(os.path.join(self.root, "correspondence", old)), ["handled"], "nothing written")
+        with self.assertRaises(m.MailError):
+            m.send_letter("toyworks", "claude_design", ["builders", "archivist"], "Both", "a reply", "x")
+        self.assertEqual(sorted(os.listdir(os.path.join(self.root, "correspondence", "builders"))), ["handled"],
+                         "a list with an old name in it sends nothing")
+        with self.assertRaises(m.MailError) as got:
+            m.send_letter("toyworks", "claude_design", "nobody", "x", "a reply", "y")
+        self.assertIn("no mailbox", str(got.exception))
+        sent = m.send_letter("toyworks", "claude_design", "keeper", "A question", "a reply", "x")
+        self.assertIn("keeper", str(sent))
+
+
 class FileRootTests(Mailroom):
     """files_list / files_read / files_search over a project's listed file roots: read-only, never the secrets."""
 

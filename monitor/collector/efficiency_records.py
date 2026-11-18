@@ -312,7 +312,8 @@ def notes_history(vault):
 def read_letters(mail, task_ids):
     """[{box, sender, t, ask, supersedes, tasks, slug_words}] for every letter in every mailbox and its handled/. The
     subject is read for the inspector's verdict words (`verdict`: "tests rejected", "done not accepted" or None) and
-    dropped."""
+    dropped. v17.3 (K5): a `Verdict:` line gives the verdict instead (any of the four; verdict_from "line"); one that is
+    none of the four gives none (verdict_from "bad"); no line, the words (verdict_from "words")."""
     out = []
     try:
         boxes = sorted(b for b in os.listdir(mail) if b not in SKIP_BOXES and os.path.isdir(os.path.join(mail, b)))
@@ -330,7 +331,8 @@ def read_letters(mail, task_ids):
                 if not m or len(out) >= MAX_LETTERS:
                     continue
                 path = os.path.join(folder, name)
-                headers = letters_source.read_headers(path, labels=("from", "asking for", "supersedes", "subject"))
+                headers = letters_source.read_headers(path, labels=("from", "asking for", "supersedes", "subject",
+                                                                    "verdict"))
                 if headers is None:
                     continue
                 try:
@@ -340,10 +342,18 @@ def read_letters(mail, task_ids):
                 slug = m.group(3).lower()
                 tasks = [i for i in ids if re.search(r"(?:^|-)%s(?:-|$)" % re.escape(i), slug)]
                 sender = letters_source.sender_of(headers, name)[0] or m.group(2)
+                if sender == factory_site.KIT_SENDER:
+                    continue                  # v17.3 (K1): the kit's own letters (the watcher's) are no agent's
                 words = (slug + " " + " ".join(headers.get("subject", []))).lower()
-                verdict = None
-                if "reject" in words or "not accepted" in words or "not-accepted" in words or "not proven" in words:
+                verdict, verdict_from = None, None
+                line = letters_source.verdict_of(headers.get("verdict"))      # v17.3 (K5): the line, where there is one
+                if line == "bad":
+                    verdict_from = "bad"                                     # none of the four: no verdict, no guess
+                elif line:
+                    verdict, verdict_from = line, "line"
+                elif "reject" in words or "not accepted" in words or "not-accepted" in words or "not proven" in words:
                     verdict = "done not accepted" if ("done" in words and "test" not in words) else "tests rejected"
+                    verdict_from = "words"
                 ask = " ".join(headers.get("asking for", [])).strip().lower()
                 try:
                     size = os.lstat(path).st_size
@@ -354,7 +364,7 @@ def read_letters(mail, task_ids):
                             "words": size / BYTES_PER_WORD, "wo": wo.group(1) if wo else None,
                             "supersedes": bool(headers.get("supersedes")),
                             "correction": bool(re.search(r"(?:^|-)(?:correction|corrected|withdraw|withdrawal|withdrawn)(?:-|$)", slug)),
-                            "verdict": verdict, "digest": slug == "daily-digest"})
+                            "verdict": verdict, "verdict_from": verdict_from, "digest": slug == "daily-digest"})
     out.sort(key=lambda L: L["t"])
     return out
 

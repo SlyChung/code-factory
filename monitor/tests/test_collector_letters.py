@@ -96,8 +96,21 @@ class Rules(Base):
 
     def test_ask_values_none_nothing_and_stripping(self):
         cases = {"a.md": ("*Nothing*, thanks", "ask_nothing"), "b.md": ("`none`", "ask_nothing"),
-                 "c.md": ("  ** nothing", "ask_nothing"), "d.md": ("nothing-burger? no: a review", "ask_nothing"),
+                 "c.md": ("  ** nothing", "ask_nothing"),
+                 # v17.3 (K2): whole words, and the ask must not go on to ask: this one wants a review
+                 "d.md": ("nothing-burger? no: a review", "owed"),
                  "e.md": ("a review of none of it", "owed")}
+        for name, (v, _) in cases.items():
+            self.put("claude_alpha/" + name, letter("vault", ask=v))
+        for name, (_, want) in cases.items():
+            self.assertEqual(self.verdict("claude_alpha/" + name), want, name)
+
+    def test_v17_3_a_notice_owes_no_reply(self):
+        # v17.3 (K2): the one notice test (bin/mailclosed.is_notice), shared with the watcher, the drain and the sweep
+        cases = {"a.md": ("awareness, no action", "ask_nothing"), "b.md": ("No action: the release is out", "ask_nothing"),
+                 "c.md": ("For the record", "ask_nothing"), "d.md": ("**FYI**", "ask_nothing"),
+                 "e.md": ("for your information, nothing to do", "ask_nothing"),
+                 "f.md": ("awareness; the owner's decision on the zone", "owed"), "g.md": ("FYI: a reply by Friday", "owed")}
         for name, (v, _) in cases.items():
             self.put("claude_alpha/" + name, letter("vault", ask=v))
         for name, (_, want) in cases.items():
@@ -399,6 +412,23 @@ class Served(unittest.TestCase):
                                       ("graph", "trove")})
         for o in doc["owed"]:
             self.assertEqual(set(o), {"agent", "to", "since", "until"})
+
+    def test_v17_3_a_notice_s_open_span_closes_at_the_next_scan(self):
+        # v17.3 (K2): a letter now read as a notice is not owed: its pair's span closes at the scan's time, as an
+        # answered letter's does (a letter's text changed stands for the new reading of the same letter)
+        import re as _re
+        self.app.poll_once()
+        name = "2026-10-09-inspector-pr-212-two-blocking-findings.md"
+        path = os.path.join(self.corr, "amelia", name)
+        with open(path) as h:
+            text = h.read()
+        with open(path, "w") as h:
+            h.write(_re.sub(r"(?m)^\*\*Decision needed:\*\*.*$", "**Asking for:** For the record", text, count=1))
+        self.clock.t = NOW + 600
+        self.app.poll_once()
+        doc = self.store.query(NOW - 6 * 3600, NOW + 3600, 5)
+        spans = {(o["agent"], o["to"]): o for o in doc["owed"]}
+        self.assertEqual(spans[("inspector", "amelia")]["until"], "2026-10-09T09:11:42-04:00", "closed at that scan")
 
     def test_owed_spans_survive_a_restart_and_close_at_the_last_flush(self):
         path = os.path.join(self.t.root, "state", "h.sqlite3")

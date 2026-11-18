@@ -692,7 +692,8 @@ def usage_gate():
         go("at the threshold refuses, with the instructed text", meter(87), a, "Write", {"file_path": own(a)}, 2,
            has=[(stopped % 87).replace("`orchestrator/`", "`%s/`" % OWNER_BOX if a == "orchestrator" else "`orchestrator/`")])
         go("above the threshold refuses", meter(99.9), a, "Edit", {"file_path": own(a)}, 2, has=["99%"])
-        go("a letter is still allowed while gated", meter(95), a, "Write", {"file_path": P("correspondence/%s/stopped_note.md" % a)}, 0)
+        # v17.3 (K4) changed this case: the agent's own mailbox (the millwright's is issues; its stem is an old name)
+        go("a letter is still allowed while gated", meter(95), a, "Write", {"file_path": P("correspondence/%s/stopped_note.md" % BOX[a])}, 0)
     go("a letter to another mailbox is still allowed", meter(95), "indexer", "Write", {"file_path": P("correspondence/orchestrator/stopped_note.md")}, 0)
     go("a letter by bash redirect is still allowed", meter(95), "readers", "Bash", {"command": "echo hi > %s" % P("correspondence/orchestrator/by_bash.md")}, 0)
     go("a letter by cp is still allowed", meter(95), "readers", "Bash", {"command": "cp %s %s" % (own("readers"), P("correspondence/orchestrator/by_cp.md"))}, 0)
@@ -1687,10 +1688,37 @@ def v16_8_reads():
             B("v16.8 nor removed", agent, "rm -f %s" % record, 2)
 
 
+def v17_3_old_names():
+    """v17.3 (K4): a new letter into a folder that is an agent's old name (agents.<stem>.aliases, and the millwright's
+    stem, whose mailbox is issues) is refused, by every tool and every agent, the vault too, and the refusal names the
+    mailbox to use. A folder no setting names is let through as before (the mailroom refuses it; `factory check mail`
+    reports it)."""
+    write_config(CONFIG, agents={"vault": ['aliases = ["keeper"]']})
+    try:
+        for a in ("builders", "orchestrator", "inspector", VAULT):
+            W("v17.3 a letter to an old name refused", a, P("correspondence/keeper/2026-11-17-%s-a-question.md" % a), 2,
+              "MAILBOX_OLD_NAME")
+            B("v17.3 nor by Bash", a, "echo hi > %s" % P("correspondence/keeper/2026-11-17-%s-b.md" % a), 2, "MAILBOX_OLD_NAME")
+            W("v17.3 the millwright's stem is an old name: issues is its mailbox", a,
+              P("correspondence/millwright/2026-11-17-%s-a-fault.md" % a), 2, "MAILBOX_OLD_NAME")
+        got, err = drive("builders", {"tool_name": "Write", "cwd": ROOT, "scratchpad_dir": SCRATCH,
+                                      "tool_input": {"file_path": P("correspondence/keeper/2026-11-17-builders-x.md"),
+                                                     "content": "y"}})
+        record("v17.3 the refusal names the mailbox to use", got == 2 and P("correspondence/vault/") in err, err)
+        got, err = drive("builders", {"tool_name": "Write", "cwd": ROOT, "scratchpad_dir": SCRATCH,
+                                      "tool_input": {"file_path": P("correspondence/millwright/2026-11-17-builders-x.md"),
+                                                     "content": "y"}})
+        record("v17.3 and for the millwright, issues", got == 2 and P("correspondence/issues/") in err, err)
+        W("v17.3 the current mailbox still takes it", "builders", P("correspondence/vault/2026-11-17-builders-c.md"), 0)
+        W("v17.3 a folder no setting names: as before", "builders", P("correspondence/nobody/2026-11-17-builders-d.md"), 0)
+    finally:
+        write_config(CONFIG)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

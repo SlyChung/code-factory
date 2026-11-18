@@ -658,15 +658,35 @@ def _read_small(path):
 def _ask_line(path):
     """-> (the `Asking for:` value of one letter, its header's kind), through the item 7 header reader, one read of the
     header block only (v15.2: the kind, for letters not in the protocol's block)."""
+    return _head_of(path)[:2]
+
+
+def _head_of(path):
+    """_ask_line's two, and v17.3 (K5) the verdict line's reading (letters_source.verdict_of: "bad" for a Verdict line
+    that is none of the four), from the same one read."""
     form = {}
     h = letters_source.read_headers(path, form=form)
     if h is None:
-        return None, None
+        return None, None, None
     v = h.get("asking for")
-    return (v[0] if v else None), form.get("form")
+    return (v[0] if v else None), form.get("form"), letters_source.verdict_of(h.get("verdict"))
 
 
 LETTER_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,200}\.md")      # v16.8: a name in the watcher's record, never a path
+
+
+STEM_RE = re.compile(r"[a-z][a-z0-9_-]{0,40}")      # an agent's stem, as the watcher names it
+
+
+def tmux_sessions(command=("tmux", "list-sessions", "-F", "#{session_name}")):
+    """v17.3 (K3): the names of the running tmux sessions, or None when tmux cannot be asked (not installed, no server,
+    slow): Health then says nothing about who is running. Read-only; two seconds at most."""
+    import subprocess
+    try:
+        r = subprocess.run(list(command), capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return set(r.stdout.split()) if r.returncode == 0 else None
 
 
 class HealthSource:
@@ -675,8 +695,9 @@ class HealthSource:
     with/without check (one sender's effect on the figures)."""
 
     def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=(), kit_status=None,
-                 failing=None, citations=None):
+                 failing=None, citations=None, sessions=None):
         self.root, self.tz, self.vault, self.store, self.clock = root, tz, vault, store, clock
+        self.sessions = sessions       # v17.3 (K3): -> the running tmux sessions, or None when it cannot tell
         self.kit_status = kit_status   # v14 (K6): -> how far the factory is behind the kit's tags (bin/fleetkit.behind)
         self.failing = failing         # v15.1: -> the collector's parts that keep failing, [{source, since, error}]
         self.citations = citations     # v16.2 (K4): -> the citation findings in the crews' repositories (bin/citations.py)
@@ -791,7 +812,25 @@ class HealthSource:
                             continue
         except OSError:
             pass
-        return {"count": n, "oldest_days": oldest if n else 0}
+        out = {"count": n, "oldest_days": oldest if n else 0}
+        state = self.millwright_state()
+        if state:
+            out["millwright"] = state
+        return out
+
+    def millwright_state(self):
+        """v17.3 (K3): "running" or "down", the millwright's tmux session by the `sessions` callable; None when it
+        cannot tell (no millwright, no callable, tmux not answering)."""
+        names = list((getattr(site.SITE, "outside_sessions", None) or {}).values())
+        if not names or self.sessions is None:
+            return None
+        try:
+            running = self.sessions()
+        except Exception:
+            return None
+        if running is None:
+            return None
+        return "running" if any(n in running for n in names) else "down"
 
     def stuck_now(self):
         """v16.8 (K1): the letters `factory watch` marked stuck ({kind: stuck} in <tools_dir>/watch/pokes.jsonl) that still
@@ -825,6 +864,90 @@ class HealthSource:
                         datetime.datetime.fromtimestamp(since, self.tz).replace(microsecond=0).isoformat(), "_t": since or 0})
         out.sort(key=lambda r: (r.pop("_t"), r["agent"]))
         return out
+
+    def watch_records(self):
+        """The watcher's log, <tools_dir>/watch/pokes.jsonl, as dicts in order; [] when there is none."""
+        path = getattr(site.SITE, "pokes", None)
+        out = []
+        if not path:
+            return out
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(e, dict) and isinstance(e.get("t"), (int, float)):
+                        out.append(e)
+        except OSError:
+            pass
+        return out
+
+    def watch_now(self, records=None):
+        """v17.3, the watch addendum: the watcher's own state, read at each request, names and times only. ceiling (A1):
+        {limit, at} of today's last report held back by watch.reports_per_day, else None; nolane (A3): the agents whose
+        last record is `nolane`; silent (A2): [{agent, since}] silent now; down: the agents whose session is down with
+        mail waiting; alarm: the open alarm {line, since, cause}; cleared: the last alarm closed in the past day {since,
+        lasted}; alarm_cmd: the latest alarm's failed command {error, at}; watcher: {last, every, late} from
+        last-pass.json, late after three intervals with no pass."""
+        records = self.watch_records() if records is None else records
+        now = self._now()
+        iso = lambda t: datetime.datetime.fromtimestamp(t, self.tz).replace(microsecond=0).isoformat()  # noqa: E731
+        ceiling, lanes, silent, down, alarm, cleared, cmd = None, {}, {}, {}, None, None, None
+        for e in records:
+            kind, agent = e.get("kind"), e.get("agent")
+            named = isinstance(agent, str) and STEM_RE.fullmatch(agent)
+            if kind == "ceiling":
+                if datetime.datetime.fromtimestamp(e["t"], self.tz).date() == now.date():
+                    ceiling = {"limit": e.get("limit"), "at": iso(e["t"])}
+            elif kind in ("nolane", "lane") and named:
+                lanes[agent] = kind
+            elif kind == "silent" and named and isinstance(e.get("since"), (int, float)):
+                silent[agent] = e["since"]
+            elif kind == "answered" and named:
+                silent.pop(agent, None)
+            elif kind in ("down", "up") and named:
+                down[agent] = kind
+            elif kind == "alarm":
+                since = e.get("since") if isinstance(e.get("since"), (int, float)) else e["t"]
+                alarm, cmd = {"line": str(e.get("line") or ""), "since": iso(since), "cause": e.get("cause")}, None
+            elif kind == "alarm_clear":
+                alarm = None
+                lasted = e.get("lasted") if isinstance(e.get("lasted"), (int, float)) else None
+                since = e.get("since") if isinstance(e.get("since"), (int, float)) else e["t"]
+                cleared = ({"since": iso(since), "lasted": lasted, "_t": e["t"]}
+                           if now.timestamp() - e["t"] < 86400 else None)
+            elif kind == "alarm_cmd":
+                cmd = None if e.get("ok") else {"error": str(e.get("error") or "failed"), "at": iso(e["t"])}
+        if cleared:
+            cleared.pop("_t")
+        return {"ceiling": ceiling, "nolane": sorted(a for a, k in lanes.items() if k == "nolane"),
+                "silent": [{"agent": a, "since": iso(t)} for a, t in sorted(silent.items(), key=lambda x: (x[1], x[0]))],
+                "down": sorted(a for a, k in down.items() if k == "down"), "alarm": alarm,
+                "cleared": None if alarm else cleared, "alarm_cmd": cmd, "watcher": self.watcher_now()}
+
+    def watcher_now(self):
+        """A2 (7): the watcher's last turn, <tools_dir>/watch/last-pass.json {t, every}; late with no turn for three times
+        its interval. None when the watcher has never written one."""
+        path = getattr(site.SITE, "pokes", None)
+        if not path:
+            return None
+        try:
+            with open(os.path.join(os.path.dirname(path), "last-pass.json"), encoding="utf-8") as handle:
+                beat = json.load(handle)
+            t, every = float(beat["t"]), float(beat.get("every") or 60)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+        return {"last": datetime.datetime.fromtimestamp(t, self.tz).replace(microsecond=0).isoformat(),
+                "every": int(every), "late": self._now().timestamp() - t > 3 * every}
+
+    def alarm_now(self):
+        """A2 (5): the open fleet alarm {line, since, cause}, for the banner on every screen; None when there is none."""
+        try:
+            return self.watch_now()["alarm"]
+        except Exception:
+            return None
 
     def opens(self):
         out = dict(self.store.mail_opens()) if self.store is not None else {}
@@ -895,7 +1018,7 @@ class HealthSource:
             return self.doc
         names = set(self.roster) | {site.SITE.owner} | set(aliases) | {b.lower() for b in boxes if b not in not_a_group()}
         known = sorted(names, key=len, reverse=True)
-        letters, asks_seen, offending, misformed = [], {}, [], []
+        letters, asks_seen, offending, misformed, bad_verdict = [], {}, [], [], []
         for box in boxes:
             mailbox = _alias(box.lower(), aliases) if box not in not_a_group() else box
             for handled in (False, True):
@@ -912,18 +1035,21 @@ class HealthSource:
                         src["skipped"] += 1
                         continue
                     date, sender, slug = p
-                    if sender in self.exclude or mailbox in self.exclude:
-                        continue
+                    if sender in self.exclude or mailbox in self.exclude or sender == site.KIT_SENDER:
+                        continue              # v17.3 (K1): the kit's own letters count for no group
                     key = (box, handled, name)
                     prev = self._asks.get(key)
-                    if prev is not None and prev[0] == size and prev[1] == mtime_ns:
-                        line, form = prev[2], prev[3]
+                    if prev is not None and prev[0] == size and prev[1] == mtime_ns and len(prev) > 4:
+                        line, form, verdict = prev[2], prev[3], prev[4]
                     else:
-                        line, form = _ask_line(fpath)
+                        line, form, verdict = _head_of(fpath)
                     kind = ask_kind(line) if mailbox == site.SITE.owner else None
                     named = _named(name)
                     stem = stem_rule(line, sender, mailbox, named["task"] if named else None, chores)
-                    asks_seen[key] = (size, mtime_ns, line, form)
+                    asks_seen[key] = (size, mtime_ns, line, form, verdict)
+                    if verdict == "bad":           # v17.3 (K5): none of the four: a finding, never a guess
+                        bad_verdict.append({"d": date, "sender": sender if sender in names else UNKNOWN_SENDER,
+                                            "to": mailbox, "mail_id": name[:-3] if mailbox == site.SITE.owner else None})
                     bad_form = form is not None and form != "block"
                     letters.append(Letter(date, sender, slug, mailbox, size, kind, task=_carries_task(name),
                                           stem=None if stem is None else stem[1], bad_form=bad_form))
@@ -958,6 +1084,7 @@ class HealthSource:
                "decisions": by, "citations": cited,
                "notInstalled": list(src.get("not_installed") or []), "stemLetters": offending[:MAX_STEM_LETTERS],
                "formatLetters": misformed[:MAX_STEM_LETTERS],
+               "verdictLetters": sorted(bad_verdict, key=lambda o: (o["d"], o["sender"], o["to"]))[:MAX_STEM_LETTERS],
                "kit": kit, "store": self._store_size(today),
                "recomputed_at": now.replace(microsecond=0).isoformat(), "sources": {"mail": src}}
         with self.lock:
@@ -1000,6 +1127,7 @@ class HealthSource:
         out["issues"] = self.issues_now()
         out["mailboxes"] = self.mailboxes_now()
         out["stuck"] = self.stuck_now()
+        out["watch"] = self.watch_now()
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
             out["failing"] = list(self.failing()) if self.failing else []
         except Exception:

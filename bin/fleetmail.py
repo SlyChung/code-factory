@@ -2,6 +2,12 @@
 """fleetmail.py -- `factory mail sweep` (v17.1, K4): the owner's command that files finished letters.
 
     factory mail sweep [--apply] [--days N]
+    factory mail sweep --old-names [--apply]
+
+v17.3 (K4): with --old-names it moves, instead, each letter at the top of a folder that is an agent's old name (its
+aliases, the millwright's stem) into the top of the mailbox to use, same file name, never over a letter already there;
+each move one record line, rule `old-name`, {t, mailbox, letter, rule, from}. The letter then waits as any letter does
+(the watcher's first-run cutoff spares it). A dry run unless --apply.
 
 Moves, in each mailbox, the letters at its top that are finished into its handled/: one about a closed task (the board
 says done or accomplished: bin/mailclosed.py, the test the drain hook and the monitor use), and a notice (it asks
@@ -24,7 +30,8 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import mailclosed  # noqa: E402
 
-USAGE = "usage: factory mail sweep [--apply] [--days N]   (a dry run unless --apply; --days: notices older than N, 7)"
+USAGE = ("usage: factory mail sweep [--apply] [--days N] | factory mail sweep --old-names [--apply]   (a dry run unless "
+         "--apply; --days: notices older than N, 7; --old-names: deliver what sits in an old name's folder)")
 DAYS = 7
 ISSUES = "issues"
 
@@ -72,8 +79,50 @@ def record_path(config):
     return os.path.join(config.at_root(config.layout["tools_dir"]), "fleet", "mail-sweeps.jsonl")
 
 
-def sweep(config, apply=False, days=DAYS, now=None):
-    """-> the lines to print. Moves only with apply."""
+def deliver_old_names(config, apply=False):
+    """v17.3 (K4): the letters at the top of each old name's folder, moved into the mailbox to use. -> the lines."""
+    lines = ["factory mail sweep --old-names: %s; letters in a folder that is an agent's old name"
+             % ("moving them" if apply else "a dry run, nothing is moved (add --apply)")]
+    records, moved = [], 0
+    for old, box in sorted(config.old_names().items()):
+        folder = os.path.join(config.correspondence, old)
+        if os.path.islink(folder) or not os.path.isdir(folder):
+            continue
+        for name, path in mailclosed.letters(folder):
+            dest = os.path.join(config.correspondence, box, name)
+            if os.path.lexists(dest):
+                lines.append("  %s -> %s: left: %s/ already holds %s" % (old, box, box, name))
+                continue
+            lines.append("  %s -> %s: %s" % (old, box, name))
+            if apply:
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                try:
+                    os.link(path, dest)                 # never over one: link fails if the name is taken
+                except FileExistsError:
+                    lines.append("  %s -> %s: left: %s/ already holds %s" % (old, box, box, name))
+                    continue
+                os.remove(path)
+                records.append({"t": int(time.time()), "mailbox": box, "letter": name, "rule": "old-name", "from": old})
+            moved += 1
+    write_records(config, records)
+    lines.append("Nothing to move." if not moved else "%d letter%s %s." % (
+        moved, "" if moved == 1 else "s", "moved" if apply else "to move: read them, then factory mail sweep --old-names --apply"))
+    return lines
+
+
+def write_records(config, records):
+    if records:
+        path = record_path(config)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as h:
+            for r in records:
+                h.write(json.dumps(r, sort_keys=True) + "\n")
+
+
+def sweep(config, apply=False, days=DAYS, now=None, old_names=False):
+    """-> the lines to print. Moves only with apply. old_names: v17.3 (K4), the old names' letters instead."""
+    if old_names:
+        return deliver_old_names(config, apply)
     now = time.time() if now is None else now
     brd = mailclosed.board(config.vault_dir)
     prefix = config.mail.get("wo_prefix", "WO")
@@ -105,12 +154,7 @@ def sweep(config, apply=False, days=DAYS, now=None):
             boxes.add(box)
         for stray in strays(folder, handled):
             lines.append("  %s: not a letter, left as it is: %s" % (box, stray))
-    if records:
-        path = record_path(config)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "a", encoding="utf-8") as h:
-            for r in records:
-                h.write(json.dumps(r, sort_keys=True) + "\n")
+    write_records(config, records)
     if not moved:
         lines.append("Nothing to move.")
     else:
@@ -121,14 +165,17 @@ def sweep(config, apply=False, days=DAYS, now=None):
     return lines
 
 
-def mail_body(argv, ctx):
+def parse(argv):
+    """-> (apply, days, old_names) from `sweep ...`; refuses anything else."""
     if argv[:1] != ["sweep"]:
         lib().refuse(USAGE)
-    apply, days, rest = False, DAYS, list(argv[1:])
+    apply, days, old, rest = False, DAYS, False, list(argv[1:])
     while rest:
         a = rest.pop(0)
         if a == "--apply":
             apply = True
+        elif a == "--old-names":
+            old = True
         elif a == "--days" and rest:
             try:
                 days = float(rest.pop(0))
@@ -138,5 +185,10 @@ def mail_body(argv, ctx):
                 lib().refuse(USAGE)
         else:
             lib().refuse(USAGE)
-    for line in sweep(lib().config(), apply=apply, days=days):
+    return apply, days, old
+
+
+def mail_body(argv, ctx):
+    apply, days, old = parse(argv)
+    for line in sweep(lib().config(), apply=apply, days=days, old_names=old):
         print(line)

@@ -454,6 +454,57 @@ class TestFilingRule(unittest.TestCase):
         self.assertLess(len(text.split()), 2000)
 
 
+class TestReleaseCloses(unittest.TestCase):
+    """v17.3 (K3): the millwright closes the `issues` letters a release names (`closes`, handed over by `factory apply
+    kit`), one charter line within its cap: a one-line reply "fixed in vN: ..." to each sender, then filed; a letter
+    the release does not name stays. The manifest page says the same."""
+
+    def test_the_millwright_s_charter_line_within_its_cap(self):
+        path = AGENTS / "millwright" / "charter.md"
+        text = " ".join(path.read_text().replace("**", "").split())
+        part = text.split("## 1. Install", 1)[1].split("## 2.", 1)[0]
+        for needle in ("closes", "still at the top of `issues`", "reply to its sender in one line",
+                       '"fixed in vN: <what changed>"', "then file it", "A letter it does not name stays"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, part)
+        self.assertLess(words(path), CHARTER_WORDS)
+
+    def test_the_manifest_page_says_it(self):
+        text = " ".join((REPO / "docs" / "upgrade-toml.md").read_text().split())
+        for needle in ('closes = ["<slug>", …]', "fixed in vN: <what changed>", "a letter the release does not name stays"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+
+class TestVerdictLine(unittest.TestCase):
+    """v17.3 (K5): every inspector letter that judges a commit carries one `**Verdict:**` line, one of four values, in
+    its charter (one line, within its cap) and in the template its rulings use; OPEN.md's Q17 is closed."""
+
+    LINE = "**Verdict:** tests accepted | tests rejected | done accepted | done not accepted"
+
+    def test_the_charter_s_line_within_its_cap(self):
+        path = AGENTS / "inspector" / "charter.md"
+        text = path.read_text()
+        self.assertIn("`%s`" % self.LINE, text)
+        self.assertIn("mail/templates/verdict.md", text)
+        self.assertLess(words(path), CHARTER_WORDS)
+
+    def test_the_template(self):
+        text = (REPO / "mail" / "templates" / "verdict.md").read_text()
+        head = text.split("\n\n", 1)[0]
+        for label in ("**From:**", "**To:**", "**Date:**", "**Subject:**", "**Asking for:**", "**Task:**", "**Verdict:**"):
+            with self.subTest(label=label):
+                self.assertIn(label, head, "the line is in the header block, where it is read")
+        self.assertIn(self.LINE.split(":** ", 1)[1], head)
+        self.assertIn("reasons", text.split("\n\n", 1)[1].lower())
+
+    def test_q17_is_closed(self):
+        text = (REPO / "docs" / "build" / "OPEN.md").read_text()
+        open_part, closed = text.split("\n## Closed", 1)
+        self.assertNotIn("### Q17", open_part)
+        self.assertRegex(closed, r"\*\*Q17 · [^*]+\*\* \([^)]*built in v17\.3")
+
+
 class TestRepositoryTemplate(unittest.TestCase):
     """agents/component/CLAUDE.md: a repository's own page (V3): how its tests are run and tagged."""
 

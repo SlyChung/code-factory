@@ -317,6 +317,66 @@ test("v16.7: Health shows calls without tokens per agent per day", () => {
   assert.deepEqual(H.prepare(d).noTokens, []);
 });
 
+// ---- v17.3 (K3): the issues line says when the millwright's session is down; at least amber then
+test("v17.3: the issues line says the millwright is not running", () => {
+  const d = sample();
+  d.issues = { count: 2, oldest_days: 1, millwright: "down" };
+  assert.deepEqual(H.prepare(d).issues, { text: "issues: 2 letters waiting \u00b7 the oldest 1 d \u00b7 the millwright is not running",
+    tone: "amber" });
+  d.issues = { count: 2, oldest_days: 6, millwright: "down" };
+  assert.equal(H.prepare(d).issues.tone, "red");
+  d.issues = { count: 2, oldest_days: 1, millwright: "running" };
+  assert.deepEqual(H.prepare(d).issues, { text: "issues: 2 letters waiting \u00b7 the oldest 1 d", tone: "" });
+  d.issues = { count: 0, oldest_days: 0, millwright: "down" };
+  assert.equal(H.prepare(d).issues, null, "nothing waits: no line");
+});
+
+// ---- v17.3, the watch addendum (A1, A3): the watcher's ceiling and the agents with no activity record
+test("v17.3: Health says the watcher's ceiling was reached, and which agents have no activity record", () => {
+  const d = sample();
+  d.watch = { ceiling: { limit: 6, at: "2026-10-12T11:50:00-04:00" }, nolane: ["inspector", "store"] };
+  const got = H.prepare(d).signals.filter((s) => s.kind === "watch");
+  assert.deepEqual(got, [
+    { kind: "watch", tone: "red", text: "watch: today's 6 reports are written (the ceiling); what else got stuck is here only" },
+    { kind: "watch", tone: "amber", text: "inspector: no activity record; its plugin may not be reporting" },
+    { kind: "watch", tone: "amber", text: "store: no activity record; its plugin may not be reporting" }]);
+  d.watch = { ceiling: null, nolane: [] };
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "watch"), []);
+  delete d.watch;
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "watch"), []);
+});
+
+// ---- v17.3, the watch addendum (A2): silent and down agents, the alarm, its command, the watcher's own passes
+test("v17.3: Health names who is not answering, the alarm and the watcher", () => {
+  const d = sample();
+  d.watch = { ceiling: null, nolane: [], silent: [{ agent: "readers", since: "2026-10-12T23:31:00-04:00" }], down: ["store"],
+    alarm: { line: "5 of 9 sessions have not answered since 23:31. Check the login, the network and the machine.",
+      since: "2026-10-12T23:31:00-04:00", cause: null },
+    cleared: null, alarm_cmd: { error: "exit 3", at: "2026-10-12T23:41:00-04:00" },
+    watcher: { last: "2026-10-12T23:58:00-04:00", every: 60, late: true } };
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "watch").map((s) => [s.tone, s.text]), [
+    ["red", "alarm: 5 of 9 sessions have not answered since 23:31. Check the login, the network and the machine."],
+    ["red", "watch: the alarm command failed: exit 3"],
+    ["red", "watch: no pass since 23:58; the watcher may be down"],
+    ["red", "readers: not answering since 23:31 (session up)"],
+    ["red", "store: session down"]]);
+  d.watch = { ceiling: null, nolane: [], silent: [], down: [], alarm: null, alarm_cmd: null,
+    cleared: { since: "2026-10-12T23:31:00-04:00", lasted: 11400 }, watcher: { last: "2026-10-13T02:40:00-04:00", every: 60, late: false } };
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "watch").map((s) => [s.tone, s.text]), [
+    ["", "watch: the alarm of 23:31 cleared after 3 h 10 min"]]);
+});
+
+// ---- v17.3 (K5): an inspector's Verdict line that is none of the four is a finding on Health, never a guess
+test("v17.3: a Verdict line none of the four is a signal", () => {
+  const d = sample();
+  d.verdictLetters = [{ d: "2026-10-10", sender: "inspector", to: "orchestrator", mail_id: null }];
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "verdict"), [{ kind: "verdict", tone: "amber",
+    text: "2026-10-10 \u00b7 inspector to orchestrator: a Verdict line that is none of tests accepted, tests rejected, " +
+      "done accepted, done not accepted" }]);
+  delete d.verdictLetters;
+  assert.deepEqual(H.prepare(d).signals.filter((s) => s.kind === "verdict"), []);
+});
+
 // ---- v16.8 (K4): the `issues` mailbox on Health, its count and its oldest letter's age, amber from 2 days, red from 5
 test("v16.8: Health shows the issues mailbox, amber after 2 days and red after 5", () => {
   const d = sample();

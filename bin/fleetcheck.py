@@ -1027,12 +1027,62 @@ def ready(config, goal, overrides=None):
 
 
 USAGE = ("usage: factory check vault [path ...] [--json]\n       factory check vault --ready <goal> [--json]\n"
-         "       factory check vault --misses <goal>")
+         "       factory check vault --misses <goal>\n       factory check [mail]")
+
+
+def check_mail(config):
+    """v17.3 (K4): the mail folder's folders nobody owns. -> [(rule, line)]: mail.old-name for an agent's old name (its
+    aliases, the millwright's stem) still holding letters at its top, with the count; mail.unknown for a folder that is no
+    agent's mailbox, no design session's (mail.design_sessions), not the owner's and not one the kit makes (issues, the
+    run queue, the broadcast folder, the retired folder). Names only; hidden folders and files are left out."""
+    import fnmatch
+    import mailclosed
+    known = {config.mailbox(s) for s in config.agents} | {config.owner_mailbox, "issues", config.layout["runs"],
+                                                          config.layout["broadcast"], config.layout["frozen"]}
+    sessions = list(config.mail.get("design_sessions", ["claude_*"]) or [])     # the documented default
+    old = config.old_names()
+    out = []
+    try:
+        names = sorted(os.listdir(config.correspondence))
+    except OSError:
+        return [("mail.folder", "%s: the mail folder cannot be read" % config.correspondence)]
+    for name in names:
+        path = os.path.join(config.correspondence, name)
+        if name.startswith(".") or os.path.islink(path) or not os.path.isdir(path) or name in known:
+            continue
+        if name in old:
+            n = len(mailclosed.letters(path))
+            if n:
+                out.append(("mail.old-name", "%s/: an old name of %s, %d letter%s at its top: factory mail sweep "
+                            "--old-names delivers them" % (name, old[name], n, "" if n == 1 else "s")))
+            continue
+        if any(fnmatch.fnmatchcase(name, p) for p in sessions):
+            continue
+        out.append(("mail.unknown", "%s/: no agent's, no design session's, not the owner's, not the kit's" % name))
+    return out
+
+
+def main_mail(out, err):
+    import factory_config
+    try:
+        config = factory_config.load()
+    except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
+        print("factory check mail: cannot read the factory's settings: %s" % problem, file=err)
+        return 2
+    found = check_mail(config)
+    for rule, line in found:
+        out.write("%s: %s\n" % (rule, line))
+    out.write("%d finding%s in the mail folder\n" % (len(found), "" if len(found) == 1 else "s") if found
+              else "the mail folder: every folder is someone's\n")
+    return 1 if found else 0
 
 
 def main(argv, out=sys.stdout, err=sys.stderr):
-    """`factory check vault [path ...] [--json]` -> 0 passes, 1 fails, 2 refused (settings, a path, the usage)."""
+    """`factory check vault [path ...] [--json]` -> 0 passes, 1 fails, 2 refused (settings, a path, the usage).
+    v17.3 (K4): `factory check mail`, and a bare `factory check`: the mail folder's folders nobody owns."""
     import factory_config
+    if argv in ([], ["mail"]):
+        return main_mail(out, err)
     if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready", "--misses") for a in argv[1:]):
         print(USAGE, file=err)
         return 2

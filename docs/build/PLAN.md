@@ -437,6 +437,19 @@ Stacked on v17.1 (#22) until it merges. Monitor only: no agent's files change, s
 - [x] K3 · The Design screen.
 - [x] Release: the CHANGELOG's v17.2 entry.
 
+## v17.3 · A watcher that doesn't flood, notices, issues that close, old names, the verdict line (claude_code_dev's V17.3-BRIEF, 2026-11-15)
+
+Stacked on v17.2 until it merges. The millwright's and the inspector's charters change: `upgrades/v17.3.toml`.
+
+- [x] K1 · The watcher pokes about unread mail only, reports once a pass, from `factory`; a first run replays nothing.
+- [x] K2 · A notice owes no reply: one function, the base measures' kinds, the stem cap.
+- [x] K3 · `issues` closes: `closes` in a release, the millwright's reply and filing, Health's line.
+- [x] K4 · A letter to an old name: refused at the fence and the mailroom, found by `factory check`, moved by the sweep.
+- [x] K5 · The inspector's verdict line (closes OPEN Q17).
+- [x] A1-A4 · The watch addendum (2026-11-16): its own letters never mail and a ceiling; a silent agent and the fleet
+      alarm; no lane is not busy; the log kept small.
+- [x] Release: the CHANGELOG's v17.3 entry and `upgrades/v17.3.toml`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

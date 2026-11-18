@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.3 | at the tag | A watcher that doesn't flood, owed counts that are true, issues that close, old names that deliver, and the inspector's verdict line | mail | proposed |
 | v17.2 | at the tag | The Efficiency screen by activity, a table per release, and a Design screen | monitor | proposed |
 | v17.1 | at the tag | Count the design gaps a build finds, hunt them before the phase opens, keep inboxes filed, and reply from the dashboard | mail | proposed |
 | v17 | at the tag | The release the first factory installs, carrying v16.1 to v16.8 | kit | proposed |
@@ -37,6 +38,105 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17.3
+
+**v17.3: a watcher that doesn't flood, owed counts that are true, issues that close, old names that deliver, and the
+inspector's verdict line.** From claude_code_dev's V17.3-BRIEF and its watch addendum (2026-11-16), from the first
+factory's night on v17. The millwright's and the inspector's charters change: **`upgrades/v17.3.toml`**, by type, with
+an empty `closes`.
+
+### What v17.3 is
+
+- **K1 · The watcher pokes about unread mail, and reports once.**
+  - **What waits:** a letter at a mailbox's top, with no first read on record, not about a closed task, not a notice,
+    not the kit's own, and not older than the watcher's first run (`<tools_dir>/watch/started.json`, written on its
+    first pass) unless the sweep's old-name rule moved it. A letter the agent has read is its to finish and file. The
+    poke says "N unread letters: <slug>".
+  - **One letter a pass, from `factory`:** the newly stuck letters, a line per agent and letter (name, age, pokes).
+    `factory` is the kit's own sender; `file_letter` signs the owner's commands as before, with a `sender` argument
+    for the watcher. Health's counts and the Efficiency records (so the base measures) never count it.
+  - **Health's "Mail nobody serves"** already reads the stuck records (v16.8). **The vault's letter stays:** the
+    digest's part 5 needs the stuck letters, and the vault cannot read `<tools_dir>`.
+- **K2 · A notice owes no reply.** One function, `bin/mailclosed.is_notice`, for the monitor, the watcher, the drain's
+  list and the sweep: case and markup ignored, the ask's first clause begins with nothing, none, awareness, no action,
+  for the record, for your information or fyi, and no later clause asks (a decision, a reply, a fix, an approval, a
+  review, a request, a question, a ruling, something to settle, confirm or still wanted, "by Friday"); a full stop
+  ends a clause. `ask_of()` uses it: a notice drops from the owed counts, the chips and the graph at
+  the next scan, and its open span closes then. The base measures gain `letters.kind.notice`, `letters.kind.asks` and
+  `letters.kind.unclassified`; `letters.stem.*` keeps a day's 20 most common, the rest in `letters.stem.other`.
+- **The watch addendum, from the first night:**
+  - **A1 · The watcher's own letters are never mail.** The stuck report fed itself: one unread letter in the vault's
+    mailbox became about 1,822 letters in seven hours. Now `waiting()` skips every letter from `factory`, and v16.8's
+    `*-stuck-letter-*` from the owner's name. A report never goes to the mailbox it is about: the vault's own stuck
+    letters go to the owner's mailbox, in one letter. At most `watch.reports_per_day` letters a day, every kind
+    counted; past it a red Health line, and nothing written.
+  - **A2 · An agent that doesn't answer, and a fleet that doesn't.** The owner's login expired at 23:23 and the
+    watcher poked sessions that could not answer for about 20 hours, telling no one. Now a poke with no sign of life (a
+    tool call in the agent's lane, or a first read) within `watch.answer_minutes` makes the agent **silent**: none of
+    its letters goes stuck, it is probed every `watch.silent_minutes`, mail or none, with "factory watch: list your
+    mailbox, so the watcher knows you are here" (its unread count, or the orchestrator's open tasks, after it), and the
+    fresh and open passes leave it to the probe. `watch.answer_minutes` above `mail_minutes` × `mail_pokes` is refused:
+    letters would go stuck before their agent is known to be silent. A session that is down gets one line, "session
+    down", and no stuck record. Only an agent with mail is ever poked, so when two are silent the watcher asks every
+    other running session once, a **roll call** (one an incident), and judges the alarm `watch.answer_minutes` later.
+    When the silent are then at least `watch.alarm_share` of the running sessions, and at least two, **one alarm per
+    incident**: "5 of 9 sessions have not
+    answered since 23:31. Check the login, the network and the machine." (counts, names and times only), a red banner
+    on every screen until it clears, a letter to the owner from `factory`, and `watch.alarm_cmd` run once: a list, no
+    shell, the line as its last argument, 20 seconds, a failure one Health line and never retried. Cleared, Health says
+    how long it lasted. **The cause:** checked against the CLI's documentation, `claude auth status` "Exits with code 0
+    if logged in, 1 if not" and prints JSON with `authMethod`; the documentation does not say whether it tracks a
+    running session's token, or whether an expired login exits 1. So the alarm says "logged out" only on exit 1 with
+    that JSON, and otherwise "not answering". The **watcher-down** line: Health says in red when the watcher has not
+    turned for three times its interval (`watch/last-pass.json`; v17's signals had none).
+  - **A3 · No lane is not "busy".** An agent with no lane in the monitor's history is idle when its session runs, and
+    is poked on the normal clock; A2 then tells whether it answers. Health says once per agent: "<agent>: no activity
+    record; its plugin may not be reporting". The millwright, outside the monitor's roster, is poked this way and gets
+    no such line.
+  - **A4 · The log stays small** (1.1 MB in one night). The passes read the last `watch.log_days`; once a day older
+    lines move to `pokes-<year>-<month>.jsonl` beside it, nothing deleted, a stuck letter's line kept while the letter
+    waits, so it is never reported again.
+- **K3 · `issues` closes.** A release names the `issues` letters it fixes by slug, `closes = [...]` in its manifest or,
+  without one, in its CHANGELOG entry. `factory apply kit` refuses anything but slugs, shows them in the plan with how
+  many wait at the top of `issues`, and hands them to the millwright with its job. Its charter, one line: for each still
+  at the top, reply to its sender "fixed in vN: <what changed>", then file it; a letter the release does not name stays.
+  Health's `issues` line and `factory status` add "· the millwright is not running" when its tmux session is down
+  (asked of tmux, read-only; nothing said when tmux cannot answer). A bare `factory up` starts the millwright (v14), and
+  the mail pass pokes it for `issues`: both tested.
+- **K4 · A letter to an old name is delivered.** An old name is an agent's `aliases`, or the millwright's stem (its
+  mailbox is `issues`). The fence refuses a letter into one (`MAILBOX_OLD_NAME`, naming the mailbox to use), every
+  agent and tool; the mailroom's `send_letter` refuses the same way. A folder no setting names is let through by the
+  fence as before (only the mailroom refuses it): found while building this, left as it was. **`factory check mail`**,
+  and a bare `factory check`, report a folder nobody owns, and an old name's folder still holding letters, with the
+  count. **`factory mail sweep --old-names`** moves each such letter to the current mailbox's top, same name, never
+  over one, with a record line (rule `old-name`); a dry run unless `--apply`; the watcher's first-run cutoff spares it.
+- **K5 · The inspector's verdict line** (closes OPEN Q17). Every ruling letter carries `**Verdict:** tests accepted |
+  tests rejected | done accepted | done not accepted`, in the header block (its charter, one line, and
+  `mail/templates/verdict.md`). The Efficiency records read it; a letter without it is read by its words as before; a
+  value that is none of the four is a Health finding, never a guess. From the first letter carrying it, the measures'
+  four inspector counts come from the lines, and the Efficiency screen's Approximate note gives that date.
+
+### Defaults taken, each reversible
+
+- A read letter is not poked about: it is the agent's to finish and file.
+- The watcher's first-run cutoff: a letter older than its first run is never poked about or reported (the sweep's and
+  Health's).
+- The notice openings: nothing, none, awareness, no action, for the record, for your information, fyi; the first clause
+  decides.
+- The stem cap of 20 a day, the rest as `letters.stem.other`.
+- A letter with no verdict line is read by its words.
+- `watch.reports_per_day` 6; `watch.answer_minutes` 10; `watch.silent_minutes` 30; `watch.alarm_share` one half, and at
+  least two agents; `watch.alarm_cmd` unset; `watch.log_days` 14.
+- A bare `factory check` is the mail check.
+
+### Upgrading from v17.2
+
+1. `factory apply kit v17.3`, then `factory verify`.
+2. `factory down`, then `factory up` (the watcher and the millwright restart with it), and restart the monitor.
+3. `factory mail sweep --old-names`, read the dry run, then add `--apply`.
+4. `factory check`, for mail folders nobody owns.
+5. If you want the alarm on your phone, set `watch.alarm_cmd` in `factory.toml` (a list), then restart the watcher.
 
 ## v17.2
 

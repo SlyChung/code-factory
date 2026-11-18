@@ -143,6 +143,15 @@ DEFAULTS = {
         "mail_minutes": 5,
         "mail_pokes": 3,
         "open_minutes": 5,
+        # v17.3, the watch addendum: reports a day (A1); minutes an agent has to answer a poke, and between probes of a
+        # silent one (A2); the share of running sessions silent that raises the fleet alarm, and the owner's command for
+        # it (a list, no shell; unset: none); days of the log the passes read (A4)
+        "reports_per_day": 6,
+        "answer_minutes": 10,
+        "silent_minutes": 30,
+        "alarm_share": 0.5,
+        "alarm_cmd": None,
+        "log_days": 14,
     },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     "runs": {
@@ -348,9 +357,24 @@ class Config:
         for key in ("mail_enabled", "open_enabled"):
             if not isinstance(w.get(key), bool):
                 raise ConfigError("%s: watch.%s is true or false" % (self.path, key))
-        for key, lo, hi in (("mail_minutes", 1, 1440), ("mail_pokes", 1, 50), ("open_minutes", 1, 1440)):
+        for key, lo, hi in (("mail_minutes", 1, 1440), ("mail_pokes", 1, 50), ("open_minutes", 1, 1440),
+                            ("reports_per_day", 0, 100), ("answer_minutes", 1, 1440), ("silent_minutes", 1, 1440),
+                            ("log_days", 1, 3650)):
             if type(w.get(key)) is not int or not lo <= w[key] <= hi:
                 raise ConfigError("%s: watch.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
+        stuck_at = w["mail_minutes"] * w["mail_pokes"]       # the review of #24 (item 3): silence judged first
+        if w["answer_minutes"] > stuck_at:
+            raise ConfigError("%s: watch.answer_minutes (%d) is at most mail_minutes x mail_pokes (%d x %d = %d): past it, "
+                              "a letter goes stuck before its agent is known to be silent" % (
+                                  self.path, w["answer_minutes"], w["mail_minutes"], w["mail_pokes"], stuck_at))
+        share = w.get("alarm_share")
+        if type(share) not in (int, float) or not 0 < share <= 1:
+            raise ConfigError("%s: watch.alarm_share is a number above 0 and at most 1" % self.path)
+        w["alarm_share"] = float(share)
+        cmd = w.get("alarm_cmd")
+        if cmd is not None and (not isinstance(cmd, list) or not cmd or not all(isinstance(c, str) and c for c in cmd)):
+            raise ConfigError("%s: watch.alarm_cmd is a list: the command, then its arguments (run without a shell, the "
+                              "alarm's line added as the last argument)" % self.path)
 
     @staticmethod
     def table(data, name):
@@ -383,6 +407,19 @@ class Config:
     def mailbox(self, stem):
         """An agent's own mailbox: its stem, but the millwright's is `issues` (v14, K2)."""
         return ISSUES if self.agents.get(stem, {}).get("type") == "millwright" else stem
+
+    def old_names(self):
+        """v17.3 (K4): {folder: the mailbox to use} for every name a letter may still be sent to by habit and that nothing
+        delivers: each agent's aliases, and an agent's stem when its mailbox is another (the millwright's is issues). A
+        name that is some agent's current mailbox is never an old one."""
+        current = {self.mailbox(s) for s in self.agents}
+        out = {}
+        for stem, a in self.agents.items():
+            box = self.mailbox(stem)
+            for old in list(a.get("aliases") or []) + ([stem] if box != stem else []):
+                if old not in current and old != self.owner_mailbox:
+                    out[old] = box
+        return out
 
     def env_name(self, stem):
         """The conda environment an agent runs in, or None: `auto` is <naming.env_prefix><stem>, `-` is none."""
