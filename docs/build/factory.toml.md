@@ -150,6 +150,7 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 | `memory_projects_dir` | `".claude/projects"` | same |
 | `timeout_seconds` | 5 | 5 (inner) |
 | `harness_timeout_seconds` | 10 | 10 |
+| `millwright_read_limits` | true | true | v17.4 (K5, the owner's call): the read hook refuses the millwright anything under `project.data_dir`, session transcripts (`~/.claude/projects/`) and secrets by the mailroom's never-served names (`hooks/never_served.py`); `false` turns it off |
 | `bash_scan_sha256_prefix` | the kit's pin, `BASH_SCAN_PIN` in `hook.py` | unset (M4 changed the scanner's docstring, so the seeded `8a4e5eac8ec7b824` no longer matches) |
 | `pin_dir` | `"<tools_dir>/hooks"` | default. `factory apply kit vN` writes the release's `hooks/` here (M7c); the dispatcher runs the fence from it, so the factory keeps its release whatever the kit checkout moves to |
 | `hook_dir` | `"<pin_dir>/write_fence"` | `"_tools/write_fence"` today; at C1 ELIOT drops it and takes the default (the installed fence: no agent writes it; the orchestrator's old right is withdrawn) |

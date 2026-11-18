@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.4 | at the tag | The millwright's rules are the kit's to write, it wakes for its mail, and issues has a middle state | roles | proposed |
 | v17.3 | at the tag | A watcher that doesn't flood, owed counts that are true, issues that close, old names that deliver, and the inspector's verdict line | mail | proposed |
 | v17.2 | at the tag | The Efficiency screen by activity, a table per release, and a Design screen | monitor | proposed |
 | v17.1 | at the tag | Count the design gaps a build finds, hunt them before the phase opens, keep inboxes filed, and reply from the dashboard | mail | proposed |
@@ -38,6 +39,75 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17.4
+
+**v17.4: the millwright's rules are the kit's to write, it wakes for its mail, and `issues` has a middle state.** From
+claude_code_dev's V17.4-BRIEF, after a close read of the millwright's rules against the first factory (11-15), and the
+review of v17.2's four display items, carried here first. The millwright's and the vault's charters change:
+**`upgrades/v17.4.toml`**, by type, with an empty `closes`.
+
+### What v17.4 is
+
+- **First, the review of v17.2's charts.** The lines view is scaled to the largest activity, not the total, which stays
+  out of the plot until its legend entry is clicked (its value stays in the hover line). The segment into today's point
+  is dashed: a day so far is no cliff. The drill-down's chart and the Design screen's "By kind" chart get the main
+  chart's axis, ticks with values, the first and last day or phase labelled. A goal that hasn't opened shows no catch rate.
+- **K1 · The kit's block on every page.** An overlay's "This factory" table sits between two marker lines (HTML
+  comments: Obsidian keeps them, an import carries them). The block is rendered from `factory.toml` and the installed
+  release by the owner's commands only: `factory new` (and init) writes it, `factory apply kit` re-renders every page's
+  block after the release moves and prints each page it changed, `factory apply settings` re-renders it. A page from
+  before v17.4 gets its markers once, around its table, the rest byte for byte; a page whose table can't be found is
+  reported, never guessed at. The pages stay in the vault's repository **uncommitted**, as `factory new` leaves an
+  overlay. **The millwright's block** says `issues` is its mailbox, and its lane line is the write fence's own rendering
+  (`lane_text`): its folder, its mailbox, an open update window's paths, a crew repository's `CLAUDE.md` below its
+  import line. **The millwright's page is the kit's whole:** no project text; refused to every agent, the vault and the
+  orchestrator included, outside an update window that lists it. **`ROOT_BLOCK`:** the fence refuses any agent's write
+  that changes a line between the markers, or removes, moves or adds one, and a write it cannot apply to the page to
+  compare; a Bash write to a page holding the block is refused (found: it wasn't before). The vault's charter: overlays
+  are its to write, every agent's but its own and the millwright's. **`factory verify`** warns, and a bare
+  **`factory check`** reports, a page whose block differs from the kit's, or that has none.
+- **K2 · The millwright wakes for its mail.** The drain already nudges it for letters at the top of `issues` and not
+  for `issues/waiting/`, and its owner-mailbox nudge stays off (found already true; now tested). **The morning pass:**
+  once a day from `watch.morning`, in the project's time zone, when `issues` holds anything, the watcher pokes the
+  millwright with one line, "issues: 2 at the top, 5 waiting on the kit, the oldest 14 d"; under the usage gate, a
+  `morning` line in the watcher's log, never twice a day. With no lane in the monitor's history, the millwright is idle
+  by its tmux session's **last output** (`#{window_activity}`); tmux not answering leaves it as v17.3 had it.
+- **K3 · `issues` has a middle state:** the top (new letters, its own jobs), **`issues/waiting/`** (kit defects it
+  diagnosed and reported, which only a release closes), `issues/handled/`. The fence's `ISSUES_WAITING`: only the
+  millwright writes there, its own new report or a letter moved from the top under the same name, onto nothing, never an
+  edit. `closes` looks at the top and in `waiting/`. The morning summary to the owner lists `waiting/` letters older
+  than 2 days, sent only when that list changed since the last. Health: "issues: 2 new · 5 waiting on the kit · oldest
+  14 d", the top's ages amber from 2 days and red from 5, waiting's own amber from 7 and red from 14. The sweep never
+  touches `issues` (v17.1), tested for `waiting/` too.
+- **K4 · One contact, and edits the owner can see.** The charter: never start, stop, poke, order or direct a project's
+  agent; a reply by letter to an agent that wrote to `issues` is its only contact, and a letter to the vault is how
+  anything else reaches the project ("message" gone). **Rules edits:** a commit in a crew repository whose one path is
+  `CLAUDE.md`, the fence's one form for the millwright, read from the logs' names, never a diff. The base measures count
+  `millwright.rules edits` a day; Health lists the last ten (repository, short SHA, date, subject).
+- **K5 · The read hook holds the millwright to its charter** (the owner's call, on by default): `MILLWRIGHT_READS`
+  refuses it a read, a search of a folder holding one, or a command naming anything under `project.data_dir`, session
+  transcripts (`~/.claude/projects/`), or a secret by the mailroom's never-served names, now one list
+  (`hooks/never_served.py`, which the mailroom imports). It fails closed: an unparsable command naming one is refused,
+  and a searched folder too large to check. The refusal says to report the fault as needing that read. **Stays the
+  charter's:** letter bodies addressed to others (it reads the mail folder to work) and what a script it runs opens.
+  **Off with one line:** `[fence] millwright_read_limits = false`.
+
+### Defaults taken, each reversible
+
+- `watch.morning` 08:00; the waiting ages 7 and 14 days; ten rules edits listed; K5 on.
+- The block's markers are HTML comments; the pages are left uncommitted after an apply.
+- The millwright is idle by its session's last output when it has no lane.
+- A rules edit is known by its commit's form alone (one path, `CLAUDE.md`).
+- Health's issues line says "N new" for the top.
+
+### Upgrading from v17.3
+
+1. `factory apply kit v17.4`. It re-renders every page's block; read the report's list of pages, and fix any it could
+   not place.
+2. `factory verify`.
+3. `factory down`, then `factory up`, and restart the monitor.
+4. `factory check`, for a page whose block the kit couldn't place.
 
 ## v17.3
 

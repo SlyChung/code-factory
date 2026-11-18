@@ -450,6 +450,18 @@ Stacked on v17.2 until it merges. The millwright's and the inspector's charters 
       alarm; no lane is not busy; the log kept small.
 - [x] Release: the CHANGELOG's v17.3 entry and `upgrades/v17.3.toml`.
 
+## v17.4 · The millwright's rules are the kit's to write, it wakes for its mail, and issues has a middle state (claude_code_dev's V17.4-BRIEF, 2026-11-15)
+
+Stacked on v17.3 until it merges. The millwright's and the vault's charters change: `upgrades/v17.4.toml`.
+
+- [x] First: the review of v17.2's four display items (lines scale, today dashed, two axes, no catch rate before a goal opens).
+- [x] K1 · The kit's block on every page, the millwright's page the kit's whole, `ROOT_BLOCK`, verify's and check's findings.
+- [x] K2 · The millwright wakes: the drain (already true, tested), the morning pass, idle by its session's last output.
+- [x] K3 · `issues/waiting/`: the fence's `ISSUES_WAITING`, `closes` in both, the morning summary, Health's line.
+- [x] K4 · One contact, by letter; rules edits counted a day and listed on Health.
+- [x] K5 · The read hook's three refusals for the millwright (the owner's call, on by default), one never-served list.
+- [x] Release: the CHANGELOG's v17.4 entry and `upgrades/v17.4.toml`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
