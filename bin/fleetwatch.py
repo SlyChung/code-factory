@@ -469,8 +469,80 @@ def defaults(config, lanes, poke, running, gate_shut, now):
     return lanes, poke, running, gate_shut
 
 
+def session_activity(config, stem):
+    """v17.4 (K2): when the agent's tmux session last printed (#{window_activity}, epoch seconds), or None when tmux cannot
+    say. The millwright has no lane in the monitor's history (it is outside the roster); this tells the watcher whether
+    it is idle."""
+    try:
+        r = subprocess.run(["tmux", "display-message", "-p", "-t", config.session(stem) + ":", "#{window_activity}"],
+                           capture_output=True, text=True, timeout=2)
+        return float(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip().isdigit() else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def with_millwright_lanes(config, lanes, activity):
+    """The lanes, with each millwright that has none given its session's last output as its last call (v17.4, K2)."""
+    out = dict(lanes or {})
+    for stem, entry in config.agents.items():
+        if entry["type"] == "millwright" and not has_lane(out.get(stem)):
+            t = (activity or (lambda s: session_activity(config, s)))(stem)
+            if t is not None:
+                out[stem] = {"last_call": t, "state": "idle"}
+    return out
+
+
+def issues_held(config):
+    """-> (at the top, waiting on the kit, the oldest's mtime or None) of the factory's issues mailbox (v17.4, K3)."""
+    box = os.path.join(config.correspondence, "issues")
+    found = {"top": [], "waiting": []}
+    for where, folder in (("top", box), ("waiting", os.path.join(box, "waiting"))):
+        try:
+            with os.scandir(folder) as it:
+                for e in it:
+                    if (e.name.endswith(".md") and not e.name.startswith(".") and not e.name.lower().startswith("readme")
+                            and e.is_file(follow_symlinks=False)):
+                        found[where].append(e.stat(follow_symlinks=False).st_mtime)
+        except OSError:
+            continue
+    times = found["top"] + found["waiting"]
+    return len(found["top"]), len(found["waiting"]), (min(times) if times else None)
+
+
+def morning_pass(config, now, poke=None, running=None, gate_shut=None, lanes=None, activity=None):
+    """v17.4 (K2): the charter's "each morning, read issues", given a clock. Once a day, from watch.morning in the project's
+    time zone, when issues holds anything, an idle millwright is poked with one line: the count at the top, the count
+    waiting on the kit, the oldest's age. Under the usage gate; a `morning` line in the log; never twice in a day."""
+    stems = [s for s, a in config.agents.items() if a["type"] == "millwright"]
+    if not stems:
+        return []
+    poke = poke or (lambda stem, line: __import__("fleetagent").poke(config, stem, None, None, line=line))
+    running = running or (lambda stem: fresh().is_running(config, stem))
+    gate_shut = gate_shut or (lambda: gate_is_shut(config, now))
+    day, stamp = lib().letter_date(config, now)
+    if stamp[11:16] < config.watch["morning"]:
+        return []
+    if any(e.get("kind") == "morning" and e.get("day") == day for e in read_log(config, now)):
+        return []
+    if gate_shut():
+        return [("*", "not: the usage gate is shut")]
+    top, waiting, oldest = issues_held(config)
+    if not top and not waiting:
+        return []
+    stem = stems[0]
+    if not running(stem):
+        return [(stem, "not: its session is not running")]
+    lanes = with_millwright_lanes(config, lanes, activity)
+    if not idle(lanes.get(stem), now):
+        return [(stem, "not: busy")]
+    line = "issues: %d at the top, %d waiting on the kit, the oldest %d d" % (top, waiting, int((now - oldest) // 86400))
+    poke(stem, line)
+    record(config, {"kind": "morning", "agent": stem, "day": day, "t": now, "top": top, "waiting": waiting})
+    return [(stem, "poked: " + line)]
+
+
 def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, reads=None, file_letter=None,
-              read_times=None, alarm_run=None, auth_check=None):
+              read_times=None, alarm_run=None, auth_check=None, activity=None):
     """One mail pass. -> [(stem, outcome)]: "poked: <line>", "probed: <line>", "stuck: <letter>", or "not: <why>"."""
     w = config.watch
     if not w["mail_enabled"]:
@@ -478,6 +550,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
+    lanes = with_millwright_lanes(config, lanes, activity)
     asked = {}
     ask_running = running
     running = lambda stem: asked[stem] if stem in asked else asked.setdefault(stem, bool(ask_running(stem)))  # noqa: E731
@@ -676,7 +749,8 @@ def main(argv):
         if dry:
             print("mail and open passes: no dry run, not run")
             return 0
-        for name, done in (("mail", mail_pass(config, now)), ("open", open_pass(config, now))):
+        for name, done in (("mail", mail_pass(config, now)), ("open", open_pass(config, now)),
+                           ("morning", morning_pass(config, now))):
             for stem, outcome in done:
                 print("%-6s %-14s %s" % (name, stem, outcome))
         return 0
@@ -692,7 +766,8 @@ def main(argv):
                         print("%s fresh %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
                 if now - last_mail >= every:
                     last_mail = now
-                    for name, done in (("mail", mail_pass(config, now)), ("open", open_pass(config, now))):
+                    for name, done in (("mail", mail_pass(config, now)), ("open", open_pass(config, now)),
+                                       ("morning", morning_pass(config, now))):
                         for stem, outcome in done:
                             if not outcome.startswith("not:"):
                                 print("%s %s %-14s %s" % (time.strftime("%H:%M"), name, stem, outcome), flush=True)

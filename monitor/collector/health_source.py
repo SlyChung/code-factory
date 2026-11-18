@@ -795,24 +795,32 @@ class HealthSource:
         (handled/ and a README left out), each aged by its name's date in the factory's zone. Names only, never a
         letter."""
         today = self._now().date()
-        n, oldest = 0, 0
-        try:
-            with os.scandir(os.path.join(self.root, self.ISSUES)) as it:
-                for e in it:
-                    if e.name.startswith(".") or not e.name.endswith(".md") or not e.is_file(follow_symlinks=False):
-                        continue
-                    if e.name.lower().startswith("readme"):
-                        continue
-                    n += 1
-                    m = LETTER_RE.match(e.name)
-                    if m:
-                        try:
-                            oldest = max(oldest, (today - datetime.date.fromisoformat(m.group(1))).days)
-                        except ValueError:
+
+        def read(folder):
+            n, oldest = 0, 0
+            try:
+                with os.scandir(folder) as it:
+                    for e in it:
+                        if e.name.startswith(".") or not e.name.endswith(".md") or not e.is_file(follow_symlinks=False):
                             continue
-        except OSError:
-            pass
-        out = {"count": n, "oldest_days": oldest if n else 0}
+                        if e.name.lower().startswith("readme"):
+                            continue
+                        n += 1
+                        m = LETTER_RE.match(e.name)
+                        if m:
+                            try:
+                                oldest = max(oldest, (today - datetime.date.fromisoformat(m.group(1))).days)
+                            except ValueError:
+                                continue
+            except OSError:
+                pass
+            return n, oldest if n else 0
+        n, oldest = read(os.path.join(self.root, self.ISSUES))
+        out = {"count": n, "oldest_days": oldest}
+        # v17.4 (K3): issues/waiting/, the kit defects the millwright diagnosed and reported; only when something waits
+        w, w_oldest = read(os.path.join(self.root, self.ISSUES, "waiting"))
+        if w:
+            out.update(waiting=w, waiting_oldest_days=w_oldest)
         state = self.millwright_state()
         if state:
             out["millwright"] = state

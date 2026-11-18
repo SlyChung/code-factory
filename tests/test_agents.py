@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -465,7 +466,8 @@ class TestReleaseCloses(unittest.TestCase):
         path = AGENTS / "millwright" / "charter.md"
         text = " ".join(path.read_text().replace("**", "").split())
         part = text.split("## 1. Install", 1)[1].split("## 2.", 1)[0]
-        for needle in ("closes", "still at the top of `issues`", "reply to its sender in one line",
+        # v17.4 (K3) changed the second: a letter waiting on the kit is closed too
+        for needle in ("closes", "still in `issues`, at its top or in `waiting/`", "reply to its sender in one line",
                        '"fixed in vN: <what changed>"', "then file it", "A letter it does not name stays"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, part)
@@ -476,6 +478,31 @@ class TestReleaseCloses(unittest.TestCase):
         for needle in ('closes = ["<slug>", …]', "fixed in vN: <what changed>", "a letter the release does not name stays"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
+
+
+class TestIssuesWaiting(unittest.TestCase):
+    """v17.4 (K3): issues has a middle state. The millwright moves a letter to issues/waiting/ once its report for the
+    kit's maintainer is written, files its own reports straight there, closes a release's letters at the top or there,
+    and each morning lists for the owner what waits there over 2 days, only when that list changed."""
+
+    def text(self):
+        return " ".join((AGENTS / "millwright" / "charter.md").read_text().replace("**", "").split())
+
+    def test_the_charter_says_when_a_letter_waits(self):
+        text = self.text()
+        for needle in ("move the letter it came from to `issues/waiting/`, same name",
+                       "your own report goes straight into `issues/waiting/`",
+                       "still in `issues`, at its top or in `waiting/`",
+                       "every letter in `issues/waiting/` older than 2 days",
+                       "only when that list changed since your last"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        self.assertLess(words(AGENTS / "millwright" / "charter.md"), CHARTER_WORDS)
+
+    def test_the_closing_job_says_the_same(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        self.assertIn("still in issues, at its top or in issues/waiting/", fleetkit.closes_job("v17.4", ["a-slug"]))
 
 
 class TestVerdictLine(unittest.TestCase):

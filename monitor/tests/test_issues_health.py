@@ -36,6 +36,27 @@ class Issues(Base):
         self.assertEqual(src.document()[1]["issues"], {"count": 1, "oldest_days": 3})
 
 
+class Waiting(Base):
+    """v17.4 (K3): issues/waiting/ holds the kit defects the millwright diagnosed and reported; Health counts them apart,
+    with their own oldest age (the keys appear only when something waits on the kit)."""
+
+    def doc(self):
+        src = self.source()
+        src.compute()
+        return src.document()[1]["issues"]
+
+    def test_the_top_and_waiting_on_the_kit_apart(self):
+        self.put("issues/2026-10-10-readers-a-rules-edit.md")              # NOON is 2026-10-12: 2 days
+        self.put("issues/waiting/2026-09-28-builders-the-hook-path.md")    # 14 days
+        self.put("issues/waiting/2026-10-05-wright-the-drain-loops.md")    # 7 days
+        self.put("issues/waiting/README.md")
+        self.assertEqual(self.doc(), {"count": 1, "oldest_days": 2, "waiting": 2, "waiting_oldest_days": 14})
+
+    def test_only_waiting(self):
+        self.put("issues/waiting/2026-10-05-wright-the-drain-loops.md")
+        self.assertEqual(self.doc(), {"count": 0, "oldest_days": 0, "waiting": 1, "waiting_oldest_days": 7})
+
+
 class MillwrightDown(Base):
     """v17.3 (K3): the issues line says when nobody is there to read them: the millwright's tmux session (launcher's
     prefix + its stem, factory_site.SITE.outside_sessions), asked through the `sessions` callable the collector passes

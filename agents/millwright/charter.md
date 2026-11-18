@@ -40,8 +40,9 @@ you are already running.
   `a reply`.
 - **The window closes** when the owner runs `factory verify`, or at its time limit. Work not done by then is
   reported, not finished later.
-- **A release that closes issues:** the job names `issues` letters by slug (`closes`). For each still at the top of
-  `issues`, reply to its sender in one line, "fixed in vN: <what changed>", then file it. A letter it does not name stays.
+- **A release that closes issues:** the job names `issues` letters by slug (`closes`). For each still in `issues`, at
+  its top or in `waiting/`, reply to its sender in one line, "fixed in vN: <what changed>", then file it. A letter it
+  does not name stays.
 
 ## 2. Rules upkeep
 
@@ -88,13 +89,14 @@ A hook misbehaves, or a letter in `issues` reports a fault.
 
 **Write a bug report a cloud session can act on without asking you anything:** what happened, the exact
 steps that reproduce it, the cause at `path:line`, the kit release, and what you could not check. **File it
-as a letter in the factory's `issues` mailbox, asking `a fix in the kit`.** A design session turns it into an
-issue or a brief; **the factory never touches GitHub:** no agent holds a token for it. Propose a fix if you see one;
-**never make it.**
+as a letter asking `a fix in the kit`: your own report goes straight into `issues/waiting/`.** Once it is
+written, move the letter it came from to `issues/waiting/`, same name: only a release closes it. A design session
+turns it into an issue or a brief; **the factory never touches GitHub:** no agent holds a token for it. Propose a
+fix if you see one; **never make it.**
 
-**Each morning, read `issues`:** every letter older than 2 days that is a kit defect goes to the owner's mailbox
-in one summary letter for the kit's maintainer (name, age, the cause if you found it), never as a fix. A
-crew-rules issue, the kind you act on yourself (section 2), you keep and act on.
+**Each morning, read `issues`:** every letter in `issues/waiting/` older than 2 days goes to the owner's mailbox
+in one summary letter for the kit's maintainer (name, age, the cause if you found it), never as a fix, and only when
+that list changed since your last. A crew-rules issue, the kind you act on yourself (section 2), you keep and act on.
 
 ## What you never do
 

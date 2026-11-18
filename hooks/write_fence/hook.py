@@ -31,6 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "usage_gate"))
 import factory_config  # noqa: E402
+ISSUES = factory_config.ISSUES      # the millwright's mailbox (v14); its waiting/ is v17.4's middle state
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
 BASH_SCAN_PIN = "13d283324d9527f8"
@@ -53,6 +54,7 @@ RULES = {
     "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/, and the millwright one with `batch: fix` naming its issues letter (`letter:`), by the Write tool (v15.2); nobody edits, moves or deletes one, but its requester withdraws its own waiting one (v16.8): a plain `mv` into <runs>/withdrawn/ under the same name, then one line `withdrawn: <reason>` appended by the Write or Edit tool",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
+    "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -338,6 +340,9 @@ class Fence:
                 raise Refusal("MAILBOX_OLD_NAME", "%s is in %s/%s/, an old name of %s's mailbox: no hook, drain or poke "
                               "delivers it; lane missed: send it to %s/%s/<name>.md" % (real, self.corr, parts[0], old_box,
                                                                                         self.corr, old_box))
+            if parts[0] == ISSUES and len(parts) >= 2 and parts[1] == "waiting":     # v17.4 (K3)
+                self.judge_waiting(real, literal, op, makes_directory, parts)
+                return
             if parts[0] == self.broadcast:
                 if op == "delete":
                     raise Refusal("BROADCAST_DELETE", "%s is in the broadcast folder; lane: edit in place only" % real)
@@ -486,6 +491,8 @@ class Fence:
             self.judge_page_bash(a.path, a.operation)
             for dest in (a.move_to or []):
                 self.judge_page_bash(dest, "create")
+            if getattr(self, "kind", None) == "millwright" and a.move_to:
+                self.judge_waiting_moves(a)
             self.judge(a.path, a.operation, bool(a.makes_directory))
             for dest in (a.move_to or []):
                 self.judge(dest, "create")
@@ -495,6 +502,38 @@ class Fence:
                 for d in (a.move_to or []):
                     if self.resolve(d)[1] not in filed_paths:
                         self.judge_vault_bash(d, "create")
+
+    # ---------------------------------------------------------------- v17.4 (K3): issues/waiting/
+    def judge_waiting(self, real, literal, op, makes_directory, parts):
+        lane = ("the millwright moves a letter from the top of %s/%s/ into waiting/ under the same name, or files its own "
+                "new report there" % (self.corr, ISSUES))
+        if self.kind != "millwright":
+            raise Refusal("ISSUES_WAITING", "%s is in issues/waiting/, the millwright's; lane missed: a letter to %s/%s/<name>.md"
+                          % (real, self.corr, ISSUES))
+        if op == "delete" or (makes_directory and len(parts) == 2):
+            return                                  # a letter leaving waiting/ (to handled/, when a release closes it)
+        if len(parts) == 2 and op in ("write", "create") and os.path.isdir(real):
+            return                                  # `mv <letter> waiting/`: judge_waiting_moves checks the name it lands on
+        if (op in ("write", "create") and not makes_directory and len(parts) == 3 and parts[2].endswith(".md")
+                and not os.path.lexists(real) and not os.path.lexists(literal)):
+            return
+        raise Refusal("ISSUES_WAITING", "%s (%s): a letter in waiting/ is never overwritten or edited; lane missed: %s"
+                      % (real, op, lane))
+
+    def judge_waiting_moves(self, a):
+        """A mv into issues/waiting/ keeps the letter's name (v17.4, K3)."""
+        base = os.path.join(self.corr, ISSUES, "waiting")
+        for dest in (a.move_to or []):
+            real = self.resolve(dest)[1]
+            if real == base:                        # into the folder: it lands under its own name, onto nothing
+                landing = os.path.join(base, os.path.basename(self.resolve(a.path)[1]))
+                if os.path.lexists(landing):
+                    raise Refusal("ISSUES_WAITING", "%s is already in issues/waiting/; lane missed: a letter there is never "
+                                  "overwritten" % landing)
+                continue
+            if self.under(real, base) and os.path.basename(real) != os.path.basename(self.resolve(a.path)[1]):
+                raise Refusal("ISSUES_WAITING", "%s: a letter moved into issues/waiting/ keeps its name; lane missed: mv it "
+                              "under the same name" % real)
 
     # ---------------------------------------------------------------- v17.4 (K1): the kit's block on every page
     def page_of(self, real):

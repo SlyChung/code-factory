@@ -240,13 +240,16 @@ def closes_at(release, manifest):
 
 
 def at_the_top(config, slugs):
-    """How many of the named letters wait at the top of `issues` (a letter's slug is its name after the sender)."""
+    """How many of the named letters wait at the top of `issues` or in issues/waiting/ (v17.4, K3: a kit defect the
+    millwright diagnosed and reported, which only a release closes); a letter's slug is its name after the sender."""
     import mailnames
     box = os.path.join(config.correspondence, "issues")
-    try:
-        names = [n for n in os.listdir(box) if n.endswith(".md")]
-    except OSError:
-        return 0
+    names = []
+    for folder in (box, os.path.join(box, "waiting")):
+        try:
+            names += [n for n in os.listdir(folder) if n.endswith(".md")]
+        except OSError:
+            continue
     found = 0
     for n in names:
         parsed = mailnames.parse(n)
@@ -258,8 +261,9 @@ def at_the_top(config, slugs):
 
 def closes_job(release, slugs):
     """The millwright's words for closing them (its charter's rule, said again with the list)."""
-    return ("Release %s closes these issues letters, named by slug: %s. For each still at the top of issues, reply to its "
-            "sender in one line, \"fixed in %s: <what changed>\", then file it. A letter it does not name stays."
+    return ("Release %s closes these issues letters, named by slug: %s. For each still in issues, at its top or in "
+            "issues/waiting/, reply to its sender in one line, \"fixed in %s: <what changed>\", then file it. A letter it "
+            "does not name stays."
             % (release, ", ".join(slugs), release))
 
 

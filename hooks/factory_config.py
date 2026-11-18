@@ -152,6 +152,9 @@ DEFAULTS = {
         "alarm_share": 0.5,
         "alarm_cmd": None,
         "log_days": 14,
+        # v17.4 (K2): the morning pass: when issues holds anything, the millwright is poked once a day from this time,
+        # the project's time zone (HH:MM)
+        "morning": "08:00",
     },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     "runs": {
@@ -367,6 +370,9 @@ class Config:
             raise ConfigError("%s: watch.answer_minutes (%d) is at most mail_minutes x mail_pokes (%d x %d = %d): past it, "
                               "a letter goes stuck before its agent is known to be silent" % (
                                   self.path, w["answer_minutes"], w["mail_minutes"], w["mail_pokes"], stuck_at))
+        morning = w.get("morning")                            # v17.4 (K2)
+        if not isinstance(morning, str) or not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", morning):
+            raise ConfigError("%s: watch.morning is a time of day, HH:MM in the project's time zone (\"08:00\")" % self.path)
         share = w.get("alarm_share")
         if type(share) not in (int, float) or not 0 < share <= 1:
             raise ConfigError("%s: watch.alarm_share is a number above 0 and at most 1" % self.path)

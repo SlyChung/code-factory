@@ -1766,10 +1766,39 @@ def v17_4_root_block():
         set_window(None)
 
 
+def v17_4_waiting():
+    """v17.4 (K3): issues/waiting/ holds the kit defects the millwright diagnosed and reported. The millwright moves a
+    letter there from the top of issues, same name, onto nothing, and files its own reports straight there; nobody else
+    writes there, the vault included; nothing there is overwritten or edited."""
+    m, w = "millwright", "correspondence/issues/waiting"
+    os.makedirs(P(w), exist_ok=True)
+    touch("correspondence/issues/2026-11-04-builders-the-drain-loops.md", "**From:** builders\n")
+    touch("correspondence/issues/2026-11-04-readers-a-fault.md", "**From:** readers\n")
+    touch(w + "/2026-11-03-builders-an-old-fault.md", "**From:** builders\n")
+    top = P("correspondence/issues/2026-11-04-builders-the-drain-loops.md")
+    W("v17.4 the millwright files its own report straight into waiting", m, P(w + "/2026-11-18-millwright-a-fence-gap.md"), 0)
+    B("v17.4 the millwright moves a letter there, same name", m, "mv %s %s/" % (top, P(w)), 0)
+    B("v17.4 and names it in full", m, "mv %s %s" % (top, P(w + "/2026-11-04-builders-the-drain-loops.md")), 0)
+    B("v17.4 never under another name", m, "mv %s %s" % (top, P(w + "/2026-11-04-builders-renamed.md")), 2, "ISSUES_WAITING")
+    B("v17.4 never onto a letter there", m, "mv %s %s" % (P("correspondence/issues/2026-11-04-readers-a-fault.md"),
+                                                          P(w + "/2026-11-03-builders-an-old-fault.md")), 2, "ISSUES_WAITING")
+    touch("correspondence/issues/2026-11-03-builders-an-old-fault.md", "**From:** builders\n")
+    B("v17.4 nor into the folder onto a letter there", m, "mv %s %s/" % (
+        P("correspondence/issues/2026-11-03-builders-an-old-fault.md"), P(w)), 2, "ISSUES_WAITING")
+    W("v17.4 nor over one by the Write tool", m, P(w + "/2026-11-03-builders-an-old-fault.md"), 2, "ISSUES_WAITING")
+    expect("v17.4 nor edits one [millwright Edit]", m, "Edit", {"file_path": P(w + "/2026-11-03-builders-an-old-fault.md"),
+                                                               "old_string": "builders", "new_string": "x"}, 2, "ISSUES_WAITING")
+    B("v17.4 it closes one to handled/", m, "mv %s %s/" % (P(w + "/2026-11-03-builders-an-old-fault.md"),
+                                                         P("correspondence/issues/handled")), 0)
+    for a in ("builders", VAULT, "orchestrator"):
+        W("v17.4 nobody else writes in waiting", a, P(w + "/2026-11-18-%s-x.md" % a), 2, "ISSUES_WAITING")
+    W("v17.4 a letter to issues stays at its top", "builders", P("correspondence/issues/2026-11-18-builders-y.md"), 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
