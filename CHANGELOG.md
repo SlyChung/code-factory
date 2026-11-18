@@ -61,7 +61,8 @@ an empty `closes`.
 - **K2 · A notice owes no reply.** One function, `bin/mailclosed.is_notice`, for the monitor, the watcher, the drain's
   list and the sweep: case and markup ignored, the ask's first clause begins with nothing, none, awareness, no action,
   for the record, for your information or fyi, and no later clause asks (a decision, a reply, a fix, an approval, a
-  review, a request, "by Friday"). `ask_of()` uses it: a notice drops from the owed counts, the chips and the graph at
+  review, a request, a question, a ruling, something to settle, confirm or still wanted, "by Friday"); a full stop
+  ends a clause. `ask_of()` uses it: a notice drops from the owed counts, the chips and the graph at
   the next scan, and its open span closes then. The base measures gain `letters.kind.notice`, `letters.kind.asks` and
   `letters.kind.unclassified`; `letters.stem.*` keeps a day's 20 most common, the rest in `letters.stem.other`.
 - **The watch addendum, from the first night:**
@@ -73,9 +74,14 @@ an empty `closes`.
   - **A2 · An agent that doesn't answer, and a fleet that doesn't.** The owner's login expired at 23:23 and the
     watcher poked sessions that could not answer for about 20 hours, telling no one. Now a poke with no sign of life (a
     tool call in the agent's lane, or a first read) within `watch.answer_minutes` makes the agent **silent**: none of
-    its letters goes stuck, it is probed every `watch.silent_minutes`, and the fresh and open passes leave it to the
-    probe. A session that is down gets one line, "session down", and no stuck record. When the silent are at least
-    `watch.alarm_share` of the running sessions, and at least two, **one alarm per incident**: "5 of 9 sessions have not
+    its letters goes stuck, it is probed every `watch.silent_minutes`, mail or none, with "factory watch: list your
+    mailbox, so the watcher knows you are here" (its unread count, or the orchestrator's open tasks, after it), and the
+    fresh and open passes leave it to the probe. `watch.answer_minutes` above `mail_minutes` × `mail_pokes` is refused:
+    letters would go stuck before their agent is known to be silent. A session that is down gets one line, "session
+    down", and no stuck record. Only an agent with mail is ever poked, so when two are silent the watcher asks every
+    other running session once, a **roll call** (one an incident), and judges the alarm `watch.answer_minutes` later.
+    When the silent are then at least `watch.alarm_share` of the running sessions, and at least two, **one alarm per
+    incident**: "5 of 9 sessions have not
     answered since 23:31. Check the login, the network and the machine." (counts, names and times only), a red banner
     on every screen until it clears, a letter to the owner from `factory`, and `watch.alarm_cmd` run once: a list, no
     shell, the line as its last argument, 20 seconds, a failure one Health line and never retried. Cleared, Health says

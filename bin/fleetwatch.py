@@ -43,6 +43,8 @@ LAST_PASS = os.path.join("watch", "last-pass.json")  # v17.3 (A2): each turn of 
 ALARM_TIMEOUT = 20                                  # v17.3 (A2): seconds watch.alarm_cmd may take
 POKED = ("poke", "probe", "open")                    # the lines that ask an agent to act
 SILENT_SKIP = "not: silent, waiting for it to answer a probe"
+# The review of #24 (item 2): a probe asks for what leaves a sign of life (a tool call or a first read), mail or none
+PROBE_ASK = "factory watch: list your mailbox, so the watcher knows you are here"
 DAY = 86400.0
 
 
@@ -284,8 +286,10 @@ def reads_by_time(config):
 
 def watch_state(log):
     """What the log says now: {silent: {agent: since}, silent_at: {agent: t}, down: set, asked: {agent: [t]} (pokes,
-    probes, open pokes), probes: {agent: last t}, alarm: the open alarm's line or None, lanes: {agent: nolane|lane}}."""
-    st = {"silent": {}, "silent_at": {}, "down": set(), "asked": {}, "probes": {}, "alarm": None, "lanes": {}}
+    probes, open pokes), probes: {agent: last t}, alarm: the open alarm's line or None, lanes: {agent: nolane|lane},
+    rollcall: this incident's roll call or None}."""
+    st = {"silent": {}, "silent_at": {}, "down": set(), "asked": {}, "probes": {}, "alarm": None, "lanes": {},
+          "rollcall": None}
     for e in log:
         kind, agent = e.get("kind"), e.get("agent")
         t = e.get("t") or 0
@@ -304,7 +308,11 @@ def watch_state(log):
         elif kind == "alarm":
             st["alarm"] = e
         elif kind == "alarm_clear":
-            st["alarm"] = None
+            st["alarm"] = st["rollcall"] = None
+        elif kind == "rollcall":
+            st["rollcall"] = e
+        elif kind == "rollcall_end":
+            st["rollcall"] = None
         elif kind in ("nolane", "lane"):
             st["lanes"][agent] = kind
     return st
@@ -381,17 +389,62 @@ def update_silence(config, stem, st, lane, read_t, now, running):
         st["silent"][stem], st["silent_at"][stem] = min(unanswered), now
 
 
-def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check):
+def probe_line(config, stem, letters, tasks=None):
+    """The review of #24 (item 2): the probe's ask, then what waits for the agent when anything does: its unread count
+    and oldest letter, or, for the orchestrator, the board's open tasks."""
+    line = PROBE_ASK
+    if letters:
+        first = sorted(letters, key=lambda nt: (nt[1], nt[0]))[0][0]
+        line += "; %d unread letter%s: %s" % (len(letters), "" if len(letters) == 1 else "s", slug_of(first))
+    if config.agents[stem]["type"] == "orchestrator":
+        open_ = sorted(t for t, state, _ in (board_tasks(config) if tasks is None else tasks) if state == "open")
+        if open_:
+            line += "; open, unclaimed: %s" % ", ".join(open_)
+    return line
+
+
+def roll_call(config, st, now, up, lanes, poke, letters_of):
+    """The review of #24 (item 1): two agents silent, so every other running session is asked once, a probe each, and
+    the alarm is judged watch.answer_minutes later over sessions that have all been asked. One roll call an incident."""
+    asked = [s for s in up if s not in st["silent"] and idle(lanes.get(s), now)]
+    for stem in asked:
+        poke(stem, probe_line(config, stem, letters_of(stem)))
+        record(config, {"kind": "probe", "agent": stem, "t": now, "rollcall": True})
+        st["probes"][stem] = now
+        st["asked"].setdefault(stem, []).append(now)
+    st["rollcall"] = {"kind": "rollcall", "t": now, "agents": asked}
+    record(config, st["rollcall"])
+    return asked
+
+
+def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, lanes=None, poke=None, letters_of=None):
     """A2 (5): the silent agents at least watch.alarm_share of the running sessions, and at least two: one alarm per
-    incident (a record, a letter to the owner from `factory`, watch.alarm_cmd once); cleared when they fall under it."""
+    incident (a record, a letter to the owner from `factory`, watch.alarm_cmd once); cleared when they fall under it.
+    The review of #24 (item 1): only an agent with mail is ever poked, so at two silent the rest are asked first (a roll
+    call), and the share is judged once they have had watch.answer_minutes to answer."""
     up = [s for s in config.agents if running(s)]
     quiet = sorted(s for s in st["silent"] if s in up)
     raised = len(quiet) >= 2 and up and len(quiet) / float(len(up)) >= config.watch["alarm_share"]
     alarm = st["alarm"]
     if alarm and not raised:
         record(config, {"kind": "alarm_clear", "t": now, "since": alarm.get("since"), "lasted": now - (alarm.get("since") or now)})
+        st["rollcall"] = None
         return
-    if alarm or not raised:
+    if alarm:
+        return
+    call = st["rollcall"]
+    if len(quiet) < 2:
+        if call:
+            record(config, {"kind": "rollcall_end", "t": now})
+            st["rollcall"] = None
+        return
+    if call is None:
+        if roll_call(config, st, now, up, lanes or {}, poke or (lambda stem, line: None),
+                     letters_of or (lambda stem: waiting(config, stem))):
+            return
+    elif call.get("agents") and now - call["t"] < config.watch["answer_minutes"] * 60:
+        return
+    if not raised:
         return
     since = min(st["silent"][s] for s in quiet)
     cause = (auth_check or auth_status)()
@@ -454,6 +507,17 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
             st["down"].discard(stem)
         update_silence(config, stem, st, lanes.get(stem), read_times.get(stem), now, running)
         letters = waiting(config, stem, reads, board, since, moved)
+        if stem in st["silent"] and running(stem):   # A2 (2), the review of #24 (item 2): the agent is the problem, not
+            last = max(st["silent_at"].get(stem, 0), st["probes"].get(stem, 0))     # its letters: a probe on its own
+            if now - last >= w["silent_minutes"] * 60 and idle(lanes.get(stem), now):  # clock, a letter due or not
+                line = probe_line(config, stem, letters)
+                poke(stem, line)
+                record(config, {"kind": "probe", "agent": stem, "t": now})
+                st["probes"][stem] = now
+                out.append((stem, "probed: " + line))
+            else:
+                out.append((stem, SILENT_SKIP))
+            continue
         due = [(n, t) for n, t in letters if now - t >= every and (stem, n) not in stuck]
         if not due:
             continue
@@ -462,18 +526,6 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
                 record(config, {"kind": "down", "agent": stem, "t": now})
                 st["down"].add(stem)
             out.append((stem, "not: its session is not running"))
-            continue
-        line = "%d unread letter%s: %s" % (len(letters), "" if len(letters) == 1 else "s",
-                                           slug_of(sorted(due, key=lambda nt: (nt[1], nt[0]))[0][0]))
-        if stem in st["silent"]:                      # A2 (2): the agent is the problem, not its letters: a probe
-            last = max(st["silent_at"].get(stem, 0), st["probes"].get(stem, 0))
-            if now - last >= w["silent_minutes"] * 60 and idle(lanes.get(stem), now):
-                poke(stem, line)
-                record(config, {"kind": "probe", "agent": stem, "t": now})
-                st["probes"][stem] = now
-                out.append((stem, "probed: " + line))
-            else:
-                out.append((stem, SILENT_SKIP))
             continue
         for n, t in due:                              # poked mail_pokes times and still here: stuck, once
             times = pokes.get((stem, n), [])
@@ -498,7 +550,8 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
         out.append((stem, "poked: " + line))
     if newly:
         report_stuck(config, newly, now, file_letter)
-    fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check)
+    fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, lanes=lanes, poke=poke,
+                letters_of=lambda stem: waiting(config, stem, reads, board, since, moved))
     return out
 
 

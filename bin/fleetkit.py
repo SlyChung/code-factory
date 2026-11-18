@@ -921,14 +921,18 @@ def spawn_millwright(config, stem, release, window, closes=()):
         raise lib().Failed("the window is open but the millwright did not start (factory-up exit %d); start it by hand" % r.returncode)
 
 
+# The review of #24 (item 4): the closing job is a job, so its letter is mail the watcher serves, never a notice
+CLOSES_ASK = "a reply: once each issues letter it names is answered and filed"
+
+
 def hand_closes(config, stem, release, closes):
     """v17.3 (K3): a release with no change to make that closes issues letters: the millwright's job is the list alone,
-    as its session's first prompt or, when it is running, a letter in issues (awareness: the work is its charter's)."""
+    as its session's first prompt or, when it is running, a letter in issues asking CLOSES_ASK."""
     import fleetagent
     prompt = closes_job(release, closes) + " Then end."
     if config.session(stem) in fleetagent.tmux_sessions():
         path = fleetagent.file_letter(config, stem, "close kit %s issues" % release, "Kit %s closes issues letters" % release,
-                                      "awareness, no action", prompt, next_free=True)
+                                      CLOSES_ASK, prompt, next_free=True)
         print("  the millwright is running: its list is %s; %s" % (path, fleetagent.poke(config, stem, None, path)))
         return
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))

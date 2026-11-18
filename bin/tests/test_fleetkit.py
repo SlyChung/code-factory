@@ -481,7 +481,7 @@ class Closes(Kit):
         with open(self.P("correspondence/issues/" + letters[0])) as h:
             text = h.read()
         self.assertIn("drain-loops", text)
-        self.assertIn("**Asking for:** awareness, no action", text)
+        self.assertIn("**Asking for:** " + __import__("fleetkit").CLOSES_ASK, text)    # the review of #24 (item 4): a job, not a notice
 
     def test_a_malformed_closes_is_refused_before_anything_changes(self):
         for bad in ('"drain-loops"', '["Drain Loops"]', '["../x"]', '[3]'):

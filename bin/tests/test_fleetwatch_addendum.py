@@ -266,7 +266,9 @@ class Alarm(Base):
             self.letter(stem, "clock-t4-for-%s" % stem, 10)
 
     def lanes(self, answering=()):
-        out = {s: {"last_call": NOW - 30, "state": "working"} for s in ("keeper", "orchestrator", "inspector", "t4")}
+        # The review of #24 (item 1) changed this: the four without mail work through every pass (a call 30 s before
+        # it), so the roll call asks none of them and the alarm is judged at once, over the five silent of nine
+        out = {s: {"last_call": self.now - 30, "state": "working"} for s in ("keeper", "orchestrator", "inspector", "t4")}
         for s in self.with_mail:
             out[s] = {"last_call": (self.now - 30) if s in answering else NOW - 3600, "state": "idle"}
         return out
@@ -372,11 +374,11 @@ class AlarmCommand(Base):
         calls = []
         for stem in ("builders", "readers", "keeper"):
             self.letter(stem, "clock-t4-x", 10, sender="orchestrator")
-        for i in range(10):
+        for i in range(16):         # the review of #24 (item 1): judged answer_minutes after the roll call of the other two
             fleetwatch.mail_pass(self.config(), NOW + i * 120, lanes={}, poke=lambda s, l: None, running=lambda s: True,
                                  gate_shut=lambda: False, reads=set(), alarm_run=lambda argv, **kw: calls.append(argv),
                                  auth_check=lambda: None)
-        self.assertEqual(len([e for e in self.log(every=True) if e["kind"] == "alarm"]), 1, "3 of 5 silent: the alarm")
+        self.assertEqual(len([e for e in self.log(every=True) if e["kind"] == "alarm"]), 1, "3 of 5 silent, the roll call unanswered: the alarm")
         self.assertEqual(calls, [])
 
 

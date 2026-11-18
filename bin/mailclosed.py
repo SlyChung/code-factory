@@ -37,10 +37,11 @@ HEADER_RE = re.compile(r"^\*\*([A-Za-z][A-Za-z ]{0,40}):\*\*\s*(.*)$")
 ID_IN_TEXT_RE = re.compile(r"(?<![a-z0-9-])((?:(?![tg][0-9]+-)[a-z0-9]+-)+[tg][0-9]+)(?![a-z0-9])")
 CLOSED = {"task": "done", "goal": "accomplished"}
 NOTICE_OPENINGS = ("nothing", "none", "awareness", "no action", "for the record", "for your information", "fyi")   # v17.3
-CLAUSE_RE = re.compile(r"\s*[,;:\u2014\u2013]\s*|\s+-\s+")
+CLAUSE_RE = re.compile(r"\s*[,;:\u2014\u2013]\s*|\s+-\s+|\.(?:\s+|$)")   # a full stop too (#24's review)
 # a later clause that asks for something: the ask continues past its opening, so it is not a notice (v17.3, K2)
 ASKS_RE = re.compile(r"\b(decisions?|decide|reply|replies|answer|fix|approv\w*|sign[- ]?off|review|please|request\w*|"
-                     r"needs?|asks?|by (?:mon|tue|wed|thu|fri|sat|sun)\w*|by tomorrow|by today)\b")
+                     r"needs?|asks?|by (?:mon|tue|wed|thu|fri|sat|sun)\w*|by tomorrow|by today|"
+                     r"settle\w*|wanted|questions?|rulings?|confirm\w*)\b")   # the review of #24 (item 4)
 
 
 def board(vault):

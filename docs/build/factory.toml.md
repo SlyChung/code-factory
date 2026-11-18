@@ -298,9 +298,9 @@ it pokes no one and restarts no one.
 | `open_enabled` | true | The open pass: tasks open on the board longer than `open_minutes` (by their notes' file times) poke an idle orchestrator, "open, unclaimed: ...". |
 | `open_minutes` | 5 | A whole number from 1 to 1440. |
 | `reports_per_day` | 6 | v17.3: the most letters the watcher writes a day (its stuck reports, to the vault or, for the vault's own letters, to the owner, and its alarms), counted together. Past it, one red line on Health and nothing written. 0 to 100. |
-| `answer_minutes` | 10 | v17.3: after a poke, the minutes an agent has to show a sign of life (a tool call in its lane, or a first read); with neither it is silent. 1 to 1440. |
-| `silent_minutes` | 30 | v17.3: a silent agent is poked once in this many minutes, as a probe; none of its letters goes stuck meanwhile. 1 to 1440. |
-| `alarm_share` | 0.5 | v17.3: the fleet alarm, when at least this share of the running sessions is silent, and at least two. Above 0, at most 1. |
+| `answer_minutes` | 10 | v17.3: after a poke, the minutes an agent has to show a sign of life (a tool call in its lane, or a first read); with neither it is silent. 1 to 1440, and at most `mail_minutes` × `mail_pokes` (refused above it: a letter would go stuck before its agent is known to be silent). |
+| `silent_minutes` | 30 | v17.3: a silent agent is poked once in this many minutes, as a probe, mail or none; none of its letters goes stuck meanwhile. 1 to 1440. |
+| `alarm_share` | 0.5 | v17.3: the fleet alarm, when at least this share of the running sessions is silent, and at least two, judged `answer_minutes` after a roll call of every other running session (sent once an incident, when two are silent). Above 0, at most 1. |
 | `alarm_cmd` | unset | v17.3: a command the alarm runs, as a list (`["/usr/local/bin/notify", "--to", "phone"]`), without a shell, its one line added as the last argument, 20 seconds at most. A failure or a timeout is a Health line, never retried. Unset: nothing runs. |
 | `log_days` | 14 | v17.3: the days of `<tools_dir>/watch/pokes.jsonl` the passes read; older lines move to `pokes-<year>-<month>.jsonl` beside it once a day (a stuck letter's line stays while the letter waits). 1 to 3650. |
 

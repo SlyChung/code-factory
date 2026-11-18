@@ -362,6 +362,11 @@ class Config:
                             ("log_days", 1, 3650)):
             if type(w.get(key)) is not int or not lo <= w[key] <= hi:
                 raise ConfigError("%s: watch.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
+        stuck_at = w["mail_minutes"] * w["mail_pokes"]       # the review of #24 (item 3): silence judged first
+        if w["answer_minutes"] > stuck_at:
+            raise ConfigError("%s: watch.answer_minutes (%d) is at most mail_minutes x mail_pokes (%d x %d = %d): past it, "
+                              "a letter goes stuck before its agent is known to be silent" % (
+                                  self.path, w["answer_minutes"], w["mail_minutes"], w["mail_pokes"], stuck_at))
         share = w.get("alarm_share")
         if type(share) not in (int, float) or not 0 < share <= 1:
             raise ConfigError("%s: watch.alarm_share is a number above 0 and at most 1" % self.path)
