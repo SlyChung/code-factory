@@ -804,10 +804,11 @@ def seal_text(config):
 
 # ---------------------------------------------------------------- factory.toml and the window
 
-def rerender_pages(config, release=None):
+def rerender_pages(config, release=None, command=None):
     """v17.4 (K1): every agent's page gets the kit's block as this release renders it (the millwright's page whole), in
     the vault's repository, uncommitted, as `factory new` leaves an overlay. Prints each page whose block changed and each
-    the kit could not place. -> the stems whose page was written."""
+    the kit could not place, and asks the vault by letter to commit the pages it wrote (the review of #25, item 3). -> the
+    stems whose page was written."""
     import fleetagent
     was = config.kit_release
     if release:
@@ -823,7 +824,34 @@ def rerender_pages(config, release=None):
     for stem, path, outcome in found:
         if words.get(outcome):
             print("  page %s: %s (%s)" % (stem, words[outcome], path))
-    return [stem for stem, _, outcome in found if outcome in ("written", "marked")]
+    written = [(stem, path) for stem, path, outcome in found if outcome in ("written", "marked")]
+    if written:
+        for line in ask_to_commit_pages(config, written, command or ("factory apply kit %s" % release if release
+                                                                    else "factory apply settings")):
+            print("  " + line)
+    return [stem for stem, _ in written]
+
+
+# the review of #25 (item 3): the re-rendered pages sit modified in the vault's repository; the vault is asked to commit
+PAGES_ASK = "a vault update: commit the pages the kit re-rendered, as they are"
+
+
+def ask_to_commit_pages(config, written, command):
+    """One letter to the vault, from the kit's own `factory`, naming the pages `command` wrote and asking it to commit
+    them as they are; poked, as the release's letter is. -> the lines to print."""
+    import fleetagent
+    pages = "\n".join("- `%s`" % path for _, path in written)
+    body = ("`%s` re-rendered the kit's \"This factory\" block on these pages, in the vault's repository:\n\n%s\n\n"
+            "Commit them as they are, in one commit of these paths only, and change nothing in them: the block is the "
+            "kit's, and the rest of each page is unchanged. Then file this letter." % (command, pages))
+    try:
+        path = fleetagent.file_letter(config, config.vault_stem, "pages re-rendered",
+                                      "the kit's block re-rendered on %d page%s" % (len(written), "" if len(written) == 1 else "s"),
+                                      PAGES_ASK, body, next_free=True, sender="factory")
+    except OSError as problem:
+        return ["the vault's letter on the pages could not be filed (%s): ask it to commit %s" % (
+            problem.strerror or problem, ", ".join(p for _, p in written))]
+    return ["letter to %s: %s" % (config.vault_stem, path), fleetagent.poke(config, config.vault_stem, None, path)]
 
 
 def set_release(config, release):

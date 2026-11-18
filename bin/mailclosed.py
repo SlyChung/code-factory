@@ -42,6 +42,17 @@ CLAUSE_RE = re.compile(r"\s*[,;:\u2014\u2013]\s*|\s+-\s+|\.(?:\s+|$)")   # a ful
 ASKS_RE = re.compile(r"\b(decisions?|decide|reply|replies|answer|fix|approv\w*|sign[- ]?off|review|please|request\w*|"
                      r"needs?|asks?|by (?:mon|tue|wed|thu|fri|sat|sun)\w*|by tomorrow|by today|"
                      r"settle\w*|wanted|questions?|rulings?|confirm\w*)\b")   # the review of #24 (item 4)
+# the review of #25 (item 1): a question or a ruling the same clause says is answered, settled, ruled or closed asks nothing
+ANSWERED_WORDS = re.compile(r"^(questions?|rulings?)$")
+ANSWERED_RE = re.compile(r"\b(answered|settled|ruled|closed)\b")
+
+
+def asks(clause):
+    """Does this clause ask for something? "your question answered" does not; "one question for you" does."""
+    found = [m.group(0) for m in ASKS_RE.finditer(clause) if not ANSWERED_RE.fullmatch(m.group(0))]
+    if found and all(ANSWERED_WORDS.match(w) for w in found) and ANSWERED_RE.search(clause):
+        return False
+    return bool(found)
 
 
 def board(vault):
@@ -168,7 +179,7 @@ def is_notice(ask):
     first = clauses[0]
     if not any(first == o or first.startswith(o + " ") for o in NOTICE_OPENINGS):
         return False
-    return not any(ASKS_RE.search(c) for c in [first[len(o):] for o in NOTICE_OPENINGS if first.startswith(o)][:1] + clauses[1:])
+    return not any(asks(c) for c in [first[len(o):] for o in NOTICE_OPENINGS if first.startswith(o)][:1] + clauses[1:])
 
 
 def finished(path, brd, wo_prefix, notice_seconds, now=None):
