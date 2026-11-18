@@ -28,7 +28,9 @@ test("K1: one line per activity, a dashed total, today's point hollow, from the 
   assert.deepEqual(c.total.points.map((p) => p.value), [3600, 1200, 1200]);
   assert.equal(c.total.dashed, true);
   assert.deepEqual(code.points.map((p) => p.hollow), [false, false, true], "today so far");
-  assert.equal(c.top, E.chart(doc(), "2026-11-08").top, "the same scale the stacked bars use");
+  // the review of #23 (item 1) changed this: the stacked bars' scale only while the total is shown; by default the
+  // largest activity sets it (display_review23.test.js)
+  assert.equal(E.lines(doc(), "2026-11-08", {}, true).top, E.chart(doc(), "2026-11-08").top, "the total shown: the bars' scale");
   assert.deepEqual(code.points.map((p) => Math.round(p.x)), [17, 50, 83], "each day at its column's centre");
   const stacked = E.chart(doc(), "2026-11-08");
   assert.deepEqual(stacked.bars.map((b) => b.total), c.total.points.map((p) => p.value));

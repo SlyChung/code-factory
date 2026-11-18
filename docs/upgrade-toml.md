@@ -13,9 +13,9 @@ A release without a manifest, or with no `[[change]]`, installs without a window
 **What a release closes (v17.3).** A manifest may carry `closes = ["<slug>", …]`: the `issues` letters the release
 fixes, each by its slug (the letter's name after its date and sender, lower-case words and hyphens; never a project's
 name). A release without a manifest may carry the same line in its own CHANGELOG entry. `factory apply kit` refuses a
-list that is not slugs, prints it in the plan with how many wait at the top of `issues`, and hands it to the millwright
+list that is not slugs, prints it in the plan with how many wait in `issues` (at its top or in `waiting/`, v17.4), and hands it to the millwright
 with the job: after the window's changes read back, or, with no change to make, as a job of its own. For each named
-letter still at the top of `issues`, the millwright replies to its sender in one line ("fixed in vN: <what changed>")
+letter still in `issues`, at its top or in `waiting/`, the millwright replies to its sender in one line ("fixed in vN: <what changed>")
 and files it; a letter the release does not name stays. The kit's own manifests carry an empty list: the kit cannot
 name a factory's letters.
 

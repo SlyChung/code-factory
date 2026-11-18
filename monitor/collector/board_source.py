@@ -170,7 +170,8 @@ def design_doc(goals, gaps, now, kinds=vaultnotes.GAP_KINDS):
         phases.append({"goal": g["id"], "phase": g.get("phase"), "title": g.get("title"), "state": g["state"],
                        "place": g.get("place"), "requirements": g.get("req_total"), "review": d.get("review", 0),
                        "build": d.get("build", 0), "per_req": d.get("per_req"),
-                       "catch_rate": round(d.get("review", 0) / both, 2) if both else None,
+                       # the review of #23 (item 4): no rate until the goal is working; a build is what finds gaps
+                       "catch_rate": round(d.get("review", 0) / both, 2) if both and g["state"] != "planned" else None,
                        "gap_hunt": rv["gap_hunt"] if rv.get("exists") else None, "backfilled": d.get("backfilled", 0),
                        "frozen": bool(d.get("frozen"))})
     by_kind = [per_kind(g) for g in goals if g.get("place") in ("accomplished", "current")]

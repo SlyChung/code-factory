@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -364,7 +365,9 @@ class TestGapHunt(unittest.TestCase):
         "The vault, except its conformance folder, and the factory's mail folder. Nothing else.",
         "Write to no component repository, no agent's directory and no part of the kit.",
         "A change the kit needs is a letter to the factory's `issues` mailbox.",
-        "Overlays are yours to write, every agent's but your own.", "its first line imports the kit's charter and stays.",
+        # v17.4 (K1) changed the first: the millwright's page is the kit's whole
+        "Overlays are yours to write, every agent's but your own and the millwright's",
+        "its first line imports the kit's charter and stays.",
         "Each trade reads only its own.", "When you change one, name the agent in your digest as needing a restart:",
         "obeys the page it started with.", "Commit every vault edit, at least once at the end of each task.",
         "Git is the archive:", "no archive copy, no version bump, no changelog section.",
@@ -463,7 +466,8 @@ class TestReleaseCloses(unittest.TestCase):
         path = AGENTS / "millwright" / "charter.md"
         text = " ".join(path.read_text().replace("**", "").split())
         part = text.split("## 1. Install", 1)[1].split("## 2.", 1)[0]
-        for needle in ("closes", "still at the top of `issues`", "reply to its sender in one line",
+        # v17.4 (K3) changed the second: a letter waiting on the kit is closed too
+        for needle in ("closes", "still in `issues`, at its top or in `waiting/`", "reply to its sender in one line",
                        '"fixed in vN: <what changed>"', "then file it", "A letter it does not name stays"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, part)
@@ -474,6 +478,50 @@ class TestReleaseCloses(unittest.TestCase):
         for needle in ('closes = ["<slug>", …]', "fixed in vN: <what changed>", "a letter the release does not name stays"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
+
+
+class TestIssuesWaiting(unittest.TestCase):
+    """v17.4 (K3): issues has a middle state. The millwright moves a letter to issues/waiting/ once its report for the
+    kit's maintainer is written, files its own reports straight there, closes a release's letters at the top or there,
+    and each morning lists for the owner what waits there over 2 days, only when that list changed."""
+
+    def text(self):
+        return " ".join((AGENTS / "millwright" / "charter.md").read_text().replace("**", "").split())
+
+    def test_the_charter_says_when_a_letter_waits(self):
+        text = self.text()
+        for needle in ("move the letter it came from to `issues/waiting/`, same name",
+                       "your own report goes straight into `issues/waiting/`",
+                       "still in `issues`, at its top or in `waiting/`",
+                       "every letter in `issues/waiting/` older than 2 days",
+                       "only when that list changed since your last"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        self.assertLess(words(AGENTS / "millwright" / "charter.md"), CHARTER_WORDS)
+
+    def test_the_closing_job_says_the_same(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        self.assertIn("still in issues, at its top or in issues/waiting/", fleetkit.closes_job("v17.4", ["a-slug"]))
+
+
+class TestMillwrightContact(unittest.TestCase):
+    """v17.4 (K4): one wording for contact. The millwright never starts, stops, pokes, orders or directs a project's agent;
+    a reply by letter to an agent that wrote to issues is its only contact, and a letter to the vault is how anything
+    else reaches the project. "message" as contact is gone (a commit's message stays)."""
+
+    def test_the_line_and_no_message(self):
+        text = " ".join((AGENTS / "millwright" / "charter.md").read_text().replace("**", "").split())
+        part = text.split("## What you never do", 1)[1].split("## ", 1)[0]
+        for needle in ("Start, stop, poke, order or direct a project's agent.",
+                       "A reply by letter to an agent that wrote to `issues` is your only contact,",
+                       "and a letter to the vault is how anything else reaches the project."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, part)
+        contact = [m.group(0) for m in re.finditer(r"[^.]*\bmessages?\b[^.]*", text)
+                   if not any(w in m.group(0) for w in ("commit", "<message>", "the message plain text"))]
+        self.assertEqual(contact, [], "message as contact")
+        self.assertLess(words(AGENTS / "millwright" / "charter.md"), CHARTER_WORDS)
 
 
 class TestVerdictLine(unittest.TestCase):

@@ -1,0 +1,24 @@
+# What the millwright installs inside v17.4's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). Two agent types' charters change in v17.4: the millwright's (issues/waiting/, the morning
+# summary, its one contact by letter) and the vault's (overlays every agent's but its own and the millwright's). The
+# charters arrive with the kit checkout; an agent reads its charter through its CLAUDE.md's one import of its overlay,
+# whose first line imports the kit's page. So the read-back is that import, for each type. The pages' "This factory"
+# blocks are `factory apply kit`'s own, re-rendered by the owner's command, not the millwright's. Agents by type only.
+release = "v17.4"
+
+# The `issues` letters this release closes, by slug. Empty: the kit can't name a factory's letters.
+closes = []
+
+[[change]]
+what = "the millwright reads its charter (issues/waiting/, the morning summary, contact by letter) through its one import"
+agents = "type:millwright"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the vault reads its charter (overlays every agent's but its own and the millwright's) through its one import"
+agents = "type:vault"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"

@@ -48,6 +48,9 @@ DEFAULTS = {
         "timeout_seconds": 5,
         "harness_timeout_seconds": 10,
         "bash_scan_sha256_prefix": None,  # None: the kit's own pin, in hook.py
+        # v17.4 (K5, the owner's call): the read hook refuses the millwright project.data_dir, session transcripts and
+        # secrets (hooks/never_served.py); false turns it off
+        "millwright_read_limits": True,
     },
     "gate": {
         "threshold": 87,
@@ -152,6 +155,9 @@ DEFAULTS = {
         "alarm_share": 0.5,
         "alarm_cmd": None,
         "log_days": 14,
+        # v17.4 (K2): the morning pass: when issues holds anything, the millwright is poked once a day from this time,
+        # the project's time zone (HH:MM)
+        "morning": "08:00",
     },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     "runs": {
@@ -216,6 +222,8 @@ class Config:
         # the release's hooks, pinned for this factory by `factory apply kit vN`: the fence the dispatcher runs
         self.fence.setdefault("pin_dir", self.layout["tools_dir"] + "/hooks")
         self.fence.setdefault("hook_dir", self.fence["pin_dir"] + "/write_fence")
+        if not isinstance(self.fence.get("millwright_read_limits"), bool):          # v17.4 (K5)
+            raise ConfigError("%s: fence.millwright_read_limits is true or false" % self.path)
         self.gate = self.section(data, "gate")
         self.gate.setdefault("meter_file", self.layout["tools_dir"] + "/usage/meter.json")
         self.drain = self.section(data, "drain")
@@ -367,6 +375,9 @@ class Config:
             raise ConfigError("%s: watch.answer_minutes (%d) is at most mail_minutes x mail_pokes (%d x %d = %d): past it, "
                               "a letter goes stuck before its agent is known to be silent" % (
                                   self.path, w["answer_minutes"], w["mail_minutes"], w["mail_pokes"], stuck_at))
+        morning = w.get("morning")                            # v17.4 (K2)
+        if not isinstance(morning, str) or not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", morning):
+            raise ConfigError("%s: watch.morning is a time of day, HH:MM in the project's time zone (\"08:00\")" % self.path)
         share = w.get("alarm_share")
         if type(share) not in (int, float) or not 0 < share <= 1:
             raise ConfigError("%s: watch.alarm_share is a number above 0 and at most 1" % self.path)

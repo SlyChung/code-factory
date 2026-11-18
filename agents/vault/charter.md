@@ -93,7 +93,8 @@ this project's. **Read them before relying on any other page;** where another pa
 > **Write to no component repository, no agent's directory and no part of the kit.** A change the kit
 > needs is a letter to the factory's `issues` mailbox.
 
-**Overlays are yours to write, every agent's but your own.** An overlay is that agent's contract in this
+**Overlays are yours to write, every agent's but your own and the millwright's; the "This factory" block on
+each is the kit's.** An overlay is that agent's contract in this
 project; its first line imports the kit's charter and stays. **Each trade reads only its own.** **When you
 change one, name the agent in your digest as needing a restart:** a running session
 obeys the page it started with.

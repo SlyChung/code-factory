@@ -412,6 +412,24 @@ def read_runs(runs):
     return out
 
 
+def rules_edits(repo):
+    """v17.4 (K4): the millwright's rules edits in a crew repository: [(t, short sha, subject)], oldest first, of the
+    commits whose one path is CLAUDE.md (the one commit form the fence allows it: `git -C <repo> commit -m "<message>" --
+    CLAUDE.md`). Read from the log's names, never a diff; [] when it is not a repository."""
+    text = _git(repo, "log", "--reverse", "--format=%x01%ct%x02%h%x02%s", "--name-only", "--no-color")
+    out = []
+    for block in (text or "").split("\x01")[1:]:
+        head, _, rest = block.partition("\n")
+        parts = head.split("\x02")
+        names = [n for n in rest.split("\n") if n.strip()]
+        if len(parts) == 3 and names == ["CLAUDE.md"]:
+            try:
+                out.append((float(parts[0]), parts[1], parts[2]))
+            except ValueError:
+                continue
+    return out
+
+
 def commit_subjects(repo):
     """[(t, subject)] of a repository's history, read-only; [] when it is not one."""
     text = _git(repo, "log", "--format=%ct%x01%s", "--no-color")
@@ -488,8 +506,10 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     for r in run_list:
         if r["kind"] in ("run failed", "run denied"):
             mistakes.append({"kind": r["kind"], "agent": r["agent"], "sub": "", "task": r["task"], "t": r["t"]})
-    commits = {}
+    commits, edits = {}, []
     for repo, trade in crew.items():
+        edits += [{"repo": os.path.basename(repo), "t": t, "sha": sha, "subject": subject}
+                  for t, sha, subject in rules_edits(repo)]        # v17.4 (K4)
         for t, s in commit_subjects(repo):
             commits.setdefault(os.path.basename(repo), []).append((t, s.startswith("Revert ")))
             if s.startswith("Revert "):
@@ -535,6 +555,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     notes = notes_history(vault)
     return {"history": history, "done": done, "proven": proven, "tasks_done": tasks_done, "mistakes": mistakes,
             "rework_from": rework, "active": active, "letters": letters, "runs": run_list, "commits": commits,
+            "rules_edits": sorted(edits, key=lambda e: e["t"]),
             "requirements": notes["requirements"], "goals": notes["goals"], "reviewed": notes["reviewed"],
             "accepted": notes["accepted"], "reruns": notes["reruns"], "spans_dropped": dropped, "gaps": read_gaps(vault)}
 

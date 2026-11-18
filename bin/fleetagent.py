@@ -71,6 +71,8 @@ def values_for(config, stem, kind, directory, model, context):
         "may_do_page": os.path.join(config.vault_dir, vault.get("may_do_page", "")),
         "model": model, "context": str(context), "hooks": os.path.join(KIT, "hooks"),
         "orchestrator": config.orchestrator or "",
+        "mailbox": config.mailbox(stem) if stem in config.agents else stem,     # v17.4 (K1): the millwright's is issues
+        "lane": lane_text(config, stem) if entry.get("type") == "millwright" else "",
         "allow": list(entry.get("allow", [])),
         "deny": list(entry.get("deny", [])) + [os.path.join(config.vault_dir, p) for p in vault.get("deny_pages", [])],
         "component": "", "test_command": "_(the command that runs this repository's whole suite)_",
@@ -118,6 +120,118 @@ def fill_json(template, values):
 def template(*parts):
     with open(os.path.join(AGENTS, *parts), encoding="utf-8") as handle:
         return handle.read()
+
+
+# ---------------------------------------------------------------- v17.4 (K1): the kit's block on every page
+
+def overlay_template(kind):
+    """A type's own page template where it has one (the millwright's: the kit writes its whole page), else the common one."""
+    own = os.path.join(AGENTS, kind, "overlay.md")
+    return template(kind, "overlay.md") if os.path.isfile(own) else template("overlay.md")
+
+
+def lane_text(config, stem):
+    """The write fence's own words for an agent's lane (hooks/write_fence/hook.py, lane_text): one source, never prose
+    kept beside it."""
+    import importlib.util
+    path = os.path.join(KIT, "hooks", "write_fence", "hook.py")
+    module = sys.modules.get("write_fence_hook")
+    if module is None:
+        spec = importlib.util.spec_from_file_location("write_fence_hook", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.modules["write_fence_hook"] = module
+    return module.lane_text(config, stem)
+
+
+def _overlay_block():
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks"),) if p not in sys.path]
+    import overlay_block
+    return overlay_block
+
+
+def render_page(config, stem):
+    """The page `factory new` writes for an agent today, from factory.toml and the installed release."""
+    entry = config.agents[stem]
+    return fill_text(overlay_template(entry["type"]),
+                     values_for(config, stem, entry["type"], config.at_root(entry["dir"]), entry["model"], entry["context"]))
+
+
+def render_block(config, stem):
+    """The kit's block on an agent's page, markers included."""
+    return _overlay_block().block_of(render_page(config, stem))
+
+
+def page_path(config, stem):
+    return os.path.join(config.roots, stem + ".md")
+
+
+def render_pages(config, apply=False):
+    """`factory apply kit` and `factory apply settings`: every page's block as the kit renders it today; the millwright's
+    page whole. -> [(stem, path, outcome)]: written (its block changed), marked (markers placed around its old table, a
+    page from before v17.4), unchanged, no table (reported, never guessed at), bad markers, no page. With apply, the
+    written and marked pages are written in place, the rest of each page byte for byte; nothing is committed, as `factory
+    new` leaves its overlay in the vault's repository."""
+    ob, out = _overlay_block(), []
+    for stem, entry in config.agents.items():
+        path = page_path(config, stem)
+        try:
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+        except FileNotFoundError:
+            out.append((stem, path, "no page"))
+            continue
+        if entry["type"] == "millwright":
+            want, outcome = render_page(config, stem), "written"
+        else:
+            try:
+                had = ob.find(text) is not None
+                want = ob.placed(text, render_block(config, stem))
+            except ob.Malformed:
+                out.append((stem, path, "bad markers"))
+                continue
+            except LookupError:
+                out.append((stem, path, "no table"))
+                continue
+            outcome = "written" if had else "marked"
+        if want == text:
+            out.append((stem, path, "unchanged"))
+            continue
+        if apply:
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(want)
+            os.replace(tmp, path)
+        out.append((stem, path, outcome))
+    return out
+
+
+FINDING_WORDS = {"no block": "no kit's block: factory apply settings places it, or says why it cannot",
+                 "differs": "its block is not what the kit renders: factory apply settings re-renders it",
+                 "bad markers": "its block's markers are broken: fix them by hand, then factory apply settings"}
+
+
+def block_findings(config):
+    """`factory verify` and `factory check`: [(stem, path, what)], what one of: no block, differs, bad markers."""
+    ob, out = _overlay_block(), []
+    for stem, entry in config.agents.items():
+        path = page_path(config, stem)
+        try:
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+        except FileNotFoundError:
+            continue
+        try:
+            block = ob.block_of(text)
+        except ob.Malformed:
+            out.append((stem, path, "bad markers"))
+            continue
+        if block is None:
+            out.append((stem, path, "no block"))
+        elif (text if entry["type"] == "millwright" else block) != (
+                render_page(config, stem) if entry["type"] == "millwright" else render_block(config, stem)):
+            out.append((stem, path, "differs"))
+    return out
 
 
 # ---------------------------------------------------------------- checks
@@ -344,7 +458,7 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
         steps.append(("5  component CLAUDE.md in %s" % os.path.basename(repo), lambda p=path, t=page: write(p, t), lambda p=path: exists(p)))
     handled = os.path.join(mailbox, config.layout["handled"])
     steps.append(("6  mailbox %s with %s/" % (mailbox, config.layout["handled"]), lambda: os.makedirs(handled), lambda: exists(handled, True)))
-    overlay_text = fill_text(template("overlay.md"), values)
+    overlay_text = fill_text(overlay_template(kind), values)
     charter_line = overlay_text.split("\n", 1)[0]
     steps.append(("7  overlay %s" % overlay, lambda: write(overlay, overlay_text), lambda: first_line_is(overlay, charter_line)))
     table = agent_table(stem, kind, rel_dir, model, context, type_model, type_context)
@@ -632,7 +746,7 @@ def plan_init(config):
                           template("trade", name + ".md"))
         folder_step("%s: mailbox %s with %s/" % (stem, config.mailbox(stem), config.layout["handled"]),
                     os.path.join(config.correspondence, config.mailbox(stem), config.layout["handled"]))
-        file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(template("overlay.md"), values))
+        file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(overlay_template(kind), values))
     return steps, kept
 
 

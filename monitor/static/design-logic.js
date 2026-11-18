@@ -22,7 +22,7 @@
     return ((doc && doc.phases) || []).map(function (r) {
       return { goal: r.goal, title: r.title || "", phase: r.phase || "", place: r.place, requirements: r.requirements == null ? DASH : String(r.requirements),
         review: String(r.review || 0), build: String(r.build || 0), perReq: num(r.per_req),
-        catchRate: r.catch_rate == null ? DASH : Math.round(r.catch_rate * 100) + "%",
+        catchRate: r.catch_rate == null || r.place === "planned" ? DASH : Math.round(r.catch_rate * 100) + "%",
         hunt: r.gap_hunt === null || r.gap_hunt === undefined ? DASH : r.gap_hunt ? "yes" : "no",
         state: r.frozen ? "final" : r.place === "planned" ? "planned" : "so far",
         backfilledText: r.backfilled ? r.backfilled + " backfilled" : "",
@@ -30,12 +30,32 @@
     });
   }
 
-  // build-found gaps per requirement over the phases (finished and current), a line per kind
+  // a round top for an axis and its ticks, three or four steps (the Efficiency chart's rule, for per-requirement values)
+  var STEPS = [1, 2, 2.5, 5];
+  function axis(max) {
+    var step = 1, n = 1;
+    if (max > 0) {
+      search: for (var e = Math.floor(Math.log10(max)) - 1; e < 20; e++) {
+        for (var i = 0; i < STEPS.length; i++) {
+          var s = STEPS[i] * Math.pow(10, e), m = Math.ceil(max / s - 1e-9);
+          if (m <= 3) { step = s; n = Math.max(m, 2); break search; }
+        }
+      }
+    }
+    var ticks = [];
+    for (var t = 0; t <= n; t++) ticks.push({ value: t * step, label: (t * step).toFixed(2), pct: t / n * 100 });
+    return { top: step * n, ticks: ticks };
+  }
+
+  // build-found gaps per requirement over the phases (finished and current), a line per kind; the review of #23 (item
+  // 3): an axis with values, and the first and last phase labelled
   function kindChart(doc) {
     var k = (doc && doc.kinds) || { order: [], phases: [] };
-    var phases = k.phases || [], n = phases.length, top = 0;
-    phases.forEach(function (p) { (k.order || []).forEach(function (kind) { top = Math.max(top, (p.per_req || {})[kind] || 0); }); });
-    return { phases: phases.map(function (p) { return p.goal; }), top: top, through: (k.through || []).slice(),
+    var phases = k.phases || [], n = phases.length, max = 0;
+    phases.forEach(function (p) { (k.order || []).forEach(function (kind) { max = Math.max(max, (p.per_req || {})[kind] || 0); }); });
+    var ax = axis(max), top = max > 0 ? ax.top : 0;
+    return { phases: phases.map(function (p) { return p.goal; }), top: top, ticks: ax.ticks, through: (k.through || []).slice(),
+      labels: n ? { first: phases[0].goal, last: phases[n - 1].goal } : { first: "", last: "" },
       series: (k.order || []).map(function (kind) {
         return { kind: kind, through: (k.through || []).indexOf(kind) !== -1, points: phases.map(function (p, i) {
           var v = (p.per_req || {})[kind];

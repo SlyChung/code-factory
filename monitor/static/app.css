@@ -1334,7 +1334,11 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-efficiency .ef-dbar { display: block; height: 10px; background: var(--row2); }
 #view-efficiency .ef-dbar i { display: block; height: 100%; }
 #view-efficiency .ef-dsub { padding-left: 34px; font-size: 12.5px; color: var(--muted); }
-#view-efficiency .ef-dplot { position: relative; height: 110px; margin-top: 10px; }
+#view-efficiency .ef-dplot { margin-top: 10px; }
+#view-efficiency .ef-dwrap { height: 140px; }
+#view-efficiency .ef-dlabels { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; display: flex;
+  justify-content: space-between; align-items: flex-end; }
+#view-efficiency .ef-tail { stroke-dasharray: 4 3; }
 /* v17.2 (K2): by release */
 #view-efficiency .ef-reltools { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 8px; }
 #view-efficiency .ef-cols summary { cursor: pointer; color: var(--muted); min-height: 32px; }
@@ -1439,7 +1443,11 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-design .dz-num { font-family: var(--font-mono); text-align: right; }
 #view-design .dz-mark, #view-design .dz-flag, #view-design .dz-through, #view-design tr.through td:first-child { color: var(--warn, var(--bad)); }
 #view-design .dz-kinds { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-#view-design .dz-plot { position: relative; height: 180px; }
+#view-design .dz-plot { position: relative; height: 180px; margin-left: 44px; }
+#view-design .dz-axis { position: absolute; left: -44px; right: 0; top: 0; bottom: 26px; pointer-events: none; }
+#view-design .dz-yt { position: absolute; left: 0; width: 38px; text-align: right; transform: translateY(50%);
+  font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#view-design .dz-grid { position: absolute; left: 44px; right: 0; border-top: 1px solid var(--line); }
 #view-design .dz-lines { position: absolute; left: 0; right: 0; top: 0; bottom: 26px; width: 100%; height: calc(100% - 26px); overflow: visible; }
 #view-design .dz-line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
 #view-design .dz-line.through { stroke-width: 3.5; }

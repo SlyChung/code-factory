@@ -50,10 +50,14 @@
       stemLetters: doc.stemLetters || [], formatLetters: doc.formatLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
       failing: failingLines(doc.failing), vault: vaultLines(doc), noTokens: noTokenLines(doc.calls_without_tokens),
-      issues: issuesLine(doc.issues), stuck: stuckLines(doc.stuck, doc.now),
+      issues: issuesLine(doc.issues), stuck: stuckLines(doc.stuck, doc.now), rulesEdits: rulesEditLines(doc.rules_edits),
       signals: signals(doc),
       // v15.3 (K2): a decision note whose factory: line names a release the record never installed
       notInstalled: (doc.notInstalled || []).map(function (n) { return "a note for a release not installed: " + n.short + " (" + n.d + ")"; }) };
+  }
+  // v17.4 (K4): the millwright's last rules edits in the crews' repositories, newest first (the collector's order)
+  function rulesEditLines(list) {
+    return (list || []).map(function (e) { return e.repo + " " + e.sha + " " + e.date + " " + e.subject; });
   }
   // v16.2: the vault's counts, so a default stays visible and never reads as who decided: the decision notes by the
   // marked default (by: vault, by_default: true) and with no by: (K1); the crews' citations that break on a move (K4)
@@ -79,12 +83,19 @@
   // v16.8 (K4): the `issues` mailbox, so a kit defect nobody serves is seen: its count and its oldest letter's age, amber
   // from 2 days and red from 5 (as a stuck letter shows); null when nothing waits
   // v17.3 (K3): "· the millwright is not running" when its session is down (at least amber then: nobody reads them)
+  // v17.4 (K3): "2 new · 5 waiting on the kit · oldest 14 d": the top's ages amber from 2 days and red from 5; what waits
+  // on the kit (issues/waiting/) has its own, amber from 7 days and red from 14
   function issuesLine(box) {
-    if (!box || !box.count) return null;
-    var d = box.oldest_days || 0, down = box.millwright === "down";
-    return { text: "issues: " + box.count + (box.count === 1 ? " letter" : " letters") + " waiting \u00b7 the oldest " + d + " d" +
-      (down ? " \u00b7 the millwright is not running" : ""),
-      tone: d >= 5 ? "red" : d >= 2 || down ? "amber" : "" };
+    var n = (box && box.count) || 0, w = (box && box.waiting) || 0;
+    if (!n && !w) return null;
+    var d = n ? box.oldest_days || 0 : 0, wd = w ? box.waiting_oldest_days || 0 : 0, down = box.millwright === "down";
+    var parts = [];
+    if (n) parts.push(n + " new");
+    if (w) parts.push(w + " waiting on the kit");
+    parts.push("oldest " + Math.max(d, wd) + " d");
+    var red = (n && d >= 5) || (w && wd >= 14), amber = (n && d >= 2) || (w && wd >= 7) || down;
+    return { text: "issues: " + parts.join(" \u00b7 ") + (down ? " \u00b7 the millwright is not running" : ""),
+      tone: red ? "red" : amber ? "amber" : "" };
   }
   // v17.1 (K4): each mailbox's letters waiting at its top, and how many are about a closed task, which the sweep files:
   // "store: 124 waiting · 118 finished"; amber when any is finished

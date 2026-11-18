@@ -444,6 +444,29 @@ class TestMillwright(DrainCase):
         self.assertNotIn("NO INBOX", err)
 
 
+    def test_v17_4_a_letter_at_the_top_is_surfaced_and_one_waiting_on_the_kit_is_not(self):
+        """v17.4 (K2, K3): the drain nudges the millwright for letters at the top of issues, as any agent; a letter in
+        issues/waiting/ (diagnosed and reported, waiting on a release) is not mail to it. The install report it writes to
+        the owner stays outside the owner-mailbox nudge (NUDGE 0), as before."""
+        f = self.factory(mail=False, extra_toml='\n[agents.wright]\ntype = "millwright"\n')
+        issues = os.path.join(f.root, "mail", "issues")
+        os.makedirs(os.path.join(issues, "handled"))
+        os.makedirs(os.path.join(issues, "waiting"))
+        f.letter("2026-11-03-builders-the-fence-refuses-x.md", "**From:** builders\n**Asking for:** a fix in the kit\n",
+                 folder=os.path.join(issues, "waiting"))
+        self.assertEqual(f.run(agent="wright")[0], 0, "a letter waiting on the kit is not mail")
+        f.letter("2026-11-04-readers-a-stale-line.md", "**From:** readers\n**Asking for:** a rules edit\n", folder=issues)
+        code, err = f.run(agent="wright", session="s2")
+        self.assertEqual(code, 2, err)
+        self.assertIn("a-stale-line", err)
+        self.assertNotIn("the-fence-refuses-x", err)
+        import sys
+        sys.path[:0] = [HOOKS, os.path.join(HOOKS, "drain_inbox")]
+        import factory_config
+        import drain_settings
+        self.assertEqual(drain_settings.settings(factory_config.load(f.toml), "wright")["NUDGE"], 0)
+
+
 class TestFormat(DrainCase):
     """v15.2 (K5): an agent that filed a letter today not in the protocol's header block (YAML front matter, or none)
     is shown the template path, once per letter; the letter stays as it is. Every agent, the vault and the millwright

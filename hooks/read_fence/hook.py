@@ -16,7 +16,11 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   that holds one, nor runs git against the vault's repository, whose history holds every overlay. A reading command
   given a word the hook cannot resolve is refused. Otherwise its Bash is read as the write fence reads it: the paths
   the text names. A script it runs can still open an overlay; that part is a charter rule.
-- **The orchestrator, the inspector and the millwright** read everything, but one file.
+- **The orchestrator, the inspector and the millwright** read everything, but one file. v17.4 (K5): **the millwright**
+  reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no file the mailroom never
+  serves (hooks/never_served.py): not by a read tool, a search of a folder that holds one, or a command naming one, and
+  an unparsable command naming one is refused. Letter bodies addressed to others, and what a script it runs opens, stay
+  its charter's.
 - **No agent** reads the monitor's remembered devices, <tools_dir>/monitor/devices.json (v16.4, OWNER_FILE): not by a
   read tool, not a search of a folder that holds it, not a command whose text names it.
 - **No agent but its owner** reads an agent's handoff note, <agent dir>/.factory/handoff.md (v16.7, HANDOFF): not by a
@@ -41,6 +45,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOOKS = os.path.dirname(HERE)
 sys.path.insert(0, HOOKS)
 import factory_config  # noqa: E402
+import never_served  # noqa: E402  (v17.4, K5: the mailroom's never-served names, one list)
 
 RULES = {
     "FAIL_CLOSED": "the read hook could not decide (bad stdin, settings, import, or a bug): it refuses",
@@ -48,6 +53,7 @@ RULES = {
     "VAULT_BASH": "the vault's Bash runs only the commands on its allowed list, with nothing computed at run time",
     "OVERLAY": "a trade reads its own overlay and no other agent's",
     "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json) and the watcher's records (<tools_dir>/watch/) are the owner's: no agent reads them",
+    "MILLWRIGHT_READS": "the millwright reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no secret (the mailroom's never-served names): its charter's limits, held by the hook (v17.4; fence.millwright_read_limits = false turns it off)",
     "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
 }
 HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/fleetfresh.py writes it
@@ -244,6 +250,10 @@ class Reader:
         self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
                                for stem, a in config.agents.items() if stem != agent)
         self.inbox = os.path.realpath(os.path.join(config.correspondence, config.mailbox(agent)))
+        # v17.4 (K5): the millwright's limits, the owner's call (fence.millwright_read_limits, on by default)
+        self.limits = self.kind == "millwright" and config.fence.get("millwright_read_limits", True)
+        self.data = os.path.realpath(config.at_root(config.data_dir))
+        self.transcripts = os.path.realpath(os.path.join(home, ".claude", "projects"))
         self.reads = os.path.join(tools, READS)
         self.opened = []                       # v16.8 (K2): the files this call reads, recorded once it is allowed
         # the vault check's two names: `factory` on the PATH (install.sh) and the kit's own bin/factory
@@ -267,6 +277,8 @@ class Reader:
                 if path == owned or (content and recursive and under(owned, path) and os.path.exists(owned)):
                     raise Refusal("OWNER_FILE", "%s %s %s, an owner's record" % (
                         path, "is" if path == owned else "holds", owned))
+            if self.limits:
+                self.judge_millwright(path, recursive, content)
             if self.kind == "vault":
                 # a path in a crew, or any read of a folder that holds one (a plain listing of its names excepted): a
                 # command given a folder may read every file below it (diff -r, cp -r, du, git diff --no-index)
@@ -279,6 +291,41 @@ class Reader:
                     if path == other or (recursive and under(other, path) and os.path.exists(other)):
                         raise Refusal("OVERLAY", "%s %s %s, another agent's overlay; read your own, %s.md, or search a "
                                       "folder that holds none" % (path, "is" if path == other else "holds", other, self.agent))
+
+    LIMIT_WALK = 20000            # entries a search's folder is walked for a secret before the hook gives up (refuses)
+
+    def judge_millwright(self, path, recursive, content):
+        """v17.4 (K5): data_dir, the session transcripts and secrets, refused to the millwright."""
+        why = None
+        if under(path, self.data) or under(path, self.transcripts):
+            why = "%s is under %s" % (path, self.data if under(path, self.data) else self.transcripts)
+        elif never_served.secret_name(os.path.basename(path)):
+            why = "%s is a secret by the mailroom's never-served names" % path
+        elif recursive and content:
+            for base in (self.data, self.transcripts):
+                if under(base, path) and os.path.exists(base):
+                    why = "%s holds %s" % (path, base)
+            if why is None and os.path.isdir(path):
+                seen = 0
+                for top, dirs, files in os.walk(path):
+                    dirs[:] = [d for d in dirs if d != ".git"]
+                    seen += len(dirs) + len(files)
+                    if seen > self.LIMIT_WALK:
+                        why = "%s holds more than %d entries, too many to check for a secret" % (path, self.LIMIT_WALK)
+                        break
+                    hit = next((f for f in files if never_served.secret_name(f)), None)
+                    if hit:
+                        why = "%s holds %s, a secret by the mailroom's never-served names" % (path, os.path.join(top, hit))
+                        break
+        if why:
+            raise Refusal("MILLWRIGHT_READS", "%s. Do not read it: report the fault as needing that read, in your "
+                          "report's \"what you could not check\"" % why)
+
+    def names_limited(self, command):
+        """An unparsable command naming data_dir, the transcripts or a secret (fails closed)."""
+        if self.data in command or "/.claude/projects" in command or ".claude/projects" in command:
+            return True
+        return any(never_served.secret_name(os.path.basename(w.strip("'\"<>;|&()"))) for w in command.split())
 
     def saw(self, scan):
         """The files a Bash command's text names as read: recorded as opened once it is allowed. An operand counts only
@@ -360,6 +407,9 @@ class Reader:
         try:
             scan = bs.scan_command(command, self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
+            if self.limits and self.names_limited(command):
+                raise Refusal("MILLWRIGHT_READS", "the command text could not be read (%s) and names data_dir, a session "
+                              "transcript or a secret. Do not read it: report the fault as needing that read" % problem)
             if self.kind == "vault":
                 raise Refusal("VAULT_BASH", "the command text could not be read (%s)" % problem)
             if any(os.path.basename(f) in command for f in self.owner_files):

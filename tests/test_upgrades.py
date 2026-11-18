@@ -523,6 +523,66 @@ class TestChangelogV16_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
+class TestChangelogV17_4(unittest.TestCase):
+    """v17.4: the millwright's rules are the kit's to write, it wakes for its mail, and issues has a middle state. The
+    millwright's and the vault's charters change: upgrades/v17.4.toml, by type, with an empty `closes`."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.4\n", 1)[1].split("\n## v17.3\n", 1)[0] if "\n## v17.4\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.4", "2026-11-18")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-18 factory: v17\.4 \| The millwright's rules are the kit's to write, it wakes for "
+                               r"its mail, and issues has a middle state \| kind: not mail \(roles\) \| status: in force$")
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.4 section above ## v17.3")
+        for heading in ("### What v17.4 is", "### Defaults taken, each reversible", "### Upgrading from v17.3"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in (
+                # #23's display items
+                "the largest activity", "dashed", "axis", "catch rate",
+                # K1
+                "the kit's block", "markers", "`factory new`", "`factory apply kit`", "`factory apply settings`",
+                "uncommitted", "the millwright's page", "root_block", "`factory verify`", "`factory check`", "lane",
+                # K2
+                "drain", "watch.morning", "the morning pass", "last output",
+                # K3
+                "`issues/waiting/`", "issues_waiting", "7", "14", "`closes`", "only when that list changed",
+                # K4
+                "only contact", "rules edits", "millwright.rules edits", "ten",
+                # K5
+                "millwright_reads", "data_dir", "session transcripts", "never-served", "millwright_read_limits = false",
+                # defaults
+                "08:00", "on",
+                # upgrading
+                "`factory apply kit v17.4`", "the report's list of pages", "`factory verify`", "`factory down`",
+                "`factory up`", "restart the monitor", "`factory check`", "`upgrades/v17.4.toml`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+
+class TestManifestV17_4(unittest.TestCase):
+    def test_the_millwright_and_the_vault_by_type_and_closes_nothing(self):
+        with open(UPGRADES / "v17.4.toml", "rb") as h:
+            manifest = tomllib.load(h)
+        self.assertEqual(manifest["release"], "v17.4")
+        self.assertEqual(manifest["closes"], [])
+        self.assertEqual({c["agents"] for c in manifest["change"]}, {"type:millwright", "type:vault"})
+        self.assertEqual({(c["path"], c["check"], c["expect"]) for c in manifest["change"]},
+                         {("{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")})
+
+
 class TestChangelogV17_3(unittest.TestCase):
     """v17.3: a watcher that doesn't flood (and the watch addendum), owed counts that are true, issues that close, old
     names that deliver, the inspector's verdict line. The millwright's and the inspector's charters change:

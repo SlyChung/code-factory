@@ -60,7 +60,11 @@ class CheckMail(T.Vault):
         self.assertEqual(lines[-1], "4 findings in the mail folder")
 
     def test_a_bare_check_is_the_mail_check(self):
-        self.assertEqual(self.run_check()[:2], self.run_check("mail")[:2])
+        # v17.4 (K1) changed this: a bare check reads the agents' pages too; its mail findings are the mail check's
+        bare, mail = self.run_check(), self.run_check("mail")
+        self.assertEqual(bare[0], mail[0])
+        self.assertEqual([l for l in bare[1].splitlines() if l.startswith("mail.")],
+                         [l for l in mail[1].splitlines() if l.startswith("mail.")])
 
     def test_nothing_to_say(self):
         import shutil

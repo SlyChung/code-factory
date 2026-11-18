@@ -484,3 +484,76 @@ class TheFirstRead(ReadFence):
                 self.refused(agent, "Read", {"file_path": self.record}, "OWNER_FILE")
                 code, err = self.run_hook(agent, "Bash", {"command": "cat %s" % self.record})
                 self.assertEqual(code, 2, err)
+
+
+class MillwrightReadLimits(ReadFence):
+    """v17.4 (K5, the owner's call; on by default): the read hook holds the millwright to its charter. It refuses a
+    read, a search or a command naming anything under project.data_dir, a session transcript (~/.claude/projects/), or a
+    secret by the patterns the mailroom never serves (hooks/never_served.py, one list). An unparsable command naming one
+    is refused. The refusal says what to do: report the fault as needing that read. The orchestrator and the inspector are
+    unchanged; `fence.millwright_read_limits = false` turns it off."""
+
+    def setUp(self):
+        super().setUp()
+        for rel in ("data/primary/ledger.csv", "factory/.env", "factory/deploy.pem", "factory/notes.md"):
+            path = self.P(rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write("x")
+        self.transcript = os.path.join(self.sb, ".claude", "projects", "-toyworks-shop", "abc.jsonl")
+        os.makedirs(os.path.dirname(self.transcript), exist_ok=True)
+        with open(self.transcript, "w") as h:
+            h.write("{}")
+        self.three = (self.P("data/primary/ledger.csv"), self.transcript, self.P("factory/.env"), self.P("factory/deploy.pem"))
+
+    def test_each_by_the_read_tool(self):
+        for path in self.three:
+            with self.subTest(path=path):
+                self.refused("millwright", "Read", {"file_path": path}, "MILLWRIGHT_READS")
+
+    def test_each_by_a_search_of_a_folder_holding_one(self):
+        for folder in (self.P("data"), os.path.dirname(os.path.dirname(self.transcript)), self.P("factory")):
+            with self.subTest(folder=folder):
+                self.refused("millwright", "Grep", {"pattern": "x", "path": folder}, "MILLWRIGHT_READS")
+
+    def test_each_by_a_bash_command_naming_it(self):
+        for path in self.three:
+            with self.subTest(path=path):
+                self.refused("millwright", "Bash", {"command": "cat %s" % path}, "MILLWRIGHT_READS")
+
+    def test_an_unparsable_command_naming_one(self):
+        self.refused("millwright", "Bash", {"command": "cat %s $(( " % self.P("data/primary/ledger.csv")}, "MILLWRIGHT_READS")
+        self.refused("millwright", "Bash", {"command": "cat ~/.claude/projects/x.jsonl \"unclosed"}, "MILLWRIGHT_READS")
+
+    def test_the_rest_it_reads_as_before(self):
+        self.allowed("millwright", "Read", {"file_path": self.P("factory/notes.md")})
+        self.allowed("millwright", "Read", {"file_path": self.P("mail/vault/2026-10-29-shop-clock-t2-q.md")})
+        self.allowed("millwright", "Bash", {"command": "cat %s" % self.P("shop/app.py")})
+
+    def test_the_refusal_says_what_to_do(self):
+        err = self.refused("millwright", "Read", {"file_path": self.P("data/primary/ledger.csv")}, "MILLWRIGHT_READS")
+        self.assertIn("report the fault as needing that read", err)
+
+    def test_the_orchestrator_and_the_inspector_unchanged(self):
+        with open(self.toml, "a") as h:
+            h.write('\n[agents.orchestrator]\ntype = "orchestrator"\ndir = "factory/orchestrator"\n'
+                    '\n[agents.inspector]\ntype = "inspector"\ndir = "factory/inspector"\n')
+        for agent in ("orchestrator", "inspector"):
+            for path in self.three:
+                with self.subTest(agent=agent, path=path):
+                    self.allowed(agent, "Read", {"file_path": path})
+
+    def test_one_line_turns_it_off(self):
+        with open(self.toml, "a") as h:
+            h.write("\n[fence]\nmillwright_read_limits = false\n")
+        self.allowed("millwright", "Read", {"file_path": self.P("data/primary/ledger.csv")})
+
+
+class OneList(unittest.TestCase):
+    """v17.4 (K5): the read hook's secrets are the mailroom's never-served names: one list, hooks/never_served.py."""
+
+    def test_the_mailroom_imports_it_and_keeps_no_copy(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "..", "mailroom", "mailroom.py")) as h:
+            text = h.read()
+        self.assertIn("from never_served import NEVER_DIRS, NEVER_NAMES", text)
+        self.assertNotIn('NEVER_NAMES = (', text)

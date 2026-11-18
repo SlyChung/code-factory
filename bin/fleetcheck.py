@@ -1062,18 +1062,28 @@ def check_mail(config):
     return out
 
 
-def main_mail(out, err):
+def check_pages(config):
+    """v17.4 (K1): every agent's page against the block the kit renders. -> [(rule, line)]: page.no-block, page.differs,
+    page.bad-markers."""
+    import fleetagent
+    return [("page." + what.replace(" ", "-"), "%s (%s): %s" % (page, stem, fleetagent.FINDING_WORDS[what]))
+            for stem, page, what in fleetagent.block_findings(config)]
+
+
+def main_mail(out, err, pages=False):
     import factory_config
     try:
         config = factory_config.load()
     except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
         print("factory check mail: cannot read the factory's settings: %s" % problem, file=err)
         return 2
-    found = check_mail(config)
+    found = check_mail(config) + (check_pages(config) if pages else [])
     for rule, line in found:
         out.write("%s: %s\n" % (rule, line))
-    out.write("%d finding%s in the mail folder\n" % (len(found), "" if len(found) == 1 else "s") if found
-              else "the mail folder: every folder is someone's\n")
+    where = "in the mail folder and the agents' pages" if pages else "in the mail folder"
+    out.write("%d finding%s %s\n" % (len(found), "" if len(found) == 1 else "s", where) if found
+              else ("the mail folder: every folder is someone's; every page has the kit's block\n" if pages
+                    else "the mail folder: every folder is someone's\n"))
     return 1 if found else 0
 
 
@@ -1081,8 +1091,8 @@ def main(argv, out=sys.stdout, err=sys.stderr):
     """`factory check vault [path ...] [--json]` -> 0 passes, 1 fails, 2 refused (settings, a path, the usage).
     v17.3 (K4): `factory check mail`, and a bare `factory check`: the mail folder's folders nobody owns."""
     import factory_config
-    if argv in ([], ["mail"]):
-        return main_mail(out, err)
+    if argv in ([], ["mail"]):          # v17.4 (K1): a bare check reads the agents' pages too
+        return main_mail(out, err, pages=argv == [])
     if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready", "--misses") for a in argv[1:]):
         print(USAGE, file=err)
         return 2

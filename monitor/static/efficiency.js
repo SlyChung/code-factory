@@ -208,7 +208,7 @@
   // double-click isolates one), its "by agent" or a click on a line opens the drill-down; a day's hover fills the line
   // in words above, every activity's value largest first
   function linesNode(d) {
-    var today = todayDay(), c = E.lines(d, today, S.hidden);
+    var today = todayDay(), c = E.lines(d, today, S.hidden, S.showTotal);
     if (c.empty) return el("p", "ef-note", "No tokens recorded yet.");
     var words = el("p", "ef-tw", E.dayText(d, today, today));
     words.setAttribute("aria-live", "polite");
@@ -230,10 +230,16 @@
       return svg("polyline", { points: points.map(function (p) { return p.x.toFixed(2) + "," + (100 - p.y).toFixed(2); }).join(" "),
         class: cls, style: "stroke: " + color + (dash ? "; stroke-dasharray: 4 3" : "") });
     }
-    g.appendChild(poly(c.total.points, "ef-total", "var(--muted)", true));
+    // the review of #23: the total only once its legend entry is on (1); each line solid to yesterday, dashed into
+    // today's point so far (2)
+    if (!c.total.hidden) {
+      g.appendChild(poly(c.total.solid, "ef-total", "var(--muted)", true));
+      if (c.total.tail.length) g.appendChild(poly(c.total.tail, "ef-total ef-tail", "var(--muted)", true));
+    }
     c.series.forEach(function (sr) {
       if (sr.hidden) return;
-      var pl = poly(sr.points, "ef-line", stroke(sr.activity));
+      var pl = poly(sr.solid, "ef-line", stroke(sr.activity));
+      if (sr.tail.length) g.appendChild(poly(sr.tail, "ef-line ef-tail", stroke(sr.activity), true));
       var hit = poly(sr.points, "ef-hit", "transparent");
       hit.addEventListener("click", function () { openActivity(sr.activity); });
       var t = svg("title"); t.textContent = sr.activity + ": open by agent";
@@ -284,7 +290,11 @@
       open.addEventListener("click", function () { openActivity(sr.activity); });
       key.appendChild(append(el("span", "ef-lki"), [b, open]));
     });
-    key.appendChild(append(el("span", "ef-lki"), [el("i", "ef-sw ef-sw-total"), "total"]));
+    var tot = append(el("button", "ef-lk" + (c.showTotal ? "" : " off")), [el("i", "ef-sw ef-sw-total"), "total"]);
+    tot.type = "button"; tot.setAttribute("aria-pressed", c.showTotal ? "true" : "false");
+    tot.title = "Click to draw the day's total (its value is always in the line above)";
+    tot.addEventListener("click", function () { S.showTotal = !S.showTotal; render(); });
+    key.appendChild(append(el("span", "ef-lki"), [tot]));
     return append(el("div"), [words, plot, key]);
   }
 
@@ -323,6 +333,16 @@
       if (S.dsub && S.dsub[a.agent]) a.subs.forEach(function (sb) { list.appendChild(el("div", "ef-dsub", sb.text)); });
     });
     var g = svg("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", class: "ef-dlines", "aria-hidden": "true" });
+    var axis = el("div", "ef-axis");           // the review of #23 (item 3): the main chart's axis, first and last day
+    axis.setAttribute("aria-hidden", "true");
+    dr.ticks.forEach(function (t) {
+      var tick = el("span", "ef-yt", t.label);
+      tick.style.bottom = t.pct.toFixed(2) + "%";
+      var line = el("i", "ef-grid");
+      line.style.bottom = t.pct.toFixed(2) + "%";
+      append(axis, [line, tick]);
+    });
+    var days = append(el("div", "ef-dlabels"), [el("span", "ef-dl", dr.days.first), el("span", "ef-dl", dr.days.last)]);
     var key = el("div", "ef-key");
     dr.lines.forEach(function (sr, i) {
       g.appendChild(svg("polyline", { class: "ef-line", style: "stroke: " + PALETTE[i % PALETTE.length],
@@ -331,7 +351,8 @@
       sw.style.background = PALETTE[i % PALETTE.length];
       key.appendChild(append(el("span"), [sw, sr.agent]));
     });
-    return append(panel, [list, append(el("div", "ef-dplot"), [g]), key]);
+    var wrap = append(el("div", "ef-lwrap ef-dwrap"), [append(el("div", "ef-larea"), [g]), days]);
+    return append(panel, [list, append(el("div", "ef-plot ef-dplot"), [axis, wrap]), key]);
   }
 
   // v17.2 (K2): tokens per release, one row per install; every column sorts; ▸ opens the same columns per agent; a picker

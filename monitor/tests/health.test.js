@@ -321,12 +321,13 @@ test("v16.7: Health shows calls without tokens per agent per day", () => {
 test("v17.3: the issues line says the millwright is not running", () => {
   const d = sample();
   d.issues = { count: 2, oldest_days: 1, millwright: "down" };
-  assert.deepEqual(H.prepare(d).issues, { text: "issues: 2 letters waiting \u00b7 the oldest 1 d \u00b7 the millwright is not running",
+  // v17.4 (K3) changed these lines' wording: "N new · oldest D d"
+  assert.deepEqual(H.prepare(d).issues, { text: "issues: 2 new \u00b7 oldest 1 d \u00b7 the millwright is not running",
     tone: "amber" });
   d.issues = { count: 2, oldest_days: 6, millwright: "down" };
   assert.equal(H.prepare(d).issues.tone, "red");
   d.issues = { count: 2, oldest_days: 1, millwright: "running" };
-  assert.deepEqual(H.prepare(d).issues, { text: "issues: 2 letters waiting \u00b7 the oldest 1 d", tone: "" });
+  assert.deepEqual(H.prepare(d).issues, { text: "issues: 2 new \u00b7 oldest 1 d", tone: "" });
   d.issues = { count: 0, oldest_days: 0, millwright: "down" };
   assert.equal(H.prepare(d).issues, null, "nothing waits: no line");
 });
@@ -381,9 +382,9 @@ test("v17.3: a Verdict line none of the four is a signal", () => {
 test("v16.8: Health shows the issues mailbox, amber after 2 days and red after 5", () => {
   const d = sample();
   d.issues = { count: 6, oldest_days: 11 };
-  assert.deepEqual(H.prepare(d).issues, { text: "issues: 6 letters waiting · the oldest 11 d", tone: "red" });
+  assert.deepEqual(H.prepare(d).issues, { text: "issues: 6 new · oldest 11 d", tone: "red" });   // v17.4's wording
   d.issues = { count: 1, oldest_days: 5 };
-  assert.deepEqual(H.prepare(d).issues, { text: "issues: 1 letter waiting · the oldest 5 d", tone: "red" });
+  assert.deepEqual(H.prepare(d).issues, { text: "issues: 1 new · oldest 5 d", tone: "red" });
   d.issues = { count: 2, oldest_days: 2 };
   assert.equal(H.prepare(d).issues.tone, "amber");
   d.issues = { count: 2, oldest_days: 1 };
@@ -436,7 +437,7 @@ test("v17.1: a mailbox's outstanding count, with how many are finished, after th
   d.mailboxes = [{ mailbox: "store", count: 124, finished: 118 }, { mailbox: "vault", count: 3, finished: 0 }];
   const s = H.prepare(d).signals;
   assert.deepEqual(s.map((x) => [x.kind, x.tone, x.text]), [
-    ["issues", "amber", "issues: 2 letters waiting · the oldest 3 d"],
+    ["issues", "amber", "issues: 2 new · oldest 3 d"],   // v17.4's wording
     ["mailbox", "amber", "store: 124 waiting · 118 finished (factory mail sweep files them)"],
     ["mailbox", "", "vault: 3 waiting"]]);
   d.mailboxes = [];
