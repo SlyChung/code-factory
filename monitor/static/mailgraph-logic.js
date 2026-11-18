@@ -250,7 +250,7 @@
     return "read, oldest " + age(l.ageSec);
   }
   // The strip under the graph, for what is traced (or everything): per sender, its links' counts and ages.
-  // "orchestrator: 9 to pipelines (2 unread, 7 read, oldest 37 m) · 1 to sandman (unread 2 m)". A link into the owner's
+  // "orchestrator: 9 to pipeworks (2 unread, 7 read, oldest 37 m) · 1 to sandpit (unread 2 m)". A link into the owner's
   // mailbox links to Mail. Counts and times only. -> [{from, parts: [{text, href}]}]
   function strip(g, target) {
     var shown = g.links.filter(function (l) {
