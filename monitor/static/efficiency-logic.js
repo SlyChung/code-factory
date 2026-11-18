@@ -380,7 +380,8 @@
   // "<activity>, by agent": each agent's tokens in it and its share (they add to 100%), its subagents behind it; and a
   // line a day for the top five agents, the rest summed as "others"
   var DRILL_TOP = 5;
-  function drill(doc, activity) {
+  // the review of #25 (item 6): today: the factory's day; each line solid to yesterday, its tail into today dashed
+  function drill(doc, activity, today) {
     var by = ((doc && doc.activity_by_agent) || {})[activity] || {};
     var names = Object.keys(by).filter(function (a) { return by[a].weighted > 0; });
     var total = names.reduce(function (n, a) { return n + by[a].weighted; }, 0);
@@ -395,7 +396,8 @@
     var days = ((doc && doc.days) || []).map(function (d) { return d.day; });
     function series(agent, list) {
       return { agent: agent, points: days.map(function (day, i) {
-        return { day: day, x: xAt(i, days.length), value: list.reduce(function (n, a) { return n + ((by[a].days || {})[day] || 0); }, 0) };
+        return { day: day, x: xAt(i, days.length), hollow: day === today,
+          value: list.reduce(function (n, a) { return n + ((by[a].days || {})[day] || 0); }, 0) };
       }) };
     }
     var out = names.slice(0, DRILL_TOP).map(function (a) { return series(a, [a]); });
@@ -403,7 +405,11 @@
     var max = 0;
     out.forEach(function (s) { s.points.forEach(function (p) { max = Math.max(max, p.value); }); });
     var ax = axisOf(max), top = max > 0 ? ax.top : 0;     // the review of #23 (item 3): the main chart's axis
-    out.forEach(function (s) { s.points.forEach(function (p) { p.y = top ? p.value / top * 100 : 0; }); });
+    out.forEach(function (s) {
+      s.points.forEach(function (p) { p.y = top ? p.value / top * 100 : 0; });
+      var sp = splitToday(s.points);
+      s.solid = sp.solid; s.tail = sp.tail;
+    });
     return { title: title, empty: false, agents: agents, lines: out, top: top, ticks: ax.ticks,
       days: { first: days.length ? days[0].slice(5) : "", last: days.length ? days[days.length - 1].slice(5) : "" } };
   }
