@@ -311,21 +311,47 @@
   function xAt(i, n) { return n ? (i + 0.5) / n * 100 : 50; }
   // One line per activity (weighted tokens a day, its swatch), the total dashed, today's point hollow ("so far"); on the
   // same scale as the stacked bars, from the same `days`. hidden: {activity: true} for the lines the legend turned off.
-  function lines(doc, today, hidden) {
+  // The review of #23: (1) scaled to the largest activity shown, the total out of the plot until showTotal (its legend
+  // entry; the hover line keeps its value); (2) each line solid to yesterday, its tail into today's point dashed.
+  function axisOf(max) {
+    var nice = niceTop(max), top = nice.step * nice.n, ticks = [];
+    for (var i = 0; i <= nice.n; i++) ticks.push({ value: i * nice.step, label: k(i * nice.step), pct: i / nice.n * 100 });
+    return { top: top, ticks: ticks };
+  }
+  function splitToday(points) {
+    var n = points.length;
+    if (!n || !points[n - 1].hollow) return { solid: points, tail: [] };
+    return { solid: points.slice(0, n - 1), tail: points.slice(Math.max(0, n - 2)) };
+  }
+  function lines(doc, today, hidden, showTotal) {
     var days = (doc && doc.days) || [], hid = hidden || {};
     var c = chart(doc, today), present = c.legend.map(function (l) { return l.activity; });
+    var sum = function (by) { return ACTIVITIES.reduce(function (n, a) { return n + (by[a] > 0 ? by[a] : 0); }, 0); };
+    var shown = present.filter(function (a) { return !hid[a]; });
+    if (!shown.length) shown = present;
+    var max = 0;
+    days.forEach(function (d) {
+      var by = d.by || {};
+      shown.forEach(function (a) { max = Math.max(max, by[a] || 0); });
+      if (showTotal) max = Math.max(max, sum(by));
+    });
+    var ax = axisOf(max), top = max > 0 ? ax.top : c.top;
     function pts(get) {
-      return days.map(function (d, i) {
+      var p = days.map(function (d, i) {
         var v = get(d.by || {});
-        return { day: d.day, value: v, x: xAt(i, days.length), y: c.top ? v / c.top * 100 : 0, hollow: d.day === today };
+        return { day: d.day, value: v, x: xAt(i, days.length), y: top ? v / top * 100 : 0, hollow: d.day === today };
       });
+      var sp = splitToday(p);
+      return { points: p, solid: sp.solid, tail: sp.tail };
     }
-    return { top: c.top, ticks: c.ticks, empty: !days.length, legend: c.legend,
+    var total = pts(sum);
+    return { top: top, ticks: max > 0 ? ax.ticks : c.ticks, empty: !days.length, legend: c.legend, showTotal: !!showTotal,
       series: present.map(function (a) {
+        var p = pts(function (by) { return by[a] || 0; });
         return { activity: a, cls: "a-" + a + (a === "rework" ? " danger" : ""), hidden: !!hid[a],
-          points: pts(function (by) { return by[a] || 0; }) };
+          points: p.points, solid: p.solid, tail: p.tail };
       }),
-      total: { dashed: true, points: pts(function (by) { return ACTIVITIES.reduce(function (n, a) { return n + (by[a] > 0 ? by[a] : 0); }, 0); }) } };
+      total: { dashed: true, hidden: !showTotal, points: total.points, solid: total.solid, tail: total.tail } };
   }
   function toggleLine(hidden, a) {
     var out = {};
@@ -374,10 +400,12 @@
     }
     var out = names.slice(0, DRILL_TOP).map(function (a) { return series(a, [a]); });
     if (names.length > DRILL_TOP) out.push(series("others", names.slice(DRILL_TOP)));
-    var top = 0;
-    out.forEach(function (s) { s.points.forEach(function (p) { top = Math.max(top, p.value); }); });
+    var max = 0;
+    out.forEach(function (s) { s.points.forEach(function (p) { max = Math.max(max, p.value); }); });
+    var ax = axisOf(max), top = max > 0 ? ax.top : 0;     // the review of #23 (item 3): the main chart's axis
     out.forEach(function (s) { s.points.forEach(function (p) { p.y = top ? p.value / top * 100 : 0; }); });
-    return { title: title, empty: false, agents: agents, lines: out, top: top };
+    return { title: title, empty: false, agents: agents, lines: out, top: top, ticks: ax.ticks,
+      days: { first: days.length ? days[0].slice(5) : "", last: days.length ? days[days.length - 1].slice(5) : "" } };
   }
   // the day labels under the lines: every k-th, so each has 38 px; the last (today's) always
   function labelStep(n, widthPx) { return n && widthPx > 0 ? Math.max(1, Math.ceil(n * 38 / widthPx)) : 1; }

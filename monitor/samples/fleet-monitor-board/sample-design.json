@@ -166,7 +166,7 @@
   {
    "backfilled": 0,
    "build": 0,
-   "catch_rate": 1.0,
+   "catch_rate": null,
    "frozen": false,
    "gap_hunt": false,
    "goal": "clock-g3",

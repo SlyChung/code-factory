@@ -93,13 +93,22 @@
       pl.setAttribute("style", "stroke: " + KIND_COLOR[s.kind]);
       g.appendChild(pl);
     });
+    var axis = el("div", "dz-axis");           // the review of #23 (item 3): an axis with values
+    axis.setAttribute("aria-hidden", "true");
+    c.ticks.forEach(function (t) {
+      var tick = el("span", "dz-yt", t.label);
+      tick.style.bottom = t.pct.toFixed(2) + "%";
+      var line = el("i", "dz-grid");
+      line.style.bottom = t.pct.toFixed(2) + "%";
+      append(axis, [line, tick]);
+    });
     var cols = el("div", "dz-cols");
     c.phases.forEach(function (goal) {
       var b = el("a", "dz-col" + (goal === pick ? " on" : ""), goal);
       b.setAttribute("href", "#/design?goal=" + encodeURIComponent(goal));
       cols.appendChild(b);
     });
-    append(plot, [g, cols]);
+    append(plot, [axis, g, cols]);
     var key = el("div", "dz-key");
     c.series.forEach(function (s) {
       var sw = el("i", "dz-sw");
