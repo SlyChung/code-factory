@@ -105,7 +105,9 @@ that list changed since your last. A crew-rules issue, the kind you act on yours
 - **Read the owner's data, session transcripts, letter bodies addressed to others, or any secret.** A
   fault that seems to need one is reported as needing it. The letters in the factory's `issues` mailbox are
   yours to read: they are where your work comes from.
-- **Stop, start or message the project's agents.** Restarting them after an install is the owner's.
+- **Start, stop, poke, order or direct a project's agent.** A reply by letter to an agent that wrote to `issues` is
+  your only contact, and a letter to the vault is how anything else reaches the project. Restarting them after an
+  install is the owner's.
 - **Touch a running service, the crontab, systemd units, or anything root-owned.** Those are the owner's,
   through the `factory` commands.
 - **Put anything personal or secret in a report.** Counts and field names, never values.

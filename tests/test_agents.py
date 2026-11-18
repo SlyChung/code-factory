@@ -505,6 +505,25 @@ class TestIssuesWaiting(unittest.TestCase):
         self.assertIn("still in issues, at its top or in issues/waiting/", fleetkit.closes_job("v17.4", ["a-slug"]))
 
 
+class TestMillwrightContact(unittest.TestCase):
+    """v17.4 (K4): one wording for contact. The millwright never starts, stops, pokes, orders or directs a project's agent;
+    a reply by letter to an agent that wrote to issues is its only contact, and a letter to the vault is how anything
+    else reaches the project. "message" as contact is gone (a commit's message stays)."""
+
+    def test_the_line_and_no_message(self):
+        text = " ".join((AGENTS / "millwright" / "charter.md").read_text().replace("**", "").split())
+        part = text.split("## What you never do", 1)[1].split("## ", 1)[0]
+        for needle in ("Start, stop, poke, order or direct a project's agent.",
+                       "A reply by letter to an agent that wrote to `issues` is your only contact,",
+                       "and a letter to the vault is how anything else reaches the project."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, part)
+        contact = [m.group(0) for m in re.finditer(r"[^.]*\bmessages?\b[^.]*", text)
+                   if not any(w in m.group(0) for w in ("commit", "<message>", "the message plain text"))]
+        self.assertEqual(contact, [], "message as contact")
+        self.assertLess(words(AGENTS / "millwright" / "charter.md"), CHARTER_WORDS)
+
+
 class TestVerdictLine(unittest.TestCase):
     """v17.3 (K5): every inspector letter that judges a commit carries one `**Verdict:**` line, one of four values, in
     its charter (one line, within its cap) and in the template its rulings use; OPEN.md's Q17 is closed."""

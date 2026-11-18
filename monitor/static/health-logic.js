@@ -50,10 +50,14 @@
       stemLetters: doc.stemLetters || [], formatLetters: doc.formatLetters || [],
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
       failing: failingLines(doc.failing), vault: vaultLines(doc), noTokens: noTokenLines(doc.calls_without_tokens),
-      issues: issuesLine(doc.issues), stuck: stuckLines(doc.stuck, doc.now),
+      issues: issuesLine(doc.issues), stuck: stuckLines(doc.stuck, doc.now), rulesEdits: rulesEditLines(doc.rules_edits),
       signals: signals(doc),
       // v15.3 (K2): a decision note whose factory: line names a release the record never installed
       notInstalled: (doc.notInstalled || []).map(function (n) { return "a note for a release not installed: " + n.short + " (" + n.d + ")"; }) };
+  }
+  // v17.4 (K4): the millwright's last rules edits in the crews' repositories, newest first (the collector's order)
+  function rulesEditLines(list) {
+    return (list || []).map(function (e) { return e.repo + " " + e.sha + " " + e.date + " " + e.subject; });
   }
   // v16.2: the vault's counts, so a default stays visible and never reads as who decided: the decision notes by the
   // marked default (by: vault, by_default: true) and with no by: (K1); the crews' citations that break on a move (K4)

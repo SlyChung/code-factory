@@ -1210,6 +1210,8 @@ def main(argv=None):
                   config=config, store=history, decisions=config.vault["decisions"]))
     if history is not None and not args.no_board:
         app.efficiency = efficiency_of(config, vault_dir, history, app)
+        if app.health is not None:            # v17.4 (K4): Health's rules edits, from the same records
+            app.health.rules_edits = lambda: (app.efficiency.records or {}).get("rules_edits") or []
     ingest = agent_ingest.IngestServer(app.fleet, sock)
     try:
         ingest.start()

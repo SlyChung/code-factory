@@ -38,6 +38,7 @@ Measures (a day's count of each):
   runs.filed, runs.filed.kind.<kind>, runs.filed.batch.<batch>, runs.run, runs.failed, runs.denied, runs.not run,
   runs.seconds waiting             the owner's answers that day, and how long the requests had waited
   commits.<repository>, reverts.<repository>
+  millwright.rules edits           v17.4: commits in a crew repository whose one path is CLAUDE.md (the millwright's form)
   sessions.starts.<agent>          from the ledger
   meter.readings, meter.used_end   the meter's readings that day and the week's used share at the day's last one
 """
@@ -277,6 +278,9 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None):
             add(t, "commits." + repo)
             if revert:
                 add(t, "reverts." + repo)
+
+    for e in rec.get("rules_edits") or []:        # v17.4 (K4): a count; never its subject or its repository's paths
+        add(e.get("t"), "millwright.rules edits")
 
     for row in ledger_rows or []:
         if row.get("starts"):

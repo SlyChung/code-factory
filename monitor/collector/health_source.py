@@ -695,8 +695,9 @@ class HealthSource:
     with/without check (one sender's effect on the figures)."""
 
     def __init__(self, root, tz, vault=None, store=None, roster=None, clock=time.time, exclude=(), kit_status=None,
-                 failing=None, citations=None, sessions=None):
+                 failing=None, citations=None, sessions=None, rules_edits=None):
         self.root, self.tz, self.vault, self.store, self.clock = root, tz, vault, store, clock
+        self.rules_edits = rules_edits  # v17.4 (K4): -> the crews' rules edits [{repo, t, sha, subject}], or None
         self.sessions = sessions       # v17.3 (K3): -> the running tmux sessions, or None when it cannot tell
         self.kit_status = kit_status   # v14 (K6): -> how far the factory is behind the kit's tags (bin/fleetkit.behind)
         self.failing = failing         # v15.1: -> the collector's parts that keep failing, [{source, since, error}]
@@ -825,6 +826,20 @@ class HealthSource:
         if state:
             out["millwright"] = state
         return out
+
+    RULES_EDITS_SHOWN = 10                 # v17.4 (K4): the last ten
+
+    def rules_edits_now(self):
+        """v17.4 (K4): the millwright's last rules edits in the crews' repositories, newest first: [{repo, sha, date,
+        subject}]. Read from the repositories' logs (efficiency_records.rules_edits), never a diff."""
+        try:
+            edits = list(self.rules_edits() or []) if self.rules_edits else []
+        except Exception:
+            return []
+        edits.sort(key=lambda e: e.get("t") or 0, reverse=True)
+        return [{"repo": e["repo"], "sha": e["sha"], "subject": e["subject"],
+                 "date": datetime.datetime.fromtimestamp(e["t"], self.tz).strftime("%Y-%m-%d")}
+                for e in edits[:self.RULES_EDITS_SHOWN]]
 
     def millwright_state(self):
         """v17.3 (K3): "running" or "down", the millwright's tmux session by the `sessions` callable; None when it
@@ -1133,6 +1148,7 @@ class HealthSource:
         out["days"] = [dict(r, open=opens[r["d"]][0], oldest=opens[r["d"]][1]) if r["d"] in opens else r for r in doc["days"]]
         out["now"] = self._now().replace(microsecond=0).isoformat()
         out["issues"] = self.issues_now()
+        out["rules_edits"] = self.rules_edits_now()
         out["mailboxes"] = self.mailboxes_now()
         out["stuck"] = self.stuck_now()
         out["watch"] = self.watch_now()

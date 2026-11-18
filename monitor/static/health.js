@@ -209,6 +209,9 @@
     if (P.signals.length) b.main.appendChild(append(el("div", "hb-signals", null), P.signals.map(function (sg) {
       return el("p", "hb-sig " + sg.kind + (sg.tone ? " " + sg.tone : ""), sg.text);
     })));
+    if (P.rulesEdits.length) b.main.appendChild(append(el("div", "hb-signals hb-edits", null),     // v17.4 (K4)
+      [el("p", "hb-sig", "Rules edits, the millwright's last " + P.rulesEdits.length + " in the crews' repositories:")]
+        .concat(P.rulesEdits.map(function (line) { return el("p", "hb-sig hb-edit", line); }))));
     append(b.main, [headline(P, W), daily(P, W, cols, sel, cmp),
       append(el("div", "hb-duo"), [routingPanel(P, W), conventionsPanel(P, W)]), upgradesPanel(P, sel),
       el("p", "hb-foot", (S.doc && S.doc.sample ? "Sample data is synthetic. Its period averages reproduce the 10-12 audit. " : "") +
