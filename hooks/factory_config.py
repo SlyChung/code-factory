@@ -48,6 +48,9 @@ DEFAULTS = {
         "timeout_seconds": 5,
         "harness_timeout_seconds": 10,
         "bash_scan_sha256_prefix": None,  # None: the kit's own pin, in hook.py
+        # v17.4 (K5, the owner's call): the read hook refuses the millwright project.data_dir, session transcripts and
+        # secrets (hooks/never_served.py); false turns it off
+        "millwright_read_limits": True,
     },
     "gate": {
         "threshold": 87,
@@ -219,6 +222,8 @@ class Config:
         # the release's hooks, pinned for this factory by `factory apply kit vN`: the fence the dispatcher runs
         self.fence.setdefault("pin_dir", self.layout["tools_dir"] + "/hooks")
         self.fence.setdefault("hook_dir", self.fence["pin_dir"] + "/write_fence")
+        if not isinstance(self.fence.get("millwright_read_limits"), bool):          # v17.4 (K5)
+            raise ConfigError("%s: fence.millwright_read_limits is true or false" % self.path)
         self.gate = self.section(data, "gate")
         self.gate.setdefault("meter_file", self.layout["tools_dir"] + "/usage/meter.json")
         self.drain = self.section(data, "drain")

@@ -672,9 +672,8 @@ def vault_search(project: str, query: str, path: str = "", regex: bool = False, 
 
 # Never served by files_list / files_read / files_search, whatever the path: a folder of these names anywhere on the
 # path, or a name matching these patterns. A refused path gets the same answer as a missing one.
-NEVER_DIRS = (".git", ".claude", "node_modules", "__pycache__")
-NEVER_NAMES = ("*.env", ".env*", "mailroom.env", "mailroom.json", ".denylist.local", "*.bundle",
-               "*.pem", "*.key", "id_rsa*", "id_ed25519*")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))   # v17.4 (K5): one list, the read hook's too
+from never_served import NEVER_DIRS, NEVER_NAMES  # noqa: E402
 MAX_FILE = 32 * 1024 * 1024   # files_read refuses anything larger; files_search skips above MAX_SEARCH_FILE
 
 
