@@ -571,6 +571,64 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV17_7(unittest.TestCase):
+    """v17.7: a table on a spec page reaches a repository as a generated file. The orchestrator's, the trade's, the
+    inspector's and the vault's charters change: upgrades/v17.7.toml, by type, with an empty `closes`."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.7\n", 1)[1].split("\n## v17.6\n", 1)[0] if "\n## v17.7\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.7", "2026-11-20")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-20 factory: v17\.7 \| A table on a spec page reaches a repository as a generated "
+                               r"file \| kind: not mail \(spec\) \| status: in force$")
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.7 section above ## v17.6")
+        for heading in ("### What v17.7 is", "### What no hook enforces", "### Defaults taken, each reversible",
+                        "### Upgrading from v17.6"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in (
+                # the three commands, the mark, the field, the page
+                "`factory table make", "`factory table install", "`factory table check", "`generates::",
+                "`tables:", "method/generated-files.md",
+                # the fence, the check, the record
+                "GENERATED", "spec.generates", "board.tables", "spec.stale", "<tools_dir>/fleet/generated-files.jsonl",
+                "481bb7aa0619039d",
+                # what no hook enforces
+                "who runs `make`", "git's own writes",
+                # defaults
+                "the canonical form", "json only", "no allow rule",
+                # OPEN
+                "Q22", "Q23",
+                # upgrading
+                "`factory apply kit v17.7`", "restart", "`upgrades/v17.7.toml`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+
+class TestManifestV17_7(unittest.TestCase):
+    def test_four_charters_by_type_and_closes_nothing(self):
+        with open(UPGRADES / "v17.7.toml", "rb") as h:
+            manifest = tomllib.load(h)
+        self.assertEqual(manifest["release"], "v17.7")
+        self.assertEqual(manifest["closes"], [])
+        self.assertEqual({c["agents"] for c in manifest["change"]},
+                         {"type:orchestrator", "type:trade", "type:inspector", "type:vault"})
+        self.assertEqual({(c["path"], c["check"], c["expect"]) for c in manifest["change"]},
+                         {("{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")})
+
+
 class TestChangelogV17_6(unittest.TestCase):
     """v17.6: named subagents on the right models, the first two skills, and four open faults; first, the review of
     #26's five items. The vault's, the trade's and the inspector's files change: upgrades/v17.6.toml, by type."""
