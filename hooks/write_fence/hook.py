@@ -39,7 +39,7 @@ BASH_SCAN_PIN = "13d283324d9527f8"
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 RULES = {
     "FAIL_CLOSED": "the fence could not decide (bad stdin, policy, import, or a bug): it refuses",
-    "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), the hook directory, factory.toml or the update window (the millwright excepted for what an open update window lists; v17.5: the orchestrator has no exception)",
+    "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), a skill (.claude/skills/, v17.6), the hook directory, factory.toml or the update window (the millwright excepted for what an open update window lists; v17.5: the orchestrator has no exception)",
     "SUBAGENT_WRITES": "the read-only subagents (the scout, the vault's reader and second reader) write nothing: no Write or Edit, and no Bash command that writes; the hook input's agent_type names the subagent (v17.6)",
     "OWN_ROOT": "the orchestrator never writes its own root, its own .claude/ or its own root page",
     "OUT_OF_LANE": "an agent writes only its own repo, its own mailbox, letters into inboxes, broadcasts and working files",
@@ -297,7 +297,8 @@ class Fence:
             if own:
                 raise Refusal("OWN_ROOT", "%s is the orchestrator's own root or settings; lane missed: none, this is refused even for the orchestrator" % real)
         # 2. settings, hook, factory settings
-        named = [os.path.basename(x) in SETTINGS_NAMES or (os.sep + ".claude" + os.sep + "agents" + os.sep) in (x + os.sep)
+        named = [os.path.basename(x) in SETTINGS_NAMES or any((os.sep + ".claude" + os.sep + d + os.sep) in (x + os.sep)
+                                                             for d in ("agents", "skills"))     # v17.6: skills too
                  for x in (literal, real)]
         in_hook = any(self.under(x, d) for x in (literal, real) for d in self.hook_dirs)
         protected = any(x in self.policy_files or self.under(x, k) for x in (literal, real) for k in self.kit_hooks)

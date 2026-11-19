@@ -1891,10 +1891,25 @@ def v17_6_subagents():
     W("v17.6 the vault's subagent is held as the vault: its page", VAULT, P(VAULT_DIR + "/Spec/c.md"), 0, **sub)
     W("v17.6 and refused a component repository, as the vault", VAULT, P("builders/x.md"), 2, "OUT_OF_LANE", **sub)
 
+
+def v17_6_skills():
+    """v17.6 (K3): no agent writes a skill (.claude/skills/), as no agent writes a subagent definition; the millwright
+    installs one inside an update window that lists it."""
+    sk = P("builders/.claude/skills/tests-stage/SKILL.md")
+    for a in ("builders", VAULT, "orchestrator", "inspector"):
+        W("v17.6 a skill is the kit's", a, sk, 2, "FENCE_FILES")
+    B("v17.6 nor by Bash", "builders", "echo x > %s" % sk, 2, "FENCE_FILES")
+    W("v17.6 the vault's own skill neither", VAULT, P(VAULT_DIR + "/.claude/skills/gap-hunt/SKILL.md"), 2, "FENCE_FILES")
+    set_window({"agent": "millwright", "release": "v17.6", "paths": [sk], "expires_at": time.time() + 3600})
+    try:
+        W("v17.6 the millwright inside a window that lists it", "millwright", sk, 0)
+    finally:
+        set_window(None)
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
