@@ -31,7 +31,7 @@ import sys
 import time
 
 BIN = os.path.dirname(os.path.abspath(__file__))
-SUBAGENTS = ("test-maker", "implementation", "review", "triage")
+SUBAGENTS = ("test-maker", "implementation", "review", "triage", "scout")   # a trade's (v17.6: subagents_of)
 MODELS = ("opus", "sonnet", "haiku", "fable")
 DAY = 86400
 USAGE = ("usage: factory trial <agent>[.<subagent>] <model> <days>  |  factory trial end <agent>[.<subagent>] keep|revert "
@@ -169,8 +169,11 @@ def parse_target(config, target):
     if stem not in config.agents:
         lib().refuse("no agent %r. %s" % (stem, USAGE))
     if sub:
-        if config.agents[stem]["type"] != "trade" or sub not in SUBAGENTS:
-            lib().refuse("%r: a subagent is one of a trade's %s. %s" % (target, ", ".join(SUBAGENTS), USAGE))
+        import factory_config                       # v17.6: each type's own subagents
+        names = factory_config.subagents_of(config.agents[stem]["type"])
+        if sub not in names:
+            lib().refuse("%r: a subagent is one of a %s's %s. %s" % (target, config.agents[stem]["type"],
+                                                                    ", ".join(names) or "(it has none)", USAGE))
     return stem, sub or None
 
 

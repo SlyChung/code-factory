@@ -109,18 +109,21 @@ WHY = {
 
 
 def definitions(config):
-    """v15 (K6): every trade's subagent definitions, as the model in force gives them: [(stem, name, path)]."""
-    import fleetmodels
+    """v15 (K6): every agent's subagent definitions (v17.6: the vault's and the inspector's too), as the model in force
+    gives them: [(stem, name, path)]."""
+    import factory_config
     return [(stem, name, os.path.join(config.at_root(a["dir"]), ".claude", "agents", name + ".md"))
-            for stem, a in config.agents.items() if a["type"] == "trade" for name in fleetmodels.SUBAGENTS]
+            for stem, a in config.agents.items() for name in factory_config.subagents_of(a["type"])]
 
 
 def definition_status(config, stem, name, path):
     """A subagent's definition against the release's with the model in force (subagent_models, or a trial): in line,
     toml (only its model line differs: apply writes it), hand (anything else differs: never overwritten), missing."""
+    import factory_config
     import fleetagent
     import fleetmodels
-    want = fleetmodels.with_model(fleetagent.template("trade", name + ".md"), fleetmodels.subagent_model(config, stem, name))
+    source = factory_config.subagent_source(config.agents[stem]["type"], name).split("/")
+    want = fleetmodels.with_model(fleetagent.template(*source), fleetmodels.subagent_model(config, stem, name))
     out = {"stem": stem, "path": path, "want": want, "diff": [], "hand": [], "definition": name}
     try:
         with open(path, encoding="utf-8") as h:

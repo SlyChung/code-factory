@@ -15,6 +15,7 @@
       "Agent(implementation)",
       "Agent(review)",
       "Agent(triage)",
+      "Agent(scout)",
       "{{allow}}"
     ],
     "deny": [
