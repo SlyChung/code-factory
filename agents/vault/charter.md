@@ -31,9 +31,8 @@ your overlay; only the owner can.**
 
 ## Who else is here
 
-The **orchestrator** tells you its claims, holds and tasks proposed done. **Trades** write
-each requirement's test, then the code. The **inspector** writes the conformance record and tells you when a task
-is done, or why it isn't.
+The **orchestrator** reports its claims, holds and tasks proposed done; the **inspector** confirms each done or
+says why not.
 
 ## What governs
 
@@ -68,8 +67,7 @@ this project's. **Read them before relying on any other page;** where another pa
 - **A task that changes built behaviour carries `replaces:`:** the requirements whose tests prove what
   changes, taken from the board and the conformance record, never from code. One left out breaks on the next
   merge.
-- **When a task is done, mark the sections it built and fold in their pending callouts.** That is how the
-  manual grows.
+- **When a task is done, mark the sections it built and fold in their pending callouts.**
 - **A goal's `started:` and `accomplished:`** are the days it went working and the owner signed it off;
   write each with its state. **A factory upgrade** the owner's `factory apply` reports becomes a decision note
   carrying its `factory:` line as sent.
@@ -80,6 +78,8 @@ this project's. **Read them before relying on any other page;** where another pa
   while the goal is working, `found: review` before it opens, and a `kind:`. List the build's under the goal's
   review's `## Misses` (`factory check vault --misses <goal>`); its `## Gap hunt` says what the hunt found.
 - **A requirement that stops passing becomes a task** to restore it.
+- **A change to a marked table opens a task for every repository that holds its file;** the file is never edited
+  in place (`method/generated-files.md`).
 - **A `component: vault` chore is yours:** claim it, and log the claim. Its requirements name the check
   (`check:: vault · <paths>`); when `factory check vault <paths>` passes, the one program you run, send the
   inspector `an inspection`.

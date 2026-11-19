@@ -525,6 +525,45 @@ class Check:
             except spectables.Unusable as e:
                 self.fail(note.rel, e.line, "spec.generates", "the table generating %s: %s" % (m["name"], e.why))
 
+    def stale_copies(self):
+        """v17.7 (K6): each marked table against the kit's record of installed copies: a table whose digest today
+        differs from a copy's fails, naming each stale copy's repository, unless a task that is not done names the mark
+        (the vault opens it in the change that edits the table). No record, or no marks: nothing."""
+        if not self.marks:
+            return
+        import generated_record
+        import spectables
+        try:
+            installed = generated_record.current(self.config)
+        except generated_record.Unreadable as e:
+            first = sorted((note.rel, m["line"]) for title, ms in self.marks.items() for m in ms.values()
+                           for note in [self.titled_spec(title)] if note)[:1]
+            for rel, line in first:
+                self.fail(rel, line, "spec.stale", "the kit's record of installed generated files cannot be read (%s), so "
+                          "no copy can be compared" % e)
+            return
+        if not installed:
+            return
+        open_tables = {(r["page"], r["block"]) for t in self.tasks.values() if t["state"] != "done"
+                       for r in t.get("tables") or []}
+        for title, ms in sorted(self.marks.items()):
+            note = self.titled_spec(title)
+            for block, m in sorted(ms.items()):
+                try:
+                    today = spectables.digest(spectables.canonical(*spectables.table_above(note.plain, m)))
+                except (spectables.NoTable, spectables.Unusable):
+                    continue                    # already a spec.generates failure
+                stale = sorted({os.path.relpath(r["repository"], self.config.root) for r in installed.values()
+                                if r["file"] == m["name"] and r["source_digest"] != today})
+                if stale and (title, block) not in open_tables:
+                    self.fail(note.rel, m["line"], "spec.stale",
+                              "the table generating %s (^%s) has changed; stale copies in %s: open a task naming "
+                              "[[%s#^%s]] in its tables: for each, in the same change" % (m["name"], block, ", ".join(stale),
+                                                                                          title, block))
+
+    def titled_spec(self, title):
+        return next((n for n in self.under("Specs") if n.title == title), None)
+
     def task_tables(self):
         """v17.7 (K1): a task's `tables:` names a mark by link, [[Page#^block]]; one that reaches no mark fails."""
         for tid, t in sorted(self.tasks.items()):
@@ -764,6 +803,7 @@ class Check:
         self.grouped()
         self.spec_pages()
         self.task_tables()
+        self.stale_copies()
         self.blocks()
         self.decisions_and_questions()
         self.links()
