@@ -26,7 +26,7 @@ adds its own rows on the page your overlay names; it may add, and it may narrow.
 
 - **`sudo`, `chattr`**, and anything root-owned
 - **The write fence:** its policy, its lanes, and anything that widens what an agent may write
-- **The orchestrator's own settings**
+- **Every agent's settings, through `factory.toml` and `factory apply settings`** (since v17.5 no agent writes any)
 - **The kit:** installing a release, and every `factory` command
 - **Anything irreversible**, anything that touches or exposes the owner's data, and anything that costs
   money
