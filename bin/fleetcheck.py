@@ -351,12 +351,22 @@ class Check:
                 self.requirement_lines(note)
         specs = {n.title: n for n in self.under("Specs")}
         sections = {title: self.state_blocks(n) for title, n in specs.items()}
+        owner_steps = {i["id"]: i for g in self.goals.values() for i in (g.get("setup") or []) if i["part"] == "owner"}
         for tid, t in sorted(self.tasks.items()):
             note = self.notes[self.board_rel[tid]]
             if t["goal"] not in self.goals:
                 self.fail(note.rel, note.key_line("goal"), "board.resolve", "its goal %s is not on the board" % t["goal"])
             for w in t["waits_for"]:
-                if w not in self.tasks:
+                if w.startswith("setup:"):           # v17.6 (K4): an owner step in a goal's setup:: block
+                    step = owner_steps.get(w[len("setup:"):])
+                    if step is None:
+                        self.fail(note.rel, note.key_line("waits_for"), "board.resolve",
+                                  "waits_for %s: no such owner step in any goal's setup::" % w)
+                    elif step["done"] is None and t["state"] != "planned":
+                        self.fail(note.rel, note.key_line("state"), "board.waiting",
+                                  "is %s, but waits on the owner's step %s, not ticked: a task stays planned until it is"
+                                  % (t["state"], step["id"]))
+                elif w not in self.tasks:
                     self.fail(note.rel, note.key_line("waits_for"), "board.resolve", "waits_for %s: no such task" % w)
             for r in t["replaces"]:
                 if r not in self.requirement_ids:
@@ -385,12 +395,36 @@ class Check:
                 if s not in specs:
                     self.fail(note.rel, note.key_line("spec"), "board.resolve", "spec %s: no such spec page" % s)
         self.after_loops()
+        self.owner_runs()
         current = sorted(gid for gid, g in self.goals.items() if g["state"] in CURRENT)
         if len(current) > 1:
             for gid in current:
                 note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("state"), "board.current",
                           "%d goals are working or ready for review: %s" % (len(current), ", ".join(current)))
+
+    def owner_runs(self):
+        """v17.6 (K4): a goal is accomplished only when no requirement of it or its tasks waits on the owner (`owner run`
+        in its conformance note). A task may be done with one waiting; its goal may not be accomplished."""
+        rows = {}
+        for note in self.under("Conformance"):
+            if note.error:
+                continue
+            try:
+                conf = vn.parse_conformance(note.text, note.title)
+            except vn.Malformed:
+                continue                                # its own failure is the conformance check's
+            rows[note.title] = conf["rows"]
+        for gid, g in sorted(self.goals.items()):
+            if g["state"] != "accomplished":
+                continue
+            ids = [gid] + sorted(tid for tid, t in self.tasks.items() if t["goal"] == gid)
+            waiting = sorted(r for i in ids for r, row in (rows.get(i) or {}).items() if row.get("result") == "owner run")
+            if waiting:
+                note = self.notes[self.board_rel[gid]]
+                self.fail(note.rel, note.key_line("state"), "board.owner_run",
+                          "is accomplished while %s wait%s on the owner's run: a goal is accomplished only when none "
+                          "waits" % (", ".join(waiting), "s" if len(waiting) == 1 else ""))
 
     def requirement_lines(self, note):
         """Every top-level item under `## Requirements` is `- <one sentence> ^<note id>-r<n>`."""
