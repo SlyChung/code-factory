@@ -24,7 +24,7 @@ import test_v17_7_install as I  # noqa: E402
 import test_v17_7_make as M  # noqa: E402
 
 
-class Check(I.InstallFixture):
+class CheckFixture(I.InstallFixture):
 
     def check(self, path=None):
         import factorytable
@@ -43,6 +43,8 @@ class Check(I.InstallFixture):
         with open(path, "w") as h:
             json.dump(doc, h, ensure_ascii=False, indent=2)
 
+
+class Check(CheckFixture):
     def test_all_three_yes(self):
         self.assertEqual(self.install()[0], 0)
         code, out = self.check()
