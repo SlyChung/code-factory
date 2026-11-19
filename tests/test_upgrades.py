@@ -523,6 +523,65 @@ class TestChangelogV16_1(unittest.TestCase):
         self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
+class TestChangelogV17_5(unittest.TestCase):
+    """v17.5: the orchestrator writes no other agent's settings, page or rules, and the waiting panel becomes a mail
+    graph; first, the review of #25's six items. The orchestrator's charter changes: upgrades/v17.5.toml, by type, with
+    an empty `closes`."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.5\n", 1)[1].split("\n## v17.4\n", 1)[0] if "\n## v17.5\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.5", "2026-11-18")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-18 factory: v17\.5 \| The orchestrator writes no other agent's settings, page or "
+                               r"rules, and the waiting panel becomes a mail graph \| kind: not mail \(roles\) \| status: in force$")
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.5 section above ## v17.4")
+        for heading in ("### What v17.5 is", "### Defaults taken, each reversible", "### Upgrading from v17.4"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in (
+                # the review of #25
+                "your question answered", "deletes or moves", "commit them as they are", "first read",
+                "name the files you need", "dashed",
+                # K1
+                "settings.json", "another agent's page", "`claude.md` in another agent's repository", "own_root",
+                "the hook directory", "10-25",
+                # K2
+                "a vault update", "a rules edit", "`factory apply settings`",
+                # K3
+                "mail between agents", "open", "filed or answered", "dot", "red", "`monitor.mail_old_hours`", "24",
+                "loop", "the list", "720 px", "settles", "drift", "reduced motion", "counts and times only",
+                # defaults
+                "no default to undo",
+                # upgrading
+                "`factory apply kit v17.5`", "`factory verify`", "restart the orchestrator", "restart the monitor",
+                "`upgrades/v17.5.toml`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+
+class TestManifestV17_5(unittest.TestCase):
+    def test_the_orchestrator_by_type_and_closes_nothing(self):
+        with open(UPGRADES / "v17.5.toml", "rb") as h:
+            manifest = tomllib.load(h)
+        self.assertEqual(manifest["release"], "v17.5")
+        self.assertEqual(manifest["closes"], [])
+        self.assertEqual({c["agents"] for c in manifest["change"]}, {"type:orchestrator"})
+        self.assertEqual({(c["path"], c["check"], c["expect"]) for c in manifest["change"]},
+                         {("{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")})
+
+
 class TestChangelogV17_4(unittest.TestCase):
     """v17.4: the millwright's rules are the kit's to write, it wakes for its mail, and issues has a middle state. The
     millwright's and the vault's charters change: upgrades/v17.4.toml, by type, with an empty `closes`."""

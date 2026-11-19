@@ -524,6 +524,48 @@ class TestMillwrightContact(unittest.TestCase):
         self.assertLess(words(AGENTS / "millwright" / "charter.md"), CHARTER_WORDS)
 
 
+class TestOrchestratorWritesNoSettings(unittest.TestCase):
+    """v17.5 (K2, the owner's decision of 11-15): the orchestrator writes no agent's settings, page or rules, its own
+    included. Its charter's Settings row is that one rule and where each change goes: a setting and a page to the vault
+    (`a vault update`, for the owner's digest: factory.toml, then factory apply settings), a stale line of a repository's
+    CLAUDE.md to issues (`a rules edit`). "Start sessions" stays its. No page in the scanned folders still says it edits
+    settings."""
+
+    def text(self):
+        return " ".join((AGENTS / "orchestrator" / "charter.md").read_text().replace("**", "").split())
+
+    def test_the_settings_row(self):
+        row = next(l for l in (AGENTS / "orchestrator" / "charter.md").read_text().splitlines()
+                   if l.startswith("| **Settings**"))
+        flat = " ".join(row.replace("**", "").split())
+        for needle in ("You write no agent's settings, page or rules, your own included.", "a vault update",
+                       "factory.toml", "factory apply settings", "an agent's page", "`issues`", "a rules edit"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, flat)
+        self.assertNotIn("you may edit", flat.lower())
+        self.assertIn("Start sessions", self.text(), "starting sessions stays the orchestrator's")
+        self.assertLess(words(AGENTS / "orchestrator" / "charter.md"), CHARTER_WORDS)
+
+    def test_no_page_says_it_edits_settings(self):
+        pattern = re.compile(r"(may )?edit(s|ing)? (the )?other agents'? settings|other agents' settings and roots|"
+                             r"orchestrator excepted", re.I)
+        found = []
+        for folder in GENERIC_DIRS:
+            base = REPO / folder
+            if not base.is_dir():
+                continue
+            for path in base.rglob("*"):
+                if path.suffix in (".md", ".py", ".js", ".toml") and path.is_file() and "tests" not in path.parts:
+                    for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+                        if pattern.search(line):
+                            found.append("%s:%d" % (path.relative_to(REPO), n))
+        for path in (REPO / "docs" / "build" / "factory.toml.md",):
+            for n, line in enumerate(path.read_text().splitlines(), 1):
+                if pattern.search(line):
+                    found.append("%s:%d" % (path.relative_to(REPO), n))
+        self.assertEqual(found, [])
+
+
 class TestVerdictLine(unittest.TestCase):
     """v17.3 (K5): every inspector letter that judges a commit carries one `**Verdict:**` line, one of four values, in
     its charter (one line, within its cap) and in the template its rulings use; OPEN.md's Q17 is closed."""

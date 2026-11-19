@@ -302,7 +302,7 @@
   // top five agents, the rest as others. Esc or × closes it.
   var PALETTE = ["var(--a-code)", "var(--a-mail)", "var(--a-tests)", "var(--a-spec)", "var(--a-review)", "var(--muted)"];
   function drillNode(d) {
-    var dr = E.drill(d, S.activity);
+    var dr = E.drill(d, S.activity, todayDay());
     var close = el("button", "ef-close", "×");
     close.type = "button"; close.setAttribute("aria-label", "Close");
     close.addEventListener("click", function () { openActivity(null); });
@@ -344,9 +344,13 @@
     });
     var days = append(el("div", "ef-dlabels"), [el("span", "ef-dl", dr.days.first), el("span", "ef-dl", dr.days.last)]);
     var key = el("div", "ef-key");
-    dr.lines.forEach(function (sr, i) {
-      g.appendChild(svg("polyline", { class: "ef-line", style: "stroke: " + PALETTE[i % PALETTE.length],
-        points: sr.points.map(function (p) { return p.x.toFixed(2) + "," + (100 - p.y).toFixed(2); }).join(" ") }));
+    function dpoly(points, cls, color, dash) {
+      return svg("polyline", { class: cls, style: "stroke: " + color + (dash ? "; stroke-dasharray: 4 3" : ""),
+        points: points.map(function (p) { return p.x.toFixed(2) + "," + (100 - p.y).toFixed(2); }).join(" ") });
+    }
+    dr.lines.forEach(function (sr, i) {   // the review of #25 (item 6): solid to yesterday, dashed into today, as the main chart
+      g.appendChild(dpoly(sr.solid, "ef-line", PALETTE[i % PALETTE.length]));
+      if (sr.tail.length) g.appendChild(dpoly(sr.tail, "ef-line ef-tail", PALETTE[i % PALETTE.length], true));
       var sw = el("i", "ef-sw");
       sw.style.background = PALETTE[i % PALETTE.length];
       key.appendChild(append(el("span"), [sw, sr.agent]));

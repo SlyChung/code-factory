@@ -666,54 +666,52 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-history .hcw { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 #view-history .owb { position: relative; height: 3px; }
 #view-history .owb > span { position: absolute; top: 0; bottom: 0; }
-/* Mail: who is waiting on whom (the ledger; a list under 820 px). */
+/* Mail: mail between agents (v17.5: a graph of nodes and links; the list under 720 px or by the switch). */
 .waits { margin: 20px var(--gutter) 0; border: 1px solid var(--line); background: var(--panel); font-family: var(--font-sans); }
 .wh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .wk { margin: 0; font-family: var(--font-cond); font-size: 13.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
 .ws { font-size: 13.5px; color: var(--muted); }
-.ws .lpn { color: var(--bad); font-weight: 700; }
 .wall-t { margin-left: 10px; background: none; border: 1px solid var(--line2); color: var(--fg); font: 12px var(--font-mono); padding: 1px 8px; cursor: pointer; }
 .wall-t:hover { border-color: var(--good); }
-.wkey { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
-.wkey i { display: inline-block; width: 18px; height: 0; vertical-align: 4px; margin-right: 6px; border-top: 2px solid var(--muted); }
-.wkey .k-you { border-top-color: var(--wait); }
-.wkey .k-ses { border-top-style: dashed; }
-.wkey .k-lp { border-top: 3px solid var(--bad); }
 .wbody { padding: 18px 22px 8px; }
 .wnone { margin: 0; padding: 22px; color: var(--muted); }
-.wfoot { margin: 0; padding: 4px 22px 14px; font-size: 12.5px; color: var(--muted); }
-.wlist { display: none; }
-.ledger { position: relative; margin-left: 18px; }
-.ledger .lh { position: absolute; top: 0; font-family: var(--font-cond); font-size: 11.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-.ledger .lh-l { left: 0; }
-.ledger .lh-r { right: 0; }
-.ledger .edges { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
-.ledger .e { fill: none; stroke: var(--muted); stroke-width: 1.75px; vector-effect: non-scaling-stroke; }
-.ledger .e.you { stroke: var(--wait); }
-.ledger .e.session { stroke-dasharray: 5 4; }
-.ledger .e.loop { stroke: var(--bad); stroke-width: 2.75px; }
-.ledger .node { position: absolute; box-sizing: border-box; height: 40px; display: flex; flex-direction: column; justify-content: center; padding: 0 12px; background: var(--row); border: 1px solid var(--line2); min-width: 0; color: var(--fg); text-decoration: none; }
-.ledger .node .n { font-family: var(--font-mono); font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ledger .node .k { font-family: var(--font-cond); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ledger .node.you { border: 2px solid var(--wait); height: 52px; }
-.ledger .node.you .k { color: var(--wait); }
-.ledger a.node:hover { background: color-mix(in oklab, var(--wait) 14%, var(--row)); }
-.ledger .node.lp { border: 2px solid var(--bad); }
-.ledger .node .k .l { color: var(--bad); font-weight: 700; }
-.ledger .ah { position: absolute; width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 9px solid var(--muted); }
-.ledger .ah.you { border-left-color: var(--wait); }
-.ledger .ah.loop { border-left-color: var(--bad); }
-.ledger .el { position: absolute; transform: translateY(-50%); font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; background: var(--panel); white-space: nowrap; color: var(--muted); text-decoration: none; }
-.ledger .el.you { color: var(--wait); }
-.ledger .el.loop { color: var(--bad); font-weight: 600; }
-.ledger a:focus-visible, .wrow:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
-.ledger .brk { position: absolute; left: -16px; width: 8px; border: 2px solid var(--bad); border-right: 0; box-sizing: border-box; }
 .wrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; text-decoration: none; color: var(--muted); }
 .wrow .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .wrow .r { flex: none; }
 .wrow.you { color: var(--wait); }
 .wrow.loop { color: var(--bad); font-weight: 600; background: color-mix(in oklab, var(--bad) 8%, var(--panel)); }
 .item .owd { color: var(--wait); font-weight: 700; }
+.mg-sw { margin-left: auto; font-size: 12px; color: var(--muted); }
+.mg-v, .mg-reset { background: none; border: 0; padding: 2px 4px; font: 12px var(--font-mono); color: var(--muted); cursor: pointer; }
+.mg-v.on { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.mg-reset { text-decoration: underline dotted; }
+.mg-plot { position: relative; width: 100%; min-height: 440px; }
+.mg-svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: none; }
+.mg-n { cursor: grab; }
+.mg-n circle { fill: var(--row); stroke: var(--line2); stroke-width: 1.5px; }
+.mg-n .mg-name { font: 600 12px var(--font-mono); fill: var(--fg); text-anchor: middle; dominant-baseline: central; pointer-events: none; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+.mg-n.you circle { stroke: var(--line2); stroke-width: 2px; }
+.mg-n.you.accent circle { stroke: var(--wait); stroke-width: 2.5px; }
+.mg-n.you.accent .mg-name { fill: var(--wait); }
+.mg-n.session circle { stroke: var(--muted); }
+.mg-n.dim { opacity: .45; }
+.mg-n:focus-visible circle { stroke: var(--good); stroke-width: 3px; }
+.mg-l { fill: none; stroke: var(--muted); stroke-linecap: round; pointer-events: stroke; }
+.mg-l.red { stroke: var(--bad); }
+.mg-ah path { fill: var(--muted); }
+.mg-ah.r path { fill: var(--bad); }
+.mg-ah.on path { fill: var(--fg); }
+.mg-c { font: 600 11px var(--font-mono); fill: var(--muted); text-anchor: middle; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.mg-c.red { fill: var(--bad); }
+.mg-dot { fill: var(--good); pointer-events: none; }
+.mg-svg.tracing .mg-n:not(.on), .mg-svg.tracing .mg-l:not(.on), .mg-svg.tracing .mg-c:not(.on), .mg-svg.tracing .mg-dot { opacity: .18; }
+.mg-l.on { stroke: var(--fg); }
+.mg-l.red.on { stroke: var(--bad); }
+.mg-strip { margin: 0; padding: 10px 4px 12px; font: 12.5px var(--font-mono); color: var(--muted); }
+.mg-strip a { color: var(--wait); }
+.wrow.red { color: var(--bad); }
+.wrow .wr { color: inherit; }
+@media (prefers-reduced-motion: reduce) { .mg-dot { display: none; } }
 @media (max-width: 820px) {
   .row.has-aw { grid-template-areas: "state age" "name name" "aw aw" "task task" "tool ctx"; }
   .row.has-aw .c-state { grid-row: auto; }
@@ -722,9 +720,6 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
   .aws, .c-aw { gap: 10px 6px; padding: 6px 0; }
   .t-top { row-gap: 12px; }
   .waits { margin: 14px var(--gutter) 0; }
-  .wkey { margin-left: 0; }
-  .ledger { display: none; }
-  .wlist { display: block; }
   .wbody { padding: 0; }
 }
 
@@ -1415,17 +1410,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 }
 
 /* v16.1 (K3): tracing one agent's lines: everything not on its lines dims to a fifth; its edges are thicker */
-.ledger .node:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
-.ledger .node { cursor: pointer; }
-.ledger .edges .e { pointer-events: stroke; }
-.ledger.tracing .node:not(.on), .ledger.tracing .el:not(.on), .ledger.tracing .ah:not(.on), .ledger.tracing .e:not(.on),
-.ledger.tracing .brk { opacity: .2; }
-.ledger .e.on { stroke-width: 2.75px; }
-.wrow .wn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .wrow .wr { color: inherit; }
-.wlf { display: none; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
-.wn-all { background: none; border: 0; padding: 0; font: inherit; color: var(--good); cursor: pointer; text-decoration: underline; }
-@media (max-width: 820px) { .wlf:not([hidden]) { display: block; } }
 
 /* v17.2 (K3): the Design screen (the activity colours above name its kinds) */
 #view-design .vbody { padding: 8px var(--gutter) 40px; font-family: var(--font-sans); }

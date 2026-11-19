@@ -375,8 +375,10 @@ def beat(config, now, every):
 def update_silence(config, stem, st, lane, read_t, now, running):
     """A2 (1): after a poke, watch.answer_minutes for a sign of life (a tool call in its lane after the poke, or a first
     read). With neither, `silent` since the first poke it left unanswered; any sign of life after that, `answered`."""
-    life = max([t for t in ((lane or {}).get("last_call"), read_t) if t is not None] or [None]) \
-        if (lane or {}).get("last_call") is not None or read_t is not None else None
+    # the review of #25 (item 4): a lane made from the millwright's pane is no sign of life (the poke's own echo is
+    # output): its pane says only whether it is idle, and a first read answers
+    call = None if (lane or {}).get("pane") else (lane or {}).get("last_call")
+    life = max([t for t in (call, read_t) if t is not None] or [None])
     since = st["silent"].get(stem)
     if since is not None:
         if life is not None and life > since:
@@ -482,13 +484,14 @@ def session_activity(config, stem):
 
 
 def with_millwright_lanes(config, lanes, activity):
-    """The lanes, with each millwright that has none given its session's last output as its last call (v17.4, K2)."""
+    """The lanes, with each millwright that has none given its session's last output as its last call (v17.4, K2), for
+    whether it is idle: marked `pane`, it is never a sign of life (the review of #25, item 4)."""
     out = dict(lanes or {})
     for stem, entry in config.agents.items():
         if entry["type"] == "millwright" and not has_lane(out.get(stem)):
             t = (activity or (lambda s: session_activity(config, s)))(stem)
             if t is not None:
-                out[stem] = {"last_call": t, "state": "idle"}
+                out[stem] = {"last_call": t, "state": "idle", "pane": True}   # idleness only (the review of #25, 4)
     return out
 
 

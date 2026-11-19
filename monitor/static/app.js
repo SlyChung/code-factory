@@ -14,7 +14,7 @@
   var HISTORY_VIEW_MS = 60000;        // the History view, following live, re-reads and redraws this often
   var READOUT_FLIP_PCT = 62;          // the readout card sits left of the column past this much of the width
   var MAIL_HINT = "Copies title, sender and body as Markdown";
-  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources", "board", "alarm"];   // alarm: v17.3 // ping is a comment line; sources: collector README; board: v16.6
+  var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources", "board", "alarm", "mail_edges"];   // alarm: v17.3 // ping is a comment line; sources: collector README; board: v16.6
 
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -270,7 +270,6 @@
   var waitsAll = load(WAITS_ALL_KEY) === "1";
   // v16.1 (K3): what the waiting graph traces (the node or edge pointed at, the node pinned), and the phone list's name
   var trace = L.traceInitial();
-  var listName = null;
   function traceDo(a) {
     var before = JSON.stringify(trace);
     trace = L.traceReduce(trace, a);
@@ -1601,17 +1600,36 @@
     return m;
   }
 
-  // ---------------------------------------------------------------- Who is waiting on whom (item 7 §8.6)
-  // A panel at the top of Mail. Desktop: the ledger, waiters left and owers right, edges as curves in an SVG that is
-  // stretched to the box (preserveAspectRatio none, non-scaling strokes), arrowheads and labels as HTML. Under 820 px the
-  // CSS swaps it for the list. Everything comes from W, so it changes only when an agent starts or stops waiting.
+  // ---------------------------------------------------------------- Mail between agents (v17.5, K3)
+  // A panel at the top of Mail: every agent a node, a link wherever mail is open between two of them (the snapshot's
+  // mail_edges, counts and times only). The layout settles, then drifts a few pixels (static/mailgraph-logic.js); a
+  // node the owner drags stays put, remembered in this browser; "reset layout" forgets. Pointing at a node or a link
+  // traces it (logic.js's reducer, as v16.1); the strip under the graph says what is traced. Under 720 px, or by the
+  // graph | list switch, the list: one row per link, the oldest first.
+  var MG = window.MailGraph;
+  var mg = { view: MG ? MG.loadView(window.localStorage) : null, pinned: MG ? MG.loadPlaces(window.localStorage) : {},
+    sim: null, sig: null, h: 440, g: null, drag: null, frame: null, t0: null };
+  function syncKids(host, list, make, fill) {
+    while (host.children.length > list.length) host.removeChild(host.children[host.children.length - 1]);
+    list.forEach(function (item, i) {
+      var d = host.children[i], want = make(item);
+      if (!d || d._kind !== want) {
+        var parts = want.split("."), n = parts[0] === "svg" ? svg(parts[1], parts[2] || null) : el(parts[0], parts[1] || null);
+        n._kind = want;
+        if (d) { host.insertBefore(n, d); host.removeChild(d); } else host.appendChild(n);
+        d = n;
+      }
+      fill(d, item, i);
+    });
+  }
   function buildWaits() {
-    var g = { root: el("section", "waits") };
+    var g = { root: el("section", "waits mgraph") };
     attr(g.root, "id", "waits");
     attr(g.root, "aria-labelledby", "waits-h");
-    var h2 = el("h2", "wk", "Who is waiting on whom");
+    var h2 = el("h2", "wk", "Mail between agents");
     attr(h2, "id", "waits-h");
-    g.ws = el("span", "ws"); g.wsT = el("span"); g.lpn = el("span", "lpn"); g.hid = el("span", "whid");
+    g.ws = el("span", "ws"); g.wsT = el("span"); g.hid = el("span", "whid");
+    append(g.ws, [g.wsT, g.hid]);
     // v16.1 (K1): old letters behind a toggle, its state remembered in this browser
     g.all = el("button", "wall-t");
     attr(g.all, "type", "button");
@@ -1620,167 +1638,213 @@
       store(WAITS_ALL_KEY, waitsAll ? "1" : "0");
       renderCur();
     });
-    append(g.ws, [g.wsT, g.lpn, g.hid]);
-    var key = el("div", "wkey");
-    attr(key, "aria-label", "Key");
-    [["k-you", "owed by you"], ["k-ses", "owed by a design session"], ["", "owed by an agent"], ["k-lp", "loop"]].forEach(function (k) {
-      var i = el("i", k[0] || null); i.setAttribute("aria-hidden", "true");
-      key.appendChild(append(el("span"), [i, document.createTextNode(k[1])]));
+    g.sw = el("span", "mg-sw");
+    g.swG = el("button", "mg-v", "graph"); g.swL = el("button", "mg-v", "list");
+    [g.swG, g.swL].forEach(function (b) {
+      attr(b, "type", "button");
+      b.addEventListener("click", function () { mg.view = b.textContent; if (MG) MG.saveView(window.localStorage, mg.view); renderCur(); });
     });
+    append(g.sw, [g.swG, document.createTextNode(" | "), g.swL]);
+    g.reset = el("button", "mg-reset", "reset layout");
+    attr(g.reset, "type", "button");
+    g.reset.addEventListener("click", function () { mg.pinned = MG ? MG.resetPlaces(window.localStorage) : {}; mg.sig = null; renderCur(); });
     g.note = el("p", "wnone");
     g.body = el("div", "wbody");
-    g.ledger = el("div", "ledger");
-    attr(g.ledger, "role", "img");
-    g.svg = svg("svg", "edges");
-    g.svg.setAttribute("preserveAspectRatio", "none"); g.svg.setAttribute("aria-hidden", "true");
-    g.paths = svg("g");
-    g.svg.appendChild(g.paths);
-    g.brks = el("span", "wbrks"); g.nodes = el("span", "wnodes"); g.heads = el("span", "wheads"); g.labels = el("span", "wlabels");
-    [g.brks, g.heads].forEach(function (n) { n.setAttribute("aria-hidden", "true"); });
-    append(g.ledger, [append(el("span", "lh lh-l"), [document.createTextNode("Waiting")]),
-      append(el("span", "lh lh-r"), [document.createTextNode("Owes a reply")]), g.svg, g.brks, g.nodes, g.heads, g.labels]);
-    g.list = el("div", "wlist");
-    // v16.1 (K3): the phone list, filtered to a tapped name, with a way back
-    g.lf = el("p", "wlf");
-    g.lfT = el("span");
-    g.lfB = el("button", "wn-all", "show everyone");
-    attr(g.lfB, "type", "button");
-    g.lfB.addEventListener("click", function () { listName = null; renderCur(); });
-    append(g.lf, [g.lfT, document.createTextNode(" \u00b7 "), g.lfB]);
-    g.lf.hidden = true;
-    // a click on the ledger's empty space, or Escape anywhere, clears a pinned trace
-    g.ledger.addEventListener("click", function (ev) {
-      if (ev && (ev.target === g.ledger || ev.target === g.svg)) traceDo({ type: "empty" });
+    g.plot = el("div", "mg-plot");
+    g.svg = svg("svg", "mg-svg");
+    attr(g.svg, "role", "img");
+    var defs = svg("defs");
+    ["", "r", "on"].forEach(function (k) {
+      var m = svg("marker", "mg-ah" + (k ? " " + k : ""));
+      attr(m, "id", "mg-ah" + (k ? "-" + k : "")); attr(m, "viewBox", "0 0 10 10"); attr(m, "refX", "8"); attr(m, "refY", "5");
+      attr(m, "markerWidth", "9"); attr(m, "markerHeight", "9"); attr(m, "orient", "auto-start-reverse");
+      attr(m, "markerUnits", "userSpaceOnUse");     // one size, whatever the link's width
+      var p = svg("path"); attr(p, "d", "M0 0 L10 5 L0 10 z"); m.appendChild(p); defs.appendChild(m);
     });
+    g.links = svg("g", "mg-links"); g.counts = svg("g", "mg-counts"); g.dots = svg("g", "mg-dots"); g.nodes = svg("g", "mg-nodes");
+    append(g.svg, [defs, g.links, g.counts, g.dots, g.nodes]);
+    g.svg.addEventListener("click", function (ev) { if (ev && ev.target === g.svg) traceDo({ type: "empty" }); });
+    g.svg.addEventListener("pointermove", function (ev) { dragMove(g, ev); });
+    g.svg.addEventListener("pointerup", function () { dragEnd(); });
+    g.svg.addEventListener("pointerleave", function () { dragEnd(); });
     if (typeof window.addEventListener === "function") {
       window.addEventListener("keydown", function (ev) { if (ev && ev.key === "Escape" && L.traceActive(trace)) traceDo({ type: "escape" }); });
     }
-    append(g.body, [g.ledger, g.lf, g.list]);
-    g.foot = el("p", "wfoot");
-    append(g.root, [append(el("div", "wh"), [h2, g.ws, g.all, key]), g.note, g.body, g.foot]);
+    g.plot.appendChild(g.svg);
+    g.strip = el("p", "mg-strip");
+    g.list = el("div", "wlist mg-list");
+    append(g.body, [g.plot, g.strip, g.list]);
+    append(g.root, [append(el("div", "wh"), [h2, g.ws, g.all, g.sw, g.reset]), g.note, g.body]);
     return g;
   }
-  function syncKids(host, list, make, fill) {
-    while (host.children.length > list.length) host.removeChild(host.children[host.children.length - 1]);
-    list.forEach(function (item, i) {
-      var d = host.children[i], want = make(item);
-      if (!d || d._kind !== want) {
-        var n = el(want.split(".")[0], want.split(".")[1] || null);
-        n._kind = want;
-        if (d) { host.insertBefore(n, d); host.removeChild(d); } else host.appendChild(n);
-        d = n;
-      }
-      fill(d, item, i);
-    });
+  // a pointer's place in the graph's own units (its viewBox is 1000 wide)
+  function svgPoint(g, ev) {
+    var r = g.svg.getBoundingClientRect ? g.svg.getBoundingClientRect() : null;
+    if (!r || !r.width || !ev) return null;
+    return { x: (ev.clientX - r.left) * 1000 / r.width, y: (ev.clientY - r.top) * mg.h / (r.height || mg.h) };
+  }
+  function dragMove(g, ev) {
+    if (!mg.drag || !mg.sim) return;
+    var p = svgPoint(g, ev);
+    if (!p) return;
+    var n = mg.sim.nodes.filter(function (x) { return x.id === mg.drag; })[0];
+    if (!n) return;
+    n.x = p.x; n.y = p.y; n.pinned = true; mg.moved = true;
+    drawPlaces(g, 0);
+  }
+  function dragEnd() {
+    if (!mg.drag || !mg.sim) { mg.drag = null; return; }
+    var n = mg.sim.nodes.filter(function (x) { return x.id === mg.drag; })[0];
+    var placed = !!(n && mg.moved && MG);
+    if (placed) mg.pinned = MG.savePlace(window.localStorage, mg.pinned, n.id, { x: n.x, y: n.y });
+    mg.drag = null;
+    if (placed) { renderCur(); setTimeout(function () { mg.moved = false; }, 0); }   // the click after a drag is no pin
+    else mg.moved = false;
   }
   function renderWaits(g, snap, now) {
-    var ok = L.lettersOk(snap), w = L.waits(snap, now, { hideStale: !waitsAll }), t = L.waitsText(w);
-    var letters = snap.sources && snap.sources.letters;
-    var active = L.traceActive(trace), T = L.traced(w, active);
-    setText(g.wsT, T ? L.traceText(W || w, w, active) : t.head);      // v16.1 (K3): the traced node's totals
-    setText(g.lpn, T ? "" : t.loops);
-    setText(g.hid, T ? "" : t.hidden);
-    var older = (W && W.edges.length) !== w.edges.length || waitsAll && W && W.edges.some(function (e) { return e.ageSec > w.hidden.days * 86400; });
-    setShow(g.all, !!older);
+    var ok = L.lettersOk(snap), letters = snap.sources && snap.sources.letters;
+    if (!MG) return;
+    var gr = MG.graph(snap, now, { all: waitsAll }), every = MG.graph(snap, now, { all: true });
+    mg.g = gr;
+    var active = L.traceActive(trace), T = L.traced(gr, active);
+    setText(g.wsT, MG.head(gr));
+    setText(g.hid, gr.hidden.letters ? " · " + gr.hidden.letters + " older than " + gr.hidden.days + (gr.hidden.days === 1 ? " day" : " days") + " hidden" : "");
+    setShow(g.all, !!(gr.hidden.letters || (waitsAll && every.links.some(function (l) { return l.ageSec > gr.hidden.days * 86400; }))));
     setText(g.all, waitsAll ? "hide older" : "show all");
     attr(g.all, "aria-pressed", waitsAll ? "true" : "false");
-    var empty = !w.edges.length;
-    g.note.hidden = !(empty || !ok);
-    setText(g.note, !ok ? "Letters unavailable: " + (letters && typeof letters.error === "string" && letters.error ? letters.error : "unavailable")
-      : t.allHidden || "Nobody is waiting on a reply.");
-    g.body.hidden = empty;
-    setText(g.foot, empty ? "" : t.foot);
-    g.foot.hidden = empty || !t.foot;
-    if (empty) return;
-    var geo = L.ledger(w);
-    attr(g.ledger, "aria-label", t.aria);
-    setCls(g.ledger, "ledger" + (T ? " tracing" : ""));
-    var onEdge = function (e) { return !!(T && T.edges[e.from + ">" + e.to]); };
-    setStyle(g.ledger, "height", geo.height + "px");
-    attr(g.svg, "viewBox", "0 0 1000 " + geo.height);
-    while (g.paths.children.length > geo.edges.length) g.paths.removeChild(g.paths.children[g.paths.children.length - 1]);
-    geo.edges.forEach(function (e, i) {
-      var p = g.paths.children[i];
-      if (!p || p._svg !== true) { var np = svg("path"); np._svg = true; if (p) { g.paths.insertBefore(np, p); g.paths.removeChild(p); } else g.paths.appendChild(np); p = np; }
-      attr(p, "class", "e " + e.cls + (onEdge(e) ? " on" : ""));
-      attr(p, "d", e.d);
-      p._edge = e.from + ">" + e.to;
-      if (!p._lis) {
-        p._lis = true;
-        p.addEventListener("mouseenter", function () { traceDo({ type: "enter", edge: p._edge }); });
-        p.addEventListener("mouseleave", function () { traceDo({ type: "leave" }); });
-      }
+    var width = typeof window.innerWidth === "number" ? window.innerWidth : 1024, view = MG.view(mg.view, width);
+    setShow(g.sw, width >= MG.LIST_BELOW);
+    setCls(g.swG, "mg-v" + (view === "graph" ? " on" : "")); attr(g.swG, "aria-pressed", view === "graph" ? "true" : "false");
+    setCls(g.swL, "mg-v" + (view === "list" ? " on" : "")); attr(g.swL, "aria-pressed", view === "list" ? "true" : "false");
+    setShow(g.reset, view === "graph" && Object.keys(mg.pinned).length > 0);
+    g.note.hidden = ok;
+    setText(g.note, ok ? "" : "Letters unavailable: " + (letters && typeof letters.error === "string" && letters.error ? letters.error : "unavailable"));
+    g.body.hidden = !ok;
+    if (!ok) return;
+    // the strip: what is traced, else every link; counts and times only
+    g.strip.textContent = "";
+    var rows = MG.strip(gr, active);
+    if (!rows.length) g.strip.appendChild(document.createTextNode(gr.links.length ? "" : MG.head(gr)));
+    rows.forEach(function (r, i) {
+      if (i) g.strip.appendChild(document.createTextNode("  ·  "));
+      g.strip.appendChild(document.createTextNode(r.from + ": "));
+      r.parts.forEach(function (p, j) {
+        if (j) g.strip.appendChild(document.createTextNode(" · "));
+        if (p.href) { var a = el("a", "mg-sl", p.text); attr(a, "href", p.href); g.strip.appendChild(a); }
+        else g.strip.appendChild(document.createTextNode(p.text));
+      });
     });
-    syncSpans(g.brks, geo.brackets, "brk", function (d, b) {
-      setStyle(d, "top", b.top + "px"); setStyle(d, "height", b.height + "px"); attr(d, "title", b.title);
-    });
-    syncKids(g.nodes, geo.nodes, function (n) { return n.you && w.ownerOwed && firstOwnerId(w) ? "a.node" : "div.node"; }, function (d, n) {
-      var kind = n.you ? "You \u00b7 " + (w.ownerOwed ? w.ownerOwed + " owed" : "nothing owed")
-        : w.rank[n.id] !== undefined ? (w.kindOf[n.id] || "agent") : "design session";
-      if (!d._n) { d._n = el("span", "n"); d._k = el("span", "k"); d._kt = el("span"); d._l = el("span", "l"); append(d._k, [d._kt, d._l]); append(d, [d._n, d._k]); }
-      setCls(d, "node" + (n.you ? " you" : "") + (n.loop ? " lp" : "") + (T && T.nodes[n.id] ? " on" : ""));
-      setText(d._n, n.id);
+    setShow(g.plot, view === "graph");
+    setShow(g.strip, view === "graph");            // the list's rows say it already
+    setShow(g.list, view === "list");
+    if (view === "list") {
+      var list = MG.listRows(gr);
+      syncKids(g.list, list.length ? list : [{ none: true }], function (r) { return r.none ? "p.wnone" : "div.wrow"; }, function (d, r) {
+        if (r.none) { setText(d, "No mail open between agents."); return; }
+        if (!d._f) { d._f = el("span", "l"); d._r = el("span", "r"); append(d, [d._f, d._r]); }
+        setCls(d, "wrow" + (r.red ? " red" : "") + (r.loop ? " loop" : ""));
+        setText(d._f, r.from + " → " + r.to);
+        d._r.textContent = "";
+        var words = r.count + " · " + r.state + " · " + r.age;
+        if (r.href) { var a = el("a", "wr", words); attr(a, "href", r.href); d._r.appendChild(a); } else d._r.appendChild(document.createTextNode(words));
+      });
+      return;
+    }
+    // the graph: lay it out when its links change (it settles, then only drifts)
+    mg.h = MG.height(gr.nodes.length);
+    attr(g.svg, "viewBox", "0 0 1000 " + mg.h);
+    setStyle(g.plot, "height", mg.h + "px");
+    attr(g.svg, "aria-label", "Mail between agents. " + (gr.links.length ? MG.stripText(gr, null) : MG.head(gr)));
+    attr(g.svg, "class", "mg-svg" + (T ? " tracing" : ""));     // an SVG element's class is an attribute
+    if (!mg.sim || MG.wakes(mg.sig, gr)) {
+      mg.sim = MG.start(gr, 1000, mg.h, mg.pinned, mg.sim ? MG.places(mg.sim) : null);
+      mg.sig = MG.signature(gr);
+      if (reduced() || typeof window.requestAnimationFrame !== "function") MG.settle(mg.sim, 800);
+    }
+    var at = {};
+    mg.sim.nodes.forEach(function (n) { at[n.id] = n; });
+    syncKids(g.nodes, gr.nodes, function () { return "svg.g.mg-n"; }, function (d, n) {
+      if (!d._c) { d._c = svg("circle"); d._t = svg("text", "mg-name"); d._ti = svg("title"); append(d, [d._c, d._t, d._ti]); }
       d._id = n.id;
+      attr(d, "class", "mg-n " + n.kind + (n.dim ? " dim" : "") + (n.accent ? " accent" : "") + (T && T.nodes[n.id] ? " on" : ""));
+      attr(d._c, "r", String(n.r));
+      if (n.kind === "session") attr(d._c, "stroke-dasharray", "4 3"); else d._c.removeAttribute("stroke-dasharray");
+      setText(d._t, n.id);
+      attr(d._t, "y", String(n.r + 13));            // the name under its circle
+      setText(d._ti, n.id + " (" + n.title + ")");
       attr(d, "tabindex", "0");
-      if (!d._lis) {                     // v16.1 (K3): point, focus, click or Enter to trace this node's lines
+      if (!d._lis) {                   // v16.1 (K3): point, focus, click or Enter to trace; drag to place
         d._lis = true;
         d.addEventListener("mouseenter", function () { traceDo({ type: "enter", node: d._id }); });
         d.addEventListener("mouseleave", function () { traceDo({ type: "leave" }); });
         d.addEventListener("focus", function () { traceDo({ type: "focus", node: d._id }); });
         d.addEventListener("blur", function () { traceDo({ type: "blur" }); });
-        d.addEventListener("click", function () { traceDo({ type: "click", node: d._id }); });
+        d.addEventListener("click", function () { if (!mg.moved) traceDo({ type: "click", node: d._id }); });
         d.addEventListener("keydown", function (ev) { if (ev && ev.key === "Enter") traceDo({ type: "key", key: "Enter", node: d._id }); });
-      }
-      setText(d._kt, kind);
-      setText(d._l, n.loop ? " \u00b7 loop" : "");
-      setShow(d._l, !!n.loop);
-      setStyle(d, "top", n.top + "px");
-      if (n.side === "left") { setStyle(d, "left", "0"); setStyle(d, "right", "auto"); setStyle(d, "width", "18%"); }
-      else { setStyle(d, "right", "0"); setStyle(d, "left", "auto"); setStyle(d, "width", "20%"); }
-      if (n.you && d._kind === "a.node") {
-        attr(d, "href", "#/mail/" + encodeURIComponent(firstOwnerId(w)));
-        attr(d, "aria-label", L.owner().mailbox + ", you owe " + w.ownerOwed + (w.ownerOwed === 1 ? " reply" : " replies") + "; open the oldest");
+        d.addEventListener("pointerdown", function () { mg.drag = d._id; mg.moved = false; });
       }
     });
-    syncSpans(g.heads, geo.edges, "ah", function (d, e) {
-      setCls(d, "ah " + e.cls + (onEdge(e) ? " on" : "")); setStyle(d, "left", "calc(80% - 9px)"); setStyle(d, "top", (e.y2 - 5) + "px");
-    });
-    syncKids(g.labels, geo.edges, function (e) { return e.href ? "a.el" : "span.el"; }, function (d, e) {
-      setCls(d, "el " + e.cls + (onEdge(e) ? " on" : "")); setText(d, e.label);
-      setStyle(d, "left", "calc(18% + 10px)"); setStyle(d, "top", e.y1 + "px");
-      if (e.href) attr(d, "href", e.href);
-      d._edge = e.from + ">" + e.to;
+    syncKids(g.links, gr.links, function () { return "svg.path.mg-l"; }, function (d, l) {
+      d._key = l.key;
+      var on = T && T.edges[l.key];
+      attr(d, "class", "mg-l" + (l.red ? " red" : "") + (l.loop ? " loop" : "") + (on ? " on" : ""));
+      attr(d, "stroke-width", String(l.width));
+      attr(d, "marker-end", "url(#mg-ah" + (on ? "-on" : l.red ? "-r" : "") + ")");
       if (!d._lis) {
         d._lis = true;
-        d.addEventListener("mouseenter", function () { traceDo({ type: "enter", edge: d._edge }); });
+        d.addEventListener("mouseenter", function () { traceDo({ type: "enter", edge: d._key }); });
         d.addEventListener("mouseleave", function () { traceDo({ type: "leave" }); });
       }
     });
-    // v16.1 (K3): each name in a row is a button that filters the list to that name's lines
-    var rows = L.rowsTouching(t.rows, listName);
-    g.lf.hidden = !listName;
-    setText(g.lfT, listName ? "Showing " + listName + "'s lines" : "");
-    syncKids(g.list, rows, function () { return "div.wrow"; }, function (d, r) {
-      if (!d._l) { d._l = el("span", "l"); d._r = el("span", "r"); append(d, [d._l, d._r]); }
-      setCls(d, "wrow " + r.cls);
-      d._l.textContent = "";
-      var names = r.names || [], sep = r.cls === "loop" ? (names.length === 2 ? " \u21c4 " : " \u2192 ") : " \u2192 ";
-      names.forEach(function (name, i) {
-        if (i) d._l.appendChild(document.createTextNode(sep));
-        var b = el("button", "wn", name);
-        attr(b, "type", "button");
-        b.addEventListener("click", function () { listName = name; renderCur(); });
-        d._l.appendChild(b);
-      });
-      if (r.cls === "loop" && names.length > 2) d._l.appendChild(document.createTextNode(sep + names[0]));
-      d._r.textContent = "";
-      if (r.href) { var a = el("a", "wr", r.r); attr(a, "href", r.href); d._r.appendChild(a); } else d._r.appendChild(document.createTextNode(r.r));
+    syncKids(g.counts, gr.links, function () { return "svg.text.mg-c"; }, function (d, l) {
+      attr(d, "class", "mg-c" + (l.red ? " red" : "") + (T && T.edges[l.key] ? " on" : ""));
+      setText(d, String(l.count));
+    });
+    var moving = gr.links.filter(function (l) { return MG.dot(l, reduced()); });
+    syncKids(g.dots, moving, function () { return "svg.circle.mg-dot"; }, function (d, l) { d._key = l.key; attr(d, "r", "3.5"); });
+    drawPlaces(g, mg.t0 === null ? 0 : (perfNow() - mg.t0) / 1000);
+    animate(g);
+  }
+  function perfNow() { return window.performance && performance.now ? performance.now() : 0; }
+  // every node, link, count and dot at its place: the simulation's, plus the drift once it has settled
+  function drawPlaces(g, tSec) {
+    var gr = mg.g, s = mg.sim;
+    if (!gr || !s) return;
+    var off = s.settled ? MG.drift(s, tSec, reduced()) : {}, at = {};
+    s.nodes.forEach(function (n) { var o = off[n.id] || { dx: 0, dy: 0 }; at[n.id] = { x: n.x + o.dx, y: n.y + o.dy, r: n.r }; });
+    Array.prototype.forEach.call(g.nodes.children, function (d) {
+      var p = at[d._id];
+      if (p) attr(d, "transform", "translate(" + p.x.toFixed(1) + " " + p.y.toFixed(1) + ")");
+    });
+    var paths = {};
+    gr.links.forEach(function (l) {
+      var a = at[l.from], b = at[l.to];
+      if (a && b) paths[l.key] = MG.linkPath(a, b, l.bow, a.r, b.r);
+    });
+    Array.prototype.forEach.call(g.links.children, function (d) { var p = paths[d._key]; if (p) attr(d, "d", p.d); });
+    Array.prototype.forEach.call(g.counts.children, function (d, i) {
+      var l = gr.links[i], p = l && paths[l.key];
+      if (p) { attr(d, "x", p.mx.toFixed(1)); attr(d, "y", (p.my - 4).toFixed(1)); }
+    });
+    Array.prototype.forEach.call(g.dots.children, function (d, i) {
+      var p = paths[d._key];
+      if (!p) return;
+      var q = MG.along(p, ((tSec / 2.4) + i * 0.37) % 1);
+      attr(d, "cx", q.x.toFixed(1)); attr(d, "cy", q.y.toFixed(1));
     });
   }
-  function firstOwnerId(w) {
-    var best = null;
-    w.edges.forEach(function (e) { if (e.kind === "you" && e.oldestId && (!best || e.sinceMs < best.sinceMs)) best = e; });
-    return best ? best.oldestId : null;
+  // the motion: a few steps a frame until it settles, then the drift and the dots; none under reduced motion
+  function animate(g) {
+    if (mg.frame !== null || reduced() || typeof window.requestAnimationFrame !== "function") return;
+    if (mg.t0 === null) mg.t0 = perfNow();
+    var loop = function () {
+      mg.frame = null;
+      if (!viewIs("mail") || !mg.sim || g.plot.style.display === "none") return;
+      if (!mg.sim.settled) for (var i = 0; i < 6 && !mg.sim.settled; i++) MG.step(mg.sim);
+      drawPlaces(g, (perfNow() - mg.t0) / 1000);
+      mg.frame = window.requestAnimationFrame(loop);
+    };
+    mg.frame = window.requestAnimationFrame(loop);
   }
 
   // Safe Markdown: the node tree from logic.js becomes DOM through createElement/textContent only.
@@ -2107,6 +2171,10 @@
       return;
     }
     if (!cur) { pending.push([name, data]); if (pending.length > 500) pending.shift(); return; }
+    if (name === "mail_edges") {       // v17.5 (K3): the mail graph's links changed
+      if (data && Array.isArray(data.mail_edges)) { cur.snap.mail_edges = data.mail_edges; renderCur(); }
+      return;
+    }
     if (name === "agent_removed") { if (data && typeof data.id === "string") startRemoval(data.id); return; }
     var now = nowMs(), prevSnap = cur.snap, next = L.applyEvent(prevSnap, name, data);
     if (next === prevSnap) return;

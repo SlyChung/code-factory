@@ -462,6 +462,16 @@ Stacked on v17.3 until it merges. The millwright's and the vault's charters chan
 - [x] K5 · The read hook's three refusals for the millwright (the owner's call, on by default), one never-served list.
 - [x] Release: the CHANGELOG's v17.4 entry and `upgrades/v17.4.toml`.
 
+## v17.5 · The orchestrator writes no other agent's settings, page or rules, and the waiting panel becomes a mail graph (claude_code_dev's V17.5-BRIEF, 2026-11-15)
+
+From main after v17.4 merged. The orchestrator's charter changes: `upgrades/v17.5.toml`.
+
+- [x] First: the review of #25's six items (a question answered, a page deleted, the pages' letter, the millwright's sign of life, the search refusal, the drill-down's dash).
+- [x] K1 · The fence: no exception for the orchestrator; a refusal says where the change goes.
+- [x] K2 · The orchestrator's charter, the method page and factory.toml.md say where a change goes.
+- [x] K3 · Mail between agents: `mail_edges`, the graph (settle, drift, drag, the dot, the red rule), the strip, the list.
+- [x] Release: the CHANGELOG's v17.5 entry and `upgrades/v17.5.toml`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

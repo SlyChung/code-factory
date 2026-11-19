@@ -376,6 +376,10 @@ class App:
         res = self.letters.scan()
         ok = self.letters.status()["ok"]
         self.fleet.set_awaiting(res["fleet"] if ok else {})
+        edges = res.get("mail_edges", []) if ok else []          # v17.5 (K3): the mail graph's links, when they change
+        if edges != getattr(self, "_mail_edges", None):
+            self._mail_edges = edges
+            self.broadcast("mail_edges", {"mail_edges": edges})
         asks = letters_source.owed_mail_ids(res) if ok else set()
         flipped, self._asks = asks ^ self._asks, asks
         if flipped and self.mail is not None:
@@ -475,8 +479,13 @@ class App:
         if self.letters is not None:
             sources["letters"] = self.letters.status()
         return {"now": self.iso(self.clock()), "factory": site.SITE.block(), "agents": self.agents(), "usage": usage,
-                "mail": self.messages(), "reply": self.reply_block(),
+                "mail": self.messages(), "reply": self.reply_block(), "mail_edges": self.mail_edges(),
                 "data_stack": data_stack, "sources": sources, "alarm": self.alarm()}
+
+    def mail_edges(self):
+        """v17.5 (K3): the mail graph's links from the last good scan; none without one."""
+        last = self.letters.last if self.letters is not None and self.letters.status().get("ok") else None
+        return list((last or {}).get("mail_edges") or [])
 
     def alarm(self):
         """v17.3 (A2): the watcher's open fleet alarm, the banner on every screen; None without one or without Health."""

@@ -71,7 +71,7 @@ it and it comes back to the board with the reasons.
 | **Track** | what is in flight, and **poke stalled work** |
 | **Report** | claims, holds and proposed done, to the vault |
 | **Stand up** | new sites: ask the vault to list `factory new trade` as setup for the owner, then send the new agent its first order. **Start sessions** |
-| **Settings** | **you may edit other agents' settings. Never your own.** Overlays are the vault's |
+| **Settings** | **You write no agent's settings, page or rules, your own included.** A setting (a model, a context window, a tool permission) or an agent's page: a letter to the vault asking `a vault update`, which it lists for the owner, naming the agent and the `factory.toml` line; the owner changes it and runs `factory apply settings`. A stale line in a repository's `CLAUDE.md`: a letter to `issues` asking `a rules edit` |
 
 ## What you never do
 
@@ -97,9 +97,6 @@ task, not as an order to you.
 **When something moves, the agents it affects get told.** A moved file, a changed overlay, a freeze: **you
 work out who is affected; nobody else has the topology.** A poke is owed even to an agent that is not
 running.
-
-**When you change an agent's settings, name the agent to the vault as needing a restart, in the same
-turn.** A running session obeys the settings it started with, and nothing tells it otherwise.
 
 ## The rules you share with everyone
 

@@ -156,8 +156,8 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 | `hook_dir` | `"<pin_dir>/write_fence"` | `"_tools/write_fence"` today; at C1 ELIOT drops it and takes the default (the installed fence: no agent writes it; the orchestrator's old right is withdrawn) |
 
 Protected from every agent, the orchestrator included (M4): `factory.toml` itself and the kit's `hooks/`
-folder (and, for a pinned fence, the kit checkout's `hooks/` it came from). Since M5 also `hook_dir` and the update window (`ops.update_window`); the orchestrator's exception
-is only other agents' settings and roots. The policy file is gone: the lanes are `[agents.*]`. While an
+folder (and, for a pinned fence, the kit checkout's `hooks/` it came from). Since M5 also `hook_dir` and the update window (`ops.update_window`); since v17.5 the
+orchestrator has no exception: it writes no agent's settings, page or rules, its own included. The policy file is gone: the lanes are `[agents.*]`. While an
 update window is open, the millwright may write exactly the files it lists (docs/upgrade-toml.md).
 
 ## `[gate]` (usage gate)
@@ -252,6 +252,7 @@ conversion; the explicit project form still runs on 3.10.
 | `handled` | true (v15.2: the Mail screen's Handled button moves the owner's letter to his `handled/`; false answers 403) | true |
 | `reply_max_chars` | 8000 (v17.1: the Mail screen's Reply box, under the same switch as `handled`: a reply's body is at most this many characters; one POST writes it into the sender's mailbox with the mailroom's writer, pokes the sender and, ticked by default, files the letter) | 8000 |
 | `waiting_stale_days` | 7 (v16.1: the Mail screen's waiting graph hides an edge whose oldest letter is older than this many days, behind a "show all" toggle) | 7 |
+| `mail_old_hours` | 24 (v17.5: the Mail screen's mail graph draws a link red when its oldest letter is older than this many hours) | 24 |
 | `public_host` | unset (v16.4: one more host the collector answers, through Tailscale Serve, the server's full MagicDNS name: a host name, no scheme, port or path; the collector still binds 127.0.0.1) | unset |
 | `device_days` | 90 (v16.4: a new remembered device's lifetime: a whole number of days from 1 to 3650, or `"never"`; anything else is refused) | 90 |
 

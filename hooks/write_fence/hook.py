@@ -39,7 +39,7 @@ BASH_SCAN_PIN = "13d283324d9527f8"
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 RULES = {
     "FAIL_CLOSED": "the fence could not decide (bad stdin, policy, import, or a bug): it refuses",
-    "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), the hook directory, factory.toml or the update window (orchestrator excepted for other agents' roots and settings; the millwright for what an open update window lists)",
+    "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), the hook directory, factory.toml or the update window (the millwright excepted for what an open update window lists; v17.5: the orchestrator has no exception)",
     "OWN_ROOT": "the orchestrator never writes its own root, its own .claude/ or its own root page",
     "OUT_OF_LANE": "an agent writes only its own repo, its own mailbox, letters into inboxes, broadcasts and working files",
     "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
@@ -55,7 +55,7 @@ RULES = {
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
     "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
-    "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4)",
+    "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
     "DECISION_BY": "every decision note says who decided: the vault's Write of a new note in <vault>/Decisions/ carries `by:` in its front matter, and no Write or Edit removes it (a Bash write is not judged on its content: the vault's charter carries the rule)",
@@ -170,7 +170,9 @@ class Fence:
         self.corr = config.correspondence
         self.broadcast, self.handled = config.layout["broadcast"], config.layout["handled"]
         self.runs = config.layout["runs"]
-        # the hook directories (the installed one and this file's own) the orchestrator may write; nobody else may
+        # the hook directories (the installed one and this file's own): no agent writes them. (Before v17.5 this comment
+        # said the orchestrator might; its exception never covered them: only a settings file under another agent's
+        # repository, and the hook directory is in none)
         self.hook_dirs = {config.at_root(config.fence["hook_dir"]), os.path.realpath(here)}
         # protected from every agent, the orchestrator included: the kit's hooks (this fence's own folder, and the
         # checkout a pinned copy came from) and the factory's settings
@@ -182,8 +184,6 @@ class Fence:
         self.roots_dir = config.roots
         self.orchestrator = config.orchestrator
         self.is_orch = agent == config.orchestrator
-        self.other_repos = [config.at_root(r) for n, a in config.agents.items() if n != config.orchestrator
-                            for r in [a["dir"]] + a["also_dirs"]]
         self.orch_repo = config.at_root(config.agents[config.orchestrator]["dir"]) if config.orchestrator else None
         # v14: the kit checkout whose bin/ holds the vault check (READY): --kit for a pinned fence, else this fence's own
         self.kit = os.path.realpath(kit) if kit else os.path.dirname(os.path.dirname(os.path.realpath(here)))
@@ -300,15 +300,9 @@ class Fence:
         in_hook = any(self.under(x, d) for x in (literal, real) for d in self.hook_dirs)
         protected = any(x in self.policy_files or self.under(x, k) for x in (literal, real) for k in self.kit_hooks)
         if any(named) or in_hook or protected:
-            if self.is_orch and not protected and self.orchestrator_exception(real, literal):
-                return
             raise Refusal("FENCE_FILES", "%s is a settings file, the hook directory or factory.toml; lane missed: no lane covers it%s" % (
-                real, "" if not self.is_orch else " (the orchestrator may write only OTHER agents' settings and roots)"))
-        # 3. the orchestrator's privilege over other agents' roots
-        if self.is_orch and (any(os.path.basename(real) == "CLAUDE.md" and self.under(real, r) for r in self.other_repos)
-                             or (self.under(real, self.roots_dir) and real != os.path.join(self.roots_dir, self.orchestrator + ".md"))):
-            return
-        # 4. lanes
+                real, self.where_it_goes(real)))
+        # 3. lanes (v17.5: the orchestrator's privilege over other agents' settings, pages and rules is gone)
         if any(self.under(real, r) for r in self.repos):
             return
         for base in (self.tmp, self.scratch):
@@ -358,8 +352,9 @@ class Fence:
                     raise Refusal("MAILBOX_LETTER_ONLY", "%s already exists in another agent's mailbox (overwrite/edit refused); lane missed: letters are new files only" % real)
                 return
             raise Refusal("MAILBOX_LETTER_ONLY", "%s (%s) in another agent's mailbox; lane missed: only a NEW file directly at %s/<agent>/<name>.md" % (real, op, self.corr))
-        raise Refusal("OUT_OF_LANE", "%s is outside every lane of %s (own repo %s, own mailbox, letters, broadcasts, scratchpad %s, %s, auto-memory %s-*/memory/)" % (
-            real, self.agent, ", ".join(self.repos), self.scratch or "(none given)", self.tmp, self.mem_base + os.sep + self.mem_slug))
+        raise Refusal("OUT_OF_LANE", "%s is outside every lane of %s (own repo %s, own mailbox, letters, broadcasts, scratchpad %s, %s, auto-memory %s-*/memory/)%s" % (
+            real, self.agent, ", ".join(self.repos), self.scratch or "(none given)", self.tmp, self.mem_base + os.sep + self.mem_slug,
+            self.where_it_goes(real)))
 
     def protected_below(self, folder):
         """Inside a folder being deleted: the hook folders and factory files it holds, and every settings file. Links are
@@ -396,12 +391,19 @@ class Fence:
         parts = os.path.relpath(real, self.mem_base).split(os.sep)
         return len(parts) >= 3 and parts[0].startswith(self.mem_slug) and parts[1] == "memory"
 
-    def orchestrator_exception(self, real, literal):
-        """The one privilege: other agents' settings. Its old right to change the fence (the hook files) is
-        withdrawn: the fence is the owner's, installed by fleet-apply kit."""
-        if os.path.basename(real) in SETTINGS_NAMES and os.path.basename(os.path.dirname(real)) == ".claude":
-            return any(self.under(real, r) for r in self.other_repos)
-        return False
+    def where_it_goes(self, real):
+        """v17.5 (K1, K2): for the orchestrator, where a change it may not write goes instead; "" for anyone else."""
+        if not self.is_orch:
+            return ""
+        name = os.path.basename(real)
+        if name in SETTINGS_NAMES or (os.sep + ".claude" + os.sep) in real:
+            return ("; a setting goes in a letter to the vault asking `a vault update`, for the owner's digest, naming "
+                    "the agent and the factory.toml line: the owner changes it and runs factory apply settings")
+        if self.under(real, os.path.realpath(self.roots_dir)):
+            return "; an agent's page goes in a letter to the vault asking `a vault update`"
+        if name == "CLAUDE.md":
+            return "; a stale line of a repository's CLAUDE.md goes in a letter to issues asking `a rules edit`"
+        return ""
 
     def judge_payload(self, payload):
         tool = payload.get("tool_name")
@@ -581,9 +583,18 @@ class Fence:
     def judge_page_bash(self, raw, op):
         """A Bash write to a page holding the kit's block, or to the millwright's page: the fence cannot read what it
         puts there."""
-        if op not in ("write", "create", "modify") or not getattr(self, "roots_dir", None):
+        if op not in ("write", "create", "modify", "delete") or not getattr(self, "roots_dir", None):
             return
         literal, real = self.resolve(raw)
+        roots = os.path.realpath(self.roots_dir)
+        if op == "delete" and self.under(roots, real):     # the review of #25 (item 2): the pages' folder, or one holding it,
+            try:                                           # deleted or moved whole
+                names = sorted(n for n in os.listdir(roots) if n.endswith(".md"))
+            except OSError:
+                names = []
+            for name in names:
+                self.judge_page_bash(os.path.join(roots, name), op)
+            return
         kind = self.page_of(real)
         if kind is None:
             return
@@ -597,6 +608,10 @@ class Fence:
                 return
             except (OSError, UnicodeDecodeError, ob.Malformed):
                 pass
+        if op == "delete":          # the review of #25 (item 2): rm, a move away, git rm
+            raise Refusal("ROOT_BLOCK", "%s is %s; no agent deletes or moves it (retiring an agent is the owner's "
+                          "command); lane missed: none" % (real, "the millwright's page, which its CLAUDE.md imports"
+                                                           if kind == "millwright" else "an agent's page holding the kit's block"))
         raise Refusal("ROOT_BLOCK", "%s is an agent's page holding the kit's block; lane missed: the Write or Edit tool, "
                       "whose new text the fence can read" % real)
 

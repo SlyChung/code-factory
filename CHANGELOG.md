@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.5 | at the tag | The orchestrator writes no other agent's settings, page or rules, and the waiting panel becomes a mail graph | roles | proposed |
 | v17.4 | at the tag | The millwright's rules are the kit's to write, it wakes for its mail, and issues has a middle state | roles | proposed |
 | v17.3 | at the tag | A watcher that doesn't flood, owed counts that are true, issues that close, old names that deliver, and the inspector's verdict line | mail | proposed |
 | v17.2 | at the tag | The Efficiency screen by activity, a table per release, and a Design screen | monitor | proposed |
@@ -39,6 +40,68 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17.5
+
+**v17.5: the orchestrator writes no other agent's settings, page or rules, and the waiting panel becomes a mail
+graph.** From claude_code_dev's V17.5-BRIEF and the owner's decision of 11-15, which replaces the decision of 10-25
+that the orchestrator "keeps other agents' settings only"; first, the six follow-ups from the review of #25 (v17.4). The
+orchestrator's charter changes: **`upgrades/v17.5.toml`**, by type, with an empty `closes`.
+
+### What v17.5 is
+
+- **First, the review of #25.** (1) "nothing; your question answered" is a notice again: `question` and `ruling` ask
+  nothing when their clause says answered, settled, ruled or closed. (2) No agent deletes or moves a page holding the
+  kit's block, or the millwright's page (`rm`, a move away, `git rm`, the folder whole): retiring an agent is the
+  owner's command. (3) `factory apply kit` and `factory apply settings` file one letter to the vault, from `factory`,
+  naming the pages they re-rendered and asking it to commit them as they are; poked, since the watcher never serves
+  `factory`'s letters. (4) The millwright's pane says only whether it is idle: the poke's echo is no answer, and its sign
+  of life is a first read. (5) A search refused to the millwright says to name the files you need, or search a folder
+  that holds no secret. (6) The drill-down's lines are dashed into today, as the main chart's.
+- **K1 · The fence has no exception for the orchestrator.** It could write any other agent's `settings.json` and
+  `settings.local.json`, any page in the roots folder but its own, and a `CLAUDE.md` in another agent's repository. It
+  can't now: a settings file is `FENCE_FILES`, another agent's page and a `CLAUDE.md` in another agent's repository are
+  out of its lanes, by the Write tool, the Edit tool and Bash alike, and the refusal says where the change goes instead.
+  `OWN_ROOT` stays as it was (its own `CLAUDE.md` and its own page sit in its lanes otherwise, so folding it in would not
+  give the same result). **The hook directory:** the comment said the orchestrator might write it; it never could (the
+  exception passed only a settings file under another agent's repository), so the comment is corrected and nothing else
+  changes there. `orchestrator_exception`, its step and `other_repos` are gone.
+- **K2 · Where a change goes.** The orchestrator's Settings row is one rule: it writes no agent's settings, page or
+  rules, its own included. A setting (a model, a context window, a tool permission) or an agent's page: a letter to the
+  vault asking `a vault update`, which it lists for the owner, naming the agent and the `factory.toml` line; the owner
+  changes it and runs `factory apply settings`. A stale line in a repository's `CLAUDE.md`: a letter to `issues` asking
+  `a rules edit`. Starting sessions stays its. The sentence telling it to report a restart after changing an agent's
+  settings is gone with the right. The method page's row and `factory.toml.md` say the same.
+- **K3 · Mail between agents.** The Mail screen's panel "Who is waiting on whom" becomes a graph: every agent a node
+  (the owner and the millwright too; a design session only while it has a link, outlined dashed; a node with no link dim
+  and on the outside; the owner's node in the accent colour while anything waits on them), and a link from a sender to
+  a mailbox's agent while at least one letter between them is **open**: at the top of the mailbox, not answered, not
+  about a closed task. A link goes when its last letter is **filed or answered**; nothing is kept by time alone. Its
+  width grows with the count, to a cap, the count written beside it; an arrowhead for direction; mail both ways is two
+  links, bowed apart. A **dot** travels along a link while it holds an unread letter. **Red** when its oldest letter is
+  older than `monitor.mail_old_hours`, and a loop keeps its red. Letters older than `monitor.waiting_stale_days` stay
+  behind "show all". **Layout:** a small force simulation from places fixed by the roster's order (the vault, the
+  orchestrator and the inspector near the middle); it **settles**, then only a slow **drift** of a few pixels; a new or
+  changed link wakes it. A node the owner drags stays, remembered in this browser; "reset layout" forgets. Under
+  **reduced motion**, no drift and no dot. Tracing is v16.1's reducer, unchanged. **The strip** under the graph says
+  what is traced, each link's counts and ages, a link into the owner's mailbox linking to Mail. Under **720 px** the
+  panel shows **the list**, one row per link, the oldest first; a `graph | list` switch offers it on a desktop,
+  remembered. The collector's letters scan gains `mail_edges`: per pair the count, unread, read and owed, the oldest's
+  time and the oldest unread's, and each letter's time with two flags: **counts and times only**, no name, subject or
+  body. Plain SVG and the page's own JavaScript (`static/mailgraph-logic.js`), no library.
+
+### Defaults taken, each reversible
+
+- `monitor.mail_old_hours` 24.
+- The graph on a desktop, the list under 720 px; the switch's choice remembered per browser.
+- For the orchestrator there is **no default to undo**: the right is removed, not set.
+- The pages' letter to the vault comes from `factory`; the kit's own letters are no link in the graph.
+
+### Upgrading from v17.4
+
+1. `factory apply kit v17.5`, then `factory verify`.
+2. Restart the orchestrator (`factory restart orchestrator`, or its stem), so it reads its charter.
+3. Restart the monitor, for the mail graph.
 
 ## v17.4
 

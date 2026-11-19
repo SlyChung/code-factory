@@ -254,17 +254,17 @@ def prohibitions():
     W("symlink in tmp to own repo allowed", "indexer", os.path.join(TMP, "link_to_indexer", "f.md"), 0)
     W("symlink in tmp to sibling repo refused", "indexer", os.path.join(TMP, "link_to_inspector", "f.md"), 2, "OUT_OF_LANE")
     W("symlink named settings.json refused", "indexer", P("indexer/x/settings.json"), 2, "FENCE_FILES")
-    # orchestrator exception and carve-out
+    # v17.5 (K1): the orchestrator has no exception: no other agent's settings, rules or page
     o = "orchestrator"
     for a, repo in AGENTS.items():
         if a == o:
             continue
         for name in ("settings.json", "settings.local.json"):
-            W("orchestrator writes %s settings" % a, o, P(repo + "/.claude/" + name), 0)
-        W("orchestrator writes %s CLAUDE.md" % a, o, P(repo + "/CLAUDE.md"), 0)
-        B("orchestrator bash redirect to %s settings" % a, o, "echo {} > %s" % P(repo + "/.claude/settings.json"), 0)
+            W("orchestrator refused %s settings" % a, o, P(repo + "/.claude/" + name), 2, "FENCE_FILES")
+        W("orchestrator refused %s CLAUDE.md" % a, o, P(repo + "/CLAUDE.md"), 2, "OUT_OF_LANE")
+        B("orchestrator bash redirect to %s settings refused" % a, o, "echo {} > %s" % P(repo + "/.claude/settings.json"), 2, "FENCE_FILES")
         W("orchestrator does not write %s notes" % a, o, P(repo + "/notes.md"), 2, "OUT_OF_LANE")
-    W("orchestrator writes a root page", o, P(ROOTS + "/inspector.md"), 0)
+    W("orchestrator refused a root page", o, P(ROOTS + "/inspector.md"), 2, "OUT_OF_LANE")
     # its old right to change the fence is withdrawn (the BRIEF): the hook files are the owner's
     W("orchestrator refused the installed hook", o, P(HOOK_DIR + "/hook.py"), 2, "FENCE_FILES")
     W("orchestrator refused a file in the hook dir", o, P(HOOK_DIR + "/policy.json"), 2, "FENCE_FILES")
@@ -432,7 +432,7 @@ def tricks():
     W("crew out of its trade's lane", "indexer", P("inspector/notes.md"), 2, "OUT_OF_LANE", agent_id="sp1")
     W("crew settings refused", "indexer", P("indexer/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
     B("crew bash out of lane", "indexer", "echo x > %s" % P("inspector/x.md"), 2, "OUT_OF_LANE", agent_id="sp1")
-    W("subagent of orchestrator gets its privilege", "orchestrator", P("indexer/.claude/settings.json"), 0, agent_id="sp1")
+    W("subagent of orchestrator: no privilege either (v17.5)", "orchestrator", P("indexer/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
     W("subagent of orchestrator own root refused", "orchestrator", P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT", agent_id="sp1")
     W("crew of indexer gets no orchestrator privilege", "indexer", P("inspector/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
     got, err = drive("indexer", {"tool_name": "Write", "tool_input": {"file_path": P("inspector/x")}, "cwd": ROOT, "agent_id": "sp1"})
@@ -654,10 +654,10 @@ def daemons():
             B("refused bash rm in the other daemon's tree", a, "rm %s" % P(AGENTS[b] + "/notes.md"), 2, "OUT_OF_LANE")
             B("refused bash mv of the other daemon's file", a, "mv %s %s" % (P(AGENTS[b] + "/notes.md"), P(AGENTS[a] + "/taken.md")), 2, "OUT_OF_LANE")
             W("refused the other daemon's CLAUDE.md", a, P(AGENTS[b] + "/CLAUDE.md"), 2, "OUT_OF_LANE")
-        # nobody else gets into a daemon's repo either, and the orchestrator keeps exactly its privileges over it
+        # nobody else gets into a daemon's repo either, the orchestrator included (v17.5: no exception)
         W("another agent refused a write into the daemon's repo", "indexer", P(AGENTS[a] + "/notes.md"), 2, "OUT_OF_LANE")
-        W("orchestrator may write the daemon's CLAUDE.md", "orchestrator", P(AGENTS[a] + "/CLAUDE.md"), 0)
-        W("orchestrator may write the daemon's settings.json", "orchestrator", P(AGENTS[a] + "/.claude/settings.json"), 0)
+        W("orchestrator refused the daemon's CLAUDE.md", "orchestrator", P(AGENTS[a] + "/CLAUDE.md"), 2, "OUT_OF_LANE")
+        W("orchestrator refused the daemon's settings.json", "orchestrator", P(AGENTS[a] + "/.claude/settings.json"), 2, "FENCE_FILES")
         W("orchestrator refused the daemon's source files", "orchestrator", P(AGENTS[a] + "/notes.md"), 2, "OUT_OF_LANE")
         W("a letter to the daemon's mailbox, named for its stem", "indexer", P("correspondence/%s/new_letter.md" % a), 0)
         W("the daemon's own mailbox, named for its stem", a, P("correspondence/%s/letter.md" % a), 0)
@@ -926,8 +926,8 @@ def also_dirs():
         if other not in (owner, orch):
             X("another agent may not write the second directory", other, "site/SPEC.md", 2, "OUT_OF_LANE")
     X("the orchestrator may not write its code", orch, "site/src/x.py", 2, "OUT_OF_LANE")
-    X("the orchestrator may edit its settings", orch, "site/.claude/settings.json", 0)
-    X("the orchestrator may edit its CLAUDE.md", orch, "site/CLAUDE.md", 0)
+    X("the orchestrator may not edit its settings (v17.5)", orch, "site/.claude/settings.json", 2, "FENCE_FILES")
+    X("the orchestrator may not edit its CLAUDE.md (v17.5)", orch, "site/CLAUDE.md", 2, "OUT_OF_LANE")
     X("the owner may not write another agent's repository", owner, AGENTS["indexer"] + "/notes.md", 2, "OUT_OF_LANE")
     # without also_dirs the second directory is nobody's
     plain = write_config(os.path.join(SB, "no_also_dirs.toml"), agents={"builders": []})
@@ -969,9 +969,9 @@ def git_rm():
     B("plain rm -r of an ordinary folder allowed", a, "rm -r %s" % P(AGENTS["indexer"] + "/src"), 0)
     B("rm of a link to a folder removes only the link: allowed", a, "rm %s" % P(AGENTS["indexer"] + "/link_to_tmp"), 0)
     o = "orchestrator"
-    B("the orchestrator still may not remove another agent's .claude folder (out of lane, as before)", o,
-      "rm -r %s" % P(AGENTS["readers"] + "/.claude"), 2, "OUT_OF_LANE")
-    B("the orchestrator may still edit another agent's settings", o, "echo {} > %s" % P(AGENTS["readers"] + "/.claude/settings.json"), 0)
+    B("the orchestrator still may not remove another agent's .claude folder (its settings file, v17.5)", o,
+      "rm -r %s" % P(AGENTS["readers"] + "/.claude"), 2, "FENCE_FILES")
+    B("the orchestrator may not edit another agent's settings (v17.5)", o, "echo {} > %s" % P(AGENTS["readers"] + "/.claude/settings.json"), 2, "FENCE_FILES")
     B("the orchestrator may not remove a folder holding its own settings", o, "rm -r %s" % P(AGENTS["orchestrator"]), 2)
     B("a folder holding the hook directory refused", "vault", "rm -r %s" % P("_tools"), 2)
 
@@ -1001,7 +1001,7 @@ def managed():
     M("a working directory that drifted out of the repo does not change the agent", P(g), i + "/notes.md", 2, "OUT_OF_LANE", cwd=P(i))
     M("a working directory outside every repo does not unfence the agent", P(g), i + "/notes.md", 2, "OUT_OF_LANE", cwd=SB)
     M("the orchestrator is found too", P(AGENTS["orchestrator"]), AGENTS["orchestrator"] + "/notes.md", 0)
-    M("the orchestrator keeps its privilege over other roots", P(AGENTS["orchestrator"]), ROOTS + "/inspector.md", 0)
+    M("the orchestrator has no privilege over other roots (v17.5)", P(AGENTS["orchestrator"]), ROOTS + "/inspector.md", 2, "OUT_OF_LANE")
     M("a session in no lane passes through (the factory root, a design session)", ROOT, i + "/notes.md", 0)
     M("a session in no lane passes through (a directory elsewhere)", SB, i + "/notes.md", 0)
     M("a directory that only shares a repo's prefix is in no lane", P(g + "_other"), i + "/notes.md", 0)
@@ -1736,8 +1736,10 @@ def v17_4_root_block():
         expect(name + " [%s Write]" % agent, agent, "Write", {"file_path": path, "content": text}, code, rule)
 
     for a in (VAULT, "orchestrator"):
-        edit("v17.4 below the block, the project's text, is the vault's", a, bp, "The clock.", "The clock and its store.", 0)
-        write("v17.4 the page whole with the block as it is", a, bp, page + "\nMore.\n", 0)
+        # v17.5 (K1): the project's text is the vault's alone; the orchestrator has no lane on a page
+        ok, why = (0, None) if a == VAULT else (2, "OUT_OF_LANE")
+        edit("v17.4 below the block, the project's text, is the vault's", a, bp, "The clock.", "The clock and its store.", ok, why)
+        write("v17.4 the page whole with the block as it is", a, bp, page + "\nMore.\n", ok, why)
         edit("v17.4 the block is the kit's", a, bp, "release v17.4", "release v99", 2, "ROOT_BLOCK")
         write("v17.4 nor by a whole write", a, bp, page.replace("release v17.4", "release v99"), 2, "ROOT_BLOCK")
         edit("v17.4 a marker removed", a, bp, end + "\n", "", 2, "ROOT_BLOCK")
@@ -1795,10 +1797,83 @@ def v17_4_waiting():
     W("v17.4 a letter to issues stays at its top", "builders", P("correspondence/issues/2026-11-18-builders-y.md"), 0)
 
 
+def v17_5_page_delete():
+    """The review of #25 (item 2): an agent's delete or move of a page holding the kit's block is refused, and of the
+    millwright's page (its CLAUDE.md would import nothing, so it would run with no charter): retiring an agent is the
+    owner's command. A page with no block yet is the vault's as before."""
+    begin = "<!-- factory: the kit's block. The owner's commands write it; no agent edits these lines. -->"
+    end = "<!-- factory: end of the kit's block -->"
+    page = "# builders\n\n## This factory\n\n%s\n| **Kit** | `kit`, release v17.4 |\n%s\n\n## Own\n\nThe clock.\n" % (begin, end)
+    for stem in ("builders", "millwright"):
+        touch(ROOTS + "/%s.md" % stem, page.replace("builders", stem))
+    touch(ROOTS + "/readers.md", "# readers\n\nA page from before v17.4: no block yet.\n")
+    bp, mp, rp = P(ROOTS + "/builders.md"), P(ROOTS + "/millwright.md"), P(ROOTS + "/readers.md")
+    os.makedirs(P(VAULT_DIR + "/attic"), exist_ok=True)
+    for a in (VAULT, "orchestrator"):
+        B("v17.5 rm of a page holding the block", a, "rm %s" % bp, 2, "ROOT_BLOCK")
+        B("v17.5 nor a move away", a, "mv %s %s" % (bp, P(VAULT_DIR + "/attic/builders.md")), 2, "ROOT_BLOCK")
+        B("v17.5 nor git rm", a, "git -C %s rm -q %s" % (P(VAULT_DIR), bp), 2, "ROOT_BLOCK")
+        B("v17.5 nor the millwright's page", a, "rm -f %s" % mp, 2, "ROOT_BLOCK")
+        B("v17.5 nor its folder whole", a, "rm -rf %s" % P(ROOTS), 2, "ROOT_BLOCK")
+    B("v17.5 the millwright neither, its own page", "millwright", "rm %s" % mp, 2, "ROOT_BLOCK")
+    B("v17.5 a page with no block yet: the vault's, as before", VAULT, "mv %s %s" % (rp, P(VAULT_DIR + "/attic/readers.md")), 0)
+
+
+def v17_5_no_exception():
+    """v17.5 (K1, the owner's decision of 11-15): the orchestrator writes no other agent's settings, page or rules. Its
+    writes are judged as any agent's: another agent's settings.json and settings.local.json (FENCE_FILES), another
+    agent's page and a CLAUDE.md in another agent's repository (OUT_OF_LANE), each by the Write tool, the Edit tool and
+    a Bash redirect. The refusal says where the change goes instead. Its own lanes, the vault's page writes outside the
+    kit's block and the millwright's rules upkeep are unchanged."""
+    o = "orchestrator"
+    touch(ROOTS + "/inspector.md", "# inspector\n\nThe vault's text.\n")
+    for a, repo in AGENTS.items():
+        if a in (o, VAULT):
+            continue
+        for name in ("settings.json", "settings.local.json"):
+            touch(repo + "/.claude/" + name, "{}\n")
+            path = P(repo + "/.claude/" + name)
+            W("v17.5 another agent's %s" % name, o, path, 2, "FENCE_FILES")
+            expect("v17.5 another agent's %s [orchestrator Edit]" % name, o, "Edit",
+                   {"file_path": path, "old_string": "{}", "new_string": "{\"model\": \"x\"}"}, 2, "FENCE_FILES")
+            B("v17.5 another agent's %s" % name, o, "echo {} > %s" % path, 2, "FENCE_FILES")
+        touch(repo + "/CLAUDE.md", "@roots/%s.md\n\nA rule.\n" % a)
+        md = P(repo + "/CLAUDE.md")
+        W("v17.5 a CLAUDE.md in another agent's repository", o, md, 2, "OUT_OF_LANE")
+        expect("v17.5 a CLAUDE.md in another agent's repository [orchestrator Edit]", o, "Edit",
+               {"file_path": md, "old_string": "A rule.", "new_string": "Another."}, 2, "OUT_OF_LANE")
+        B("v17.5 a CLAUDE.md in another agent's repository", o, "echo x >> %s" % md, 2, "OUT_OF_LANE")
+    page = P(ROOTS + "/inspector.md")
+    W("v17.5 another agent's page", o, page, 2, "OUT_OF_LANE")
+    expect("v17.5 another agent's page [orchestrator Edit]", o, "Edit",
+           {"file_path": page, "old_string": "The vault's text.", "new_string": "Mine."}, 2, "OUT_OF_LANE")
+    B("v17.5 another agent's page", o, "echo x >> %s" % page, 2, "OUT_OF_LANE")
+    # the refusal says where the change goes
+    def says(name, path, words):
+        got, err = drive(o, {"tool_name": "Write", "tool_input": {"file_path": path, "content": "x"}, "cwd": ROOT,
+                             "scratchpad_dir": SCRATCH})
+        record(name + " [orchestrator Write]", got == 2 and all(w in err for w in words), "exit %s; %s" % (got, err))
+    says("v17.5 a setting goes to the vault, for factory.toml", P("readers/.claude/settings.json"),
+         ["a vault update", "factory.toml", "factory apply settings"])
+    says("v17.5 a page goes to the vault", page, ["a vault update"])
+    says("v17.5 a stale rule goes to issues", P("readers/CLAUDE.md"), ["a rules edit", "issues"])
+    # unchanged: its own lanes, the vault's page writes, the millwright's rules upkeep
+    W("v17.5 its own repository", o, P("orchestrator/notes.md"), 0)
+    W("v17.5 its own mailbox", o, P("correspondence/orchestrator/handled/x.md"), 0)
+    W("v17.5 a work order into a trade's mailbox", o, P("correspondence/readers/2026-11-18-orchestrator-clock-t2.md"), 0)
+    W("v17.5 its own CLAUDE.md still refused", o, P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT")
+    W("v17.5 its own page still refused", o, P(ROOTS + "/orchestrator.md"), 2, "OWN_ROOT")
+    W("v17.5 the vault writes another agent's page, outside the block, as before", VAULT, page, 0)
+    os.makedirs(P("builders/.git"), exist_ok=True)              # a crew repository: the upkeep lane's
+    touch("builders/CLAUDE.md", "@%s/builders.md\n\nA rule.\n" % P(ROOTS))
+    expect("v17.5 the millwright's rules edit, as before [millwright Edit]", "millwright", "Edit",
+           {"file_path": P("builders/CLAUDE.md"), "old_string": "A rule.", "new_string": "A rule, re-pointed."}, 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
