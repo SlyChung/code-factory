@@ -33,7 +33,7 @@ def git(cwd, *args):
     return subprocess.run(["git", "-C", cwd] + list(args), check=True, capture_output=True, text=True).stdout.strip()
 
 
-class Make(F.Vault):
+class Fixture(F.Vault):
     def setUp(self):
         super().setUp()
         self.edit(SPEC, "\n## The ledger posts each tick", TABLE + "\n## The ledger posts each tick")
@@ -56,6 +56,8 @@ class Make(F.Vault):
         with open(os.path.join(self.root, pkg, "names.json"), encoding="utf-8") as h:
             return json.load(h)
 
+
+class Make(Fixture):
     def test_the_file_s_shape(self):
         code, out = self.make(REF, "--into", os.path.join(self.root, PKG))
         self.assertEqual(code, 0, out)

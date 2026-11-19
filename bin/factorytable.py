@@ -148,7 +148,80 @@ def make(argv):
     return 0
 
 
-COMMANDS = {"make": make}
+def read_file(path):
+    """-> the generated file's fields, its digest checked: Bad when it is no JSON object, lacks a field, or its table
+    does not hash to its own source_digest."""
+    try:
+        with open(path, "rb") as h:
+            raw = h.read()
+        doc = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        raise Bad("%s is not a generated file: %s" % (path, e))
+    if not isinstance(doc, dict):
+        raise Bad("%s is not a generated file: not a JSON object" % path)
+    missing = [f for f in FIELDS if f not in doc]
+    if missing:
+        raise Bad("%s lacks %s" % (path, ", ".join(missing)))
+    if not isinstance(doc["table"], list) or not all(isinstance(r, dict) for r in doc["table"]):
+        raise Bad("%s: table is not a list of rows" % path)
+    if any(not isinstance(doc[f], str) for f in FIELDS[1:]):
+        raise Bad("%s: a source field is not text" % path)
+    if spectables.digest(doc["table"]) != doc["source_digest"]:
+        raise Bad("%s: its table does not hash to its source_digest (the file was changed after it was made)" % path)
+    return doc, raw
+
+
+def delivered(cfg, src):
+    """The file is in a delivered package: <mail>/<mailbox>/<package>/<file>, the package's cover letter beside it."""
+    import mailnames
+    mail = os.path.realpath(cfg.correspondence)
+    real = os.path.realpath(src)
+    folder = os.path.dirname(real)
+    if os.path.dirname(os.path.dirname(folder)) != mail or not mailnames.parse(os.path.basename(folder) + ".md"):
+        raise Refused("%s is not a file in a package (<mail folder>/<mailbox>/<YYYY-MM-DD-sender-slug>/<file>)" % src)
+    if not os.path.isfile(folder + ".md"):
+        raise Refused("%s.md, the package's cover letter, does not exist: the package is not delivered yet" % folder)
+    if not os.path.isfile(real):
+        raise Refused("%s is not a file" % src)
+    return real
+
+
+def install(argv):
+    if len(argv) != 2:
+        raise Refused(USAGE)
+    cfg = config()
+    import generated_record
+    src = delivered(cfg, argv[0])
+    doc, raw = read_file(src)
+    dest = os.path.realpath(argv[1])
+    if os.path.isdir(dest):
+        raise Refused("%s is a folder: name the file's path in the repository" % argv[1])
+    parent = os.path.dirname(dest)
+    r = subprocess.run(["git", "-C", parent, "rev-parse", "--show-toplevel"], capture_output=True, text=True) \
+        if os.path.isdir(parent) else None
+    if r is None or r.returncode != 0:
+        raise Refused("%s is not in a repository: install copies into the caller's own repository" % argv[1])
+    repository = os.path.realpath(r.stdout.strip())
+    try:
+        installed = generated_record.current(cfg)
+    except generated_record.Unreadable as e:
+        raise Refused("the record of installed files cannot be read (%s): nothing is installed until the owner repairs it" % e)
+    if os.path.lexists(dest) and dest not in installed:
+        raise Refused("%s exists and is not an installed generated file: install never writes over one" % dest)
+    tmp = "%s.install-%d" % (dest, os.getpid())
+    with open(tmp, "wb") as h:
+        h.write(raw)
+    os.replace(tmp, dest)
+    generated_record.append(cfg, {
+        "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "repository": repository,
+        "path": dest, "file": os.path.basename(src), "source_page": doc["source_page"],
+        "source_version": doc["source_version"], "source_digest": doc["source_digest"]})
+    print("installed %s (%s at %s, digest %s), recorded in %s" % (dest, doc["source_page"], doc["source_version"][:12],
+                                                                  doc["source_digest"][:12], generated_record.path(cfg)))
+    return 0
+
+
+COMMANDS = {"make": make, "install": install}
 
 
 def main(argv):
