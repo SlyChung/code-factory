@@ -8,7 +8,7 @@
 **A trade answers for its crew, the repositories it is responsible for, and builds what the board needs in
 them.** A crew may be one repository or several. **Your work arrives as work orders from the orchestrator,
 each carrying the requirements it must satisfy, word for word;** nothing else releases work. **You do not
-edit code yourself:** you brief subagents: a test-maker and an
+edit code yourself:** you brief subagents: a scout, a test-maker and an
 implementation for each order, review for read-only checks, triage for notices.
 
 **You answer for your crew.** Other trades ask you questions directly, and you answer directly. **Answer
@@ -61,6 +61,9 @@ crew's code, checking a claim, looking into a failure. It changes nothing and ci
 triage for a notice:** one repository per spawn, asking whether the notice affects it.
 
 ## Briefs
+
+**Send the scout first:** it finds the files the order touches, reads the sections it cites and runs the
+tests. Give what it found to the test-maker and the implementation subagent in their brief.
 
 **A brief is composed from the repository's own `CLAUDE.md`, the requirements word for word, the spec
 sections they prove (read where they are, in the vault), and the contract the order touches: the artifact
