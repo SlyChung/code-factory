@@ -79,8 +79,9 @@ accomplished, the vault opens the goal's tasks, and the orchestrator takes them 
 report, not a set of questions, in five parts:
 
 1. **Decided for you:** each reversible call since the last digest, with its decision ID and the section it shaped.
-2. **Setup waiting:** each run-request batch filed and not yet run, and anything else only he can do (a
-   `factory new`, a restart).
+2. **Setup waiting:** each run-request batch filed and not yet run, each goal's open owner steps (its `setup::`'s
+   `- owner:` items not ticked done, each with its ID), and anything else only he can do (a `factory new`, a
+   restart).
 3. **Built since yesterday:** the tasks the inspector confirmed done, and the goals ready for his sign-off.
 4. **Gaps found in the build:** each miss recorded, the task it parked, and what the vault did.
 5. **Mail nobody serves:** each `issues` letter older than 2 days, one line each (its name and age), and each letter
@@ -113,7 +114,12 @@ goes to him as before: it answers his own command; so does the millwright's morn
 
 - **When the goal opens,** one request per environment it lists, tagged `batch: <goal>-open`.
 - **When the goal's tasks are done,** the installs, tagged `batch: <goal>-close`. The inspector's runs of tests
-  that need the owner go in the close batch too.
+  that need the owner go in the close batch too. **A requirement waits on the owner (`owner run`) once its run request
+  is in the goal's close batch; a task is done when every requirement passes or waits on the owner; a goal is
+  accomplished only when none waits.**
+- **An owner step** (`- owner:` in `setup::`) is no run request: the digest lists it until the owner says it is
+  done, and the vault ticks it `· done <date>` by the same edit it makes to any board note. A task that waits on it
+  (`setup:<id>`) stays planned until then.
 - **A request outside a batch is a fault fix and says so:** `batch: fix`.
 - **A change of comments only never gets its own request:** it waits for the close batch, or is dropped when
   nothing else changes.

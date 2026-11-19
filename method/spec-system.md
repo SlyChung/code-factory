@@ -41,8 +41,7 @@ _roots/          every agent's overlay
 
 ## Writing the spec
 
-**The spec describes the finished system in the present tense,** like its manual. **It is the target, not a
-description of the code.**
+**The spec describes the finished system in the present tense,** like its manual: the target.
 
 **One capability per page, one fact in one place.** A page covers:
 
@@ -79,7 +78,7 @@ is quoted.
 ## Requirements and tests
 
 **A requirement is one sentence with one ID, testable as written, and names the section it proves.** Its ID
-is the task's plus `-r` and a number: `clock-t2-r1`. One that cannot be tested as written goes back to the vault.
+is the task's plus `-r` and a number: `clock-t2-r1`.
 
 **Every requirement becomes a test, tagged with its ID.** In Python, a marker:
 
@@ -130,7 +129,7 @@ has not landed; its rules are in `method/testing.md`.
 ```
 
 - **A result is one of** `passing`, `failing`, `pending` (on the pending list), `owner run` (waiting on the
-  owner's run) and `replaced by clock-t5-r1`. **The commit** is the one the result was read at.
+  owner's run: its task may be done, its goal not accomplished) and `replaced by clock-t5-r1`. **The commit** is the one the result was read at.
 
 ## The board
 
@@ -174,13 +173,14 @@ setup::
 - **A goal's requirements are system-level** and become integration tests.
 - **States:** `planned` until the phase before is signed off; `working` while any task is open;
   `ready for review` when the inspector reports its own requirements pass; `accomplished` when the owner signs it off.
-- **The owner signs off every phase** before the next opens.
 - **`reviewed::`** is the day the owner signed off the goal's readiness review; **a goal opens only when its review
   passes** (`factory check vault --ready`, `method/working-with-the-owner.md`).
 - **`setup::`** lists what the goal's repositories need on the machine, one item each: `- environment: <repository>`
   (from its own pins), `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
-  `- promotion: <ENV> · <repository>`; `setup:: none` when there is nothing. The trades file it in two batches of
-  run requests, their shape checked by `factory check vault`.
+  `- promotion: <ENV> · <repository>`, and `- owner: <what the owner does> · <a short id>` for a step no command does,
+  ticked `· done <date>`; `setup:: none` when there is nothing. The trades file the rest in two
+  batches of run requests. **A task's `waits_for` may name one as `setup:<id>`:** the task stays planned until
+  it is ticked.
 
 ### Tasks and chores
 
@@ -234,11 +234,11 @@ tags: [task]
 | a question or a run request blocks it | claimed | held | orchestrator |
 | the block is answered | held | claimed | orchestrator |
 | all its orders finished | claimed | proposed done | orchestrator |
-| every requirement proven | proposed done | done | inspector |
+| every requirement passes or waits on the owner | proposed done | done | inspector |
 | not proven, with the reasons | proposed done | open | inspector |
 
 **Every report is one letter to the vault.** On `done`, the vault marks the sections built and folds in their
-pending callouts: that is how the manual grows. **A requirement that breaks after done,** and was not
+pending callouts. **A requirement that breaks after done,** and was not
 replaced, becomes a task to restore it; **an untagged test**, a task to tag or remove it; **drift**, code doing
 something the spec doesn't explain, goes in the vault's digest with its default: spec it, or remove it.
 
