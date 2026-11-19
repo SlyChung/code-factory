@@ -1,0 +1,169 @@
+"""factorytable.py -- v17.7: `factory table make | install | check`, a spec table reaching a repository as a generated
+file (method/generated-files.md). Standard library only.
+
+    factory table make <page>#^<id> --into <package folder>    the orchestrator: the file, into an unsent package
+    factory table install <file in the package> <destination>  a trade: the file, byte for byte, into its repository
+    factory table check <installed file>                       the inspector: untouched, from the spec, current
+
+Exit codes as the vault check's: 0 done, 1 the table or the file is not what it should be, 2 refused (nothing changed).
+"""
+import datetime
+import json
+import os
+import subprocess
+import sys
+
+BIN = os.path.dirname(os.path.realpath(__file__))
+KIT = os.path.dirname(BIN)
+for _p in (BIN, os.path.join(KIT, "hooks")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+import spectables  # noqa: E402
+
+FIELDS = ("table", "source_page", "source_version", "source_digest", "generated_at")
+SPECS = "Specs"
+RECORD = "generated-files.jsonl"
+USAGE = """usage: factory table make <page>#^<id> --into <package folder>
+       factory table install <file in the package> <destination>
+       factory table check <installed file>"""
+
+
+class Refused(Exception):
+    """Exit 2: nothing changed."""
+
+
+class Bad(Exception):
+    """Exit 1: the table or the file is not what it should be."""
+
+
+def config():
+    import factory_config
+    return factory_config.load()
+
+
+def git(cwd, *args, check=True):
+    r = subprocess.run(["git", "-C", cwd] + list(args), capture_output=True)
+    if check and r.returncode != 0:
+        raise Refused("git %s: %s" % (" ".join(args[:2]), r.stderr.decode("utf-8", "replace").strip() or "failed"))
+    return r
+
+
+def refused_page(rel, roots_dir):
+    """True for a vault path `make` and `check` never read: outside Specs/, the agents' pages' folder, a never-served
+    folder or name."""
+    import never_served
+    parts = rel.split("/")
+    if parts[0] != SPECS or len(parts) < 2:
+        return True
+    if roots_dir in parts or any(p in never_served.NEVER_DIRS for p in parts[:-1]):
+        return True
+    return never_served.secret_name(parts[-1]) or never_served.secret_name(parts[-1][:-3] if parts[-1].endswith(".md") else parts[-1])
+
+
+def page_at(cfg, version, title):
+    """-> (the page's path in the vault, its text) at a commit, found by title under Specs/; Refused when there is none,
+    or more than one, or the path is refused."""
+    vault = cfg.vault_dir
+    listed = git(vault, "ls-tree", "-r", "--name-only", version, "--", SPECS).stdout.decode("utf-8", "replace").split("\n")
+    found = [p for p in listed if p.endswith("/" + title + ".md")]
+    if not found:
+        raise Refused("no spec page %r under %s/ at %s" % (title, SPECS, version[:12]))
+    if len(found) > 1:
+        raise Refused("%d spec pages are titled %r: %s" % (len(found), title, ", ".join(found)))
+    rel = found[0]
+    if refused_page(rel, cfg.layout["roots_dir"]):
+        raise Refused("%s is not a page `factory table` reads" % rel)
+    r = git(vault, "show", "%s:%s" % (version, rel), check=False)
+    if r.returncode != 0:
+        raise Bad("%s cannot be read at %s" % (rel, version[:12]))
+    return rel, r.stdout.decode("utf-8")
+
+
+def ref_of(text):
+    """`The Tick Clock#^names-table` -> (title, block)."""
+    page, sep, block = text.partition("#^")
+    if not sep or not page.strip() or not block.strip():
+        raise Refused("name the table as <page>#^<block-id>, as a task's tables: link does: %r" % text)
+    return page.strip(), block.strip()
+
+
+def table_of(lines, mark):
+    try:
+        header, rows = spectables.table_above(lines, mark)
+    except spectables.NoTable:
+        raise Bad("generates:: %s (line %d): no table directly above it" % (mark["name"], mark["line"]))
+    except spectables.Unusable as e:
+        raise Bad("the table generating %s: line %d: %s" % (mark["name"], e.line, e.why))
+    return spectables.canonical(header, rows)
+
+
+def package_folder(cfg, into):
+    """The package folder `make` may write into: <mail>/<mailbox>/<letter-shaped name>/, whose cover letter
+    (<name>.md beside it) does not exist yet."""
+    import mailnames
+    mail = os.path.realpath(cfg.correspondence)
+    folder = os.path.realpath(into)
+    box = os.path.dirname(folder)
+    if os.path.dirname(box) != mail or not mailnames.parse(os.path.basename(folder) + ".md"):
+        raise Refused("%s is not a package folder: make writes only into <mail folder>/<mailbox>/<YYYY-MM-DD-sender-slug>/"
+                      % into)
+    if not os.path.isdir(box):
+        raise Refused("%s is not a package folder: no mailbox %s" % (into, os.path.basename(box)))
+    if os.path.lexists(folder + ".md"):
+        raise Refused("%s.md, its cover letter, exists: the package is sent and closed to everyone" % folder)
+    if os.path.lexists(folder) and not os.path.isdir(folder):
+        raise Refused("%s is not a package folder" % into)
+    return folder
+
+
+def make(argv):
+    if len(argv) != 3 or argv[1] != "--into":
+        raise Refused(USAGE)
+    title, block = ref_of(argv[0])
+    cfg = config()
+    vault = cfg.vault_dir
+    version = git(vault, "rev-parse", "HEAD").stdout.decode().strip()
+    rel, text = page_at(cfg, version, title)
+    if git(vault, "status", "--porcelain", "--", rel).stdout.strip():
+        raise Refused("%s has uncommitted changes: commit it first, so the commit stamped holds what is read" % rel)
+    lines = text.split("\n")
+    mark = spectables.find(lines, block)
+    if mark is None:
+        raise Refused("%s has no generates:: mark ^%s" % (rel, block))
+    if not spectables.name_ok(mark["name"]):
+        raise Bad("generates:: %s (line %d): not a plain file name ending .json" % (mark["name"], mark["line"]))
+    table = table_of(lines, mark)
+    folder = package_folder(cfg, argv[2])
+    path = os.path.join(folder, mark["name"])
+    if os.path.lexists(path):
+        raise Refused("%s is there already: make never writes over a file" % path)
+    doc = {"table": table, "source_page": title, "source_version": version, "source_digest": spectables.digest(table),
+           "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    os.makedirs(folder, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as h:
+        h.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+    print("made %s: %d row%s from %s at %s, digest %s" % (path, len(table), "" if len(table) == 1 else "s", title,
+                                                          version[:12], doc["source_digest"][:12]))
+    return 0
+
+
+COMMANDS = {"make": make}
+
+
+def main(argv):
+    if not argv or argv[0] not in COMMANDS:
+        print(USAGE, file=sys.stderr)
+        return 2
+    try:
+        return COMMANDS[argv[0]](argv[1:])
+    except Refused as e:
+        print("factory table %s: refused: %s" % (argv[0], e), file=sys.stderr)
+        return 2
+    except Bad as e:
+        print("factory table %s: %s" % (argv[0], e), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

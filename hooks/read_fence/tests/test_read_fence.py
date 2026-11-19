@@ -268,6 +268,18 @@ class TheVaultRunsTheVaultCheck(ReadFence):
                 self.assertEqual(code, 2, command)
 
 
+class TheVaultMakesNoGeneratedFile(ReadFence):
+    """v17.7 (K2): `factory table` is the orchestrator's, the trade's and the inspector's; the vault runs one program, the
+    vault check, so every `factory table` command is refused it, by either name."""
+
+    def test_v17_7_every_table_command_is_refused(self):
+        for cmd in ("factory table make 'Clock#^names-table' --into %s" % self.P("mail/shop/2026-11-20-vault-x"),
+                    "factory table install names.json %s" % self.P("vault/names.json"),
+                    "factory table check %s" % self.P("vault/names.json")):
+            with self.subTest(cmd=cmd):
+                self.refused("vault", "Bash", {"command": cmd}, "VAULT_BASH")
+
+
 class TheVaultRunsItsCommandsByName(ReadFence):
     """v12, found on the way: the scanner gave a command by its base name, so `Specs/cat` passed as `cat`. The vault
     may copy a shell under an allowed name (cp keeps the mode) and run a script with it; a command runs by name only."""
