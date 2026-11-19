@@ -115,7 +115,7 @@ job.**
 same name with `.md`, at the mailbox root.** The drain hook lists the root: **a cover letter inside the
 folder is part of the package; one at the root is the delivery.** Before the cover letter exists, the
 sender may add files, and nobody overwrites or deletes one. **Once it exists, the package is closed to
-everyone.** Nobody adds to another's package. A correction is a new letter.
+everyone.** Nobody adds to another's package. A correction is a new letter. A generated file travels this way: `method/generated-files.md`.
 
 ## Replying
 

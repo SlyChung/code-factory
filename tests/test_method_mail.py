@@ -309,6 +309,18 @@ class TestDraft3(unittest.TestCase):
             with self.subTest(page=rel):
                 self.assertNotRegex(text, r"(?i)orchestrator, vault|both inboxes")
 
+    def test_v17_7_a_work_order_lists_its_generated_files(self):
+        """v17.7 (K3): an order whose task names a marked table is a package; the work order is its cover letter and
+        lists each file with its source_page, source_version and source_digest, or "none". The 400-word cap stays."""
+        text = (MAIL / "templates" / "work-order.md").read_text()
+        flat = " ".join(text.replace("**", "").split())
+        self.assertIn("Generated files:", flat)
+        for needle in ("source_page", "source_version", "source_digest", '"none"', "factory table make",
+                       "method/generated-files.md"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, flat)
+        self.assertIn("400 words at most", flat)
+
     def test_a_work_package_is_a_work_order_only(self):
         text = self.page("mail/PROTOCOL.md")
         table = text.split("### Asking for", 1)[1].split("###", 1)[0]

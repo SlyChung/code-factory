@@ -344,6 +344,18 @@ class TestFinished(DrainCase):
         self.assertIn("2026-11-01-vault-broadcast.md · a notice: awareness, no action", notices)
         self.assertNotIn("unread or not", notices, "a notice is never filed unread")
 
+    def test_v17_7_a_package_holding_a_generated_file_is_delivered_by_its_cover_letter(self):
+        # v17.7 (K3): the drain lists the root: the cover letter is the delivery; the file inside is part of the package
+        f = self.factory()
+        cover = f.letter("2026-11-01-orchestrator-clock-t2-names.md",
+                         "**From:** orchestrator\n**Asking for:** a work package: the tests stage\n")
+        os.makedirs(cover[:-3])
+        f.letter("names.json", '{"table": []}\n', folder=cover[:-3])
+        code, err = f.run()
+        self.assertEqual(code, 2, err)
+        self.assertIn("2026-11-01-orchestrator-clock-t2-names.md", err)
+        self.assertNotIn("names.json", err)
+
     def test_a_cover_letter_beside_its_package_is_not_listed(self):
         # the review of #22, item 4: filed, it would leave its package folder looking undelivered
         f = self.factory()
