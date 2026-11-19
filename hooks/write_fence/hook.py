@@ -40,6 +40,7 @@ BASH_SCAN_PIN = "13d283324d9527f8"
 RULES = {
     "FAIL_CLOSED": "the fence could not decide (bad stdin, policy, import, or a bug): it refuses",
     "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), the hook directory, factory.toml or the update window (the millwright excepted for what an open update window lists; v17.5: the orchestrator has no exception)",
+    "SUBAGENT_WRITES": "the read-only subagents (the scout, the vault's reader and second reader) write nothing: no Write or Edit, and no Bash command that writes; the hook input's agent_type names the subagent (v17.6)",
     "OWN_ROOT": "the orchestrator never writes its own root, its own .claude/ or its own root page",
     "OUT_OF_LANE": "an agent writes only its own repo, its own mailbox, letters into inboxes, broadcasts and working files",
     "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
@@ -65,6 +66,7 @@ EMERGENCY = "an emergency"
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
 WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 WRITE_OPS = ("write", "create", "modify", "delete")
+READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader")    # v17.6: named in the hook input's agent_type
 WITHDRAWN = "withdrawn"      # v16.8 (K6): <runs>/withdrawn/, a requester's own waiting requests, withdrawn
 
 
@@ -408,6 +410,7 @@ class Fence:
     def judge_payload(self, payload):
         tool = payload.get("tool_name")
         inp = payload.get("tool_input")
+        self.judge_read_only_subagent(payload.get("agent_type"), tool, inp)
         if tool in WRITERS:
             if not isinstance(inp, dict):
                 raise Refusal("FAIL_CLOSED", "tool_input of a %s call is not an object" % tool)
@@ -430,6 +433,25 @@ class Fence:
             if not isinstance(inp, dict) or not isinstance(inp.get("command"), str):
                 raise Refusal("FAIL_CLOSED", "a Bash call carries no command text")
             self.judge_bash(inp["command"])
+
+    def judge_read_only_subagent(self, sub, tool, inp):
+        """v17.6 (K1, K2): a read-only subagent writes nothing. The hook input names it (`agent_type`, inside a subagent);
+        its lanes are its parent's otherwise, as a crew's are."""
+        if sub not in READ_ONLY_SUBAGENTS:
+            return
+        if tool in WRITERS:
+            raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent; lane missed: none, it reports what it found to its "
+                          "parent, which writes" % sub)
+        if tool != "Bash" or not isinstance(inp, dict) or not isinstance(inp.get("command"), str):
+            return
+        bs = sys.modules["bash_scan"]
+        try:
+            scan = bs.scan_command(inp["command"], self.cwd, self.home, self.tmp)
+        except bs.Unparsable as problem:
+            raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
+        if any(a.operation in WRITE_OPS for a in scan.accesses) or any(u.operation in WRITE_OPS for u in scan.unresolved):
+            raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and the command writes; lane missed: none, it reads, "
+                          "searches and runs, and reports to its parent" % sub)
 
     def judge_git_config(self, scan):
         """git config is the factory's: no git config write, no -c or --config-env, no GIT_CONFIG_*, GIT_DIR, GIT_WORK_TREE

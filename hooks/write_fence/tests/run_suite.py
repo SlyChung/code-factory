@@ -147,12 +147,15 @@ def record(name, ok, detail=""):
         failures.append(name + (" :: " + detail.strip().replace("\n", " | ")[:200] if detail else ""))
 
 
-def expect(name, agent, tool, tool_input, code, rule=None, cwd=None, scratch=True, agent_id=None, stdin=None, hook=None, config=CONFIG):
+def expect(name, agent, tool, tool_input, code, rule=None, cwd=None, scratch=True, agent_id=None, stdin=None, hook=None, config=CONFIG,
+           agent_type=None):
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": cwd or ROOT}
     if scratch:
         payload["scratchpad_dir"] = SCRATCH
     if agent_id:
         payload["agent_id"] = agent_id
+    if agent_type:                     # v17.6: the subagent's name, as the hook input carries it inside one
+        payload["agent_type"] = agent_type
     got, err = drive(agent, payload if stdin is None else stdin, hook=hook, config=config)
     ok = got == code
     if ok and code == 2:
@@ -1870,10 +1873,28 @@ def v17_5_no_exception():
            {"file_path": P("builders/CLAUDE.md"), "old_string": "A rule.", "new_string": "A rule, re-pointed."}, 0)
 
 
+
+def v17_6_subagents():
+    """v17.6 (K1, K2): the read-only subagents write nothing: the scout (a trade's, the inspector's) and the vault's
+    reader and second reader, named by the hook input's agent_type. No Write or Edit, no Bash command that writes; a
+    search and a test run are theirs. Any other subagent is held as its parent: the vault's as the vault."""
+    sub = dict(agent_id="sa1")
+    for parent, kind, path in (("builders", "scout", P("builders/notes.md")), ("inspector", "scout", P("inspector/x.md")),
+                               (VAULT, "reader", P(VAULT_DIR + "/Spec/a.md")), (VAULT, "second-reader", P(VAULT_DIR + "/Spec/b.md"))):
+        W("v17.6 a %s writes nothing" % kind, parent, path, 2, "SUBAGENT_WRITES", agent_type=kind, **sub)
+        expect("v17.6 nor edits [%s %s Edit]" % (parent, kind), parent, "Edit",
+               {"file_path": path, "old_string": "a", "new_string": "b"}, 2, "SUBAGENT_WRITES", agent_type=kind, **sub)
+        B("v17.6 nor writes by Bash (%s)" % kind, parent, "echo x > %s" % path, 2, "SUBAGENT_WRITES", agent_type=kind, **sub)
+        B("v17.6 a search is its own (%s)" % kind, parent, "grep -rn needle %s" % os.path.dirname(path), 0, agent_type=kind, **sub)
+    B("v17.6 the scout runs the suite", "builders", "python3 -m pytest -q", 0, agent_type="scout", cwd=P("builders"), **sub)
+    W("v17.6 the test-maker still writes its tests", "builders", P("builders/tests/test_x.py"), 0, agent_type="test-maker", **sub)
+    W("v17.6 the vault's subagent is held as the vault: its page", VAULT, P(VAULT_DIR + "/Spec/c.md"), 0, **sub)
+    W("v17.6 and refused a component repository, as the vault", VAULT, P("builders/x.md"), 2, "OUT_OF_LANE", **sub)
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

@@ -62,8 +62,8 @@ class ReadFence(unittest.TestCase):
     def P(self, rel):
         return os.path.join(self.root, rel)
 
-    def run_hook(self, agent, tool, tool_input, cwd=None, args=None, stdin=None, env=None):
-        payload = {"tool_name": tool, "tool_input": tool_input, "cwd": cwd or self.dir_of(agent)}
+    def run_hook(self, agent, tool, tool_input, cwd=None, args=None, stdin=None, env=None, extra=None):
+        payload = dict({"tool_name": tool, "tool_input": tool_input, "cwd": cwd or self.dir_of(agent)}, **(extra or {}))
         argv = [sys.executable, HOOK] + (args if args is not None else ["--agent", agent]) + ["--config", self.toml]
         r = subprocess.run(argv, input=stdin if stdin is not None else json.dumps(payload), capture_output=True, text=True,
                            env=dict(os.environ, HOME=self.sb, **(env or {})), timeout=60)
@@ -93,6 +93,16 @@ class TheVaultReadsNoCode(ReadFence):
         self.allowed("vault", "Grep", {"pattern": "x", "path": self.P("vault")})
         self.allowed("vault", "Glob", {"pattern": "**/*.md"})
         self.allowed("vault", "Glob", {"pattern": "*.md", "path": self.P("mail")})
+
+    def test_v17_6_its_subagents_are_held_as_the_vault(self):
+        """v17.6 (K1): the vault's reader and second reader read what the vault reads, no more: a call inside one
+        carries agent_id and agent_type, and the hook still judges it as the vault's."""
+        for kind in ("reader", "second-reader"):
+            sub = {"agent_id": "sa1", "agent_type": kind}
+            with self.subTest(kind=kind):
+                self.allowed("vault", "Read", {"file_path": self.P("vault/Specs/Clock.md")}, extra=sub)
+                self.refused("vault", "Read", {"file_path": self.P("shop/app.py")}, "CODE_BLIND", extra=sub)
+                self.refused("vault", "Grep", {"pattern": "x", "path": self.P("shop")}, "CODE_BLIND", extra=sub)
 
     def test_the_file_tools_on_a_crew_s_repository(self):
         for path in ("shop/app.py", "shop/tests/test_app.py", "site/index.html", "lib/store/db.py"):
