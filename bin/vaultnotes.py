@@ -123,7 +123,7 @@ def _list(value):
     return items
 
 
-LISTS = ("after", "spec", "builds", "waits_for", "orders", "replaces", "holds", "tags")
+LISTS = ("after", "spec", "builds", "waits_for", "orders", "replaces", "holds", "tags", "tables")   # tables: v17.7
 
 
 def front_matter(text):
@@ -320,8 +320,12 @@ def parse_task(text, nid):
     replaces = [_scalar(r) for r in props.get("replaces", [])]
     if any(not REQ_ID_RE.fullmatch(r) for r in replaces):
         raise Malformed("replaces holds something that is not a requirement ID")
+    tables = []                                 # v17.7 (K1): the marked tables whose files the task's orders carry
+    for t in props.get("tables", []):
+        page, block = link(t)
+        tables.append({"page": page, "block": block})
     title, reqs = title_and_requirements(body, nid)
-    return {"id": nid, "type": kind, "title": title, "goal": board_id(props["goal"]), "builds": builds,
+    return {"id": nid, "type": kind, "tables": tables, "title": title, "goal": board_id(props["goal"]), "builds": builds,
             "component": props.get("component") or None, "waits_for": [board_id(w) for w in props.get("waits_for", [])],
             "rank": rank, "state": state, "orders": [_scalar(o) for o in props.get("orders", [])], "replaces": replaces,
             "requirements": reqs}
