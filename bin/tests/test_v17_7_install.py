@@ -26,7 +26,7 @@ import test_v17_7_make as M  # noqa: E402
 PKG = M.PKG
 
 
-class Install(M.Fixture):
+class InstallFixture(M.Fixture):
     def setUp(self):
         super().setUp()
         self.assertEqual(self.make(M.REF, "--into", os.path.join(self.root, PKG))[0], 0)
@@ -49,6 +49,8 @@ class Install(M.Fixture):
         import generated_record
         return generated_record.rows(self.config())
 
+
+class Install(InstallFixture):
     def test_copies_the_bytes_and_records_it(self):
         code, out = self.install()
         self.assertEqual(code, 0, out)

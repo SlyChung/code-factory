@@ -221,7 +221,64 @@ def install(argv):
     return 0
 
 
-COMMANDS = {"make": make, "install": install}
+def marks_with(lines, digest):
+    """-> the marks on a page whose table hashes to digest (any table the check cannot read is skipped)."""
+    out = []
+    for m in spectables.marks(lines):
+        try:
+            table = spectables.canonical(*spectables.table_above(lines, m))
+        except (spectables.NoTable, spectables.Unusable):
+            continue
+        if spectables.digest(table) == digest:
+            out.append(m)
+    return out
+
+
+def check(argv):
+    """untouched, from the spec, current. The file names no mark (the brief's five fields), so the mark is the one on
+    source_page, at source_version, whose table has the file's digest; current compares that mark's table today."""
+    if len(argv) != 1:
+        raise Refused(USAGE)
+    cfg = config()
+    path = argv[0]
+    try:
+        with open(path, "rb") as h:
+            doc = json.loads(h.read().decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        raise Bad("%s is not a generated file: %s" % (path, e))
+    missing = [f for f in FIELDS if not isinstance(doc, dict) or f not in doc]
+    if missing:
+        raise Bad("%s is not a generated file: it lacks %s" % (path, ", ".join(missing)))
+    untouched = isinstance(doc["table"], list) and spectables.digest(doc["table"]) == doc["source_digest"]
+    vault = cfg.vault_dir
+    version = str(doc["source_version"])
+    if git(vault, "cat-file", "-e", version + "^{commit}", check=False).returncode != 0:
+        print("untouched: %s" % ("yes" if untouched else "no: its table does not hash to its source_digest"))
+        raise Bad("from the spec: no: the vault's repository does not hold %s" % version)
+    rel, text = page_at(cfg, version, str(doc["source_page"]))
+    found = marks_with(text.split("\n"), doc["source_digest"])
+    head = git(vault, "rev-parse", "HEAD").stdout.decode().strip()
+    lines = ["untouched: %s" % ("yes" if untouched else "no: its table does not hash to its source_digest"),
+             "from the spec: %s" % ("yes: ^%s on %s at %s" % (found[0]["block"], rel, version[:12]) if found else
+                                    "no: no marked table on %s at %s has the digest %s" % (rel, version[:12],
+                                                                                         doc["source_digest"][:12]))]
+    if found:
+        try:
+            _, today = page_at(cfg, head, str(doc["source_page"]))
+            now = spectables.find(today.split("\n"), found[0]["block"])
+            same = bool(now) and found[0]["block"] in [m["block"] for m in marks_with(today.split("\n"), doc["source_digest"])]
+            lines.append("current: %s" % ("yes" if same else
+                                          "no: the table at ^%s has changed since (the vault owes a task)" % found[0]["block"]
+                                          if now else "no: the mark ^%s is gone from the page" % found[0]["block"]))
+        except Refused as e:
+            lines.append("current: no: %s" % e)
+    else:
+        lines.append("current: not known (no mark to compare)")
+    print("\n".join(lines))
+    return 0 if untouched and found else 1
+
+
+COMMANDS = {"make": make, "install": install, "check": check}
 
 
 def main(argv):
