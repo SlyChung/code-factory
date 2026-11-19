@@ -701,7 +701,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 .mg-ah path { fill: var(--muted); }
 .mg-ah.r path { fill: var(--bad); }
 .mg-ah.on path { fill: var(--fg); }
-.mg-c { font: 600 11px var(--font-mono); fill: var(--muted); text-anchor: middle; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.mg-c { font: 600 11px var(--font-mono); fill: var(--muted); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .mg-c.red { fill: var(--bad); }
 .mg-dot { fill: var(--good); pointer-events: none; }
 .mg-svg.tracing .mg-n:not(.on), .mg-svg.tracing .mg-l:not(.on), .mg-svg.tracing .mg-c:not(.on), .mg-svg.tracing .mg-dot { opacity: .18; }
@@ -712,6 +712,11 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 .wrow.red { color: var(--bad); }
 .wrow .wr { color: inherit; }
 @media (prefers-reduced-motion: reduce) { .mg-dot { display: none; } }
+@media (max-width: 720px) {
+  .mg-list .wrow { flex-wrap: wrap; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  .mg-list .wrow .l { flex: 1 0 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .mg-list .wrow .r { margin-left: auto; }
+}
 @media (max-width: 820px) {
   .row.has-aw { grid-template-areas: "state age" "name name" "aw aw" "task task" "tool ctx"; }
   .row.has-aw .c-state { grid-row: auto; }

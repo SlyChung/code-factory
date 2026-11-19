@@ -236,6 +236,14 @@
     return { d: "M" + r1(x1) + " " + r1(y1) + " Q" + r1(cx) + " " + r1(cy) + " " + r1(x2) + " " + r1(y2),
       x1: x1, y1: y1, cx: cx, cy: cy, x2: x2, y2: y2, mx: 0.25 * x1 + 0.5 * cx + 0.25 * x2, my: 0.25 * y1 + 0.5 * cy + 0.25 * y2 };
   }
+  // The review of #26 (item 5): where a link's count sits: beside the middle of its path, half the link's width plus
+  // COUNT_GAP px off it, on the side away from its bow, so neither the stroke nor the travelling dot covers it.
+  var COUNT_GAP = 7;
+  function countAt(p, width) {
+    var mid = along(p, 0.5), dx = p.x2 - p.x1, dy = p.y2 - p.y1, d = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+    var off = (width || 0) / 2 + COUNT_GAP;
+    return { x: mid.x + dy / d * off, y: mid.y - dx / d * off };
+  }
   // the dot's place at u (0..1) along a link's path
   function along(p, u) {
     var v = 1 - u;
@@ -309,7 +317,7 @@
 
   var api = { graph: graph, dot: dot, linkWidth: linkWidth, WIDTH: WIDTH, height: height, initialPlaces: initialPlaces,
     start: start, step: step, settle: settle, places: places, drift: drift, DRIFT: DRIFT, signature: signature, wakes: wakes,
-    linkPath: linkPath, along: along, strip: strip, stripText: stripText, listRows: listRows, head: head, age: age,
+    linkPath: linkPath, along: along, countAt: countAt, COUNT_GAP: COUNT_GAP, strip: strip, stripText: stripText, listRows: listRows, head: head, age: age,
     view: view, loadView: loadView, saveView: saveView, loadPlaces: loadPlaces, savePlace: savePlace, resetPlaces: resetPlaces,
     VIEW_KEY: VIEW_KEY, PLACES_KEY: PLACES_KEY, LIST_BELOW: LIST_BELOW, R: R };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

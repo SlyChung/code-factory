@@ -1824,7 +1824,9 @@
     Array.prototype.forEach.call(g.links.children, function (d) { var p = paths[d._key]; if (p) attr(d, "d", p.d); });
     Array.prototype.forEach.call(g.counts.children, function (d, i) {
       var l = gr.links[i], p = l && paths[l.key];
-      if (p) { attr(d, "x", p.mx.toFixed(1)); attr(d, "y", (p.my - 4).toFixed(1)); }
+      if (!p) return;
+      var c = MG.countAt(p, l.width);           // the review of #26 (item 5): off the stroke and the dot's path
+      attr(d, "x", c.x.toFixed(1)); attr(d, "y", c.y.toFixed(1));
     });
     Array.prototype.forEach.call(g.dots.children, function (d, i) {
       var p = paths[d._key];
