@@ -314,6 +314,35 @@ class V14Tests(Mailroom):
         m = self.with_toml('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
         self.assertEqual(m.CONFIG.projects["toyworks"].poke_map["issues"], "toyworks-wright")
 
+    def running_tmux(self):
+        with open(self.tmux, "w") as h:   # every session runs; every call logged
+            h.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> \"%s/tmux.log\"\nexit 0\n" % self.tmp)
+
+    def typed(self):
+        with open(os.path.join(self.tmp, "tmux.log")) as h:
+            return h.read()
+
+    def test_v17_6_a_letter_to_issues_pokes_the_millwright_s_session(self):
+        """v17.6 (K5): the poke resolves a mailbox to the session of the agent that owns it (config.mailbox() read
+        backwards), end to end: never a session named `issues`."""
+        os.makedirs(os.path.join(self.root, "correspondence", "issues", "handled"))
+        self.running_tmux()
+        m = self.with_toml('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
+        sent = m.send_letter("toyworks", "claude_design", "issues", "Stale line", "a rules edit: the line", "x")
+        self.assertEqual(sent["filed"][0]["poke"], "poked tmux:toyworks-wright")
+        self.assertIn("send-keys -t toyworks-wright -l New mail: ", self.typed())
+        self.assertNotIn("issues -l", self.typed())
+
+    def test_v17_6_an_agent_s_own_mailbox_unchanged_and_a_design_session_not_poked(self):
+        self.running_tmux()
+        m = self.with_toml('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
+        sent = m.send_letter("toyworks", "owner", "builders", "Hello", "a reply", "x")
+        self.assertEqual(sent["filed"][0]["poke"], "poked tmux:toyworks-builders")
+        sent = m.send_letter("toyworks", "owner", "claude_design", "Hello", "a reply", "x")
+        self.assertIn("not poked", sent["filed"][0]["poke"])
+        p = m.CONFIG.projects["toyworks"]
+        self.assertNotIn("wright", p.poke_map, "the millwright's stem is no mailbox; its mailbox is issues")
+
     def test_the_vault_sends_the_owner_one_letter_a_day_unless_an_emergency(self):
         m = self.with_toml('')
         with open(self.toml) as h:
