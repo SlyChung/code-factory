@@ -63,7 +63,27 @@ class ServeSampleTest(unittest.TestCase):
         with open(SNAP, "rb") as f:
             raw = f.read()
         self.assertEqual(body, serve_sample.with_factory(raw))   # the file byte for byte, then the factory block
-        self.assertEqual(json.loads(body), dict(json.loads(raw), factory=serve_sample.sample_site().block()))
+        doc = json.loads(body)
+        self.assertEqual({k: v for k, v in doc.items() if k != "mail_edges"},
+                         dict(json.loads(raw), factory=serve_sample.sample_site().block()))
+
+    def test_the_mail_graph_has_sample_links(self):
+        """The review of #26 (item 4): the sample server sends a few mail_edges in the toy factory's names, so the
+        Mail screen's graph can be seen without a factory: one unread, one older than mail_old_hours, one two-way."""
+        doc = json.loads(self.get("/api/snapshot")[1])
+        edges = doc["mail_edges"]
+        names = {r["name"] for r in doc["factory"]["roster"]} | {doc["factory"]["owner"]["mailbox"]}
+        self.assertGreaterEqual(len(edges), 3)
+        self.assertTrue(all(e["from"] in names and e["to"] in names for e in edges))
+        self.assertTrue(any(e["unread"] for e in edges), "one unread")
+        now = datetime.datetime.fromisoformat(doc["now"])
+        self.assertTrue(any(now - datetime.datetime.fromisoformat(e["oldest"]) > datetime.timedelta(hours=24) for e in edges),
+                        "one older than mail_old_hours")
+        pairs = {(e["from"], e["to"]) for e in edges}
+        self.assertTrue(any((b, a) in pairs for a, b in pairs), "one two-way")
+        for e in edges:
+            self.assertEqual(e["count"], len(e["letters"]))
+            self.assertEqual(set(e["letters"][0]), {"t", "unread", "owed"})
 
     def test_root_is_index_html(self):
         status, body = self.get("/")
@@ -792,7 +812,8 @@ class AwaitingSampleTest(unittest.TestCase):
         with open(serve_sample.AWAITING_SNAPSHOT, encoding="utf-8") as f:
             merged = json.load(f)
         merged.pop("_note")
-        self.assertEqual(snap, dict(merged, factory=serve_sample.sample_site().block()))
+        self.assertEqual(snap, dict(merged, factory=serve_sample.sample_site().block(),          # v17.5: the graph's
+                                    mail_edges=serve_sample.sample_mail_edges(merged["now"])))      # sample links
         ag = {a["id"]: a for a in snap["agents"]}
         self.assertEqual([e["to"] for e in ag["orchestrator"]["awaiting"]], [serve_sample.sample_owner(), "vault"])
         self.assertEqual((ag[S.MEMORY_B]["kind"], [a["id"] for a in snap["agents"]][-2:]), ("memory", [S.MEMORY_A, S.MEMORY_B]))

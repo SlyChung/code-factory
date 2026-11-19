@@ -194,13 +194,36 @@ REPLY_BLOCK = {"enabled": True, "max_chars": 8000, "default": "awareness, no act
                "openings": ["a fix in your repo", "a decision", "awareness, no action", "a reply", "a vault update"]}
 
 
+def sample_mail_edges(now_iso):
+    """v17.5, the review of #26 (item 4): a few mail-graph links in the toy factory's names, so the Mail screen's graph
+    can be seen without a factory: one with unread letters, one older than mail_old_hours (red), one two-way pair (a
+    loop), and one to the owner. SYNTHETIC: counts and times only, as the collector sends them."""
+    now = datetime.datetime.fromisoformat(now_iso)
+
+    def at(minutes):
+        return (now - datetime.timedelta(minutes=minutes)).isoformat()
+
+    def edge(frm, to, letters):
+        unread = [t for t, u in letters if u]
+        return {"from": frm, "to": to, "count": len(letters), "unread": len(unread), "read": len(letters) - len(unread),
+                "owed": len(letters), "oldest": at(letters[0][0]), "oldest_unread": at(unread[0]) if unread else None,
+                "letters": [{"t": at(m), "unread": u, "owed": True} for m, u in letters]}
+    return [edge("vault", sample_site().owner, [(60 * 30, False)]),
+            edge("parcels", "vault", [(90, True)]),
+            edge("vault", "parcels", [(45, False)]),
+            edge("orchestrator", "pipeworks", [(37, False), (30, False), (20, True), (10, False), (9, False),
+                                                (8, False), (7, False), (6, False), (2, True)]),
+            edge("orchestrator", "sandpit", [(2, True)])]
+
+
 def with_factory(raw, reply=False):
     """The sample file's bytes with the samples' factory block appended as the last key (and, v17.1, the Reply box's
-    block when Handled is on); the rest byte for byte."""
+    block when Handled is on; v17.5, the sample mail-graph links); the rest byte for byte."""
     block = json.dumps(sample_site().block(), ensure_ascii=False).encode("utf-8")
     end = raw.rstrip().rfind(b"}")
     tail = b',\n  "reply": ' + json.dumps(REPLY_BLOCK).encode("utf-8") if reply else b""
-    return raw[:end].rstrip() + b',\n  "factory": ' + block + tail + b"\n}\n"
+    edges = json.dumps(sample_mail_edges(json.loads(raw)["now"]), ensure_ascii=False).encode("utf-8")
+    return raw[:end].rstrip() + b',\n  "factory": ' + block + tail + b',\n  "mail_edges": ' + edges + b"\n}\n"
 
 
 def frame(event, data):
@@ -1122,6 +1145,7 @@ class Server(ThreadingHTTPServer):
                 return with_factory(f.read(), reply=self.handled_enabled)
         snap = copy.deepcopy(self.sample)
         snap["factory"] = sample_site().block()
+        snap["mail_edges"] = sample_mail_edges(snap["now"])
         if self.handled_enabled:          # v17.1 (K5): the Reply box shows under the same switch as Handled
             snap["reply"] = dict(REPLY_BLOCK)
         for m in snap["mail"]:
