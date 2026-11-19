@@ -91,6 +91,11 @@ writes; the fence refuses a write by either, and by the scout, from the hook inp
 | `reader.md` | finds what the vault's pages and the repositories say about one question | haiku | `Read`, `Grep`, `Glob` |
 | `second-reader.md` | reads one goal as a trade would, before it opens, and returns its gaps by kind | sonnet | `Read`, `Grep`, `Glob` |
 
+**Skills (v17.6)** live in `<type>/skills/<name>/SKILL.md` and are installed into that type's agents'
+`.claude/skills/`: the vault's `gap-hunt` (its second reader starts with it) and the trade's `tests-stage` (its
+test-maker starts with it). Each is rendered from its method page by `bin/kitskills.py`: edit the page, then run
+`python3 bin/kitskills.py write`; a test fails when a skill is not what its page renders. No agent writes one.
+
 **Settings templates are `settings.template.json`, never `settings.json`:** a placeholder file must not be
 mistaken for a live one, and the write fence refuses that name. `fleet-agent-new` writes the filled copy to
 `<agent dir>/.claude/settings.json`.

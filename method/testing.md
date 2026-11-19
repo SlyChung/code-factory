@@ -47,6 +47,26 @@ item updates within the window"* is a different instruction from *"we have no sa
 - **Put the owner's data in an assertion.** Fixtures carry shapes, never contents.
 - **Assume a clean tree.** **If the working tree is dirty, report it and stop.**
 
+## The tests stage
+
+**Every test proves one requirement, and says which:** it is tagged with the requirement's ID (in Python,
+`@pytest.mark.req("clock-t2-r1")`), and the requirement names the spec section it proves. **An untagged test is
+refused,** and a test the trade did not mean to keep is deleted, never left untagged.
+
+- **A new test fails on the current code.** It is the proof the code isn't there yet.
+- **A requirement the code already meets gets a test marked as covering existing behaviour,** which passes. That is
+  how an existing test is adopted: tagged with the ID and marked, never copied.
+- **A test that needs root, a network or real data is marked `run:: owner`;** the trade doesn't run it.
+- **A task's `replaces:`** (`method/spec-system.md`) names the requirements whose behaviour changes. A test tagged only
+  with replaced IDs is rewritten to the new behaviour, tagged with the task's own ID and failing on the current
+  code, or retired where the behaviour goes away. **No other frozen test is touched.**
+- **Each new test comes with one line, "passes when …":** what makes it pass.
+
+**What the inspector refuses** at the tests commit, naming the test or the pair: an untagged test; a test that pins
+more than its requirement (setup asserted as outcome); a fixture that contradicts its own assertion; two tests that
+cannot both pass; a changed frozen test whose requirements are not all in `replaces:`; a new test that already passes
+and is not marked existing.
+
 ## The pending list
 
 **A repository keeps `pending-requirements.txt` beside its tests:** one requirement ID a line, for each accepted

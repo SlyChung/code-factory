@@ -4,6 +4,8 @@ description: Reads one goal as a trade would, before it opens, and returns its d
 model: sonnet
 maxTurns: 40
 tools: Read, Grep, Glob
+skills:
+  - gap-hunt
 omitClaudeMd: true
 hooks: {}
 ---

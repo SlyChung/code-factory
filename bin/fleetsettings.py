@@ -116,6 +116,33 @@ def definitions(config):
             for stem, a in config.agents.items() for name in factory_config.subagents_of(a["type"])]
 
 
+def skills(config):
+    """v17.6 (K3): every agent's skills: [(stem, type, name, path)]."""
+    import factory_config
+    return [(stem, a["type"], name, os.path.join(config.at_root(a["dir"]), ".claude", "skills", name, "SKILL.md"))
+            for stem, a in config.agents.items() for name in factory_config.skills_of(a["type"])]
+
+
+def skill_status(config, stem, kind, name, path):
+    """A skill against the kit's file, byte for byte: in line, differs, missing."""
+    import fleetagent
+    want = fleetagent.template(kind, "skills", name, "SKILL.md")
+    out = {"stem": stem, "path": path, "skill": name, "diff": []}
+    try:
+        with open(path, encoding="utf-8") as h:
+            current = h.read()
+    except FileNotFoundError:
+        out["state"] = "missing"
+        return out
+    except (OSError, UnicodeDecodeError):
+        out["state"] = "differs"
+        return out
+    out["state"] = "in line" if current == want else "differs"
+    if out["state"] == "differs":
+        out["diff"] = list(difflib.unified_diff(current.splitlines(), want.splitlines(), path, "the kit's", lineterm=""))
+    return out
+
+
 def definition_status(config, stem, name, path):
     """A subagent's definition against the release's with the model in force (subagent_models, or a trial): in line,
     toml (only its model line differs: apply writes it), hand (anything else differs: never overwritten), missing."""
@@ -164,6 +191,15 @@ def report(config, out=None):
             continue
         out.write("  WARN settings %s: %s (%s)\n" % (stem, "its %s subagent's model is not what factory.toml gives" % name
                                                      if s["state"] == "toml" else "edited by hand; never overwritten", path))
+        for line in s["diff"]:
+            out.write("       %s\n" % line)
+    for stem, kind, name, path in skills(config):          # v17.6 (K3): a skill is the kit's, byte for byte
+        s = skill_status(config, stem, kind, name, path)
+        states.append(s)
+        if s["state"] == "in line":
+            continue
+        out.write("  WARN skill %s: %s %s (%s)\n" % (stem, name, "is missing" if s["state"] == "missing" else
+                                                     "differs from the kit's; `factory apply kit` installs it", path))
         for line in s["diff"]:
             out.write("       %s\n" % line)
     for stem in config.agents:

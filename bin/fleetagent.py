@@ -458,6 +458,10 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
         src = _fc().subagent_source(kind, name).split("/")
         steps.append(("4  .claude/agents/%s.md" % name, lambda p=path, s=src: write(p, template(*s)),
                       lambda p=path: exists(p)))
+    for name in _fc().skills_of(kind):        # v17.6 (K3): the type's skills, by the same step
+        path = os.path.join(directory, ".claude", "skills", name, "SKILL.md")
+        steps.append(("4  .claude/skills/%s/SKILL.md" % name,
+                      lambda p=path, n=name: write(p, template(kind, "skills", n, "SKILL.md")), lambda p=path: exists(p)))
     for repo in repos:
         path = os.path.join(repo, "CLAUDE.md")
         page = fill_text(template("component", "CLAUDE.md"), dict(values, component=os.path.basename(repo)))
@@ -749,6 +753,9 @@ def plan_init(config):
         for name in _fc().subagents_of(kind):    # v17.6: every type's named subagents
             file_step("%s: .claude/agents/%s.md" % (stem, name), os.path.join(directory, ".claude", "agents", name + ".md"),
                       template(*_fc().subagent_source(kind, name).split("/")))
+        for name in _fc().skills_of(kind):        # v17.6 (K3): the type's skills
+            file_step("%s: .claude/skills/%s/SKILL.md" % (stem, name),
+                      os.path.join(directory, ".claude", "skills", name, "SKILL.md"), template(kind, "skills", name, "SKILL.md"))
         folder_step("%s: mailbox %s with %s/" % (stem, config.mailbox(stem), config.layout["handled"]),
                     os.path.join(config.correspondence, config.mailbox(stem), config.layout["handled"]))
         file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(overlay_template(kind), values))

@@ -190,6 +190,15 @@ SUBAGENT_NAMES = SUBAGENTS_BY_TYPE["trade"]
 SUBAGENT_MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")
 
 
+# v17.6 (K3): the kit's skills by type (agents/<type>/skills/<name>/SKILL.md), installed into .claude/skills/
+SKILLS_BY_TYPE = {"vault": ("gap-hunt",), "trade": ("tests-stage",)}
+
+
+def skills_of(kind):
+    """The skills an agent of this type is installed with: () for a type with none."""
+    return SKILLS_BY_TYPE.get(kind, ())
+
+
 def subagents_of(kind):
     """The named subagents an agent of this type is installed with and may spawn: () for a type with none."""
     return SUBAGENTS_BY_TYPE.get(kind, ())
