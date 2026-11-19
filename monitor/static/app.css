@@ -1458,3 +1458,4 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-design .dz-next p { margin: 4px 0; } #view-design .dz-nt { font-weight: 600; }
 @media (max-width: 720px) { #view-design .dz-kinds { grid-template-columns: 1fr; } }
 #view-roadmap .rm-gapsp { margin: 2px 0 0; }
+#view-roadmap .rm-owner { color: var(--wait); cursor: help; }   /* v17.6 (K4): what waits on the owner, each step on hover */

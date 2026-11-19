@@ -16,6 +16,7 @@
    "text": "run the ledger's load test, which needs root"
   },
   "id": "clock-g2",
+  "owner_steps": [],
   "phase": null,
   "progress": {
    "done": 2,
@@ -42,6 +43,9 @@
   "state": "working",
   "target": "2026-11",
   "title": "The store commits each tick",
+  "waiting": [
+   "clock-t4-r2"
+  ],
   "week": null
  },
  "handled": [
@@ -73,7 +77,7 @@
    "wo": null
   }
  ],
- "snapshot": "8fc7dda0ac6071ae",
+ "snapshot": "5a915632af8d28a7",
  "sources": {
   "board": {
    "conformance": 5,
