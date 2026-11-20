@@ -98,7 +98,7 @@ class ThePageAndTheInspector(unittest.TestCase):
         page = " ".join(read("method", "generated-files.md").replace("**", "").split())
         self.assertIn("installed", page.split("## Checking it", 1)[1])
         self.assertIn("git clone", page)
-        self.assertLess(len(page.split()), 750)   # the review of #28 kept it short; its follow-up adds a line (cap 2,000)
+        self.assertLess(len(page.split()), 700)
         inspector = " ".join(read("agents", "inspector", "charter.md").replace("**", "").split())
         self.assertIn("a file not installed by the command", inspector)
         self.assertLess(len(read("agents", "inspector", "charter.md").split()), 1500)
