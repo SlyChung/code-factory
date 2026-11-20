@@ -58,8 +58,9 @@ merge); a file that looks wrong is a question to the orchestrator. The owner rem
 its repository and the path inside it). **Exit 0 when all but current hold;** "not current" does not fail: the vault
 owes a new task. It reads one page at one commit and nothing else of the vault's history.
 
-**The inspector runs it** on a throwaway `git clone` of the repository at a tests
-commit that holds a generated file and at a task proposed done; a mismatch fails the task, quoted in the verdict.
+**The inspector runs it** on a throwaway `git clone` of the repository at a tests commit that holds a generated file
+and at a task proposed done; a mismatch fails the task, quoted in the verdict. `install` writes nowhere else, so a
+carried file lives in a repository: one answered "installed: not asked" fails too.
 
 ## A changed table
 
