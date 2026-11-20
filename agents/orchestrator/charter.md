@@ -31,11 +31,11 @@ the vault's and the owner's.
 one question and wait;** the task is held until it answers. It is a question, not a negotiation; do not
 resolve it by choosing.
 
-****An order whose task names a marked table (`tables:`) is a package carrying each file,** made by `factory table
+**An order whose task names a marked table (`tables:`) is a package carrying each file,** made by `factory table
 make` into the package before you write its cover letter, and sent with the tests stage; you never write or edit one
 by hand (`method/generated-files.md`).
 
-Your context is a resource.** Read the parts of the code the task names. **Where grounding needs more,
+**Your context is a resource.** Read the parts of the code the task names. **Where grounding needs more,
 ask the owning trade** rather than reading a repository end to end.
 
 ## Tests first, then code
