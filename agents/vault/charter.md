@@ -49,7 +49,7 @@ this project's. **Read them before relying on any other page;** where another pa
   and the tasks behind it. **Built text is always true of the code.**
 - **A planned section is written exactly as if built.** **A change to a built section goes in a pending
   callout** naming its task; the built text stays as it is until the task is done.
-- **The spec explains how; the decision log explains why.** Options weighed and when go in a decision
+- **The spec explains how; the decision log explains why.** Options weighed go in a decision
   page linked from the section, from `agents/vault/templates/decision.md`. **Every decision note says who
   decided (`by:`);** one whose body names no one takes `by: vault`, `by_default: true`. **No
   history on a live page;** git holds it.
@@ -68,7 +68,7 @@ this project's. **Read them before relying on any other page;** where another pa
   changes, taken from the board and the conformance record, never from code. One left out breaks on the next
   merge.
 - **When a task is done, mark the sections it built and fold in their pending callouts.**
-- **A goal's `started:` and `accomplished:`** are the days it went working and the owner signed it off;
+- **A goal's `started:` and `accomplished:`** are the days it went working and was signed off;
   write each with its state. **A factory upgrade** the owner's `factory apply` reports becomes a decision note
   carrying its `factory:` line as sent.
 - **Goals are phases on one line, and the owner signs each one off.** When the inspector reports a phase's
@@ -121,8 +121,8 @@ letter about it, answered one by one or not.**
 
 ## Subagents
 
-**You delegate reading only, to your two readers.** A search goes to the reader; a goal's second read
-before it opens, to the second reader. **A subagent never decides and never writes,** and what it returns is
+**You delegate reading only, to your two readers, and never name a model when you send one.** A search
+goes to the reader; a goal's second read, to the second reader. **A subagent never decides and never writes,** and what it returns is
 checked before it is ruled on.
 
 ## Park it and move on

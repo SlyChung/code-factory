@@ -147,9 +147,9 @@ and settings change: **`upgrades/v17.6.toml`**, by type, with an empty `closes`.
   `Agent(reader)` and `Agent(second-reader)` and deny `Agent(fork)` and every built-in subagent by name
   (general-purpose, Explore, Plan, claude, statusline-setup, claude-code-guide): the CLI reads deny before allow ("an
   allow rule can't carve an exception out of a deny rule"), so a bare `Agent` deny would refuse the two readers too.
-  Its settings' `env` sets `CLAUDE_CODE_SUBAGENT_MODEL` to sonnet, a ceiling, not forced (forcing would override the
-  reader's Haiku). **What it can no longer spawn:** a fork, or any built-in. **What no rule can deny:** a subagent
-  defined in the user's own `~/.claude/agents` under another name; the ceiling covers its model. The vault's charter
+  Its settings' `env` sets `CLAUDE_CODE_SUBAGENT_MODEL` to sonnet, the vault's default for subagents, not forced
+  (forcing would override the reader's Haiku); a model named at the spawn would beat it, so v17.7 denies that. **What it can no longer spawn:** a fork, or any built-in. **What no rule can deny:** a subagent
+  defined in the user's own `~/.claude/agents` under another name; the default covers its model. The vault's charter
   gains a Subagents section.
 - **K2 · The scout.** `scout` (Haiku; Read, Grep, Glob, Bash) finds, reads and runs, and writes nothing. A trade sends
   it first, before its own reading; the inspector has the trade's file, and may have it run a suite and collect the
