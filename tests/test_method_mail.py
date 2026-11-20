@@ -271,6 +271,14 @@ class TestWorkingWithTheOwner(unittest.TestCase):
         may = " ".join((METHOD / "may-do-without-asking.md").read_text().split())
         self.assertNotIn("that one goes to the owner", may)
 
+    def test_every_agent_s_settings_are_the_owner_s(self):
+        """The review of #26 (item 2): since v17.5 no agent writes any agent's settings; they are the owner's, through
+        factory.toml and `factory apply settings`."""
+        may = " ".join((METHOD / "may-do-without-asking.md").read_text().split())
+        part = may.split("## Still the owner's, and only these", 1)[1]
+        self.assertNotIn("The orchestrator's own settings", part)
+        self.assertIn("Every agent's settings, through `factory.toml` and `factory apply settings`", part)
+
 
 class TestDraft3(unittest.TestCase):
     """The shared rules and the protocol say what draft 3's charters say (V2)."""

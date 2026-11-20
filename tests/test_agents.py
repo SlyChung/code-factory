@@ -650,13 +650,16 @@ class TestSettings(unittest.TestCase):
         for name in SUBAGENTS:
             self.assertNotIn("Agent(%s)" % name, deny)
 
-    def test_only_the_trade_spawns_its_four_subagents(self):
+    def test_each_type_spawns_only_its_own_subagents(self):
+        """v17.6 (K1, K2): the trade its five (the scout added), the vault its two readers, the inspector the scout;
+        the orchestrator and the millwright none (was: only the trade, its four)."""
+        sys.path.insert(0, str(REPO / "hooks"))
+        import factory_config
         for t in TYPES:
             allow = self.load(t)["permissions"]["allow"]
             agents = sorted(a for a in allow if a.startswith("Agent("))
             with self.subTest(type=t):
-                expected = sorted("Agent(%s)" % n for n in SUBAGENTS) if t == "trade" else []
-                self.assertEqual(agents, expected)
+                self.assertEqual(agents, sorted("Agent(%s)" % n for n in factory_config.subagents_of(t)))
 
 
 class TestReadme(unittest.TestCase):

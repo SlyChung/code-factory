@@ -11,6 +11,7 @@
     "allow": [
       "Edit(/{{correspondence}}/{{stem}}/**)",
       "Edit(/{{correspondence}}/{{orchestrator}}/*)",
+      "Agent(scout)",
       "{{allow}}"
     ],
     "deny": [

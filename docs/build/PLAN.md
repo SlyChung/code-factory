@@ -472,6 +472,19 @@ From main after v17.4 merged. The orchestrator's charter changes: `upgrades/v17.
 - [x] K3 · Mail between agents: `mail_edges`, the graph (settle, drift, drag, the dot, the red rule), the strip, the list.
 - [x] Release: the CHANGELOG's v17.5 entry and `upgrades/v17.5.toml`.
 
+## v17.6 · Named subagents on the right models, the first two skills, and four open faults (claude_code_dev's V17.6-BRIEF, 2026-11-16)
+
+From main after v17.5 merged. The vault's, the trade's and the inspector's files and settings change: `upgrades/v17.6.toml`.
+
+- [x] First: the review of #26's five items (the narrow list row, the owner's settings, a question answered, the sample links, the count's place).
+- [x] K1 · The vault's two readers (`reader`, `second-reader`); it denies a fork and every built-in by name; its subagent model's ceiling.
+- [x] K2 · The scout, for the trade and the inspector; subagents by type; the fence refuses a read-only subagent's writes.
+- [x] K3 · Skills: `gap-hunt` and `tests-stage`, rendered from their method pages, installed, verified, fenced.
+- [x] K4 · An owner step in `setup::`, `waits_for: setup:<id>`, and the requirement waiting on the owner.
+- [x] K5 · A letter to `issues` pokes the millwright.
+- [x] K6 · The ledger names the task the work was for.
+- [x] Release: the CHANGELOG's v17.6 entry and `upgrades/v17.6.toml`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

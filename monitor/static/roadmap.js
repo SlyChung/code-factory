@@ -152,6 +152,12 @@
       gl.title = gaps.title;
       card.appendChild(append(el("p", "rm-gapsp"), [gl]));
     }
+    var mine = B.ownerText(g);          // v17.6 (K4): owner steps open ("waiting on you: N", each on hover), runs waiting
+    if (mine) {
+      var ow = el("p", "rm-cost rm-owner tone-you", mine.text);
+      ow.title = mine.title;
+      card.appendChild(ow);
+    }
     if (item.place === "planned" && g.after && g.after.length) card.appendChild(el("p", "rm-after", "after: " + g.after.join(", ")));
     if (item.place === "current" && parts()) {
       var P = parts(), day = B.today(S.doc);

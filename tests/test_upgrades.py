@@ -571,6 +571,98 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV17_6(unittest.TestCase):
+    """v17.6: named subagents on the right models, the first two skills, and four open faults; first, the review of
+    #26's five items. The vault's, the trade's and the inspector's files change: upgrades/v17.6.toml, by type."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.6\n", 1)[1].split("\n## v17.5\n", 1)[0] if "\n## v17.6\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.6", "2026-11-19")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-19 factory: v17\.6 \| Named subagents on the right models, the first two skills, "
+                               r"and four open faults \| kind: not mail \(roles\) \| status: in force$")
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.6 section above ## v17.5")
+        for heading in ("### What v17.6 is", "### Defaults taken, each reversible", "### Upgrading from v17.5"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in (
+                # the review of #26
+                "720 px", "factory apply settings", "your question answered", "five sample", "countAt",
+                # K1, K2
+                "`reader`", "`second-reader`", "`Agent(fork)`", "general-purpose", "deny before allow",
+                "~/.claude/agents", "`scout`", "the verdict stays", "`subagent_models`", "SUBAGENT_WRITES", "agent_type",
+                # K3
+                ".claude/skills/", "`gap-hunt`", "`tests-stage`", "bin/kitskills.py", "1,200 words", "200 characters",
+                # K4
+                "`- owner: <what the owner does> · <a short id>`", "`setup:<id>`", "waiting on the owner", "owner run",
+                "waiting on you: n", "digest", "nothing counts it as proven",
+                # K5, K6
+                "`issues`", "the millwright's session", "trusted from v17.6",
+                # the CLI
+                "2.1.328",
+                # defaults
+                "haiku", "sonnet", "`CLAUDE_CODE_SUBAGENT_MODEL`",
+                # upgrading
+                "`factory apply kit v17.6`", "`factory verify`", "`factory apply settings`", "`factory down`",
+                "`factory up`", "restart the mailroom", "restart the monitor", "`upgrades/v17.6.toml`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+
+class TestManifestV17_6(unittest.TestCase):
+    """v17.6: the vault's two readers and the trade's and the inspector's scout, their definitions and skills, the
+    settings that allow them, and the three charters, by type; closes nothing."""
+
+    def setUp(self):
+        with open(UPGRADES / "v17.6.toml", "rb") as h:
+            self.manifest = tomllib.load(h)
+        self.changes = {(c["agents"], c["path"], c["check"], c["expect"]) for c in self.manifest["change"]}
+
+    def test_by_type_and_closes_nothing(self):
+        self.assertEqual(self.manifest["release"], "v17.6")
+        self.assertEqual(self.manifest["closes"], [])
+        self.assertEqual({c["agents"] for c in self.manifest["change"]}, {"type:vault", "type:trade", "type:inspector"})
+
+    def test_each_definition_and_skill_is_the_kit_s_file(self):
+        for kind, name, source in (("vault", "reader", "agents/vault/reader.md"),
+                                   ("vault", "second-reader", "agents/vault/second-reader.md"),
+                                   ("trade", "scout", "agents/trade/scout.md"),
+                                   ("trade", "test-maker", "agents/trade/test-maker.md"),
+                                   ("inspector", "scout", "agents/trade/scout.md")):
+            with self.subTest(kind=kind, name=name):
+                self.assertIn(("type:" + kind, "{dir}/.claude/agents/%s.md" % name, "same_as", source), self.changes)
+                self.assertTrue((REPO / source).is_file())
+        for kind, skill in (("vault", "gap-hunt"), ("trade", "tests-stage")):
+            source = "agents/%s/skills/%s/SKILL.md" % (kind, skill)
+            with self.subTest(skill=skill):
+                self.assertIn(("type:" + kind, "{dir}/.claude/skills/%s/SKILL.md" % skill, "same_as", source), self.changes)
+                self.assertTrue((REPO / source).is_file())
+
+    def test_the_settings_that_allow_them(self):
+        for kind, text in (("vault", '"Agent(second-reader)"'), ("vault", '"Agent(fork)"'),
+                           ("vault", '"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"'),
+                           ("trade", '"Agent(scout)"'), ("inspector", '"Agent(scout)"')):
+            with self.subTest(kind=kind, text=text):
+                self.assertIn(("type:" + kind, "{dir}/.claude/settings.json", "contains", text), self.changes)
+                self.assertIn(text, (REPO / "agents" / kind / "settings.template.json").read_text())
+
+    def test_the_three_charters_through_their_import(self):
+        for kind in ("vault", "trade", "inspector"):
+            self.assertIn(("type:" + kind, "{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md"), self.changes)
+
+
 class TestManifestV17_5(unittest.TestCase):
     def test_the_orchestrator_by_type_and_closes_nothing(self):
         with open(UPGRADES / "v17.5.toml", "rb") as h:

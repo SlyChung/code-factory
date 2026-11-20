@@ -224,6 +224,53 @@ class Active(Toy):
         self.assertEqual(self.rec["active"]["inspector"], [(T0 + (3 + 10 / 24) * DAY, T0 + (3 + 11 / 24) * DAY, "clock-t1")])
 
 
+
+class ActiveEndsAtDone(Toy):
+    """v17.6 (K6): a row's task is the one the agent holds when the call is made; never a finished task. A trade's span
+    ran from its work package to its next letter about the task, so a trade that wrote none kept the task for weeks
+    and the ledger filed later work (11-15's subagent rows) under it. Every span now ends, at the latest, when its task
+    is done; a work package after that opens none."""
+
+    def setUp(self):
+        super().setUp()
+        # clock-t2: claimed day 8.5, done day 9.5; its work package day 8.6, and builders never writes about it again
+        self.letter("builders", 8.6, "orchestrator", "clock-t2-work-order", "a work package")
+        # a late work package for clock-t1, which is done on day 8.5
+        self.letter("builders", 10, "orchestrator", "clock-t1-late-order", "a work package")
+        self.rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
+                          owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
+
+    def test_a_trade_s_span_ends_when_its_task_is_done(self):
+        spans = [s for s in self.rec["active"]["builders"] if s[2] == "clock-t2"]
+        self.assertEqual(spans, [(T0 + 8.6 * DAY, T0 + 9.5 * DAY, "clock-t2")])
+        self.assertEqual(R.task_at(self.rec["active"], "builders", T0 + 9 * DAY), "clock-t2")
+        self.assertIsNone(R.task_at(self.rec["active"], "builders", T0 + 30 * DAY), "weeks later: no finished task")
+
+    def test_a_work_package_after_its_task_is_done_opens_nothing(self):
+        self.assertEqual([s for s in self.rec["active"]["builders"] if s[0] >= T0 + 10 * DAY], [])
+
+    def test_the_orchestrator_s_open_span_ends_at_done(self):
+        spans = [s for s in self.rec["active"]["orchestrator"] if s[2] == "clock-t2"]
+        self.assertEqual(spans, [(T0 + 8.5 * DAY, T0 + 9.5 * DAY, "clock-t2")])
+
+    def test_no_span_of_any_agent_runs_past_its_task_s_done(self):
+        done_at = {tid: next(t for t, st in h if st == "done") for tid, h in self.rec["history"].items()
+                   if any(st == "done" for _, st in h)}
+        for agent, spans in self.rec["active"].items():
+            for t0, t1, tid in spans:
+                if tid in done_at:
+                    with self.subTest(agent=agent, task=tid):
+                        self.assertIsNotNone(t1)
+                        self.assertLessEqual(t1, done_at[tid])
+
+    def test_a_subagent_s_row_takes_its_parent_s_current_task(self):
+        import efficiency_source
+        src = efficiency_source.EfficiencySource.__new__(efficiency_source.EfficiencySource)
+        src.records = self.rec
+        self.assertEqual(src.task_of("builders", "test-maker", T0 + 9 * DAY), "clock-t2")
+        self.assertIsNone(src.task_of("builders", "test-maker", T0 + 30 * DAY))
+        self.assertIsNone(src.task_of("builders", "", T0 + 0.5 * DAY), "a fresh session before any work package: none")
+
 GOAL = """---
 type: goal
 id: clock-g1

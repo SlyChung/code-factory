@@ -40,7 +40,7 @@ KIT = os.environ["FACTORY_KIT_CHECKOUT"] if os.environ.get("FACTORY_KIT_HANDOVER
 AGENTS = os.path.join(KIT, "agents")
 DECLARATIONS = ("environment.yml", "environment.yaml", "requirements.txt", "pyproject.toml", "setup.py")
 TYPES = ("trade",)
-SUBAGENTS = ("test-maker", "implementation", "review", "triage")  # agents/trade/<name>.md, copied as they are
+SUBAGENTS = ("test-maker", "implementation", "review", "triage", "scout")  # a trade's (v17.6: factory_config.subagents_of)
 SPECIALIST_GONE = ("v10 retired the specialist type: a specialist is a trade whose crew is one repository. "
                    "Run `factory new trade` in that repository's folder")
 
@@ -115,6 +115,12 @@ def fill_json(template, values):
             return fill_text(node, values)
         return node
     return walk(json.loads(template))
+
+
+def _fc():
+    sys.path[:0] = [p for p in (os.path.join(KIT, "hooks"),) if p not in sys.path]
+    import factory_config as fc
+    return fc
 
 
 def template(*parts):
@@ -447,11 +453,15 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
         fleetsettings.write_record(config, stem, json.loads(settings))
     steps.append(("3  .claude/settings.json from the %s template (model %s, context %s)" % (kind, model, context),
                   write_settings, lambda: exists(settings_path)))
-    if kind == "trade":
-        for name in SUBAGENTS:
-            path = os.path.join(directory, ".claude", "agents", name + ".md")
-            steps.append(("4  .claude/agents/%s.md" % name, lambda p=path, n=name: write(p, template("trade", n + ".md")),
-                          lambda p=path: exists(p)))
+    for name in _fc().subagents_of(kind):     # v17.6: every type's named subagents, as released
+        path = os.path.join(directory, ".claude", "agents", name + ".md")
+        src = _fc().subagent_source(kind, name).split("/")
+        steps.append(("4  .claude/agents/%s.md" % name, lambda p=path, s=src: write(p, template(*s)),
+                      lambda p=path: exists(p)))
+    for name in _fc().skills_of(kind):        # v17.6 (K3): the type's skills, by the same step
+        path = os.path.join(directory, ".claude", "skills", name, "SKILL.md")
+        steps.append(("4  .claude/skills/%s/SKILL.md" % name,
+                      lambda p=path, n=name: write(p, template(kind, "skills", n, "SKILL.md")), lambda p=path: exists(p)))
     for repo in repos:
         path = os.path.join(repo, "CLAUDE.md")
         page = fill_text(template("component", "CLAUDE.md"), dict(values, component=os.path.basename(repo)))
@@ -740,10 +750,12 @@ def plan_init(config):
                 write(p, t)
                 fleetsettings.write_record(config, s, json.loads(t))
             steps.append(("%s: .claude/settings.json" % stem, write_settings, lambda p=settings_file: exists(p)))
-        if kind == "trade":
-            for name in SUBAGENTS:
-                file_step("%s: .claude/agents/%s.md" % (stem, name), os.path.join(directory, ".claude", "agents", name + ".md"),
-                          template("trade", name + ".md"))
+        for name in _fc().subagents_of(kind):    # v17.6: every type's named subagents
+            file_step("%s: .claude/agents/%s.md" % (stem, name), os.path.join(directory, ".claude", "agents", name + ".md"),
+                      template(*_fc().subagent_source(kind, name).split("/")))
+        for name in _fc().skills_of(kind):        # v17.6 (K3): the type's skills
+            file_step("%s: .claude/skills/%s/SKILL.md" % (stem, name),
+                      os.path.join(directory, ".claude", "skills", name, "SKILL.md"), template(kind, "skills", name, "SKILL.md"))
         folder_step("%s: mailbox %s with %s/" % (stem, config.mailbox(stem), config.layout["handled"]),
                     os.path.join(config.correspondence, config.mailbox(stem), config.layout["handled"]))
         file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(overlay_template(kind), values))

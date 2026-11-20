@@ -283,6 +283,20 @@
     if (d.late) title += "\n" + d.late + " filed after it was accomplished, not counted";
     return { text: text, title: title, href: "#/design?goal=" + encodeURIComponent(g.id) };   // v17.2: the Design screen
   }
+  // v17.6 (K4): what waits on the owner: the goal's open owner steps ("waiting on you: N", each on hover) and the
+  // requirements waiting on their run, counted apart (never as passing). null when nothing waits.
+  function ownerText(g) {
+    var steps = (g && g.owner_steps) || [], waiting = (g && g.waiting) || [], text = [], title = [];
+    if (steps.length) {
+      text.push("waiting on you: " + steps.length);
+      steps.forEach(function (s) { title.push(s.what + " (" + s.id + ")"); });
+    }
+    if (waiting.length) {
+      text.push(waiting.length + (waiting.length === 1 ? " requirement" : " requirements") + " waiting on your run");
+      title.push("waiting on your run: " + waiting.join(", "));
+    }
+    return text.length ? { text: text.join(" \u00b7 "), title: title.join("\n") } : null;
+  }
   // v14.2 (K2): "PHASE i OF n". When the current goal has a phase:, i is it and n the highest phase: on the line (as
   // written); else i is its place on the line and n the number of goals, as before. The collector's phase_of says the same.
   function phaseOf(goals, ph) {
@@ -351,7 +365,7 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

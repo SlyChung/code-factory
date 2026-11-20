@@ -4,10 +4,10 @@ One base per agent type. A project's agent is the base plus a short overlay the 
 
 | Folder | Type | How many | Files |
 | --- | --- | --- | --- |
-| `vault/` | vault | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
+| `vault/` | vault | one per factory | charter, `settings.template.json`, `CLAUDE.md`, and its two readers `reader.md`, `second-reader.md` (v17.6) |
 | `orchestrator/` | orchestrator | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
-| `inspector/` | inspector | one per factory | charter, `settings.template.json`, `CLAUDE.md` |
-| `trade/` | trade | one per crew: the repositories it answers for, one or several | charter, `settings.template.json`, `CLAUDE.md`, and its four subagents `test-maker.md`, `implementation.md`, `review.md`, `triage.md` |
+| `inspector/` | inspector | one per factory | charter, `settings.template.json`, `CLAUDE.md`; it is installed with the trade's `scout.md` (v17.6) |
+| `trade/` | trade | one per crew: the repositories it answers for, one or several | charter, `settings.template.json`, `CLAUDE.md`, and its five subagents `test-maker.md`, `implementation.md`, `review.md`, `triage.md`, `scout.md` (v17.6) |
 | `millwright/` | millwright | a standing session, idle until a letter in `issues` (v14) | charter, `settings.template.json`, `CLAUDE.md` |
 | `component/` | repository | one per repository in a trade's crew | `CLAUDE.md` only: the repository's own description |
 | `overlay.md` | — | one per agent, kept in the vault | the overlay template |
@@ -70,9 +70,9 @@ From the BRIEF. A project changes them per agent in `factory.toml`.
 
 ## A trade's subagents
 
-**A trade's crew is the repositories it answers for; the work in them is done by four subagents**, which
+**A trade's crew is the repositories it answers for; the work in them is done by five subagents**, which
 `factory new trade` copies into `<trade dir>/.claude/agents/` as they are. Each is spawned for one brief, has
-no mailbox, never commits and ends when it reports. The trade's settings allow exactly these four.
+no mailbox, never commits and ends when it reports. The trade's settings allow exactly these five.
 
 | File | Job | Model | Tools |
 | --- | --- | --- | --- |
@@ -80,6 +80,21 @@ no mailbox, never commits and ends when it reports. The trade's settings allow e
 | `implementation.md` | the code, until the frozen tests pass; never edits them | the trade's | the trade's |
 | `review.md` | reads at length to answer a question or check a claim; changes nothing | the trade's | `Read`, `Grep`, `Glob` |
 | `triage.md` | whether one notice affects one repository | haiku | `Read`, `Grep`, `Glob` |
+| `scout.md` | finds the files an order touches, reads the sections it cites, runs the tests; writes nothing (v17.6; the inspector's too) | haiku | `Read`, `Grep`, `Glob`, `Bash` |
+
+**The vault's two readers (v17.6)**, in `vault/`, copied into the vault's `.claude/agents/`; its settings allow these
+two and deny every built-in subagent and a fork, and set the default subagent model to sonnet. Neither decides or
+writes; the fence refuses a write by either, and by the scout, from the hook input's `agent_type`.
+
+| File | Job | Model | Tools |
+| --- | --- | --- | --- |
+| `reader.md` | finds what the vault's pages and the repositories say about one question | haiku | `Read`, `Grep`, `Glob` |
+| `second-reader.md` | reads one goal as a trade would, before it opens, and returns its gaps by kind | sonnet | `Read`, `Grep`, `Glob` |
+
+**Skills (v17.6)** live in `<type>/skills/<name>/SKILL.md` and are installed into that type's agents'
+`.claude/skills/`: the vault's `gap-hunt` (its second reader starts with it) and the trade's `tests-stage` (its
+test-maker starts with it). Each is rendered from its method page by `bin/kitskills.py`: edit the page, then run
+`python3 bin/kitskills.py write`; a test fails when a skill is not what its page renders. No agent writes one.
 
 **Settings templates are `settings.template.json`, never `settings.json`:** a placeholder file must not be
 mistaken for a live one, and the write fence refuses that name. `fleet-agent-new` writes the filled copy to

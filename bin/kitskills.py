@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""kitskills.py -- v17.6 (K3): the kit's skills, rendered from their method pages. Standard library only.
+
+One place per fact (method/foundations.md, rule 6): the procedure lives on its method page; a skill is that page's
+sections copied under the skill's frontmatter. The committed agents/<type>/skills/<name>/SKILL.md is what render()
+gives; tests/... fails when it isn't, so the two can't drift. Edit the page, then:
+
+    python3 bin/kitskills.py write      # rewrite every skill from its page
+    python3 bin/kitskills.py check      # exit 1 when a committed skill is not what its page renders
+"""
+import os
+import sys
+
+KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# (type, name) -> (page, [sections, in order], description: under 200 characters, naming when to use it)
+SKILLS = {
+    ("vault", "gap-hunt"): ("method/gap-hunt.md", ["The steps"],
+                            "The gap hunt's nine steps for one goal before it opens. Use when reading a goal for its "
+                            "design gaps, to find each one and its kind."),
+    ("trade", "tests-stage"): ("method/testing.md", ["The tests stage", "The pending list"],
+                               "How a tests stage is written: tagging, adopting, retiring, the pending list, and what "
+                               "the inspector refuses. Use when writing a work order's tests."),
+}
+
+
+def section(text, heading):
+    """The body of `## heading` up to the next `## `, stripped."""
+    marker = "\n## %s\n" % heading
+    if marker not in "\n" + text:
+        raise LookupError("no section %r" % heading)
+    body = ("\n" + text).split(marker, 1)[1].split("\n## ", 1)[0]
+    return body.strip("\n")
+
+
+def render(kind, name):
+    page, sections, description = SKILLS[(kind, name)]
+    with open(os.path.join(KIT, page), encoding="utf-8") as handle:
+        text = handle.read()
+    parts = ["---", "name: %s" % name, "description: %s" % description, "---", "",
+             "<!-- Rendered from %s by bin/kitskills.py: edit the page, never this file. -->" % page, ""]
+    for heading in sections:
+        parts += ["## %s" % heading, "", section(text, heading), ""]
+    return "\n".join(parts)
+
+
+def path_of(kind, name):
+    return os.path.join(KIT, "agents", kind, "skills", name, "SKILL.md")
+
+
+def main(argv):
+    if argv not in (["write"], ["check"]):
+        sys.stderr.write("usage: kitskills.py write|check\n")
+        return 2
+    stale = []
+    for kind, name in SKILLS:
+        want, path = render(kind, name), path_of(kind, name)
+        try:
+            with open(path, encoding="utf-8") as handle:
+                have = handle.read()
+        except FileNotFoundError:
+            have = None
+        if have == want:
+            continue
+        if argv == ["write"]:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(want)
+            print("wrote %s" % os.path.relpath(path, KIT))
+        else:
+            stale.append(os.path.relpath(path, KIT))
+    for p in stale:
+        print("stale: %s (python3 bin/kitskills.py write)" % p)
+    return 1 if stale else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

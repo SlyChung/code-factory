@@ -34,7 +34,8 @@ PHASE_RE = re.compile(r"^[0-9]{1,3}(?:\.[0-9])?$")      # v14.2: a goal's phase:
 # v14: a goal's setup (K4) and the owner's sign-off of its readiness review (K3), lines of the goal note's body
 SETUP_RE = re.compile(r"^setup::\s*(.*?)\s*$")
 SETUP_ITEM_RE = re.compile(r"^\s+-\s+(.*?)\s*$")
-SETUP_PARTS = ("environment", "unit", "crontab", "promotion")
+SETUP_PARTS = ("environment", "unit", "crontab", "promotion", "owner")      # owner: v17.6 (K4)
+OWNER_DONE_RE = re.compile(r"^done(?:\s+(\S+))?$")
 REVIEWED_RE = re.compile(r"^reviewed::\s*(.*?)\s*$")
 
 
@@ -230,6 +231,29 @@ def parse_setup(lines):
             item = SETUP_ITEM_RE.match(lines[i]).group(1)
             part, sep, value = item.partition(":")
             part, value = part.strip(), value.strip()
+            if part == "owner":                     # v17.6 (K4): `- owner: <what> · <id>[ · done <date>]`
+                fields = [x.strip() for x in value.split("·")]
+                what, oid = (fields + ["", ""])[:2]
+                done, bad = None, None
+                if len(fields) == 3:
+                    m = OWNER_DONE_RE.match(fields[2])
+                    if not m:
+                        bad = "an owner step is ticked `· done <YYYY-MM-DD>`"
+                    elif not m.group(1):
+                        bad = "an owner step ticked with no date: `· done <YYYY-MM-DD>`"
+                    else:
+                        try:
+                            done = _date(m.group(1), "done")
+                        except Malformed:
+                            bad = "an owner step's done date is not a date"
+                if len(fields) not in (2, 3) or not what or not ID_RE.fullmatch(oid or ""):
+                    bad = "an owner step is `- owner: <what the owner does> · <a short id>`"
+                if bad:
+                    problems.append((i + 1, bad))
+                else:
+                    setup.append({"part": part, "what": what, "id": oid, "done": done, "repository": None, "line": i + 1})
+                i += 1
+                continue
             what, _, repository = (x.strip() for x in value.partition("·"))
             if part == "environment" and not repository:
                 what, repository = value, value

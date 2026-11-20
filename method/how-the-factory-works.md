@@ -32,7 +32,8 @@ whoever holds it, and reported in one line:
 
 **An order is done when its trade has committed it green.** Report the commit SHA in one letter to the
 orchestrator, with a poke; the letter's shape is in `mail/templates/done.md`. **A task is done only when the
-inspector confirms it to the vault:** every requirement proven by its tests, at a named commit. **Nobody
+inspector confirms it to the vault:** every requirement proven by its tests, at a named commit, or waiting on the owner's run
+(`method/working-with-the-owner.md`). **Nobody
 re-verifies a commit before it merges;** the inspector checks after.
 
 **Every order runs in two stages.** The test-maker's tagged tests are committed first, failing on the current

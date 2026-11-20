@@ -551,6 +551,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
                     start = None
             if start is not None:
                 active.setdefault(orch, []).append((start, None, tid))
+    clip_to_done(active, history)
     dropped = sort_spans(active)
     notes = notes_history(vault)
     return {"history": history, "done": done, "proven": proven, "tasks_done": tasks_done, "mistakes": mistakes,
@@ -572,6 +573,24 @@ def read_gaps(vault):
                 out.append((n["t"], goal, n["found"], n["kind"] if n["kind"] in vaultnotes.GAP_KINDS else "other",
                             n["backfilled"]))
     return sorted(out)
+
+
+def clip_to_done(active, history):
+    """v17.6 (K6): a span ends, at the latest, when its task is done (the board's first `done` at or after its start),
+    and a span that starts once its task is done is dropped: a row's task is never a finished one. A trade's span ran
+    to its next letter about the task, so a trade that wrote none held the task for weeks (11-15's subagent rows)."""
+    for agent, spans in active.items():
+        kept = []
+        for t0, t1, tid in spans:
+            runs_ = history.get(tid) or ()
+            then = [s for t, s in runs_ if t0 is not None and t <= t0]
+            if then and then[-1] == "done":
+                continue                                  # done when it started (and not reopened since)
+            done = next((t for t, s in runs_ if s == "done" and t0 is not None and t >= t0), None)
+            if done is not None and (t1 is None or t1 > done):
+                t1 = done
+            kept.append((t0, t1, tid))
+        spans[:] = kept
 
 
 def sort_spans(active):

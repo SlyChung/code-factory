@@ -14,6 +14,7 @@
    "source": "signoff"
   },
   "id": "clock-g2",
+  "owner_steps": [],
   "phase": null,
   "progress": {
    "done": 9,
@@ -42,6 +43,9 @@
   "state": "ready for review",
   "target": "2026-11",
   "title": "The store commits each tick",
+  "waiting": [
+   "clock-t4-r2"
+  ],
   "week": null
  },
  "handled": [
@@ -73,7 +77,7 @@
    "wo": null
   }
  ],
- "snapshot": "e66aa6b79720f93e",
+ "snapshot": "1126bb09dac44031",
  "sources": {
   "board": {
    "conformance": 6,

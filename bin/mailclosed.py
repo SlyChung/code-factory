@@ -45,12 +45,18 @@ ASKS_RE = re.compile(r"\b(decisions?|decide|reply|replies|answer|fix|approv\w*|s
 # the review of #25 (item 1): a question or a ruling the same clause says is answered, settled, ruled or closed asks nothing
 ANSWERED_WORDS = re.compile(r"^(questions?|rulings?)$")
 ANSWERED_RE = re.compile(r"\b(answered|settled|ruled|closed)\b")
+# the review of #26 (item 3): right after the ask word, "is", "was", "are", "been" or "now" between at most
+ANSWERED_AFTER_RE = re.compile(r"\s+(?:(?:is|was|are|were|has|have|been|now|all)\s+)*(?:answered|settled|ruled|closed)\b")
 
 
 def asks(clause):
-    """Does this clause ask for something? "your question answered" does not; "one question for you" does."""
-    found = [m.group(0) for m in ASKS_RE.finditer(clause) if not ANSWERED_RE.fullmatch(m.group(0))]
-    if found and all(ANSWERED_WORDS.match(w) for w in found) and ANSWERED_RE.search(clause):
+    """Does this clause ask for something? "your question answered" does not; "one question for you" does. The review of
+    #26 (item 3): the answered word must come after the ask word ("a question on the closed task" still asks), and a
+    clause with a question mark always asks."""
+    if "?" in clause:
+        return True
+    found = [m for m in ASKS_RE.finditer(clause) if not ANSWERED_RE.fullmatch(m.group(0))]
+    if found and all(ANSWERED_WORDS.match(m.group(0)) and ANSWERED_AFTER_RE.match(clause, m.end()) for m in found):
         return False
     return bool(found)
 

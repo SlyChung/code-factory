@@ -131,10 +131,10 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
     except ValueError as e:       # factory_config.ConfigError
         raise SystemExit(f"project {name}: {e}")
     m = config.mailroom
-    quiet = [stem for stem, a in config.agents.items() if not a["poke"]]
-    pokes = {stem: config.session(stem) for stem in config.agents}
-    if config.millwright:                       # v14 (K2): the issues mailbox is the millwright's inbox
-        pokes[ISSUES] = config.session(config.millwright)
+    # v17.6 (K5): a mailbox resolves to the session of the agent that owns it (config.mailbox() read backwards), so
+    # `issues` reaches the millwright's session; a mailbox no agent owns has no entry (and a design session's is skipped)
+    quiet = [config.mailbox(stem) for stem, a in config.agents.items() if not a["poke"]]
+    pokes = {config.mailbox(stem): config.session(stem) for stem in config.agents}
     return {
         "root": config.correspondence,
         "senders": list(m["senders"]),

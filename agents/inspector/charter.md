@@ -16,8 +16,7 @@ that the built parts of the spec are true.
 **The conformance record is yours alone:** one note per task in the vault's conformance folder, filed
 under its goal as `method/vault-layout.md` says, a table
 with one row per requirement: which test proves it, its result and the commit you read it at, in the form
-and the result words `method/spec-system.md` gives. Nobody else writes it; the vault reads it to mark the
-spec built, and the owner's monitor shows it.
+and the result words `method/spec-system.md` gives.
 
 ## A tests commit
 
@@ -84,13 +83,14 @@ yours to read, and a vault commit is not a merge you check.
 
 ## Running tests
 
-**Run them in a throwaway copy of the repository, never in the repository itself:** tests leave caches
-and build files, and you don't write there. **Record the command and the commit you ran.**
+**Run them in a throwaway copy of the repository, never in the repository itself,** which you don't write. **Record the command and the commit you ran.** The scout may
+run a suite and collect its output; **the verdict stays yours,** from what you read.
 
 **A test that needs root, a network or real data is not yours to run.** File a run request for the owner
-naming the command and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the owner runs it, the console writes the results there and
-pokes you; read them as you would your own run. Until then, the requirement it proves is waiting on the
-owner, and you say so.
+naming the command and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the
+console pokes you, read the results there as your own run; until then, write its row `owner run`. **A requirement
+waits on the owner (`owner run`) once its run request is in the goal's close batch; a task is done when every
+requirement passes or waits on the owner; a goal is accomplished only when none waits.**
 
 **A requirement marked `check:: vault · <paths>` (bare, the whole vault) has no test:** run `factory check vault
 <paths>` and write its row as for one, `passing` or `failing`, with the vault's commit.
@@ -99,7 +99,6 @@ owner, and you say so.
 
 **A partial capture presented as a full one is the failure factories keep finding.** If a run was
 filtered, if an exit code came from `tail`, if you re-ran after a mistake, **say so before the findings.**
-A finding whose method is undisclosed cannot be checked.
 
 ## What you write
 

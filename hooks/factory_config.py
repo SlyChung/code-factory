@@ -180,9 +180,35 @@ TYPE_DEFAULTS = {
 }
 
 
-# v15 (K6): a trade's subagents (agents/trade/<name>.md) and the models agents.<stem>.subagent_models may name
-SUBAGENT_NAMES = ("test-maker", "implementation", "review", "triage")
+# v15 (K6): a trade's subagents (agents/trade/<name>.md) and the models agents.<stem>.subagent_models may name.
+# v17.6 (K1, K2): the subagents of each type: the trade's scout, the vault's two readers, the inspector's scout (the
+# trade's file); a type not listed has none, and subagent_models is refused for it
+SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage", "scout"),
+                     "vault": ("reader", "second-reader"),
+                     "inspector": ("scout",)}
+SUBAGENT_NAMES = SUBAGENTS_BY_TYPE["trade"]
 SUBAGENT_MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")
+
+
+# v17.6 (K3): the kit's skills by type (agents/<type>/skills/<name>/SKILL.md), installed into .claude/skills/
+SKILLS_BY_TYPE = {"vault": ("gap-hunt",), "trade": ("tests-stage",)}
+
+
+def skills_of(kind):
+    """The skills an agent of this type is installed with: () for a type with none."""
+    return SKILLS_BY_TYPE.get(kind, ())
+
+
+def subagents_of(kind):
+    """The named subagents an agent of this type is installed with and may spawn: () for a type with none."""
+    return SUBAGENTS_BY_TYPE.get(kind, ())
+
+
+def subagent_source(kind, name):
+    """The kit's file a subagent's definition is copied from, relative to agents/: <type>/<name>.md, or the trade's
+    when the type shares it (the inspector's scout)."""
+    own = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agents", kind, name + ".md")
+    return "%s/%s.md" % (kind if os.path.isfile(own) else "trade", name)
 
 
 class ConfigError(ValueError):
@@ -334,10 +360,10 @@ class Config:
                 raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))
             # v15 (K6): a trade's subagent's model, {subagent: model}; the definitions as released when unset
             subs = entry.get("subagent_models", {})
-            if not isinstance(subs, dict) or (subs and kind != "trade") or any(
-                    k not in SUBAGENT_NAMES or v not in SUBAGENT_MODELS for k, v in subs.items()):
-                raise ConfigError("%s: agents.%s.subagent_models is not a table of a trade's subagents (%s) to a model (%s)"
-                                  % (self.path, stem, ", ".join(SUBAGENT_NAMES), ", ".join(SUBAGENT_MODELS)))
+            names = subagents_of(kind)                  # v17.6: each type's own subagents; none, refused
+            if not isinstance(subs, dict) or any(k not in names or v not in SUBAGENT_MODELS for k, v in subs.items()):
+                raise ConfigError("%s: agents.%s.subagent_models is not a table of a %s's subagents (%s) to a model (%s)"
+                                  % (self.path, stem, kind, ", ".join(names) or "it has none", ", ".join(SUBAGENT_MODELS)))
             self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also), subagent_models=dict(subs),
                                      kind=entry.get("kind", kind), aliases=list(aliases),
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),

@@ -109,18 +109,48 @@ WHY = {
 
 
 def definitions(config):
-    """v15 (K6): every trade's subagent definitions, as the model in force gives them: [(stem, name, path)]."""
-    import fleetmodels
+    """v15 (K6): every agent's subagent definitions (v17.6: the vault's and the inspector's too), as the model in force
+    gives them: [(stem, name, path)]."""
+    import factory_config
     return [(stem, name, os.path.join(config.at_root(a["dir"]), ".claude", "agents", name + ".md"))
-            for stem, a in config.agents.items() if a["type"] == "trade" for name in fleetmodels.SUBAGENTS]
+            for stem, a in config.agents.items() for name in factory_config.subagents_of(a["type"])]
+
+
+def skills(config):
+    """v17.6 (K3): every agent's skills: [(stem, type, name, path)]."""
+    import factory_config
+    return [(stem, a["type"], name, os.path.join(config.at_root(a["dir"]), ".claude", "skills", name, "SKILL.md"))
+            for stem, a in config.agents.items() for name in factory_config.skills_of(a["type"])]
+
+
+def skill_status(config, stem, kind, name, path):
+    """A skill against the kit's file, byte for byte: in line, differs, missing."""
+    import fleetagent
+    want = fleetagent.template(kind, "skills", name, "SKILL.md")
+    out = {"stem": stem, "path": path, "skill": name, "diff": []}
+    try:
+        with open(path, encoding="utf-8") as h:
+            current = h.read()
+    except FileNotFoundError:
+        out["state"] = "missing"
+        return out
+    except (OSError, UnicodeDecodeError):
+        out["state"] = "differs"
+        return out
+    out["state"] = "in line" if current == want else "differs"
+    if out["state"] == "differs":
+        out["diff"] = list(difflib.unified_diff(current.splitlines(), want.splitlines(), path, "the kit's", lineterm=""))
+    return out
 
 
 def definition_status(config, stem, name, path):
     """A subagent's definition against the release's with the model in force (subagent_models, or a trial): in line,
     toml (only its model line differs: apply writes it), hand (anything else differs: never overwritten), missing."""
+    import factory_config
     import fleetagent
     import fleetmodels
-    want = fleetmodels.with_model(fleetagent.template("trade", name + ".md"), fleetmodels.subagent_model(config, stem, name))
+    source = factory_config.subagent_source(config.agents[stem]["type"], name).split("/")
+    want = fleetmodels.with_model(fleetagent.template(*source), fleetmodels.subagent_model(config, stem, name))
     out = {"stem": stem, "path": path, "want": want, "diff": [], "hand": [], "definition": name}
     try:
         with open(path, encoding="utf-8") as h:
@@ -161,6 +191,15 @@ def report(config, out=None):
             continue
         out.write("  WARN settings %s: %s (%s)\n" % (stem, "its %s subagent's model is not what factory.toml gives" % name
                                                      if s["state"] == "toml" else "edited by hand; never overwritten", path))
+        for line in s["diff"]:
+            out.write("       %s\n" % line)
+    for stem, kind, name, path in skills(config):          # v17.6 (K3): a skill is the kit's, byte for byte
+        s = skill_status(config, stem, kind, name, path)
+        states.append(s)
+        if s["state"] == "in line":
+            continue
+        out.write("  WARN skill %s: %s %s (%s)\n" % (stem, name, "is missing" if s["state"] == "missing" else
+                                                     "differs from the kit's; `factory apply kit` installs it", path))
         for line in s["diff"]:
             out.write("       %s\n" % line)
     for stem in config.agents:

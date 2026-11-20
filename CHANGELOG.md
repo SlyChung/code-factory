@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.6 | at the tag | Named subagents on the right models, the first two skills, and four open faults | roles | proposed |
 | v17.5 | at the tag | The orchestrator writes no other agent's settings, page or rules, and the waiting panel becomes a mail graph | roles | proposed |
 | v17.4 | at the tag | The millwright's rules are the kit's to write, it wakes for its mail, and issues has a middle state | roles | proposed |
 | v17.3 | at the tag | A watcher that doesn't flood, owed counts that are true, issues that close, old names that deliver, and the inspector's verdict line | mail | proposed |
@@ -40,6 +41,88 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17.6
+
+**v17.6: named subagents on the right models, the first two skills, and four open faults.** From claude_code_dev's
+V17.6-BRIEF and the owner's decisions of 11-16 (the vault delegates read-only work only, to named subagents, never
+above Sonnet, and never forks; the trades get a Haiku scout; `test-maker` and `implementation` stay on the trade's
+model; the kit starts shipping skills); first, the five follow-ups from the review of #26 (v17.5). Checked against the
+CLI's documentation for **Claude Code 2.1.328**, never from memory. The vault's, the trade's and the inspector's files
+and settings change: **`upgrades/v17.6.toml`**, by type, with an empty `closes`.
+
+### What v17.6 is
+
+- **First, the review of #26.** (1) Under 720 px a mail-list row's `from → to` takes its own line and wraps whole.
+  (2) `method/may-do-without-asking.md` lists every agent's settings as the owner's, through `factory.toml` and
+  `factory apply settings`. (3) A `question` or `ruling` counts as answered only by an answered word right after it, and
+  a clause with a question mark always asks: "your question answered" stays a notice. (4) The sample server sends five
+  sample mail-graph links, in the toy factory's names; the v17.5 screenshots are remade from it. (5) A link's count
+  sits beside the middle of its path, on the side away from its bow (`countAt`).
+- **K1 · The vault's two readers.** `reader` (Haiku; Read, Grep, Glob) finds what the vault's pages and the
+  repositories say about a question; `second-reader` (Sonnet) reads one goal as a trade would before it opens and
+  returns its gaps by kind, starting with the `gap-hunt` skill. Both write nothing. The vault's settings allow
+  `Agent(reader)` and `Agent(second-reader)` and deny `Agent(fork)` and every built-in subagent by name
+  (general-purpose, Explore, Plan, claude, statusline-setup, claude-code-guide): the CLI reads deny before allow ("an
+  allow rule can't carve an exception out of a deny rule"), so a bare `Agent` deny would refuse the two readers too.
+  Its settings' `env` sets `CLAUDE_CODE_SUBAGENT_MODEL` to sonnet, a ceiling, not forced (forcing would override the
+  reader's Haiku). **What it can no longer spawn:** a fork, or any built-in. **What no rule can deny:** a subagent
+  defined in the user's own `~/.claude/agents` under another name; the ceiling covers its model. The vault's charter
+  gains a Subagents section.
+- **K2 · The scout.** `scout` (Haiku; Read, Grep, Glob, Bash) finds, reads and runs, and writes nothing. A trade sends
+  it first, before its own reading; the inspector has the trade's file, and may have it run a suite and collect the
+  output: **the verdict stays the inspector's.** Each type spawns only its own subagents
+  (`factory_config.subagents_of`): install, `factory apply settings`, verify, trials, `subagent_models` (now taken for
+  every type that has subagents, refused for one with none) and the upgrade's model in force all read it. **The
+  fence:** a new rule, SUBAGENT_WRITES, refuses any Write or Edit, and any Bash command that writes, from the scout,
+  the reader or the second reader, named by the hook input's `agent_type`; a test run and a search stay theirs. The
+  read hook already held the vault's subagents as the vault (now tested).
+- **K3 · Skills.** A skill lives in the kit at `agents/<type>/skills/<name>/SKILL.md` and is installed into that
+  type's agents' `.claude/skills/` by the step that writes subagent definitions; verify reports one that differs; no
+  agent writes there (the fence refuses `.claude/skills/` as `.claude/agents/`). **One place per fact:** a skill is its
+  method page's sections rendered under the skill's frontmatter by `bin/kitskills.py` (`write`, `check`); a test fails
+  when a committed skill is not what its page renders. The two: `gap-hunt` (the vault; the second reader starts with
+  it), from `method/gap-hunt.md`'s steps; `tests-stage` (the trade; the test-maker starts with it), from
+  `method/testing.md`'s new "The tests stage" and its pending list. Limits: a skill under 1,200 words, a description
+  under 200 characters that names when to use it.
+- **K4 · An owner step, and waiting on the owner.** `setup::` gains a fifth kind, `- owner: <what the owner does> · <a
+  short id>`, for a step no command does (a file he writes, an account, a copy of his data); the vault ticks it
+  `· done <date>` when he says so. A task's `waits_for` may name one as `setup:<id>`, and stays planned until it is
+  ticked. `factory check vault` reports a malformed item with its line, an item ticked with no date, a `waits_for`
+  naming no item, and a task past planned while its step is open. **An owner-run test:** a requirement waits on the
+  owner (`owner run`) once its run request is in the goal's close batch; a task is done when every requirement passes
+  or waits on the owner; a goal is accomplished only when none waits (the check fails an accomplished goal with one
+  waiting). The inspector's charter and `method/working-with-the-owner.md` say this in the same words;
+  `method/spec-system.md` and `method/how-the-factory-works.md` agree. The digest lists each goal's open owner steps;
+  the Roadmap's goal card shows "waiting on you: N", each step on hover, and the requirements waiting on the owner's
+  run; the board, the Roadmap and the base measures count the state, and **nothing counts it as proven** (the ledger
+  never did: an `owner run` row counts once it reads passing).
+- **K5 · A letter to `issues` pokes the millwright.** The mailroom resolves a mailbox to the session of the agent that
+  owns it (`config.mailbox()` read backwards), so `issues` reaches the millwright's session; a mailbox no agent owns
+  stays "not poked". Found: the poke already reached it end to end in this kit, so the first factory's fault is an
+  older mailroom.
+- **K6 · The ledger names the task the work was for.** A trade's active-task span ran from its work package to its
+  next letter about the task, and nothing else ended it, so a trade that never wrote again held the task for weeks.
+  A span now ends at its task's first `done`, and one that starts while its task is done is dropped; a subagent's row
+  takes its parent's task; a fresh session has none until a work package. Rows already written stay as they are: **the
+  per-task figure is trusted from v17.6.**
+
+### Defaults taken, each reversible
+
+- `reader` on Haiku, `second-reader` on Sonnet, `scout` on Haiku (each its definition's `model:` line;
+  `agents.<stem>.subagent_models` overrides it per agent).
+- The vault's default subagent model: `CLAUDE_CODE_SUBAGENT_MODEL` sonnet in its settings' `env`, not forced.
+- A skill under 1,200 words, its description under 200 characters naming when to use it.
+- The Roadmap card's "waiting on you: N" counts open owner steps only; the requirements waiting on a run are a
+  separate count beside it.
+
+### Upgrading from v17.5
+
+1. `factory apply kit v17.6`, then `factory verify`.
+2. `factory apply settings`, for the vault's and the inspector's rules (and the trades' `Agent(scout)`).
+3. `factory down`, then `factory up`, so every agent reads its definitions, skills and charter.
+4. Restart the mailroom, for the poke.
+5. Restart the monitor, for the Roadmap card and the ledger's task.
 
 ## v17.5
 

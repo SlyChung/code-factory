@@ -503,7 +503,20 @@ class Derive:
                 "started": g["started"], "accomplished": g["accomplished"], "progress": p,
                 "week": self.week_change(g["id"], p), "first_hold": first, "signoff": signoff,
                 "requirements": [self.requirement(r) for r in g["requirements"]],
-                "broken": sorted({b for r in rows for b in r["broken"]})}
+                "broken": sorted({b for r in rows for b in r["broken"]}),
+                "owner_steps": self.owner_steps(g), "waiting": self.waiting(g, rows)}
+
+    @staticmethod
+    def owner_steps(g):
+        """v17.6 (K4): the goal's open owner steps (`setup::`'s `- owner: <what> · <id>`, not yet ticked done): the card's
+        "waiting on you: N", each on hover."""
+        return [{"id": s["id"], "what": s["what"]} for s in g.get("setup") or [] if s["part"] == "owner" and not s["done"]]
+
+    def waiting(self, g, rows):
+        """v17.6 (K4): the requirements, the goal's own and its tasks', waiting on the owner's run (`owner run`): counted,
+        never as proven."""
+        ids = [r["id"] for r in g["requirements"]] + [r["id"] for t in rows for r in t["requirements"]]
+        return sorted(i for i in dict.fromkeys(ids) if (self.results.get(i) or {}).get("result") == "owner run")
 
     def week_change(self, gid, p):
         then = self.week.get(gid)
