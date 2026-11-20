@@ -92,7 +92,7 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 | `also_dirs` | `[]` | further lanes the agent owns |
 | `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for vault, `sonnet` otherwise |
-| `context` | by type (BRIEF) | 400000; 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
+| `context` | by type (BRIEF) | 400000 for the vault and the millwright; 200000 for the orchestrator and the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
 | `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`: a trade's (`test-maker`, `implementation`, `review`, `triage`, `scout`), the vault's (`reader`, `second-reader`, v17.6) or the inspector's (`scout`); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
