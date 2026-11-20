@@ -186,6 +186,14 @@ def delivered(cfg, src):
     return real
 
 
+def same_bytes(path, raw):
+    try:
+        with open(path, "rb") as h:
+            return h.read() == raw
+    except OSError:
+        return False
+
+
 def install(argv):
     if len(argv) != 2:
         raise Refused(USAGE)
@@ -206,16 +214,18 @@ def install(argv):
         installed = generated_record.current(cfg)
     except generated_record.Unreadable as e:
         raise Refused("the record of installed files cannot be read (%s): nothing is installed until the owner repairs it" % e)
-    if os.path.lexists(dest) and dest not in installed:
+    if os.path.lexists(dest) and dest not in installed and not same_bytes(dest, raw):
         raise Refused("%s exists and is not an installed generated file: install never writes over one" % dest)
-    tmp = "%s.install-%d" % (dest, os.getpid())
-    with open(tmp, "wb") as h:
-        h.write(raw)
-    os.replace(tmp, dest)
+    # the review of #28: the row first, then the file, so a failed record never leaves a file install then refuses;
+    # a file already holding the source's bytes (left by an earlier failure, or placed by hand) is adopted
     generated_record.append(cfg, {
         "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "repository": repository,
         "path": dest, "file": os.path.basename(src), "source_page": doc["source_page"],
         "source_version": doc["source_version"], "source_digest": doc["source_digest"]})
+    tmp = "%s.install-%d" % (dest, os.getpid())
+    with open(tmp, "wb") as h:
+        h.write(raw)
+    os.replace(tmp, dest)
     print("installed %s (%s at %s, digest %s), recorded in %s" % (dest, doc["source_page"], doc["source_version"][:12],
                                                                   doc["source_digest"][:12], generated_record.path(cfg)))
     return 0
