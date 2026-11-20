@@ -209,11 +209,11 @@ def moved_letters(config):
     return out
 
 
-def waiting(config, stem, reads=frozenset(), board=None, since=None, moved=frozenset()):
+def waiting(config, stem, reads=frozenset(), board=None, since=None, moved=frozenset(), notices=False):
     """[(name, mtime)] of the letters at the top of the agent's mailbox the watcher may poke about, oldest first: not its
     own; v17.3 (K1): not read (no first read on record: a read letter is the agent's to finish and file), about no
     closed task and no notice (bin/mailclosed.py, the drain's and the monitor's test), and not older than the watcher's
-    first run (unless the old-name sweep moved it)."""
+    first run (unless the old-name sweep moved it). v17.8 (K4): with notices, only the notices, by the same rules."""
     import mailclosed
     box = config.mailbox(stem)
     folder = os.path.join(config.correspondence, box)
@@ -237,7 +237,7 @@ def waiting(config, stem, reads=frozenset(), board=None, since=None, moved=froze
         if since is not None and t < since and (box, name) not in moved:
             continue
         hd = mailclosed.head(path)
-        if mailclosed.is_notice(hd.get("asking for")):
+        if mailclosed.is_notice(hd.get("asking for")) != notices:
             continue
         if board is not None and mailclosed.closed(name, hd, board, prefix):
             continue
@@ -624,10 +624,38 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
             record(config, {"kind": "poke", "agent": stem, "letter": n, "t": now})
         st["asked"].setdefault(stem, []).append(now)
         out.append((stem, "poked: " + line))
+    out += notice_batches(config, now, lanes, poke, running, reads, board, since, moved, log, st)
     if newly:
         report_stuck(config, newly, now, file_letter)
     fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, lanes=lanes, poke=poke,
                 letters_of=lambda stem: waiting(config, stem, reads, board, since, moved))
+    return out
+
+
+def notice_batches(config, now, lanes, poke, running, reads, board, since, moved, log, st):
+    """v17.8 (K4): a notice is filed and waits; it is not poked on its own. When an idle agent's oldest unread notice is
+    older than watch.notice_minutes, one poke names the count, however many there are, and none again for as long.
+    Written as `notice_batch`: never a `poke` on a letter, so it never makes one stuck nor counts toward the alarm. The
+    millwright's `issues` is not batched (the owner's mailbox and the design sessions' are no agent's)."""
+    every = config.watch["notice_minutes"] * 60.0
+    last = {}
+    for e in log:
+        if e.get("kind") == "notice_batch":
+            last[e.get("agent")] = max(last.get(e.get("agent"), 0), e.get("t") or 0)
+    out = []
+    for stem in config.agents:
+        if config.mailbox(stem) == __import__("factory_config").ISSUES or stem in st["silent"]:
+            continue
+        ns = waiting(config, stem, reads, board, since, moved, notices=True)
+        if not ns or now - ns[0][1] < every or now - last.get(stem, 0) < every:
+            continue
+        if not running(stem) or not idle(lanes.get(stem), now):
+            continue
+        n = len(ns)
+        line = ("%d notices waiting: read each, then file it" % n) if n > 1 else "1 notice waiting: read it, then file it"
+        poke(stem, line)
+        record(config, {"kind": "notice_batch", "agent": stem, "t": now, "count": n})
+        out.append((stem, "notices: %d" % n))
     return out
 
 

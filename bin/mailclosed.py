@@ -41,7 +41,11 @@ CLAUSE_RE = re.compile(r"\s*[,;:\u2014\u2013]\s*|\s+-\s+|\.(?:\s+|$)")   # a ful
 # a later clause that asks for something: the ask continues past its opening, so it is not a notice (v17.3, K2)
 ASKS_RE = re.compile(r"\b(decisions?|decide|reply|replies|answer|fix|approv\w*|sign[- ]?off|review|please|request\w*|"
                      r"needs?|asks?|by (?:mon|tue|wed|thu|fri|sat|sun)\w*|by tomorrow|by today|"
-                     r"settle\w*|wanted|questions?|rulings?|confirm\w*)\b")   # the review of #24 (item 4)
+                     r"settle\w*|wanted|questions?|rulings?|confirm\w*|"
+                     # v17.8 (K4): a letter that releases, opens, unblocks or permits anything is not a notice
+                     r"releas(?:ed|es|ing)|release\s+(?:the|your|its|it|them|hold)|unblock\w*|permi(?:t|ts|tted|ssion)|"
+                     r"lift(?:ed|s)?|you may|may (?:now )?(?:open|start|proceed|merge)|opens?\s+(?:the|it|task|goal)|"
+                     r"go ahead)\b")   # the review of #24 (item 4)
 # the review of #25 (item 1): a question or a ruling the same clause says is answered, settled, ruled or closed asks nothing
 ANSWERED_WORDS = re.compile(r"^(questions?|rulings?)$")
 ANSWERED_RE = re.compile(r"\b(answered|settled|ruled|closed)\b")

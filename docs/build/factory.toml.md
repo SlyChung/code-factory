@@ -296,6 +296,7 @@ it pokes no one and restarts no one.
 | --- | --- | --- |
 | `mail_enabled` | true | The mail pass, every 2 minutes: an agent idle 3 minutes with a letter waiting longer than `mail_minutes`, not poked about in that long, gets one line, "N letters waiting: <slug>", the oldest unread letter named first. |
 | `mail_minutes` | 5 | A whole number from 1 to 1440. |
+| `notice_minutes` | 60 | v17.8: a notice (a letter that asks nothing) is never poked on its own; when an idle agent's oldest unread notice is older than this, the mail pass pokes it once, "N notices waiting", however many there are, and not again for as long. Never a stuck letter, never the alarm. 1 to 1440. |
 | `mail_pokes` | 3 | Pokes about one letter before it is stuck: shown red on Health, reported to the vault for its digest, never poked about again. 1 to 50. |
 | `open_enabled` | true | The open pass: tasks open on the board longer than `open_minutes` (by their notes' file times) poke an idle orchestrator, "open, unclaimed: ...". |
 | `open_minutes` | 5 | A whole number from 1 to 1440. |

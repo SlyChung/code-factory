@@ -154,6 +154,7 @@ DEFAULTS = {
         "reports_per_day": 6,
         "answer_minutes": 10,
         "silent_minutes": 30,
+        "notice_minutes": 60,     # v17.8 (K4): an idle agent's oldest unread notice this old: one poke for all of them
         "alarm_share": 0.5,
         "alarm_cmd": None,
         "log_days": 14,
@@ -394,7 +395,7 @@ class Config:
             if not isinstance(w.get(key), bool):
                 raise ConfigError("%s: watch.%s is true or false" % (self.path, key))
         for key, lo, hi in (("mail_minutes", 1, 1440), ("mail_pokes", 1, 50), ("open_minutes", 1, 1440),
-                            ("reports_per_day", 0, 100), ("answer_minutes", 1, 1440), ("silent_minutes", 1, 1440),
+                            ("reports_per_day", 0, 100), ("answer_minutes", 1, 1440), ("silent_minutes", 1, 1440), ("notice_minutes", 1, 1440),
                             ("log_days", 1, 3650)):
             if type(w.get(key)) is not int or not lo <= w[key] <= hi:
                 raise ConfigError("%s: watch.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
