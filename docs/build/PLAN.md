@@ -498,6 +498,20 @@ Stacked on v17.6 (to go up after it merges). Four charters change: `upgrades/v17
 - [x] K7 · The whole channel on the toy factory.
 - [x] Release: the CHANGELOG's v17.7 entry and `upgrades/v17.7.toml`.
 
+## v17.8 · The long-lived agents carry less context, and the meter counts them (claude_code_dev's V17.8 brief, 2026-11-20)
+
+K1 item 1 (the meter's cap) went in v17.7, on its branch, for that install. The rest is stacked on v17.7 (to go up
+after it merges). Every charter but the millwright's changes, and two windows and four hooks in settings:
+`upgrades/v17.8.toml`.
+
+- [x] K1 · The meter counts every session: the cap (in v17.7); `dropped`; "not counted" on Health; "undercounted" on
+      Efficiency; nothing backfilled.
+- [x] K2 · The vault, the orchestrator and the inspector start fresh between jobs: by type, `method/handoff.md`, the
+      note's cap in the line, `.factory/` never listed or served, three cancelled restarts on Health.
+- [x] K3 · The orchestrator and the inspector at 200,000; a PreCompact hook says what each type keeps.
+- [x] K4 · A letter that asks nothing is not poked; notices in one batch poke.
+- [x] Release: the CHANGELOG's v17.8 entry and `upgrades/v17.8.toml`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

@@ -1,0 +1,86 @@
+# What the millwright installs inside v17.8's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). The long-lived agents carry less context: the vault, the orchestrator and the inspector start
+# fresh between jobs from a handoff note (method/handoff.md, which arrives with the kit, as the protocol's notice rule
+# does); every charter but the millwright's carries one line pointing to that page, read through each agent's one
+# import. The orchestrator and the inspector compact at 200,000 (their settings, from factory.toml's context), and four
+# types run a PreCompact hook that says what a compaction must keep. Agents by type only.
+release = "v17.8"
+
+# The `issues` letters this release closes, by slug. Empty: the kit can't name a factory's letters.
+closes = []
+
+[[change]]
+what = "the vault reads its charter (its handoff note, method/handoff.md) through its one import"
+agents = "type:vault"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the orchestrator reads its charter (its handoff note, method/handoff.md) through its one import"
+agents = "type:orchestrator"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the inspector reads its charter (its handoff note, method/handoff.md) through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the trade reads its charter (its handoff note moved to method/handoff.md) through its one import"
+agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the orchestrator's compaction window, 200000 unless factory.toml names its own (factory apply settings)"
+agents = "type:orchestrator"
+path = "{dir}/.claude/settings.json"
+check = "settings_value"
+key = "autoCompactWindow"
+expect = "{context}"
+
+[[change]]
+what = "the inspector's compaction window, 200000 unless factory.toml names its own (factory apply settings)"
+agents = "type:inspector"
+path = "{dir}/.claude/settings.json"
+check = "settings_value"
+key = "autoCompactWindow"
+expect = "{context}"
+
+[[change]]
+what = "the vault's settings say what a compaction keeps: a PreCompact hook (factory apply settings)"
+agents = "type:vault"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "PreCompact"
+expect = "python3 {hooks}/compact_keep/keep.py vault"
+
+[[change]]
+what = "the orchestrator's settings say what a compaction keeps: a PreCompact hook (factory apply settings)"
+agents = "type:orchestrator"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "PreCompact"
+expect = "python3 {hooks}/compact_keep/keep.py orchestrator"
+
+[[change]]
+what = "the inspector's settings say what a compaction keeps: a PreCompact hook (factory apply settings)"
+agents = "type:inspector"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "PreCompact"
+expect = "python3 {hooks}/compact_keep/keep.py inspector"
+
+[[change]]
+what = "the trade's settings say what a compaction keeps: a PreCompact hook (factory apply settings)"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "PreCompact"
+expect = "python3 {hooks}/compact_keep/keep.py trade"

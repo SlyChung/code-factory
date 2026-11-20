@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.8 | at the tag | The long-lived agents carry less context, and the meter counts them | settings | proposed |
 | v17.7 | at the tag | A table on a spec page reaches a repository as a generated file | spec | proposed |
 | v17.6 | at the tag | Named subagents on the right models, the first two skills, and four open faults | roles | proposed |
 | v17.5 | at the tag | The orchestrator writes no other agent's settings, page or rules, and the waiting panel becomes a mail graph | roles | proposed |
@@ -42,6 +43,92 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17.8
+
+**v17.8: the long-lived agents carry less context, and the meter counts them.** From claude_code_dev's V17.8 brief
+and the owner's decisions of 11-20: the vault stays on Opus, and quality comes before saving on it, so its window stays
+at 400,000 and it starts fresh between jobs from a note it writes itself. The orchestrator and the inspector compact at
+200,000 and start fresh too. Each type says what a compaction keeps. A letter that asks nothing no longer wakes its
+reader. The meter, blind to the three longest-lived sessions since their running totals passed 10^8, now counts them
+and says when it cannot. Every charter but the millwright's changes by one line, pointing to the new page
+**`method/handoff.md`**: **`upgrades/v17.8.toml`**, by type, with an empty `closes`.
+
+### What v17.8 is
+
+- **First, the review of #28's follow-up.** `install` refuses any destination outside a repository, so a file an order
+  carried always lives in one: `method/generated-files.md` says so, and the inspector fails a carried file whose
+  `factory table check` answer is "installed: not asked". A kept copy outside a repository still reads "not asked".
+- **K1 · The meter counts every session, and says when it cannot.** (1) The cap, **carried in v17.7** for its
+  install: a session's running totals are bounded at 10^12, as the collector bounds them. (2) **A line the plugin
+  cannot send is counted:** the count, cumulative per session, rides the next line it sends as **`dropped`** (on any
+  event, and every `context` line after it); the agent carries it and Health says "<agent>: N lines the meter could
+  not send this session" (amber). (3) **The collector notices usage that stopped:** an agent (or subagent type) with
+  tool calls in the last hour and no token change in it, its first call there at least 10 minutes old, is **not
+  counted**; Health lists it in red with when its usage last arrived ("last usage 04:40"), and it clears when a token
+  change arrives. (4) **The Efficiency view says what it is missing:** an agent's row, a "By release" row and the agents
+  under it are marked **undercounted**, with the share of calls in an hour of that agent's that recorded no tokens.
+  (5) **Nothing is backfilled:** the missing hours stay missing and marked.
+- **K2 · The vault, the orchestrator and the inspector start fresh between jobs.** **`fresh.agents`** left out now
+  means every trade, the vault, the orchestrator and the inspector; the millwright never. Their numbers: idle 15
+  minutes, large over 120,000, a note of 300 words for the vault and 150 for the others (a trade's stay 5 minutes,
+  80,000 and 150). `[fresh.<type>]` or an agent's own `[agents.<stem>.fresh]` changes `idle_minutes`, `threshold` or
+  **`note_words`**, and the watcher's line carries the cap: "Write your handoff note now (at most N words), then stop."
+  Clear means what it means for a trade; the inspector is also held by **an inspection in hand** (a letter in its
+  inbox asking for "an inspection"). The rule is one page, **`method/handoff.md`**: when the line arrives, what each
+  type's note holds (the vault's never what belongs in the vault: a ruling not yet written into `Decisions/` or
+  `Questions/` is written there first), where it is, and that a fresh session reads it after its rules and before its
+  inbox. The note is in the agent's own **`.factory/`**, a folder that ignores itself: never committed, never served by
+  the mailroom (`never_served`), and, for the vault, never listed by `factory check vault`. Three cancelled restarts for
+  one agent in a day is one amber line on Health. The record's entry gains the agent's `type`.
+- **K3 · Smaller windows for the two on Sonnet, and a compaction that keeps what matters.** The orchestrator and the
+  inspector compact at **200,000**; the vault and the millwright stay at 400,000, a trade at 150,000; a factory's own
+  `context` still wins. Checked against the CLI's documentation: a **PreCompact** hook runs for automatic compaction
+  as for `/compact`, and its output (up to 10,000 characters) is the compaction summary's instructions. So each of four
+  types' settings runs `hooks/compact_keep/keep.py <type>`, the kit's text: the vault keeps the job in hand, rulings
+  not yet written down and letters read and not yet answered; the orchestrator the orders in flight and what each
+  waits on; the inspector the inspection in hand, its commit and what is left to check; a trade the order and stage,
+  the failing test and what is uncommitted. It exits 0 always: it never blocks a compaction.
+- **K4 · A letter that asks nothing is not poked.** The protocol's rule 2: every letter is followed by a poke
+  **unless it is a notice**, and it names the openings so a sender can tell. A letter that releases, opens, unblocks or
+  permits anything is not a notice, whatever it opens with (`is_notice`'s ask words). Waiting notices go in one poke:
+  the watcher's mail pass pokes an idle agent once, "N notices waiting: read each, then file it", when its oldest unread
+  notice is older than **`watch.notice_minutes`**; never a stuck report, never the alarm. The owner's mailbox, `issues`
+  and the design sessions' are unchanged.
+- **Bugs found on the way.** `factory check vault` would have failed the vault's own `.factory/` as an unknown part of
+  its layout; it is one of the agent's own entries now. `note_words` was read and never reached the agent; the line
+  carries it. A v16.7 test pinned the orchestrator's and the inspector's 400,000. `settings_hook` checks learn
+  `PreCompact`.
+
+### What no hook enforces
+
+- **A sender's poke of a notice.** A poke is a line typed into a session; no hook sees whether the letter behind it
+  asks anything. The protocol carries the rule; the watcher's own mail pass never pokes a notice alone.
+- **What a handoff note holds.** The kit sees its words, not its content: `method/handoff.md` and the charters carry
+  what belongs in it, and a note that a file contradicts loses to the file.
+
+### Defaults taken, each reversible
+
+- `fresh.agents` left out: every trade, the vault, the orchestrator and the inspector.
+- The numbers by type: the trade's 5 minutes, 80,000, 150 words; the vault's, the orchestrator's and the inspector's
+  15 minutes, 120,000, and a note of 300 words for the vault and 150 for the others.
+- The `context` defaults: the orchestrator and the inspector at 200,000.
+- `watch.notice_minutes`: 60.
+- The "not counted" window, the hour, and its 10-minute grace for a first call (`history_store.NOT_COUNTED_WINDOW`,
+  `NOT_COUNTED_GRACE`); "undercounted" by clock hour.
+- `dropped` cumulative per session, on the next line sent and every `context` line after it.
+- "An inspection in hand": a letter in the inspector's inbox whose `Asking for:` opens with "an inspection".
+- The compaction lists' wording in `hooks/compact_keep/keep.py`; the handoff note at `.factory/handoff.md`.
+- Health's tones: not counted red, dropped lines amber, three cancelled restarts amber.
+
+### Upgrading from v17.7
+
+1. `factory apply kit v17.8` in the update window: the charters, `method/handoff.md`, the protocol and the hooks arrive
+   with it; then `factory verify`.
+2. `factory apply settings`: the orchestrator's and the inspector's two windows and the four types' PreCompact hook.
+3. The agents restart (`factory down`, then `factory up`) and read their charters, and the monitor's plugin reloads.
+   In a running factory every agent restarts at install, so no context is large on the first pass. Nothing open is
+   touched.
 
 ## v17.7
 
