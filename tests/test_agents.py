@@ -187,12 +187,13 @@ class TestHandoffNote(unittest.TestCase):
         page = " ".join((REPO / "method" / "handoff.md").read_text().replace("**", "").split())
         self.assertIn("`.factory/handoff.md`", page)
         self.assertIn("before its inbox", page)
-        self.assertIn('"Write your handoff note now, then stop."', page)
+        self.assertIn('"Write your handoff note now (at most N words), then stop."', page)
         self.assertIn("at most 150 words", page)
         import sys
         sys.path.insert(0, str(REPO / "bin"))
         import fleetfresh
-        self.assertEqual(fleetfresh.LINE, "Write your handoff note now, then stop.", "the charter quotes the watcher's line")
+        self.assertEqual(fleetfresh.LINE % 150, "Write your handoff note now (at most 150 words), then stop.",
+                         "the page quotes the watcher's line")
 
 
 class TestDraft3Charters(unittest.TestCase):

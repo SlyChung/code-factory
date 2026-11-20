@@ -61,6 +61,17 @@ class Core(F.Fresh):
         out = dict(self.run_pass({"inspector": self.lane(ctx=130000, idle_minutes=20)}))
         self.assertEqual(out["inspector"], "not: an inspection in hand")
 
+    def test_the_line_carries_the_note_s_cap_so_one_edit_changes_it(self):
+        lanes = {s: self.lane(ctx=130000, idle_minutes=16) for s in ("keeper", "orchestrator")}
+        self.run_pass(lanes)
+        said = dict(self.said)
+        self.assertEqual(said["keeper"], "Write your handoff note now (at most 300 words), then stop.")
+        self.assertEqual(said["orchestrator"], "Write your handoff note now (at most 150 words), then stop.")
+        self.write_config(INSPECTOR + '\n[fresh.vault]\nnote_words = 200\n')
+        self.said = []
+        self.run_pass({"keeper": self.lane(ctx=130000, idle_minutes=16)})
+        self.assertEqual(self.said, [("keeper", "Write your handoff note now (at most 200 words), then stop.")])
+
     def test_a_trade_keeps_its_numbers(self):
         out = dict(self.run_pass({"builders": self.lane(ctx=90000, idle_minutes=6)}))
         self.assertEqual(out["builders"], "restarted")
@@ -125,7 +136,7 @@ class TheNoteStaysOutside(unittest.TestCase):
 class ThePage(unittest.TestCase):
     def test_the_page_and_each_charter_s_line(self):
         page = " ".join(open(os.path.join(KIT, "method", "handoff.md")).read().replace("**", "").split())
-        for needle in ("Write your handoff note now, then stop.", ".factory/handoff.md", "never committed",
+        for needle in ("Write your handoff note now (at most N words), then stop.", ".factory/handoff.md", "never committed",
                        "after its rules and before its inbox", "300 words", "150 words", "nothing that belongs in the vault",
                        "Decisions/", "about to dispatch", "nothing but what it waits on"):
             with self.subTest(needle=needle):

@@ -9,7 +9,7 @@ costs less than the next call on the old one. The rule, for each agent fresh.age
   large        its context over fresh.threshold (80,000 tokens)
   clear        its inbox empty, no subagent of it running, no request it filed running
 
-Then: one line to its session ("Write your handoff note now, then stop."), through the same tmux channel `factory`
+Then: one line to its session ("Write your handoff note now (at most N words), then stop.", N its note_words), through the same tmux channel `factory`
 pokes an agent by; the note's change awaited (NOTE_WAIT, 3 minutes); the clear conditions checked again (a letter that
 arrived meanwhile cancels the restart, and the note stays for next time); `factory restart <agent>`; one line in
 <tools_dir>/watch/fresh.jsonl (agent, the time, context before, the note's size, the outcome).
@@ -31,7 +31,7 @@ import time
 BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
 
-LINE = "Write your handoff note now, then stop."
+LINE = "Write your handoff note now (at most %d words), then stop."   # v17.8: the note's cap, its type's or its own
 NOTE = os.path.join(".factory", "handoff.md")
 NOTE_WAIT = 180.0          # seconds the watcher waits for the note to change
 LOG = os.path.join("watch", "fresh.jsonl")      # v17 (K2): the loop's one folder, beside pokes.jsonl and reads.jsonl
@@ -253,7 +253,7 @@ def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wa
         prepare_note(config, stem)
         path = note_path(config, stem)
         before = mtime(path)
-        say(stem, LINE)
+        say(stem, LINE % config.fresh_for(stem)["note_words"])
         entry = {"agent": stem, "type": config.agents[stem]["type"], "t": now, "context_before": ctx}
         if not wait_for_note(path, before, NOTE_WAIT):
             outcome = "timed out: no handoff note"

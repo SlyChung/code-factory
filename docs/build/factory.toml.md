@@ -273,18 +273,32 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 | --- | --- | --- |
 | `auto_deny_invalid` | true | An invalid run request, untouched for 10 seconds, is denied with its problem and fix when the console or `factory runs --list` reads it, its letter filed as any denial's, logged as `factory deny (auto)`. False: the console keeps it and pre-fills the same reason in the Deny prompt. A valid request is never denied on its own. |
 
-## `[fresh]` (`factory fresh`, v16.7)
+## `[fresh]` (`factory fresh`, v16.7; v17.8 by type)
 
 | Key | Default | Notes |
 | --- | --- | --- |
 | `enabled` | true | The fresh pass of `factory watch` (v16.8; `factory fresh --watch` runs the same loop). |
-| `agents` | every agent of type `trade` | The agents the watcher restarts; name a core agent here to opt it in. |
-| `threshold` | 80000 | A context over this many tokens is large. A whole number from 1000 to 1000000. |
-| `idle_minutes` | 5 | No tool call for this long is idle. A whole number from 1 to 1440. |
+| `agents` | every trade, the vault, the orchestrator and the inspector (v17.8) | The agents the watcher restarts. The millwright is never restarted. |
+| `threshold` | 80000 | The trade's: a context over this many tokens is large. 1000 to 1000000. Same as `[fresh.trade] threshold`. |
+| `idle_minutes` | 5 | The trade's: no tool call for this long is idle. 1 to 1440. Same as `[fresh.trade] idle_minutes`. |
+
+**v17.8: each type's own numbers,** in `[fresh.trade]`, `[fresh.vault]`, `[fresh.orchestrator]` or `[fresh.inspector]`,
+and one agent's in its own `[agents.<stem>.fresh]`, which wins. Each takes `idle_minutes` (1 to 1440), `threshold`
+(1000 to 1000000) and `note_words`, the handoff note's cap (50 to 1000). A table for any other type, or any other
+key, is refused.
+
+| Type | `idle_minutes` | `threshold` | `note_words` |
+| --- | --- | --- | --- |
+| trade | 5 | 80000 | 150 |
+| vault | 15 | 120000 | 300 |
+| orchestrator | 15 | 120000 | 150 |
+| inspector | 15 | 120000 | 150 |
 
 An agent restarts fresh only when its session is running, idle and large, its inbox empty, no subagent of it running
-and no request it filed running. It writes `.factory/handoff.md` first (3 minutes at most), a letter that arrives
-meanwhile cancels the restart, and each attempt is one line in `<tools_dir>/watch/fresh.jsonl`.
+and no request it filed running; the inspector also with no inbox letter asking for "an inspection" (one in hand). It
+writes `.factory/handoff.md` first (3 minutes at most, `method/handoff.md`), a letter that arrives meanwhile cancels
+the restart, and each attempt is one line in `<tools_dir>/watch/fresh.jsonl`, with the agent's type. Three cancelled
+restarts for one agent in a day is one line on Health.
 
 ## `[watch]` (`factory watch`, v16.8)
 

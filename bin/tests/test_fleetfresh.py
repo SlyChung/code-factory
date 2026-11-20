@@ -4,7 +4,7 @@ bin/fleetfresh.py, `factory fresh`). An owner-side watcher, never the agent and 
 
   When     a trade's main session idle (no tool call) for fresh.idle_minutes, its context over fresh.threshold, its
            inbox empty, no subagent of it running, no request it filed running. Each condition alone blocks it
-  How      one line to the session ("Write your handoff note now, then stop."), the note's change awaited (3 minutes),
+  How      one line to the session ("Write your handoff note now (at most N words), then stop.", N the type's cap), the note's change awaited (3 minutes),
            the conditions checked again (a letter that arrived cancels, the note stays), `factory restart <agent>`,
            one log line (agent, context before, the note's size, the time)
   Who      every trade by default; a core agent only when fresh.agents names it
@@ -117,7 +117,7 @@ class Conditions(Fresh):
     def test_idle_large_and_clear_restarts_after_the_note(self):
         import fleetfresh
         out = self.run_pass({"builders": self.lane(ctx=184000)})
-        self.assertEqual(self.said, [("builders", fleetfresh.LINE)])
+        self.assertEqual(self.said, [("builders", fleetfresh.LINE % 150)])
         self.assertEqual(self.restarted, ["builders"])
         self.assertEqual(dict(out)["builders"], "restarted")
         entry = self.log()[0]
