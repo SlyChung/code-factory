@@ -54,6 +54,12 @@ charters change: **`upgrades/v17.7.toml`**, by type, with an empty `closes`.
 
 ### What v17.7 is
 
+- **The meter's cap (the V17.8 brief's K1, item 1, carried here for this weekend's install).** The plugin dropped a
+  whole `context` line once a session's running cache-read or cache-write total passed 100,000,000
+  (`monitor/mod/lib/messages.js`, `MAX_TOKENS`), so the vault, the orchestrator and the inspector went unmetered while
+  their tool calls still arrived. A session's totals (`input`, `output`, `cache_read`, `cache_write`) are now bounded
+  at 10^12, as the collector bounds them; `MAX_TOKENS` stays the live window's bound. Restart the agents after the
+  install so the plugin reloads. Nothing missed is backfilled.
 - **First, the review of #27 (v17.6).** (1) A read-only subagent's write to `/dev/null`, `/dev/stdout` or
   `/dev/stderr` is no write: the scout and the readers may run `grep ... 2>/dev/null` and a suite into `/dev/null`,
   as the main judge always allowed. (2) The vault's readers read the vault's pages only: their definitions sent them

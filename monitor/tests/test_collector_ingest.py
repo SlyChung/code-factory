@@ -113,6 +113,13 @@ class Lines(Base):
                                                     {"state": "working", "from": iso(t_work), "to": None}])
         self.assertEqual(a["history"]["tool_calls"], [iso(self.clock.t)])
 
+    def test_v17_8_running_totals_past_10_to_the_8_are_ingested(self):
+        # v17.8 (K1, item 1): the plugin now sends a session's running totals up to 10^12, as the collector takes them
+        self.post(hello(), ev("context", context_pct=40, tokens={
+            "input": 2, "output": 3, "cache_read": 100000001, "cache_write": 250000000}))
+        self.assertEqual(self.agents()["pipeworks"]["tokens"],
+                         {"input": 2, "output": 3, "cache_read": 100000001, "cache_write": 250000000})
+
     def test_session_identity_on_every_line(self):
         self.post(hello())
         for bad in ({"v": 1, "event": "state", "state": "working"},                       # missing
