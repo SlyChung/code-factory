@@ -58,7 +58,7 @@ test('v1.4: the whitelist takes the two cache kinds as counts and nothing else i
   assert.deepEqual(validate({ ...base, tokens: { input: 1, output: 2 } }).tokens, { input: 1, output: 2 }, 'v1.3 lines still valid');
   assert.deepEqual(validate({ ...base, tokens: { input: 1, output: 2, cache_read: 3, cache_write: 4, path: CANARY } }).tokens,
     { input: 1, output: 2, cache_read: 3, cache_write: 4 }, 'an unknown key in tokens is dropped');
-  for (const bad of [-1, 1.5, '3', 1e12]) assert.equal(validate({ ...base, tokens: { input: 1, output: 2, cache_read: bad } }), null, String(bad));
+  for (const bad of [-1, 1.5, '3', 1e12 + 1]) assert.equal(validate({ ...base, tokens: { input: 1, output: 2, cache_read: bad } }), null, String(bad));
   assert.ok(!encodeLine({ ...context(5, 1, 2, undefined, {}, { cacheRead: 3, cacheWrite: 4 }), session: 's1' }).includes(CANARY));
 });
 
@@ -94,4 +94,20 @@ test('v16.7: the whitelist takes no_usage as a count', () => {
   const base = { v: 1, event: 'context', session: 's1', context_pct: 5, tokens: { input: 1, output: 2 } };
   assert.equal(validate({ ...base, no_usage: 3 }).no_usage, 3);
   for (const bad of [-1, 1.5, '3']) assert.equal(validate({ ...base, no_usage: bad }), null, String(bad));
+});
+
+// v17.8 (K1, item 1), carried in v17.7: a session's running totals are never a reason to drop its usage. The plugin
+// accepts what the collector accepts (10^12) for input, output, cache_read and cache_write; MAX_TOKENS stays for the
+// live window's context_tokens and context_limit, which it was written for.
+test('a context line past 100,000,000 cache reads is sent, not dropped', () => {
+  const base = { v: 1, event: 'context', session: 's1', context_pct: 40 };
+  const big = { input: 2, output: 3, cache_read: 100000001, cache_write: 250000000 };
+  assert.deepEqual(validate({ ...base, tokens: big }).tokens, big);
+  assert.deepEqual(validate({ ...base, tokens: { input: 999999999999, output: 1 } }).tokens, { input: 999999999999, output: 1 });
+  assert.equal(validate({ ...base, tokens: { input: 1, output: 1, cache_read: 1000000000001 } }), null, 'past 10^12 is no count');
+  assert.equal(validate({ ...base, tokens: { input: -1, output: 1 } }), null, 'nor a negative one');
+  assert.deepEqual(validate({ ...context(40, 2, 3, undefined, undefined, { cacheRead: 100000001, cacheWrite: 7 }), session: 's1' }).tokens,
+    { input: 2, output: 3, cache_read: 100000001, cache_write: 7 }, 'what the plugin builds, it sends');
+  assert.equal(validate({ ...base, context_tokens: 100000001, tokens: { input: 1, output: 1 } }), null,
+    'the live window keeps its cap');
 });

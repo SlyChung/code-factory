@@ -485,6 +485,19 @@ From main after v17.5 merged. The vault's, the trade's and the inspector's files
 - [x] K6 · The ledger names the task the work was for.
 - [x] Release: the CHANGELOG's v17.6 entry and `upgrades/v17.6.toml`.
 
+## v17.7 · A table on a spec page reaches a repository as a generated file (claude_code_dev's V17.7-BRIEF, 2026-11-19)
+
+Stacked on v17.6 (to go up after it merges). Four charters change: `upgrades/v17.7.toml`.
+
+- [x] K1 · The `generates::` mark, a task's `tables:`, the vault check's failures, `method/generated-files.md`.
+- [x] K2 · `factory table make`: the orchestrator's one way to make the file, into an unsent package.
+- [x] K3 · The order carries it: the work order's Generated files line.
+- [x] K4 · `factory table install`, the kit's record, the fence's GENERATED rule (the scanner's new pin); OPEN Q22, Q23.
+- [x] K5 · `factory table check` and the inspector's step.
+- [x] K6 · A changed table means a new task (`spec.stale`).
+- [x] K7 · The whole channel on the toy factory.
+- [x] Release: the CHANGELOG's v17.7 entry and `upgrades/v17.7.toml`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

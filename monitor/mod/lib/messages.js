@@ -50,6 +50,10 @@ export const task = (title, done, total, subagent) => ({
 // be absent (tokens not known yet: the page shows "— / 400k").
 export const LIMIT_KINDS = ['compaction', 'window'];
 export const MAX_TOKENS = 100000000;
+// v17.8 (K1): a session's running totals (input, output, cache_read, cache_write) are bounded as the collector bounds
+// them, 10^12; MAX_TOKENS stays the live window's bound (context_tokens, context_limit). The vault, the orchestrator and
+// the inspector passed 10^8 cache reads in a day, and their whole context line was dropped.
+export const MAX_TOTAL = 1000000000000;
 const tok = (n) => (Number.isFinite(n) && n >= 0 ? Math.min(MAX_TOKENS, Math.floor(n)) : undefined);
 // v1.4: `cache` = {cacheRead, cacheWrite}: the session's cache reads and writes, sent apart from `input` (which v1.3
 // folded them into) as tokens.cache_read and tokens.cache_write.
@@ -117,9 +121,10 @@ export function validate(m) {
       if (out.context_limit_kind !== undefined && out.context_limit === undefined) return null;
       if (out.context_pct === undefined && out.context_limit === undefined) return null;   // nothing to say
       if (out.context_pct !== undefined && (!Number.isInteger(out.context_pct) || out.context_pct < 0 || out.context_pct > 100)) return null;
-      if (!t || !Number.isInteger(t.input) || !Number.isInteger(t.output)) return null;
+      const total = (x) => Number.isInteger(x) && x >= 0 && x <= MAX_TOTAL;
+      if (!t || !total(t.input) || !total(t.output)) return null;
       // v1.4: cache_read and cache_write, optional counts; any other key in tokens is dropped
-      for (const k of ['cache_read', 'cache_write']) if (t[k] !== undefined && !n(t[k], 0)) return null;
+      for (const k of ['cache_read', 'cache_write']) if (t[k] !== undefined && !total(t[k])) return null;
       if (out.no_usage !== undefined && !n(out.no_usage, 0)) return null;   // v16.7 (K2)
       out.tokens = { input: t.input, output: t.output,
         ...(t.cache_read !== undefined ? { cache_read: t.cache_read } : {}), ...(t.cache_write !== undefined ? { cache_write: t.cache_write } : {}) };

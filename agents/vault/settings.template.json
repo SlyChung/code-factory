@@ -16,6 +16,7 @@
     ],
     "deny": [
       "Agent(fork)",
+      "Agent(model:*)",
       "Agent(general-purpose)",
       "Agent(Explore)",
       "Agent(Plan)",

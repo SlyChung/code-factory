@@ -18,7 +18,9 @@ before it rules on anything. You have no mailbox, and you end when you report.
 ## What the brief gives you
 
 - **The goal**, its tasks and the spec sections they build, by path.
-- **The repositories** the work will touch, by path, where reading them settles a question.
+- **What the vault knows of the code,** from the inspector's confirmations and the trades' answers, as the brief
+  quotes it. **You read no repository in a trade's crew:** the read hook holds you as the vault, which reads
+  no code; you read the vault's pages only.
 
 ## How you read
 

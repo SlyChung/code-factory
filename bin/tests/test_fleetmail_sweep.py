@@ -121,6 +121,19 @@ class Sweep(T.Vault):
         self.assertTrue(os.path.isdir(pkg))
         self.assertTrue(self.moved(self.closed), "a closed task's plain letter still goes")
 
+    def test_v17_7_a_package_holding_a_generated_file_is_a_package_like_any(self):
+        # v17.7 (K3): the order carries names.json in its package; the sweep knows it as a package and moves nothing
+        pkg = os.path.join(self.mail, "builders", "2026-11-03-orchestrator-clock-t2-names")
+        os.makedirs(pkg)
+        with open(os.path.join(pkg, "names.json"), "w") as h:
+            h.write('{"table": []}\n')
+        cover = self.put("builders", "2026-11-03-orchestrator-clock-t2-names.md", "a work package: the tests stage")
+        out = "\n".join(fleetmail.sweep(self.config(), apply=True))
+        self.assertNotIn("names.json", out)
+        self.assertNotIn("not a letter, left as it is: 2026-11-03-orchestrator-clock-t2-names/", out)
+        self.assertTrue(os.path.isfile(os.path.join(pkg, "names.json")))
+        self.assertTrue(os.path.exists(cover))
+
     def test_the_days(self):
         out = "\n".join(fleetmail.sweep(self.config(), apply=False, days=1))
         self.assertIn("2026-11-12-vault-today.md  a notice", out)

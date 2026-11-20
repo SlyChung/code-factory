@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.7 | at the tag | A table on a spec page reaches a repository as a generated file | spec | proposed |
 | v17.6 | at the tag | Named subagents on the right models, the first two skills, and four open faults | roles | proposed |
 | v17.5 | at the tag | The orchestrator writes no other agent's settings, page or rules, and the waiting panel becomes a mail graph | roles | proposed |
 | v17.4 | at the tag | The millwright's rules are the kit's to write, it wakes for its mail, and issues has a middle state | roles | proposed |
@@ -42,6 +43,109 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
 
+## v17.7
+
+**v17.7: a table on a spec page reaches a repository as a generated file.** From claude_code_dev's V17.7-BRIEF and the
+owner's decisions of 11-19: the orchestrator makes the file while it writes the order, into its own package; the trade
+installs it with a kit command and the fence refuses every other write to it; a table is marked on its spec page, and
+the vault check tells the vault to open a task when a marked table changes. The whole rule is one new page,
+**`method/generated-files.md`** (697 words); each of four charters gets one line pointing to it. Four agent types'
+charters change: **`upgrades/v17.7.toml`**, by type, with an empty `closes`.
+
+### What v17.7 is
+
+- **The meter's cap (the V17.8 brief's K1, item 1, carried here for this weekend's install).** The plugin dropped a
+  whole `context` line once a session's running cache-read or cache-write total passed 100,000,000
+  (`monitor/mod/lib/messages.js`, `MAX_TOKENS`), so the vault, the orchestrator and the inspector went unmetered while
+  their tool calls still arrived. A session's totals (`input`, `output`, `cache_read`, `cache_write`) are now bounded
+  at 10^12, as the collector bounds them; `MAX_TOKENS` stays the live window's bound. Restart the agents after the
+  install so the plugin reloads. Nothing missed is backfilled.
+- **First, the review of #27 (v17.6).** (1) A read-only subagent's write to `/dev/null`, `/dev/stdout` or
+  `/dev/stderr` is no write: the scout and the readers may run `grep ... 2>/dev/null` and a suite into `/dev/null`,
+  as the main judge always allowed. (2) The vault's readers read the vault's pages only: their definitions sent them
+  to repositories, which the read hook refuses the vault (`CODE_BLIND`). (3) Sonnet is the vault's default for
+  subagents, not a ceiling: the CLI puts a model named at the spawn first, so the vault's settings deny
+  `Agent(model:*)` (the CLI's permissions page documents a deny rule on a tool's parameter, `Agent(model:opus)` its
+  example, `*` a wildcard) and its charter says never to name one; each reader runs on its definition's model. The
+  v17.6 entry now says default.
+- **K1 · The mark.** One line directly under a table, `generates:: names.json ^names-table`: the file the table
+  becomes (a plain file name ending `.json`, unique in the vault) and a block ID. The table is found by the mark,
+  never by a heading or its place (`bin/spectables.py`). A task that needs the file names the mark in its front
+  matter, `tables: ["[[Page#^names-table]]"]`. `factory check vault` fails a malformed mark, a mark with no table
+  directly above it, a name not a plain `.json` file name, a name used twice, a table `make` would refuse
+  (`spec.generates`), and a `tables:` link that reaches no mark (`board.tables`). `method/README.md` lists the page;
+  `method/spec-system.md` links it.
+- **K2 · `factory table make <page>#^<id> --into <package folder>`.** Reads the page from the vault's repository at its
+  head commit (refusing a page with uncommitted changes, one outside `Specs/`, the agents' pages and anything never
+  served), and writes one JSON file named by the mark, holding `table`, `source_page`, `source_version` (the commit, in
+  full), `source_digest` (sha256 over the canonical form of the table alone) and `generated_at`, into a package folder
+  whose cover letter does not exist yet, never over a file. It never defaults: a duplicate or empty header, or a row
+  of the wrong size, is refused with its line. Exit 0 made, 1 the table is not usable, 2 refused. The orchestrator's
+  charter carries who runs it. **No allow rule** was needed: the orchestrator's settings restrict no Bash. The vault
+  is refused every `factory table` command already (its allow-list holds one program); a read-hook test keeps it so.
+- **K3 · The order carries it.** An order whose task names a marked table is a package; the work order is its cover
+  letter, with a new line, **Generated files:** each file's name, `source_page`, `source_version` and
+  `source_digest`, or "none". It travels with the tests stage; the code stage carries nothing again. The protocol's
+  package section links the page and adds no rule. The drain, `factory mail sweep` and the mailroom handle such a
+  package as any (tested).
+- **K4 · `factory table install <file in the package> <destination>`, and the fence.** Copies the file byte for byte
+  into the caller's repository, from a delivered package only; refuses a file whose `table` does not hash to its
+  `source_digest` or that lacks a field (exit 1), a destination outside a repository, a folder, or an ordinary file
+  already there (exit 2). **Each install is recorded** in `<tools_dir>/fleet/generated-files.jsonl`
+  (`hooks/generated_record.py`): repository, path, file, `source_page`, `source_version`, `source_digest`, time; a new
+  install to the same path adds a row, so the history is kept. **The fence's new rule, GENERATED:** an installed file
+  is closed to every agent, by Write, Edit and Bash alike (a redirect, `sed -i`, `mv` either way, `cp` over it, `rm`,
+  a delete or move of its folder); the one way to replace it is `factory table install` with a newer file that
+  verifies, judged in the caller's lanes as any write. The fence knows one by the record and **fails closed**: when
+  the record cannot be read, a `.json` write and a folder's delete are refused. The scanner learns `factory table
+  install`; **its pin in `hook.py` is now `481bb7aa0619039d`.** The trade's charter carries the rest.
+- **K5 · `factory table check <installed file>`.** Untouched (the file's table hashes to its `source_digest`), from
+  the spec (a marked table on `source_page`, read at `source_version`, has that digest), current (that mark's table
+  at the vault's head still has it) and, from the review of #28, installed (the record holds this file's install,
+  matched by its repository and the path inside it, so a throwaway `git clone` of the repository passes and a copy by
+  hand does not; a file outside any repository is not asked). Exit 0 when all but current hold, 1 when one fails
+  (named) or the vault does not hold the commit; "not current" is its own line and does not fail. `install` writes
+  its record first and adopts a destination already holding the source's bytes, so nothing is stranded. It reads one page at one commit, and the
+  page at the head. The inspector runs it at a task proposed done (step 5) and on a tests commit that holds a file;
+  "The spec, not its history" names this one exception.
+- **K6 · A changed table means a new task.** `factory check vault` compares each marked table with the record: a
+  table whose digest differs from an installed copy's fails (`spec.stale`), naming the page, the mark and each stale
+  copy's repository, unless a task that is not done names the mark. No record, or no marks: nothing. The vault's
+  charter: a change to a marked table opens a task for every repository that holds its file.
+- **K7 · The whole channel,** made, sent, installed, refused an edit, gone stale, re-made, replaced and checked, in
+  one test on the toy factory.
+
+### What no hook enforces
+
+- **Who runs `make`.** A hook reads command text, not who should be running it; the orchestrator's charter and the
+  method page carry the rule. (`make` checks its own destination: an unsent package in the mail folder.)
+- **Packages.** The fence refuses the orchestrator a folder in another agent's mailbox, and a file inside one
+  (`MAILBOX_LETTER_ONLY`), so a package comes to exist only through `factory table make`; the protocol's package of
+  anything else cannot be made by hand by anyone (`OPEN.md`, Q24).
+- **Git's own writes to an installed file.** A `git checkout` or a merge can change one without a write the fence
+  judges. The trade's charter says never to edit one; **the inspector's `factory table check` is the proof.**
+
+### Defaults taken, each reversible
+
+- The command and field names: `factory table make | install | check`, `generates::`, a task's `tables:`, the rule
+  GENERATED, the failures `spec.generates`, `spec.stale`, `board.tables`.
+- The mark's syntax: one line directly under the table, `generates:: <name>.json ^<block-id>`.
+- The record's path: `<tools_dir>/fleet/generated-files.jsonl`, one JSON line per install.
+- The canonical form: cells trimmed, `\|` read as `|`, rows in page order, each row keyed in the header's order,
+  JSON with no spaces and no ASCII escaping, UTF-8; the file itself is that table and its four fields, indented.
+- JSON only (Q23 in `OPEN.md`).
+- `check` finds the mark by digest on `source_page` at `source_version` (the file names no mark).
+- Removing a generated file is not built: the fence refuses the delete and the owner removes it (Q22).
+- The vault denies `Agent(model:*)`, every model named at a spawn, not only `opus`: it names none.
+
+### Upgrading from v17.6
+
+1. `factory apply kit v17.7` in the update window: the pinned fence, its new rule and the scanner's pin arrive with
+   it, and the vault's two reader definitions; then `factory verify`.
+2. `factory apply settings`, for the vault's `Agent(model:*)` deny.
+3. The agents restart (`factory down`, then `factory up`) and read their charters. Nothing needs doing before they
+   start, and no open work is touched: with no mark and no record, nothing new is reported.
+
 ## v17.6
 
 **v17.6: named subagents on the right models, the first two skills, and four open faults.** From claude_code_dev's
@@ -65,9 +169,9 @@ and settings change: **`upgrades/v17.6.toml`**, by type, with an empty `closes`.
   `Agent(reader)` and `Agent(second-reader)` and deny `Agent(fork)` and every built-in subagent by name
   (general-purpose, Explore, Plan, claude, statusline-setup, claude-code-guide): the CLI reads deny before allow ("an
   allow rule can't carve an exception out of a deny rule"), so a bare `Agent` deny would refuse the two readers too.
-  Its settings' `env` sets `CLAUDE_CODE_SUBAGENT_MODEL` to sonnet, a ceiling, not forced (forcing would override the
-  reader's Haiku). **What it can no longer spawn:** a fork, or any built-in. **What no rule can deny:** a subagent
-  defined in the user's own `~/.claude/agents` under another name; the ceiling covers its model. The vault's charter
+  Its settings' `env` sets `CLAUDE_CODE_SUBAGENT_MODEL` to sonnet, the vault's default for subagents, not forced
+  (forcing would override the reader's Haiku); a model named at the spawn would beat it, so v17.7 denies that. **What it can no longer spawn:** a fork, or any built-in. **What no rule can deny:** a subagent
+  defined in the user's own `~/.claude/agents` under another name; the default covers its model. The vault's charter
   gains a Subagents section.
 - **K2 · The scout.** `scout` (Haiku; Read, Grep, Glob, Bash) finds, reads and runs, and writes nothing. A trade sends
   it first, before its own reading; the inspector has the trade's file, and may have it run a suite and collect the

@@ -34,7 +34,7 @@ import factory_config  # noqa: E402
 ISSUES = factory_config.ISSUES      # the millwright's mailbox (v14); its waiting/ is v17.4's middle state
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "13d283324d9527f8"
+BASH_SCAN_PIN = "481bb7aa0619039d"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 RULES = {
@@ -56,6 +56,7 @@ RULES = {
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
     "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
+    "GENERATED": "an installed generated file (method/generated-files.md) is closed to every agent: no edit, overwrite, move or delete, by any tool; the one way to replace it is `factory table install` with a newer file that verifies; the fence knows one by the kit's record and refuses when it cannot read it (v17.7)",
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -289,6 +290,8 @@ class Fence:
         if op == "delete" and real in self.crew_gits():
             raise Refusal("HOOKS_PATH", "%s is a crew repository's .git, which holds the merge trigger's hook path; lane "
                           "missed: none, a crew repository is never removed by an agent" % real)
+        # 0f. v17.7 (K4): an installed generated file is closed to every agent
+        self.judge_generated(literal, real, op)
         # 1. the orchestrator's own root, never writable, not even by it
         if self.is_orch:
             own_page = os.path.join(self.roots_dir, self.orchestrator + ".md")
@@ -358,6 +361,32 @@ class Fence:
         raise Refusal("OUT_OF_LANE", "%s is outside every lane of %s (own repo %s, own mailbox, letters, broadcasts, scratchpad %s, %s, auto-memory %s-*/memory/)%s" % (
             real, self.agent, ", ".join(self.repos), self.scratch or "(none given)", self.tmp, self.mem_base + os.sep + self.mem_slug,
             self.where_it_goes(real)))
+
+    def judge_generated(self, literal, real, op):
+        """v17.7 (K4): the kit's record names every installed generated file; none is written, moved or deleted but by
+        `factory table install` over it (judge_bash marks that one write). When the record cannot be read, a write that
+        could be one (a .json, a folder's delete) is refused: the fence does not guess."""
+        import generated_record
+        try:
+            installed = {os.path.realpath(p) for p in generated_record.current(self.config)}
+        except generated_record.Unreadable as problem:
+            if real.endswith(".json") or literal.endswith(".json") or (op == "delete" and os.path.isdir(literal)):
+                raise Refusal("GENERATED", "%s: the kit's record of installed generated files cannot be read (%s), so the "
+                              "fence cannot tell whether this is one; lane missed: none until the owner repairs %s"
+                              % (real, problem, generated_record.path(self.config)))
+            return
+        if not installed:
+            return
+        why = ("lane missed: none by hand; a change is a letter to the vault (the table is the spec's), and the one way "
+               "to replace it is `factory table install` with a newer file that verifies")
+        if real in installed or literal in installed:
+            if op == "write" and getattr(self, "_installing", None) in (real, literal):
+                return
+            raise Refusal("GENERATED", "%s is an installed generated file (method/generated-files.md); %s" % (real, why))
+        if op == "delete" and os.path.isdir(literal) and not os.path.islink(literal):
+            inside = sorted(p for p in installed if self.under(p, real))
+            if inside:
+                raise Refusal("GENERATED", "%s holds the installed generated file %s; %s" % (real, inside[0], why))
 
     def protected_below(self, folder):
         """Inside a folder being deleted: the hook folders and factory files it holds, and every settings file. Links are
@@ -450,7 +479,10 @@ class Fence:
             scan = bs.scan_command(inp["command"], self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
             raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
-        if any(a.operation in WRITE_OPS for a in scan.accesses) or any(u.operation in WRITE_OPS for u in scan.unresolved):
+        # the review of #27: a write to /dev/null, /dev/stdout or /dev/stderr writes nothing, as judge() holds it
+        writes = [a for a in scan.accesses if a.operation in WRITE_OPS
+                  and a.path not in HARMLESS and self.resolve(a.path)[1] not in HARMLESS]
+        if writes or any(u.operation in WRITE_OPS for u in scan.unresolved):
             raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and the command writes; lane missed: none, it reads, "
                           "searches and runs, and reports to its parent" % sub)
 
@@ -518,7 +550,11 @@ class Fence:
                 self.judge_page_bash(dest, "create")
             if getattr(self, "kind", None) == "millwright" and a.move_to:
                 self.judge_waiting_moves(a)
-            self.judge(a.path, a.operation, bool(a.makes_directory))
+            self._installing = self.resolve(a.path)[1] if a.note == bs.TABLE_INSTALL else None
+            try:
+                self.judge(a.path, a.operation, bool(a.makes_directory))
+            finally:
+                self._installing = None
             for dest in (a.move_to or []):
                 self.judge(dest, "create")
             if getattr(self, "kind", None) == "vault":

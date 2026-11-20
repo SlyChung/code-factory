@@ -114,6 +114,31 @@ up to 3 minutes for the note, and the mail and open passes wait with it, once pe
 its own thread, or let the mail pass run between agents. One change in `bin/fleetwatch.py`'s loop, and a test of the
 order.
 
+### Q22 · Removing a generated file (raised v17.7, K4, 2026-11-19)
+
+**The gap.** `factory table install` puts a file a spec table generates into a repository, and the fence refuses every
+agent an edit, a move or a delete of it. Nothing removes one when a task stops needing the table. **Until decided
+(default):** the fence refuses the delete and the owner removes the file by hand (the record keeps its last row; `factory
+check vault` may then name a stale copy that is gone). **The options:** a `factory table remove <file>` that deletes
+it and records the removal, or the record's row dropped by the owner's command. Either is one command and a test.
+
+### Q23 · Formats other than JSON (raised v17.7, 2026-11-19)
+
+**The gap.** A generated file is JSON only: the first factory's contract says JSON unless a trade states a reason.
+**Until decided (default):** `generates::` names a `.json` file and the vault check refuses any other. **The other
+option:** a second serialisation (CSV, say) chosen by the name's extension, with its own canonical form; the digest
+stays over the table, so `check` would not change.
+
+### Q24 · Packages that carry anything but a generated file (raised by the review of #28, 2026-11-20)
+
+**The gap.** The protocol allows a letter to be a package (a folder named like a letter, its cover letter beside it),
+but the fence refuses every agent but the vault a folder in another agent's mailbox and a file inside one
+(`MAILBOX_LETTER_ONLY`). So since v17.7 a package comes to exist only through `factory table make`, which writes one
+generated file. **Until decided (default):** the fence refuses any other package, and a letter carries everything
+else in its own text or by `path:line`. **The options:** a fence lane for a sender's own unsent package folder
+(created by it, closed once its cover letter exists), judged as the protocol words it; or the protocol's package
+narrowed to generated files. Either is one rule in the fence and a test.
+
 ## Closed
 
 - **Q17 · A fixed verdict line in the inspector's letters** (raised v15, K4 → closed 2026-11-17, built in v17.3, K5):

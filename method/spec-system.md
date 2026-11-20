@@ -29,7 +29,7 @@ Design/          undecided notes; never binding
 _roots/          every agent's overlay
 ```
 
-**Where each note lives: `method/vault-layout.md`.**
+**Where each note lives: `method/vault-layout.md`.** **Generated files: `method/generated-files.md`.**
 
 - **Only the vault edits the vault, and only on a decision from the owner or a design session.** The one
   exception is `Conformance/`: its own git repository inside the vault folder, written and committed only by

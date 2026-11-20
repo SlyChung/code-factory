@@ -119,6 +119,29 @@ class Mailroom(unittest.TestCase):
         return self.load({"projects": {"toyworks": {"factory": self.toml}}})
 
 
+class GeneratedFilePackage(Mailroom):
+    """v17.7 (K3): a package carrying a generated file is served as any package: its cover letter listed and read, the
+    file inside readable by its path."""
+
+    def test_v17_7_the_cover_letter_and_the_file(self):
+        m = self.factory_project()
+        box = os.path.join(self.root, "correspondence", "builders")
+        pkg = os.path.join(box, "2026-11-01-orchestrator-clock-t2-names")
+        os.makedirs(pkg)
+        with open(os.path.join(pkg, "names.json"), "w") as h:
+            h.write('{"table": []}\n')
+        listed = m.list_mail("toyworks", "builders")["outstanding"]
+        self.assertEqual([i.get("package_without_cover_letter") for i in listed], [True], "not arrived without its letter")
+        with open(pkg + ".md", "w") as h:
+            h.write("**From:** orchestrator\n**Asking for:** a work package: the tests stage\n")
+        listed = m.list_mail("toyworks", "builders")["outstanding"]
+        self.assertEqual([(i["name"], i.get("package")) for i in listed],
+                         [("2026-11-01-orchestrator-clock-t2-names.md", "2026-11-01-orchestrator-clock-t2-names/")])
+        self.assertIn("a work package", m.read_letter("toyworks", "builders", "2026-11-01-orchestrator-clock-t2-names.md")["text"])
+        self.assertEqual(m.read_letter("toyworks", "builders", "2026-11-01-orchestrator-clock-t2-names/names.json")["text"],
+                         '{"table": []}\n')
+
+
 class SettingsTests(Mailroom):
     def test_a_factory_project_reads_factory_toml(self):
         m = self.factory_project()

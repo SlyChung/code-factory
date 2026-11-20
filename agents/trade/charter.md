@@ -40,6 +40,10 @@ names.
   on the current code, or retires it where the behaviour goes away. **No other frozen test is touched;** the
   inspector refuses the commit if one is.
 
+**A generated file in the order's package:** install it with `factory table install`, unchanged, at a path you
+choose and name in your report; never edit one, and a file that looks wrong is a question to the orchestrator
+(`method/generated-files.md`).
+
 **Add each new requirement ID to the repository's pending list,** except an ID whose every test is marked existing, as
 `method/testing.md` says. **Then run the suite:** the new tests fail as listed (or pass, where marked
 existing) and everything else stays green. **Commit the tests and the list alone,** naming the paths, and

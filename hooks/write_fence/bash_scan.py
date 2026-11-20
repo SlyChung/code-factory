@@ -54,6 +54,7 @@ MAX_GLOB_MATCHES = 2000
 MAX_COMMAND_LENGTH = 200000
 
 WRITE_LIKE_OPERATIONS = ("write", "create", "modify", "delete")
+TABLE_INSTALL = "factory table install destination"   # v17.7: the note on the one write that may replace a generated file
 
 
 # ---------------------------------------------------------------------------
@@ -892,6 +893,8 @@ class Scanner:
             self.scan_wget(args, cwd)
         elif name == "dd":
             self.scan_dd(args, cwd)
+        elif name == "factory":
+            self.scan_factory(args, cwd)
         elif name == "tee":
             self.scan_operands("write", args, cwd, "tee target", options_with_value=(), via_stream=True)
         elif name == "sponge":
@@ -1322,6 +1325,17 @@ class Scanner:
                 self.result.accesses.append(Access("create", os.path.join(cwd or "/", os.path.basename(path)), "ln link", False, True, True))
             return
         self.record_destination(operands[-1], operands[:-1], cwd, "ln link")
+
+    def scan_factory(self, args, cwd):
+        """v17.7 (K4): `factory table install <file> <destination>` writes the destination, as any write; the note marks
+        it as the one way to replace an installed generated file. Its other subcommands write nothing a lane holds
+        (`make` writes into a package its own checks name; the rest read)."""
+        if len(args) >= 2 and args[0].raw == "table" and args[1].raw == "install":
+            rest = [a for a in args[2:] if not a.raw.startswith("-")]
+            if len(rest) != 2 or len(args) != 4:
+                self.unresolve("write", "`factory table install` takes exactly <file> <destination>")
+                return
+            self.record("write", rest[1], cwd, TABLE_INSTALL)
 
     def scan_dd(self, args, cwd):
         for word in args:

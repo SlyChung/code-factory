@@ -1906,10 +1906,73 @@ def v17_6_skills():
     finally:
         set_window(None)
 
+def review_27_harmless():
+    """The review of #27, item 1: a read-only subagent's command that writes only to /dev/null, /dev/stdout or
+    /dev/stderr writes nothing; it is allowed, as the main judge allows it (HARMLESS). A write to a file stays refused."""
+    sub = dict(agent_id="sa1")
+    for parent, kind, cwd in (("builders", "scout", P("builders")), (VAULT, "reader", P(VAULT_DIR)),
+                              (VAULT, "second-reader", P(VAULT_DIR))):
+        for cmd in ("grep -rn needle . 2>/dev/null", "python3 -m pytest -q > /dev/null 2>&1", "ls > /dev/null",
+                    "cat a.py | tee /dev/null"):
+            B("review #27 a write to nowhere is no write (%s: %s)" % (kind, cmd), parent, cmd, 0, agent_type=kind, cwd=cwd, **sub)
+        B("review #27 a file is still a write (%s)" % kind, parent, "echo x > notes.md", 2, "SUBAGENT_WRITES",
+          agent_type=kind, cwd=cwd, **sub)
+
+
+def v17_7_generated():
+    """v17.7 (K4): an installed generated file is closed to every agent: an edit, an overwrite, a move and a delete are
+    refused by Write, Edit and Bash alike; the one way to replace it is `factory table install`. The fence knows one by
+    the kit's record (<tools_dir>/fleet/generated-files.jsonl) and fails closed when it cannot read it."""
+    gen, plain = "builders/src/names.json", "builders/src/plain.json"
+    touch(gen, '{"table": []}\n')
+    touch(plain, "{}\n")
+    touch("builders/src/app.py")
+    pkg = "correspondence/builders/2026-11-20-orchestrator-clock-t3-names/names.json"
+    touch(pkg, '{"table": []}\n')
+    rec = P("_tools/fleet/generated-files.jsonl")
+    os.makedirs(os.path.dirname(rec), exist_ok=True)
+    row = {"at": "2026-11-20T10:00:00Z", "repository": P("builders"), "path": P(gen), "file": "names.json",
+           "source_page": "The Tick Clock", "source_version": "a" * 40, "source_digest": "b" * 64}
+    with open(rec, "w") as h:
+        h.write(json.dumps(row) + "\n")
+    try:
+        for tool in ("Write", "Edit", "MultiEdit"):
+            W("v17.7 an installed generated file is closed", "builders", P(gen), 2, "GENERATED", tool=tool)
+        for a in ("orchestrator", "inspector", VAULT):
+            W("v17.7 to every agent", a, P(gen), 2, None)
+        B("v17.7 by a redirect", "builders", "echo '{}' > %s" % P(gen), 2, "GENERATED")
+        B("v17.7 by sed -i", "builders", "sed -i 's/a/b/' %s" % P(gen), 2, "GENERATED")
+        B("v17.7 by mv away", "builders", "mv %s %s" % (P(gen), P("builders/src/old.json")), 2, "GENERATED")
+        B("v17.7 by mv over it", "builders", "mv %s %s" % (P(plain), P(gen)), 2, "GENERATED")
+        B("v17.7 by cp over it", "builders", "cp %s %s" % (P(plain), P(gen)), 2, "GENERATED")
+        B("v17.7 by rm", "builders", "rm %s" % P(gen), 2, "GENERATED")
+        B("v17.7 by rm -r of its folder", "builders", "rm -r %s" % P("builders/src"), 2, "GENERATED")
+        B("v17.7 by moving its folder", "builders", "mv %s %s" % (P("builders/src"), P("builders/old")), 2, "GENERATED")
+        W("v17.7 an ordinary .json beside it stays the trade's", "builders", P(plain), 0)
+        B("v17.7 the one way to replace it: factory table install", "builders",
+          "factory table install %s %s" % (P(pkg), P(gen)), 0)
+        B("v17.7 a first install, in its own repository", "builders",
+          "factory table install %s %s" % (P(pkg), P("builders/src/more.json")), 0)
+        B("v17.7 an install outside the caller's lanes", "builders",
+          "factory table install %s %s" % (P(pkg), P("store/names.json")), 2, "OUT_OF_LANE")
+        B("v17.7 an install whose destination is computed", "builders",
+          "factory table install %s $DEST" % P(pkg), 2, "UNRESOLVED")
+        B("v17.7 install is no way around it for another file", "builders",
+          "factory table install %s %s && rm %s" % (P(pkg), P("builders/src/more.json"), P(gen)), 2, "GENERATED")
+        with open(rec, "a") as h:
+            h.write("not json\n")
+        W("v17.7 the record unreadable: a .json write is refused", "builders", P(plain), 2, "GENERATED")
+        B("v17.7 as is a folder's delete", "builders", "rm -r %s" % P("builders/src"), 2, "GENERATED")
+        W("v17.7 a write that cannot be a generated file goes on", "builders", P("builders/src/app.py"), 0)
+    finally:
+        os.remove(rec)
+    W("v17.7 with no record, a .json is any file", "builders", P(gen), 0)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
