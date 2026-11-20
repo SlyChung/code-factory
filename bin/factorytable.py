@@ -284,8 +284,40 @@ def check(argv):
             lines.append("current: no: %s" % e)
     else:
         lines.append("current: not known (no mark to compare)")
+    ok, said = installed_answer(cfg, path, str(doc["source_digest"]))
+    lines.append("installed: %s" % said)
     print("\n".join(lines))
-    return 0 if untouched and found else 1
+    return 0 if untouched and found and ok is not False else 1
+
+
+def installed_answer(cfg, path, digest):
+    """The review of #28: the fourth answer. -> (True, "yes"), (False, why) or (None, "not asked: ...") for a file
+    outside any repository. Matched by the repository and the path inside it, not by the absolute path: the inspector
+    reads a throwaway clone (`git clone <repository>`), whose origin is the repository the record names."""
+    import generated_record
+    real = os.path.realpath(path)
+    top = subprocess.run(["git", "-C", os.path.dirname(real), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode != 0:
+        return None, "not asked: the file is outside any repository"
+    top = os.path.realpath(top.stdout.strip())
+    inside = os.path.relpath(real, top)
+    names = {top}
+    origin = subprocess.run(["git", "-C", top, "remote", "get-url", "origin"], capture_output=True, text=True)
+    if origin.returncode == 0 and os.path.isdir(origin.stdout.strip()):
+        names.add(os.path.realpath(origin.stdout.strip()))
+    try:
+        current = generated_record.current(cfg)
+    except generated_record.Unreadable as e:
+        return False, "no: the record cannot be read (%s)" % e
+    rows = [r for r in current.values() if os.path.realpath(r["repository"]) in names
+            and os.path.relpath(os.path.realpath(r["path"]), os.path.realpath(r["repository"])) == inside]
+    install = "install it with `factory table install <file in the package> <destination>`"
+    if not rows:
+        return False, "no: the record holds no install of %s in %s; %s" % (inside, top, install)
+    if any(r["source_digest"] == digest for r in rows):
+        return True, "yes"
+    return False, "no: the record's install of %s holds %s, not this file's %s; %s" % (
+        inside, rows[-1]["source_digest"][:12], digest[:12], install)
 
 
 COMMANDS = {"make": make, "install": install, "check": check}

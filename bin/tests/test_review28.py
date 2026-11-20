@@ -39,6 +39,71 @@ class Bold(unittest.TestCase):
                     self.assertEqual(para.count("**") % 2, 0, "paragraph %d: %r" % (n, para[:80]))
 
 
+class Installed(__import__("test_v17_7_check").CheckFixture):
+    """Item 1: `check`'s fourth answer, installed, from the record, matched by the repository and the path inside it."""
+
+    def hand_copy(self, src=None):
+        import shutil
+        shutil.copyfile(src or self.src, self.dest)
+
+    def test_a_hand_copy_exits_1_on_installed(self):
+        self.hand_copy()
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("untouched: yes", out)
+        self.assertIn("from the spec: yes", out)
+        self.assertIn("installed: no", out)
+        self.assertIn("factory table install", out)
+
+    def test_an_installed_file_passes(self):
+        self.assertEqual(self.install()[0], 0)
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.assertIn("installed: yes", out)
+
+    def test_read_from_a_clone_of_its_repository_it_still_passes(self):
+        import test_v17_7_make as M
+        self.assertEqual(self.install()[0], 0)
+        M.git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "-A")
+        M.git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "install")
+        clone = os.path.join(self.tmp, "throwaway")
+        import subprocess
+        subprocess.run(["git", "clone", "-q", self.repo, clone], check=True, capture_output=True)
+        code, out = self.check(os.path.join(clone, "src", "registered.json"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("installed: yes", out)
+
+    def test_a_row_older_than_the_file_fails(self):
+        import test_v17_7_make as M
+        self.assertEqual(self.install()[0], 0)
+        self.commit("| store | job |  |", "| store | job | hourly |", "hourly")
+        newer = M.PKG + "-newer"
+        self.assertEqual(self.make(M.REF, "--into", os.path.join(self.root, newer))[0], 0)
+        self.hand_copy(os.path.join(self.root, newer, "names.json"))       # the newer file, by hand, over the install
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("installed: no", out)
+
+    def test_outside_any_repository_it_is_not_asked(self):
+        kept = os.path.join(self.tmp, "kept.json")
+        import shutil
+        shutil.copyfile(self.src, kept)
+        code, out = self.check(kept)
+        self.assertEqual(code, 0, out)
+        self.assertIn("installed: not asked", out)
+
+
+class ThePageAndTheInspector(unittest.TestCase):
+    def test_the_fourth_answer_is_written_down(self):
+        page = " ".join(read("method", "generated-files.md").replace("**", "").split())
+        self.assertIn("installed", page.split("## Checking it", 1)[1])
+        self.assertIn("git clone", page)
+        self.assertLess(len(page.split()), 700)
+        inspector = " ".join(read("agents", "inspector", "charter.md").replace("**", "").split())
+        self.assertIn("a file not installed by the command", inspector)
+        self.assertLess(len(read("agents", "inspector", "charter.md").split()), 1500)
+
+
 class InstallNeverStrands(__import__("test_v17_7_install").InstallFixture):
     """Item 2: the record is written before the file, so a failed record leaves no file; and a destination whose bytes
     are the source's is adopted, so a file left by any earlier failure never blocks the next install."""

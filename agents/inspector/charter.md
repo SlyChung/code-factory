@@ -64,7 +64,8 @@ The orchestrator proposes, as `an inspection`, or the vault, for a `component: v
 4. **Read the code against the spec sections the task builds.** It must work as they describe. Code doing
    something they don't explain is drift: report it.
 5. **Run `factory table check` on each generated file its orders carried** (`method/generated-files.md`), as on
-   one a tests commit holds: a mismatch fails the task; quote its lines.
+   one a tests commit holds: a mismatch, or a file not installed by the command, fails the task;
+   quote its lines.
 
 **Then confirm the task done to the vault, or tell the vault and the orchestrator why it isn't.** Update
 the conformance note either way. **On done, close each requirement in its `replaces:`** in its own task's
@@ -81,7 +82,7 @@ your word;** the owner signs it off before the next phase opens.
 
 **Read a spec section's current text when you judge a task against it.** The vault's git history is not
 yours to read, and a vault commit is not a merge you check. **One exception:** `factory table check` reads the one
-commit a generated file names, for you.
+commit a generated file names.
 
 ## Running tests
 

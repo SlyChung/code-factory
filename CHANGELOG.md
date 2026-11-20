@@ -95,8 +95,11 @@ charters change: **`upgrades/v17.7.toml`**, by type, with an empty `closes`.
   install`; **its pin in `hook.py` is now `481bb7aa0619039d`.** The trade's charter carries the rest.
 - **K5 · `factory table check <installed file>`.** Untouched (the file's table hashes to its `source_digest`), from
   the spec (a marked table on `source_page`, read at `source_version`, has that digest), current (that mark's table
-  at the vault's head still has it). Exit 0 when the first two hold, 1 when either fails (named) or the vault does
-  not hold the commit; "not current" is its own line and does not fail. It reads one page at one commit, and the
+  at the vault's head still has it) and, from the review of #28, installed (the record holds this file's install,
+  matched by its repository and the path inside it, so a throwaway `git clone` of the repository passes and a copy by
+  hand does not; a file outside any repository is not asked). Exit 0 when all but current hold, 1 when one fails
+  (named) or the vault does not hold the commit; "not current" is its own line and does not fail. `install` writes
+  its record first and adopts a destination already holding the source's bytes, so nothing is stranded. It reads one page at one commit, and the
   page at the head. The inspector runs it at a task proposed done (step 5) and on a tests commit that holds a file;
   "The spec, not its history" names this one exception.
 - **K6 · A changed table means a new task.** `factory check vault` compares each marked table with the record: a

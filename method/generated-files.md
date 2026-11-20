@@ -52,17 +52,17 @@ merge); a file that looks wrong is a question to the orchestrator. The owner rem
 
 ## Checking it
 
-**`factory table check <installed file>`** answers three things: **untouched** (its `table` hashes to its
-`source_digest`), **from the spec** (a marked table on `source_page`, read at `source_version`, has that digest) and
-**current** (that mark's table today still has it). **Exit 0 when the first two hold;** a mismatch is exit 1 and
-names which. "Not current" is its own line and does not fail: the vault owes a new task. It reads one page at one
-commit and nothing else of the vault's history.
+**`factory table check <installed file>`** answers four things: **untouched** (its `table` hashes to its
+`source_digest`), **from the spec** (a marked table on `source_page`, read at `source_version`, has that digest),
+**current** (that mark's table today still has it) and **installed** (the record holds this file's install, matched by
+its repository and the path inside it). **Exit 0 when all but current hold;** "not current" does not fail: the vault
+owes a new task. It reads one page at one commit and nothing else of the vault's history.
 
-**The inspector runs it** at a tests commit that holds a generated file and at a task proposed done, for every file
-its orders carried; a mismatch fails the task, and the verdict quotes its lines.
+**The inspector runs it** on a throwaway `git clone` of the repository at a tests
+commit that holds a generated file and at a task proposed done; a mismatch fails the task, quoted in the verdict.
 
 ## A changed table
 
 **A change to a marked table opens a task for every repository that holds its file,** in the same change. `factory
 check vault` fails a marked table whose digest differs from an installed copy's, naming each stale copy's
-repository, unless a task that is not done names the mark. The record keeps both installs.
+repository, unless a task that is not done names the mark.

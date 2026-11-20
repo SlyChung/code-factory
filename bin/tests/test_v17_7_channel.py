@@ -51,7 +51,14 @@ class Channel(C.CheckFixture):
         code, out = self.check()
         self.assertEqual(code, 0, out)
         self.assertEqual([l.split(":")[0] + ": " + l.split(": ")[1].split(":")[0] for l in out.strip().split("\n")],
-                         ["untouched: yes", "from the spec: yes", "current: yes"])
+                         ["untouched: yes", "from the spec: yes", "current: yes", "installed: yes"])
+        # the review of #28: the same file copied into the repository by hand is not installed, and check says so
+        by_hand = os.path.join(self.repo, "src", "by-hand.json")
+        shutil.copyfile(self.src, by_hand)
+        code, out = self.check(by_hand)
+        self.assertEqual(code, 1, out)
+        self.assertIn("installed: no", out)
+        os.remove(by_hand)
         kept = os.path.join(self.tmp, "kept-names.json")
         shutil.copyfile(self.dest, kept)
         # 4
