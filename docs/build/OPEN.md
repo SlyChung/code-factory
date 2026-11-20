@@ -129,6 +129,16 @@ it and records the removal, or the record's row dropped by the owner's command. 
 option:** a second serialisation (CSV, say) chosen by the name's extension, with its own canonical form; the digest
 stays over the table, so `check` would not change.
 
+### Q24 · Packages that carry anything but a generated file (raised by the review of #28, 2026-11-20)
+
+**The gap.** The protocol allows a letter to be a package (a folder named like a letter, its cover letter beside it),
+but the fence refuses every agent but the vault a folder in another agent's mailbox and a file inside one
+(`MAILBOX_LETTER_ONLY`). So since v17.7 a package comes to exist only through `factory table make`, which writes one
+generated file. **Until decided (default):** the fence refuses any other package, and a letter carries everything
+else in its own text or by `path:line`. **The options:** a fence lane for a sender's own unsent package folder
+(created by it, closed once its cover letter exists), judged as the protocol words it; or the protocol's package
+narrowed to generated files. Either is one rule in the fence and a test.
+
 ## Closed
 
 - **Q17 · A fixed verdict line in the inspector's letters** (raised v15, K4 → closed 2026-11-17, built in v17.3, K5):

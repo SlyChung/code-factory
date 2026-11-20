@@ -72,5 +72,23 @@ class InstallNeverStrands(__import__("test_v17_7_install").InstallFixture):
         self.assertEqual(code, 0, "an installed file is replaced as before: " + out)
 
 
+class PackagesOnlyThroughMake(unittest.TestCase):
+    """Item 4: the fence refuses the orchestrator a package folder in another mailbox, and a file inside one, so a
+    package comes to exist only through `factory table make`; the CHANGELOG says so and OPEN.md parks the rest."""
+
+    def test_the_changelog_says_so(self):
+        entry = read("CHANGELOG.md").split("\n## v17.7\n", 1)[1].split("\n## v17.6\n", 1)[0]
+        flat = " ".join(entry.split())
+        self.assertIn("a package comes to exist only through `factory table make`", flat)
+        self.assertIn("MAILBOX_LETTER_ONLY", flat)
+
+    def test_open_parks_packages_that_carry_anything_else(self):
+        text = read("docs", "build", "OPEN.md")
+        entry = text.split("### Q24", 1)[1].split("\n### ", 1)[0] if "### Q24" in text else ""
+        self.assertIn("anything but a generated file", entry)
+        self.assertIn("Until decided", entry)
+        self.assertIn("refuses", entry)
+
+
 if __name__ == "__main__":
     unittest.main()

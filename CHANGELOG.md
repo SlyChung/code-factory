@@ -110,6 +110,9 @@ charters change: **`upgrades/v17.7.toml`**, by type, with an empty `closes`.
 
 - **Who runs `make`.** A hook reads command text, not who should be running it; the orchestrator's charter and the
   method page carry the rule. (`make` checks its own destination: an unsent package in the mail folder.)
+- **Packages.** The fence refuses the orchestrator a folder in another agent's mailbox, and a file inside one
+  (`MAILBOX_LETTER_ONLY`), so a package comes to exist only through `factory table make`; the protocol's package of
+  anything else cannot be made by hand by anyone (`OPEN.md`, Q24).
 - **Git's own writes to an installed file.** A `git checkout` or a merge can change one without a write the fence
   judges. The trade's charter says never to edit one; **the inspector's `factory table check` is the proof.**
 
