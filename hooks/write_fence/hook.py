@@ -479,7 +479,10 @@ class Fence:
             scan = bs.scan_command(inp["command"], self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
             raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
-        if any(a.operation in WRITE_OPS for a in scan.accesses) or any(u.operation in WRITE_OPS for u in scan.unresolved):
+        # the review of #27: a write to /dev/null, /dev/stdout or /dev/stderr writes nothing, as judge() holds it
+        writes = [a for a in scan.accesses if a.operation in WRITE_OPS
+                  and a.path not in HARMLESS and self.resolve(a.path)[1] not in HARMLESS]
+        if writes or any(u.operation in WRITE_OPS for u in scan.unresolved):
             raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and the command writes; lane missed: none, it reads, "
                           "searches and runs, and reports to its parent" % sub)
 

@@ -1906,6 +1906,19 @@ def v17_6_skills():
     finally:
         set_window(None)
 
+def review_27_harmless():
+    """The review of #27, item 1: a read-only subagent's command that writes only to /dev/null, /dev/stdout or
+    /dev/stderr writes nothing; it is allowed, as the main judge allows it (HARMLESS). A write to a file stays refused."""
+    sub = dict(agent_id="sa1")
+    for parent, kind, cwd in (("builders", "scout", P("builders")), (VAULT, "reader", P(VAULT_DIR)),
+                              (VAULT, "second-reader", P(VAULT_DIR))):
+        for cmd in ("grep -rn needle . 2>/dev/null", "python3 -m pytest -q > /dev/null 2>&1", "ls > /dev/null",
+                    "cat a.py | tee /dev/null"):
+            B("review #27 a write to nowhere is no write (%s: %s)" % (kind, cmd), parent, cmd, 0, agent_type=kind, cwd=cwd, **sub)
+        B("review #27 a file is still a write (%s)" % kind, parent, "echo x > notes.md", 2, "SUBAGENT_WRITES",
+          agent_type=kind, cwd=cwd, **sub)
+
+
 def v17_7_generated():
     """v17.7 (K4): an installed generated file is closed to every agent: an edit, an overwrite, a move and a delete are
     refused by Write, Edit and Bash alike; the one way to replace it is `factory table install`. The fence knows one by
@@ -1959,7 +1972,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
