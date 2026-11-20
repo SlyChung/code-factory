@@ -112,6 +112,10 @@ goes to the owner but run requests: `method/working-with-the-owner.md`.
 **File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every
 letter about it, answered one by one or not.**
 
+## Your handoff note
+
+**When a line asks for your handoff note, and when you start, follow `method/handoff.md`.**
+
 ## Your rules are imports
 
 **Your `CLAUDE.md` is one line importing your overlay, and your overlay's first line imports this page,**

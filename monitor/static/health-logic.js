@@ -161,6 +161,9 @@
     (w.nolane || []).forEach(function (a) {
       out.push({ tone: "amber", text: a + ": no activity record; its plugin may not be reporting" });
     });
+    (w.fresh_cancelled || []).forEach(function (f) {          // v17.8 (K2): three cancelled fresh restarts in a day
+      out.push({ tone: "amber", text: f.agent + ": " + f.count + " fresh restarts cancelled today (no handoff note, or mail arrived)" });
+    });
     return out;
   }
   // v15.1: the collector's parts that keep failing: "efficiency: failing since 2026-11-05 14:02, TypeError" (the type only)
@@ -714,7 +717,8 @@
     chartTop: chartTop, senders: senders, inbox: inbox, openRow: openRow, routing: routing, sessions: sessions,
     conventions: conventions, comparison: comparison, card: card, movesText: movesText, tagOf: tagOf,
     defaultSelection: defaultSelection, inForce: inForce, sinceUpgrade: sinceUpgrade, longDay: longDay, mmdd: mmdd,
-    addDays: addDays, kfmt: kfmt, thousands: thousands, medianLetter: medianLetter, asksOf: asksOf, mxSum: mxSum };
+    addDays: addDays, kfmt: kfmt, thousands: thousands, medianLetter: medianLetter, asksOf: asksOf, mxSum: mxSum,
+    watchLines: watchLines };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.HealthLogic = api;
 })();

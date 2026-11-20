@@ -160,10 +160,16 @@ class Conditions(Fresh):
         self.assertEqual((self.said, self.restarted, self.log()), ([], [], []))
         self.assertEqual(out["builders"], "would restart (context 120k)")
 
-    def test_the_core_agents_are_untouched_unless_named(self):
+    def test_the_core_agents_on_their_own_numbers_and_fresh_agents_still_names_them(self):
+        # v17.8 (K2) changed this test: left out, fresh.agents covers the vault and the orchestrator too, on their own
+        # numbers (15 minutes, 120,000): this lane (120,000, idle 10 minutes) is neither large nor idle enough for them
         lanes = {"orchestrator": self.lane(), "keeper": self.lane(), "builders": self.lane(ctx=10)}
         self.run_pass(lanes)
         self.assertEqual(self.restarted, [])
+        lanes = {"orchestrator": self.lane(ctx=130000, idle_minutes=20), "keeper": self.lane(ctx=130000, idle_minutes=20)}
+        self.run_pass(lanes)
+        self.assertEqual(self.restarted, ["keeper", "orchestrator"])
+        self.restarted = []
         self.write_config('\n[fresh]\nagents = ["orchestrator"]\n')
         self.run_pass(lanes)
         self.assertEqual(self.restarted, ["orchestrator"])

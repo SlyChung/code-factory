@@ -125,13 +125,14 @@ class TradeWindow(ConfigCase):
     """v16.7 (K1): a trade's main session coordinates and its subagents do the heavy reading, so trades default to a
     150,000-token window; the core agents stay at 400,000; an agent's own context still wins."""
 
-    def test_a_trade_defaults_to_150k_and_the_core_agents_to_400k(self):
+    def test_a_trade_defaults_to_150k_and_the_core_agents_to_their_own(self):
+        # v17.8 (K3): the orchestrator and the inspector compact at 200k; the vault and the millwright stay at 400k
         c = self.load('[agents.builders]\ntype = "trade"\n[agents.keeper]\ntype = "vault"\n'
                       '[agents.orchestrator]\ntype = "orchestrator"\n[agents.inspector]\ntype = "inspector"\n'
                       '[agents.wright]\ntype = "millwright"\n')
         self.assertEqual(c.agents["builders"]["context"], 150000)
-        for stem in ("keeper", "orchestrator", "inspector", "wright"):
-            self.assertEqual(c.agents[stem]["context"], 400000, stem)
+        for stem, n in (("keeper", 400000), ("orchestrator", 200000), ("inspector", 200000), ("wright", 400000)):
+            self.assertEqual(c.agents[stem]["context"], n, stem)
 
     def test_an_agent_s_own_context_still_wins(self):
         c = self.load('[agents.builders]\ntype = "trade"\ncontext = 500000\n')

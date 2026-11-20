@@ -5,7 +5,7 @@ read, search or command naming one (hooks/read_fence/hook.py). One list, so the 
 """
 import fnmatch
 
-NEVER_DIRS = (".git", ".claude", "node_modules", "__pycache__")
+NEVER_DIRS = (".git", ".claude", "node_modules", "__pycache__", ".factory")   # .factory: v17.8, an agent's handoff note
 NEVER_NAMES = ("*.env", ".env*", "mailroom.env", "mailroom.json", ".denylist.local", "*.bundle",
                "*.pem", "*.key", "id_rsa*", "id_ed25519*")
 

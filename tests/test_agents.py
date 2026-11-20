@@ -181,11 +181,14 @@ class TestHandoffNote(unittest.TestCase):
     when `factory fresh` asks, in the words the watcher sends."""
 
     def test_the_trade_charter_reads_and_writes_the_note(self):
+        # v17.8 (K2) changed this test: the rule lives on method/handoff.md, and each charter points there
         text = " ".join((AGENTS / "trade" / "charter.md").read_text().split())
-        self.assertIn("`.factory/handoff.md`", text)
-        self.assertIn("before your inbox", text)
-        self.assertIn('"Write your handoff note now, then stop."', text)
-        self.assertIn("at most 150 words", text)
+        self.assertIn("`method/handoff.md`", text)
+        page = " ".join((REPO / "method" / "handoff.md").read_text().replace("**", "").split())
+        self.assertIn("`.factory/handoff.md`", page)
+        self.assertIn("before its inbox", page)
+        self.assertIn('"Write your handoff note now, then stop."', page)
+        self.assertIn("at most 150 words", page)
         import sys
         sys.path.insert(0, str(REPO / "bin"))
         import fleetfresh
