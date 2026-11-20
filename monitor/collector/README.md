@@ -398,6 +398,14 @@ control characters removed and is truncated to the cap.
 | `rate_limit` | (v1.3, stage 4) `window` (only `seven_day`), `pct` (number 0..100, kept to one decimal), optional `resets_at` (ISO with offset): the account's weekly usage as the engine reports it |
 | `bye` | none |
 
+Any event (v17.8): optional `dropped` (int 1..2^31-1), the plugin's count of the session's lines it could not send; a
+bad count is discarded and the line kept. The agent carries its session's count as `dropped`; `/api/health` lists each
+as `meter_dropped` `[{agent, n}]`, and each session whose usage stopped arriving while its tool calls went on (an hour
+of calls with no token change, the first at least 10 minutes old) as `not_counted` `[{agent, sub, calls, last_usage}]`
+(`last_usage` YYYY-MM-DDTHH:MM in the project's time zone, or null). `/api/efficiency` marks an agent's row, a "By
+release" row and its agents with `undercounted`: the share of calls in a clock hour of that agent's (or subagent
+type's) with no tokens, null for none. Nothing is backfilled.
+
 Roster (the collector alone decides kind, parent, order): the `[agents.*]` tables in table order, the millwright left
 out; types vault, orchestrator and inspector are `core`, else the agent's `kind` (default: its type: `trade`; a
 specialist sets `daemon` or `memory`). A `hello` for a name off the roster is refused (400) and gets no row.

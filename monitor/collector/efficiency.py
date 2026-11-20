@@ -183,6 +183,22 @@ def _per(a, b):
     return a / b if b else None
 
 
+def _has_tokens(r):
+    return any(r.get(k) for k in ("input", "output", "cache_read", "cache_write")) or bool(r.get("weighted_only") and r.get("w"))
+
+
+def tokenless(rows):
+    """v17.8 (K1): -> the set of ids of the rows whose calls had no tokens: their agent (or subagent type) recorded no
+    token change in that clock hour, the rule Health's "not counted" uses for the last hour. Nothing is backfilled."""
+    counted = {(r["agent"], r["sub"], r["minute"] // 60) for r in rows if _has_tokens(r)}
+    return {id(r) for r in rows if r.get("calls") and (r["agent"], r["sub"], r["minute"] // 60) not in counted}
+
+
+def _undercounted(calls, blind):
+    """The share of calls with no tokens, or None when every call had them (no mark)."""
+    return blind / calls if calls and blind else None
+
+
 def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_start, frm=None, to=None, goals=(),
             upgrades=(), trials=(), fleet=()):
     """The Efficiency document. rows: the ledger's rows (dicts); rec: efficiency_records.read(); samples: the meter's
@@ -217,6 +233,7 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
         h["share"] = share_of_week(h["per_req"], f) if h["per_req"] is not None else None
     change = (this["per_req"] / last["per_req"] - 1) if this["per_req"] and last["per_req"] else None
 
+    blind = tokenless(rows)          # v17.8 (K1): the calls whose hour recorded no tokens
     in_range = [(r, x, t) for r, x, t in wt if lo <= t < hi]
     by_day = {}
     for r, x, t in in_range:
@@ -238,8 +255,10 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
     agents = {}
     for r, x, t in in_range:
         a = agents.setdefault(r["agent"], {"agent": r["agent"], "weighted": 0, "rework": 0, "overhead": 0, "models": {},
-                                           "subs": {}, "weeks": {}})
+                                           "subs": {}, "weeks": {}, "calls": 0, "blind": 0})
         a["weighted"] += x
+        a["calls"] += r.get("calls") or 0
+        a["blind"] += (r.get("calls") or 0) if id(r) in blind else 0
         a["rework"] += x if r["activity"] == "rework" else 0
         a["overhead"] += x if not r["task"] else 0
         wk = int((t - week_start) // WEEK_S)
@@ -278,7 +297,7 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
                            "per_task": _per(a["weighted"], k), "rework_share": _per(a["rework"], a["weighted"]),
                            "overhead_share": _per(a["overhead"], a["weighted"]), "mistakes": kinds,
                            "mistakes_per_10": (10.0 * len(own) / k) if k else None, "weeks": weeks, "subs": subs,
-                           "fleet": name in fleet})
+                           "fleet": name in fleet, "undercounted": _undercounted(a["calls"], a["blind"])})
 
     # model changes, with the weeks either side
     seen, models = {}, []
@@ -346,7 +365,7 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
                        "proven": p["proven"], "requirements": g.get("req_total"), "gaps_build": de.get("build"),
                        "gaps_review": de.get("review"), "gaps_per_req": de.get("per_req"),
                        "frozen": bool(de.get("frozen")), "backfilled": de.get("backfilled") or 0})
-    releases = release_rows(upgrades, wt, proven, done, mistakes, rec.get("gaps") or [], fleet, now, tz)
+    releases = release_rows(upgrades, wt, proven, done, mistakes, rec.get("gaps") or [], fleet, now, tz, blind)
     return {"weights": weights_text(token_weights, model_weights), "approximate": approximate(rec, tz),
             "fit": f, "headline": {"this": this, "last": last, "change": change}, "days": days, "agents": out_agents,
             "models": models, "startup": startup, "starts_by_day": [{"day": k, "n": v} for k, v in sorted(starts_day.items())],
@@ -371,11 +390,12 @@ def _shares(by, total):
     return {a: w / total for a, w in sorted(by.items())} if total else {}
 
 
-def release_rows(upgrades, wt, proven, done, mistakes, gaps, fleet, now, tz):
+def release_rows(upgrades, wt, proven, done, mistakes, gaps, fleet, now, tz, blind=frozenset()):
     """One row per install in the installs record (the upgrades whose source is "install"); the vault's notes when there
     is none. A row runs from its install to the next one's (to now for the current one). -> rows, oldest first:
     {release, carried, t0, t1, days, short, current, weighted, proven, tasks, per_req, per_task, by_activity,
-    rework_share, overhead_share, gaps_build, gaps_per_req, by_agent, change}. Requirements and tasks are placed by
+    rework_share, overhead_share, gaps_build, gaps_per_req, by_agent, change, undercounted}. blind: the ids of the
+    rows whose calls had no tokens (tokenless); undercounted is their share of the window's calls, None for none. Requirements and tasks are placed by
     day (their records carry a day), so a window under a day counts those of its day only if it holds the day's start."""
     ups = [u for u in upgrades if u.get("d")]
     if any(u.get("source") == "install" for u in ups):
@@ -390,13 +410,19 @@ def release_rows(upgrades, wt, proven, done, mistakes, gaps, fleet, now, tz):
         w = sum(x for _, x in rows)
         n = sum(p["n"] for t, p in proven if a <= t < b)
         k = sum(1 for t, _ in done if a <= t < b)
-        by, rework, overhead, agents = {}, 0, 0, {}
+        by, rework, overhead, agents, calls, nb = {}, 0, 0, {}, 0, 0
         for r, x in rows:
+            c = r.get("calls") or 0
+            calls += c
+            nb += c if id(r) in blind else 0
             by[r["activity"]] = by.get(r["activity"], 0) + x
             rework += x if r["activity"] == "rework" else 0
             overhead += x if not r["task"] else 0
-            g = agents.setdefault(r["agent"], {"agent": r["agent"], "weighted": 0, "by": {}, "rework": 0, "overhead": 0})
+            g = agents.setdefault(r["agent"], {"agent": r["agent"], "weighted": 0, "by": {}, "rework": 0, "overhead": 0,
+                                               "calls": 0, "blind": 0})
             g["weighted"] += x
+            g["calls"] += c
+            g["blind"] += c if id(r) in blind else 0
             g["by"][r["activity"]] = g["by"].get(r["activity"], 0) + x
             g["rework"] += x if r["activity"] == "rework" else 0
             g["overhead"] += x if not r["task"] else 0
@@ -408,14 +434,16 @@ def release_rows(upgrades, wt, proven, done, mistakes, gaps, fleet, now, tz):
             by_agent.append({"agent": name, "weighted": g["weighted"], "proven": gn, "tasks": gk,
                              "per_req": _per(g["weighted"], gn), "per_task": _per(g["weighted"], gk),
                              "by_activity": _shares(g["by"], g["weighted"]), "rework_share": _per(g["rework"], g["weighted"]),
-                             "overhead_share": _per(g["overhead"], g["weighted"])})
+                             "overhead_share": _per(g["overhead"], g["weighted"]),
+                             "undercounted": _undercounted(g["calls"], g["blind"])})
         gaps_build = sum(1 for t, _, found, _, back in gaps if found == "build" and not back and a <= t < b)
         days = (b - a) / DAY_S
         row = {"release": u["release"], "carried": u["carried"], "t0": a, "t1": b, "days": round(days, 2),
                "short": days < 1, "current": i == len(rel) - 1, "weighted": w, "proven": n, "tasks": k,
                "per_req": _per(w, n), "per_task": _per(w, k), "by_activity": _shares(by, w),
                "rework_share": _per(rework, w), "overhead_share": _per(overhead, w), "gaps_build": gaps_build,
-               "gaps_per_req": _per(gaps_build, n), "by_agent": by_agent, "change": None}
+               "gaps_per_req": _per(gaps_build, n), "by_agent": by_agent, "change": None,
+               "undercounted": _undercounted(calls, nb)}
         if prev is not None and min(prev["proven"], n) >= JUDGE_MIN and prev["per_req"] and row["per_req"] is not None:
             row["change"] = row["per_req"] / prev["per_req"] - 1
         out.append(row)

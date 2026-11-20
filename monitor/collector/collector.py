@@ -353,6 +353,13 @@ class App:
                                                if self.history is not None else [])
             except Exception:
                 doc["calls_without_tokens"] = []
+            # v17.8 (K1): the meter says when it cannot count: each agent's lines the plugin could not send (its
+            # session's count), and each session whose usage stopped arriving while its tool calls went on
+            doc["meter_dropped"] = [{"agent": a["id"], "n": a["dropped"]} for a in self.fleet.agents() if a.get("dropped")]
+            try:
+                doc["not_counted"] = self.history.not_counted(self.health.tz) if self.history is not None else []
+            except Exception:
+                doc["not_counted"] = []
         return code, doc
 
     def _asking(self, msg):

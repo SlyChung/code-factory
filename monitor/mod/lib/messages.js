@@ -94,6 +94,8 @@ export function validate(m) {
   if (typeof m.session !== 'string' || !SESSION_RE.test(m.session)) return null;
   const out = { v: 1, event: m.event, session: m.session };
   for (const k of keys) if (m[k] !== undefined) out[k] = m[k];
+  // v17.8 (K1): the session's lines this whitelist refused so far, on any event; a bad count is dropped, never the line
+  if (Number.isInteger(m.dropped) && m.dropped >= 1 && m.dropped <= MAX_CALL) out.dropped = m.dropped;
   const s = (x, max) => typeof x === 'string' && x.length > 0 && Array.from(x).length <= max;
   // A tag that is present but unusable must not turn a subagent's event into the parent's.
   if (['tool', 'task', 'context', 'tool_done'].includes(m.event) && out.subagent !== undefined && !s(out.subagent, 64)) return null;

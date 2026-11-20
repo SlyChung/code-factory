@@ -196,6 +196,13 @@ def parse_line(raw):
                 if (event, key) in (("subagent_start", "task"), ("hello", "start")):
                     continue                     # a bad `start` is no start; the hello itself must not be lost
                 raise
+        # v17.8 (K1): `dropped`, on any event: the session's lines the plugin could not send so far (cumulative). A bad
+        # count is lost, never the line it rides.
+        if "dropped" in obj:
+            try:
+                fields["dropped"] = _int(obj["dropped"], 1, MAX_CALL)
+            except Invalid:
+                pass
         if event == "task" and fields["done"] > fields["total"]:
             raise Invalid("done exceeds total")
         if event == "tool" and "resume" in fields and "call" not in fields:
@@ -221,6 +228,7 @@ class _Session:
         self.subs = {}         # subagent wire id -> _Sub
         self.running = {}      # call -> (tool, started): the main loop's tool calls in flight (v1.3)
         self.rate = None       # (pct, resets_at epoch | None, received): the last seven_day rate limit (v1.3)
+        self.dropped = None    # v17.8 (K1): the plugin's count of this session's lines it could not send
 
 
 class _Sub:
@@ -339,6 +347,8 @@ class Fleet:
             obj["tokens"] = dict(p.tokens)
         if p and getattr(p, "no_usage", None):
             obj["no_usage"] = p.no_usage              # v16.7 (K2)
+        if p and p.dropped:
+            obj["dropped"] = p.dropped                # v17.8 (K1)
         if rec.awaiting:
             obj["awaiting"] = [dict(a) for a in rec.awaiting]
         return obj
@@ -498,6 +508,8 @@ class Fleet:
         if s is None:
             return "need_hello"
         s.last_seen = now
+        if "dropped" in f:
+            s.dropped = f["dropped"]
         if event == "ping":
             return "ok"                 # a keep-alive: never the agent's last_update
         if event == "bye":

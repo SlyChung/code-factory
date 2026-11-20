@@ -390,6 +390,7 @@
             td.appendChild(x);
           }
           td.appendChild(document.createTextNode(r.cells.release));
+          if (r.undercounted) td.appendChild(el("span", "ef-under", r.undercounted));    // v17.8 (K1)
           if (r.title) td.title = r.title;
         } else {
           td.textContent = r.cells[c.key];
@@ -402,8 +403,10 @@
       r.agents.forEach(function (a) {
         var sub = el("tr", "ef-subrow");
         t.columns.forEach(function (c) {
-          sub.appendChild(el("td", c.key === "release" ? "ef-name" : (c.key === "mix" ? null : "ef-num"),
-            c.key === "release" ? a.agent : a.cells[c.key]));
+          var td = el("td", c.key === "release" ? "ef-name" : (c.key === "mix" ? null : "ef-num"),
+            c.key === "release" ? a.agent : a.cells[c.key]);
+          if (c.key === "release" && a.undercounted) td.appendChild(el("span", "ef-under", a.undercounted));
+          sub.appendChild(td);
         });
         tb.appendChild(sub);
       });
@@ -461,6 +464,7 @@
         name.appendChild(x);
       }
       name.appendChild(document.createTextNode(r.name));
+      if (r.undercounted) name.appendChild(el("span", "ef-under", r.undercounted));   // v17.8 (K1)
       var per = el("td", "ef-num", r.perReq);
       if (r.perReqTitle) per.title = r.perReqTitle;
       var mist = el("td", "ef-num", r.mistakes);
