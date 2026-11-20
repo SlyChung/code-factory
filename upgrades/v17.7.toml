@@ -37,3 +37,26 @@ agents = "type:vault"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
+
+# ---- first, the review of #27 (v17.6): the vault's readers read its pages only; the vault names no model at the spawn
+
+[[change]]
+what = "the vault's reader reads the vault's pages only (the read hook holds it as the vault)"
+agents = "type:vault"
+path = "{dir}/.claude/agents/reader.md"
+check = "same_as"
+expect = "agents/vault/reader.md"
+
+[[change]]
+what = "the vault's second reader reads the vault's pages only"
+agents = "type:vault"
+path = "{dir}/.claude/agents/second-reader.md"
+check = "same_as"
+expect = "agents/vault/second-reader.md"
+
+[[change]]
+what = "the vault's settings deny naming a model at a subagent's spawn (factory apply settings)"
+agents = "type:vault"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = '"Agent(model:*)"'

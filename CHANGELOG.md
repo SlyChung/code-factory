@@ -54,6 +54,14 @@ charters change: **`upgrades/v17.7.toml`**, by type, with an empty `closes`.
 
 ### What v17.7 is
 
+- **First, the review of #27 (v17.6).** (1) A read-only subagent's write to `/dev/null`, `/dev/stdout` or
+  `/dev/stderr` is no write: the scout and the readers may run `grep ... 2>/dev/null` and a suite into `/dev/null`,
+  as the main judge always allowed. (2) The vault's readers read the vault's pages only: their definitions sent them
+  to repositories, which the read hook refuses the vault (`CODE_BLIND`). (3) Sonnet is the vault's default for
+  subagents, not a ceiling: the CLI puts a model named at the spawn first, so the vault's settings deny
+  `Agent(model:*)` (the CLI's permissions page documents a deny rule on a tool's parameter, `Agent(model:opus)` its
+  example, `*` a wildcard) and its charter says never to name one; each reader runs on its definition's model. The
+  v17.6 entry now says default.
 - **K1 · The mark.** One line directly under a table, `generates:: names.json ^names-table`: the file the table
   becomes (a plain file name ending `.json`, unique in the vault) and a block ID. The table is found by the mark,
   never by a heading or its place (`bin/spectables.py`). A task that needs the file names the mark in its front
@@ -116,12 +124,14 @@ charters change: **`upgrades/v17.7.toml`**, by type, with an empty `closes`.
 - JSON only (Q23 in `OPEN.md`).
 - `check` finds the mark by digest on `source_page` at `source_version` (the file names no mark).
 - Removing a generated file is not built: the fence refuses the delete and the owner removes it (Q22).
+- The vault denies `Agent(model:*)`, every model named at a spawn, not only `opus`: it names none.
 
 ### Upgrading from v17.6
 
 1. `factory apply kit v17.7` in the update window: the pinned fence, its new rule and the scanner's pin arrive with
-   it, then `factory verify`.
-2. The agents restart (`factory down`, then `factory up`) and read their charters. Nothing needs doing before they
+   it, and the vault's two reader definitions; then `factory verify`.
+2. `factory apply settings`, for the vault's `Agent(model:*)` deny.
+3. The agents restart (`factory down`, then `factory up`) and read their charters. Nothing needs doing before they
    start, and no open work is touched: with no mark and no record, nothing new is reported.
 
 ## v17.6

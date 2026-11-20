@@ -611,6 +611,8 @@ class TestChangelogV17_7(unittest.TestCase):
                 "the canonical form", "json only", "no allow rule",
                 # OPEN
                 "Q22", "Q23",
+                # the review of #27, first
+                "the review of #27", "/dev/null", "`Agent(model:*)`", "the vault's pages", "`factory apply settings`",
                 # upgrading
                 "`factory apply kit v17.7`", "restart", "`upgrades/v17.7.toml`"):
             with self.subTest(needle=needle):
@@ -625,8 +627,15 @@ class TestManifestV17_7(unittest.TestCase):
         self.assertEqual(manifest["closes"], [])
         self.assertEqual({c["agents"] for c in manifest["change"]},
                          {"type:orchestrator", "type:trade", "type:inspector", "type:vault"})
-        self.assertEqual({(c["path"], c["check"], c["expect"]) for c in manifest["change"]},
-                         {("{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")})
+        changes = {(c["agents"], c["path"], c["check"], c["expect"]) for c in manifest["change"]}
+        for kind in ("orchestrator", "trade", "inspector", "vault"):
+            self.assertIn(("type:" + kind, "{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md"), changes)
+        # the review of #27: the vault's readers read its pages only; the vault names no model at the spawn
+        for name in ("reader", "second-reader"):
+            self.assertIn(("type:vault", "{dir}/.claude/agents/%s.md" % name, "same_as", "agents/vault/%s.md" % name),
+                          changes)
+        self.assertIn(("type:vault", "{dir}/.claude/settings.json", "contains", '"Agent(model:*)"'), changes)
+        self.assertEqual(len(changes), 7)
 
 
 class TestChangelogV17_6(unittest.TestCase):
