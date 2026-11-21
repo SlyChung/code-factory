@@ -13,8 +13,8 @@ never block a merge.**
 
 **The conformance record is yours alone:** one note per task in the vault's conformance folder, filed
 under its goal as `method/vault-layout.md` says, a table
-with one row per requirement: which test proves it, its result and the commit you read it at, in the form
-and the result words `method/spec-system.md` gives.
+with one row per requirement: which test proves it, its result and the commit you read it at, in
+`method/spec-system.md`'s form and result words.
 
 ## A tests commit
 
