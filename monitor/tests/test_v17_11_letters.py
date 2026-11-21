@@ -1,7 +1,8 @@
 """v17.11 (K4): run requests are not letters in the wrong format.
 
-  walk     the letters walk skips the run queue (layout.runs, its handled/ too), as mailboxes_now does; format and stem
-           counts are of letters only. The frozen and broadcast folders stay counted, as before (OPEN.md, Q26)
+  walk     the letters walk skips the run queue (layout.runs, its handled/ too) and the frozen folder (OPEN.md Q26, the
+           owner 11-21), as mailboxes_now does; a frozen letter still marks its day a freeze. The broadcast folder stays
+           counted: every agent reads it
   kinds    each wrong-format row names the header it found: YAML front matter, no header, or another block
   past     the counts are read from the files, so the next recompute corrects an earlier day
 """
@@ -31,13 +32,15 @@ class Walk(T.Base):
         self.assertEqual(sorted(r["to"] for r in src.doc["formatLetters"]), ["amelia", "vault"])
         self.assertNotIn("runs", json.dumps(src.doc["formatLetters"]))
 
-    def test_the_frozen_and_broadcast_folders_still_counted_as_before(self):
-        # the default until the owner rules (OPEN.md, Q26): only the run queue is not mail
+    def test_the_frozen_folder_is_skipped_and_the_broadcast_folder_still_counted(self):
+        # OPEN.md Q26, the owner 11-21: skip the frozen folder too; every agent reads the broadcast folder
         self.put("_frozen/2026-10-11-orchestrator-old-news.md", FRONT)
         self.put("everybody/2026-10-11-orchestrator-to-all.md", FRONT)
         src = self.source()
         src.compute()
-        self.assertEqual(sorted(r["to"] for r in src.doc["formatLetters"]), ["_frozen", "everybody"])
+        self.assertEqual([r["to"] for r in src.doc["formatLetters"]], ["everybody"])
+        day = {r["d"]: r for r in src.doc["days"]}["2026-10-11"]
+        self.assertEqual((day["files"], day["badFormat"], day["frz"]), (1, 1, True))
 
     def test_a_recompute_corrects_an_earlier_day(self):
         self.queue(day="2026-10-09")

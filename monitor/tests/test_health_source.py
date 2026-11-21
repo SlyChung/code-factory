@@ -295,12 +295,14 @@ class Rules(Base):
         self.put("pipeworks/2026-10-09-orchestrator-d.md", size=63 * 50)  # 500 words: an even count of files
         self.assertEqual(self.days()["2026-10-09"]["med"], 250)
 
-    def test_frozen_and_everybody_count_everywhere_but_the_matrix(self):
+    def test_everybody_counts_everywhere_but_the_matrix_and_frozen_marks_the_day_only(self):
+        # v17.11 (K4, OPEN.md Q26, the owner 11-21): the frozen folder, which no agent reads, is counted in no total; a
+        # letter there still marks its day a freeze (the chart's freeze bands)
         self.put("_frozen/2026-10-09-vault-a.md")
         self.put("everybody/2026-10-09-orchestrator-b.md")
         self.put("vault/2026-10-09-orchestrator-c.md")
         d = self.days()["2026-10-09"]
-        self.assertEqual((d["files"], d["dist"], d["frz"], sum(d["mx"]), d["snd"][:2]), (3, 3, True, 1, [1, 2]))
+        self.assertEqual((d["files"], d["dist"], d["frz"], sum(d["mx"]), d["snd"][:2]), (2, 2, True, 1, [0, 2]))
         self.assertFalse(self.days()["2026-10-10"]["frz"])
 
     def test_folders_symlinks_and_other_files_are_left_out(self):
@@ -935,7 +937,7 @@ class Privacy(Base):
         # the owner, 2026-10-30: every letter's header block is read, for its stem (the review of #2); never a body
         self.assertEqual(sorted(letters_opened), sorted(os.path.join(self.root, r) for r in (
             "amelia/2026-10-11-inspector-SLUG-CANARY-b.md", "vault/2026-10-11-orchestrator-SLUG-CANARY-a.md",
-            "claude_alpha/2026-10-11-vault-SLUG-CANARY-job-5.md", "_frozen/2026-10-11-vault-SLUG-CANARY-c.md")))
+            "claude_alpha/2026-10-11-vault-SLUG-CANARY-job-5.md")))      # v17.11 (Q26): the frozen letter is never opened
         self.assertEqual(sorted(p for p in opened if p.startswith(self.vault)),
                          sorted(os.path.join(self.vault, p) for p in (MOVED, LOG, os.path.join("Decisions", "D-0002 Kit.md"))))
         self.assertLessEqual(sum(reads), letters_source.CHUNK * 2 * len(letters_opened))   # header blocks, not letters
@@ -989,7 +991,7 @@ class Privacy(Base):
         self.addCleanup(killer.cancel)
         self.addCleanup(lambda: p.poll() is None and p.kill())
         first = p.stdout.readline()
-        self.assertRegex(first, r"; health 4 letter files, 2 upgrades, 1 old names; ")
+        self.assertRegex(first, r"; health 3 letter files, 2 upgrades, 1 old names; ")    # v17.11 (Q26): not the frozen one
         login = p.stdout.readline()
         port, tok = re.fullmatch(r"open http://localhost:(\d+)/login#(\S+)\n", login).groups()
         hc = http.client.HTTPConnection("127.0.0.1", int(port), timeout=10)

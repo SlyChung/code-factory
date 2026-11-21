@@ -150,11 +150,16 @@ def groups():
 FOUND = {"front matter": "YAML front matter", "other block": "another block", "none": "no header"}   # v17.11 (K4)
 
 
+def frozen():
+    """The frozen folder (layout.frozen), or None."""
+    return site.SITE.excluded[0] if site.SITE.excluded else None
+
+
 def not_letters():
-    """v17.11 (K4): the folders the letters walk skips: the run queue (layout.runs; run requests carry front matter by
-    design), as mailboxes_now does. The frozen and broadcast folders stay counted in every total (not_a_group), as
-    before: which of them the walk should skip too is the owner's call (OPEN.md, Q26)."""
-    return {site.SITE.runs}
+    """v17.11 (K4): the folders the letters walk counts nothing from, as mailboxes_now does: the run queue (layout.runs;
+    run requests carry front matter by design) and the frozen folder, which no agent reads (OPEN.md Q26, the owner
+    11-21). A frozen letter's name still marks its day a freeze. The broadcast folder stays: every agent reads it."""
+    return {site.SITE.runs} | ({frozen()} if frozen() else set())
 
 
 def not_a_group():
@@ -320,7 +325,7 @@ UNKNOWN_SENDER = "unknown sender"   # the one `ds` key for a sender fragment tha
 #                                     which letters_source.MAILBOX_RE (and so every directory name read) cannot contain
 
 
-def build_days(letters, today, roster=None, opens=None, mailboxes=None):
+def build_days(letters, today, roster=None, opens=None, mailboxes=None, frozen_days=()):
     """The per-day records of from Letter objects. today: a date; days run from the first letter (at most
     MAX_DAYS back) to today. opens: {YYYY-MM-DD: (open, oldest)}; a day without one reads null. mailboxes: the mailbox
     names (default: the boxes the letters sit in); a `ds` key is served only when it is one, else it is counted under
@@ -336,7 +341,9 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
         d = datetime.date.fromisoformat(L.date)
         if first <= d <= today:
             by_day.setdefault(L.date, []).append(L)
-    start = min((datetime.date.fromisoformat(k) for k in by_day), default=today)
+    start = min([datetime.date.fromisoformat(k) for k in by_day] +
+                [datetime.date.fromisoformat(k) for k in frozen_days if first.isoformat() <= k <= today.isoformat()],
+                default=today)
     days, wo_seen = [], {}
     d = start
     while d <= today:
@@ -349,7 +356,7 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None):
         snd, mx = [0] * 7, [0] * 49
         ask = [0, 0, 0, 0]
         to_a = w_a = wo = wo_td = wo_orch = ack = over = task = stems = bad_stem = bad_form = 0
-        frz = False
+        frz = k in frozen_days           # v17.11 (K4): a frozen letter marks its day, and is counted in no total
         ds = {}
         for L in ls:
             s = gi[group_of(L.sender, roster)]
@@ -1077,8 +1084,15 @@ class HealthSource:
         names = set(self.roster) | {site.SITE.owner} | set(aliases) | {b.lower() for b in boxes if b not in not_a_group()}
         known = sorted(names, key=len, reverse=True)
         letters, asks_seen, offending, misformed, bad_verdict = [], {}, [], [], []
-        skip = not_letters()
+        skip, frozen_days = not_letters(), set()
         for box in boxes:
+            if box == frozen():           # its names mark freeze days; nothing in it is read or counted
+                for handled in (False, True):
+                    for name, _, _, _ in self._files(os.path.join(self.root, box, *([HANDLED] if handled else []))):
+                        p = parse_name(name, known, aliases)
+                        if p is not None:
+                            frozen_days.add(p[0])
+                continue
             if box in skip:
                 continue
             mailbox = _alias(box.lower(), aliases) if box not in not_a_group() else box
@@ -1125,7 +1139,8 @@ class HealthSource:
             src["mailboxes"] += 1
         src["letters"] = len(letters)
         days, wos = build_days(letters, today, self.roster,
-                               mailboxes={_alias(b.lower(), aliases) for b in boxes if b not in not_a_group()})
+                               mailboxes={_alias(b.lower(), aliases) for b in boxes if b not in not_a_group()},
+                               frozen_days=frozen_days)
         offending.sort(key=lambda o: (o["to"], o["sender"]))
         offending.sort(key=lambda o: o["d"], reverse=True)
         misformed.sort(key=lambda o: (o["sender"], o["to"]))
