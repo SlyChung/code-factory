@@ -53,6 +53,17 @@
           }
         ]
       }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/compact_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "crossSessionInbound": "accept",

@@ -117,6 +117,19 @@ def fill_json(template, values):
     return walk(json.loads(template))
 
 
+def settings_json(config, stem, kind, values):
+    """An agent's settings: its type's template filled, then (v17.9, K2) Claude Code's idle compaction where
+    factory.toml sets it: `idleCompaction` and the env's CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS. Unset, neither is
+    written, and Claude Code's own default applies."""
+    data = fill_json(template(kind, "settings.template.json"), values)
+    idle = config.idle_compaction_for(stem, kind)
+    if "enabled" in idle:
+        data["idleCompaction"] = idle["enabled"]
+    if "min_tokens" in idle:
+        data.setdefault("env", {})["CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS"] = str(idle["min_tokens"])
+    return data
+
+
 def _fc():
     sys.path[:0] = [p for p in (os.path.join(KIT, "hooks"),) if p not in sys.path]
     import factory_config as fc
@@ -446,7 +459,7 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
             with open(claude_md, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(import_line + "\n\n" + existing)
         steps.append(("3  CLAUDE.md kept (--adopt), import line added on top", adopt_it, lambda: first_line_is(claude_md, import_line)))
-    settings = json.dumps(fill_json(template(kind, "settings.template.json"), values), indent=2) + "\n"
+    settings = json.dumps(settings_json(config, stem, kind, values), indent=2) + "\n"
     def write_settings():
         import fleetsettings                    # v14 (K5): what the kit wrote, so verify can tell an edit from a change
         write(settings_path, settings)
@@ -740,7 +753,7 @@ def plan_init(config):
         values = values_for(config, stem, kind, directory, entry["model"], entry["context"])
         folder_step("%s: directory %s" % (stem, directory), directory)
         file_step("%s: CLAUDE.md" % stem, os.path.join(directory, "CLAUDE.md"), fill_text(template(kind, "CLAUDE.md"), values))
-        settings = json.dumps(fill_json(template(kind, "settings.template.json"), values), indent=2) + "\n"
+        settings = json.dumps(settings_json(config, stem, kind, values), indent=2) + "\n"
         settings_file = os.path.join(directory, ".claude", "settings.json")
         if os.path.exists(settings_file):
             kept.append(settings_file)

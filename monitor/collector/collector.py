@@ -46,6 +46,7 @@ import base_export       # noqa: E402
 import health_source     # noqa: E402
 import routes_source     # noqa: E402
 import history_store     # noqa: E402
+import compactions       # noqa: E402  (v17.9, K1)
 import letters_source    # noqa: E402
 import devices as devices_mod  # noqa: E402
 import usage_source      # noqa: E402
@@ -360,6 +361,19 @@ class App:
                 doc["not_counted"] = self.history.not_counted(self.health.tz) if self.history is not None else []
             except Exception:
                 doc["not_counted"] = []
+            # v17.9 (K1, K2): compactions per agent per day, marked, beside the fresh starts; each agent's idle
+            # compaction as its settings render it
+            try:
+                watch = os.path.dirname(site.SITE.pokes) if site.SITE.pokes else None
+                recs = compactions.read(os.path.join(watch, "compactions.jsonl")) if watch else []
+                fresh = compactions.read_fresh(os.path.join(watch, "fresh.jsonl")) if watch else []
+                doc["compactions"] = compactions.days(self.history, recs, fresh, self.health.tz, self.clock())
+            except Exception:
+                doc["compactions"] = []
+            try:
+                doc["idle_compaction"] = compactions.idle_settings(getattr(site.SITE, "settings", {}) or {})
+            except Exception:
+                doc["idle_compaction"] = []
         return code, doc
 
     def _asking(self, msg):

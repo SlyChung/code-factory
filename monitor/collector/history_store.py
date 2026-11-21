@@ -232,6 +232,8 @@ class HistoryStore:
                     tool TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(minute, agent, sub, tool)) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS lanes_now(id TEXT PRIMARY KEY, kind TEXT, parent TEXT, state TEXT,
                     context_tokens INTEGER, last_call REAL, t REAL);
+                CREATE TABLE IF NOT EXISTS context_samples(agent TEXT NOT NULL, t REAL NOT NULL, tokens INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS context_samples_at ON context_samples(agent, t);
                 CREATE TABLE IF NOT EXISTS base_days(day TEXT NOT NULL, measure TEXT NOT NULL, n REAL NOT NULL,
                     backfilled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, measure)) WITHOUT ROWID;
             """)
@@ -409,6 +411,9 @@ class HistoryStore:
                          "ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, parent = excluded.parent, state = excluded.state, "
                          "context_tokens = excluded.context_tokens, t = excluded.t",
                          (aid, a.get("kind"), a.get("parent"), display_state(a, now), ctx, now)))
+        if a.get("kind") != "subagent" and ctx is not None and ctx != c.get("ctx"):
+            c["ctx"] = ctx           # v17.9 (K1): a main session's context, kept, for a compaction's before and after
+            self.ops.append(("INSERT INTO context_samples(agent, t, tokens) VALUES (?, ?, ?)", (aid, now, ctx)))
         self._tokens(c, aid, a, now)
         self._no_usage(c, aid, a, now)
         if self.keep_titles:
@@ -717,6 +722,7 @@ class HistoryStore:
                     self.db.execute("DELETE FROM runs WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
                     self.db.execute("DELETE FROM tasks WHERE t < ?", (cut,))
                     self.db.execute("DELETE FROM usage_samples WHERE t < ?", (cut,))
+                    self.db.execute("DELETE FROM context_samples WHERE t < ?", (cut,))
                     self.db.execute("DELETE FROM owed WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
                 if self.ledger_retention is not None:   # the ledger's own; the history's never reaches it
                     lcut = int((now - self.ledger_retention) // 60)
@@ -763,6 +769,27 @@ class HistoryStore:
             day = datetime.datetime.fromtimestamp(minute * 60.0, tz).date().isoformat()
             out[(day, agent_)] = out.get((day, agent_), 0) + n
         return [{"day": d, "agent": a, "n": n} for (d, a), n in sorted(out.items())]
+
+    CONTEXT_BEFORE, CONTEXT_AFTER = 2 * 3600, 6 * 3600     # v17.9 (K1): how far a compaction's sizes are looked for
+
+    def state_at(self, aid, t):
+        """v17.9 (K1): (state, since) of the agent's segment at time t, or None when the history has none."""
+        self.flush()
+        with self.lock:
+            row = self.db.execute("SELECT state, t0 FROM segments WHERE agent = ? AND t0 <= ? AND (t1 IS NULL OR t1 > ?) "
+                                  "ORDER BY t0 DESC LIMIT 1", (aid, t, t)).fetchone()
+        return (row[0], row[1]) if row else None
+
+    def context_around(self, aid, t):
+        """v17.9 (K1): (the last context reading before t, the first after it) for a main session, None where there is
+        none near enough (CONTEXT_BEFORE, CONTEXT_AFTER): the plugin reads it at each request."""
+        self.flush()
+        with self.lock:
+            before = self.db.execute("SELECT tokens FROM context_samples WHERE agent = ? AND t <= ? AND t >= ? "
+                                     "ORDER BY t DESC LIMIT 1", (aid, t, t - self.CONTEXT_BEFORE)).fetchone()
+            after = self.db.execute("SELECT tokens FROM context_samples WHERE agent = ? AND t > ? AND t <= ? "
+                                    "ORDER BY t LIMIT 1", (aid, t, t + self.CONTEXT_AFTER)).fetchone()
+        return (before[0] if before else None, after[0] if after else None)
 
     NOT_COUNTED_WINDOW = 3600     # v17.8 (K1): an hour of tool calls with no token change is "not counted"
     NOT_COUNTED_GRACE = 600       # its first call there at least this old: a request's usage arrives within seconds

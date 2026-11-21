@@ -300,6 +300,26 @@ writes `.factory/handoff.md` first (3 minutes at most, `method/handoff.md`), a l
 the restart, and each attempt is one line in `<tools_dir>/watch/fresh.jsonl`, with the agent's type. Three cancelled
 restarts for one agent in a day is one line on Health.
 
+## `[idle_compaction.<type>]` (v17.9)
+
+Claude Code compacts a long conversation left idle by itself, before its one-hour prompt cache expires (its
+`idleCompaction`, on by default, and `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`, 200,000 by default). The kit sets
+neither unless told: left out, nothing is rendered and Claude Code's own default applies, as before v17.9.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `enabled` | not rendered | true or false: the settings' `idleCompaction`. |
+| `min_tokens` | not rendered | A whole number from 100000 (the CLI's documented minimum, to which it raises a smaller one in silence, so the kit refuses one) to 1000000: the settings' env `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`. |
+
+By type in `[idle_compaction.trade]`, `[idle_compaction.vault]` and so on, or for one agent in its own
+`[agents.<stem>.idle_compaction]`, which wins. `factory apply settings` writes them. Health shows each agent's values
+as its settings render them, so a session running without them is visible.
+
+**How it sits with the fresh pass:** the fresh pass acts first (an agent idle 15 minutes, large and clear starts
+fresh, v17.8). Idle compaction is what happens to an agent the fresh pass skipped: its inbox was not empty, a request
+of its was running, or its note was not written in time. Every compaction is recorded
+(`<tools_dir>/watch/compactions.jsonl`) and marked on Health idle (50 minutes idle or more), between jobs or mid-job.
+
 ## `[watch]` (`factory watch`, v16.8)
 
 `factory up` (bare) starts `factory watch` in its own tmux session (`<prefix>watch`) when any of its passes is on

@@ -465,6 +465,7 @@
       }
       name.appendChild(document.createTextNode(r.name));
       if (r.undercounted) name.appendChild(el("span", "ef-under", r.undercounted));   // v17.8 (K1)
+      if (r.compactions) name.appendChild(el("span", "ef-compact", r.compactions));    // v17.9 (K1)
       var per = el("td", "ef-num", r.perReq);
       if (r.perReqTitle) per.title = r.perReqTitle;
       var mist = el("td", "ef-num", r.mistakes);

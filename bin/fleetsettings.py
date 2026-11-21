@@ -45,7 +45,7 @@ def desired(config, stem):
     a = config.agents[stem]
     values = fleetagent.values_for(config, stem, a["type"], config.at_root(a["dir"]), fleetmodels.agent_model(config, stem),
                                    a["context"])
-    return fleetagent.fill_json(fleetagent.template(a["type"], "settings.template.json"), values)
+    return fleetagent.settings_json(config, stem, a["type"], values)
 
 
 def text_of(data):

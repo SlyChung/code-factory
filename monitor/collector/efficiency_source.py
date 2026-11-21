@@ -12,6 +12,7 @@ The document is efficiency.figures over the ledger, the records and the meter's 
 uses (monitor.token_weights and monitor.model_weights). It holds counts, names, IDs and times only.
 """
 import datetime
+import os
 import threading
 import time
 from urllib.parse import parse_qs
@@ -114,10 +115,25 @@ class EfficiencySource:
                                  goals=self.goals(), upgrades=self.upgrades(), trials=self.trials(),
                                  fleet=[s for s, kind in (self.args["roster"] or {}).items() if kind in FLEET_TYPES])
         doc["timeline"] = self.timeline()
+        self.add_compactions(doc, frm, to)
         doc["weights_rows"] = self.mark_fitted(doc.get("fit") or {})
         doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
         doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()
         return 200, doc
+
+    def add_compactions(self, doc, frm, to):
+        """v17.9 (K1): each agent's compactions and fresh starts over the window, beside its row; read from the hook's
+        record and the fresh pass's, beside the watcher's pokes.jsonl. Nothing when there is no record."""
+        import compactions
+        import factory_site as site
+        watch = os.path.dirname(site.SITE.pokes) if getattr(site.SITE, "pokes", None) else None
+        recs = compactions.read(os.path.join(watch, "compactions.jsonl")) if watch else []
+        fresh = compactions.read_fresh(os.path.join(watch, "fresh.jsonl")) if watch else []
+        got = compactions.counts(recs, fresh, frm, to)
+        doc["compaction_counts"] = got
+        for a in doc.get("agents") or []:
+            c = got.get(a["agent"], {})
+            a["compactions"], a["fresh"] = c.get("compactions", 0), c.get("fresh", 0)
 
     def mark_fitted(self, f):
         """v16.7 (K2): with a fit, the ledger's rows between the first and the last meter reading it read are fitted;

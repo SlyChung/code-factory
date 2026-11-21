@@ -21,7 +21,7 @@ class Site:
     def __init__(self, owner="owner", owner_name=None, roster=(), aliases=None, timezone="UTC", title="FLEET",
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
-                 waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24):
+                 waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
@@ -49,6 +49,7 @@ class Site:
         self.pokes = pokes                    # v16.8 (K1): <tools_dir>/watch/pokes.jsonl, `factory watch`'s pokes
         # v17.3 (K3): {stem: tmux session} of the agents outside the sections, so Health can say the millwright is down
         self.outside_sessions = dict(outside_sessions or {})
+        self.settings = dict(settings or {})   # v17.9 (K2): {stem: its .claude/settings.json}, for the idle compaction row
 
     def for_owner_re(self):
         """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
@@ -99,7 +100,9 @@ def from_config(config):
                 reads=config.at_root(os.path.join(config.layout["tools_dir"], "watch", "reads.jsonl")),
                 pokes=config.at_root(os.path.join(config.layout["tools_dir"], "watch", "pokes.jsonl")),
                 outside_sessions={stem: config.session(stem) for stem, a in config.agents.items()
-                                  if a["type"] in LEFT_OUT and hasattr(config, "session")})
+                                  if a["type"] in LEFT_OUT and hasattr(config, "session")},
+                settings={stem: os.path.join(config.at_root(a["dir"]), ".claude", "settings.json")
+                          for stem, a in config.agents.items() if a.get("dir")})
 
 
 def load_config(path=None):

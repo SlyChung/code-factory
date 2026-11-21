@@ -132,6 +132,12 @@
   function undercounted(share) {
     return share ? "undercounted: " + pct(share) + " of calls had no tokens" : "";
   }
+  // v17.9 (K1): the agent's compactions and fresh starts over the window, beside its row; nothing when it had none
+  function compactionsText(a) {
+    var c = a.compactions || 0, f = a.fresh || 0;
+    if (!c && !f) return "";
+    return c + (c === 1 ? " compaction" : " compactions") + " \u00b7 " + f + (f === 1 ? " fresh start" : " fresh starts");
+  }
   function rows(doc, s) {
     var list = ((doc && doc.agents) || []).slice();
     list.sort(function (a, b) {
@@ -151,7 +157,7 @@
         perReq: k(a.per_req), perReqTitle: k(a.per_task) + " per task", rework: pct(a.rework_share),
         mistakes: a.mistakes_per_10 == null ? "—" : trim(a.mistakes_per_10.toFixed(1)) + " per 10 tasks", mistakesTitle: mistakesText(a.mistakes),
         overhead: pct(a.overhead_share), spark: (a.weeks || []).map(function (w) { return w.per_req; }),
-        undercounted: undercounted(a.undercounted) });
+        undercounted: undercounted(a.undercounted), compactions: compactionsText(a) });
       if (open) {
         a.subs.forEach(function (sb) {
           out.push({ name: sb.sub, sub: true, parent: a.agent, canOpen: false, open: false, model: sb.model || "—",
@@ -159,7 +165,7 @@
             mistakes: mistakesText(sb.mistakes) || "—", mistakesTitle: "", overhead: "",
             mix: ACTIVITIES.filter(function (x) { return (sb.activities || {})[x] > 0; }).map(function (x) {
               return { activity: x, share: sb.activities[x] / (sb.weighted || 1) };
-            }), spark: [], undercounted: "" });
+            }), spark: [], undercounted: "", compactions: "" });
         });
       }
     });
