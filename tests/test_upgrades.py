@@ -571,6 +571,57 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV17_10(unittest.TestCase):
+    """v17.10: run requests that must run in order say so, and the owner runs the sequence in one go. The trade's, the
+    inspector's and the millwright's charters change; the template arrives with the kit."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.10\n", 1)[1].split("\n## v17.9\n", 1)[0] if "\n## v17.10\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.10", "2026-11-23")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-23 factory: v17\.10 \| Run requests that must run in order say so, and the "
+                               r"owner runs the sequence in one go \| kind: not mail \(console\) \| status: in force$")
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.10 section above ## v17.9")
+        for heading in ("### What v17.10 is", "### What no hook enforces", "### Defaults taken, each reversible",
+                        "### What changed for the owner", "### Upgrading from v17.9"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("`after:`", "followed to its replacement", "a loop", "held", "never auto-denied",
+                       "SEQUENCE R-57 → R-58 → R-59", "dependency order", "the closing line", "`--chain`", "`--batch`",
+                       "wait for", "withdraw", "`is_notice`", "steps that must run in order", "the fence's note",
+                       "HELD", "counted apart", "none new", "run all n", "follows `after:`",
+                       "cannot be run by itself", "`factory apply kit v17.10`", "restart",
+                       "`upgrades/v17.10.toml`", "no waiting request carries `after:`", "**Verdict:**"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+
+class TestManifestV17_10(unittest.TestCase):
+    def manifest(self):
+        with open(UPGRADES / "v17.10.toml", "rb") as h:
+            return tomllib.load(h)
+
+    def test_three_charters_by_type_and_closes_empty(self):
+        m = self.manifest()
+        self.assertEqual(m["release"], "v17.10")
+        self.assertEqual(m["closes"], [])
+        changes = {(c["agents"], c["path"], c["check"], c["expect"]) for c in m["change"]}
+        self.assertEqual(changes, {("type:" + kind, "{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")
+                                   for kind in ("trade", "inspector", "millwright")})
+
+
 class TestChangelogV17_9(unittest.TestCase):
     """v17.9: the dashboard counts compactions and idle wake-ups, and a run request can replace a waiting one. Every
     type's settings gain the PostCompact hook; the trade's, the inspector's and the millwright's charters change."""
