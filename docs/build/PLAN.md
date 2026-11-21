@@ -512,6 +512,20 @@ after it merges). Every charter but the millwright's changes, and two windows an
 - [x] K4 · A letter that asks nothing is not poked; notices in one batch poke.
 - [x] Release: the CHANGELOG's v17.8 entry and `upgrades/v17.8.toml`.
 
+## v17.9 · The dashboard counts compactions and idle wake-ups, and a run request can replace a waiting one (claude_code_dev's V17.9 brief, 2026-11-20)
+
+Stacked on v17.8 (to go up after it merges). `upgrades/v17.9.toml`: every type's PostCompact hook, three charters.
+
+- [x] K1 · Every compaction is counted and marked (idle, between jobs, mid-job); Health and Efficiency.
+- [x] K2 · Idle compaction is a setting the kit knows; Health's row.
+- [x] K3 · Wake-ups that did nothing (`did`), their cost; the release table's share; the daily CSV.
+- [x] K4 · Tokens per task done, by day.
+- [x] K5 · `refiles:` replaces a waiting request.
+- [x] K6 · The withdrawn folder exists.
+- [x] K7 · A verdict's letter asks for its next step.
+- [x] K8 · The fence names the sender's waiting requests.
+- [x] Release: the CHANGELOG's v17.9 entry, `upgrades/v17.9.toml`; OPEN Q25 (closes).
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
