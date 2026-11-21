@@ -57,24 +57,81 @@ def grouped(e):
     return e.get("batch") not in (None, "fix")
 
 
+SEQ = "seq:"              # v17.10 (K3): a sequence is drawn and run as a batch named SEQ + its first request's id
+
+
+def ordered(members):
+    """v17.10 (K3): members in dependency order (each after what it is after), the queue's order where nothing says."""
+    import fleetruns
+    by = {m["id"]: m for m in members}
+    return [by[i] for i in fleetruns.dependency_order([m["id"] for m in members],
+                                                       {m["id"]: m.get("after_ids") or [] for m in members})]
+
+
+def sequences(st):
+    """v17.10 (K3): the requests joined by after:, each set in run order, whatever their batch; [] of a set that is
+    wholly inside one goal batch (that batch runs it in order). -> {SEQ name: [entries]}."""
+    ids = {e["id"] for e in st.entries}
+    links = {e["id"]: set() for e in st.entries}
+    for e in st.entries:
+        for a in e.get("after_ids") or []:
+            if a in ids and a != e["id"]:
+                links[e["id"]].add(a)
+                links[a].add(e["id"])
+    out, seen = {}, set()
+    for e in st.entries:
+        if e["id"] in seen or not links[e["id"]]:
+            continue
+        group, todo = [], [e["id"]]
+        while todo:
+            x = todo.pop()
+            if x in seen:
+                continue
+            seen.add(x)
+            group.append(x)
+            todo += links[x]
+        members = ordered([m for m in st.entries if m["id"] in group])
+        batches = {m.get("batch") for m in members}
+        if len(batches) == 1 and grouped(members[0]):
+            continue                             # one goal batch holds it: the batch runs it in order
+        out[SEQ + members[0]["id"]] = members
+    return out
+
+
 def rows(st):
-    """The list as drawn: each batch as a row of its own, its requests straight after it, the rest in queue order."""
+    """The list as drawn: each sequence (v17.10) and each batch as a row of its own, its requests straight after it in
+    run order, the rest in queue order."""
+    seqs = sequences(st)
+    in_seq = {m["id"]: name for name, members in seqs.items() for m in members}
     out, seen = [], set()
     for e in st.entries:
+        if e["id"] in in_seq:
+            name = in_seq[e["id"]]
+            if name in seen:
+                continue
+            seen.add(name)
+            members = seqs[name]
+            out.append({"kind": "batch", "id": BATCH + name, "batch": name, "members": members, "sequence": True})
+            out += [{"kind": "request", "id": m["id"], "entry": m, "member": True} for m in members]
+            continue
         if not grouped(e):
             out.append({"kind": "request", "id": e["id"], "entry": e})
             continue
         if e["batch"] in seen:
             continue
         seen.add(e["batch"])
-        members = [m for m in st.entries if m.get("batch") == e["batch"]]
+        members = batch_members(st, e["batch"])
         out.append({"kind": "batch", "id": BATCH + e["batch"], "batch": e["batch"], "members": members})
         out += [{"kind": "request", "id": m["id"], "entry": m, "member": True} for m in members]
     return out
 
 
 def batch_members(st, name):
-    return [e for e in st.entries if grouped(e) and e["batch"] == name]
+    """A batch's requests, or a sequence's (v17.10), in the order they run."""
+    if name.startswith(SEQ):
+        return list(sequences(st).get(name, []))
+    in_seq = {m["id"] for members in sequences(st).values() for m in members}
+    return ordered([e for e in st.entries if grouped(e) and e["batch"] == name and e["id"] not in in_seq])
 
 
 def update(st, entries, handled):
@@ -153,7 +210,8 @@ def open_preview(st):
     if st.selected and st.selected.startswith(BATCH):
         name = st.selected[len(BATCH):]
         members = batch_members(st, name)
-        lines = ["batch %s: %d requests, run in this order; it stops at the first that fails" % (name, len(members)), ""]
+        what = ("sequence %s" % " → ".join(tag(m) or m["id"] for m in members)) if name.startswith(SEQ) else "batch %s" % name
+        lines = ["%s: %d requests, run in this order; it stops at the first that fails" % (what, len(members)), ""]
         for m in members:
             lines += list(m["lines"]) + ["", "-" * 40, ""]
         st.preview = {"id": st.selected, "batch": name, "members": [(m["id"], m["fingerprint"]) for m in members],
@@ -288,8 +346,11 @@ def tag(e):
 
 def batch_spans(n, row):
     members = row["members"]
-    marks = sorted({"ROOT" if m["user"] == "root" else "sudo" for m in members if m["user"] == "root" or m["sudo"]})
+    marks = sorted({"ROOT" if m["user"] == "root" else "sudo" for m in members if m.get("user") == "root" or m.get("sudo")})
     numbers = ", ".join(tag(m) for m in members if tag(m))
+    if row.get("sequence"):                  # v17.10 (K3): its requests, in the order they run
+        return ([("    %2d  " % n, "text"), ("SEQUENCE %s" % " → ".join(tag(m) or m["id"] for m in members), "batch")] +
+                [("  %d requests" % len(members), "count")] + ([("  ", "text"), (" ".join(marks), "root")] if marks else []))
     return ([("    %2d  " % n, "text"), ("BATCH %s" % row["batch"], "batch")] +
             ([("  " + numbers, "text")] if numbers else []) +
             [("  %d request%s" % (len(members), "" if len(members) == 1 else "s"), "count")] +
@@ -606,7 +667,9 @@ def run_batch(config, st, action, ask):
         if code != 0:
             stopped = "%s (exit %d)" % (rid, code)
             break
-    message = "batch %s: ran %d of %d" % (name, ran, len(members)) + ("; stopped at %s" % stopped if stopped else "")
+    what = ("sequence %s" % " → ".join(fleetruns.label_of(config, rid) if config is not None else rid for rid, _ in members)
+            if name.startswith(SEQ) else "batch %s" % name)
+    message = fleetruns.closing_line(config, what, ran, len(members), stopped, [rid for rid, _ in members])
     print(fleetruns.shown(message))
     return fleetruns.shown(message)
 

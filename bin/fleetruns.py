@@ -900,6 +900,8 @@ def entries(config, owner=None):
             entry["from"] = f["from"]
         out.append(entry)
     import mailnames
+    for entry in out:                         # v17.10 (K3): what each runs after, for the console's sequences
+        entry["after_ids"] = after_ids(config, entry["id"])
     held = running_dir(config)
     for name in sorted(n for n in os.listdir(held) if n.endswith(".md")) if os.path.isdir(held) else []:
         path, named = os.path.join(held, name), mailnames.parse(name)
@@ -908,7 +910,38 @@ def entries(config, owner=None):
                     "sudo": False, "purpose": None, "running": since(path), "batch": None, "number": numbers.get(name[:-3]), "refiles": None,
                     "lines": ["%s is being run, or a run that stopped short left it in %s; nothing runs it again from "
                               "here. Move it back into the queue to run it again." % (name[:-3], held)]})
+    for entry in out:
+        entry.setdefault("after_ids", after_ids(config, entry["id"]))
     return out
+
+
+def dependency_order(ids, after):
+    """v17.10 (K3): ids in an order where each comes after everything it is after (among ids), the given order kept
+    where nothing says otherwise. after: {id: [ids it is after]}. A loop (refused as written) keeps the given order."""
+    left, done, out = list(ids), set(), []
+    while left:
+        ready = next((i for i in left if all(a in done or a not in ids for a in after.get(i, []))), None)
+        if ready is None:                      # a loop: the rest as given
+            out += left
+            break
+        left.remove(ready)
+        done.add(ready)
+        out.append(ready)
+    return out
+
+
+def chain_of(config, rid):
+    """v17.10 (K3): the request and every waiting request it is after, transitively, in the order they run."""
+    waiting, todo, seen = [], [rid], set()
+    while todo:
+        x = todo.pop()
+        if x in seen:
+            continue
+        seen.add(x)
+        if x == rid or state_of(config, x)[0] == "waiting":
+            waiting.append(x)
+            todo += after_ids(config, x)
+    return dependency_order(sorted(waiting), {x: after_ids(config, x) for x in waiting})
 
 
 def preview_lines(req, owner=None, number=None, replaces=None):
@@ -1042,8 +1075,10 @@ def ask(question):
 
 
 def run_body(argv, ctx):
+    if len(argv) == 2 and argv[1] == "--chain" or len(argv) == 2 and argv[0] == "--batch":
+        return run_many(argv, ctx)            # v17.10 (K3)
     if len(argv) != 1:
-        lib().refuse("usage: factory run <R-n|id>")
+        lib().refuse("usage: factory run <R-n|id> [--chain]  |  factory run --batch <name>")
     config = lib().config()
     rid, path = resolve(config, argv[0])
     try:
@@ -1063,6 +1098,57 @@ def run_body(argv, ctx):
         lib().refuse("not run: the request stays in the queue")
     execute(config, req, path, shown_print)
     ctx.commit = shown_print
+
+
+def run_many(argv, ctx):
+    """v17.10 (K3): `factory run <id> --chain` (the request and everything it is after, in order) and `factory run
+    --batch <name>` (a batch, in dependency order). Each request is shown and confirmed as `factory run` shows and
+    confirms one; it stops at the first that fails, is refused or is not confirmed, and says what ran, what failed and
+    what is now held."""
+    config = lib().config()
+    if argv[0] == "--batch":
+        name = argv[1]
+        listed = [e for e in entries(config) if e.get("batch") == name and not e["running"]]
+        if not listed:
+            lib().refuse("no waiting request in batch %s" % shown(name))
+        order = dependency_order([e["id"] for e in listed], {e["id"]: e.get("after_ids", []) for e in listed})
+        what = "batch %s" % name
+    else:
+        rid = resolve(config, argv[0])[0]
+        order = chain_of(config, rid)
+        what = "the chain to %s" % label_of(config, rid)
+    ran, stopped = 0, None
+    for rid in order:
+        try:
+            run_body([rid], ctx)
+        except lib().Refused as refusal:
+            stopped = "%s: %s" % (rid, refusal)
+            break
+        except lib().Failed as failure:       # its check refused it: nothing of it ran
+            stopped = "%s: %s" % (rid, failure)
+            break
+        ran += 1
+        verdict = state_of(config, rid)[1] or ""
+        if not verdict.startswith("ran, exit 0"):
+            stopped = "%s (%s)" % (rid, verdict)
+            break
+    print(shown(closing_line(config, what, ran, len(order), stopped, order)))
+
+
+def closing_line(config, what, ran, total, stopped, members):
+    """v17.10 (K3): "<what>: ran 1 of 3; stopped at <id> (exit 1); now held: R-58, R-59"."""
+    held = []
+    for rid in members if config is not None else ():
+        p = os.path.join(queue(config), rid + ".md")
+        if not os.path.isfile(p):
+            continue
+        try:
+            if held_by(config, parse(config, p)):
+                held.append(label_of(config, rid))
+        except Invalid:
+            continue
+    return ("%s: ran %d of %d" % (what, ran, total) + ("; stopped at %s" % stopped if stopped else "") +
+            ("; now held: %s" % ", ".join(held) if held else ""))
 
 
 def execute(config, req, path, shown_print):
