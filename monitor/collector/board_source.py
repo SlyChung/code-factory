@@ -275,6 +275,10 @@ def read_queue(queue, config, today, problems):
         row = request_row(req, fleetruns)
         if numbers.get(row["id"]):
             row["number"] = numbers[row["id"]]
+        if req["fields"].get("after"):     # v17.10 (K6): what it runs after, and what of that holds it
+            row["after"] = [fleetruns.shown(fleetruns.label_of(config, a, numbers))
+                            for a in fleetruns.after_ids(config, row["id"])]
+            row["held"] = [{"after": fleetruns.shown(l), "why": w} for l, w in fleetruns.held_by(config, req)]
         waiting.append(row)
     hdir = os.path.join(queue, "handled")
     if os.path.isdir(hdir) and not os.path.islink(hdir):
@@ -289,8 +293,10 @@ def read_queue(queue, config, today, problems):
             vpath = os.path.join(hdir, name[:-3] + ".verdict.md")
             try:
                 vtext = read_note(vpath)
-                first = next((l for l in vtext.split("\n") if l.strip()), "")
-                verdict = fleetruns.shown(first.strip()[:200])
+                first = next((l for l in vtext.split("\n") if l.strip()), "").strip()
+                if first.startswith("**Verdict:**"):       # the console's form (v17.10: it showed the label)
+                    first = first[len("**Verdict:**"):].strip()
+                verdict = fleetruns.shown(first[:200])
             except Malformed:
                 pass
             done = {"id": name[:-3], "task": named["task"], "from": named["sender"], "date": named["date"],
@@ -657,6 +663,8 @@ class BoardSource:
                    week=week)
         board, p1 = d.board()
         board["handled"] = handled
+        held = sum(1 for r in waiting if r.get("held"))
+        board["queue_counts"] = {"waiting": len(waiting) - held, "held": held}     # v17.10 (K6): held apart
         roadmap, p2 = d.roadmap()
         # v17.2 (K3): the Design screen, from the same pass: the cards just built and the gap notes already read
         design = design_doc([dict(g, **d._design_extra.get(g["id"], {})) for g in roadmap["goals"]], v.get("gaps") or {}, now)
