@@ -183,6 +183,13 @@ and says when it cannot. Every charter but the millwright's changes by one line,
   the watcher's mail pass pokes an idle agent once, "N notices waiting: read each, then file it", when its oldest unread
   notice is older than **`watch.notice_minutes`**; never a stuck report, never the alarm. The owner's mailbox, `issues`
   and the design sessions' are unchanged.
+- **Review of #29: a waiting notice does not block the fresh start.** K2 and K4 worked against each other: K4 leaves a
+  notice unpoked in the inbox for up to `watch.notice_minutes`, and K2 stopped a fresh start for any letter there, so
+  the vault would rarely have started fresh. Now an inbox holding only notices is clear; a letter that asks anything
+  (or has no `Asking for:` line) still stops it, and so does the inspector's inspection in hand. The watcher's fresh
+  pass runs before the notice batch, and a fresh start counts as the batch: the agent is not batch-poked about its
+  notices for `watch.notice_minutes` after it, since its new session reads its inbox after its note.
+  `method/handoff.md` says "no letter that asks anything is waiting".
 - **Bugs found on the way.** `factory check vault` would have failed the vault's own `.factory/` as an unknown part of
   its layout; it is one of the agent's own entries now. `note_words` was read and never reached the agent; the line
   carries it. A v16.7 test pinned the orchestrator's and the inspector's 400,000. `settings_hook` checks learn
