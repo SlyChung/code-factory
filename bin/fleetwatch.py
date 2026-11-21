@@ -632,6 +632,24 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     return out
 
 
+def fresh_restarts(config):
+    """The fresh pass's restarts, from its record (fresh.jsonl): [{agent, t}]."""
+    out = []
+    try:
+        with open(fresh().log_path(config), encoding="utf-8", errors="replace") as handle:
+            for raw in handle:
+                try:
+                    e = json.loads(raw)
+                except ValueError:
+                    continue
+                if (isinstance(e, dict) and e.get("outcome") == "restarted" and isinstance(e.get("agent"), str)
+                        and isinstance(e.get("t"), (int, float))):
+                    out.append({"agent": e["agent"], "t": e["t"]})
+    except OSError:
+        pass
+    return out
+
+
 def notice_batches(config, now, lanes, poke, running, reads, board, since, moved, log, st):
     """v17.8 (K4): a notice is filed and waits; it is not poked on its own. When an idle agent's oldest unread notice is
     older than watch.notice_minutes, one poke names the count, however many there are, and none again for as long.
@@ -642,6 +660,8 @@ def notice_batches(config, now, lanes, poke, running, reads, board, since, moved
     for e in log:
         if e.get("kind") == "notice_batch":
             last[e.get("agent")] = max(last.get(e.get("agent"), 0), e.get("t") or 0)
+    for e in fresh_restarts(config):     # review of #29: a fresh start counts as the batch: the new session reads them
+        last[e["agent"]] = max(last.get(e["agent"], 0), e["t"])
     out = []
     for stem in config.agents:
         if config.mailbox(stem) == __import__("factory_config").ISSUES or stem in st["silent"]:

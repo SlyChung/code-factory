@@ -162,13 +162,21 @@ def clear(config, stem, lane):
     waiting = inbox(config, stem)
     if waiting and config.agents[stem]["type"] == "inspector" and any(inspection(config, stem, n) for n in waiting):
         return "an inspection in hand"               # v17.8 (K2): the inspector finishes it first
-    if waiting:
-        return "a letter waiting"
+    if any(not notice(config, stem, n) for n in waiting):
+        return "a letter waiting"                    # review of #29: a notice waits for the new session, not this one
     if lane.get("subs_running"):
         return "a subagent running"
     if running_requests(config, stem):
         return "a request running"
     return None
+
+
+def notice(config, stem, name):
+    """Review of #29: a letter that asks nothing (mailclosed.is_notice), which K4 leaves unpoked in the inbox. It does not
+    keep the agent from starting fresh: the new session reads its inbox after its note. A letter with no `Asking for:`
+    line is not a notice."""
+    import mailclosed
+    return mailclosed.is_notice(mailclosed.head(os.path.join(config.correspondence, config.mailbox(stem), name)).get("asking for"))
 
 
 def inspection(config, stem, name):

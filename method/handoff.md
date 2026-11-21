@@ -7,8 +7,9 @@ note, waits, and starts a fresh session that reads the note. This page is the wh
 ## When it is asked for
 
 **One line arrives in your session: "Write your handoff note now (at most N words), then stop."** It comes only when you are idle, your
-context is large, and nothing is in hand: your inbox is empty, no subagent of yours is running and no request you
-filed is running; for the inspector, no inspection it has started and not ruled. The numbers are by type (a trade's
+context is large, and nothing is in hand: no letter that asks anything is waiting (a notice waits for your next
+session), no subagent of yours is running and no request you filed is running; for the inspector, no inspection it
+has started and not ruled. The numbers are by type (a trade's
 5 minutes and 80,000 tokens; the vault's, the orchestrator's and the inspector's 15 minutes and 120,000), set in
 `factory.toml`. The millwright is never asked.
 
