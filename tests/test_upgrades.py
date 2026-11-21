@@ -571,6 +571,101 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV17_8(unittest.TestCase):
+    """v17.8: the long-lived agents carry less context, and the meter counts them. Every charter but the millwright's
+    changes (one handoff line); the orchestrator's and the inspector's windows; a PreCompact hook for four types:
+    upgrades/v17.8.toml, by type, with an empty `closes`."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.8\n", 1)[1].split("\n## v17.7\n", 1)[0] if "\n## v17.8\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.8", "2026-11-21")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-21 factory: v17\.8 \| The long-lived agents carry less context, and the meter "
+                               r"counts them \| kind: not mail \(settings\) \| status: in force$")
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.8 section above ## v17.7")
+        for heading in ("### What v17.8 is", "### What no hook enforces", "### Defaults taken, each reversible",
+                        "### Upgrading from v17.7"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in (
+                # K1: the cap went in v17.7; the three ways the meter reports a gap
+                "carried in v17.7", "`dropped`", "not counted", "undercounted", "nothing is backfilled",
+                # K2
+                "`fresh.agents`", "method/handoff.md", "an inspection in hand", "`.factory/`", "note_words",
+                # K3
+                "200,000", "PreCompact", "compact_keep",
+                # K4
+                "unless it is a notice", "`watch.notice_minutes`", "a sender's poke of a notice",
+                # the defaults one edit can undo
+                "15 minutes", "120,000", "300 words", "the hour",
+                # upgrading
+                "`factory apply kit v17.8`", "`factory apply settings`", "restart", "`upgrades/v17.8.toml`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+
+class TestManifestV17_8(unittest.TestCase):
+    TYPES = ("vault", "orchestrator", "inspector", "trade")
+
+    def manifest(self):
+        with open(UPGRADES / "v17.8.toml", "rb") as h:
+            return tomllib.load(h)
+
+    def test_four_charters_two_windows_four_hooks_by_type_and_closes_nothing(self):
+        m = self.manifest()
+        self.assertEqual((m["release"], m["closes"]), ("v17.8", []))
+        changes = {(c["agents"], c["path"], c["check"], c.get("event") or c.get("key"), c["expect"]) for c in m["change"]}
+        for kind in self.TYPES:
+            self.assertIn(("type:" + kind, "{dir}/CLAUDE.md", "first_line", None, "@{roots}/{stem}.md"), changes)
+            self.assertIn(("type:" + kind, "{dir}/.claude/settings.json", "settings_hook", "PreCompact",
+                           "python3 {hooks}/compact_keep/keep.py " + kind), changes)
+        for kind in ("orchestrator", "inspector"):
+            self.assertIn(("type:" + kind, "{dir}/.claude/settings.json", "settings_value", "autoCompactWindow", "{context}"),
+                          changes)
+        self.assertEqual(len(changes), 10)
+
+    def test_a_fresh_factory_already_holds_what_v17_8_installs(self):
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-v17-8-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        root = os.path.join(tmp, "Toyworks")
+        os.makedirs(os.path.join(root, "shop"))
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
+        env.update(HOME=tmp, TZ="UTC")
+
+        def run(*args, cwd=root):
+            r = subprocess.run([str(BIN / "factory")] + list(args), cwd=cwd, env=env, capture_output=True, text=True,
+                               timeout=120, stdin=subprocess.DEVNULL)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        run("init", "--yes")
+        toml = os.path.join(root, "factory", "factory.toml")
+        env["FACTORY_TOML"] = toml
+        run("new", "trade", "shop", "--dir", "shop", "--apply")
+        sys.path.insert(0, str(BIN))
+        sys.path.insert(0, str(REPO / "hooks"))
+        import factory_config
+        import fleetkit
+        config = factory_config.load(toml)
+        changes = fleetkit.expand(config, self.manifest())
+        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes}, set(self.TYPES))
+        for change in changes:
+            with self.subTest(agent=change["agent"], what=change["what"]):
+                self.assertIsNone(fleetkit.read_back(change))
+        windows = {config.agents[c["agent"]]["type"]: c["want"] for c in changes if c["check"] == "settings_value"}
+        self.assertEqual(windows, {"orchestrator": 200000, "inspector": 200000})
+
+
 class TestChangelogV17_7(unittest.TestCase):
     """v17.7: a table on a spec page reaches a repository as a generated file. The orchestrator's, the trade's, the
     inspector's and the vault's charters change: upgrades/v17.7.toml, by type, with an empty `closes`."""

@@ -9,7 +9,7 @@ costs less than the next call on the old one. The rule, for each agent fresh.age
   large        its context over fresh.threshold (80,000 tokens)
   clear        its inbox empty, no subagent of it running, no request it filed running
 
-Then: one line to its session ("Write your handoff note now, then stop."), through the same tmux channel `factory`
+Then: one line to its session ("Write your handoff note now (at most N words), then stop.", N its note_words), through the same tmux channel `factory`
 pokes an agent by; the note's change awaited (NOTE_WAIT, 3 minutes); the clear conditions checked again (a letter that
 arrived meanwhile cancels the restart, and the note stays for next time); `factory restart <agent>`; one line in
 <tools_dir>/watch/fresh.jsonl (agent, the time, context before, the note's size, the outcome).
@@ -31,7 +31,7 @@ import time
 BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
 
-LINE = "Write your handoff note now, then stop."
+LINE = "Write your handoff note now (at most %d words), then stop."   # v17.8: the note's cap, its type's or its own
 NOTE = os.path.join(".factory", "handoff.md")
 NOTE_WAIT = 180.0          # seconds the watcher waits for the note to change
 LOG = os.path.join("watch", "fresh.jsonl")      # v17 (K2): the loop's one folder, beside pokes.jsonl and reads.jsonl
@@ -131,12 +131,16 @@ def running_requests(config, stem):
     return out
 
 
+COVERED = ("trade", "vault", "orchestrator", "inspector")     # v17.8 (K2): the millwright is never restarted fresh
+
+
 def agents(config):
-    """fresh.agents, else every agent of type trade, in factory.toml's order."""
+    """fresh.agents, else every trade, the vault, the orchestrator and the inspector (v17.8, K2), in factory.toml's
+    order."""
     named = config.fresh.get("agents")
     if named is not None:
         return [s for s in config.agents if s in named]
-    return [s for s, a in config.agents.items() if a["type"] == "trade"]
+    return [s for s, a in config.agents.items() if a["type"] in COVERED]
 
 
 def blocker(config, stem, lane, now):
@@ -144,23 +148,42 @@ def blocker(config, stem, lane, now):
     if lane is None:
         return "no lane in the monitor's history"
     last = lane.get("last_call")
-    idle = config.fresh["idle_minutes"] * 60.0
+    numbers = config.fresh_for(stem)                  # v17.8 (K2): by type, then the agent's own
+    idle = numbers["idle_minutes"] * 60.0
     if last is None or now - last < idle:
         return "busy (a tool call %s)" % ("never seen" if last is None else "%d min ago" % ((now - last) // 60))
     ctx = lane.get("context_tokens") or 0
-    if ctx <= config.fresh["threshold"]:
+    if ctx <= numbers["threshold"]:
         return "small (context %dk)" % (ctx // 1000)
     return clear(config, stem, lane)
 
 
 def clear(config, stem, lane):
-    if inbox(config, stem):
-        return "a letter waiting"
+    waiting = inbox(config, stem)
+    if waiting and config.agents[stem]["type"] == "inspector" and any(inspection(config, stem, n) for n in waiting):
+        return "an inspection in hand"               # v17.8 (K2): the inspector finishes it first
+    if any(not notice(config, stem, n) for n in waiting):
+        return "a letter waiting"                    # review of #29: a notice waits for the new session, not this one
     if lane.get("subs_running"):
         return "a subagent running"
     if running_requests(config, stem):
         return "a request running"
     return None
+
+
+def notice(config, stem, name):
+    """Review of #29: a letter that asks nothing (mailclosed.is_notice), which K4 leaves unpoked in the inbox. It does not
+    keep the agent from starting fresh: the new session reads its inbox after its note. A letter with no `Asking for:`
+    line is not a notice."""
+    import mailclosed
+    return mailclosed.is_notice(mailclosed.head(os.path.join(config.correspondence, config.mailbox(stem), name)).get("asking for"))
+
+
+def inspection(config, stem, name):
+    """v17.8 (K2): a letter at the inspector's inbox's top asking `an inspection`: one it has not ruled."""
+    import mailclosed
+    hd = mailclosed.head(os.path.join(config.correspondence, config.mailbox(stem), name))
+    return str(hd.get("asking for") or "").strip().lower().startswith("an inspection")
 
 
 def note_words(path):
@@ -238,14 +261,15 @@ def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wa
         prepare_note(config, stem)
         path = note_path(config, stem)
         before = mtime(path)
-        say(stem, LINE)
-        entry = {"agent": stem, "t": now, "context_before": ctx}
+        say(stem, LINE % config.fresh_for(stem)["note_words"])
+        entry = {"agent": stem, "type": config.agents[stem]["type"], "t": now, "context_before": ctx}
         if not wait_for_note(path, before, NOTE_WAIT):
             outcome = "timed out: no handoff note"
         else:
             after = read_lanes(config).get(stem) if live else lanes.get(stem)
             again = clear(config, stem, after or {})
-            outcome = ("cancelled: " + ("a letter arrived" if again == "a letter waiting" else again)) if again else "restarted"
+            outcome = ("cancelled: " + ("a letter arrived" if again in ("a letter waiting", "an inspection in hand") else again)
+                       ) if again else "restarted"
             if outcome == "restarted":
                 restart(stem)
         entry.update(note_words=note_words(path), outcome=outcome)

@@ -764,6 +764,33 @@ class HistoryStore:
             out[(day, agent_)] = out.get((day, agent_), 0) + n
         return [{"day": d, "agent": a, "n": n} for (d, a), n in sorted(out.items())]
 
+    NOT_COUNTED_WINDOW = 3600     # v17.8 (K1): an hour of tool calls with no token change is "not counted"
+    NOT_COUNTED_GRACE = 600       # its first call there at least this old: a request's usage arrives within seconds
+    _HAS_TOKENS = "(input + output + cache_read + cache_write > 0 OR (weighted_only = 1 AND w > 0))"
+
+    def not_counted(self, tz):
+        """v17.8 (K1): the sessions whose usage stopped arriving: [{agent, sub, calls, last_usage}], where the last hour
+        holds tool calls of that agent's (or subagent type's) and no token change, its first call there at least
+        NOT_COUNTED_GRACE old. last_usage: when its usage last arrived (YYYY-MM-DDTHH:MM, the project's time zone), None
+        when the ledger holds none. It clears as soon as usage returns; nothing is backfilled."""
+        self.flush()
+        now = self.clock()
+        lo = int((now - self.NOT_COUNTED_WINDOW) // 60)
+        with self.lock:
+            got = self.db.execute("SELECT agent, sub, SUM(calls), SUM(CASE WHEN %s THEN 1 ELSE 0 END), "
+                                  "MIN(CASE WHEN calls > 0 THEN minute END) FROM ledger WHERE minute >= ? "
+                                  "GROUP BY agent, sub" % self._HAS_TOKENS, (lo,)).fetchall()
+            blind = [(a, sb, n) for a, sb, n, counted, first in got
+                     if n and not counted and first is not None and first * 60 <= now - self.NOT_COUNTED_GRACE]
+            last = {(a, sb): m for a, sb, m in self.db.execute(
+                "SELECT agent, sub, MAX(minute) FROM ledger WHERE %s GROUP BY agent, sub" % self._HAS_TOKENS).fetchall()}
+        out = []
+        for a, sb, n in sorted(blind):
+            m = last.get((a, sb))
+            out.append({"agent": a, "sub": sb, "calls": n, "last_usage": None if m is None else
+                        datetime.datetime.fromtimestamp(m * 60.0, tz).strftime("%Y-%m-%dT%H:%M")})
+        return out
+
     def meter_samples(self):
         """The weekly usage readings kept: [(t, used_pct, resets_at)], oldest first."""
         self.flush()

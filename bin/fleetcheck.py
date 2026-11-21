@@ -65,7 +65,7 @@ for _p in (BIN, os.path.join(KIT, "hooks"), os.path.join(KIT, "hooks", "capcheck
 import vaultnotes as vn  # noqa: E402
 
 TOP_ALWAYS = (".git", ".obsidian", ".gitignore")
-AGENT_OWN = ("CLAUDE.md", ".claude")
+AGENT_OWN = ("CLAUDE.md", ".claude", ".factory")   # v17.8: .factory/ holds the agent's own handoff note
 RETIRED_KEYS = ("status", "version", "source")
 CURRENT = ("working", "ready for review")
 WIKILINK_RE = re.compile(r"!?\[\[([^\[\]\n]*?)\]\]")

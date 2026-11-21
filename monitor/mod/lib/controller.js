@@ -52,6 +52,8 @@ export class Controller {
     this.ended = new Set();      // ids whose row was removed; late events from them are not a new row
     this.lastStatus = undefined;
     this.recheck = false;
+    this.dropped = 0;            // v17.8 (K1): lines the whitelist refused this session
+    this.droppedOwed = false;    // a count not yet carried by a line that was sent
     this.running = new Map();    // call number -> {tool, sub}: tool calls started and not finished (v1.3)
     this.rate = null;            // v1.3: {pct, resetsAt} of the seven_day rate limit last reported by the engine
   }
@@ -94,8 +96,20 @@ export class Controller {
     return !this.silent;
   }
 
+  // v17.8 (K1): a line the whitelist refuses is counted, never silent: `dropped` (the session's count so far) rides
+  // the next line that can be sent, and every context line after it. A line too long with the count goes without it.
+  _line(msg) {
+    const plain = { ...msg, session: this.sessionId };
+    const owed = this.dropped > 0 && (this.droppedOwed || msg.event === 'context');
+    const counted = owed ? M.encodeLine({ ...plain, dropped: this.dropped }) : null;
+    const l = counted || M.encodeLine(plain);
+    if (!l) { this.dropped += 1; this.droppedOwed = true; return null; }
+    if (counted) this.droppedOwed = false;
+    return l;
+  }
+
   snapshotLines() {
-    const e = (m) => M.encodeLine({ ...m, session: this.sessionId });
+    const e = (m) => this._line(m);
     this.sentStart = this.startOwed;
     const out = [e(M.hello(this.agent, this.model, this.startOwed)), e(M.state(this.sm.state))];
     const t = this.tasks.snapshot();
@@ -116,7 +130,7 @@ export class Controller {
     return out.filter(Boolean);
   }
 
-  _emit(msg) { const l = M.encodeLine({ ...msg, session: this.sessionId }); if (l) this.transport.send(l); }
+  _emit(msg) { const l = this._line(msg); if (l) this.transport.send(l); }
   _pump() { try { this.transport.pump().catch(() => {}); } catch { /* silent */ } }
 
   // v1.3: a tool call is in flight from its tool.call hook until that hook's next(e) settles.

@@ -26,6 +26,7 @@ PAGES = (
     "vault-layout.md",
     "gap-hunt.md",
     "generated-files.md",
+    "handoff.md",
 )
 TEMPLATES = ("done.md", "blocked.md", "work-order.md", "report.md", "question.md", "issue.md", "install-report.md")
 PAGE_WORDS = 2000  # a method page or the protocol

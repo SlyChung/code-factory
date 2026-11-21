@@ -128,6 +128,10 @@
     if (key === "overhead") return a.overhead_share;
     return a[key];
   }
+  // v17.8 (K1): a row whose window holds calls with no tokens (the meter was blind for an hour or more)
+  function undercounted(share) {
+    return share ? "undercounted: " + pct(share) + " of calls had no tokens" : "";
+  }
   function rows(doc, s) {
     var list = ((doc && doc.agents) || []).slice();
     list.sort(function (a, b) {
@@ -146,7 +150,8 @@
         done: a.tasks + (a.tasks === 1 ? " task" : " tasks") + " · " + a.proven + (a.proven === 1 ? " requirement" : " requirements"),
         perReq: k(a.per_req), perReqTitle: k(a.per_task) + " per task", rework: pct(a.rework_share),
         mistakes: a.mistakes_per_10 == null ? "—" : trim(a.mistakes_per_10.toFixed(1)) + " per 10 tasks", mistakesTitle: mistakesText(a.mistakes),
-        overhead: pct(a.overhead_share), spark: (a.weeks || []).map(function (w) { return w.per_req; }) });
+        overhead: pct(a.overhead_share), spark: (a.weeks || []).map(function (w) { return w.per_req; }),
+        undercounted: undercounted(a.undercounted) });
       if (open) {
         a.subs.forEach(function (sb) {
           out.push({ name: sb.sub, sub: true, parent: a.agent, canOpen: false, open: false, model: sb.model || "—",
@@ -154,7 +159,7 @@
             mistakes: mistakesText(sb.mistakes) || "—", mistakesTitle: "", overhead: "",
             mix: ACTIVITIES.filter(function (x) { return (sb.activities || {})[x] > 0; }).map(function (x) {
               return { activity: x, share: sb.activities[x] / (sb.weighted || 1) };
-            }), spark: [] });
+            }), spark: [], undercounted: "" });
         });
       }
     });
@@ -500,12 +505,13 @@
         return { release: r.release, title: r.carried && r.carried.length ? "carried " + r.carried.join(", ") : "",
           cells: relCells(r, offsetMin), changeTone: r.change == null ? "" : r.change < 0 ? "good" : "bad", open: open,
           canOpen: !!(r.by_agent && r.by_agent.length), short: !!r.short, current: !!r.current,
+          undercounted: undercounted(r.undercounted),
           agents: open ? (r.by_agent || []).slice().sort(function (a, b) { return b.weighted - a.weighted; }).map(function (a) {
             var c = relCells({ release: a.agent, t0: null, days: r.days, short: r.short, weighted: a.weighted, per_req: a.per_req,
               per_task: a.per_task, by_activity: a.by_activity, rework_share: a.rework_share, overhead_share: a.overhead_share,
               gaps_per_req: null, change: null }, offsetMin);
             c.installed = ""; c.change = "";
-            return { agent: a.agent, cells: c };
+            return { agent: a.agent, cells: c, undercounted: undercounted(a.undercounted) };
           }) : [] };
       }) };
   }
@@ -545,7 +551,7 @@
     return lines.join("\n") + "\n";
   }
 
-  var api = { labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
+  var api = { undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

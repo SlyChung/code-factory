@@ -948,7 +948,32 @@ class HealthSource:
         return {"ceiling": ceiling, "nolane": sorted(a for a, k in lanes.items() if k == "nolane"),
                 "silent": [{"agent": a, "since": iso(t)} for a, t in sorted(silent.items(), key=lambda x: (x[1], x[0]))],
                 "down": sorted(a for a, k in down.items() if k == "down"), "alarm": alarm,
-                "cleared": None if alarm else cleared, "alarm_cmd": cmd, "watcher": self.watcher_now()}
+                "cleared": None if alarm else cleared, "alarm_cmd": cmd, "watcher": self.watcher_now(),
+                "fresh_cancelled": self.fresh_cancelled(now)}
+
+    def fresh_cancelled(self, now):
+        """v17.8 (K2, item 7): the agents whose fresh restart was cancelled (no handoff note in time, or mail arrived)
+        three times or more today, from <tools_dir>/watch/fresh.jsonl beside pokes.jsonl: [{agent, count}]."""
+        path = getattr(site.SITE, "pokes", None)
+        counts = {}
+        if not path:
+            return []
+        try:
+            with open(os.path.join(os.path.dirname(path), "fresh.jsonl"), encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue
+                    if not isinstance(e, dict) or not isinstance(e.get("t"), (int, float)):
+                        continue
+                    agent, outcome = e.get("agent"), str(e.get("outcome") or "")
+                    if (isinstance(agent, str) and STEM_RE.fullmatch(agent) and outcome != "restarted"
+                            and datetime.datetime.fromtimestamp(e["t"], self.tz).date() == now.date()):
+                        counts[agent] = counts.get(agent, 0) + 1
+        except OSError:
+            return []
+        return [{"agent": a, "count": n} for a, n in sorted(counts.items()) if n >= 3]
 
     def watcher_now(self):
         """A2 (7): the watcher's last turn, <tools_dir>/watch/last-pass.json {t, every}; late with no turn for three times

@@ -92,7 +92,7 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 | `also_dirs` | `[]` | further lanes the agent owns |
 | `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for vault, `sonnet` otherwise |
-| `context` | by type (BRIEF) | 400000; 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
+| `context` | by type (BRIEF) | 400000 for the vault and the millwright; 200000 for the orchestrator and the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
 | `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`: a trade's (`test-maker`, `implementation`, `review`, `triage`, `scout`), the vault's (`reader`, `second-reader`, v17.6) or the inspector's (`scout`); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
@@ -273,18 +273,32 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 | --- | --- | --- |
 | `auto_deny_invalid` | true | An invalid run request, untouched for 10 seconds, is denied with its problem and fix when the console or `factory runs --list` reads it, its letter filed as any denial's, logged as `factory deny (auto)`. False: the console keeps it and pre-fills the same reason in the Deny prompt. A valid request is never denied on its own. |
 
-## `[fresh]` (`factory fresh`, v16.7)
+## `[fresh]` (`factory fresh`, v16.7; v17.8 by type)
 
 | Key | Default | Notes |
 | --- | --- | --- |
 | `enabled` | true | The fresh pass of `factory watch` (v16.8; `factory fresh --watch` runs the same loop). |
-| `agents` | every agent of type `trade` | The agents the watcher restarts; name a core agent here to opt it in. |
-| `threshold` | 80000 | A context over this many tokens is large. A whole number from 1000 to 1000000. |
-| `idle_minutes` | 5 | No tool call for this long is idle. A whole number from 1 to 1440. |
+| `agents` | every trade, the vault, the orchestrator and the inspector (v17.8) | The agents the watcher restarts. The millwright is never restarted. |
+| `threshold` | 80000 | The trade's: a context over this many tokens is large. 1000 to 1000000. Same as `[fresh.trade] threshold`. |
+| `idle_minutes` | 5 | The trade's: no tool call for this long is idle. 1 to 1440. Same as `[fresh.trade] idle_minutes`. |
+
+**v17.8: each type's own numbers,** in `[fresh.trade]`, `[fresh.vault]`, `[fresh.orchestrator]` or `[fresh.inspector]`,
+and one agent's in its own `[agents.<stem>.fresh]`, which wins. Each takes `idle_minutes` (1 to 1440), `threshold`
+(1000 to 1000000) and `note_words`, the handoff note's cap (50 to 1000). A table for any other type, or any other
+key, is refused.
+
+| Type | `idle_minutes` | `threshold` | `note_words` |
+| --- | --- | --- | --- |
+| trade | 5 | 80000 | 150 |
+| vault | 15 | 120000 | 300 |
+| orchestrator | 15 | 120000 | 150 |
+| inspector | 15 | 120000 | 150 |
 
 An agent restarts fresh only when its session is running, idle and large, its inbox empty, no subagent of it running
-and no request it filed running. It writes `.factory/handoff.md` first (3 minutes at most), a letter that arrives
-meanwhile cancels the restart, and each attempt is one line in `<tools_dir>/watch/fresh.jsonl`.
+and no request it filed running; the inspector also with no inbox letter asking for "an inspection" (one in hand). It
+writes `.factory/handoff.md` first (3 minutes at most, `method/handoff.md`), a letter that arrives meanwhile cancels
+the restart, and each attempt is one line in `<tools_dir>/watch/fresh.jsonl`, with the agent's type. Three cancelled
+restarts for one agent in a day is one line on Health.
 
 ## `[watch]` (`factory watch`, v16.8)
 
@@ -296,6 +310,7 @@ it pokes no one and restarts no one.
 | --- | --- | --- |
 | `mail_enabled` | true | The mail pass, every 2 minutes: an agent idle 3 minutes with a letter waiting longer than `mail_minutes`, not poked about in that long, gets one line, "N letters waiting: <slug>", the oldest unread letter named first. |
 | `mail_minutes` | 5 | A whole number from 1 to 1440. |
+| `notice_minutes` | 60 | v17.8: a notice (a letter that asks nothing) is never poked on its own; when an idle agent's oldest unread notice is older than this, the mail pass pokes it once, "N notices waiting", however many there are, and not again for as long. Never a stuck letter, never the alarm. 1 to 1440. |
 | `mail_pokes` | 3 | Pokes about one letter before it is stuck: shown red on Health, reported to the vault for its digest, never poked about again. 1 to 50. |
 | `open_enabled` | true | The open pass: tasks open on the board longer than `open_minutes` (by their notes' file times) poke an idle orchestrator, "open, unclaimed: ...". |
 | `open_minutes` | 5 | A whole number from 1 to 1440. |

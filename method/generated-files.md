@@ -20,8 +20,7 @@ rows), `source_page` (the page's title), `source_version` (the vault commit it
 read, in full), `source_digest` (sha256 over the canonical form of the table alone) and `generated_at` (UTC).
 
 **The canonical form:** each cell's text as written, trimmed, `\|` read as `|`; rows in page order; each row keyed
-by the header in the header's order; JSON with no spaces, no ASCII escaping, UTF-8. Every run on every machine gives
-the same `table` and digest.
+by the header in the header's order; JSON with no spaces, no ASCII escaping, UTF-8.
 
 - **It never defaults:** a duplicate or empty header, or a row with the wrong number of cells, is refused with its
   line. An empty cell is `""`; a header and no rows is `[]`.
@@ -58,8 +57,9 @@ merge); a file that looks wrong is a question to the orchestrator. The owner rem
 its repository and the path inside it). **Exit 0 when all but current hold;** "not current" does not fail: the vault
 owes a new task. It reads one page at one commit and nothing else of the vault's history.
 
-**The inspector runs it** on a throwaway `git clone` of the repository at a tests
-commit that holds a generated file and at a task proposed done; a mismatch fails the task, quoted in the verdict.
+**The inspector runs it** on a throwaway `git clone` at a tests commit holding a generated file and at a task proposed
+done; a mismatch fails the task, quoted in the verdict. `install` writes nowhere else, so a carried file lives in a
+repository; "installed: not asked" fails it.
 
 ## A changed table
 

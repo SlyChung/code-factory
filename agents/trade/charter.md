@@ -131,10 +131,7 @@ letter about it, answered one by one or not.**
 
 ## Your handoff note
 
-**When you start, read your handoff note if there is one,** `.factory/handoff.md` in your directory: after
-these rules, before your inbox. **When a line asks you to write it** ("Write your handoff note now, then stop."),
-**replace it with at most 150 words of what is in flight and only in your head**, what you wait on and what comes
-next, never what a file already holds, **then stop:** a fresh session takes over. It is never committed.
+**When a line asks for your handoff note, and when you start, follow `method/handoff.md`.**
 
 ## Your rules are imports
 

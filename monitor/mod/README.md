@@ -23,6 +23,11 @@ independent. Only these events and fields:
 | `rate_limit` | (v1.3, stage 4) `window: 'seven_day'`, `pct` (0-100, one decimal), optional `resets_at` (ISO): the account's weekly usage as the engine reports it (`session.measure` / `$.session.usage()` `rateLimits`, the `seven_day` entry only; `five_hour` and spend limits are not sent). Sent when the figure or the reset time changes, and with hello after a refused send |
 | `bye` | none |
 
+Any event (v17.8): `dropped`, the session's count of lines the whitelist refused so far (cumulative, 1 or more). It
+rides the next line that can be sent after a refusal, and every `context` line after it; a session with none never
+sends it. A session's running totals (`tokens.*`) are bounded at 10^12, as the collector bounds them; `MAX_TOKENS`
+(10^8) bounds only `context_tokens` and `context_limit`.
+
 Every message passes a whitelist validator (`lib/messages.js`); keys outside the table cannot be encoded.
 
 ### Activities (v1.4, v15 K2)

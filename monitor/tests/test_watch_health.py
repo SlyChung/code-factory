@@ -41,7 +41,8 @@ class Watch(Base):
 
     def test_nothing_to_say(self):
         self.assertEqual(self.doc(), {"ceiling": None, "nolane": [], "silent": [], "down": [], "alarm": None,
-                                      "cleared": None, "alarm_cmd": None, "watcher": None})
+                                      "cleared": None, "alarm_cmd": None, "watcher": None,
+                                      "fresh_cancelled": []})   # v17.8 (K2) added fresh_cancelled
 
     def test_the_ceiling_reached_today(self):
         self.line(kind="report", to="vault", t=NOON - 3600, n=1)

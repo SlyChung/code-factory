@@ -154,6 +154,7 @@ DEFAULTS = {
         "reports_per_day": 6,
         "answer_minutes": 10,
         "silent_minutes": 30,
+        "notice_minutes": 60,     # v17.8 (K4): an idle agent's oldest unread notice this old: one poke for all of them
         "alarm_share": 0.5,
         "alarm_cmd": None,
         "log_days": 14,
@@ -173,11 +174,23 @@ CONTEXT_MIN, CONTEXT_MAX = 100000, 1000000
 # Model and context by agent type (the BRIEF's defaults); an [agents.<stem>] table may override either.
 TYPE_DEFAULTS = {
     "vault": ("opus", 400000),
-    "orchestrator": ("sonnet", 400000),
-    "inspector": ("sonnet", 400000),
+    "orchestrator": ("sonnet", 200000),   # v17.8 (K3)
+    "inspector": ("sonnet", 200000),      # v17.8 (K3)
     "trade": ("sonnet", 150000),      # v16.7 (K1): its main session coordinates; its subagents read
     "millwright": ("sonnet", 400000),
 }
+
+
+# v17.8 (K2): the fresh pass's numbers by type: idle minutes, the context it counts as large, the handoff note's words.
+# [fresh.<type>] changes one for a type, an agent's own `fresh` table for that agent; fresh.threshold and
+# fresh.idle_minutes, as before v17.8, are the trade's. The millwright is never restarted fresh.
+FRESH_TYPES = {
+    "trade": {"idle_minutes": 5, "threshold": 80000, "note_words": 150},
+    "vault": {"idle_minutes": 15, "threshold": 120000, "note_words": 300},
+    "orchestrator": {"idle_minutes": 15, "threshold": 120000, "note_words": 150},
+    "inspector": {"idle_minutes": 15, "threshold": 120000, "note_words": 150},
+}
+FRESH_RANGES = {"idle_minutes": (1, 1440), "threshold": (1000, 1000000), "note_words": (50, 1000)}
 
 
 # v15 (K6): a trade's subagents (agents/trade/<name>.md) and the models agents.<stem>.subagent_models may name.
@@ -385,6 +398,17 @@ class Config:
         for key, lo, hi in (("threshold", 1000, CONTEXT_MAX), ("idle_minutes", 1, 1440)):
             if type(f.get(key)) is not int or not lo <= f[key] <= hi:
                 raise ConfigError("%s: fresh.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
+        self.fresh_types = {}
+        for kind, base in FRESH_TYPES.items():
+            own = dict(base, **({"idle_minutes": f["idle_minutes"], "threshold": f["threshold"]} if kind == "trade" else {}))
+            own.update(self.fresh_table(f.get(kind), "fresh.%s" % kind))
+            self.fresh_types[kind] = own
+        for key in f:
+            if isinstance(f[key], dict) and key not in FRESH_TYPES:
+                raise ConfigError("%s: fresh.%s: the fresh pass restarts a trade, the vault, the orchestrator or the "
+                                  "inspector, never a %s" % (self.path, key, key))
+        for stem, a in self.agents.items():
+            self.fresh_table(a.get("fresh"), "agents.%s.fresh" % stem)
         if f.get("agents") is not None and (not isinstance(f["agents"], list)
                                             or any(a not in self.agents for a in f["agents"])):
             raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every trade)" % self.path)
@@ -394,7 +418,7 @@ class Config:
             if not isinstance(w.get(key), bool):
                 raise ConfigError("%s: watch.%s is true or false" % (self.path, key))
         for key, lo, hi in (("mail_minutes", 1, 1440), ("mail_pokes", 1, 50), ("open_minutes", 1, 1440),
-                            ("reports_per_day", 0, 100), ("answer_minutes", 1, 1440), ("silent_minutes", 1, 1440),
+                            ("reports_per_day", 0, 100), ("answer_minutes", 1, 1440), ("silent_minutes", 1, 1440), ("notice_minutes", 1, 1440),
                             ("log_days", 1, 3650)):
             if type(w.get(key)) is not int or not lo <= w[key] <= hi:
                 raise ConfigError("%s: watch.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
@@ -433,6 +457,25 @@ class Config:
         merged = dict(DEFAULTS.get(name, {}))
         merged.update(data.get(name, {}) or {})
         return merged
+
+    def fresh_table(self, table, where):
+        """v17.8 (K2): a [fresh.<type>] or an agent's `fresh` table, checked. -> its numbers."""
+        if table is None:
+            return {}
+        if not isinstance(table, dict):
+            raise ConfigError("%s: %s is a table of %s" % (self.path, where, ", ".join(FRESH_RANGES)))
+        for key, value in table.items():
+            if key not in FRESH_RANGES:
+                raise ConfigError("%s: %s.%s is not a setting (%s)" % (self.path, where, key, ", ".join(FRESH_RANGES)))
+            lo, hi = FRESH_RANGES[key]
+            if type(value) is not int or not lo <= value <= hi:
+                raise ConfigError("%s: %s.%s is a whole number from %d to %d" % (self.path, where, key, lo, hi))
+        return dict(table)
+
+    def fresh_for(self, stem):
+        """v17.8 (K2): the fresh pass's numbers for one agent: its type's, then its own `fresh` table."""
+        a = self.agents[stem]
+        return dict(self.fresh_types.get(a["type"], FRESH_TYPES["trade"]), **(a.get("fresh") or {}))
 
     def at_root(self, path):
         """An absolute path for a setting: relative to project.root unless absolute; ~ and $VARS expand."""

@@ -64,8 +64,8 @@ The orchestrator proposes, as `an inspection`, or the vault, for a `component: v
 4. **Read the code against the spec sections the task builds.** It must work as they describe. Code doing
    something they don't explain is drift: report it.
 5. **Run `factory table check` on each generated file its orders carried** (`method/generated-files.md`), as on
-   one a tests commit holds: a mismatch, or a file not installed by the command, fails the task;
-   quote its lines.
+   one a tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the
+   task; quote its lines.
 
 **Then confirm the task done to the vault, or tell the vault and the orchestrator why it isn't.** Update
 the conformance note either way. **On done, close each requirement in its `replaces:`** in its own task's
@@ -114,8 +114,8 @@ letter about it, answered one by one or not.**
 
 ## What you never do
 
-- **Block, gate or hold a merge.** You check after it lands.
-- **Fix anything,** a test or the code. A failure goes to the vault, which turns it into work.
+- **Block, gate or hold a merge.**
+- **Fix anything,** a test or the code. A failure goes to the vault.
 - **Commission work.** You don't brief a trade and you send no orders; the board carries
   all work.
 - **Change a requirement or the spec.** If a requirement can't be tested as written, tell the vault.
@@ -132,9 +132,12 @@ release code past tests you haven't accepted, and it cannot call a task done.**
 ## The rules you share with everyone
 
 **The shared rules are the kit's `method/how-the-factory-works.md`;** your project's rules page, named in
-your overlay, adds this project's. **Together they win over any other page.** Done, deciding for yourself,
-parking, mail, refusing a job, coordination rounds. **Read them.** Nothing of yours
+your overlay, adds this project's. **Together they win over any other page.** **Read them.** Nothing of yours
 goes to the owner but run requests: `method/working-with-the-owner.md`.
+
+## Your handoff note
+
+**When a line asks for your handoff note, and when you start, follow `method/handoff.md`.**
 
 ## Your rules are imports
 

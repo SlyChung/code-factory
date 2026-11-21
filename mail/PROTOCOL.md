@@ -6,15 +6,16 @@ tells another something it cannot act on itself, **never part of any component's
 
 ## The two hard rules
 
-**1. No component reads the mail folder. Ever.** Something here read at runtime is a cross-component
-dependency in disguise. **A tool that acts only when a session or the
+**1. No component reads the mail folder. Ever.** **A tool that acts only when a session or the
 owner calls it, and whose output no component reads, is a pair of hands, not a reader:** the drain hook,
 the monitor's collector (headers only), the mailroom. **If a component imports it or acts on what it
 produces, it is the dependency this rule forbids.**
 
-**2. Every letter is followed by a poke.** **Filing a letter does not deliver it.** After you file it, send
-the recipient a one-line `SendMessage` naming the file. **One poke per inbox you file into, routed and
-forwarded letters included.**
+**2. Every letter is followed by a poke, unless it is a notice.** **Filing a letter does not deliver it.** After
+you file it, send the recipient a one-line `SendMessage` naming the file, one per inbox, routed and forwarded
+letters included. **A notice asks nothing:** its `Asking for:` opens nothing, none, awareness, no action, for the
+record or for your information, and nothing after it asks. It waits; the watcher delivers notices in one poke. **A
+letter that releases, opens, unblocks or permits anything is not a notice.**
 
 ## Who may write what
 
@@ -41,7 +42,7 @@ forwarded letters included.**
 ```
 
 **Every mailbox has a `handled/` and is named for its agent's stem,** but `issues`, the millwright's.
-**`ls` is the authority,** not this listing. **A mailbox exists before its agent,** or the first letter has nowhere to go: `factory new`
+**A mailbox exists before its agent,** or the first letter has nowhere to go: `factory new`
 makes it. **A subagent has no mailbox;** mail is its trade's.
 
 **`To:` names the agent; the component a letter concerns goes in `Component:`, straight after `To:`.** The
@@ -134,12 +135,11 @@ changed; the earlier one stays as it was.
 New mail: <correspondence>/<mailbox>/<file>
 ```
 
-- **Recipient running, idle or busy:** poke now. That completes the delivery.
-- **Recipient not running:** the poke is still owed when it next starts. **The obligation defers; it does
-  not lapse.**
+- **Recipient running, idle or busy:** poke now.
+- **Recipient not running:** the poke is still owed when it next starts.
 
 **The poke names the file and nothing else:** text typed into a session is read as if the owner typed it.
-**A send that reports success reached the session, not its agent;** delivery shows as the letter moving to
+**A reported send reached the session, not its agent;** delivery shows as the letter moving to
 `handled/`.
 
 ### The mailroom
@@ -194,10 +194,10 @@ answer arrives as a letter and wakes you.**
 
 ## Broadcasts
 
-**The broadcast folder is for what applies to every agent.** True of three agents is three letters.
+**The broadcast folder is for what applies to every agent.**
 
 - **Announce it:** filing a broadcast notifies no one.
-- **Editing one wakes every agent.** Don't tidy here.
+- **Editing one wakes every agent.**
 - **Amend by appending a dated, signed block;** never rewrite another's text.
 - **Only letters named for their sender, and `_frozen/`.** No packages.
 

@@ -114,6 +114,20 @@
         (h === null || isNaN(h) ? "" : " \u00b7 waiting " + (h >= 48 ? Math.floor(h / 24) + " d" : h + " h"));
     });
   }
+  // v17.8 (K1): the meter says when it cannot count. A session whose usage stopped arriving while its tool calls went on
+  // (red: the spend shown is short), with when its usage last arrived; an agent's lines the plugin could not send (amber)
+  function meterLines(doc) {
+    var day = String((doc && doc.now) || "").slice(0, 10), out = [];
+    ((doc && doc.not_counted) || []).forEach(function (r) {
+      var who = r.sub ? r.agent + "'s " + r.sub : r.agent, at = r.last_usage;
+      var when = !at ? "no usage recorded" : "last usage " + (at.slice(0, 10) === day ? at.slice(11, 16) : at.replace("T", " "));
+      out.push({ tone: "red", text: who + ": not counted: " + r.calls + " tool calls in the last hour, no tokens \u00b7 " + when });
+    });
+    ((doc && doc.meter_dropped) || []).forEach(function (r) {
+      out.push({ tone: "amber", text: r.agent + ": " + r.n + (r.n === 1 ? " line" : " lines") + " the meter could not send this session" });
+    });
+    return out;
+  }
   // v17 (K2): the signals the point releases added, in one list, most urgent first: a part of the collector that keeps
   // failing (what follows may be stale), letters stuck after the watcher's pokes, the issues mailbox by age, calls without
   // tokens, then the vault's decision notes and citations. [{kind, tone, text}]; [] when there is nothing to say.
@@ -122,6 +136,7 @@
     function add(kind, tone, lines) { lines.forEach(function (t) { out.push({ kind: kind, tone: tone, text: t }); }); }
     add("failing", "red", failingLines(doc.failing));
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
+    meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
     watchLines(doc.watch).forEach(function (w) { out.push({ kind: "watch", tone: w.tone, text: w.text }); });
     var issues = issuesLine(doc.issues);
     if (issues) out.push({ kind: "issues", tone: issues.tone, text: issues.text });
@@ -160,6 +175,9 @@
       " reports are written (the ceiling); what else got stuck is here only" });
     (w.nolane || []).forEach(function (a) {
       out.push({ tone: "amber", text: a + ": no activity record; its plugin may not be reporting" });
+    });
+    (w.fresh_cancelled || []).forEach(function (f) {          // v17.8 (K2): three cancelled fresh restarts in a day
+      out.push({ tone: "amber", text: f.agent + ": " + f.count + " fresh restarts cancelled today (no handoff note, or mail arrived)" });
     });
     return out;
   }
@@ -707,14 +725,15 @@
   }
   function owner() { return { mailbox: OWNER.mailbox, name: OWNER.name }; }
 
-  var api = { configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
+  var api = { meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
     prepare: prepare, windowOf: windowOf, windowLabel: windowLabel, setOf: setOf, value: value, fmt: fmt, change: change,
     niceTop: niceTop, scaleText: scaleText, tiles: tiles, headlineText: headlineText, sparkline: sparkline, columns: columns,
     xOf: xOf, badges: badges, stretches: stretches, freezes: freezes, status: status, axis: axis, series: series,
     chartTop: chartTop, senders: senders, inbox: inbox, openRow: openRow, routing: routing, sessions: sessions,
     conventions: conventions, comparison: comparison, card: card, movesText: movesText, tagOf: tagOf,
     defaultSelection: defaultSelection, inForce: inForce, sinceUpgrade: sinceUpgrade, longDay: longDay, mmdd: mmdd,
-    addDays: addDays, kfmt: kfmt, thousands: thousands, medianLetter: medianLetter, asksOf: asksOf, mxSum: mxSum };
+    addDays: addDays, kfmt: kfmt, thousands: thousands, medianLetter: medianLetter, asksOf: asksOf, mxSum: mxSum,
+    watchLines: watchLines };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.HealthLogic = api;
 })();
