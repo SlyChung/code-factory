@@ -67,7 +67,8 @@ import line is added or removed. **The import line stays the update window's.**
 ## A run request
 
 **When a step needs what you may not do, file one run request, `batch: fix`, with `letter:` naming the `issues`
-letter the job came from,** and the owner runs it from the console:
+letter the job came from,** and the owner runs it from the console. **To change a waiting request, file the new
+one with `refiles:` naming it; the kit withdraws the old one.** A request is for:
 - an edit or commit in your lane that the harness or the fence refuses: the diff, verbatim, as the block;
 - reading back the root-owned parts after an install: read-only commands, `sudo` only where a file is root's;
 - a fix the owner approved that needs root, such as a hook path.

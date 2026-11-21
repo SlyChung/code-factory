@@ -766,7 +766,7 @@ def runs_pass(config, now):
     """v17.9 (K6, K5): the run-request queue, kept: its withdrawn/ made when missing. -> [(id, outcome)]."""
     import fleetruns
     fleetruns.ensure_withdrawn(config)
-    return []
+    return [(old, "withdrawn, superseded by %s" % new) for old, new in fleetruns.supersede(config, now=now)]
 
 
 def main(argv):

@@ -9,8 +9,7 @@
 whether a task is done, and you rerun the tests on every merge.** **Only you can say a task is done; you
 never block a merge.**
 
-**Everything marked done must be provable by tests at any moment:** the suite is the proof that the built
-parts of the spec are true.
+**Everything marked done must be provable by tests at any moment.**
 
 **The conformance record is yours alone:** one note per task in the vault's conformance folder, filed
 under its goal as `method/vault-layout.md` says, a table
@@ -57,7 +56,7 @@ page that is gone breaks when the vault moves it; tell the vault each new one, w
 
 The orchestrator proposes, as `an inspection`, or the vault, for a `component: vault` chore; **you rule.**
 
-1. **None of the task's requirements is still on the pending list.** A listed one is not built.
+1. **None of the task's requirements is still on the pending list.**
 2. **Diff the task's tests against the commit you accepted.** A frozen test that changed fails the task,
    unless the change came back through you.
 3. **Run them.** Every one passes, at a named commit.
@@ -91,7 +90,8 @@ run a suite and collect its output; **the verdict stays yours,** from what you r
 
 **A test that needs root, a network or real data is not yours to run.** File a run request for the owner
 naming the command and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the
-console pokes you, read the results there as your own run; until then, write its row `owner run`. **A requirement
+console pokes you, read the results there as your own run; until then, write its row `owner run`. **To change a
+waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one.** **A requirement
 waits on the owner (`owner run`) once its run request is in the goal's close batch; a task is done when every
 requirement passes or waits on the owner; a goal is accomplished only when none waits.**
 
@@ -116,8 +116,7 @@ letter about it, answered one by one or not.**
 
 - **Block, gate or hold a merge.**
 - **Fix anything,** a test or the code. A failure goes to the vault.
-- **Commission work.** You don't brief a trade and you send no orders; the board carries
-  all work.
+- **Commission work.** You don't brief a trade and you send no orders.
 - **Change a requirement or the spec.** If a requirement can't be tested as written, tell the vault.
 - **Install anything.** Installing is the owner's.
 - **Fix the factory.** A problem with the hooks, the fence or the kit is a letter to the factory's

@@ -305,7 +305,8 @@ def row_spans(n, e, new, member=False):
         return lead + [("%s  " % e["id"], "text"), ("invalid: %s" % e["problem"], "invalid")]
     mark = "ROOT" if e["user"] == "root" else ("sudo" if e["sudo"] else "")
     return lead + [("%-14s %-12s " % (e["task"], e["from"]), "text"), ("%-4s" % mark, "root" if mark else "text"),
-                   (" %s" % e["purpose"], "text")] + ([("  refiles %s" % e["refiles"], "count")] if e.get("refiles") else [])
+                   (" %s" % e["purpose"], "text")] + ([("  %s" % (e.get("replaces") or "refiles %s" % e["refiles"]), "count")]
+                                                      if e.get("refiles") else [])
 
 
 def batch_text(n, row, width):
@@ -509,6 +510,9 @@ def poll(config, st):
     denied = fleetruns.auto_deny(config)          # v16.3 (K1): an invalid request never waits for the owner
     if denied:
         st.message = fleetruns.shown("denied automatically: %s" % "; ".join("%s (%s)" % d for d in denied))
+    replaced = fleetruns.supersede(config)        # v17.9 (K5): a waiting request its sender replaced is withdrawn
+    if replaced:
+        st.message = fleetruns.shown("withdrawn, superseded: %s" % "; ".join("%s by %s" % r for r in replaced))
     update(st, fleetruns.entries(config, st.owner), handled_verdicts(config, fleetruns) if st.show_handled else [])
 
 

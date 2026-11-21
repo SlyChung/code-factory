@@ -140,6 +140,19 @@ def withdrawn_reason(path):
     return next((l.strip() for l in reversed(text.splitlines()) if l.startswith("withdrawn:")), "withdrawn")
 
 
+def withdrawn_why(path):
+    """The reason after `withdrawn:`, for a refusal: "superseded by R-58"."""
+    return withdrawn_reason(path).partition("withdrawn:")[2].strip() or "withdrawn by its requester"
+
+
+def withdrawn_refusal(config, rid):
+    """v17.9 (K5): "R-57 is withdrawn (superseded by R-58); nothing ran", when rid is in withdrawn/; else None."""
+    gone = os.path.join(withdrawn_dir(config), rid + ".md")
+    if not os.path.isfile(gone):
+        return None
+    return "%s is withdrawn (%s); nothing ran" % (shown(label_of(config, rid)), shown(withdrawn_why(gone)))
+
+
 def running_dir(config):
     """Where a request waits while it runs or is denied: claimed by a rename, so one request runs once (the review of
     #4). In the queue, where no agent writes (the fence's RUNS rule). One a crash leaves here is listed, never rerun."""
@@ -160,14 +173,14 @@ def claim(config, rid, path):
     os.makedirs(folder, exist_ok=True)
     dest = os.path.join(folder, rid + ".md")
     if not os.path.lexists(path):
-        lib().refuse("%s is already being run or denied; nothing ran" % shown(rid))
+        lib().refuse(withdrawn_refusal(config, rid) or "%s is already being run or denied; nothing ran" % shown(rid))
     if os.path.lexists(dest):                 # in the queue again, and a copy left in running/
         lib().refuse("%s is in %s since %s: a run that stopped short left it there; move it back into the queue to run "
                      "it again. Nothing ran" % (shown(rid), folder, since(dest)))
     try:
         os.rename(path, dest)
     except FileNotFoundError:
-        lib().refuse("%s is already being run or denied; nothing ran" % shown(rid))
+        lib().refuse(withdrawn_refusal(config, rid) or "%s is already being run or denied; nothing ran" % shown(rid))
     return dest
 
 
@@ -228,6 +241,8 @@ def resolve(config, part):
         if state == "running":
             lib().refuse("R-%d (%s) is being run, or a run that stopped short left it in %s; nothing ran"
                          % (n, shown(rid), running_dir(config)))
+        if state == "withdrawn":
+            lib().refuse(withdrawn_refusal(config, rid))
         lib().refuse("R-%d is %s (%s): %s; nothing ran" % (n, state or "gone", shown(rid), shown(verdict or "no verdict")))
     folder = queue(config)
     if os.path.isfile(os.path.join(folder, part + ".md")):
@@ -245,8 +260,7 @@ def resolve(config, part):
         out = sorted(n[:-3] for n in os.listdir(gone) if n.endswith(".md")) if os.path.isdir(gone) else []
         out = [n for n in out if part in n]
         if out:                                   # v16.8 (K6): withdrawn by its requester, never run or denied
-            lib().refuse("%s is withdrawn (%s); nothing ran" % (shown(out[0]), shown(withdrawn_reason(
-                os.path.join(gone, out[0] + ".md")))))
+            lib().refuse(withdrawn_refusal(config, out[0]))
         lib().refuse("no run request %s in %s" % (shown(part), folder))
     if len(found) > 1:
         lib().refuse(shown("%s names %d run requests; give more of the id:\n  %s" % (part, len(found), "\n  ".join(found))))
@@ -409,12 +423,122 @@ def parse_bytes(config, name, raw, named=None):
         if os.path.lexists(os.path.join(results_dir(config), fields["output"])):
             raise Invalid("output: %s already exists in %s; the console never overwrites" % (fields["output"], results_dir(config)),
                           "Choose an output: name that is not in %s yet." % results_dir(config))
-    if "refiles" in fields and not re.fullmatch(r"R-[1-9][0-9]*", fields["refiles"]):
-        raise Invalid("refiles: %s is not a request's number" % fields["refiles"],
-                      "Set refiles: to the number of the request this one replaces, as R-57, or remove it.")
+    if "refiles" in fields:                   # v17.9 (K5): a number or a name, the sender's own request
+        refiles_target(config, fields["refiles"], fields["from"], name[:-3])
     if "notify" in fields and fields["notify"] not in config.agents:
         raise Invalid("notify: %s is not an agent" % fields["notify"], "Set notify: to an agent's stem, or remove it.")
     return {"fields": fields, "block": block, "named": named, "raw": raw, "id": name[:-3]}
+
+
+REFILES_FIX = ("Set refiles: to the number (R-57) or the name of your own request this one replaces, or remove "
+               "refiles:.")
+
+
+def record_ids(config):
+    """{number: id} from the numbers' record; {} when there is none yet; None when it cannot be read (the fence, run
+    as an agent that may not read the owner's record: the console decides then)."""
+    import runnumbers
+    try:
+        with open(runnumbers.path(config), encoding="utf-8") as h:
+            records = runnumbers._records(h)
+    except FileNotFoundError:
+        return {}
+    except OSError:
+        return None
+    out = {}
+    for r in records:
+        out.setdefault(r["n"], r["id"])
+    return out
+
+
+def refiles_target(config, value, sender, own_id):
+    """v17.9 (K5): the request `refiles:` names, by its number (R-57) or its name (with or without .md). It must be a
+    request of sender's, not this one, and exist (waiting, running, withdrawn or handled). -> its id; None when a number
+    cannot be looked up here (the fence without the record). Raises Invalid otherwise."""
+    import mailnames
+    import runnumbers
+    value = value.strip()
+    if re.fullmatch(r"[Rr]-[1-9][0-9]*", value):
+        ids = record_ids(config)
+        if ids is None:
+            return None
+        target = ids.get(runnumbers.parse_number(value))
+        if target is None:
+            raise Invalid("refiles: %s: no request %s" % (value, value.upper()), REFILES_FIX)
+    else:
+        target = value[:-3] if value.endswith(".md") else value
+        if mailnames.parse(target + ".md") is None:
+            raise Invalid("refiles: %s is not a request's number or name" % value, REFILES_FIX)
+    if target == own_id:
+        raise Invalid("refiles: %s is this request itself" % value, REFILES_FIX)
+    named = mailnames.parse(target + ".md")
+    if named is None or named["sender"] != sender:
+        raise Invalid("refiles: %s is not a request of %s" % (value, sender), REFILES_FIX)
+    if state_of(config, target)[0] is None:
+        raise Invalid("refiles: %s: no request %s in the queue, running/, withdrawn/ or handled/" % (value, target),
+                      REFILES_FIX)
+    return target
+
+
+def label_of(config, rid, numbers=None):
+    import runnumbers
+    n = (numbers if numbers is not None else runnumbers.numbers_by_id(config)).get(rid)
+    return "R-%d" % n if n else rid
+
+
+def replaces_text(config, fields, rid, numbers=None):
+    """The console's line for a request's refiles: "replaces R-57 (withdrawn)" once its predecessor is withdrawn, else
+    "refiles R-57" (a label, as before v17.9). None without refiles."""
+    if not fields.get("refiles"):
+        return None
+    try:
+        target = refiles_target(config, fields["refiles"], fields["from"], rid)
+    except Invalid:
+        target = None
+    if target is not None and state_of(config, target)[0] == "withdrawn":
+        return "replaces %s (withdrawn)" % shown(label_of(config, target, numbers))
+    return "refiles %s" % shown(fields["refiles"])
+
+
+def supersede(config, listed=None, now=None):
+    """v17.9 (K5): each valid, settled request whose refiles: names its sender's own request still waiting withdraws
+    it: the old one moves to <runs>/withdrawn/ with `withdrawn: superseded by <the new one>`. No denial, no letter, no
+    poke; each logged as `factory withdraw (superseded)`. A running, run, denied or withdrawn predecessor is left alone;
+    an invalid request replaces nothing. Oldest first, so a chain ends with the newest waiting. -> [(old, new)]."""
+    import runnumbers
+    now = time.time() if now is None else now
+    numbers = runnumbers.ensure(config)
+    listed = entries(config) if listed is None else listed
+    todo = sorted((e for e in listed if e["problem"] is None and not e["running"] and e.get("refiles")),
+                  key=lambda e: (numbers.get(e["id"]) or float("inf"), e["id"]))
+    done = []
+    for e in todo:
+        try:
+            if now - os.lstat(e["path"]).st_mtime < AUTO_SETTLE_SECONDS:
+                continue
+            old = refiles_target(config, e["refiles"], e["from"], e["id"])
+        except (OSError, Invalid):
+            continue
+        src = os.path.join(queue(config), "%s.md" % old) if old else None
+        if not src or not os.path.isfile(src) or os.path.islink(src):
+            continue                          # not waiting: a running, run, denied or withdrawn one is left alone
+        dest = os.path.join(ensure_withdrawn(config), "%s.md" % old)
+        if os.path.lexists(dest):
+            continue
+        try:
+            os.rename(src, dest)              # one rename: a run that claims it first wins, and this finds nothing
+        except FileNotFoundError:
+            continue
+        with open(dest, "a+", encoding="utf-8") as h:
+            h.seek(0)
+            ends = h.read().endswith("\n")
+            h.write(("" if ends else "\n") + "withdrawn: superseded by %s\n" % label_of(config, e["id"], numbers))
+        try:
+            lib().log_append("factory withdraw (superseded)", [old, e["id"]], e["fingerprint"], "ok")
+        except OSError:
+            pass
+        done.append((old, e["id"]))
+    return done
 
 
 def fingerprint(raw):
@@ -563,8 +687,10 @@ def entries(config, owner=None):
         else:
             f = req["fields"]
             entry["refiles"] = f.get("refiles")
+            entry["replaces"] = replaces_text(config, f, name[:-3], numbers)     # v17.9 (K5)
             entry.update(fingerprint=fingerprint(req["raw"]), task=f.get("task") or f.get("letter"), user=f["user"], purpose=shown(f["purpose"]),
-                         sudo=bool(SUDO_RE.search(req["block"])), lines=preview_lines(req, owner, numbers.get(name[:-3])), batch=f["batch"])
+                         sudo=bool(SUDO_RE.search(req["block"])), batch=f["batch"],
+                         lines=preview_lines(req, owner, numbers.get(name[:-3]), entry["replaces"]))
             entry["from"] = f["from"]
         out.append(entry)
     import mailnames
@@ -579,7 +705,7 @@ def entries(config, owner=None):
     return out
 
 
-def preview_lines(req, owner=None, number=None):
+def preview_lines(req, owner=None, number=None, replaces=None):
     """What `factory run` shows before it asks: the number (v16.5), the id and fingerprint, the file verbatim through
     visible(), the warning for characters that are not plain printable ASCII, the line saying who it runs as and where,
     the sudo warning."""
@@ -588,7 +714,7 @@ def preview_lines(req, owner=None, number=None):
     lines = ["%srun request %s, fingerprint %s" % ("R-%d  " % number if number else "", req["id"], fingerprint(req["raw"])),
              ""] + text.rstrip("\n").split("\n") + [""]
     if f.get("refiles"):
-        lines.append("It refiles %s." % shown(f["refiles"]))
+        lines.append("It %s." % (replaces or "refiles %s" % shown(f["refiles"])))
     if odd:
         lines.append("WARNING: %d characters that are not plain printable ASCII, written out above by code point." % odd)
     lines.append(shown("It runs as %s in %s, with bash -e: it stops at the first line that fails; a bare environment, "
@@ -679,6 +805,8 @@ def runs_body(argv, ctx):
     folder = queue(config)
     for rid, reason in auto_deny(config):         # v16.3 (K1): an invalid request never waits for the owner
         print(shown("denied automatically: %s: %s" % (rid, reason)))
+    for old, new in supersede(config):            # v17.9 (K5): a waiting request its sender replaced is withdrawn
+        print(shown("withdrawn: %s, superseded by %s" % (old, new)))
     listed = entries(config)
     if not listed:
         print("no run requests in %s" % folder)
@@ -719,7 +847,8 @@ def run_body(argv, ctx):
                            % (rid, problem, rid)))
     shown_print = fingerprint(req["raw"])
     import runnumbers
-    print("\n".join(preview_lines(req, number=runnumbers.numbers_by_id(config).get(rid))))
+    print("\n".join(preview_lines(req, number=runnumbers.numbers_by_id(config).get(rid),
+                                   replaces=replaces_text(config, req["fields"], rid))))
     sys.stdout.flush()
     if not ask("Run it?"):
         lib().refuse("not run: the request stays in the queue")
