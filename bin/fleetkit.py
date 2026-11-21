@@ -1188,6 +1188,8 @@ def apply_release(argv, ctx, config):
                 print(line)
             sent.append(r)
             write_json(progress_path(config), {"to": release, "sent": sent})
+    import fleetruns                         # v17.9 (K6): a factory made before v16.8 never had it
+    fleetruns.ensure_withdrawn(config)
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))
@@ -1360,6 +1362,11 @@ def verify(argv, ctx, config):
         if not any(os.path.realpath(factory_up_settings.plugin_path(config, p)) == mod for p in config.launcher["plugin_dirs"]):
             print("  WARN the monitor is on, but no launcher.plugin_dirs entry is the kit's mod (%s): agents start "
                   "without it, and the monitor shows them with no heartbeat" % mod)
+    import fleetruns                          # v17.9 (K6): the folder a requester withdraws into; verify only reads
+    if not os.path.isdir(fleetruns.withdrawn_dir(config)):
+        print("  FAIL the run-request queue has no withdrawn/ (%s): run factory runs, or the release again"
+              % fleetruns.withdrawn_dir(config))
+        failures.append("withdrawn folder")
     for stem, entry in config.agents.items():          # v15.4 (K3): the window Claude Code takes, an integer, or none
         wrong = window_wrong(config, stem, entry)
         if wrong:

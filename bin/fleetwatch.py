@@ -762,6 +762,13 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     return [(orch, "poked: " + line)]
 
 
+def runs_pass(config, now):
+    """v17.9 (K6, K5): the run-request queue, kept: its withdrawn/ made when missing. -> [(id, outcome)]."""
+    import fleetruns
+    fleetruns.ensure_withdrawn(config)
+    return []
+
+
 def main(argv):
     args = list(argv)
     dry = "--dry-run" in args
@@ -780,8 +787,8 @@ def main(argv):
         if dry:
             print("mail and open passes: no dry run, not run")
             return 0
-        for name, done in (("mail", mail_pass(config, now)), ("open", open_pass(config, now)),
-                           ("morning", morning_pass(config, now))):
+        for name, done in (("runs", runs_pass(config, now)), ("mail", mail_pass(config, now)),
+                           ("open", open_pass(config, now)), ("morning", morning_pass(config, now))):
             for stem, outcome in done:
                 print("%-6s %-14s %s" % (name, stem, outcome))
         return 0
@@ -797,8 +804,8 @@ def main(argv):
                         print("%s fresh %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
                 if now - last_mail >= every:
                     last_mail = now
-                    for name, done in (("mail", mail_pass(config, now)), ("open", open_pass(config, now)),
-                                       ("morning", morning_pass(config, now))):
+                    for name, done in (("runs", runs_pass(config, now)), ("mail", mail_pass(config, now)),
+                                       ("open", open_pass(config, now)), ("morning", morning_pass(config, now))):
                         for stem, outcome in done:
                             if not outcome.startswith("not:"):
                                 print("%s %s %-14s %s" % (time.strftime("%H:%M"), name, stem, outcome), flush=True)

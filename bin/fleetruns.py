@@ -123,6 +123,14 @@ def withdrawn_dir(config):
     return os.path.join(queue(config), WITHDRAWN)
 
 
+def ensure_withdrawn(config):
+    """v17.9 (K6): <runs>/withdrawn/ made when missing, so no agent ever has to (the fence refuses an agent's mkdir
+    there): by `factory apply kit`, the console and the watcher. -> its path."""
+    folder = withdrawn_dir(config)
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
 def withdrawn_reason(path):
     """The request's `withdrawn: <reason>` line, else "withdrawn" (moved, its line not yet appended)."""
     try:
@@ -450,9 +458,9 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
         lines.append("**Log:** `%s`" % log)
     if output:
         lines.append("**Output:** `%s`" % output)
+    ask, step = next_step(verdict, task)
     lines.append("")
-    lines.append("The output is in the log, not in this letter: a letter carries no output, which may hold data. " +
-                 ("Tell the orchestrator the hold has cleared." if task else "Reply to the letter the job came from."))
+    lines.append("The output is in the log, not in this letter: a letter carries no output, which may hold data. " + step)
     printed = []
     for stem in to:
         box = os.path.join(config.correspondence, config.mailbox(stem))     # v15.2: the millwright's is issues
@@ -464,12 +472,26 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
         header = ["**From:** %s" % config.owner_mailbox, "**To:** %s" % stem, "**Date:** %s" % stamp,
                   "**Subject:** %s" % (("R-%d %s" % (number, short_verdict(verdict))) if number else
                                        "run request %s: %s" % (shown(rid), shown(verdict.split("\n")[0][:120]))),
-                  "**Asking for:** awareness, no action"] + (["**Task:** %s" % task] if task else [])
+                  "**Asking for:** %s" % ask] + (["**Task:** %s" % task] if task else [])
         with open(path, "x", encoding="utf-8") as handle:
             handle.write("\n".join(header) + "\n\n" + "\n".join(lines) + "\n")
         printed.append("letter %s" % path)
         printed.append(fleetagent.poke(config, stem, None, path))
     return printed
+
+
+def next_step(verdict, task):
+    """v17.9 (K7): -> (the letter's `Asking for:`, its last line): the next step, asked in the protocol's own stem (`a
+    reply`), so the letter is never a notice and an owed poke reaches its reader. A run with a task: tell the
+    orchestrator the hold has cleared; the millwright's run (no task): reply to the letter the job came from; a denial,
+    or a run its check refused: a corrected request naming this one, or a letter saying it is no longer needed."""
+    if not verdict.startswith("ran"):
+        return ("a reply: a corrected request with refiles: naming this one, or a letter saying it is no longer needed",
+                "File a corrected request with `refiles:` naming this one (its number or its name), or write a letter "
+                "saying it is no longer needed.")
+    if task:
+        return "a reply: tell the orchestrator the hold has cleared", "Tell the orchestrator the hold has cleared."
+    return "a reply to the letter the job came from", "Reply to the letter the job came from."
 
 
 def short_verdict(verdict):
@@ -640,6 +662,7 @@ def runs_show(config, part):
 
 
 def runs_body(argv, ctx):
+    ensure_withdrawn(lib().config())          # v17.9 (K6): the console makes the folder when it is missing
     if argv[:1] == ["list"]:
         return runs_list(lib().config(), argv[1:])
     if argv[:1] == ["show"]:
