@@ -163,7 +163,11 @@ class DataRule(Base):
             # v15 (K8): a day's count of a named measure (base_measures.py)
             "base_days": ["day", "measure", "n", "backfilled"],
             # v16.7 (K3): each lane now, for `factory fresh`: an agent's name, kind, parent, state, a count and two times
-            "lanes_now": ["id", "kind", "parent", "state", "context_tokens", "last_call", "t"]})
+            "lanes_now": ["id", "kind", "parent", "state", "context_tokens", "last_call", "t"],
+            # v17.9 (K1): a main session's context over time, for a compaction's before and after: a name, a time, a count
+            "context_samples": ["agent", "t", "tokens"],
+            # v17.9 (K3): a wake-up: an agent's name, two times, whether it did anything, a count, its weighted tokens
+            "turns": ["agent", "t0", "t1", "did", "calls", "w"]})
 
 
 class Retention(Base):

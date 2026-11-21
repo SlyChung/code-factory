@@ -398,6 +398,12 @@ control characters removed and is truncated to the cap.
 | `rate_limit` | (v1.3, stage 4) `window` (only `seven_day`), `pct` (number 0..100, kept to one decimal), optional `resets_at` (ISO with offset): the account's weekly usage as the engine reports it |
 | `bye` | none |
 
+`tool` (v17.9): optional `did` (only `true`): the call wrote a file outside `handled/`, sent a letter or committed. The
+history keeps each wake-up (a main session's turn from idle to idle) in `turns` (the agent, two times, whether any call
+did something, its calls, its weighted tokens); `/api/efficiency` gives each agent's and the fleet's `wakeups` {wakeups,
+nothing, cost, share} (no cost on an undercounted row), each release's `nothing_share`, and `task_line` (weighted
+tokens per task done, by day, with the releases' days); the daily export adds `wakeups-<day>.csv`.
+
 Any event (v17.8): optional `dropped` (int 1..2^31-1), the plugin's count of the session's lines it could not send; a
 bad count is discarded and the line kept. The agent carries its session's count as `dropped`; `/api/health` lists each
 as `meter_dropped` `[{agent, n}]`, and each session whose usage stopped arriving while its tool calls went on (an hour

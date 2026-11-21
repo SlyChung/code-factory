@@ -94,9 +94,10 @@ itself, not a summary.** It also states:
 **When a step needs a command you are not allowed to run (CI, an install, anything as root), file a run
 request; never a script.** **One request is one related set of lines with one purpose;** two jobs are two
 requests. Fill every field, its `batch:` included, put the task ID in the filename, and **tell the
-orchestrator the order is held on it.** The result, or the owner's reason for denying it, comes back to you as a letter. **A request you no longer
-need is withdrawn while it waits, never left:** `mv` it into the queue's `withdrawn/`, then append
-`withdrawn: <reason>` with the Edit tool.
+orchestrator the order is held on it.** The result, or the owner's reason for denying it, comes back to you as a letter.
+**To change a waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one;** tell
+the orchestrator the new number. **One you no longer need at all:** `mv` it into the queue's `withdrawn/`, then
+append `withdrawn: <reason>` with the Edit tool.
 
 ## When you're blocked
 

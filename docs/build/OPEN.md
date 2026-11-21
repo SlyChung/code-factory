@@ -139,6 +139,14 @@ else in its own text or by `path:line`. **The options:** a fence lane for a send
 (created by it, closed once its cover letter exists), judged as the protocol words it; or the protocol's package
 narrowed to generated files. Either is one rule in the fence and a test.
 
+### Q25 · Which `issues` letter v17.9 closes (raised by the V17.9 brief, 2026-11-21)
+
+**The gap.** The brief asks `upgrades/v17.9.toml`'s `closes` to name the first factory's `issues` letter asking for
+`<runs>/withdrawn/` to exist. `closes` takes the letter's exact slug, and the kit can know it only from that factory's
+mail, which a kit session never reads. **Until decided (default):** `closes = []`; the millwright closes that letter
+by hand once v17.9 is installed. **The options:** the owner gives the slug (a few lower-case words and hyphens, no
+project name), and it goes in `closes` before the tag; or it stays empty.
+
 ## Closed
 
 - **Q17 · A fixed verdict line in the inspector's letters** (raised v15, K4 → closed 2026-11-17, built in v17.3, K5):

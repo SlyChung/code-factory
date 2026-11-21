@@ -128,6 +128,42 @@
     });
     return out;
   }
+  // v17.9 (K1): compactions per agent per day, split three ways, the fresh starts beside them; a mid-job one named, amber
+  function kTok(n) { return Math.round(n / 1000) + "k"; }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function compactionLines(rows) {
+    var out = [];
+    (rows || []).forEach(function (r) {
+      (r.mid_at || []).forEach(function (m) {
+        out.push({ tone: "amber", text: r.day + " \u00b7 " + r.agent + ": compacted mid-job at " + m.at +
+          (m.before != null && m.after != null ? " (" + kTok(m.before) + " \u2192 " + kTok(m.after) + ")" : "") });
+      });
+      var n = (r.idle || 0) + (r.between || 0) + (r.mid || 0), parts = [];
+      if (r.idle) parts.push(r.idle + " idle");
+      if (r.between) parts.push(r.between + " between jobs");
+      if (r.mid) parts.push(r.mid + " mid-job");
+      out.push({ tone: "", text: r.day + " \u00b7 " + r.agent + ": " +
+        (n ? plural(n, "compaction", "compactions") + " (" + parts.join(", ") + ")" : "no compaction") + " \u00b7 " +
+        (r.fresh ? plural(r.fresh, "fresh start", "fresh starts") : "no fresh start") });
+    });
+    return out;
+  }
+  // v17.9 (K2): each agent's idle compaction as its settings render it; one that sets nothing runs on Claude Code's default
+  function idleLine(rows) {
+    if (!rows || !rows.length) return null;
+    var set = [], dflt = [], bad = [];
+    rows.forEach(function (r) {
+      if (r.unreadable) bad.push(r.agent);
+      else if (r.enabled === false) set.push(r.agent + " off");
+      else if (r.enabled === true || r.min_tokens != null)
+        set.push(r.agent + " on" + (r.min_tokens != null ? " at " + Number(r.min_tokens).toLocaleString("en-US") : ""));
+      else dflt.push(r.agent);
+    });
+    var parts = set.slice();
+    if (dflt.length) parts.push(dflt.join(", ") + " Claude Code's default");
+    if (bad.length) parts.push(bad.join(", ") + " settings unreadable");
+    return "idle compaction, as rendered: " + parts.join(" \u00b7 ");
+  }
   // v17 (K2): the signals the point releases added, in one list, most urgent first: a part of the collector that keeps
   // failing (what follows may be stale), letters stuck after the watcher's pokes, the issues mailbox by age, calls without
   // tokens, then the vault's decision notes and citations. [{kind, tone, text}]; [] when there is nothing to say.
@@ -137,6 +173,9 @@
     add("failing", "red", failingLines(doc.failing));
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
     meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
+    compactionLines(doc.compactions).forEach(function (c) { out.push({ kind: "compaction", tone: c.tone, text: c.text }); });
+    var idle = idleLine(doc.idle_compaction);
+    if (idle) out.push({ kind: "idle", tone: "", text: idle });
     watchLines(doc.watch).forEach(function (w) { out.push({ kind: "watch", tone: w.tone, text: w.text }); });
     var issues = issuesLine(doc.issues);
     if (issues) out.push({ kind: "issues", tone: issues.tone, text: issues.text });
@@ -725,7 +764,7 @@
   }
   function owner() { return { mailbox: OWNER.mailbox, name: OWNER.name }; }
 
-  var api = { meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
+  var api = { compactionLines: compactionLines, idleLine: idleLine, meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
     prepare: prepare, windowOf: windowOf, windowLabel: windowLabel, setOf: setOf, value: value, fmt: fmt, change: change,
     niceTop: niceTop, scaleText: scaleText, tiles: tiles, headlineText: headlineText, sparkline: sparkline, columns: columns,
     xOf: xOf, badges: badges, stretches: stretches, freezes: freezes, status: status, axis: axis, series: series,

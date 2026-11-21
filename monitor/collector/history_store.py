@@ -189,6 +189,7 @@ class HistoryStore:
         self.act = {}          # row id -> the activity of its last call this session (absent: none yet)
         self.relearned = set()  # rows whose session the collector re-learned without a start: no startup tokens
         self.held = {}         # row id -> [(t, values)]: this turn's orientation, until the turn ends (K2)
+        self.wake = {}         # v17.9 (K3): agent stem -> its open wake-up {t0, did, calls, w}, from idle to idle
         self.turn_edit = {}    # row id -> the first edit's activity (code, tests) in this turn
         self.task_of = None    # K3: callable(agent stem, sub, t) -> the agent's active task id, or None
         self.model_of = None   # K6: callable(row dict) -> the model it ran on, or None for the row's own
@@ -232,6 +233,11 @@ class HistoryStore:
                     tool TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(minute, agent, sub, tool)) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS lanes_now(id TEXT PRIMARY KEY, kind TEXT, parent TEXT, state TEXT,
                     context_tokens INTEGER, last_call REAL, t REAL);
+                CREATE TABLE IF NOT EXISTS turns(agent TEXT NOT NULL, t0 REAL NOT NULL, t1 REAL NOT NULL,
+                    did INTEGER NOT NULL, calls INTEGER NOT NULL, w INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS turns_t ON turns(t0);
+                CREATE TABLE IF NOT EXISTS context_samples(agent TEXT NOT NULL, t REAL NOT NULL, tokens INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS context_samples_at ON context_samples(agent, t);
                 CREATE TABLE IF NOT EXISTS base_days(day TEXT NOT NULL, measure TEXT NOT NULL, n REAL NOT NULL,
                     backfilled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, measure)) WITHOUT ROWID;
             """)
@@ -370,6 +376,7 @@ class HistoryStore:
                     t = _ts(data.get("t"))
                     self._call(data["id"], now if t is None else t)
                     self._ledger_call(data["id"], now if t is None else t, data.get("activity"), data.get("tool"))
+                    self._wake_call(data["id"], data.get("did") is True)
                     self.ops.append(("INSERT INTO lanes_now(id, last_call, t) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
                                      "SET last_call = excluded.last_call", (data["id"], now if t is None else t, now)))
                 elif event == "session_start" and isinstance(data, dict) and isinstance(data.get("id"), str):
@@ -409,6 +416,9 @@ class HistoryStore:
                          "ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, parent = excluded.parent, state = excluded.state, "
                          "context_tokens = excluded.context_tokens, t = excluded.t",
                          (aid, a.get("kind"), a.get("parent"), display_state(a, now), ctx, now)))
+        if a.get("kind") != "subagent" and ctx is not None and ctx != c.get("ctx"):
+            c["ctx"] = ctx           # v17.9 (K1): a main session's context, kept, for a compaction's before and after
+            self.ops.append(("INSERT INTO context_samples(agent, t, tokens) VALUES (?, ?, ?)", (aid, now, ctx)))
         self._tokens(c, aid, a, now)
         self._no_usage(c, aid, a, now)
         if self.keep_titles:
@@ -423,6 +433,13 @@ class HistoryStore:
         c = self.cur[aid]
         if state == c["state"]:
             return
+        if c["agent"].get("kind") != "subagent":          # v17.9 (K3): a wake-up, a main session's turn after idle
+            if c["state"] == "idle" and state == "working":
+                self.wake[aid] = {"t0": now, "did": False, "calls": 0, "w": 0}
+            elif state in ("idle", "offline", None) and aid in self.wake:
+                t = self.wake.pop(aid)
+                self.ops.append(("INSERT INTO turns(agent, t0, t1, did, calls, w) VALUES (?, ?, ?, ?, ?, ?)",
+                                 (aid, t["t0"], now, int(t["did"]), t["calls"], t["w"])))
         if c["state"] is not None:
             self.ops.append(("UPDATE segments SET t1 = ? WHERE agent = ? AND t1 IS NULL", (now, aid)))
         c["state"] = state
@@ -465,6 +482,9 @@ class HistoryStore:
             return
         w = weighted(dict(zip(TOKEN_KINDS, delta)), a.get("model"))
         self._ledger_tokens(aid, now, list(delta))
+        turn = self.wake.get(self._row(aid)[0])
+        if turn is not None:
+            turn["w"] += row_weight(self._row(aid)[2], list(delta))     # as the ledger weighs its rows
         k = (int(now // 60), aid)
         self.usage[k] = self.usage.get(k, 0) + w
         key = self.live.get(aid)
@@ -555,6 +575,33 @@ class HistoryStore:
             c = self.cur.get(aid)
             act = "other" if (c and c["agent"].get("kind") == "subagent") or aid in self.relearned else "startup"
         self._record(aid, t, act, delta + [0, 0, 0])
+
+    def _wake_call(self, aid, did):
+        """v17.9 (K3): a call in an open wake-up of its agent (a subagent's in its parent's)."""
+        turn = self.wake.get(self._row(aid)[0])
+        if turn is not None:
+            turn["calls"] += 1
+            turn["did"] = turn["did"] or did
+
+    def turns(self, frm=None, to=None):
+        """v17.9 (K3): the wake-ups recorded, oldest first: [{agent, t0, t1, did, calls, w}]."""
+        self.flush()
+        with self.lock:
+            got = self.db.execute("SELECT agent, t0, t1, did, calls, w FROM turns WHERE t0 >= ? AND t0 < ? ORDER BY t0",
+                                  (frm if frm is not None else float("-inf"), to if to is not None else float("inf"))).fetchall()
+        return [{"agent": a, "t0": t0, "t1": t1, "did": bool(d), "calls": n, "w": w} for a, t0, t1, d, n, w in got]
+
+    def wakeups(self, tz, frm=None, to=None):
+        """v17.9 (K3): per agent per day: [{day, agent, wakeups, nothing, nothing_w}], oldest day first."""
+        out = {}
+        for t in self.turns(frm, to):
+            day = datetime.datetime.fromtimestamp(t["t0"], tz).date().isoformat()
+            r = out.setdefault((day, t["agent"]), {"day": day, "agent": t["agent"], "wakeups": 0, "nothing": 0, "nothing_w": 0})
+            r["wakeups"] += 1
+            if not t["did"]:
+                r["nothing"] += 1
+                r["nothing_w"] += t["w"]
+        return [out[k] for k in sorted(out)]
 
     def _call(self, aid, t):
         k = (int(t // 60), aid)
@@ -717,6 +764,8 @@ class HistoryStore:
                     self.db.execute("DELETE FROM runs WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
                     self.db.execute("DELETE FROM tasks WHERE t < ?", (cut,))
                     self.db.execute("DELETE FROM usage_samples WHERE t < ?", (cut,))
+                    self.db.execute("DELETE FROM context_samples WHERE t < ?", (cut,))
+                    self.db.execute("DELETE FROM turns WHERE t1 < ?", (cut,))
                     self.db.execute("DELETE FROM owed WHERE t1 IS NOT NULL AND t1 < ?", (cut,))
                 if self.ledger_retention is not None:   # the ledger's own; the history's never reaches it
                     lcut = int((now - self.ledger_retention) // 60)
@@ -763,6 +812,27 @@ class HistoryStore:
             day = datetime.datetime.fromtimestamp(minute * 60.0, tz).date().isoformat()
             out[(day, agent_)] = out.get((day, agent_), 0) + n
         return [{"day": d, "agent": a, "n": n} for (d, a), n in sorted(out.items())]
+
+    CONTEXT_BEFORE, CONTEXT_AFTER = 2 * 3600, 6 * 3600     # v17.9 (K1): how far a compaction's sizes are looked for
+
+    def state_at(self, aid, t):
+        """v17.9 (K1): (state, since) of the agent's segment at time t, or None when the history has none."""
+        self.flush()
+        with self.lock:
+            row = self.db.execute("SELECT state, t0 FROM segments WHERE agent = ? AND t0 <= ? AND (t1 IS NULL OR t1 > ?) "
+                                  "ORDER BY t0 DESC LIMIT 1", (aid, t, t)).fetchone()
+        return (row[0], row[1]) if row else None
+
+    def context_around(self, aid, t):
+        """v17.9 (K1): (the last context reading before t, the first after it) for a main session, None where there is
+        none near enough (CONTEXT_BEFORE, CONTEXT_AFTER): the plugin reads it at each request."""
+        self.flush()
+        with self.lock:
+            before = self.db.execute("SELECT tokens FROM context_samples WHERE agent = ? AND t <= ? AND t >= ? "
+                                     "ORDER BY t DESC LIMIT 1", (aid, t, t - self.CONTEXT_BEFORE)).fetchone()
+            after = self.db.execute("SELECT tokens FROM context_samples WHERE agent = ? AND t > ? AND t <= ? "
+                                    "ORDER BY t LIMIT 1", (aid, t, t + self.CONTEXT_AFTER)).fetchone()
+        return (before[0] if before else None, after[0] if after else None)
 
     NOT_COUNTED_WINDOW = 3600     # v17.8 (K1): an hour of tool calls with no token change is "not counted"
     NOT_COUNTED_GRACE = 600       # its first call there at least this old: a request's usage arrives within seconds

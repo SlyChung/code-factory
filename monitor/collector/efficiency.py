@@ -199,8 +199,65 @@ def _undercounted(calls, blind):
     return blind / calls if calls and blind else None
 
 
+def task_line(in_range, done, blind, upgrades, tz):
+    """v17.9 (K4): weighted tokens per task done, by day, as a line: {days: [{day, weighted, tasks, per_task,
+    undercounted}], releases: [{release, day}]}. A day with no task done has no point (per_task None); a day holding
+    calls in an hour that recorded no tokens is undercounted (drawn hollow). The marks are the installs' days (the
+    vault's notes where the record has none), as the "By release" table takes them."""
+    days = {}
+    for r, x, t in in_range:
+        d = days.setdefault(_days(t, tz), {"weighted": 0, "tasks": 0, "undercounted": False})
+        d["weighted"] += x
+        d["undercounted"] = d["undercounted"] or (id(r) in blind and bool(r.get("calls")))
+    lo = min(days) if days else None
+    for t, x in done:
+        day = _days(t, tz)
+        if lo is not None and day >= lo:
+            days.setdefault(day, {"weighted": 0, "tasks": 0, "undercounted": False})["tasks"] += 1
+    ups = [u for u in upgrades if u.get("d")]
+    if any(u.get("source") == "install" for u in ups):
+        ups = [u for u in ups if u.get("source") == "install"]
+    return {"days": [{"day": k, "weighted": v["weighted"], "tasks": v["tasks"],
+                      "per_task": _per(v["weighted"], v["tasks"]) if v["tasks"] else None,
+                      "undercounted": v["undercounted"]} for k, v in sorted(days.items())],
+            "releases": sorted(({"release": u["short"], "day": u["d"]} for u in ups),
+                               key=lambda m: (m["day"], release_key(m["release"])))}
+
+
+def wakeups(turns, rows, agents, token_weights=None, model_weights=None):
+    """v17.9 (K3): the wake-ups that did nothing, per agent and for the fleet: {agents: {agent: {wakeups, nothing, cost,
+    share}}, fleet: {...}}. cost: the weighted tokens of the turns that did nothing; share: of the agent's (the fleet's)
+    weighted tokens in rows. agents: {agent: its undercounted share or None}; an agent marked undercounted shows the
+    counts and no cost (None), and so does the fleet then. rows are weighed as figures weighs them, else by their w."""
+    def wt(r):
+        return weigh(r, token_weights, model_weights) if token_weights is not None else (r.get("w") or 0)
+    spent = {}
+    for r in rows:
+        spent[r["agent"]] = spent.get(r["agent"], 0) + wt(r)
+    out, fleet = {}, {"wakeups": 0, "nothing": 0, "cost": 0, "share": None}
+    blind = False
+    for name in sorted(set(agents) | {t["agent"] for t in turns}):
+        mine = [t for t in turns if t["agent"] == name]
+        if not mine:
+            continue
+        nothing = [t for t in mine if not t["did"]]
+        cost = sum(t["w"] for t in nothing)
+        under = bool(agents.get(name))
+        blind = blind or under
+        out[name] = {"wakeups": len(mine), "nothing": len(nothing), "cost": None if under else cost,
+                     "share": None if under else _per(cost, spent.get(name, 0))}
+        fleet["wakeups"] += len(mine)
+        fleet["nothing"] += len(nothing)
+        fleet["cost"] += cost
+    total = sum(spent.values())
+    fleet["share"] = None if blind else _per(fleet["cost"], total)
+    if blind:
+        fleet["cost"] = None
+    return {"agents": out, "fleet": fleet}
+
+
 def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_start, frm=None, to=None, goals=(),
-            upgrades=(), trials=(), fleet=()):
+            upgrades=(), trials=(), fleet=(), turns=()):
     """The Efficiency document. rows: the ledger's rows (dicts); rec: efficiency_records.read(); samples: the meter's
     readings [(t, used_pct, resets_at)]; week_start: this week's start (the meter's). frm/to bound the agents' table and
     the days (None: everything kept). fleet: the agents that serve every task (the vault, the orchestrator, the
@@ -366,11 +423,21 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
                        "gaps_review": de.get("review"), "gaps_per_req": de.get("per_req"),
                        "frozen": bool(de.get("frozen")), "backfilled": de.get("backfilled") or 0})
     releases = release_rows(upgrades, wt, proven, done, mistakes, rec.get("gaps") or [], fleet, now, tz, blind)
+    # v17.9 (K3): the wake-ups that did nothing, over the window, and each release's share of them
+    in_turns = [t for t in turns if lo <= t["t0"] < hi]
+    wake = wakeups(in_turns, [r for r, _, t in in_range], {a["agent"]: a["undercounted"] for a in out_agents},
+                   token_weights, model_weights)
+    for a in out_agents:
+        a["wakeups"] = wake["agents"].get(a["agent"])
+    for row in releases:
+        cost = sum(t["w"] for t in turns if not t["did"] and row["t0"] <= t["t0"] < row["t1"])
+        row["nothing_share"] = _per(cost, row["weighted"]) if row["undercounted"] is None else None
     return {"weights": weights_text(token_weights, model_weights), "approximate": approximate(rec, tz),
             "fit": f, "headline": {"this": this, "last": last, "change": change}, "days": days, "agents": out_agents,
             "models": models, "startup": startup, "starts_by_day": [{"day": k, "n": v} for k, v in sorted(starts_day.items())],
             "residual": res_weeks, "phases": phases, "releases": releases, "trials": list(trials),
-            "activity_by_agent": activity_by_agent,
+            "activity_by_agent": activity_by_agent, "wakeups": wake,
+            "task_line": task_line(in_range, [(t, x) for t, x in done if lo <= t < hi], blind, upgrades, tz),
             "fleet_measured": sorted(fleet)}
 
 

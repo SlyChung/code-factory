@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.9 | at the tag | The dashboard counts compactions and idle wake-ups, and a run request can replace a waiting one | monitor | proposed |
 | v17.8 | at the tag | The long-lived agents carry less context, and the meter counts them | settings | proposed |
 | v17.7 | at the tag | A table on a spec page reaches a repository as a generated file | spec | proposed |
 | v17.6 | at the tag | Named subagents on the right models, the first two skills, and four open faults | roles | proposed |
@@ -43,6 +44,93 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17.9
+
+**v17.9: the dashboard counts compactions and idle wake-ups, and a run request can replace a waiting one.** From
+claude_code_dev's V17.9 brief and the owner's words of 11-20. Part A only measures what v17.8 changed: how often an
+agent is compacted, and when; how many wake-ups end with nothing done, and what they cost; and tokens per task done,
+day by day. Part B: a request replaces a waiting one instead of adding to it, the withdrawn folder exists, and a
+verdict's letter asks for its next step. Every type's settings gain one hook; the trade's, the inspector's and the
+millwright's charters change: **`upgrades/v17.9.toml`**, by type, with an empty `closes` (`OPEN.md`, Q25).
+
+### What v17.9 is
+
+- **K1 · Every compaction is counted.** A **PostCompact** hook in every type's settings (`hooks/compact_record/record.py`)
+  appends one line per compaction to `<tools_dir>/watch/compactions.jsonl`, beside the fresh pass's record: the time,
+  the agent, its type, the trigger (`manual` or `auto`; idle compaction fires as `auto`) and two counts taken then,
+  its letters waiting and its requests running. Never a path, an id, the summary or any text; nothing on stdout. **It is
+  not enforcement:** it exits 0 whatever happens to it (no config, a record it cannot write, a payload it cannot
+  read), and does not fail closed. The collector marks each one **idle, between jobs or mid-job**: idle after 50
+  minutes or more idle (the history's states), between jobs when both counts were 0, else mid-job, with the context
+  before and after from the plugin's readings, which the history now keeps. Health lists compactions per agent per
+  day, the fresh starts beside them (a fresh start is not a compaction), and names each mid-job one in amber.
+  Efficiency shows each agent's compactions and fresh starts beside its row.
+- **K2 · Idle compaction is a setting the kit knows.** **`[idle_compaction.<type>]`** or an agent's own
+  `[agents.<stem>.idle_compaction]`: `enabled` renders Claude Code's `idleCompaction`, `min_tokens` its
+  `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS` (in the settings' env). Left out, nothing is rendered and Claude Code's own
+  default applies, as before. A `min_tokens` under the CLI's documented minimum, **100,000**, is refused with its line
+  (the CLI would raise it in silence). Health shows each agent's values as its settings render them.
+  `docs/build/factory.toml.md` says how it sits with the fresh pass. **No default changes.**
+- **K3 · Wake-ups that did nothing.** A **wake-up** is a main session's turn from idle to idle. The plugin adds the
+  smallest count that tells one that did nothing: **`did`** (`true` or absent) on a tool event, for a write outside
+  `handled/`, a letter or message sent, or a commit, merge or push; the path and the command are compared and
+  dropped. A wake-up **did nothing** when none of its calls, its subagents' included, did. Efficiency shows, per agent
+  and for the fleet, the wake-ups, how many did nothing and what those cost (weighted tokens, and their share); an
+  undercounted row (v17.8) shows the counts and no cost. The "By release" table gains "Did nothing", the CSV
+  `did_nothing_share`, and the daily export a third file, **`wakeups-<day>.csv`**. A file written by Bash other than a
+  commit (a redirect, a copy) is not seen.
+- **K4 · Tokens per task done, by day.** Under the "By release" table, a daily line of weighted tokens per task done,
+  with a mark at each release's install. A day with no task done has no point; an undercounted day is drawn hollow.
+- **K5 · A request that names a waiting one replaces it.** **`refiles:`** takes a request's number or its name, the
+  sender's own; another sender's, a missing one or the request itself makes the new one invalid, with the fix (the
+  fence as it is written, the console's auto-deny otherwise). Once the new one is valid and settled, its predecessor,
+  if still waiting, moves to `<runs>/withdrawn/` with `withdrawn: superseded by R-58`: **no denial, no letter, no
+  poke,** logged as auto-deny's are, in `factory runs`, the console and the watcher's runs pass. A running, run,
+  denied or withdrawn predecessor is left alone. The console shows the new one, "replaces R-57 (withdrawn)", and
+  `factory run R-57` and `factory deny R-57` say "R-57 is withdrawn (superseded by R-58); nothing ran". The
+  charters and the template say it in one sentence; the `mv` withdrawal stays for a request no longer needed at all.
+- **K6 · The withdrawn folder exists.** `factory apply kit`, the console and the watcher make `<runs>/withdrawn/`
+  when it is missing; `factory kit verify` reports it missing. **Cause:** `factory init` made it since v16.8, but a
+  factory made before v16.8 and upgraded never had it.
+- **K7 · A verdict's letter asks for what it needs,** in the protocol's stem **`a reply`**: a run with a task, "tell
+  the orchestrator the hold has cleared"; a denial or a refused check, "a corrected request with refiles: naming this
+  one, or a letter saying it is no longer needed"; the millwright's run, "a reply to the letter the job came from".
+  None is a notice, so the watcher's mail pass delivers an owed poke and the hourly batch never holds one.
+  Auto-deny's letters ask the same way.
+- **K8 · The fence's note:** a request for a task its sender already has waiting requests for is allowed, and the
+  fence names them (`additionalContext`, the CLI's way to tell the agent) with "if this replaces one, add `refiles:`".
+- **Bugs found on the way.** A denial's letter told its reader the hold had cleared; it now asks for the corrected
+  request. `settings_hook` checks learn `PostCompact`.
+
+### What no hook enforces
+
+- **The compaction record is not enforcement.** The hook measures and exits 0 always; a session without it is
+  visible on Health (no compactions) and to `factory verify`.
+- **Which file an agent writes by Bash.** `did` sees the Write and Edit tools, sends and commits; a redirect or a
+  copy is not counted as something done.
+
+### Defaults taken, each reversible
+
+- The **50 minutes** that make a compaction "idle" (`compactions.IDLE_SECONDS`).
+- The compaction record's path, `<tools_dir>/watch/compactions.jsonl`, and its sizes looked for 2 hours before and 6
+  after (`HistoryStore.CONTEXT_BEFORE`, `CONTEXT_AFTER`).
+- `did`'s list: Write, Edit, MultiEdit, NotebookEdit outside `handled/`; SendMessage and a mailroom `send_letter`;
+  `git commit`, `merge`, `push`.
+- K2 changes no default. Part B adds none: its settle time is auto-deny's 10 seconds.
+
+### What changed for the owner
+
+**A request he was about to run can be withdrawn under him** when its sender files a replacement; the console and
+`factory run` then refuse it by name ("R-57 is withdrawn (superseded by R-58); nothing ran").
+
+### Upgrading from v17.8
+
+1. `factory apply kit v17.9` in the update window: it makes the withdrawn folder; then `factory verify`.
+2. `factory apply settings`: every type's PostCompact hook.
+3. The agents restart, and the monitor's plugin reloads. **A running factory:** compaction and wake-up counts start
+   at install; nothing is backfilled. On the first pass, a waiting request that already carries `refiles:` naming
+   its sender's own waiting request replaces it: that is the intended effect.
 
 ## v17.8
 

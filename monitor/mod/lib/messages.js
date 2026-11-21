@@ -12,7 +12,7 @@ export const SCHEMA = Object.freeze({
   hello: ['agent', 'model', 'start'],
   ping: [],
   state: ['state'],
-  tool: ['tool', 'subagent', 'call', 'resume', 'activity'],
+  tool: ['tool', 'subagent', 'call', 'resume', 'activity', 'did'],
   tool_done: ['call', 'subagent'],
   task: ['title', 'done', 'total', 'subagent'],
   context: ['context_pct', 'tokens', 'subagent', 'context_tokens', 'context_limit', 'context_limit_kind', 'no_usage'],
@@ -37,9 +37,10 @@ export const MAX_CALL = 2147483647;
 // controller). `rework` is the collector's own and never sent.
 export const ACTIVITIES = Object.freeze(['mail', 'spec', 'code', 'tests', 'review', 'setup', 'orientation', 'startup', 'other']);
 const callOf = (call) => (Number.isInteger(call) && call >= 1 && call <= MAX_CALL ? { call } : {});
-export const tool = (name, subagent, call, resume, activity) => ({
+// v17.9 (K3): `did: true` when the call wrote a file outside handled/, sent a letter or committed (lib/activity.js)
+export const tool = (name, subagent, call, resume, activity, did) => ({
   v: 1, event: 'tool', tool: cleanToolName(name), ...tag(subagent), ...callOf(call), ...(resume && callOf(call).call ? { resume: true } : {}),
-  ...(ACTIVITIES.includes(activity) ? { activity } : {}),
+  ...(ACTIVITIES.includes(activity) ? { activity } : {}), ...(did === true ? { did: true } : {}),
 });
 export const toolDone = (call, subagent) => ({ v: 1, event: 'tool_done', ...callOf(call), ...tag(subagent) });
 export const task = (title, done, total, subagent) => ({
@@ -112,6 +113,7 @@ export function validate(m) {
       if (out.call !== undefined && !isCall(out.call)) return null;
       if (out.resume !== undefined && (out.resume !== true || out.call === undefined)) return null;
       if (out.activity !== undefined && !ACTIVITIES.includes(out.activity)) return null;
+      if (out.did !== undefined && out.did !== true) return null;
       break;
     case 'tool_done': if (!isCall(out.call)) return null; break;
     case 'task': if (!s(out.title, 80) || !Number.isInteger(out.done) || !Number.isInteger(out.total)) return null; break;

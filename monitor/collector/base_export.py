@@ -53,14 +53,42 @@ def ledger_doc(store, query, tz):
     return 200, {"columns": list(history_store.HistoryStore.LEDGER_COLS), "rows": store.ledger_rows(lo, hi)}
 
 
+WAKE_COLS = ("day", "agent", "wakeups", "nothing", "nothing_weighted", "day_weighted", "share")
+
+
+def wake_rows(store, ledger, day, lo, hi, tz):
+    """v17.9 (K3): the day's wake-ups per agent: how many, how many did nothing, what those cost (weighted tokens), the
+    agent's day, and the share. An agent with calls in an hour that recorded no tokens (v17.8: undercounted) has its
+    counts and no cost."""
+    if not hasattr(store, "wakeups"):
+        return []
+    import efficiency
+    blind = efficiency.tokenless(ledger)
+    under = {r["agent"] for r in ledger if id(r) in blind}
+    spent = {}
+    for r in ledger:
+        spent[r["agent"]] = spent.get(r["agent"], 0) + (r.get("w") or 0)
+    out = []
+    for w in store.wakeups(tz, lo, hi):
+        if w["agent"] in under:
+            out.append([day, w["agent"], w["wakeups"], w["nothing"], "", "", ""])
+            continue
+        total = spent.get(w["agent"], 0)
+        out.append([day, w["agent"], w["wakeups"], w["nothing"], w["nothing_w"], total,
+                    round(w["nothing_w"] / total, 4) if total else ""])
+    return out
+
+
 def write_csv(store, out_dir, day, tz):
-    """The day's two CSV files (rewritten whole: a later pass that day replaces them)."""
+    """The day's three CSV files (rewritten whole: a later pass that day replaces them); v17.9 (K3): wakeups."""
     os.makedirs(out_dir, exist_ok=True)
     d = datetime.date.fromisoformat(day)
     lo, hi = _bounds(d, d, tz)
     cols = history_store.HistoryStore.LEDGER_COLS
-    for name, header, rows in (("ledger", cols, [[r[c] for c in cols] for r in store.ledger_rows(lo, hi)]),
-                               ("base", BASE_COLS, [[a, b, _num(c), int(bool(e))] for a, b, c, e in store.base_rows(day, day)])):
+    ledger = store.ledger_rows(lo, hi)
+    for name, header, rows in (("ledger", cols, [[r[c] for c in cols] for r in ledger]),
+                               ("base", BASE_COLS, [[a, b, _num(c), int(bool(e))] for a, b, c, e in store.base_rows(day, day)]),
+                               ("wakeups", WAKE_COLS, wake_rows(store, ledger, day, lo, hi, tz))):
         path = os.path.join(out_dir, "%s-%s.csv" % (name, day))
         with open(path + ".tmp", "w", newline="", encoding="utf-8") as h:
             w = csv.writer(h)

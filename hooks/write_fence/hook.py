@@ -147,6 +147,7 @@ def lane_text(config, agent):
 
 class Fence:
     def __init__(self, config, agent, tmp_dir, scratchpad, cwd, home, here, now=None, kit=None):
+        self.notes = []          # v17.9 (K8): what an allowed write tells the agent (hookSpecificOutput.additionalContext)
         if agent not in config.agents:
             raise ValueError("unknown agent %r (known: %s)" % (agent, ", ".join(sorted(config.agents))))
         self.config, self.agent, self.home, self.cwd = config, agent, home, cwd
@@ -712,7 +713,7 @@ class Fence:
         sys.path[:0] = [p for p in (os.path.join(self.kit, "bin"),) if p not in sys.path]
         try:
             import fleetruns
-            fleetruns.parse_bytes(self.config, os.path.basename(real), text.encode("utf-8"))
+            req = fleetruns.parse_bytes(self.config, os.path.basename(real), text.encode("utf-8"))
         except Refusal:
             raise
         except Exception as problem:
@@ -720,6 +721,37 @@ class Fence:
                 raise Refusal("RUNS", "%s is %s; lane missed: %s" % (os.path.basename(real), problem.reason(), problem.fix))
             raise Refusal("RUNS", "the fence could not validate %s (%s: %s), so it is not filed; lane missed: none"
                           % (real, type(problem).__name__, problem))
+        self.note_waiting(fleetruns, req, real)
+
+    def note_waiting(self, fleetruns, req, real):
+        """v17.9 (K8): a request for a task its sender already has waiting requests for is allowed (two requests for
+        one task are normal), with a note naming them, so a replacement can say `refiles:`. The sender's own only; never
+        the one its refiles: already names. A note that cannot be made is no refusal."""
+        try:
+            import mailnames
+            named, mine = req["named"], req["fields"]["from"]
+            if not named.get("task"):
+                return
+            folder = os.path.dirname(real)
+            named_target = req["fields"].get("refiles")
+            numbers = {i: n for n, i in (fleetruns.record_ids(self.config) or {}).items()}
+            waiting = []
+            for name in sorted(os.listdir(folder)):
+                other = mailnames.parse(name) if name.endswith(".md") else None
+                if (other is None or os.path.join(folder, name) == real or other["sender"] != mine
+                        or other["task"] != named["task"]):
+                    continue
+                rid = name[:-3]
+                if named_target and named_target.strip() in (rid, name, "R-%s" % numbers.get(rid)):
+                    continue
+                waiting.append(("R-%d %s" % (numbers[rid], rid)) if numbers.get(rid) else rid)
+        except Exception:
+            return
+        if waiting:
+            self.notes.append("You already have %s waiting for %s: %s. Two requests for one task are allowed; if this "
+                              "replaces one, add `refiles:` naming it (its number or its name), and the kit withdraws "
+                              "the old one." % ("a request" if len(waiting) == 1 else "%d requests" % len(waiting),
+                                                named["task"], "; ".join(waiting)))
 
     # ---------------------------------------------------------------- v16.8, K6: a run request withdrawn
     def withdrawn_dir(self):
@@ -1198,6 +1230,10 @@ def run(argv, stdin_text, environment):
         if r.rule == "FAIL_CLOSED":
             return 2, message("FAIL_CLOSED", ["Why: %s" % r.missed], banner(config))
         return 2, message(r.rule, ["Agent: %s   Tool: %s" % (who, payload.get("tool_name")), "Why: %s" % r.missed], banner(config))
+    notes = getattr(fence, "notes", [])
+    if notes:                # v17.9 (K8): allowed, with a note the agent reads (the CLI's documented way, on PreToolUse)
+        return 0, json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                                     "additionalContext": " ".join(notes)}})
     return 0, ""
 
 

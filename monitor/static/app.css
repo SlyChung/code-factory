@@ -1347,6 +1347,12 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-efficiency .ef-rel .good { color: var(--good); } #view-efficiency .ef-rel .bad { color: var(--bad); }
 #view-efficiency .ef-rel .ef-short { color: var(--warn, var(--muted)); }
 /* v17.8 (K1): a row whose window holds calls with no tokens: its figure is short */
+#view-efficiency .ef-taskline { width: 100%; height: 120px; display: block; }
+#view-efficiency .ef-taskpath { fill: none; stroke: var(--accent, var(--fg)); stroke-width: 0.4; vector-effect: non-scaling-stroke; }
+#view-efficiency .ef-taskpt { fill: var(--accent, var(--fg)); }
+#view-efficiency .ef-taskpt.hollow { fill: var(--bg); stroke: var(--accent, var(--fg)); stroke-width: 0.4; }
+#view-efficiency .ef-relmark { stroke: var(--muted); stroke-width: 0.3; stroke-dasharray: 1 1; vector-effect: non-scaling-stroke; }
+#view-efficiency .ef-compact { display: block; font-size: 0.8em; color: var(--muted); font-weight: normal; }
 #view-efficiency .ef-under { display: block; font-size: 0.8em; color: var(--warn, var(--bad)); font-weight: normal; }
 #view-efficiency .ef-cur td:first-child { font-weight: 700; }
 #view-efficiency .ef-spark polyline { fill: none; stroke: var(--fg); stroke-width: 1.5; vector-effect: non-scaling-stroke; }

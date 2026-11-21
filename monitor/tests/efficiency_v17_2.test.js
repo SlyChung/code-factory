@@ -162,9 +162,10 @@ test("K2: a row opens to the same columns per agent", () => {
 test("K2: the CSV holds the table as shown: its columns, numbers and no other field", () => {
   const csv = E.releaseCsv({ releases: rel() }, E.releaseInitial(), 0);
   const lines = csv.trim().split("\n");
-  assert.equal(lines[0], "release,installed,live_days,tokens_per_day,per_requirement,per_task,mail,code,tests,spec,other,rework,change");
+  assert.equal(lines[0], "release,installed,live_days,tokens_per_day,per_requirement,per_task,mail,code,tests,spec,other,rework," +
+    "did_nothing_share,change");                                    // v17.9 (K3): the wake-ups that did nothing, their share
   assert.equal(lines.length, 4);
-  assert.equal(lines[3], "v17,2026-11-05 10:00,1.96,6122,1000,4000,0.32,0.25,0.18,0.1,0.15,0.07,");
+  assert.equal(lines[3], "v17,2026-11-05 10:00,1.96,6122,1000,4000,0.32,0.25,0.18,0.1,0.15,0.07,,");
   assert.ok(!/carried|by_agent|\//.test(csv.replace(/[0-9]{4}-[0-9]{2}-[0-9]{2}/g, "")));
 });
 

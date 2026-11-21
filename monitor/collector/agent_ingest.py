@@ -55,7 +55,8 @@ PREC = {"working": 3, "waiting": 2, "idle": 1}
 EVENT_FIELDS = {
     "hello": {"session": "sid", "agent": "name", "model": "model?", "start": "flag?"},
     "state": {"session": "sid", "state": "state"},
-    "tool": {"session": "sid", "tool": "tool", "subagent": "id?", "call": "call?", "resume": "flag?", "activity": "activity?"},
+    "tool": {"session": "sid", "tool": "tool", "subagent": "id?", "call": "call?", "resume": "flag?", "activity": "activity?",
+             "did": "flag?"},     # v17.9 (K3): true when the call wrote outside handled/, sent a letter or committed
     "tool_done": {"session": "sid", "call": "call", "subagent": "id?"},
     "task": {"session": "sid", "title": "title", "done": "count", "total": "count", "subagent": "id?"},
     "context": {"session": "sid", "context_pct": "pct?", "tokens": "tokens?", "subagent": "id?",
@@ -532,7 +533,8 @@ class Fleet:
                 if not f.get("resume"):
                     rec.tool_calls.append(now)
                     self.emit("tool_call", dict({"id": rec.name, "t": self.iso(now), "tool": s.tool},
-                                                **({"activity": f["activity"]} if "activity" in f else {})))
+                                                **({"activity": f["activity"]} if "activity" in f else {}),
+                                                **({"did": True} if f.get("did") is True else {})))
             elif event == "tool_done":
                 s.running.pop(f["call"], None)
             elif event == "rate_limit":
@@ -573,7 +575,8 @@ class Fleet:
                 sub.tool_calls.append(now)
                 sub.tool_calls = [t for t in sub.tool_calls if t >= now - HISTORY_SECONDS]
                 self.emit("tool_call", dict({"id": sub.id, "t": self.iso(now), "tool": sub.tool},
-                                            **({"activity": f["activity"]} if "activity" in f else {})))
+                                            **({"activity": f["activity"]} if "activity" in f else {}),
+                                            **({"did": True} if f.get("did") is True else {})))
         elif event == "tool_done":
             sub.running.pop(f["call"], None)
         elif event == "task":

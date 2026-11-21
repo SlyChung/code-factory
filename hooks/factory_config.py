@@ -190,6 +190,13 @@ FRESH_TYPES = {
     "orchestrator": {"idle_minutes": 15, "threshold": 120000, "note_words": 150},
     "inspector": {"idle_minutes": 15, "threshold": 120000, "note_words": 150},
 }
+# v17.9 (K2): Claude Code's idle compaction, by type ([idle_compaction.<type>]) or by agent ([agents.<stem>.idle_compaction]):
+# `enabled` renders the settings' idleCompaction, `min_tokens` the env CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS; left out,
+# nothing is rendered and Claude Code's own default applies. The CLI raises a threshold under 100000 to 100000 in
+# silence (code.claude.com/docs/en/env-vars), so the kit refuses one instead.
+IDLE_COMPACT_MIN = 100000
+IDLE_COMPACTION_KEYS = ("enabled", "min_tokens")
+
 FRESH_RANGES = {"idle_minutes": (1, 1440), "threshold": (1000, 1000000), "note_words": (50, 1000)}
 
 
@@ -412,6 +419,16 @@ class Config:
         if f.get("agents") is not None and (not isinstance(f["agents"], list)
                                             or any(a not in self.agents for a in f["agents"])):
             raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every trade)" % self.path)
+        ic = data.get("idle_compaction", {}) or {}          # v17.9 (K2)
+        if not isinstance(ic, dict):
+            raise ConfigError("%s: idle_compaction is a table of [idle_compaction.<type>] tables" % self.path)
+        self.idle_compaction_types = {}
+        for kind, table in ic.items():
+            if kind not in TYPES:
+                raise ConfigError("%s: idle_compaction.%s: a table is by agent type (%s)" % (self.path, kind, ", ".join(TYPES)))
+            self.idle_compaction_types[kind] = self.idle_compaction_table(table, "idle_compaction.%s" % kind)
+        for stem, a in self.agents.items():
+            self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
         self.watch = self.section(data, "watch")             # v16.8 (K1)
         w = self.watch
         for key in ("mail_enabled", "open_enabled"):
@@ -471,6 +488,29 @@ class Config:
             if type(value) is not int or not lo <= value <= hi:
                 raise ConfigError("%s: %s.%s is a whole number from %d to %d" % (self.path, where, key, lo, hi))
         return dict(table)
+
+    def idle_compaction_table(self, table, where):
+        """v17.9 (K2): an [idle_compaction.<type>] or an agent's `idle_compaction` table, checked. -> its settings."""
+        if table is None:
+            return {}
+        if not isinstance(table, dict):
+            raise ConfigError("%s: %s is a table of %s" % (self.path, where, ", ".join(IDLE_COMPACTION_KEYS)))
+        for key, value in table.items():
+            if key not in IDLE_COMPACTION_KEYS:
+                raise ConfigError("%s: %s.%s is not a setting (%s)" % (self.path, where, key, ", ".join(IDLE_COMPACTION_KEYS)))
+            if key == "enabled" and not isinstance(value, bool):
+                raise ConfigError("%s: %s.enabled = %r: true or false" % (self.path, where, value))
+            if key == "min_tokens" and (type(value) is not int or not IDLE_COMPACT_MIN <= value <= CONTEXT_MAX):
+                raise ConfigError("%s: %s.min_tokens = %r is not a whole number from %d (the CLI's documented minimum; it "
+                                  "raises a smaller one to it in silence) to %d" % (self.path, where, value,
+                                                                                    IDLE_COMPACT_MIN, CONTEXT_MAX))
+        return dict(table)
+
+    def idle_compaction_for(self, stem, kind=None):
+        """v17.9 (K2): what factory.toml sets for the agent's idle compaction: its type's table, then its own. {} unset."""
+        a = self.agents.get(stem) or {}
+        kind = a.get("type", kind)
+        return dict(self.idle_compaction_types.get(kind, {}), **(a.get("idle_compaction") or {}))
 
     def fresh_for(self, stem):
         """v17.8 (K2): the fresh pass's numbers for one agent: its type's, then its own `fresh` table."""

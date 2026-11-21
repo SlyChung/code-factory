@@ -571,6 +571,93 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV17_9(unittest.TestCase):
+    """v17.9: the dashboard counts compactions and idle wake-ups, and a run request can replace a waiting one. Every
+    type's settings gain the PostCompact hook; the trade's, the inspector's and the millwright's charters change."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.9\n", 1)[1].split("\n## v17.8\n", 1)[0] if "\n## v17.9\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.9", "2026-11-22")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-22 factory: v17\.9 \| The dashboard counts compactions and idle wake-ups, and a "
+                               r"run request can replace a waiting one \| kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_each_part_its_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.9 section above ## v17.8")
+        for heading in ("### What v17.9 is", "### What no hook enforces", "### Defaults taken, each reversible",
+                        "### Upgrading from v17.8"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("PostCompact", "compactions.jsonl", "idle, between jobs or mid-job", "not enforcement",
+                       "`[idle_compaction.<type>]`", "100,000", "wake-up", "did nothing", "`did`", "wakeups-<day>.csv",
+                       "tokens per task done", "`refiles:`", "superseded by", "withdrawn/", "a reply", "the fence's note",
+                       "50 minutes", "what changed for the owner", "withdrawn under him", "`factory apply kit v17.9`",
+                       "`factory apply settings`", "restart", "`upgrades/v17.9.toml`", "nothing is backfilled"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+
+class TestManifestV17_9(unittest.TestCase):
+    TYPES = ("vault", "orchestrator", "inspector", "trade", "millwright")
+
+    def manifest(self):
+        with open(UPGRADES / "v17.9.toml", "rb") as h:
+            return tomllib.load(h)
+
+    def test_the_hook_for_every_type_three_charters_and_closes(self):
+        m = self.manifest()
+        self.assertEqual(m["release"], "v17.9")
+        self.assertEqual(m["closes"], [], "the kit cannot name a factory's letter: OPEN.md, Q25")
+        changes = {(c["agents"], c["path"], c["check"], c.get("event"), c["expect"]) for c in m["change"]}
+        for kind in self.TYPES:
+            self.assertIn(("type:" + kind, "{dir}/.claude/settings.json", "settings_hook", "PostCompact",
+                           "python3 {hooks}/compact_record/record.py --config {config} {stem}"), changes)
+        for kind in ("trade", "inspector", "millwright"):
+            self.assertIn(("type:" + kind, "{dir}/CLAUDE.md", "first_line", None, "@{roots}/{stem}.md"), changes)
+        self.assertEqual(len(changes), 8)
+
+    def test_a_fresh_factory_already_holds_what_v17_9_installs(self):
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-v17-9-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        root = os.path.join(tmp, "Toyworks")
+        os.makedirs(os.path.join(root, "shop"))
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
+        env.update(HOME=tmp, TZ="UTC")
+
+        def run(*args, cwd=root):
+            r = subprocess.run([str(BIN / "factory")] + list(args), cwd=cwd, env=env, capture_output=True, text=True,
+                               timeout=120, stdin=subprocess.DEVNULL)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        run("init", "--yes")
+        toml = os.path.join(root, "factory", "factory.toml")
+        with open(toml, "a") as h:
+            h.write('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
+        run("init", "--yes")
+        env["FACTORY_TOML"] = toml
+        run("new", "trade", "shop", "--dir", "shop", "--apply")
+        sys.path.insert(0, str(BIN))
+        sys.path.insert(0, str(REPO / "hooks"))
+        import factory_config
+        import fleetkit
+        config = factory_config.load(toml)
+        changes = fleetkit.expand(config, self.manifest())
+        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes}, set(self.TYPES))
+        for change in changes:
+            with self.subTest(agent=change["agent"], what=change["what"]):
+                self.assertIsNone(fleetkit.read_back(change))
+        self.assertTrue(os.path.isdir(os.path.join(config.correspondence, config.layout["runs"], "withdrawn")))
+
+
 class TestChangelogV17_8(unittest.TestCase):
     """v17.8: the long-lived agents carry less context, and the meter counts them. Every charter but the millwright's
     changes (one handoff line); the orchestrator's and the inspector's windows; a PreCompact hook for four types:
