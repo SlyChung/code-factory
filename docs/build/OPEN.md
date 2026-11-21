@@ -147,6 +147,16 @@ mail, which a kit session never reads. **Until decided (default):** `closes = []
 by hand once v17.9 is installed. **The options:** the owner gives the slug (a few lower-case words and hyphens, no
 project name), and it goes in `closes` before the tag; or it stays empty.
 
+### Q26 · Which folders Health's letters walk skips (raised by the V17.11 brief, 2026-11-21)
+
+**The gap.** The brief (K4) says the letters walk skips "what `mailboxes_now` skips: the run queue and the folders no
+agent reads". `mailboxes_now` also skips the frozen and broadcast folders, but the walk counts both in every total
+by design (`not_a_group`, pinned by `test_frozen_and_everybody_count_everywhere_but_the_matrix`), and skipping them
+would change Health's letter volumes, not only the format and stem lists. **Until decided (default):** the walk
+skips the run queue only (the cause the brief names); the frozen and broadcast folders are counted as before.
+**The options:** skip the frozen folder too (no agent reads it; the broadcast folder stays, since every agent reads
+it); skip both; or keep the default.
+
 ## Closed
 
 - **Q17 · A fixed verdict line in the inspector's letters** (raised v15, K4 → closed 2026-11-17, built in v17.3, K5):

@@ -127,10 +127,13 @@ def read_headers(path, labels=USED, form=None):
 
 def _form_of(first):
     """v15.2 (K5): a letter's header kind from its first line that is not blank: "block" (the protocol's `**From:**`
-    header block), "front matter" (a YAML block, `---`) or "other"."""
+    header block), "front matter" (a YAML block, `---`), v17.11 (K4) "other block" (a `Label:` line in another markup:
+    `From: x`, `*From:* x`, `**From**: x`) or "none" (no header: prose, a heading, nothing)."""
     if re.match(r"^\*\*[A-Za-z][A-Za-z ]*:\*\*", first or ""):
         return "block"
-    return "front matter" if (first or "") == "---" else "other"
+    if (first or "") == "---":
+        return "front matter"
+    return "other block" if re.match(r"^[*_]{0,2}[A-Za-z][A-Za-z -]{0,30}[*_]{0,2}\s*:", first or "") else "none"
 
 
 def _may_be_header(partial):

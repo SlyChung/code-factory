@@ -147,6 +147,16 @@ def groups():
     return CORE_GROUPS + ("trades", "daemons", "design", site.SITE.owner)
 
 
+FOUND = {"front matter": "YAML front matter", "other block": "another block", "none": "no header"}   # v17.11 (K4)
+
+
+def not_letters():
+    """v17.11 (K4): the folders the letters walk skips: the run queue (layout.runs; run requests carry front matter by
+    design), as mailboxes_now does. The frozen and broadcast folders stay counted in every total (not_a_group), as
+    before: which of them the walk should skip too is the owner's call (OPEN.md, Q26)."""
+    return {site.SITE.runs}
+
+
 def not_a_group():
     """Mailboxes counted in every total with no routing column: the frozen and broadcast folders."""
     return site.SITE.excluded
@@ -765,7 +775,7 @@ class HealthSource:
         if self._board is None and self.vault:
             self._board = mc.Cached(self.vault, clock=self.clock)
         brd = self._board.get() if self._board is not None else {"states": {}, "orders": {}}
-        skip = set(site.SITE.excluded) | {site.SITE.owner, self.ISSUES, "runs", HANDLED}
+        skip = set(site.SITE.excluded) | {site.SITE.owner, self.ISSUES, site.SITE.runs, HANDLED}
         out, seen = [], {}
         try:
             boxes = self._mailboxes()
@@ -1067,7 +1077,10 @@ class HealthSource:
         names = set(self.roster) | {site.SITE.owner} | set(aliases) | {b.lower() for b in boxes if b not in not_a_group()}
         known = sorted(names, key=len, reverse=True)
         letters, asks_seen, offending, misformed, bad_verdict = [], {}, [], [], []
+        skip = not_letters()
         for box in boxes:
+            if box in skip:
+                continue
             mailbox = _alias(box.lower(), aliases) if box not in not_a_group() else box
             for handled in (False, True):
                 path = os.path.join(self.root, box, *([HANDLED] if handled else []))
@@ -1103,7 +1116,8 @@ class HealthSource:
                                           stem=None if stem is None else stem[1], bad_form=bad_form))
                     if bad_form:
                         misformed.append({"d": date, "sender": sender if sender in names else UNKNOWN_SENDER, "to": mailbox,
-                                          "mail_id": name[:-3] if mailbox == site.SITE.owner else None})
+                                          "mail_id": name[:-3] if mailbox == site.SITE.owner else None,
+                                          "found": FOUND.get(form, "another block")})
                     if stem is not None and not stem[1]:
                         offending.append({"d": date, "sender": sender, "to": mailbox, "task": named["task"] if named else None,
                                           "wo": named["wo"] if named else None, "stem": stem[0],

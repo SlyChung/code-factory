@@ -674,10 +674,11 @@ class Stems(Base):
         self.assertEqual(self.days()["2026-10-11"]["badFormat"], 3)
         src = self.source()
         src.compute()
-        self.assertEqual(src.doc["formatLetters"], [
-            {"d": "2026-10-11", "sender": "orchestrator", "to": "amelia", "mail_id": "2026-10-11-orchestrator-install-done"},
-            {"d": "2026-10-11", "sender": "orchestrator", "to": "issues", "mail_id": None},
-            {"d": "2026-10-11", "sender": "pipeworks", "to": "vault", "mail_id": None}])
+        self.assertEqual(src.doc["formatLetters"], [          # v17.11 (K4): each names the header it found
+            {"d": "2026-10-11", "sender": "orchestrator", "to": "amelia", "mail_id": "2026-10-11-orchestrator-install-done",
+             "found": "YAML front matter"},
+            {"d": "2026-10-11", "sender": "orchestrator", "to": "issues", "mail_id": None, "found": "YAML front matter"},
+            {"d": "2026-10-11", "sender": "pipeworks", "to": "vault", "mail_id": None, "found": "no header"}])
         self.assertNotIn("CANARY", json.dumps(src.doc))
 
     def chore(self, tid, component):
