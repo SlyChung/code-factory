@@ -713,7 +713,7 @@ class Fence:
         sys.path[:0] = [p for p in (os.path.join(self.kit, "bin"),) if p not in sys.path]
         try:
             import fleetruns
-            req = fleetruns.parse_bytes(self.config, os.path.basename(real), text.encode("utf-8"))
+            req = fleetruns.parse_bytes(self.config, os.path.basename(real), text.encode("utf-8"), writing=True)
         except Refusal:
             raise
         except Exception as problem:

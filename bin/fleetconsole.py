@@ -135,6 +135,8 @@ def buttons(st):
     e = entry_of(st, st.preview["id"])
     if e.get("running"):
         return ["Back"]                      # claimed in running/: it is not run or denied again from here
+    if e.get("held"):
+        return ["Back", "Deny"]              # v17.10 (K2): nothing runs before what it is after
     return ["Back", "Deny"] if e["problem"] is not None else ["Back", "Run", "Deny"]
 
 
@@ -303,6 +305,9 @@ def row_spans(n, e, new, member=False):
         return lead + [("%-14s %-12s running since %s" % (e["task"] or "?", e["from"] or "?", e["running"]), "text")]
     if e["problem"] is not None:
         return lead + [("%s  " % e["id"], "text"), ("invalid: %s" % e["problem"], "invalid")]
+    if e.get("held"):                    # v17.10 (K2): held until what it is after has run with exit 0
+        return lead + [("%-14s %-12s " % (e["task"], e["from"]), "text"), ("held · %s" % e["held"], "invalid"),
+                       (" %s" % e["purpose"], "text")]
     mark = "ROOT" if e["user"] == "root" else ("sudo" if e["sudo"] else "")
     return lead + [("%-14s %-12s " % (e["task"], e["from"]), "text"), ("%-4s" % mark, "root" if mark else "text"),
                    (" %s" % e["purpose"], "text")] + ([("  %s" % (e.get("replaces") or "refiles %s" % e["refiles"]), "count")]
