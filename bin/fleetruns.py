@@ -761,6 +761,49 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
             handle.write("\n".join(header) + "\n\n" + "\n".join(lines) + "\n")
         printed.append("letter %s" % path)
         printed.append(fleetagent.poke(config, stem, None, path))
+    if not re.match(r"ran, exit 0$", verdict.split("\n")[0]):
+        printed += tell_dependents(config, rid, verdict, set(to))     # v17.10 (K4)
+    return printed
+
+
+def tell_dependents(config, rid, verdict, told):
+    """v17.10 (K4): the request failed (an exit other than 0, a check that refused it) or was denied: each waiting
+    request after it gets one letter to its sender (one per held request), naming both and the verdict, asking for the
+    next step. Never to the failed request's own sender, told already; never for a withdrawn one. -> the lines to print."""
+    import fleetagent
+    import mailnames
+    import runnumbers
+    numbers = runnumbers.numbers_by_id(config)
+    mine = label_of(config, rid, numbers)
+    folder = queue(config)
+    names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+    today, stamp = lib().letter_date(config)
+    printed = []
+    for name in names:
+        dep = name[:-3]
+        if rid not in after_ids(config, dep):
+            continue
+        named = mailnames.parse(name)
+        if named is None or named["sender"] in told or named["sender"] not in config.agents:
+            continue
+        theirs = label_of(config, dep, numbers)
+        box = os.path.join(config.correspondence, config.mailbox(named["sender"]))
+        os.makedirs(box, exist_ok=True)
+        letter = mailnames.build(today, config.owner_mailbox, "run held", task=named["task"], wo=named["wo"])
+        path, n = os.path.join(box, letter), 2
+        while os.path.lexists(path):
+            path, n = os.path.join(box, letter[:-3] + "-%d.md" % n), n + 1
+        header = ["**From:** %s" % config.owner_mailbox, "**To:** %s" % named["sender"], "**Date:** %s" % stamp,
+                  "**Subject:** %s held: %s %s" % (shown(theirs), shown(mine), short_verdict(verdict)),
+                  "**Asking for:** a reply: wait for %s's replacement, or withdraw %s" % (shown(mine), shown(theirs))]
+        body = ("%s runs after %s, which %s: %s. It stays held until %s, or a request that replaces it with `refiles:`, "
+                "runs with exit 0. Wait for that, or withdraw %s if it is no longer needed."
+                % (shown(theirs), shown(mine), "was denied" if verdict.startswith("denied") else "failed",
+                   shown(verdict.split("\n")[0][:200]), shown(mine), shown(theirs)))
+        with open(path, "x", encoding="utf-8") as handle:
+            handle.write("\n".join(header) + "\n\n" + body + "\n")
+        printed.append("letter %s" % path)
+        printed.append(fleetagent.poke(config, named["sender"], None, path))
     return printed
 
 
