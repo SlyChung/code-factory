@@ -51,7 +51,7 @@
       recomputedAt: doc.recomputed_at || null, groups: doc.groups || GROUPS, kit: kitStanding(doc.kit), store: storeLine(doc.store),
       failing: failingLines(doc.failing), vault: vaultLines(doc), noTokens: noTokenLines(doc.calls_without_tokens),
       issues: issuesLine(doc.issues), stuck: stuckLines(doc.stuck, doc.now), rulesEdits: rulesEditLines(doc.rules_edits),
-      signals: signals(doc),
+      signals: signals(doc), layout: layoutSignals(doc),        // v17.11 (K1): the summary on top, the lists last
       // v15.3 (K2): a decision note whose factory: line names a release the record never installed
       notInstalled: (doc.notInstalled || []).map(function (n) { return "a note for a release not installed: " + n.short + " (" + n.d + ")"; }) };
   }
@@ -188,6 +188,102 @@
     }));
     add("vault", "", vaultLines(doc));
     return out;
+  }
+  // ---------------------------------------------------------------- v17.11 (K1, K3): a summary on top, the long list last
+  // The owner, 11-21: one agent's 40 stuck letters opened Health on 40 red lines. Now the signals block holds the urgent
+  // lines in full (a part that keeps failing, the alarm, "not counted") and one line per other kind; a kind of several
+  // lines is summed up on top and listed in full in the page's last section. Nothing is removed, only moved and folded.
+  var FOLD_ROWS = 8;            // a list shows this many rows, then "show all N" (one edit undoes)
+  var KIND_LABEL = { stuck: "stuck", compaction: "compactions", idle: "idle compaction", watch: "the watcher",
+    issues: "issues", mailbox: "mailboxes", noTokens: "calls without tokens", verdict: "verdict lines", vault: "the vault",
+    meter: "the meter", failing: "failing" };
+  function urgent(s) {
+    return s.kind === "failing" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
+      (s.kind === "meter" && / not counted: /.test(s.text));
+  }
+  function worst(lines) {
+    return lines.some(function (l) { return l.tone === "red"; }) ? "red" : lines.some(function (l) { return l.tone === "amber"; }) ? "amber" : "";
+  }
+  function stuckRows(list, now) {
+    var texts = stuckLines(list, now);
+    return (list || []).map(function (x, i) { return { agent: x.agent, since: x.since || "", text: texts[i] }; });
+  }
+  // The stuck letters by agent, each agent's oldest first, the agent with the oldest letter first.
+  function stuckGroups(list, now) {
+    var by = {};
+    stuckRows(list, now).forEach(function (r) { (by[r.agent] = by[r.agent] || []).push(r); });
+    return Object.keys(by).map(function (a) {
+      var rows = by[a].sort(function (x, y) { return x.since < y.since ? -1 : x.since > y.since ? 1 : 0; });
+      return { agent: a, rows: rows };
+    }).sort(function (x, y) { return x.rows[0].since < y.rows[0].since ? -1 : x.rows[0].since > y.rows[0].since ? 1 : (x.agent < y.agent ? -1 : 1); });
+  }
+  function stuckSummary(list, now) {
+    var at = Date.parse(now || ""), agents = {}, oldest = null;
+    list.forEach(function (x) {
+      agents[x.agent] = true;
+      var t = Date.parse(x.since || "");
+      if (!isNaN(t) && (oldest === null || t < oldest)) oldest = t;
+    });
+    var n = Object.keys(agents).length;
+    return "stuck: " + plural(list.length, "letter", "letters") + ", " + plural(n, "agent", "agents") +
+      (oldest === null || isNaN(at) ? "" : ", the oldest " + Math.max(0, Math.floor((at - oldest) / 86400000)) + " d");
+  }
+  // -> {top: [{kind, tone, text, more?}], last: [{kind, title, rows?, groups?}]}. `more` names the last section's list.
+  function layoutSignals(doc) {
+    var all = signals(doc), top = [], order = [], by = {};
+    all.forEach(function (s) {
+      if (urgent(s)) { top.push(s); return; }
+      if (!by[s.kind]) { by[s.kind] = []; order.push(s.kind); }
+      by[s.kind].push(s);
+    });
+    var last = [];
+    order.forEach(function (k) {
+      var lines = by[k];
+      if (k === "stuck") {
+        var list = (doc.stuck || []);
+        top.push({ kind: k, tone: "red", text: stuckSummary(list, doc.now), more: k });
+        last.push({ kind: k, title: "Stuck letters, by agent, oldest first", groups: stuckGroups(list, doc.now) });
+      } else if (lines.length === 1) {
+        top.push(lines[0]);
+      } else {
+        top.push({ kind: k, tone: worst(lines), text: (KIND_LABEL[k] || k) + ": " + lines.length + " lines", more: k });
+        last.push({ kind: k, title: (KIND_LABEL[k] || k).replace(/^./, function (c) { return c.toUpperCase(); }),
+          rows: lines.map(function (l) { return { text: l.text, tone: l.tone }; }) });
+      }
+    });
+    return { top: top, last: last };
+  }
+  // K3: any list shows its first FOLD_ROWS rows and "show all N"; open, every row and "show fewer".
+  function fold(rows, open) {
+    var total = rows.length;
+    if (total <= FOLD_ROWS) return { shown: rows, total: total, more: 0, toggle: null };
+    return { shown: open ? rows : rows.slice(0, FOLD_ROWS), total: total, more: total - FOLD_ROWS,
+      toggle: open ? "show fewer" : "show all " + total };
+  }
+  // K3, the layout helper: a list's box is as tall open as folded (an open list scrolls inside it), so opening one list
+  // never moves another panel. {rows: the box's height in rows, scroll}
+  function listBox(n, open) { return { rows: Math.min(n, FOLD_ROWS), scroll: !!open && n > FOLD_ROWS }; }
+  // K3: letters that differ only by date are one row with a count, "from builders to orchestrator · 11-20 × 14", newest
+  // date shown, opening to the dates (newest first). Rows keep the order of their newest date, newest first.
+  function letterKey(l) {
+    return (l.stem ? l.stem + " from " : "from ") + l.sender + " to " + l.to + (l.task ? " · " + l.task : "") +
+      (l.wo ? " · wo-" + l.wo : "") + (l.found ? " · " + l.found : "");
+  }
+  function groupLetters(letters) {
+    var by = {}, order = [];
+    (letters || []).forEach(function (l) {
+      var k = letterKey(l);
+      if (!by[k]) { by[k] = { key: k, dates: [], mail_id: null }; order.push(k); }
+      by[k].dates.push(l.d);
+      if (l.mail_id && !by[k].mail_id) by[k].mail_id = l.mail_id;
+    });
+    return order.map(function (k) {
+      var g = by[k];
+      g.dates.sort().reverse();
+      var n = g.dates.length;
+      return { text: k + " · " + mmdd(g.dates[0]) + (n > 1 ? " × " + n : ""), count: n, dates: g.dates,
+        mail_id: n === 1 ? g.mail_id : null };
+    }).sort(function (x, y) { return x.dates[0] < y.dates[0] ? 1 : x.dates[0] > y.dates[0] ? -1 : 0; });
   }
   // v17.3, the watch addendum: the watcher's own state. A1: the day's ceiling of reports reached (red); A3: an agent
   // with no activity record while its session runs (amber, once each). [{tone, text}]
@@ -764,7 +860,7 @@
   }
   function owner() { return { mailbox: OWNER.mailbox, name: OWNER.name }; }
 
-  var api = { compactionLines: compactionLines, idleLine: idleLine, meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
+  var api = { layoutSignals: layoutSignals, fold: fold, listBox: listBox, groupLetters: groupLetters, FOLD_ROWS: FOLD_ROWS, compactionLines: compactionLines, idleLine: idleLine, meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
     prepare: prepare, windowOf: windowOf, windowLabel: windowLabel, setOf: setOf, value: value, fmt: fmt, change: change,
     niceTop: niceTop, scaleText: scaleText, tiles: tiles, headlineText: headlineText, sparkline: sparkline, columns: columns,
     xOf: xOf, badges: badges, stretches: stretches, freezes: freezes, status: status, axis: axis, series: series,

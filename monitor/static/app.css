@@ -1386,6 +1386,14 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-health .hb-sig { border-left: 3px solid var(--line2); padding: 2px 10px; margin: 0; }
 #view-health .hb-sig.amber { border-left-color: var(--wait); color: var(--wait); }
 #view-health .hb-sig.red { border-left-color: var(--bad); color: var(--bad); }
+#view-health .hb-more, #view-health .hb-fold-t, #view-health .stem-dates { background: none; border: 0; padding: 0; font: inherit; color: var(--fg); text-decoration: underline; cursor: pointer; }
+#view-health .hb-fold-t { display: block; margin: 2px 0 8px; font-size: 12px; color: var(--muted); }
+#view-health .hb-fold-rows.open { overflow-y: auto; }
+#view-health .stem-li { line-height: 1.7em; overflow-wrap: anywhere; }
+#view-health .stem-dates { color: var(--bad); text-align: left; }
+#view-health .stem-d { display: block; padding-left: 12px; color: var(--muted); }
+#view-health .hb-last h3 { font-size: 13px; margin: 10px 0 4px; }
+#view-health .hb-lasta { margin: 6px 0 2px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
 #view-efficiency .ef-tl { position: relative; height: 38px; margin-bottom: 4px; }
 #view-efficiency .ef-tick { position: absolute; top: 20px; bottom: 0; border-left: 1px dashed var(--muted); }
 #view-efficiency .ef-tick .ef-tl-l { position: absolute; left: 3px; font-family: var(--font-mono); font-size: 11px;

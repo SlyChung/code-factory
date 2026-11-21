@@ -1842,8 +1842,9 @@ test("Health: each letter from the wrong sender is listed by its name's parts; y
   await settle();
   const list = cls(ids["body-health"], "stem-list")[0];
   assert.ok(list, "the list under the row");
-  assert.match(text(list), /a work package from pipeworks to amelia · clock-t2 · 2026-10-11/);
-  assert.ok(text(list).includes("a work package from vault to pipeworks · clock-t2 · " + "wo-" + 7 + " · 2026-10-11"));
+  // v17.11 (K3): a row's date as mm-dd, the brief's "builders to orchestrator · 11-20 × 14"
+  assert.match(text(list), /a work package from pipeworks to amelia · clock-t2 · 10-11/);
+  assert.ok(text(list).includes("a work package from vault to pipeworks · clock-t2 · " + "wo-" + 7 + " · 10-11"));
   const links = list.all((n) => n.tag === "a");
   assert.deepEqual(links.map((a) => a.attrs.href), ["#/mail/2026-10-11-pipeworks-clock-t2-for-you"]);
 });
@@ -2160,4 +2161,24 @@ test("v17.3: an alarm event raises and clears the banner without a reload", asyn
   assert.match(h.ids["alarm-banner"].textContent, /5 of 9 sessions/);
   h.es().emit("alarm", null);
   assert.equal(h.ids["alarm-banner"].hidden, true);
+});
+
+// ---------------------------------------------------------------- v17.11 (K1): a summary on top, the long list last
+test("v17.11 K1: Health's section order: the summary first, the full lists last; 40 stuck letters fold at 8", async () => {
+  const health = () => { const d = healthSample();
+    d.now = "2026-10-12T12:00:00-04:00";
+    d.stuck = Array.from({ length: 40 }, (_, i) => ({ agent: "pipeworks", letter: "2026-10-0" + (i % 9 + 1) + "-vault-n" + i + ".md", pokes: 3,
+      since: "2026-10-0" + (i % 9 + 1) + "T09:00:00-04:00" }));
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/health", health });
+  await settle();
+  const body = ids["body-health"];
+  const sig = cls(body, "hb-signals")[0];
+  assert.equal(cls(sig, "hb-sig").filter((p) => /^stuck: /.test(text(p))).length, 1, "one summary line on top");
+  assert.match(text(sig), /stuck: 40 letters, 1 agent, the oldest 11 d/);
+  const sections = body.all((n) => n.tag === "section").map((n) => n.attrs["aria-label"]);
+  assert.equal(sections[sections.length - 1], "The full lists", "the long list is the page's last section");
+  const last = cls(body, "hb-last")[0];
+  assert.equal(cls(last, "hb-sig").length, 8, "8 of the agent's 40, then show all");
+  assert.match(text(last), /show all 40/);
 });
