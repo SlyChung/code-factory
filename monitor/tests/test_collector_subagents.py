@@ -275,8 +275,10 @@ class DataRule(Base):
             self.assertNotIn("prompt", fields, event)
             if event != "subagent_start":
                 self.assertNotIn("task", fields, event)
-        # tool names are names; nothing in tool/task/context can carry an argument. v1.4's activity is one of a fixed set
-        self.assertEqual(set(agent_ingest.EVENT_FIELDS["tool"]), {"session", "tool", "subagent", "call", "resume", "activity"})
+        # tool names are names; nothing in tool/task/context can carry an argument. v1.4's activity is one of a fixed set;
+        # v17.9's did is a flag (true or absent)
+        self.assertEqual(set(agent_ingest.EVENT_FIELDS["tool"]), {"session", "tool", "subagent", "call", "resume", "activity", "did"})
+        self.assertEqual(agent_ingest.EVENT_FIELDS["tool"]["did"], "flag?")
         self.assertEqual(agent_ingest.ACTIVITIES, ("mail", "spec", "code", "tests", "review", "setup", "orientation", "startup", "other"))
         self.assertEqual(set(agent_ingest.EVENT_FIELDS["tool_done"]), {"session", "call", "subagent"})
         self.assertEqual(set(agent_ingest.EVENT_FIELDS["task"]), {"session", "title", "done", "total", "subagent"})
@@ -286,7 +288,7 @@ class DataRule(Base):
         # every event and field the collector accepts (wire protocol v1.4); a new one must be added here on purpose
         self.assertEqual({e: set(f) for e, f in agent_ingest.EVENT_FIELDS.items()}, {
             "hello": {"session", "agent", "model", "start"}, "state": {"session", "state"},
-            "tool": {"session", "tool", "subagent", "call", "resume", "activity"}, "tool_done": {"session", "call", "subagent"},
+            "tool": {"session", "tool", "subagent", "call", "resume", "activity", "did"}, "tool_done": {"session", "call", "subagent"},
             "task": {"session", "title", "done", "total", "subagent"},
             "context": {"session", "context_pct", "tokens", "subagent", "context_tokens", "context_limit", "context_limit_kind",
                         "no_usage"},

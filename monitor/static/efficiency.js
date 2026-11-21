@@ -437,6 +437,34 @@
     return append(el("div"), [append(el("div", "ef-reltools"), [picker, csv]), append(el("div", "ef-scroll"), [table])]);
   }
 
+  // v17.9 (K4): weighted tokens per task done, a point a day with a task done (hollow when the day is undercounted),
+  // a dashed mark at each release
+  function taskLineNode(d) {
+    var line = E.taskLine(d);
+    if (!line.points.length) return el("p", "ef-note", "No task done in this window yet: no tokens per task to draw.");
+    var top = Math.max.apply(null, line.points.map(function (p) { return p.value; })) || 1;
+    var g = svg("svg", { viewBox: "0 0 100 40", preserveAspectRatio: "none", class: "ef-taskline", role: "img",
+                         "aria-label": "weighted tokens per task done, by day" });
+    var y = function (v) { return (38 - 34 * v / top).toFixed(2); };
+    line.marks.forEach(function (m) {
+      var x = (2 + 96 * m.x).toFixed(2);
+      g.appendChild(svg("line", { x1: x, x2: x, y1: "2", y2: "38", class: "ef-relmark" }));
+      var t = svg("title"); t.textContent = m.release + " installed " + m.day; g.lastChild.appendChild(t);
+    });
+    if (line.points.length > 1) {
+      g.appendChild(svg("polyline", { class: "ef-taskpath", points: line.points.map(function (p) {
+        return (2 + 96 * p.x).toFixed(2) + "," + y(p.value); }).join(" ") }));
+    }
+    line.points.forEach(function (p) {
+      var c = svg("circle", { cx: (2 + 96 * p.x).toFixed(2), cy: y(p.value), r: "1.2",
+                              class: p.hollow ? "ef-taskpt hollow" : "ef-taskpt" });
+      var t = svg("title"); t.textContent = p.day + ": " + E.k(p.value) + " per task" + (p.hollow ? " (undercounted)" : "");
+      c.appendChild(t);
+      g.appendChild(c);
+    });
+    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Weighted tokens per task done, by day"), g]);
+  }
+
   function tableNode(d) {
     var t = el("table", "ef-table");
     var tr = el("tr");
@@ -466,6 +494,7 @@
       name.appendChild(document.createTextNode(r.name));
       if (r.undercounted) name.appendChild(el("span", "ef-under", r.undercounted));   // v17.8 (K1)
       if (r.compactions) name.appendChild(el("span", "ef-compact", r.compactions));    // v17.9 (K1)
+      if (r.wakeups) name.appendChild(el("span", "ef-compact", r.wakeups));          // v17.9 (K3)
       var per = el("td", "ef-num", r.perReq);
       if (r.perReqTitle) per.title = r.perReqTitle;
       var mist = el("td", "ef-num", r.mistakes);
@@ -475,8 +504,9 @@
       tb.appendChild(row);
     });
     t.appendChild(tb);
-    var note = E.fleetNote(d);
-    return append(el("div"), [append(el("div", "ef-scroll"), [t]), note ? el("p", "ef-note", note) : null]);
+    var note = E.fleetNote(d), wake = E.fleetWakeups(d);             // v17.9 (K3): the fleet's wake-ups that did nothing
+    return append(el("div"), [append(el("div", "ef-scroll"), [t]), note ? el("p", "ef-note", note) : null,
+                              wake ? el("p", "ef-note", wake) : null]);
   }
 
   function modelsNode(d) {
@@ -517,7 +547,7 @@
       headlineNode(d),
       section("Where the tokens went", [append(el("div", "ef-bar-row"), [spanNode(), modeNode()]),
         S.mode === "lines" ? linesNode(d) : barsNode(d), S.activity ? drillNode(d) : null]),
-      section("By release", [releaseNode(d)]),
+      section("By release", [releaseNode(d), taskLineNode(d)]),
       section("Agents", [tableNode(d)]),
       section("Model changes and trials", modelsNode(d)),
       section("Design gaps by phase", designNode(d)),

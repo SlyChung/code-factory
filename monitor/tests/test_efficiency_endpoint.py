@@ -78,7 +78,8 @@ class Endpoint(Toy):
         kept = {(d, m) for d, m, _, _ in self.store.base_rows()}
         self.assertIn((day(8), "tasks.done"), kept)
         self.assertIn((day(10), "store.ledger_rows"), kept, "what keeping everything costs, day by day")
-        self.assertEqual(sorted(os.listdir(out)), ["base-%s.csv" % day(10), "ledger-%s.csv" % day(10)])
+        self.assertEqual(sorted(os.listdir(out)), ["base-%s.csv" % day(10), "ledger-%s.csv" % day(10),
+                                                   "wakeups-%s.csv" % day(10)])      # v17.9 (K3): the day's wake-ups
 
     def test_the_vault_the_orchestrator_and_the_inspector_are_measured_against_the_fleet(self):
         # v15 re-review: by their roster type, so the screen can say so

@@ -113,7 +113,8 @@ class EfficiencySource:
         doc = efficiency.figures(self.store.ledger_rows(), self.records, self.store.meter_samples(), tw, mw, now=now,
                                  tz=self.tz, week_start=ws if ws is not None else now - 7 * 86400.0, frm=frm, to=to,
                                  goals=self.goals(), upgrades=self.upgrades(), trials=self.trials(),
-                                 fleet=[s for s, kind in (self.args["roster"] or {}).items() if kind in FLEET_TYPES])
+                                 fleet=[s for s, kind in (self.args["roster"] or {}).items() if kind in FLEET_TYPES],
+                                 turns=self.store.turns() if hasattr(self.store, "turns") else [])
         doc["timeline"] = self.timeline()
         self.add_compactions(doc, frm, to)
         doc["weights_rows"] = self.mark_fitted(doc.get("fit") or {})

@@ -307,7 +307,7 @@ export class Controller {
     const sub = await this._sub(d.agentId);
     if (!sub) return;
     this._started(d.call, d.tool, sub.id);
-    this._emit(M.tool(d.tool, sub.id, d.call, false, this._activity(d, sub)));
+    this._emit(M.tool(d.tool, sub.id, d.call, false, this._activity(d, sub), d.did));
     if (d.todos) { sub.tasks.setTodos(d.todos); this._emitSubTask(sub); }
     else if (d.tool === 'TaskUpdate') { sub.tasks.update(d.taskId, { subject: d.subject, status: d.status }); this._emitSubTask(sub); }
   }
@@ -387,7 +387,7 @@ export class Controller {
         if (d.agentId) { await this._subTool(d); break; }   // protocol v1.2: tagged `subagent`, never the parent's
         this._setState('working');
         this._started(d.call, d.tool, undefined);
-        this._emit(M.tool(d.tool, undefined, d.call, false, this._activity(d, undefined)));
+        this._emit(M.tool(d.tool, undefined, d.call, false, this._activity(d, undefined), d.did));
         if (d.todos) { this.tasks.setTodos(d.todos); this._emitTask(); }
         else if (d.tool === 'TaskUpdate') { this.tasks.update(d.taskId, { subject: d.subject, status: d.status }); this._emitTask(); }
         break;

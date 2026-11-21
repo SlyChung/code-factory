@@ -98,3 +98,17 @@ export function classify(x, m) {
   const rules = read && (m.rules.includes(p) || m.ruleDirs.some((d) => under(p, d)));
   return { activity: ofPath(p, write, m), rules };
 }
+
+// v17.9 (K3): did the call do something a wake-up is for? A file written outside handled/, a letter or message sent,
+// a commit, merge or push. A read, a search, filing a letter (a move into handled/, the mailroom's `handled`) are
+// nothing. The path and the command are compared and dropped: only true or false leaves here.
+const SENDS = /(?:^|__)(?:send_letter|SendMessage)$/;
+const COMMITS = new RegExp(AT + 'git(?:\\s+-C\\s+\\S+)?\\s+(?:commit|merge|push)(?:\\s|$)');
+export function didSomething(x) {
+  const tool = x && x.tool;
+  if (typeof tool !== 'string') return false;
+  if (MAIL_TOOLS.has(tool) || SENDS.test(tool)) return true;
+  if (tool === 'Bash') return typeof x.command === 'string' && COMMITS.test(x.command);
+  if (WRITES.has(tool)) return isAbs(x.path) && !normalize(x.path).split('/').includes('handled');
+  return false;
+}

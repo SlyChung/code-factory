@@ -132,6 +132,31 @@
   function undercounted(share) {
     return share ? "undercounted: " + pct(share) + " of calls had no tokens" : "";
   }
+  // v17.9 (K3): the wake-ups that did nothing, beside an agent's row and for the fleet; an undercounted row shows the
+  // counts and no cost
+  function wakeText(w, whose) {
+    if (!w || !w.wakeups) return "";
+    var head = w.wakeups + (w.wakeups === 1 ? " wake-up" : " wake-ups") + " \u00b7 " + w.nothing + " did nothing \u00b7 ";
+    return head + (w.cost == null ? "cost not counted (undercounted)" : k(w.cost) + ", " + pct(w.share) + " of " + whose);
+  }
+  function fleetWakeups(doc) {
+    var f = doc && doc.wakeups && doc.wakeups.fleet;
+    return f && f.wakeups ? "Fleet: " + wakeText(f, "the tokens") : "";
+  }
+  // v17.9 (K4): weighted tokens per task done, by day: a point a day with a task done (hollow when undercounted), x in
+  // 0..1 across the days shown, and a mark at each release's day
+  function taskLine(doc) {
+    var t = (doc && doc.task_line) || {}, days = t.days || [], n = days.length;
+    var at = {};
+    days.forEach(function (d, i) { at[d.day] = n > 1 ? i / (n - 1) : 0; });
+    return { days: days.map(function (d) { return d.day; }),
+      points: days.filter(function (d) { return d.per_task != null; }).map(function (d) {
+        return { day: d.day, value: d.per_task, hollow: !!d.undercounted, x: at[d.day] };
+      }),
+      marks: (t.releases || []).filter(function (m) { return m.day in at; }).map(function (m) {
+        return { release: m.release, day: m.day, x: at[m.day] };
+      }) };
+  }
   // v17.9 (K1): the agent's compactions and fresh starts over the window, beside its row; nothing when it had none
   function compactionsText(a) {
     var c = a.compactions || 0, f = a.fresh || 0;
@@ -157,7 +182,7 @@
         perReq: k(a.per_req), perReqTitle: k(a.per_task) + " per task", rework: pct(a.rework_share),
         mistakes: a.mistakes_per_10 == null ? "—" : trim(a.mistakes_per_10.toFixed(1)) + " per 10 tasks", mistakesTitle: mistakesText(a.mistakes),
         overhead: pct(a.overhead_share), spark: (a.weeks || []).map(function (w) { return w.per_req; }),
-        undercounted: undercounted(a.undercounted), compactions: compactionsText(a) });
+        undercounted: undercounted(a.undercounted), compactions: compactionsText(a), wakeups: wakeText(a.wakeups, "its tokens") });
       if (open) {
         a.subs.forEach(function (sb) {
           out.push({ name: sb.sub, sub: true, parent: a.agent, canOpen: false, open: false, model: sb.model || "—",
@@ -165,7 +190,7 @@
             mistakes: mistakesText(sb.mistakes) || "—", mistakesTitle: "", overhead: "",
             mix: ACTIVITIES.filter(function (x) { return (sb.activities || {})[x] > 0; }).map(function (x) {
               return { activity: x, share: sb.activities[x] / (sb.weighted || 1) };
-            }), spark: [], undercounted: "", compactions: "" });
+            }), spark: [], undercounted: "", compactions: "", wakeups: "" });
         });
       }
     });
@@ -435,6 +460,7 @@
     { key: "release", label: "Release" }, { key: "installed", label: "Installed" }, { key: "live", label: "Live" },
     { key: "perDay", label: "Tokens / day" }, { key: "perReq", label: "Per requirement" }, { key: "perTask", label: "Per task done" },
     { key: "mix", label: "Mail · code · tests · spec · other" }, { key: "rework", label: "Rework" },
+    { key: "nothing", label: "Did nothing" },                       // v17.9 (K3): the wake-ups that did nothing, their share
     { key: "overhead", label: "Overhead" }, { key: "gaps", label: "Gaps per requirement" }, { key: "change", label: "Δ vs previous" }];
   var RELEASE_HIDDEN = ["overhead", "gaps"];
   function releaseInitial() { return { sort: "installed", dir: -1, open: {}, hidden: RELEASE_HIDDEN.slice() }; }
@@ -477,7 +503,7 @@
     return { release: r.release, installed: r.t0 != null ? stamp(r.t0, offsetMin) : "—",
       live: r.short ? "<1 day" : (r.days != null ? r.days.toFixed(1) + " d" : "—"),
       perDay: r.days ? k(r.weighted / r.days) : "—", perReq: k(r.per_req), perTask: k(r.per_task),
-      mix: mixText(r.by_activity), rework: pct(r.rework_share), overhead: pct(r.overhead_share),
+      mix: mixText(r.by_activity), rework: pct(r.rework_share), overhead: pct(r.overhead_share), nothing: pct(r.nothing_share),
       gaps: r.gaps_per_req == null ? "—" : r.gaps_per_req.toFixed(2),
       change: r.change == null ? "–" : (r.change > 0 ? "+" : "") + minus(Math.round(r.change * 100) + "%") };
   }
@@ -490,6 +516,7 @@
     if (key === "perTask") return r.per_task;
     if (key === "mix") return (r.by_activity || {}).mail;
     if (key === "rework") return r.rework_share;
+    if (key === "nothing") return r.nothing_share;
     if (key === "overhead") return r.overhead_share;
     if (key === "gaps") return r.gaps_per_req;
     return r.change;
@@ -529,7 +556,7 @@
     ((doc && doc.releases) || []).forEach(function (r) { byRel[r.release] = r; });
     var head = [], cols = t.columns.map(function (c) { return c.key; });
     var NAMES = { release: "release", installed: "installed", live: "live_days", perDay: "tokens_per_day",
-      perReq: "per_requirement", perTask: "per_task", rework: "rework", overhead: "overhead", gaps: "gaps_per_requirement",
+      perReq: "per_requirement", perTask: "per_task", rework: "rework", nothing: "did_nothing_share", overhead: "overhead", gaps: "gaps_per_requirement",
       change: "change" };
     cols.forEach(function (c) { if (c === "mix") head = head.concat(CSV_MIX, ["other"]); else head.push(NAMES[c]); });
     function num(x) { return x == null || !isFinite(x) ? "" : String(Math.round(x * 100) / 100); }
@@ -548,6 +575,7 @@
           CSV_MIX.forEach(function (a) { named += by[a] || 0; out.push(num(by[a] || 0)); });
           out.push(num(Math.max(0, 1 - named)));
         } else if (c === "rework") out.push(num(r.rework_share));
+        else if (c === "nothing") out.push(num(r.nothing_share));
         else if (c === "overhead") out.push(num(r.overhead_share));
         else if (c === "gaps") out.push(num(r.gaps_per_req));
         else if (c === "change") out.push(num(r.change));
@@ -557,7 +585,7 @@
     return lines.join("\n") + "\n";
   }
 
-  var api = { undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
+  var api = { wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
