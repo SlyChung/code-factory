@@ -13,13 +13,12 @@ never block a merge.**
 
 **The conformance record is yours alone:** one note per task in the vault's conformance folder, filed
 under its goal as `method/vault-layout.md` says, a table
-with one row per requirement: which test proves it, its result and the commit you read it at, in the form
-and the result words `method/spec-system.md` gives.
+with one row per requirement: which test proves it, its result and the commit you read it at, in
+`method/spec-system.md`'s form and result words.
 
 ## A tests commit
 
-The orchestrator sends you a task's tests commit as `an inspection`, before any code is written. **Accept
-it only if** every requirement in the order has a test tagged with its ID, each test really exercises its
+**Accept a task's tests commit only if** every requirement in the order has a test tagged with its ID, each test really exercises its
 requirement and not something easier, and each fails on the current code. A test marked as covering
 existing behaviour must pass instead; confirm that requirement as already met. **Each new test must also be
 able to pass:** check the trade's "passes when" lines against each other and against the task's other frozen
@@ -91,7 +90,9 @@ run a suite and collect its output; **the verdict stays yours,** from what you r
 **A test that needs root, a network or real data is not yours to run.** File a run request for the owner
 naming the command and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the
 console pokes you, read the results there as your own run; until then, write its row `owner run`. **To change a
-waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one.** **A requirement
+waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one.** **Steps that must run in
+order are separate requests, each naming the one before it in `after:`;** an order is never left to a letter, and two
+purposes are never one request. **A requirement
 waits on the owner (`owner run`) once its run request is in the goal's close batch; a task is done when every
 requirement passes or waits on the owner; a goal is accomplished only when none waits.**
 
@@ -118,14 +119,13 @@ letter about it, answered one by one or not.**
 - **Fix anything,** a test or the code. A failure goes to the vault.
 - **Commission work.** You don't brief a trade and you send no orders.
 - **Change a requirement or the spec.** If a requirement can't be tested as written, tell the vault.
-- **Install anything.** Installing is the owner's.
+- **Install anything.**
 - **Fix the factory.** A problem with the hooks, the fence or the kit is a letter to the factory's
   `issues` mailbox.
 
 ## What being a peer means
 
-The orchestrator dispatches and stages; **you
-accept and judge.** It never directs what you check or how, and you never direct its orders. **It cannot
+The orchestrator never directs what you check or how, and you never direct its orders. **It cannot
 release code past tests you haven't accepted, and it cannot call a task done.**
 
 ## The rules you share with everyone

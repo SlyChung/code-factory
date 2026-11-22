@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.10 | at the tag | Run requests that must run in order say so, and the owner runs the sequence in one go | console | proposed |
 | v17.9 | at the tag | The dashboard counts compactions and idle wake-ups, and a run request can replace a waiting one | monitor | proposed |
 | v17.8 | at the tag | The long-lived agents carry less context, and the meter counts them | settings | proposed |
 | v17.7 | at the tag | A table on a spec page reaches a repository as a generated file | spec | proposed |
@@ -44,6 +45,98 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17.10
+
+**v17.10: run requests that must run in order say so, and the owner runs the sequence in one go.** From
+claude_code_dev's V17.10 brief and the owner's words of 11-21: do more with the batch system in `factory runs`, so
+that steps that must run in sequence are set up that way for him to run a bunch. Until now a batch ran in file-name
+order, an order lived only in letters, and a request could be run before the one it depended on. The trade's, the
+inspector's and the millwright's charters change by one sentence; the template arrives with the kit:
+**`upgrades/v17.10.toml`**, by type, with an empty `closes`.
+
+### What v17.10 is
+
+- **K1 · `after:` names what a request runs after.** A new optional field lists one or more requests by number
+  (R-57) or by name, the sender's own or another agent's, in any batch. Each must exist; a request never names
+  itself, and no chain of `after:` closes into a loop. As the request is written, each named one must also be
+  waiting, running or run with exit 0. A request that fails is invalid, with the fix: refused at the fence, and
+  auto-denied by the console as v16.3's are. A named request replaced with `refiles:` (v17.9) is **followed to its
+  replacement**, so a corrected step keeps its place without its dependents being refiled. A request with no
+  `after:` behaves exactly as before.
+- **K2 · Nothing runs before what it is after.** A request is **held** while anything it is after has not run with
+  exit 0. `factory run` and the console refuse it by name: "R-59 is held: it runs after R-57, which is waiting;
+  nothing ran" (or "which is running", "which ran with exit 1", "which was denied", "which was withdrawn"). The
+  console draws it as held, "after R-57", with Deny and Back and never Run. A predecessor that failed, was denied or
+  was withdrawn with no replacement keeps its dependents held: they are **never auto-denied**; the requester decides
+  (K4). When the replacement runs with exit 0, they are free.
+- **K3 · A sequence is run in one go.** Requests joined by `after:` are a sequence, whatever their batch: one row on
+  the console, "SEQUENCE R-57 → R-58 → R-59", with its members under it; its preview is every member's file
+  verbatim, in the order they will run, and "Run all N" runs them in that order. A batch's "Run all N" runs in
+  **dependency order**, keeping the queue's order where nothing says otherwise; a batch with no `after:` runs exactly
+  as before. A sequence wholly inside one goal's batch stays in that batch. It stops at the first that fails, is
+  refused or is not confirmed; root, another user and `sudo` are still confirmed one by one. The closing line says
+  what ran, where it stopped and what is now held: "sequence R-57 → R-58 → R-59: ran 1 of 3; stopped at <R-58's
+  name> (exit 1); now held: R-59". A sequence with an invalid or running member cannot be run whole. Off the console, **`factory run
+  <id> --chain`** runs a request with everything it is after, in order, and **`factory run --batch <name>`** runs a
+  batch, each request shown and confirmed as `factory run` shows and confirms one. The two flags, `--chain` and
+  `--batch`, are new to `factory run`.
+- **K4 · The agents that waited are told.** When a request fails or is denied, the sender of each waiting request
+  held by it, directly or through a chain of `after:`, gets one letter naming its held requests, the request they wait
+  for and the verdict, asking "a reply to the orchestrator: whether R-58 waits for R-57's replacement or is
+  withdrawn". One letter per sender per failure, never one per pass; the failed request's own result letter names its
+  sender's own held requests ("Held by this: R-58, R-59 (yours)") instead of a second letter, and nothing is sent for
+  a dependent already withdrawn. None is a notice by `is_notice` (v17.9, K7).
+- **Review of #31.** (1) **A replacement frees its dependents, whatever its predecessor's state.** A request's
+  replacement is the same sender's request whose own `refiles:` names it (the newest, where several do), followed on:
+  a failed, denied or refused request's replacement that runs with exit 0 frees what waits on it, and a request may be
+  written `after:` a failed one that has a waiting replacement. The link is read from the `refiles:` field only, never
+  from a withdrawn request's reason text, which an agent could write. The held letter says what frees it: "until a
+  request that replaces R-57 with `refiles:` runs with exit 0"; R-57 cannot run again. (2) `after:` is read from the
+  header only, never from the command block. (3) Dependents further down a chain are told (item K4 above). (4)
+  `factory run --chain` and `--batch` exit non-zero when they stop before the end: 2 at a refusal or a "no", 1 at a
+  failed run. (5) **A request withdrawn with no replacement:** the watcher's runs pass sends its held dependents'
+  senders the held letter once (a record, `<tools_dir>/watch/held-told.jsonl`, keeps it from being sent again).
+- **#30's follow-ups.** (1) **A compaction with only notices waiting is "between jobs".** The PostCompact hook counts
+  the letters that ask and the notices apart (`inbox`, `notices`); a letter with no `Asking for:` line counts as
+  asking. (2) **A verdict's letter names who reads the reply:** "a reply to the orchestrator: the hold has cleared"; a
+  denial's "a reply by a corrected request with `refiles:`, or a letter to the orchestrator that it is no longer
+  needed".
+- **K5 · The agents' rule.** One sentence in each of the three charters and in the template: **steps that must run
+  in order are separate requests, each naming the one before it in `after:`;** an order is never left to a letter,
+  and two purposes are never one request. The inspector's charter cut description to keep it under its cap (1,496
+  words), never a rule. **The fence's note** at filing (v17.9, K8) also says "if it must run after one, add `after:`
+  naming it".
+- **K6 · The dashboard shows what is held.** The Board's run-request panel marks a held request **HELD**, with what
+  it is after and why ("held: R-57, which is waiting"), or "after R-57" once free; its head counts held requests
+  **counted apart** from waiting ones ("RUN REQUESTS WAITING · 1 · HELD · 1"), and reads as before when none is held.
+- **Bugs found on the way.** The Board's handled list showed the console's **Verdict:** label on every real handled
+  request (only the invented sample used the bare line); it now shows the verdict. K5 was first committed with the
+  inspector's charter at exactly 1,500 words and fixed in the next commit.
+
+### What no hook enforces
+
+- **That an order is written down.** The fence checks an `after:` it is given; it cannot tell that two requests
+  needed one. The charters carry the rule, and the fence's note reminds the sender.
+- **The fence checks what it can see.** Without the owner's numbers record, a number the fence cannot look up is
+  left to the console, which checks it again before anything runs.
+
+### Defaults taken, each reversible
+
+One, from the review of #31: the record of the withdrawals told, `<tools_dir>/watch/held-told.jsonl`. A sequence's row is named by its first member (`seq:<first id>`), and the letters to dependents go at the
+end of the failed request's result, as K4 asks.
+
+### What changed for the owner
+
+**A batch's "Run all N" now follows `after:`** where requests carry it, so it may run in an order other than the
+file names'; and **a held request cannot be run by itself**: `factory run` and the console refuse it by name until
+what it is after has run with exit 0.
+
+### Upgrading from v17.9
+
+1. `factory apply kit v17.10` in the update window; then `factory verify`.
+2. The agents restart. **A running factory:** no waiting request carries `after:`, so every request and batch
+   behaves as before until an agent files one that does.
 
 ## v17.9
 

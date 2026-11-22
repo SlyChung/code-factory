@@ -77,7 +77,11 @@
    "wo": null
   }
  ],
- "snapshot": "5a915632af8d28a7",
+ "queue_counts": {
+  "held": 0,
+  "waiting": 1
+ },
+ "snapshot": "272c477288cc25be",
  "sources": {
   "board": {
    "conformance": 5,

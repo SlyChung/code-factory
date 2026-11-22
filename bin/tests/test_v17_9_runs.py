@@ -99,7 +99,7 @@ class TheVerdictAsks(T.Console):
         code, out = self.factory("run", rid, answers="y\n")
         self.assertEqual(code, 0, out)
         fields, text = self.letter()
-        self.assertEqual(fields["Asking for"], "a reply: tell the orchestrator the hold has cleared")
+        self.assertEqual(fields["Asking for"], "a reply to the orchestrator: the hold has cleared")   # #30's follow-up 2
         self.assertFalse(self.notice(fields["Asking for"]))
         self.assertIn("Tell the orchestrator the hold has cleared.", text)
 
@@ -108,8 +108,8 @@ class TheVerdictAsks(T.Console):
         code, out = self.factory("deny", rid, "use the shared cache instead")
         self.assertEqual(code, 0, out)
         fields, text = self.letter()
-        self.assertEqual(fields["Asking for"], "a reply: a corrected request with refiles: naming this one, or a "
-                                               "letter saying it is no longer needed")
+        self.assertEqual(fields["Asking for"], "a reply by a corrected request with `refiles:`, or a letter to the "
+                                               "orchestrator that it is no longer needed")      # #30's follow-up 2
         self.assertFalse(self.notice(fields["Asking for"]))
         self.assertNotIn("the hold has cleared", text, "a denial clears no hold")
         self.assertIn("refiles:", text.split("\n\n", 1)[1])
@@ -124,7 +124,7 @@ class TheVerdictAsks(T.Console):
         with mock.patch.dict(os.environ, self.env()):
             self.assertEqual([r for r, _ in fleetruns.auto_deny(config)], [rid])
         fields, _ = self.letter()
-        self.assertTrue(fields["Asking for"].startswith("a reply: a corrected request with refiles:"), fields)
+        self.assertTrue(fields["Asking for"].startswith("a reply by a corrected request with `refiles:`"), fields)
 
     def test_the_millwright_s_run_asks_for_a_reply_to_its_letter(self):
         import fleetruns

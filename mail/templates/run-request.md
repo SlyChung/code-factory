@@ -12,6 +12,7 @@ batch: <goal>-open for an environment the goal's setup lists, <goal>-close for a
 kind: <environment, install, reinstall, test or other; delete the line if none fits>
 check: <for kind: reinstall only, a command that exits non-zero when the installer would make anything new; delete it otherwise>
 refiles: <the number (R-57) or the name of your own waiting request this one replaces: the kit withdraws it; delete the line otherwise>
+after: <the number (R-57) or the name of each request this one runs after, separated by commas: it is held until each has run with exit 0; delete the line otherwise>
 ---
 
 ```sh

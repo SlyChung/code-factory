@@ -222,7 +222,7 @@
   function queuePanel(d, day) {
     var n = el("section", "rq");
     n.setAttribute("aria-label", "Run requests waiting");
-    append(n, [el("p", "rq-k", "RUN REQUESTS WAITING · " + d.queue.length),
+    append(n, [el("p", "rq-k", B.queueHead(d)),
       el("p", "rq-note", "Run or deny each at your terminal: nothing on this page runs or changes anything.")]);
     d.queue.forEach(function (q) {
       var r = B.requestRow(q, day);
@@ -231,6 +231,8 @@
         el("span", "rq-from", r.from), el("span", "rq-p", r.purpose),
         r.root ? el("span", "rq-root", "ROOT") : el("span", "rq-user", "as " + r.user), el("span", "rq-age", r.age)]);
       row.appendChild(line);
+      if (r.held) line.insertBefore(el("span", "rq-held", "HELD"), line.firstChild);
+      if (r.after) row.appendChild(el("p", r.held ? "rq-after rq-after-held" : "rq-after", r.held || r.after));
       if (r.test) row.appendChild(el("p", "rq-test", r.test));
       var st = S.runs[r.id];
       var btn = el("button", "rq-open", st ? "Hide the request" : "Show the request");

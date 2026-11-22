@@ -526,6 +526,18 @@ Stacked on v17.8 (to go up after it merges). `upgrades/v17.9.toml`: every type's
 - [x] K8 · The fence names the sender's waiting requests.
 - [x] Release: the CHANGELOG's v17.9 entry, `upgrades/v17.9.toml`; OPEN Q25 (closes).
 
+## v17.10 · Run requests that must run in order say so, and the owner runs the sequence in one go (claude_code_dev's V17.10 brief, 2026-11-21)
+
+Stacked on v17.9 (to go up after it merges). `upgrades/v17.10.toml`: three charters.
+
+- [x] K1 · `after:` names what a request runs after: checked as written and by the console; replacements followed.
+- [x] K2 · Nothing runs before what it is after: held, refused by name; Deny and Back only.
+- [x] K3 · A sequence is run in one go; batches in dependency order; `factory run --chain` and `--batch`.
+- [x] K4 · The agents that waited are told, once per held request per failure.
+- [x] K5 · The charters' and the template's sentence; the fence's note names `after:`.
+- [x] K6 · The dashboard marks a held request and counts it apart.
+- [x] Release: the CHANGELOG's v17.10 entry, `upgrades/v17.10.toml`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

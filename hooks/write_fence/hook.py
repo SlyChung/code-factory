@@ -713,7 +713,7 @@ class Fence:
         sys.path[:0] = [p for p in (os.path.join(self.kit, "bin"),) if p not in sys.path]
         try:
             import fleetruns
-            req = fleetruns.parse_bytes(self.config, os.path.basename(real), text.encode("utf-8"))
+            req = fleetruns.parse_bytes(self.config, os.path.basename(real), text.encode("utf-8"), writing=True)
         except Refusal:
             raise
         except Exception as problem:
@@ -750,7 +750,7 @@ class Fence:
         if waiting:
             self.notes.append("You already have %s waiting for %s: %s. Two requests for one task are allowed; if this "
                               "replaces one, add `refiles:` naming it (its number or its name), and the kit withdraws "
-                              "the old one." % ("a request" if len(waiting) == 1 else "%d requests" % len(waiting),
+                              "the old one; if it must run after one, add `after:` naming it (v17.10)." % ("a request" if len(waiting) == 1 else "%d requests" % len(waiting),
                                                 named["task"], "; ".join(waiting)))
 
     # ---------------------------------------------------------------- v16.8, K6: a run request withdrawn

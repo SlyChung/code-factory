@@ -1,0 +1,29 @@
+# What the millwright installs inside v17.10's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). Run requests that must run in order say so: the trade's, the inspector's and the
+# millwright's charters change by one sentence (steps that must run in order are separate requests, each naming the
+# one before it in `after:`). The run-request template's `after:` line arrives with the kit. Agents by type only.
+release = "v17.10"
+
+# The `issues` letters this release closes, by slug. Empty (the brief).
+closes = []
+
+[[change]]
+what = "the trade reads its charter (steps that must run in order name the one before in after:) through its one import"
+agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the inspector reads its charter (steps that must run in order name the one before in after:) through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the millwright reads its charter (steps that must run in order name the one before in after:) through its one import"
+agents = "type:millwright"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"

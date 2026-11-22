@@ -215,7 +215,17 @@
     var test = q.owner_test || q.output ? "owner-run test → " + q.output + (q.notify ? " · notify " + q.notify : "") : null;
     var r = { id: q.id, task: q.task, from: q.from, purpose: q.purpose, user: q.user, root: !!q.root, age: age(q.date, day), test: test };
     if (q.number) r.number = numberLabel(q);           // v16.5: the request's number, as it is said
+    if (q.after) {                                     // v17.10 (K6): what it runs after, and what of that holds it
+      r.after = "after " + q.after.join(", ");
+      r.held = q.held && q.held.length ? "held: " + q.held.map(function (h) { return h.after + ", " + h.why; }).join("; ") : null;
+    }
     return r;
+  }
+  // v17.10 (K6): the panel's head, held requests counted apart from waiting ones; as before when none is held.
+  function queueHead(d) {
+    var c = d.queue_counts, n = (d.queue || []).length;
+    if (!c || !c.held) return "RUN REQUESTS WAITING · " + (c ? c.waiting : n);
+    return "RUN REQUESTS WAITING · " + c.waiting + " · HELD · " + c.held;
   }
   // v16.5: "R-57" for a request the owner's readers have numbered, "" for one not numbered yet.
   function numberLabel(x) { return x && x.number ? "R-" + x.number : ""; }
@@ -365,7 +375,7 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

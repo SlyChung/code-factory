@@ -70,7 +70,7 @@ class TheHook(Fixture):
         self.assertTrue(all(isinstance(l["t"], (int, float)) for l in lines))
         for secret in ("secret", "/somewhere", "s-1", "summary"):
             self.assertNotIn(secret, text, "never a path, an id or any text")
-        self.assertEqual(set(lines[0]), {"t", "agent", "type", "trigger", "inbox", "running"})
+        self.assertEqual(set(lines[0]), {"t", "agent", "type", "trigger", "inbox", "notices", "running"})
 
     def test_exit_0_on_a_missing_config_an_unwritable_record_and_a_malformed_payload(self):
         stem = self.stem_of("vault")
