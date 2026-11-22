@@ -39,6 +39,12 @@ test("the headline sparkline (14 points) clips its far day", () => {
   const P = H.prepare(days(14, 9));
   const tile = H.tiles(P, H.windowOf(P, "all")).filter((t) => t.id === "dist")[0];
   assert.ok(tile.spark.top < 500, tile.spark.top);
+  // K2.2 on the sparkline too: the clipped point sits at the top edge with its real number beside it
+  const over = tile.spark.pts.filter((p) => p.over);
+  assert.equal(over.length, 1);
+  assert.equal(over[0].y, 1);
+  assert.equal(over[0].label, "1,200");
+  assert.ok(tile.spark.pts.filter((p) => !p.over).every((p) => p.label === null));
 });
 
 test("the daily panel's two series over 7 days with one far day: clipped, judged by each day's highest value", () => {

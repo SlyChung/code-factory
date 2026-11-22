@@ -539,7 +539,11 @@
     var last = pts.length ? pts[pts.length - 1] : null;
     var lastText = last === null ? "—" : tile.scale === "pct" ? Math.round(last.v * 100) + "%" : tile.scale === "k" ? kfmt(last.v) : thousands(last.v);
     return { from: mmdd(start), to: mmdd(end), top: top, topText: scaleText(top, tile.scale), halfText: scaleText(top / 2, tile.scale),
-      pts: pts.map(function (p) { return { d: p.d, x: p.x, y: Math.max(0, Math.min(1, p.v / top)) }; }), lastText: "last " + lastText };
+      // #32's follow-up 1: a short series clips now, so a clipped point carries its real number (K2.2), as the daily panel's do
+      pts: pts.map(function (p) {
+        var m = SCALE.mark(p.v, top, function (v) { return tile.scale === "k" ? kfmt(v) : thousands(v); });
+        return { d: p.d, x: p.x, y: Math.max(0, m.y), over: m.over, label: m.label };
+      }), lastText: "last " + lastText };
   }
   function tiles(P, W) {
     var sides = changeSides(P), set = setOf(P, W.days, false);

@@ -330,6 +330,8 @@
       var d = el("span", "dot" + (i === sp.pts.length - 1 ? " last" : ""));
       css(d, "left", pct(p.x)); css(d, "top", pct(1 - p.y));
       box.appendChild(d);
+      // its real number beside it, inside the plot at the top edge (the tile's change line sits right above the plot)
+      if (p.over) box.appendChild(css(el("span", "brk sp-brk" + (p.x > 0.6 ? " sp-brk-l" : ""), p.label), "left", pct(p.x)));
     });
     append(w, [y, box, append(el("div", "sx"), [el("span", null, sp.from), el("span", null, sp.lastText), el("span", null, sp.to)])]);
     return w;
