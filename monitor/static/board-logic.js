@@ -78,7 +78,7 @@
       box.letter = h.letter;
       box.href = "#/mail/" + encodeURIComponent(h.mail_id);
     } else if (h.kind === "you" && h.source === "run") {
-      box.text = h.text;
+      box.text = cut(h.text, CUT);                      // v17.11 (K7): cut as the panel's line is
       box.sub = "run request · " + age(h.since, day);
     } else if (h.kind === "you" && h.source === "signoff") {
       var s = h.mail_id && subjectOf ? subjectOf(h.mail_id) : null;
@@ -226,6 +226,85 @@
     var c = d.queue_counts, n = (d.queue || []).length;
     if (!c || !c.held) return "RUN REQUESTS WAITING · " + (c ? c.waiting : n);
     return "RUN REQUESTS WAITING · " + c.waiting + " · HELD · " + c.held;
+  }
+  // ---------------------------------------------------------------- v17.11 (K7): run requests in one line each
+  var CUT = 60;                  // a request's purpose on its one line, cut at this many characters (one edit undoes)
+  var HANDLED_HOURS = 24;        // a failed, denied or refused request stays on the panel this long
+  function cut(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "\u2026" : s; }
+  function nowSec(now) { var t = Date.parse(now || ""); return isNaN(t) ? null : t / 1000; }
+  function agoText(t, now) {
+    var n = nowSec(now);
+    if (n === null || typeof t !== "number") return "";
+    var h = Math.max(0, Math.floor((n - t) / 3600));
+    return h >= 48 ? Math.floor(h / 24) + " d" : h + " h";
+  }
+  function isHeld(q) { return !!(q.held && q.held.length); }
+  // "Run requests waiting · 4 (2 root) · oldest 3 h", and "· 1 held" when any is held (v17.10)
+  function queueSummary(d) {
+    var q = (d && d.queue) || [], root = q.filter(function (r) { return r.root; }).length;
+    var held = q.filter(isHeld).length;
+    var ts = q.map(function (r) { return r.t; }).filter(function (t) { return typeof t === "number"; });
+    var oldest = ts.length ? Math.min.apply(null, ts) : null;
+    return "Run requests waiting \u00b7 " + q.length + (root ? " (" + root + " root)" : "") +
+      (oldest !== null ? " \u00b7 oldest " + agoText(oldest, d.now) : "") + (held ? " \u00b7 " + held + " held" : "");
+  }
+  // One request's line: its number, task, requester, ROOT or the user, its age, the purpose cut at CUT; held or after.
+  function requestLine(q, now) {
+    var r = requestRow(q, String(now || "").slice(0, 10));
+    return { id: q.id, number: r.number || q.id, task: q.task, from: q.from, who: q.root ? "ROOT" : "as " + q.user,
+      age: typeof q.t === "number" ? agoText(q.t, now) : r.age, purpose: cut(q.purpose, CUT), whole: q.purpose,
+      held: r.held || null, after: r.after || null, test: r.test };
+  }
+  function labelOf(q) { return q.number ? "R-" + q.number : q.id; }
+  // Requests in one batch (never `fix`, whose requests stand alone) or joined by after: are one row, in run order:
+  // [{kind: single | batch | sequence, title, members}]. A sequence wholly in one batch stays that batch's row.
+  function queueGroups(queue) {
+    var q = queue || [], parent = q.map(function (_, i) { return i; }), at = {};
+    q.forEach(function (r, i) { at[labelOf(r)] = i; at[r.id] = i; });
+    function find(i) { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; }
+    function join(a, b) { a = find(a); b = find(b); if (a !== b) parent[Math.max(a, b)] = Math.min(a, b); }
+    var byBatch = {}, linked = {};
+    q.forEach(function (r, i) {
+      if (r.batch && r.batch !== "fix") { if (byBatch[r.batch] !== undefined) join(byBatch[r.batch], i); else byBatch[r.batch] = i; }
+      (r.after || []).forEach(function (a) { if (at[a] !== undefined && at[a] !== i) { join(at[a], i); linked[i] = true; } });
+    });
+    var groups = [], seen = {};
+    q.forEach(function (_, i) {
+      var root = find(i);
+      if (seen[root] !== undefined) return;
+      seen[root] = groups.length;
+      groups.push(q.map(function (_, j) { return j; }).filter(function (j) { return find(j) === root; }));
+    });
+    return groups.map(function (idx) {
+      if (idx.length === 1) return { kind: "single", title: null, members: [q[idx[0]]] };
+      // run order: a member after another comes later; else the queue's order
+      var left = idx.slice(), order = [];
+      while (left.length) {
+        var next = left.filter(function (i) {
+          return !(q[i].after || []).some(function (a) { return at[a] !== undefined && left.indexOf(at[a]) !== -1 && at[a] !== i; });
+        })[0];
+        if (next === undefined) next = left[0];             // a loop the console refuses: the queue's order
+        order.push(next);
+        left.splice(left.indexOf(next), 1);
+      }
+      var members = order.map(function (i) { return q[i]; });
+      var batches = {};
+      members.forEach(function (m) { batches[m.batch || ""] = true; });
+      var one = Object.keys(batches);
+      if (one.length === 1 && one[0] && one[0] !== "fix")
+        return { kind: "batch", title: "BATCH " + one[0] + " \u00b7 " + members.length, members: members };
+      return { kind: "sequence", title: "SEQUENCE " + members.map(labelOf).join(" \u2192 "), members: members };
+    });
+  }
+  // Handled requests leave the top: the panel keeps those that failed, were denied or were refused in the last
+  // HANDLED_HOURS; the rest are a count, the full list at the foot of the Board.
+  function handledTop(handled, now) {
+    var list = handled || [], n = nowSec(now), lo = n === null ? -Infinity : n - HANDLED_HOURS * 3600;
+    var shown = list.filter(function (h) {
+      return !/^ran, exit 0$/.test(h.verdict || "") && typeof h.t === "number" && h.t >= lo;
+    });
+    var more = list.length - shown.length;
+    return { shown: shown, more: more > 0 ? more + " more handled this week" : null };
   }
   // v16.5: "R-57" for a request the owner's readers have numbered, "" for one not numbered yet.
   function numberLabel(x) { return x && x.number ? "R-" + x.number : ""; }
@@ -375,7 +454,7 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueSummary: queueSummary, requestLine: requestLine, queueGroups: queueGroups, handledTop: handledTop, cut: cut, CUT: CUT, HANDLED_HOURS: HANDLED_HOURS, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

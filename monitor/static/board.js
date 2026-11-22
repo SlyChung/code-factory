@@ -12,7 +12,7 @@
   function clear(n) { while (n.children.length) n.removeChild(n.children[n.children.length - 1]); n.textContent = ""; }
   function link(href, cls, text) { var a = el("a", cls, text); a.setAttribute("href", href); return a; }
 
-  var S = { doc: null, state: "idle", error: null, readAt: null, seq: 0, open: {}, fresh: true, want: null, ctx: null,
+  var S = { qOpen: false, gOpen: {}, doc: null, state: "idle", error: null, readAt: null, seq: 0, open: {}, fresh: true, want: null, ctx: null,
     runs: {} };   // runs: request id -> {state: "loading" | "ok" | "fail", doc, error}: the requests opened on the panel
 
   // ---------------------------------------------------------------- data
@@ -71,7 +71,7 @@
       wrap.appendChild(rows);
     }
     if (d.broken_elsewhere && d.broken_elsewhere.length) wrap.appendChild(olderBreaks(d.broken_elsewhere));
-    if ((!d.queue || !d.queue.length) && d.handled && d.handled.length) wrap.appendChild(handledList(d.handled));
+    if (d.handled && d.handled.length) wrap.appendChild(handledList(d.handled));      // v17.11 (K7): always at the foot
     wrap.appendChild(sources(d));
     if (S.state === "fail") wrap.appendChild(el("p", "bd-note bad", "Refresh failed: " + S.error + " (showing the last board read)"));
     b.appendChild(wrap);
@@ -220,44 +220,81 @@
   // `factory run <id>` does, every unusual character written out; the page offers the two commands to copy and
   // changes nothing itself: the owner runs or denies a request at a terminal, where root can ask for a password.
   function queuePanel(d, day) {
+    // v17.11 (K7): one summary line until opened; opened, one line a request, a batch or a sequence one row that opens
+    // in run order; of the handled, only the last day's failures, denials and refusals, the rest a count
     var n = el("section", "rq");
     n.setAttribute("aria-label", "Run requests waiting");
-    append(n, [el("p", "rq-k", B.queueHead(d)),
-      el("p", "rq-note", "Run or deny each at your terminal: nothing on this page runs or changes anything.")]);
-    d.queue.forEach(function (q) {
-      var r = B.requestRow(q, day);
-      var row = el("div", "rq-row");
-      var line = append(el("p", "rq-line"), [r.number ? el("span", "rq-n", r.number) : null, el("span", "bd-id", r.task),
-        el("span", "rq-from", r.from), el("span", "rq-p", r.purpose),
-        r.root ? el("span", "rq-root", "ROOT") : el("span", "rq-user", "as " + r.user), el("span", "rq-age", r.age)]);
-      row.appendChild(line);
-      if (r.held) line.insertBefore(el("span", "rq-held", "HELD"), line.firstChild);
-      if (r.after) row.appendChild(el("p", r.held ? "rq-after rq-after-held" : "rq-after", r.held || r.after));
-      if (r.test) row.appendChild(el("p", "rq-test", r.test));
-      var st = S.runs[r.id];
-      var btn = el("button", "rq-open", st ? "Hide the request" : "Show the request");
-      btn.type = "button";
-      btn.setAttribute("aria-expanded", st ? "true" : "false");
-      btn.addEventListener("click", function () { if (S.runs[r.id]) { delete S.runs[r.id]; render(); } else openRun(r.id); });
-      row.appendChild(btn);
-      if (st) row.appendChild(runView(r.id, st));
-      n.appendChild(row);
+    var head = el("button", "rq-k rq-sum", B.queueSummary(d));
+    head.type = "button";
+    head.setAttribute("aria-expanded", S.qOpen ? "true" : "false");
+    head.addEventListener("click", function () { S.qOpen = !S.qOpen; render(); });
+    n.appendChild(head);
+    if (!S.qOpen) return n;
+    n.appendChild(el("p", "rq-note", "Run or deny each at your terminal: nothing on this page runs or changes anything."));
+    B.queueGroups(d.queue).forEach(function (g) {
+      if (g.kind === "single") { n.appendChild(requestRowNode(g.members[0], d)); return; }
+      var open = !!S.gOpen[g.title];
+      var gb = el("button", "rq-group", g.title);
+      gb.type = "button";
+      gb.setAttribute("aria-expanded", open ? "true" : "false");
+      gb.addEventListener("click", function () { S.gOpen[g.title] = !S.gOpen[g.title]; render(); });
+      var box = append(el("div", "rq-grp"), [gb]);
+      if (open) g.members.forEach(function (q) { box.appendChild(requestRowNode(q, d)); });
+      n.appendChild(box);
     });
-    if (d.handled && d.handled.length) n.appendChild(handledList(d.handled));
+    var top = B.handledTop(d.handled, d.now);
+    if (top.shown.length || top.more) {
+      var hd = el("div", "rq-handled");
+      if (top.shown.length) hd.appendChild(el("p", "rq-hk", "Failed, denied or refused in the last day"));
+      top.shown.forEach(function (x) { hd.appendChild(handledItem(x)); });
+      if (top.more) {
+        var more = el("button", "rq-more", top.more);
+        more.type = "button";
+        more.addEventListener("click", function () { var t = document.getElementById("bd-handled"); if (t && t.scrollIntoView) t.scrollIntoView(); });
+        hd.appendChild(more);
+      }
+      n.appendChild(hd);
+    }
     return n;
+  }
+  // One request's one line: its number, task, requester, ROOT or the user, its age, the purpose cut at 60; held marked.
+  // The whole purpose, the test line and the file are behind "Show the request", as before.
+  function requestRowNode(q, d) {
+    var r = B.requestLine(q, d.now);
+    var row = el("div", "rq-row");
+    var p = el("span", "rq-p", r.purpose);
+    if (r.whole !== r.purpose) p.title = r.whole;
+    var line = append(el("p", "rq-line"), [r.held ? el("span", "rq-held", "HELD") : null, el("span", "rq-n", r.number),
+      el("span", "bd-id", r.task), el("span", "rq-from", r.from), q.root ? el("span", "rq-root", "ROOT") : el("span", "rq-user", r.who),
+      el("span", "rq-age", r.age), p]);
+    row.appendChild(line);
+    if (r.after) row.appendChild(el("p", r.held ? "rq-after rq-after-held" : "rq-after", r.held || r.after));
+    var st = S.runs[r.id];
+    var btn = el("button", "rq-open", st ? "Hide the request" : "Show the request");
+    btn.type = "button";
+    btn.setAttribute("aria-expanded", st ? "true" : "false");
+    btn.addEventListener("click", function () { if (S.runs[r.id]) { delete S.runs[r.id]; render(); } else openRun(r.id); });
+    row.appendChild(btn);
+    if (st) {
+      row.appendChild(el("p", "rq-whole", r.whole));
+      if (r.test) row.appendChild(el("p", "rq-test", r.test));
+      row.appendChild(runView(r.id, st));
+    }
+    return row;
+  }
+  function handledItem(x) {
+    return append(el("li"), [x.number ? el("span", "rq-n", B.numberLabel(x)) : null, el("span", "bd-id", x.task || ""),
+      el("span", "rq-from", x.from), el("span", "rq-v", x.verdict || "no verdict"), el("span", "rq-age", x.date)]);
   }
 
   // The requests handled in the last 7 days, with their verdicts: in the panel while something waits, else under the
   // tasks (review of #2: they no longer vanish with the panel).
   function handledList(handled) {
     var h = el("div", "rq-handled");
+    h.id = "bd-handled";                                 // v17.11 (K7): the full list, at the foot of the Board
     h.appendChild(el("p", "rq-hk", "Handled in the last 7 days"));
     var ul = el("ul");
-    handled.forEach(function (x) {
-      ul.appendChild(append(el("li"), [x.number ? el("span", "rq-n", B.numberLabel(x)) : null, el("span", "bd-id", x.task || ""),
-        el("span", "rq-from", x.from), el("span", "rq-v", x.verdict || "no verdict"),
-        el("span", "rq-age", x.date)]));
-    });
+    handled.forEach(function (x) { ul.appendChild(handledItem(x)); });
     h.appendChild(ul);
     return h;
   }

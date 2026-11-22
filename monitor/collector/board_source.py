@@ -275,6 +275,11 @@ def read_queue(queue, config, today, problems):
         row = request_row(req, fleetruns)
         if numbers.get(row["id"]):
             row["number"] = numbers[row["id"]]
+        row["batch"] = fleetruns.shown(req["fields"].get("batch") or "") or None     # v17.11 (K7): a batch is one row
+        try:
+            row["t"] = os.lstat(path).st_mtime                                       # v17.11 (K7): "oldest 3 h"
+        except OSError:
+            row["t"] = None
         if req["fields"].get("after"):     # v17.10 (K6): what it runs after, and what of that holds it
             row["after"] = [fleetruns.shown(fleetruns.label_of(config, a, numbers))
                             for a in fleetruns.after_ids(config, row["id"])]
@@ -299,8 +304,12 @@ def read_queue(queue, config, today, problems):
                 verdict = fleetruns.shown(first[:200])
             except Malformed:
                 pass
+            try:
+                when = os.lstat(vpath).st_mtime          # v17.11 (K7): the verdict's time, for the last day's failures
+            except OSError:
+                when = None
             done = {"id": name[:-3], "task": named["task"], "from": named["sender"], "date": named["date"],
-                    "verdict": verdict}
+                    "verdict": verdict, "t": when}
             if numbers.get(done["id"]):
                 done["number"] = numbers[done["id"]]
             handled.append(done)

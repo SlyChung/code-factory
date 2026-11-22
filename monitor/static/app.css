@@ -1231,6 +1231,12 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 /* ---------------------------------------------------------------- the run-queue panel (W4) */
 #view-board .rq { margin: 16px var(--gutter) 0; padding: 12px 16px 14px; border: 2px solid var(--wait); background: var(--row); }
 #view-board .rq-k { margin: 0; font-family: var(--font-cond); font-size: 14px; font-weight: 700; letter-spacing: .16em; color: var(--wait); }
+#view-board .rq-sum { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; letter-spacing: .06em; overflow-wrap: anywhere; }
+#view-board .rq-group { display: block; margin: 6px 0 2px; background: none; border: 0; padding: 0; font-family: var(--font-cond); font-weight: 700; font-size: 13px; letter-spacing: .08em; color: var(--fg); cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+#view-board .rq-grp { margin: 4px 0; padding-left: 10px; border-left: 2px solid var(--line2); }
+#view-board .rq-more { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); text-decoration: underline; cursor: pointer; }
+#view-board .rq-whole { margin: 4px 0 0; overflow-wrap: anywhere; }
+#view-board .rq-p { overflow: hidden; text-overflow: ellipsis; }
 #view-board .rq-note { margin: 2px 0 8px; font-size: 12.5px; color: var(--muted); }
 #view-board .rq-row { padding: 8px 0; border-top: 1px solid var(--line); }
 #view-board .rq-line { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }

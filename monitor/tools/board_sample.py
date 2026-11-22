@@ -116,6 +116,10 @@ def build_one(change=None):
                     text = h.read()
                 with open(path, "w") as h:
                     h.write(text.replace("@ROOT@", root))
+                # v17.11 (K7): a fixed time from the file's dated name (the request at 09:00, its verdict at 10:00), so
+                # the documents built from it do not depend on when the files were copied
+                day = datetime.datetime.strptime(f[:10], "%Y-%m-%d").replace(hour=10 if f.endswith(".verdict.md") else 9, tzinfo=TZ)
+                os.utime(path, (day.timestamp(), day.timestamp()))
         if change is not None:
             change(root)
         toml = os.path.join(root, "factory.toml")

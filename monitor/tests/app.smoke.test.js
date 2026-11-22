@@ -1711,11 +1711,16 @@ test("Run queue: a panel above the tasks while requests wait, one row each, root
   assert.ok(p, "the panel is there");
   const wrap = cls(bd(ids), "bd")[0];
   assert.ok(wrap.children.indexOf(p) < wrap.children.indexOf(cls(bd(ids), "bd-rows")[0]), "above the tasks");
-  assert.match(text(p), /RUN REQUESTS WAITING · 1/);
-  const row = cls(p, "rq-row")[0];
-  assert.match(text(row), /clock-t5parcelsrun the ledger's load test, which needs rootROOT2 d/);
-  assert.match(text(row), /owner-run test → clock-t5-load\.txt · notify inspector/);
-  assert.match(text(p), /Handled in the last 7 days.*clock-t2.*pipeworks.*ran, exit 0/);
+  // v17.11 (K7): one summary line until opened; opened, one line a request; the whole purpose and the test line behind
+  // "Show the request"; the handled list at the foot of the Board
+  assert.equal(text(p), "Run requests waiting · 1 (1 root) · oldest 2 d");
+  assert.equal(cls(p, "rq-row").length, 0, "closed: the summary line only");
+  cls(p, "rq-sum")[0].fire("click");
+  const row = cls(panel(ids), "rq-row")[0];
+  assert.match(text(row), /clock-t5parcelsROOT2 drun the ledger's load test, which needs root/);
+  assert.doesNotMatch(text(row), /owner-run test/, "the test line is behind Show the request");
+  assert.doesNotMatch(text(panel(ids)), /Handled in the last 7 days/);
+  assert.match(text(cls(bd(ids), "rq-handled").filter((n) => n.id === "bd-handled")[0]), /Handled in the last 7 days.*clock-t2.*pipeworks.*ran, exit 0/);
 });
 
 test("Run queue: opening a request shows it as factory run would, written out, with the two commands to copy", async () => {
@@ -1723,6 +1728,7 @@ test("Run queue: opening a request shows it as factory run would, written out, w
   const nav = { clipboard: { writeText: (s) => { copied.push(s); return Promise.resolve(); } } };
   const { ids, fetches, settle } = await boot(null, { hash: "#/board", nav });
   await settle();
+  cls(panel(ids), "rq-sum")[0].fire("click");            // v17.11 (K7): the panel opens from its summary line
   cls(panel(ids), "rq-open")[0].fire("click");
   await settle();
   assert.ok(fetches.includes("/api/runs/2026-10-28-parcels-clock-t5-load-test"));
@@ -1745,13 +1751,16 @@ test("Run queue: opening a request shows it as factory run would, written out, w
 test("Run queue: nothing on the page changes state: no POST, no button that runs or denies", async () => {
   const { ids, posts, settle } = await boot(null, { hash: "#/board", nav: { clipboard: { writeText: () => Promise.resolve() } } });
   await settle();
+  cls(panel(ids), "rq-sum")[0].fire("click");
   cls(panel(ids), "rq-open")[0].fire("click");
   await settle();
   cls(panel(ids), "rq-copy").forEach((b) => b.fire("click"));
   await settle();
   assert.equal(posts.length, 0);
   for (const b of cls(panel(ids), "rq-copy")) assert.ok(["Copy", "Copied", "Copy by hand"].includes(b.textContent), b.textContent);
-  assert.equal(panel(ids).all((n) => n.tag === "button" && /\b(run|deny)\b/i.test(n.textContent)).length, 0, "no button runs or denies");
+  // v17.11 (K7): the summary line ("Run requests waiting · …") opens the panel; it is a disclosure, not an action
+  assert.equal(panel(ids).all((n) => n.tag === "button" && !n.className.split(" ").includes("rq-sum") &&
+    /\b(run|deny)\b/i.test(n.textContent)).length, 0, "no button runs or denies");
 });
 
 test("Run queue: no panel while nothing waits, the handled list still shown; a failed read of a request says so", async () => {
@@ -1764,6 +1773,7 @@ test("Run queue: no panel while nothing waits, the handled list still shown; a f
   const runs = () => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({ error: "no such run request waiting" }) });
   const two = await boot(null, { hash: "#/board", runs });
   await two.settle();
+  cls(panel(two.ids), "rq-sum")[0].fire("click");
   cls(panel(two.ids), "rq-open")[0].fire("click");
   await two.settle();
   assert.match(text(panel(two.ids)), /Could not read the request: no such run request waiting/);
