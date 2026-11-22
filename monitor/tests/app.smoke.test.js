@@ -1327,9 +1327,14 @@ test("stage 4: the highlighted column is the peak-burn bin; hovering moves it an
   assert.ok(pk().every((l) => l === (16 / 168 * 100).toFixed(2).replace(/0+$/, "") + "%"));
   assert.match(text(card), /^Highlighted hour[^·]/);
   assert.match(text(card), /used [\d.]+% at end · \+[\d.]+ pts \([\d.]+× pace\) · vault \d+/);
-  assert.equal(card.style.right, "auto", "left of 62%: the card sits right of the column");
+  // v17.11 (K6): the readout is in its own strip, outside the plot, and never moves over it, wherever the highlight is
+  const inside = (n, p) => { for (let x = n; x; x = x.parentNode) if (x === p) return true; return false; };
+  assert.ok(!inside(card, chart), "the readout is not in the plot");
+  assert.equal(card.style.left, undefined, "no position follows the column");
   chart.fire("pointermove", { clientX: 900 });
-  assert.notEqual(card.style.right, "auto", "past 62%: the card sits left of the column");
+  assert.ok(!inside(card, chart));
+  assert.equal(card.style.left, undefined);
+  assert.equal(card.style.right, undefined);
   chart.fire("pointerleave", {});
   assert.ok(pk().every((l) => l === want));
   assert.equal(flashed(h.ids).length, 0, "History never flashes");

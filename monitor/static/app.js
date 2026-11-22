@@ -12,7 +12,6 @@
   var COPY_NOTE_MS = 2600;      // the copy result stays this long
   var HISTORY_REFRESH_MS = 5 * 60000; // a long Lanes span is re-read from /api/history this often
   var HISTORY_VIEW_MS = 60000;        // the History view, following live, re-reads and redraws this often
-  var READOUT_FLIP_PCT = 62;          // the readout card sits left of the column past this much of the width
   var MAIL_HINT = "Copies title, sender and body as Markdown";
   var EVENT_NAMES = ["agent", "agent_removed", "tool_call", "usage", "mail", "sources", "board", "alarm", "mail_edges"];   // alarm: v17.3 // ping is a comment line; sources: collector README; board: v16.6
 
@@ -1157,13 +1156,15 @@
     // (the re-review: inside it, their labels sat on the chart's own)
     h.tl = el("div", "htl");
     var tlrow = append(el("div", "hrow htlrow"), [el("div"), h.tl, el("div")]);
-    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.projL, h.brk, h.rd]));
+    append(h.chart, h.hg.concat([h.gvC, h.pkC, h.svg]).concat(h.yl).concat([h.resets, h.nowMk, h.projL, h.brk]));
+    // v17.11 (K6): the readout in a strip of its own above the plot (under it on a phone), never over the lines
+    h.plot = append(el("div", "hplot"), [h.rd, h.chart]);
     h.sUsed = el("b"); h.sNeed = el("b"); h.s3 = el("b"); h.sProj = el("b");
     h.projRow = append(el("span"), [document.createTextNode("projects "), h.sProj, document.createTextNode(" at reset")]);
     var ssum = append(el("div", "hssum"), [el("span", "hk", "In this span"), append(el("span"), [document.createTextNode("used "), h.sUsed]),
       append(el("span"), [document.createTextNode("needed from now "), h.sNeed]), append(el("span"), [document.createTextNode("last 3 h "), h.s3]),
       h.projRow]);
-    append(urow, [lab, h.chart, ssum]);
+    append(urow, [lab, h.plot, ssum]);
     // row 2: burn per bin
     var brow = el("div", "hrow brow");
     h.burnK = el("span", "hk"); h.burnS = el("span", "hsub");
@@ -1485,9 +1486,6 @@
     setText(h.rdK, hover ? "Highlighted " + L.binWords(d.bin_minutes) : "Highlighted " + L.binWords(d.bin_minutes) + " \u00b7 peak burn");
     setText(h.rdB, ro.range);
     setText(h.rdT, hover ? ro.hoverText : ro.peakText);
-    var edge = (i + 1) / n * 100;
-    if (edge > READOUT_FLIP_PCT) { setStyle(h.rd, "left", "auto"); setStyle(h.rd, "right", "calc(" + r2(100 - i / n * 100) + "% + 10px)"); }
-    else { setStyle(h.rd, "right", "auto"); setStyle(h.rd, "left", "calc(" + r2(edge) + "% + 10px)"); }
   }
 
   // ---------------------------------------------------------------- Mail

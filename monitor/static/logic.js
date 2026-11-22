@@ -1438,7 +1438,17 @@
     return out.join(" \u00b7 ");
   }
 
-  var api = { replyBox: replyBox, replyCount: replyCount, replyRequest: replyRequest, replyResult: replyResult, laneLine: laneLine, configure: configure, owner: owner, VIEWS: VIEWS, BAR: BAR, START: START, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
+  // v17.11 (K6): the usage chart's readout leaves the plot. It sits in a strip of its own above the plot (under it below
+  // 720 px), never over the usage line, the pace line or the projection; a thin marker shows the hour it describes.
+  // The layout helper: plot {x, y, w, h} in px, the highlighted bin i of n, the page's width.
+  var READOUT_STRIP = 46, READOUT_PHONE = 720;
+  function readoutLayout(plot, i, n, width) {
+    var phone = width < READOUT_PHONE;
+    var box = phone ? { x: plot.x, y: plot.y + plot.h, w: plot.w, h: READOUT_STRIP }
+      : { x: plot.x, y: plot.y - READOUT_STRIP, w: plot.w, h: READOUT_STRIP };
+    return { where: phone ? "below" : "above", readout: box, marker: { x: plot.x + (i + 0.5) / n * plot.w } };
+  }
+  var api = { readoutLayout: readoutLayout, replyBox: replyBox, replyCount: replyCount, replyRequest: replyRequest, replyResult: replyResult, laneLine: laneLine, configure: configure, owner: owner, VIEWS: VIEWS, BAR: BAR, START: START, parseRoute: parseRoute, taskOf: taskOf, formatClock: formatClock, pageTitle: pageTitle,
     STATES: STATES, STALE_MS: STALE_MS, WINDOW_MS: WINDOW_MS, PACE_TOLERANCE: PACE_TOLERANCE,
     displayState: displayState, sections: sections, counts: counts, runningOf: runningOf, longRun: longRun,
     formatTokens: formatTokens, contextOf: contextOf,
