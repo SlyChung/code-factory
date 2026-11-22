@@ -878,7 +878,12 @@ class HealthEndpointTest(unittest.TestCase):
         self.assertEqual((d["wos"][0]["a"], d["wos"][0]["b"]), ("2026-09-29", "2026-09-30"))
         self.assertEqual((d["sample"], d["recomputed_at"]), (True, "2026-10-12T03:00:00-04:00"))
         # every other field of every day is the sample's own; only no-record days (0 open, 0 oldest) read null
+        tenfold = [r["d"] for r in raw["days"] if r.get("wd") and not r.get("today")][-serve_sample.V17_11_OUTLIER]
         for a, b in zip(raw["days"], d["days"]):
+            if a["d"] == tenfold:      # v17.11 (K8): the one day of ten times the median day's letter files
+                wd = sorted(r["files"] for r in raw["days"] if r.get("wd") and not r.get("today"))
+                self.assertEqual(b["files"], 10 * wd[len(wd) // 2])
+                continue
             none = a["open"] == 0 and a["oldest"] == 0
             self.assertEqual((b["open"], b["oldest"]), (None, None) if none else (a["open"], a["oldest"]), a["d"])
             self.assertEqual({k: v for k, v in b.items() if k not in ("d", "open", "oldest")},
@@ -1008,3 +1013,57 @@ class PortInUseTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class V17_11Sample(ServeSampleTest):
+    """v17.11 (K8): the sample shows every item: a tenfold day, 40 stuck letters for one agent, 30 wrong-format rows (the
+    run queue no longer among them), a batch of five requests with one held and a sequence beside it, 40 handled with
+    three failures in the last day; #30's follow-up 3: compactions of each mark and a day of wake-ups that did nothing."""
+
+    def doc(self, path):
+        st, body = self.get(path)
+        self.assertEqual(st, 200, body[:200])
+        return json.loads(body)
+
+    def test_health(self):
+        d = self.doc("/api/health")
+        files = sorted(r["files"] for r in d["days"] if r.get("wd") and not r.get("today"))
+        rest = files[:-1]
+        self.assertGreaterEqual(files[-1], 9 * rest[len(rest) // 2], "a day of ten times the median day's files")
+        self.assertEqual(len(d["stuck"]), 40)
+        self.assertEqual(len({s["agent"] for s in d["stuck"]}), 1)
+        self.assertEqual(len(d["formatLetters"]), 30)
+        self.assertNotIn("runs", {r["to"] for r in d["formatLetters"]})
+        self.assertTrue({"YAML front matter", "no header"} <= {r["found"] for r in d["formatLetters"]})
+        marks = {k for r in d["compactions"] for k in ("idle", "between", "mid") if r[k]}
+        self.assertEqual(marks, {"idle", "between", "mid"})
+
+    def test_board(self):
+        d = self.doc("/api/board")
+        batches = {}
+        for q in d["queue"]:
+            batches.setdefault(q.get("batch"), []).append(q)
+        self.assertIn(5, [len(v) for k, v in batches.items() if k and k != "fix"])
+        self.assertEqual(sum(1 for q in d["queue"] if q.get("held")), 1)
+        self.assertTrue(any(q.get("after") and q.get("batch") != next(
+            (p.get("batch") for p in d["queue"] if ("R-%d" % p.get("number", 0)) in q["after"]), None) for q in d["queue"]),
+            "a sequence across batches")
+        self.assertGreaterEqual(len(d["handled"]), 40)
+        recent = [h for h in d["handled"] if not h["verdict"].startswith("ran, exit 0")]
+        self.assertEqual(len(recent), 3)
+
+    def test_devices_shows_the_phone_route(self):
+        d = self.doc("/api/devices")
+        self.assertEqual(d["devices"], [])
+        self.assertEqual(set(d["route"]), {"public_host", "port"})
+        self.assertIsNone(d["route"]["public_host"])
+
+    def test_efficiency_wakeups(self):
+        d = self.doc("/api/efficiency")
+        w = d["wakeups"]["fleet"]
+        self.assertGreater(w["wakeups"], 0)
+        self.assertEqual(round(w["nothing"] * 3 / w["wakeups"]), 1, "a third did nothing")
+
+
+for _name in [n for n in dir(ServeSampleTest) if n.startswith("test_")]:
+    setattr(V17_11Sample, _name, None)

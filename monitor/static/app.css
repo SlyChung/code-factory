@@ -511,7 +511,8 @@ main { padding: 0; }
   #view-history .hrow { grid-template-columns: 96px minmax(0, 1fr); column-gap: 10px; }
   #view-history .hssum, #view-history .hshare, #view-history .hcolh { display: none; }
   #view-history .urow .hlab { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-bottom: 10px; }
-  #view-history .urow .hchart { grid-column: 1 / -1; height: 190px; }
+  #view-history .urow .hplot { grid-column: 1 / -1; }      /* v17.11 (K6): the plot and its readout strip span the row */
+  #view-history .urow .hchart { height: 190px; }
   #view-history .brow .hlab { display: none; }
   #view-history .brow .hburn { grid-column: 1 / -1; }
   #view-history .haxisrow > div:first-child { display: none; }
@@ -1305,6 +1306,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-efficiency .ef-day { display: flex; flex-direction: column; align-items: center; min-width: 38px; flex: 1 0 38px; height: 100%; }
 #view-efficiency .ef-col { position: relative; flex: 1; width: 100%; }
 #view-efficiency .ef-brk { position: absolute; top: 0; left: 50%; transform: translate(-50%, -100%); padding: 0 2px; font-family: var(--font-mono); font-size: 10px; color: var(--fg); border-bottom: 2px double var(--fg); white-space: nowrap; pointer-events: none; }
+#view-efficiency .ef-brk-l { transform: translate(-50%, 0); z-index: 2; }
 #view-efficiency .ef-full { background: none; border: 1px solid var(--line2); padding: 0 6px; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; margin: 0 0 6px; }
 #view-efficiency .ef-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column-reverse;
   border-radius: 3px 3px 0 0; overflow: hidden; }

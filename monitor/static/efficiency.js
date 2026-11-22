@@ -111,17 +111,21 @@
   // v16.1 (K2): a bar a day, its height the day's weighted tokens on one scale for the span, its segments the day's
   // activities; a y axis in tokens; a line in words above (today, or the day under the pointer); the legend only what
   // the span holds.
+  // v17.11 (K2): the chart's "full scale" switch, shown while a day is over the top or the switch is on; it lasts for as
+  // long as the page is open, and holds for the bars and the lines alike
+  function fullSwitch(clipped) {
+    if (!clipped && !S.full) return null;
+    var sw = el("button", "ef-full", S.full ? "fitted scale" : "full scale");
+    sw.type = "button";
+    sw.setAttribute("aria-pressed", S.full ? "true" : "false");
+    sw.addEventListener("click", function () { S.full = !S.full; render(); });
+    return sw;
+  }
   function barsNode(d) {
     var c = E.chart(d, todayDay(), S.full), list = c.bars;
     if (!list.length) return el("p", "ef-note", "No tokens recorded yet.");
     var words = el("p", "ef-tw", c.headline);
-    var sw = null;
-    if (c.clipped || S.full) {             // v17.11 (K2): the chart's "full scale" switch, for as long as the page is open
-      sw = el("button", "ef-full", S.full ? "fitted scale" : "full scale");
-      sw.type = "button";
-      sw.setAttribute("aria-pressed", S.full ? "true" : "false");
-      sw.addEventListener("click", function () { S.full = !S.full; render(); });
-    }
+    var sw = fullSwitch(c.clipped);
     words.setAttribute("aria-live", "polite");
     var plot = el("div", "ef-plot");
     var axis = el("div", "ef-axis");
@@ -216,8 +220,9 @@
   // double-click isolates one), its "by agent" or a click on a line opens the drill-down; a day's hover fills the line
   // in words above, every activity's value largest first
   function linesNode(d) {
-    var today = todayDay(), c = E.lines(d, today, S.hidden, S.showTotal);
+    var today = todayDay(), c = E.lines(d, today, S.hidden, S.showTotal, S.full);
     if (c.empty) return el("p", "ef-note", "No tokens recorded yet.");
+    var sw = fullSwitch(c.clipped);                       // v17.11 (K2)
     var words = el("p", "ef-tw", E.dayText(d, today, today));
     words.setAttribute("aria-live", "polite");
     var plot = el("div", "ef-plot");
@@ -263,6 +268,17 @@
       });
     });
     area.insertBefore(g, area.firstChild);
+    // v17.11 (K2): a day over the top: one break mark at the edge with its highest real number
+    var over = {};
+    c.series.concat(c.showTotal ? [c.total] : []).forEach(function (sr) {
+      if (sr.hidden) return;
+      sr.points.forEach(function (p) { if (p.over && (!over[p.day] || p.value > over[p.day].value)) over[p.day] = p; });
+    });
+    Object.keys(over).forEach(function (day) {
+      var b = el("span", "ef-brk ef-brk-l", over[day].label);
+      b.style.left = over[day].x.toFixed(2) + "%";
+      area.appendChild(b);
+    });
     var cols = el("div", "ef-lcols");
     var b0 = body(), n = c.total.points.length, step = E.labelStep(n, ((b0 && b0.clientWidth) || 0) - 44);
     c.total.points.forEach(function (p, i) {
@@ -303,7 +319,7 @@
     tot.title = "Click to draw the day's total (its value is always in the line above)";
     tot.addEventListener("click", function () { S.showTotal = !S.showTotal; render(); });
     key.appendChild(append(el("span", "ef-lki"), [tot]));
-    return append(el("div"), [words, plot, key]);
+    return append(el("div"), [words, sw, plot, key]);
   }
 
   // v17.2 (K1): "<activity>, by agent": a bar per agent (its tokens, its share; ▸ its subagents) and a line a day for the

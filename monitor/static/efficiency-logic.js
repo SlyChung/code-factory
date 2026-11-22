@@ -362,29 +362,35 @@
     if (!n || !points[n - 1].hollow) return { solid: points, tail: [] };
     return { solid: points.slice(0, n - 1), tail: points.slice(Math.max(0, n - 2)) };
   }
-  function lines(doc, today, hidden, showTotal) {
+  function lines(doc, today, hidden, showTotal, full) {
     var days = (doc && doc.days) || [], hid = hidden || {};
     var c = chart(doc, today), present = c.legend.map(function (l) { return l.activity; });
     var sum = function (by) { return ACTIVITIES.reduce(function (n, a) { return n + (by[a] > 0 ? by[a] : 0); }, 0); };
     var shown = present.filter(function (a) { return !hid[a]; });
     if (!shown.length) shown = present;
-    var max = 0;
+    var max = 0, peaks = [];
     days.forEach(function (d) {
-      var by = d.by || {};
-      shown.forEach(function (a) { max = Math.max(max, by[a] || 0); });
-      if (showTotal) max = Math.max(max, sum(by));
+      var by = d.by || {}, peak = 0;
+      shown.forEach(function (a) { peak = Math.max(peak, by[a] || 0); });
+      if (showTotal) peak = Math.max(peak, sum(by));
+      peaks.push(peak);
+      max = Math.max(max, peak);
     });
-    var ax = axisOf(max), top = max > 0 ? ax.top : c.top;
+    // v17.11 (K2): one outlier does not set the scale: the rule over each day's highest line shown
+    var scaled = SCALE.ceiling(peaks, function (m) { var n = niceTop(m); return n.step * n.n; }, full);
+    var ax = axisOf(scaled.top), top = max > 0 ? ax.top : c.top;
     function pts(get) {
       var p = days.map(function (d, i) {
-        var v = get(d.by || {});
-        return { day: d.day, value: v, x: xAt(i, days.length), y: top ? v / top * 100 : 0, hollow: d.day === today };
+        var v = get(d.by || {}), m = SCALE.mark(v, top, k);
+        return { day: d.day, value: v, x: xAt(i, days.length), y: m.y * 100, over: m.over, label: m.label,
+          hollow: d.day === today };
       });
       var sp = splitToday(p);
       return { points: p, solid: sp.solid, tail: sp.tail };
     }
     var total = pts(sum);
     return { top: top, ticks: max > 0 ? ax.ticks : c.ticks, empty: !days.length, legend: c.legend, showTotal: !!showTotal,
+      clipped: scaled.clipped,
       series: present.map(function (a) {
         var p = pts(function (by) { return by[a] || 0; });
         return { activity: a, cls: "a-" + a + (a === "rework" ? " danger" : ""), hidden: !!hid[a],

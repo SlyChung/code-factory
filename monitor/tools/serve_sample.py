@@ -521,6 +521,103 @@ def load_health(path=HEALTH_SAMPLE):
     doc["sample"] = True
     doc["recomputed_at"] = HEALTH_RECOMPUTED
     doc["sources"] = {"mail": {"ok": True, "unknown_moves": 0}}
+    return v17_11_health(doc)
+
+
+V17_11_OUTLIER = 6      # v17.11 (K8): the sixth-last working day has ten times the median day's files (K2's ceiling)
+HEALTH_NOW = "2026-10-12T12:00:00-04:00"
+
+
+def v17_11_health(doc):
+    """v17.11 (K8), SYNTHETIC: what the release's Health items need to be looked at without a factory. A day of ten
+    times the letter files (K2); 40 stuck letters for one agent (K1); 30 wrong-format rows, letters only, with the
+    header each one found (K3, K4); #30's follow-up 3: an idle, a between-jobs and a mid-job compaction, and each
+    agent's idle compaction as its settings render it."""
+    names = [n for n, _ in sample_roster()]
+    trade, other, orch = names[3 % len(names)], names[4 % len(names)], names[1 % len(names)]
+    wd = [r for r in doc["days"] if r.get("wd") and not r.get("today")]
+    if len(wd) > V17_11_OUTLIER:
+        median = sorted(r["files"] for r in wd)[len(wd) // 2]
+        day = wd[-V17_11_OUTLIER]
+        day["dist"] = round(day["dist"] * 10 * median / max(1, day["files"]))
+        day["files"] = 10 * median
+    doc.setdefault("now", HEALTH_NOW)
+    noon = datetime.datetime.fromisoformat(HEALTH_NOW)
+    doc["stuck"] = [{"agent": trade, "letter": "2026-10-%02d-%s-clock-t%d-note-%d.md" % (1 + i % 9, orch, 2 + i % 7, i),
+                     "pokes": 3, "since": (noon - datetime.timedelta(hours=12 + i * 9)).isoformat()} for i in range(40)]
+    rows = []
+    for i in range(30):
+        day = "2026-10-%02d" % (12 - i % 10)
+        sender, to, found = ((trade, orch, "YAML front matter") if i % 5 else (other, names[0], "no header"))
+        rows.append({"d": day, "sender": sender, "to": to, "mail_id": None, "found": found})
+    doc["formatLetters"] = sorted(rows, key=lambda r: r["d"], reverse=True)
+    doc["compactions"] = [
+        {"day": "2026-10-12", "agent": names[0], "idle": 1, "between": 1, "mid": 1, "fresh": 1,
+         "mid_at": [{"at": "10:41", "before": 182000, "after": 64000}]},
+        {"day": "2026-10-11", "agent": orch, "idle": 0, "between": 2, "mid": 0, "fresh": 0, "mid_at": []}]
+    doc["idle_compaction"] = [{"agent": names[0], "enabled": True, "min_tokens": 150000},
+                              {"agent": orch, "enabled": None, "min_tokens": None}]
+    return doc
+
+
+def v17_11_board(doc):
+    """v17.11 (K8), SYNTHETIC: the Board's run requests as K7 draws them: a batch of five with one held, a sequence of
+    two across batches, and 40 handled this week, three of them failed, denied or refused in the last day."""
+    now = datetime.datetime.fromisoformat(doc["now"]).timestamp()
+    base = doc["queue"][0] if doc.get("queue") else {}
+
+    def req(n, slug, batch, frm, purpose, hours, after=None, held=None, root=False):
+        r = dict(base, id="2026-10-30-%s-clock-t6-%s" % (frm, slug), task="clock-t6", wo=None, **{"from": frm},
+                 purpose=purpose, user="root" if root else "amelia", root=root, date="2026-10-30", output=None,
+                 notify=None, owner_test=False, batch=batch, t=now - hours * 3600, number=n)
+        if after:
+            r["after"], r["held"] = after, held or []
+        return r
+    extra = [req(61, "migrate", "clock-g2-tidy", "pipeworks", "migrate the ledger's tables to the new key", 5, root=True),
+             req(62, "reindex", "clock-g2-tidy", "pipeworks", "reindex the store after the migration", 5, after=["R-61"],
+                 held=[{"after": "R-61", "why": "which is waiting"}]),
+             req(63, "vacuum", "clock-g2-tidy", "parcels", "vacuum the ledger's database", 4),
+             req(64, "warm", "clock-g2-tidy", "parcels", "warm the read cache for the morning batch", 4),
+             req(65, "report", "clock-g2-tidy", "pipeworks", "write the close report from the ledger's figures for the "
+                 "inspector and attach the load test's results", 3),
+             req(66, "seed", "fix", "parcels", "seed the test clock", 2),
+             req(67, "replay", "clock-g3-open", "parcels", "replay last week's ticks against the seeded clock", 1,
+                 after=["R-66"], held=[{"after": "R-66", "why": "which is waiting"}])]
+    # one held in the batch: R-62 is after R-61, which waits in the same batch and runs first
+    extra[6]["held"] = []          # the sequence's second step: listed after its first, free once it has run
+    doc["queue"] = list(doc.get("queue") or []) + extra
+    held = sum(1 for q in doc["queue"] if q.get("held"))
+    doc["queue_counts"] = {"waiting": len(doc["queue"]) - held, "held": held}
+    handled = list(doc.get("handled") or [])
+    for i in range(40):
+        verdict = {2: "ran, exit 1", 5: "denied: not now, the store is busy", 9: "refused: its check failed"}.get(i, "ran, exit 0")
+        handled.append({"id": "2026-10-%02d-pipeworks-clock-t3-step-%d" % (30 - i // 8, i), "task": "clock-t3",
+                        "from": "pipeworks" if i % 2 else "parcels", "date": "2026-10-%02d" % (30 - i // 8),
+                        "verdict": verdict, "t": now - (1 + i) * 3600 * (1 if i < 10 else 4), "number": 20 + i})
+    doc["handled"] = handled
+    return doc
+
+
+def v17_11_efficiency(doc):
+    """v17.11 (K8), SYNTHETIC: a day of ten times the tokens (K2's ceiling) and #30's follow-up 3: wake-ups, a third of
+    which did nothing."""
+    days = doc.get("days") or []
+    if len(days) > 8:
+        d = days[-6]
+        d["by"] = {k: v * 10 for k, v in (d.get("by") or {}).items()}
+    agents = doc.get("agents") or []
+    fleet = {"wakeups": 0, "nothing": 0, "cost": 0, "share": None}
+    out = {}
+    for i, a in enumerate(agents):
+        w = 9 + 3 * i
+        n = w // 3
+        cost = 40000 * n
+        out[a["agent"]] = {"wakeups": w, "nothing": n, "cost": cost, "share": round(cost / max(1, a.get("weighted") or 1), 3)}
+        a["wakeups"] = out[a["agent"]]
+        fleet["wakeups"] += w
+        fleet["nothing"] += n
+        fleet["cost"] += cost
+    doc["wakeups"] = {"agents": out, "fleet": fleet}
     return doc
 
 
@@ -955,6 +1052,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             code, doc = self.server.health_doc(urlsplit(self.path).query)
             return self._send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
+        if path == "/api/devices":           # v17.11 (K8): Health's Devices panel, with no device and K5's phone route
+            doc = {"now": time.time(), "devices": [], "route": {"public_host": None, "port": self.server.server_address[1]}}
+            return self._send(200, json.dumps(doc).encode("utf-8"), "application/json; charset=utf-8", head)
+        if path == "/api/board":             # v17.11 (K8): the board sample, with the release's run requests laid over
+            with open(os.path.join(SAMPLE_BOARD, "sample-board.json"), "rb") as f:
+                doc = v17_11_board(json.loads(f.read().decode("utf-8")))
+            return self._send(200, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", head)
         if path in ("/api/board", "/api/roadmap", "/api/design"):     # v17.2: design, the board sample's gaps variant
             with open(os.path.join(SAMPLE_BOARD, "sample-%s.json" % path[len("/api/"):]), "rb") as f:
                 return self._send(200, f.read(), "application/json; charset=utf-8", head)
@@ -1106,8 +1210,10 @@ class Server(ThreadingHTTPServer):
         return self._routes.doc(query)
 
     def efficiency_doc(self, query):
-        """GET /api/efficiency from the SYNTHETIC sample ledger (sample_efficiency): the collector's own document."""
-        return self.efficiency().doc(query)
+        """GET /api/efficiency from the SYNTHETIC sample ledger (sample_efficiency): the collector's own document, with
+        v17.11's (K8) wake-ups and its tenfold day laid over."""
+        code, doc = self.efficiency().doc(query)
+        return code, (v17_11_efficiency(doc) if code == 200 else doc)
 
     def history_doc(self, query):
         """GET /api/history from the in-memory sample history: the collector's own query code. from=all starts at the

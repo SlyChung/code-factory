@@ -83,3 +83,18 @@ test("Efficiency's daily chart: the outlier day's bar stops at the top with its 
   assert.equal(full.bars[17].over, false);
   assert.ok(full.top >= 4000000);
 });
+
+test("Efficiency's lines: the outlier day is clipped, its points over the top marked with their number; full scale as before", () => {
+  const days = Array.from({ length: 30 }, (_, i) => ({ day: "2026-10-" + String(i + 1).padStart(2, "0"),
+    by: { code: i === 17 ? 4000000 : 100000 + (i * 3700) % 190000, tests: i === 17 ? 2000000 : 50000 } }));
+  const l = E.lines({ days }, "2026-10-30", {}, false);
+  assert.ok(l.top < 1000000, l.top);
+  const code = l.series.filter((s) => s.activity === "code")[0];
+  const p = code.points[17];
+  assert.deepEqual([p.y, p.over, p.label], [100, true, "4M"]);
+  assert.equal(code.points[3].over, false);
+  const full = E.lines({ days }, "2026-10-30", {}, false, true);
+  assert.ok(full.top >= 4000000);
+  assert.equal(full.series.filter((s) => s.activity === "code")[0].points[17].over, false);
+  assert.equal(l.clipped, true);
+});
