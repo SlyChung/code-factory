@@ -80,7 +80,8 @@ fail() {
 serve_line() {
     local serve host port
     serve="$(python3 "$here/../collector/collector.py" --print-serve "$@" 2>/dev/null)" || return 0
-    [ -n "$serve" ] || return 0
+    # v17.11 (K5): unset, one line says where the phone route is explained
+    [ -n "$serve" ] || { echo "On a phone: Health, Devices."; return 0; }
     host="${serve% *}"; port="${serve##* }"
     printf '%s\n' "On your phone: https://$host (through Tailscale Serve). Run this once, yourself:" \
         "  tailscale serve --bg --https=443 http://127.0.0.1:$port" \

@@ -42,7 +42,24 @@
     return s <= 0 ? "expired" : "valid " + Math.ceil(s / 60) + " min";
   }
 
-  var api = { lifetimes: lifetimes, rows: rows, ago: ago, codeText: codeText, codeLeft: codeLeft, OFFERED: OFFERED };
+  // v17.11 (K5): how to open this monitor on a phone, from GET /api/devices' route ({public_host, port}). Unset: the
+  // README's steps ("On your phone"), this factory's port in them, and the factory.toml line to add. Set: the phone's
+  // address, shown beside the pairing code, and the one tailscale serve line. Never a token: the route holds none.
+  function phoneRoute(route) {
+    if (!route) return null;
+    var serve = "tailscale serve --bg --https=443 http://127.0.0.1:" + route.port;
+    if (route.public_host)
+      return { address: "https://" + route.public_host + "/login", steps: ["Run this once, yourself: " + serve] };
+    return { address: null, steps: [
+      "1. In factory.toml, add this, with this server's full MagicDNS name (the name your tailnet's admin page shows " +
+        "for it), then restart the monitor:\n[monitor]\npublic_host = \"<this server's MagicDNS name>\"",
+      "2. Run this once, yourself (the kit never runs tailscale): " + serve,
+      "3. In your tailnet's admin page, turn HTTPS and MagicDNS on; on the phone, sign the Tailscale app in to the " +
+        "same tailnet.",
+      "4. Here, Add a device, and enter its code on the phone at https://<public_host>/login."] };
+  }
+
+  var api = { phoneRoute: phoneRoute, lifetimes: lifetimes, rows: rows, ago: ago, codeText: codeText, codeLeft: codeLeft, OFFERED: OFFERED };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DevicesLogic = api;
 })(this);

@@ -120,6 +120,7 @@ async function boot(mutate, opts) {
   vm.createContext(sandbox);
   vm.runInContext(POISON_DATE, sandbox);
   vm.runInContext(rd("logic.js"), sandbox);
+  vm.runInContext(rd("scale-logic.js"), sandbox);    // v17.11 (K2)
   vm.runInContext(rd("health-logic.js"), sandbox);
   vm.runInContext(rd("health.js"), sandbox);
   vm.runInContext(rd("board-logic.js"), sandbox);
@@ -1326,9 +1327,14 @@ test("stage 4: the highlighted column is the peak-burn bin; hovering moves it an
   assert.ok(pk().every((l) => l === (16 / 168 * 100).toFixed(2).replace(/0+$/, "") + "%"));
   assert.match(text(card), /^Highlighted hour[^·]/);
   assert.match(text(card), /used [\d.]+% at end · \+[\d.]+ pts \([\d.]+× pace\) · vault \d+/);
-  assert.equal(card.style.right, "auto", "left of 62%: the card sits right of the column");
+  // v17.11 (K6): the readout is in its own strip, outside the plot, and never moves over it, wherever the highlight is
+  const inside = (n, p) => { for (let x = n; x; x = x.parentNode) if (x === p) return true; return false; };
+  assert.ok(!inside(card, chart), "the readout is not in the plot");
+  assert.equal(card.style.left, undefined, "no position follows the column");
   chart.fire("pointermove", { clientX: 900 });
-  assert.notEqual(card.style.right, "auto", "past 62%: the card sits left of the column");
+  assert.ok(!inside(card, chart));
+  assert.equal(card.style.left, undefined);
+  assert.equal(card.style.right, undefined);
   chart.fire("pointerleave", {});
   assert.ok(pk().every((l) => l === want));
   assert.equal(flashed(h.ids).length, 0, "History never flashes");
@@ -1705,11 +1711,16 @@ test("Run queue: a panel above the tasks while requests wait, one row each, root
   assert.ok(p, "the panel is there");
   const wrap = cls(bd(ids), "bd")[0];
   assert.ok(wrap.children.indexOf(p) < wrap.children.indexOf(cls(bd(ids), "bd-rows")[0]), "above the tasks");
-  assert.match(text(p), /RUN REQUESTS WAITING · 1/);
-  const row = cls(p, "rq-row")[0];
-  assert.match(text(row), /clock-t5parcelsrun the ledger's load test, which needs rootROOT2 d/);
-  assert.match(text(row), /owner-run test → clock-t5-load\.txt · notify inspector/);
-  assert.match(text(p), /Handled in the last 7 days.*clock-t2.*pipeworks.*ran, exit 0/);
+  // v17.11 (K7): one summary line until opened; opened, one line a request; the whole purpose and the test line behind
+  // "Show the request"; the handled list at the foot of the Board
+  assert.equal(text(p), "Run requests waiting · 1 (1 root) · oldest 2 d");
+  assert.equal(cls(p, "rq-row").length, 0, "closed: the summary line only");
+  cls(p, "rq-sum")[0].fire("click");
+  const row = cls(panel(ids), "rq-row")[0];
+  assert.match(text(row), /clock-t5parcelsROOT2 drun the ledger's load test, which needs root/);
+  assert.doesNotMatch(text(row), /owner-run test/, "the test line is behind Show the request");
+  assert.doesNotMatch(text(panel(ids)), /Handled in the last 7 days/);
+  assert.match(text(cls(bd(ids), "rq-handled").filter((n) => n.id === "bd-handled")[0]), /Handled in the last 7 days.*clock-t2.*pipeworks.*ran, exit 0/);
 });
 
 test("Run queue: opening a request shows it as factory run would, written out, with the two commands to copy", async () => {
@@ -1717,6 +1728,7 @@ test("Run queue: opening a request shows it as factory run would, written out, w
   const nav = { clipboard: { writeText: (s) => { copied.push(s); return Promise.resolve(); } } };
   const { ids, fetches, settle } = await boot(null, { hash: "#/board", nav });
   await settle();
+  cls(panel(ids), "rq-sum")[0].fire("click");            // v17.11 (K7): the panel opens from its summary line
   cls(panel(ids), "rq-open")[0].fire("click");
   await settle();
   assert.ok(fetches.includes("/api/runs/2026-10-28-parcels-clock-t5-load-test"));
@@ -1739,13 +1751,16 @@ test("Run queue: opening a request shows it as factory run would, written out, w
 test("Run queue: nothing on the page changes state: no POST, no button that runs or denies", async () => {
   const { ids, posts, settle } = await boot(null, { hash: "#/board", nav: { clipboard: { writeText: () => Promise.resolve() } } });
   await settle();
+  cls(panel(ids), "rq-sum")[0].fire("click");
   cls(panel(ids), "rq-open")[0].fire("click");
   await settle();
   cls(panel(ids), "rq-copy").forEach((b) => b.fire("click"));
   await settle();
   assert.equal(posts.length, 0);
   for (const b of cls(panel(ids), "rq-copy")) assert.ok(["Copy", "Copied", "Copy by hand"].includes(b.textContent), b.textContent);
-  assert.equal(panel(ids).all((n) => n.tag === "button" && /\b(run|deny)\b/i.test(n.textContent)).length, 0, "no button runs or denies");
+  // v17.11 (K7): the summary line ("Run requests waiting · …") opens the panel; it is a disclosure, not an action
+  assert.equal(panel(ids).all((n) => n.tag === "button" && !n.className.split(" ").includes("rq-sum") &&
+    /\b(run|deny)\b/i.test(n.textContent)).length, 0, "no button runs or denies");
 });
 
 test("Run queue: no panel while nothing waits, the handled list still shown; a failed read of a request says so", async () => {
@@ -1758,6 +1773,7 @@ test("Run queue: no panel while nothing waits, the handled list still shown; a f
   const runs = () => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({ error: "no such run request waiting" }) });
   const two = await boot(null, { hash: "#/board", runs });
   await two.settle();
+  cls(panel(two.ids), "rq-sum")[0].fire("click");
   cls(panel(two.ids), "rq-open")[0].fire("click");
   await two.settle();
   assert.match(text(panel(two.ids)), /Could not read the request: no such run request waiting/);
@@ -1842,8 +1858,9 @@ test("Health: each letter from the wrong sender is listed by its name's parts; y
   await settle();
   const list = cls(ids["body-health"], "stem-list")[0];
   assert.ok(list, "the list under the row");
-  assert.match(text(list), /a work package from pipeworks to amelia · clock-t2 · 2026-10-11/);
-  assert.ok(text(list).includes("a work package from vault to pipeworks · clock-t2 · " + "wo-" + 7 + " · 2026-10-11"));
+  // v17.11 (K3): a row's date as mm-dd, the brief's "builders to orchestrator · 11-20 × 14"
+  assert.match(text(list), /a work package from pipeworks to amelia · clock-t2 · 10-11/);
+  assert.ok(text(list).includes("a work package from vault to pipeworks · clock-t2 · " + "wo-" + 7 + " · 10-11"));
   const links = list.all((n) => n.tag === "a");
   assert.deepEqual(links.map((a) => a.attrs.href), ["#/mail/2026-10-11-pipeworks-clock-t2-for-you"]);
 });
@@ -2160,4 +2177,44 @@ test("v17.3: an alarm event raises and clears the banner without a reload", asyn
   assert.match(h.ids["alarm-banner"].textContent, /5 of 9 sessions/);
   h.es().emit("alarm", null);
   assert.equal(h.ids["alarm-banner"].hidden, true);
+});
+
+// ---------------------------------------------------------------- v17.11 (K1): a summary on top, the long list last
+test("v17.11 K1: Health's section order: the summary first, the full lists last; 40 stuck letters fold at 8", async () => {
+  const health = () => { const d = healthSample();
+    d.now = "2026-10-12T12:00:00-04:00";
+    d.stuck = Array.from({ length: 40 }, (_, i) => ({ agent: "pipeworks", letter: "2026-10-0" + (i % 9 + 1) + "-vault-n" + i + ".md", pokes: 3,
+      since: "2026-10-0" + (i % 9 + 1) + "T09:00:00-04:00" }));
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/health", health });
+  await settle();
+  const body = ids["body-health"];
+  const sig = cls(body, "hb-signals")[0];
+  assert.equal(cls(sig, "hb-sig").filter((p) => /^stuck: /.test(text(p))).length, 1, "one summary line on top");
+  assert.match(text(sig), /stuck: 40 letters, 1 agent, the oldest 11 d/);
+  const sections = body.all((n) => n.tag === "section").map((n) => n.attrs["aria-label"]);
+  assert.equal(sections[sections.length - 1], "The full lists", "the long list is the page's last section");
+  const last = cls(body, "hb-last")[0];
+  assert.equal(cls(last, "hb-sig").length, 8, "8 of the agent's 40, then show all");
+  assert.match(text(last), /show all 40/);
+});
+
+// ---------------------------------------------------------------- v17.11 (K2): one outlier does not set the scale
+test("v17.11 K2: a day of 4,000 letter files is clipped with its number, and the full-scale switch draws it as before", async () => {
+  const health = () => { const d = healthSample();
+    const day = d.days.filter((r) => r.wd)[d.days.filter((r) => r.wd).length - 5];
+    day.files = 4000;
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/health", health });
+  await settle();
+  const body = ids["body-health"];
+  const brk = () => cls(body, "brk");
+  assert.ok(brk().some((b) => text(b) === "4,000"), "the clipped day's real number at the top edge");
+  const sw = cls(body, "hb-full").filter((b) => b.attrs["data-hk"] === "full:mail")[0];
+  assert.ok(sw, "the switch is there while a point is over the top");
+  assert.equal(text(sw), "full scale");
+  sw.fire("click");
+  await settle();
+  assert.equal(brk().filter((b) => text(b) === "4,000").length, 0, "full scale: nothing over the top");
+  assert.equal(text(cls(body, "hb-full").filter((b) => b.attrs["data-hk"] === "full:mail")[0]), "fitted scale");
 });

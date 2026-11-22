@@ -149,6 +149,9 @@ project name), and it goes in `closes` before the tag; or it stays empty.
 
 ## Closed
 
+- **Q26 · Which folders Health's letters walk skips** (raised v17.11, K4 → closed 2026-11-21 by the owner, built in
+  v17.11): the run queue and the frozen folder, which no agent reads; the broadcast folder stays counted, since every
+  agent reads it. A frozen letter is never opened, but its name still marks its day a freeze, so the freeze bands stay.
 - **Q17 · A fixed verdict line in the inspector's letters** (raised v15, K4 → closed 2026-11-17, built in v17.3, K5):
   the owner's yes of 11-04, for a later release. Every inspector letter that judges a commit carries
   `**Verdict:** tests accepted | tests rejected | done accepted | done not accepted` (its charter, one line, and

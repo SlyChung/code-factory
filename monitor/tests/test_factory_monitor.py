@@ -264,11 +264,22 @@ class TheTailnetLine(FactoryMonitor):
             self.assertIn(needle, after)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "tailscale-ran")), "printed, never run")
 
-    def test_unset_nothing_is_added(self):
+    def test_unset_one_line_points_to_health_devices(self):
+        # v17.11 (K5): unset, one more line after the login line says where the phone route is explained
         self.stub("time.sleep(60)")
         rc, out = self.run_script()
         self.assertEqual(rc, 0, out)
         self.assertNotIn("tailscale", out)
+        lines = [l for l in out.split("\n") if l.strip()]
+        at = next(i for i, l in enumerate(lines) if l.startswith("open http://"))
+        self.assertEqual(lines[at + 1], "On a phone: Health, Devices.")
+
+    def test_set_no_pointer_line(self):
+        self.with_public_host()
+        self.stub("time.sleep(60)")
+        rc, out = self.run_script()
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("On a phone: Health, Devices.", out)
 
 
 for _name in [n for n in dir(FactoryMonitor) if n.startswith("test_")]:

@@ -2,6 +2,7 @@
 // table's sort and the trades opened). No DOM. Browser: window.EfficiencyLogic; node: module.exports.
 (function () {
   "use strict";
+  var SCALE = typeof module !== "undefined" && module.exports ? require("./scale-logic.js") : window.ScaleLogic;   // v17.11
   // The activities in a fixed order, so a day's bar reads the same way every day; rework apart, in the danger colour.
   var ACTIVITIES = ["code", "tests", "review", "orientation", "spec", "mail", "setup", "startup", "other", "rework"];
   var COLUMNS = ["agent", "model", "done", "per_req", "rework", "mistakes", "overhead"];
@@ -71,7 +72,7 @@
     return head + k(total) + " tokens · " + Math.round(building / total * 100) + "% building (" + BUILDING.join(", ") +
       ") · busiest: " + busiest;
   }
-  function chart(doc, today) {
+  function chart(doc, today, full) {
     var days = (doc && doc.days) || [];
     var max = 0, present = {};
     var rows = days.map(function (d) {
@@ -80,23 +81,25 @@
       max = Math.max(max, total);
       return { day: d.day, by: by, total: total };
     });
-    var nice = niceTop(max), top = nice.step * nice.n;
+    var scaled = SCALE.ceiling(rows.map(function (r) { return r.total; }), function (m) { var n = niceTop(m); return n.step * n.n; }, full);
+    var nice = niceTop(scaled.top), top = nice.step * nice.n;   // v17.11 (K2): one outlier does not set the scale
     var ticks = [];
     for (var i = 0; i <= nice.n; i++) ticks.push({ value: i * nice.step, label: k(i * nice.step), pct: i / nice.n * 100 });
     var bars = rows.map(function (r) {
+      var m = SCALE.mark(r.total, top, k);
       var line = dayLine(r.day, today, r.total, r.by), isToday = r.day === today;
       var parts = ACTIVITIES.filter(function (a) { return r.by[a] > 0; }).map(function (a) {
-        return { activity: a, weighted: r.by[a], share: r.total ? r.by[a] / r.total : 0, height: top ? r.by[a] / top * 100 : 0,
+        return { activity: a, weighted: r.by[a], share: r.total ? r.by[a] / r.total : 0, height: r.total ? r.by[a] / r.total * m.y * 100 : 0,
           cls: "a-" + a + (a === "rework" ? " danger" : "") };
       });
       var listed = parts.slice().sort(function (x, y) { return y.weighted - x.weighted; }).map(function (p) {
         return p.activity + " " + k(p.weighted) + " (" + Math.round(p.share * 100) + "%)";
       });
-      return { day: r.day, total: r.total, height: top ? r.total / top * 100 : 0, parts: parts, today: isToday,
+      return { day: r.day, total: r.total, height: m.y * 100, over: m.over, overLabel: m.label, parts: parts, today: isToday,
         label: r.day.slice(5) + (isToday ? " so far" : ""), line: line, title: [line].concat(listed).join("\n") };
     });
     var mine = bars.filter(function (b) { return b.today; })[0];
-    return { top: top, ticks: ticks, bars: bars,
+    return { top: top, ticks: ticks, bars: bars, clipped: scaled.clipped,
       legend: ACTIVITIES.filter(function (a) { return present[a]; }).map(function (a) {
         return { activity: a, cls: "a-" + a + (a === "rework" ? " danger" : "") };
       }),
@@ -359,29 +362,35 @@
     if (!n || !points[n - 1].hollow) return { solid: points, tail: [] };
     return { solid: points.slice(0, n - 1), tail: points.slice(Math.max(0, n - 2)) };
   }
-  function lines(doc, today, hidden, showTotal) {
+  function lines(doc, today, hidden, showTotal, full) {
     var days = (doc && doc.days) || [], hid = hidden || {};
     var c = chart(doc, today), present = c.legend.map(function (l) { return l.activity; });
     var sum = function (by) { return ACTIVITIES.reduce(function (n, a) { return n + (by[a] > 0 ? by[a] : 0); }, 0); };
     var shown = present.filter(function (a) { return !hid[a]; });
     if (!shown.length) shown = present;
-    var max = 0;
+    var max = 0, peaks = [];
     days.forEach(function (d) {
-      var by = d.by || {};
-      shown.forEach(function (a) { max = Math.max(max, by[a] || 0); });
-      if (showTotal) max = Math.max(max, sum(by));
+      var by = d.by || {}, peak = 0;
+      shown.forEach(function (a) { peak = Math.max(peak, by[a] || 0); });
+      if (showTotal) peak = Math.max(peak, sum(by));
+      peaks.push(peak);
+      max = Math.max(max, peak);
     });
-    var ax = axisOf(max), top = max > 0 ? ax.top : c.top;
+    // v17.11 (K2): one outlier does not set the scale: the rule over each day's highest line shown
+    var scaled = SCALE.ceiling(peaks, function (m) { var n = niceTop(m); return n.step * n.n; }, full);
+    var ax = axisOf(scaled.top), top = max > 0 ? ax.top : c.top;
     function pts(get) {
       var p = days.map(function (d, i) {
-        var v = get(d.by || {});
-        return { day: d.day, value: v, x: xAt(i, days.length), y: top ? v / top * 100 : 0, hollow: d.day === today };
+        var v = get(d.by || {}), m = SCALE.mark(v, top, k);
+        return { day: d.day, value: v, x: xAt(i, days.length), y: m.y * 100, over: m.over, label: m.label,
+          hollow: d.day === today };
       });
       var sp = splitToday(p);
       return { points: p, solid: sp.solid, tail: sp.tail };
     }
     var total = pts(sum);
     return { top: top, ticks: max > 0 ? ax.ticks : c.ticks, empty: !days.length, legend: c.legend, showTotal: !!showTotal,
+      clipped: scaled.clipped,
       series: present.map(function (a) {
         var p = pts(function (by) { return by[a] || 0; });
         return { activity: a, cls: "a-" + a + (a === "rework" ? " danger" : ""), hidden: !!hid[a],

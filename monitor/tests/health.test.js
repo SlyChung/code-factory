@@ -426,7 +426,7 @@ test("v17: Health's signals are one list, most urgent first", () => {
 
 test("v17: health.js draws the signals in one block, and no longer one block per release", () => {
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "static", "health.js"), "utf8");
-  assert.match(src, /P\.signals/);
+  assert.match(src, /P\.layout\.top/);          // v17.11 (K1): the summary on top, from the same signals
   for (const old of ["P.failing", "P.noTokens", "P.stuck", "P.issues", "P.vault"]) assert.ok(!src.includes(old), old);
 });
 

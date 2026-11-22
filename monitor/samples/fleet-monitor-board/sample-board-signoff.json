@@ -53,6 +53,7 @@
    "date": "2026-10-27",
    "from": "pipeworks",
    "id": "2026-10-27-pipeworks-clock-t2-reindex",
+   "t": 1793109600.0,
    "task": "clock-t2",
    "verdict": "ran, exit 0"
   }
@@ -64,6 +65,7 @@
  },
  "queue": [
   {
+   "batch": "clock-g2-close",
    "date": "2026-10-28",
    "from": "parcels",
    "id": "2026-10-28-parcels-clock-t5-load-test",
@@ -72,6 +74,7 @@
    "owner_test": true,
    "purpose": "run the ledger's load test, which needs root",
    "root": true,
+   "t": 1793192400.0,
    "task": "clock-t5",
    "user": "root",
    "wo": null
@@ -81,7 +84,7 @@
   "held": 0,
   "waiting": 1
  },
- "snapshot": "f2571adaa9153301",
+ "snapshot": "36cb675992984189",
  "sources": {
   "board": {
    "conformance": 6,

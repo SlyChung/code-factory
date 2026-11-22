@@ -571,6 +571,44 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV17_11(unittest.TestCase):
+    """v17.11: the dashboard reads top to bottom again. The monitor only: no agent's file changes, so no manifest."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v17.11\n", 1)[1].split("\n## v17.10\n", 1)[0] if "\n## v17.11\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v17.11", "2026-11-23")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-23 factory: v17\.11 \| The dashboard reads top to bottom again \| "
+                               r"kind: not mail \(monitor\) \| status: in force$")
+
+    def test_the_entry_says_each_item_the_numbers_that_change_the_defaults_and_how_to_upgrade(self):
+        self.assertTrue(self.entry, "a ## v17.11 section above ## v17.10")
+        for heading in ("### What v17.11 is", "### Numbers that will change on their own",
+                        "### Defaults taken, each reversible", "### Upgrading from v17.10"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        for needle in ("Letters in the wrong format", "nightly recompute", "run requests", "frozen folder",
+                       "show all", "8 rows", "95th percentile", "full scale", "60 characters", "24 hours",
+                       "On a phone: Health, Devices.", "Highlighted hour", "Run requests waiting", "serve_sample.py",
+                       "`factory apply kit v17.11`", "restart the monitor", "no `upgrades/v17.11.toml`",
+                       "#31's follow-ups", "Q26"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_no_manifest(self):
+        self.assertFalse((UPGRADES / "v17.11.toml").exists(), "no agent's file changes")
+
+
 class TestChangelogV17_10(unittest.TestCase):
     """v17.10: run requests that must run in order say so, and the owner runs the sequence in one go. The trade's, the
     inspector's and the millwright's charters change; the template arrives with the kit."""

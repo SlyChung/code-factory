@@ -20,7 +20,7 @@
   function css(n, k, v) { n.style[k] = v; return n; }
   function txt(t) { return document.createTextNode(t); }
 
-  var S = { doc: null, P: null, key: WINDOW_KEY(load(KEY_WIN)), custom: { from: null, to: null }, sel: null, hover: null,
+  var S = { open: {}, full: {}, doc: null, P: null, key: WINDOW_KEY(load(KEY_WIN)), custom: { from: null, to: null }, sel: null, hover: null,
     state: "idle", error: null, readAt: null, seq: 0, built: null, ctx: null };
   function WINDOW_KEY(k) { return H.WINDOW_KEYS.indexOf(k) !== -1 ? k : "30d"; }
 
@@ -73,7 +73,8 @@
     b.main = el("div", "hb-main");
     b.devices = el("section", "hb-panel hb-devices");      // v16.4: drawn on its own, so a re-render keeps it
     b.devices.setAttribute("aria-label", "Devices");
-    append(body, [bar, b.note, b.main, b.devices]);
+    b.last = el("div", "hb-lastwrap");                       // v17.11 (K1): the full lists, the page's last section
+    append(body, [bar, b.note, b.main, b.devices, b.last]);
     return b;
   }
 
@@ -139,11 +140,18 @@
     append(sec, [append(el("div", "hb-ph"), [el("h2", null, "Devices"),
       el("span", null, "remembered across restarts · each until it expires or is revoked")]),
       append(el("div", "hb-dev-add"), [add, el("span", null, "lasts"), pick])]);
+    var route = DV.phoneRoute && DEV.doc ? DV.phoneRoute(DEV.doc.route) : null;     // v17.11 (K5)
     if (DEV.code) {
       var now = Date.now() / 1000;
       append(sec, [append(el("div", "hb-code"), [el("strong", null, DV.codeText(DEV.code.code)),
-        el("span", null, DV.codeLeft(now, DEV.code.expires) + " · once · on the phone, open this monitor's address and " +
-          "enter it")])]);
+        el("span", null, DV.codeLeft(now, DEV.code.expires) + " · once · on the phone, open " +
+          (route && route.address ? route.address : "this monitor's address") + " and enter it")])]);
+    }
+    if (route) {
+      var how = el("div", "hb-phone");
+      how.appendChild(el("p", "hb-phone-k", route.address ? "On a phone: " + route.address : "On a phone"));
+      route.steps.forEach(function (line) { how.appendChild(el("p", "hb-phone-s", line)); });
+      sec.appendChild(how);
     }
     if (DEV.error) sec.appendChild(el("p", "hb-note fail", "Devices: " + DEV.error));
     var list = el("div", "hb-dev-list");
@@ -192,10 +200,10 @@
     b.note.textContent = S.state === "fail" ? "Mail health unavailable: " + S.error : S.state === "loading" ? "Loading mail health…" : "";
     b.note.className = "hb-note" + (S.state === "fail" ? " fail" : "");
     b.cust.hidden = S.key !== "custom";
-    if (!P) return;
+    if (!P) { if (b.last) clear(b.last); return; }
     if (S.key === "custom") fillSelects(b, P);
     var W = H.windowOf(P, S.key, S.custom);
-    if (!W) { b.winB.textContent = "No complete day yet"; b.winS.textContent = ""; clear(b.main); return; }
+    if (!W) { b.winB.textContent = "No complete day yet"; b.winS.textContent = ""; clear(b.main); clear(b.last); return; }
     b.winB.textContent = W.text;
     clear(b.winS);
     var wdSpan = el("span", W.thin ? "thin" : null, W.wdText);
@@ -206,17 +214,66 @@
     var cmp = sel ? H.comparison(P, sel) : null;
     // v17 (K2): the signals in one block, most urgent first (health-logic.js signals): a part that keeps failing, stuck
     // letters, the issues mailbox by age, calls without tokens, the vault's decision notes and citations
-    if (P.signals.length) b.main.appendChild(append(el("div", "hb-signals", null), P.signals.map(function (sg) {
-      return el("p", "hb-sig " + sg.kind + (sg.tone ? " " + sg.tone : ""), sg.text);
+    // v17.11 (K1): the urgent lines in full, one line per other kind; a summed-up kind links to its list at the end
+    if (P.layout.top.length) b.main.appendChild(append(el("div", "hb-signals", null), P.layout.top.map(function (sg) {
+      var p = el("p", "hb-sig " + sg.kind + (sg.tone ? " " + sg.tone : ""), sg.text);
+      if (sg.more) {
+        var go = el("button", "hb-more", "the full list");
+        go.type = "button";
+        go.addEventListener("click", function () { var t = document.getElementById("hb-last-" + sg.more); if (t && t.scrollIntoView) t.scrollIntoView(); });
+        append(p, [txt(" · "), go]);
+      }
+      return p;
     })));
     if (P.rulesEdits.length) b.main.appendChild(append(el("div", "hb-signals hb-edits", null),     // v17.4 (K4)
-      [el("p", "hb-sig", "Rules edits, the millwright's last " + P.rulesEdits.length + " in the crews' repositories:")]
-        .concat(P.rulesEdits.map(function (line) { return el("p", "hb-sig hb-edit", line); }))));
+      [el("p", "hb-sig", "Rules edits, the millwright's last " + P.rulesEdits.length + " in the crews' repositories:"),
+        foldList("edits", P.rulesEdits.map(function (line) { return { text: line }; }), function (r) { return el("p", "hb-sig hb-edit", r.text); })]));
     append(b.main, [headline(P, W), daily(P, W, cols, sel, cmp),
       append(el("div", "hb-duo"), [routingPanel(P, W), conventionsPanel(P, W)]), upgradesPanel(P, sel),
       el("p", "hb-foot", (S.doc && S.doc.sample ? "Sample data is synthetic. Its period averages reproduce the 10-12 audit. " : "") +
         "A working day is a complete day with at least 20 letter files; today is left out until it ends. Words = file bytes ÷ 6.3.")]);
+    clear(b.last);
+    var last = lastSection(P);
+    if (last) b.last.appendChild(last);
     restoreFocus(focus);
+  }
+  // v17.11 (K1): the page's last section: each summed-up kind's full list; the stuck letters by agent, oldest first
+  function lastSection(P) {
+    if (!P.layout.last.length) return null;
+    var sec = el("section", "hb-panel hb-last");
+    sec.setAttribute("aria-label", "The full lists");
+    sec.appendChild(append(el("div", "hb-ph"), [el("h2", null, "The full lists")]));
+    P.layout.last.forEach(function (L) {
+      var box = el("div", "hb-lastk");
+      box.id = "hb-last-" + L.kind;
+      box.appendChild(el("h3", null, L.title));
+      (L.groups || [{ agent: null, rows: L.rows }]).forEach(function (g) {
+        if (g.agent) box.appendChild(el("p", "hb-lasta", g.agent + " · " + g.rows.length));
+        box.appendChild(foldList(L.kind + ":" + (g.agent || ""), g.rows, function (r) {
+          return el("p", "hb-sig " + L.kind + (r.tone ? " " + r.tone : L.kind === "stuck" ? " red" : ""), r.text);
+        }));
+      });
+      sec.appendChild(box);
+    });
+    return sec;
+  }
+  // v17.11 (K3): a list of its first 8 rows and "show all N"; open, it scrolls inside the same height (H.listBox), so no
+  // other panel moves. The choice lasts while the page is open.
+  function foldList(id, rows, draw) {
+    var open = !!S.open[id], f = H.fold(rows, open), box = H.listBox(rows.length, open);
+    var wrap = el("div", "hb-fold"), list = el("div", "hb-fold-rows" + (box.scroll ? " open" : ""));
+    if (box.scroll) list.style.maxHeight = (box.rows * 1.7) + "em";
+    f.shown.forEach(function (r) { list.appendChild(draw(r)); });
+    wrap.appendChild(list);
+    if (f.toggle) {
+      var t = el("button", "hb-fold-t", f.toggle);
+      t.type = "button";
+      t.setAttribute("aria-expanded", open ? "true" : "false");
+      t.setAttribute("data-hk", "fold:" + id);
+      t.addEventListener("click", function () { S.open[id] = !S.open[id]; render(); });
+      wrap.appendChild(t);
+    }
+    return wrap;
   }
   function fillSelects(b, P) {
     [b.cFrom, b.cTo].forEach(function (s, i) {
@@ -339,7 +396,8 @@
     });
     tb.appendChild(hrow(lab([el("span", "sub", "average per working day between versions")]), erow));
     // letter files per day
-    var set = H.setOf(P, W.days, false), top = H.chartTop(cols, [function (r) { return r.files; }, function (r) { return r.dist; }]);
+    var set = H.setOf(P, W.days, false), mailScale = H.chartScale(cols, [function (r) { return r.files; }, function (r) { return r.dist; }], S.full.mail);
+    var top = mailScale.top;
     var mail = chart("mail", cols, top);
     overlays(mail, true);
     var sDist = H.series(cols, function (r) { return r.dist; }, top), sFiles = H.series(cols, function (r) { return r.files; }, top);
@@ -357,7 +415,7 @@
       return [["letter files", r.files], ["distinct letters", r.dist], ["words of mail", H.kfmt(r.words || 0)],
         ["median letter", (r.med || 0) + " words"], ["letters to " + H.owner().name, r.toA]];
     });
-    tb.appendChild(hrow(lab([el("span", "k", "Letter files per day"), el("span", "big", H.fmt(files, "int")),
+    tb.appendChild(hrow(lab([el("span", "k", "Letter files per day"), fullSwitch("mail", mailScale), el("span", "big", H.fmt(files, "int")),
       el("span", "sub", "per working day · " + H.fmt(H.value("dist", set), "int") + " distinct · copy share " + H.fmt(H.value("copy", set), "pct")),
       el("span", "sub", H.fmt(H.value("words", set), "k") + " words of mail per working day")]), mail,
       append(el("div", "hb-side"), [el("span", "k", "In this window"),
@@ -365,7 +423,8 @@
         append(el("span"), [txt("over the 400-word cap "), el("b", null, H.fmt(H.value("over", set), "pct"))]),
         append(el("span"), [txt("letter files "), el("b", null, H.thousands(totFiles)), txt(" on "), el("b", null, String(W.days.length)), txt(" days")])])));
     // sent by
-    var stop = H.chartTop(cols, H.GROUPS.map(function (g, i) { return function (r) { return r.wd && !r.today ? (r.snd || [])[i] : 0; }; }));
+    var sndScale = H.chartScale(cols, H.GROUPS.map(function (g, i) { return function (r) { return r.wd && !r.today ? (r.snd || [])[i] : 0; }; }), S.full.snd);
+    var stop = sndScale.top;
     var snd = chart("snd", cols, stop);
     overlays(snd, false);
     var ls = [];
@@ -382,7 +441,7 @@
       var d = append(el("span", "dl"), [css(el("i"), "background", COLORS[o.i]), txt(o.short + " "), el("b", null, o.shareText)]);
       side.appendChild(css(d, "top", pct(o.y)));
     });
-    tb.appendChild(hrow(lab([el("span", "k", "Sent by"), el("span", "sub", "letter files per working day, by sender group; the label shows each group's share")]), snd, side, "snd"));
+    tb.appendChild(hrow(lab([el("span", "k", "Sent by"), fullSwitch("snd", sndScale), el("span", "sub", "letter files per working day, by sender group; the label shows each group's share")]), snd, side, "snd"));
     // the owner's inbox
     var ib = H.inbox(P, W);
     var key = el("div", "hb-lgi");
@@ -393,7 +452,7 @@
       key.appendChild(append(el("span", "lgk"), [g, txt(k[1] + " "), el("b", null, String(k[2]))]));
     });
     tb.appendChild(hrow(null, key, null, "keyrow"));
-    var itop = H.chartTop(cols, [function (r) { return r.toA; }]);
+    var inbScale = H.chartScale(cols, [function (r) { return r.toA; }], S.full.inb), itop = inbScale.top;
     var inb = chart("inbox", cols, itop);
     overlays(inb, false);
     var tot = H.series(cols, function (r) { return r.toA; }, itop);
@@ -409,7 +468,7 @@
     });
     var now = P.today || P.complete[P.complete.length - 1];
     var oldest = now && now.oldest;
-    tb.appendChild(hrow(lab([el("span", "k", "Letters to " + H.owner().name), el("span", "big", H.fmt(ib.toA, "dec1")),
+    tb.appendChild(hrow(lab([el("span", "k", "Letters to " + H.owner().name), fullSwitch("inb", inbScale), el("span", "big", H.fmt(ib.toA, "dec1")),
       el("span", "sub", "per working day · " + H.fmt(ib.wA, "k1") + " words per day with any")]), inb,
       append(el("div", "hb-side"), [el("span", "k", "Open now"), el("span", "big amb", now && now.open !== null && now.open !== undefined ? String(now.open) : "—"),
         oldest ? append(el("span"), [txt("oldest "), el("span", "amb", oldest + " d"), txt(", from " + H.longDay(H.addDays(now.d, -oldest)))]) : null,
@@ -470,7 +529,19 @@
       s.setAttribute("aria-hidden", "true");
       if (color) s.style.setProperty ? s.style.setProperty("--c", color) : (s.style["--c"] = color);
       ch.appendChild(css(css(s, "left", pct(p.x)), "top", pct(p.y)));
+      if (p.over) ch.appendChild(css(el("span", "brk", p.label), "left", pct(p.x)));   // v17.11 (K2): its real number
     });
+  }
+  // v17.11 (K2): the chart's "full scale" switch, shown while a point is over the top or the switch is on; the choice
+  // lasts while the page is open.
+  function fullSwitch(id, scale) {
+    if (!scale.clipped && !S.full[id]) return null;
+    var b = el("button", "hb-full", S.full[id] ? "fitted scale" : "full scale");
+    b.type = "button";
+    b.setAttribute("aria-pressed", S.full[id] ? "true" : "false");
+    b.setAttribute("data-hk", "full:" + id);
+    b.addEventListener("click", function () { S.full[id] = !S.full[id]; render(); });
+    return b;
   }
   function yLabels(ch, top) {
     ch.appendChild(css(el("span", "yl", H.scaleText(top / 2, "int")), "top", "50%"));
@@ -559,12 +630,21 @@
     var t = el("div", "dst");
     t.setAttribute("role", "table");
     ["Session", "From it", "To it", "Last letter"].forEach(function (h, i) { t.appendChild(el("span", "dhd" + (i ? " n" : ""), h)); });
-    S2.rows.forEach(function (o) {
+    var openS = !!S.open.sessions, fs = H.fold(S2.rows, openS);        // v17.11 (K3): the table folds at 8 rows
+    fs.shown.forEach(function (o) {
       append(t, [append(el("span", "nm"), [txt(o.name), o.isNew ? el("span", "new", "NEW") : null]), el("span", "n", H.thousands(o.from)),
         el("span", "n", H.thousands(o.to)), el("span", "n", o.lastText)]);
     });
     append(t, [el("span", "tot", "all sessions"), el("span", "n tot", H.thousands(S2.total.from)), el("span", "n tot", H.thousands(S2.total.to)), el("span", "tot")]);
     box.appendChild(t);
+    if (fs.toggle) {
+      var tg = el("button", "hb-fold-t", fs.toggle);
+      tg.type = "button";
+      tg.setAttribute("aria-expanded", openS ? "true" : "false");
+      tg.setAttribute("data-hk", "fold:sessions");
+      tg.addEventListener("click", function () { S.open.sessions = !S.open.sessions; render(); });
+      box.appendChild(tg);
+    }
     return box;
   }
   function conventionsPanel(P, W) {
@@ -576,7 +656,7 @@
     H.conventions(P, W).forEach(function (c) {
       append(cv, [append(el("div", "cr"), [el("span", "n", c.name), el("b", null, c.text),
         append(el("span", "cbar"), [css(el("i"), "width", pct(Math.max(0, Math.min(1, c.v === null ? 0 : c.v))))]), el("span", "cxt", c.ctx)])]);
-      if (c.letters && c.letters.length) cv.appendChild(stemList(c.letters));
+      if (c.letters && c.letters.length) cv.appendChild(stemList(c.id, c.letters));
     });
     sec.appendChild(cv);
     return sec;
@@ -584,17 +664,25 @@
 
   // The letters from the wrong sender, or to the wrong mailbox, by their names' parts (the owner, 18:42): never a body
   // or an ask line. A letter in the owner's mailbox links to it in Mail; Mail has no page for the others.
-  function stemList(letters) {
-    var ul = el("ul", "stem-list");
-    ul.setAttribute("aria-label", "Letters from the wrong sender");
-    letters.forEach(function (l) {
-      // a stem from the wrong sender names its stem; a letter in the wrong format (v15.2) its sender and mailbox only
-      var line = (l.stem ? l.stem + " from " : "from ") + l.sender + " to " + l.to + (l.task ? " · " + l.task : "") + (l.wo ? " · wo-" + l.wo : "") + " · " + l.d;
-      var li = el("li");
-      if (l.mail_id) { var a = el("a", null, line); a.setAttribute("href", "#/mail/" + encodeURIComponent(l.mail_id)); li.appendChild(a); }
-      else li.appendChild(el("span", null, line));
-      ul.appendChild(li);
+  // v17.11 (K3): rows that differ only by date are one row with a count, opening to the dates; the list folds at 8.
+  function stemList(id, letters) {
+    var ul = foldList(id, H.groupLetters(letters), function (g) {
+      // a stem from the wrong sender names its stem; a letter in the wrong format its sender, mailbox and header found
+      var li = el("div", "stem-li");
+      if (g.mail_id) { var a = el("a", null, g.text); a.setAttribute("href", "#/mail/" + encodeURIComponent(g.mail_id)); li.appendChild(a); }
+      else if (g.count > 1) {
+        var key = id + "@" + g.text, open = !!S.open[key], b = el("button", "stem-dates", g.text);
+        b.type = "button";
+        b.setAttribute("aria-expanded", open ? "true" : "false");
+        b.setAttribute("data-hk", "dates:" + key);
+        b.addEventListener("click", function () { S.open[key] = !S.open[key]; render(); });
+        li.appendChild(b);
+        if (open) li.appendChild(el("span", "stem-d", g.dates.map(H.mmdd).join(", ")));
+      } else li.appendChild(el("span", null, g.text));
+      return li;
     });
+    ul.classList.add("stem-list");
+    ul.setAttribute("aria-label", "Letters, by their names' parts");
     return ul;
   }
 

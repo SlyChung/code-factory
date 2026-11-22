@@ -47,6 +47,10 @@ class Board(unittest.TestCase):
                     text = h.read()
                 with open(path, "w") as h:
                     h.write(text.replace("@ROOT@", self.root))
+                # v17.11 (K7): a fixed time from the file's dated name (the request at 09:00, its verdict at 10:00), so
+                # the documents built from it do not depend on when the files were copied
+                day = datetime.datetime.strptime(f[:10], "%Y-%m-%d").replace(hour=10 if f.endswith(".verdict.md") else 9, tzinfo=TZ)
+                os.utime(path, (day.timestamp(), day.timestamp()))
         toml = os.path.join(self.root, "factory.toml")
         with open(toml, "w") as h:
             h.write(_samples.toy_factory_toml(self.root))
@@ -618,7 +622,8 @@ class Queue(Board):
         self.assertEqual(q, [{"id": "2026-10-28-parcels-clock-t5-load-test", "task": "clock-t5", "wo": None,
                               "from": "parcels", "purpose": "run the ledger's load test, which needs root",
                               "user": "root", "root": True, "date": "2026-10-28", "output": "clock-t5-load.txt",
-                              "notify": "inspector", "owner_test": True}])
+                              "notify": "inspector", "owner_test": True,
+                              "batch": "clock-g2-close", "t": 1793192400.0}])     # v17.11 (K7): its batch and filed time
 
     def test_odd_characters_are_written_out_as_the_console_does(self):
         self.edit("correspondence/runs/2026-10-28-parcels-clock-t5-load-test.md",
@@ -638,7 +643,8 @@ class Queue(Board):
     def test_handled_requests_of_the_last_week_with_their_verdicts(self):
         doc = self.board()
         self.assertEqual(doc["handled"], [{"id": "2026-10-27-pipeworks-clock-t2-reindex", "task": "clock-t2",
-                                           "from": "pipeworks", "date": "2026-10-27", "verdict": "ran, exit 0"}])
+                                           "from": "pipeworks", "date": "2026-10-27", "verdict": "ran, exit 0",
+                                           "t": 1793109600.0}])                # v17.11 (K7): the verdict's time
         self.clock.t = NOON + 8 * 86400
         self.assertEqual(self.board()["handled"], [])
 

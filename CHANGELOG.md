@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v17.11 | at the tag | The dashboard reads top to bottom again | monitor | proposed |
 | v17.10 | at the tag | Run requests that must run in order say so, and the owner runs the sequence in one go | console | proposed |
 | v17.9 | at the tag | The dashboard counts compactions and idle wake-ups, and a run request can replace a waiting one | monitor | proposed |
 | v17.8 | at the tag | The long-lived agents carry less context, and the meter counts them | settings | proposed |
@@ -45,6 +46,70 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v17.11
+
+**v17.11: the dashboard reads top to bottom again.** From claude_code_dev's V17.11 brief, after the owner's seven
+comments of 11-21 on the dashboard, each a place where a long list or one bad day made a page unreadable. The monitor
+only: no agent's file, no hook and no command an agent runs changes, so there is **no `upgrades/v17.11.toml`**. Its
+first commits carry #31's follow-ups.
+
+### What v17.11 is
+
+- **First, #31's follow-ups.** A failed run asks as a denial does (a corrected request with `refiles:`, or a letter
+  to the orchestrator that it is no longer needed), never "the hold has cleared"; a withdrawal with no replacement is
+  told only once it has settled (`AUTO_SETTLE_SECONDS`) and recorded first, so a record that cannot be written sends
+  nothing; the replacements index sees a `refiles:` line edited in place.
+- **K1 · Health: a summary on top, the long list last.** The signals block shows the urgent lines in full (a part that
+  keeps failing, the alarm, "not counted") and one line per other kind, with its count: "stuck: 41 letters, 2 agents,
+  the oldest 19 d", each with a link to its full list. The full lists are the page's last section, after Devices: the
+  stuck letters by agent, oldest first. Nothing is removed, only moved and folded.
+- **K2 · An outlier does not set a chart's scale.** One rule, `static/scale-logic.js`: when a window's largest value
+  is more than twice 1.5 × its 95th percentile, the axis tops out at that 1.5 × 95th percentile, rounded up to the
+  chart's next step. A value above it is drawn at the top edge with a break mark and its real number; hover and the
+  CSV keep the real figures. A **full scale** switch draws the chart as before, for as long as the page is open.
+  Health's daily panel and sparklines, and Efficiency's daily chart in both modes, use it; a chart of shares does not.
+- **K3 · A long list folds.** Any list shows 8 rows and "show all N"; an open list scrolls inside the same height, so
+  no other panel moves. Rows that differ only by date are one row with a count, "from builders to orchestrator · YAML
+  front matter · 11-20 × 14", opening to the dates. The lists follow the window chosen at the top.
+- **K4 · Run requests are not letters in the wrong format.** Health's letters walk skips the run queue, and the
+  frozen folder, which no agent reads (the owner's answer to OPEN.md Q26; a frozen letter still marks its day a
+  freeze). Each wrong-format row names the header it found: YAML front matter, no header, or another block.
+- **K5 · The dashboard says how to open it on a phone.** Health's Devices panel shows the README's steps with this
+  factory's port and the `factory.toml` line to add while `monitor.public_host` is unset, and the phone's address
+  beside the pairing code once it is set. `factory-monitor.sh` prints "On a phone: Health, Devices." after the login
+  line while it is unset. No secret is printed anywhere new; the kit still never runs `tailscale`.
+- **K6 · The usage chart's readout leaves the plot.** The "Highlighted hour" readout sits in a strip of its own above
+  the plot, under it below 720 px (where it was hidden before); it never covers the usage line, the pace line or the
+  projection, and hovering changes only its text.
+- **K7 · The Board: run requests in one line each.** The panel is one summary line until opened, "Run requests
+  waiting · 4 (2 root) · oldest 3 h"; opened, each request is one line, its purpose cut to 60 characters, the whole
+  of it behind "Show the request". A batch or a sequence (v17.10) is one row that opens, in run order, a held request
+  marked. Of the handled, the panel keeps the last 24 hours' failures, denials and refusals; the rest are a count,
+  "38 more handled this week", linking to the full list, now always at the foot of the Board. A task's own box cuts
+  its purpose the same way.
+- **K8 · The sample shows all of it.** `serve_sample.py` lays over its samples a tenfold day, 40 stuck letters for one
+  agent, 30 wrong-format rows, a batch of five with one held and a sequence, 40 handled with three failures,
+  compactions of each mark and a day of wake-ups that did nothing (#30's follow-up 3), and answers `/api/devices`.
+  Screenshots at 1440 and 390 px: `docs/build/screens/v17.11/`.
+- **Bugs found on the way.** Efficiency's lines mode, its default, still let one day set the scale (K2 reaches it);
+  History's phone layout squeezed the plot once the readout had its strip (fixed before the screenshots).
+
+### Numbers that will change on their own
+
+- **"Letters in the wrong format" falls at the next nightly recompute**, because run requests, which carry front
+  matter by design, are no longer counted, and nor is the frozen folder. The days' letter counts fall by what the run
+  queue and the frozen folder held: they are read from the files, so past days are corrected too.
+
+### Defaults taken, each reversible
+
+- The fold at **8 rows** (`FOLD_ROWS`); the outlier rule's numbers, **twice** and **1.5 × the 95th percentile**
+  (`ScaleLogic.OUTLIER`); the purpose cut at **60 characters** (`CUT`); the **24 hours** a failed request stays on
+  the Board's panel (`HANDLED_HOURS`); the readout strip's height and the 720 px phone width (`readoutLayout`).
+
+### Upgrading from v17.10
+
+1. `factory apply kit v17.11` in the update window; then restart the monitor. Nothing an agent does changes.
 
 ## v17.10
 
