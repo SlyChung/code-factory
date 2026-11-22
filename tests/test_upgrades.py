@@ -571,6 +571,58 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV18(unittest.TestCase):
+    """v18: the release the first factory installs, carrying v17.1 to v17.11 (claude_code_dev's V18 brief, K3)."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v18\n", 1)[1].split("\n## v17.11\n", 1)[0] if "\n## v18\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_headline_and_one_line_per_point_release(self):
+        self.assertIn("**v18: the release the first factory installs, carrying v17.1 to v17.11.**", self.entry)
+        carries = self.entry.split("### What v18 carries", 1)[-1].split("###", 1)[0]
+        self.assertEqual(re.findall(r"^- \*\*(v17\.\d+):\*\*", carries, re.M), ["v17.%d" % n for n in range(1, 12)])
+
+    def test_the_gathered_sections_and_the_upgrading_list_in_order(self):
+        for heading in ("### What v18 carries", "### What v18 adds", "### Defaults one edit can undo",
+                        "### What no hook enforces", "### What each agent will notice", "### The first day",
+                        "### Upgrading from v17"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, self.entry)
+        table = self.entry.split("### Defaults one edit can undo", 1)[1].split("###", 1)[0]
+        self.assertEqual(re.findall(r"^\| \*\*(v1[78](?:\.\d+)?)\*\* \|", table, re.M), ["v17.%d" % n for n in range(1, 12)] + ["v18"])
+        agents = self.entry.split("### What each agent will notice", 1)[1].split("###", 1)[0]
+        for who in ("The vault", "The orchestrator", "The inspector", "A trade", "The millwright"):
+            self.assertIn("**%s:**" % who, agents)
+        steps = self.entry.split("### Upgrading from v17", 1)[1]
+        order = ["fetch --tags", "`factory apply kit v18`", "`factory apply settings`", "`factory verify`",
+                 "`factory down`", "`factory up`", "Restart the monitor", "`factory mail sweep`", "--old-names",
+                 "`watch.alarm_cmd`", "public_host"]
+        at = [steps.find(o) for o in order]
+        self.assertNotIn(-1, at, dict(zip(order, at)))
+        self.assertEqual(at, sorted(at), "in order")
+        for needle in ("one loop, one order", "fresh pass before", "notice batch", "idle compaction", "two far days",
+                       "undercounted", "no `upgrades/v18.toml`", "history check"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower().replace("fresh start is decided before", "fresh pass before"))
+
+    def test_the_table_row_gives_the_vault_its_factory_line(self):
+        sys.path.insert(0, str(REPO / "bin"))
+        import fleetkit
+        real = fleetkit.kit_file
+        fleetkit.kit_file = lambda release, rel: real(None, rel)
+        try:
+            line = fleetkit.factory_line("v18", "2026-11-23")
+        finally:
+            fleetkit.kit_file = real
+        self.assertRegex(line, r"^2026-11-23 factory: v18 \| The release the first factory installs, carrying v17\.1 to "
+                               r"v17\.11 \| kind: not mail \(kit\) \| status: in force$")
+
+    def test_no_manifest(self):
+        self.assertFalse((UPGRADES / "v18.toml").exists(), "the walk's manifests hold every change")
+
+
 class TestChangelogV17_11(unittest.TestCase):
     """v17.11: the dashboard reads top to bottom again. The monitor only: no agent's file changes, so no manifest."""
 
