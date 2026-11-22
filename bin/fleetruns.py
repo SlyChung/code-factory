@@ -736,11 +736,12 @@ def replaces_text(config, fields, rid, numbers=None):
     return "refiles %s" % shown(fields["refiles"])
 
 
-def supersede(config, listed=None, now=None):
+def supersede(config, listed=None, now=None, dry=False):
     """v17.9 (K5): each valid, settled request whose refiles: names its sender's own request still waiting withdraws
     it: the old one moves to <runs>/withdrawn/ with `withdrawn: superseded by <the new one>`. No denial, no letter, no
     poke; each logged as `factory withdraw (superseded)`. A running, run, denied or withdrawn predecessor is left alone;
-    an invalid request replaces nothing. Oldest first, so a chain ends with the newest waiting. -> [(old, new)]."""
+    an invalid request replaces nothing. Oldest first, so a chain ends with the newest waiting. dry (v18, K1): what it
+    would do, for `factory apply kit`'s plan; nothing moves and nothing is logged. -> [(old, new)]."""
     import runnumbers
     now = time.time() if now is None else now
     numbers = runnumbers.ensure(config)
@@ -758,6 +759,10 @@ def supersede(config, listed=None, now=None):
         src = os.path.join(queue(config), "%s.md" % old) if old else None
         if not src or not os.path.isfile(src) or os.path.islink(src):
             continue                          # not waiting: a running, run, denied or withdrawn one is left alone
+        if dry:
+            if old not in [o for o, _ in done]:
+                done.append((old, e["id"]))
+            continue
         dest = os.path.join(ensure_withdrawn(config), "%s.md" % old)
         if os.path.lexists(dest):
             continue

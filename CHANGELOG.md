@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v18 | at the tag | The release the first factory installs, carrying v17.1 to v17.11 | kit | proposed |
 | v17.11 | at the tag | The dashboard reads top to bottom again | monitor | proposed |
 | v17.10 | at the tag | Run requests that must run in order say so, and the owner runs the sequence in one go | console | proposed |
 | v17.9 | at the tag | The dashboard counts compactions and idle wake-ups, and a run request can replace a waiting one | monitor | proposed |
