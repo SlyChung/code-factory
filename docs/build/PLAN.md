@@ -538,6 +538,20 @@ Stacked on v17.9 (to go up after it merges). `upgrades/v17.10.toml`: three chart
 - [x] K6 · The dashboard marks a held request and counts it apart.
 - [x] Release: the CHANGELOG's v17.10 entry, `upgrades/v17.10.toml`.
 
+## v17.11 · The dashboard reads top to bottom again (claude_code_dev's V17.11 brief, 2026-11-21)
+
+Stacked on v17.10. The monitor only: no `upgrades/v17.11.toml`. First commits: #31's follow-ups.
+
+- [x] K1 · Health: a summary on top, the long list last.
+- [x] K2 · An outlier does not set a chart's scale (`scale-logic.js`), with a full-scale switch.
+- [x] K3 · A long list folds at 8, grouped by everything but the date.
+- [x] K4 · Run requests (and, Q26, the frozen folder) are not letters; each row names its header.
+- [x] K5 · The Devices panel and `factory-monitor.sh` say how to open it on a phone.
+- [x] K6 · The usage chart's readout in a strip of its own.
+- [x] K7 · The Board's run requests in one line each; batches and sequences one row; handled at the foot.
+- [x] K8 · The sample shows all of it; screenshots at 1440 and 390 px.
+- [x] Release: the CHANGELOG's v17.11 entry.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
