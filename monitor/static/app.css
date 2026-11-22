@@ -1251,6 +1251,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-board .rq-open, #view-board .rq-copy { margin-top: 6px; min-height: 30px; padding: 0 10px; background: transparent; color: var(--fg); border: 1px solid var(--line2);
   border-radius: 0; font-family: var(--font-cond); font-size: 13px; font-weight: 600; cursor: pointer; }
 #view-board .rq-open:hover, #view-board .rq-copy:hover { border-color: var(--fg); }
+#view-board .rq-line .rq-open { margin-top: 0; min-height: 26px; }
 #view-board .rq-req { margin-top: 8px; padding: 10px 12px; background: var(--row2); border: 1px solid var(--line); min-width: 0; }
 #view-board .rq-fp { margin: 0 0 6px; font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
 #view-board .rq-text { margin: 0; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
