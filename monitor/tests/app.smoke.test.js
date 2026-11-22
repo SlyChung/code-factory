@@ -1719,6 +1719,11 @@ test("Run queue: a panel above the tasks while requests wait, one row each, root
   const row = cls(panel(ids), "rq-row")[0];
   assert.match(text(row), /clock-t5parcelsROOT2 drun the ledger's load test, which needs root/);
   assert.doesNotMatch(text(row), /owner-run test/, "the test line is behind Show the request");
+  // v18 (#32's follow-up 2): closed, the row is one line, "Show the request" at its end; it goes under only on a wrap
+  assert.equal(row.children.length, 1, "one line: " + row.children.map((n) => n.className).join(", "));
+  const line = row.children[0];
+  assert.equal(line.className, "rq-line");
+  assert.equal(line.children[line.children.length - 1].className, "rq-open", "the control ends the line");
   assert.doesNotMatch(text(panel(ids)), /Handled in the last 7 days/);
   assert.match(text(cls(bd(ids), "rq-handled").filter((n) => n.id === "bd-handled")[0]), /Handled in the last 7 days.*clock-t2.*pipeworks.*ran, exit 0/);
 });

@@ -63,6 +63,11 @@ the kit. The settings reference is [docs/build/factory.toml.md](docs/build/facto
 | `up`, `down`, `status`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify` | install a kit release and the fence; read it back |
 | `runs`, `run <id>`, `deny <id> "<reason>"` | the commands agents asked you to run: read one exactly as it will run, then run it or say no |
+| `run R-n --chain`, `run --batch <name>` | run a request and what runs after it, or a whole batch, in run order, in one go |
+| `apply settings` | bring every agent's settings into line with `factory.toml`, each diff shown and asked |
+| `watch`, `fresh` | the owner-side loop `factory up` starts: fresh starts for the long-lived agents, pokes about waiting mail |
+| `mail sweep`, `mail sweep --old-names` | file finished letters and old notices; deliver letters left under an old name (a dry run unless `--apply`) |
+| `table make`, `table install`, `table check` | a marked spec table as a generated file: made, installed byte for byte, checked |
 
 Every command finds the factory from any folder inside the project. Each prints what it will do first, and
 none runs inside a Claude Code session.

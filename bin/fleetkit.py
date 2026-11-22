@@ -532,21 +532,46 @@ def walk(config, target):
     return between + [target]
 
 
+WHOLE_FILE = ("first_line", "same_as", "exists")     # v18 (K1): a check that holds the file as a whole
+
+
+def change_key(c):
+    """v18 (K1): what a change holds. A whole-file check (an import line, a file the kit ships) holds its path; a check
+    that adds to a file holds only its own item: the text it contains, the setting's key, the hook's event and command.
+    Two releases' changes to one settings file then both stay: v17.6's deny list, v17.8's window and PreCompact hook and
+    v17.9's PostCompact hook are each checked, where the path alone kept v17.9's only."""
+    if c["check"] in WHOLE_FILE:
+        return (c["path"],)
+    if c["check"] == "settings_value":
+        return (c["path"], "value", c.get("key"))
+    if c["check"] == "settings_hook":
+        return (c["path"], "hook", c.get("event"), c.get("expect"))
+    return (c["path"], c["check"], c.get("expect"))
+
+
 def merge(releases, changes_of, say=None):
-    """One list from several releases' changes: on a path two releases change, the later release's changes win and the
-    earlier ones are left out (say is told so). changes_of(release) -> its expanded changes."""
-    every, last = [], {}
-    for r in releases:
+    """One list from several releases' changes; where a later release changes it again, the later release's change
+    wins and the earlier one is left out (say is told so). A whole-file change gives way to any later change on its
+    path; a change that adds to a file, only to a later change of the same item (change_key) or a later whole-file one.
+    changes_of(release) -> its expanded changes."""
+    every, last, whole, touched = [], {}, {}, {}
+    for i, r in enumerate(releases):
         for c in changes_of(r):
             every.append(dict(c, release=r))
-            last[c["path"]] = r
+            last[change_key(c)] = i
+            touched[c["path"]] = i
+            if c["check"] in WHOLE_FILE:
+                whole[c["path"]] = i
+    order = {r: i for i, r in enumerate(releases)}
     kept, told = [], set()
     for c in every:
-        if c["release"] == last[c["path"]]:
+        mine = order[c["release"]]
+        later = touched[c["path"]] if c["check"] in WHOLE_FILE else max(last[change_key(c)], whole.get(c["path"], -1))
+        if later <= mine:
             kept.append(c)
         elif say and (c["release"], c["path"]) not in told:
             told.add((c["release"], c["path"]))
-            say("%s's change to %s is left out: %s changes it too" % (c["release"], c["path"], last[c["path"]]))
+            say("%s's change to %s is left out: %s changes it too" % (c["release"], c["path"], releases[later]))
     return kept
 
 
@@ -906,15 +931,26 @@ def factory_line(release, today):
     return "%s factory: %s | %s | kind: %s | status: in force" % (today, release, title, kind)
 
 
-def tell_the_vault(config, release):
-    """The letter to the vault for a new release. -> the lines to print."""
+def letter_places(releases):
+    """v18 (K1): a catch-up's letters are read in name order (the drain lists an inbox sorted), and v17.10's plain name
+    sorts before v17.2's. Where the plain names would not sort in walk order, each letter's name carries its two-digit
+    place in the walk ("factory-upgrade-01-v17-1"); otherwise none does. -> {release: "01 " or ""}."""
+    plain = ["factory-upgrade-%s" % r.replace(".", "-") for r in releases]
+    if plain == sorted(plain):
+        return {r: "" for r in releases}
+    return {r: "%02d " % (i + 1) for i, r in enumerate(releases)}
+
+
+def tell_the_vault(config, release, place=""):
+    """The letter to the vault for a new release; place, its place in a catch-up (letter_places). -> the lines to
+    print."""
     import datetime
     import fleetagent
     line = factory_line(release, datetime.date.today().isoformat())
     body = ("Release %s of the kit is installed in this factory (`factory apply kit %s`). Record it as a decision note, "
             "as `method/spec-system.md` says, with this line in its body:\n\n%s" % (release, release, line))
     try:
-        path = fleetagent.file_letter(config, config.vault_stem, "factory upgrade %s" % release,
+        path = fleetagent.file_letter(config, config.vault_stem, "factory upgrade %s%s" % (place, release),
                                       "factory upgrade %s installed" % release, "a vault update", body, next_free=True)
     except OSError as problem:
         raise lib().Failed("cannot file the vault's letter for %s (%s); kit_release is unchanged, so run kit %s again "
@@ -1139,6 +1175,15 @@ def apply_release(argv, ctx, config):
         print("  %d change(s) already in place, left out of the window" % len(in_place))
     for c in in_place:                    # v17 (K1): each change already as asked, said, never a window with nothing to do
         print("    %-14s %s  already as asked (%s)" % (c["agent"], c["path"], c["what"]))
+    # v18 (K1): a waiting request that already names its sender's own waiting one in refiles: replaces it on the
+    # watcher's first runs pass (v17.9, K5); the plan says so, before anything moves
+    try:
+        import fleetruns
+        replacing = fleetruns.supersede(config, dry=True)
+    except Exception:                         # the plan never stops on the queue; the runs pass reports its own
+        replacing = []
+    for old, new in replacing:
+        print("  run queue: %s replaces %s on the watcher's first runs pass (its refiles:)" % (new, old))
     if closes:
         print("  issues it closes: %s (%d at the top of issues), handed to %s"
               % (", ".join(closes), at_the_top(config, closes), millwright))
@@ -1178,13 +1223,14 @@ def apply_release(argv, ctx, config):
     if upgrade:
         progress = read_json(progress_path(config), {"sent": []})
         sent = [r for r in progress.get("sent", []) if isinstance(r, str)]
+        places = letter_places(releases)
         for r in releases:
             if r in sent:
                 print("  %s: its letter went in an earlier run" % r)
                 continue
             if os.environ.get("FACTORY_TEST_FAIL_LETTER") == r:     # the tests' way to stop a run between two letters
                 raise lib().Failed("cannot file the vault's letter for %s (a test stop); run kit %s again" % (r, release))
-            for line in tell_the_vault(config, r):
+            for line in tell_the_vault(config, r, places[r]):
                 print(line)
             sent.append(r)
             write_json(progress_path(config), {"to": release, "sent": sent})

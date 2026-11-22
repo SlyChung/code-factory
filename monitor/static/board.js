@@ -267,14 +267,15 @@
     var line = append(el("p", "rq-line"), [r.held ? el("span", "rq-held", "HELD") : null, el("span", "rq-n", r.number),
       el("span", "bd-id", r.task), el("span", "rq-from", r.from), q.root ? el("span", "rq-root", "ROOT") : el("span", "rq-user", r.who),
       el("span", "rq-age", r.age), p]);
-    row.appendChild(line);
-    if (r.after) row.appendChild(el("p", r.held ? "rq-after rq-after-held" : "rq-after", r.held || r.after));
+    // #32's follow-up 2: the control ends the request's line, a flex item; it goes under only when the line wraps
     var st = S.runs[r.id];
     var btn = el("button", "rq-open", st ? "Hide the request" : "Show the request");
     btn.type = "button";
     btn.setAttribute("aria-expanded", st ? "true" : "false");
     btn.addEventListener("click", function () { if (S.runs[r.id]) { delete S.runs[r.id]; render(); } else openRun(r.id); });
-    row.appendChild(btn);
+    line.appendChild(btn);
+    row.appendChild(line);
+    if (r.after) row.appendChild(el("p", r.held ? "rq-after rq-after-held" : "rq-after", r.held || r.after));
     if (st) {
       row.appendChild(el("p", "rq-whole", r.whole));
       if (r.test) row.appendChild(el("p", "rq-test", r.test));

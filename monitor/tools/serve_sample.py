@@ -562,7 +562,7 @@ def v17_11_health(doc):
 
 def v17_11_board(doc):
     """v17.11 (K8), SYNTHETIC: the Board's run requests as K7 draws them: a batch of five with one held, a sequence of
-    two across batches, and 40 handled this week, three of them failed, denied or refused in the last day."""
+    two across batches with its second step held, and 40 handled this week, three of them failed, denied or refused in the last day."""
     now = datetime.datetime.fromisoformat(doc["now"]).timestamp()
     base = doc["queue"][0] if doc.get("queue") else {}
 
@@ -583,8 +583,8 @@ def v17_11_board(doc):
              req(66, "seed", "fix", "parcels", "seed the test clock", 2),
              req(67, "replay", "clock-g3-open", "parcels", "replay last week's ticks against the seeded clock", 1,
                  after=["R-66"], held=[{"after": "R-66", "why": "which is waiting"}])]
-    # one held in the batch: R-62 is after R-61, which waits in the same batch and runs first
-    extra[6]["held"] = []          # the sequence's second step: listed after its first, free once it has run
+    # #32's follow-up 3: as read_queue gives them: R-62 is held by R-61 (same batch) and R-67 by R-66 (a sequence
+    # across batches), both still waiting, so the head reads "2 held"
     doc["queue"] = list(doc.get("queue") or []) + extra
     held = sum(1 for q in doc["queue"] if q.get("held"))
     doc["queue_counts"] = {"waiting": len(doc["queue"]) - held, "held": held}

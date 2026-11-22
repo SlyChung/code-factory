@@ -17,8 +17,15 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
           notes' file times, poke an idle orchestrator, "open, unclaimed: clock-t45, clock-t46"; again only after
           watch.open_minutes. One line {kind: open, agent, tasks, t}.
 
+  The order (v18, K2): every 60 s the fresh pass; every 2 minutes, after it, fresh, then runs, mail, open and morning;
+  the notice batch, the stuck report and the roll call close the mail pass. So a fresh start is decided before the
+  notice batch, and a restart counts as an agent's notice batch (v17.8). v17.9's idle compaction is Claude Code's
+  own setting, apart from this loop: the fresh pass, when on, restarts a long-lived agent first; the millwright,
+  never in it, compacts by its setting alone.
+
     factory watch                        the loop (`factory up` starts it)
-    factory watch --once                 one turn of the loop: the fresh, mail and open passes, each outcome printed
+    factory watch --once                 one turn of the loop: the fresh, runs, mail, open and morning passes, each
+                                         outcome printed
     factory watch --once --dry-run       what the fresh pass would do; nothing changes, mail and open not run
 """
 import json
@@ -797,7 +804,7 @@ def main(argv):
     every = MAIL_EVERY
     if "--every" in args:
         every = float(args[args.index("--every") + 1])
-    if "--once" in args:                  # v17 (K2): one turn of the loop: fresh, then mail and open
+    if "--once" in args:                  # v17 (K2), v18: one turn of the loop, in the loop's order
         config = lib().config()
         now = time.time()
         if not dry and gate_is_shut(config, now):         # as the loop: a shut gate runs no pass

@@ -165,19 +165,19 @@
     if (bad.length) parts.push(bad.join(", ") + " settings unreadable");
     return "idle compaction, as rendered: " + parts.join(" \u00b7 ");
   }
-  // v17 (K2): the signals the point releases added, in one list, most urgent first: a part of the collector that keeps
-  // failing (what follows may be stale), letters stuck after the watcher's pokes, the issues mailbox by age, calls without
-  // tokens, then the vault's decision notes and citations. [{kind, tone, text}]; [] when there is nothing to say.
+  // v17 (K2), v18 (K2): the signals the point releases added, in one list, most urgent first, not a release at a time:
+  // a part of the collector that keeps failing (what follows may be stale), the watcher (the alarm, the watcher or a
+  // session down), the meter (sessions not counted: the spend shown is short), letters stuck after the watcher's pokes,
+  // the issues mailbox by age, the mailboxes, calls without tokens, verdict lines; then what only informs: the
+  // compactions, the vault's decision notes and citations, the idle-compaction settings. [{kind, tone, text}]; [] when
+  // there is nothing to say.
   function signals(doc) {
     var out = [];
     function add(kind, tone, lines) { lines.forEach(function (t) { out.push({ kind: kind, tone: tone, text: t }); }); }
     add("failing", "red", failingLines(doc.failing));
-    add("stuck", "red", stuckLines(doc.stuck, doc.now));
-    meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
-    compactionLines(doc.compactions).forEach(function (c) { out.push({ kind: "compaction", tone: c.tone, text: c.text }); });
-    var idle = idleLine(doc.idle_compaction);
-    if (idle) out.push({ kind: "idle", tone: "", text: idle });
     watchLines(doc.watch).forEach(function (w) { out.push({ kind: "watch", tone: w.tone, text: w.text }); });
+    meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
+    add("stuck", "red", stuckLines(doc.stuck, doc.now));
     var issues = issuesLine(doc.issues);
     if (issues) out.push({ kind: "issues", tone: issues.tone, text: issues.text });
     mailboxLines(doc.mailboxes).forEach(function (m) { out.push({ kind: "mailbox", tone: m.tone, text: m.text }); });
@@ -187,7 +187,10 @@
       return v.d + " \u00b7 " + v.sender + " to " + v.to + ": a Verdict line that is none of tests accepted, tests rejected, " +
         "done accepted, done not accepted";
     }));
+    compactionLines(doc.compactions).forEach(function (c) { out.push({ kind: "compaction", tone: c.tone, text: c.text }); });
     add("vault", "", vaultLines(doc));
+    var idle = idleLine(doc.idle_compaction);
+    if (idle) out.push({ kind: "idle", tone: "", text: idle });
     return out;
   }
   // ---------------------------------------------------------------- v17.11 (K1, K3): a summary on top, the long list last
@@ -539,7 +542,11 @@
     var last = pts.length ? pts[pts.length - 1] : null;
     var lastText = last === null ? "—" : tile.scale === "pct" ? Math.round(last.v * 100) + "%" : tile.scale === "k" ? kfmt(last.v) : thousands(last.v);
     return { from: mmdd(start), to: mmdd(end), top: top, topText: scaleText(top, tile.scale), halfText: scaleText(top / 2, tile.scale),
-      pts: pts.map(function (p) { return { d: p.d, x: p.x, y: Math.max(0, Math.min(1, p.v / top)) }; }), lastText: "last " + lastText };
+      // #32's follow-up 1: a short series clips now, so a clipped point carries its real number (K2.2), as the daily panel's do
+      pts: pts.map(function (p) {
+        var m = SCALE.mark(p.v, top, function (v) { return tile.scale === "k" ? kfmt(v) : thousands(v); });
+        return { d: p.d, x: p.x, y: Math.max(0, m.y), over: m.over, label: m.label };
+      }), lastText: "last " + lastText };
   }
   function tiles(P, W) {
     var sides = changeSides(P), set = setOf(P, W.days, false);
@@ -660,9 +667,14 @@
   }
   function r3(x) { return Math.round(x * 1000) / 1000; }
   // v17.11 (K2): one outlier does not set the scale (scale-logic.js); full: the chart's "full scale" switch
+  // #32's follow-up 1: a chart that pools series judges each day by its highest value, so one far day is one outlier
   function chartScale(cols, fs, full) {
     var vs = [];
-    cols.forEach(function (r) { fs.forEach(function (f) { var v = f(r); if (typeof v === "number") vs.push(v); }); });
+    cols.forEach(function (r) {
+      var day = null;
+      fs.forEach(function (f) { var v = f(r); if (typeof v === "number" && (day === null || v > day)) day = v; });
+      if (day !== null) vs.push(day);
+    });
     return SCALE.ceiling(vs, niceTop, full);
   }
   function chartTop(cols, fs, full) { return chartScale(cols, fs, full).top; }

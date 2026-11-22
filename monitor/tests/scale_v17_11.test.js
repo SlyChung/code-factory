@@ -28,11 +28,13 @@ test("30 days, one at 4,000, the rest under 300: the ceiling is 1.5 x the 95th p
   assert.ok(Math.max(...others) / r.top > 0.4, "the other days are no longer flat on the axis");
 });
 
-test("no outlier, a window of three days, and two outliers: the axis as today", () => {
+test("no outlier and a window of three days: the axis as today; two rare far days clipped", () => {
   const plain = thirty({});
   assert.deepEqual(C.ceiling(plain, niceH), { top: niceH(Math.max(...plain)), clipped: false, max: Math.max(...plain) });
   assert.equal(C.ceiling([100, 120, 4000], niceH).clipped, false, "three days: no percentile to lean on");
-  assert.equal(C.ceiling(thirty({ 5: 4000, 17: 3800 }), niceH).clipped, false, "two days far above are not one outlier");
+  // #32's follow-up 1: in a 30-day window a second far day sits above the rest's 95th percentile too, so both are
+  // clipped (each marked); in a short window (scale_v18.test.js) two far days still set the scale
+  assert.equal(C.ceiling(thirty({ 5: 4000, 17: 3800 }), niceH).clipped, true, "two rare far days are clipped");
 });
 
 test("the full-scale switch draws it as today", () => {

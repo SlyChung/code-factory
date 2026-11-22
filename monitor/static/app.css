@@ -390,7 +390,8 @@ main { padding: 0; }
   .lane { grid-template-columns: 1fr; padding: 8px 12px; }
   .track-l { display: none; }
   .graphs { padding: 20px var(--gutter) 24px; }
-  #view-lanes .pace { grid-template-columns: auto minmax(0, 1fr); }
+  #view-lanes .pace { grid-template-columns: auto minmax(0, 1fr); flex: 1 1 100%; min-width: 0; }   /* v18: never wider than the phone */
+  #view-lanes .pace .s { overflow-wrap: anywhere; }
 }
 
 /* ---------------- History (reference/history*.html). A reading screen: nothing here animates. ---------------- */
@@ -859,6 +860,8 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-health .ln.none { stroke: var(--bad); }
 #view-health .pt { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; z-index: 3; pointer-events: none; background: var(--c, var(--fg)); }
 #view-health .brk { position: absolute; top: 0; transform: translate(-50%, -100%); padding: 0 3px; font-family: var(--font-mono); font-size: 10.5px; color: var(--fg); background: var(--bg, transparent); border-bottom: 2px double var(--fg); z-index: 4; pointer-events: none; white-space: nowrap; }
+#view-health .sp-brk { transform: translate(7px, -40%); font-size: 10px; }
+#view-health .sp-brk-l { transform: translate(calc(-100% - 7px), -40%); }
 #view-health .hb-full { background: none; border: 1px solid var(--line2); padding: 0 6px; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; }
 #view-health .pt.nw { background: var(--row2); box-shadow: inset 0 0 0 1.5px var(--c, var(--muted)); opacity: .8; }
 #view-health .pt.td { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c, var(--fg)); }
@@ -1251,6 +1254,7 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-board .rq-open, #view-board .rq-copy { margin-top: 6px; min-height: 30px; padding: 0 10px; background: transparent; color: var(--fg); border: 1px solid var(--line2);
   border-radius: 0; font-family: var(--font-cond); font-size: 13px; font-weight: 600; cursor: pointer; }
 #view-board .rq-open:hover, #view-board .rq-copy:hover { border-color: var(--fg); }
+#view-board .rq-line .rq-open { margin-top: 0; min-height: 26px; }
 #view-board .rq-req { margin-top: 8px; padding: 10px 12px; background: var(--row2); border: 1px solid var(--line); min-width: 0; }
 #view-board .rq-fp { margin: 0 0 6px; font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
 #view-board .rq-text { margin: 0; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }

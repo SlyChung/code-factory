@@ -1044,7 +1044,13 @@ class V17_11Sample(ServeSampleTest):
         for q in d["queue"]:
             batches.setdefault(q.get("batch"), []).append(q)
         self.assertIn(5, [len(v) for k, v in batches.items() if k and k != "fix"])
-        self.assertEqual(sum(1 for q in d["queue"] if q.get("held")), 1)
+        # #32's follow-up 3: the rows as read_queue gives them: a request after one still waiting is held, batch or not
+        waiting = {"R-%d" % q["number"] for q in d["queue"] if q.get("number")}
+        for q in d["queue"]:
+            if set(q.get("after") or []) & waiting:
+                self.assertTrue(q.get("held"), "R-%s is after a waiting request: held" % q.get("number"))
+        self.assertEqual(sum(1 for q in d["queue"] if q.get("held")), 2)
+        self.assertEqual(d["queue_counts"]["held"], 2)
         self.assertTrue(any(q.get("after") and q.get("batch") != next(
             (p.get("batch") for p in d["queue"] if ("R-%d" % p.get("number", 0)) in q["after"]), None) for q in d["queue"]),
             "a sequence across batches")

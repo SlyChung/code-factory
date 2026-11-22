@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v18 | at the tag | The release the first factory installs, carrying v17.1 to v17.11 | kit | proposed |
 | v17.11 | at the tag | The dashboard reads top to bottom again | monitor | proposed |
 | v17.10 | at the tag | Run requests that must run in order say so, and the owner runs the sequence in one go | console | proposed |
 | v17.9 | at the tag | The dashboard counts compactions and idle wake-ups, and a run request can replace a waiting one | monitor | proposed |
@@ -46,6 +47,136 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v18
+
+**v18: the release the first factory installs, carrying v17.1 to v17.11.** From claude_code_dev's V18 brief. Each brief
+is a point release, and the release a factory installs is the next whole version, carrying the point releases since its
+last install. v18 adds no feature: a test of the exact catch-up the first factory will run, a check of what the eleven
+releases left unjoined, and one upgrading list. **No `upgrades/v18.toml`:** the walk's own manifests (all but v17.2's
+and v17.11's) hold every change, and K1 found none missing. The catch-up found three bugs in the walk itself, fixed here.
+
+### What v18 carries
+
+- **v17.1:** design gaps counted and hunted, inboxes kept filed, a reply from the dashboard.
+- **v17.2:** Efficiency by activity and by release, and a Design screen.
+- **v17.3:** a watcher that does not flood, with a roll call and an alarm.
+- **v17.4:** the kit writes the millwright's page and its own block on every agent's.
+- **v17.5:** the orchestrator writes no other agent's settings, page or rules; the mail graph.
+- **v17.6:** named subagents on cheaper models, the first two skills, steps that wait on the owner.
+- **v17.7:** a spec table reaches a repository as a generated file; the meter's cap.
+- **v17.8:** fresh starts for the long-lived agents, smaller windows, notices that wait, a meter that says what it
+  misses.
+- **v17.9:** compactions and idle wake-ups counted; a run request replaces a waiting one.
+- **v17.10:** run requests that say what they run after, and sequences run in one go.
+- **v17.11:** the dashboard's long lists folded, outliers clipped, run requests in one line.
+
+### What v18 adds
+
+- **K1 · The catch-up as a test** (`bin/tests/test_fleetkit_catchup_v18.py`, `bin/tests/test_v18_first_passes.py`,
+  `monitor/tests/test_v18_meter.py`): a toy factory shaped as the first one runs `factory apply kit v18`, the window's
+  work, `factory verify`, and the watcher's first two passes on its mail. Three bugs, each shown failing first:
+  - **A catch-up checked one release's change per file.** Over v17.6 to v17.9 every agent's `settings.json` kept only
+    v17.9's PostCompact hook: the 200,000 windows, the PreCompact hooks, the vault's deny list and subagent default and
+    the scouts' permission were never read back. Now a change that holds a whole file (an import line, a file the kit
+    ships) gives way to any later change on it; one that adds to a file (a text, a setting's key, a hook) only to a
+    later change of the same item.
+  - **The vault would have read v17.10's letter before v17.2's:** an inbox is listed by name. Where the plain names
+    would not sort in walk order, each letter's name carries its place: `factory-upgrade-01-v17-1` …
+    `factory-upgrade-12-v18`.
+  - **The plan said nothing of a waiting request whose `refiles:` replaces another;** it now says "run queue: <new>
+    replaces <old> on the watcher's first runs pass".
+  - And on the first factory's shape, **Lanes scrolled sideways on a phone** with a meter far behind pace: fixed.
+- **K2 · Loose ends:** the watcher's passes said in the order they run (below); the commands in `factory`'s usage text
+  and the README; `factory fresh` said to restart any long-lived agent, not only a trade; Health's signals most urgent
+  first: a part failing, the watcher, the meter, stuck letters, issues, mailboxes, calls without tokens, verdict lines,
+  then the compactions, the vault's notes and the idle-compaction settings.
+- **#32's follow-ups:** the outlier rule acts on a short series (from four values, the largest judged against the rest
+  without it), and a clipped sparkline point carries its number. **Two far days:** in a window of 21 days or more both
+  are clipped, each marked; in a shorter one they set the scale. "Show the request" ends the request's line on the
+  Board. The sample's sequence is held as the collector holds it.
+
+**One loop, one order.** Every 60 seconds the fresh pass; every 2 minutes after it, the runs pass, the mail pass, the
+open pass and the morning pass. The notice batch, the stuck report and the roll call close the mail pass, so a fresh
+start is decided before the notice batch, and a restart counts as an agent's notice batch. **Idle compaction (v17.9)**
+is Claude Code's own setting, apart from the loop: while `fresh.enabled` is on, the fresh pass restarts a long-lived
+agent first, so idle compaction is what happens to one it skipped (mail waiting, a request running, no note, or not in
+`fresh.agents`); the millwright, never in it, compacts by its setting alone.
+
+### Defaults one edit can undo
+
+| Release | Default |
+| --- | --- |
+| **v17.1** | `found:` and `kind:` required in a working goal's folder; a goal's design score freezes at `accomplished`; `--ready` needs `## Gap hunt` only while planned; `drain.notice_days` 1; the sweep's `--days` 7; `monitor.reply_max_chars` 8,000, a reply ticking "Mark handled" |
+| **v17.2** | Efficiency opens as lines, the top five agents; two "By release" columns hidden; "keeps getting through" after two phases |
+| **v17.3** | the watcher's first-run cutoff; a read letter is not poked; the notice openings; the stem cap of 20 a day; `watch.reports_per_day` 6, `answer_minutes` 10, `silent_minutes` 30, `alarm_share` one half (at least two agents), `alarm_cmd` unset, `log_days` 14 |
+| **v17.4** | `watch.morning` 08:00; the waiting ages 7 and 14 days; ten rules edits listed; the block's markers HTML comments, the pages left uncommitted |
+| **v17.5** | `monitor.mail_old_hours` 24; the graph on a desktop, the list under 720 px (the orchestrator's removed right is no default) |
+| **v17.6** | `reader` and `scout` on Haiku, `second-reader` on Sonnet; the vault's `CLAUDE_CODE_SUBAGENT_MODEL` sonnet, not forced; a skill under 1,200 words |
+| **v17.7** | the `generates::` mark and the record's path; JSON only; the vault denies `Agent(model:*)` |
+| **v17.8** | `fresh.agents` left out: every trade, the vault, the orchestrator and the inspector; a trade's 5 minutes, 80,000, 150 words, the others' 15 minutes, 120,000, 300 words for the vault and 150; the orchestrator's and the inspector's `context` 200,000; `watch.notice_minutes` 60; the "not counted" hour and its 10-minute grace |
+| **v17.9** | 50 minutes make a compaction "idle"; `did`'s list of tools, sends and commits |
+| **v17.10** | the record of withdrawals told, `<tools_dir>/watch/held-told.jsonl`; a sequence named by its first member |
+| **v17.11** | the fold at 8 rows; the outlier rule's twice and 1.5 × the 95th percentile; the purpose cut at 60 characters; 24 hours for a failed request on the Board's panel; the readout strip and its 720 px |
+| **v18** | the outlier rule from four values; a letter's place in its name only where the plain names would not sort; Health's signal order |
+
+### What no hook enforces
+
+- **v17.7:** who runs `factory table make` (the charter carries it); a package made by hand of anything but a generated
+  file; git's own writes to an installed file (the inspector's `factory table check` is the proof).
+- **v17.8:** a sender's poke of a notice (the protocol carries the rule; the watcher never pokes a notice alone); what a
+  handoff note holds (a note a file contradicts loses to the file).
+- **v17.9:** the compaction record measures, it enforces nothing; which file an agent writes by Bash (`did` sees the
+  tools, sends and commits only).
+- **v17.10:** that an order is written down (the fence checks an `after:` it is given, not one that was needed); a
+  number the fence cannot look up is checked again by the console before anything runs.
+
+### What each agent will notice
+
+- **The vault:** its charter through its one import (the gap hunt, its two readers on Haiku and Sonnet, a changed
+  marked table opens a task, its handoff note); the `gap-hunt` skill; twelve upgrade letters, one per release, and one
+  asking it to commit the pages the kit re-rendered; it overlays every agent's page but its own and the millwright's.
+- **The orchestrator:** a window of 200,000 and a PreCompact hook; it writes no other agent's settings, page or rules;
+  an order whose task names a marked table carries the file; a fresh start when idle, large and clear.
+- **The inspector:** a window of 200,000; the Verdict line; a scout that may run a suite; `factory table check` at a
+  task proposed done; `refiles:` and `after:` in its run requests.
+- **A trade:** a scout and a test-maker with the `tests-stage` skill; a generated file installed with the command,
+  never edited; `refiles:` and `after:` in its run requests; a fresh start after 5 idle minutes past 80,000; its
+  notices batched.
+- **The millwright:** its page is the kit's whole; it is woken for `issues` by the mailroom and the morning pass;
+  `issues/waiting/`; a release's `closes` (none in this walk).
+
+### The first day
+
+What the owner will see that is not a fault:
+- **The vault's upgrade letters:** twelve, numbered in walk order, and one about the pages. It works through them.
+- **One notice batch per idle agent** at most, for notices filed after the watcher's first pass; none for the old ones.
+- **Older days marked "undercounted" on Efficiency:** the hours before v17.8's meter, never backfilled.
+- **A sweep's suggestions:** `factory mail sweep` lists old notices and finished letters to file, and `--old-names`
+  what waits under an old name. Both are dry runs until `--apply`.
+- **The morning pass** wakes the millwright with the count in `issues`.
+- **"Letters in the wrong format" falls** at the next nightly recompute (run requests and the frozen folder no longer
+  counted, v17.11).
+
+### Upgrading from v17
+
+Each step is the one K1 runs.
+
+1. `git -C <kit> fetch --tags`. v17's installer hands over to v18's own by itself.
+2. `factory apply kit v18`, and `y`. The plan lists the walk, v17.1 … v17.11, v18, each with its line, the window's
+   changes, and any waiting request a `refiles:` will replace. The vault gets its twelve letters, the pages their
+   block, the run queue its `withdrawn/`, and the millwright its window.
+3. `factory apply settings`, and `y` for each diff: every agent's windows, hooks, permissions and subagent default.
+   The millwright puts the subagent definitions and the two skills in place, and reports.
+4. `factory verify`: it passes and writes the install's line (v18, from v17, the twelve releases).
+5. `factory down`, then `factory up`: every agent on its new charter, and the watcher. Its first pass sets the cutoff:
+   nothing older is poked about or reported, v17's stuck letters included.
+6. Restart the monitor, and check: Health reads "kit v18", with no "not counted" line for a session whose usage
+   arrives; the Board's run requests are one summary line; Lanes fits a phone.
+7. `factory mail sweep` and `factory mail sweep --old-names`: dry runs; `--apply` what you agree with.
+8. Optional: `watch.alarm_cmd`, a command the alarm runs; the phone, `monitor.public_host` (Health → Devices says how).
+
+**About CI:** the history check stays red on `main` with its 30 pattern-5 hits; this release adds none.
 
 ## v17.11
 

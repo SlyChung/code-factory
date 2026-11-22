@@ -47,8 +47,10 @@ USAGE = """usage: factory <command> [arguments]
   repo-new | env-promote ...        a repository under a trade; a rebuilt conda environment
   runs [--list]                     the console: the run requests waiting, driven with the arrow keys
                                     (--list prints them, numbered; off a terminal, runs prints them)
-  run <id>                          show one exactly as it will run, ask, run it, mail the result;
-                                    <id> may be any part of an id that names one request
+  run <R-n|id> [--chain]  |  run --batch <name>
+                                    show one exactly as it will run, ask, run it, mail the result; <id> may be
+                                    any part of an id that names one request; --chain: it and what runs after it
+                                    in one go; --batch: every request of one batch, in run order
   deny <id> "<reason>"              refuse one; the sender gets the reason
   check vault [path ...] [--json]   check the vault, or those notes, against method/spec-system.md; read-only
   check citations [--json]          the vault's citations in every crew repository's tracked files; read-only
@@ -56,15 +58,19 @@ USAGE = """usage: factory <command> [arguments]
                                     a marked spec table as a generated file: made into an unsent package, installed
                                     byte for byte, checked against the spec (method/generated-files.md)
   check [mail]                      the mail folder's folders nobody owns, and old names still holding letters
-  watch [--once [--dry-run]]        the owner-side loop: the fresh pass, and every 2 minutes the mail pass (an idle
-                                    agent with a letter waiting is poked) and the open pass (open tasks poke an idle
-                                    orchestrator); `factory up` starts it in its own tmux session
+  watch [--once [--dry-run]]        the owner-side loop, in this order: the fresh pass, then every 2 minutes the
+                                    runs pass (the run queue kept), the mail pass (an idle agent with a letter
+                                    waiting is poked; its notices batched), the open pass (open tasks poke an idle
+                                    orchestrator) and the morning pass; `factory up` starts it in its own tmux session
   fresh --once [--dry-run] | --watch
-                                    restart an idle trade whose context is large, after its handoff note
-                                    (--watch: the same loop as `factory watch`)
-  mail sweep [--apply] [--days N]   file the letters at each mailbox's top about a closed task, and notices older
-                                    than N days (7), into its handled/; a dry run unless --apply; never the owner's
-                                    mailbox, issues, an open task's letter or a package folder
+                                    restart an idle long-lived agent (a trade, the vault, the orchestrator, the
+                                    inspector) whose context is large, after its handoff note (--watch: the same
+                                    loop as `factory watch`)
+  mail sweep [--apply] [--days N] | mail sweep --old-names [--apply]
+                                    file the letters at each mailbox's top about a closed task, and notices older
+                                    than N days (7), into its handled/; --old-names: deliver what sits in an old
+                                    name's folder; a dry run unless --apply; never the owner's mailbox, issues, an
+                                    open task's letter or a package folder
   monitor devices [--revoke <name|all>]
                                     the monitor's remembered devices; --revoke works with the monitor stopped
 

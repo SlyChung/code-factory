@@ -552,6 +552,16 @@ Stacked on v17.10. The monitor only: no `upgrades/v17.11.toml`. First commits: #
 - [x] K8 · The sample shows all of it; screenshots at 1440 and 390 px.
 - [x] Release: the CHANGELOG's v17.11 entry.
 
+## v18 · The release the first factory installs, carrying v17.1 to v17.11 (claude_code_dev's V18 brief, 2026-11-21)
+
+From `main` after v17.11 merged. No feature; no `upgrades/v18.toml`. First commits: #32's follow-ups.
+
+- [x] K1 · The catch-up v17 -> v18 as a test: the walk, the window, the vault's letters, the pages, verify, the
+      watcher's first two passes, the sweeps, the millwright's wake, the meter past 10^8, the monitor on the shape.
+- [x] K2 · Loose ends: one loop, one order; the settings documented; the caps; Health's signal order; `closes`; the
+      commands in the usage text and the README.
+- [x] K3 · The CHANGELOG's v18 entry, with one upgrading list.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
