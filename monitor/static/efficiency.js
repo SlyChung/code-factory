@@ -17,7 +17,7 @@
   function section(title, kids) { return append(el("section", "ef-sec"), [el("h3", "ef-h", title)].concat(kids)); }
 
   // K9: the span the screen covers: 4 weeks (‹ › step four weeks) or All
-  var S = { doc: null, state: "idle", error: null, readAt: null, q: null, seq: 0, table: E.initial(), ctx: null, span: "4w", back: 0,
+  var S = { full: false, doc: null, state: "idle", error: null, readAt: null, q: null, seq: 0, table: E.initial(), ctx: null, span: "4w", back: 0,
     mode: E.chartMode(load("fleet.efficiency.chart")), hidden: {}, activity: null, rel: relState() };
   // v17.2: what is remembered per browser (the chart's mode, the release table's columns); private browsing keeps nothing
   function load(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } }
@@ -112,9 +112,16 @@
   // activities; a y axis in tokens; a line in words above (today, or the day under the pointer); the legend only what
   // the span holds.
   function barsNode(d) {
-    var c = E.chart(d, todayDay()), list = c.bars;
+    var c = E.chart(d, todayDay(), S.full), list = c.bars;
     if (!list.length) return el("p", "ef-note", "No tokens recorded yet.");
     var words = el("p", "ef-tw", c.headline);
+    var sw = null;
+    if (c.clipped || S.full) {             // v17.11 (K2): the chart's "full scale" switch, for as long as the page is open
+      sw = el("button", "ef-full", S.full ? "fitted scale" : "full scale");
+      sw.type = "button";
+      sw.setAttribute("aria-pressed", S.full ? "true" : "false");
+      sw.addEventListener("click", function () { S.full = !S.full; render(); });
+    }
     words.setAttribute("aria-live", "polite");
     var plot = el("div", "ef-plot");
     var axis = el("div", "ef-axis");
@@ -139,6 +146,7 @@
         bar.appendChild(seg);
       });
       var col = append(el("div", "ef-col"), [bar]);
+      if (b.over) col.appendChild(el("span", "ef-brk", b.overLabel));     // v17.11 (K2): at the top, its real number
       var lab = append(el("span", "ef-dl"), [b.day.slice(5)]);
       if (b.today) lab.appendChild(el("span", "ef-sofar", "so far"));
       var day = append(el("div", "ef-day"), [col, lab]);
@@ -180,7 +188,7 @@
     c.legend.forEach(function (l) {
       append(key, [append(el("span"), [el("i", "ef-sw " + l.cls), l.activity])]);
     });
-    return append(el("div"), [words, tl, plot, key]);
+    return append(el("div"), [words, sw, tl, plot, key]);
   }
 
   // v17.2 (K1): stacked | lines, remembered per browser

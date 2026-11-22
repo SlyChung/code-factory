@@ -849,6 +849,8 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-health .ln.awr { stroke: var(--muted); stroke-width: 1.75px; }
 #view-health .ln.none { stroke: var(--bad); }
 #view-health .pt { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; z-index: 3; pointer-events: none; background: var(--c, var(--fg)); }
+#view-health .brk { position: absolute; top: 0; transform: translate(-50%, -100%); padding: 0 3px; font-family: var(--font-mono); font-size: 10.5px; color: var(--fg); background: var(--bg, transparent); border-bottom: 2px double var(--fg); z-index: 4; pointer-events: none; white-space: nowrap; }
+#view-health .hb-full { background: none; border: 1px solid var(--line2); padding: 0 6px; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; }
 #view-health .pt.nw { background: var(--row2); box-shadow: inset 0 0 0 1.5px var(--c, var(--muted)); opacity: .8; }
 #view-health .pt.td { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c, var(--fg)); }
 #view-health .hov { position: absolute; top: 0; bottom: 0; background: color-mix(in oklab, var(--fg) 7%, transparent); outline: 1px solid color-mix(in oklab, var(--fg) 35%, transparent); pointer-events: none; z-index: 1; }
@@ -1288,6 +1290,8 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-efficiency .ef-bars { position: relative; display: flex; align-items: stretch; gap: 4px; height: 190px; overflow-x: auto; }
 #view-efficiency .ef-day { display: flex; flex-direction: column; align-items: center; min-width: 38px; flex: 1 0 38px; height: 100%; }
 #view-efficiency .ef-col { position: relative; flex: 1; width: 100%; }
+#view-efficiency .ef-brk { position: absolute; top: 0; left: 50%; transform: translate(-50%, -100%); padding: 0 2px; font-family: var(--font-mono); font-size: 10px; color: var(--fg); border-bottom: 2px double var(--fg); white-space: nowrap; pointer-events: none; }
+#view-efficiency .ef-full { background: none; border: 1px solid var(--line2); padding: 0 6px; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; margin: 0 0 6px; }
 #view-efficiency .ef-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column-reverse;
   border-radius: 3px 3px 0 0; overflow: hidden; }
 #view-efficiency .ef-seg { display: block; width: 100%; box-sizing: border-box; }

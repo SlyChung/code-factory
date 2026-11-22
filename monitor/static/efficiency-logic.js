@@ -2,6 +2,7 @@
 // table's sort and the trades opened). No DOM. Browser: window.EfficiencyLogic; node: module.exports.
 (function () {
   "use strict";
+  var SCALE = typeof module !== "undefined" && module.exports ? require("./scale-logic.js") : window.ScaleLogic;   // v17.11
   // The activities in a fixed order, so a day's bar reads the same way every day; rework apart, in the danger colour.
   var ACTIVITIES = ["code", "tests", "review", "orientation", "spec", "mail", "setup", "startup", "other", "rework"];
   var COLUMNS = ["agent", "model", "done", "per_req", "rework", "mistakes", "overhead"];
@@ -71,7 +72,7 @@
     return head + k(total) + " tokens · " + Math.round(building / total * 100) + "% building (" + BUILDING.join(", ") +
       ") · busiest: " + busiest;
   }
-  function chart(doc, today) {
+  function chart(doc, today, full) {
     var days = (doc && doc.days) || [];
     var max = 0, present = {};
     var rows = days.map(function (d) {
@@ -80,23 +81,25 @@
       max = Math.max(max, total);
       return { day: d.day, by: by, total: total };
     });
-    var nice = niceTop(max), top = nice.step * nice.n;
+    var scaled = SCALE.ceiling(rows.map(function (r) { return r.total; }), function (m) { var n = niceTop(m); return n.step * n.n; }, full);
+    var nice = niceTop(scaled.top), top = nice.step * nice.n;   // v17.11 (K2): one outlier does not set the scale
     var ticks = [];
     for (var i = 0; i <= nice.n; i++) ticks.push({ value: i * nice.step, label: k(i * nice.step), pct: i / nice.n * 100 });
     var bars = rows.map(function (r) {
+      var m = SCALE.mark(r.total, top, k);
       var line = dayLine(r.day, today, r.total, r.by), isToday = r.day === today;
       var parts = ACTIVITIES.filter(function (a) { return r.by[a] > 0; }).map(function (a) {
-        return { activity: a, weighted: r.by[a], share: r.total ? r.by[a] / r.total : 0, height: top ? r.by[a] / top * 100 : 0,
+        return { activity: a, weighted: r.by[a], share: r.total ? r.by[a] / r.total : 0, height: r.total ? r.by[a] / r.total * m.y * 100 : 0,
           cls: "a-" + a + (a === "rework" ? " danger" : "") };
       });
       var listed = parts.slice().sort(function (x, y) { return y.weighted - x.weighted; }).map(function (p) {
         return p.activity + " " + k(p.weighted) + " (" + Math.round(p.share * 100) + "%)";
       });
-      return { day: r.day, total: r.total, height: top ? r.total / top * 100 : 0, parts: parts, today: isToday,
+      return { day: r.day, total: r.total, height: m.y * 100, over: m.over, overLabel: m.label, parts: parts, today: isToday,
         label: r.day.slice(5) + (isToday ? " so far" : ""), line: line, title: [line].concat(listed).join("\n") };
     });
     var mine = bars.filter(function (b) { return b.today; })[0];
-    return { top: top, ticks: ticks, bars: bars,
+    return { top: top, ticks: ticks, bars: bars, clipped: scaled.clipped,
       legend: ACTIVITIES.filter(function (a) { return present[a]; }).map(function (a) {
         return { activity: a, cls: "a-" + a + (a === "rework" ? " danger" : "") };
       }),

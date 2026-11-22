@@ -20,7 +20,7 @@
   function css(n, k, v) { n.style[k] = v; return n; }
   function txt(t) { return document.createTextNode(t); }
 
-  var S = { open: {}, doc: null, P: null, key: WINDOW_KEY(load(KEY_WIN)), custom: { from: null, to: null }, sel: null, hover: null,
+  var S = { open: {}, full: {}, doc: null, P: null, key: WINDOW_KEY(load(KEY_WIN)), custom: { from: null, to: null }, sel: null, hover: null,
     state: "idle", error: null, readAt: null, seq: 0, built: null, ctx: null };
   function WINDOW_KEY(k) { return H.WINDOW_KEYS.indexOf(k) !== -1 ? k : "30d"; }
 
@@ -389,7 +389,8 @@
     });
     tb.appendChild(hrow(lab([el("span", "sub", "average per working day between versions")]), erow));
     // letter files per day
-    var set = H.setOf(P, W.days, false), top = H.chartTop(cols, [function (r) { return r.files; }, function (r) { return r.dist; }]);
+    var set = H.setOf(P, W.days, false), mailScale = H.chartScale(cols, [function (r) { return r.files; }, function (r) { return r.dist; }], S.full.mail);
+    var top = mailScale.top;
     var mail = chart("mail", cols, top);
     overlays(mail, true);
     var sDist = H.series(cols, function (r) { return r.dist; }, top), sFiles = H.series(cols, function (r) { return r.files; }, top);
@@ -407,7 +408,7 @@
       return [["letter files", r.files], ["distinct letters", r.dist], ["words of mail", H.kfmt(r.words || 0)],
         ["median letter", (r.med || 0) + " words"], ["letters to " + H.owner().name, r.toA]];
     });
-    tb.appendChild(hrow(lab([el("span", "k", "Letter files per day"), el("span", "big", H.fmt(files, "int")),
+    tb.appendChild(hrow(lab([el("span", "k", "Letter files per day"), fullSwitch("mail", mailScale), el("span", "big", H.fmt(files, "int")),
       el("span", "sub", "per working day · " + H.fmt(H.value("dist", set), "int") + " distinct · copy share " + H.fmt(H.value("copy", set), "pct")),
       el("span", "sub", H.fmt(H.value("words", set), "k") + " words of mail per working day")]), mail,
       append(el("div", "hb-side"), [el("span", "k", "In this window"),
@@ -415,7 +416,8 @@
         append(el("span"), [txt("over the 400-word cap "), el("b", null, H.fmt(H.value("over", set), "pct"))]),
         append(el("span"), [txt("letter files "), el("b", null, H.thousands(totFiles)), txt(" on "), el("b", null, String(W.days.length)), txt(" days")])])));
     // sent by
-    var stop = H.chartTop(cols, H.GROUPS.map(function (g, i) { return function (r) { return r.wd && !r.today ? (r.snd || [])[i] : 0; }; }));
+    var sndScale = H.chartScale(cols, H.GROUPS.map(function (g, i) { return function (r) { return r.wd && !r.today ? (r.snd || [])[i] : 0; }; }), S.full.snd);
+    var stop = sndScale.top;
     var snd = chart("snd", cols, stop);
     overlays(snd, false);
     var ls = [];
@@ -432,7 +434,7 @@
       var d = append(el("span", "dl"), [css(el("i"), "background", COLORS[o.i]), txt(o.short + " "), el("b", null, o.shareText)]);
       side.appendChild(css(d, "top", pct(o.y)));
     });
-    tb.appendChild(hrow(lab([el("span", "k", "Sent by"), el("span", "sub", "letter files per working day, by sender group; the label shows each group's share")]), snd, side, "snd"));
+    tb.appendChild(hrow(lab([el("span", "k", "Sent by"), fullSwitch("snd", sndScale), el("span", "sub", "letter files per working day, by sender group; the label shows each group's share")]), snd, side, "snd"));
     // the owner's inbox
     var ib = H.inbox(P, W);
     var key = el("div", "hb-lgi");
@@ -443,7 +445,7 @@
       key.appendChild(append(el("span", "lgk"), [g, txt(k[1] + " "), el("b", null, String(k[2]))]));
     });
     tb.appendChild(hrow(null, key, null, "keyrow"));
-    var itop = H.chartTop(cols, [function (r) { return r.toA; }]);
+    var inbScale = H.chartScale(cols, [function (r) { return r.toA; }], S.full.inb), itop = inbScale.top;
     var inb = chart("inbox", cols, itop);
     overlays(inb, false);
     var tot = H.series(cols, function (r) { return r.toA; }, itop);
@@ -459,7 +461,7 @@
     });
     var now = P.today || P.complete[P.complete.length - 1];
     var oldest = now && now.oldest;
-    tb.appendChild(hrow(lab([el("span", "k", "Letters to " + H.owner().name), el("span", "big", H.fmt(ib.toA, "dec1")),
+    tb.appendChild(hrow(lab([el("span", "k", "Letters to " + H.owner().name), fullSwitch("inb", inbScale), el("span", "big", H.fmt(ib.toA, "dec1")),
       el("span", "sub", "per working day · " + H.fmt(ib.wA, "k1") + " words per day with any")]), inb,
       append(el("div", "hb-side"), [el("span", "k", "Open now"), el("span", "big amb", now && now.open !== null && now.open !== undefined ? String(now.open) : "—"),
         oldest ? append(el("span"), [txt("oldest "), el("span", "amb", oldest + " d"), txt(", from " + H.longDay(H.addDays(now.d, -oldest)))]) : null,
@@ -520,7 +522,19 @@
       s.setAttribute("aria-hidden", "true");
       if (color) s.style.setProperty ? s.style.setProperty("--c", color) : (s.style["--c"] = color);
       ch.appendChild(css(css(s, "left", pct(p.x)), "top", pct(p.y)));
+      if (p.over) ch.appendChild(css(el("span", "brk", p.label), "left", pct(p.x)));   // v17.11 (K2): its real number
     });
+  }
+  // v17.11 (K2): the chart's "full scale" switch, shown while a point is over the top or the switch is on; the choice
+  // lasts while the page is open.
+  function fullSwitch(id, scale) {
+    if (!scale.clipped && !S.full[id]) return null;
+    var b = el("button", "hb-full", S.full[id] ? "fitted scale" : "full scale");
+    b.type = "button";
+    b.setAttribute("aria-pressed", S.full[id] ? "true" : "false");
+    b.setAttribute("data-hk", "full:" + id);
+    b.addEventListener("click", function () { S.full[id] = !S.full[id]; render(); });
+    return b;
   }
   function yLabels(ch, top) {
     ch.appendChild(css(el("span", "yl", H.scaleText(top / 2, "int")), "top", "50%"));

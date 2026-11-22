@@ -11,6 +11,7 @@
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var DAY_MS = 86400000;
+  var SCALE = typeof module !== "undefined" && module.exports ? require("./scale-logic.js") : window.ScaleLogic;   // v17.11
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   // Dates are "YYYY-MM-DD"; arithmetic at UTC midnight, so no timezone enters.
@@ -534,9 +535,7 @@
       var v = tile.day(r);
       if (v !== null && v !== undefined) pts.push({ d: r.d, x: daysBetween(start, r.d) / 13, v: v });
     });
-    var max = 0;
-    pts.forEach(function (p) { if (p.v > max) max = p.v; });
-    var top = tile.scale === "pct" ? 1 : niceTop(max);
+    var top = tile.scale === "pct" ? 1 : SCALE.ceiling(pts.map(function (p) { return p.v; }), niceTop).top;   // v17.11 (K2)
     var last = pts.length ? pts[pts.length - 1] : null;
     var lastText = last === null ? "—" : tile.scale === "pct" ? Math.round(last.v * 100) + "%" : tile.scale === "k" ? kfmt(last.v) : thousands(last.v);
     return { from: mmdd(start), to: mmdd(end), top: top, topText: scaleText(top, tile.scale), halfText: scaleText(top / 2, tile.scale),
@@ -652,18 +651,21 @@
   function series(cols, f, top) {
     var pts = cols.map(function (r, i) {
       var v = f(r);
-      return { i: i, x: (i + 0.5) / cols.length, y: v === null || v === undefined ? null : 1 - Math.min(1, v / top),
-        kind: r.today ? "td" : r.wd ? "wd" : "nw", v: v };
+      var m = v === null || v === undefined ? null : SCALE.mark(v, top);      // v17.11 (K2): over the top, at the edge
+      return { i: i, x: (i + 0.5) / cols.length, y: m === null ? null : 1 - m.y, over: !!(m && m.over),
+        label: m ? m.label : null, kind: r.today ? "td" : r.wd ? "wd" : "nw", v: v };
     });
     var line = pts.filter(function (p) { return p.kind === "wd" && p.y !== null; });
     return { pts: pts, d: line.length ? line.map(function (p, k) { return (k ? "L" : "M") + r3(p.x * 1000) + " " + r3(p.y * 100); }).join(" ") : "" };
   }
   function r3(x) { return Math.round(x * 1000) / 1000; }
-  function chartTop(cols, fs) {
-    var max = 0;
-    cols.forEach(function (r) { fs.forEach(function (f) { var v = f(r); if (v > max) max = v; }); });
-    return niceTop(max);
+  // v17.11 (K2): one outlier does not set the scale (scale-logic.js); full: the chart's "full scale" switch
+  function chartScale(cols, fs, full) {
+    var vs = [];
+    cols.forEach(function (r) { fs.forEach(function (f) { var v = f(r); if (typeof v === "number") vs.push(v); }); });
+    return SCALE.ceiling(vs, niceTop, full);
   }
+  function chartTop(cols, fs, full) { return chartScale(cols, fs, full).top; }
   var KIND_WORDS = ["hands", "decision", "awareness", "no ask line"];
   // §4.3 Sent by: each group's share of letter files on working days, nudged-apart label positions (fractions of height).
   function senders(P, W, cols, top) {
@@ -864,7 +866,7 @@
     prepare: prepare, windowOf: windowOf, windowLabel: windowLabel, setOf: setOf, value: value, fmt: fmt, change: change,
     niceTop: niceTop, scaleText: scaleText, tiles: tiles, headlineText: headlineText, sparkline: sparkline, columns: columns,
     xOf: xOf, badges: badges, stretches: stretches, freezes: freezes, status: status, axis: axis, series: series,
-    chartTop: chartTop, senders: senders, inbox: inbox, openRow: openRow, routing: routing, sessions: sessions,
+    chartTop: chartTop, chartScale: chartScale, senders: senders, inbox: inbox, openRow: openRow, routing: routing, sessions: sessions,
     conventions: conventions, comparison: comparison, card: card, movesText: movesText, tagOf: tagOf,
     defaultSelection: defaultSelection, inForce: inForce, sinceUpgrade: sinceUpgrade, longDay: longDay, mmdd: mmdd,
     addDays: addDays, kfmt: kfmt, thousands: thousands, medianLetter: medianLetter, asksOf: asksOf, mxSum: mxSum,

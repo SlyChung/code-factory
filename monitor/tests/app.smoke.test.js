@@ -120,6 +120,7 @@ async function boot(mutate, opts) {
   vm.createContext(sandbox);
   vm.runInContext(POISON_DATE, sandbox);
   vm.runInContext(rd("logic.js"), sandbox);
+  vm.runInContext(rd("scale-logic.js"), sandbox);    // v17.11 (K2)
   vm.runInContext(rd("health-logic.js"), sandbox);
   vm.runInContext(rd("health.js"), sandbox);
   vm.runInContext(rd("board-logic.js"), sandbox);
@@ -2181,4 +2182,24 @@ test("v17.11 K1: Health's section order: the summary first, the full lists last;
   const last = cls(body, "hb-last")[0];
   assert.equal(cls(last, "hb-sig").length, 8, "8 of the agent's 40, then show all");
   assert.match(text(last), /show all 40/);
+});
+
+// ---------------------------------------------------------------- v17.11 (K2): one outlier does not set the scale
+test("v17.11 K2: a day of 4,000 letter files is clipped with its number, and the full-scale switch draws it as before", async () => {
+  const health = () => { const d = healthSample();
+    const day = d.days.filter((r) => r.wd)[d.days.filter((r) => r.wd).length - 5];
+    day.files = 4000;
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
+  const { ids, settle } = await boot(null, { hash: "#/health", health });
+  await settle();
+  const body = ids["body-health"];
+  const brk = () => cls(body, "brk");
+  assert.ok(brk().some((b) => text(b) === "4,000"), "the clipped day's real number at the top edge");
+  const sw = cls(body, "hb-full").filter((b) => b.attrs["data-hk"] === "full:mail")[0];
+  assert.ok(sw, "the switch is there while a point is over the top");
+  assert.equal(text(sw), "full scale");
+  sw.fire("click");
+  await settle();
+  assert.equal(brk().filter((b) => text(b) === "4,000").length, 0, "full scale: nothing over the top");
+  assert.equal(text(cls(body, "hb-full").filter((b) => b.attrs["data-hk"] === "full:mail")[0]), "fitted scale");
 });
