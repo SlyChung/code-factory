@@ -140,11 +140,18 @@
     append(sec, [append(el("div", "hb-ph"), [el("h2", null, "Devices"),
       el("span", null, "remembered across restarts · each until it expires or is revoked")]),
       append(el("div", "hb-dev-add"), [add, el("span", null, "lasts"), pick])]);
+    var route = DV.phoneRoute && DEV.doc ? DV.phoneRoute(DEV.doc.route) : null;     // v17.11 (K5)
     if (DEV.code) {
       var now = Date.now() / 1000;
       append(sec, [append(el("div", "hb-code"), [el("strong", null, DV.codeText(DEV.code.code)),
-        el("span", null, DV.codeLeft(now, DEV.code.expires) + " · once · on the phone, open this monitor's address and " +
-          "enter it")])]);
+        el("span", null, DV.codeLeft(now, DEV.code.expires) + " · once · on the phone, open " +
+          (route && route.address ? route.address : "this monitor's address") + " and enter it")])]);
+    }
+    if (route) {
+      var how = el("div", "hb-phone");
+      how.appendChild(el("p", "hb-phone-k", route.address ? "On a phone: " + route.address : "On a phone"));
+      route.steps.forEach(function (line) { how.appendChild(el("p", "hb-phone-s", line)); });
+      sec.appendChild(how);
     }
     if (DEV.error) sec.appendChild(el("p", "hb-note fail", "Devices: " + DEV.error));
     var list = el("div", "hb-dev-list");

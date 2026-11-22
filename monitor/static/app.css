@@ -587,6 +587,9 @@ main[data-auth="required"] > .view { display: none; }
 .hb-devices select { min-height: 40px; padding: 0 8px; background: var(--row2); color: var(--fg); border: 1px solid var(--line2); border-radius: 0; font-family: var(--font-mono); font-size: 14px; }
 .hb-code { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--good); }
 .hb-code strong { font-family: var(--font-mono); font-size: 26px; letter-spacing: .14em; color: var(--fg); }
+.hb-phone { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line2); }
+.hb-phone-k { margin: 0 0 6px; font-weight: 600; overflow-wrap: anywhere; }
+.hb-phone-s { margin: 0 0 6px; font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
 .hb-code span { color: var(--muted); font-size: 13.5px; }
 .hb-dev-list { display: flex; flex-direction: column; gap: 8px; }
 .hb-dev { display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; padding: 10px 12px; background: var(--row); border: 1px solid var(--line); }

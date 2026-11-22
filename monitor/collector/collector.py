@@ -781,7 +781,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/devices":                     # v16.4: the remembered devices, never their hashes
             now = app.clock()
             return self._json(200, {"now": now, "devices": [dict(d, this=d["id"] == self._device["id"])
-                                                           for d in app.devices.listing()]})
+                                                           for d in app.devices.listing()],
+                                    # v17.11 (K5): the phone route Health's Devices panel explains; no secret
+                                    "route": {"public_host": app.public_host, "port": self.server.server_address[1]}})
         if path == "/api/history":
             code, doc = app.history_doc(urlsplit(self.path).query)
             return self._json(code, doc)

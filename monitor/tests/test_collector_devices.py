@@ -155,6 +155,15 @@ class Devices(Base):
         self.make(token=None)
         self.assertEqual(self.stored(), [])
 
+    def test_v17_11_the_devices_doc_carries_the_phone_route_and_no_secret(self):
+        # v17.11 (K5): Health's Devices panel explains the phone route from monitor.public_host and the port
+        _, h, _ = self.login(days=30)
+        cookie = self.cookie_of(h)
+        doc = json.loads(self.get(cookie, "/api/devices")[2])
+        self.assertEqual(set(doc["route"]), {"public_host", "port"})
+        self.assertIsInstance(doc["route"]["port"], int)
+        self.assertNotIn(TOKEN, json.dumps(doc))
+
     def test_changing_a_lifetime_takes_effect_on_the_next_request(self):
         _, h, _ = self.login(days=30)
         cookie = self.cookie_of(h)

@@ -324,6 +324,10 @@ the top of `app.js`.
 
 The collector binds 127.0.0.1 only. Tailscale Serve, on your tailnet only, puts it at a fixed private address.
 
+The dashboard says it too (v17.11): **Health → Devices** shows these steps with this factory's port and the
+`factory.toml` line to add while `monitor.public_host` is unset, and the phone's address beside the pairing code once it
+is set. `factory-monitor.sh` prints "On a phone: Health, Devices." after the login line while it is unset.
+
 1. Set `monitor.public_host` in `factory.toml` to the server's full MagicDNS name (the name Tailscale's admin page shows for it), and
    restart the monitor. `factory-monitor.sh` prints, after the login line, the one command to run once, yourself:
    `tailscale serve --bg --https=443 http://127.0.0.1:<port>`. The kit never runs `tailscale`.
