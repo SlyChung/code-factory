@@ -660,9 +660,14 @@
   }
   function r3(x) { return Math.round(x * 1000) / 1000; }
   // v17.11 (K2): one outlier does not set the scale (scale-logic.js); full: the chart's "full scale" switch
+  // #32's follow-up 1: a chart that pools series judges each day by its highest value, so one far day is one outlier
   function chartScale(cols, fs, full) {
     var vs = [];
-    cols.forEach(function (r) { fs.forEach(function (f) { var v = f(r); if (typeof v === "number") vs.push(v); }); });
+    cols.forEach(function (r) {
+      var day = null;
+      fs.forEach(function (f) { var v = f(r); if (typeof v === "number" && (day === null || v > day)) day = v; });
+      if (day !== null) vs.push(day);
+    });
     return SCALE.ceiling(vs, niceTop, full);
   }
   function chartTop(cols, fs, full) { return chartScale(cols, fs, full).top; }

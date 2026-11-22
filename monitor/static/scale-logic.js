@@ -3,8 +3,9 @@
 // No DOM. Browser: window.ScaleLogic; node: module.exports.
 (function () {
   "use strict";
-  // The rule's numbers (one edit undoes each): when the window's largest value is more than `factor` times `room` x its
-  // `percentile`, the axis tops out at that `room` x `percentile`, rounded up to the chart's next step.
+  // The rule's numbers (one edit undoes each): when the window's largest value is more than `factor` times `room` x the
+  // `percentile` of the rest of the window (without it), the axis tops out at that `room` x `percentile`, rounded up
+  // to the chart's next step. From four values up.
   var OUTLIER = { factor: 2, percentile: 0.95, room: 1.5 };
 
   // The p-th percentile by linear interpolation between the closest ranks.
@@ -21,7 +22,10 @@
     var max = vs.reduce(function (m, v) { return v > m ? v : m; }, 0);
     var before = { top: round(max), clipped: false, max: max };
     if (full || vs.length < 4) return before;
-    var robust = OUTLIER.room * percentile(vs, OUTLIER.percentile);
+    // #32's follow-up 1: the largest value is judged against the rest of the window without it, so a short series
+    // (14 points, a 7-day window) is clipped too; two far values still set the scale (the rest holds one of them)
+    var rest = vs.slice().sort(function (a, b) { return a - b; }).slice(0, -1);
+    var robust = OUTLIER.room * percentile(rest, OUTLIER.percentile);
     if (!(robust > 0) || max <= OUTLIER.factor * robust) return before;
     return { top: round(robust), clipped: true, max: max };
   }
