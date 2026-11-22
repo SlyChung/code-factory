@@ -5,8 +5,9 @@ A PostCompact hook in every type's settings (agents/<type>/settings.template.jso
 `record.py --config <factory.toml> <stem>`. Claude Code runs a PostCompact hook after a compaction, for `manual`
 (/compact) and `auto` (the compaction window, and idle compaction); it cannot block one (code.claude.com/docs/en/hooks,
 PostCompact). This hook only measures: it appends one line to <tools_dir>/watch/compactions.jsonl, beside the fresh
-pass's record, holding the time, the agent, its type, the trigger, and two counts taken then: the letters waiting in
-the agent's mailbox and the run requests it filed that are running. Never a path, an id or any text: the payload's
+pass's record, holding the time, the agent, its type, the trigger, and three counts taken then: the letters that ask
+waiting in the agent's mailbox, the notices waiting there (counted apart: #30's follow-up 1), and the run requests it
+filed that are running. Never a path, an id or any text: the payload's
 summary, transcript and directories are not read past `trigger`. Nothing on stdout. It exits 0 whatever happens to
 it (no config, a record it cannot write, a payload it cannot read): it is not enforcement, so it does not fail closed.
 """
@@ -21,11 +22,18 @@ RECORD = os.path.join("watch", "compactions.jsonl")
 
 
 def inbox(config, stem):
+    """-> (letters that ask, notices) waiting in the agent's mailbox. #30's follow-up 1: since v17.8 a notice waits
+    unpoked, so it is counted apart (bin/mailclosed.py is_notice, as fleetfresh.notice does) and only the letters that
+    ask make a compaction "mid-job". A letter with no `Asking for:` line counts as asking."""
     folder = os.path.join(config.correspondence, config.mailbox(stem))
     try:
-        return sum(1 for n in os.listdir(folder) if n.endswith(".md") and os.path.isfile(os.path.join(folder, n)))
+        names = [n for n in os.listdir(folder) if n.endswith(".md") and os.path.isfile(os.path.join(folder, n))]
     except OSError:
-        return 0
+        return 0, 0
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "bin"))
+    import mailclosed
+    notices = sum(1 for n in names if mailclosed.is_notice(mailclosed.head(os.path.join(folder, n)).get("asking for")))
+    return len(names) - notices, notices
 
 
 def running(config, stem):
@@ -64,8 +72,9 @@ def main(argv, stdin_text):
     agent = config.agents.get(stem)
     if agent is None:
         return
+    asking, notices = inbox(config, stem)
     entry = {"t": round(time.time(), 3), "agent": stem, "type": agent["type"], "trigger": trigger,
-             "inbox": inbox(config, stem), "running": running(config, stem)}
+             "inbox": asking, "notices": notices, "running": running(config, stem)}
     out = config.at_root(os.path.join(config.layout["tools_dir"], RECORD))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "a", encoding="utf-8") as handle:

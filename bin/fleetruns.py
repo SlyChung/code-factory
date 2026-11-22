@@ -42,6 +42,7 @@ and runs nothing. Every field the console prints, and the reason it mails, goes 
 import datetime
 import getpass
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -485,8 +486,6 @@ def refiles_target(config, value, sender, own_id):
 
 AFTER_FIX = ("Set after: to the number (R-57) or the name of each request this one runs after, one that is waiting, "
              "running or ran with exit 0 (or its replacement), never this one, or remove after:.")
-AFTER_RE = re.compile(r"^after:[ \t]*(.*?)[ \t]*$", re.MULTILINE)
-SUPERSEDED_RE = re.compile(r"superseded by (\S+)")
 
 
 def after_refs(value):
@@ -509,16 +508,94 @@ def ref_id(config, ref, ids=None):
     return rid
 
 
+def header_fields(path):
+    """Review of #31 (item 2): a request's fields, from its front matter only (never its command block): {} when the
+    file has none or cannot be read. A reader's view, not a check: parse() is the check."""
+    try:
+        text = read_request(path).decode("utf-8", "replace")
+    except (OSError, Invalid):
+        return {}
+    lines = text.split("\n")
+    if not lines or lines[0].strip() != "---":
+        return {}
+    out = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return out
+        key, sep, value = line.partition(":")
+        if sep and key.strip() and key.strip() not in out:
+            out[key.strip()] = value.strip()
+    return {}                               # never closed: no fields
+
+
+def request_files(config):
+    """(id, path) of every request: the queue, running/, withdrawn/ and handled/ (never a verdict file)."""
+    for folder in (queue(config), running_dir(config), withdrawn_dir(config),
+                   os.path.join(queue(config), config.layout["handled"])):
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            continue
+        for name in names:
+            if name.endswith(".md") and not name.endswith(".verdict.md") and not name.startswith("."):
+                yield name[:-3], os.path.join(folder, name)
+
+
+_REPLACEMENTS = {}
+
+
+def replacements(config):
+    """Review of #31 (item 1): {old id: [its replacements, newest first]}: a replacement is the same sender's request
+    whose own `refiles:` names the old one, whatever the old one's state (withdrawn, run with an exit other than 0,
+    refused by its check, denied). Read from the refiles: field, never from a withdrawn request's reason text. Kept
+    while the four folders and the numbers' record are unchanged."""
+    import mailnames
+    import runnumbers
+    folders = (queue(config), running_dir(config), withdrawn_dir(config),
+               os.path.join(queue(config), config.layout["handled"]), runnumbers.path(config))
+    key = []
+    for f in folders:
+        try:
+            key.append(os.stat(f).st_mtime_ns)
+        except OSError:
+            key.append(None)
+    cached = _REPLACEMENTS.get(config.correspondence)
+    if cached and cached[0] == key:
+        return cached[1]
+    ids = record_ids(config)
+    numbers = runnumbers.numbers_by_id(config)
+    out = {}
+    for rid, path in request_files(config):
+        ref = header_fields(path).get("refiles")
+        if not ref:
+            continue
+        try:
+            target = ref_id(config, ref, ids)
+        except Invalid:
+            continue
+        mine, theirs = mailnames.parse(rid + ".md"), mailnames.parse((target or "") + ".md")
+        if not target or target == rid or mine is None or theirs is None or mine["sender"] != theirs["sender"]:
+            continue
+        out.setdefault(target, []).append(rid)
+    for olds in out.values():
+        olds.sort(key=lambda r: (numbers.get(r) or 0, r), reverse=True)
+    _REPLACEMENTS[config.correspondence] = (key, out)
+    return out
+
+
 def followed(config, rid, ids=None, seen=None):
-    """v17.10 (K1): a request replaced by refiles: (withdrawn, `superseded by R-58`) followed to its replacement, and
-    on: -> the id that stands for it now."""
+    """v17.10 (K1), review of #31 (item 1): the request that stands for rid now. A request waiting, running or run with
+    exit 0 stands for itself; one that failed, was refused, denied or withdrawn is followed to its newest replacement
+    (replacements()), and on, while there is one."""
     seen = set() if seen is None else seen
+    index = None
     while rid not in seen:
         seen.add(rid)
-        if state_of(config, rid)[0] != "withdrawn":
+        state, verdict, _ = state_of(config, rid)
+        if state in (None, "waiting", "running") or (state == "run" and re.match(r"ran, exit 0$", verdict or "")):
             return rid
-        m = SUPERSEDED_RE.search(withdrawn_reason(os.path.join(withdrawn_dir(config), rid + ".md")))
-        nxt = ref_id(config, m.group(1).rstrip(".,;"), ids) if m else None
+        index = replacements(config) if index is None else index
+        nxt = (index.get(rid) or [None])[0]
         if not nxt:
             return rid
         rid = nxt
@@ -540,14 +617,8 @@ def after_ids(config, rid, ids=None):
     p = request_file(config, rid)
     if p is None:
         return []
-    try:
-        text = read_request(p).decode("utf-8", "replace")
-    except (OSError, Invalid):
-        return []
-    head = text.split("\n---", 2)
-    m = AFTER_RE.search(head[0] + "\n" + (head[1] if len(head) > 1 else ""))
     out = []
-    for ref in after_refs(m.group(1) if m else ""):
+    for ref in after_refs(header_fields(p).get("after", "")):     # review of #31 (item 2): the header's, only
         try:
             got = ref_id(config, ref, ids)
         except Invalid:
@@ -743,6 +814,13 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
     if output:
         lines.append("**Output:** `%s`" % output)
     ask, step = next_step(verdict, task)
+    failed = not re.match(r"ran, exit 0$", verdict.split("\n")[0])
+    held = held_after(config, rid) if failed else []
+    own = [shown(label_of(config, d)) for d in held if (mailnames.parse(d + ".md") or {}).get("sender") in to[:1]]
+    if own:                                   # review of #31 (item 3): the sender's own requests this one holds
+        lines.append("")
+        lines.append("Held by this: %s (yours). They run once a request that replaces %s with `refiles:` runs with exit 0."
+                     % (", ".join(own), shown(label_of(config, rid))))
     lines.append("")
     lines.append("The output is in the log, not in this letter: a letter carries no output, which may hold data. " + step)
     printed = []
@@ -761,49 +839,125 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
             handle.write("\n".join(header) + "\n\n" + "\n".join(lines) + "\n")
         printed.append("letter %s" % path)
         printed.append(fleetagent.poke(config, stem, None, path))
-    if not re.match(r"ran, exit 0$", verdict.split("\n")[0]):
-        printed += tell_dependents(config, rid, verdict, set(to))     # v17.10 (K4)
+    if failed:
+        printed += tell_dependents(config, rid, verdict, set(to), held=held)     # v17.10 (K4)
     return printed
 
 
-def tell_dependents(config, rid, verdict, told):
-    """v17.10 (K4): the request failed (an exit other than 0, a check that refused it) or was denied: each waiting
-    request after it gets one letter to its sender (one per held request), naming both and the verdict, asking for the
-    next step. Never to the failed request's own sender, told already; never for a withdrawn one. -> the lines to print."""
+def held_after(config, rid):
+    """Review of #31 (item 3): the waiting requests held by rid, directly or through a chain of after:, in the queue's
+    name order."""
+    folder = queue(config)
+    names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+    deps = {n[:-3]: set(after_ids(config, n[:-3])) for n in names}
+    held, reach, grew = set(), {rid}, True
+    while grew:
+        grew = False
+        for dep, after in deps.items():
+            if dep not in held and dep != rid and after & reach:
+                held.add(dep)
+                reach.add(dep)
+                grew = True
+    return [n[:-3] for n in names if n[:-3] in held]
+
+
+HELD_TOLD = os.path.join("watch", "held-told.jsonl")    # review of #31 (item 5): each withdrawal told once
+
+
+def tell_withdrawn(config, now=None):
+    """Review of #31 (item 5): a request withdrawn with no replacement keeps what waits on it held, and no verdict is
+    filed to say so: the senders of the requests it holds get the held letter once, from the watcher's runs pass. A
+    record (<tools_dir>/watch/held-told.jsonl) keeps each withdrawal from being told again. -> [(id, lines printed)]."""
+    record = config.at_root(os.path.join(config.layout["tools_dir"], HELD_TOLD))
+    done = set()
+    try:
+        with open(record, encoding="utf-8") as h:
+            for line in h:
+                try:
+                    done.add(json.loads(line).get("withdrawn"))
+                except ValueError:
+                    continue
+    except OSError:
+        pass
+    folder = withdrawn_dir(config)
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".md"))
+    except OSError:
+        return []
+    index, out = replacements(config), []
+    for name in names:
+        rid = name[:-3]
+        if rid in done or index.get(rid):
+            continue
+        held = held_after(config, rid)
+        if not held:
+            continue
+        printed = tell_dependents(config, rid, "withdrawn: " + withdrawn_why(os.path.join(folder, name)), set(), held=held)
+        os.makedirs(os.path.dirname(record), exist_ok=True)
+        with open(record, "a", encoding="utf-8") as h:
+            h.write(json.dumps({"withdrawn": rid, "t": now if now is not None else time.time(), "held": held}) + "\n")
+        out.append((rid, printed))
+    return out
+
+
+def what_happened(verdict):
+    first = verdict.split("\n")[0]
+    return ("was denied" if first.startswith("denied") else "was withdrawn" if first.startswith("withdrawn")
+            else "failed")
+
+
+def held_ask(theirs, mine, task):
+    """#30's follow-up 2: the held letter's `Asking for:` names who reads the reply: the orchestrator for a request with
+    a task, else the letter the job came from (the millwright's)."""
+    who = "a reply to the orchestrator" if task else "a reply to the letter the job came from"
+    one = len(theirs) == 1
+    return "%s: whether %s %s for %s's replacement or %s withdrawn" % (
+        who, ", ".join(theirs), "waits" if one else "wait", mine, "is" if one else "are")
+
+
+def tell_dependents(config, rid, verdict, told, held=None):
+    """v17.10 (K4), review of #31 (item 3): the request failed (an exit other than 0, a check that refused it), was
+    denied or (item 5) withdrawn with no replacement: the sender of each waiting request held by it, directly or through
+    a chain, gets one letter naming its held requests, the request they wait for and the verdict, asking for the next
+    step. Never to a sender in told (the failed request's own, whose result letter names them); never for a withdrawn
+    one. -> the lines to print."""
     import fleetagent
     import mailnames
     import runnumbers
     numbers = runnumbers.numbers_by_id(config)
-    mine = label_of(config, rid, numbers)
-    folder = queue(config)
-    names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
-    today, stamp = lib().letter_date(config)
-    printed = []
-    for name in names:
-        dep = name[:-3]
-        if rid not in after_ids(config, dep):
-            continue
-        named = mailnames.parse(name)
+    mine = shown(label_of(config, rid, numbers))
+    held = held_after(config, rid) if held is None else held
+    by_sender = {}
+    for dep in held:
+        named = mailnames.parse(dep + ".md")
         if named is None or named["sender"] in told or named["sender"] not in config.agents:
             continue
-        theirs = label_of(config, dep, numbers)
-        box = os.path.join(config.correspondence, config.mailbox(named["sender"]))
+        by_sender.setdefault(named["sender"], []).append((dep, named))
+    today, stamp = lib().letter_date(config)
+    happened, first = what_happened(verdict), shown(verdict.split("\n")[0][:200])
+    printed = []
+    for sender, deps in by_sender.items():
+        theirs = [shown(label_of(config, d, numbers)) for d, _ in deps]
+        task, wo = deps[0][1]["task"], deps[0][1]["wo"]
+        box = os.path.join(config.correspondence, config.mailbox(sender))
         os.makedirs(box, exist_ok=True)
-        letter = mailnames.build(today, config.owner_mailbox, "run held", task=named["task"], wo=named["wo"])
+        letter = mailnames.build(today, config.owner_mailbox, "run held", task=task, wo=wo)
         path, n = os.path.join(box, letter), 2
         while os.path.lexists(path):
             path, n = os.path.join(box, letter[:-3] + "-%d.md" % n), n + 1
-        header = ["**From:** %s" % config.owner_mailbox, "**To:** %s" % named["sender"], "**Date:** %s" % stamp,
-                  "**Subject:** %s held: %s %s" % (shown(theirs), shown(mine), short_verdict(verdict)),
-                  "**Asking for:** a reply: wait for %s's replacement, or withdraw %s" % (shown(mine), shown(theirs))]
-        body = ("%s runs after %s, which %s: %s. It stays held until %s, or a request that replaces it with `refiles:`, "
-                "runs with exit 0. Wait for that, or withdraw %s if it is no longer needed."
-                % (shown(theirs), shown(mine), "was denied" if verdict.startswith("denied") else "failed",
-                   shown(verdict.split("\n")[0][:200]), shown(mine), shown(theirs)))
+        header = ["**From:** %s" % config.owner_mailbox, "**To:** %s" % sender, "**Date:** %s" % stamp,
+                  "**Subject:** %s held: %s %s" % (", ".join(theirs), mine, short_verdict(verdict)),
+                  "**Asking for:** %s" % held_ask(theirs, mine, task)] + (["**Task:** %s" % task] if task else [])
+        one = len(theirs) == 1
+        body = ("%s %s after %s, directly or through a chain of `after:`, and %s %s: %s. %s cannot run again: %s "
+                "held until a request that replaces %s with `refiles:` runs with exit 0. Wait for that, or withdraw "
+                "what is no longer needed."
+                % (", ".join(theirs), "runs" if one else "run", mine, mine, happened, first, mine,
+                   "it stays" if one else "they stay", mine))
         with open(path, "x", encoding="utf-8") as handle:
             handle.write("\n".join(header) + "\n\n" + body + "\n")
         printed.append("letter %s" % path)
-        printed.append(fleetagent.poke(config, named["sender"], None, path))
+        printed.append(fleetagent.poke(config, sender, None, path))
     return printed
 
 
@@ -812,12 +966,13 @@ def next_step(verdict, task):
     reply`), so the letter is never a notice and an owed poke reaches its reader. A run with a task: tell the
     orchestrator the hold has cleared; the millwright's run (no task): reply to the letter the job came from; a denial,
     or a run its check refused: a corrected request naming this one, or a letter saying it is no longer needed."""
-    if not verdict.startswith("ran"):
-        return ("a reply: a corrected request with refiles: naming this one, or a letter saying it is no longer needed",
-                "File a corrected request with `refiles:` naming this one (its number or its name), or write a letter "
-                "saying it is no longer needed.")
+    if not verdict.startswith("ran"):         # #30's follow-up 2: the asking line names who reads the reply
+        return ("a reply by a corrected request with `refiles:`, or a letter to the orchestrator that it is no longer "
+                "needed",
+                "File a corrected request with `refiles:` naming this one (its number or its name), or write to the "
+                "orchestrator that it is no longer needed.")
     if task:
-        return "a reply: tell the orchestrator the hold has cleared", "Tell the orchestrator the hold has cleared."
+        return "a reply to the orchestrator: the hold has cleared", "Tell the orchestrator the hold has cleared."
     return "a reply to the letter the job came from", "Reply to the letter the job came from."
 
 
@@ -1117,7 +1272,7 @@ def run_many(argv, ctx):
         rid = resolve(config, argv[0])[0]
         order = chain_of(config, rid)
         what = "the chain to %s" % label_of(config, rid)
-    ran, stopped = 0, None
+    ran, stopped, failed = 0, None, False
     for rid in order:
         try:
             run_body([rid], ctx)
@@ -1125,14 +1280,16 @@ def run_many(argv, ctx):
             stopped = "%s: %s" % (rid, refusal)
             break
         except lib().Failed as failure:       # its check refused it: nothing of it ran
-            stopped = "%s: %s" % (rid, failure)
+            stopped, failed = "%s: %s" % (rid, failure), True
             break
         ran += 1
         verdict = state_of(config, rid)[1] or ""
         if not verdict.startswith("ran, exit 0"):
-            stopped = "%s (%s)" % (rid, verdict)
+            stopped, failed = "%s (%s)" % (rid, verdict), True
             break
     print(shown(closing_line(config, what, ran, len(order), stopped, order)))
+    if stopped:                               # review of #31 (item 4): a stop before the end is not a success
+        raise (lib().Failed if failed else lib().Refused)("%s stopped before the end, at %s" % (what, shown(stopped)))
 
 
 def closing_line(config, what, ran, total, stopped, members):

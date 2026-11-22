@@ -40,7 +40,8 @@ class Told(A.Fixture):
         for needle in ("R-2", "R-1", "denied: not now"):
             self.assertIn(needle, text)
         ask = next(l for l in text.splitlines() if l.startswith("**Asking for:**"))[len("**Asking for:**"):].strip()
-        self.assertEqual(ask, "a reply: wait for R-1's replacement, or withdraw R-2")
+        # #30's follow-up 2: the reply's reader named
+        self.assertEqual(ask, "a reply to the orchestrator: whether R-2 waits for R-1's replacement or is withdrawn")
         import mailclosed
         self.assertFalse(mailclosed.is_notice(ask))
         self.factory("runs", "--list")                         # a second pass sends nothing
