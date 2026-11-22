@@ -559,6 +559,11 @@ def replacements(config):
             key.append(os.stat(f).st_mtime_ns)
         except OSError:
             key.append(None)
+    for rid, path in request_files(config):   # #31's follow-up 3: a refiles: line edited in place changes the key
+        try:
+            key.append((rid, os.stat(path).st_mtime_ns))
+        except OSError:
+            continue
     cached = _REPLACEMENTS.get(config.correspondence)
     if cached and cached[0] == key:
         return cached[1]
@@ -885,17 +890,26 @@ def tell_withdrawn(config, now=None):
     except OSError:
         return []
     index, out = replacements(config), []
+    clock = now if now is not None else time.time()
     for name in names:
         rid = name[:-3]
         if rid in done or index.get(rid):
             continue
+        try:                                  # #31's follow-up 2: settled, as supersede waits, or its replacement may come
+            if time.time() - os.lstat(os.path.join(folder, name)).st_mtime < AUTO_SETTLE_SECONDS:
+                continue
+        except OSError:
+            continue
         held = held_after(config, rid)
         if not held:
             continue
+        try:                                  # #31's follow-up 2: recorded first: a record that cannot be written sends nothing
+            os.makedirs(os.path.dirname(record), exist_ok=True)
+            with open(record, "a", encoding="utf-8") as h:
+                h.write(json.dumps({"withdrawn": rid, "t": clock, "held": held}) + "\n")
+        except OSError:
+            continue
         printed = tell_dependents(config, rid, "withdrawn: " + withdrawn_why(os.path.join(folder, name)), set(), held=held)
-        os.makedirs(os.path.dirname(record), exist_ok=True)
-        with open(record, "a", encoding="utf-8") as h:
-            h.write(json.dumps({"withdrawn": rid, "t": now if now is not None else time.time(), "held": held}) + "\n")
         out.append((rid, printed))
     return out
 
@@ -966,7 +980,8 @@ def next_step(verdict, task):
     reply`), so the letter is never a notice and an owed poke reaches its reader. A run with a task: tell the
     orchestrator the hold has cleared; the millwright's run (no task): reply to the letter the job came from; a denial,
     or a run its check refused: a corrected request naming this one, or a letter saying it is no longer needed."""
-    if not verdict.startswith("ran"):         # #30's follow-up 2: the asking line names who reads the reply
+    if not re.match(r"ran, exit 0$", verdict.split("\n")[0]):   # #31's follow-up 1: a non-zero exit as a denial
+        # #30's follow-up 2: the asking line names who reads the reply
         return ("a reply by a corrected request with `refiles:`, or a letter to the orchestrator that it is no longer "
                 "needed",
                 "File a corrected request with `refiles:` naming this one (its number or its name), or write to the "
