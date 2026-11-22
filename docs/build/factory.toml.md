@@ -315,9 +315,11 @@ By type in `[idle_compaction.trade]`, `[idle_compaction.vault]` and so on, or fo
 `[agents.<stem>.idle_compaction]`, which wins. `factory apply settings` writes them. Health shows each agent's values
 as its settings render them, so a session running without them is visible.
 
-**How it sits with the fresh pass:** the fresh pass acts first (an agent idle 15 minutes, large and clear starts
-fresh, v17.8). Idle compaction is what happens to an agent the fresh pass skipped: its inbox was not empty, a request
-of its was running, or its note was not written in time. Every compaction is recorded
+**How it sits with the fresh pass:** the two are apart: idle compaction is Claude Code's own setting, which the fresh
+pass never reads. While `fresh.enabled` is on, the fresh pass acts first (an agent idle past its type's
+`idle_minutes`, 15, a trade's 5, large and clear starts fresh, v17.8), so idle compaction is what happens to an agent
+the fresh pass skipped: its inbox was not empty, a request of its was running, its note was not written in time, or
+it is not in `fresh.agents` (the millwright never is). Every compaction is recorded
 (`<tools_dir>/watch/compactions.jsonl`) and marked on Health idle (50 minutes idle or more), between jobs or mid-job.
 
 ## `[watch]` (`factory watch`, v16.8)
