@@ -390,7 +390,8 @@ main { padding: 0; }
   .lane { grid-template-columns: 1fr; padding: 8px 12px; }
   .track-l { display: none; }
   .graphs { padding: 20px var(--gutter) 24px; }
-  #view-lanes .pace { grid-template-columns: auto minmax(0, 1fr); }
+  #view-lanes .pace { grid-template-columns: auto minmax(0, 1fr); flex: 1 1 100%; min-width: 0; }   /* v18: never wider than the phone */
+  #view-lanes .pace .s { overflow-wrap: anywhere; }
 }
 
 /* ---------------- History (reference/history*.html). A reading screen: nothing here animates. ---------------- */

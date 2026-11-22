@@ -191,7 +191,13 @@ class CatchUpV18(T.Kit):
             self.assertIsNotNone(ob.block_of(text), stem)
             self.assertIn("release v18.", ob.block_of(text), stem)
         with open(self.P("vault/_roots/wright.md")) as h:
-            self.assertNotIn("The millwright's own work.", h.read(), "the millwright's page is the kit's whole")
+            page = h.read()
+        self.assertNotIn("The millwright's own work.", page, "the millwright's page is the kit's whole")
+        # (9) its page names `issues` as its mail, and no mailbox of its own
+        mail = [l for l in page.splitlines() if l.startswith("| **Mail** |")]
+        self.assertEqual(len(mail), 1, page)
+        self.assertIn("correspondence/issues/", mail[0])
+        self.assertNotIn("correspondence/wright/", page)
         asks = [n for n in os.listdir(box) if "pages-re-rendered" in n]
         self.assertEqual(len(asks), 1, "the vault is asked once to commit them")
 
