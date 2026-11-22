@@ -601,7 +601,7 @@ class TestChangelogV17_10(unittest.TestCase):
         for needle in ("`after:`", "followed to its replacement", "a loop", "held", "never auto-denied",
                        "SEQUENCE R-57 → R-58 → R-59", "dependency order", "the closing line", "`--chain`", "`--batch`",
                        "wait for", "withdraw", "`is_notice`", "steps that must run in order", "the fence's note",
-                       "HELD", "counted apart", "none new", "run all n", "follows `after:`",
+                       "HELD", "counted apart", "held-told.jsonl", "run all n", "follows `after:`",
                        "cannot be run by itself", "`factory apply kit v17.10`", "restart",
                        "`upgrades/v17.10.toml`", "no waiting request carries `after:`", "**Verdict:**"):
             with self.subTest(needle=needle):

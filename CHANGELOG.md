@@ -81,10 +81,27 @@ inspector's and the millwright's charters change by one sentence; the template a
   <id> --chain`** runs a request with everything it is after, in order, and **`factory run --batch <name>`** runs a
   batch, each request shown and confirmed as `factory run` shows and confirms one. The two flags, `--chain` and
   `--batch`, are new to `factory run`.
-- **K4 · The agents that waited are told.** When a request fails or is denied, each waiting request after it gets
-  one letter to its sender, naming both and the verdict, asking "a reply: wait for R-57's replacement, or withdraw
-  R-58". One letter per held request per failure, never one per pass; the failed request's own sender is not written
-  to twice, and nothing is sent for a dependent already withdrawn. None is a notice by `is_notice` (v17.9, K7).
+- **K4 · The agents that waited are told.** When a request fails or is denied, the sender of each waiting request
+  held by it, directly or through a chain of `after:`, gets one letter naming its held requests, the request they wait
+  for and the verdict, asking "a reply to the orchestrator: whether R-58 waits for R-57's replacement or is
+  withdrawn". One letter per sender per failure, never one per pass; the failed request's own result letter names its
+  sender's own held requests ("Held by this: R-58, R-59 (yours)") instead of a second letter, and nothing is sent for
+  a dependent already withdrawn. None is a notice by `is_notice` (v17.9, K7).
+- **Review of #31.** (1) **A replacement frees its dependents, whatever its predecessor's state.** A request's
+  replacement is the same sender's request whose own `refiles:` names it (the newest, where several do), followed on:
+  a failed, denied or refused request's replacement that runs with exit 0 frees what waits on it, and a request may be
+  written `after:` a failed one that has a waiting replacement. The link is read from the `refiles:` field only, never
+  from a withdrawn request's reason text, which an agent could write. The held letter says what frees it: "until a
+  request that replaces R-57 with `refiles:` runs with exit 0"; R-57 cannot run again. (2) `after:` is read from the
+  header only, never from the command block. (3) Dependents further down a chain are told (item K4 above). (4)
+  `factory run --chain` and `--batch` exit non-zero when they stop before the end: 2 at a refusal or a "no", 1 at a
+  failed run. (5) **A request withdrawn with no replacement:** the watcher's runs pass sends its held dependents'
+  senders the held letter once (a record, `<tools_dir>/watch/held-told.jsonl`, keeps it from being sent again).
+- **#30's follow-ups.** (1) **A compaction with only notices waiting is "between jobs".** The PostCompact hook counts
+  the letters that ask and the notices apart (`inbox`, `notices`); a letter with no `Asking for:` line counts as
+  asking. (2) **A verdict's letter names who reads the reply:** "a reply to the orchestrator: the hold has cleared"; a
+  denial's "a reply by a corrected request with `refiles:`, or a letter to the orchestrator that it is no longer
+  needed".
 - **K5 · The agents' rule.** One sentence in each of the three charters and in the template: **steps that must run
   in order are separate requests, each naming the one before it in `after:`;** an order is never left to a letter,
   and two purposes are never one request. The inspector's charter cut description to keep it under its cap (1,496
@@ -106,7 +123,7 @@ inspector's and the millwright's charters change by one sentence; the template a
 
 ### Defaults taken, each reversible
 
-None new. A sequence's row is named by its first member (`seq:<first id>`), and the letters to dependents go at the
+One, from the review of #31: the record of the withdrawals told, `<tools_dir>/watch/held-told.jsonl`. A sequence's row is named by its first member (`seq:<first id>`), and the letters to dependents go at the
 end of the failed request's result, as K4 asks.
 
 ### What changed for the owner
