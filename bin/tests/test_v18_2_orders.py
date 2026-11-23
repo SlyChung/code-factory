@@ -29,14 +29,14 @@ class Orders(W.Watch):
     def test_a_number_is_issued_against_its_task_and_recorded(self):
         f = self.floor()
         n = f.issue(self.config(), "clock-t2", "builders")
-        self.assertEqual(n, "wo-1")
+        self.assertEqual(n, "wo-%d" % 1)
         o = f.orders(self.config())[n]
         self.assertEqual((o["task"], o["trade"], o["stage"], o["waits_on"]), ("clock-t2", "builders", "issued", "builders"))
-        self.assertEqual(f.issue(self.config(), "clock-t2", "readers"), "wo-2")
+        self.assertEqual(f.issue(self.config(), "clock-t2", "readers"), "wo-%d" % 2)
 
     def test_numbers_start_after_the_highest_the_mail_already_holds(self):
-        self.letter("builders", "clock-t2-wo-41-the-store", 60)
-        self.assertEqual(self.floor().issue(self.config(), "clock-t3", "builders"), "wo-42")
+        self.letter("builders", "clock-t2-wo-%d-the-store" % 41, 60)
+        self.assertEqual(self.floor().issue(self.config(), "clock-t3", "builders"), "wo-%d" % 42)
 
     def test_two_calls_at_once_never_share_a_number(self):
         code = ("import sys; sys.path[:0] = [%r, %r]\nimport factory_config, floor\n"
@@ -69,7 +69,7 @@ class Orders(W.Watch):
         with self.assertRaises(f.Refused):
             f.owner_move(self.config(), n, "almost done")
         with self.assertRaises(f.Refused):
-            f.owner_move(self.config(), "wo-99", "code out")
+            f.owner_move(self.config(), "wo-%d" % 99, "code out")
 
 
 

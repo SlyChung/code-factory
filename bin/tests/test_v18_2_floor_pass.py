@@ -82,7 +82,7 @@ class Floor(W.Watch):
         with open(os.path.join(self.root, "mail", stem, name)) as h:
             return h.read()
 
-    def at_inspector(self, number="wo-1", commit="abc1234"):
+    def at_inspector(self, number="wo-%d" % 1, commit="abc1234"):
         """An order as far as `tests with the inspector`."""
         self.work_order(number)
         self.floor_pass()
@@ -100,10 +100,10 @@ class Floor(W.Watch):
                          "the trade's letter stays the trade's")
 
     def test_a_work_order_under_a_number_the_kit_never_issued_is_not_recorded(self):
-        self.work_order("wo-7")
+        self.work_order("wo-%d" % 7)
         self.floor_pass()
         import floor
-        self.assertNotIn("wo-7", floor.orders(self.config()))
+        self.assertNotIn("wo-%d" % 7, floor.orders(self.config()))
 
     def test_a_tests_done_sends_the_inspection_with_the_commit_and_the_passes_when_lines_exactly(self):
         n = self.issue()
