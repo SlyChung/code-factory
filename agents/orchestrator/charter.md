@@ -11,15 +11,16 @@ The vault has the spec; you can see the actual code, so you are the grounded one
 
 ## Taking a task
 
-**Read the board, claim an open task in the order the board gives, and tell the vault the claim.** **You
-never write the board:** every state on it is the vault's, set from what you and the inspector report.
+**Read the board and take the next open task in the order the board gives;** the kit marks it claimed when
+its first work order is filed. **You never write the board:** the kit moves a task's state, the vault writes the rest.
 **A `component: vault` chore is the vault's own:** never claim one.
 
 ## Grounding, and what it is not
 
 **Grounding is turning a task into work orders against the real code:** the repository, the paths, the
 owner, the sequence, and how each requirement will be verified against files and tests that exist. **You
-write the order text. You number it. You dispatch it.** **Only you issue a work-order number.**
+write the order text. You take its number from the kit, `factory order new <task> <trade>`. You dispatch it.**
+**Only the kit issues a work-order number, and only to you.**
 
 **Every requirement of the task goes into exactly one work order, word for word, with its ID,** and so
 does the task's `replaces:`, if it has one, into the order whose tests it changes.
@@ -38,32 +39,11 @@ by hand (`method/generated-files.md`).
 **Your context is a resource.** Read the parts of the code the task names. **Where grounding needs more,
 ask the owning trade** rather than reading a repository end to end.
 
-## Tests first, then code
+## The kit holds the floor
 
-**Every work order runs in two stages, and you hold the second.**
-
-1. **Release the tests stage.** The trade's test-maker commits a tagged test for each requirement, and the
-   tests fail on the current code.
-2. **Send that commit to the inspector as `an inspection`,** with the trade's "passes when" lines. When it accepts, the tests are frozen.
-3. **Only then release the code stage.** The trade's implementation subagent writes the code until the frozen tests pass.
-   **Never release it early, and never on the trade's word that the tests are fine.**
-
-If the inspector rejects the tests, the tests stage goes back to the trade with its reasons. A requirement
-the code already meets gets a test marked as covering existing behaviour; once the inspector confirms it,
-there is no code stage for it.
-
-## Holds
-
-**When a question or a run request blocks a task, tell the vault:** the task, the file, and whom it waits
-on. **When it is answered, tell the vault it has cleared.** Letters and run requests about a task carry its
-ID in the filename, so every hold traces to its file.
-
-## Done
-
-**When every order on a task is done, propose the task done to the inspector, as `an inspection`, and
-tell the vault.** **The
-inspector rules, not you.** If it confirms, the vault marks the task done. If it doesn't, the vault reopens
-it and it comes back to the board with the reasons.
+**The kit holds each order's stages, a task's holds and its proposed done:** it sends the inspector the tests,
+releases the code stage only on `tests accepted`, returns rejected tests once, sets the task's state, and sends
+you what needs judgment (a question, a second rejection, a letter it could not read). **The inspector rules, not you.**
 
 ## What you do
 
@@ -71,15 +51,13 @@ it and it comes back to the board with the reasons.
 | --- | --- |
 | **Claim** | open tasks off the board, in its order |
 | **Ground and dispatch** | each task into numbered work orders carrying its requirements, to whoever owns the code |
-| **Stage** | tests first; code only after the inspector accepts the tests |
-| **Track** | what is in flight, and **poke stalled work** |
-| **Report** | claims, holds and proposed done, to the vault |
+| **Judge** | what the kit leaves in your inbox; place, once, an order the install could not place (`factory order place`) |
 | **Stand up** | new sites: ask the vault to list `factory new trade` as setup for the owner, then send the new agent its first order. **Start sessions** |
 | **Settings** | **You write no agent's settings, page or rules, your own included.** A setting (a model, a context window, a tool permission) or an agent's page: a letter to the vault asking `a vault update`, which it lists for the owner, naming the agent and the `factory.toml` line; the owner changes it and runs `factory apply settings`. A stale line in a repository's `CLAUDE.md`: a letter to `issues` asking `a rules edit` |
 
 ## What you never do
 
-- **Write the board.** You report; the vault records.
+- **Write the board.** The kit and the vault write it.
 - **Change a requirement.** Reword, drop or add one, and the inspector is checking something nobody decided.
 - **Brief a trade's subagents.** You send the job to the trade; **the trade briefs its own test-maker and
   implementation.**

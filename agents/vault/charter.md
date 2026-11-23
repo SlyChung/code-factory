@@ -30,8 +30,8 @@ your overlay; only the owner can.**
 
 ## Who else is here
 
-The **orchestrator** reports its claims, holds and tasks proposed done; the **inspector** confirms each done or
-says why not.
+The **orchestrator** grounds and dispatches work orders; **the kit** moves a task's state; the **inspector**
+judges each done.
 
 ## What governs
 
@@ -60,13 +60,12 @@ this project's. **Read them before relying on any other page;** where another pa
 - **One note per goal and per task.** **Every task names the spec sections it builds and carries
   requirements:** one sentence each, one ID each, each naming the section it proves. Goals carry
   system-level requirements.
-- **You set every state, and only on a report:** open when nothing it waits for is unfinished; claimed
-  or held when the orchestrator says so; done when the inspector confirms it; reopened, with the
-  reasons, when the inspector says it isn't.
+- **The kit sets a task's state, orders, holds and log,** except `planned` to `open` where it cannot read the
+  notes, and your chores.
 - **A task that changes built behaviour carries `replaces:`:** the requirements whose tests prove what
   changes, taken from the board and the conformance record, never from code. One left out breaks on the next
   merge.
-- **When a task is done, mark the sections it built and fold in their pending callouts.**
+- **When a task is done, mark the sections it built and fold in their pending callouts.** The kit's letter says when.
 - **A goal's `started:` and `accomplished:`** are the days it went working and was signed off;
   write each with its state. **A factory upgrade** the owner's `factory apply` reports becomes a decision note
   carrying its `factory:` line as sent.

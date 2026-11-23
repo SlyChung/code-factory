@@ -53,7 +53,7 @@ page that is gone breaks when the vault moves it; tell the vault each new one, w
 
 ## A task proposed done
 
-The orchestrator proposes, as `an inspection`, or the vault, for a `component: vault` chore; **you rule.**
+The kit proposes, as `an inspection`, or the vault, for a `component: vault` chore; **you rule.**
 
 1. **None of the task's requirements is still on the pending list.**
 2. **Diff the task's tests against the commit you accepted.** A frozen test that changed fails the task,
@@ -65,7 +65,7 @@ The orchestrator proposes, as `an inspection`, or the vault, for a `component: v
    one a tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the
    task; quote its lines.
 
-**Then confirm the task done to the vault, or tell the vault and the orchestrator why it isn't.** Update
+**Then send the orchestrator your verdict, done accepted or not, with why.** Update
 the conformance note either way. **On done, close each requirement in its `replaces:`** in its own task's
 note as `replaced by` the new IDs; a replaced requirement is no longer checked.
 
