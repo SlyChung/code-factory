@@ -289,18 +289,22 @@ def wanted_bytes(config, path, raw):
     return raw
 
 
-def read_back(change):
-    """None when the change is in place, else what is wrong."""
+def read_back(change, text=None):
+    """None when the change is in place, else what is wrong. text: the file as it will be (v18.1, K3: the settings an
+    install writes itself, read back before they are written)."""
     path = change["path"]
-    if not os.path.isfile(path):
+    if text is None and not os.path.isfile(path):
         return "missing"
     if change["check"] == "exists":
         return None
     if change["check"] == "same_as":
+        if text is not None:
+            return None if text.encode("utf-8") == change["want"] else "differs from the kit's %s" % change["expect"]
         with open(path, "rb") as handle:
             return None if handle.read() == change["want"] else "differs from the kit's %s" % change["expect"]
-    with open(path, encoding="utf-8", errors="replace") as handle:
-        text = handle.read()
+    if text is None:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
     if change["check"] == "first_line":            # v18.1 (K2): an import of the same real file, however spelled
         first = text.split("\n", 1)[0]
         return None if importline.same(path, first, change["expect"]) else "first line is %r" % first[:80]
@@ -1000,8 +1004,10 @@ def spawn_millwright(config, stem, release, window, closes=()):
     later = (" Where two of them change one file, only the later release's change applies; the window lists the files."
              if len(releases) > 1 else "")
     prompt = ("Install kit release %s. Apply each change in %s to every agent it names, then read each one back.%s The "
-              "update window lets you write exactly those %d files until %s. Report what you changed, and anything you could "
-              "not, in one letter to the owner's mailbox, then end. The owner runs the verify step."
+              "update window lets you write exactly those %d files until %s, a crew repository's CLAUDE.md with the Write or Edit "
+              "tool only. Settings files are the kit's: it wrote them. Before you report, run `factory window check`: "
+              "your report is its lines, never your own reading of a change. Report what you changed, and anything you "
+              "could not, in one letter to the owner's mailbox, then end. The owner runs the verify step."
               % (release, manifests, later, len(window["paths"]), time.strftime("%H:%M", time.localtime(window["expires_at"]))))
     if closes:
         prompt += " Once they read back: " + closes_job(release, closes)
@@ -1095,9 +1101,21 @@ def apply_release(argv, ctx, config):
         closes.extend(s for s in closes_at(r, manifest) if s not in closes)     # v17.3 (K3)
         return expand(config, manifest, r) if manifest else []
     changes = merge(releases, changes_of, left_out.append)
+    # v18.1 (K3): every agent's settings are the kit's to write, as `factory apply settings` writes them, before the
+    # window is worked out: a settings change factory.toml gives is then in place, and the window never lists it. A
+    # file edited by hand is kept, and the checks that fail because of it are named
+    import fleetsettings
+    plan_settings = [fleetsettings.status(config, stem) for stem in config.agents]
+    will = {s["path"]: fleetsettings.text_of(s["want"]) for s in plan_settings if s["state"] == "toml"}
+    kept = [s for s in plan_settings if s["state"] == "hand"]
+    # the files the kit writes or keeps (a record says what it wrote); a file with no record, missing or unreadable
+    # stays as before: its changes go in the window
+    settings_files = {s["path"] for s in plan_settings if s["state"] in ("toml", "in line", "hand")}
     # a change already in place needs no window: a factory made at this release holds them all, millwright or not
-    in_place = [c for c in changes if read_back(c) is None]
-    changes = [c for c in changes if read_back(c) is not None]
+    in_place = [c for c in changes if read_back(c, will.get(c["path"])) is None]
+    changes = [c for c in changes if read_back(c, will.get(c["path"])) is not None]
+    stuck = [c for c in changes if c["path"] in settings_files]        # held by a hand edit: never the millwright's
+    changes = [c for c in changes if c["path"] not in settings_files]
     millwright = millwright_of(config) if changes or closes else None
     lib_dir, seal_bin, python = dispatch_dir(config), config.ops["seal_bin"], config.ops["system_python"]
     if not PLAIN_PATH.match(lib_dir):
@@ -1166,6 +1184,22 @@ def apply_release(argv, ctx, config):
     if upgrade:
         print("  letters to %s: factory upgrade %s, one per release, each for its decision note"
               % (config.vault_stem, ", ".join(releases)))
+    for st in plan_settings:                 # v18.1 (K3): the settings diffs first, then the window's lines
+        if st["state"] == "toml":
+            print("  settings %s: %s, written as factory.toml gives it" % (st["stem"], st["path"]))
+            for line in st["diff"]:
+                print("       %s" % line)
+        elif st in kept:
+            print("  settings %s: %s (%s)" % (st["stem"], fleetsettings.WHY[st["state"]], st["path"]))
+            for line in st["hand"]:
+                print("       %s" % line)
+    for st in kept:
+        failing = [c for c in stuck if c["path"] == st["path"]]
+        if failing:
+            print("  %s: its settings were edited by hand, so the kit does not write them; these checks will fail "
+                  "because of it:" % st["stem"])
+            for c in failing:
+                print("    %-14s %s  (%s)" % (c["agent"], c["path"], c["what"]))
     if changes:
         print("  update window for %s: %d change(s), %d file(s), %s hours" % (
             millwright, len(changes), len({c["path"] for c in changes}), config.ops["update_window_hours"]))
@@ -1191,7 +1225,21 @@ def apply_release(argv, ctx, config):
     if closes:
         print("  issues it closes: %s (%d at the top of issues), handed to %s"
               % (", ".join(closes), at_the_top(config, closes), millwright))
+    if stuck:                                # v18.1 (K3): a hand edit is the owner's to answer, never --yes's
+        if yes:
+            lib().refuse("a settings file edited by hand would make %d check%s fail: --yes is not an answer to that; "
+                         "run without --yes to be asked, or put the edit in factory.toml (or undo it) first"
+                         % (len(stuck), "" if len(stuck) == 1 else "s"))
+        confirm(False, "Go on, with those checks failing until the edit is resolved?")
     confirm(yes, "Install %s?" % release)
+    for st in plan_settings:                 # v18.1 (K3): written first, as `factory apply settings` writes them
+        if st["state"] != "toml":
+            continue
+        with open(st["path"] + ".tmp", "w", encoding="utf-8") as handle:
+            handle.write(will[st["path"]])
+        os.replace(st["path"] + ".tmp", st["path"])
+        fleetsettings.write_record(config, st["stem"], st["want"])
+        print("settings %s: written (%s)" % (st["stem"], st["path"]))
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),
     # 7. the release line, 8. the window
@@ -1340,6 +1388,90 @@ def fold_settings(config, changes, failures):
             print("  rec  %-14s the settings record now holds what the window wrote" % stem)
 
 
+OWNER_SETTINGS = "the owner: run `factory apply settings`"
+OWNER_RELEASE = "the owner: run `factory apply kit %s` again"
+NOBODY = "nobody inside the factory: report it to the kit (`issues`)"
+
+
+def fixer_of(config, c, listed):
+    """v18.1 (K4): who fixes a change that does not read back, and how. listed: the real paths the open window lists."""
+    import fleetsettings
+    settings = {os.path.realpath(fleetsettings.settings_path(config, stem)) for stem in config.agents}
+    real = os.path.realpath(c["path"])
+    if real in listed:
+        fix = "the millwright: the window lists it"
+    elif real in settings:
+        fix = OWNER_SETTINGS
+    else:
+        fix = "the owner: no open window lists it; run `factory apply kit %s` again" % c.get("release", "")
+    if c["check"] == "first_line" and importline.is_import(c["expect"]):
+        fix += "; the line to put: %s" % c["expect"]
+    return fix
+
+
+def read_back_lines(config, changes, listed):
+    """The ok and FAIL lines of a read-back, each FAIL with its fixer. -> (lines, the failed paths)."""
+    lines, failed = [], []
+    for c in changes:
+        wrong = read_back(c)
+        if wrong is None:
+            lines.append("  ok   %-14s %s" % (c["agent"], c["path"]))
+        else:
+            lines.append("  FAIL %-14s %s  %s  -> %s" % (c["agent"], c["path"], wrong, fixer_of(config, c, listed)))
+            failed.append(c["path"])
+    return lines, failed
+
+
+def window_changes(config, releases, release, failures):
+    """The merged changes of the releases a window (or an install) walked, each from its manifest in the kit."""
+    def changes_of(r):
+        manifest_file = os.path.join(KIT, "upgrades", "%s.toml" % r)
+        try:
+            with open(manifest_file, "rb") as handle:
+                return expand(config, tomllib.load(handle), r)
+        except FileNotFoundError:
+            return []
+        except (OSError, tomllib.TOMLDecodeError) as problem:
+            failures.append("manifest %s unreadable: %s -> %s" % (manifest_file, problem, NOBODY))
+            return []
+    return merge(releases or [release], changes_of)
+
+
+def open_window(config):
+    """The open window's (release, releases, listed real paths, expires_at), or None when no window is open."""
+    try:
+        with open(window_path(config), encoding="utf-8") as handle:
+            window = json.load(handle)
+        listed = {os.path.realpath(config.at_root(p)) for p in window["paths"]}
+        return window["release"], window.get("releases") or [window["release"]], listed, float(window["expires_at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def window_body(argv, ctx, config=None):
+    """v18.1 (K4): `factory window check`, the millwright's read-back: every change of the open window read back, the
+    same ok and FAIL lines verify prints, and nothing changed: no window closed, no record written, no settings folded.
+    `factory verify` stays the owner's. The fence refuses it to every agent but the millwright."""
+    if argv != ["check"]:
+        lib().refuse("usage: factory window check")
+    config = config or lib().config()
+    found = open_window(config)
+    if found is None:
+        lib().refuse("no update window is open: nothing to read back")
+    release, releases, listed, expires = found
+    failures = []
+    changes = [c for c in window_changes(config, releases, release, failures) if os.path.realpath(c["path"]) in listed]
+    lines, failed = read_back_lines(config, changes, listed)
+    for line in lines + ["  FAIL %s" % f for f in failures]:
+        print(line)
+    left = max(0, int(expires - time.time()))
+    print("%d of %d read back; the window is open until %s (%d h %d min)" % (
+        len(changes) - len(failed), len(changes), time.strftime("%H:%M", time.localtime(expires)), left // 3600,
+        left % 3600 // 60))
+    if failed or failures:
+        raise lib().Failed("%d change(s) do not read back yet" % (len(failed) + len(failures)))
+
+
 def verify(argv, ctx, config):
     refuse = lib().refuse
     path = window_path(config)
@@ -1367,24 +1499,17 @@ def verify(argv, ctx, config):
             applied.get("releases") if applied.get("release") == release and isinstance(applied.get("releases"), list)
             else [release])
 
-        def changes_of(r):
-            manifest_file = os.path.join(KIT, "upgrades", "%s.toml" % r)
-            try:
-                with open(manifest_file, "rb") as handle:
-                    return expand(config, tomllib.load(handle), r)
-            except FileNotFoundError:
-                return []
-            except (OSError, tomllib.TOMLDecodeError) as problem:
-                failures.append("manifest %s unreadable: %s" % (manifest_file, problem))
-                return []
-        changes = merge(releases or [release], changes_of)
-        for c in changes:
-            wrong = read_back(c)
-            print("  %-4s %-14s %s%s" % ("ok" if wrong is None else "FAIL", c["agent"], c["path"], "" if wrong is None else "  " + wrong))
-            if wrong is not None:
-                failures.append(c["path"])
+        changes = window_changes(config, releases, release, failures)
+        found = open_window(config) if window else None
+        listed = found[2] if found and found[3] > time.time() else set()
+        lines, failed = read_back_lines(config, changes, listed)      # v18.1 (K4): each FAIL with its fixer
+        for line in lines:
+            print(line)
+        for f in [x for x in failures if x.startswith("manifest ")]:
+            print("  FAIL %s" % f)
+        failures += failed
     if installed_text(config.ops["managed_settings"]) != json.dumps(managed_settings(config), indent=2) + "\n":
-        print("  FAIL managed settings differ from this release's")
+        print("  FAIL managed settings differ from this release's  -> " + OWNER_RELEASE % release)
         failures.append("managed settings")
     try:
         with open(registry_path(config), encoding="utf-8") as handle:
@@ -1393,15 +1518,15 @@ def verify(argv, ctx, config):
         mine = None
     reader = os.path.join(pin_dir(config), "read_fence", "hook.py")
     if not release or mine != registry_entry(config, release, os.path.isfile(reader)):
-        print("  FAIL the registry's entry for %s is not this release's" % config.slug)
+        print("  FAIL the registry's entry for %s is not this release's  -> %s" % (config.slug, OWNER_RELEASE % release))
         failures.append("registry")
     elif not os.path.isfile(os.path.join(pin_dir(config), "write_fence", "hook.py")):
-        print("  FAIL no fence pinned at %s" % pin_dir(config))
+        print("  FAIL no fence pinned at %s  -> %s" % (pin_dir(config), OWNER_RELEASE % release))
         failures.append("pinned hooks")
     for repo, _ in crew_repositories(config) if os.path.isdir(trigger_dir(config)) else []:
         current = hooks_path_of(repo)
         if current != trigger_dir(config):
-            print("  FAIL merge trigger %s: core.hooksPath is %s" % (repo, current or "unset"))
+            print("  FAIL merge trigger %s: core.hooksPath is %s  -> %s" % (repo, current or "unset", OWNER_RELEASE % release))
             failures.append(repo)
         else:
             print("  ok   merge trigger %s" % repo)
@@ -1414,13 +1539,13 @@ def verify(argv, ctx, config):
                   "without it, and the monitor shows them with no heartbeat" % mod)
     import fleetruns                          # v17.9 (K6): the folder a requester withdraws into; verify only reads
     if not os.path.isdir(fleetruns.withdrawn_dir(config)):
-        print("  FAIL the run-request queue has no withdrawn/ (%s): run factory runs, or the release again"
+        print("  FAIL the run-request queue has no withdrawn/ (%s)  -> the owner: run factory runs, or the release again"
               % fleetruns.withdrawn_dir(config))
         failures.append("withdrawn folder")
     for stem, entry in config.agents.items():          # v15.4 (K3): the window Claude Code takes, an integer, or none
         wrong = window_wrong(config, stem, entry)
         if wrong:
-            print("  FAIL %-14s %s" % (stem, wrong))
+            print("  FAIL %-14s %s  -> %s" % (stem, wrong, OWNER_SETTINGS))
             failures.append("%s autoCompactWindow" % stem)
     import fleetsettings                     # v14 (K5): settings that differ from what factory.toml gives, as diffs
     if window and release:
@@ -1429,13 +1554,51 @@ def verify(argv, ctx, config):
     import fleetagent                        # v17.4 (K1): a page whose block is not the kit's, or that has none
     for stem, page, what in fleetagent.block_findings(config):
         print("  WARN page %-9s %s: %s" % (stem, page, fleetagent.FINDING_WORDS[what]))
-    if window:
+    # v18.1 (K4): a failed verify leaves an open window open, so the millwright can fix what it missed; the window
+    # closes when verify passes or when it expires (ops.update_window_hours), whichever is first
+    found = open_window(config) if window else None
+    still = bool(failures) and found is not None and found[3] > time.time()
+    if window and not still:
         os.remove(path)
         print("window closed")
     if failures:
-        raise lib().Failed("%d check(s) failed%s. Fix by hand, or re-run the release; the install is not recorded "
-                           "until a kit verify passes" % (len(failures), "; the window is closed" if window else ""))
+        if still:
+            tell_millwright(config, release, failures)
+            left = max(0, int(found[3] - time.time()))
+            raise lib().Failed("%d check(s) failed; each line says whose fix it is. The install is not recorded until a "
+                               "kit verify passes; the window stays open until %s (%d h %d min)" % (
+                                   len(failures), time.strftime("%H:%M", time.localtime(found[3])), left // 3600,
+                                   left % 3600 // 60))
+        raise lib().Failed("%d check(s) failed; each line says whose fix it is. The install is not recorded until a kit "
+                           "verify passes%s" % (len(failures), "; the window is closed" if window else ""))
     record_install(config)
+
+
+VERIFY_ASK = "a reply: once `factory window check` reads every listed change back"
+
+
+def tell_millwright(config, release, failures):
+    """v18.1 (K4): after a failed verify with the window still open, a letter in issues tells the millwright which
+    lines failed, and it is poked: the owner's console line says the same."""
+    import fleetagent
+    stem = millwright_of(config)
+    if not stem:
+        return
+    mine = [f for f in failures if isinstance(f, str) and os.path.isabs(f)]
+    if not mine:
+        return
+    body = ("`factory verify` of release %s failed. These changes the window lists do not read back:\n\n%s\n\n"
+            "Fix each with the Write or Edit tool while the window is open, run `factory window check` until every line "
+            "reads ok, and reply with its lines. Never call a change in place on your own reading." % (
+                release, "\n".join("- `%s`" % f for f in mine)))
+    try:
+        letter = fleetagent.file_letter(config, stem, "verify %s failed" % release, "Verify of %s failed" % release,
+                                        VERIFY_ASK, body, next_free=True, sender="factory")
+    except OSError as problem:
+        print("the millwright's letter could not be filed (%s): tell it which lines failed" % (problem.strerror or problem))
+        return
+    print("letter to %s: %s" % (stem, letter))
+    print(fleetagent.poke(config, stem, None, letter))
 
 
 def body(argv, ctx, config):

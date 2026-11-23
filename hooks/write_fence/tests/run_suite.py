@@ -393,6 +393,10 @@ def v18_1_window_upkeep():
     set_window(listing(["readers/CLAUDE.md"], later))
     edit("v18.1 window upkeep: a window that lists another file: refused", m, 2, "RULES_UPKEEP")
     set_window(None)
+    # v18.1 (K4): the read-back is the millwright's; it changes nothing, and every other agent is refused it
+    B("v18.1 window check: the millwright reads its window back", m, "factory window check", 0)
+    for agent in ("builders", "orchestrator", "vault", "inspector"):
+        B("v18.1 window check: refused to %s" % agent, agent, "factory window check", 2, "WINDOW_CHECK")
 
 
 def memory():

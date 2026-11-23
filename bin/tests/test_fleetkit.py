@@ -682,7 +682,14 @@ class ApplyTests(Kit):
         self.assertEqual(fence("wright", self.P("_tools/fleet/update-window.json")), 2)
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 1, out)
-        self.assertEqual(fence("wright", self.P("builders/CLAUDE.md")), 2, "verify closes the window")
+        # v18.1 (K4): a failed verify leaves the window open; its expiry closes it
+        self.assertEqual(fence("wright", self.P("builders/CLAUDE.md")), 0, "the window stays open for the fix")
+        with open(self.P("_tools/fleet/update-window.json")) as h:
+            window = json.load(h)
+        window["expires_at"] = time.time() - 60
+        with open(self.P("_tools/fleet/update-window.json"), "w") as h:
+            json.dump(window, h)
+        self.assertEqual(fence("wright", self.P("builders/CLAUDE.md")), 2, "an expired window lets nothing through")
 
     def test_unchanged_root_parts_are_not_reinstalled(self):
         self.commit("v2")  # no manifest: no window, no millwright
@@ -1038,7 +1045,8 @@ class VerifyTests(Kit):
         self.assertIn("window closed", out)
         self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
 
-    def test_verify_names_each_failure_and_still_closes(self):
+    def test_verify_names_each_failure_and_the_window_stays_open(self):
+        # v18.1 (K4): a failed verify leaves an open window open, until a passing verify or its expiry closes it
         self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
         self.do_the_changes()
         with open(self.P("readers/CLAUDE.md"), "w") as h:
@@ -1049,7 +1057,7 @@ class VerifyTests(Kit):
         self.assertIn("FAIL readers", out)
         self.assertIn("managed settings differ", out)
         self.assertIn("2 check(s) failed", out)
-        self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")))
+        self.assertTrue(os.path.exists(self.P("_tools/fleet/update-window.json")))
 
     def test_verify_closes_an_unreadable_window(self):
         os.makedirs(self.P("_tools/fleet"))

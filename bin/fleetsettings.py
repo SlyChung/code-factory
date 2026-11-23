@@ -91,12 +91,39 @@ def status(config, stem):
     record, missing = load(record_path(config, stem))
     if missing:
         out["state"] = "no record"
-    elif current == record:
+    elif current == record or toward(record, current, want):
         out["state"] = "toml"
     else:
         out["state"] = "hand"
         out["hand"] = diff(record, current, "what the kit last wrote", path)
     return out
+
+
+MISSING = object()
+
+
+def leaves(data, at=()):
+    """{path: value} of a settings object: a dict is opened key by key, anything else (a list included) is one value."""
+    if isinstance(data, dict):
+        out = {}
+        for k, v in data.items():
+            out.update(leaves(v, at + (k,)))
+        return out if data else {at: {}}
+    return {at: data}
+
+
+def toward(record, current, want):
+    """v18.1 (K3): an edit toward what factory.toml gives is not a hand edit. True when every place where the file
+    differs from what the kit last wrote holds what factory.toml now gives at that place (a key the file dropped, one
+    factory.toml drops too). So a file the millwright half-wrote toward the release is the kit's to finish; any
+    difference that is not, stays a hand edit."""
+    if not all(isinstance(x, dict) for x in (record, current, want)):
+        return False
+    r, c, w = leaves(record), leaves(current), leaves(want)
+    for at in set(r) | set(c):
+        if r.get(at, MISSING) != c.get(at, MISSING) and c.get(at, MISSING) != w.get(at, MISSING):
+            return False
+    return True
 
 
 WHY = {
