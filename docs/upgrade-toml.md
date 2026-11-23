@@ -104,7 +104,7 @@ expect = "{hooks}/drain_inbox/drain-inbox.sh {stem}"
 
 | Check | Passes when |
 |---|---|
-| `first_line` | the file's first line is exactly `expect` |
+| `first_line` | the file's first line is exactly `expect`; when `expect` is an import (`@<path>`), an import of the same real file passes however it is spelled: relative to the file that holds it, absolute, through `~` or a link, as Claude Code resolves an import (v18.1). An import of another file, or of one that is not there, fails |
 | `contains` | the file contains `expect` |
 | `settings_hook` | the settings file has a hook on `event` (PreToolUse, PostToolUse, Stop, SessionStart, UserPromptSubmit, SubagentStop; PreCompact from v17.8, PostCompact from v17.9) whose command is exactly `expect` |
 | `exists` | the file exists (`expect` not needed) |
@@ -114,10 +114,22 @@ expect = "{hooks}/drain_inbox/drain-inbox.sh {stem}"
 Placeholders in `path` and `expect`, filled per agent: `{stem}`, `{type}`, `{dir}`, `{model}`, `{context}`, `{root}`,
 `{kit}`, `{hooks}`, `{roots}`, `{vault}`, `{correspondence}`. An unknown placeholder refuses the release.
 
+## Who writes a settings change
+
+A change to an agent's `.claude/settings.json` (`contains`, `settings_hook`, `settings_value`) that `factory.toml`
+gives is the kit's to write, never the millwright's (v18.1). `factory apply kit` reads every agent's settings before it
+works out the window: a file as the kit last wrote it, or edited only toward what `factory.toml` gives, is written as
+`factory.toml` gives it on the owner's yes, so its changes are in place and the window never lists it. A file edited
+by hand is kept and shown with its edit; the plan names each check that will fail because of it, and `--yes` is not an
+answer to that. A file the kit has no record of (a factory made before v14), or that is missing, keeps the old way: its
+changes go in the window. The window holds only what the kit cannot write.
+
 ## What a window never opens
 
 The manifest is refused, before anything changes, if a path lies outside `project.root`, or is
 `factory.toml`, the window file, anything in the kit or the pinned hooks, or anything under `project.data_dir`. The fence
 refuses `factory.toml`, the window file and the kit's `hooks/` even if a window lists them. A window lists
 files: never a folder, never a delete. It opens only for an agent of type `millwright`, and closes at
-`expires_at` whether or not `verify` has run. While one is open, the next release is refused.
+`expires_at` whether or not `verify` has run, or when a `verify` passes; a failed `verify` leaves it open, so the
+millwright can fix what it missed (v18.1), and its `factory window check` reads the window back without closing it.
+While one is open, the next release is refused.

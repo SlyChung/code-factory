@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v18.1 | at the tag | An install the millwright can finish, and the owner never fixes by hand | kit | proposed |
 | v18 | at the tag | The release the first factory installs, carrying v17.1 to v17.11 | kit | proposed |
 | v17.11 | at the tag | The dashboard reads top to bottom again | monitor | proposed |
 | v17.10 | at the tag | Run requests that must run in order say so, and the owner runs the sequence in one go | console | proposed |
@@ -47,6 +48,58 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v18.1
+
+**v18.1: an install the millwright can finish, and the owner never fixes by hand.** From claude_code_dev's V18.1 brief.
+The first factory installed v18 from v17 on 2026-11-22: `factory verify` failed six checks, the window closed, and the
+owner fixed six lines by hand. v18's rehearsal passed because its toy had nothing the real factory had. This release
+fixes the three causes, and its rehearsal now has what the first factory had.
+
+### The three causes
+
+- **The fence refused the millwright's own job (four checks).** Four trades' repositories track a `CLAUDE.md` whose
+  import line was relative since the factory was made; the window listed them, and the fence refused each edit with
+  `RULES_UPKEEP`. Now a file an open window lists is the window's whole: the millwright changes it with the Write or
+  Edit tool, import line included, and commits it alone as before. A shell write stays refused. No other agent changes
+  a crew `CLAUDE.md` at or above its import line (a trade could change its own; nothing needed it). And an import is
+  read as the file it names (relative to the file that holds it, absolute, through `~` or a link, as Claude Code
+  resolves one), one reading for the plan, `factory verify` and the fence: the relative lines were never wrong.
+- **Settings the millwright edited by hand got stuck (two checks).** `factory apply kit` now writes every agent's
+  settings itself, as `factory apply settings` does, before it works out the window; the plan shows the diffs first,
+  and the window never lists a settings file the kit can write. An edit toward what `factory.toml` gives is no longer a
+  hand edit. A real hand edit is kept, the checks it will fail are named, and `--yes` is not an answer to that.
+- **A failed verify closed the window,** so the millwright could not correct what it had found. Now a failed verify
+  leaves the window open until it expires; each FAIL line says whose fix it is; `issues` tells the millwright which
+  lines failed and it is poked; and `factory window check` reads the window back for it, changing nothing.
+
+### What agents will notice
+
+- **The millwright:** it runs `factory window check` before it reports, and its report is those lines; it never calls
+  a change "in place" on its own reading. Settings are the kit's. A failed verify leaves its window open, with a letter
+  in `issues` naming the lines. Its charter changes by one bullet (`upgrades/v18.1.toml`).
+- **A trade:** it no longer changes its own repository's import line; the rest of its `CLAUDE.md` is as before.
+- **Everyone else:** nothing.
+
+### What no hook enforces
+
+- **That the millwright reports what the read-back printed.** The fence refuses `factory window check` to every other
+  agent; it cannot see a report's words. The charter carries the rule.
+- **A shell write of a listed crew `CLAUDE.md`** is refused, not read: the fence cannot read its new text.
+
+### Defaults one edit can undo: none
+
+No new setting. One decision for the owner: a failed verify keeps the millwright's write access to the listed files
+until the window's own time runs out (`ops.update_window_hours`), where it used to end at once.
+
+### Upgrading
+
+Nothing new for the owner: `factory apply kit v18.1` as always. The changes take effect at the next install, which is
+the first one to use them: this install's own plan and verify are v18.1's.
+
+**v18's upgrading list, corrected:** step 3, `factory apply settings` after `factory apply kit` is no longer the
+owner's: the install writes the settings itself. A factory installing v18 after this release goes fetch, `factory apply
+kit`, `factory verify`, `factory down` and `factory up`, the monitor, the two sweeps.
 
 ## v18
 

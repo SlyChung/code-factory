@@ -562,6 +562,17 @@ From `main` after v17.11 merged. No feature; no `upgrades/v18.toml`. First commi
       commands in the usage text and the README.
 - [x] K3 · The CHANGELOG's v18 entry, with one upgrading list.
 
+## v18.1 · An install the millwright can finish, and the owner never fixes by hand (claude_code_dev's V18.1 brief, 2026-11-22)
+
+From `main` at the v18 tag. `upgrades/v18.1.toml`: the millwright's charter.
+
+- [x] K1 · The fence passes a window's change to a crew repository's `CLAUDE.md` (the millwright, Write or Edit).
+- [x] K2 · One reading of an import line: the same real file passes however spelled.
+- [x] K3 · An install's settings are the kit's to write; an edit toward `factory.toml` is no hand edit.
+- [x] K4 · A failed verify leaves the window open, names each fixer; `factory window check`, the millwright's read-back.
+- [x] K5 · The rehearsal has what the first factory had, red on v18 for each of the three causes.
+- [x] Release: the CHANGELOG's v18.1 entry (v18's upgrading list corrected), `upgrades/v18.1.toml`, `docs/upgrade-toml.md`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
