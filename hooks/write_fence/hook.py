@@ -58,7 +58,7 @@ RULES = {
     "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
     "GENERATED": "an installed generated file (method/generated-files.md) is closed to every agent: no edit, overwrite, move or delete, by any tool; the one way to replace it is `factory table install` with a newer file that verifies; the fence knows one by the kit's record and refuses when it cannot read it (v17.7)",
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
-    "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's",
+    "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
     "DECISION_BY": "every decision note says who decided: the vault's Write of a new note in <vault>/Decisions/ carries `by:` in its front matter, and no Write or Edit removes it (a Bash write is not judged on its content: the vault's charter carries the rule)",
 }
@@ -455,6 +455,9 @@ class Fence:
             if isinstance(path, str) and path:
                 self.judge_withdrawal(tool, inp, path)
             self.judge(path, op)
+            if (getattr(self, "kind", None) not in (None, "millwright") and getattr(self, "config", None) is not None
+                    and isinstance(path, str) and path):
+                self.judge_import_line(tool, inp, path)     # v18.1 (K1): in its lane, a crew's import line is still the window's
             if getattr(self, "kind", None) == "vault":
                 self.judge_vault_content(tool, inp, path)
             if tool == "Write":
@@ -867,10 +870,25 @@ class Fence:
         literal, real = self.resolve(raw)
         if real not in self.crew_claude_mds():
             return
+        if real in self.window_paths():         # v18.1 (K1): an open window lists it: the whole file is the window's
+            return                              # change (judge, 0b), the import line included
+        self.judge_import_line(tool, inp, raw, below_only=True)
+        self._upkeep = real
+
+    def judge_import_line(self, tool, inp, raw, below_only=False):
+        """v14 (K2), v18.1 (K1): a crew repository's CLAUDE.md keeps every line up to and including its first import
+        (a line starting with @) unchanged, adds or removes no import below it, and gains none if it had none: the
+        import line is the update window's. For the millwright (below_only) the rest is its upkeep lane; for any other
+        agent the lanes still judge where it may write at all."""
+        literal, real = self.resolve(raw)
+        if real not in self.crew_claude_mds():
+            return
         try:
             with open(real, encoding="utf-8") as handle:
                 before = handle.read()
         except FileNotFoundError:
+            if not below_only:
+                return                          # no import line to keep: the lanes judge a new file, as before
             raise Refusal("RULES_UPKEEP", "%s does not exist; lane missed: an edit of a CLAUDE.md that is there, nothing new"
                           % real)
         except (OSError, UnicodeDecodeError):
@@ -881,15 +899,15 @@ class Fence:
             raise Refusal("RULES_UPKEEP", "%s: the fence cannot apply this %s to the file; lane missed: write it whole with "
                           "the Write tool, its import line kept" % (real, tool))
         old, new = before.split("\n"), after.split("\n")
-        imports = lambda lines: [l for l in lines if l.startswith("@")]
-        first = next((i for i, l in enumerate(old) if l.startswith("@")), None)
+        import importline                           # v18.1 (K2): one reading of an import line, the kit's
+        imports = lambda lines: [l for l in lines if importline.is_import(l)]       # noqa: E731
+        first = next((i for i, l in enumerate(old) if importline.is_import(l)), None)
         if first is not None and new[:first + 1] != old[:first + 1]:
             raise Refusal("RULES_UPKEEP", "%s: the write changes the file at or above its import line; lane missed: below "
                           "line %d, the import line is the update window's" % (real, first + 1))
         if imports(new) != imports(old):
             raise Refusal("RULES_UPKEEP", "%s: the write adds or removes an import line; lane missed: references below the "
                           "import, never a rule imported" % real)
-        self._upkeep = real
 
     # ---------------------------------------------------------------- v14, K3: the vault's gate and its letters
     def board_note(self, real):

@@ -48,6 +48,10 @@ import time
 import tomllib
 
 BIN = os.path.dirname(os.path.abspath(__file__))
+HOOKS_DIR = os.path.join(os.path.dirname(BIN), "hooks")
+if HOOKS_DIR not in sys.path:
+    sys.path.insert(0, HOOKS_DIR)
+import importline  # noqa: E402  v18.1 (K2): one reading of an import line, the whole kit's
 # v16 (K1): run handed over, this code is the target release's, exported from its tag to a temporary folder; the kit
 # it installs, and every path a setting or a manifest names, is still the checkout it was handed over from
 HANDOVER, CHECKOUT = "FACTORY_KIT_HANDOVER", "FACTORY_KIT_CHECKOUT"
@@ -297,9 +301,9 @@ def read_back(change):
             return None if handle.read() == change["want"] else "differs from the kit's %s" % change["expect"]
     with open(path, encoding="utf-8", errors="replace") as handle:
         text = handle.read()
-    if change["check"] == "first_line":
+    if change["check"] == "first_line":            # v18.1 (K2): an import of the same real file, however spelled
         first = text.split("\n", 1)[0]
-        return None if first == change["expect"] else "first line is %r" % first[:80]
+        return None if importline.same(path, first, change["expect"]) else "first line is %r" % first[:80]
     if change["check"] == "contains":
         return None if change["expect"] in text else "does not contain the expected text"
     if change["check"] == "settings_value":       # v15.4: the value and its JSON type, so "400000" is not 400000

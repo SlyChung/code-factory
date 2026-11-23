@@ -357,6 +357,44 @@ def update_window():
     W("window removed: millwright refused again", m, P("builders/CLAUDE.md"), 2, "OUT_OF_LANE")
 
 
+
+def v18_1_window_upkeep():
+    """v18.1 (K1): the millwright changes a crew repository's CLAUDE.md at or above its import line, with the Write or
+    Edit tool, when and only when an open update window lists that file; the commit of that file alone, in the form
+    the upkeep lane already allows, passes after it. The first factory's install, 2026-11-22: the window listed four
+    such files and the fence refused each edit with RULES_UPKEEP."""
+    m = "millwright"
+    crew = P("builders/CLAUDE.md")
+    os.makedirs(P("builders/.git"), exist_ok=True)
+    old = "@../vault/_roots/builders.md\n"
+    body = "\n# builders\n\nThe builders' own notes.\n"
+    touch("builders/CLAUDE.md", old + body)
+    new = "@%s/builders.md\n" % P(ROOTS)
+    later, earlier = time.time() + 3600, time.time() - 60
+    listing = lambda paths, expires: {"release": "v99", "agent": m, "paths": paths, "expires_at": expires}  # noqa: E731
+
+    def edit(name, agent, code, rule=None):
+        expect(name + " [%s Edit]" % agent, agent, "Edit", {"file_path": crew, "old_string": old, "new_string": new}, code, rule)
+
+    set_window(listing(["builders/CLAUDE.md"], later))
+    edit("v18.1 window upkeep: the millwright edits a listed crew CLAUDE.md's import line", m, 0)
+    expect("v18.1 window upkeep: and writes it whole with a new import line [millwright Write]", m, "Write",
+           {"file_path": crew, "content": new + body}, 0)
+    B("v18.1 window upkeep: the commit of that file alone, in the upkeep lane's form", m,
+      "git -C %s commit -m 'the import line, as the update window lists it' -- CLAUDE.md" % P("builders"), 0)
+    B("v18.1 window upkeep: a shell write of the listed file stays refused (sed -i)", m,
+      "sed -i '1s|.*|%s|' %s" % (new.strip(), crew), 2, "RULES_UPKEEP")
+    for agent in ("builders", "orchestrator", "vault"):
+        edit("v18.1 window upkeep: the same edit as %s is refused" % agent, agent, 2)
+    set_window(None)
+    edit("v18.1 window upkeep: no window: refused", m, 2, "RULES_UPKEEP")
+    set_window(listing(["builders/CLAUDE.md"], earlier))
+    edit("v18.1 window upkeep: an expired window: refused", m, 2, "RULES_UPKEEP")
+    set_window(listing(["readers/CLAUDE.md"], later))
+    edit("v18.1 window upkeep: a window that lists another file: refused", m, 2, "RULES_UPKEEP")
+    set_window(None)
+
+
 def memory():
     def M(agent):
         slug = os.path.join(ROOT, AGENTS[agent]).replace("/", "-").replace("_", "-")
@@ -1972,7 +2010,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

@@ -115,6 +115,11 @@ class Kit(unittest.TestCase):
             h.write(FAKE_UP)
         for d in ("vault/_roots", "builders", "readers", "data/primary/fleet-ops"):
             os.makedirs(self.P(d), exist_ok=True)
+        # v18.1 (K2): an import line is read as the file it names, which must be there: the trades the toy's manifest
+        # checks have their pages (the millwright's is the kit's to write, and writing it would send the vault a letter)
+        for stem in ("builders", "readers"):
+            with open(self.P("vault/_roots/%s.md" % stem), "w") as h:
+                h.write("# %s\n" % stem)
         open(self.P("data/primary/fleet-ops/fleet-ops.log"), "w").close()
         with open(self.toml, "w") as h:
             h.write("# the toy factory\n" + CONFIG.format(root=self.root, python=sys.executable))
