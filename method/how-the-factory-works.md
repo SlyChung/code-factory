@@ -9,8 +9,8 @@ adds what is only that project's; where another page disagrees with these two, t
 | --- | --- |
 | **The owner and the design sessions** | **decisions. The only source of new work.** Each design session signs from its own mailbox and **sends decisions and goals to the vault, and nothing that releases work.** The owner signs off each phase before the next opens. Read-only questions to any agent stay open to them |
 | **vault** | **keeps the spec and the board.** Writes each decision into the spec, the finished system's manual, and breaks the gap into goals and tasks, each task carrying its requirements. **The board's only writer; it sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the trade. Writes every agent's overlay but its own |
-| **orchestrator** | the front door between the board and the code. **Claims the top-ranked open task in the current phase, grounds it, and writes, numbers and dispatches the work orders,** each carrying its requirements word for word: translation, never authorship. **Only it issues a work-order number.** Releases each order's tests stage, holds its code stage until the inspector accepts the tests, and reports claims, holds and proposed done to the vault. Tracks and pokes stalled work and starts sessions. It writes no agent's settings, page or rules |
-| **inspector** | **three triggers:** a tests commit (it accepts or rejects; accepted tests are frozen), every merge (it reruns the repository's tests) and a task proposed done (it rules). The orchestrator sends the first and the last as `an inspection`, a request for a verdict. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
+| **orchestrator** | the front door between the board and the code, started by the kit per task (v18.2). **Grounds the top-ranked open task in the current phase, and writes and dispatches the work orders, numbered by the kit,** each carrying its requirements word for word: translation, never authorship. **Only it asks the kit for a work-order number.** The kit holds each order's stages and the task's state from there. It writes no agent's settings, page or rules |
+| **inspector** | **three triggers:** a tests commit (it accepts or rejects; accepted tests are frozen), every merge (it reruns the repository's tests) and a task proposed done (it rules). The kit sends the first and the last as `an inspection`, a request for a verdict. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
 | **trades** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through four subagents: the **test-maker** (tests first), **implementation** (the code), **review** (read-only checks) and **triage** (notices). **Answer each other's questions directly** |
 | **millwright** | the factory's maintenance agent, a standing session idle until a job: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault and reports it. Never on the project's work |
 
@@ -38,7 +38,7 @@ re-verifies a commit before it merges;** the inspector checks after.
 
 **Every order runs in two stages.** The test-maker's tagged tests are committed first, failing on the current
 code, and the requirement IDs go on the repository's pending list. **The code stage starts only when the
-orchestrator releases it,** after the inspector has accepted the tests. **Tests follow the spec:** a task that
+kit releases it,** after the inspector has accepted the tests. **Tests follow the spec:** a task that
 changes built behaviour names the requirements it changes in `replaces:`, and its tests stage rewrites or
 retires their frozen tests; nothing else touches a frozen test (`method/spec-system.md`).
 

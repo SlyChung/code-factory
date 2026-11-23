@@ -88,6 +88,24 @@ class TheRulesStay(unittest.TestCase):
         self.assertIn("| Event | From | To | What the kit reads |", page)
         self.assertNotIn("Reported by", page)
 
+    def test_the_orchestrator_is_started_per_task_and_ends_when_it_has_dispatched(self):
+        # v18.2 (K8): what agents are told; trades and the inspector keep writing to its mailbox, nothing says standing
+        page = " ".join((ROOT / "agents" / "orchestrator" / "charter.md").read_text().split())
+        self.assertIn("The kit starts you, fresh, for the next open task", page)
+        self.assertIn("you end once you have dispatched and your inbox is empty", page)
+        self.assertIn("Started per task, you keep no handoff note", page)
+        for other in ("trade", "inspector"):
+            self.assertNotRegex((ROOT / "agents" / other / "charter.md").read_text(), r"(?i)orchestrator[^.]*standing")
+
+    def test_the_report_letters_stop(self):
+        # v18.2 (K3): the kit sets a task's state; the vault's one letter is the kit's mark-built on done
+        self.assertFalse((ROOT / "mail" / "templates" / "report.md").exists())
+        protocol = " ".join((ROOT / "mail" / "PROTOCOL.md").read_text().split())
+        self.assertNotIn("Reports to the vault", protocol)
+        self.assertIn("**The kit sets a task's state;**", protocol)
+        self.assertIn("`mail/templates/mark-built.md`", protocol)
+        self.assertNotIn("`report.md`", (ROOT / "mail" / "README.md").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

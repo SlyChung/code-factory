@@ -84,7 +84,7 @@
   "held": 0,
   "waiting": 1
  },
- "snapshot": "36cb675992984189",
+ "snapshot": "58f8569c8d13ef50",
  "sources": {
   "board": {
    "conformance": 6,
@@ -154,6 +154,18 @@
      "text": "The store makes no commit on an empty tick."
     }
    ],
+   "stages": [
+    {
+     "order": "job-7",
+     "stage": null,
+     "waits_on": null
+    },
+    {
+     "order": "job-8",
+     "stage": null,
+     "waits_on": null
+    }
+   ],
    "state": "done",
    "title": "The store commits each tick",
    "type": "task",
@@ -188,6 +200,13 @@
      "replaced_by": [],
      "result": "passing",
      "text": "The store posts a still checkpoint every 30 seconds."
+    }
+   ],
+   "stages": [
+    {
+     "order": "job-9",
+     "stage": null,
+     "waits_on": null
     }
    ],
    "state": "done",
@@ -233,6 +252,18 @@
      "text": "A crash between ticks loses at most one tick."
     }
    ],
+   "stages": [
+    {
+     "order": "job-11",
+     "stage": null,
+     "waits_on": null
+    },
+    {
+     "order": "job-12",
+     "stage": null,
+     "waits_on": null
+    }
+   ],
    "state": "done",
    "title": "The ledger posts each tick",
    "type": "task",
@@ -265,6 +296,13 @@
      "replaced_by": [],
      "result": null,
      "text": "The ledger reports its lag each minute."
+    }
+   ],
+   "stages": [
+    {
+     "order": "job-13",
+     "stage": null,
+     "waits_on": null
     }
    ],
    "state": "done",
@@ -301,6 +339,13 @@
      "text": "The clock drifts less than a second a day."
     }
    ],
+   "stages": [
+    {
+     "order": "job-14",
+     "stage": null,
+     "waits_on": null
+    }
+   ],
    "state": "done",
    "title": "The clock corrects its drift",
    "type": "task",
@@ -335,6 +380,7 @@
      "text": "A restart loses no committed tick."
     }
    ],
+   "stages": [],
    "state": "done",
    "title": "The store survives a restart",
    "type": "task",
@@ -369,6 +415,7 @@
      "text": "The ledger reads every committed tick."
     }
    ],
+   "stages": [],
    "state": "done",
    "title": "The ledger reads the store's ticks",
    "type": "task",
@@ -397,6 +444,13 @@
      "replaced_by": [],
      "result": null,
      "text": "Every store test carries a requirement tag."
+    }
+   ],
+   "stages": [
+    {
+     "order": "job-15",
+     "stage": null,
+     "waits_on": null
     }
    ],
    "state": "done",
@@ -431,6 +485,13 @@
      "replaced_by": [],
      "result": null,
      "text": "The store reports its size each hour."
+    }
+   ],
+   "stages": [
+    {
+     "order": "job-16",
+     "stage": null,
+     "waits_on": null
     }
    ],
    "state": "done",

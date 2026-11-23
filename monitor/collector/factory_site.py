@@ -21,7 +21,8 @@ class Site:
     def __init__(self, owner="owner", owner_name=None, roster=(), aliases=None, timezone="UTC", title="FLEET",
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
-                 waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None):
+                 waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None,
+                 floor=None, stall_hours=24, on_demand=()):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
@@ -50,6 +51,9 @@ class Site:
         # v17.3 (K3): {stem: tmux session} of the agents outside the sections, so Health can say the millwright is down
         self.outside_sessions = dict(outside_sessions or {})
         self.settings = dict(settings or {})   # v17.9 (K2): {stem: its .claude/settings.json}, for the idle compaction row
+        self.floor = floor                    # v18.2 (K4): <tools_dir>/floor, the kit's work-order record, log and findings
+        self.stall_hours = stall_hours        # v18.2 (K4): floor.stall_hours, one window of a stalled order
+        self.on_demand = list(on_demand)      # v18.2 (K7): the agents the floor pass starts per task (shown "on demand")
 
     def for_owner_re(self):
         """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
@@ -61,7 +65,8 @@ class Site:
                 "roster": [{"name": s, "kind": k} for s, k in self.roster.items()], "pace_tolerance": self.pace_tolerance,
                 "outside": [{"name": s, "kind": t, "mailbox": m} for s, t, m in self.outside],
                 "mailboxes": {m: s for s, _, m in self.outside if m != s},
-                "waiting_stale_days": self.waiting_stale_days, "mail_old_hours": self.mail_old_hours}
+                "waiting_stale_days": self.waiting_stale_days, "mail_old_hours": self.mail_old_hours,
+                "on_demand": list(self.on_demand)}
 
 
 KIT_SENDER = "factory"   # v17.3 (K1): the kit's own letters (the watcher's reports): never the owner, an agent or a design session
@@ -102,7 +107,10 @@ def from_config(config):
                 outside_sessions={stem: config.session(stem) for stem, a in config.agents.items()
                                   if a["type"] in LEFT_OUT and hasattr(config, "session")},
                 settings={stem: os.path.join(config.at_root(a["dir"]), ".claude", "settings.json")
-                          for stem, a in config.agents.items() if a.get("dir")})
+                          for stem, a in config.agents.items() if a.get("dir")},
+                floor=config.at_root(os.path.join(config.layout["tools_dir"], "floor")),
+                stall_hours=float((getattr(config, "floor", None) or {}).get("stall_hours", 24)),
+                on_demand=config.on_demand() if hasattr(config, "on_demand") else ())
 
 
 def load_config(path=None):

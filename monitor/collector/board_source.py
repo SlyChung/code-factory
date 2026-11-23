@@ -19,6 +19,7 @@ be read as its format says is counted and named (its path in the vault) in `sour
 Standard library only."""
 import datetime
 import heapq
+import json
 import os
 import re
 import sys
@@ -422,6 +423,25 @@ def order_goals(goals, problems):
     return acc, current[:1], out_planned + left
 
 
+def floor_orders():
+    """v18.2 (K4): the kit's work-order record, <tools_dir>/floor/orders.json: {number: order}; {} without one."""
+    where = getattr(site.SITE, "floor", None)
+    if not where:
+        return {}
+    try:
+        with open(os.path.join(where, "orders.json"), encoding="utf-8") as h:
+            got = json.load(h).get("orders")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {n: o for n, o in got.items() if isinstance(o, dict)} if isinstance(got, dict) else {}
+
+
+def order_key(number):
+    """An order number in its numeric place: job-2 before job-11."""
+    head, _, tail = number.rpartition("-")
+    return (head, int(tail)) if tail.isdigit() else (number, -1)
+
+
 class Derive:
     """One build of both documents from what was read. owed: owed_letters(); loops: [[agent, ...]]; agents: the fleet's
     agents (for stale); crew: {component: trade}; queue: read_queue()'s waiting list."""
@@ -435,6 +455,7 @@ class Derive:
         import history_store
         self.stale = {a.get("name") for a in agents if a.get("kind") != "subagent"
                       and history_store.display_state(a, self.now) == "stale"}
+        self.floor = floor_orders()
         self.results = {}
         for note in vault["conformance"].values():
             for rid, row in note["rows"].items():
@@ -453,18 +474,8 @@ class Derive:
     def holds(self, t):
         if t["state"] == "done":
             return []
-        out, owner = [], site.SITE.owner
-        for o in self.owed:
-            if o["task"] != t["id"]:
-                continue
-            letter = {"letter": o["name"][:-3], "since": o["date"], "sender": o["sender"], "wo": o["wo"], "subject": o["subject"]}
-            if o["box"] == owner:
-                out.append(dict(letter, kind="you", source="letter", mail_id=o["name"][:-3]))
-            else:     # Mail lists only the owner's mailbox: a letter elsewhere has no page there
-                out.append(dict(letter, kind="agent", to=o["box"], design=o["box"] not in site.SITE.roster, mail_id=None))
-        for r in self.queue:
-            if r["task"] == t["id"]:
-                out.append({"kind": "you", "source": "run", "run_id": r["id"], "text": r["purpose"], "since": r["date"]})
+        import taskholds           # v18.2 (K3.5): the letters and run requests holding it, read one way, the kit's too
+        out = taskholds.holds(t["id"], t["state"], self.owed, self.queue, site.SITE.owner, site.SITE.roster)
         owners = self.owners(t)
         for group in self.loops:
             if group & set(owners):
@@ -480,6 +491,15 @@ class Derive:
         out.sort(key=lambda h: (HOLD_ORDER.get(h["kind"], 3), h.get("since") or "9999"))
         return out
 
+    def stages(self, t):
+        """v18.2 (K4): the task's orders with their stage and whom each waits on, from the kit's record; an order the
+        note lists that the record does not know, with no stage. Ordered by number."""
+        found = {n: {"order": n, "stage": o.get("stage"), "waits_on": o.get("waits_on")}
+                 for n, o in self.floor.items() if o.get("task") == t["id"]}
+        for n in t["orders"]:
+            found.setdefault(n, {"order": n, "stage": None, "waits_on": None})
+        return [found[n] for n in sorted(found, key=order_key)]
+
     def requirement(self, r):
         row = self.results.get(r["id"])
         return {"id": r["id"], "text": r["text"], "owner_run": r["owner_run"], "check": r["check"],
@@ -494,6 +514,7 @@ class Derive:
         broken = [r["id"] for r in reqs if t["state"] == "done" and r["result"] == "failing"]
         return {"id": t["id"], "title": t["title"], "type": t["type"], "component": t["component"], "state": t["state"],
                 "rank": t["rank"], "orders": t["orders"] if t["state"] in ("claimed", "held", "proposed done") else [],
+                "stages": self.stages(t),
                 "owners": self.owners(t), "holds": self.holds(t), "broken": broken, "requirements": reqs,
                 "builds": [dict(b, state=self.section_state(b["page"], b["block"])) for b in t["builds"]],
                 "replaces": t["replaces"], "waits_for": t["waits_for"]}

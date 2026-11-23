@@ -197,8 +197,10 @@ class TwoFactories(unittest.TestCase):
         with open(self.env["FAKE_TMUX_STATE"]) as h:
             sessions = json.load(h)
         for slug in ("alpha", "beta"):
-            for stem in ("vault", "orchestrator", "inspector", "shop"):
+            for stem in ("vault", "inspector", "shop"):
                 self.assertIn("%s-%s" % (slug, stem), sessions)
+            # v18.2 (K7): the orchestrator runs on demand; the floor pass starts it per task, a bare up never
+            self.assertNotIn("%s-orchestrator" % slug, sessions)
         self.assertEqual(len(sessions), len(set(sessions)), sessions)
         with open(self.log) as h:
             typed = [json.loads(line[5:]) for line in h if line.startswith("tmux ")]

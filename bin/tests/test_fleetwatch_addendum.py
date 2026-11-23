@@ -185,6 +185,10 @@ NINE = "".join('\n[agents.t%d]\ntype = "trade"\ndir = "t%d"\n' % (i, i) for i in
 class Silent(Base):
     """A2 (1-3): an agent that doesn't answer."""
 
+    def setUp(self):
+        super().setUp()
+        self.standing()           # v18.2 (K7): these probe a standing orchestrator, as before
+
     def reads_at(self, agent, letter, t):
         import time as _t
         path = os.path.join(self.root, "_tools", "watch", "reads.jsonl")

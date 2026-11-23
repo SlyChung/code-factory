@@ -68,6 +68,13 @@ class Fresh(unittest.TestCase):
         with open(self.toml, "w") as h:
             h.write(CONFIG.format(root=self.root, extra=extra))
 
+    def standing(self):
+        """v18.2 (K7): the orchestrator as a standing session (on demand, the floor pass starts and stops it)."""
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace('type = "orchestrator"\n', 'type = "orchestrator"\nstanding = true\n', 1))
+
     def config(self):
         import factory_config
         return factory_config.load(self.toml)
@@ -168,9 +175,14 @@ class Conditions(Fresh):
         self.assertEqual(self.restarted, [])
         lanes = {"orchestrator": self.lane(ctx=130000, idle_minutes=20), "keeper": self.lane(ctx=130000, idle_minutes=20)}
         self.run_pass(lanes)
+        self.assertEqual(self.restarted, ["keeper"], "v18.2 (K7): an on-demand orchestrator is the floor pass's")
+        self.restarted = []
+        self.standing()                       # v18.2 (K7): standing, it is restarted as before
+        self.run_pass(lanes)
         self.assertEqual(self.restarted, ["keeper", "orchestrator"])
         self.restarted = []
         self.write_config('\n[fresh]\nagents = ["orchestrator"]\n')
+        self.standing()
         self.run_pass(lanes)
         self.assertEqual(self.restarted, ["orchestrator"])
 

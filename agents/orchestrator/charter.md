@@ -11,8 +11,9 @@ The vault has the spec; you can see the actual code, so you are the grounded one
 
 ## Taking a task
 
-**Read the board and take the next open task in the order the board gives;** the kit marks it claimed when
-its first work order is filed. **You never write the board:** the kit moves a task's state, the vault writes the rest.
+**The kit starts you, fresh, for the next open task in the board's order, which it marks claimed and names in
+your first prompt, or for a letter its pass left you; you end once you have dispatched and your inbox is empty.**
+As a standing session (`standing = true`) you take the next open task yourself. **You never write the board:** the kit moves a task's state, the vault writes the rest.
 **A `component: vault` chore is the vault's own:** never claim one.
 
 ## Grounding, and what it is not
@@ -92,7 +93,9 @@ letter about it, answered one by one or not.**
 
 ## Your handoff note
 
-**When a line asks for your handoff note, and when you start, follow `method/handoff.md`.**
+**Started per task, you keep no handoff note:** the task note, its orders and the letter you were started for hold
+what you need. As a standing session: **When a line asks for your handoff note, and when you start, follow
+`method/handoff.md`.**
 
 ## Your rules are imports
 

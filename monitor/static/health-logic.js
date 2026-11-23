@@ -132,6 +132,28 @@
   // v17.9 (K1): compactions per agent per day, split three ways, the fresh starts beside them; a mid-job one named, amber
   function kTok(n) { return Math.round(n / 1000) + "k"; }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  // v18.2 (K4): the floor, the kit's work-order pass: an order two floor.stall_hours windows at one stage (red), what the
+  // pass could not decide in the last day (amber), and today's counts (doc.now's date). [{tone, text}]
+  function floorLines(f, now) {
+    if (!f) return [];
+    var at = Date.parse(now || ""), out = [];
+    (f.stuck || []).forEach(function (o) {
+      out.push({ tone: "red", text: "stalled: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
+        String(o.since || "").slice(5, 10) + (o.waits_on ? ", waits on " + o.waits_on : "") });
+    });
+    (f.findings || []).forEach(function (x) {
+      var t = Date.parse(x.since || "");
+      if (!isNaN(at) && !isNaN(t) && at - t < 86400000) out.push({ tone: "amber", text: "the floor left " + x.letter + ": " + x.what });
+    });
+    var today = String(now || "").slice(0, 10);
+    (f.days || []).forEach(function (d) {
+      if (d.d === today && (d.acted || d.left || d.stalled)) {
+        out.push({ tone: "", text: "the floor today: " + plural(d.acted, "letter", "letters") + " acted on \u00b7 " + d.left +
+          " left for the orchestrator \u00b7 " + plural(d.stalled, "order", "orders") + " stalled" });
+      }
+    });
+    return out;
+  }
   function compactionLines(rows) {
     var out = [];
     (rows || []).forEach(function (r) {
@@ -178,6 +200,7 @@
     watchLines(doc.watch).forEach(function (w) { out.push({ kind: "watch", tone: w.tone, text: w.text }); });
     meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
+    floorLines(doc.floor, doc.now).forEach(function (l) { out.push({ kind: "floor", tone: l.tone, text: l.text }); });
     var issues = issuesLine(doc.issues);
     if (issues) out.push({ kind: "issues", tone: issues.tone, text: issues.text });
     mailboxLines(doc.mailboxes).forEach(function (m) { out.push({ kind: "mailbox", tone: m.tone, text: m.text }); });
@@ -200,7 +223,7 @@
   var FOLD_ROWS = 8;            // a list shows this many rows, then "show all N" (one edit undoes)
   var KIND_LABEL = { stuck: "stuck", compaction: "compactions", idle: "idle compaction", watch: "the watcher",
     issues: "issues", mailbox: "mailboxes", noTokens: "calls without tokens", verdict: "verdict lines", vault: "the vault",
-    meter: "the meter", failing: "failing" };
+    meter: "the meter", failing: "failing", floor: "the floor" };
   function urgent(s) {
     return s.kind === "failing" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
       (s.kind === "meter" && / not counted: /.test(s.text));
@@ -874,7 +897,7 @@
   }
   function owner() { return { mailbox: OWNER.mailbox, name: OWNER.name }; }
 
-  var api = { layoutSignals: layoutSignals, fold: fold, listBox: listBox, groupLetters: groupLetters, FOLD_ROWS: FOLD_ROWS, compactionLines: compactionLines, idleLine: idleLine, meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
+  var api = { floorLines: floorLines, layoutSignals: layoutSignals, fold: fold, listBox: listBox, groupLetters: groupLetters, FOLD_ROWS: FOLD_ROWS, compactionLines: compactionLines, idleLine: idleLine, meterLines: meterLines, configure: configure, owner: owner, GROUPS: GROUPS, SHORT: SHORT, METRICS: METRICS, WINDOW_KEYS: WINDOW_KEYS, KIND_WORDS: KIND_WORDS,
     prepare: prepare, windowOf: windowOf, windowLabel: windowLabel, setOf: setOf, value: value, fmt: fmt, change: change,
     niceTop: niceTop, scaleText: scaleText, tiles: tiles, headlineText: headlineText, sparkline: sparkline, columns: columns,
     xOf: xOf, badges: badges, stretches: stretches, freezes: freezes, status: status, axis: axis, series: series,

@@ -454,7 +454,16 @@
     return out;
   }
 
-  var api = { KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueSummary: queueSummary, requestLine: requestLine, queueGroups: queueGroups, handledTop: handledTop, cut: cut, CUT: CUT, HANDLED_HOURS: HANDLED_HOURS, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  // v18.2 (K4): an order's line on the Board: its number, its stage and whom it waits on, from the kit's record
+  function orderLine(o) {
+    return [o.order, o.stage, o.waits_on ? "waits on " + o.waits_on : null].filter(Boolean).join(" · ");
+  }
+
+  function orderLines(t) {
+    return t.stages ? t.stages.map(orderLine) : (t.orders || []).slice();
+  }
+
+  var api = { orderLine: orderLine, orderLines: orderLines, KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueSummary: queueSummary, requestLine: requestLine, queueGroups: queueGroups, handledTop: handledTop, cut: cut, CUT: CUT, HANDLED_HOURS: HANDLED_HOURS, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

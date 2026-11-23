@@ -63,6 +63,7 @@
   var WINDOW_MS = 15 * 60 * 1000;
   var PACE_TOLERANCE = 1.0; // pts; default only. app.js owns the real constant and passes it to pace().
   var STATES = ["working", "waiting", "idle", "stale", "offline"];
+  var ON_DEMAND = [];           // v18.2 (K7): the agents started per task: a stopped one reads "on demand", not offline
   // The roster's order within each section and the owner's mailbox and name, from the snapshot's `factory` block
   // (configure). Until one arrives: the three core roles in their usual order, everyone else by name, owner "owner".
   var CORE_ORDER = ["vault", "orchestrator", "inspector"];
@@ -98,6 +99,7 @@
       });
     }
     WAITING_STALE_DAYS = typeof factory.waiting_stale_days === "number" && factory.waiting_stale_days > 0 ? factory.waiting_stale_days : 7;
+    ON_DEMAND = Array.isArray(factory.on_demand) ? factory.on_demand.slice() : [];   // v18.2 (K7)
     if (!Array.isArray(factory.roster)) return;
     var by = { core: CORE_ORDER, trade: TRADE_ORDER, daemon: DAEMON_ORDER, memory: MEMORY_ORDER };
     Object.keys(by).forEach(function (k) { by[k].length = 0; });
@@ -279,7 +281,7 @@
     var sinceSs = ss === null ? 0 : (nowMs - ss) / 1000;
     if (st === "waiting") return style === "strips" ? "waiting " + formatAge(sinceSs) : (style === "lanes" ? "for " : "") + formatAge(sinceSs);
     if (st === "stale") return "stale " + formatAge(sinceLu);
-    if (st === "offline") return "seen " + formatAge(sinceLu) + " ago";
+    if (st === "offline") return ON_DEMAND.indexOf(agent.name) >= 0 ? "on demand" : "seen " + formatAge(sinceLu) + " ago";
     return formatAge(sinceLu) + (style === "strips" ? " ago" : "");
   }
 

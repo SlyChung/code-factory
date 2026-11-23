@@ -28,7 +28,7 @@ PAGES = (
     "generated-files.md",
     "handoff.md",
 )
-TEMPLATES = ("done.md", "blocked.md", "work-order.md", "report.md", "question.md", "issue.md", "install-report.md")
+TEMPLATES = ("done.md", "blocked.md", "work-order.md", "question.md", "issue.md", "install-report.md")   # v18.2: no report.md
 PAGE_WORDS = 2000  # a method page or the protocol
 HEADER = ("**From:**", "**To:**", "**Date:**", "**Subject:**", "**Asking for:**")
 
@@ -336,7 +336,7 @@ class TestDraft3(unittest.TestCase):
         table = text.split("### Asking for", 1)[1].split("###", 1)[0]
         row = next(l for l in table.splitlines() if l.startswith("| `an inspection`"))
         self.assertIn("verdict", row)
-        self.assertRegex(row.rsplit("|", 2)[1], r"(?i)the orchestrator.*owner")
+        self.assertRegex(row.rsplit("|", 2)[1], r"(?i)the kit.*owner")      # v18.2 (K2): the kit sends it, as `factory`
         self.assertNotIn("as `a reply`", text)
         method = self.page("method/how-the-factory-works.md")
         self.assertIn("an inspection", method)
@@ -346,7 +346,7 @@ class TestDraft3(unittest.TestCase):
         self.assertIn("**Replaces:**", self.page("mail/templates/work-order.md"))
 
     def test_the_templates_carry_the_task_id(self):
-        for name in ("work-order.md", "report.md", "done.md", "blocked.md"):
+        for name in ("work-order.md", "done.md", "blocked.md", "task-inspection.md", "mark-built.md"):   # v18.2
             with self.subTest(template=name):
                 self.assertIn("**Task:**", (MAIL / "templates" / name).read_text())
 

@@ -230,7 +230,7 @@ tags: [task]
 | Event | From | To | What the kit reads |
 | --- | --- | --- | --- |
 | its goal's readiness review passes and everything it waits for is done | planned | open | goal working, waits done |
-| claimed, with its order numbers | open | claimed | its first order filed |
+| claimed, with its order numbers | open | claimed | handed over or dispatched |
 | a question or a run request blocks it | claimed | held | a hold |
 | the block is answered | held | claimed | no hold |
 | all its orders finished | claimed | proposed done | orders code done |

@@ -79,6 +79,7 @@ def settings(config):
         # v16.7 (K3), v16.8 (K1): `factory up` starts `factory watch` when any of its passes is on
         ("WATCH", "1" if (config.fresh["enabled"] or config.watch["mail_enabled"] or config.watch["open_enabled"])
          else "0"),
+        ("ON_DEMAND", " ".join(config.on_demand())),      # v18.2 (K7): started per task by the floor pass
     ]
 
 

@@ -59,6 +59,7 @@ RULES = {
     "GENERATED": "an installed generated file (method/generated-files.md) is closed to every agent: no edit, overwrite, move or delete, by any tool; the one way to replace it is `factory table install` with a newer file that verifies; the fence knows one by the kit's record and refuses when it cannot read it (v17.7)",
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
     "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the orchestrator's: every other agent is refused it; `factory floor` is the owner's (v18.2)",
+    "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -993,6 +994,8 @@ class Fence:
         kind = self.board_note(real)
         if kind:
             self.judge_opening(kind, tool, inp, real)
+        if kind == "task":
+            self.judge_task_note(tool, inp, real)
         if self.decision_note(real):
             self.judge_decision(tool, inp, real)
 
@@ -1114,6 +1117,61 @@ class Fence:
             raise Refusal("READY", "%s opens %s, and `factory check vault --ready %s` reports %d: %s:%d: %s: %s%s; lane missed: "
                           "settle the goal's readiness review first" % (os.path.basename(real), goal, goal, len(failures),
                           first["path"], first["line"], first["rule"], first["found"], " ..." if len(failures) > 1 else ""))
+
+    def judge_task_note(self, tool, inp, real):
+        """v18.2 (K3.4): the kit writes an existing task note's `state`, `orders`, `holds` and log; the vault's write
+        leaves them as they are. planned to open stays the vault's (OPEN.md: where the kit cannot read the row). A new
+        note is the vault's to write; a write the fence cannot read is refused."""
+        try:
+            with open(real, encoding="utf-8") as handle:
+                before = handle.read()
+        except FileNotFoundError:
+            return
+        except (OSError, UnicodeDecodeError):
+            raise Refusal("TASK_NOTE", "%s cannot be read, so the fence cannot tell whether the write keeps the parts the "
+                          "kit writes; lane missed: none" % real)
+        after = self.written_text(tool, inp, before)
+        if after is None:
+            raise Refusal("TASK_NOTE", "%s: the fence cannot apply this %s to the note; lane missed: write the note whole "
+                          "with the Write tool" % (real, tool))
+        old, new = self.kit_parts(before), self.kit_parts(after)
+        if old is None or new is None:
+            raise Refusal("TASK_NOTE", "%s: the fence cannot read the %s's front matter, so it cannot tell whether the write "
+                          "keeps the parts the kit writes; lane missed: keep the note's front matter whole"
+                          % (real, "note" if old is None else "write"))
+        if old["component"] == "vault" and new["component"] == "vault":     # a chore: the vault claims and logs its own
+            return
+        changed = [k for k in old if k != "component" and old[k] != new[k]]
+        if changed == ["state"] and old["state"] == "planned" and new["state"] == "open":
+            return
+        if changed:
+            raise Refusal("TASK_NOTE", "%s: the write changes the task's %s, which the kit writes as the work moves "
+                          "(method/spec-system.md); lane missed: none, the kit moves it" % (real, ", ".join(changed)))
+
+    def kit_parts(self, text):
+        """{state, orders, holds, log} of a task note as written, the log the text of its `## Log` section; None when
+        its front matter cannot be read."""
+        sys.path[:0] = [p for p in (os.path.join(self.kit, "bin"),) if p not in sys.path]
+        try:
+            import vaultnotes
+        except Exception as problem:
+            raise Refusal("TASK_NOTE", "the note reader could not load from %s (%s), so nothing changes a task note; lane "
+                          "missed: none" % (self.kit, type(problem).__name__))
+        try:
+            props, _ = vaultnotes.front_matter(text or "")
+        except Exception:
+            return None
+        log, inside = [], False
+        for line in (text or "").split("\n"):
+            if line.startswith("## "):
+                inside = line.strip() == "## Log"
+                continue
+            if inside:
+                log.append(line.rstrip())
+        while log and not log[-1]:
+            log.pop()
+        return {"state": props.get("state"), "orders": props.get("orders"), "holds": props.get("holds"),
+                "log": "\n".join(log), "component": props.get("component")}
 
     @staticmethod
     def written_text(tool, inp, before):

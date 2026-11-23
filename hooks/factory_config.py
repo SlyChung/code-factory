@@ -394,7 +394,13 @@ class Config:
             if not isinstance(subs, dict) or any(k not in names or v not in SUBAGENT_MODELS for k, v in subs.items()):
                 raise ConfigError("%s: agents.%s.subagent_models is not a table of a %s's subagents (%s) to a model (%s)"
                                   % (self.path, stem, kind, ", ".join(names) or "it has none", ", ".join(SUBAGENT_MODELS)))
+            # v18.2 (K7): the orchestrator runs on demand, started per task by the floor pass; `standing = true` keeps it
+            # a standing session. Every other agent is standing.
+            standing = entry.get("standing", kind != "orchestrator")
+            if not isinstance(standing, bool):
+                raise ConfigError("%s: agents.%s.standing is true or false" % (self.path, stem))
             self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also), subagent_models=dict(subs),
+                                     standing=standing,
                                      kind=entry.get("kind", kind), aliases=list(aliases),
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=context,
@@ -538,6 +544,10 @@ class Config:
         """An absolute path for a setting: relative to project.root unless absolute; ~ and $VARS expand."""
         expanded = os.path.expanduser(os.path.expandvars(path))
         return os.path.normpath(expanded if os.path.isabs(expanded) else os.path.join(self.root, expanded))
+
+    def on_demand(self):
+        """v18.2 (K7): the agents the floor pass starts and stops (not standing), while the pass is on."""
+        return [s for s, a in self.agents.items() if not a.get("standing", True)] if self.floor.get("enabled") else []
 
     def session(self, stem):
         """The tmux session (and `claude -n` name) of an agent: launcher.session_prefix + stem."""

@@ -584,7 +584,10 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
         elif e.get("kind") == "stuck":
             stuck.add(key)
     out = []
+    on_demand = config.on_demand()
     for stem in config.agents:
+        if stem in on_demand and not running(stem):   # v18.2 (K8): stopped on demand: the floor starts it for its mail
+            continue
         no_lane(config, stem, lanes.get(stem), st["lanes"].get(stem), running, now)
         if stem in st["down"] and running(stem):
             record(config, {"kind": "up", "agent": stem, "t": now})
@@ -767,7 +770,7 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     """One open-task pass. -> [(orchestrator, outcome)]."""
     w = config.watch
     orch = next((s for s, a in config.agents.items() if a["type"] == "orchestrator"), None)
-    if not w["open_enabled"] or orch is None:
+    if not w["open_enabled"] or orch is None or orch in config.on_demand():   # v18.2 (K7): the floor hands it tasks
         return []
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():
@@ -793,7 +796,7 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
 def floor_pass(config, now):
     """v18.2 (K2): the kit holds the floor: work orders' stages moved on typed letters (bin/floor.py)."""
     import floor
-    return floor.floor_pass(config, now)
+    return floor.floor_pass(config, now) + floor.orchestrator_pass(config, now)    # v18.2 (K7): then the orchestrator
 
 
 def runs_pass(config, now):

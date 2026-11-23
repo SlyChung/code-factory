@@ -417,6 +417,42 @@ def v18_2_orders():
         B("v18.2 orders: refused to %s" % agent, agent, "factory order new clock-t2 builders", 2, "ORDERS")
 
 
+def v18_2_task_note():
+    """v18.2 (K3.4): the kit writes a task note's `state`, `orders`, `holds` and log; the fence refuses the vault a change
+    to those four parts of an existing note, reading the new text as the gate does. A new note is the vault's."""
+    V18_2_TASK = V14_TASK.replace("state: %(state)s\n", "state: %(state)s\norders: [%(orders)s]\nholds: []\n") + \
+        "\n## Log\n\n- 11-12 open\n- 11-13 claimed; orders %(orders)s\n"
+    v = VAULT_DIR
+    t = v + "/Board/Tasks/bell-g1/bell-t5.md"
+    three = "wo-%d" % 3
+    note = lambda state="claimed", orders="wo-%d" % 3: V18_2_TASK % {"t": "bell-t5", "g": "bell-g1", "block": "bell-rings",
+                                                                       "state": state, "what": "rings", "orders": orders}
+    touch(t, note())
+
+    def edit(name, old, new, code, rule=None):
+        expect(name + " [vault Edit]", VAULT, "Edit", {"file_path": P(t), "old_string": old, "new_string": new}, code, rule)
+
+    def write(name, text, code, rule=None, path=t):
+        expect(name + " [vault Write]", VAULT, "Write", {"file_path": P(path), "content": text}, code, rule)
+
+    edit("v18.2 task note: the vault edits a requirement", "as its section says.", "as its section says, loudly.", 0)
+    edit("v18.2 task note: the vault never moves the state", "state: claimed", "state: done", 2, "TASK_NOTE")
+    write("v18.2 task note: nor by a Write", note(state="proposed done"), 2, "TASK_NOTE")
+    edit("v18.2 task note: nor the orders", "orders: [%s]" % three, "orders: [%s, %s]" % (three, "wo-%d" % 4), 2, "TASK_NOTE")
+    edit("v18.2 task note: nor the holds", "holds: []", 'holds: ["[[a-letter]]"]', 2, "TASK_NOTE")
+    edit("v18.2 task note: nor a line of the log", "- 11-13 claimed; orders %s\n" % three, "- 11-13 claimed; orders %s\n- 11-14 held\n" % three,
+         2, "TASK_NOTE")
+    write("v18.2 task note: a note the fence cannot parse is refused", "no front matter at all\n", 2, "TASK_NOTE")
+    write("v18.2 task note: a new note is the vault's to write", note(state="planned", orders=""), 0,
+          path=v + "/Board/Tasks/bell-g1/bell-t6.md")
+    touch(t, note(state="planned", orders=""))
+    edit("v18.2 task note: planned to open stays the vault's where the kit cannot read it", "state: planned", "state: open", 0)
+    touch(t, note(state="open", orders="").replace("component: store", "component: vault"))
+    edit("v18.2 task note: a chore is the vault's own to claim", "state: open", "state: claimed", 0)
+    edit("v18.2 task note: and to log", "- 11-12 open\n", "- 11-12 open\n- 11-13 claimed\n", 0)
+    os.remove(P(t))
+
+
 def memory():
     def M(agent):
         slug = os.path.join(ROOT, AGENTS[agent]).replace("/", "-").replace("_", "-")
@@ -2032,7 +2068,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

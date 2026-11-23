@@ -1225,6 +1225,15 @@ def apply_release(argv, ctx, config):
         replacing = []
     for old, new in replacing:
         print("  run queue: %s replaces %s on the watcher's first runs pass (its refiles:)" % (new, old))
+    # v18.2 (K6): the work orders already in flight, placed at their stages by the install, never replayed
+    flight_error = None
+    try:
+        import floor
+        for line in floor.plan_lines(floor.place(config, time.time(), dry=True)) if config.floor["enabled"] else []:
+            print("  " + line)
+    except Exception as problem:              # said here; the install's own placing stops it below
+        flight_error = "%s: %s" % (type(problem).__name__, problem)
+        print("  work orders in flight: cannot be read (%s); the install will stop before its release line" % flight_error)
     if closes:
         print("  issues it closes: %s (%d at the top of issues), handed to %s"
               % (", ".join(closes), at_the_top(config, closes), millwright))
@@ -1299,6 +1308,13 @@ def apply_release(argv, ctx, config):
             write_json(progress_path(config), {"to": release, "sent": sent})
     import fleetruns                         # v17.9 (K6): a factory made before v16.8 never had it
     fleetruns.ensure_withdrawn(config)
+    if config.floor["enabled"]:              # v18.2 (K6): before the release line, so a failure is run again whole
+        try:
+            import floor
+            floor.place(config, time.time())
+        except Exception as problem:
+            raise lib().Failed("placing the work orders in flight failed (%s: %s); run kit %s again"
+                               % (type(problem).__name__, problem, release))
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))
