@@ -1,0 +1,37 @@
+# What the millwright installs inside v18.2's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). The kit holds the stages and the board's task states: the orchestrator's, the vault's, the
+# inspector's and each trade's charter change (the staging steps, the holds, the reports and done leave them; the
+# orchestrator runs per task), each read through its one import. The floor pass, the fence's TASK_NOTE rule, the
+# on-demand orchestrator and the monitor's lines arrive with the kit. Agents by type only.
+release = "v18.2"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "the orchestrator reads its charter (started per task; the kit numbers, stages, holds and reports) through its one import"
+agents = "type:orchestrator"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the vault reads its charter (the kit sets a task's state; it marks sections built on the kit's letter) through its one import"
+agents = "type:vault"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the inspector reads its charter (the kit proposes; its verdicts go to the orchestrator's mailbox) through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "each trade reads its charter (the done letter's typed lines; the kit releases the code stage) through its one import"
+agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"

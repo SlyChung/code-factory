@@ -571,6 +571,52 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV18_2(unittest.TestCase):
+    """v18.2: the kit holds the stages and the board's task states, and the orchestrator runs per task
+    (claude_code_dev's V18.2 brief, its release section)."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v18.2\n", 1)[1].split("\n## v18.1\n", 1)[0] if "\n## v18.2\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_what_agents_notice_by_type_and_the_letters_that_stop_and_start(self):
+        self.assertTrue(self.entry, "a ## v18.2 section above ## v18.1")
+        agents = self.entry.split("### What agents will notice", 1)[-1].split("###", 1)[0]
+        for who in ("The orchestrator", "The vault", "The inspector", "A trade", "The millwright"):
+            with self.subTest(who=who):
+                self.assertIn("**%s:**" % who, agents)
+        for needle in ("every report of a task's state to the vault", "`mail/templates/mark-built.md`"):
+            self.assertIn(needle, self.flat)
+
+    def test_the_defaults_one_edit_can_undo(self):
+        table = self.entry.split("### Defaults one edit can undo", 1)[-1].split("###", 1)[0]
+        for key in ("`floor.enabled = true`", "`floor.stall_hours = 24`", "`floor.orchestrator_idle_minutes = 10`",
+                    "`floor.grounding_hours = 2`", "`standing = true`"):
+            with self.subTest(key=key):
+                self.assertIn(key, table)
+
+    def test_where_the_fence_cannot_enforce_and_the_upgrading_list_in_order(self):
+        self.assertIn("### What no hook enforces", self.entry)
+        self.assertIn("typed lines", self.entry.split("### What no hook enforces", 1)[1].split("###", 1)[0])
+        steps = self.entry.split("### Upgrading", 1)[1]
+        order = ["`factory apply kit v18.2`", "the plan lists", "`factory down`", "`factory up`"]
+        at = [steps.find(s) for s in order]
+        self.assertTrue(all(a >= 0 for a in at) and at == sorted(at), dict(zip(order, at)))
+
+    def test_the_table_row(self):
+        self.assertRegex(self.text, r"(?m)^\| v18\.2 \| at the tag \| The kit holds the stages and the board's task "
+                                    r"states, and the orchestrator runs per task \| kit \| proposed \|$")
+
+
+class TestManifestV18_2(unittest.TestCase):
+    def test_the_four_charters_by_type_and_closes_nothing(self):
+        data = tomllib.loads((UPGRADES / "v18.2.toml").read_text())
+        self.assertEqual(data["closes"], [])
+        self.assertEqual([(c["agents"], c["check"]) for c in data["change"]],
+                         [("type:%s" % t, "first_line") for t in ("orchestrator", "vault", "inspector", "trade")])
+
+
 class TestChangelogV18_1(unittest.TestCase):
     """v18.1: an install the millwright can finish, and the owner never fixes by hand (claude_code_dev's V18.1 brief)."""
 

@@ -573,6 +573,19 @@ From `main` at the v18 tag. `upgrades/v18.1.toml`: the millwright's charter.
 - [x] K5 · The rehearsal has what the first factory had, red on v18 for each of the three causes.
 - [x] Release: the CHANGELOG's v18.1 entry (v18's upgrading list corrected), `upgrades/v18.1.toml`, `docs/upgrade-toml.md`.
 
+## v18.2 · The kit holds the stages and the board's task states (claude_code_dev's V18.2 brief, 2026-11-23)
+
+Stacked on v18.1 until it merges.
+
+- [x] K1 · The work-order record: numbers the kit issues, the stages, `factory order` (the orchestrator's), `factory floor move` (the owner's).
+- [x] K2 · A pass that moves the stages on typed letters, failing closed before code is released.
+- [x] K3 · The kit sets a task's state, orders, holds and log, and commits the note alone; the fence refuses the vault those parts.
+- [x] K4 · Stalls and the Board: one poke per window, the stuck line, orders on the Board, Health's daily counts.
+- [x] K5 · Charters and method within their caps.
+- [x] K6 · A running factory: in-flight orders placed at install.
+- [x] K7–K8 · The orchestrator runs per task; `standing = true`.
+- [x] Release: the CHANGELOG's v18.2 entry, `upgrades/v18.2.toml`, `factory.toml.md`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
