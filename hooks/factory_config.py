@@ -162,6 +162,16 @@ DEFAULTS = {
         # the project's time zone (HH:MM)
         "morning": "08:00",
     },
+    # v18.2: the kit holds the floor: the floor pass moves work orders' stages on typed letters (Part A); an order whose
+    # stage has not moved in stall_hours gets one poke, then a line on Health (K4); the orchestrator on demand: stopped
+    # after orchestrator_idle_minutes idle with nothing left to it, Health told after grounding_hours started and silent
+    # (Part B)
+    "floor": {
+        "enabled": True,
+        "stall_hours": 24,
+        "orchestrator_idle_minutes": 10,
+        "grounding_hours": 2,
+    },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     "runs": {
         "auto_deny_invalid": True,
@@ -429,6 +439,13 @@ class Config:
             self.idle_compaction_types[kind] = self.idle_compaction_table(table, "idle_compaction.%s" % kind)
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
+        self.floor = self.section(data, "floor")             # v18.2
+        if not isinstance(self.floor.get("enabled"), bool):
+            raise ConfigError("%s: floor.enabled is true or false" % self.path)
+        for key in ("stall_hours", "orchestrator_idle_minutes", "grounding_hours"):
+            v = self.floor.get(key)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+                raise ConfigError("%s: floor.%s is a number above 0" % (self.path, key))
         self.watch = self.section(data, "watch")             # v16.8 (K1)
         w = self.watch
         for key in ("mail_enabled", "open_enabled"):

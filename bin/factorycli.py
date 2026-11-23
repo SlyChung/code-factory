@@ -59,9 +59,10 @@ USAGE = """usage: factory <command> [arguments]
                                     byte for byte, checked against the spec (method/generated-files.md)
   check [mail]                      the mail folder's folders nobody owns, and old names still holding letters
   watch [--once [--dry-run]]        the owner-side loop, in this order: the fresh pass, then every 2 minutes the
-                                    runs pass (the run queue kept), the mail pass (an idle agent with a letter
-                                    waiting is poked; its notices batched), the open pass (open tasks poke an idle
-                                    orchestrator) and the morning pass; `factory up` starts it in its own tmux session
+                                    runs pass (the run queue kept), the floor pass (work orders' stages moved on typed
+                                    letters), the mail pass (an idle agent with a letter waiting is poked; its notices
+                                    batched), the open pass (open tasks poke an idle orchestrator) and
+                                    the morning pass; `factory up` starts it in its own tmux session
   fresh --once [--dry-run] | --watch
                                     restart an idle long-lived agent (a trade, the vault, the orchestrator, the
                                     inspector) whose context is large, after its handoff note (--watch: the same

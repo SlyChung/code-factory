@@ -1,5 +1,5 @@
 **From:** {{stem}}
-**To:** orchestrator, or the vault for a task proposed done
+**To:** orchestrator
 **Date:** YYYY-MM-DD HH:MM ±HH:MM
 **Subject:** <task>: tests accepted, or done not accepted, in a few words
 **Asking for:** awareness, no action
@@ -14,5 +14,5 @@ Keep exactly one of the four values on the Verdict line, as written, and nothing
 acceptance, what you ran and what passed.
 **Conformance note:** updated, and with what.
 
-<!-- File this in the recipient's mailbox, then poke it. Name it YYYY-MM-DD-{{stem}}-<task>-<verdict>.md. 400 words at
+<!-- All four verdicts go in the orchestrator's mailbox, where the kit's floor pass reads them (v18.2). Poke it. Name it YYYY-MM-DD-{{stem}}-<task>-<verdict>.md. 400 words at
      most. -->
