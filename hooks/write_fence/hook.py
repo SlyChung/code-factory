@@ -58,6 +58,7 @@ RULES = {
     "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
     "GENERATED": "an installed generated file (method/generated-files.md) is closed to every agent: no edit, overwrite, move or delete, by any tool; the one way to replace it is `factory table install` with a newer file that verifies; the fence knows one by the kit's record and refuses when it cannot read it (v17.7)",
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
+    "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the orchestrator's: every other agent is refused it; `factory floor` is the owner's (v18.2)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -536,6 +537,10 @@ class Fence:
                 c.name == "factory" and c.args and c.args[0] == "window" for c in scan.commands):
             raise Refusal("WINDOW_CHECK", "`factory window check` is the millwright's read-back of an update window; "
                           "lane missed: none, the owner's `factory verify` reads an install back")
+        if getattr(self, "kind", None) not in (None, "orchestrator") and any(     # v18.2 (K1): the kit's numbers
+                c.name == "factory" and c.args and c.args[0] == "order" for c in scan.commands):
+            raise Refusal("ORDERS", "`factory order` is the orchestrator's: it takes a work order's number from the kit; "
+                          "lane missed: none")
         filed, filed_paths = self.filings(scan) if getattr(self, "kind", None) == "vault" else (set(), set())
         committed = self.upkeep_commit(scan) if getattr(self, "kind", None) == "millwright" else None
         withdrawn = self.withdrawals(scan)

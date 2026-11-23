@@ -409,6 +409,14 @@ def v18_1_window_upkeep():
         B("v18.1 window check: refused to %s" % agent, agent, "factory window check", 2, "WINDOW_CHECK")
 
 
+
+def v18_2_orders():
+    """v18.2 (K1): the kit issues work-order numbers; `factory order` is the orchestrator's alone."""
+    B("v18.2 orders: the orchestrator takes a number", "orchestrator", "factory order new clock-t2 builders", 0)
+    for agent in ("builders", "vault", "inspector", "millwright"):
+        B("v18.2 orders: refused to %s" % agent, agent, "factory order new clock-t2 builders", 2, "ORDERS")
+
+
 def memory():
     def M(agent):
         slug = os.path.join(ROOT, AGENTS[agent]).replace("/", "-").replace("_", "-")
@@ -2024,7 +2032,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
