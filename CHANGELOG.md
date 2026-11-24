@@ -64,14 +64,22 @@ fixes the three causes, and its rehearsal now has what the first factory had.
   Edit tool, import line included, and commits it alone as before. A shell write stays refused. No other agent changes
   a crew `CLAUDE.md` at or above its import line (a trade could change its own; nothing needed it). And an import is
   read as the file it names (relative to the file that holds it, absolute, through `~` or a link, as Claude Code
-  resolves one), one reading for the plan, `factory verify` and the fence: the relative lines were never wrong.
+  resolves one), one reading for the plan, `factory verify` and the fence: the relative lines were never wrong. The
+  fence counts every import the documentation would read, one inside a sentence too ("see @path"), never an address
+  or a code span: below the import line nobody adds or removes one.
 - **Settings the millwright edited by hand got stuck (two checks).** `factory apply kit` now writes every agent's
-  settings itself, as `factory apply settings` does, before it works out the window; the plan shows the diffs first,
-  and the window never lists a settings file the kit can write. An edit toward what `factory.toml` gives is no longer a
-  hand edit. A real hand edit is kept, the checks it will fail are named, and `--yes` is not an answer to that.
+  settings itself, as `factory apply settings` does, from the target release's templates (the handed-over installer's
+  own, never the old checkout's); the plan shows the diffs first, and the window never lists a settings file the kit
+  can write. Nothing is written to a settings file or its record until the checkout and the root parts have
+  succeeded: an install that stops earlier leaves every one as it was. An edit toward what `factory.toml` gives is no
+  longer a hand edit; a list is one value, so a permission list holding only part of a release's new lines still reads
+  as a hand edit (fails closed). A real hand edit is kept, the checks it will fail are named, and `--yes` is not an
+  answer to that. A check that would still fail on a file the kit itself writes is the kit's defect: the install
+  stops and says to report it to the kit, and never asks the owner to go on.
 - **A failed verify closed the window,** so the millwright could not correct what it had found. Now a failed verify
-  leaves the window open until it expires; each FAIL line says whose fix it is; `issues` tells the millwright which
-  lines failed and it is poked; and `factory window check` reads the window back for it, changing nothing.
+  leaves the window open until it expires; each FAIL line says whose fix it is; `issues`, the millwright's own
+  mailbox, gets one letter per set of failing lines (a reply the owner reads) and the millwright is poked; and
+  `factory window check` reads the window back for it, changing nothing.
 
 ### What agents will notice
 
