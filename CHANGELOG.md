@@ -90,12 +90,32 @@ task.
 - **The letters that stop:** every report of a task's state to the vault (`mail/templates/report.md` is gone). **The
   one that starts:** on done, the vault gets one `a vault update` (`mail/templates/mark-built.md`) to mark the
   sections built.
+- **From the review of SlyChung/code-factory#35:**
+  - **Who wrote it counts.** The pass acts on a verdict only when its file name's sender and its `From` line are both
+    the inspector, and on a done report only when both are the order's trade; anything else is left, with a finding.
+    The fence's new rule `LETTER_SENDER` refuses a new letter whose name gives a sender that is not the writer
+    (its stem or an alias), by Write and by Bash; a move that keeps the name is not a new letter.
+  - **The working goal only.** The kit hands the orchestrator open tasks of the working goal, by rank; open tasks
+    elsewhere are left, and Health says how many. A task claimed or held with no work order (before the install, or a
+    grounding that stopped) is resumed first; the install's plan lists them.
+  - **The next task while it is up.** An idle orchestrator with no grounding under way is handed the next task by the
+    fixed line, whatever waits in its inbox. An open task of the working goal unstarted for `floor.stall_hours` is on
+    Health.
+  - **An order's way out.** `factory order place` also returns an order the kit stopped (rejected twice) at a stage;
+    `factory order withdraw` withdraws an order of the orchestrator's, issued or stopped. A withdrawn order waits on no
+    one and does not count toward "every order code done". A number issued and not dispatched in `floor.stall_hours`
+    is on Health, and the orchestrator is told once. The second rejection, left on purpose, raises no finding.
+  - **A note the kit cannot commit** is put back as it was, and the change stays queued until it is committed.
+  - **Order numbers** are compared without case; a note keeps its own spelling.
+  - **A finding stays until its cause is gone** (the letter filed, the order out of `issued`, the change written),
+    not a day; raised again, it is the same line. The served sample shows the floor's lines and each order's stage.
 
 ### What agents will notice
 
 - **The orchestrator:** started per task, fresh, with no handoff note; it grounds, takes each number from the kit and
   dispatches. No staging, no holds, no proposing done, no reports. What needs judgment comes to its inbox (a question,
-  a second rejection, a letter the kit could not read, an order the install could not place).
+  a second rejection, a letter the kit could not read, an order the install could not place). It can withdraw an
+  order of its own with `factory order withdraw`, and return one the kit stopped with `factory order place`.
 - **The vault:** no reports to act on, and no state to set but `planned` to `open` where the kit cannot read it, and
   its chores'. It marks sections built on the kit's letter.
 - **The inspector:** the kit asks it for each inspection; every verdict goes to the orchestrator's mailbox.
@@ -109,13 +129,15 @@ task.
   intent: a line the pass cannot read is a finding on Health, never a guess. The charters carry the rule.
 - **That the orchestrator asks the kit for every number:** the fence refuses `factory order` to every other agent, and
   the pass ignores a work order under a number it never issued.
+- **`LETTER_SENDER` reads a letter's name, not its lines:** a letter whose `From` line names someone else passes the
+  fence; the pass then checks name and line together and leaves it.
 
 ### Defaults one edit can undo
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `floor.enabled = true` | on | the pass; off, nothing moves a stage or a state, and the orchestrator works as before |
-| `floor.stall_hours = 24` | 24 | one window of a stalled order, and of a dirty task note |
+| `floor.stall_hours = 24` | 24 | one window of a stalled order, a dirty task note, a number issued and not dispatched, and an open task unstarted |
 | `floor.orchestrator_idle_minutes = 10` | 10 | an on-demand orchestrator's idle time before it is stopped |
 | `floor.grounding_hours = 2` | 2 | how long a started orchestrator may do nothing before Health and the alarm say so |
 | `standing = true` | off | on `agents.<stem>` for the orchestrator: a standing session again |
@@ -123,7 +145,8 @@ task.
 ### Upgrading
 
 1. `factory apply kit v18.2`: the plan lists the work orders in flight, placed at their stages, and any the
-   orchestrator must place (`factory order place`, once). The install places them; nothing is sent about them.
+   orchestrator must place (`factory order place`, once), and the tasks claimed or held with no work order, which the
+   orchestrator is started for first. The install places them before the release line; nothing is sent about them.
 2. The window's four charter changes; `factory verify`.
 3. `factory down`, then `factory up`: the orchestrator is not started; the floor pass starts it for the next task.
 
