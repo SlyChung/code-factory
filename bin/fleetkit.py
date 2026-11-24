@@ -1229,7 +1229,8 @@ def apply_release(argv, ctx, config):
     flight_error = None
     try:
         import floor
-        for line in floor.plan_lines(floor.place(config, time.time(), dry=True)) if config.floor["enabled"] else []:
+        for line in floor.plan_lines(floor.place(config, time.time(), dry=True), floor.to_resume(config)) \
+                if config.floor["enabled"] else []:
             print("  " + line)
     except Exception as problem:              # said here; the install's own placing stops it below
         flight_error = "%s: %s" % (type(problem).__name__, problem)

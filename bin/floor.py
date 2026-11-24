@@ -573,12 +573,15 @@ def place(config, now, dry=False):
     return found
 
 
-def plan_lines(found):
-    """The install plan's lines for in_flight()'s list."""
+def plan_lines(found, resume=()):
+    """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume)."""
     placed = ["%s at %s" % (p["order"], p["stage"]) for p in found if p["stage"]]
     out = ["work orders in flight: %s (placed by the install; nothing sent about them)" % ", ".join(placed)] if placed else []
     out += ["%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"])
             for p in found if not p["stage"]]
+    if resume:                               # the review of #35 (item 3)
+        out.append("tasks claimed or held with no work order: %s (the orchestrator is started for each, in turn, "
+                   "before any open task)" % ", ".join(resume))
     return out
 
 
@@ -597,14 +600,27 @@ def session_start(config, stem, prompt):
     subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, env=env)
 
 
+def fleetagent_poke(config, stem, line):
+    import fleetagent
+    return fleetagent.poke(config, stem, None, None, line=line)
+
+
 def session_stop(config, stem):
     import subprocess
     subprocess.run([os.path.join(KIT, "bin", "factory-up"), "down", stem], capture_output=True)
 
 
-def next_open_task(config):
-    """The next open task by the board's order (rank, then ID); a `component: vault` chore is the vault's."""
-    found = []
+def task_rank(props):
+    try:
+        return float(props.get("rank"))
+    except (TypeError, ValueError):
+        return float("inf")
+
+
+def board_tasks(config):
+    """Every task note but the vault's own chores: [(rank, task, state, its goal's state)]."""
+    import vaultnotes
+    out, goals = [], {}
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in files:
@@ -612,23 +628,63 @@ def next_open_task(config):
                 continue
             task = f[:-3]
             props = task_props(config, task)
-            if task_state(config, task) != "open" or props.get("component") == "vault":
+            if props.get("component") == "vault":
                 continue
-            try:
-                rank = float(props.get("rank"))
-            except (TypeError, ValueError):
-                rank = float("inf")
-            found.append((rank, task))
-    return min(found)[1] if found else None
+            goal = vaultnotes.board_id(props["goal"]) if props.get("goal") else None
+            if goal not in goals:
+                goals[goal] = goal_state(config, goal) if goal else None
+            out.append((task_rank(props), task, task_state(config, task), goals[goal]))
+    return sorted(out)
+
+
+def next_open_task(config, now=None):
+    """The next open task by the board's order: the lowest rank, then ID, among the open tasks of a working goal (the
+    review of #35, item 2: rank orders tasks within their phase). An open task of a goal that is not working is left,
+    and Health says how many, once."""
+    tasks = board_tasks(config)
+    elsewhere = [t for _, t, state, goal in tasks if state == "open" and goal != "working"]
+    if elsewhere and now is not None:
+        find(config, "open tasks", "%d open task%s belong%s to goals that are not working (%s): the kit starts none of them"
+             % (len(elsewhere), "" if len(elsewhere) == 1 else "s", "s" if len(elsewhere) == 1 else "",
+                ", ".join(elsewhere)), now)
+    working = [t for _, t, state, goal in tasks if state == "open" and goal == "working"]
+    return working[0] if working else None
+
+
+def to_resume(config):
+    """The review of #35 (item 3): the tasks claimed or held with no order in the kit's record (claimed before the
+    install, or whose grounding stopped before its first number), by the board's order: groundings to resume."""
+    have = {o["task"] for o in orders(config).values()}
+    return [t for _, t, state, _ in board_tasks(config) if state in ("claimed", "held") and t not in have]
 
 
 def grounding_open(config, st):
-    """The task the orchestrator was last started for, while none of its work orders is filed (grounding under way)."""
+    """The grounding under way: the task the orchestrator was last started for while none of its work orders is filed,
+    else a task to resume (to_resume)."""
     task = st.get("task")
-    if not task or task_state(config, task) not in ("claimed", "held"):
-        return None
-    filed = [o for o in orders(config).values() if o["task"] == task and o["stage"] not in (ISSUED,)]
-    return None if filed else task
+    if task and task_state(config, task) in ("claimed", "held"):
+        filed = [o for o in orders(config).values() if o["task"] == task and o["stage"] not in (ISSUED,)]
+        if not filed:
+            return task
+    resume = to_resume(config)
+    return resume[0] if resume else None
+
+
+def open_waits(config, now):
+    """The review of #35 (item 5): an open task of a working goal that has waited floor.stall_hours unstarted is named
+    on Health, once."""
+    tasks = [t for _, t, state, goal in board_tasks(config) if state == "open" and goal == "working"]
+    with Locked(config) as data:
+        seen = data.setdefault("open_since", {})
+        for t in list(seen):
+            if t not in tasks:
+                del seen[t]
+        for t in tasks:
+            seen.setdefault(t, now)
+        since = dict(seen)
+    for t in tasks:
+        if now - since[t] >= config.floor["stall_hours"] * 3600:
+            find(config, t, "%s has waited open %d h: no one has started it" % (t, (now - since[t]) // 3600), now)
 
 
 def acted_since(config, t):
@@ -645,7 +701,8 @@ def acted_since(config, t):
     return False
 
 
-def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=None, gate_shut=None, alarm=None):
+def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=None, gate_shut=None, alarm=None,
+                      poke=None):
     """K7: an on-demand orchestrator, started fresh for a letter the floor pass left in its mailbox or, with none, for
     the next open task (claimed by the kit; the grounding under way first), one at a time and never while the usage
     gate is shut; stopped once idle for floor.orchestrator_idle_minutes with its inbox empty and nothing it started
@@ -662,8 +719,14 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
     alarm = alarm or (lambda s, since: fleetwatch.record(config, {"kind": "silent", "agent": s, "since": since, "t": now}))
     if lanes is None:
         lanes = fleetwatch.fresh().read_lanes(config)
+    poke = poke or (lambda s, line: fleetagent_poke(config, s, line))
     st = dict(read(config).get("on_demand") or {})
     waiting = [n for n, _ in letters_in(os.path.join(config.correspondence, config.mailbox(orch)))]
+    open_waits(config, now)
+
+    def claim(task):
+        if task_state(config, task) == "open":
+            queue_write(config, task, now, state="claimed", log="%s claimed; handed to the orchestrator" % today_mmdd(config, now))
 
     def save(state):
         with Locked(config) as data:
@@ -681,6 +744,17 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
         last = (lanes.get(orch) or {}).get("last_call")
         idle = isinstance(last, (int, float)) and now - last >= config.floor["orchestrator_idle_minutes"] * 60
         unfinished = grounding_open(config, st) or any(o["stage"] == ISSUED for o in orders(config).values())
+        if idle and not unfinished:
+            # the review of #35 (item 5): up and idle, no grounding under way, a task next: it is handed by the fixed
+            # line, still one grounding at a time
+            task = next_open_task(config, now)
+            if task:
+                claim(task)
+                poke(orch, TASK_PROMPT % (task, task))
+                st.update(task=task, handed_at=now)
+                save(st)
+                log(config, {"kind": "hand", "agent": orch, "for": task, "t": now})
+                return [(orch, "handed %s" % task)]
         if idle and not waiting and not unfinished:
             stop(orch)
             log(config, {"kind": "stop", "agent": orch, "t": now})
@@ -694,11 +768,10 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
         st = {"started_at": now, "letter": waiting[0], "task": grounding_open(config, st)}
         what = "a letter: %s" % waiting[0]
     else:
-        task = grounding_open(config, st) or next_open_task(config)
+        task = grounding_open(config, st) or next_open_task(config, now)
         if not task:
             return []
-        if task_state(config, task) == "open":
-            queue_write(config, task, now, state="claimed", log="%s claimed; handed to the orchestrator" % today_mmdd(config, now))
+        claim(task)
         start(orch, TASK_PROMPT % (task, task))
         st = {"started_at": now, "task": task}
         what = task

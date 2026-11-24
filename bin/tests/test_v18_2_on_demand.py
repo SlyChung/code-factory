@@ -25,9 +25,27 @@ MIN = 60
 class OnDemand(TS.TaskState):
     def setUp(self):
         super().setUp()
-        self.up, self.started, self.stopped, self.alarms = set(), [], [], []
+        self.up, self.started, self.stopped, self.alarms, self.handed = set(), [], [], [], []
         self.gate = False
         self.lanes = {}
+        self.goal("clock-g1", "working")          # the review of #35 (item 2): the kit starts only a working goal's task
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "the goal")
+
+    def goal(self, gid, state):
+        goals = os.path.join(self.vault, "Board", "Goals")
+        os.makedirs(goals, exist_ok=True)
+        with open(os.path.join(goals, gid + ".md"), "w") as h:
+            h.write("---\ntype: goal\nid: %s\nstate: %s\ntags: [goal]\n---\n\n# %s\n" % (gid, state, gid))
+
+    def task_note(self, tid, goal="clock-g1", state="open", rank=2):
+        d = os.path.join(self.vault, "Board", "Tasks", goal)
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, tid + ".md"), "w") as h:
+            h.write(TS.TASK.replace("clock-t2", tid).replace("clock-g1", goal).replace("state: open", "state: " + state)
+                    .replace("rank: 2", "rank: %d" % rank))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", tid)
 
     def start(self, stem, prompt):
         self.started.append((stem, prompt))
@@ -41,7 +59,8 @@ class OnDemand(TS.TaskState):
         import floor
         out = floor.orchestrator_pass(self.config(), now, running=lambda s: s in self.up, start=self.start,
                                       stop=self.stop, lanes=self.lanes, gate_shut=lambda: self.gate,
-                                      alarm=lambda stem, since: self.alarms.append((stem, since)))
+                                      alarm=lambda stem, since: self.alarms.append((stem, since)),
+                                      poke=lambda stem, line: self.handed.append((stem, line)))
         floor.apply_writes(self.config(), now)
         return out
 
@@ -121,6 +140,60 @@ class OnDemand(TS.TaskState):
         self.assertEqual(self.alarms, [("orchestrator", NOW)], "once")
         import floor
         self.assertTrue([f for f in floor.findings(self.config()) if "orchestrator" in f["what"]], "Health says so")
+
+    # ---------------------------------------------------------------- the review of #35, items 2, 3 and 5
+    def test_only_a_working_goal_s_task_is_started_and_rank_counts_within_it(self):
+        self.goal("clock-g2", "planned")
+        self.task_note("clock-t9", goal="clock-g2", rank=1)         # lower rank, a goal not working
+        self.orch()
+        self.assertEqual(len(self.started), 1)
+        self.assertIn("clock-t2", self.started[0][1])
+        self.assertEqual(self.task_state("clock-t9"), "open")
+        import floor
+        said = [f["what"] for f in floor.findings(self.config()) if "not working" in f["what"]]
+        self.assertEqual(len(said), 1, floor.findings(self.config()))
+        self.orch(now=NOW + MIN)
+        self.assertEqual(len([f for f in floor.findings(self.config()) if "not working" in f["what"]]), 1, "once")
+
+    def test_a_task_claimed_before_the_install_with_no_order_is_resumed_first(self):
+        self.task_note("clock-t1", state="claimed", rank=5)         # claimed by the vault before v18.2, no order yet
+        import floor
+        found = floor.place(self.config(), NOW)
+        self.assertEqual(found, [])
+        resume = floor.to_resume(self.config())
+        self.assertEqual(resume, ["clock-t1"])
+        self.assertIn("clock-t1", " ".join(floor.plan_lines(found, resume)))
+        self.orch()
+        self.assertEqual(len(self.started), 1)
+        self.assertIn("clock-t1", self.started[0][1], "the grounding to resume before any open task")
+        self.assertEqual(self.task_state("clock-t2"), "open")
+
+    def test_up_and_idle_with_a_letter_waiting_the_next_task_is_handed(self):
+        # the session waits on a question it filed nothing about; an open task is next
+        self.put("orchestrator", "2027-01-15-builders-clock-t8-which-branch.md",
+                 [("From", "builders"), ("Asking for", "a decision")], "Which branch?\n")
+        self.up.add("orchestrator")
+        self.idle_for(30)
+        self.orch()
+        self.assertEqual(self.started, [])
+        self.assertEqual(len(self.handed), 1, "handed by a fixed line")
+        self.assertIn("clock-t2", self.handed[0][1])
+        self.assertEqual(self.task_state("clock-t2"), "claimed")
+        self.idle_for(30, now=NOW + MIN)
+        self.orch(now=NOW + MIN)
+        self.assertEqual(len(self.handed), 1, "one grounding at a time")
+
+    def test_an_open_task_waiting_unstarted_is_named_on_health(self):
+        self.put("orchestrator", "2027-01-15-builders-clock-t8-which-branch.md",
+                 [("From", "builders"), ("Asking for", "a decision")], "Which branch?\n")
+        self.up.add("orchestrator")
+        self.lanes["orchestrator"] = {"state": "working", "last_call": NOW, "context_tokens": 1000, "subs_running": 0}
+        self.orch()
+        import floor
+        self.assertFalse([f for f in floor.findings(self.config()) if "clock-t2" in f["what"]])
+        self.lanes["orchestrator"]["last_call"] = NOW + 25 * 3600
+        self.orch(now=NOW + 25 * 3600)
+        self.assertTrue([f for f in floor.findings(self.config()) if "clock-t2" in f["what"] and "waited" in f["what"]])
 
     def test_standing_true_returns_it_to_a_standing_session(self):
         with open(self.toml) as h:
