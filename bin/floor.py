@@ -394,10 +394,18 @@ def floor_pass(config, now, poke=None):
         f = typed(path)
         if f.get("From") == "factory" or (mailnames.parse(name) or {}).get("sender") == "factory":
             continue
+        sender = (mailnames.parse(name) or {}).get("sender")
         if "Order" in f or "Stage" in f:
-            out += on_done(config, name, path, f, now, poke)
+            out += on_done(config, name, path, f, now, poke, sender)
         elif "Verdict" in f:
-            out += on_verdict(config, name, path, f, now, poke)
+            # the review of #35 (item 1): the one independent check on the floor is the inspector's: its file name's
+            # sender and its From line both, or the letter is left for the orchestrator with a finding
+            if sender != config.inspector or f.get("From") != config.inspector:
+                find(config, name, "a Verdict line from %s (named for %s), not the inspector: nothing moved" % (
+                    f.get("From") or "nobody", sender or "nobody"), now)
+                out.append((name, "left: a verdict not the inspector's"))
+            else:
+                out += on_verdict(config, name, path, f, now, poke)
         counted(config, "left" if os.path.exists(path) else "acted", name, now)   # K4: Health's daily counts
     out += stall_pass(config, now, poke)                              # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
@@ -406,14 +414,14 @@ def floor_pass(config, now, poke=None):
     return out
 
 
-def on_done(config, name, path, f, now, poke):
+def on_done(config, name, path, f, now, poke, sender=None):
     number, stage, commit = f.get("Order", "").lower(), f.get("Stage", ""), f.get("Commit", "")   # #35 (item 7)
     o = orders(config).get(number)
     if o is None:
         find(config, name, "Order %r names no order the kit issued" % number, now)
         return [(name, "left: no such order")]
-    if f.get("From") != o["trade"]:
-        find(config, name, "%s is %s's order, not %s's" % (number, o["trade"], f.get("From")), now)
+    if f.get("From") != o["trade"] or sender != o["trade"]:      # the review of #35 (item 1): the name's sender too
+        find(config, name, "%s is %s's order, not %s's (named for %s)" % (number, o["trade"], f.get("From"), sender), now)
         return [(name, "left: not the order's trade")]
     if stage not in DONE_STAGES:
         find(config, name, "Stage %r is neither tests nor code" % stage, now)

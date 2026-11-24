@@ -141,6 +141,17 @@ class TaskState(F.Floor):
         self.assertEqual(len(letters), 1, self.box("keeper"))
         self.assertIn("**Asking for:** a vault update", self.read("keeper", letters[0]))
 
+    def test_a_done_accepted_a_trade_wrote_is_left(self):
+        # the review of #35 (item 1)
+        self.proposed()
+        v = self.put("orchestrator", "2027-01-15-builders-clock-t2-done-accepted.md",
+                     [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Verdict", "done accepted"),
+                      ("Commit", "def5678")])
+        self.floor_pass()
+        self.assertEqual(self.props()[0]["state"], "proposed done")
+        self.assertEqual([x for x in self.box("keeper") if "mark-built" in x], [])
+        self.assertTrue(os.path.exists(v))
+
     def test_done_not_accepted_reopens_it_with_the_verdict_linked(self):
         self.proposed()
         v = self.verdict("done not accepted", "def5678")
@@ -222,7 +233,9 @@ class TaskState(F.Floor):
 
     def test_a_done_letter_naming_the_order_in_capitals_moves_it(self):
         n = self.claimed()
-        self.done(n.upper(), "tests", "abc1234")
+        self.put("orchestrator", "2027-01-15-builders-clock-t2-%s-done-tests.md" % n,       # the name as the template asks
+                 [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Order", n.upper()),
+                  ("Stage", "tests"), ("Commit", "abc1234")], F.PASSES)
         self.floor_pass()
         self.assertEqual(self.order(n)["stage"], "tests with the inspector")
 

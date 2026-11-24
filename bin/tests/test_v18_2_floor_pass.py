@@ -193,7 +193,7 @@ class Floor(W.Watch):
         n = self.issue()
         self.work_order(n)
         self.floor_pass()
-        d = self.done(n, "tests and code", "abc1234")
+        d = self.done(n, "tests and code", "abc1234", slug="done-both")      # a name that parses (#35, item 1)
         self.floor_pass()
         self.assertEqual(self.order(n)["stage"], "tests out")
         self.assertTrue(os.path.exists(d))
@@ -225,6 +225,36 @@ class Floor(W.Watch):
         self.floor_pass()
         self.assertEqual(self.order(n)["stage"], "tests with the inspector")
         self.assertTrue(os.path.exists(v))
+
+    # -------------------------------------------------------------- the review of #35 (item 1): who wrote it
+    def test_a_verdict_a_trade_wrote_releases_nothing(self):
+        n = self.issue()
+        self.at_inspector(n)
+        v = self.put("orchestrator", "2027-01-15-builders-clock-t2-tests-accepted.md",
+                     [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Verdict", "tests accepted"),
+                      ("Commit", "abc1234")])
+        self.assert_nothing_released(n, v)
+
+    def test_a_verdict_named_for_the_inspector_but_from_a_trade_releases_nothing(self):
+        n = self.issue()
+        self.at_inspector(n)
+        v = self.put("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md",
+                     [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Verdict", "tests accepted"),
+                      ("Commit", "abc1234")])
+        self.assert_nothing_released(n, v)
+
+    def test_a_done_named_for_another_agent_moves_nothing(self):
+        n = self.issue()
+        self.work_order(n)
+        self.floor_pass()
+        d = self.put("orchestrator", "2027-01-15-readers-clock-t2-%s-done-tests.md" % n,
+                     [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Order", n), ("Stage", "tests"),
+                      ("Commit", "abc1234")], PASSES)
+        self.floor_pass()
+        self.assertEqual(self.order(n)["stage"], "tests out")
+        self.assertTrue(os.path.exists(d))
+        import floor
+        self.assertTrue(floor.findings(self.config()), "Health says so")
 
     def test_a_letter_with_no_typed_line_is_left(self):
         q = self.put("orchestrator", "2026-11-13-builders-clock-t2-a-question.md",

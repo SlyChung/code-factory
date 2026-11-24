@@ -455,6 +455,28 @@ def v18_2_task_note():
     os.remove(P(t))
 
 
+def review_35_letter_names():
+    """The review of #35 (item 1): a letter's name says who wrote it, and the floor pass reads it so. The fence refuses
+    a new letter whose name parses to a sender that is not the writer's own stem, `factory` included; a name that does
+    not parse stays as before, and a letter moved (filed or re-delivered) keeps its name."""
+    box = lambda b, name: P("correspondence/%s/%s" % (b, name))   # noqa: E731
+    W("review #35: a trade's letter in its own name", "builders", box("orchestrator", "2027-01-15-builders-clock-t2-a-question.md"), 0)
+    W("review #35: a trade's letter named for the inspector is refused", "builders",
+      box("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER")
+    W("review #35: nor for the kit", "builders", box("inspector", "2027-01-15-factory-clock-t2-inspection.md"), 2, "LETTER_SENDER")
+    W("review #35: nor for another trade", "builders",
+      box("orchestrator", "2027-01-15-readers-clock-t2-%s-done-tests.md" % ("wo-%d" % 1)), 2, "LETTER_SENDER")
+    W("review #35: nor in its own mailbox", "builders", box("builders", "2027-01-15-inspector-clock-t2-note.md"), 2, "LETTER_SENDER")
+    B("review #35: by a shell write too", "builders",
+      "echo x > %s" % box("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER")
+    W("review #35: the inspector's verdict in its own name", "inspector",
+      box("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 0)
+    W("review #35: a name that does not parse is as before", "builders", box("orchestrator", "notes.md"), 0)
+    touch("correspondence/vault/2027-01-15-builders-clock-t2-misfiled.md", "x")
+    B("review #35: the vault moves a letter, its name kept", "vault", "mv %s %s" % (
+        box("vault", "2027-01-15-builders-clock-t2-misfiled.md"), box("orchestrator", "")), 0)
+
+
 def memory():
     def M(agent):
         slug = os.path.join(ROOT, AGENTS[agent]).replace("/", "-").replace("_", "-")
@@ -2070,7 +2092,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, review_35_letter_names, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
