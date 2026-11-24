@@ -84,7 +84,7 @@
   "held": 0,
   "waiting": 1
  },
- "snapshot": "58f8569c8d13ef50",
+ "snapshot": "dbc3826bf4acbb19",
  "sources": {
   "board": {
    "conformance": 6,
@@ -157,12 +157,12 @@
    "stages": [
     {
      "order": "job-7",
-     "stage": null,
+     "stage": "code done",
      "waits_on": null
     },
     {
      "order": "job-8",
-     "stage": null,
+     "stage": "code done",
      "waits_on": null
     }
    ],
@@ -205,7 +205,7 @@
    "stages": [
     {
      "order": "job-9",
-     "stage": null,
+     "stage": "code done",
      "waits_on": null
     }
    ],
@@ -255,13 +255,13 @@
    "stages": [
     {
      "order": "job-11",
-     "stage": null,
-     "waits_on": null
+     "stage": "code out",
+     "waits_on": "pipeworks"
     },
     {
      "order": "job-12",
-     "stage": null,
-     "waits_on": null
+     "stage": "tests with the inspector",
+     "waits_on": "inspector"
     }
    ],
    "state": "done",
@@ -301,8 +301,8 @@
    "stages": [
     {
      "order": "job-13",
-     "stage": null,
-     "waits_on": null
+     "stage": "tests out",
+     "waits_on": "pipeworks"
     }
    ],
    "state": "done",
@@ -342,7 +342,7 @@
    "stages": [
     {
      "order": "job-14",
-     "stage": null,
+     "stage": "code done",
      "waits_on": null
     }
    ],
@@ -449,8 +449,8 @@
    "stages": [
     {
      "order": "job-15",
-     "stage": null,
-     "waits_on": null
+     "stage": "tests returned",
+     "waits_on": "orchestrator"
     }
    ],
    "state": "done",
@@ -490,8 +490,8 @@
    "stages": [
     {
      "order": "job-16",
-     "stage": null,
-     "waits_on": null
+     "stage": "tests out",
+     "waits_on": "pipeworks"
     }
    ],
    "state": "done",

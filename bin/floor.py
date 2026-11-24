@@ -301,7 +301,8 @@ def findings_path(config):
 
 
 def findings(config):
-    """What the pass could not act on, for Health: [{t, letter, what}], newest kept, one per letter and reason."""
+    """What the pass could not act on, for Health: [{t, letter, what, cause}], each kept until its cause is gone
+    (clear_findings), one per letter and cause."""
     try:
         with open(findings_path(config), encoding="utf-8") as h:
             data = json.load(h)
@@ -310,15 +311,62 @@ def findings(config):
         return []
 
 
-def find(config, letter, what, now):
+def find(config, letter, what, now, cause=None):
+    """A finding for Health, kept until its cause is gone (the review of #35, item 10). cause: what must still hold for
+    it to stand (cause_stands); a letter's own finding needs none (the letter still in the orchestrator's mailbox). The
+    same letter and cause raised again is the same finding: its words brought up to date, its first time kept."""
     have = findings(config)
-    if any(f.get("letter") == letter and f.get("what") == what for f in have):
-        return
+    for f in have:
+        if f.get("letter") == letter and f.get("cause") == cause and (cause is not None or f.get("what") == what):
+            if f.get("what") == what:
+                return
+            f["what"] = what
+            break
+    else:
+        have.append({"t": now, "letter": letter, "what": what, "cause": cause})
+    write_findings(config, have[-200:])
+
+
+def write_findings(config, items):
     os.makedirs(folder(config), exist_ok=True)
     tmp = findings_path(config) + ".tmp"
     with open(tmp, "w", encoding="utf-8") as h:
-        json.dump((have + [{"t": now, "letter": letter, "what": what}])[-200:], h, indent=1)
+        json.dump(items, h, indent=1)
     os.replace(tmp, findings_path(config))
+
+
+def cause_stands(config, f):
+    """Whether a finding's cause is still there. A letter's: the letter in the orchestrator's mailbox, unfiled."""
+    c = f.get("cause")
+    if not c:
+        if not str(f.get("letter", "")).endswith(".md"):
+            return True                                        # nothing to look at: it stands, as before
+        return os.path.exists(os.path.join(config.correspondence, config.mailbox(config.orchestrator), f["letter"]))
+    kind = c.get("kind")
+    if kind == "order":                                        # an order still at the stage it was found at
+        o = orders(config).get(c["order"])
+        return bool(o) and o["stage"] == c["stage"]
+    if kind == "task":                                         # a task still in the state it was found in
+        return task_state(config, c["task"]) == c["state"]
+    if kind == "write":                                        # a change to a task's note still queued
+        return any(w["task"] == c["task"] for w in read(config).get("task_writes") or [])
+    if kind == "note":                                         # a task whose note the kit cannot find
+        return task_path(config, c["task"]) is None
+    if kind == "elsewhere":                                    # open tasks of goals that are not working
+        return any(state == "open" and goal != "working" for _, _, state, goal in board_tasks(config))
+    if kind == "grounding":                                    # the orchestrator started and silent, not yet stopped
+        return bool((read(config).get("on_demand") or {}).get("told"))
+    if kind == "holds":                                        # the holds unread at the last holds pass
+        return bool(read(config).get("holds_unread"))
+    return True
+
+
+def clear_findings(config):
+    """Each finding whose cause is gone, cleared: the end of every pass."""
+    have = findings(config)
+    keep = [f for f in have if cause_stands(config, f)]
+    if len(keep) != len(have):
+        write_findings(config, keep)
 
 
 def render(template, values):
@@ -440,6 +488,7 @@ def floor_pass(config, now, poke=None):
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
     out += holds_pass(config, now)                                    # K3: held and released, the Board's reading
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
+    clear_findings(config)                                            # #35 (item 10): until the cause is gone
     return out
 
 
@@ -677,7 +726,7 @@ def next_open_task(config, now=None):
     if elsewhere and now is not None:
         find(config, "open tasks", "%d open task%s belong%s to goals that are not working (%s): the kit starts none of them"
              % (len(elsewhere), "" if len(elsewhere) == 1 else "s", "s" if len(elsewhere) == 1 else "",
-                ", ".join(elsewhere)), now)
+                ", ".join(elsewhere)), now, cause={"kind": "elsewhere"})
     working = [t for _, t, state, goal in tasks if state == "open" and goal == "working"]
     return working[0] if working else None
 
@@ -715,7 +764,8 @@ def open_waits(config, now):
         since = dict(seen)
     for t in tasks:
         if now - since[t] >= config.floor["stall_hours"] * 3600:
-            find(config, t, "%s has waited open %d h: no one has started it" % (t, (now - since[t]) // 3600), now)
+            find(config, t, "%s has waited open %d h: no one has started it" % (t, (now - since[t]) // 3600), now,
+                 cause={"kind": "task", "task": t, "state": "open"})
 
 
 def acted_since(config, t):
@@ -768,7 +818,8 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
         if started and not st.get("told") and now - started >= config.floor["grounding_hours"] * 3600 \
                 and not acted_since(config, started):
             find(config, "orchestrator", "the orchestrator, started for %s, has dispatched or filed nothing in %s hours"
-                 % (st.get("task") or st.get("letter") or "its mail", config.floor["grounding_hours"]), now)
+                 % (st.get("task") or st.get("letter") or "its mail", config.floor["grounding_hours"]), now,
+                 cause={"kind": "grounding"})
             alarm(orch, started)
             st["told"] = True
             save(st)
@@ -867,7 +918,8 @@ def issued_too_long(config, number, o, now, poke):
     and the orchestrator told once."""
     hours = int((now - o["issued_at"]) // 3600)
     find(config, number, "%s, issued for %s %d h ago, has no work order filed: dispatch it or withdraw it "
-         "(`factory order withdraw %s`)" % (number, o["task"], hours, number), now)
+         "(`factory order withdraw %s`)" % (number, o["task"], hours, number), now,
+         cause={"kind": "order", "order": number, "stage": ISSUED})
     with Locked(config) as data:
         rec = data["orders"][number]
         if rec.get("issued_told"):
@@ -1026,7 +1078,8 @@ def apply_writes(config, now):
             continue
         path = task_path(config, w["task"])
         if not path:
-            find(config, w["task"], "the kit cannot find %s's note to set its state" % w["task"], now)
+            find(config, w["task"], "the kit cannot find %s's note to set its state" % w["task"], now,
+                 cause={"kind": "note", "task": w["task"]})
             continue
         rel = os.path.relpath(path, config.vault_dir)
         dirty = git_vault(config, "status", "--porcelain", "--", rel)
@@ -1035,7 +1088,8 @@ def apply_writes(config, now):
             held.add(w["task"])
             if now - w["since"] >= config.floor["stall_hours"] * 3600:
                 find(config, w["task"], "%s's note has uncommitted changes: the kit has waited %d h to set it %s" % (
-                    w["task"], (now - w["since"]) // 3600, w.get("state") or "its holds"), now)
+                    w["task"], (now - w["since"]) // 3600, w.get("state") or "its holds"), now,
+                    cause={"kind": "write", "task": w["task"]})
             continue
         with open(path, encoding="utf-8") as h:
             text = h.read()
@@ -1058,7 +1112,8 @@ def apply_writes(config, now):
                 held.add(w["task"])
                 if now - w["since"] >= config.floor["stall_hours"] * 3600:
                     find(config, w["task"], "the kit could not commit %s's note for %d h: %s" % (
-                        w["task"], (now - w["since"]) // 3600, r.stderr.strip()[:200]), now)
+                        w["task"], (now - w["since"]) // 3600, r.stderr.strip()[:200]), now,
+                        cause={"kind": "write", "task": w["task"]})
                 continue
         out.append((w["task"], w.get("state") or "holds"))
     with Locked(config) as data:
@@ -1200,8 +1255,14 @@ def holds_pass(config, now):
     try:
         owed, waiting = taskholds.inputs(config, now)
     except Exception as problem:                 # the Board's sources unreadable: no change on a guess
-        find(config, "holds", "the kit could not read what holds the tasks: %s" % type(problem).__name__, now)
+        with Locked(config) as data:
+            data["holds_unread"] = True
+        find(config, "holds", "the kit could not read what holds the tasks: %s" % type(problem).__name__, now,
+             cause={"kind": "holds"})
         return []
+    if read(config).get("holds_unread"):
+        with Locked(config) as data:
+            data["holds_unread"] = False
     out = []
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):

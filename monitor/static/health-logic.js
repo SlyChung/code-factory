@@ -133,17 +133,18 @@
   function kTok(n) { return Math.round(n / 1000) + "k"; }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   // v18.2 (K4): the floor, the kit's work-order pass: an order two floor.stall_hours windows at one stage (red), what the
-  // pass could not decide in the last day (amber), and today's counts (doc.now's date). [{tone, text}]
+  // pass could not decide, for as long as the kit keeps it (until its cause is gone: the review of #35, item 10) (amber),
+  // and today's counts (doc.now's date). [{tone, text}]
   function floorLines(f, now) {
     if (!f) return [];
-    var at = Date.parse(now || ""), out = [];
+    var out = [];
     (f.stuck || []).forEach(function (o) {
       out.push({ tone: "red", text: "stalled: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
         String(o.since || "").slice(5, 10) + (o.waits_on ? ", waits on " + o.waits_on : "") });
     });
     (f.findings || []).forEach(function (x) {
-      var t = Date.parse(x.since || "");
-      if (!isNaN(at) && !isNaN(t) && at - t < 86400000) out.push({ tone: "amber", text: "the floor left " + x.letter + ": " + x.what });
+      out.push({ tone: "amber", text: /\.md$/.test(x.letter || "") ? "the floor left " + x.letter + ": " + x.what
+        : "the floor: " + x.what });
     });
     var today = String(now || "").slice(0, 10);
     (f.days || []).forEach(function (d) {
