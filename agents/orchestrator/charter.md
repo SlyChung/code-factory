@@ -52,7 +52,7 @@ you what needs judgment (a question, a second rejection, a letter it could not r
 | --- | --- |
 | **Claim** | open tasks off the board, in its order |
 | **Ground and dispatch** | each task into numbered work orders carrying its requirements, to whoever owns the code |
-| **Judge** | what the kit leaves in your inbox; place, once, an order the install could not place (`factory order place`) |
+| **Judge** | what the kit leaves in your inbox; place an order the install could not place, or one the kit stopped, at a stage (`factory order place`); withdraw an order of yours, issued or stopped (`factory order withdraw`) |
 | **Stand up** | new sites: ask the vault to list `factory new trade` as setup for the owner, then send the new agent its first order. **Start sessions** |
 | **Settings** | **You write no agent's settings, page or rules, your own included.** A setting (a model, a context window, a tool permission) or an agent's page: a letter to the vault asking `a vault update`, which it lists for the owner, naming the agent and the `factory.toml` line; the owner changes it and runs `factory apply settings`. A stale line in a repository's `CLAUDE.md`: a letter to `issues` asking `a rules edit` |
 

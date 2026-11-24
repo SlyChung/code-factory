@@ -5,7 +5,10 @@ K1  One record of every work order and its stage, kept by the kit outside the va
     STAGES; it is "issued" from its number until its letter is filed.
 
     factory order new <task> <trade>          the orchestrator's: the next number, recorded against the task
-    factory order place <number> <stage>      the orchestrator's, once, for an order the install could not place (K6)
+    factory order place <number> <stage>      the orchestrator's: an order the install could not place (K6), or one
+                                              the kit stopped (rejected twice), back in the kit's hands at that stage
+    factory order withdraw <number>           the orchestrator's: an order of its own, issued or stopped by the kit,
+                                              withdrawn; it no longer counts toward its task's "every order code done"
     factory floor move <number> <stage>       the owner's alone (the managed settings deny it to every agent): a move
                                               by hand, for when the kit is stuck; logged
 
@@ -21,7 +24,7 @@ import sys
 import time
 
 STAGES = ("tests out", "tests with the inspector", "tests returned", "code out", "code done")
-ISSUED, UNPLACED = "issued", "unplaced"
+ISSUED, UNPLACED, WITHDRAWN = "issued", "unplaced", "withdrawn"
 WO_RE = re.compile(r"^wo-([0-9]+)$")
 NAME_WO_RE = re.compile(r"-wo-([0-9]+)-")
 
@@ -109,14 +112,14 @@ def waits_on(config, order):
     """Whom an order at its stage waits on: the trade, the inspector, or nobody once its code is done."""
     if order["stage"] == "tests with the inspector":
         return config.inspector
-    if order["stage"] == "code done":
+    if order["stage"] in ("code done", WITHDRAWN):
         return None
     if order["stage"] == UNPLACED or order.get("kit_stopped"):     # rejected twice: the orchestrator's (K4)
         return config.orchestrator
     return order["trade"]
 
 
-def issue(config, task, trade):
+def issue(config, task, trade, now=None):
     """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'."""
     if trade not in config.agents or config.agents[trade]["type"] != "trade":
         raise Refused("%s is not a trade of this factory" % trade)
@@ -126,7 +129,7 @@ def issue(config, task, trade):
         used = [number_of(n) or 0 for n in data["orders"]]
         n = max([data.get("next") or 1] + [u + 1 for u in used] + [highest_in_mail(config) + 1])
         number = "wo-%d" % n
-        now = time.time()
+        now = time.time() if now is None else now
         order = {"number": number, "task": task, "trade": trade, "stage": ISSUED, "commits": {}, "issued_at": now,
                  "moved_at": now, "rejections": 0, "verdicts": [], "letter": None}
         order["waits_on"] = waits_on(config, order)
@@ -165,18 +168,39 @@ def owner_move(config, number, stage, commit=None):
 
 
 def place_order(config, number, stage, commit=None):
-    """`factory order place` (K6): the orchestrator places, once, an order the install could not place; the kit holds
-    it from then on."""
+    """`factory order place`: the orchestrator places an order the install could not place (K6), or returns one the
+    kit stopped (rejected twice) at the stage it chooses (the review of #35, item 4); the kit holds it from then on.
+    An order at any other stage is the kit's, and is refused."""
     with Locked(config) as data:
         order = data["orders"].get(number)
-        if order is None or order["stage"] != UNPLACED:
-            raise Refused("%s is not an order waiting to be placed" % number)
-    return move(config, number, stage, "orchestrator", commit=commit, why="placed")
+        if order is None or not (order["stage"] == UNPLACED or order.get("kit_stopped")):
+            raise Refused("%s is not an order waiting to be placed or stopped by the kit: the kit holds it" % number)
+    return move(config, number, stage, "orchestrator", commit=commit, why="placed", kit_stopped=False)
+
+
+def withdraw(config, number, now=None):
+    """`factory order withdraw` (the review of #35, item 4): the orchestrator withdraws an order of its own, issued (its
+    number taken, its letter never filed) or stopped by the kit. It waits on nobody and no longer counts toward its
+    task's "every order code done"; the next pass looks at the task again. Logged."""
+    now = time.time() if now is None else now
+    with Locked(config) as data:
+        order = data["orders"].get(number)
+        if order is None or not (order["stage"] == ISSUED or order.get("kit_stopped")):
+            raise Refused("%s is not an order issued or stopped by the kit: only those are withdrawn" % number)
+        before = order["stage"]
+        order.update(stage=WITHDRAWN, moved_at=now, kit_stopped=False, waits_on=None)
+        data.setdefault("recheck", [])
+        if order["task"] not in data["recheck"]:
+            data["recheck"].append(order["task"])
+    log(config, {"kind": "move", "order": number, "from": before, "to": WITHDRAWN, "by": "orchestrator",
+                 "why": "withdrawn", "t": now})
+    return order
 
 
 # ---------------------------------------------------------------- the commands
 
 USAGE = ("usage: factory order new <task> <trade> | factory order place <number> <stage> [--commit <hash>]\n"
+         "       factory order withdraw <number>\n"
          "       factory floor move <number> <stage> [--commit <hash>]   (the owner's)")
 
 
@@ -204,6 +228,10 @@ def order_body(argv, ctx):
         if argv[:1] == ["place"] and len(argv) >= 3:
             o = place_order(config, argv[1], " ".join(argv[2:]), commit)
             print("%s placed: %s" % (o["number"], o["stage"]))
+            return
+        if argv[:1] == ["withdraw"] and len(argv) == 2:
+            o = withdraw(config, argv[1])
+            print("%s withdrawn" % o["number"])
             return
     except Refused as problem:
         lib().refuse(str(problem))
@@ -407,6 +435,7 @@ def floor_pass(config, now, poke=None):
             else:
                 out += on_verdict(config, name, path, f, now, poke)
         counted(config, "left" if os.path.exists(path) else "acted", name, now)   # K4: Health's daily counts
+    out += recheck(config, now, poke)                                 # #35 (item 4): a task whose order was withdrawn
     out += stall_pass(config, now, poke)                              # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
     out += holds_pass(config, now)                                    # K3: held and released, the Board's reading
@@ -455,6 +484,8 @@ def on_verdict(config, name, path, f, now, poke):
         return [(name, "left: no verdict")]
     if value not in ("tests accepted", "tests rejected"):
         return on_task_verdict(config, name, path, f, now, poke)          # K3: done accepted, done not accepted
+    if any(name in (o.get("verdicts") or []) and o.get("kit_stopped") for o in orders(config).values()):
+        return [(name, "left: the second rejection, the orchestrator's")]  # #35 (item 4): left on purpose, no finding
     # fail closed: the order's task, its tests commit as the trade reported it, and the order with the inspector
     found = [o for o in orders(config).values() if o["task"] == task and o["commits"].get("tests") == commit
              and o["stage"] == "tests with the inspector"]
@@ -654,7 +685,7 @@ def next_open_task(config, now=None):
 def to_resume(config):
     """The review of #35 (item 3): the tasks claimed or held with no order in the kit's record (claimed before the
     install, or whose grounding stopped before its first number), by the board's order: groundings to resume."""
-    have = {o["task"] for o in orders(config).values()}
+    have = {o["task"] for o in orders(config).values() if o["stage"] != WITHDRAWN}
     return [t for _, t, state, _ in board_tasks(config) if state in ("claimed", "held") and t not in have]
 
 
@@ -663,7 +694,7 @@ def grounding_open(config, st):
     else a task to resume (to_resume)."""
     task = st.get("task")
     if task and task_state(config, task) in ("claimed", "held"):
-        filed = [o for o in orders(config).values() if o["task"] == task and o["stage"] not in (ISSUED,)]
+        filed = [o for o in orders(config).values() if o["task"] == task and o["stage"] not in (ISSUED, WITHDRAWN)]
         if not filed:
             return task
     resume = to_resume(config)
@@ -807,6 +838,9 @@ def stall_pass(config, now, poke=None):
     """K4: an order whose stage has not moved in floor.stall_hours: one poke to whoever it waits on, once per window."""
     out = []
     for number, o in sorted(orders(config).items()):
+        if o["stage"] == ISSUED and now - (o.get("issued_at") or now) >= config.floor["stall_hours"] * 3600:
+            out += issued_too_long(config, number, o, now, poke)
+            continue
         k = stalled_for(config.floor["stall_hours"], o, now)
         if k < 1:
             continue
@@ -826,6 +860,27 @@ def stall_pass(config, now, poke=None):
         log(config, {"kind": "stall", "order": number, "window": k, "waits_on": o["waits_on"], "t": now})
         out.append((number, "stalled, window %d" % k))
     return out
+
+
+def issued_too_long(config, number, o, now, poke):
+    """The review of #35 (item 4): a number taken and its work order not filed in floor.stall_hours: named on Health,
+    and the orchestrator told once."""
+    hours = int((now - o["issued_at"]) // 3600)
+    find(config, number, "%s, issued for %s %d h ago, has no work order filed: dispatch it or withdraw it "
+         "(`factory order withdraw %s`)" % (number, o["task"], hours, number), now)
+    with Locked(config) as data:
+        rec = data["orders"][number]
+        if rec.get("issued_told"):
+            return []
+        rec["issued_told"] = True
+    line = "%s (%s) was issued %d hours ago and its work order is not filed: dispatch it or withdraw it" % (
+        number, o["task"], hours)
+    if poke is not None:
+        poke(config.orchestrator, line)
+    else:
+        fleetagent_poke(config, config.orchestrator, line)
+    log(config, {"kind": "issued", "order": number, "t": now})
+    return [(number, "issued too long: the orchestrator told")]
 
 
 def health(config, now):
@@ -1046,6 +1101,17 @@ def on_dispatched(config, number, now):
         queue_write(config, task, now, orders=have, log="%s orders %s" % (today_mmdd(config, now), ", ".join(have)))
 
 
+def recheck(config, now, poke):
+    """A task whose order was withdrawn: its other orders may all be code done now (on_code_done)."""
+    with Locked(config) as data:
+        tasks, data["recheck"] = list(data.get("recheck") or []), []
+    for task in tasks:
+        mine = [n for n, o in orders(config).items() if o["task"] == task and o["stage"] != WITHDRAWN]
+        if mine and task_state(config, task) in ("claimed", "held"):
+            on_code_done(config, mine[0], now, poke)
+    return [(task, "looked at again: an order withdrawn") for task in tasks]
+
+
 def task_once(config, task, key):
     with Locked(config) as data:
         sent = data.setdefault("task_sent", {}).setdefault(task, [])
@@ -1058,7 +1124,7 @@ def task_once(config, task, key):
 def on_code_done(config, number, now, poke):
     """Every order of the task code done: the inspector gets `an inspection` for the task: claimed -> proposed done."""
     task = orders(config)[number]["task"]
-    mine = [o for o in orders(config).values() if o["task"] == task]
+    mine = [o for o in orders(config).values() if o["task"] == task and o["stage"] != WITHDRAWN]   # #35 (item 4)
     if not mine or any(o["stage"] != "code done" for o in mine):
         return
     if task_once(config, task, "task-inspection"):
