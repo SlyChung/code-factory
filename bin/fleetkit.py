@@ -1588,6 +1588,10 @@ def verify(argv, ctx, config):
     if window and not still:
         os.remove(path)
         print("window closed")
+    if not failures:                         # #34's follow-up 1: a pass clears what the millwright was told
+        told = config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "verify-told.json"))
+        if os.path.exists(told):
+            os.remove(told)
     if failures:
         if still:
             tell_millwright(config, release, failures)

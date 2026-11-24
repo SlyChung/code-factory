@@ -44,10 +44,11 @@ def imports(lines):
     """Every import Claude Code would read in these lines, wherever it sits on a line (the documentation's own example
     is a sentence: "See @README for ..."): an @ at the start of a line or after whitespace, so never an address; never
     inside a code span or a fenced code block, never a quoted path (the review of #34, item 3). -> [path, ...]"""
-    out, fence = [], False
+    out, fence = [], None
     for line in lines:
-        if line.lstrip().startswith("```"):
-            fence = not fence
+        mark = next((m for m in ("```", "~~~") if line.lstrip().startswith(m)), None)   # #34's follow-up 2: ~~~ too
+        if mark and fence in (None, mark):
+            fence = None if fence else mark
             continue
         if fence:
             continue

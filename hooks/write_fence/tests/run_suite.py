@@ -403,6 +403,8 @@ def v18_1_window_upkeep():
               "The builders' own notes; see @/some/file for more.", 2, "RULES_UPKEEP")
     below("review #34: an address with an @ in it is no import", "builders", "The builders' own notes (mail a@b.example).", 0)
     below("review #34: an @ inside a code span is no import", "builders", "The builders' own notes, `@/some/file`.", 0)
+    below("#34's follow-up 2: an @ inside a tilde fence is no import", "builders",
+          "The builders' own notes.\n\n~~~\nsee @/some/file\n~~~", 0)
     # v18.1 (K4): the read-back is the millwright's; it changes nothing, and every other agent is refused it
     B("v18.1 window check: the millwright reads its window back", m, "factory window check", 0)
     for agent in ("builders", "orchestrator", "vault", "inspector"):
