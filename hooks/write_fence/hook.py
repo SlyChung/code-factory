@@ -905,12 +905,11 @@ class Fence:
                           "the Write tool, its import line kept" % (real, tool))
         old, new = before.split("\n"), after.split("\n")
         import importline                           # v18.1 (K2): one reading of an import line, the kit's
-        imports = lambda lines: [l for l in lines if importline.is_import(l)]       # noqa: E731
         first = next((i for i, l in enumerate(old) if importline.is_import(l)), None)
         if first is not None and new[:first + 1] != old[:first + 1]:
             raise Refusal("RULES_UPKEEP", "%s: the write changes the file at or above its import line; lane missed: below "
                           "line %d, the import line is the update window's" % (real, first + 1))
-        if imports(new) != imports(old):
+        if importline.imports(new) != importline.imports(old):     # the review of #34 (item 3): mid-line ones too
             raise Refusal("RULES_UPKEEP", "%s: the write adds or removes an import line; lane missed: references below the "
                           "import, never a rule imported" % real)
 

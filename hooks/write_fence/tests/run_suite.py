@@ -393,6 +393,16 @@ def v18_1_window_upkeep():
     set_window(listing(["readers/CLAUDE.md"], later))
     edit("v18.1 window upkeep: a window that lists another file: refused", m, 2, "RULES_UPKEEP")
     set_window(None)
+    # the review of #34 (item 3): an import in the middle of a line, as the documentation shows one ("See @README for
+    # ..."), is an import the guard counts; an address or a code span is not
+    def below(name, agent, text, code, rule=None):
+        expect(name + " [%s Edit]" % agent, agent, "Edit", {"file_path": crew, "old_string": "The builders' own notes.",
+                                                          "new_string": text}, code, rule)
+    for agent in (m, "builders"):
+        below("review #34: an import inside a sentence below the import line is refused", agent,
+              "The builders' own notes; see @/some/file for more.", 2, "RULES_UPKEEP")
+    below("review #34: an address with an @ in it is no import", "builders", "The builders' own notes (mail a@b.example).", 0)
+    below("review #34: an @ inside a code span is no import", "builders", "The builders' own notes, `@/some/file`.", 0)
     # v18.1 (K4): the read-back is the millwright's; it changes nothing, and every other agent is refused it
     B("v18.1 window check: the millwright reads its window back", m, "factory window check", 0)
     for agent in ("builders", "orchestrator", "vault", "inspector"):

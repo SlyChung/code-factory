@@ -10,6 +10,9 @@ same import. Read by fleetkit's `first_line` check (the plan's "already as asked
 own read-back of the line it wrote, and the write fence's guard of a crew repository's import line.
 """
 import os
+import re
+
+AT = re.compile(r"(?:^|(?<=\s))@")
 
 
 def is_import(line):
@@ -35,6 +38,25 @@ def path_of(line):
         out.append(c)
         i += 1
     return "".join(out) or None
+
+
+def imports(lines):
+    """Every import Claude Code would read in these lines, wherever it sits on a line (the documentation's own example
+    is a sentence: "See @README for ..."): an @ at the start of a line or after whitespace, so never an address; never
+    inside a code span or a fenced code block, never a quoted path (the review of #34, item 3). -> [path, ...]"""
+    out, fence = [], False
+    for line in lines:
+        if line.lstrip().startswith("```"):
+            fence = not fence
+            continue
+        if fence:
+            continue
+        text = re.sub(r"`[^`]*`", lambda m: " " * len(m.group(0)), line)
+        for m in AT.finditer(text):
+            p = path_of(text[m.start():])
+            if p is not None:
+                out.append(p)
+    return out
 
 
 def target(line, holder):
