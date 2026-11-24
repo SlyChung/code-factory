@@ -97,7 +97,7 @@ class Verify(T.Kit):
         self.assertEqual(sorted(p for p in window["paths"] if p.endswith("settings.json")), want)
         code, out = self.kit_cmd("verify")
         self.assertNotEqual(code, 0, out)                       # the millwright did nothing
-        self.assertEqual(self.kit_cmd("v15.4", "--yes")[0], 0)
+        # v18.1 (K4): the failed verify leaves the window open; the fix goes in it, no second install
         for stem, (kind, _, context) in self.agents().items():
             self.settings(stem, context)
         code, out = self.kit_cmd("verify")

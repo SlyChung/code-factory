@@ -1,0 +1,16 @@
+# What the millwright installs inside v18.1's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). An install the millwright can finish: its charter changes by one bullet (run
+# `factory window check` before it reports; its report is those lines; never "in place" on its own reading; settings
+# are the kit's; a failed verify leaves the window open). The fence, the read-back and the install's own settings
+# writes arrive with the kit. Agents by type only.
+release = "v18.1"
+
+# The `issues` letters this release closes, by slug. Empty (the brief).
+closes = []
+
+[[change]]
+what = "the millwright reads its charter (it runs factory window check before it reports) through its one import"
+agents = "type:millwright"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"

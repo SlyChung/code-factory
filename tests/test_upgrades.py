@@ -571,6 +571,37 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV18_1(unittest.TestCase):
+    """v18.1: an install the millwright can finish, and the owner never fixes by hand (claude_code_dev's V18.1 brief)."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v18.1\n", 1)[1].split("\n## v18\n", 1)[0] if "\n## v18.1\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_three_causes_what_agents_notice_and_no_defaults(self):
+        self.assertTrue(self.entry, "a ## v18.1 section above ## v18")
+        for needle in ("RULES_UPKEEP", "edited by hand", "closed the window", "factory window check",
+                       "defaults one edit can undo: none", "What no hook enforces", "the next install"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), self.flat.lower())
+
+    def test_v18_s_upgrading_list_is_corrected(self):
+        self.assertIn("v18's upgrading list", self.flat)
+        self.assertIn("`factory apply settings` after `factory apply kit` is no longer the owner's", self.flat)
+
+    def test_the_table_row(self):
+        self.assertRegex(self.text, r"(?m)^\| v18\.1 \| at the tag \| An install the millwright can finish, and the "
+                                    r"owner never fixes by hand \| kit \| proposed \|$")
+
+
+class TestManifestV18_1(unittest.TestCase):
+    def test_the_millwright_s_charter_by_type_and_closes_nothing(self):
+        data = tomllib.loads((UPGRADES / "v18.1.toml").read_text())
+        self.assertEqual(data["closes"], [])
+        self.assertEqual([(c["agents"], c["check"]) for c in data["change"]], [("type:millwright", "first_line")])
+
+
 class TestChangelogV18(unittest.TestCase):
     """v18: the release the first factory installs, carrying v17.1 to v17.11 (claude_code_dev's V18 brief, K3)."""
 

@@ -27,10 +27,13 @@ write) and gives you the release's manifest: as your session's first prompt, or 
 you are already running.
 
 - **Apply the manifest, and nothing else.** While the window is open the fence lets you write exactly the
-  paths it lists: agents' `CLAUDE.md` import lines, settings, subagent definitions, hook entries, lanes.
+  paths it lists: agents' `CLAUDE.md` import lines (with the Write or Edit tool), subagent definitions, lanes.
   **A path it does not list is refused, and the refusal is the answer.**
 - **Change one thing at a time and read it back** before the next. A step that does not read back as
   written stops the install: report where it stopped and what is half-done.
+- **Before you report, run `factory window check`; your report is its lines.** Never call a change in place or
+  "already as asked" on your own reading. Settings are the kit's to write, never yours by hand. A failed verify
+  leaves the window open until it expires, and `issues` says which lines failed: fix them, check again, reply.
 - **Read back the root-owned parts too:** that the fence and the read hook refuse what they should, and
   that every repository's hook path points where the release says.
 - **Never route around a refusal:** no script, no copy run from elsewhere, no `sudo`, no asking an agent to

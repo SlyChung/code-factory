@@ -102,7 +102,7 @@ class CatchUpV16(T.Kit):
             self.assertIn('autoCompactWindow is "400000", not %d' % context, out)
         self.assertEqual([l["release"] for l in self.records()], ["v15"], "only the backfilled release it started from")
 
-        # the millwright's edits, all but one: verify (the window closed by the failed one) still fails
+        # the millwright's edits, all but one: verify fails, and (v18.1, K4) the window stays open for the last one
         stems = sorted(agents)
         for stem in stems[1:]:
             self.settings(stem, agents[stem][2])
@@ -116,19 +116,18 @@ class CatchUpV16(T.Kit):
         self.assertEqual([(l["release"], bool(l.get("backfilled"))) for l in got], [("v15", True), ("v16", False)])
         self.assertEqual((got[-1]["from"], got[-1]["releases"]), ("v15", WALK))
 
-        # made before v14: verify reports the settings' state and does not fail on it; apply settings asks
-        self.assertIn("no record", out)
+        # made before v14: the passing verify ran inside the window (v18.1, K4: the failed one left it open), so it
+        # folded the window's settings writes into the records (v16.7); apply settings then writes the rest
+        self.assertNotIn("no record", out)
         code, out = self.factory("status")
         self.assertIn("installed v16 on", out)
         before = {stem: open(os.path.join(d, ".claude", "settings.json")).read() for stem, (_, d, _) in agents.items()}
         code, out = self.factory("apply", "settings", "--yes")
         self.assertEqual(code, 0, out)
-        self.assertIn("--yes is not an answer here", out)
-        code, out = self.factory("apply", "settings", stdin="n\n" * 20)
-        self.assertEqual(code, 0, out)
-        self.assertIn("left as it is", out)
+        self.assertNotIn("--yes is not an answer here", out)
         after = {stem: open(os.path.join(d, ".claude", "settings.json")).read() for stem, (_, d, _) in agents.items()}
-        self.assertEqual(after, before, "nothing overwritten without a yes")
+        self.assertNotEqual(after, before, "recorded as the kit's: --yes writes the rest of what factory.toml gives")
+        self.assertIn("written", out)
 
 
 if __name__ == "__main__":

@@ -34,10 +34,16 @@ import subprocess
 import sys
 
 BIN = os.path.dirname(os.path.abspath(__file__))
+HOOKS_DIR = os.path.join(os.path.dirname(BIN), "hooks")
+if HOOKS_DIR not in sys.path:
+    sys.path.insert(0, HOOKS_DIR)
+import importline  # noqa: E402  v18.1 (K2): one reading of an import line, the whole kit's
 # v16 (K1): handed over, this code runs from an export of its tag; the kit is still the checkout (bin/fleetkit.py)
 KIT = os.environ["FACTORY_KIT_CHECKOUT"] if os.environ.get("FACTORY_KIT_HANDOVER") and os.environ.get(
     "FACTORY_KIT_CHECKOUT") else os.path.dirname(BIN)
-AGENTS = os.path.join(KIT, "agents")
+# the review of #34 (item 1): the templates are this code's own release's: handed over, the export of the target tag,
+# while the checkout still stands at the old release until the install checks it out
+AGENTS = os.path.join(os.path.dirname(BIN), "agents")
 DECLARATIONS = ("environment.yml", "environment.yaml", "requirements.txt", "pyproject.toml", "setup.py")
 TYPES = ("trade",)
 SUBAGENTS = ("test-maker", "implementation", "review", "triage", "scout")  # a trade's (v17.6: factory_config.subagents_of)
@@ -440,7 +446,7 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     def first_line_is(path, line):
         try:
             with open(path, encoding="utf-8") as handle:
-                return None if handle.readline().rstrip("\n") == line else "first line is not the import"
+                return None if importline.same(path, handle.readline().rstrip("\n"), line) else "first line is not the import"
         except OSError:
             return "missing"
 
