@@ -103,6 +103,25 @@ class Verify(T.Kit):
         self.assertIn("factory window check", text)
         self.assertIn("poke", out, "the millwright is poked (or the poke is owed)")
 
+    def test_the_letter_names_the_owner_as_the_reader_of_its_reply(self):
+        # the review of #34 (item 2), as #30's item 2 asked of every asking line: whose reply, to whom
+        self.kit_cmd("v2", "--yes")
+        self.kit_cmd("verify")
+        box = self.P("correspondence/issues")
+        with open(os.path.join(box, [n for n in os.listdir(box) if "verify" in n][0])) as h:
+            asking = [l for l in h.read().splitlines() if l.startswith("**Asking for:**")][0]
+        self.assertIn("the owner reads it", asking)
+
+    def test_one_letter_per_set_of_failing_lines(self):
+        self.kit_cmd("v2", "--yes")
+        self.kit_cmd("verify")
+        code, out = self.kit_cmd("verify")                     # the same lines fail again
+        self.assertEqual(code, 1, out)
+        box = self.P("correspondence/issues")
+        self.assertEqual(len([n for n in os.listdir(box) if "verify" in n]), 1, os.listdir(box))
+        self.assertNotIn("letter to", out, "no second letter, no second poke")
+        self.assertIn("already told of these lines", out)
+
     def test_the_read_back_prints_the_lines_and_writes_nothing(self):
         code, out = self.kit_cmd("v2", "--yes")
         self.assertEqual(code, 0, out)

@@ -1114,7 +1114,10 @@ def apply_release(argv, ctx, config):
     # a change already in place needs no window: a factory made at this release holds them all, millwright or not
     in_place = [c for c in changes if read_back(c, will.get(c["path"])) is None]
     changes = [c for c in changes if read_back(c, will.get(c["path"])) is not None]
-    stuck = [c for c in changes if c["path"] in settings_files]        # held by a hand edit: never the millwright's
+    hand_files = {s["path"] for s in kept}
+    stuck = [c for c in changes if c["path"] in hand_files]            # held by a hand edit: never the millwright's
+    # the review of #34 (item 1): a check that still fails on a file the kit itself writes is the kit's own defect
+    defects = [c for c in changes if c["path"] in settings_files and c["path"] not in hand_files]
     changes = [c for c in changes if c["path"] not in settings_files]
     millwright = millwright_of(config) if changes or closes else None
     lib_dir, seal_bin, python = dispatch_dir(config), config.ops["seal_bin"], config.ops["system_python"]
@@ -1225,6 +1228,12 @@ def apply_release(argv, ctx, config):
     if closes:
         print("  issues it closes: %s (%d at the top of issues), handed to %s"
               % (", ".join(closes), at_the_top(config, closes), millwright))
+    if defects:                              # the review of #34 (item 1): never the owner's to answer
+        for c in defects:
+            print("  the kit's own settings would fail: %-14s %s  (%s)" % (c["agent"], c["path"], c["what"]))
+        lib().refuse("the settings the kit writes for %s would still fail %d check%s: a defect in the kit, never a hand "
+                     "edit; report it to the kit (an issues letter, `a fix in the kit`); nothing has been written"
+                     % (release, len(defects), "" if len(defects) == 1 else "s"))
     if stuck:                                # v18.1 (K3): a hand edit is the owner's to answer, never --yes's
         if yes:
             lib().refuse("a settings file edited by hand would make %d check%s fail: --yes is not an answer to that; "
@@ -1232,14 +1241,6 @@ def apply_release(argv, ctx, config):
                          % (len(stuck), "" if len(stuck) == 1 else "s"))
         confirm(False, "Go on, with those checks failing until the edit is resolved?")
     confirm(yes, "Install %s?" % release)
-    for st in plan_settings:                 # v18.1 (K3): written first, as `factory apply settings` writes them
-        if st["state"] != "toml":
-            continue
-        with open(st["path"] + ".tmp", "w", encoding="utf-8") as handle:
-            handle.write(will[st["path"]])
-        os.replace(st["path"] + ".tmp", st["path"])
-        fleetsettings.write_record(config, st["stem"], st["want"])
-        print("settings %s: written (%s)" % (st["stem"], st["path"]))
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),
     # 7. the release line, 8. the window
@@ -1268,6 +1269,16 @@ def apply_release(argv, ctx, config):
         failed = set_hooks_paths(config, repos)
         if failed:
             raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))
+    # v18.1 (K3), the review of #34 (item 1): the settings, as `factory apply settings` writes them, only once the
+    # checkout and the root parts have succeeded: a run that stops before this leaves every file and record as it was
+    for st in plan_settings:
+        if st["state"] != "toml":
+            continue
+        with open(st["path"] + ".tmp", "w", encoding="utf-8") as handle:
+            handle.write(will[st["path"]])
+        os.replace(st["path"] + ".tmp", st["path"])
+        fleetsettings.write_record(config, st["stem"], st["want"])
+        print("settings %s: written (%s)" % (st["stem"], st["path"]))
     # the letter before the release line (review of #2): a letter that cannot be filed stops the run with kit_release
     # unchanged, so the next run still sees a new release and sends it; everything before this is safe to repeat
     # v14 (K6): one letter per release, in order; what went is recorded, so a run that stops partway continues and never
@@ -1574,7 +1585,7 @@ def verify(argv, ctx, config):
     record_install(config)
 
 
-VERIFY_ASK = "a reply: once `factory window check` reads every listed change back"
+VERIFY_ASK = "a reply: once `factory window check` reads every listed change back; the owner reads it"
 
 
 def tell_millwright(config, release, failures):
@@ -1587,6 +1598,13 @@ def tell_millwright(config, release, failures):
     mine = [f for f in failures if isinstance(f, str) and os.path.isabs(f)]
     if not mine:
         return
+    # the review of #34 (item 2): one letter per set of failing lines; a verify that fails on the same lines again
+    # files nothing and pokes no one
+    told_path = config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "verify-told.json"))
+    told = {"release": release, "lines": sorted(mine)}
+    if read_json(told_path, None) == told:
+        print("the millwright was already told of these lines (%s): no second letter" % release)
+        return
     body = ("`factory verify` of release %s failed. These changes the window lists do not read back:\n\n%s\n\n"
             "Fix each with the Write or Edit tool while the window is open, run `factory window check` until every line "
             "reads ok, and reply with its lines. Never call a change in place on your own reading." % (
@@ -1597,6 +1615,7 @@ def tell_millwright(config, release, failures):
     except OSError as problem:
         print("the millwright's letter could not be filed (%s): tell it which lines failed" % (problem.strerror or problem))
         return
+    write_json(told_path, told)
     print("letter to %s: %s" % (stem, letter))
     print(fleetagent.poke(config, stem, None, letter))
 
