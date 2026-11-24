@@ -494,10 +494,10 @@ class Derive:
     def stages(self, t):
         """v18.2 (K4): the task's orders with their stage and whom each waits on, from the kit's record; an order the
         note lists that the record does not know, with no stage. Ordered by number."""
-        found = {n: {"order": n, "stage": o.get("stage"), "waits_on": o.get("waits_on")}
+        found = {n.lower(): {"order": n, "stage": o.get("stage"), "waits_on": o.get("waits_on")}
                  for n, o in self.floor.items() if o.get("task") == t["id"]}
-        for n in t["orders"]:
-            found.setdefault(n, {"order": n, "stage": None, "waits_on": None})
+        for n in t["orders"]:             # the review of #35 (item 7): one order whatever its case, in the note's spelling
+            found.setdefault(str(n).lower(), {"order": n, "stage": None, "waits_on": None})["order"] = n
         return [found[n] for n in sorted(found, key=order_key)]
 
     def requirement(self, r):

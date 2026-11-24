@@ -407,7 +407,7 @@ def floor_pass(config, now, poke=None):
 
 
 def on_done(config, name, path, f, now, poke):
-    number, stage, commit = f.get("Order", ""), f.get("Stage", ""), f.get("Commit", "")
+    number, stage, commit = f.get("Order", "").lower(), f.get("Stage", ""), f.get("Commit", "")   # #35 (item 7)
     o = orders(config).get(number)
     if o is None:
         find(config, name, "Order %r names no order the kit issued" % number, now)
@@ -883,8 +883,11 @@ def apply_writes(config, now):
     out = []
     with Locked(config) as data:
         queued = list(data.get("task_writes") or [])
-    left = []
+    left, held = [], set()
     for w in queued:
+        if w["task"] in held:                    # an earlier change of this note is still waiting: keep the order
+            left.append(w)
+            continue
         path = task_path(config, w["task"])
         if not path:
             find(config, w["task"], "the kit cannot find %s's note to set its state" % w["task"], now)
@@ -893,6 +896,7 @@ def apply_writes(config, now):
         dirty = git_vault(config, "status", "--porcelain", "--", rel)
         if dirty.returncode != 0 or dirty.stdout.strip():
             left.append(w)
+            held.add(w["task"])
             if now - w["since"] >= config.floor["stall_hours"] * 3600:
                 find(config, w["task"], "%s's note has uncommitted changes: the kit has waited %d h to set it %s" % (
                     w["task"], (now - w["since"]) // 3600, w.get("state") or "its holds"), now)
@@ -904,10 +908,22 @@ def apply_writes(config, now):
             with open(path + ".tmp", "w", encoding="utf-8") as h:
                 h.write(new)
             os.replace(path + ".tmp", path)
-            git_vault(config, "add", "--", rel)
-            r = git_vault(config, "commit", "-q", "-m", "factory: %s %s" % (w["task"], w.get("log") or "holds"), "--", rel)
+            r = git_vault(config, "add", "--", rel)
+            if r.returncode == 0:
+                r = git_vault(config, "commit", "-q", "-m", "factory: %s %s" % (w["task"], w.get("log") or "holds"), "--", rel)
             if r.returncode != 0:
-                find(config, w["task"], "the kit could not commit %s's note: %s" % (w["task"], r.stderr.strip()[:200]), now)
+                # the review of #35 (item 6): never leave the kit's own change half-written: the note as it was, the
+                # change kept in the queue for the next pass
+                with open(path + ".tmp", "w", encoding="utf-8") as h:
+                    h.write(text)
+                os.replace(path + ".tmp", path)
+                git_vault(config, "reset", "-q", "--", rel)
+                left.append(w)
+                held.add(w["task"])
+                if now - w["since"] >= config.floor["stall_hours"] * 3600:
+                    find(config, w["task"], "the kit could not commit %s's note for %d h: %s" % (
+                        w["task"], (now - w["since"]) // 3600, r.stderr.strip()[:200]), now)
+                continue
         out.append((w["task"], w.get("state") or "holds"))
     with Locked(config) as data:
         done = [w for w in queued if w not in left]
@@ -938,9 +954,9 @@ def on_dispatched(config, number, now):
     o = orders(config)[number]
     task = o["task"]
     have = task_orders(config, task)
-    if number in have:
+    if number.lower() in [str(h).lower() for h in have]:     # the review of #35 (item 7): one order, whatever its case
         return
-    have.append(number)
+    have.append(number.upper() if have and str(have[0])[:1].isupper() else number)   # in the note's own spelling
     state = task_state(config, task)
     if state == "open":
         queue_write(config, task, now, state="claimed", orders=have, log="%s claimed; orders %s" % (

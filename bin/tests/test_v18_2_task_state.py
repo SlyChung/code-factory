@@ -212,6 +212,34 @@ class TaskState(F.Floor):
         self.assertEqual(self.props()[0]["state"], "done")
         self.assertEqual([x for x in self.box("keeper") if "mark-built" in x], [], "a chore builds no section")
 
+    def test_an_order_number_in_capitals_is_the_same_order(self):
+        # the review of #35 (item 7): the first factory's notes write the number in capitals; the record in lower case
+        with open(self.note, "w") as h:
+            h.write(TASK.replace("orders: []", "orders: [%s]" % ("WO-%d" % 1)))
+        self.git("commit", "-q", "-am", "the vault's spelling")
+        n = self.claimed()
+        self.assertEqual(self.props()[0]["orders"], ["WO-%d" % 1], "one order, in the note's own spelling: %s" % n)
+
+    def test_a_done_letter_naming_the_order_in_capitals_moves_it(self):
+        n = self.claimed()
+        self.done(n.upper(), "tests", "abc1234")
+        self.floor_pass()
+        self.assertEqual(self.order(n)["stage"], "tests with the inspector")
+
+    def test_a_failed_commit_puts_the_note_back_and_tries_again(self):
+        # the review of #35 (item 6): the vault agent mid-commit holds the index; the kit's change stays queued
+        lock = os.path.join(self.vault, ".git", "index.lock")
+        open(lock, "w").close()
+        n = self.claimed()
+        props, _ = self.props()
+        self.assertEqual(props["state"], "open", "the note as it was")
+        os.remove(lock)
+        self.assertEqual(self.git("status", "--porcelain"), "", "nothing left half-written")
+        self.floor_pass(now=NOW + 120)
+        props, text = self.props()
+        self.assertEqual((props["state"], props["orders"]), ("claimed", [n]))
+        self.assertEqual(self.git("status", "--porcelain"), "", "committed")
+
     def test_a_dirty_note_is_left_then_reported_after_the_wait(self):
         n = self.issue()
         with open(self.note, "a") as h:

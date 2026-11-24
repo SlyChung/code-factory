@@ -36,6 +36,14 @@ class Orders(tb.Board):
             {"order": "job-12", "stage": None, "waits_on": None},
             {"order": "job-13", "stage": "code out", "waits_on": "parcels"}])
 
+    def test_an_order_in_another_case_is_one_order_in_the_note_s_spelling(self):
+        # the review of #35 (item 7)
+        self.edit("vault/Board/Tasks/clock-t4.md", "orders: [job-11, job-12]", "orders: [JOB-11, job-12]")
+        self.record({"job-11": {"task": "clock-t4", "stage": "code out", "waits_on": "parcels"}})
+        row = self.task(self.board(), "clock-t4")
+        self.assertEqual(row["stages"], [{"order": "JOB-11", "stage": "code out", "waits_on": "parcels"},
+                                         {"order": "job-12", "stage": None, "waits_on": None}])
+
     def test_no_record_shows_the_note_s_orders_with_no_stage(self):
         row = self.task(self.board(), "clock-t4")
         self.assertEqual(row["stages"], [{"order": "job-11", "stage": None, "waits_on": None},
