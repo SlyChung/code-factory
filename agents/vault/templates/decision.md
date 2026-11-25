@@ -8,6 +8,14 @@ type: decision
 #   by: vault
 #   by_default: true
 # The default is never written where the body says who decided, and never with any other by:.
+# v18.5: a provisional decision (method/working-with-the-owner.md) is a marked default that also carries:
+#   provisional: true          until its design session answers: then confirmed, or overturned
+#   confirm_by: <session>      the design session that confirms it
+#   made: <YYYY-MM-DDTHH:MM>   when it was made
+# and, once answered (never by the vault):
+#   answered: <YYYY-MM-DDTHH:MM>
+#   answered_by: <session>
+#   overturned_by: "[[D-<nnnn> <Title>]]"   when overturned: the decision that replaces it
 by: owner
 tags: [decision]
 ---

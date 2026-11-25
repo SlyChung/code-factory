@@ -15,3 +15,10 @@ test("the time line", () => {
   assert.equal(B.timeText({ time: null }), null);
   assert.equal(B.timeText({}), null);
 });
+
+// v18.5 (K1): a task built on a provisional decision is marked
+test("the provisional mark", () => {
+  assert.equal(B.provisionalText({ provisional: ["D-0007 Lag Is One Tick"] }), "ON A PROVISIONAL DECISION: D-0007");
+  assert.equal(B.provisionalText({ provisional: [] }), null);
+  assert.equal(B.provisionalText({}), null);
+});

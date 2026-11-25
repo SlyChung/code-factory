@@ -109,7 +109,10 @@ def number_of(text):
 
 
 def waits_on(config, order):
-    """Whom an order at its stage waits on: the trade, the inspector, or nobody once its code is done."""
+    """Whom an order at its stage waits on: the trade, the inspector, or nobody once its code is done. v18.5 (K9): a
+    held order waits on whoever holds it: the owner, or the reader of the letter it waits on."""
+    if order.get("held") and order["stage"] not in ("code done", WITHDRAWN):
+        return order["held"]["who"]
     if order["stage"] == "tests with the inspector":
         return config.inspector
     if order["stage"] in ("code done", WITHDRAWN):
@@ -487,6 +490,12 @@ def floor_pass(config, now, poke=None):
     out += stall_pass(config, now, poke)                              # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
     out += holds_pass(config, now)                                    # K3: held and released, the Board's reading
+    out += free_order_pass(config, now, poke)                         # v18.5 (K10): a held order's trade, its next
+    try:
+        out += idle_pass(config, now)                                 # v18.5 (K12): a trade idle with a free order
+    except Exception:                                                 # a measure: the pass goes on without it
+        pass
+    out += overturned_pass(config, now)                               # v18.5 (K1): an overturned default's task, again
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
     clear_findings(config)                                            # #35 (item 10): until the cause is gone
     return out
@@ -941,10 +950,14 @@ def counted(config, kind, name, now):
 
 
 def stalled_for(stall_hours, order, now):
-    """How many whole stall_hours windows an order has waited at its stage; 0 for one that waits on nobody."""
-    if order.get("stage") not in STAGES or order["stage"] == "code done" or not order.get("waits_on"):
+    """How many whole stall_hours windows an order has waited at its stage; 0 for one that waits on nobody, or one
+    held (v18.5, K9: a held order's stall is never its trade's). The clock runs from the stage's move, or from the
+    hold's release when that is later."""
+    if order.get("stage") not in STAGES or order["stage"] == "code done" or not order.get("waits_on") \
+            or order.get("held"):
         return 0
-    since = order.get("moved_at")
+    since = max([t for t in (order.get("moved_at"), order.get("stall_from")) if isinstance(t, (int, float))] or [None],
+                key=lambda t: t or 0)
     if not isinstance(since, (int, float)):
         return 0
     return max(0, int((now - since) // (float(stall_hours) * 3600)))
@@ -1012,7 +1025,8 @@ def health(config, now):
 
 def health_at(where, stall_hours, tz, now):
     """What Health shows of the floor, read from its folder (the collector has no factory config): {stuck: the orders
-    two windows or more at one stage, oldest first, [{order, task, stage, waits_on, since}]; days: [{d, acted, left,
+    two windows or more at one stage, oldest first, [{order, task, stage, waits_on, since}]; held (v18.5, K9): the
+    orders held, [{order, task, stage, on, who, since}]; days: [{d, acted, left,
     stalled}]; findings: [{letter, what, since}], what the pass could not decide}. Names and times only."""
     import datetime
     iso = lambda t: datetime.datetime.fromtimestamp(t, tz).replace(microsecond=0).isoformat()  # noqa: E731
@@ -1027,6 +1041,9 @@ def health_at(where, stall_hours, tz, now):
     stuck = [{"order": n, "task": o.get("task"), "stage": o["stage"], "waits_on": o["waits_on"], "since": iso(o["moved_at"]),
               "_t": o["moved_at"]} for n, o in recorded.items() if isinstance(o, dict) and stalled_for(stall_hours, o, now) >= 2]
     stuck.sort(key=lambda r: (r.pop("_t"), r["order"]))
+    held = [{"order": n, "task": o.get("task"), "stage": o.get("stage"), "on": o["held"].get("on"),
+             "who": o["held"].get("who"), "since": iso(o["held"]["since"]) if isinstance(o["held"].get("since"), (int, float))
+             else None} for n, o in sorted(recorded.items()) if isinstance(o, dict) and isinstance(o.get("held"), dict)]
     days = {}
     try:
         with open(os.path.join(where, "floor.jsonl"), encoding="utf-8") as h:
@@ -1042,7 +1059,14 @@ def health_at(where, stall_hours, tz, now):
     except OSError:
         pass
     found = load("findings.json", [])
-    return {"stuck": stuck, "days": [days[d] for d in sorted(days)],
+    idle_free = []                                    # v18.5 (K12): a trade idle past stall_hours with a free order
+    for trade, st in sorted((load("orders.json", {}).get("idle_free") or {}).items()):
+        if isinstance(st, dict) and isinstance(st.get("since"), (int, float)) and now - st["since"] > stall_hours * 3600:
+            idle_free.append({"trade": trade, "free": st.get("free"), "hours": int((now - st["since"]) // 3600)})
+    today = datetime.datetime.fromtimestamp(now, tz).date().isoformat()
+    trades_today = {t: d[today] for t, d in trade_numbers_at(where, tz, now).items() if today in d}
+    return {"stuck": stuck, "held": held, "idle_free": idle_free, "trades_today": trades_today,             # v18.5
+            "days": [days[d] for d in sorted(days)],
             "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"])}
                          for f in (found if isinstance(found, list) else [])
                          if isinstance(f, dict) and isinstance(f.get("t"), (int, float))]}
@@ -1134,6 +1158,29 @@ def queue_write(config, task, now, on=None, **change):
         if on is not None:
             entry["on"] = list(on)
         log(config, entry)
+
+
+def overturned_pass(config, now):
+    """v18.5 (K1): a provisional decision a design session overturned: each task its questions name that is done or
+    proposed done is opened again for the rework, once a decision. -> [(task, "open")]"""
+    import provisional
+    out = []
+    try:
+        found = [d for d in provisional.read(config.vault_dir)["decisions"].values() if d["provisional"] == "overturned"]
+    except Exception:
+        return out
+    with Locked(config) as data:
+        seen = set(data.get("overturned") or [])
+        data["overturned"] = sorted(seen | {d["title"] for d in found})
+    for d in found:
+        if d["title"] in seen:
+            continue
+        for task in d["tasks"]:
+            if task_state(config, task) in ("done", "proposed done"):
+                queue_write(config, task, now, state="open", log="%s open: %s overturned" % (today_mmdd(config, now),
+                                                                                                d["title"][:6]))
+                out.append((task, "open"))
+    return out
 
 
 def hold_kinds(found):
@@ -1330,6 +1377,165 @@ def opens_pass(config, now):
     return out
 
 
+def held_orders_pass(config, now, owed, waiting):
+    """v18.5 (K9): an order named by a waiting run request, or by a letter owed a reply (its name's `wo-<n>`), is held,
+    on the owner (a run request; a letter to the owner), a design session or an agent (the letter's reader). Its stage
+    does not change. When the hold lifts it waits on its trade again and its stall clock starts fresh. A hold naming
+    only its task holds no order. -> [(order, "held on <who>" | "released")]"""
+    roster = set(config.agents)
+    holds = {}
+    for r in waiting:
+        if r.get("wo"):
+            holds.setdefault(str(r["wo"]).lower(), {"on": "owner", "who": "owner"})
+    for o in owed:
+        if not o.get("wo"):
+            continue
+        box = o.get("box")
+        kind = "owner" if box == config.owner_mailbox else "agent" if box in roster else "design"
+        holds.setdefault(str(o["wo"]).lower(), {"on": kind, "who": "owner" if kind == "owner" else box})
+    out, entries = [], []
+    with Locked(config) as data:
+        for number, o in data["orders"].items():
+            want = holds.get(number.lower()) if o["stage"] not in ("code done", WITHDRAWN) else None
+            have = o.get("held")
+            if want and (not have or (have["on"], have["who"]) != (want["on"], want["who"])):
+                o["held"] = dict(want, since=(have or {}).get("since", now))      # a new holder: told afresh
+                o["waits_on"] = waits_on(config, o)
+                entries.append({"kind": "held", "order": number, "on": want["on"], "t": now})
+                out.append((number, "held on %s" % want["who"]))
+            elif not want and have:
+                del o["held"]
+                o["stall_from"] = now
+                o["waits_on"] = waits_on(config, o)
+                entries.append({"kind": "released", "order": number, "t": now})
+                out.append((number, "released"))
+    for e in entries:
+        log(config, e)
+    return out
+
+
+FREE_STAGES = ("tests out", "tests returned", "code out")       # the stages that are the trade's to move
+
+
+def free_order_pass(config, now, poke=None, gate_shut=None):
+    """v18.5 (K10): an order held while its trade has another that is free (dispatched to it, at a stage that is the
+    trade's to move, not held, not stopped by the kit): one fixed line to the trade naming the free one, once per hold,
+    never while the usage gate is shut; by the poke's usual rules for a session busy or down. No free order: nothing
+    is said. -> [(order, "told of <free>")]"""
+    if gate_shut is None:
+        import fleetwatch
+        gate_shut = lambda: fleetwatch.gate_is_shut(config, now)    # noqa: E731
+    recorded = orders(config)
+    out = []
+    for number, o in sorted(recorded.items(), key=lambda kv: (number_of(kv[0]) or 0)):
+        held = o.get("held")
+        if not held or held.get("told") or o["stage"] in ("code done", WITHDRAWN):
+            continue
+        free = [n for n, f in sorted(recorded.items(), key=lambda kv: (number_of(kv[0]) or 0))
+                if n != number and f.get("trade") == o.get("trade") and f.get("stage") in FREE_STAGES
+                and not f.get("held") and not f.get("kit_stopped")]
+        if not free or gate_shut():
+            continue
+        line = "%s (%s) is held on %s; %s (%s) is free: take it up" % (
+            number, o["task"], "the owner" if held["who"] == "owner" else held["who"], free[0], recorded[free[0]]["task"])
+        if poke is not None:
+            poke(o["trade"], line)
+        else:
+            import fleetagent
+            fleetagent.poke(config, o["trade"], None, None, line=line)
+        with Locked(config) as data:
+            if data["orders"].get(number, {}).get("held"):
+                data["orders"][number]["held"]["told"] = free[0]
+        log(config, {"kind": "free", "order": number, "free": free[0], "trade": o["trade"], "t": now})
+        out.append((number, "told of %s" % free[0]))
+    return out
+
+
+def free_orders(recorded, trade):
+    """The trade's free orders (K10's: dispatched to it, at a stage that is its to move, not held, not stopped), by
+    number."""
+    return [n for n, f in sorted(recorded.items(), key=lambda kv: (number_of(kv[0]) or 0))
+            if f.get("trade") == trade and f.get("stage") in FREE_STAGES and not f.get("held") and not f.get("kit_stopped")]
+
+
+def idle_pass(config, now, lanes=None):
+    """v18.5 (K12): each trade idle while it has a free order: since when, kept in the record (`idle_free`), and each
+    such stretch a line in the log when it ends ({trade, from, to}). Idle as the watcher reads it (no tool call for
+    its mail-idle minutes, or no lane at all). -> [(trade, "idle with <order>" | "busy again")]"""
+    import fleetwatch
+    if lanes is None:
+        import fleetfresh
+        lanes = fleetfresh.read_lanes(config, now)
+    recorded = orders(config)
+    out, ended = [], []
+    with Locked(config) as data:
+        state = data.setdefault("idle_free", {})
+        for stem, a in config.agents.items():
+            if a["type"] != "trade":
+                continue
+            free = free_orders(recorded, stem)
+            lane = lanes.get(stem)
+            idle = free and (lane is None or lane.get("state") != "working") and fleetwatch.idle(lane, now)
+            if idle and stem not in state:
+                state[stem] = {"since": now, "free": free[0]}
+                out.append((stem, "idle with %s" % free[0]))
+            elif not idle and stem in state:
+                ended.append({"kind": "idle_free", "trade": stem, "from": state[stem]["since"], "to": now, "t": now})
+                del state[stem]
+                out.append((stem, "busy again"))
+    for e in ended:
+        log(config, e)
+    return out
+
+
+def trade_numbers_at(where, tz, now):
+    """v18.5 (K12): per trade, per day: {idle_free_hours, holds_first_hour, holds_later}, from the floor's log (and the
+    stretch still open in its record, to now). A hold counts in its order's first hour when it was filed within an
+    hour of the order reaching its trade (tests out). Counts and times only."""
+    import datetime
+    day = lambda t: datetime.datetime.fromtimestamp(t, tz).date().isoformat()    # noqa: E731
+    out = {}
+
+    def row(trade, d):
+        return out.setdefault(trade, {}).setdefault(d, {"idle_free_hours": 0.0, "holds_first_hour": 0, "holds_later": 0})
+    entries = []
+    try:
+        with open(os.path.join(where, "floor.jsonl"), encoding="utf-8") as h:
+            for line in h:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(e, dict) and isinstance(e.get("t"), (int, float)):
+                    entries.append(e)
+    except OSError:
+        pass
+    trade_of = {e["order"]: e.get("trade") for e in entries if e.get("kind") == "issue" and e.get("order")}
+    out_at = {}
+    for e in entries:
+        if e.get("kind") == "move" and e.get("to") == "tests out":
+            out_at.setdefault(e.get("order"), e["t"])
+    for e in entries:
+        if e.get("kind") == "idle_free" and isinstance(e.get("from"), (int, float)) and e.get("trade"):
+            row(e["trade"], day(e["from"]))["idle_free_hours"] += (e.get("to", e["t"]) - e["from"]) / 3600.0
+        elif e.get("kind") == "held" and trade_of.get(e.get("order")):
+            first = out_at.get(e["order"])
+            key = "holds_first_hour" if first is not None and e["t"] - first <= 3600 else "holds_later"
+            row(trade_of[e["order"]], day(e["t"]))[key] += 1
+    try:
+        with open(os.path.join(where, "orders.json"), encoding="utf-8") as h:
+            open_ = json.load(h).get("idle_free") or {}
+    except (OSError, ValueError, AttributeError):
+        open_ = {}
+    for trade, st in open_.items():
+        if isinstance(st, dict) and isinstance(st.get("since"), (int, float)) and now > st["since"]:
+            row(trade, day(st["since"]))["idle_free_hours"] += (now - st["since"]) / 3600.0
+    for days in out.values():
+        for r in days.values():
+            r["idle_free_hours"] = round(r["idle_free_hours"], 2)
+    return out
+
+
 def holds_pass(config, now):
     """Each claimed or held task's holds, read as the Board reads them: claimed -> held while one waits, held ->
     claimed once none does; `holds` kept as the files' links."""
@@ -1346,7 +1552,7 @@ def holds_pass(config, now):
     if read(config).get("holds_unread"):
         with Locked(config) as data:
             data["holds_unread"] = False
-    out = []
+    out = held_orders_pass(config, now, owed, waiting)              # v18.5 (K9): which order is held, and on whom
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in files:

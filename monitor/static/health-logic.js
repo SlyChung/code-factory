@@ -142,6 +142,18 @@
       out.push({ tone: "red", text: "stalled: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
         String(o.since || "").slice(5, 10) + (o.waits_on ? ", waits on " + o.waits_on : "") });
     });
+    (f.held || []).forEach(function (o) {         // v18.5 (K9): a held order, with whom it waits on
+      out.push({ tone: "amber", text: "held: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
+        String(o.since || "").slice(5, 10) + ", on " + (o.who === "owner" ? "the owner" : o.who) });
+    });
+    (f.idle_free || []).forEach(function (t) {     // v18.5 (K12): a trade idle with a free order, past stall_hours
+      out.push({ tone: "red", text: t.trade + ": idle " + t.hours + " h with a free order, " + t.free });
+    });
+    Object.keys(f.trades_today || {}).sort().forEach(function (trade) {
+      var r = f.trades_today[trade];
+      out.push({ tone: "", text: trade + " today: idle with a free order " + r.idle_free_hours + " h \u00b7 holds filed " +
+        "in an order's first hour " + r.holds_first_hour + ", later " + r.holds_later });
+    });
     (f.findings || []).forEach(function (x) {
       out.push({ tone: "amber", text: /\.md$/.test(x.letter || "") ? "the floor left " + x.letter + ": " + x.what
         : "the floor: " + x.what });
@@ -204,6 +216,7 @@
     (doc.permissions || []).forEach(function (p) { out.push({ kind: "permission", tone: p.tone, text: p.text }); });
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
     floorLines(doc.floor, doc.now).forEach(function (l) { out.push({ kind: "floor", tone: l.tone, text: l.text }); });
+    if (doc.provisional) out.push({ kind: "provisional", tone: "amber", text: doc.provisional });   // v18.5 (K1)
     add("standing", "amber", doc.standing || []);      // v18.4 (K1, A2): a suspended template, one past its watch
     var issues = issuesLine(doc.issues);
     if (issues) out.push({ kind: "issues", tone: issues.tone, text: issues.text });
@@ -228,7 +241,7 @@
   var KIND_LABEL = { stuck: "stuck", compaction: "compactions", idle: "idle compaction", watch: "the watcher",
     issues: "issues", mailbox: "mailboxes", noTokens: "calls without tokens", verdict: "verdict lines", vault: "the vault",
     meter: "the meter", failing: "failing", floor: "the floor", standing: "standing approvals",
-    permission: "permission stops" };
+    permission: "permission stops", provisional: "provisional decisions" };
   function urgent(s) {
     return s.kind === "failing" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
       (s.kind === "meter" && / not counted: /.test(s.text)) || (s.kind === "permission" && s.tone === "red");

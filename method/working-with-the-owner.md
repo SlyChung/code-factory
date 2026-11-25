@@ -74,6 +74,24 @@ accomplished, the vault opens the goal's tasks, and the orchestrator takes them 
 - **Reversible calls inside the design are the vault's:** it takes the default, writes the decision note
   (`by: vault`), and lists it in the digest. A reply from the owner that overrules a line is an ordinary decision.
 
+## A reversible gap proceeds on its default
+
+**With `questions.provisional` on (the default), a gap does not hold its task when its question states its default
+(`default:: <text>`) and what undoes it (`undo:: <text>`), one edit.**
+
+- **The vault decides it at once, provisionally:** its marked default (`by: vault`, `by_default: true`) with
+  `provisional: true`, `confirm_by: <the design session>` and `made: <YYYY-MM-DDTHH:MM>`, and settles the question
+  with it. The task goes on.
+- **Still waits as before:** a question with no default, anything only the owner decides, and a change to a
+  requirement already built or to an interface page two components share.
+- **One letter a day to each design session,** named for no task, lists what it is to confirm
+  (`factory check vault --provisional` prints it).
+- **The design session answers line by line.** Confirmed: `provisional: confirmed`, `answered:` and
+  `answered_by:`. Overturned: `provisional: overturned` and `overturned_by:` the ordinary decision that replaces
+  it; the kit opens its done task again for the rework. **The vault never answers its own.**
+- **A goal is not accomplished while one of its decisions is provisional.** Nothing proceeds because time passed:
+  one nobody answers ages on Health.
+
 ## One letter a day: the digest
 
 **`YYYY-MM-DD-vault-daily-digest.md`, from the vault to the owner,** `Asking for: awareness, no action`. It is a

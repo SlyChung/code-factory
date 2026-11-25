@@ -348,7 +348,7 @@ class TestGapHunt(unittest.TestCase):
         "A spec written by someone reading the code drifts into describing it.",
         "The line is reversibility, not importance.", "How a decision is written down is yours:",
         "Take your default, carry on, and list it in your digest.", "What the system does is not yours:",
-        "a decision that leaves a gap is parked with options and your default.", "Only the owner decides:",
+        "any other is parked with options and your default.", "Only the owner decides:",
         "anything irreversible", "anything that touches or exposes the owner's data", "anything that costs money",
         "whether something is worth building at all.",
         "If two decisions collide, tell both sessions rather than writing around it.",

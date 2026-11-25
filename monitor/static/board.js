@@ -186,7 +186,8 @@
     x.addEventListener("click", function () { S.open[t.id] = !S.open[t.id]; render(); });
     var task = append(el("div", "bd-task"), [x, el("span", "bd-id", t.id), el("span", "bd-title", t.title),
       t.type === "chore" ? el("span", "bd-chore", "CHORE") : null, t.component ? el("span", "bd-comp", t.component) : null,
-      B.carriedText(t) ? el("span", "bd-chore bd-carried", B.carriedText(t)) : null]);      // v18.5 (K6)
+      B.carriedText(t) ? el("span", "bd-chore bd-carried", B.carriedText(t)) : null,       // v18.5 (K6)
+      B.provisionalText(t) ? el("span", "bd-chore bd-provisional", B.provisionalText(t)) : null]);   // v18.5 (K1)
     var state = el("div", "bd-state st-" + t.state.replace(" ", "-"), B.STATE_LABEL[t.state] || t.state);
     var holds = el("div", "bd-holds");
     (t.broken || []).forEach(function (rid) {

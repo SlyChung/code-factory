@@ -14,7 +14,7 @@ BEFORE = json.loads((ROOT / "tests" / "fixtures" / "v18_1_bold.json").read_text(
 
 # what the kit holds from v18.2 on; nothing else may leave a page
 WHY = ("staging", "holds", "done", "tracking", "reports", "numbers",
-       "workers (v18.3)")      # v18.3 (K3): the vault's Subagents rules, rewritten for its workers (test_v18_3_pages)
+       "workers (v18.3)", "held orders (v18.5)")      # v18.3 (K3): the vault's Subagents rules, rewritten for its workers (test_v18_3_pages)
 REMOVED = {
     "agents/orchestrator/charter.md": {
         "Read the board, claim an open task in the order the board gives, and tell the vault the claim.": "reports",
@@ -43,7 +43,10 @@ REMOVED = {
     "agents/trade/charter.md": {
         "The orchestrator releases the tests stage first, and holds the code stage until the inspector accepts your "
         "tests.": "staging",
-        "Start a code stage the orchestrator hasn't released.": "staging"},
+        "Start a code stage the orchestrator hasn't released.": "staging",
+        # v18.5 addendum (K9.3): the kit reads a held order from the hold's file name; the trade no longer writes it
+        "tell the orchestrator the order is held on it.": "held orders (v18.5)",
+        "tell the orchestrator the order is held.": "held orders (v18.5)"},
     "method/spec-system.md": {
         "Only the vault writes it, and it changes a state only on a report.": "reports",
         "Every report is one letter to the vault.": "reports"},

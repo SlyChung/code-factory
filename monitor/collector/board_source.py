@@ -107,8 +107,13 @@ def read_vault(vault, decisions=DECISIONS):
     ups, found = health_source.read_upgrades(vault, decisions)    # Health's own source, the old page too when named (W5)
     if found["decisions"] == "missing":
         missing.append(decisions)
+    try:                                          # v18.5 (K1): the tasks built on a provisional decision
+        import provisional
+        built_on = provisional.tasks_on(vault)
+    except Exception:
+        built_on = {}
     return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups, "gaps": gaps,
-            "problems": problems.named, "missing": missing, "counts": counts}
+            "problems": problems.named, "missing": missing, "counts": counts, "provisional": built_on}
 
 
 _TIMES = {}
@@ -584,7 +589,8 @@ class Derive:
                 "builds": [dict(b, state=self.section_state(b["page"], b["block"])) for b in t["builds"]],
                 "replaces": t["replaces"], "waits_for": t["waits_for"],
                 "carried_from": self.carried().get(t["id"], (None, None))[1],           # v18.5 (K6)
-                "time": self.task_time(t["id"])}                                     # v18.5 (K7)
+                "time": self.task_time(t["id"]),                                     # v18.5 (K7)
+                "provisional": list((self.v.get("provisional") or {}).get(t["id"], []))}   # v18.5 (K1)
 
     def when(self, t):
         return datetime.datetime.fromtimestamp(t, self.tz).strftime("%m-%d %H:%M")
@@ -839,6 +845,11 @@ class BoardSource:
         stamp = snapshot_of(board, roadmap)           # v16.6 (K1): one build, one stamp on both, unchanged by time alone
         board.update(now=iso, snapshot=stamp)
         roadmap.update(now=iso, snapshot=stamp)
+        try:                                   # v18.5 (K2): the record of defaults against rulings
+            import provisional
+            design["defaults"] = provisional.record(self.vault)
+        except Exception:
+            design["defaults"] = {}
         design.update(now=iso, sources=sources)
         self._design = design
         return now, board, roadmap

@@ -96,7 +96,7 @@
   "templates": {},
   "weeks": {}
  },
- "snapshot": "df0477b425a29035",
+ "snapshot": "4c91cc1e2a6bd088",
  "sources": {
   "board": {
    "conformance": 5,
@@ -144,6 +144,7 @@
    "owners": [
     "pipeworks"
    ],
+   "provisional": [],
    "rank": 1,
    "replaces": [],
    "requirements": [
@@ -203,6 +204,7 @@
    "owners": [
     "pipeworks"
    ],
+   "provisional": [],
    "rank": 2,
    "replaces": [
     "clock-t2-r2"
@@ -252,6 +254,7 @@
     "parcels",
     "orchestrator"
    ],
+   "provisional": [],
    "rank": 3,
    "replaces": [],
    "requirements": [
@@ -320,6 +323,7 @@
     "parcels",
     "orchestrator"
    ],
+   "provisional": [],
    "rank": 4,
    "replaces": [],
    "requirements": [
@@ -366,6 +370,7 @@
     "pipeworks",
     "orchestrator"
    ],
+   "provisional": [],
    "rank": 5,
    "replaces": [],
    "requirements": [
@@ -421,6 +426,7 @@
    "owners": [
     "pipeworks"
    ],
+   "provisional": [],
    "rank": 6,
    "replaces": [],
    "requirements": [
@@ -463,6 +469,7 @@
    "owners": [
     "parcels"
    ],
+   "provisional": [],
    "rank": 7,
    "replaces": [],
    "requirements": [
@@ -511,6 +518,7 @@
     "pipeworks",
     "orchestrator"
    ],
+   "provisional": [],
    "rank": 8,
    "replaces": [],
    "requirements": [
@@ -568,6 +576,7 @@
     "pipeworks",
     "orchestrator"
    ],
+   "provisional": [],
    "rank": 9,
    "replaces": [],
    "requirements": [

@@ -101,7 +101,19 @@
 
   function goalOf(route) { return (route && route.query && route.query.goal) || null; }
 
-  var api = { headline: headline, phaseRows: phaseRows, kindChart: kindChart, kindTable: kindTable, throughText: throughText,
+  // v18.5 (K2): the record of defaults against rulings, a row per goal and kind, goals then kinds in order
+  function defaultsRows(doc) {
+    var d = (doc && doc.defaults) || {}, out = [];
+    Object.keys(d).sort().forEach(function (goal) {
+      Object.keys(d[goal]).sort().forEach(function (kind) {
+        var r = d[goal][kind];
+        out.push({ goal: goal, kind: kind, made: r.made, confirmed: r.confirmed, overturned: r.overturned,
+          median: r.median_hours === null || r.median_hours === undefined ? "-" : r.median_hours + " h" });
+      });
+    });
+    return out;
+  }
+  var api = { defaultsRows: defaultsRows, headline: headline, phaseRows: phaseRows, kindChart: kindChart, kindTable: kindTable, throughText: throughText,
     openRows: openRows, nextView: nextView, goalOf: goalOf };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.DesignLogic = api;

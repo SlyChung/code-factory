@@ -399,6 +399,7 @@ class Check:
         self.carried_lines()
         self.owner_runs()
         self.accomplished_tasks()
+        self.provisional_decisions()
         current = sorted(gid for gid, g in self.goals.items() if g["state"] in CURRENT)
         if len(current) > 1:
             for gid in current:
@@ -435,6 +436,36 @@ class Check:
                               "the line `· to [[<goal>]]`" % (task, gid))
                 elif to not in self.goals:
                     self.fail(note.rel, line, "board.carried", "carries %s to %s: no such goal" % (task, to))
+
+    def provisional_decisions(self):
+        """v18.5 (K1): what the check can see of a provisional decision (bin/provisional.py), and a goal accomplished
+        while a decision of its questions, or its tasks' questions, is still provisional (board.provisional)."""
+        import provisional
+        notes = [n for n in self.under("Questions") + self.under("Decisions") if not n.error]
+        got = provisional.from_texts([(n.rel, n.text) for n in notes])
+        linked = {}
+        for note in self.under(INTERFACES):
+            if note.error:
+                continue
+            for _, name, _ in self.links_in(note, 0, len(note.plain)):
+                title = (name or "").split("#")[0].strip()
+                if title in got["decisions"]:
+                    linked.setdefault(title, note.title)
+        enabled = bool((getattr(self.config, "questions", None) or {}).get("provisional", True))
+        for rel, field, text in provisional.problems(got, linked, enabled):
+            note = self.notes.get(rel)
+            self.fail(rel, note.key_line(field) if note else 1, "decision.provisional", text)
+        for gid, g in sorted(self.goals.items()):
+            if g["state"] != "accomplished":
+                continue
+            mine = {t for t, task in self.tasks.items() if task["goal"] == gid}
+            open_ = sorted(d["title"] for d in got["decisions"].values() if d["provisional"] == "true"
+                           and (gid in d["goals"] or mine & set(d["tasks"])))
+            if open_:
+                note = self.notes[self.board_rel[gid]]
+                self.fail(note.rel, note.key_line("state"), "board.provisional",
+                          "is accomplished while %s %s provisional: a design session confirms or overturns it first"
+                          % (", ".join(open_), "is" if len(open_) == 1 else "are"))
 
     def received_by(self, gid):
         """{task: the goal it came from} for each task carried into gid."""
@@ -1211,6 +1242,12 @@ def receives(config, goal):
     return out
 
 
+def provisional_list(config):
+    """v18.5 (K1): {design session: [line]}, the provisional decisions each is to confirm: the vault's day's letter."""
+    import provisional
+    return provisional.day_list(config.vault_dir)
+
+
 def ready(config, goal, overrides=None):
     """-> the failures of `factory check vault --ready <goal>`; empty when the goal may open. overrides: {rel: text},
     the notes as a write would leave them (the write fence's gate on the vault's opening of a goal)."""
@@ -1218,7 +1255,7 @@ def ready(config, goal, overrides=None):
 
 
 USAGE = ("usage: factory check vault [path ...] [--json]\n       factory check vault --ready <goal> [--json]\n"
-         "       factory check vault --misses <goal>\n       factory check [mail]")
+         "       factory check vault --misses <goal>\n       factory check vault --provisional\n       factory check [mail]")
 
 
 def check_mail(config):
@@ -1284,9 +1321,18 @@ def main(argv, out=sys.stdout, err=sys.stderr):
     import factory_config
     if argv in ([], ["mail"]):          # v17.4 (K1): a bare check reads the agents' pages too
         return main_mail(out, err, pages=argv == [])
-    if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready", "--misses") for a in argv[1:]):
+    if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready", "--misses", "--provisional") for a in argv[1:]):
         print(USAGE, file=err)
         return 2
+    if argv[1:] == ["--provisional"]:         # v18.5 (K1): each design session's list for the vault's day's letter
+        try:
+            config = factory_config.load()
+        except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
+            print("factory check vault: cannot read the factory's settings: %s" % problem, file=err)
+            return 2
+        for session, lines in sorted(provisional_list(config).items()):
+            out.write("## %s\n%s\n" % (session, "\n".join(lines)))
+        return 0
     if "--misses" in argv:                    # v17.1 (K1): one goal's ## Misses, built from its notes
         rest = [a for a in argv[1:] if a != "--misses"]
         if argv.count("--misses") != 1 or len(rest) != 1 or not vn.ID_RE.fullmatch(rest[0]):

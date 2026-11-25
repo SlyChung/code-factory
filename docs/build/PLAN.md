@@ -645,16 +645,16 @@ History is not rewritten; a finding only in history is listed for the owner.
 
 Built locally, stacked on v18.4, while SlyChung/code-factory#37 is reviewed; pushed once it merges. The brief's first commit (the third review of #35's follow-up) is already in `main` (v18.3's first commit), so it has none.
 
-- [ ] K1 · A reversible gap proceeds on its default (`questions.provisional`).
-- [ ] K2 · The record of defaults against rulings.
+- [x] K1 · A reversible gap proceeds on its default (`questions.provisional`).
+- [x] K2 · The record of defaults against rulings.
 - [x] K3 · A proof says what proves it (`expect:`).
 - [x] K4 · A refused or waiting session is on Health at once.
 - [x] K5 · The owner's Mail page folds a flood.
 - [x] K6 · `carried forward::` is read by the kit.
 - [x] K7 · A task's time, by what it waited on.
 - [x] K8 · A rule for every producer names the producers.
-- [ ] K9 · The record says which order is held, and on whom.
-- [ ] K10 · The trade is handed its next free order.
-- [ ] K11 · What the trade's page says (Park it and move on).
-- [ ] K12 · The number that says whether it worked: a trade idle with a free order (adds to K7).
+- [x] K9 · The record says which order is held, and on whom.
+- [x] K10 · The trade is handed its next free order.
+- [x] K11 · What the trade's page says (Park it and move on).
+- [x] K12 · The number that says whether it worked: a trade idle with a free order (adds to K7).
 - [ ] Release: the CHANGELOG's v18.5 entry, `upgrades/v18.5.toml`, `factory.toml.md` `[questions]`.
