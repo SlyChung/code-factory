@@ -13,7 +13,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BEFORE = json.loads((ROOT / "tests" / "fixtures" / "v18_1_bold.json").read_text())
 
 # what the kit holds from v18.2 on; nothing else may leave a page
-WHY = ("staging", "holds", "done", "tracking", "reports", "numbers")
+WHY = ("staging", "holds", "done", "tracking", "reports", "numbers",
+       "workers (v18.3)")      # v18.3 (K3): the vault's Subagents rules, rewritten for its workers (test_v18_3_pages)
 REMOVED = {
     "agents/orchestrator/charter.md": {
         "Read the board, claim an open task in the order the board gives, and tell the vault the claim.": "reports",
@@ -33,7 +34,10 @@ REMOVED = {
         "poke stalled work": "tracking",
         "Report": "reports",
     },
-    "agents/vault/charter.md": {"You set every state, and only on a report:": "reports"},
+    "agents/vault/charter.md": {"You set every state, and only on a report:": "reports",
+                                "You delegate reading only, to your two readers, and never name a model when you send "
+                                "one.": "workers (v18.3)",
+                                "A subagent never decides and never writes,": "workers (v18.3)"},
     "agents/inspector/charter.md": {
         "Then confirm the task done to the vault, or tell the vault and the orchestrator why it isn't.": "reports"},
     "agents/trade/charter.md": {

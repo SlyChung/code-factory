@@ -27,6 +27,7 @@ PAGES = (
     "gap-hunt.md",
     "generated-files.md",
     "handoff.md",
+    "vault-workers.md",      # v18.3 (K3): how the vault briefs its workers
 )
 TEMPLATES = ("done.md", "blocked.md", "work-order.md", "question.md", "issue.md", "install-report.md")   # v18.2: no report.md
 PAGE_WORDS = 2000  # a method page or the protocol

@@ -592,7 +592,7 @@ From `main` after v18.2 merged (#35). Subagent facts from Claude Code's document
 
 - [x] K1 · Two workers shipped with the vault's type: the scribe (Sonnet) and the mail clerk (Haiku), models from the factory's settings.
 - [x] K2 · The fence gives each worker its own lane; any other subagent of the vault none; a trade's unchanged.
-- [ ] K3 · The vault's charter keeps the words and hands over the rest; `method/vault-workers.md`.
+- [x] K3 · The vault's charter keeps the words and hands over the rest; `method/vault-workers.md`.
 - [ ] K4 · The vault's numbers on Efficiency, from events the plugin already sends.
 - [ ] Release: the CHANGELOG's v18.3 entry, `upgrades/v18.3.toml`, `factory.toml.md`.
 
