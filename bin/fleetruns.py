@@ -65,6 +65,15 @@ USER_RE = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 FENCE_RE = re.compile(r"^(```|~~~)[A-Za-z0-9_+-]*$")
 OUTPUT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 RUN_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+RUN_ENV = ("PATH", "HOME", "USER", "LOGNAME", "LANG")            # v18.4 (K3): all a block runs with; mail/README.md says so
+USER_SERVICE_ENV = ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")   # and a user-service command, these two besides
+USER_SERVICE_RE = re.compile(r"\b(?:systemctl|journalctl)\b[^\n;&|]*\s--user\b")
+SHELL_BUILTINS = frozenset((
+    "cd", "echo", "printf", "export", "set", "unset", "test", "[", "[[", "true", "false", "exit", "source", ".",
+    "read", "shift", "local", "declare", "typeset", "readonly", "eval", "exec", "wait", "trap", "return", "command",
+    "type", "pushd", "popd", "dirs", "umask", "ulimit", "alias", "unalias", ":", "let", "break", "continue", "builtin",
+    "hash", "getopts", "jobs", "kill", "times", "shopt", "caller", "mapfile", "readarray", "compgen", "complete",
+    "disown", "fg", "bg", "enable", "help", "history", "logout", "suspend"))
 SUDO_RE = re.compile(r"(^|[\s;&|(`$])sudo(\s|$)")
 SENDER_TYPES = ("trade", "inspector", "millwright")
 # v15.2 (K6): the millwright's request has no task or work order; it names its issues letter and is a fault fix
@@ -431,7 +440,61 @@ def parse_bytes(config, name, raw, named=None, writing=False):
         after_targets(config, fields["after"], name[:-3], writing)
     if "notify" in fields and fields["notify"] not in config.agents:
         raise Invalid("notify: %s is not an agent" % fields["notify"], "Set notify: to an agent's stem, or remove it.")
+    if writing:                               # v18.4 (K3): a request that cannot run as written never reaches the owner
+        preflight(block, fields["cwd"], "the block")
+        if fields.get("check"):
+            preflight(fields["check"], fields["cwd"], "check:")
     return {"fields": fields, "block": block, "named": named, "raw": raw, "id": name[:-3]}
+
+
+def preflight(text, cwd, where):
+    """v18.4 (K3), as a request is filed: each command the text runs resolves, on the runner's own PATH (RUN_PATH) or
+    as an absolute path in the text that exists and can be run. A shell builtin and a function the text defines pass.
+    What the scanner cannot follow (a command named at run time) passes, for the owner to read as before. Raises
+    Invalid naming the command, with the fix: give its full path."""
+    scanner = os.path.join(os.path.dirname(BIN), "hooks", "write_fence")
+    if scanner not in sys.path:
+        sys.path.insert(0, scanner)
+    try:
+        import bash_scan
+        scan = bash_scan.scan_command(text, cwd, os.path.expanduser("~"), "/tmp")
+    except Exception:
+        return
+    defined = set(re.findall(r"(?m)(?:^|[;&|{\s])(?:function\s+)?([A-Za-z_][\w-]*)\s*\(\)", text))
+    paths = re.findall(r"(?<![\w$])(/[\w./+-]+)", text)
+    for c in scan.commands:
+        name = c.name
+        if not name or name in SHELL_BUILTINS or name in defined or not re.fullmatch(r"[\w.+-]+", name):
+            continue
+        if shutil.which(name, path=RUN_PATH):
+            continue
+        full = [p for p in paths if os.path.basename(p) == name]
+        if any(os.path.isfile(p) and os.access(p, os.X_OK) for p in full):
+            continue
+        raise Invalid("%s runs %s, which is %s" % (where, name, "not a file that exists and can be run (%s)" % full[0]
+                                                    if full else "not on the runner's PATH (%s)" % RUN_PATH),
+                      "Give %s's full path, as an absolute path that exists on this machine; the block runs with "
+                      "PATH=%s and nothing more." % (name, RUN_PATH))
+
+
+def run_environment(block, user, runtime_root="/run/user"):
+    """v18.4 (K3): what a block runs with (RUN_ENV), and for a user-service command (systemctl --user, journalctl
+    --user) run as a user whose runtime folder exists, that folder and its bus address (USER_SERVICE_ENV). Nothing
+    else."""
+    import getpass
+    import pwd
+    owner = getpass.getuser()
+    env = {"PATH": RUN_PATH, "HOME": os.path.expanduser("~"), "USER": owner, "LOGNAME": owner, "LANG": "C.UTF-8"}
+    if USER_SERVICE_RE.search(block):
+        try:
+            uid = pwd.getpwnam(user).pw_uid
+        except KeyError:
+            return env
+        runtime = os.path.join(runtime_root, str(uid))
+        if os.path.isdir(runtime):
+            env["XDG_RUNTIME_DIR"] = runtime
+            env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=%s/bus" % runtime
+    return env
 
 
 REFILES_FIX = ("Set refiles: to the number (R-57) or the name of your own request this one replaces, or remove "
@@ -1352,7 +1415,7 @@ def execute(config, req, path, shown_print):
     command = [bash, "--noprofile", "--norc", "-e", "-c", req["block"]]
     if f["user"] != owner:
         command = [sudo, "-u", f["user"], "--"] + command
-    environment = {"PATH": RUN_PATH, "HOME": os.path.expanduser("~"), "USER": owner, "LOGNAME": owner, "LANG": "C.UTF-8"}
+    environment = run_environment(req["block"], f["user"])   # v18.4 (K3): written down in mail/README.md
     log_dir = os.path.join(os.path.dirname(lib().log_path()), "runs")
     os.makedirs(log_dir, mode=0o700, exist_ok=True)
     os.chmod(log_dir, 0o700)

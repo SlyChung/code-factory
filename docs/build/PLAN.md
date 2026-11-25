@@ -596,6 +596,23 @@ From `main` after v18.2 merged (#35). Subagent facts from Claude Code's document
 - [x] K4 · The vault's numbers on Efficiency, from events the plugin already sends.
 - [x] Release: the CHANGELOG's v18.3 entry, `upgrades/v18.3.toml`, `factory.toml.md`.
 
+## v18.4 · Fewer trips to the owner, and more done in each one (claude_code_dev's V18.4 brief, 2026-11-23, and its addendum, 2026-11-25)
+
+Built locally, stacked on v18.3, while SlyChung/code-factory#36 is reviewed; pushed once it merges.
+
+- [ ] K1 · Standing approvals, from the owner's own approvals (the addendum's A1-A3: candidates from history, a cap per template, a standing run shows nothing its hooks refuse).
+- [ ] K2 · A rerun window for one exact command.
+- [x] K3 · A preflight when a request is filed, and a run environment that is written down.
+- [ ] K4 · The first of a kind runs alone.
+- [ ] K5 · Operations are planned when a goal opens.
+- [ ] K6 · "I'm here".
+- [ ] K7 · A poke button.
+- [ ] K8 · What the dashboard may write.
+- [ ] K9 · The console leads with what unblocks the most.
+- [ ] K10 · A notice when the queue needs him.
+- [ ] K11 · The numbers that say whether it worked (with the addendum's A4).
+- [ ] Release: the CHANGELOG's v18.4 entry, `upgrades/v18.4.toml`, `factory.toml.md`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

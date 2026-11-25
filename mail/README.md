@@ -16,6 +16,8 @@ How the agents of a factory write to each other.
 | `issue.md` | the kit, a hook or the fence misbehaved (`a fix in the kit`) | `issues`, the factory's mailbox the millwright reads |
 | `run-request.md` | a command you may not run: an install, CI, anything as root, a test that needs real data. **Not a letter:** front matter and one command block, nothing else. `batch:` is required (`<goal>-open`, `<goal>-close` or `fix`, v14); `kind:` and, for a reinstall, `check:`; `output:` (a file name: the console writes it in `runs/results/`) and `notify:` (an agent) are optional | the queue, `<mail folder>/runs/`, named as a letter is; trades and the inspector, and the millwright with `batch: fix` and `letter:` naming its issues letter (v15.2). The owner runs it with `factory run` or denies it; its requester alone may withdraw it while it waits: a plain `mv` into the queue's `withdrawn/`, same name, then `withdrawn: <reason>` appended by the Edit tool (v16.8) |
 
+The block runs with `PATH` (`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`), `HOME`, `USER`, `LOGNAME` and `LANG`, and nothing else; a `systemctl --user` or `journalctl --user` line also gets `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` when the user's runtime folder exists (v18.4). Give a command that is not on that PATH by its full path: a request whose command does not resolve is refused as it is filed.
+
 `{{...}}` placeholders are the ones listed in `agents/README.md`; `{{component}}` and `{{release}}` are
 filled by the sender. Delete the `Component:` line when there is none, and the closing comment before
 filing.
