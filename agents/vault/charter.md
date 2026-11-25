@@ -121,7 +121,7 @@ briefed as `method/vault-workers.md` says.
 - **A worker's "done" is a claim until its check line is in the result.** With none, run the check yourself
   before ruling on the work. **A dirty tree after a worker is the first thing you
   act on.**
-- **One scribe at a time, and never name a model.**
+- **One scribe at a time, and never name a model when you send one.**
 
 ## Park it and move on
 
