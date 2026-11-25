@@ -59,6 +59,7 @@ RULES = {
     "GENERATED": "an installed generated file (method/generated-files.md) is closed to every agent: no edit, overwrite, move or delete, by any tool; the one way to replace it is `factory table install` with a newer file that verifies; the fence knows one by the kit's record and refuses when it cannot read it (v17.7)",
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
     "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the orchestrator's: every other agent is refused it; `factory floor` is the owner's (v18.2)",
+    "HANDLED_MOVES": "nothing is created in a handled/ folder but by the move of a letter already in the mail folder, its name kept: a file there is trusted as a letter already judged (the third review of #35)",
     "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
@@ -345,6 +346,16 @@ class Fence:
                 raise Refusal("MAILBOX_OLD_NAME", "%s is in %s/%s/, an old name of %s's mailbox: no hook, drain or poke "
                               "delivers it; lane missed: send it to %s/%s/<name>.md" % (real, self.corr, parts[0], old_box,
                                                                                         self.corr, old_box))
+            # the third review of #35: a file in a handled/ folder is trusted as a letter already judged, so nothing is
+            # created there but by the move of a letter already in the mail folder (its name kept)
+            # (another agent's handled/ stays MAILBOX_HANDLED's: refused whatever the write)
+            if (len(parts) == 3 and parts[1] == self.handled and op in ("write", "create") and not makes_directory
+                    and (parts[0] == self.own_box or self.all_corr)
+                    and not getattr(self, "_kept_name", False) and not os.path.lexists(real)):
+                raise Refusal("HANDLED_MOVES", "%s would be a new file in %s/%s/%s/; lane missed: a letter reaches "
+                              "handled/ only by its own move from the mailbox, its name kept (`mv %s/%s/<name>.md "
+                              "%s/%s/%s/`)" % (real, self.corr, parts[0], self.handled, self.corr, parts[0],
+                                                 self.corr, parts[0], self.handled))
             if (len(parts) == 2 and parts[1].endswith(".md") and op in ("write", "create") and not makes_directory
                     and parts[0] != self.config.owner_mailbox          # the owner's mailbox: OWNER_MAIL's own rule
                     and not getattr(self, "_kept_name", False) and not os.path.lexists(real)):
@@ -372,7 +383,8 @@ class Fence:
             self.where_it_goes(real)))
 
     def a_letter(self, raw):
-        """Whether raw is a letter already in the mail folder: directly in a mailbox, or in its handled/."""
+        """Whether raw is a letter already in the mail folder: directly in a mailbox, in its handled/, or waiting in
+        issues/waiting/ (v17.4)."""
         try:
             real = self.resolve(raw)[1]
         except Refusal:
@@ -380,7 +392,8 @@ class Fence:
         if not self.under(real, self.corr):
             return False
         parts = os.path.relpath(real, self.corr).split(os.sep)
-        return parts[0] != self.broadcast and (len(parts) == 2 or (len(parts) == 3 and parts[1] == self.handled))
+        return parts[0] != self.broadcast and (len(parts) == 2 or (len(parts) == 3 and (
+            parts[1] == self.handled or (parts[0] == ISSUES and parts[1] == "waiting"))))
 
     def judge_letter_name(self, real, name):
         """The review of #35 (item 1): a letter's name says who wrote it, and the kit's floor pass acts on it so. A new

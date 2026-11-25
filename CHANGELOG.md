@@ -73,7 +73,7 @@ task.
   when its first work order is filed (or when the orchestrator is handed it), held while a question or run request
   waits (the Board's own reading of holds, one function for both), proposed done when every order is code done (the
   inspector gets `an inspection` for the task), done or reopened on the inspector's verdict. Planned to open where the
-  notes say it (its goal working, every wait a done task); the rest stays the vault's (OPEN.md Q26). A note with
+  notes say it (its goal working, every wait a done task); the rest stays the vault's (OPEN.md Q27). A note with
   uncommitted changes waits; after `floor.stall_hours` Health says so. The fence (rule `TASK_NOTE`) refuses the vault
   a change to those four parts of an existing task note; a `component: vault` chore stays the vault's own.
 - **Stalls:** an order whose stage has not moved in `floor.stall_hours` gets one poke to whoever it waits on, once a

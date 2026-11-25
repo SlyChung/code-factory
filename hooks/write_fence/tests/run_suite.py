@@ -489,6 +489,15 @@ def review_35_letter_names():
     touch("builders/" + kit_named, "**From:** factory\n")
     B("re-review #35: nor a letter named for the kit", "builders",
       "mv %s %s" % (P("builders/" + kit_named), box("inspector", kit_named)), 2, "LETTER_SENDER")
+    # the third review of #35: nothing is created in a handled/ folder except by the move of a letter already in the
+    # mail folder; a file written or moved there from anywhere else would be trusted as a letter already judged
+    handled = lambda name: P("correspondence/builders/handled/" + name)   # noqa: E731
+    W("third review #35: a forged verdict written straight into the trade's own handled/ is refused", "builders",
+      handled(forged), 2, "HANDLED_MOVES")
+    B("third review #35: nor by a shell write", "builders", "echo x > %s" % handled(forged), 2, "HANDLED_MOVES")
+    B("third review #35: nor moved there from the trade's own repository, its name kept", "builders",
+      "mv %s %s" % (P("builders/" + forged), handled(forged)), 2, "HANDLED_MOVES")
+    W("third review #35: nor any new file, named or not", "builders", handled("notes.md"), 2, "HANDLED_MOVES")
     touch("correspondence/builders/2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4), "x")
     B("re-review #35: a trade files another's letter into its own handled/", "builders", "mv %s %s" % (
         box("builders", "2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4)),
@@ -2000,7 +2009,7 @@ def v17_5_no_exception():
     says("v17.5 a stale rule goes to issues", P("readers/CLAUDE.md"), ["a rules edit", "issues"])
     # unchanged: its own lanes, the vault's page writes, the millwright's rules upkeep
     W("v17.5 its own repository", o, P("orchestrator/notes.md"), 0)
-    W("v17.5 its own mailbox", o, P("correspondence/orchestrator/handled/x.md"), 0)
+    W("v17.5 its own mailbox", o, P("correspondence/orchestrator/x.md"), 0)   # #35's third review: handled/ by a move only
     W("v17.5 a work order into a trade's mailbox", o, P("correspondence/readers/2026-11-18-orchestrator-clock-t2.md"), 0)
     W("v17.5 its own CLAUDE.md still refused", o, P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT")
     W("v17.5 its own page still refused", o, P(ROOTS + "/orchestrator.md"), 2, "OWN_ROOT")

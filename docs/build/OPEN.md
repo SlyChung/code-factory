@@ -147,7 +147,7 @@ mail, which a kit session never reads. **Until decided (default):** `closes = []
 by hand once v17.9 is installed. **The options:** the owner gives the slug (a few lower-case words and hyphens, no
 project name), and it goes in `closes` before the tag; or it stays empty.
 
-### Q26 · Which `planned` to `open` moves stay the vault's (raised by the V18.2 brief, K3.1, 2026-11-23)
+### Q27 · Which `planned` to `open` moves stay the vault's (raised by the V18.2 brief, K3.1, 2026-11-23)
 
 **What the kit reads.** The method's first row: a task opens once its goal's readiness review passes and everything
 it waits for is done. The kit reads the goal's readiness from the goal's `state: working` (the fence lets a goal

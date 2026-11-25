@@ -103,6 +103,37 @@ class Groundings(OD.OnDemand):
         self.assertEqual(len(self.alarms), 1)
 
 
+class HandLine(Groundings):
+    """The third review of #35: the line handed to a running session says the task is handed, not that the kit
+    started the session."""
+
+    def test_a_hand_says_it_is_handed(self):
+        self.task_note("clock-t3", rank=3)
+        self.orch()
+        self.dispatch("clock-t2", NOW + MIN)
+        self.idle_for(30, now=NOW + HOUR)
+        self.orch(now=NOW + HOUR)
+        line = self.hands("clock-t3")[0]
+        self.assertTrue(line.startswith("The kit hands you clock-t3"), line)
+        self.assertNotIn("started you", line)
+
+    def test_a_resume_handed_says_so_too(self):
+        self.task_note("clock-t1", state="claimed", rank=5)
+        self.task_note("clock-t3", state="claimed", rank=6)
+        self.orch()
+        self.dispatch("clock-t1", NOW + MIN)
+        self.idle_for(30, now=NOW + HOUR)
+        self.orch(now=NOW + HOUR)
+        line = self.hands("clock-t3")[0]
+        self.assertTrue(line.startswith("The kit hands you clock-t3 to resume"), line)
+        self.assertNotIn("started you", line)
+
+
+for _name in dir(Groundings):
+    if _name.startswith("test_") and _name not in HandLine.__dict__:
+        setattr(HandLine, _name, None)
+
+
 for _name in dir(OD.OnDemand):
     if _name.startswith("test_"):
         setattr(Groundings, _name, None)
