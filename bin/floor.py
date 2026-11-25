@@ -666,6 +666,10 @@ def plan_lines(found, resume=()):
 
 
 # ---------------------------------------------------------------- K7: the orchestrator runs per task
+HAND_PROMPT = ("The kit hands you %s, next on the board, and marked it claimed for you. Ground it and dispatch its work "
+               "orders, each numbered by `factory order new %s <trade>`.")
+HAND_RESUME_PROMPT = ("The kit hands you %s to resume: it is claimed and has no work order yet. Ground it and dispatch "
+                      "its work orders, each numbered by `factory order new %s <trade>`.")
 RESUME_PROMPT = ("The kit started you to resume %s: it is claimed and has no work order yet. Ground it and dispatch its "
                  "work orders, each numbered by `factory order new %s <trade>`; you are stopped once they are out and "
                  "your inbox is empty.")
@@ -862,7 +866,7 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
             if task:
                 if not resumed:
                     claim(task)
-                poke(orch, (RESUME_PROMPT if resumed else TASK_PROMPT) % (task, task))
+                poke(orch, (HAND_RESUME_PROMPT if resumed else HAND_PROMPT) % (task, task))   # #35's third review
                 st.update(task=task, handed_at=now, told=False)
                 save(st)
                 log(config, {"kind": "hand", "agent": orch, "for": task, "resumed": resumed, "t": now})

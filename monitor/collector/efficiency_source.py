@@ -115,12 +115,25 @@ class EfficiencySource:
                                  goals=self.goals(), upgrades=self.upgrades(), trials=self.trials(),
                                  fleet=[s for s, kind in (self.args["roster"] or {}).items() if kind in FLEET_TYPES],
                                  turns=self.store.turns() if hasattr(self.store, "turns") else [])
+        doc["vault_work"] = self.vault_work(tw, mw, frm, to)         # v18.3 (K4)
         doc["timeline"] = self.timeline()
         self.add_compactions(doc, frm, to)
         doc["weights_rows"] = self.mark_fitted(doc.get("fit") or {})
         doc["from"] = None if frm is None else datetime.datetime.fromtimestamp(frm, self.tz).date().isoformat()
         doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()
         return 200, doc
+
+    def vault_work(self, tw, mw, frm, to):
+        """v18.3 (K4): the vault's work by day: its own calls by kind, its context, weighted tokens by the vault and each
+        worker type, workers sent. From the history's records of events the plugin already sends."""
+        import factory_config
+        vaults = [s for s, kind in (self.args["roster"] or {}).items() if kind == "vault"]
+        store = self.store
+        if not vaults or not all(hasattr(store, m) for m in ("tool_rows", "context_rows", "run_rows")):
+            return {"workers": list(factory_config.subagents_of("vault")), "days": []}
+        return efficiency.vault_work(store.ledger_rows(frm, to), store.tool_rows(frm, to), store.context_rows(frm, to),
+                                     store.run_rows(frm, to), vaults, factory_config.subagents_of("vault"), self.tz,
+                                     frm=frm, to=to, token_weights=tw, model_weights=mw)
 
     def add_compactions(self, doc, frm, to):
         """v17.9 (K1): each agent's compactions and fresh starts over the window, beside its row; read from the hook's

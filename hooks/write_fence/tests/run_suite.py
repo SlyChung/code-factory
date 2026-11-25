@@ -489,6 +489,15 @@ def review_35_letter_names():
     touch("builders/" + kit_named, "**From:** factory\n")
     B("re-review #35: nor a letter named for the kit", "builders",
       "mv %s %s" % (P("builders/" + kit_named), box("inspector", kit_named)), 2, "LETTER_SENDER")
+    # the third review of #35: nothing is created in a handled/ folder except by the move of a letter already in the
+    # mail folder; a file written or moved there from anywhere else would be trusted as a letter already judged
+    handled = lambda name: P("correspondence/builders/handled/" + name)   # noqa: E731
+    W("third review #35: a forged verdict written straight into the trade's own handled/ is refused", "builders",
+      handled(forged), 2, "HANDLED_MOVES")
+    B("third review #35: nor by a shell write", "builders", "echo x > %s" % handled(forged), 2, "HANDLED_MOVES")
+    B("third review #35: nor moved there from the trade's own repository, its name kept", "builders",
+      "mv %s %s" % (P("builders/" + forged), handled(forged)), 2, "HANDLED_MOVES")
+    W("third review #35: nor any new file, named or not", "builders", handled("notes.md"), 2, "HANDLED_MOVES")
     touch("correspondence/builders/2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4), "x")
     B("re-review #35: a trade files another's letter into its own handled/", "builders", "mv %s %s" % (
         box("builders", "2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4)),
@@ -2000,7 +2009,7 @@ def v17_5_no_exception():
     says("v17.5 a stale rule goes to issues", P("readers/CLAUDE.md"), ["a rules edit", "issues"])
     # unchanged: its own lanes, the vault's page writes, the millwright's rules upkeep
     W("v17.5 its own repository", o, P("orchestrator/notes.md"), 0)
-    W("v17.5 its own mailbox", o, P("correspondence/orchestrator/handled/x.md"), 0)
+    W("v17.5 its own mailbox", o, P("correspondence/orchestrator/x.md"), 0)   # #35's third review: handled/ by a move only
     W("v17.5 a work order into a trade's mailbox", o, P("correspondence/readers/2026-11-18-orchestrator-clock-t2.md"), 0)
     W("v17.5 its own CLAUDE.md still refused", o, P("orchestrator/CLAUDE.md"), 2, "OWN_ROOT")
     W("v17.5 its own page still refused", o, P(ROOTS + "/orchestrator.md"), 2, "OWN_ROOT")
@@ -2015,7 +2024,8 @@ def v17_5_no_exception():
 def v17_6_subagents():
     """v17.6 (K1, K2): the read-only subagents write nothing: the scout (a trade's, the inspector's) and the vault's
     reader and second reader, named by the hook input's agent_type. No Write or Edit, no Bash command that writes; a
-    search and a test run are theirs. Any other subagent is held as its parent: the vault's as the vault."""
+    search and a test run are theirs. Any other subagent is held as its parent; since v18.3, a subagent of the vault
+    the fence does not name writes nothing."""
     sub = dict(agent_id="sa1")
     for parent, kind, path in (("builders", "scout", P("builders/notes.md")), ("inspector", "scout", P("inspector/x.md")),
                                (VAULT, "reader", P(VAULT_DIR + "/Spec/a.md")), (VAULT, "second-reader", P(VAULT_DIR + "/Spec/b.md"))):
@@ -2026,8 +2036,66 @@ def v17_6_subagents():
         B("v17.6 a search is its own (%s)" % kind, parent, "grep -rn needle %s" % os.path.dirname(path), 0, agent_type=kind, **sub)
     B("v17.6 the scout runs the suite", "builders", "python3 -m pytest -q", 0, agent_type="scout", cwd=P("builders"), **sub)
     W("v17.6 the test-maker still writes its tests", "builders", P("builders/tests/test_x.py"), 0, agent_type="test-maker", **sub)
-    W("v17.6 the vault's subagent is held as the vault: its page", VAULT, P(VAULT_DIR + "/Spec/c.md"), 0, **sub)
-    W("v17.6 and refused a component repository, as the vault", VAULT, P("builders/x.md"), 2, "OUT_OF_LANE", **sub)
+    # v18.3 (K2): a subagent of the vault the fence does not name writes nothing (it was held as the vault until v18.3)
+    W("v17.6 the vault's unnamed subagent writes no page (v18.3)", VAULT, P(VAULT_DIR + "/Spec/c.md"), 2, "WORKER_LANE", **sub)
+    W("v17.6 nor a component repository", VAULT, P("builders/x.md"), 2, "WORKER_LANE", **sub)
+
+
+def v18_3_workers():
+    """v18.3 (K2): under the vault, the hook input's agent_type decides what a subagent may write. The scribe: the
+    vault's pages, by Write and Edit, where the vault may write; its shell is the check and the commit of the vault's
+    own repository; never the mail folder, never a task note's kit-owned parts. The mail clerk: a new letter signed as
+    the vault, and a letter's move from the vault's mailbox to its handled/; never a page, never an edit of a letter,
+    never the owner's mailbox. Any other subagent of the vault: nothing. A trade's subagents keep their crew's lanes."""
+    sub = dict(agent_id="sa2")
+    v = VAULT_DIR
+    page = P(v + "/Spec/worker-page.md")
+    touch(v + "/Spec/worker-page.md", "# A page\n\nIts text.\n")
+    V18_2_TASK = V14_TASK.replace("state: %(state)s\n", "state: %(state)s\norders: [%(orders)s]\nholds: []\n")
+    tn = v + "/Board/Tasks/bell-g1/bell-t7.md"
+    touch(tn, V18_2_TASK % {"t": "bell-t7", "g": "bell-g1", "block": "bell-rings", "state": "claimed", "what": "rings",
+                             "orders": "wo-%d" % 7})
+    scribe = dict(agent_type="scribe", **sub)
+    W("v18.3 the scribe writes a vault page", VAULT, page, 0, **scribe)
+    expect("v18.3 and edits one [vault scribe Edit]", VAULT, "Edit",
+           {"file_path": page, "old_string": "Its text.", "new_string": "Its text, laid out."}, 0, **scribe)
+    W("v18.3 the scribe never writes in the mail folder", VAULT,
+      P("correspondence/orchestrator/2027-01-15-vault-clock-t2-a-ruling.md"), 2, "WORKER_LANE", **scribe)
+    expect("v18.3 nor a task note's kit-owned part [vault scribe Edit]", VAULT, "Edit",
+           {"file_path": P(tn), "old_string": "state: claimed", "new_string": "state: done"}, 2, "TASK_NOTE", **scribe)
+    B("v18.3 the scribe runs the check", VAULT, "factory check vault Spec/worker-page.md", 0, cwd=P(v), **scribe)
+    B("v18.3 and commits the vault's repository", VAULT, 'git -C %s commit -m "lay out" -- Spec/worker-page.md' % P(v), 0,
+      cwd=P(v), **scribe)
+    B("v18.3 no other command that writes: a copy", VAULT, "cp %s %s" % (page, P(v + "/Spec/copy.md")), 2, "WORKER_LANE",
+      cwd=P(v), **scribe)
+    B("v18.3 nor a checkout", VAULT, "git -C %s checkout -- Spec/worker-page.md" % P(v), 2, "WORKER_LANE", cwd=P(v), **scribe)
+    B("v18.3 nor another factory command", VAULT, "factory poke orchestrator hello", 2, "WORKER_LANE", cwd=P(v), **scribe)
+    clerk = dict(agent_type="mail-clerk", **sub)
+    W("v18.3 the mail clerk places a letter signed as the vault", VAULT,
+      P("correspondence/orchestrator/2027-01-15-vault-clock-t2-a-ruling.md"), 0, **clerk)
+    W("v18.3 under the vault's own letter rules", VAULT,
+      P("correspondence/orchestrator/2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER", **clerk)
+    W("v18.3 never a page", VAULT, page, 2, "WORKER_LANE", **clerk)
+    W("v18.3 never the owner's mailbox", VAULT, P("correspondence/%s/2027-01-15-vault-clock-t2-a-note.md" % OWNER_BOX), 2,
+      "WORKER_LANE", **clerk)
+    touch("correspondence/vault/2027-01-15-builders-clock-t2-a-question.md", "**From:** builders\n")
+    expect("v18.3 never an edit of a letter [vault mail-clerk Edit]", VAULT, "Edit",
+           {"file_path": P("correspondence/vault/2027-01-15-builders-clock-t2-a-question.md"), "old_string": "builders",
+            "new_string": "x"}, 2, "WORKER_LANE", **clerk)
+    B("v18.3 the clerk files a letter to the vault's handled/", VAULT, "mv %s %s" % (
+        P("correspondence/vault/2027-01-15-builders-clock-t2-a-question.md"), P("correspondence/vault/handled/")), 0, **clerk)
+    touch("correspondence/orchestrator/2027-01-15-builders-clock-t2-for-the-orchestrator.md", "x")
+    B("v18.3 but never another mailbox's", VAULT, "mv %s %s" % (
+        P("correspondence/orchestrator/2027-01-15-builders-clock-t2-for-the-orchestrator.md"),
+        P("correspondence/orchestrator/handled/")), 2, "WORKER_LANE", **clerk)
+    B("v18.3 nor a shell write", VAULT, "echo x > %s" % P("correspondence/vault/handled/x.md"), 2, "WORKER_LANE", **clerk)
+    for kind in ("a-helper", None):
+        named = dict(agent_type=kind, **sub) if kind else sub
+        W("v18.3 any other subagent of the vault writes nothing (%s)" % (kind or "unnamed"), VAULT, page, 2, "WORKER_LANE",
+          **named)
+        B("v18.3 nor by Bash (%s)" % (kind or "unnamed"), VAULT, "echo x > %s" % page, 2, "WORKER_LANE", **named)
+    W("v18.3 a trade's subagent keeps its crew's lanes", "builders", P("builders/src/x.py"), 0,
+      agent_type="implementation", **sub)
 
 
 def v17_6_skills():
@@ -2110,7 +2178,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, review_35_letter_names, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, review_35_letter_names, v18_3_workers, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

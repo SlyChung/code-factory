@@ -571,6 +571,66 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV18_3(unittest.TestCase):
+    """v18.3: the vault decides, and disposable workers do the reading, writing and filing (claude_code_dev's V18.3
+    brief, its release section)."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v18.3\n", 1)[1].split("\n## v18.2\n", 1)[0] if "\n## v18.3\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_what_the_vault_notices_and_what_the_fence_enforces(self):
+        self.assertTrue(self.entry, "a ## v18.3 section above ## v18.2")
+        self.assertIn("### What the vault will notice", self.entry)
+        for needle in ("scribe", "mail clerk", "`WORKER_LANE`", "`HANDLED_MOVES`", "`method/vault-workers.md`",
+                       "The kit hands you"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_what_only_the_charter_holds(self):
+        part = " ".join(self.entry.split("### What no hook enforces", 1)[-1].split("###", 1)[0].split()).lower()
+        for needle in ("one scribe at a time", "unchanged"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, part)
+
+    def test_the_defaults_one_edit_can_undo(self):
+        table = self.entry.split("### Defaults one edit can undo", 1)[-1].split("###", 1)[0]
+        for needle in ("`subagent_models`", "scribe", "mail-clerk", "`sonnet`", "`haiku`", "`maxTurns: 40`",
+                       "`maxTurns: 30`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, table)
+
+    def test_the_upgrading_list_in_order(self):
+        steps = self.entry.split("### Upgrading", 1)[-1]
+        order = ["`factory apply kit v18.3`", "restart the vault"]
+        at = [steps.find(x) for x in order]
+        self.assertTrue(all(a >= 0 for a in at) and at == sorted(at), dict(zip(order, at)))
+
+    def test_the_table_row(self):
+        self.assertRegex(self.text, r"(?m)^\| v18\.3 \| at the tag \| The vault decides, and disposable workers do the "
+                                    r"reading, writing and filing \| roles \| proposed \|$")
+
+    def test_factory_toml_md_names_the_two_model_settings(self):
+        text = (REPO / "docs" / "build" / "factory.toml.md").read_text()
+        row = [l for l in text.splitlines() if l.startswith("| `subagent_models`")][0]
+        for name in ("`scribe`", "`mail-clerk`"):
+            self.assertIn(name, row)
+
+
+class TestManifestV18_3(unittest.TestCase):
+    def test_the_charter_the_two_definitions_and_the_two_allow_lines_by_type(self):
+        data = tomllib.loads((UPGRADES / "v18.3.toml").read_text())
+        self.assertEqual(data["closes"], [])
+        self.assertEqual([(c["agents"], c["check"], c["path"]) for c in data["change"]], [
+            ("type:vault", "first_line", "{dir}/CLAUDE.md"),
+            ("type:vault", "same_as", "{dir}/.claude/agents/scribe.md"),
+            ("type:vault", "same_as", "{dir}/.claude/agents/mail-clerk.md"),
+            ("type:vault", "contains", "{dir}/.claude/settings.json"),
+            ("type:vault", "contains", "{dir}/.claude/settings.json")])
+        self.assertEqual([c["expect"] for c in data["change"][3:]], ['"Agent(scribe)"', '"Agent(mail-clerk)"'])
+
+
 class TestChangelogV18_2(unittest.TestCase):
     """v18.2: the kit holds the stages and the board's task states, and the orchestrator runs per task
     (claude_code_dev's V18.2 brief, its release section)."""

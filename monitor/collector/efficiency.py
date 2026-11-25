@@ -256,6 +256,87 @@ def wakeups(turns, rows, agents, token_weights=None, model_weights=None):
     return {"agents": out, "fleet": fleet}
 
 
+CALL_KINDS = (("reads", ("Read", "Grep", "Glob", "LS", "NotebookRead")),
+              ("writes", ("Write", "Edit", "MultiEdit", "NotebookEdit")),
+              ("shell", ("Bash",)), ("sends", ("Agent", "Task")))
+
+
+def call_kind(name):
+    """v18.3 (K4): a tool's name -> reads, writes, shell, sends (of a worker) or other."""
+    for kind, names in CALL_KINDS:
+        if name in names:
+            return kind
+    return "other"
+
+
+def vault_work(rows, tools, samples, runs, vaults, workers, tz, frm=None, to=None, token_weights=None,
+               model_weights=None):
+    """v18.3 (K4): the vault's work by day, from what the plugin already sends (tool names and the subagent; never an
+    argument or a result): {workers: [type], days: [{day, calls: {reads, writes, shell, sends, other}, context: {median,
+    largest}, weighted: {vault, <type>: ...}, workers: {<type>: {sent, no_check}}}]}. calls are the vault's own (no
+    subagent); context, its own samples; weighted, the ledger's rows (weighed as figures weighs them, else by their w);
+    workers sent, the runs whose parent is a vault; no_check (the scribe only): a scribe run with no shell call, so no
+    `factory check vault` (none for a type with no check line). A day the vault worked with no worker reads zero."""
+    vaults, workers = set(vaults or ()), list(workers or ())
+    lo = frm if frm is not None else float("-inf")
+    hi = to if to is not None else float("inf")
+    days = {}
+
+    def day(t):
+        if not lo <= t < hi:
+            return None
+        d = _days(t, tz)
+        if d not in days:
+            days[d] = {"day": d, "calls": {k: 0 for k, _ in CALL_KINDS} | {"other": 0}, "ctx": [],
+                       "weighted": dict({"vault": 0}, **{w: 0 for w in workers}),
+                       "workers": {w: {"sent": 0, "no_check": 0 if w == "scribe" else None} for w in workers}}
+        return days[d]
+    for r in rows:
+        if r.get("agent") not in vaults or (r.get("sub") and r["sub"] not in workers):
+            continue
+        d = day(r["minute"] * 60.0)
+        if d is not None:
+            x = weigh(r, token_weights, model_weights) if token_weights is not None else (r.get("w") or 0)
+            d["weighted"][r["sub"] or "vault"] += x
+    shell = {}                           # (agent, sub) -> [minute] with a shell call, for the scribe's check
+    for r in tools:
+        if r.get("agent") not in vaults:
+            continue
+        if r.get("sub"):
+            if r.get("tool") == "Bash":
+                shell.setdefault((r["agent"], r["sub"]), []).append(r["minute"])
+            continue
+        d = day(r["minute"] * 60.0)
+        if d is not None:
+            d["calls"][call_kind(r.get("tool"))] += r.get("n") or 0
+    for s in samples:
+        if s.get("agent") in vaults:
+            d = day(s["t"])
+            if d is not None:
+                d["ctx"].append(s["tokens"])
+    for r in runs:
+        if r.get("parent") not in vaults or r.get("name") not in workers:
+            continue
+        d = day(r["t0"])
+        if d is None:
+            continue
+        w = d["workers"][r["name"]]
+        w["sent"] += 1
+        if r["name"] == "scribe":
+            a, b = int(r["t0"] // 60), int((r["t1"] if r.get("t1") is not None else r["t0"]) // 60)
+            if not any(a <= m <= b for m in shell.get((r["parent"], "scribe"), ())):
+                w["no_check"] += 1
+    out = []
+    for k in sorted(days):
+        d = days.pop(k)
+        ctx = sorted(d.pop("ctx"))
+        n = len(ctx)
+        d["context"] = {"median": (ctx[n // 2] if n % 2 else (ctx[n // 2 - 1] + ctx[n // 2]) / 2) if n else None,
+                        "largest": ctx[-1] if n else None}
+        out.append(d)
+    return {"workers": workers, "days": out}
+
+
 def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_start, frm=None, to=None, goals=(),
             upgrades=(), trials=(), fleet=(), turns=()):
     """The Efficiency document. rows: the ledger's rows (dicts); rec: efficiency_records.read(); samples: the meter's
