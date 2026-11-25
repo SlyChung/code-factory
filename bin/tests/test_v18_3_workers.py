@@ -77,7 +77,9 @@ class Definitions(unittest.TestCase):
         flat = " ".join(text.replace("**", "").split()).lower()
         for needle in ("one line per waiting letter", "two lines at most", "never quote a personal-data value",
                        "you never write or change a letter's words", "a mailbox that is not the vault's",
-                       "the paths you changed", "whether the poke went", "leave the tree as you found it"):
+                       "the paths you changed", "whether the poke went",
+                       # the review of #36 (item 2): its lane cannot put things back; it reports, the vault puts back
+                       "report what you filed and what you placed"):
             self.assertIn(needle, flat)
 
     def test_the_names_by_type(self):

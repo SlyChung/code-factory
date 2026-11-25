@@ -180,8 +180,10 @@ def lanes():
         for tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
             W("own repo allowed", a, P(repo + "/notes.md"), 0, tool=tool)
         W("own repo new file", a, P(repo + "/sub/new.md"), 0)
-        W("own mailbox", a, P("correspondence/%s/letter.md" % BOX[a]), 0)
-        W("own handled", a, P("correspondence/%s/handled/old.md" % BOX[a]), 0)
+        W("own mailbox", a, P("correspondence/%s/a-new-letter.md" % BOX[a]), 0)
+        # the review of #36: a letter already there is never written again, its own mailbox or handled/ alike
+        W("own mailbox: a letter already there is kept", a, P("correspondence/%s/letter.md" % BOX[a]), 2, "LETTER_KEPT")
+        W("own handled: a filed letter is kept", a, P("correspondence/%s/handled/old.md" % BOX[a]), 2, "LETTER_KEPT")
         W("own mailbox package dir", a, P("correspondence/%s/pkg/deep/f.md" % BOX[a]), 0)
         W("everybody edit in place", a, P("correspondence/everybody/note.md"), 0)
         W("everybody new", a, P("correspondence/everybody/new.md"), 0)
@@ -195,24 +197,29 @@ def lanes():
         W("root file refused", a, P("stray.md"), 2, "OUT_OF_LANE")
         W("correspondence root file refused" if a != VAULT else "vault correspondence root ok", a, P("correspondence/stray.md"), 0 if a == VAULT else 2, None if a == VAULT else "OUT_OF_LANE")
         if a == VAULT:
-            W("vault any handled", a, P("correspondence/indexer/handled/old.md"), 0)
-            W("vault any mailbox edit", a, P("correspondence/indexer/letter.md"), 0)
+            W("vault any handled: a filed letter is kept (review #36)", a, P("correspondence/indexer/handled/old.md"), 2,
+              "LETTER_KEPT")
+            W("vault any mailbox: a letter there is kept (review #36)", a, P("correspondence/indexer/letter.md"), 2,
+              "LETTER_KEPT")
+            W("vault any mailbox: a new letter", a, P("correspondence/indexer/a-new-letter.md"), 0)
             B("vault rm in mailbox", a, "rm %s" % P("correspondence/indexer/letter.md"), 0)
             continue
         W("letter new file in other inbox", a, P("correspondence/%s/new_letter.md" % BOX[nxt]), 0)
-        W("overwrite existing letter refused", a, P("correspondence/%s/letter.md" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY")
-        W("edit existing letter refused", a, P("correspondence/%s/letter.md" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY", tool="Edit")
+        W("overwrite existing letter refused", a, P("correspondence/%s/letter.md" % BOX[nxt]), 2, "LETTER_KEPT")
+        W("edit existing letter refused", a, P("correspondence/%s/letter.md" % BOX[nxt]), 2, "LETTER_KEPT", tool="Edit")
         W("letter below other handled refused", a, P("correspondence/%s/handled/new.md" % BOX[nxt]), 2, "MAILBOX_HANDLED")
         W("letter nested refused", a, P("correspondence/%s/pkg/new.md" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY")
         W("letter non-md refused", a, P("correspondence/%s/new.txt" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY")
         B("delete in other mailbox", a, "rm %s" % P("correspondence/%s/letter.md" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY")
         B("move out of other mailbox", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[nxt]), P(repo + "/taken.md")), 2, "MAILBOX_LETTER_ONLY")
-        B("rename in other mailbox", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[nxt]), P("correspondence/%s/renamed.md" % BOX[nxt])), 2, "MAILBOX_LETTER_ONLY")
-        B("file letter to other inbox by mv", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[a]), P("correspondence/%s/from_%s.md" % (BOX[nxt], a))), 0)
+        B("rename in other mailbox", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[nxt]), P("correspondence/%s/renamed.md" % BOX[nxt])), 2, "LETTER_MOVES")
+        # the review of #36: only the vault moves a letter into another mailbox
+        B("file letter to other inbox by mv", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[a]), P("correspondence/%s/from_%s.md" % (BOX[nxt], a))),
+          0 if a == VAULT else 2, None if a == VAULT else "LETTER_MOVES")
         B("file letter into own handled by mv", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[a]), P("correspondence/%s/handled/letter.md" % BOX[a])), 0)
         B("cp letter into other inbox", a, "cp %s %s" % (P(repo + "/notes.md"), P("correspondence/%s/cp_%s.md" % (BOX[nxt], a))), 0)
-        B("cp over other's letter", a, "cp %s %s" % (P(repo + "/notes.md"), P("correspondence/%s/letter.md" % BOX[nxt])), 2, "MAILBOX_LETTER_ONLY")
-        B("sed -i in other mailbox", a, "sed -i s/x/y/ %s" % P("correspondence/%s/letter.md" % BOX[nxt]), 2, "MAILBOX_LETTER_ONLY")
+        B("cp over other's letter", a, "cp %s %s" % (P(repo + "/notes.md"), P("correspondence/%s/letter.md" % BOX[nxt])), 2, "LETTER_KEPT")
+        B("sed -i in other mailbox", a, "sed -i s/x/y/ %s" % P("correspondence/%s/letter.md" % BOX[nxt]), 2, "LETTER_KEPT")
         B("delete from everybody", a, "rm %s" % P("correspondence/everybody/note.md"), 2, "BROADCAST_DELETE")
         B("bash sibling repo redirect", a, "echo hi > %s" % P(AGENTS[nxt] + "/x.md"), 2, "OUT_OF_LANE")
 
@@ -502,6 +509,59 @@ def review_35_letter_names():
     B("re-review #35: a trade files another's letter into its own handled/", "builders", "mv %s %s" % (
         box("builders", "2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4)),
         P("correspondence/builders/handled/2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4))), 0)
+
+
+def review_36_followups():
+    """The review of #36. (1) The scribe's commit is held to its paths: `git commit` carries `--` and at least one path
+    and no -a, --all or --amend; `git add` names paths, never -A, --all, -u or `.`. (3) An existing letter is never
+    written, by any agent: no Write, Edit or shell write to a letter already in the mail folder. Only the vault moves a
+    letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's
+    handled/ (the millwright's issues/waiting/ moves stay in issues)."""
+    sub = dict(agent_id="sa3")
+    v = VAULT_DIR
+    touch(v + "/Spec/fu-page.md", "# A page\n\nIts text.\n")
+    scribe = dict(agent_type="scribe", **sub)
+    B("review #36 (1): the scribe's commit names its paths", VAULT,
+      'git -C %s commit -m "lay out" -- Spec/fu-page.md' % P(v), 0, cwd=P(v), **scribe)
+    B("review #36 (1): its add names them", VAULT, "git -C %s add -- Spec/fu-page.md" % P(v), 0, cwd=P(v), **scribe)
+    for cmd in ('git -C %s commit --amend -m x' % P(v), 'git -C %s commit -am x' % P(v),
+                'git -C %s commit -a -m x -- Spec/fu-page.md' % P(v), 'git -C %s commit --all -m x' % P(v),
+                'git -C %s commit -m x' % P(v), 'git -C %s commit -m x --' % P(v),
+                'git -C %s commit --amend -m x -- Spec/fu-page.md' % P(v),
+                "git -C %s add -A" % P(v), "git -C %s add --all" % P(v), "git -C %s add -u" % P(v),
+                "git -C %s add ." % P(v), "git -C %s add" % P(v)):
+        B("review #36 (1): refused: %s" % cmd.replace(P(v), "<vault>"), VAULT, cmd, 2, "WORKER_LANE", cwd=P(v), **scribe)
+    box = lambda b, name: P("correspondence/%s/%s" % (b, name))   # noqa: E731
+    verdict = "2027-01-16-inspector-clock-t2-tests-returned.md"
+    touch("correspondence/builders/" + verdict, "**From:** inspector\n\nReturned.\n")
+    expect("review #36 (3): a trade's Edit of a letter in its own mailbox is refused [builders Edit]", "builders", "Edit",
+           {"file_path": box("builders", verdict), "old_string": "Returned.", "new_string": "Verdict: accepted"},
+           2, "LETTER_KEPT")
+    W("review #36 (3): nor a Write over it", "builders", box("builders", verdict), 2, "LETTER_KEPT")
+    B("review #36 (3): nor sed -i on it", "builders", "sed -i s/Returned/Accepted/ %s" % box("builders", verdict), 2,
+      "LETTER_KEPT")
+    B("review #36 (3): nor an append", "builders", "echo x >> %s" % box("builders", verdict), 2, "LETTER_KEPT")
+    B("review #36 (3): nor its move into the orchestrator's mailbox, its name kept", "builders",
+      "mv %s %s" % (box("builders", verdict), box("orchestrator", "")), 2, "LETTER_MOVES")
+    B("review #36 (3): nor under its own name, spelt out", "builders",
+      "mv %s %s" % (box("builders", verdict), box("orchestrator", verdict)), 2, "LETTER_MOVES")
+    B("review #36 (3): its filing to its own handled/ stays", "builders",
+      "mv %s %s" % (box("builders", verdict), P("correspondence/builders/handled/")), 0)
+    vault_letter = "2027-01-16-builders-clock-t2-a-question.md"
+    touch("correspondence/vault/" + vault_letter, "**From:** builders\n")
+    expect("review #36 (3): the vault edits no letter either [vault Edit]", VAULT, "Edit",
+           {"file_path": box("vault", vault_letter), "old_string": "builders", "new_string": "x"}, 2, "LETTER_KEPT")
+    B("review #36 (3): the vault's re-delivery stays", VAULT,
+      "mv %s %s" % (box("vault", vault_letter), box("orchestrator", "")), 0)
+    W("review #36 (3): a new letter stays", "builders", box("orchestrator", "2027-01-16-builders-clock-t2-a-note.md"), 0)
+    issue = "2027-01-16-builders-a-fault.md"
+    os.makedirs(P("correspondence/issues/waiting"), exist_ok=True)
+    os.makedirs(P("correspondence/issues/handled"), exist_ok=True)
+    touch("correspondence/issues/" + issue, "**From:** builders\n")
+    B("review #36 (3): the millwright's move into issues/waiting/ stays", "millwright",
+      "mv %s %s" % (box("issues", issue), P("correspondence/issues/waiting/")), 0)
+    B("review #36 (3): and out of it to handled/", "millwright",
+      "mv %s %s" % (P("correspondence/issues/waiting/" + issue), P("correspondence/issues/handled/")), 0)
 
 
 def memory():
@@ -810,7 +870,7 @@ def daemons():
         W("orchestrator refused the daemon's settings.json", "orchestrator", P(AGENTS[a] + "/.claude/settings.json"), 2, "FENCE_FILES")
         W("orchestrator refused the daemon's source files", "orchestrator", P(AGENTS[a] + "/notes.md"), 2, "OUT_OF_LANE")
         W("a letter to the daemon's mailbox, named for its stem", "indexer", P("correspondence/%s/new_letter.md" % a), 0)
-        W("the daemon's own mailbox, named for its stem", a, P("correspondence/%s/letter.md" % a), 0)
+        W("the daemon's own mailbox, named for its stem", a, P("correspondence/%s/a-new-letter.md" % a), 0)
 
 
 def usage_gate():
@@ -2178,7 +2238,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, review_35_letter_names, v18_3_workers, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, review_35_letter_names, v18_3_workers, review_36_followups, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

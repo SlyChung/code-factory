@@ -61,6 +61,8 @@ RULES = {
     "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the orchestrator's: every other agent is refused it; `factory floor` is the owner's (v18.2)",
     "HANDLED_MOVES": "nothing is created in a handled/ folder but by the move of a letter already in the mail folder, its name kept: a file there is trusted as a letter already judged (the third review of #35)",
     "WORKER_LANE": "under the vault, the hook input's agent_type decides what a subagent writes: the scribe the vault's pages (its shell the check and the commit of the vault's repository), the mail clerk a new letter signed as the vault and a letter's move to the vault's handled/, any other subagent of the vault nothing (v18.3)",
+    "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
+    "LETTER_MOVES": "only the vault moves a letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's handled/ (the millwright's: within issues) (the review of #36)",
     "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
@@ -369,6 +371,12 @@ class Fence:
                 if op == "delete":
                     raise Refusal("BROADCAST_DELETE", "%s is in the broadcast folder; lane: edit in place only" % real)
                 return
+            # the review of #36: a letter already in the mail folder is never written again, by any agent (a forged
+            # verdict needs no new file: an Edit, a `sed -i` or an append of a real letter would do)
+            if (op in ("write", "modify") and not makes_directory and self.a_letter(raw) and parts[-1].endswith(".md")
+                    and (os.path.lexists(real) or os.path.lexists(literal)) and not os.path.isdir(real)):
+                raise Refusal("LETTER_KEPT", "%s is a letter already in the mail folder; lane missed: none, a letter is "
+                              "never written again; a correction is a new letter of your own" % real)
             if parts[0] == self.own_box or self.all_corr:
                 return
             if len(parts) == 1:
@@ -565,6 +573,8 @@ class Fence:
             return
         scan, writes, unresolved = self.scan_writes(inp)
         for c in scan.commands:
+            if c.name == "git":
+                self.judge_scribe_git(list(c.args))
             if c.name == "factory" and list(c.args[:2]) != ["check", "vault"]:
                 raise Refusal("WORKER_LANE", "`factory %s` is not the scribe's; lane missed: `factory check vault <paths>`"
                               % " ".join(c.args[:2]))
@@ -577,6 +587,34 @@ class Fence:
         if unresolved:
             raise Refusal("WORKER_LANE", "the command writes where the fence cannot read; lane missed: the scribe's shell is "
                           "the check and the commit")
+
+    def judge_scribe_git(self, args):
+        """The review of #36 (1): the scribe's commit is the one exception to "the trade commits, never a subagent"
+        because it names its paths. `git commit` carries `--` and at least one path, and no -a, --all or --amend;
+        `git add` names paths, and no -A, --all, -u, --update or `.`."""
+        i = 0
+        while i < len(args) and args[i].startswith("-"):     # git's own options: -C <dir>, -c <k=v>, --git-dir=...
+            i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree") else 1
+        if i >= len(args) or args[i] not in ("commit", "add"):
+            return
+        verb, rest = args[i], args[i + 1:]
+        lane = ("`git -C <vault> commit -m \"<message>\" -- <paths>`" if verb == "commit" else
+                "`git -C <vault> add -- <paths>`")
+        paths = rest[rest.index("--") + 1:] if "--" in rest else None
+        options = rest[:rest.index("--")] if "--" in rest else rest
+        if verb == "commit":
+            bad = [o for o in options if o in ("--all", "--amend") or (re.match(r"^-[A-Za-z]+$", o) and "a" in o[1:]
+                                                                         and not o.startswith("--"))]
+            if bad or not paths:
+                raise Refusal("WORKER_LANE", "the scribe's commit names its paths after `--`, with no -a, --all or "
+                              "--amend%s; lane missed: %s" % (" (%s)" % " ".join(bad) if bad else "", lane))
+        else:
+            named = paths if paths is not None else [o for o in options if not o.startswith("-")]
+            bad = [o for o in options if o in ("-A", "--all", "-u", "--update", "--no-ignore-removal")] + \
+                  [p for p in (named or []) if p in (".", ":/", "*", "./")]
+            if bad or not named:
+                raise Refusal("WORKER_LANE", "the scribe's add names its paths, with no -A, --all, -u or `.`%s; lane "
+                              "missed: %s" % (" (%s)" % " ".join(bad) if bad else "", lane))
 
     def judge_mail_clerk(self, tool, inp):
         """The mail clerk: a new letter directly in a mailbox, never the owner's (judged after this as the vault's own
@@ -706,6 +744,8 @@ class Fence:
             self.judge_page_bash(a.path, a.operation)
             for dest in (a.move_to or []):
                 self.judge_page_bash(dest, "create")
+            if a.move_to and getattr(self, "kind", None) != "vault":
+                self.judge_letter_move(a)
             if getattr(self, "kind", None) == "millwright" and a.move_to:
                 self.judge_waiting_moves(a)
             self._installing = self.resolve(a.path)[1] if a.note == bs.TABLE_INSTALL else None
@@ -730,6 +770,31 @@ class Fence:
                 for d in (a.move_to or []):
                     if self.resolve(d)[1] not in filed_paths:
                         self.judge_vault_bash(d, "create")
+
+    def judge_letter_move(self, a):
+        """The review of #36: only the vault moves a letter into another mailbox (its re-delivery of a misfiled one).
+        Any other agent's move of a letter leaves the mailbox it is in only for that mailbox's handled/; the
+        millwright's moves into and out of issues/waiting/ stay inside issues."""
+        if not self.a_letter(a.path):
+            return
+        corr = os.path.realpath(self.corr)
+        src = self.resolve(a.path)[1]
+        box = os.path.relpath(src, corr).split(os.sep)
+        if box[0] == self.runs:
+            return                                  # the run-request queue keeps its own rules (RUNS, withdrawals)
+        for dest in a.move_to:
+            real = self.resolve(dest)[1]
+            landing = os.path.join(real, os.path.basename(src)) if os.path.isdir(real) or dest.endswith("/") else real
+            parts = os.path.relpath(landing, corr).split(os.sep) if self.under(landing, corr) else None
+            if parts is None:
+                continue                            # out of the mail folder: the lanes judge it as before
+            to_handled = len(parts) == 3 and parts[1] == self.handled
+            in_issues = parts[0] == ISSUES == box[0] and len(parts) == 3 and parts[1] == "waiting"
+            if parts[0] != box[0] or not (to_handled or in_issues):
+                raise Refusal("LETTER_MOVES", "%s would move %s's letter to %s; lane missed: a letter leaves its mailbox "
+                              "only for %s/%s/%s/ (`mv %s %s/%s/%s/`); only the vault re-delivers a letter to another "
+                              "mailbox" % (src, box[0], landing, self.corr, box[0], self.handled, src, self.corr, box[0],
+                                           self.handled))
 
     # ---------------------------------------------------------------- v17.4 (K3): issues/waiting/
     def judge_waiting(self, real, literal, op, makes_directory, parts):
