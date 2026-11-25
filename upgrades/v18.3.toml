@@ -1,0 +1,44 @@
+# What the millwright installs inside v18.3's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). The vault gains two workers that write and file in their own lanes: the scribe and the
+# mail clerk. Its charter (the Subagents rules) arrives with the kit, read through its one import; the two
+# definitions are copied from the kit with the model in force; the settings' two allow lines come from
+# `factory apply settings`. Agents by type only.
+release = "v18.3"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "the vault reads its charter (it decides; its workers read, write and file) through its one import"
+agents = "type:vault"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the vault's scribe: writes the pages its brief names, checks and commits them, on sonnet"
+agents = "type:vault"
+path = "{dir}/.claude/agents/scribe.md"
+check = "same_as"
+expect = "agents/vault/scribe.md"
+
+[[change]]
+what = "the vault's mail clerk: digests, files and places letters, on haiku"
+agents = "type:vault"
+path = "{dir}/.claude/agents/mail-clerk.md"
+check = "same_as"
+expect = "agents/vault/mail-clerk.md"
+
+[[change]]
+what = "the vault's settings allow its scribe (factory apply settings)"
+agents = "type:vault"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = '"Agent(scribe)"'
+
+[[change]]
+what = "the vault's settings allow its mail clerk (factory apply settings)"
+agents = "type:vault"
+path = "{dir}/.claude/settings.json"
+check = "contains"
+expect = '"Agent(mail-clerk)"'

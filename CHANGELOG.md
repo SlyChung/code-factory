@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v18.3 | at the tag | The vault decides, and disposable workers do the reading, writing and filing | roles | proposed |
 | v18.2 | at the tag | The kit holds the stages and the board's task states, and the orchestrator runs per task | kit | proposed |
 | v18.1 | at the tag | An install the millwright can finish, and the owner never fixes by hand | kit | proposed |
 | v18 | at the tag | The release the first factory installs, carrying v17.1 to v17.11 | kit | proposed |
@@ -49,6 +50,76 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v18.3
+
+**v18.3: the vault decides, and disposable workers do the reading, writing and filing.** From claude_code_dev's V18.3
+brief. The vault's cost is its context, re-read on every call on the most expensive model, and every page it writes
+and letter it files stays in it. A subagent keeps its tool calls out of its parent's context: only its result comes
+back. v17.6 used that for reading; this release uses it for writing and filing. The vault stays one standing session
+on its model. Every fact about subagents here was checked against Claude Code's documentation, not memory.
+
+### What changed
+
+- **Two workers ship with the vault's type** (`agents/vault/scribe.md`, `agents/vault/mail-clerk.md`). Each starts
+  without the vault's rules page (`omitClaudeMd`), has a fixed model, a turn limit, only the tools its job needs, and
+  ends when it reports:
+  - **the scribe** (sonnet) writes or edits the pages and board notes its brief names, from the words the brief
+    gives; runs `factory check vault` on them; commits those paths when the check passes; ends with the paths it
+    changed, the check's own line and the commit;
+  - **the mail clerk** (haiku) digests the vault's inbox (one line per letter: sender, what it asks for, the task,
+    a gist of two lines at most, no personal-data value), files the letters named, places a letter whose whole text
+    the brief gives, and pokes its reader; it says whether the poke went.
+  The vault's settings allow both and still deny a fork, a named model and every built-in type; `subagent_models`
+  reaches each.
+- **The fence gives each worker its own lane** (rule `WORKER_LANE`). Under the vault, the hook input's `agent_type`
+  decides: the scribe writes the vault's pages (never the mail folder, never a task note's kit-owned parts) and its
+  shell only commits the vault's repository; the mail clerk places a new letter signed as the vault (never the
+  owner's mailbox, never a page, never an edit of a letter) and its shell only files a letter to the vault's
+  `handled/`; the readers write nothing, as before; **any other subagent of the vault writes nothing** (it was held
+  as the vault until now). A trade's subagents keep their crew's lanes. The scanner is unchanged.
+- **The vault's charter keeps the words and hands over the rest:** every requirement sentence, decision, ruling and
+  letter's text is the vault's, word for word, written into the brief; layout, moving text, links, marking built,
+  front matter, filing and long reads go to a worker; a worker's "done" is a claim until its check line is in the
+  result. How to brief each worker, with a worked example each and what to do with a dirty tree:
+  `method/vault-workers.md` (not read at start). The scribe's commit is the one exception to "The trade commits,
+  never a subagent".
+- **The vault's work on Efficiency,** beside tokens per task done, per day: its own calls by kind, its context
+  (median and largest), weighted tokens by the vault and each worker type, and workers sent, with the scribes that
+  ended without a check line. From what the plugin already sends; nothing new leaves it.
+- **From the third review of SlyChung/code-factory#35, before any install of v18.2's floor:** nothing is created in a
+  `handled/` folder but by the move of a letter already in the mail folder (rule `HANDLED_MOVES`), so a forged letter
+  cannot be laid there and moved on; a task handed to a running orchestrator says "The kit hands you …"; OPEN.md's
+  v18.2 entry is Q27.
+
+### What the vault will notice
+
+At its next restart: two more workers it can send, and its "Subagents" rules (`method/vault-workers.md` when it sends
+one). A subagent of its own it names nowhere is refused every write. Nothing it is doing now breaks: it keeps every
+lane it has.
+
+### What no hook enforces
+
+- **One scribe at a time:** the fence cannot see two scribes at once; the vault's charter carries the rule.
+- **The vault's words placed unchanged:** the fence sees a page written, not whose words are in it. The scribe's
+  definition and the vault's charter carry the rule, and the vault reads the result's check line.
+- **A mail clerk's poke** goes by `SendMessage`; the documentation does not say a subagent can reach another session,
+  so the clerk says whether the poke went, and the vault sends it if not.
+
+### Defaults one edit can undo
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `subagent_models`, `scribe` | `sonnet` | the scribe's model (the definition's `model:` line) |
+| `subagent_models`, `mail-clerk` | `haiku` | the mail clerk's model |
+| the scribe's `maxTurns: 40` | 40 | its turn limit, in `agents/vault/scribe.md`; at the limit it returns what it has |
+| the mail clerk's `maxTurns: 30` | 30 | its turn limit, in `agents/vault/mail-clerk.md` |
+
+### Upgrading
+
+1. `factory apply kit v18.3`: the vault's charter arrives with the kit; the window installs the two definitions and
+   the settings' two allow lines (`upgrades/v18.3.toml`); `factory verify`.
+2. Then restart the vault: the workers arrive at its next start.
 
 ## v18.2
 

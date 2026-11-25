@@ -594,7 +594,7 @@ From `main` after v18.2 merged (#35). Subagent facts from Claude Code's document
 - [x] K2 · The fence gives each worker its own lane; any other subagent of the vault none; a trade's unchanged.
 - [x] K3 · The vault's charter keeps the words and hands over the rest; `method/vault-workers.md`.
 - [x] K4 · The vault's numbers on Efficiency, from events the plugin already sends.
-- [ ] Release: the CHANGELOG's v18.3 entry, `upgrades/v18.3.toml`, `factory.toml.md`.
+- [x] Release: the CHANGELOG's v18.3 entry, `upgrades/v18.3.toml`, `factory.toml.md`.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
