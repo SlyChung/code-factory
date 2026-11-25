@@ -805,7 +805,9 @@ def runs_pass(config, now):
     fleetruns.ensure_withdrawn(config)
     out = [(old, "withdrawn, superseded by %s" % new) for old, new in fleetruns.supersede(config, now=now)]
     # review of #31 (item 5): what a request withdrawn with no replacement holds is told, once
-    return out + [(rid, "its held requests told") for rid, _ in fleetruns.tell_withdrawn(config, now=now)]
+    out += [(rid, "its held requests told") for rid, _ in fleetruns.tell_withdrawn(config, now=now)]
+    import standing
+    return out + standing.unasked_pass(config, now)          # v18.4 (K2): what an open rerun window covers
 
 
 def main(argv):

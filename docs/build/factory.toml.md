@@ -273,6 +273,8 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 | Key | Default | Notes |
 | --- | --- | --- |
 | `auto_deny_invalid` | true | An invalid run request, untouched for 10 seconds, is denied with its problem and fix when the console or `factory runs --list` reads it, its letter filed as any denial's, logged as `factory deny (auto)`. False: the console keeps it and pre-fills the same reason in the Deny prompt. A valid request is never denied on its own. |
+| `rerun_minutes` | 60 | v18.4: after a clean run, `factory run <id> --again` (or yes to the console's question) allows the same block again for this long: a new request from the same sender with the same block, folder and user, byte for byte, runs at the watcher's next pass, unasked, and its letter says so. Never for a block that calls sudo or runs as anyone but the owner's own user. |
+| `rerun_max` | 10 | v18.4: a rerun window closes after this many runs, at `rerun_minutes`, or at its first non-zero exit, whichever comes first. |
 
 ## `[fresh]` (`factory fresh`, v16.7; v17.8 by type)
 

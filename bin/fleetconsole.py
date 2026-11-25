@@ -631,10 +631,11 @@ def key_name(curses, code):
     return None
 
 
-def run_shown(config, e, shown_print):
+def run_shown(config, e, shown_print, got=None):
     """Run the request whose preview was shown with fingerprint shown_print, through fleetruns.execute. The file is
     parsed again here, so nothing runs unless the bytes just parsed are the ones shown: execute then reads them once
-    more before anything starts, as `factory run` does. Refuses (fleetlib.refuse) when it is gone or changed."""
+    more before anything starts, as `factory run` does. Refuses (fleetlib.refuse) when it is gone or changed. got: a
+    list the request it ran is appended to (v18.4: the rerun window's question)."""
     import fleetlib
     import fleetruns
     if e is None:
@@ -646,6 +647,8 @@ def run_shown(config, e, shown_print):
     if fleetruns.fingerprint(req["raw"]) != shown_print:
         fleetlib.refuse("%s changed since it was shown (fingerprint %s); nothing ran. Open it again"
                         % (fleetruns.shown(e["id"]), shown_print))
+    if got is not None:
+        got.append(req)
     return fleetruns.execute(config, req, e["path"], shown_print)
 
 
@@ -738,8 +741,16 @@ def carry_out(config, st, action, leave, back, wait, ask=terminal_ask):
     leave()
     status = "ok"
     try:
-        code = run_shown(config, e, action[2])
+        got = []
+        code = run_shown(config, e, action[2], got)
         st.message = fleetruns.shown("ran %s, exit %d" % (rid, code))
+        import standing                       # v18.4 (K2): a clean run may be allowed again, for a while
+        if code == 0 and got and not standing.never(got[0]) and ask(
+                "Allow this exact block again for %d minutes, up to %d runs, unasked?"
+                % (config.runs["rerun_minutes"], config.runs["rerun_max"])):
+            line = standing.offer(config, got[0], code)
+            print(line)
+            st.message += "; " + line
     except fleetlib.Refused as refusal:
         print("not run: %s" % fleetruns.shown(refusal))
         st.message, status = fleetruns.shown("not run: %s" % refusal), "refused: %s" % refusal

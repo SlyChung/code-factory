@@ -175,6 +175,10 @@ DEFAULTS = {
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     "runs": {
         "auto_deny_invalid": True,
+        # v18.4 (K2): after a clean run the owner may allow the same block again, unasked, for rerun_minutes or
+        # rerun_max runs, whichever comes first (the first non-zero exit closes it too)
+        "rerun_minutes": 60,
+        "rerun_max": 10,
     },
 }
 
@@ -308,6 +312,9 @@ class Config:
         self.runs = self.section(data, "runs")
         if not isinstance(self.runs.get("auto_deny_invalid"), bool):
             raise ConfigError("%s: runs.auto_deny_invalid is true or false" % self.path)
+        for key, lo, hi in (("rerun_minutes", 1, 1440), ("rerun_max", 1, 1000)):    # v18.4 (K2)
+            if type(self.runs.get(key)) is not int or not lo <= self.runs[key] <= hi:
+                raise ConfigError("%s: runs.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
         self.mailroom = self.section(data, "mailroom")
         self.mailroom.setdefault("senders", [self.owner_mailbox, "claude_*"])
         self.mailroom.setdefault("poke_skip", list(self.mailroom["senders"]))

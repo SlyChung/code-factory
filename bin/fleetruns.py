@@ -865,8 +865,9 @@ def visible(text):
 
 # ---------------------------------------------------------------- the result
 
-def file_result(config, req_or_sender, verdict, log=None, output=None):
-    """The result letter to the sender (and to notify), poked with its path only. -> the lines to print."""
+def file_result(config, req_or_sender, verdict, log=None, output=None, ran_by=None):
+    """The result letter to the sender (and to notify), poked with its path only. ran_by (v18.4): what ran it unasked,
+    said in the letter. -> the lines to print."""
     import fleetagent
     import mailnames
     if isinstance(req_or_sender, dict):
@@ -886,6 +887,9 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
         lines.append("**Log:** `%s`" % log)
     if output:
         lines.append("**Output:** `%s`" % output)
+    if ran_by:                                # v18.4 (K2, K1): nobody read it this time; the owner allowed it before
+        lines.append("")
+        lines.append("This ran by %s, unasked: the owner allowed it before, and nobody read it this time." % shown(ran_by))
     ask, step = next_step(verdict, task)
     failed = not re.match(r"ran, exit 0$", verdict.split("\n")[0])
     held = held_after(config, rid) if failed else []
@@ -1316,8 +1320,11 @@ def ask(question):
 def run_body(argv, ctx):
     if len(argv) == 2 and argv[1] == "--chain" or len(argv) == 2 and argv[0] == "--batch":
         return run_many(argv, ctx)            # v17.10 (K3)
+    again = len(argv) == 2 and argv[1] == "--again"     # v18.4 (K2): and allow this exact block again for a while
+    if again:
+        argv = argv[:1]
     if len(argv) != 1:
-        lib().refuse("usage: factory run <R-n|id> [--chain]  |  factory run --batch <name>")
+        lib().refuse("usage: factory run <R-n|id> [--chain | --again]  |  factory run --batch <name>")
     config = lib().config()
     rid, path = resolve(config, argv[0])
     try:
@@ -1335,8 +1342,11 @@ def run_body(argv, ctx):
     sys.stdout.flush()
     if not ask("Run it?"):
         lib().refuse("not run: the request stays in the queue")
-    execute(config, req, path, shown_print)
+    code = execute(config, req, path, shown_print)
     ctx.commit = shown_print
+    if again:
+        import standing
+        print(shown(standing.offer(config, req, code)))
 
 
 def run_many(argv, ctx):
@@ -1392,11 +1402,13 @@ def closing_line(config, what, ran, total, stopped, members):
             ("; now held: %s" % ", ".join(held) if held else ""))
 
 
-def execute(config, req, path, shown_print):
+def execute(config, req, path, shown_print, ran_by=None):
     """Run a request the owner was shown with fingerprint shown_print, as `factory run` and the console both do (v13: one
     way to run a request). The file is read again first and nothing runs if a byte changed. The block runs in the
     ordinary terminal, its output there and in the log; then the named output, the verdict, the move to handled/ and the
-    result letter. Refuses (fleetlib.refuse) when the file changed or the run was interrupted. -> the exit code."""
+    result letter. Refuses (fleetlib.refuse) when the file changed or the run was interrupted. ran_by (v18.4): what runs
+    it without the owner (a rerun window, a standing approval), written as the verdict's By: and said in the letter.
+    -> the exit code."""
     f, rid = req["fields"], req["id"]
     held = held_refusal(config, req, rid)     # v17.10 (K2): nothing runs before what it is after
     if held:
@@ -1447,8 +1459,8 @@ def execute(config, req, path, shown_print):
             if done.returncode != 0:
                 handle.close()
                 verdict = "not run: its check exited %d" % done.returncode
-                dest = close(config, rid, verdict, shown_print, src=claimed)
-                printed = file_result(config, req, verdict, log=log)
+                dest = close(config, rid, verdict, shown_print, src=claimed, by=ran_by)
+                printed = file_result(config, req, verdict, log=log, ran_by=ran_by)
                 note_letters(dest, printed)
                 for line in printed:
                     print(line)
@@ -1479,8 +1491,8 @@ def execute(config, req, path, shown_print):
         output = write_output(config, f["output"], "".join(captured))
         print("output written to %s" % output)
     verdict = "ran, exit %d" % code
-    dest = close(config, rid, verdict, shown_print, src=claimed)
-    printed = file_result(config, req, verdict, log=log, output=output)
+    dest = close(config, rid, verdict, shown_print, src=claimed, by=ran_by)
+    printed = file_result(config, req, verdict, log=log, output=output, ran_by=ran_by)
     note_letters(dest, printed)
     for line in printed:
         print(line)
