@@ -162,6 +162,16 @@ DEFAULTS = {
         # the project's time zone (HH:MM)
         "morning": "08:00",
     },
+    # v18.2: the kit holds the floor: the floor pass moves work orders' stages on typed letters (Part A); an order whose
+    # stage has not moved in stall_hours gets one poke, then a line on Health (K4); the orchestrator on demand: stopped
+    # after orchestrator_idle_minutes idle with nothing left to it, Health told after grounding_hours started and silent
+    # (Part B)
+    "floor": {
+        "enabled": True,
+        "stall_hours": 24,
+        "orchestrator_idle_minutes": 10,
+        "grounding_hours": 2,
+    },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     "runs": {
         "auto_deny_invalid": True,
@@ -384,7 +394,13 @@ class Config:
             if not isinstance(subs, dict) or any(k not in names or v not in SUBAGENT_MODELS for k, v in subs.items()):
                 raise ConfigError("%s: agents.%s.subagent_models is not a table of a %s's subagents (%s) to a model (%s)"
                                   % (self.path, stem, kind, ", ".join(names) or "it has none", ", ".join(SUBAGENT_MODELS)))
+            # v18.2 (K7): the orchestrator runs on demand, started per task by the floor pass; `standing = true` keeps it
+            # a standing session. Every other agent is standing.
+            standing = entry.get("standing", kind != "orchestrator")
+            if not isinstance(standing, bool):
+                raise ConfigError("%s: agents.%s.standing is true or false" % (self.path, stem))
             self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also), subagent_models=dict(subs),
+                                     standing=standing,
                                      kind=entry.get("kind", kind), aliases=list(aliases),
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=context,
@@ -429,6 +445,13 @@ class Config:
             self.idle_compaction_types[kind] = self.idle_compaction_table(table, "idle_compaction.%s" % kind)
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
+        self.floor = self.section(data, "floor")             # v18.2
+        if not isinstance(self.floor.get("enabled"), bool):
+            raise ConfigError("%s: floor.enabled is true or false" % self.path)
+        for key in ("stall_hours", "orchestrator_idle_minutes", "grounding_hours"):
+            v = self.floor.get(key)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+                raise ConfigError("%s: floor.%s is a number above 0" % (self.path, key))
         self.watch = self.section(data, "watch")             # v16.8 (K1)
         w = self.watch
         for key in ("mail_enabled", "open_enabled"):
@@ -521,6 +544,10 @@ class Config:
         """An absolute path for a setting: relative to project.root unless absolute; ~ and $VARS expand."""
         expanded = os.path.expanduser(os.path.expandvars(path))
         return os.path.normpath(expanded if os.path.isabs(expanded) else os.path.join(self.root, expanded))
+
+    def on_demand(self):
+        """v18.2 (K7): the agents the floor pass starts and stops (not standing), while the pass is on."""
+        return [s for s, a in self.agents.items() if not a.get("standing", True)] if self.floor.get("enabled") else []
 
     def session(self, stem):
         """The tmux session (and `claude -n` name) of an agent: launcher.session_prefix + stem."""

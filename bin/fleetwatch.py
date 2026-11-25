@@ -17,14 +17,15 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
           notes' file times, poke an idle orchestrator, "open, unclaimed: clock-t45, clock-t46"; again only after
           watch.open_minutes. One line {kind: open, agent, tasks, t}.
 
-  The order (v18, K2): every 60 s the fresh pass; every 2 minutes, after it, fresh, then runs, mail, open and morning;
+  The order (v18, K2; v18.2: the floor pass, which files what it acts on before the mail pass would poke about it):
+  every 60 s the fresh pass; every 2 minutes, after it, fresh, then runs, floor, mail, open and morning;
   the notice batch, the stuck report and the roll call close the mail pass. So a fresh start is decided before the
   notice batch, and a restart counts as an agent's notice batch (v17.8). v17.9's idle compaction is Claude Code's
   own setting, apart from this loop: the fresh pass, when on, restarts a long-lived agent first; the millwright,
   never in it, compacts by its setting alone.
 
     factory watch                        the loop (`factory up` starts it)
-    factory watch --once                 one turn of the loop: the fresh, runs, mail, open and morning passes, each
+    factory watch --once                 one turn of the loop: the fresh, runs, floor, mail, open and morning passes, each
                                          outcome printed
     factory watch --once --dry-run       what the fresh pass would do; nothing changes, mail and open not run
 """
@@ -583,7 +584,10 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
         elif e.get("kind") == "stuck":
             stuck.add(key)
     out = []
+    on_demand = config.on_demand()
     for stem in config.agents:
+        if stem in on_demand and not running(stem):   # v18.2 (K8): stopped on demand: the floor starts it for its mail
+            continue
         no_lane(config, stem, lanes.get(stem), st["lanes"].get(stem), running, now)
         if stem in st["down"] and running(stem):
             record(config, {"kind": "up", "agent": stem, "t": now})
@@ -766,7 +770,7 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     """One open-task pass. -> [(orchestrator, outcome)]."""
     w = config.watch
     orch = next((s for s, a in config.agents.items() if a["type"] == "orchestrator"), None)
-    if not w["open_enabled"] or orch is None:
+    if not w["open_enabled"] or orch is None or orch in config.on_demand():   # v18.2 (K7): the floor hands it tasks
         return []
     lanes, poke, running, gate_shut = defaults(config, lanes, poke, running, gate_shut, now)
     if gate_shut():
@@ -787,6 +791,12 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     poke(orch, line)
     record(config, {"kind": "open", "agent": orch, "tasks": due, "t": now})
     return [(orch, "poked: " + line)]
+
+
+def floor_pass(config, now):
+    """v18.2 (K2): the kit holds the floor: work orders' stages moved on typed letters (bin/floor.py)."""
+    import floor
+    return floor.floor_pass(config, now) + floor.orchestrator_pass(config, now)    # v18.2 (K7): then the orchestrator
 
 
 def runs_pass(config, now):
@@ -816,7 +826,7 @@ def main(argv):
         if dry:
             print("mail and open passes: no dry run, not run")
             return 0
-        for name, done in (("runs", runs_pass(config, now)), ("mail", mail_pass(config, now)),
+        for name, done in (("runs", runs_pass(config, now)), ("floor", floor_pass(config, now)), ("mail", mail_pass(config, now)),
                            ("open", open_pass(config, now)), ("morning", morning_pass(config, now))):
             for stem, outcome in done:
                 print("%-6s %-14s %s" % (name, stem, outcome))
@@ -833,7 +843,7 @@ def main(argv):
                         print("%s fresh %-14s %s" % (time.strftime("%H:%M"), stem, outcome), flush=True)
                 if now - last_mail >= every:
                     last_mail = now
-                    for name, done in (("runs", runs_pass(config, now)), ("mail", mail_pass(config, now)),
+                    for name, done in (("runs", runs_pass(config, now)), ("floor", floor_pass(config, now)), ("mail", mail_pass(config, now)),
                                        ("open", open_pass(config, now)), ("morning", morning_pass(config, now))):
                         for stem, outcome in done:
                             if not outcome.startswith("not:"):

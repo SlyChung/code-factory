@@ -403,10 +403,96 @@ def v18_1_window_upkeep():
               "The builders' own notes; see @/some/file for more.", 2, "RULES_UPKEEP")
     below("review #34: an address with an @ in it is no import", "builders", "The builders' own notes (mail a@b.example).", 0)
     below("review #34: an @ inside a code span is no import", "builders", "The builders' own notes, `@/some/file`.", 0)
+    below("#34's follow-up 2: an @ inside a tilde fence is no import", "builders",
+          "The builders' own notes.\n\n~~~\nsee @/some/file\n~~~", 0)
     # v18.1 (K4): the read-back is the millwright's; it changes nothing, and every other agent is refused it
     B("v18.1 window check: the millwright reads its window back", m, "factory window check", 0)
     for agent in ("builders", "orchestrator", "vault", "inspector"):
         B("v18.1 window check: refused to %s" % agent, agent, "factory window check", 2, "WINDOW_CHECK")
+
+
+
+def v18_2_orders():
+    """v18.2 (K1): the kit issues work-order numbers; `factory order` is the orchestrator's alone."""
+    B("v18.2 orders: the orchestrator takes a number", "orchestrator", "factory order new clock-t2 builders", 0)
+    for agent in ("builders", "vault", "inspector", "millwright"):
+        B("v18.2 orders: refused to %s" % agent, agent, "factory order new clock-t2 builders", 2, "ORDERS")
+
+
+def v18_2_task_note():
+    """v18.2 (K3.4): the kit writes a task note's `state`, `orders`, `holds` and log; the fence refuses the vault a change
+    to those four parts of an existing note, reading the new text as the gate does. A new note is the vault's."""
+    V18_2_TASK = V14_TASK.replace("state: %(state)s\n", "state: %(state)s\norders: [%(orders)s]\nholds: []\n") + \
+        "\n## Log\n\n- 11-12 open\n- 11-13 claimed; orders %(orders)s\n"
+    v = VAULT_DIR
+    t = v + "/Board/Tasks/bell-g1/bell-t5.md"
+    three = "wo-%d" % 3
+    note = lambda state="claimed", orders="wo-%d" % 3: V18_2_TASK % {"t": "bell-t5", "g": "bell-g1", "block": "bell-rings",
+                                                                       "state": state, "what": "rings", "orders": orders}
+    touch(t, note())
+
+    def edit(name, old, new, code, rule=None):
+        expect(name + " [vault Edit]", VAULT, "Edit", {"file_path": P(t), "old_string": old, "new_string": new}, code, rule)
+
+    def write(name, text, code, rule=None, path=t):
+        expect(name + " [vault Write]", VAULT, "Write", {"file_path": P(path), "content": text}, code, rule)
+
+    edit("v18.2 task note: the vault edits a requirement", "as its section says.", "as its section says, loudly.", 0)
+    edit("v18.2 task note: the vault never moves the state", "state: claimed", "state: done", 2, "TASK_NOTE")
+    write("v18.2 task note: nor by a Write", note(state="proposed done"), 2, "TASK_NOTE")
+    edit("v18.2 task note: nor the orders", "orders: [%s]" % three, "orders: [%s, %s]" % (three, "wo-%d" % 4), 2, "TASK_NOTE")
+    edit("v18.2 task note: nor the holds", "holds: []", 'holds: ["[[a-letter]]"]', 2, "TASK_NOTE")
+    edit("v18.2 task note: nor a line of the log", "- 11-13 claimed; orders %s\n" % three, "- 11-13 claimed; orders %s\n- 11-14 held\n" % three,
+         2, "TASK_NOTE")
+    write("v18.2 task note: a note the fence cannot parse is refused", "no front matter at all\n", 2, "TASK_NOTE")
+    write("v18.2 task note: a new note is the vault's to write", note(state="planned", orders=""), 0,
+          path=v + "/Board/Tasks/bell-g1/bell-t6.md")
+    touch(t, note(state="planned", orders=""))
+    edit("v18.2 task note: planned to open stays the vault's where the kit cannot read it", "state: planned", "state: open", 0)
+    touch(t, note(state="open", orders="").replace("component: store", "component: vault"))
+    edit("v18.2 task note: a chore is the vault's own to claim", "state: open", "state: claimed", 0)
+    edit("v18.2 task note: and to log", "- 11-12 open\n", "- 11-12 open\n- 11-13 claimed\n", 0)
+    os.remove(P(t))
+
+
+def review_35_letter_names():
+    """The review of #35 (item 1): a letter's name says who wrote it, and the floor pass reads it so. The fence refuses
+    a new letter whose name parses to a sender that is not the writer's own stem, `factory` included; a name that does
+    not parse stays as before, and a letter moved (filed or re-delivered) keeps its name."""
+    box = lambda b, name: P("correspondence/%s/%s" % (b, name))   # noqa: E731
+    W("review #35: a trade's letter in its own name", "builders", box("orchestrator", "2027-01-15-builders-clock-t2-a-question.md"), 0)
+    W("review #35: a trade's letter named for the inspector is refused", "builders",
+      box("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER")
+    W("review #35: nor for the kit", "builders", box("inspector", "2027-01-15-factory-clock-t2-inspection.md"), 2, "LETTER_SENDER")
+    W("review #35: nor for another trade", "builders",
+      box("orchestrator", "2027-01-15-readers-clock-t2-%s-done-tests.md" % ("wo-%d" % 1)), 2, "LETTER_SENDER")
+    W("review #35: nor in its own mailbox", "builders", box("builders", "2027-01-15-inspector-clock-t2-note.md"), 2, "LETTER_SENDER")
+    B("review #35: by a shell write too", "builders",
+      "echo x > %s" % box("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER")
+    W("review #35: the inspector's verdict in its own name", "inspector",
+      box("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 0)
+    W("review #35: a name that does not parse is as before", "builders", box("orchestrator", "notes.md"), 0)
+    touch("correspondence/vault/2027-01-15-builders-clock-t2-misfiled.md", "x")
+    B("review #35: the vault moves a letter, its name kept", "vault", "mv %s %s" % (
+        box("vault", "2027-01-15-builders-clock-t2-misfiled.md"), box("orchestrator", "")), 0)
+    # the re-review of #35 (A): a move keeps a letter's name only when its source is a letter already in the mail
+    # folder (a mailbox or its handled/); a file written anywhere else and moved in under a forged name is a new letter
+    forged = "2027-01-15-inspector-clock-t2-tests-accepted.md"
+    touch("builders/" + forged, "**From:** inspector\n")
+    B("re-review #35: a forged verdict moved in from the trade's own repository is refused", "builders",
+      "mv %s %s" % (P("builders/" + forged), box("orchestrator", forged)), 2, "LETTER_SENDER")
+    B("re-review #35: nor into the mailbox folder, the name kept (refused, whichever rule)", "builders",
+      "mv %s %s" % (P("builders/" + forged), box("orchestrator", "")), 2)
+    B("re-review #35: nor by git mv", "builders",
+      "git mv %s %s" % (P("builders/" + forged), box("orchestrator", forged)), 2, "LETTER_SENDER")
+    kit_named = "2027-01-15-factory-clock-t2-inspection.md"
+    touch("builders/" + kit_named, "**From:** factory\n")
+    B("re-review #35: nor a letter named for the kit", "builders",
+      "mv %s %s" % (P("builders/" + kit_named), box("inspector", kit_named)), 2, "LETTER_SENDER")
+    touch("correspondence/builders/2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4), "x")
+    B("re-review #35: a trade files another's letter into its own handled/", "builders", "mv %s %s" % (
+        box("builders", "2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4)),
+        P("correspondence/builders/handled/2027-01-15-orchestrator-clock-t2-%s-the-store.md" % ("wo-%d" % 4))), 0)
 
 
 def memory():
@@ -2024,7 +2110,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, review_35_letter_names, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

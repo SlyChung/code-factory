@@ -122,6 +122,39 @@ class Verify(T.Kit):
         self.assertNotIn("letter to", out, "no second letter, no second poke")
         self.assertIn("already told of these lines", out)
 
+    def test_a_passing_verify_clears_what_the_millwright_was_told(self):
+        # #34's follow-up 1: fail, pass, fail on the same lines in the same release: two letters
+        import json
+        self.kit_cmd("v2", "--yes")
+        self.kit_cmd("verify")
+        with open(self.P("_tools/fleet/update-window.json")) as h:
+            window = h.read()
+        code = ("import json, sys; sys.path[:0] = [%r, %r]\nimport factory_config, fleetkit\n"
+                "print(fleetkit.placeholders(factory_config.load(%r), 'keeper')['hooks'])"
+                % (os.path.join(self.kit, "bin"), os.path.join(self.kit, "hooks"), self.toml))
+        hooks = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip()
+        self.assertTrue(hooks)
+        made = []
+        for stem in ("builders", "readers"):
+            with open(self.P("%s/CLAUDE.md" % stem), "w") as h:
+                h.write("@%s/%s.md\n" % (self.P("vault/_roots"), stem))
+            made.append(self.P("%s/CLAUDE.md" % stem))
+        os.makedirs(self.P("vault/.claude"), exist_ok=True)
+        with open(self.P("vault/.claude/settings.json"), "w") as h:
+            json.dump({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "%s/drain_inbox/drain-inbox.sh keeper" % hooks}]}]}}, h)
+        made.append(self.P("vault/.claude/settings.json"))
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, "\n".join(l for l in out.splitlines() if "FAIL" in l) or out[-1500:])
+        self.assertFalse(os.path.exists(self.P("_tools/fleet/verify-told.json")), "a pass clears it")
+        for path in made:                                     # the same lines fail again, inside a new window
+            os.remove(path)
+        with open(self.P("_tools/fleet/update-window.json"), "w") as h:
+            h.write(window)
+        code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 1, out)
+        box = self.P("correspondence/issues")
+        self.assertEqual(len([n for n in os.listdir(box) if "verify" in n]), 2, os.listdir(box))
+
     def test_the_read_back_prints_the_lines_and_writes_nothing(self):
         code, out = self.kit_cmd("v2", "--yes")
         self.assertEqual(code, 0, out)

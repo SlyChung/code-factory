@@ -4,7 +4,10 @@
 **Date:** YYYY-MM-DD HH:MM ±HH:MM
 **Subject:** Done: wo-N, one line on what landed
 **Asking for:** awareness, no action
-**Task:** the task's ID, and which stage: tests or code
+**Task:** the task's ID
+**Order:** wo-N
+**Stage:** tests | code
+**Commit:** the commit this stage ends on, at its short hash
 
 **Repository:** {{dir}}
 **Branch:** main
@@ -24,5 +27,7 @@ the requirement's terms.
 **Now stale in the documented picture:** unknown, or the page and the claim.
 **Choices I made:** one line each, for anything one edit can undo.
 
-<!-- File this in the orchestrator's mailbox, then poke it. Name it
+<!-- Keep exactly one of the two values on the Stage line, and the order and commit as they are: the kit reads the
+     three lines as they stand and moves the order's stage on them (v18.2); a value it cannot read is a finding on
+     Health, never a guess. File this in the orchestrator's mailbox, then poke it. Name it
      YYYY-MM-DD-{{stem}}-<task>-wo-N-done.md, or -commits.md for several. 400 words at most. -->

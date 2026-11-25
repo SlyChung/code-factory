@@ -247,7 +247,11 @@ def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wa
     wait_for_note = wait_for_note or globals()["wait_for_note"]
     running = running or (lambda stem: is_running(config, stem))
     out = []
+    on_demand = config.on_demand()
     for stem in agents(config):
+        if stem in on_demand:                # v18.2 (K7): started fresh per task; stopped by the floor pass, never restarted
+            out.append((stem, "not: on demand, no handoff note: the floor pass stops it"))
+            continue
         lane = lanes.get(stem)
         why = ("silent, waiting for it to answer a probe" if stem in (silent or ()) else None) or \
             blocker(config, stem, lane, now) or (None if running(stem) else "its session is not running")

@@ -27,6 +27,10 @@ INSPECTOR = '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n\n[age
 
 
 class Core(F.Fresh):
+    def write_config(self, extra=""):
+        super().write_config(extra)
+        self.standing()           # v18.2 (K7): the fresh pass restarts a standing orchestrator; on demand, never
+
     def setUp(self):
         super().setUp()
         for d in ("inspector", "kit", "mail/keeper", "mail/orchestrator", "mail/inspector", "mail/issues"):

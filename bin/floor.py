@@ -1,0 +1,1318 @@
+"""floor.py -- v18.2 (Part A): the kit holds the floor. Standard library only.
+
+K1  One record of every work order and its stage, kept by the kit outside the vault, where no agent writes
+    (<tools_dir>/floor/orders.json, behind a lock; each move one line in floor.jsonl). An order's stage is one of
+    STAGES; it is "issued" from its number until its letter is filed.
+
+    factory order new <task> <trade>          the orchestrator's: the next number, recorded against the task
+    factory order place <number> <stage>      the orchestrator's: an order the install could not place (K6), or one
+                                              the kit stopped (rejected twice), back in the kit's hands at that stage
+    factory order withdraw <number>           the orchestrator's: an order of its own, issued or stopped by the kit,
+                                              withdrawn; it no longer counts toward its task's "every order code done"
+    factory floor move <number> <stage>       the owner's alone (the managed settings deny it to every agent): a move
+                                              by hand, for when the kit is stuck; logged
+
+Numbers never repeat: the next is one above the highest in the record and in the mail folder's names, read under the
+lock. A stage moves only on a typed line (K2), never on prose and never on a guess.
+"""
+import datetime
+import fcntl
+import json
+import os
+import re
+import sys
+import time
+
+STAGES = ("tests out", "tests with the inspector", "tests returned", "code out", "code done")
+ISSUED, UNPLACED, WITHDRAWN = "issued", "unplaced", "withdrawn"
+WO_RE = re.compile(r"^wo-([0-9]+)$")
+NAME_WO_RE = re.compile(r"-wo-([0-9]+)-")
+
+
+class Refused(Exception):
+    """Exit 2: nothing changed."""
+
+
+def folder(config):
+    return config.at_root(os.path.join(config.layout["tools_dir"], "floor"))
+
+
+def record_path(config):
+    return os.path.join(folder(config), "orders.json")
+
+
+def log_path(config):
+    return os.path.join(folder(config), "floor.jsonl")
+
+
+class Locked:
+    """The record, read and written under one lock (fcntl.flock on orders.lock)."""
+
+    def __init__(self, config):
+        self.config = config
+
+    def __enter__(self):
+        os.makedirs(folder(self.config), exist_ok=True)
+        self.handle = open(os.path.join(folder(self.config), "orders.lock"), "a")
+        fcntl.flock(self.handle, fcntl.LOCK_EX)
+        self.data = read(self.config)
+        return self.data
+
+    def __exit__(self, kind, value, tb):
+        try:
+            if kind is None:
+                tmp = record_path(self.config) + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as h:
+                    json.dump(self.data, h, indent=1, sort_keys=True)
+                os.replace(tmp, record_path(self.config))
+        finally:
+            fcntl.flock(self.handle, fcntl.LOCK_UN)
+            self.handle.close()
+
+
+def read(config):
+    try:
+        with open(record_path(config), encoding="utf-8") as h:
+            data = json.load(h)
+        if isinstance(data, dict) and isinstance(data.get("orders"), dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {"orders": {}, "next": None}
+
+
+def orders(config):
+    """{number: order}, as recorded."""
+    return read(config)["orders"]
+
+
+def log(config, entry):
+    os.makedirs(folder(config), exist_ok=True)
+    with open(log_path(config), "a", encoding="utf-8") as h:
+        h.write(json.dumps(dict(entry, t=entry.get("t", time.time())), sort_keys=True) + "\n")
+
+
+def highest_in_mail(config):
+    """The highest work-order number the mail folder's names hold, at any depth (handled/ included)."""
+    top = 0
+    for _, _, files in os.walk(config.correspondence):
+        for name in files:
+            m = NAME_WO_RE.search(name)
+            if m:
+                top = max(top, int(m.group(1)))
+    return top
+
+
+def number_of(text):
+    m = WO_RE.match(text or "")
+    return int(m.group(1)) if m else None
+
+
+def waits_on(config, order):
+    """Whom an order at its stage waits on: the trade, the inspector, or nobody once its code is done."""
+    if order["stage"] == "tests with the inspector":
+        return config.inspector
+    if order["stage"] in ("code done", WITHDRAWN):
+        return None
+    if order["stage"] == UNPLACED or order.get("kit_stopped"):     # rejected twice: the orchestrator's (K4)
+        return config.orchestrator
+    return order["trade"]
+
+
+def issue(config, task, trade, now=None):
+    """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'."""
+    if trade not in config.agents or config.agents[trade]["type"] != "trade":
+        raise Refused("%s is not a trade of this factory" % trade)
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+", task or ""):
+        raise Refused("%r is not a task's ID (words and hyphens ending in t<n>, like clock-t2)" % task)
+    with Locked(config) as data:
+        used = [number_of(n) or 0 for n in data["orders"]]
+        n = max([data.get("next") or 1] + [u + 1 for u in used] + [highest_in_mail(config) + 1])
+        number = "wo-%d" % n
+        now = time.time() if now is None else now
+        order = {"number": number, "task": task, "trade": trade, "stage": ISSUED, "commits": {}, "issued_at": now,
+                 "moved_at": now, "rejections": 0, "verdicts": [], "letter": None}
+        order["waits_on"] = waits_on(config, order)
+        data["orders"][number] = order
+        data["next"] = n + 1
+    log(config, {"kind": "issue", "order": number, "task": task, "trade": trade})
+    return number
+
+
+def move(config, number, stage, by, commit=None, why=None, now=None, **extra):
+    """Move one order to stage; by: "kit", "owner" or "orchestrator". -> the order. Logged. now: the pass's clock (the
+    stall's wait starts here, K4)."""
+    if stage not in STAGES:
+        raise Refused("%r is not a stage (%s)" % (stage, ", ".join(STAGES)))
+    with Locked(config) as data:
+        order = data["orders"].get(number)
+        if order is None:
+            raise Refused("%s is not an order the kit issued" % number)
+        before = order["stage"]
+        order["stage"] = stage
+        order["moved_at"] = time.time() if now is None else now
+        if commit:
+            order["commits"]["tests" if stage in ("tests with the inspector",) else
+                             "code" if stage == "code done" else stage] = commit
+        for k, v in extra.items():
+            order[k] = v
+        order["waits_on"] = waits_on(config, order)
+    entry = {"kind": "move", "order": number, "from": before, "to": stage, "by": by, "commit": commit, "why": why}
+    log(config, entry if now is None else dict(entry, t=now))
+    return order
+
+
+def owner_move(config, number, stage, commit=None):
+    """`factory floor move`: the owner's, for when the kit is stuck. Logged as the owner's."""
+    return move(config, number, stage, "owner", commit=commit, why="moved by hand", kit_stopped=False)
+
+
+def place_order(config, number, stage, commit=None):
+    """`factory order place`: the orchestrator places an order the install could not place (K6), or returns one the
+    kit stopped (rejected twice) at the stage it chooses (the review of #35, item 4); the kit holds it from then on.
+    An order at any other stage is the kit's, and is refused."""
+    with Locked(config) as data:
+        order = data["orders"].get(number)
+        if order is None or not (order["stage"] == UNPLACED or order.get("kit_stopped")):
+            raise Refused("%s is not an order waiting to be placed or stopped by the kit: the kit holds it" % number)
+    return move(config, number, stage, "orchestrator", commit=commit, why="placed", kit_stopped=False)
+
+
+def withdraw(config, number, now=None):
+    """`factory order withdraw` (the review of #35, item 4): the orchestrator withdraws an order of its own, issued (its
+    number taken, its letter never filed) or stopped by the kit. It waits on nobody and no longer counts toward its
+    task's "every order code done"; the next pass looks at the task again. Logged."""
+    now = time.time() if now is None else now
+    with Locked(config) as data:
+        order = data["orders"].get(number)
+        if order is None or not (order["stage"] == ISSUED or order.get("kit_stopped")):
+            raise Refused("%s is not an order issued or stopped by the kit: only those are withdrawn" % number)
+        before = order["stage"]
+        order.update(stage=WITHDRAWN, moved_at=now, kit_stopped=False, waits_on=None)
+        data.setdefault("recheck", [])
+        if order["task"] not in data["recheck"]:
+            data["recheck"].append(order["task"])
+    log(config, {"kind": "move", "order": number, "from": before, "to": WITHDRAWN, "by": "orchestrator",
+                 "why": "withdrawn", "t": now})
+    return order
+
+
+# ---------------------------------------------------------------- the commands
+
+USAGE = ("usage: factory order new <task> <trade> | factory order place <number> <stage> [--commit <hash>]\n"
+         "       factory order withdraw <number>\n"
+         "       factory floor move <number> <stage> [--commit <hash>]   (the owner's)")
+
+
+def lib():
+    import fleetlib
+    return fleetlib
+
+
+def _commit(argv):
+    if "--commit" in argv:
+        i = argv.index("--commit")
+        if i + 1 >= len(argv):
+            raise Refused(USAGE)
+        return argv[:i] + argv[i + 2:], argv[i + 1]
+    return argv, None
+
+
+def order_body(argv, ctx):
+    config = lib().config()
+    try:
+        if argv[:1] == ["new"] and len(argv) == 3:
+            print(issue(config, argv[1], argv[2]))
+            return
+        argv, commit = _commit(list(argv))
+        if argv[:1] == ["place"] and len(argv) >= 3:
+            o = place_order(config, argv[1], " ".join(argv[2:]), commit)
+            print("%s placed: %s" % (o["number"], o["stage"]))
+            return
+        if argv[:1] == ["withdraw"] and len(argv) == 2:
+            o = withdraw(config, argv[1])
+            print("%s withdrawn" % o["number"])
+            return
+    except Refused as problem:
+        lib().refuse(str(problem))
+    lib().refuse(USAGE)
+
+
+def floor_body(argv, ctx):
+    config = lib().config()
+    try:
+        argv, commit = _commit(list(argv))
+        if argv[:1] == ["move"] and len(argv) >= 3:
+            o = owner_move(config, argv[1], " ".join(argv[2:]), commit)
+            print("%s moved to %s, by the owner; logged" % (o["number"], o["stage"]))
+            return
+    except Refused as problem:
+        lib().refuse(str(problem))
+    lib().refuse(USAGE)
+
+
+# ---------------------------------------------------------------- K2: the pass that moves the stages
+
+KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TYPED_RE = re.compile(r"^\*\*([A-Za-z][A-Za-z ]*):\*\*[ \t]*(.*?)[ \t]*$")
+COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
+DONE_STAGES = ("tests", "code")
+VERDICTS = ("tests accepted", "tests rejected", "done accepted", "done not accepted")
+
+
+def typed(path):
+    """The letter's typed lines, `**Key:** value`, each key's first, as written (outside fenced code). {} unreadable."""
+    out, fence = {}, False
+    try:
+        with open(path, encoding="utf-8", errors="replace") as h:
+            for line in h:
+                if line.startswith("```"):
+                    fence = not fence
+                    continue
+                m = None if fence else TYPED_RE.match(line.rstrip("\n"))
+                if m and m.group(1) not in out:
+                    out[m.group(1)] = m.group(2)
+    except OSError:
+        return {}
+    return out
+
+
+def passes_when(path):
+    """The trade's "Passes when" lines, word for word: the **Passes when:** line's own text and the lines below it up
+    to the next typed line or a blank line followed by one."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as h:
+            lines = h.read().split("\n")
+    except OSError:
+        return ""
+    start = next((i for i, l in enumerate(lines) if l.startswith("**Passes when:**")), None)
+    if start is None:
+        return ""
+    out = [lines[start][len("**Passes when:**"):].strip()]
+    for l in lines[start + 1:]:
+        if TYPED_RE.match(l) or l.startswith("<!--"):
+            break
+        out.append(l)
+    return "\n".join(out).strip()
+
+
+def findings_path(config):
+    return os.path.join(folder(config), "findings.json")
+
+
+def findings(config):
+    """What the pass could not act on, for Health: [{t, letter, what, cause}], each kept until its cause is gone
+    (clear_findings), one per letter and cause."""
+    try:
+        with open(findings_path(config), encoding="utf-8") as h:
+            data = json.load(h)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def find(config, letter, what, now, cause=None):
+    """A finding for Health, kept until its cause is gone (the review of #35, item 10). cause: what must still hold for
+    it to stand (cause_stands); a letter's own finding needs none (the letter still in the orchestrator's mailbox). The
+    same letter and cause raised again is the same finding: its words brought up to date, its first time kept."""
+    have = findings(config)
+    for f in have:
+        if f.get("letter") == letter and f.get("cause") == cause and (cause is not None or f.get("what") == what):
+            if f.get("what") == what:
+                return
+            f["what"] = what
+            break
+    else:
+        have.append({"t": now, "letter": letter, "what": what, "cause": cause})
+    write_findings(config, have[-200:])
+
+
+def write_findings(config, items):
+    os.makedirs(folder(config), exist_ok=True)
+    tmp = findings_path(config) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as h:
+        json.dump(items, h, indent=1)
+    os.replace(tmp, findings_path(config))
+
+
+def cause_stands(config, f):
+    """Whether a finding's cause is still there. A letter's: the letter in the orchestrator's mailbox, unfiled."""
+    c = f.get("cause")
+    if not c:
+        if not str(f.get("letter", "")).endswith(".md"):
+            return True                                        # nothing to look at: it stands, as before
+        return os.path.exists(os.path.join(config.correspondence, config.mailbox(config.orchestrator), f["letter"]))
+    kind = c.get("kind")
+    if kind == "order":                                        # an order still at the stage it was found at
+        o = orders(config).get(c["order"])
+        return bool(o) and o["stage"] == c["stage"]
+    if kind == "task":                                         # a task still in the state it was found in
+        return task_state(config, c["task"]) == c["state"]
+    if kind == "write":                                        # a change to a task's note still queued
+        return any(w["task"] == c["task"] for w in read(config).get("task_writes") or [])
+    if kind == "note":                                         # a task whose note the kit cannot find
+        return task_path(config, c["task"]) is None
+    if kind == "elsewhere":                                    # tasks of goals that are not working, left
+        return bool(left_elsewhere(config))
+    if kind == "grounding":                                    # the orchestrator started and silent, not yet stopped
+        return bool((read(config).get("on_demand") or {}).get("told"))
+    if kind == "holds":                                        # the holds unread at the last holds pass
+        return bool(read(config).get("holds_unread"))
+    return True
+
+
+def clear_findings(config):
+    """Each finding whose cause is gone, cleared: the end of every pass."""
+    have = findings(config)
+    keep = [f for f in have if cause_stands(config, f)]
+    if len(keep) != len(have):
+        write_findings(config, keep)
+
+
+def render(template, values):
+    with open(os.path.join(KIT, "mail", "templates", template), encoding="utf-8") as h:
+        text = h.read()
+    for k, v in values.items():
+        text = text.replace("{{%s}}" % k, str(v))
+    return text
+
+
+def send(config, to, template, slug, task, number, values, poke=None):
+    """One of the kit's letters, signed `factory`, from its template, in `to`'s mailbox, poked. -> its path."""
+    import mailnames
+    import fleetagent
+    today, stamp = fleetagent.lib().letter_date(config)
+    box = os.path.join(config.correspondence, config.mailbox(to))
+    os.makedirs(box, exist_ok=True)
+    name = mailnames.build(today, "factory", slug, task=task, wo=number_of(number))
+    path, n = os.path.join(box, name), 2
+    while os.path.lexists(path):
+        path, n = os.path.join(box, name[:-3] + "-%d.md" % n), n + 1
+    text = render(template, dict(values, date=stamp, task=task, order=number))
+    with open(path, "x", encoding="utf-8") as h:
+        h.write(text)
+    line = "a letter from the kit: %s" % os.path.basename(path)
+    if poke is not None:
+        poke(to, line)
+    else:
+        fleetagent.poke(config, to, None, path)
+    return path
+
+
+def file_letter(config, path):
+    """Move a letter the pass acted on to its mailbox's handled/ (same name)."""
+    handled = os.path.join(os.path.dirname(path), config.layout["handled"])
+    os.makedirs(handled, exist_ok=True)
+    os.rename(path, os.path.join(handled, os.path.basename(path)))
+
+
+def sent_once(config, number, key):
+    """True the first time key is claimed for this order (the record keeps it), so a pass run twice sends nothing
+    twice even when filing the letter it acted on failed."""
+    with Locked(config) as data:
+        o = data["orders"].get(number)
+        if o is None:
+            return False
+        sent = o.setdefault("sent", [])
+        if key in sent:
+            return False
+        sent.append(key)
+        return True
+
+
+def letters_in(box, since=None):
+    """The letters at the top of a mailbox (not handled/), oldest name first: [(name, path)]; since: none older."""
+    out = []
+    try:
+        names = sorted(n for n in os.listdir(box) if n.endswith(".md") and not n.startswith("."))
+    except OSError:
+        return []
+    for name in names:
+        path = os.path.join(box, name)
+        try:
+            if not os.path.isfile(path) or os.path.islink(path) or (since is not None and os.stat(path).st_mtime < since):
+                continue
+        except OSError:
+            continue
+        out.append((name, path))
+    return out
+
+
+def floor_pass(config, now, poke=None):
+    """One pass. -> [(what, outcome)]. Never the owner's mailbox; never a letter signed `factory`; nothing before the
+    watcher's first-run cutoff (K6: nothing is sent about the past)."""
+    if not config.floor["enabled"]:
+        return []
+    import fleetwatch
+    import mailnames
+    since = max(fleetwatch.started_at(config, now), read(config).get("since") or 0)   # K6: from the placing
+    out = []
+    recorded = orders(config)
+    # 1. a work order filed in a trade's mailbox (or already in its handled/) under a number the kit issued: tests out
+    for stem, a in config.agents.items():
+        if a["type"] != "trade":
+            continue
+        box = os.path.join(config.correspondence, config.mailbox(stem))
+        for where in (box, os.path.join(box, config.layout["handled"])):
+            for name, path in letters_in(where):
+                named = mailnames.parse(name)
+                if not named or named["sender"] != config.orchestrator or not named["wo"]:
+                    continue
+                number = "wo-%d" % named["wo"]
+                o = recorded.get(number)
+                if o and o["stage"] == ISSUED and o["trade"] == stem:
+                    move(config, number, "tests out", "kit", why="its work order filed", letter=name, now=now)
+                    on_dispatched(config, number, now)                # K3: open -> claimed, the order in `orders`
+                    out.append((number, "tests out"))
+    # 2. the typed letters in the orchestrator's mailbox
+    box = os.path.join(config.correspondence, config.mailbox(config.orchestrator))
+    for name, path in letters_in(box, since):
+        f = typed(path)
+        if f.get("From") == "factory" or (mailnames.parse(name) or {}).get("sender") == "factory":
+            continue
+        sender = (mailnames.parse(name) or {}).get("sender")
+        if "Order" in f or "Stage" in f:
+            out += on_done(config, name, path, f, now, poke, sender)
+        elif "Verdict" in f:
+            # the review of #35 (item 1): the one independent check on the floor is the inspector's: its file name's
+            # sender and its From line both, or the letter is left for the orchestrator with a finding
+            if sender != config.inspector or f.get("From") != config.inspector:
+                find(config, name, "a Verdict line from %s (named for %s), not the inspector: nothing moved" % (
+                    f.get("From") or "nobody", sender or "nobody"), now)
+                out.append((name, "left: a verdict not the inspector's"))
+            else:
+                out += on_verdict(config, name, path, f, now, poke)
+        counted(config, "left" if os.path.exists(path) else "acted", name, now)   # K4: Health's daily counts
+    out += recheck(config, now, poke)                                 # #35 (item 4): a task whose order was withdrawn
+    out += stall_pass(config, now, poke)                              # K4: one poke per window
+    out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
+    out += holds_pass(config, now)                                    # K3: held and released, the Board's reading
+    out += apply_writes(config, now)                                  # K3: each note written and committed alone
+    clear_findings(config)                                            # #35 (item 10): until the cause is gone
+    return out
+
+
+def on_done(config, name, path, f, now, poke, sender=None):
+    number, stage, commit = f.get("Order", "").lower(), f.get("Stage", ""), f.get("Commit", "")   # #35 (item 7)
+    o = orders(config).get(number)
+    if o is None:
+        find(config, name, "Order %r names no order the kit issued" % number, now)
+        return [(name, "left: no such order")]
+    if f.get("From") != o["trade"] or sender != o["trade"]:      # the review of #35 (item 1): the name's sender too
+        find(config, name, "%s is %s's order, not %s's (named for %s)" % (number, o["trade"], f.get("From"), sender), now)
+        return [(name, "left: not the order's trade")]
+    if stage not in DONE_STAGES:
+        find(config, name, "Stage %r is neither tests nor code" % stage, now)
+        return [(name, "left: no stage")]
+    if not COMMIT_RE.match(commit):
+        find(config, name, "Commit %r is not a commit" % commit, now)
+        return [(name, "left: no commit")]
+    if stage == "tests":
+        if o["stage"] not in ("tests out", "tests returned") or o.get("kit_stopped"):
+            find(config, name, "a tests done for %s, which is %s" % (number, o["stage"]), now)
+            return [(name, "left: not at the tests stage")]
+        if sent_once(config, number, "inspection:%s" % commit):
+            send(config, config.inspector, "inspection.md", "inspection", o["task"], number,
+                 {"inspector": config.inspector, "commit": commit, "done": name, "passes_when": passes_when(path)}, poke)
+        move(config, number, "tests with the inspector", "kit", commit=commit, why=name, now=now)
+        file_letter(config, path)
+        return [(number, "tests with the inspector")]
+    if o["stage"] != "code out":
+        find(config, name, "a code done for %s, which is %s" % (number, o["stage"]), now)
+        return [(name, "left: not at the code stage")]
+    move(config, number, "code done", "kit", commit=commit, why=name, now=now)
+    file_letter(config, path)
+    on_code_done(config, number, now, poke)                           # K3: every order done: proposed done
+    return [(number, "code done")]
+
+
+def on_verdict(config, name, path, f, now, poke):
+    value, task, commit = f.get("Verdict", ""), f.get("Task", ""), f.get("Commit", "")
+    if value not in VERDICTS:
+        find(config, name, "Verdict %r is none of the four" % value, now)
+        return [(name, "left: no verdict")]
+    if value not in ("tests accepted", "tests rejected"):
+        return on_task_verdict(config, name, path, f, now, poke)          # K3: done accepted, done not accepted
+    if any(name in (o.get("verdicts") or [])[1:] for o in orders(config).values()):      # #35 (D): placed back too
+        return [(name, "left: the second rejection, the orchestrator's")]  # #35 (item 4): left on purpose, no finding
+    # fail closed: the order's task, its tests commit as the trade reported it, and the order with the inspector
+    found = [o for o in orders(config).values() if o["task"] == task and o["commits"].get("tests") == commit
+             and o["stage"] == "tests with the inspector"]
+    if len(found) != 1:
+        find(config, name, "%s names no order of %s with the inspector at tests commit %s: nothing released" % (
+            value, task, commit), now)
+        return [(name, "left: no order matches")]
+    o = found[0]
+    number = o["number"]
+    if value == "tests accepted":
+        if sent_once(config, number, "code-stage:%s" % commit):
+            send(config, o["trade"], "code-stage.md", "code-stage", task, number,
+                 {"trade": o["trade"], "commit": commit, "verdict": name, "work_order": o.get("letter") or number}, poke)
+        move(config, number, "code out", "kit", why=name, now=now)
+        file_letter(config, path)
+        return [(number, "code out")]
+    verdicts = list(o.get("verdicts") or []) + [name]
+    if len(verdicts) >= 2:                                # a second rejection is the orchestrator's
+        if sent_once(config, number, "rejected-twice"):
+            send(config, config.orchestrator, "rejected-twice.md", "rejected-twice", task, number,
+                        {"trade": o["trade"], "orchestrator": config.orchestrator, "commit": commit,
+                         "verdicts": "\n".join("- `%s`" % v for v in verdicts)},
+                        poke)
+        move(config, number, "tests returned", "kit", why=name, verdicts=verdicts, kit_stopped=True, now=now)
+        return [(number, "tests rejected twice: the orchestrator's")]
+    if sent_once(config, number, "tests-returned:%s" % commit):
+        send(config, o["trade"], "tests-returned.md", "tests-returned", task, number,
+             {"trade": o["trade"], "commit": commit, "verdict": name}, poke)
+    move(config, number, "tests returned", "kit", why=name, verdicts=verdicts, rejections=o.get("rejections", 0) + 1, now=now)
+    file_letter(config, path)
+    return [(number, "tests returned")]
+
+
+# ---------------------------------------------------------------- K6: a running factory's orders in flight
+def reports_on(name):
+    """A trade's letter that reports a stage of an order: the done template's names, -done or -commits."""
+    stem = name[:-3]
+    return stem.endswith("-done") or "-done-" in stem or stem.endswith("-commits") or "-commits-" in stem
+
+
+def in_flight(config):
+    """The work orders a running factory has in flight that the record does not hold: each work order the orchestrator
+    filed in a trade's mailbox (or its handled/), its task not done. Each is read from the letters already filed, the
+    orchestrator's mailbox and its handled/, oldest first, as the pass reads them; where a trade's report cannot be read
+    exactly, stage None: the orchestrator's to place. -> [{order, task, trade, stage, commits, letter, why}]"""
+    import mailnames
+    recorded = orders(config)
+    found = {}
+    for stem, a in config.agents.items():
+        if a["type"] != "trade":
+            continue
+        box = os.path.join(config.correspondence, config.mailbox(stem))
+        for where in (box, os.path.join(box, config.layout["handled"])):
+            for name, path in letters_in(where):
+                named = mailnames.parse(name)
+                if not named or named["sender"] != config.orchestrator or not named["wo"] or not named["task"]:
+                    continue
+                number = "wo-%d" % named["wo"]
+                if number in recorded or number in found or task_state(config, named["task"], pending=False) == "done":
+                    continue
+                found[number] = {"order": number, "task": named["task"], "trade": stem, "stage": "tests out",
+                                 "commits": {}, "letter": name, "why": None}
+    box = os.path.join(config.correspondence, config.mailbox(config.orchestrator))
+    about = []
+    for where in (box, os.path.join(box, config.layout["handled"])):
+        for name, path in letters_in(where):
+            try:
+                about.append((os.stat(path).st_mtime, name, path))
+            except OSError:
+                continue
+    for _, name, path in sorted(about):
+        named = mailnames.parse(name) or {}
+        f = typed(path)
+        if f.get("From") == "factory" or named.get("sender") == "factory":
+            continue
+        if "Verdict" in f:
+            match = [p for p in found.values() if p["stage"] == "tests with the inspector" and p["task"] == f.get("Task")
+                     and p["commits"].get("tests") == f.get("Commit")]
+            if len(match) == 1 and f["Verdict"] in ("tests accepted", "tests rejected"):
+                match[0]["stage"] = "code out" if f["Verdict"] == "tests accepted" else "tests returned"
+            continue
+        number = "wo-%d" % named["wo"] if named.get("wo") else f.get("Order")
+        p = found.get(number)
+        if p is None or p["stage"] is None or named.get("sender") != p["trade"] or not reports_on(name):
+            continue
+        stage, commit = f.get("Stage"), f.get("Commit", "")
+        if f.get("Order") != number or stage not in DONE_STAGES or not COMMIT_RE.match(commit):
+            p["stage"], p["why"] = None, "%s has no Order, Stage and Commit lines the kit can read" % name
+        elif stage == "tests":
+            p["stage"], p["commits"]["tests"] = "tests with the inspector", commit
+        else:
+            p["stage"], p["commits"]["code"] = "code done", commit
+    return [found[n] for n in sorted(found, key=lambda n: number_of(n) or 0)]
+
+
+def place(config, now, dry=False):
+    """K6, at install: the orders in flight placed at their stages, an unreadable one `unplaced` (the orchestrator's,
+    once); nothing sent, and from now on the pass reads only letters filed after the placing. dry: the plan's list,
+    nothing written. -> in_flight()'s list."""
+    found = in_flight(config)
+    if dry:
+        return found
+    with Locked(config) as data:
+        for p in found:
+            if p["order"] in data["orders"]:
+                continue
+            order = {"number": p["order"], "task": p["task"], "trade": p["trade"], "stage": p["stage"] or UNPLACED,
+                     "commits": dict(p["commits"]), "issued_at": now, "moved_at": now, "rejections": 0, "verdicts": [],
+                     "letter": p["letter"], "placed": True}
+            order["waits_on"] = waits_on(config, order)
+            data["orders"][p["order"]] = order
+            data["next"] = max(data.get("next") or 1, (number_of(p["order"]) or 0) + 1)
+        data.setdefault("since", now)
+    for p in found:
+        log(config, {"kind": "place", "order": p["order"], "stage": p["stage"] or UNPLACED, "why": p["why"], "t": now})
+    return found
+
+
+def plan_lines(found, resume=()):
+    """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume)."""
+    placed = ["%s at %s" % (p["order"], p["stage"]) for p in found if p["stage"]]
+    out = ["work orders in flight: %s (placed by the install; nothing sent about them)" % ", ".join(placed)] if placed else []
+    out += ["%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"])
+            for p in found if not p["stage"]]
+    if resume:                               # the review of #35 (item 3)
+        out.append("tasks claimed with no work order: %s (the orchestrator is started for or handed each, in turn, "
+                   "before any open task; a held one once its hold lifts)" % ", ".join(resume))
+    return out
+
+
+# ---------------------------------------------------------------- K7: the orchestrator runs per task
+RESUME_PROMPT = ("The kit started you to resume %s: it is claimed and has no work order yet. Ground it and dispatch its "
+                 "work orders, each numbered by `factory order new %s <trade>`; you are stopped once they are out and "
+                 "your inbox is empty.")
+TASK_PROMPT = ("The kit started you for %s and marked it claimed for you. Ground it and dispatch its work orders, each "
+               "numbered by `factory order new %s <trade>`; you are stopped once they are out and your inbox is empty.")
+LETTER_PROMPT = ("The kit started you for a letter it left you: %s (%d waiting in your mailbox). Read and act on each; "
+                 "you are stopped once your inbox is empty and nothing you started is unfinished.")
+
+
+def session_start(config, stem, prompt):
+    """Start the agent's session fresh, `factory-up up <stem>`, with prompt as its first (CLAUDE_ARGS, one argument)."""
+    import shlex
+    import subprocess
+    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+    subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, env=env)
+
+
+def fleetagent_poke(config, stem, line):
+    import fleetagent
+    return fleetagent.poke(config, stem, None, None, line=line)
+
+
+def session_stop(config, stem):
+    import subprocess
+    subprocess.run([os.path.join(KIT, "bin", "factory-up"), "down", stem], capture_output=True)
+
+
+def task_rank(props):
+    try:
+        return float(props.get("rank"))
+    except (TypeError, ValueError):
+        return float("inf")
+
+
+def board_tasks(config):
+    """Every task note but the vault's own chores: [(rank, task, state, its goal's state)]."""
+    import vaultnotes
+    out, goals = [], {}
+    base = os.path.join(config.vault_dir, "Board", "Tasks")
+    for d, _, files in os.walk(base):
+        for f in files:
+            if not f.endswith(".md"):
+                continue
+            task = f[:-3]
+            props = task_props(config, task)
+            if props.get("component") == "vault":
+                continue
+            goal = vaultnotes.board_id(props["goal"]) if props.get("goal") else None
+            if goal not in goals:
+                goals[goal] = goal_state(config, goal) if goal else None
+            out.append((task_rank(props), task, task_state(config, task), goals[goal]))
+    return sorted(out)
+
+
+def next_open_task(config, now=None):
+    """The next open task by the board's order: the lowest rank, then ID, among the open tasks of a working goal (the
+    review of #35, item 2: rank orders tasks within their phase). An open task of a goal that is not working is left,
+    and Health says how many, once."""
+    tasks = board_tasks(config)
+    elsewhere = left_elsewhere(config)
+    if elsewhere and now is not None:
+        find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work order "
+             "(%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere)),
+             now, cause={"kind": "elsewhere"})
+    working = [t for _, t, state, goal in tasks if state == "open" and goal == "working"]
+    return working[0] if working else None
+
+
+def with_orders(config):
+    """The tasks with an order in the kit's record, a withdrawn one aside."""
+    return {o["task"] for o in orders(config).values() if o["stage"] != WITHDRAWN}
+
+
+def left_elsewhere(config):
+    """The tasks of goals that are not working that the kit leaves: open, or claimed or held with no order (the
+    re-review of #35, B). Health counts them."""
+    have = with_orders(config)
+    return [t for _, t, state, goal in board_tasks(config) if goal != "working"
+            and (state == "open" or (state in ("claimed", "held") and t not in have))]
+
+
+def to_resume(config, but=None):
+    """The review of #35 (item 3), the re-review (B): the claimed tasks of the working goal with no order in the kit's
+    record (claimed before the install, or whose grounding stopped before its first number, or whose hold has lifted),
+    by the board's order: groundings to resume, each in turn, before any open task. A held task waits on someone else
+    and blocks nothing; once its hold lifts it is here. but: the task under way, left out."""
+    have = with_orders(config)
+    return [t for _, t, state, goal in board_tasks(config)
+            if state == "claimed" and goal == "working" and t not in have and t != but]
+
+
+def grounding_open(config, st):
+    """The grounding under way (the re-review of #35, B): the task the orchestrator was last started for or handed, while
+    it is claimed, in a working goal, with no work order filed. None otherwise: a held task blocks nothing."""
+    task = st.get("task")
+    if not task:
+        return None
+    row = [r for r in board_tasks(config) if r[1] == task]
+    if not row or row[0][3] != "working" or task_state(config, task) != "claimed":
+        return None
+    filed = [o for o in orders(config).values() if o["task"] == task and o["stage"] not in (ISSUED, WITHDRAWN)]
+    return None if filed else task
+
+
+def next_grounding(config, now, st):
+    """-> (task, resumed): the next grounding to hand or start for, resumes first, then the working goal's next open
+    task; (None, False) when there is none."""
+    resume = to_resume(config, but=st.get("task"))
+    if resume:
+        return resume[0], True
+    return next_open_task(config, now), False
+
+
+def open_waits(config, now):
+    """The review of #35 (item 5): an open task of a working goal that has waited floor.stall_hours unstarted is named
+    on Health, once."""
+    tasks = [t for _, t, state, goal in board_tasks(config) if state == "open" and goal == "working"]
+    with Locked(config) as data:
+        seen = data.setdefault("open_since", {})
+        for t in list(seen):
+            if t not in tasks:
+                del seen[t]
+        for t in tasks:
+            seen.setdefault(t, now)
+        since = dict(seen)
+    for t in tasks:
+        if now - since[t] >= config.floor["stall_hours"] * 3600:
+            find(config, t, "%s has waited open %d h: no one has started it" % (t, (now - since[t]) // 3600), now,
+                 cause={"kind": "task", "task": t, "state": "open"})
+
+
+def acted_since(config, t):
+    """A number taken or a letter filed from the orchestrator's mailbox since t."""
+    if any((o.get("issued_at") or 0) >= t for o in orders(config).values()):
+        return True
+    handled = os.path.join(config.correspondence, config.mailbox(config.orchestrator), config.layout["handled"])
+    for name, path in letters_in(handled):
+        try:
+            if os.stat(path).st_ctime >= t:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=None, gate_shut=None, alarm=None,
+                      poke=None):
+    """K7: an on-demand orchestrator, started fresh for a letter the floor pass left in its mailbox or, with none, for
+    the next open task (claimed by the kit; the grounding under way first), one at a time and never while the usage
+    gate is shut; stopped once idle for floor.orchestrator_idle_minutes with its inbox empty and nothing it started
+    unfinished; started and nothing dispatched or filed within floor.grounding_hours: a finding and the alarm path, once.
+    -> [(stem, outcome)]."""
+    if not config.floor["enabled"] or config.orchestrator not in config.on_demand():
+        return []
+    import fleetwatch
+    orch = config.orchestrator
+    running = running or (lambda s: fleetwatch.fresh().is_running(config, s))
+    start = start or (lambda s, prompt: session_start(config, s, prompt))
+    stop = stop or (lambda s: session_stop(config, s))
+    gate_shut = gate_shut or (lambda: fleetwatch.gate_is_shut(config, now))
+    alarm = alarm or (lambda s, since: fleetwatch.record(config, {"kind": "silent", "agent": s, "since": since, "t": now}))
+    if lanes is None:
+        lanes = fleetwatch.fresh().read_lanes(config)
+    poke = poke or (lambda s, line: fleetagent_poke(config, s, line))
+    st = dict(read(config).get("on_demand") or {})
+    waiting = [n for n, _ in letters_in(os.path.join(config.correspondence, config.mailbox(orch)))]
+    open_waits(config, now)
+
+    def claim(task):
+        if task_state(config, task) == "open":
+            queue_write(config, task, now, state="claimed", log="%s claimed; handed to the orchestrator" % today_mmdd(config, now))
+
+    def save(state):
+        with Locked(config) as data:
+            data["on_demand"] = state
+
+    if running(orch):
+        started = st.get("handed_at") or st.get("started_at")      # the re-review of #35 (C): from the hand too
+        if started and not st.get("told") and now - started >= config.floor["grounding_hours"] * 3600 \
+                and not acted_since(config, started):
+            find(config, "orchestrator", "the orchestrator, started for %s, has dispatched or filed nothing in %s hours"
+                 % (st.get("task") or st.get("letter") or "its mail", config.floor["grounding_hours"]), now,
+                 cause={"kind": "grounding"})
+            alarm(orch, started)
+            st["told"] = True
+            save(st)
+        last = (lanes.get(orch) or {}).get("last_call")
+        idle = isinstance(last, (int, float)) and now - last >= config.floor["orchestrator_idle_minutes"] * 60
+        unfinished = grounding_open(config, st) or any(o["stage"] == ISSUED for o in orders(config).values())
+        if idle and not unfinished:
+            # the review of #35 (item 5): up and idle, no grounding under way, a task next: it is handed by the fixed
+            # line, still one grounding at a time
+            task, resumed = next_grounding(config, now, st)
+            if task:
+                if not resumed:
+                    claim(task)
+                poke(orch, (RESUME_PROMPT if resumed else TASK_PROMPT) % (task, task))
+                st.update(task=task, handed_at=now, told=False)
+                save(st)
+                log(config, {"kind": "hand", "agent": orch, "for": task, "resumed": resumed, "t": now})
+                return [(orch, "handed %s%s" % (task, " (resumed)" if resumed else ""))]
+        if idle and not waiting and not unfinished:
+            stop(orch)
+            log(config, {"kind": "stop", "agent": orch, "t": now})
+            save({})
+            return [(orch, "stopped: idle, its inbox empty, nothing unfinished")]
+        return []
+    if gate_shut():
+        return [(orch, "not started: the usage gate is shut")]
+    if waiting:
+        start(orch, LETTER_PROMPT % (waiting[0], len(waiting)))
+        st = {"started_at": now, "letter": waiting[0], "task": grounding_open(config, st)}
+        what = "a letter: %s" % waiting[0]
+    else:
+        task, resumed = grounding_open(config, st), True
+        if not task:
+            task, resumed = next_grounding(config, now, st)
+        if not task:
+            return []
+        if not resumed:
+            claim(task)
+        start(orch, (RESUME_PROMPT if resumed else TASK_PROMPT) % (task, task))
+        st = {"started_at": now, "task": task}
+        what = task
+    save(st)
+    log(config, {"kind": "start", "agent": orch, "for": what, "t": now})
+    return [(orch, "started for %s" % what)]
+
+
+# ---------------------------------------------------------------- K4: stalls, and what Health counts
+def counted(config, kind, name, now):
+    """One line in the log for a letter of the orchestrator's mailbox the pass acted on (filed) or left, once each."""
+    with Locked(config) as data:
+        seen = data.setdefault("counted", [])
+        key = "%s %s" % (kind, name)
+        if key in seen:
+            return
+        seen.append(key)
+        del seen[:-2000]
+    log(config, {"kind": kind, "letter": name, "t": now})
+
+
+def stalled_for(stall_hours, order, now):
+    """How many whole stall_hours windows an order has waited at its stage; 0 for one that waits on nobody."""
+    if order.get("stage") not in STAGES or order["stage"] == "code done" or not order.get("waits_on"):
+        return 0
+    since = order.get("moved_at")
+    if not isinstance(since, (int, float)):
+        return 0
+    return max(0, int((now - since) // (float(stall_hours) * 3600)))
+
+
+def stall_pass(config, now, poke=None):
+    """K4: an order whose stage has not moved in floor.stall_hours: one poke to whoever it waits on, once per window."""
+    out = []
+    for number, o in sorted(orders(config).items()):
+        if o["stage"] == ISSUED and now - (o.get("issued_at") or now) >= config.floor["stall_hours"] * 3600:
+            out += issued_too_long(config, number, o, now, poke)
+            continue
+        k = stalled_for(config.floor["stall_hours"], o, now)
+        if k < 1:
+            continue
+        with Locked(config) as data:
+            rec = data["orders"][number]
+            mark = [rec.get("moved_at"), k]
+            if rec.get("stall_window") == mark:
+                continue
+            rec["stall_window"] = mark
+        line = "%s (%s) has waited at %s on you for %d hours" % (
+            number, o["task"], o["stage"], int((now - o["moved_at"]) // 3600))
+        if poke is not None:
+            poke(o["waits_on"], line)
+        else:
+            import fleetagent
+            fleetagent.poke(config, o["waits_on"], None, None, line=line)
+        log(config, {"kind": "stall", "order": number, "window": k, "waits_on": o["waits_on"], "t": now})
+        out.append((number, "stalled, window %d" % k))
+    return out
+
+
+def issued_too_long(config, number, o, now, poke):
+    """The review of #35 (item 4): a number taken and its work order not filed in floor.stall_hours: named on Health,
+    and the orchestrator told once."""
+    hours = int((now - o["issued_at"]) // 3600)
+    find(config, number, "%s, issued for %s %d h ago, has no work order filed: dispatch it or withdraw it "
+         "(`factory order withdraw %s`)" % (number, o["task"], hours, number), now,
+         cause={"kind": "order", "order": number, "stage": ISSUED})
+    with Locked(config) as data:
+        rec = data["orders"][number]
+        if rec.get("issued_told"):
+            return []
+        rec["issued_told"] = True
+    line = "%s (%s) was issued %d hours ago and its work order is not filed: dispatch it or withdraw it" % (
+        number, o["task"], hours)
+    if poke is not None:
+        poke(config.orchestrator, line)
+    else:
+        fleetagent_poke(config, config.orchestrator, line)
+    log(config, {"kind": "issued", "order": number, "t": now})
+    return [(number, "issued too long: the orchestrator told")]
+
+
+def health(config, now):
+    import datetime
+    import zoneinfo
+    try:
+        tz = zoneinfo.ZoneInfo(config.timezone)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+        tz = datetime.timezone.utc
+    return health_at(folder(config), config.floor["stall_hours"], tz, now)
+
+
+def health_at(where, stall_hours, tz, now):
+    """What Health shows of the floor, read from its folder (the collector has no factory config): {stuck: the orders
+    two windows or more at one stage, oldest first, [{order, task, stage, waits_on, since}]; days: [{d, acted, left,
+    stalled}]; findings: [{letter, what, since}], what the pass could not decide}. Names and times only."""
+    import datetime
+    iso = lambda t: datetime.datetime.fromtimestamp(t, tz).replace(microsecond=0).isoformat()  # noqa: E731
+
+    def load(name, default):
+        try:
+            with open(os.path.join(where, name), encoding="utf-8") as h:
+                return json.load(h)
+        except (OSError, ValueError):
+            return default
+    recorded = load("orders.json", {}).get("orders") or {}
+    stuck = [{"order": n, "task": o.get("task"), "stage": o["stage"], "waits_on": o["waits_on"], "since": iso(o["moved_at"]),
+              "_t": o["moved_at"]} for n, o in recorded.items() if isinstance(o, dict) and stalled_for(stall_hours, o, now) >= 2]
+    stuck.sort(key=lambda r: (r.pop("_t"), r["order"]))
+    days = {}
+    try:
+        with open(os.path.join(where, "floor.jsonl"), encoding="utf-8") as h:
+            for line in h:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                kind = {"acted": "acted", "left": "left", "stall": "stalled"}.get(e.get("kind")) if isinstance(e, dict) else None
+                if kind and isinstance(e.get("t"), (int, float)):
+                    d = datetime.datetime.fromtimestamp(e["t"], tz).date().isoformat()
+                    days.setdefault(d, {"d": d, "acted": 0, "left": 0, "stalled": 0})[kind] += 1
+    except OSError:
+        pass
+    found = load("findings.json", [])
+    return {"stuck": stuck, "days": [days[d] for d in sorted(days)],
+            "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"])}
+                         for f in (found if isinstance(found, list) else [])
+                         if isinstance(f, dict) and isinstance(f.get("t"), (int, float))]}
+
+
+# ---------------------------------------------------------------- K3: the kit sets a task's state
+
+FLOOR_KEYS = ("state", "orders", "holds")
+
+
+def task_path(config, task):
+    """The task note's path in the vault's board, at any depth below Board/Tasks/, or None."""
+    base = os.path.join(config.vault_dir, "Board", "Tasks")
+    for d, _, files in os.walk(base):
+        if task + ".md" in files:
+            return os.path.join(d, task + ".md")
+    return None
+
+
+def task_props(config, task):
+    """The note's front matter ({} when there is no readable note)."""
+    import vaultnotes
+    path = task_path(config, task)
+    if not path:
+        return {}
+    try:
+        with open(path, encoding="utf-8") as h:
+            return vaultnotes.front_matter(h.read())[0]
+    except (OSError, vaultnotes.Malformed):
+        return {}
+
+
+def git_vault(config, *args):
+    import subprocess
+    return subprocess.run(["git", "-C", config.vault_dir, "-c", "user.name=factory", "-c", "user.email=factory@localhost"]
+                          + list(args), capture_output=True, text=True)
+
+
+def list_text(values, link=False):
+    return "[%s]" % ", ".join(('"%s"' % v) if link else v for v in values)
+
+
+def edit_note(text, state=None, orders=None, holds=None, log=None):
+    """The note with its kit-owned parts set (state, orders, holds) and one log line added; nothing else touched."""
+    lines = text.split("\n")
+    close = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+    want = {}
+    if state is not None:
+        want["state"] = state
+    if orders is not None:
+        want["orders"] = list_text(orders)
+    if holds is not None:
+        want["holds"] = list_text(holds, link=True)
+    seen = set()
+    for i in range(1, close):
+        key = lines[i].split(":", 1)[0].strip()
+        if key in want:
+            lines[i] = "%s: %s" % (key, want[key])
+            seen.add(key)
+    for key in [k for k in FLOOR_KEYS if k in want and k not in seen]:
+        lines.insert(close, "%s: %s" % (key, want[key]))
+        close += 1
+    text = "\n".join(lines)
+    if log:
+        if "\n## Log\n" not in text:
+            text = text.rstrip("\n") + "\n\n## Log\n"
+        head, tail = text.split("\n## Log\n", 1)
+        body = tail.rstrip("\n")
+        text = head + "\n## Log\n" + (body + "\n" if body else "") + "- " + log + "\n"
+    return text
+
+
+def today_mmdd(config, now):
+    import zoneinfo
+    try:
+        tz = zoneinfo.ZoneInfo(config.timezone)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+        tz = datetime.timezone.utc
+    return datetime.datetime.fromtimestamp(now, tz).strftime("%m-%d")
+
+
+def queue_write(config, task, now, **change):
+    """A change of a task note, queued: written by apply_writes, in order, when the note is clean."""
+    with Locked(config) as data:
+        data.setdefault("task_writes", []).append(dict(change, task=task, since=now))
+
+
+def apply_writes(config, now):
+    """Write the queued task changes whose note is clean, each committed alone in the vault's repository; a dirty note
+    waits (never someone else's half-written text), and after floor.stall_hours Health says so, once. -> [(task, what)]"""
+    out = []
+    with Locked(config) as data:
+        queued = list(data.get("task_writes") or [])
+    left, held = [], set()
+    for w in queued:
+        if w["task"] in held:                    # an earlier change of this note is still waiting: keep the order
+            left.append(w)
+            continue
+        path = task_path(config, w["task"])
+        if not path:
+            find(config, w["task"], "the kit cannot find %s's note to set its state" % w["task"], now,
+                 cause={"kind": "note", "task": w["task"]})
+            continue
+        rel = os.path.relpath(path, config.vault_dir)
+        dirty = git_vault(config, "status", "--porcelain", "--", rel)
+        if dirty.returncode != 0 or dirty.stdout.strip():
+            left.append(w)
+            held.add(w["task"])
+            if now - w["since"] >= config.floor["stall_hours"] * 3600:
+                find(config, w["task"], "%s's note has uncommitted changes: the kit has waited %d h to set it %s" % (
+                    w["task"], (now - w["since"]) // 3600, w.get("state") or "its holds"), now,
+                    cause={"kind": "write", "task": w["task"]})
+            continue
+        with open(path, encoding="utf-8") as h:
+            text = h.read()
+        new = edit_note(text, w.get("state"), w.get("orders"), w.get("holds"), w.get("log"))
+        if new != text:
+            with open(path + ".tmp", "w", encoding="utf-8") as h:
+                h.write(new)
+            os.replace(path + ".tmp", path)
+            r = git_vault(config, "add", "--", rel)
+            if r.returncode == 0:
+                r = git_vault(config, "commit", "-q", "-m", "factory: %s %s" % (w["task"], w.get("log") or "holds"), "--", rel)
+            if r.returncode != 0:
+                # the review of #35 (item 6): never leave the kit's own change half-written: the note as it was, the
+                # change kept in the queue for the next pass
+                with open(path + ".tmp", "w", encoding="utf-8") as h:
+                    h.write(text)
+                os.replace(path + ".tmp", path)
+                git_vault(config, "reset", "-q", "--", rel)
+                left.append(w)
+                held.add(w["task"])
+                if now - w["since"] >= config.floor["stall_hours"] * 3600:
+                    find(config, w["task"], "the kit could not commit %s's note for %d h: %s" % (
+                        w["task"], (now - w["since"]) // 3600, r.stderr.strip()[:200]), now,
+                        cause={"kind": "write", "task": w["task"]})
+                continue
+        out.append((w["task"], w.get("state") or "holds"))
+    with Locked(config) as data:
+        done = [w for w in queued if w not in left]
+        data["task_writes"] = [w for w in data.get("task_writes") or [] if w not in done]
+    return out
+
+
+def task_state(config, task, pending=True):
+    """The state the note will have once the queued writes are in."""
+    state = task_props(config, task).get("state")
+    if pending:
+        for w in read(config).get("task_writes") or []:
+            if w["task"] == task and w.get("state"):
+                state = w["state"]
+    return state
+
+
+def task_orders(config, task):
+    orders_now = list(task_props(config, task).get("orders") or [])
+    for w in read(config).get("task_writes") or []:
+        if w["task"] == task and w.get("orders") is not None:
+            orders_now = list(w["orders"])
+    return orders_now
+
+
+def on_dispatched(config, number, now):
+    """The first order dispatched (its work order filed): open -> claimed; any order joins `orders`."""
+    o = orders(config)[number]
+    task = o["task"]
+    have = task_orders(config, task)
+    if number.lower() in [str(h).lower() for h in have]:     # the review of #35 (item 7): one order, whatever its case
+        return
+    have.append(number.upper() if have and str(have[0])[:1].isupper() else number)   # in the note's own spelling
+    state = task_state(config, task)
+    if state == "open":
+        queue_write(config, task, now, state="claimed", orders=have, log="%s claimed; orders %s" % (
+            today_mmdd(config, now), ", ".join(have)))
+    else:
+        queue_write(config, task, now, orders=have, log="%s orders %s" % (today_mmdd(config, now), ", ".join(have)))
+
+
+def recheck(config, now, poke):
+    """A task whose order was withdrawn: its other orders may all be code done now (on_code_done)."""
+    with Locked(config) as data:
+        tasks, data["recheck"] = list(data.get("recheck") or []), []
+    for task in tasks:
+        mine = [n for n, o in orders(config).items() if o["task"] == task and o["stage"] != WITHDRAWN]
+        if mine and task_state(config, task) in ("claimed", "held"):
+            on_code_done(config, mine[0], now, poke)
+    return [(task, "looked at again: an order withdrawn") for task in tasks]
+
+
+def task_once(config, task, key):
+    with Locked(config) as data:
+        sent = data.setdefault("task_sent", {}).setdefault(task, [])
+        if key in sent:
+            return False
+        sent.append(key)
+        return True
+
+
+def on_code_done(config, number, now, poke):
+    """Every order of the task code done: the inspector gets `an inspection` for the task: claimed -> proposed done."""
+    task = orders(config)[number]["task"]
+    mine = [o for o in orders(config).values() if o["task"] == task and o["stage"] != WITHDRAWN]   # #35 (item 4)
+    if not mine or any(o["stage"] != "code done" for o in mine):
+        return
+    if task_once(config, task, "task-inspection"):
+        send(config, config.inspector, "task-inspection.md", "task-inspection", task, None,
+             {"inspector": config.inspector, "orders": ", ".join(sorted(o["number"] for o in mine)),
+              "commits": ", ".join("%s at %s" % (o["number"], o["commits"].get("code")) for o in mine)}, poke)
+    queue_write(config, task, now, state="proposed done", log="%s proposed done: every order's code done" % today_mmdd(config, now))
+
+
+def on_task_verdict(config, name, path, f, now, poke):
+    value, task = f.get("Verdict"), f.get("Task", "")
+    if task_state(config, task) != "proposed done":
+        find(config, name, "%s for %s, which is not proposed done" % (value, task), now)
+        return [(name, "left: the task is not proposed done")]
+    if value == "done accepted":
+        if task_props(config, task).get("builds") and task_once(config, task, "mark-built"):   # a chore builds none
+            send(config, config.vault_stem, "mark-built.md", "mark-built", task, None,
+                 {"vault": config.vault_stem, "verdict": name}, poke)
+        queue_write(config, task, now, state="done", holds=[], log="%s done (%s)" % (today_mmdd(config, now), name[:-3]))
+    else:
+        queue_write(config, task, now, state="open", log="%s done not accepted: [[%s]]" % (today_mmdd(config, now), name[:-3]))
+        with Locked(config) as data:                       # a reopened task may be proposed done again
+            data.setdefault("task_sent", {}).pop(task, None)
+    file_letter(config, path)
+    return [(task, value)]
+
+
+def goal_state(config, goal):
+    """A goal note's state, read from Board/Goals at any depth; None when there is no readable note."""
+    import vaultnotes
+    base = os.path.join(config.vault_dir, "Board", "Goals")
+    for d, _, files in os.walk(base):
+        if goal + ".md" in files:
+            try:
+                with open(os.path.join(d, goal + ".md"), encoding="utf-8") as h:
+                    return vaultnotes.front_matter(h.read())[0].get("state")
+            except (OSError, vaultnotes.Malformed):
+                return None
+    return None
+
+
+def opens_pass(config, now):
+    """K3.1: the method's first row where the notes say it: a planned task whose goal is working and everything it
+    waits for is a task note that is done -> open. A wait the kit cannot read as a task (setup:, after:, a note it
+    cannot find) leaves the row to the vault (OPEN.md)."""
+    import vaultnotes
+    out = []
+    base = os.path.join(config.vault_dir, "Board", "Tasks")
+    for d, _, files in os.walk(base):
+        for f in sorted(files):
+            if not f.endswith(".md"):
+                continue
+            task = f[:-3]
+            if task_state(config, task) != "planned":
+                continue
+            props = task_props(config, task)
+            if props.get("after") or not props.get("goal") or props.get("component") == "vault":   # a chore: the vault's
+                continue
+            if goal_state(config, vaultnotes.board_id(props["goal"])) != "working":
+                continue
+            waits = [vaultnotes.board_id(w) for w in props.get("waits_for") or []]
+            if all(task_path(config, w) and task_props(config, w).get("state") == "done" for w in waits):
+                queue_write(config, task, now, state="open", log="%s open" % today_mmdd(config, now))
+                out.append((task, "open"))
+    return out
+
+
+def holds_pass(config, now):
+    """Each claimed or held task's holds, read as the Board reads them: claimed -> held while one waits, held ->
+    claimed once none does; `holds` kept as the files' links."""
+    import taskholds
+    import vaultnotes
+    try:
+        owed, waiting = taskholds.inputs(config, now)
+    except Exception as problem:                 # the Board's sources unreadable: no change on a guess
+        with Locked(config) as data:
+            data["holds_unread"] = True
+        find(config, "holds", "the kit could not read what holds the tasks: %s" % type(problem).__name__, now,
+             cause={"kind": "holds"})
+        return []
+    if read(config).get("holds_unread"):
+        with Locked(config) as data:
+            data["holds_unread"] = False
+    out = []
+    base = os.path.join(config.vault_dir, "Board", "Tasks")
+    for d, _, files in os.walk(base):
+        for f in files:
+            if not f.endswith(".md"):
+                continue
+            task = f[:-3]
+            state = task_state(config, task)
+            if state not in ("claimed", "held") or task_props(config, task).get("component") == "vault":
+                continue
+            found = taskholds.holds(task, state, owed, waiting, config.owner_mailbox,
+                                    [s for s in config.agents])
+            links = taskholds.names(taskholds.for_state(found, config.correspondence))
+            have = list(task_props(config, task).get("holds") or [])
+            want = "held" if links else "claimed"
+            if want != state or links != have:
+                what = ("held on %s" % ", ".join(l.strip("[]") for l in links)) if links else "released"
+                queue_write(config, task, now, state=want, holds=links, log="%s %s" % (today_mmdd(config, now), what))
+                out.append((task, want))
+    return out

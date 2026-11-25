@@ -58,6 +58,9 @@ RULES = {
     "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
     "GENERATED": "an installed generated file (method/generated-files.md) is closed to every agent: no edit, overwrite, move or delete, by any tool; the one way to replace it is `factory table install` with a newer file that verifies; the fence knows one by the kit's record and refuses when it cannot read it (v17.7)",
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
+    "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the orchestrator's: every other agent is refused it; `factory floor` is the owner's (v18.2)",
+    "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
+    "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -342,6 +345,10 @@ class Fence:
                 raise Refusal("MAILBOX_OLD_NAME", "%s is in %s/%s/, an old name of %s's mailbox: no hook, drain or poke "
                               "delivers it; lane missed: send it to %s/%s/<name>.md" % (real, self.corr, parts[0], old_box,
                                                                                         self.corr, old_box))
+            if (len(parts) == 2 and parts[1].endswith(".md") and op in ("write", "create") and not makes_directory
+                    and parts[0] != self.config.owner_mailbox          # the owner's mailbox: OWNER_MAIL's own rule
+                    and not getattr(self, "_kept_name", False) and not os.path.lexists(real)):
+                self.judge_letter_name(real, parts[1])
             if parts[0] == ISSUES and len(parts) >= 2 and parts[1] == "waiting":     # v17.4 (K3)
                 self.judge_waiting(real, literal, op, makes_directory, parts)
                 return
@@ -363,6 +370,30 @@ class Fence:
         raise Refusal("OUT_OF_LANE", "%s is outside every lane of %s (own repo %s, own mailbox, letters, broadcasts, scratchpad %s, %s, auto-memory %s-*/memory/)%s" % (
             real, self.agent, ", ".join(self.repos), self.scratch or "(none given)", self.tmp, self.mem_base + os.sep + self.mem_slug,
             self.where_it_goes(real)))
+
+    def a_letter(self, raw):
+        """Whether raw is a letter already in the mail folder: directly in a mailbox, or in its handled/."""
+        try:
+            real = self.resolve(raw)[1]
+        except Refusal:
+            return False
+        if not self.under(real, self.corr):
+            return False
+        parts = os.path.relpath(real, self.corr).split(os.sep)
+        return parts[0] != self.broadcast and (len(parts) == 2 or (len(parts) == 3 and parts[1] == self.handled))
+
+    def judge_letter_name(self, real, name):
+        """The review of #35 (item 1): a letter's name says who wrote it, and the kit's floor pass acts on it so. A new
+        letter whose name parses to a sender other than the writer's own stem (or one of its old names) is refused;
+        `factory`, the kit's own, included. A name that does not parse is judged as before."""
+        import mailnames
+        named = mailnames.parse(name)
+        if named is None:
+            return
+        own = {self.agent} | set(self.config.agents.get(self.agent, {}).get("aliases") or [])
+        if named["sender"] not in own:
+            raise Refusal("LETTER_SENDER", "%s is named for %s, not for you (%s); lane missed: a letter you write carries "
+                          "your own name, <date>-%s-<task>-<slug>.md" % (real, named["sender"], self.agent, self.agent))
 
     def judge_generated(self, literal, real, op):
         """v17.7 (K4): the kit's record names every installed generated file; none is written, moved or deleted but by
@@ -536,9 +567,18 @@ class Fence:
                 c.name == "factory" and c.args and c.args[0] == "window" for c in scan.commands):
             raise Refusal("WINDOW_CHECK", "`factory window check` is the millwright's read-back of an update window; "
                           "lane missed: none, the owner's `factory verify` reads an install back")
+        if getattr(self, "kind", None) not in (None, "orchestrator") and any(     # v18.2 (K1): the kit's numbers
+                c.name == "factory" and c.args and c.args[0] == "order" for c in scan.commands):
+            raise Refusal("ORDERS", "`factory order` is the orchestrator's: it takes a work order's number from the kit; "
+                          "lane missed: none")
         filed, filed_paths = self.filings(scan) if getattr(self, "kind", None) == "vault" else (set(), set())
         committed = self.upkeep_commit(scan) if getattr(self, "kind", None) == "millwright" else None
         withdrawn = self.withdrawals(scan)
+        # the re-review of #35 (A): a move keeps a letter's name only when its source is a letter already in the mail
+        # folder; a file from anywhere else moved in under a name is a new letter, and its name is judged
+        moved_names = {os.path.basename(a.path.rstrip("/")) for a in scan.accesses
+                       if ((a.operation == "read" and a.note == "mv source") or
+                           (a.operation == "delete" and "removes its source" in a.note)) and self.a_letter(a.path)}
         for a in scan.accesses:
             if a.operation not in WRITE_OPS or id(a) in withdrawn:
                 continue
@@ -560,12 +600,21 @@ class Fence:
             if getattr(self, "kind", None) == "millwright" and a.move_to:
                 self.judge_waiting_moves(a)
             self._installing = self.resolve(a.path)[1] if a.note == bs.TABLE_INSTALL else None
+            # the review of #35 (item 1): a letter moved keeps the name it was written under; only a move that keeps
+            # the file's own name is no new letter
+            self._kept_name = a.note.startswith("mv destination") and os.path.basename(a.path) in moved_names
             try:
                 self.judge(a.path, a.operation, bool(a.makes_directory))
             finally:
                 self._installing = None
+                self._kept_name = False
             for dest in (a.move_to or []):
-                self.judge(dest, "create")
+                self._kept_name = (os.path.basename(dest.rstrip("/")) == os.path.basename(a.path.rstrip("/"))
+                                   and self.a_letter(a.path))
+                try:
+                    self.judge(dest, "create")
+                finally:
+                    self._kept_name = False
             if getattr(self, "kind", None) == "vault":
                 if id(a) not in filed:
                     self.judge_vault_bash(a.path, a.operation)
@@ -988,6 +1037,8 @@ class Fence:
         kind = self.board_note(real)
         if kind:
             self.judge_opening(kind, tool, inp, real)
+        if kind == "task":
+            self.judge_task_note(tool, inp, real)
         if self.decision_note(real):
             self.judge_decision(tool, inp, real)
 
@@ -1109,6 +1160,61 @@ class Fence:
             raise Refusal("READY", "%s opens %s, and `factory check vault --ready %s` reports %d: %s:%d: %s: %s%s; lane missed: "
                           "settle the goal's readiness review first" % (os.path.basename(real), goal, goal, len(failures),
                           first["path"], first["line"], first["rule"], first["found"], " ..." if len(failures) > 1 else ""))
+
+    def judge_task_note(self, tool, inp, real):
+        """v18.2 (K3.4): the kit writes an existing task note's `state`, `orders`, `holds` and log; the vault's write
+        leaves them as they are. planned to open stays the vault's (OPEN.md: where the kit cannot read the row). A new
+        note is the vault's to write; a write the fence cannot read is refused."""
+        try:
+            with open(real, encoding="utf-8") as handle:
+                before = handle.read()
+        except FileNotFoundError:
+            return
+        except (OSError, UnicodeDecodeError):
+            raise Refusal("TASK_NOTE", "%s cannot be read, so the fence cannot tell whether the write keeps the parts the "
+                          "kit writes; lane missed: none" % real)
+        after = self.written_text(tool, inp, before)
+        if after is None:
+            raise Refusal("TASK_NOTE", "%s: the fence cannot apply this %s to the note; lane missed: write the note whole "
+                          "with the Write tool" % (real, tool))
+        old, new = self.kit_parts(before), self.kit_parts(after)
+        if old is None or new is None:
+            raise Refusal("TASK_NOTE", "%s: the fence cannot read the %s's front matter, so it cannot tell whether the write "
+                          "keeps the parts the kit writes; lane missed: keep the note's front matter whole"
+                          % (real, "note" if old is None else "write"))
+        if old["component"] == "vault" and new["component"] == "vault":     # a chore: the vault claims and logs its own
+            return
+        changed = [k for k in old if k != "component" and old[k] != new[k]]
+        if changed == ["state"] and old["state"] == "planned" and new["state"] == "open":
+            return
+        if changed:
+            raise Refusal("TASK_NOTE", "%s: the write changes the task's %s, which the kit writes as the work moves "
+                          "(method/spec-system.md); lane missed: none, the kit moves it" % (real, ", ".join(changed)))
+
+    def kit_parts(self, text):
+        """{state, orders, holds, log} of a task note as written, the log the text of its `## Log` section; None when
+        its front matter cannot be read."""
+        sys.path[:0] = [p for p in (os.path.join(self.kit, "bin"),) if p not in sys.path]
+        try:
+            import vaultnotes
+        except Exception as problem:
+            raise Refusal("TASK_NOTE", "the note reader could not load from %s (%s), so nothing changes a task note; lane "
+                          "missed: none" % (self.kit, type(problem).__name__))
+        try:
+            props, _ = vaultnotes.front_matter(text or "")
+        except Exception:
+            return None
+        log, inside = [], False
+        for line in (text or "").split("\n"):
+            if line.startswith("## "):
+                inside = line.strip() == "## Log"
+                continue
+            if inside:
+                log.append(line.rstrip())
+        while log and not log[-1]:
+            log.pop()
+        return {"state": props.get("state"), "orders": props.get("orders"), "holds": props.get("holds"),
+                "log": "\n".join(log), "component": props.get("component")}
 
     @staticmethod
     def written_text(tool, inp, before):

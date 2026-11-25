@@ -9,8 +9,8 @@ How the agents of a factory write to each other.
 | --- | --- | --- |
 | `done.md` | a stage of a work order is committed green | orchestrator |
 | `blocked.md` | a phase cannot go on without someone else's decision | the owner, the vault or the other agent |
-| `work-order.md` | the orchestrator releases a work order's tests stage, or its code stage | the trade that owns the code |
-| `report.md` | a claim, a hold, a clearing or a proposed done (orchestrator); done or not done (inspector) | vault |
+| `work-order.md` | the orchestrator dispatches a work order, its tests stage; the kit releases its code stage (v18.2) | the trade that owns the code |
+| `inspection.md`, `code-stage.md`, `tests-returned.md`, `rejected-twice.md`, `task-inspection.md`, `mark-built.md` | the kit's own letters, signed `factory`, as the floor pass moves an order or a task (v18.2); nobody reports a task's state | the inspector, the trade, the orchestrator, the vault |
 | `question.md` | something only another agent can answer | that agent |
 | `install-report.md` | the millwright has applied a release's manifest, or stopped part-way (v15.2) | the owner |
 | `issue.md` | the kit, a hook or the fence misbehaved (`a fix in the kit`) | `issues`, the factory's mailbox the millwright reads |

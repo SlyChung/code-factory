@@ -188,7 +188,8 @@
       holds.appendChild(el("span", "bd-nothing", t.state === "done" ? "DONE" : t.state === "claimed" || t.state === "proposed done"
         ? "NOTHING HOLDING IT" : "NOT STARTED"));
     }
-    var orders = el("div", "bd-orders", t.orders.length ? t.orders.join(" · ") : "");
+    var orders = el("div", "bd-orders");                       // v18.2 (K4): each order, its stage, whom it waits on
+    B.orderLines(t).forEach(function (line) { orders.appendChild(el("div", "bd-order", line)); });
     append(n, [task, state, holds, orders]);
     if (open) n.appendChild(more(t));
     return n;

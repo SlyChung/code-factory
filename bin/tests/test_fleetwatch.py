@@ -86,6 +86,14 @@ class Watch(unittest.TestCase):
         import factory_config
         return factory_config.load(self.toml)
 
+    def standing(self):
+        """v18.2 (K7): the orchestrator as a standing session, as before v18.2 (the open pass pokes it with open tasks);
+        on demand, the floor pass starts it for each task instead."""
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace('type = "orchestrator"\n', 'type = "orchestrator"\nstanding = true\n', 1))
+
     def lane(self, idle_minutes=10):
         return {"context_tokens": 50000, "last_call": NOW - idle_minutes * 60, "state": "idle", "subs_running": 0}
 
@@ -304,6 +312,10 @@ class WhatWaits(Watch):
 
 
 class OpenTasks(Watch):
+    def setUp(self):
+        super().setUp()
+        self.standing()           # v18.2 (K7): the open pass pokes a standing orchestrator only
+
     def test_an_open_unclaimed_task_pokes_an_idle_orchestrator(self):
         self.task("clock-t45")
         self.task("clock-t46")

@@ -1073,3 +1073,29 @@ class V17_11Sample(ServeSampleTest):
 
 for _name in [n for n in dir(ServeSampleTest) if n.startswith("test_")]:
     setattr(V17_11Sample, _name, None)
+
+
+class V18_2Sample(ServeSampleTest):
+    """The review of #35 (item 10): the served sample shows the floor, so both can be looked at: each order of a task
+    under way with its stage and whom it waits on (the Board), and the floor's lines on Health (an order stuck, a
+    finding about a letter, one about an order, today's counts)."""
+
+    def doc(self, path):
+        st, body = self.get(path)
+        self.assertEqual(st, 200, body[:200])
+        return json.loads(body)
+
+    def test_the_board_shows_each_order_s_stage(self):
+        d = self.doc("/api/board")
+        under_way = [s for t in d["tasks"] if t["state"] in ("claimed", "held", "proposed done") for s in t["stages"]]
+        self.assertTrue(under_way)
+        self.assertEqual([s["order"] for s in under_way if not s["stage"]], [], "every order under way has its stage")
+        self.assertTrue([s for s in under_way if s["waits_on"]], "and some wait on someone")
+
+    def test_health_shows_the_floor(self):
+        d = self.doc("/api/health")
+        f = d["floor"]
+        self.assertTrue(f["stuck"])
+        self.assertEqual({x["letter"].endswith(".md") for x in f["findings"]}, {True, False})
+        today = [x for x in f["days"] if x["d"] == d["now"][:10]]
+        self.assertTrue(today and (today[0]["acted"] or today[0]["left"] or today[0]["stalled"]))

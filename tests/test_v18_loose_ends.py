@@ -42,20 +42,20 @@ class Commands(unittest.TestCase):
         self.assertIn("vault", line)
 
 
-ORDER = ["fresh", "runs", "mail", "open", "morning"]
+ORDER = ["fresh", "runs", "floor", "mail", "open", "morning"]    # v18.2: the floor pass, before mail
 
 
 class OneLoop(unittest.TestCase):
     def test_the_usage_text_names_the_passes_in_the_order_they_run(self):
         line = factorycli.USAGE[factorycli.USAGE.index("  watch [--once"):].split("\n  fresh --once", 1)[0]
-        found = [w for w in re.findall(r"\b(fresh|runs|mail|open|morning)\b pass", line)]
+        found = [w for w in re.findall(r"\b(fresh|runs|floor|mail|open|morning)\b pass", line)]
         self.assertEqual(found, ORDER, line)
 
     def test_the_watcher_says_the_order_it_runs(self):
         with open(os.path.join(ROOT, "bin", "fleetwatch.py"), encoding="utf-8") as h:
             text = " ".join(h.read().split())          # the docstring's lines wrap
-        self.assertIn("fresh, then runs, mail, open and morning; the notice batch, the stuck report and the roll call "
-                      "close the mail pass", text)
+        self.assertIn("fresh, then runs, floor, mail, open and morning; the notice batch, the stuck report and the "
+                      "roll call close the mail pass", text)
         self.assertNotIn("fresh, then mail and open", text)
 
 

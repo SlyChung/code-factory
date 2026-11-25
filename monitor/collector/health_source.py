@@ -905,6 +905,22 @@ class HealthSource:
         out.sort(key=lambda r: (r.pop("_t"), r["agent"]))
         return out
 
+    def floor_now(self):
+        """v18.2 (K4): the floor, read at each request from <tools_dir>/floor through the kit's own reader
+        (bin/floor.health_at): the stuck orders, the pass's daily counts and its findings. Names and times only."""
+        empty = {"stuck": [], "days": [], "findings": []}
+        where = getattr(site.SITE, "floor", None)
+        if not where:
+            return empty
+        kit_bin = os.path.join(site.KIT, "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        try:
+            import floor
+            return floor.health_at(where, getattr(site.SITE, "stall_hours", 24), self.tz, self._now().timestamp())
+        except Exception:
+            return empty
+
     def watch_records(self):
         """The watcher's log, <tools_dir>/watch/pokes.jsonl, as dicts in order; [] when there is none."""
         path = getattr(site.SITE, "pokes", None)
@@ -1206,6 +1222,7 @@ class HealthSource:
         out["mailboxes"] = self.mailboxes_now()
         out["stuck"] = self.stuck_now()
         out["watch"] = self.watch_now()
+        out["floor"] = self.floor_now()
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
             out["failing"] = list(self.failing()) if self.failing else []
         except Exception:

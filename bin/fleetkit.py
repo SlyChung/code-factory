@@ -61,7 +61,7 @@ RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
 CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as", "settings_value")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
-FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny")
+FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny", "floor")   # v18.2: floor
 # the dispatcher's bound and the harness's: a factory's fence.timeout_seconds must stay under the first
 DISPATCH_TIMEOUT = 25
 HARNESS_TIMEOUT = 30
@@ -1225,6 +1225,16 @@ def apply_release(argv, ctx, config):
         replacing = []
     for old, new in replacing:
         print("  run queue: %s replaces %s on the watcher's first runs pass (its refiles:)" % (new, old))
+    # v18.2 (K6): the work orders already in flight, placed at their stages by the install, never replayed
+    flight_error = None
+    try:
+        import floor
+        for line in floor.plan_lines(floor.place(config, time.time(), dry=True), floor.to_resume(config)) \
+                if config.floor["enabled"] else []:
+            print("  " + line)
+    except Exception as problem:              # said here; the install's own placing stops it below
+        flight_error = "%s: %s" % (type(problem).__name__, problem)
+        print("  work orders in flight: cannot be read (%s); the install will stop before its release line" % flight_error)
     if closes:
         print("  issues it closes: %s (%d at the top of issues), handed to %s"
               % (", ".join(closes), at_the_top(config, closes), millwright))
@@ -1299,6 +1309,13 @@ def apply_release(argv, ctx, config):
             write_json(progress_path(config), {"to": release, "sent": sent})
     import fleetruns                         # v17.9 (K6): a factory made before v16.8 never had it
     fleetruns.ensure_withdrawn(config)
+    if config.floor["enabled"]:              # v18.2 (K6): before the release line, so a failure is run again whole
+        try:
+            import floor
+            floor.place(config, time.time())
+        except Exception as problem:
+            raise lib().Failed("placing the work orders in flight failed (%s: %s); run kit %s again"
+                               % (type(problem).__name__, problem, release))
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))
@@ -1572,6 +1589,10 @@ def verify(argv, ctx, config):
     if window and not still:
         os.remove(path)
         print("window closed")
+    if not failures:                         # #34's follow-up 1: a pass clears what the millwright was told
+        told = config.at_root(os.path.join(config.layout["tools_dir"], "fleet", "verify-told.json"))
+        if os.path.exists(told):
+            os.remove(told)
     if failures:
         if still:
             tell_millwright(config, release, failures)

@@ -142,7 +142,9 @@ class TestPassesWhen(unittest.TestCase):
             self.assertIn(phrase, text)
 
     def test_the_orchestrator_passes_the_lines_on(self):
-        self.assertIn('as `an inspection`,** with the trade\'s "passes when" lines', self.flat(AGENTS / "orchestrator" / "charter.md"))
+        # v18.2 (K2, K5): the kit sends the inspection now, with the trade's "passes when" lines exactly
+        self.assertIn("{{passes_when}}", (REPO / "mail" / "templates" / "inspection.md").read_text())
+        self.assertIn("**The kit holds each order's stages", (AGENTS / "orchestrator" / "charter.md").read_text())
 
     def test_the_testing_page_says_so(self):
         text = self.flat(REPO / "method" / "testing.md")
@@ -225,7 +227,9 @@ class TestDraft3Charters(unittest.TestCase):
 
     def test_orchestrator_claims_stages_and_reports(self):
         text = self.charter("orchestrator")
-        for needle in ("claim", "word for word", "tests stage", "code stage", "propose the task done", "never write the board"):
+        # v18.2 (K5): the kit holds the stages, the holds and the proposed done; one sentence says so
+        for needle in ("claim", "word for word", "tests stage", "code stage", "The kit holds each order's stages",
+                       "never write the board"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
         self.assertNotRegex(text, r"(?i)digest|fix order")
@@ -301,8 +305,8 @@ class TestDraft3Charters(unittest.TestCase):
         self.assertIn("same table", goal)
 
     def test_the_orchestrator_asks_the_inspector_with_an_inspection(self):
-        # the owner, 2026-10-29 (OPEN Q1, option 2)
-        self.assertIn("`an inspection`", self.charter("orchestrator"))
+        # the owner, 2026-10-29 (OPEN Q1, option 2); v18.2 (K2): the kit sends it, from its template
+        self.assertIn("**Asking for:** an inspection", (REPO / "mail" / "templates" / "inspection.md").read_text())
         self.assertIn("`an inspection`", self.charter("inspector"))
 
     def test_the_millwright_is_a_standing_session_whose_inbox_is_issues(self):
@@ -358,7 +362,7 @@ class TestGapHunt(unittest.TestCase):
         "Every decision note says who decided (`by:`);", "takes `by: vault`, `by_default: true`.",
         "No history on a live page;", "Write for Obsidian:", "One note per goal and per task.",
         "Every task names the spec sections it builds and carries requirements:",
-        "You set every state, and only on a report:", "A task that changes built behaviour carries `replaces:`:",
+        "The kit sets a task's state, orders, holds and log,", "A task that changes built behaviour carries `replaces:`:",
         "One left out breaks on the next merge.",
         "When a task is done, mark the sections it built and fold in their pending callouts.",
         "A goal's `started:` and `accomplished:`", "A factory upgrade",

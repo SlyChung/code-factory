@@ -188,12 +188,27 @@ class TestUp(Sandbox):
 
     def test_bare_up_starts_the_roster_in_table_order_the_millwright_too(self):
         # v14, K2: the millwright is a standing session, idle until a letter in issues; a bare up starts it with the rest
+        # v18.2 (K7): the orchestrator runs on demand, started per task by the floor pass: a bare up leaves it
         code, out, err = self.run_up("up")
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.sessions(), ["toy-inspector", "toy-vault", "toy-orchestrator", "toy-builders", "toy-store",
+        self.assertEqual(self.sessions(), ["toy-inspector", "toy-vault", "toy-builders", "toy-store",
                                            "toy-millwright", "toy-watch"])     # v16.8 (K1): and the watcher
         self.assertEqual([c["agent"] for c in self.lines("claude.log")],
-                         ["inspector", "vault", "orchestrator", "builders", "store", "millwright"])
+                         ["inspector", "vault", "builders", "store", "millwright"])
+        self.assertIn("orchestrator: on demand", out)
+
+    def test_an_on_demand_agent_named_is_started_with_its_first_prompt(self):
+        # v18.2 (K7): the floor pass starts it so, `factory-up up <stem>` with CLAUDE_ARGS its first prompt
+        code, out, err = self.run_up("up", "orchestrator", CLAUDE_ARGS="'The kit started you for clock-t2.'")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sessions(), ["toy-orchestrator"])
+        self.assertEqual(self.launched()["orchestrator"]["argv"][-1], "The kit started you for clock-t2.")
+
+    def test_standing_true_is_started_with_the_rest(self):
+        self.write_toml(roster=ROSTER.replace('type = "orchestrator"\n', 'type = "orchestrator"\nstanding = true\n', 1))
+        code, out, err = self.run_up("up")
+        self.assertEqual(code, 0, err)
+        self.assertIn("toy-orchestrator", self.sessions())
 
     def test_bare_up_starts_the_watcher_in_its_own_session_once(self):
         # v16.7 (K3), v16.8 (K1): `factory watch` (its fresh, mail and open passes), given to tmux as the session's
@@ -421,6 +436,10 @@ class TestDownAndStatus(Sandbox):
         self.assertEqual(rows["builders"].split()[1], "down")
         self.assertIn("<MISSING>", rows["orchestrator"])
         self.assertIn("millwright", rows)
+        os.makedirs(os.path.join(self.sb, "orchestrator"))
+        code, out, err = self.run_up("status")
+        rows = {l.split()[0]: l for l in out.splitlines()[1:]}
+        self.assertEqual(rows["orchestrator"].split()[1:3], ["on", "demand"], "v18.2 (K7): stopped on demand, never down")
         code, out, err = self.run_up("status", "store", FAKE_PANE="bash")
         self.assertEqual(out.splitlines()[1].split()[1], "shell(!)")
 

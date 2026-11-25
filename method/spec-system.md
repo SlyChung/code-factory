@@ -133,8 +133,8 @@ has not landed; its rules are in `method/testing.md`.
 
 ## The board
 
-**The board is the gap between the spec and the code, organised as work.** **Only the vault writes it, and it
-changes a state only on a report.**
+**The board is the gap between the spec and the code, organised as work.** **The vault writes it; the kit moves a task's
+state.**
 
 ### Goals
 
@@ -220,24 +220,24 @@ tags: [task]
 - **`rank`** orders tasks within their phase, and the vault sets it; **the orchestrator takes the open task with
   the lowest rank in the current phase.** **A `component: vault` chore is the vault's:** it claims it and sends
   the inspector `an inspection`.
-- **`orders`** and **`holds`** come from the orchestrator's reports. **The log** is one line per change of state.
+- **`orders`** and **`holds`** come from the kit's record. **The log** is one line per change of state.
 - **`replaces`** lists done requirements whose behaviour this task changes, as above.
 
 **A chore** is a task with no section behind it: `type: chore`, no `builds`.
 
-### States and the reports that move them
+### States
 
-| Event | From | To | Reported by |
+| Event | From | To | What the kit reads |
 | --- | --- | --- | --- |
-| its goal's readiness review passes and everything it waits for is done | planned | open | the vault sees it |
-| claimed, with its order numbers | open | claimed | orchestrator |
-| a question or a run request blocks it | claimed | held | orchestrator |
-| the block is answered | held | claimed | orchestrator |
-| all its orders finished | claimed | proposed done | orchestrator |
-| every requirement passes or waits on the owner | proposed done | done | inspector |
-| not proven, with the reasons | proposed done | open | inspector |
+| its goal's readiness review passes and everything it waits for is done | planned | open | goal working, waits done |
+| claimed, with its order numbers | open | claimed | handed over or dispatched |
+| a question or a run request blocks it | claimed | held | a hold |
+| the block is answered | held | claimed | no hold |
+| all its orders finished | claimed | proposed done | orders code done |
+| every requirement passes or waits on the owner | proposed done | done | `done accepted` |
+| not proven, with the reasons | proposed done | open | `done not accepted` |
 
-**Every report is one letter to the vault.** On `done`, the vault marks the sections built and folds in their
+On `done`, the kit's letter asks the vault to mark the sections built and fold in their
 pending callouts. **A requirement that breaks after done,** and was not
 replaced, becomes a task to restore it; **an untagged test**, a task to tag or remove it; **drift**, code doing
 something the spec doesn't explain, goes in the vault's digest with its default: spec it, or remove it.

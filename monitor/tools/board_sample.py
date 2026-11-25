@@ -9,6 +9,7 @@ tests and tools/serve_sample.py read; tests/test_board_source.py checks the save
 
     python3 tools/board_sample.py [--write]
 """
+import copy
 import datetime
 import json
 import os
@@ -104,10 +105,12 @@ def build():
 def build_one(change=None):
     """-> (board, roadmap, design) for the sample, after change(root) when given."""
     previous = factory_site.SITE
-    factory_site.use(_samples.toy_site())
     root = os.path.realpath(tempfile.mkdtemp(prefix="board-sample-"))
+    toy = copy.copy(_samples.toy_site())
+    toy.floor = os.path.join(root, "floor")      # the review of #35 (item 10): each order's stage, from a SYNTHETIC record
+    factory_site.use(toy)
     try:
-        for part in ("vault", "correspondence"):
+        for part in ("vault", "correspondence", "floor"):
             shutil.copytree(os.path.join(SAMPLE, part), os.path.join(root, part))
         for top, _, files in os.walk(os.path.join(root, "correspondence", "runs")):
             for f in files:

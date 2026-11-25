@@ -147,6 +147,18 @@ mail, which a kit session never reads. **Until decided (default):** `closes = []
 by hand once v17.9 is installed. **The options:** the owner gives the slug (a few lower-case words and hyphens, no
 project name), and it goes in `closes` before the tag; or it stays empty.
 
+### Q26 · Which `planned` to `open` moves stay the vault's (raised by the V18.2 brief, K3.1, 2026-11-23)
+
+**What the kit reads.** The method's first row: a task opens once its goal's readiness review passes and everything
+it waits for is done. The kit reads the goal's readiness from the goal's `state: working` (the fence lets a goal
+work only once its review passes) and reads a wait from the note it names. So the floor pass opens a planned task
+whose goal is working, that has no `after:`, and whose every `waits_for` entry names a task note in `done`.
+**What stays the vault's (until decided):** a task with an `after:` (the v17.10 sequences), one waiting on
+`setup:<id>` (the owner's setup, recorded outside the board), and one whose wait names a note the kit cannot find.
+The fence still lets the vault move a task from `planned` to `open`, and no other change of `state`. **What would
+change it:** a reading of `after:` and of a setup's done state the kit can share with the vault check; then the
+row is the kit's alone and the fence refuses it too.
+
 ## Closed
 
 - **Q26 · Which folders Health's letters walk skips** (raised v17.11, K4 → closed 2026-11-21 by the owner, built in

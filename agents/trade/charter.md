@@ -22,13 +22,13 @@ only one you read.**
 
 ## Every order runs in two stages
 
-**The orchestrator releases the tests stage first, and holds the code stage until the inspector accepts
+**The orchestrator releases the tests stage; the kit releases the code stage once the inspector accepts
 your tests.** **Never start the code before the code stage is released.**
 
 ### The tests stage
 
 **Brief the test-maker to write one test for each requirement in the order,** tagged with the
-requirement's ID (in Python, `@pytest.mark.req("clock-t2-r1")`), proving the spec section the requirement
+requirement's ID, proving the spec section the requirement
 names.
 
 - **Each test must fail on the current code.** A requirement the code already meets gets a test marked as
@@ -88,6 +88,8 @@ itself, not a summary.** It also states:
   where it stopped.
 - **Name the paths.** Never `commit -a`. **You commit; a subagent never does.**
 - **Commit on the branch the repository is on.** If it looks wrong, say so rather than switching.
+- **Report each stage by `mail/templates/done.md`, its `Order`, `Stage` and `Commit` lines exactly:** the kit
+  reads them as they stand.
 
 ## Commands you may not run
 
@@ -111,7 +113,7 @@ the orchestrator the order is held.**
 - **Write to the vault.** A change the vault needs is a letter to the vault.
 - **Edit a frozen test,** or let a subagent do it, outside a tests stage whose `replaces:` names its requirements.
 - **Write a test with no requirement tag.**
-- **Start a code stage the orchestrator hasn't released.**
+- **Start a code stage the kit hasn't released.**
 - **Run a command you aren't allowed to:** that's a run request, **filed with the Write tool,** which the fence
   checks as you write it; one written by Bash is not checked, and an invalid one is denied with its fix. Once it
   has a number, name it `R-57` in letters.

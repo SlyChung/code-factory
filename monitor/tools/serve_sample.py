@@ -57,7 +57,9 @@ also on every GET /api/history, and ?from=all starts History at the first record
 GET /api/health (mail health) serves the mail health sample, sample-mail-health.json, 07 Sep to Mon 12 Oct noon, with
 full dates, `sample: true`, `recomputed_at` 03:00 and `open: null` on the days the sample marks
 as having no record; ?from=YYYY-MM-DD&to=YYYY-MM-DD narrows the days. --moment health moves the snapshot (and its usage
-times) so the clock reads Mon 12 Oct 12:00:00, the moment the Health references show. SYNTHETIC: counts only.
+times) so the clock reads Mon 12 Oct 12:00:00, the moment the Health references show. SYNTHETIC: counts only. Its
+`floor` block (v18.2, the review of #35) is invented too: an order stuck, two findings, the day's counts; and the
+Board's orders carry their stages from samples/fleet-monitor-board/floor/orders.json.
 
 --scenario context (stage 2) gives every sample agent its context as "tokens / limit": the token figures of the v2
 Lanes reference (vault 256k / 400k ... the first memory agent — / 500k) are sent as protocol v1.3 `context` lines through the real
@@ -521,7 +523,26 @@ def load_health(path=HEALTH_SAMPLE):
     doc["sample"] = True
     doc["recomputed_at"] = HEALTH_RECOMPUTED
     doc["sources"] = {"mail": {"ok": True, "unknown_moves": 0}}
-    return v17_11_health(doc)
+    return v18_2_health(v17_11_health(doc))
+
+
+def v18_2_health(doc):
+    """The review of #35 (item 10), SYNTHETIC: the floor's lines, so they can be looked at: an order two windows at one
+    stage, a finding about a letter and one about an order (each standing until its cause is gone), today's counts."""
+    names = [n for n, _ in sample_roster()]
+    trade = names[3 % len(names)]
+    doc["floor"] = {
+        "stuck": [{"order": "job-13", "task": "clock-t5", "stage": "tests out", "waits_on": trade,
+                   "since": "2026-10-10T09:00:00-04:00"}],
+        "days": [{"d": "2026-10-11", "acted": 7, "left": 1, "stalled": 0},
+                 {"d": "2026-10-12", "acted": 3, "left": 1, "stalled": 1}],
+        "findings": [
+            {"letter": "2026-10-09-inspector-clock-t9-tests-accepted.md", "since": "2026-10-09T15:40:00-04:00",
+             "what": "tests accepted names no order of clock-t9 with the inspector at tests commit 4e5f6a7: nothing released"},
+            {"letter": "job-17", "since": "2026-10-12T10:00:00-04:00",
+             "what": "job-17, issued for clock-t10 26 h ago, has no work order filed: dispatch it or withdraw it "
+                     "(`factory order withdraw job-17`)"}]}
+    return doc
 
 
 V17_11_OUTLIER = 6      # v17.11 (K8): the sixth-last working day has ten times the median day's files (K2's ceiling)

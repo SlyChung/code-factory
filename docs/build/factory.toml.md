@@ -99,6 +99,7 @@ taken by another type. Agents the file leaves out come first in the roster. ELIO
 | `branch` | `"main"` | a trade's: the branch its repositories' merge trigger watches (v10); a commit or merge there pokes the inspector |
 | `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
+| `standing` | `false` for the orchestrator, `true` for every other agent (v18.2) | the orchestrator runs on demand: the floor pass starts it fresh per task, or for a letter it left, and stops it when it is done; a bare `factory up` leaves it, and `factory status` shows it `on demand`. `true` makes it a standing session again (the open pass pokes it with open tasks; the fresh pass restarts it). Read only while `floor.enabled` is on | none |
 | `allow` | `[]` | extra permission allow rules for this agent's settings (ELIOT's inspector: `Edit(<correspondence>/vault/*)`) |
 | `deny` | `[]` | extra deny rules, added to `vault.deny_pages` |
 
@@ -346,6 +347,22 @@ it pokes no one and restarts no one.
 
 Each poke is a line in `<tools_dir>/watch/pokes.jsonl`; the read hook's first reads are in `reads.jsonl` beside it.
 Both are the owner's: no agent reads or writes them.
+
+## `[floor]` (the floor pass, v18.2)
+
+The kit holds the work orders' stages and the board's task states. The floor pass runs in `factory watch`'s loop,
+after the runs pass and before the mail pass. It reads the typed lines of the letters in the orchestrator's
+mailbox and each newly filed work order. It moves the stages, sends the inspector `an inspection` and a trade its
+code stage, and writes and commits a task note's `state`, `orders`, `holds` and log. Its record is
+`<tools_dir>/floor/` (`orders.json`, the log `floor.jsonl`, `findings.json`), which is the owner's: no agent writes
+it. `factory order` is the orchestrator's; `factory floor move` is the owner's.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `enabled` | true | The pass. Off: nothing moves a stage or a task's state, and the orchestrator stages and reports by hand as before v18.2. |
+| `stall_hours` | 24 | An order whose stage has not moved in this many hours gets one poke to whoever it waits on, once per window; from the second window it is on Health's stuck list. A dirty task note waits this long before Health says so. |
+| `orchestrator_idle_minutes` | 10 | Part B: an on-demand orchestrator, idle with an empty inbox and nothing it started unfinished, is stopped after this many minutes. |
+| `grounding_hours` | 2 | Part B: an on-demand orchestrator started that has dispatched or filed nothing in this many hours: Health says so, and the watcher's alarm path is used. |
 
 ## `[ops]` (the `fleet-*` commands)
 

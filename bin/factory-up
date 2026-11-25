@@ -33,7 +33,7 @@ load_settings() {
   out="$(python3 "$HELPER" settings)" || return 1
   while IFS=$'\t' read -r k v; do
     case "$k" in
-      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX|MONITOR_SOCKET|SESSION_PREFIX|WATCH)
+      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX|MONITOR_SOCKET|SESSION_PREFIX|WATCH|ON_DEMAND)
         printf -v "$k" '%s' "$v" ;;
       *) warn "unexpected setting from the helper: $k"; return 1 ;;
     esac
@@ -276,6 +276,9 @@ start_watch() {
   printf '+  watcher started (%s)\n' "$s"
 }
 
+# v18.2 (K7): an agent the floor pass starts and stops (agents.<stem>.standing = false: the orchestrator's default)
+on_demand() { case " ${ON_DEMAND:-} " in *" $1 "*) return 0 ;; esac; return 1; }
+
 cmd_up() {
   CONTINUE=""
   if [ "${1:-}" = "-c" ]; then shift; CONTINUE=1; fi
@@ -283,6 +286,9 @@ cmd_up() {
 
   local name dir env model type rc=0 first=1
   while IFS=$'\t' read -r name dir env model type; do
+    if [ "$all" -eq 1 ] && on_demand "$name"; then     # v18.2 (K7): the floor pass starts it per task
+      printf '=  %s: on demand, started by the floor pass\n' "$name"; continue
+    fi
     [ "$first" -eq 1 ] || sleep "$STAGGER"
     first=0
     start_one "$name" "$dir" "$(env_of "$env")" "$model" || rc=1
@@ -316,7 +322,8 @@ cmd_status() {
   local name dir env model type st
   printf '%-14s %-10s %-22s %s\n' AGENT STATE ENV DIR
   while IFS=$'\t' read -r name dir env model type; do
-    if ! session_up "$(session_of "$name")"; then st="down"
+    if ! session_up "$(session_of "$name")"; then
+      if on_demand "$name"; then st="on demand"; else st="down"; fi
     elif is_shell "$(pane_cmd "$(session_of "$name")")"; then st="shell(!)"
     else st="up"; fi
     printf '%-14s %-10s %-22s %s%s\n' \

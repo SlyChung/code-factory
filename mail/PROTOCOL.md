@@ -90,7 +90,7 @@ prose after it is what the reader acts on.
 | `a reply` | a question; say by when, if it matters | anyone |
 | `a vault update` | something landed and the documented picture is behind | anyone, **to the vault only** |
 | `a work package` | **work to be done:** a work order, to the trade that owns the code, carrying its requirements word for word: its tests stage, then, once the inspector has accepted the tests, its code stage | **the orchestrator only** |
-| `an inspection` | **a request for a verdict,** to the inspector: check this tests commit or this task proposed done against its spec and requirements. **It never blocks a merge** | **the orchestrator,** the vault for its own `component: vault` chores, and the owner by hand |
+| `an inspection` | **a request for a verdict,** to the inspector: check this tests commit or this task proposed done against its spec and requirements. **It never blocks a merge** | **the kit (`factory`),** the vault for its own `component: vault` chores, and the owner by hand |
 | `a rules edit` | a line of your own rules, or a reference in a repository's `CLAUDE.md`, is stale: the line, the edit, and why | anyone, **to `issues` only:** the millwright's job |
 | `a fix in the kit` | the kit, a hook or the fence misbehaved: what happened, how to reproduce it, the cause at `path:line`, a proposed fix | anyone, **to `issues` only** |
 | `an emergency` | the owner's data is at risk, or something irreversible has already happened | **the vault only,** to the owner |
@@ -99,10 +99,9 @@ prose after it is what the reader acts on.
 `an inspection` or `an emergency`;** the mailroom refuses those three. **Tasks are not letters:** the vault posts them on the board, and the orchestrator
 claims them there.
 
-**Reports to the vault are `a vault update`, one letter each** (`mail/templates/report.md`): a claim, a hold, a
-clearing or a proposed done from the orchestrator; done or not done from the inspector. **The orchestrator's
-tests commits and proposed-done tasks go to the inspector as `an inspection`;** the verdict comes back as a
-reply, and to the vault as a report.
+**The kit sets a task's state;** nobody reports one to the vault (v18.2). The kit sends the inspector each tests
+commit and each task proposed done as `an inspection`; the verdict goes to the orchestrator's mailbox, where the
+kit reads it. On done, the vault gets one letter, `a vault update` (`mail/templates/mark-built.md`).
 
 ### Refusing a job
 

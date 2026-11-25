@@ -89,6 +89,10 @@ class RollCall(Base):
 class SilentWithoutMail(Base):
     """Item 2: a silent agent with no letter due is probed on its own clock, and the open pass is unblocked."""
 
+    def setUp(self):
+        super().setUp()
+        self.standing()           # v18.2 (K7): these probe a standing orchestrator, as before
+
     def test_the_orchestrator_that_answers_in_words_is_probed_answers_and_is_poked_again(self):
         self.task("clock-t45", minutes_old=60)
         cfg = self.config()
