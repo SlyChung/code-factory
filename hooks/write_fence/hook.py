@@ -60,6 +60,7 @@ RULES = {
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
     "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the orchestrator's: every other agent is refused it; `factory floor` is the owner's (v18.2)",
     "HANDLED_MOVES": "nothing is created in a handled/ folder but by the move of a letter already in the mail folder, its name kept: a file there is trusted as a letter already judged (the third review of #35)",
+    "WORKER_LANE": "under the vault, the hook input's agent_type decides what a subagent writes: the scribe the vault's pages (its shell the check and the commit of the vault's repository), the mail clerk a new letter signed as the vault and a letter's move to the vault's handled/, any other subagent of the vault nothing (v18.3)",
     "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
@@ -73,6 +74,7 @@ SETTINGS_NAMES = ("settings.json", "settings.local.json")
 WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 WRITE_OPS = ("write", "create", "modify", "delete")
 READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader")    # v17.6: named in the hook input's agent_type
+VAULT_WORKERS = ("scribe", "mail-clerk")                       # v18.3 (K2): the vault's two writing subagents
 WITHDRAWN = "withdrawn"      # v16.8 (K6): <runs>/withdrawn/, a requester's own waiting requests, withdrawn
 
 
@@ -487,6 +489,7 @@ class Fence:
         tool = payload.get("tool_name")
         inp = payload.get("tool_input")
         self.judge_read_only_subagent(payload.get("agent_type"), tool, inp)
+        self.judge_vault_worker(payload.get("agent_type"), payload.get("agent_id"), tool, inp)
         if tool in WRITERS:
             if not isinstance(inp, dict):
                 raise Refusal("FAIL_CLOSED", "tool_input of a %s call is not an object" % tool)
@@ -512,6 +515,99 @@ class Fence:
             if not isinstance(inp, dict) or not isinstance(inp.get("command"), str):
                 raise Refusal("FAIL_CLOSED", "a Bash call carries no command text")
             self.judge_bash(inp["command"])
+
+    def scan_writes(self, inp):
+        """(scan, the accesses that write, whether any unresolved access writes) for a Bash call's command text."""
+        bs = sys.modules["bash_scan"]
+        try:
+            scan = bs.scan_command(inp["command"], self.cwd, self.home, self.tmp)
+        except bs.Unparsable as problem:
+            raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
+        # the review of #27: a write to /dev/null, /dev/stdout or /dev/stderr writes nothing, as judge() holds it
+        writes = [a for a in scan.accesses if a.operation in WRITE_OPS
+                  and a.path not in HARMLESS and self.resolve(a.path)[1] not in HARMLESS]
+        return scan, writes, any(u.operation in WRITE_OPS for u in scan.unresolved)
+
+    def judge_vault_worker(self, sub, agent_id, tool, inp):
+        """v18.3 (K2): under the vault, the hook input's agent_type decides what a subagent may write. Inside a subagent
+        the input carries agent_id and agent_type (Claude Code's hooks documentation); a call that carries neither is
+        the vault's own. The readers are judged as read-only; the scribe and the mail clerk each have one lane; any
+        other subagent of the vault, named or not (a fork's name is not documented), writes nothing: fail closed."""
+        if getattr(self, "kind", None) != "vault" or (not sub and not agent_id) or sub in READ_ONLY_SUBAGENTS:
+            return
+        if tool not in WRITERS and tool != "Bash":
+            return
+        if tool == "Bash" and (not isinstance(inp, dict) or not isinstance(inp.get("command"), str)):
+            raise Refusal("FAIL_CLOSED", "a Bash call carries no command text")
+        if sub == "scribe":
+            return self.judge_scribe(tool, inp)
+        if sub == "mail-clerk":
+            return self.judge_mail_clerk(tool, inp)
+        if tool in WRITERS:
+            raise Refusal("WORKER_LANE", "%s is a subagent of the vault the fence does not name; lane missed: none, the "
+                          "vault's writing goes to its scribe or its mail clerk" % (sub or "an unnamed subagent"))
+        scan, writes, unresolved = self.scan_writes(inp)
+        if writes or unresolved:
+            raise Refusal("WORKER_LANE", "%s is a subagent of the vault the fence does not name, and the command writes; "
+                          "lane missed: none" % (sub or "an unnamed subagent"))
+
+    def judge_scribe(self, tool, inp):
+        """The scribe: the vault's pages, where the vault itself may write (judged after this as the vault: TASK_NOTE
+        and the rest), never the mail folder; its shell writes only by the commit of the vault's own repository, and
+        runs no `factory` command but `factory check vault`."""
+        vault = os.path.realpath(self.config.vault_dir)
+        if tool in WRITERS:
+            path = inp.get(WRITERS[tool]) if isinstance(inp, dict) else None
+            real = self.resolve(path)[1]
+            if not self.under(real, vault) or self.under(real, os.path.realpath(self.corr)):
+                raise Refusal("WORKER_LANE", "%s is outside the vault's pages; lane missed: the scribe writes the pages its "
+                              "brief names, inside %s, never the mail folder" % (real, vault))
+            return
+        scan, writes, unresolved = self.scan_writes(inp)
+        for c in scan.commands:
+            if c.name == "factory" and list(c.args[:2]) != ["check", "vault"]:
+                raise Refusal("WORKER_LANE", "`factory %s` is not the scribe's; lane missed: `factory check vault <paths>`"
+                              % " ".join(c.args[:2]))
+        for a in writes:
+            if not (a.operation == "modify" and self.resolve(a.path)[1] == vault
+                    and (a.note.startswith("git commit") or a.note.startswith("git add"))):
+                raise Refusal("WORKER_LANE", "%s (%s): the scribe's shell writes only by the commit of the vault's "
+                              "repository; lane missed: the Write or Edit tool for a page, `git -C <vault> commit -m "
+                              "\"<message>\" -- <paths>` once the check passes" % (a.path, a.note or a.operation))
+        if unresolved:
+            raise Refusal("WORKER_LANE", "the command writes where the fence cannot read; lane missed: the scribe's shell is "
+                          "the check and the commit")
+
+    def judge_mail_clerk(self, tool, inp):
+        """The mail clerk: a new letter directly in a mailbox, never the owner's (judged after this as the vault's own
+        letter: LETTER_SENDER and the rest); a letter's move from the vault's mailbox to its handled/, name kept;
+        no edit of a letter, no page, no `factory` command."""
+        corr = os.path.realpath(self.corr)
+        if tool in WRITERS:
+            path = inp.get(WRITERS[tool]) if isinstance(inp, dict) else None
+            literal, real = self.resolve(path)
+            parts = os.path.relpath(real, corr).split(os.sep) if self.under(real, corr) else []
+            if (tool != "Write" or len(parts) != 2 or not parts[1].endswith(".md") or parts[0] in (
+                    self.config.owner_mailbox, self.broadcast) or os.path.lexists(real) or os.path.lexists(literal)):
+                raise Refusal("WORKER_LANE", "%s (%s): the mail clerk places a new letter directly in a mailbox, never the "
+                              "owner's, by the Write tool; it edits no letter and writes no page" % (real, tool))
+            return
+        scan, writes, unresolved = self.scan_writes(inp)
+        if any(c.name == "factory" for c in scan.commands):
+            raise Refusal("WORKER_LANE", "the mail clerk runs no `factory` command; lane missed: none")
+        box = os.path.join(corr, self.own_box)
+        handled = os.path.join(box, self.handled)
+        for a in writes:
+            real = self.resolve(a.path)[1]
+            moved_out = (a.operation == "delete" and "removes its source" in a.note and os.path.dirname(real) == box)
+            moved_in = (a.note.startswith("mv destination") and (real == handled or os.path.dirname(real) == handled))
+            if not (moved_out or moved_in):
+                raise Refusal("WORKER_LANE", "%s (%s): the mail clerk's shell only files a letter, `mv %s/<name>.md "
+                              "%s/`; lane missed: the Write tool for a new letter" % (a.path, a.note or a.operation,
+                                                                                    box, handled))
+        if unresolved:
+            raise Refusal("WORKER_LANE", "the command writes where the fence cannot read; lane missed: `mv` of a letter "
+                          "to the vault's handled/")
 
     def judge_read_only_subagent(self, sub, tool, inp):
         """v17.6 (K1, K2): a read-only subagent writes nothing. The hook input names it (`agent_type`, inside a subagent);

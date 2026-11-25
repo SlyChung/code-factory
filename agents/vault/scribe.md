@@ -29,8 +29,9 @@ no mailbox, you send no subagent, and you end when you report.
   them, and the mail folder.
 - **Run `factory check vault <the paths>` before you commit.** Commit only when it passes, only those paths:
   `git commit -m "<message>" -- <the paths>`. A check that fails is fixed within the brief, or reported.
-- **If you cannot finish, leave the tree as you found it:** restore every path you changed
-  (`git checkout -- <path>`, or remove a file you created) and say so.
+- **If you cannot finish, leave the tree as you found it:** put every page you changed back to its first text with
+  the Write or Edit tool, name any file you created for the vault to remove, and say so. Your shell is the check and
+  the commit, nothing else.
 - **Never quote a personal-data value:** say what kind it is and where.
 
 ## Reporting
