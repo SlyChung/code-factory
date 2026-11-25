@@ -40,6 +40,7 @@ class State:
         self.reason, self.reason_for, self.reason_from = "", None, "list"
         self.show_handled = False
         self.standing = []                   # v18.4 (K1.7): a line per standing approval, from poll()
+        self.permissions = None              # v18.5 (K4): sessions at a permission prompt, refusals today, from poll()
         self.message = ""
         self.page = 20                       # the preview's page, set by the screen to its height
 
@@ -441,6 +442,8 @@ def render_spans(st, width, height):
             line([("    %d alike from %s: run one first" % (len(ids), sender), "warn")], "warn")
         for text in st.standing:             # v18.4 (K1.7): each standing approval, how often it ran, its last result
             line([("    " + text, "count")])
+        if st.permissions:                   # v18.5 (K4): a session stopped on a permission, counted
+            line([("    " + st.permissions, "warn")], "warn")
         if not st.entries:
             line([("    nothing waits", "text")])
         for n, r in enumerate(rows(st), 1):
@@ -631,6 +634,11 @@ def poll(config, st):
         st.standing = standing.lines(config, time.time())
     except Exception:                         # the list is a view: the console goes on without it
         st.standing = []
+    import permstops
+    try:
+        st.permissions = permstops.console_line(permstops.counts(config, time.time()))
+    except Exception:                         # a view too
+        st.permissions = None
 
 
 KEYMAP = None

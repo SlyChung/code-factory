@@ -200,6 +200,8 @@
     add("failing", "red", failingLines(doc.failing));
     watchLines(doc.watch).forEach(function (w) { out.push({ kind: "watch", tone: w.tone, text: w.text }); });
     meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
+    // v18.5 (K4): a session waiting at a permission prompt is stopped (red, urgent); refusals alone are amber
+    (doc.permissions || []).forEach(function (p) { out.push({ kind: "permission", tone: p.tone, text: p.text }); });
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
     floorLines(doc.floor, doc.now).forEach(function (l) { out.push({ kind: "floor", tone: l.tone, text: l.text }); });
     add("standing", "amber", doc.standing || []);      // v18.4 (K1, A2): a suspended template, one past its watch
@@ -225,10 +227,11 @@
   var FOLD_ROWS = 8;            // a list shows this many rows, then "show all N" (one edit undoes)
   var KIND_LABEL = { stuck: "stuck", compaction: "compactions", idle: "idle compaction", watch: "the watcher",
     issues: "issues", mailbox: "mailboxes", noTokens: "calls without tokens", verdict: "verdict lines", vault: "the vault",
-    meter: "the meter", failing: "failing", floor: "the floor", standing: "standing approvals" };
+    meter: "the meter", failing: "failing", floor: "the floor", standing: "standing approvals",
+    permission: "permission stops" };
   function urgent(s) {
     return s.kind === "failing" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
-      (s.kind === "meter" && / not counted: /.test(s.text));
+      (s.kind === "meter" && / not counted: /.test(s.text)) || (s.kind === "permission" && s.tone === "red");
   }
   function worst(lines) {
     return lines.some(function (l) { return l.tone === "red"; }) ? "red" : lines.some(function (l) { return l.tone === "amber"; }) ? "amber" : "";

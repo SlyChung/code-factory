@@ -4,7 +4,8 @@ runs.notice_cmd, a command the owner sets in factory.toml (a list, run without a
 when the number of requests waiting reaches runs.notice_waiting, and once for each request that has waited longer than
 runs.notice_hours (a waiting request holds its task). Once per crossing, never per pass: the waiting count must fall
 below the threshold before it is told again, and a request is told of once. What the command is given is one line of
-counts, never a request's name, task, sender or purpose. Unset, nothing is run and nothing is recorded; the Board shows
+counts, never a request's name, task, sender or purpose. v18.5 (K4): once for each session newly waiting at a permission
+prompt, with the count of those waiting and of today's refusals, never an agent's name. Unset, nothing is run and nothing is recorded; the Board shows
 the same crossing on a badge either way (monitor/collector/board_source.py).
 
 The record is <tools_dir>/watch/notice.json, the owner's, where no agent writes.
@@ -75,12 +76,19 @@ def notice_pass(config, now, run=None):
     if new:
         lines.append("run requests: %d waiting over %s h, %d waiting in all" % (len(new), ("%g" % hours), len(w)))
     told_long = (told_long | set(new)) & set(w)
+    import permstops                          # v18.5 (K4): a session newly waiting at a permission prompt, once a prompt
+    perms = permstops.counts(config, now)
+    told_prompts = set(record.get("prompts") or [])
+    prompts = {"%s@%s" % (a, t) for a, t in perms["prompts"].items()}
+    if prompts - told_prompts:
+        lines.append(permstops.notice_line(perms))
+    told_prompts = prompts
     for line in lines:
         failed = run(list(cmd), line)
         out.append(("notice", line + ("" if not failed else "; the command: %s" % failed)))
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump({"waiting": told_waiting, "long": sorted(told_long)}, handle)
+        json.dump({"waiting": told_waiting, "long": sorted(told_long), "prompts": sorted(told_prompts)}, handle)
     os.replace(tmp, path)
     return out

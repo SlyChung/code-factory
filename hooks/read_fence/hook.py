@@ -31,6 +31,8 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   letter. It records and allows: the decision is unchanged, and a record it cannot write is skipped. The record, and
   the watcher's pokes beside it, are owner files: no agent reads them (OWNER_FILE). A script that opens a letter
   without naming it is not seen.
+- **No agent** reads the record of permission refusals or of sessions waiting at a prompt (v18.5, K4, OWNER_FILE):
+  <tools_dir>/watch/permission-refusals.jsonl and at-prompt.json, written by hooks/permission_record/record.py.
 
 Usage: hook.py (--agent NAME | --managed [--strict]) [--config FACTORY_TOML] [--tmp-dir DIR]
 """
@@ -57,7 +59,8 @@ RULES = {
     "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
 }
 HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/fleetfresh.py writes it
-OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl")   # below tools_dir (v16.4, v16.8)
+OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",      # below tools_dir (v16.4, v16.8)
+               "watch/permission-refusals.jsonl", "watch/at-prompt.json")         # v18.5 (K4)
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")

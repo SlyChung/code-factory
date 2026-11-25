@@ -22,7 +22,7 @@ class Site:
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
                  waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None,
-                 floor=None, stall_hours=24, on_demand=(), standing=None):
+                 floor=None, stall_hours=24, on_demand=(), standing=None, permissions=None):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
@@ -56,6 +56,8 @@ class Site:
         self.on_demand = list(on_demand)      # v18.2 (K7): the agents the floor pass starts per task (shown "on demand")
         # v18.4 (K1, A2): {dir: <queue>/standing, ran: <tools_dir>/watch/standing-runs.jsonl, watch: runs.standing_watch}
         self.standing = standing
+        # v18.5 (K4): {refusals: <tools_dir>/watch/permission-refusals.jsonl, prompts: <tools_dir>/watch/at-prompt.json}
+        self.permissions = permissions
 
     def for_owner_re(self):
         """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
@@ -113,7 +115,7 @@ def from_config(config):
                 floor=config.at_root(os.path.join(config.layout["tools_dir"], "floor")),
                 stall_hours=float((getattr(config, "floor", None) or {}).get("stall_hours", 24)),
                 on_demand=config.on_demand() if hasattr(config, "on_demand") else (),
-                standing=standing_paths(config))
+                standing=standing_paths(config), permissions=permission_paths(config))
 
 
 def standing_paths(config):
@@ -124,6 +126,16 @@ def standing_paths(config):
                 "ran": config.at_root(os.path.join(config.layout["tools_dir"], "watch", "standing-runs.jsonl")),
                 "watch": int((getattr(config, "runs", None) or {}).get("standing_watch", 30))}
     except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
+def permission_paths(config):
+    """v18.5 (K4): the permission hook's two records (hooks/permission_record/record.py); None for a stand-in config."""
+    try:
+        watch = config.at_root(os.path.join(config.layout["tools_dir"], "watch"))
+        return {"refusals": os.path.join(watch, "permission-refusals.jsonl"),
+                "prompts": os.path.join(watch, "at-prompt.json")}
+    except (AttributeError, KeyError, TypeError):
         return None
 
 
