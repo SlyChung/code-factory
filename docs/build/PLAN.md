@@ -604,7 +604,7 @@ Built locally, stacked on v18.3, while SlyChung/code-factory#36 is reviewed; pus
 - [ ] K2 · A rerun window for one exact command.
 - [x] K3 · A preflight when a request is filed, and a run environment that is written down.
 - [x] K4 · The first of a kind runs alone.
-- [ ] K5 · Operations are planned when a goal opens.
+- [x] K5 · Operations are planned when a goal opens.
 - [ ] K6 · "I'm here".
 - [ ] K7 · A poke button.
 - [ ] K8 · What the dashboard may write.

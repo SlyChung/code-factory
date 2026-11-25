@@ -1462,6 +1462,14 @@ tags: [review]
 ## Gap hunt
 
 Steps 1 to 8 run. Found: none.
+
+## Operations
+
+None.
+
+## Survey
+
+None.
 """
 
 
@@ -1498,6 +1506,13 @@ def v14():
     # v17.1 (K2): a review that says no gap hunt ran holds the goal too
     touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Gap hunt")[0] + "\n")
     write("v17.1 gate: a review with no ## Gap hunt does not open its goal", g1, goal("bell-g1", "working"), 2, "READY")
+    # v18.4 (K5): nor one with no ## Operations or no ## Survey
+    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Survey")[0] + "\n")
+    write("v18.4 gate: a review with no ## Survey does not open its goal", g1, goal("bell-g1", "working"), 2, "READY")
+    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.replace("## Operations", "## Moves"))
+    write("v18.4 gate: a review with no ## Operations does not open its goal", g1, goal("bell-g1", "working"), 2,
+          "READY")
+    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Gap hunt")[0] + "\n")
     # the review of #22, item 1: once its goal is working, the review needs no hunt, and the goal's tasks still open
     touch(g1, goal("bell-g1", "working"))
     write("v17.1 gate: a working goal's task opens though its review has no ## Gap hunt", t1,

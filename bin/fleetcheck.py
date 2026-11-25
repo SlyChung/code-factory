@@ -1110,6 +1110,13 @@ class Readiness:
         if not_open and not any(re.match(r"^##\s+gap hunt\s*$", line.strip(), re.I) for line in note.plain):
             self.fail(rel, 0, "ready.gaphunt", "no ## Gap hunt: the steps of method/gap-hunt.md run, and the gaps "
                       "found per kind")
+        # v18.4 (K5): what the goal will need run on the machine, and the read-only questions its tasks depend on,
+        # planned before it opens ("None." is an answer); a goal already working keeps its signed review
+        for heading, what in (("Operations", "each move, switchover and library release, its steps in order and who "
+                               "files each"), ("Survey", "the read-only questions about the machine, filed in the "
+                               "goal's opening batch")):
+            if not_open and not any(re.match(r"^##\s+%s\s*$" % heading, line.strip(), re.I) for line in note.plain):
+                self.fail(rel, 0, "ready.operations", "no ## %s: %s (method/gap-hunt.md, step 6)" % (heading, what))
         listed = set()
         for i, line in enumerate(note.plain):
             m = CHECKBOX_RE.match(line)
