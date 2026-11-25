@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v18.4 | at the tag | Fewer trips to the owner, and more done in each one | console | proposed |
 | v18.3 | at the tag | The vault decides, and disposable workers do the reading, writing and filing | roles | proposed |
 | v18.2 | at the tag | The kit holds the stages and the board's task states, and the orchestrator runs per task | kit | proposed |
 | v18.1 | at the tag | An install the millwright can finish, and the owner never fixes by hand | kit | proposed |
@@ -50,6 +51,105 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v18.4
+
+**v18.4: fewer trips to the owner, and more done in each one.** From claude_code_dev's V18.4 brief and its addendum
+(standing approvals start from what the owner already approved). The first factory's first working phase sent 159 run
+requests to the owner in 25 sittings; 36% of the trips produced nothing, 27 requests waited over 8 hours, and most of
+them repeated something he had already approved. Part A cuts the trips; Part B makes his time at the console count.
+The first commit carries the review of SlyChung/code-factory#36's three follow-ups.
+
+### What changed
+
+- **From the review of #36, before any factory installs v18.3:**
+  - **the scribe's commit is held to its paths:** `git commit` carries `--` and at least one path, never `-a`,
+    `--all` or `--amend`; `git add` names paths, never `-A`, `--all`, `-u` or `.`;
+  - **the mail clerk's page asks nothing its lane refuses:** a clerk that cannot finish reports what it filed and
+    placed, and the vault puts them back;
+  - **a letter is never rewritten or forwarded:** `LETTER_KEPT`, no agent (the vault included) writes over, edits or
+    `sed -i`s a letter already in the mail folder; `LETTER_MOVES`, only the vault moves a letter into another mailbox,
+    any other agent's move leaves its mailbox only for that mailbox's `handled/` (the millwright's `issues/waiting/`
+    moves stay inside issues). The scanner is unchanged.
+- **Standing approvals (K1, A1-A3).** `factory standing candidates` lists the shapes the owner approved himself that
+  ran clean, as his own user, without sudo, at least `runs.suggest_min` times, each blank's values seen as a list, with
+  how often each ran clean, failed and was denied; it approves nothing. `factory standing approve C-n` writes the
+  template into `<queue>/standing/`, where no agent writes, with each blank's kind (choice, name, or path inside the
+  roots it names), the agents it serves and its daily cap. A request by template (`template:`, `value.<blank>:`, no
+  block) is built by the kit, each value checked and quoted; a path is resolved, links followed, kept inside its
+  roots and judged by the read hook's own decision for that requester, and never a transcript, a never-served name,
+  an owner file, another agent's handoff note or mailbox. It runs at the watcher's pass, `after:` honoured; the letter
+  says it ran by standing approval; the first non-zero exit suspends it. Health shows a suspended one, and one past
+  `runs.standing_watch` runs a day; the console, `factory runs --list` and the Board list each. When the owner runs
+  an ordinary request that fits a template but for one value, the console offers to add it.
+- **A rerun window (K2):** `factory run <id> --again`, or yes to the console's question after a clean run: until
+  `runs.rerun_minutes`, `runs.rerun_max` runs or a non-zero exit, the same block from the same sender in the same
+  folder as the same user runs unasked at the next pass. Never with sudo, never as another user.
+- **A preflight at filing (K3):** each command of the block, and a reinstall's `check:`, resolves on the runner's
+  PATH or as an absolute path that exists, or the request is refused with the fix; a user-service command gets the
+  user's runtime folder and bus address; `mail/README.md` says what the run environment holds.
+- **The first of a kind runs alone (K4):** "N alike from <sender>: run one first" in the console.
+- **Operations planned when a goal opens (K5):** the readiness review carries `## Operations` and `## Survey`, and
+  `factory check vault --ready` refuses a review without them while its goal is not yet working.
+- **"I'm here" and the poke (K6-K8):** `factory here [minutes]` tells every agent with work in flight, once per window,
+  to file now what it will need the owner for; `factory poke` gives one agent (`factory poke <agent>`) the kit's line to read its
+  mailbox. The dashboard has both, on every page and on each lane, and they are its only actions on the factory:
+  a signed-in device, its own origin, a POST, a capped body, fixed choices, each logged; no route runs, denies or
+  approves a request or a template.
+- **The queue leads with what unblocks most (K9),** a request showing the tasks and requests it holds up.
+- **A notice when the queue needs the owner (K10):** `runs.notice_cmd`, run once per crossing with counts only; the
+  Board's badge says the same.
+- **The numbers (K11, A4):** per week and per goal, requests filed, clean, failed, denied and refused at filing, the
+  hours waited, the owner's sittings and requests per sitting, runs by standing approval and by rerun window; per
+  template its runs, suspensions and refusals by boundary. Counts and times only.
+
+### What agents will notice
+
+- **A trade:** a request that cannot run as written is refused as it is filed, with the fix; it may file a request by
+  template, naming its values; its charter says several requests of one shape go first alone, the rest `after:` it;
+  its implementation subagent says a live change is a script tested with a dry run, and that a standing request is
+  never used to read what its hooks refuse. A letter in its mailbox cannot be edited, and moves only to its
+  `handled/`. The owner's "I'm here" line or poke may arrive in its session.
+- **The inspector:** the same preflight and the same letter rules; it may file by template if a template serves it.
+- **The millwright:** the same letter rules; its `issues/waiting/` moves are unchanged.
+- **The vault:** its gap hunt asks for `## Operations` and `## Survey`, and a goal does not open without them; it
+  edits no letter (`LETTER_KEPT`) but still re-delivers one to another mailbox; its scribe's commit names its paths;
+  its mail clerk reports what it could not finish.
+- **The orchestrator:** the same letter rules; it may be told the owner is here, as any agent with work in flight.
+
+### What no hook enforces
+
+- **That a block declared read-only writes nothing:** the owner reads the block when he approves it.
+- **That a standing request is never used to read what an agent's hooks refuse it** beyond what the kit can judge:
+  the paths it can see are judged; the rule is on the trade's implementation page (a page's, not the fence's).
+- **Several requests of one shape filed first alone,** and **a live change as a script tested with a dry run:** the
+  trade's charter and its implementation page.
+- **What the preflight reads:** the commands the scanner can name; a command built at run time (`"$TOOL" run`) is
+  filed for the owner to read, as before.
+
+### Defaults one edit can undo
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `runs.standing = true` | true | standing approvals run; false, a request by template waits for the owner |
+| `runs.standing_per_day = 10` | 10 | a template approved without a cap runs this many times a day at most |
+| `runs.standing_watch = 30` | 30 | Health's line past this many runs of one template in a day |
+| `runs.suggest_min = 3` | 3 | a shape is offered as a candidate after this many clean runs |
+| `runs.rerun_minutes = 60` | 60 | a rerun window's length |
+| `runs.rerun_max = 10` | 10 | a rerun window's runs |
+| `runs.here_minutes = 60` | 60 | `factory here` with no minutes |
+| `runs.here_lengths = [30, 60, 120]` | [30, 60, 120] | the dashboard's three lengths |
+| `runs.notice_cmd` | unset | the owner's notice command; unset, nothing runs and the Board's badge shows the same |
+| `runs.notice_waiting = 5` | 5 | the notice at this many requests waiting |
+| `runs.notice_hours = 4` | 4 | the notice for a request waiting longer than this |
+
+### Upgrading
+
+1. `factory apply kit v18.4`: the trade's and the vault's pages arrive with the kit and their imports; the window
+   installs the implementation subagent, the gap-hunt skill and the mail clerk (`upgrades/v18.4.toml`); `factory verify`.
+2. Then restart the monitor (`factory monitor restart`), for the dashboard's two buttons and the numbers.
+3. Then list the candidates and approve the first templates: `factory standing candidates`, then `factory standing
+   approve C-n` for each you want, naming a path blank's roots. Nothing is approved on install, and no window is open.
 
 ## v18.3
 

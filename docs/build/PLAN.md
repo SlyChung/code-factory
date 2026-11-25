@@ -598,7 +598,7 @@ From `main` after v18.2 merged (#35). Subagent facts from Claude Code's document
 
 ## v18.4 · Fewer trips to the owner, and more done in each one (claude_code_dev's V18.4 brief, 2026-11-23, and its addendum, 2026-11-25)
 
-Built locally, stacked on v18.3, while SlyChung/code-factory#36 is reviewed; pushed once it merges.
+Built locally while SlyChung/code-factory#36 was reviewed; rebased onto `main` after it merged, behind the review of #36's follow-ups.
 
 - [x] K1 · Standing approvals, from the owner's own approvals (the addendum's A1-A3: candidates from history, a cap per template, a standing run shows nothing its hooks refuse).
 - [x] K2 · A rerun window for one exact command.
@@ -611,7 +611,7 @@ Built locally, stacked on v18.3, while SlyChung/code-factory#36 is reviewed; pus
 - [x] K9 · The console leads with what unblocks the most.
 - [x] K10 · A notice when the queue needs him.
 - [x] K11 · The numbers that say whether it worked (with the addendum's A4).
-- [ ] Release: the CHANGELOG's v18.4 entry, `upgrades/v18.4.toml`, `factory.toml.md`.
+- [x] Release: the CHANGELOG's v18.4 entry, `upgrades/v18.4.toml`, `factory.toml.md`.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
