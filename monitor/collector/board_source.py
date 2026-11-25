@@ -494,6 +494,18 @@ def order_key(number):
     return (head, int(tail)) if tail.isdigit() else (number, -1)
 
 
+def floor_log():
+    """v18.5 (K7): the floor's log, <tools_dir>/floor/floor.jsonl, through the kit's reader; [] without one."""
+    where = getattr(site.SITE, "floor", None)
+    if not where:
+        return []
+    try:
+        import tasktime
+        return tasktime.read(os.path.join(where, "floor.jsonl"))
+    except Exception:
+        return []
+
+
 class Derive:
     """One build of both documents from what was read. owed: owed_letters(); loops: [[agent, ...]]; agents: the fleet's
     agents (for stale); crew: {component: trade}; queue: read_queue()'s waiting list."""
@@ -508,6 +520,7 @@ class Derive:
         self.stale = {a.get("name") for a in agents if a.get("kind") != "subagent"
                       and history_store.display_state(a, self.now) == "stale"}
         self.floor = floor_orders()
+        self.record = floor_log()                   # v18.5 (K7): the floor's log, for a task's hours
         self.results = {}
         for note in vault["conformance"].values():
             for rid, row in note["rows"].items():
@@ -570,7 +583,33 @@ class Derive:
                 "owners": self.owners(t), "holds": self.holds(t), "broken": broken, "requirements": reqs,
                 "builds": [dict(b, state=self.section_state(b["page"], b["block"])) for b in t["builds"]],
                 "replaces": t["replaces"], "waits_for": t["waits_for"],
-                "carried_from": self.carried().get(t["id"], (None, None))[1]}           # v18.5 (K6)
+                "carried_from": self.carried().get(t["id"], (None, None))[1],           # v18.5 (K6)
+                "time": self.task_time(t["id"])}                                     # v18.5 (K7)
+
+    def when(self, t):
+        return datetime.datetime.fromtimestamp(t, self.tz).strftime("%m-%d %H:%M")
+
+    def task_time(self, tid):
+        """v18.5 (K7): the task's hours by what it waited on (bin/tasktime.py), with its line; None when the floor's log
+        has no line of it."""
+        if not self.record:
+            return None
+        import tasktime
+        got = tasktime.of_task(self.record, tid, self.now)
+        return None if got is None else dict(got, text=tasktime.line(got, self.when))
+
+    def goal_time(self, rows):
+        """v18.5 (K7): the goal's hours, summed over its tasks, and how many the floor's log does not have."""
+        if not self.record:
+            return None
+        import tasktime
+        got = tasktime.of_goal(self.record, [r["id"] for r in rows], self.now)
+        text = tasktime.line(got, self.when)
+        if got["partial"]:
+            text += " · %d counted from the record's start only" % got["partial"]
+        if got["unknown"]:
+            text += " · %d not in the floor's record" % got["unknown"]
+        return dict(got, text=text)
 
     def carried(self):
         """v18.5 (K6): {task: (the goal it was carried to last, the goal it came from)}, from the goals' `carried
@@ -614,7 +653,7 @@ class Derive:
                 "week": self.week_change(g["id"], p), "first_hold": first, "signoff": signoff,
                 "requirements": [self.requirement(r) for r in g["requirements"]],
                 "broken": sorted({b for r in rows for b in r["broken"]}),
-                "owner_steps": self.owner_steps(g), "waiting": self.waiting(g, rows)}
+                "owner_steps": self.owner_steps(g), "waiting": self.waiting(g, rows), "time": self.goal_time(rows)}
 
     @staticmethod
     def owner_steps(g):

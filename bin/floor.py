@@ -1124,10 +1124,27 @@ def today_mmdd(config, now):
     return datetime.datetime.fromtimestamp(now, tz).strftime("%m-%d")
 
 
-def queue_write(config, task, now, **change):
-    """A change of a task note, queued: written by apply_writes, in order, when the note is clean."""
+def queue_write(config, task, now, on=None, **change):
+    """A change of a task note, queued: written by apply_writes, in order, when the note is clean. v18.5 (K7): a change
+    of state is a `task` line in the log, with its time, and a hold with whom it waits on (on: hold_kinds)."""
     with Locked(config) as data:
         data.setdefault("task_writes", []).append(dict(change, task=task, since=now))
+    if change.get("state"):
+        entry = {"kind": "task", "task": task, "state": change["state"], "t": now}
+        if on is not None:
+            entry["on"] = list(on)
+        log(config, entry)
+
+
+def hold_kinds(found):
+    """v18.5 (K7): whom a task's holds wait on, in order, once each: owner (a letter to the owner, a run request),
+    design (a letter to a design session), agent (a letter to another agent)."""
+    out = []
+    for h in found:
+        k = "owner" if h.get("kind") == "you" else "design" if h.get("design") else "agent"
+        if k not in out:
+            out.append(k)
+    return out
 
 
 def apply_writes(config, now):
@@ -1346,6 +1363,7 @@ def holds_pass(config, now):
             want = "held" if links else "claimed"
             if want != state or links != have:
                 what = ("held on %s" % ", ".join(l.strip("[]") for l in links)) if links else "released"
-                queue_write(config, task, now, state=want, holds=links, log="%s %s" % (today_mmdd(config, now), what))
+                queue_write(config, task, now, state=want, holds=links, on=hold_kinds(taskholds.for_state(
+                    found, config.correspondence)) if links else None, log="%s %s" % (today_mmdd(config, now), what))
                 out.append((task, want))
     return out

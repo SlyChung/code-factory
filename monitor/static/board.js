@@ -153,6 +153,7 @@
     var barRow = append(el("div", "bd-barrow"), [progressBar(g.progress, g.first_hold), el("span", pctCls, B.pct(g.progress.pct))]);
     var under = append(el("p", "bd-under"), [B.barLine(g.progress) + " · ", el("span", "tone-" + w.tone, w.text)]);
     append(n, [head, barRow, under]);
+    if (B.timeText(g)) n.appendChild(el("p", "bd-under bd-time", B.timeText(g)));       // v18.5 (K7)
     if (g.requirements && g.requirements.length) {
       var reqs = el("ul", "bd-greqs");
       reqs.setAttribute("aria-label", "The phase's own requirements");
@@ -198,6 +199,7 @@
     }
     var orders = el("div", "bd-orders");                       // v18.2 (K4): each order, its stage, whom it waits on
     B.orderLines(t).forEach(function (line) { orders.appendChild(el("div", "bd-order", line)); });
+    if (B.timeText(t)) orders.appendChild(el("div", "bd-order bd-time", B.timeText(t)));    // v18.5 (K7)
     append(n, [task, state, holds, orders]);
     if (open) n.appendChild(more(t));
     return n;

@@ -55,6 +55,7 @@
    "started": "2026-09-01",
    "state": "accomplished",
    "target": "2026-09",
+   "time": null,
    "title": "The clock ticks",
    "waiting": [],
    "week": null
@@ -131,6 +132,7 @@
    "started": "2026-10-05",
    "state": "working",
    "target": "2026-11",
+   "time": null,
    "title": "The store commits each tick",
    "waiting": [
     "clock-t4-r2"
@@ -194,6 +196,7 @@
    "started": null,
    "state": "planned",
    "target": "2026-12",
+   "time": null,
    "title": "The ledger balances nightly",
    "waiting": [],
    "week": null
@@ -247,13 +250,14 @@
    "started": null,
    "state": "planned",
    "target": "later",
+   "time": null,
    "title": "The ledger is archived",
    "waiting": [],
    "week": null
   }
  ],
  "now": "2026-10-30T12:00:00-04:00",
- "snapshot": "1594afe24ca02c85",
+ "snapshot": "df0477b425a29035",
  "sources": {
   "board": {
    "conformance": 5,

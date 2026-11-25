@@ -42,6 +42,7 @@
   "started": "2026-10-05",
   "state": "ready for review",
   "target": "2026-11",
+  "time": null,
   "title": "The store commits each tick",
   "waiting": [
    "clock-t4-r2"
@@ -95,7 +96,7 @@
   "templates": {},
   "weeks": {}
  },
- "snapshot": "60e6a8c972ace24f",
+ "snapshot": "52464992b5ccebf5",
  "sources": {
   "board": {
    "conformance": 6,
@@ -180,6 +181,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The store commits each tick",
    "type": "task",
    "waits_for": []
@@ -224,6 +226,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The store checkpoints every 30 seconds",
    "type": "task",
    "waits_for": []
@@ -280,6 +283,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The ledger posts each tick",
    "type": "task",
    "waits_for": []
@@ -322,6 +326,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The ledger reports its lag",
    "type": "task",
    "waits_for": []
@@ -364,6 +369,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The clock corrects its drift",
    "type": "task",
    "waits_for": []
@@ -400,6 +406,7 @@
    ],
    "stages": [],
    "state": "done",
+   "time": null,
    "title": "The store survives a restart",
    "type": "task",
    "waits_for": []
@@ -436,6 +443,7 @@
    ],
    "stages": [],
    "state": "done",
+   "time": null,
    "title": "The ledger reads the store's ticks",
    "type": "task",
    "waits_for": [
@@ -474,6 +482,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "Tag the store's old tests",
    "type": "chore",
    "waits_for": []
@@ -516,6 +525,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The store reports its size",
    "type": "task",
    "waits_for": []

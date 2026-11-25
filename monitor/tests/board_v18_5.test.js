@@ -8,3 +8,10 @@ test("a carried task's mark names the goal it came from", () => {
   assert.equal(B.carriedText({ carried_from: null }), null);
   assert.equal(B.carriedText({}), null);
 });
+
+// v18.5 (K7): a task's hours by what it waited on, and the goal's
+test("the time line", () => {
+  assert.equal(B.timeText({ time: { text: "waiting to start 2 h" } }), "TIME · waiting to start 2 h");
+  assert.equal(B.timeText({ time: null }), null);
+  assert.equal(B.timeText({}), null);
+});
