@@ -214,7 +214,7 @@ FRESH_RANGES = {"idle_minutes": (1, 1440), "threshold": (1000, 1000000), "note_w
 # v17.6 (K1, K2): the subagents of each type: the trade's scout, the vault's two readers, the inspector's scout (the
 # trade's file); a type not listed has none, and subagent_models is refused for it
 SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage", "scout"),
-                     "vault": ("reader", "second-reader"),
+                     "vault": ("reader", "second-reader", "scribe", "mail-clerk"),     # v18.3 (K1): two workers
                      "inspector": ("scout",)}
 SUBAGENT_NAMES = SUBAGENTS_BY_TYPE["trade"]
 SUBAGENT_MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")

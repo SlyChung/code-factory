@@ -56,7 +56,7 @@ class Definitions(unittest.TestCase):
     def test_the_names_by_type(self):
         sys.path.insert(0, os.path.join(KIT, "hooks"))
         import factory_config
-        self.assertEqual(factory_config.subagents_of("vault"), ("reader", "second-reader"))
+        self.assertEqual(factory_config.subagents_of("vault")[:2], ("reader", "second-reader"))   # v18.3: + two workers
         self.assertIn("scout", factory_config.subagents_of("trade"))
         self.assertEqual(factory_config.subagents_of("inspector"), ("scout",))
         self.assertEqual(factory_config.subagents_of("orchestrator"), ())

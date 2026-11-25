@@ -12,6 +12,8 @@
     "allow": [
       "Agent(reader)",
       "Agent(second-reader)",
+      "Agent(scribe)",
+      "Agent(mail-clerk)",
       "{{allow}}"
     ],
     "deny": [
