@@ -94,17 +94,21 @@ task.
   - **Who wrote it counts.** The pass acts on a verdict only when its file name's sender and its `From` line are both
     the inspector, and on a done report only when both are the order's trade; anything else is left, with a finding.
     The fence's new rule `LETTER_SENDER` refuses a new letter whose name gives a sender that is not the writer
-    (its stem or an alias), by Write and by Bash; a move that keeps the name is not a new letter.
-  - **The working goal only.** The kit hands the orchestrator open tasks of the working goal, by rank; open tasks
-    elsewhere are left, and Health says how many. A task claimed or held with no work order (before the install, or a
-    grounding that stopped) is resumed first; the install's plan lists them.
-  - **The next task while it is up.** An idle orchestrator with no grounding under way is handed the next task by the
-    fixed line, whatever waits in its inbox. An open task of the working goal unstarted for `floor.stall_hours` is on
-    Health.
+    (its stem or an alias), by Write and by Bash; a move that keeps the name is not a new letter, but only when its
+    source is a letter already in the mail folder (a mailbox or its `handled/`).
+  - **The working goal only.** The kit hands the orchestrator open tasks of the working goal, by rank. A claimed task
+    of the working goal with no work order (claimed before the install, a grounding that stopped, a hold lifted) is
+    resumed first, each in turn, by a line that says so; the install's plan lists them. Tasks of other goals, open or
+    claimed or held with no work order, are left, and Health says how many.
+  - **The next task while it is up.** A grounding is under way only for the orchestrator's task while it is claimed,
+    in the working goal, with no work order filed; a held task blocks nothing. An idle orchestrator with none under way
+    is handed the next task by the fixed line, whatever waits in its inbox, and the grounding wait runs from the hand.
+    An open task of the working goal unstarted for `floor.stall_hours` is on Health.
   - **An order's way out.** `factory order place` also returns an order the kit stopped (rejected twice) at a stage;
     `factory order withdraw` withdraws an order of the orchestrator's, issued or stopped. A withdrawn order waits on no
     one and does not count toward "every order code done". A number issued and not dispatched in `floor.stall_hours`
-    is on Health, and the orchestrator is told once. The second rejection, left on purpose, raises no finding.
+    is on Health, and the orchestrator is told once. The second rejection, left on purpose, raises no finding, before
+    or after the order is placed back.
   - **A note the kit cannot commit** is put back as it was, and the change stays queued until it is committed.
   - **Order numbers** are compared without case; a note keeps its own spelling.
   - **A finding stays until its cause is gone** (the letter filed, the order out of `issued`, the change written),
@@ -145,8 +149,8 @@ task.
 ### Upgrading
 
 1. `factory apply kit v18.2`: the plan lists the work orders in flight, placed at their stages, and any the
-   orchestrator must place (`factory order place`, once), and the tasks claimed or held with no work order, which the
-   orchestrator is started for first. The install places them before the release line; nothing is sent about them.
+   orchestrator must place (`factory order place`, once), and the working goal's tasks claimed with no work order,
+   which the orchestrator is started for or handed first. The install places them before the release line; nothing is sent about them.
 2. The window's four charter changes; `factory verify`.
 3. `factory down`, then `factory up`: the orchestrator is not started; the floor pass starts it for the next task.
 
