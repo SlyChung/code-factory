@@ -95,7 +95,7 @@
   "templates": {},
   "weeks": {}
  },
- "snapshot": "7937a53fc47094e4",
+ "snapshot": "1594afe24ca02c85",
  "sources": {
   "board": {
    "conformance": 5,
@@ -135,6 +135,7 @@
      "state": "built"
     }
    ],
+   "carried_from": null,
    "component": "store",
    "holds": [],
    "id": "clock-t2",
@@ -192,6 +193,7 @@
      "state": "built"
     }
    ],
+   "carried_from": null,
    "component": "store",
    "holds": [],
    "id": "clock-t3",
@@ -235,6 +237,7 @@
      "state": "planned"
     }
    ],
+   "carried_from": null,
    "component": "ledger",
    "holds": [],
    "id": "clock-t4",
@@ -294,6 +297,7 @@
      "state": "planned"
     }
    ],
+   "carried_from": null,
    "component": "ledger",
    "holds": [
     {
@@ -346,6 +350,7 @@
      "state": "pending"
     }
    ],
+   "carried_from": null,
    "component": "clock",
    "holds": [],
    "id": "clock-t6",
@@ -390,6 +395,7 @@
      "state": "built"
     }
    ],
+   "carried_from": null,
    "component": "store",
    "holds": [
     {
@@ -437,6 +443,7 @@
      "state": "planned"
     }
    ],
+   "carried_from": null,
    "component": "ledger",
    "holds": [
     {
@@ -473,6 +480,7 @@
   {
    "broken": [],
    "builds": [],
+   "carried_from": null,
    "component": "store",
    "holds": [
     {
@@ -529,6 +537,7 @@
      "state": "built"
     }
    ],
+   "carried_from": null,
    "component": "store",
    "holds": [
     {

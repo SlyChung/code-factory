@@ -268,6 +268,63 @@ def parse_setup(lines):
     return setup, problems
 
 
+CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*(.*?)\s*$")
+CARRIED_FORM_RE = re.compile(r"^\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s+-\s+(?:`([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)`\s*)?(.*?)"
+                             r"(?:\s+·\s+to\s+\[\[([^\]|#]+)(?:\|[^\]]*)?\]\])?\s*$")
+
+
+def parse_carried(lines):
+    """v18.5 (K6): a goal's `carried forward::` lines, the first factory's form: `carried forward:: [[<task>]] -
+    `<requirement>` <why>`, the requirement optional, and `· to [[<goal>]]` at the end when the receiving goal is not
+    the one whose after: names this one. -> (carried, problems): [{task, requirement, to, why, line}], and (line,
+    text) for a line that is not in the form. line counts from 1 in `lines`."""
+    out, problems = [], []
+    for i, line in enumerate(lines):
+        m = CARRIED_RE.match(line)
+        if not m:
+            continue
+        f = CARRIED_FORM_RE.match(m.group(1))
+        if not f:
+            problems.append((i + 1, "a carried forward:: line is not `carried forward:: [[<task>]] - `<requirement>` "
+                                    "<why>` (the requirement optional; `· to [[<goal>]]` at the end names the receiver)"))
+            continue
+        out.append({"task": f.group(1).strip(), "requirement": f.group(2), "to": f.group(4).strip() if f.group(4) else None,
+                    "why": f.group(3).strip(), "line": i + 1})
+    return out, problems
+
+
+def receiver(goals, giver, item):
+    """The goal that receives a carried item: the line's `to`, else the one goal whose after: names the giver; None
+    when there is none or more than one. goals: {id: parsed goal}."""
+    if item.get("to"):
+        return item["to"]
+    after = sorted(gid for gid, g in goals.items() if giver in (g.get("after") or []))
+    return after[0] if len(after) == 1 else None
+
+
+def carried_chain(goals):
+    """{task: [(giver, receiver, item)]} following each carried task from goal to goal, in order. A loop stops."""
+    by_giver = {}
+    for gid, g in goals.items():
+        for item in g.get("carried") or []:
+            by_giver.setdefault((gid, item["task"]), item)
+    out = {}
+    for (gid, task), item in sorted(by_giver.items()):
+        if task in out:
+            continue
+        chain, at, seen = [], gid, set()
+        while (at, task) in by_giver and at not in seen:
+            seen.add(at)
+            it = by_giver[(at, task)]
+            to = receiver(goals, at, it)
+            chain.append((at, to, it))
+            if to is None:
+                break
+            at = to
+        out[task] = chain
+    return out
+
+
 def parse_goal(text, nid):
     props, body = front_matter(text)
     if props.get("type") != "goal":
@@ -294,7 +351,7 @@ def parse_goal(text, nid):
             "reviewed": _date(reviewed[0], "reviewed") if reviewed else None, "setup": setup,
             "after": [board_id(a) for a in props.get("after", [])], "spec": [link(s)[0] for s in props.get("spec", [])],
             "started": _date(props.get("started"), "started"), "accomplished": _date(props.get("accomplished"), "accomplished"),
-            "requirements": reqs}
+            "requirements": reqs, "carried": parse_carried(body)[0]}
 
 
 def parse_task(text, nid):

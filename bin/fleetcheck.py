@@ -396,13 +396,74 @@ class Check:
                 if s not in specs:
                     self.fail(note.rel, note.key_line("spec"), "board.resolve", "spec %s: no such spec page" % s)
         self.after_loops()
+        self.carried_lines()
         self.owner_runs()
+        self.accomplished_tasks()
         current = sorted(gid for gid, g in self.goals.items() if g["state"] in CURRENT)
         if len(current) > 1:
             for gid in current:
                 note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("state"), "board.current",
                           "%d goals are working or ready for review: %s" % (len(current), ", ".join(current)))
+
+    def carried_lines(self):
+        """v18.5 (K6): each goal's `carried forward::` lines in the first factory's form, naming a task of the goal (or
+        one it received), a requirement of that task when one is named, and a receiving goal that exists."""
+        self.chains = vn.carried_chain(self.goals)
+        received = {(to, task) for task, chain in self.chains.items() for _, to, _ in chain if to}
+        for gid, g in sorted(self.goals.items()):
+            note = self.notes[self.board_rel[gid]]
+            start = (note.fm_end or 0) + 1
+            items, problems = vn.parse_carried(note.lines[start:])
+            for line, problem in problems:
+                self.fail(note.rel, start + line, "board.carried", problem)
+            for it in items:
+                line, task = start + it["line"], it["task"]
+                t = self.tasks.get(task)
+                if t is None:
+                    self.fail(note.rel, line, "board.carried", "carries %s: no such task" % task)
+                    continue
+                if t["goal"] != gid and (gid, task) not in received:
+                    self.fail(note.rel, line, "board.carried", "carries %s, a task of %s that this goal did not receive"
+                              % (task, t["goal"]))
+                if it["requirement"] and it["requirement"] not in [r["id"] for r in t["requirements"]]:
+                    self.fail(note.rel, line, "board.carried", "carries %s, which is not a requirement of %s"
+                              % (it["requirement"], task))
+                to = vn.receiver(self.goals, gid, it)
+                if to is None:
+                    self.fail(note.rel, line, "board.carried", "carries %s to no goal: no one goal's after: names %s; end "
+                              "the line `· to [[<goal>]]`" % (task, gid))
+                elif to not in self.goals:
+                    self.fail(note.rel, line, "board.carried", "carries %s to %s: no such goal" % (task, to))
+
+    def received_by(self, gid):
+        """{task: the goal it came from} for each task carried into gid."""
+        return {task: giver for task, chain in getattr(self, "chains", {}).items() for giver, to, _ in chain if to == gid}
+
+    def carried_from(self, gid, task, requirement=None):
+        """True when gid carries the task on (any of its requirements, or the one named)."""
+        for giver, _, item in getattr(self, "chains", {}).get(task, []):
+            if giver == gid and (requirement is None or item["requirement"] in (None, requirement)):
+                return True
+        return False
+
+    def accomplished_tasks(self):
+        """v18.5 (K6): a goal is accomplished only when each of its tasks, and each it received, is done or carried on
+        (`carried forward::`)."""
+        for gid, g in sorted(self.goals.items()):
+            if g["state"] != "accomplished":
+                continue
+            got = self.received_by(gid)
+            mine = sorted(tid for tid, t in self.tasks.items() if t["goal"] == gid)
+            undone = ["%s%s" % (tid, " (received from %s)" % got[tid] if tid in got else "")
+                      for tid in mine + sorted(set(got) - set(mine))
+                      if tid in self.tasks and self.tasks[tid]["state"] != "done" and not self.carried_from(gid, tid)]
+            if undone:
+                note = self.notes[self.board_rel[gid]]
+                self.fail(note.rel, note.key_line("state"), "board.accomplished",
+                          "is accomplished while %s %s not done: carry each to the goal that receives it "
+                          "(`carried forward:: [[<task>]] - <why>`) or keep the goal open"
+                          % (", ".join(undone), "is" if len(undone) == 1 else "are"))
 
     def owner_runs(self):
         """v17.6 (K4): a goal is accomplished only when no requirement of it or its tasks waits on the owner (`owner run`
@@ -419,8 +480,9 @@ class Check:
         for gid, g in sorted(self.goals.items()):
             if g["state"] != "accomplished":
                 continue
-            ids = [gid] + sorted(tid for tid, t in self.tasks.items() if t["goal"] == gid)
-            waiting = sorted(r for i in ids for r, row in (rows.get(i) or {}).items() if row.get("result") == "owner run")
+            ids = [gid] + sorted(set(tid for tid, t in self.tasks.items() if t["goal"] == gid) | set(self.received_by(gid)))
+            waiting = sorted(r for i in ids for r, row in (rows.get(i) or {}).items() if row.get("result") == "owner run"
+                             and not self.carried_from(gid, i, r))          # v18.5 (K6): a carried row waits elsewhere
             if waiting:
                 note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("state"), "board.owner_run",
@@ -1136,6 +1198,19 @@ class Readiness:
                 self.fail(rel, 0, "ready.listed", "the review leaves out the contract %s" % name)
 
 
+def receives(config, goal):
+    """v18.5 (K6): what a goal receives, carried from the goal before: [{task, from, requirement, why}]."""
+    c = Check(config)
+    c.read()
+    c.board()
+    out = []
+    for task, chain in sorted(getattr(c, "chains", {}).items()):
+        for giver, to, item in chain:
+            if to == goal:
+                out.append({"task": task, "from": giver, "requirement": item["requirement"], "why": item["why"]})
+    return out
+
+
 def ready(config, goal, overrides=None):
     """-> the failures of `factory check vault --ready <goal>`; empty when the goal may open. overrides: {rel: text},
     the notes as a write would leave them (the write fence's gate on the vault's opening of a goal)."""
@@ -1240,13 +1315,17 @@ def main(argv, out=sys.stdout, err=sys.stderr):
         return 2
     if goal is not None:
         failures = ready(config, goal)
+        got = receives(config, goal)               # v18.5 (K6): what the goal receives, carried from the goal before
         if as_json:
-            json.dump({"vault": config.vault_dir, "ready": goal, "ok": not failures, "failures": failures}, out, indent=1,
-                      ensure_ascii=False)
+            json.dump({"vault": config.vault_dir, "ready": goal, "ok": not failures, "failures": failures,
+                       "receives": got}, out, indent=1, ensure_ascii=False)
             out.write("\n")
         else:
             for f in failures:
                 out.write("%(path)s:%(line)d: %(rule)s: %(found)s\n" % f)
+            for r in got:
+                out.write("%s receives %s%s from %s: %s\n" % (goal, r["task"], " (`%s`)" % r["requirement"]
+                                                             if r["requirement"] else "", r["from"], shown(r["why"])))
             out.write("%s is ready\n" % goal if not failures else "%s is not ready: %d failure%s\n"
                       % (goal, len(failures), "" if len(failures) == 1 else "s"))
         return 1 if failures else 0

@@ -704,10 +704,37 @@ def task_rank(props):
         return float("inf")
 
 
+def carried_home(config):
+    """v18.5 (K6): {task: the goal it was carried to last}, from the goals' `carried forward::` lines (the receiver is
+    the line's `to`, else the one goal whose after: names the giver). A line that names no receiver carries nothing."""
+    import vaultnotes
+    goals = {}
+    base = os.path.join(config.vault_dir, "Board", "Goals")
+    for d, _, files in os.walk(base):
+        for f in files:
+            if not f.endswith(".md"):
+                continue
+            try:
+                with open(os.path.join(d, f), encoding="utf-8") as h:
+                    props, body = vaultnotes.front_matter(h.read())
+                after = [vaultnotes.board_id(a) for a in props.get("after", [])]
+            except (OSError, vaultnotes.Malformed):
+                continue
+            goals[f[:-3]] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
+    out = {}
+    for task, chain in vaultnotes.carried_chain(goals).items():
+        last = [to for _, to, _ in chain if to]
+        if last:
+            out[task] = last[-1]
+    return out
+
+
 def board_tasks(config):
-    """Every task note but the vault's own chores: [(rank, task, state, its goal's state)]."""
+    """Every task note but the vault's own chores: [(rank, task, state, its goal's state)]. v18.5 (K6): a carried
+    task is its receiving goal's, and comes before that goal's own tasks."""
     import vaultnotes
     out, goals = [], {}
+    carried = carried_home(config)
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in files:
@@ -718,10 +745,11 @@ def board_tasks(config):
             if props.get("component") == "vault":
                 continue
             goal = vaultnotes.board_id(props["goal"]) if props.get("goal") else None
+            goal = carried.get(task, goal)
             if goal not in goals:
                 goals[goal] = goal_state(config, goal) if goal else None
             out.append((task_rank(props), task, task_state(config, task), goals[goal]))
-    return sorted(out)
+    return sorted(out, key=lambda r: (r[1] not in carried, r[0], r[1]))
 
 
 def next_open_task(config, now=None):
@@ -1264,6 +1292,7 @@ def opens_pass(config, now):
     cannot find) leaves the row to the vault (OPEN.md)."""
     import vaultnotes
     out = []
+    carried = carried_home(config)              # v18.5 (K6): a carried task opens when its receiving goal is working
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in sorted(files):
@@ -1275,7 +1304,7 @@ def opens_pass(config, now):
             props = task_props(config, task)
             if props.get("after") or not props.get("goal") or props.get("component") == "vault":   # a chore: the vault's
                 continue
-            if goal_state(config, vaultnotes.board_id(props["goal"])) != "working":
+            if goal_state(config, carried.get(task, vaultnotes.board_id(props["goal"]))) != "working":
                 continue
             waits = [vaultnotes.board_id(w) for w in props.get("waits_for") or []]
             if all(task_path(config, w) and task_props(config, w).get("state") == "done" for w in waits):

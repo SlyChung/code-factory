@@ -569,10 +569,32 @@ class Derive:
                 "stages": self.stages(t),
                 "owners": self.owners(t), "holds": self.holds(t), "broken": broken, "requirements": reqs,
                 "builds": [dict(b, state=self.section_state(b["page"], b["block"])) for b in t["builds"]],
-                "replaces": t["replaces"], "waits_for": t["waits_for"]}
+                "replaces": t["replaces"], "waits_for": t["waits_for"],
+                "carried_from": self.carried().get(t["id"], (None, None))[1]}           # v18.5 (K6)
+
+    def carried(self):
+        """v18.5 (K6): {task: (the goal it was carried to last, the goal it came from)}, from the goals' `carried
+        forward::` lines (vaultnotes.carried_chain, as the floor and the check read them)."""
+        memo = getattr(self, "_carried", None)
+        if memo is not None and memo[0] is self.v:
+            return memo[1]
+        out = {}
+        for task, chain in vaultnotes.carried_chain(self.v["goals"]).items():
+            hops = [(to, giver) for giver, to, _ in chain if to]
+            if hops:
+                out[task] = hops[-1]
+        self._carried = (self.v, out)
+        return out
+
+    def home(self, t, carried=None):
+        carried = self.carried() if carried is None else carried
+        return carried[t["id"]][0] if t["id"] in carried else t["goal"]
 
     def goal_tasks(self, gid):
-        return sorted((t for t in self.v["tasks"].values() if t["goal"] == gid), key=lambda t: (t["rank"], t["id"]))
+        """The goal's tasks in the board's order, a task carried to it first (the floor starts it first)."""
+        carried = self.carried()
+        return sorted((t for t in self.v["tasks"].values() if self.home(t, carried) == gid),
+                      key=lambda t: (t["id"] not in carried, t["rank"], t["id"]))
 
     def signoff(self, g):
         if g["state"] != "ready for review":
@@ -638,8 +660,9 @@ class Derive:
                    "broken": sum(len(r["broken"]) for r in rows)}
         named = {"stale": set(), "loop": set()}       # v16.6: the agents each part of "stuck" names, for their lanes
         elsewhere = []
+        carried = self.carried()
         for t in sorted(self.v["tasks"].values(), key=lambda t: (t["goal"], t["rank"], t["id"])):
-            if goal and t["goal"] == goal["id"]:
+            if goal and self.home(t, carried) == goal["id"]:
                 continue
             ids = [r["id"] for r in t["requirements"]
                    if t["state"] == "done" and (self.results.get(r["id"]) or {}).get("result") == "failing"]

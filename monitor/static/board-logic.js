@@ -248,6 +248,10 @@
     return "Run requests waiting \u00b7 " + q.length + (root ? " (" + root + " root)" : "") +
       (oldest !== null ? " \u00b7 oldest " + agoText(oldest, d.now) : "") + (held ? " \u00b7 " + held + " held" : "");
   }
+  // v18.5 (K6): a task carried from the goal before, shown under the goal that received it
+  function carriedText(t) {
+    return t && t.carried_from ? "CARRIED FROM " + t.carried_from : null;
+  }
   // v18.4 (K1.7): one line a standing approval, the console's words in capitals' place
   function standingLines(d) {
     return ((d && d.standing) || []).map(function (r) {
@@ -501,7 +505,7 @@
     return t.stages ? t.stages.map(orderLine) : (t.orders || []).slice();
   }
 
-  var api = { orderLine: orderLine, orderLines: orderLines, KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueSummary: queueSummary, queueBadge: queueBadge, standingLines: standingLines, runNumberLines: runNumberLines, requestLine: requestLine, queueGroups: queueGroups, handledTop: handledTop, cut: cut, CUT: CUT, HANDLED_HOURS: HANDLED_HOURS, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { carriedText: carriedText, orderLine: orderLine, orderLines: orderLines, KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueSummary: queueSummary, queueBadge: queueBadge, standingLines: standingLines, runNumberLines: runNumberLines, requestLine: requestLine, queueGroups: queueGroups, handledTop: handledTop, cut: cut, CUT: CUT, HANDLED_HOURS: HANDLED_HOURS, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
