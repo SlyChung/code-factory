@@ -351,33 +351,26 @@ def parse_bytes(config, name, raw, named=None, writing=False):
         key, value = key.strip(), value.strip()
         if not sep or not key:
             raise Invalid("front-matter line %r is not `key: value`" % line, "Write each field on its own line as `key: value`.")
-        if key not in FIELDS + OPTIONAL:
+        if key not in FIELDS + OPTIONAL and key != "template" and not re.fullmatch(r"value\.b[0-9]+", key):
             raise Invalid("unknown field %s" % key, "Remove %s: the fields are those %s lists." % (key, TEMPLATE))
         if key in fields:
             raise Invalid("more than one %s: one request has one of each; a second one is a second request" % key,
                           "Keep one %s line, and file the second as a request of its own." % key)
         fields[key] = value
+    templated = "template" in fields           # v18.4 (K1): a request by template; the kit builds its block
+    if templated:
+        import standing
+        block = standing.fill(config, fields, lines[close + 1:])
+    elif any(k.startswith("value.") for k in fields):
+        raise Invalid("value.<blank>: belongs to a request by template", "Add template:, or remove the value lines.")
     wright = (config.agents.get(fields.get("from")) or {}).get("type") == "millwright"
     missing = [f for f in FIELDS if not fields.get(f) and not (wright and f in WRIGHT_OPTIONAL)]
     if wright and not fields.get("letter"):
         missing.append("letter: (the issues letter the job came from)")
     if missing:
         raise Invalid("missing %s" % ", ".join(missing), "Add %s, as %s shows." % (", ".join(missing), TEMPLATE))
-    body = [l for l in lines[close + 1:]]
-    while body and not body[0].strip():
-        body.pop(0)
-    while body and not body[-1].strip():
-        body.pop()
-    if len(body) < 2 or not FENCE_RE.match(body[0].strip()) or body[-1].strip() != body[0].strip()[:3]:
-        raise Invalid("the body must be one command block and nothing else",
-                      "Put the commands in one fenced block after the fields, and nothing else.")
-    inner = body[1:-1]
-    if any(FENCE_RE.match(l.strip()) for l in inner):
-        raise Invalid("the body must be one command block and nothing else",
-                      "Put the commands in one fenced block after the fields, and nothing else.")
-    block = "\n".join(inner).strip("\n")
-    if not block.strip():
-        raise Invalid("the command block is empty", "Put the commands to run inside the block.")
+    if not templated:
+        block = request_block(lines[close + 1:])
     # the name and the fields say the same
     if fields["from"] != named["sender"]:
         raise Invalid("from: %s, but the name's sender is %s" % (fields["from"], named["sender"]),
@@ -445,6 +438,49 @@ def parse_bytes(config, name, raw, named=None, writing=False):
         if fields.get("check"):
             preflight(fields["check"], fields["cwd"], "check:")
     return {"fields": fields, "block": block, "named": named, "raw": raw, "id": name[:-3]}
+
+
+REFUSED_LOG = os.path.join("watch", "runs-refused.jsonl")
+BOUNDARIES = (("outside the template's roots", "roots"), ("session transcript", "transcript"),
+              ("never served", "never served"), ("mailbox", "mailbox"), ("OVERLAY", "read hook"),
+              ("HANDOFF", "read hook"), ("OWNER_FILE", "read hook"), ("CODE_BLIND", "read hook"),
+              ("read hook cannot judge", "read hook"), ("is not one of its values", "list"),
+              ("holds a character outside", "characters"), ("a name ", "name"), (" serves ", "agent"),
+              ("does not resolve", "preflight"), ("not a folder", "preflight"))
+
+
+def note_refused(config, sender, template, problem, t):
+    """v18.4 (A4, K11): the write fence refused a request as it was filed: {t, from, template, boundary} in
+    <tools_dir>/watch/runs-refused.jsonl, the boundary a word for which check refused it. Nothing of the request's text.
+    A note that cannot be written is no refusal of its own."""
+    boundary = next((b for needle, b in BOUNDARIES if needle in problem), "other")
+    try:
+        path = config.at_root(os.path.join(config.layout["tools_dir"], REFUSED_LOG))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as h:
+            h.write(json.dumps({"t": t, "from": sender, "template": template, "boundary": boundary}) + "\n")
+    except OSError:
+        pass
+
+
+def request_block(lines):
+    """The one fenced command block after the fields. Raises Invalid."""
+    body = list(lines)
+    while body and not body[0].strip():
+        body.pop(0)
+    while body and not body[-1].strip():
+        body.pop()
+    if len(body) < 2 or not FENCE_RE.match(body[0].strip()) or body[-1].strip() != body[0].strip()[:3]:
+        raise Invalid("the body must be one command block and nothing else",
+                      "Put the commands in one fenced block after the fields, and nothing else.")
+    inner = body[1:-1]
+    if any(FENCE_RE.match(l.strip()) for l in inner):
+        raise Invalid("the body must be one command block and nothing else",
+                      "Put the commands in one fenced block after the fields, and nothing else.")
+    block = "\n".join(inner).strip("\n")
+    if not block.strip():
+        raise Invalid("the command block is empty", "Put the commands to run inside the block.")
+    return block
 
 
 def preflight(text, cwd, where):
@@ -1233,6 +1269,9 @@ def preview_lines(req, owner=None, number=None, replaces=None):
     text, odd = visible(req["raw"].decode("utf-8"))
     lines = ["%srun request %s, fingerprint %s" % ("R-%d  " % number if number else "", req["id"], fingerprint(req["raw"])),
              ""] + text.rstrip("\n").split("\n") + [""]
+    if f.get("template"):                     # v18.4 (K1): the block the kit builds from the template, as it runs
+        lines += ["By standing approval %s, the block it builds:" % shown(f["template"])] + \
+                 ["    " + l for l in visible(req["block"])[0].rstrip("\n").split("\n")] + [""]
     if f.get("refiles"):
         lines.append("It %s." % (replaces or "refiles %s" % shown(f["refiles"])))
     if odd:
@@ -1328,6 +1367,9 @@ def runs_body(argv, ctx):
     for old, new in supersede(config):            # v17.9 (K5): a waiting request its sender replaced is withdrawn
         print(shown("withdrawn: %s, superseded by %s" % (old, new)))
     listed = entries(config)
+    import standing                           # v18.4 (K1.7): each standing approval, how often it ran, its last result
+    for line in standing.lines(config, time.time()):
+        print(shown(line))
     if not listed:
         print("no run requests in %s" % folder)
         return
@@ -1382,9 +1424,13 @@ def run_body(argv, ctx):
         lib().refuse("not run: the request stays in the queue")
     code = execute(config, req, path, shown_print)
     ctx.commit = shown_print
+    import standing
     if again:
-        import standing
         print(shown(standing.offer(config, req, code)))
+    if code == 0:                             # v18.4 (A1.6): a list grows by approval
+        said = standing.offer_value(config, req, ask)
+        if said:
+            print(shown(said))
 
 
 def run_many(argv, ctx):

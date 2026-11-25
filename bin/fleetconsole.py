@@ -39,6 +39,7 @@ class State:
         self.focus = 0
         self.reason, self.reason_for, self.reason_from = "", None, "list"
         self.show_handled = False
+        self.standing = []                   # v18.4 (K1.7): a line per standing approval, from poll()
         self.message = ""
         self.page = 20                       # the preview's page, set by the screen to its height
 
@@ -438,6 +439,8 @@ def render_spans(st, width, height):
         line([("RUN REQUESTS WAITING - %d" % len(st.entries), "title")], "title")
         for sender, ids in alike(st):              # v18.4 (K4): the first of a kind runs alone
             line([("    %d alike from %s: run one first" % (len(ids), sender), "warn")], "warn")
+        for text in st.standing:             # v18.4 (K1.7): each standing approval, how often it ran, its last result
+            line([("    " + text, "count")])
         if not st.entries:
             line([("    nothing waits", "text")])
         for n, r in enumerate(rows(st), 1):
@@ -623,6 +626,11 @@ def poll(config, st):
     if replaced:
         st.message = fleetruns.shown("withdrawn, superseded: %s" % "; ".join("%s by %s" % r for r in replaced))
     update(st, fleetruns.entries(config, st.owner), handled_verdicts(config, fleetruns) if st.show_handled else [])
+    import standing
+    try:
+        st.standing = standing.lines(config, time.time())
+    except Exception:                         # the list is a view: the console goes on without it
+        st.standing = []
 
 
 KEYMAP = None
@@ -761,6 +769,11 @@ def carry_out(config, st, action, leave, back, wait, ask=terminal_ask):
             line = standing.offer(config, got[0], code)
             print(line)
             st.message += "; " + line
+        if code == 0 and got:                 # v18.4 (A1.6): a list grows by approval
+            said = standing.offer_value(config, got[0], ask)
+            if said:
+                print(said)
+                st.message += "; " + said
     except fleetlib.Refused as refusal:
         print("not run: %s" % fleetruns.shown(refusal))
         st.message, status = fleetruns.shown("not run: %s" % refusal), "refused: %s" % refusal

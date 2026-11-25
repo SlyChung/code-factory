@@ -188,6 +188,12 @@ DEFAULTS = {
         # v18.4 (K6): "I'm here": the window factory here opens with no minutes, and the dashboard button's three lengths
         "here_minutes": 60,
         "here_lengths": [30, 60, 120],
+        # v18.4 (K1, A1, A2): standing approvals: all on or off; a template's daily cap when the owner gives none; the
+        # Health line past standing_watch runs in a day; a shape the history shows fewer times is not offered
+        "standing": True,
+        "standing_per_day": 10,
+        "standing_watch": 30,
+        "suggest_min": 3,
     },
 }
 
@@ -332,8 +338,11 @@ class Config:
         if (not isinstance(lengths, list) or not lengths or len(lengths) > 6
                 or not all(type(m) is int and 1 <= m <= 480 for m in lengths)):
             raise ConfigError("%s: runs.here_lengths is a list of up to 6 whole minutes, each from 1 to 480" % self.path)
+        if not isinstance(self.runs.get("standing"), bool):
+            raise ConfigError("%s: runs.standing is true or false" % self.path)
         for key, lo, hi in (("rerun_minutes", 1, 1440), ("rerun_max", 1, 1000), ("notice_waiting", 1, 1000),
-                            ("here_minutes", 1, 480)):    # v18.4
+                            ("here_minutes", 1, 480), ("standing_per_day", 1, 10000), ("standing_watch", 1, 100000),
+                            ("suggest_min", 1, 100)):    # v18.4
             if type(self.runs.get(key)) is not int or not lo <= self.runs[key] <= hi:
                 raise ConfigError("%s: runs.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
         self.mailroom = self.section(data, "mailroom")

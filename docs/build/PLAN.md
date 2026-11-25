@@ -600,7 +600,7 @@ From `main` after v18.2 merged (#35). Subagent facts from Claude Code's document
 
 Built locally, stacked on v18.3, while SlyChung/code-factory#36 is reviewed; pushed once it merges.
 
-- [ ] K1 · Standing approvals, from the owner's own approvals (the addendum's A1-A3: candidates from history, a cap per template, a standing run shows nothing its hooks refuse).
+- [x] K1 · Standing approvals, from the owner's own approvals (the addendum's A1-A3: candidates from history, a cap per template, a standing run shows nothing its hooks refuse).
 - [x] K2 · A rerun window for one exact command.
 - [x] K3 · A preflight when a request is filed, and a run environment that is written down.
 - [x] K4 · The first of a kind runs alone.
@@ -610,7 +610,7 @@ Built locally, stacked on v18.3, while SlyChung/code-factory#36 is reviewed; pus
 - [x] K8 · What the dashboard may write.
 - [x] K9 · The console leads with what unblocks the most.
 - [x] K10 · A notice when the queue needs him.
-- [ ] K11 · The numbers that say whether it worked (with the addendum's A4).
+- [x] K11 · The numbers that say whether it worked (with the addendum's A4).
 - [ ] Release: the CHANGELOG's v18.4 entry, `upgrades/v18.4.toml`, `factory.toml.md`.
 
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)

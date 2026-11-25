@@ -949,6 +949,8 @@ class Fence:
             raise
         except Exception as problem:
             if type(problem).__name__ == "Invalid" and hasattr(problem, "reason"):
+                said = re.search(r"^template:[ \t]*(\S+)", text, re.M)          # v18.4 (A4, K11): counted, never quoted
+                fleetruns.note_refused(self.config, self.agent, said.group(1) if said else None, str(problem), time.time())
                 raise Refusal("RUNS", "%s is %s; lane missed: %s" % (os.path.basename(real), problem.reason(), problem.fix))
             raise Refusal("RUNS", "the fence could not validate %s (%s: %s), so it is not filed; lane missed: none"
                           % (real, type(problem).__name__, problem))

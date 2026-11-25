@@ -280,6 +280,10 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 | `notice_hours` | 4 | v18.4: a request waiting longer than this (it holds its task) is told of once, and shows on the badge. |
 | `here_minutes` | 60 | v18.4: `factory here` with no minutes opens a window this long: every agent with work in flight (an order not finished: its trade and whoever it waits on) is told once to file now what it will need you for. A second call extends it and tells nobody; `--end` closes it. With the usage gate shut nobody is told. |
 | `here_lengths` | [30, 60, 120] | v18.4: the dashboard's "I'm here" buttons, in minutes; the collector refuses any other length. |
+| `standing` | true | v18.4: standing approvals run. False: none runs; a request by template waits for you as any request does. |
+| `standing_per_day` | 10 | v18.4: a template approved without a cap runs at most this many times a day; `factory standing approve --cap N` sets its own, `--no-cap` none. Past it, a request by template waits for you. |
+| `standing_watch` | 30 | v18.4: Health has a line, and stops nothing, when a template runs more than this many times in a day. |
+| `suggest_min` | 3 | v18.4: `factory standing candidates` offers a shape only when you approved it this many times or more, each run clean, as your own user, without sudo. |
 
 ## `[fresh]` (`factory fresh`, v16.7; v17.8 by type)
 

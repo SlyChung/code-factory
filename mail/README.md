@@ -18,6 +18,11 @@ How the agents of a factory write to each other.
 
 The block runs with `PATH` (`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`), `HOME`, `USER`, `LOGNAME` and `LANG`, and nothing else; a `systemctl --user` or `journalctl --user` line also gets `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` when the user's runtime folder exists (v18.4). Give a command that is not on that PATH by its full path: a request whose command does not resolve is refused as it is filed.
 
+A request by standing approval (v18.4) names a template the owner approved, in `<queue>/standing/<name>.json`, and gives
+each blank as `value.<blank>: <value>`: `template: <name>` beside `task`, `wo`, `from`, `purpose` and `batch`, and no
+block, `cwd`, `user`, `changes` or `undo`, which are the template's. A value outside its blank's list, or a path outside
+its roots or one your own hooks refuse you, is refused as it is filed; file the request the ordinary way instead.
+
 `{{...}}` placeholders are the ones listed in `agents/README.md`; `{{component}}` and `{{release}}` are
 filled by the sender. Delete the `Component:` line when there is none, and the closing comment before
 filing.

@@ -562,6 +562,16 @@ def review_36_followups():
       "mv %s %s" % (box("issues", issue), P("correspondence/issues/waiting/")), 0)
     B("review #36 (3): and out of it to handled/", "millwright",
       "mv %s %s" % (P("correspondence/issues/waiting/" + issue), P("correspondence/issues/handled/")), 0)
+def v18_4_standing():
+    """v18.4 (K1): standing approvals live in <queue>/standing/, where no agent writes: the run-request lane takes only a
+    new request at the queue's top. Every agent of every type is refused, by Write, Edit and Bash."""
+    t = P("correspondence/runs/standing/look.json")
+    touch("correspondence/runs/standing/look.json", "{}\n")
+    for a in ("builders", "inspector", "millwright", VAULT, "orchestrator"):
+        W("v18.4 a standing approval is the owner's [%s]" % a, a, P("correspondence/runs/standing/new.json"), 2)
+        W("v18.4 nor is one rewritten [%s]" % a, a, t, 2)
+    B("v18.4 nor by a shell write", "builders", "echo '{}' > %s" % t, 2)
+    B("v18.4 nor moved in", "builders", "mv %s %s" % (P("builders/x.json"), P("correspondence/runs/standing/")), 2)
 
 
 def memory():
@@ -2253,7 +2263,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, review_35_letter_names, v18_3_workers, review_36_followups, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

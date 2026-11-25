@@ -64,5 +64,14 @@ class Badge(tb.Board):
         self.assertEqual((got["due"], got["over"] - before["over"], got["hours"]), (True, 1, 4))
 
 
+class Numbers(tb.Board):
+    """v18.4 (K11): the Board's doc carries the run numbers, through the kit's own reader (bin/runstats.numbers)."""
+
+    def test_the_doc_has_them(self):
+        self.write("correspondence/runs/%s.md" % OLD, request("clock-t1").replace("@ROOT@", self.root))
+        got = self.board()["run_numbers"]
+        self.assertEqual(sorted(got), ["goals", "templates", "weeks"])
+
+
 if __name__ == "__main__":
     unittest.main()

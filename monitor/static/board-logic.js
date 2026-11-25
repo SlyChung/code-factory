@@ -248,6 +248,32 @@
     return "Run requests waiting \u00b7 " + q.length + (root ? " (" + root + " root)" : "") +
       (oldest !== null ? " \u00b7 oldest " + agoText(oldest, d.now) : "") + (held ? " \u00b7 " + held + " held" : "");
   }
+  // v18.4 (K1.7): one line a standing approval, the console's words in capitals' place
+  function standingLines(d) {
+    return ((d && d.standing) || []).map(function (r) {
+      return "STANDING " + r.name + " \u00b7 today " + r.today + (typeof r.cap === "number" ? " of " + r.cap : "") +
+        " \u00b7 in all " + r.total + " \u00b7 last " + (r.last || "never") + (r.suspended ? " \u00b7 SUSPENDED: " + r.suspended : "");
+    });
+  }
+  // v18.4 (K11, A4): a line a week, a line a goal, a line a template, counts and times only
+  function runNumberLines(d) {
+    var n = d && d.run_numbers, out = [];
+    if (!n) return out;
+    function row(head, r) {
+      return head + " \u00b7 filed " + r.filed + " \u00b7 clean " + r.clean + " \u00b7 failed " + r.failed + " \u00b7 denied " +
+        r.denied + " \u00b7 refused at filing " + r.refused + " \u00b7 waited " + r.hours_waited + " h \u00b7 " + r.sittings +
+        (r.sittings === 1 ? " sitting" : " sittings") + (r.per_sitting !== null && r.per_sitting !== undefined ? ", " +
+        r.per_sitting + " a sitting" : "") + " \u00b7 by standing approval " + r.standing + " \u00b7 by rerun window " + r.rerun;
+    }
+    Object.keys(n.weeks || {}).sort().forEach(function (k) { out.push(row("WEEK " + k, n.weeks[k])); });
+    Object.keys(n.goals || {}).sort().forEach(function (k) { out.push(row("GOAL " + k, n.goals[k])); });
+    Object.keys(n.templates || {}).sort().forEach(function (k) {
+      var t = n.templates[k], why = Object.keys(t.refused || {}).sort().map(function (b) { return b + " " + t.refused[b]; });
+      out.push("TEMPLATE " + k + " \u00b7 runs " + t.runs + " \u00b7 suspended " + t.suspensions +
+        (why.length ? " \u00b7 refused: " + why.join(", ") : ""));
+    });
+    return out;
+  }
   // v18.4 (K10): "NEEDS YOU · 6 waiting · 1 over 4 h" at the crossing the owner's notice command is run at; null else
   function queueBadge(d) {
     var n = d && d.queue_notice;
@@ -475,7 +501,7 @@
     return t.stages ? t.stages.map(orderLine) : (t.orders || []).slice();
   }
 
-  var api = { orderLine: orderLine, orderLines: orderLines, KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueSummary: queueSummary, queueBadge: queueBadge, requestLine: requestLine, queueGroups: queueGroups, handledTop: handledTop, cut: cut, CUT: CUT, HANDLED_HOURS: HANDLED_HOURS, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { orderLine: orderLine, orderLines: orderLines, KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueSummary: queueSummary, queueBadge: queueBadge, standingLines: standingLines, runNumberLines: runNumberLines, requestLine: requestLine, queueGroups: queueGroups, handledTop: handledTop, cut: cut, CUT: CUT, HANDLED_HOURS: HANDLED_HOURS, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
