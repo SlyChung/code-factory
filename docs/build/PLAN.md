@@ -603,7 +603,7 @@ Built locally, stacked on v18.3, while SlyChung/code-factory#36 is reviewed; pus
 - [ ] K1 · Standing approvals, from the owner's own approvals (the addendum's A1-A3: candidates from history, a cap per template, a standing run shows nothing its hooks refuse).
 - [ ] K2 · A rerun window for one exact command.
 - [x] K3 · A preflight when a request is filed, and a run environment that is written down.
-- [ ] K4 · The first of a kind runs alone.
+- [x] K4 · The first of a kind runs alone.
 - [ ] K5 · Operations are planned when a goal opens.
 - [ ] K6 · "I'm here".
 - [ ] K7 · A poke button.

@@ -43,6 +43,7 @@ Beyond them:
 - **You edit only the repository the brief names.**
 - **You do not write to the vault or the mail folder.** If a contract is wrong, say so in your report.
 - **You do not change a schedule, a crontab entry or a credential** unless the brief says so in those words.
+  **A change to a live schedule or service is a script, tested with a dry run, that the request calls.**
 - **You do not answer from the contract where the question is about the code.** The contract says what
   should be true; only the repository says what is.
 

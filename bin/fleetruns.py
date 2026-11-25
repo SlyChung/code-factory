@@ -1136,6 +1136,7 @@ def entries(config, owner=None):
                          sudo=bool(SUDO_RE.search(req["block"])), batch=f["batch"],
                          lines=preview_lines(req, owner, numbers.get(name[:-3]), entry["replaces"]))
             entry["from"] = f["from"]
+            entry["block"] = req["block"]                                       # v18.4 (K4): the console's "alike"
         out.append(entry)
     import mailnames
     for entry in out:                         # v17.10 (K3): what each runs after, for the console's sequences

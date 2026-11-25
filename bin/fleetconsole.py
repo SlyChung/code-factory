@@ -98,6 +98,37 @@ def sequences(st):
     return out
 
 
+def alike(st):
+    """v18.4 (K4): requests from one sender whose blocks differ only in a few words (the same number of words, at most
+    a quarter of them different, and at least one the same), with nothing ordering them (a request in an after: chain is
+    ordered): [(sender, [ids])], each group of two or more. Running them all still stops at the first failure; the
+    console tells the owner to run one first."""
+    import re as _re
+    ordered_ids = {e["id"] for e in st.entries if e.get("after_ids")} | {a for e in st.entries
+                                                                         for a in e.get("after_ids") or []}
+    words = {e["id"]: _re.findall(r"\S+", e.get("block") or "") for e in st.entries
+             if e.get("from") and e.get("block") and e["id"] not in ordered_ids}
+    linked = set()
+    out, seen = [], set()
+    for e in st.entries:
+        if e["id"] in seen or e["id"] not in words:
+            continue
+        group = [e["id"]]
+        for o in st.entries:
+            if o["id"] == e["id"] or o["id"] in seen or o["id"] not in words or o.get("from") != e.get("from"):
+                continue
+            a, b = words[e["id"]], words[o["id"]]
+            if len(a) != len(b) or sum(x != y for x, y in zip(a, b)) > max(1, len(a) // 4):
+                continue
+            if any((x, y) in linked or (y, x) in linked for x in group for y in (o["id"],)):
+                continue
+            group.append(o["id"])
+        if len(group) > 1:
+            seen.update(group)
+            out.append((e.get("from"), group))
+    return out
+
+
 def rows(st):
     """The list as drawn: each sequence (v17.10) and each batch as a row of its own, its requests straight after it in
     run order, the rest in queue order."""
@@ -395,6 +426,8 @@ def render_spans(st, width, height):
 
     if st.mode == "list" or (st.mode == "reason" and st.preview is None):
         line([("RUN REQUESTS WAITING - %d" % len(st.entries), "title")], "title")
+        for sender, ids in alike(st):              # v18.4 (K4): the first of a kind runs alone
+            line([("    %d alike from %s: run one first" % (len(ids), sender), "warn")], "warn")
         if not st.entries:
             line([("    nothing waits", "text")])
         for n, r in enumerate(rows(st), 1):
