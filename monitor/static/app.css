@@ -549,6 +549,8 @@ main { padding: 0; }
 .item .age { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); text-align: right; }
 .item .tchip { justify-self: start; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); border: 1px solid var(--line2); padding: 0 5px; }
 .item .tchip[hidden] { display: none; }
+.item .fold { grid-column: 1 / -1; justify-self: start; font-family: var(--font-mono); font-weight: 600; font-size: 11.5px; color: var(--wait); border: 1px solid var(--wait); padding: 0 5px; }   /* v18.5 (K5) */
+.item .fold[hidden] { display: none; }
 .meta .tlink { font-family: var(--font-mono); color: var(--good); }
 .item.old .age { color: var(--wait); font-weight: 600; }
 .item .subj { grid-column: 1 / -1; font-family: var(--font-sans); font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
