@@ -352,8 +352,8 @@ def cause_stands(config, f):
         return any(w["task"] == c["task"] for w in read(config).get("task_writes") or [])
     if kind == "note":                                         # a task whose note the kit cannot find
         return task_path(config, c["task"]) is None
-    if kind == "elsewhere":                                    # open tasks of goals that are not working
-        return any(state == "open" and goal != "working" for _, _, state, goal in board_tasks(config))
+    if kind == "elsewhere":                                    # tasks of goals that are not working, left
+        return bool(left_elsewhere(config))
     if kind == "grounding":                                    # the orchestrator started and silent, not yet stopped
         return bool((read(config).get("on_demand") or {}).get("told"))
     if kind == "holds":                                        # the holds unread at the last holds pass
@@ -533,7 +533,7 @@ def on_verdict(config, name, path, f, now, poke):
         return [(name, "left: no verdict")]
     if value not in ("tests accepted", "tests rejected"):
         return on_task_verdict(config, name, path, f, now, poke)          # K3: done accepted, done not accepted
-    if any(name in (o.get("verdicts") or []) and o.get("kit_stopped") for o in orders(config).values()):
+    if any(name in (o.get("verdicts") or [])[1:] for o in orders(config).values()):      # #35 (D): placed back too
         return [(name, "left: the second rejection, the orchestrator's")]  # #35 (item 4): left on purpose, no finding
     # fail closed: the order's task, its tests commit as the trade reported it, and the order with the inspector
     found = [o for o in orders(config).values() if o["task"] == task and o["commits"].get("tests") == commit
@@ -660,12 +660,15 @@ def plan_lines(found, resume=()):
     out += ["%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"])
             for p in found if not p["stage"]]
     if resume:                               # the review of #35 (item 3)
-        out.append("tasks claimed or held with no work order: %s (the orchestrator is started for each, in turn, "
-                   "before any open task)" % ", ".join(resume))
+        out.append("tasks claimed with no work order: %s (the orchestrator is started for or handed each, in turn, "
+                   "before any open task; a held one once its hold lifts)" % ", ".join(resume))
     return out
 
 
 # ---------------------------------------------------------------- K7: the orchestrator runs per task
+RESUME_PROMPT = ("The kit started you to resume %s: it is claimed and has no work order yet. Ground it and dispatch its "
+                 "work orders, each numbered by `factory order new %s <trade>`; you are stopped once they are out and "
+                 "your inbox is empty.")
 TASK_PROMPT = ("The kit started you for %s and marked it claimed for you. Ground it and dispatch its work orders, each "
                "numbered by `factory order new %s <trade>`; you are stopped once they are out and your inbox is empty.")
 LETTER_PROMPT = ("The kit started you for a letter it left you: %s (%d waiting in your mailbox). Read and act on each; "
@@ -722,32 +725,58 @@ def next_open_task(config, now=None):
     review of #35, item 2: rank orders tasks within their phase). An open task of a goal that is not working is left,
     and Health says how many, once."""
     tasks = board_tasks(config)
-    elsewhere = [t for _, t, state, goal in tasks if state == "open" and goal != "working"]
+    elsewhere = left_elsewhere(config)
     if elsewhere and now is not None:
-        find(config, "open tasks", "%d open task%s belong%s to goals that are not working (%s): the kit starts none of them"
-             % (len(elsewhere), "" if len(elsewhere) == 1 else "s", "s" if len(elsewhere) == 1 else "",
-                ", ".join(elsewhere)), now, cause={"kind": "elsewhere"})
+        find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work order "
+             "(%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere)),
+             now, cause={"kind": "elsewhere"})
     working = [t for _, t, state, goal in tasks if state == "open" and goal == "working"]
     return working[0] if working else None
 
 
-def to_resume(config):
-    """The review of #35 (item 3): the tasks claimed or held with no order in the kit's record (claimed before the
-    install, or whose grounding stopped before its first number), by the board's order: groundings to resume."""
-    have = {o["task"] for o in orders(config).values() if o["stage"] != WITHDRAWN}
-    return [t for _, t, state, _ in board_tasks(config) if state in ("claimed", "held") and t not in have]
+def with_orders(config):
+    """The tasks with an order in the kit's record, a withdrawn one aside."""
+    return {o["task"] for o in orders(config).values() if o["stage"] != WITHDRAWN}
+
+
+def left_elsewhere(config):
+    """The tasks of goals that are not working that the kit leaves: open, or claimed or held with no order (the
+    re-review of #35, B). Health counts them."""
+    have = with_orders(config)
+    return [t for _, t, state, goal in board_tasks(config) if goal != "working"
+            and (state == "open" or (state in ("claimed", "held") and t not in have))]
+
+
+def to_resume(config, but=None):
+    """The review of #35 (item 3), the re-review (B): the claimed tasks of the working goal with no order in the kit's
+    record (claimed before the install, or whose grounding stopped before its first number, or whose hold has lifted),
+    by the board's order: groundings to resume, each in turn, before any open task. A held task waits on someone else
+    and blocks nothing; once its hold lifts it is here. but: the task under way, left out."""
+    have = with_orders(config)
+    return [t for _, t, state, goal in board_tasks(config)
+            if state == "claimed" and goal == "working" and t not in have and t != but]
 
 
 def grounding_open(config, st):
-    """The grounding under way: the task the orchestrator was last started for while none of its work orders is filed,
-    else a task to resume (to_resume)."""
+    """The grounding under way (the re-review of #35, B): the task the orchestrator was last started for or handed, while
+    it is claimed, in a working goal, with no work order filed. None otherwise: a held task blocks nothing."""
     task = st.get("task")
-    if task and task_state(config, task) in ("claimed", "held"):
-        filed = [o for o in orders(config).values() if o["task"] == task and o["stage"] not in (ISSUED, WITHDRAWN)]
-        if not filed:
-            return task
-    resume = to_resume(config)
-    return resume[0] if resume else None
+    if not task:
+        return None
+    row = [r for r in board_tasks(config) if r[1] == task]
+    if not row or row[0][3] != "working" or task_state(config, task) != "claimed":
+        return None
+    filed = [o for o in orders(config).values() if o["task"] == task and o["stage"] not in (ISSUED, WITHDRAWN)]
+    return None if filed else task
+
+
+def next_grounding(config, now, st):
+    """-> (task, resumed): the next grounding to hand or start for, resumes first, then the working goal's next open
+    task; (None, False) when there is none."""
+    resume = to_resume(config, but=st.get("task"))
+    if resume:
+        return resume[0], True
+    return next_open_task(config, now), False
 
 
 def open_waits(config, now):
@@ -814,7 +843,7 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
             data["on_demand"] = state
 
     if running(orch):
-        started = st.get("started_at")
+        started = st.get("handed_at") or st.get("started_at")      # the re-review of #35 (C): from the hand too
         if started and not st.get("told") and now - started >= config.floor["grounding_hours"] * 3600 \
                 and not acted_since(config, started):
             find(config, "orchestrator", "the orchestrator, started for %s, has dispatched or filed nothing in %s hours"
@@ -829,14 +858,15 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
         if idle and not unfinished:
             # the review of #35 (item 5): up and idle, no grounding under way, a task next: it is handed by the fixed
             # line, still one grounding at a time
-            task = next_open_task(config, now)
+            task, resumed = next_grounding(config, now, st)
             if task:
-                claim(task)
-                poke(orch, TASK_PROMPT % (task, task))
-                st.update(task=task, handed_at=now)
+                if not resumed:
+                    claim(task)
+                poke(orch, (RESUME_PROMPT if resumed else TASK_PROMPT) % (task, task))
+                st.update(task=task, handed_at=now, told=False)
                 save(st)
-                log(config, {"kind": "hand", "agent": orch, "for": task, "t": now})
-                return [(orch, "handed %s" % task)]
+                log(config, {"kind": "hand", "agent": orch, "for": task, "resumed": resumed, "t": now})
+                return [(orch, "handed %s%s" % (task, " (resumed)" if resumed else ""))]
         if idle and not waiting and not unfinished:
             stop(orch)
             log(config, {"kind": "stop", "agent": orch, "t": now})
@@ -850,11 +880,14 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
         st = {"started_at": now, "letter": waiting[0], "task": grounding_open(config, st)}
         what = "a letter: %s" % waiting[0]
     else:
-        task = grounding_open(config, st) or next_open_task(config, now)
+        task, resumed = grounding_open(config, st), True
+        if not task:
+            task, resumed = next_grounding(config, now, st)
         if not task:
             return []
-        claim(task)
-        start(orch, TASK_PROMPT % (task, task))
+        if not resumed:
+            claim(task)
+        start(orch, (RESUME_PROMPT if resumed else TASK_PROMPT) % (task, task))
         st = {"started_at": now, "task": task}
         what = task
     save(st)

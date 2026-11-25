@@ -119,6 +119,15 @@ class WayOut(TS.TaskState):
         self.assertTrue(os.path.exists(second), "left for the orchestrator")
         self.assertFalse([f for f in self.floor().findings(self.config()) if os.path.basename(second) == f.get("letter")])
 
+    def test_the_left_verdict_raises_no_finding_after_the_order_is_placed_back(self):
+        # the re-review of #35 (D): placing the order back clears kit_stopped; the second rejection, still in the inbox
+        # until the orchestrator files it, is still the one the kit left
+        n, second = self.rejected_twice()
+        self.floor().place_order(self.config(), n, "tests out")
+        self.floor_pass()
+        self.assertTrue(os.path.exists(second))
+        self.assertFalse([f for f in self.floor().findings(self.config()) if os.path.basename(second) == f.get("letter")])
+
     def test_the_letter_says_what_each_command_does(self):
         self.rejected_twice()
         told = [x for x in self.box("orchestrator") if "rejected-twice" in x][0]
