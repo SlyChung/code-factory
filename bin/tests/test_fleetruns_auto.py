@@ -29,11 +29,12 @@ class EveryCase(unittest.TestCase):
             tree = ast.parse(h.read())
         raised = [n.exc for n in ast.walk(tree) if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)
                   and getattr(n.exc.func, "id", None) == "Invalid"]
-        self.assertEqual(len(raised), 49, "fleetruns' 36 cases, v17.9's five refiles: cases (its shape, no such "
+        self.assertEqual(len(raised), 50, "fleetruns' 36 cases, v17.9's five refiles: cases (its shape, no such "
                                           "number, itself, another sender's, no request), which replace v16.5's one, "
                                           "v17.10's seven after: cases (its shape, none named, no such number, itself, "
                                           "no request, not waiting or run with exit 0 as written, a loop), and v18.4's "
-                                          "preflight (a command that does not resolve)")
+                                          "preflight (a command that does not resolve) and value lines with no "
+                                          "template: (K1; a template's own cases are bin/standing.py's)")
         for call in raised:
             with self.subTest(line=call.lineno):
                 self.assertEqual(len(call.args), 2, "Invalid(problem, fix)")

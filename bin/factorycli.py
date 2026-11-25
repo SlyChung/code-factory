@@ -137,8 +137,8 @@ def run(command, argv, prog=None):
         import floor
         return fleetagent.main(prog or "factory " + command, floor.order_body if command == "order" else floor.floor_body, argv)
     if command == "standing":            # v18.4 (K1): standing approvals, from the owner's own approvals
-        import standing
-        return fleetagent.main(prog or "factory standing", standing.standing_body, argv)
+        import standing as standing_approvals    # a module name of its own: run() also calls standing() below
+        return fleetagent.main(prog or "factory standing", standing_approvals.standing_body, argv)
     if command in ("here", "poke"):      # v18.4 (K6, K7): the owner at the console; one agent poked
         import presence
         return fleetagent.main(prog or "factory " + command, presence.here_body if command == "here" else presence.poke_body,

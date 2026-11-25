@@ -401,8 +401,15 @@ def under(path, base):
 
 
 def reader_for(config, agent, cwd):
+    """The read hook's own Reader for agent, loaded from beside the factory_config module the config came from (the
+    kit that config belongs to), else this kit's."""
     import importlib.util
-    path = os.path.join(KIT, "hooks", "read_fence", "hook.py")
+    import sys
+    made_by = getattr(sys.modules.get(type(config).__module__), "__file__", None)
+    hooks = os.path.dirname(os.path.abspath(made_by)) if made_by else os.path.join(KIT, "hooks")
+    path = os.path.join(hooks, "read_fence", "hook.py")
+    if not os.path.isfile(path):
+        path = os.path.join(KIT, "hooks", "read_fence", "hook.py")
     spec = importlib.util.spec_from_file_location("read_fence_hook_for_standing", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -432,13 +439,13 @@ def boundary(config, agent, real, cwd, literal=None):
     try:
         mod, reader = reader_for(config, agent, cwd)
     except Exception as problem:            # the hook cannot judge: refused
-        return "the read hook cannot judge it (%s)" % type(problem).__name__
+        return "the read hook cannot judge it (%s: %s)" % (type(problem).__name__, problem)
     try:
         reader.judge_path(literal, real, True)
     except mod.Refusal as r:
         return "%s: %s" % (r.rule, r.why)
     except Exception as problem:
-        return "the read hook cannot judge it (%s)" % type(problem).__name__
+        return "the read hook cannot judge it (%s: %s)" % (type(problem).__name__, problem)
     return None
 
 
