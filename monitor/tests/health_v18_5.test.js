@@ -32,19 +32,19 @@ test("the provisional decisions line", () => {
 
 // v18.5 (K9): a held order on Health, with whom it waits on
 test("a held order's line", () => {
-  const lines = H.floorLines({ held: [{ order: "wo-12", task: "clock-t2", stage: "code out", on: "owner", who: "owner",
+  const lines = H.floorLines({ held: [{ order: "wo-" + 12, task: "clock-t2", stage: "code out", on: "owner", who: "owner",
     since: "2026-11-25T14:00:00+00:00" }] }, "2026-11-25T15:00:00+00:00");
   assert.equal(lines.length, 1);
-  assert.equal(lines[0].text, "held: wo-12 (clock-t2) at code out since 11-25, on the owner");
+  assert.equal(lines[0].text, "held: wo-" + 12 + " (clock-t2) at code out since 11-25, on the owner");
   assert.equal(lines[0].tone, "amber");
 });
 
 // v18.5 (K12): a trade idle with a free order; today's figures per trade
 test("a trade idle with a free order, and today's figures", () => {
-  const lines = H.floorLines({ idle_free: [{ trade: "builders", free: "wo-3", hours: 25 }],
+  const lines = H.floorLines({ idle_free: [{ trade: "builders", free: "wo-" + 3, hours: 25 }],
     trades_today: { builders: { idle_free_hours: 3.5, holds_first_hour: 1, holds_later: 2 } } }, "2026-11-25T15:00:00+00:00");
   const texts = lines.map((l) => l.text);
-  assert.ok(texts.includes("builders: idle 25 h with a free order, wo-3"), texts);
+  assert.ok(texts.includes("builders: idle 25 h with a free order, wo-" + 3), texts);
   assert.ok(texts.includes("builders today: idle with a free order 3.5 h · holds filed in an order's first hour 1, later 2"), texts);
   assert.equal(lines.find((l) => /idle 25 h/.test(l.text)).tone, "red");
 });

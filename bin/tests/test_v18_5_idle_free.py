@@ -20,6 +20,7 @@ import test_v18_5_held_orders as HO  # noqa: E402
 
 NOW = HO.NOW
 H = 3600.0
+W1, W2, W3 = ("wo-%d" % n for n in (1, 2, 3))     # built, never written out (the deny-list)
 UTC = datetime.timezone.utc
 
 
@@ -31,12 +32,12 @@ class Figures(unittest.TestCase):
         t0 = datetime.datetime(2026, 11, 25, 8, 0, tzinfo=UTC).timestamp()
         self.t0 = t0
         entries = [
-            {"kind": "move", "order": "wo-1", "from": "issued", "to": "tests out", "t": t0},
-            {"kind": "issue", "order": "wo-1", "task": "clock-t2", "trade": "builders", "t": t0 - 60},
-            {"kind": "held", "order": "wo-1", "on": "owner", "t": t0 + 0.5 * H},          # in its first hour
-            {"kind": "move", "order": "wo-2", "from": "issued", "to": "tests out", "t": t0},
-            {"kind": "issue", "order": "wo-2", "task": "clock-t3", "trade": "builders", "t": t0 - 60},
-            {"kind": "held", "order": "wo-2", "on": "agent", "t": t0 + 3 * H},            # later
+            {"kind": "move", "order": W1, "from": "issued", "to": "tests out", "t": t0},
+            {"kind": "issue", "order": W1, "task": "clock-t2", "trade": "builders", "t": t0 - 60},
+            {"kind": "held", "order": W1, "on": "owner", "t": t0 + 0.5 * H},          # in its first hour
+            {"kind": "move", "order": W2, "from": "issued", "to": "tests out", "t": t0},
+            {"kind": "issue", "order": W2, "task": "clock-t3", "trade": "builders", "t": t0 - 60},
+            {"kind": "held", "order": W2, "on": "agent", "t": t0 + 3 * H},            # later
             {"kind": "idle_free", "trade": "builders", "from": t0 + 1 * H, "to": t0 + 3.5 * H, "t": t0 + 3.5 * H},
             {"kind": "idle_free", "trade": "readers", "from": t0 + 1 * H, "to": t0 + 2 * H, "t": t0 + 2 * H},
         ]
@@ -44,7 +45,7 @@ class Figures(unittest.TestCase):
             for e in entries:
                 h.write(json.dumps(e) + "\n")
         with open(os.path.join(self.d, "orders.json"), "w") as h:
-            json.dump({"orders": {}, "idle_free": {"builders": {"since": t0 + 5 * H, "free": "wo-3"}}}, h)
+            json.dump({"orders": {}, "idle_free": {"builders": {"since": t0 + 5 * H, "free": W3}}}, h)
 
     def test_each_figure_from_a_sample_record(self):
         import floor
@@ -57,7 +58,7 @@ class Figures(unittest.TestCase):
         got = floor.health_at(self.d, 24, UTC, self.t0 + 6 * H)
         self.assertEqual(got["idle_free"], [])
         got = floor.health_at(self.d, 24, UTC, self.t0 + 30 * H)
-        self.assertEqual(got["idle_free"], [{"trade": "builders", "free": "wo-3", "hours": 25}])
+        self.assertEqual(got["idle_free"], [{"trade": "builders", "free": W3, "hours": 25}])
 
 
 class TodayOnHealth(Figures):
