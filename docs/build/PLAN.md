@@ -647,7 +647,7 @@ Built locally, stacked on v18.4, while SlyChung/code-factory#37 is reviewed; pus
 
 - [ ] K1 · A reversible gap proceeds on its default (`questions.provisional`).
 - [ ] K2 · The record of defaults against rulings.
-- [ ] K3 · A proof says what proves it (`expect:`).
+- [x] K3 · A proof says what proves it (`expect:`).
 - [ ] K4 · A refused or waiting session is on Health at once.
 - [ ] K5 · The owner's Mail page folds a flood.
 - [ ] K6 · `carried forward::` is read by the kit.

@@ -40,6 +40,18 @@ def _t(stamp):
         return None
 
 
+def kind_of(verdict):
+    """clean, failed or denied, from a verdict's first line; None for one that is neither (withdrawn, not run)."""
+    first = (verdict or "").split("\n")[0]
+    if re.match(r"ran, exit 0$", first):
+        return "clean"
+    if first.startswith("denied"):
+        return "denied"
+    if first.startswith("ran, exit") or first.startswith("not run: its check") or first.startswith("expectation not met"):
+        return "failed"                       # v18.5 (K3): exit 0 without its expectation is a failure
+    return None
+
+
 def numbers(config):
     import fleetruns
     import runnumbers
@@ -78,8 +90,7 @@ def numbers(config):
             when = _t(got.group(1)) if got else None
         except OSError:
             pass
-        kind = ("clean" if re.match(r"ran, exit 0$", verdict.split("\n")[0]) else "denied" if verdict.startswith("denied")
-                else "failed" if verdict.startswith("ran, exit") or verdict.startswith("not run: its check") else None)
+        kind = kind_of(verdict)
         for r in rows:
             if kind:
                 r[kind] += 1

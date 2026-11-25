@@ -55,7 +55,7 @@ import unicodedata
 BIN = os.path.dirname(os.path.abspath(__file__))
 
 FIELDS = ("task", "wo", "from", "purpose", "cwd", "user", "changes", "undo", "batch")
-OPTIONAL = ("output", "notify", "id", "kind", "check", "letter", "refiles", "after")   # v17.10 (K1): after   # v16.5: refiles, its predecessor's R-<n>   # v15.2 (K6): letter, the millwright's only
+OPTIONAL = ("output", "notify", "id", "kind", "check", "letter", "refiles", "after", "expect", "requirement")  # v18.5 (K3)   # v17.10 (K1): after   # v16.5: refiles, its predecessor's R-<n>   # v15.2 (K6): letter, the millwright's only
 # v14 (K4): setup comes in two batches per goal, <goal>-open and <goal>-close; anything else is a fault fix, `fix`
 BATCH_RE = re.compile(r"(?:[a-z0-9]+-)+g[0-9]+-(?:open|close)|fix")
 KINDS = ("environment", "install", "reinstall", "test", "other")
@@ -431,6 +431,8 @@ def parse_bytes(config, name, raw, named=None, writing=False):
         refiles_target(config, fields["refiles"], fields["from"], name[:-3])
     if "after" in fields:                     # v17.10 (K1): what it runs after
         after_targets(config, fields["after"], name[:-3], writing)
+    if "requirement" in fields or "expect" in fields:     # v18.5 (K3): a proof says what proves it
+        check_expect(fields)
     if "notify" in fields and fields["notify"] not in config.agents:
         raise Invalid("notify: %s is not an agent" % fields["notify"], "Set notify: to an agent's stem, or remove it.")
     if writing:                               # v18.4 (K3): a request that cannot run as written never reaches the owner
@@ -461,6 +463,43 @@ def note_refused(config, sender, template, problem, t):
             h.write(json.dumps({"t": t, "from": sender, "template": template, "boundary": boundary}) + "\n")
     except OSError:
         pass
+
+
+EXPECT_MISS = "expectation not met (ran, exit 0)"     # v18.5 (K3): never "ran, exit 0": a failure wherever one counts
+REQUIREMENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
+
+
+def check_expect(fields):
+    """v18.5 (K3): `requirement:` names the requirement whose result the request reads, and such a proof carries
+    `expect:`, a fixed string or a pattern written anchored (^...$) that compiles. Raises Invalid with the form."""
+    req, want = fields.get("requirement"), fields.get("expect")
+    if req is not None and not REQUIREMENT_RE.fullmatch(req):
+        raise Invalid("requirement: %s is not a requirement's ID" % req, "Set requirement: to the requirement's ID "
+                      "as the spec writes it (clock-t7-r1).")
+    if req is not None and not want:
+        raise Invalid("requirement: %s: a request that reads a requirement's result is a proof, and carries expect:"
+                      % req, "Add expect: with what the output must contain to prove %s, from the requirement's own "
+                      "words: a fixed string (expect: 3 passed) or a line pattern (expect: ^12 passed in .*$)." % req)
+    if want is not None:
+        if not want.strip():
+            raise Invalid("expect: is empty", "Give expect: the text the output must contain, or remove it.")
+        if want.startswith("^") or want.endswith("$"):
+            if not (want.startswith("^") and want.endswith("$")):
+                raise Invalid("expect: %s: a pattern is anchored at both ends" % want,
+                              "Write the pattern as ^...$, or give a fixed string with neither.")
+            try:
+                re.compile(want)
+            except re.error as problem:
+                raise Invalid("expect: %s is not a pattern (%s)" % (want, problem), "Fix the pattern, or give a "
+                              "fixed string.")
+
+
+def expectation_met(want, output):
+    """True when the output holds want: a pattern (^...$) on any one line, else the fixed string anywhere."""
+    if want.startswith("^") and want.endswith("$"):
+        rx = re.compile(want)
+        return any(rx.match(line) for line in output.splitlines())
+    return want in output
 
 
 def request_block(lines):
@@ -1593,6 +1632,9 @@ def execute(config, req, path, shown_print, ran_by=None):
         output = write_output(config, f["output"], "".join(captured))
         print("output written to %s" % output)
     verdict = "ran, exit %d" % code
+    if code == 0 and f.get("expect") and not expectation_met(f["expect"], "".join(captured)):
+        verdict, code = EXPECT_MISS, 1        # v18.5 (K3): exit 0 without what it was run to show is no clean run
+        print(shown("%s: the output does not hold %s" % (EXPECT_MISS, f["expect"])))
     dest = close(config, rid, verdict, shown_print, src=claimed, by=ran_by)
     printed = file_result(config, req, verdict, log=log, output=output, ran_by=ran_by)
     note_letters(dest, printed)
