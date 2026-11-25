@@ -483,11 +483,21 @@ def request_block(lines):
     return block
 
 
+# The review of #37 (item 3): commands that can provide no program for a later line to run. Up to the first command
+# outside this set, a missing name or path is known not to run; after it, something earlier may have provided it.
+PROVIDES_NOTHING = ("cd", "export", "set", "unset", "true", "false", ":", "pushd", "popd", "umask", "shopt", "readonly",
+                    "local", "declare", "typeset", "ulimit", "wait", "trap")
+PRESENCE_RE = re.compile(r"(?:\bcommand\s+-[vV]|\bwhich|\btype(?:\s+-[a-zA-Z]+)?|\bhash)\s+([\w.+/-]+)")
+
+
 def preflight(text, cwd, where):
-    """v18.4 (K3), as a request is filed: each command the text runs resolves, on the runner's own PATH (RUN_PATH) or
-    as an absolute path in the text that exists and can be run. A shell builtin and a function the text defines pass.
-    What the scanner cannot follow (a command named at run time) passes, for the owner to read as before. Raises
-    Invalid naming the command, with the fix: give its full path."""
+    """v18.4 (K3), as a request is filed, refusing only what cannot run (the review of #37, item 3). A command is judged
+    only while nothing earlier in the text could have provided it (every command before it in PROVIDES_NOTHING), and a
+    name the text tests for (command -v, which, type, hash) never is. Judged: a bare name resolves on the runner's own
+    PATH (RUN_PATH); a path, absolute or relative to the command's own folder (the request's, after any cd), is a file
+    that exists and can be run. A shell builtin and a function the text defines pass. What the scanner cannot follow
+    (a command named at run time) passes, for the owner to read as before. Raises Invalid naming the command, with
+    the fix."""
     scanner = os.path.join(os.path.dirname(BIN), "hooks", "write_fence")
     if scanner not in sys.path:
         sys.path.insert(0, scanner)
@@ -497,18 +507,26 @@ def preflight(text, cwd, where):
     except Exception:
         return
     defined = set(re.findall(r"(?m)(?:^|[;&|{\s])(?:function\s+)?([A-Za-z_][\w-]*)\s*\(\)", text))
-    paths = re.findall(r"(?<![\w$])(/[\w./+-]+)", text)
+    tested = {os.path.basename(m) for m in PRESENCE_RE.findall(text)} | set(PRESENCE_RE.findall(text))
     for c in scan.commands:
-        name = c.name
-        if not name or name in SHELL_BUILTINS or name in defined or not re.fullmatch(r"[\w.+-]+", name):
+        name, word = c.name, (c.word or "")
+        if not name:
             continue
+        if name in PROVIDES_NOTHING:
+            continue
+        if name in SHELL_BUILTINS or name in defined or name in tested or word in tested \
+                or not re.fullmatch(r"[\w.+/~-]+", word or name):
+            return                                     # a builtin or a function may provide: judge no further
+        if "/" in word:
+            path = os.path.normpath(os.path.join(c.cwd or cwd, os.path.expanduser(word)))
+            if os.path.isfile(path) and os.access(path, os.X_OK):
+                return
+            raise Invalid("%s runs %s, which is not a file that exists and can be run (%s)" % (where, word, path),
+                          "Give a path that exists and can be run, absolute or from the request's folder; the block "
+                          "runs with PATH=%s and nothing more." % RUN_PATH)
         if shutil.which(name, path=RUN_PATH):
-            continue
-        full = [p for p in paths if os.path.basename(p) == name]
-        if any(os.path.isfile(p) and os.access(p, os.X_OK) for p in full):
-            continue
-        raise Invalid("%s runs %s, which is %s" % (where, name, "not a file that exists and can be run (%s)" % full[0]
-                                                    if full else "not on the runner's PATH (%s)" % RUN_PATH),
+            return
+        raise Invalid("%s runs %s, which is not on the runner's PATH (%s)" % (where, name, RUN_PATH),
                       "Give %s's full path, as an absolute path that exists on this machine; the block runs with "
                       "PATH=%s and nothing more." % (name, RUN_PATH))
 

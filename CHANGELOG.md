@@ -85,9 +85,16 @@ The first commit carries the review of SlyChung/code-factory#36's three follow-u
 - **A rerun window (K2):** `factory run <id> --again`, or yes to the console's question after a clean run: until
   `runs.rerun_minutes`, `runs.rerun_max` runs or a non-zero exit, the same block from the same sender in the same
   folder as the same user runs unasked at the next pass. Never with sudo, never as another user.
-- **A preflight at filing (K3):** each command of the block, and a reinstall's `check:`, resolves on the runner's
-  PATH or as an absolute path that exists, or the request is refused with the fix; a user-service command gets the
-  user's runtime folder and bus address; `mail/README.md` says what the run environment holds.
+- **A preflight at filing (K3):** it refuses only what cannot run (the review of #37). A command is judged while nothing
+  earlier in the block could have provided it, and a name the block tests for (`command -v`, `which`, `type`, `hash`)
+  never is. A bare name must be on the runner's PATH; a path, absolute or relative to the command's own folder (after
+  any `cd`), must exist and be runnable. A reinstall's `check:` is read the same way, and a refusal carries its fix.
+  A user-service command gets the user's runtime folder and bus address; `mail/README.md` says what the run
+  environment holds.
+- **From the review of #37:** a request that runs unasked, by standing approval or by a rerun window, never carries a
+  `check:` or `kind: reinstall`; a request by template takes only `task`, `wo`, `from`, `purpose`, `batch`,
+  `template`, `after`, `refiles`, `notify`, `output` and its `value.<blank>:` lines, and any other field is refused by
+  name; a path value that begins with `-` is refused, never read as an option.
 - **The first of a kind runs alone (K4):** "N alike from <sender>: run one first" in the console.
 - **Operations planned when a goal opens (K5):** the readiness review carries `## Operations` and `## Survey`, and
   `factory check vault --ready` refuses a review without them while its goal is not yet working.
@@ -126,6 +133,8 @@ The first commit carries the review of SlyChung/code-factory#36's three follow-u
   trade's charter and its implementation page.
 - **What the preflight reads:** the commands the scanner can name; a command built at run time (`"$TOOL" run`) is
   filed for the owner to read, as before.
+- **What a path blank's folder holds:** a folder given is judged as itself; what the command reads beneath it, a link
+  included, is not. `factory standing approve` says so for each path blank.
 
 ### Defaults one edit can undo
 

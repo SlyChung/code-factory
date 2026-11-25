@@ -66,6 +66,8 @@ def never(req, owner=None):
         return "it runs as %s, not as the owner's own user %s" % (req["fields"]["user"], owner)
     if fleetruns.SUDO_RE.search(req["block"]):
         return "its block calls sudo"
+    if req["fields"].get("check") or req["fields"].get("kind") == "reinstall":    # the review of #37, item 1
+        return "it carries a check: command (kind: reinstall), which only the owner runs"
     return None
 
 
@@ -468,6 +470,8 @@ def judge_value(config, t, blank, value, agent):
         if value not in b["values"]:
             return "%s: %s is not one of its values (%s)" % (blank, value, ", ".join(b["values"])), None
         return None, shlex.quote(value)
+    if value.startswith("-"):                 # the review of #37, item 2: never read as an option
+        return "%s: %s begins with -, and would be read as an option, not a path" % (blank, value), None
     literal = os.path.normpath(os.path.join(t["cwd"], value))
     real = os.path.realpath(literal)
     roots = [os.path.realpath(r) for r in b.get("roots") or []]
@@ -478,6 +482,11 @@ def judge_value(config, t, blank, value, agent):
     if why:
         return "%s: %s" % (blank, why), None
     return None, shlex.quote(value)
+
+
+# the review of #37, item 1: what a request by template may carry; what names the work, the template, and the four
+# fields that only order, replace, address or name the result
+TEMPLATE_FIELDS = ("task", "wo", "from", "purpose", "batch", "template", "after", "refiles", "notify", "output")
 
 
 def fill(config, fields, body):
@@ -493,6 +502,11 @@ def fill(config, fields, body):
         if key in fields:
             raise fleetruns.Invalid("%s: a request by template takes its folder, user, changes and undo from the "
                                     "template" % key, "Remove %s:; template %s sets it." % (key, name))
+    other = sorted(k for k in fields if k not in TEMPLATE_FIELDS and not k.startswith("value."))
+    if other:                                 # the review of #37, item 1: a fixed set of fields, any other refused
+        raise fleetruns.Invalid("%s: a request by template takes %s and its value.<blank>: lines, nothing else"
+                                % (", ".join(other), ", ".join(TEMPLATE_FIELDS)),
+                                "Remove %s:; or file it the ordinary way, with its block, for the owner." % ":, ".join(other))
     if any(l.strip() for l in body):
         raise fleetruns.Invalid("a request by template carries no block: the kit builds it",
                                 "Remove the block; give each blank as value.<blank>:.")
@@ -867,6 +881,10 @@ def standing_body(argv, ctx):
             print(fleetruns.shown("approved %s: %s, for %s, cap %s a day" % (
                 t["name"], t["block"].replace("\n", " ; "), ", ".join(t["agents"]),
                 t["cap"] if t["cap"] is not None else "none")))
+            for b, spec in sorted(t["blanks"].items()):      # the review of #37, item 4: what no check can see
+                if spec.get("kind") == "path":
+                    print("%s is a path: a folder given is judged as itself; what the command reads beneath it, a link "
+                          "included, is not." % b)
             return
         if verb == "list" and not rest:
             rows = listing(config, now)
