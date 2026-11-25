@@ -84,7 +84,13 @@
   "held": 0,
   "waiting": 1
  },
- "snapshot": "e6c80761af0a6eb9",
+ "queue_notice": {
+  "due": true,
+  "hours": 4,
+  "over": 1,
+  "waiting": 1
+ },
+ "snapshot": "1ad428d605b59a3b",
  "sources": {
   "board": {
    "conformance": 5,

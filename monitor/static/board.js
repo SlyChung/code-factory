@@ -230,6 +230,8 @@
     head.setAttribute("aria-expanded", S.qOpen ? "true" : "false");
     head.addEventListener("click", function () { S.qOpen = !S.qOpen; render(); });
     n.appendChild(head);
+    var badge = B.queueBadge(d);                         // v18.4 (K10): shown whether a notice command is set or not
+    if (badge) n.appendChild(el("p", "rq-badge", badge));
     if (!S.qOpen) return n;
     n.appendChild(el("p", "rq-note", "Run or deny each at your terminal: nothing on this page runs or changes anything."));
     B.queueGroups(d.queue).forEach(function (g) {
@@ -277,6 +279,7 @@
     line.appendChild(btn);
     row.appendChild(line);
     if (r.after) row.appendChild(el("p", r.held ? "rq-after rq-after-held" : "rq-after", r.held || r.after));
+    if (r.holds) row.appendChild(el("p", "rq-after rq-holds", r.holds));      // v18.4 (K9): what it holds up
     if (st) {
       row.appendChild(el("p", "rq-whole", r.whole));
       if (r.test) row.appendChild(el("p", "rq-test", r.test));

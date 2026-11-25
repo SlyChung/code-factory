@@ -179,6 +179,12 @@ DEFAULTS = {
         # rerun_max runs, whichever comes first (the first non-zero exit closes it too)
         "rerun_minutes": 60,
         "rerun_max": 10,
+        # v18.4 (K10): a command the owner sets (a list, run without a shell, the counts as its last argument), run once
+        # when the requests waiting reach notice_waiting and once for each request waiting longer than notice_hours;
+        # unset, nothing runs (the Board's badge says the same)
+        "notice_cmd": None,
+        "notice_waiting": 5,
+        "notice_hours": 4,
     },
 }
 
@@ -312,7 +318,14 @@ class Config:
         self.runs = self.section(data, "runs")
         if not isinstance(self.runs.get("auto_deny_invalid"), bool):
             raise ConfigError("%s: runs.auto_deny_invalid is true or false" % self.path)
-        for key, lo, hi in (("rerun_minutes", 1, 1440), ("rerun_max", 1, 1000)):    # v18.4 (K2)
+        cmd = self.runs.get("notice_cmd")                     # v18.4 (K10)
+        if cmd is not None and (not isinstance(cmd, list) or not cmd or not all(isinstance(a, str) and a for a in cmd)):
+            raise ConfigError("%s: runs.notice_cmd is a list: the command, then its arguments (run without a shell, the "
+                              "counts added as the last argument)" % self.path)
+        if isinstance(self.runs.get("notice_hours"), bool) or not isinstance(self.runs.get("notice_hours"), (int, float)) \
+                or not 0 < self.runs["notice_hours"] <= 720:
+            raise ConfigError("%s: runs.notice_hours is a number above 0, at most 720" % self.path)
+        for key, lo, hi in (("rerun_minutes", 1, 1440), ("rerun_max", 1, 1000), ("notice_waiting", 1, 1000)):    # v18.4
             if type(self.runs.get(key)) is not int or not lo <= self.runs[key] <= hi:
                 raise ConfigError("%s: runs.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
         self.mailroom = self.section(data, "mailroom")

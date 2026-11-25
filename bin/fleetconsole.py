@@ -380,8 +380,10 @@ def batch_spans(n, row):
     marks = sorted({"ROOT" if m["user"] == "root" else "sudo" for m in members if m.get("user") == "root" or m.get("sudo")})
     numbers = ", ".join(tag(m) for m in members if tag(m))
     if row.get("sequence"):                  # v17.10 (K3): its requests, in the order they run
+        tasks = {m.get("task") for m in members if m.get("task")}      # v18.4 (K9): it holds everything in it
         return ([("    %2d  " % n, "text"), ("SEQUENCE %s" % " → ".join(tag(m) or m["id"] for m in members), "batch")] +
-                [("  %d requests" % len(members), "count")] + ([("  ", "text"), (" ".join(marks), "root")] if marks else []))
+                [("  %d requests" % len(members), "count")] + ([("  ", "text"), (" ".join(marks), "root")] if marks else []) +
+                holds_spans({"tasks": len(tasks), "requests": len(members)}))
     return ([("    %2d  " % n, "text"), ("BATCH %s" % row["batch"], "batch")] +
             ([("  " + numbers, "text")] if numbers else []) +
             [("  %d request%s" % (len(members), "" if len(members) == 1 else "s"), "count")] +
@@ -403,7 +405,15 @@ def row_spans(n, e, new, member=False):
     mark = "ROOT" if e["user"] == "root" else ("sudo" if e["sudo"] else "")
     return lead + [("%-14s %-12s " % (e["task"], e["from"]), "text"), ("%-4s" % mark, "root" if mark else "text"),
                    (" %s" % e["purpose"], "text")] + ([("  %s" % (e.get("replaces") or "refiles %s" % e["refiles"]), "count")]
-                                                      if e.get("refiles") else [])
+                                                      if e.get("refiles") else []) + holds_spans(e.get("holds"))
+
+
+def holds_spans(h):
+    """v18.4 (K9): "holds 2 tasks · 3 requests", once a request holds up more than its own task."""
+    if not h or (h["requests"] == 0 and h["tasks"] <= 1):
+        return []
+    return [("  holds %d task%s · %d request%s" % (h["tasks"], "" if h["tasks"] == 1 else "s", h["requests"],
+                                                 "" if h["requests"] == 1 else "s"), "count")]
 
 
 def batch_text(n, row, width):

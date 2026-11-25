@@ -275,6 +275,9 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 | `auto_deny_invalid` | true | An invalid run request, untouched for 10 seconds, is denied with its problem and fix when the console or `factory runs --list` reads it, its letter filed as any denial's, logged as `factory deny (auto)`. False: the console keeps it and pre-fills the same reason in the Deny prompt. A valid request is never denied on its own. |
 | `rerun_minutes` | 60 | v18.4: after a clean run, `factory run <id> --again` (or yes to the console's question) allows the same block again for this long: a new request from the same sender with the same block, folder and user, byte for byte, runs at the watcher's next pass, unasked, and its letter says so. Never for a block that calls sudo or runs as anyone but the owner's own user. |
 | `rerun_max` | 10 | v18.4: a rerun window closes after this many runs, at `rerun_minutes`, or at its first non-zero exit, whichever comes first. |
+| `notice_cmd` | unset | v18.4: a command the watcher runs when the queue needs you, as a list (`["/usr/local/bin/notify", "--to", "phone"]`), without a shell, one line of counts as its last argument (never a request's name, task, sender or purpose), 20 seconds at most. Run once when the requests waiting reach `notice_waiting`, and once for each request waiting longer than `notice_hours`; never per pass. Unset: nothing runs; the Board's badge says the same either way. |
+| `notice_waiting` | 5 | v18.4: the number of requests waiting at which the notice is run and the Board's badge shows. It is told again only after the count falls below. |
+| `notice_hours` | 4 | v18.4: a request waiting longer than this (it holds its task) is told of once, and shows on the badge. |
 
 ## `[fresh]` (`factory fresh`, v16.7; v17.8 by type)
 

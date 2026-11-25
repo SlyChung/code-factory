@@ -807,7 +807,9 @@ def runs_pass(config, now):
     # review of #31 (item 5): what a request withdrawn with no replacement holds is told, once
     out += [(rid, "its held requests told") for rid, _ in fleetruns.tell_withdrawn(config, now=now)]
     import standing
-    return out + standing.unasked_pass(config, now)          # v18.4 (K2): what an open rerun window covers
+    out += standing.unasked_pass(config, now)                 # v18.4 (K2): what an open rerun window covers
+    import runnotice
+    return out + runnotice.notice_pass(config, now)          # v18.4 (K10): the owner's notice, at a crossing
 
 
 def main(argv):

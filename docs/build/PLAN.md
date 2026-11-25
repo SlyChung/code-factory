@@ -608,8 +608,8 @@ Built locally, stacked on v18.3, while SlyChung/code-factory#36 is reviewed; pus
 - [ ] K6 · "I'm here".
 - [ ] K7 · A poke button.
 - [ ] K8 · What the dashboard may write.
-- [ ] K9 · The console leads with what unblocks the most.
-- [ ] K10 · A notice when the queue needs him.
+- [x] K9 · The console leads with what unblocks the most.
+- [x] K10 · A notice when the queue needs him.
 - [ ] K11 · The numbers that say whether it worked (with the addendum's A4).
 - [ ] Release: the CHANGELOG's v18.4 entry, `upgrades/v18.4.toml`, `factory.toml.md`.
 

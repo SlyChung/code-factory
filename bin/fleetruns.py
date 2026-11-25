@@ -1145,6 +1145,10 @@ def entries(config, owner=None):
     import mailnames
     for entry in out:                         # v17.10 (K3): what each runs after, for the console's sequences
         entry["after_ids"] = after_ids(config, entry["id"])
+    held = holds_up(out)                      # v18.4 (K9): what each holds up, and the queue led by what unblocks most
+    for entry in out:
+        entry["holds"] = held[entry["id"]]
+    out = unblock_order(out, held)
     held = running_dir(config)
     for name in sorted(n for n in os.listdir(held) if n.endswith(".md")) if os.path.isdir(held) else []:
         path, named = os.path.join(held, name), mailnames.parse(name)
@@ -1156,6 +1160,40 @@ def entries(config, owner=None):
     for entry in out:
         entry.setdefault("after_ids", after_ids(config, entry["id"]))
     return out
+
+
+def holds_up(items):
+    """v18.4 (K9): what each waiting request holds up. items: [{id, task, after_ids}] in the queue's order. -> {id:
+    {tasks, requests}}: the requests waiting after: it, followed to the end of every chain, and the distinct tasks of
+    it and of those (a request with no task, the millwright's, holds none of its own)."""
+    known = {i["id"] for i in items}
+    behind = {i["id"]: set() for i in items}
+    for i in items:
+        for a in i.get("after_ids") or []:
+            if a in known and a != i["id"]:
+                behind[a].add(i["id"])
+    task = {i["id"]: i.get("task") for i in items}
+    out = {}
+    for i in items:
+        seen, todo = set(), list(behind[i["id"]])
+        while todo:
+            x = todo.pop()
+            if x in seen or x == i["id"]:
+                continue
+            seen.add(x)
+            todo += behind[x]
+        tasks = {task[x] for x in seen | {i["id"]} if task[x]}
+        out[i["id"]] = {"tasks": len(tasks), "requests": len(seen)}
+    return out
+
+
+def unblock_order(items, held=None):
+    """v18.4 (K9): items ordered by what they hold up, tasks and requests together, most first; then by age (the
+    queue's own order, oldest first). A request never comes after one waiting after it: what waits behind it is
+    counted in its own number too."""
+    held = held or holds_up(items)
+    at = {i["id"]: n for n, i in enumerate(items)}
+    return sorted(items, key=lambda i: (-(held[i["id"]]["tasks"] + held[i["id"]]["requests"]), at[i["id"]]))
 
 
 def dependency_order(ids, after):

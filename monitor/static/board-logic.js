@@ -248,12 +248,24 @@
     return "Run requests waiting \u00b7 " + q.length + (root ? " (" + root + " root)" : "") +
       (oldest !== null ? " \u00b7 oldest " + agoText(oldest, d.now) : "") + (held ? " \u00b7 " + held + " held" : "");
   }
+  // v18.4 (K10): "NEEDS YOU · 6 waiting · 1 over 4 h" at the crossing the owner's notice command is run at; null else
+  function queueBadge(d) {
+    var n = d && d.queue_notice;
+    if (!n || !n.due) return null;
+    return "NEEDS YOU \u00b7 " + n.waiting + " waiting" + (n.over ? " \u00b7 " + n.over + " over " + n.hours + " h" : "");
+  }
   // One request's line: its number, task, requester, ROOT or the user, its age, the purpose cut at CUT; held or after.
   function requestLine(q, now) {
     var r = requestRow(q, String(now || "").slice(0, 10));
     return { id: q.id, number: r.number || q.id, task: q.task, from: q.from, who: q.root ? "ROOT" : "as " + q.user,
       age: typeof q.t === "number" ? agoText(q.t, now) : r.age, purpose: cut(q.purpose, CUT), whole: q.purpose,
-      held: r.held || null, after: r.after || null, test: r.test };
+      held: r.held || null, after: r.after || null, test: r.test, holds: holdsText(q.holds) };
+  }
+  // v18.4 (K9): "holds 2 tasks · 3 requests", once a request holds up more than its own task (the console's words)
+  function holdsText(h) {
+    if (!h || (!h.requests && h.tasks <= 1)) return null;
+    return "holds " + h.tasks + " task" + (h.tasks === 1 ? "" : "s") + " \u00b7 " + h.requests + " request" +
+      (h.requests === 1 ? "" : "s");
   }
   function labelOf(q) { return q.number ? "R-" + q.number : q.id; }
   // Requests in one batch (never `fix`, whose requests stand alone) or joined by after: are one row, in run order:
@@ -463,7 +475,7 @@
     return t.stages ? t.stages.map(orderLine) : (t.orders || []).slice();
   }
 
-  var api = { orderLine: orderLine, orderLines: orderLines, KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueSummary: queueSummary, requestLine: requestLine, queueGroups: queueGroups, handledTop: handledTop, cut: cut, CUT: CUT, HANDLED_HOURS: HANDLED_HOURS, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
+  var api = { orderLine: orderLine, orderLines: orderLines, KINDS: KINDS, bannerBreaks: bannerBreaks, letterLine: letterLine, visible: visible, requestRow: requestRow, queueSummary: queueSummary, queueBadge: queueBadge, requestLine: requestLine, queueGroups: queueGroups, handledTop: handledTop, cut: cut, CUT: CUT, HANDLED_HOURS: HANDLED_HOURS, queueHead: queueHead, numberLabel: numberLabel, signoffLine: signoffLine, dayLabel: dayLabel, monthHeader: monthHeader, placeCounts: placeCounts, spine: spine, cardHead: cardHead, phaseOf: phaseOf, estimateText: estimateText, designText: designText, ownerText: ownerText, legend: legend, laneHref: laneHref, NO_FIGURE: NO_FIGURE, STATE_LABEL: STATE_LABEL, today: today, days: days, age: age, target: target, pct: pct,
     week: week, senderOf: senderOf, holdBox: holdBox, rowTone: rowTone, segments: segments, barLine: barLine,
     summary: summary, resultLabel: resultLabel, resultTone: resultTone, moving: moving, pad: pad };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
