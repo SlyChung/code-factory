@@ -586,6 +586,16 @@ Stacked on v18.1 until it merges.
 - [x] K7–K8 · The orchestrator runs per task; `standing = true`.
 - [x] Release: the CHANGELOG's v18.2 entry, `upgrades/v18.2.toml`, `factory.toml.md`.
 
+## v18.3 · The vault decides; disposable workers do the reading, writing and filing (claude_code_dev's V18.3 brief, 2026-11-22)
+
+From `main` after v18.2 merged (#35). Subagent facts from Claude Code's documentation, never memory.
+
+- [ ] K1 · Two workers shipped with the vault's type: the scribe (Sonnet) and the mail clerk (Haiku), models from the factory's settings.
+- [ ] K2 · The fence gives each worker its own lane; any other subagent of the vault none; a trade's unchanged.
+- [ ] K3 · The vault's charter keeps the words and hands over the rest; `method/vault-workers.md`.
+- [ ] K4 · The vault's numbers on Efficiency, from events the plugin already sends.
+- [ ] Release: the CHANGELOG's v18.3 entry, `upgrades/v18.3.toml`, `factory.toml.md`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as
