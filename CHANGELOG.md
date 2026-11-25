@@ -6,6 +6,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
 | v18.6 | at the tag | Ready to be read by strangers: an MIT licence, a README true of the kit, and the pages a public repository needs | docs | proposed |
+| v18.5 | at the tag | A question no longer stops a task, quiet failures get loud, and carried work is the kit's | kit | proposed |
 | v18.4 | at the tag | Fewer trips to the owner, and more done in each one | console | proposed |
 | v18.3 | at the tag | The vault decides, and disposable workers do the reading, writing and filing | roles | proposed |
 | v18.2 | at the tag | The kit holds the stages and the board's task states, and the orchestrator runs per task | kit | proposed |
@@ -92,6 +93,111 @@ None: this release adds no setting and changes none.
 
 `factory apply kit v18.6` installs it as any release. No agent's file changes, so it opens no update window and
 wakes no millwright.
+## v18.5
+
+**v18.5: a question no longer stops a task, quiet failures get loud, and carried work is the kit's.** From
+claude_code_dev's V18.5 brief and its addendum (a held order never idles its trade). The first factory logged 15 stops
+in seven days: afternoons held on rulings a design session gave in minutes once it read them, pipes that showed
+"exit 0" and delivered nothing, a proof that found nothing and passed, a refused deletion nobody saw until the next
+day's digest, a flood of 70 alarm letters, and a goal that closed with work still running. The brief's first commit
+(the third review of #35's follow-up, `HANDLED_MOVES`) is already in `main` as v18.3's first commit.
+
+### What changed
+
+- **A reversible gap proceeds on its default (K1).** A question that states its default (`default::`) and what undoes
+  it (`undo::`) is settled at once by the vault's marked default carrying `provisional: true`, `confirm_by: <design
+  session>` and `made: <time>`; its task goes on. A question with no default, anything only the owner decides, and a
+  change to a requirement already built or to an interface page two components share wait as before. The design
+  session answers line by line: `provisional: confirmed`, or `provisional: overturned` with `overturned_by:` the
+  ordinary decision that replaces it; the kit opens the task it was built on again. `factory check vault
+  --provisional` prints each design session's list for the vault's one letter a day, named for no task, so it holds
+  none. The Board marks a task built on one; Health counts the unconfirmed and the oldest's age. Nothing proceeds
+  because time passed.
+- **The record of defaults against rulings (K2):** per goal and question kind, provisional decisions made, confirmed,
+  overturned and the median hours to an answer, on the Design screen. Counts and times only.
+- **A proof says what proves it (K3):** a run request may carry `expect:`, a fixed string or a pattern written `^...$`.
+  A run that exits 0 without it has the verdict "expectation not met (ran, exit 0)", which counts as failed for
+  `after:`, a batch, the numbers and Efficiency. A request naming a `requirement:` is a proof and must carry one.
+- **A refused or waiting session is on Health at once (K4):** a hook on `PermissionDenied` (auto mode's classifier
+  refused a tool call) and on `Notification` for a permission prompt records the agent, the tool's name and the time,
+  never the input, and whether a session waits at a prompt and since when. Health has a line per agent; the console
+  and the owner's notice count them. The documentation (code.claude.com/docs/en/hooks) does not say whether either
+  fires for a session nobody is attached to; it says the same events fire wherever Claude Code runs.
+- **The owner's Mail page folds a flood (K5):** letters from one sender with one subject within an hour are one row
+  with a count and their newest and oldest ages. Nothing is filed, moved or deleted, and the counts are the letters'.
+- **`carried forward::` is read by the kit (K6):** `carried forward:: [[<task>]] - `<requirement>` <why>`, the
+  requirement optional, `· to [[<goal>]]` when the receiver is not the goal whose `after:` names the giver. The
+  giver may be accomplished with that task undone or that requirement waiting on the owner's run; the floor treats
+  the task as the receiver's, first among its tasks; the receiver is not accomplished until it is done or carried
+  again; the Board shows it under the receiver, "CARRIED FROM <goal>"; `--ready` lists what a goal receives.
+- **A task's time, by what it waited on (K7):** per task and per goal, the hours waiting to start, grounding, with
+  the trade, with the inspector, held on a design session, on the owner, on another agent, from the floor's log; a
+  task from before the record counts from its first line and says so.
+- **The gap hunt (K8):** a rule switched on for every producer of a record lists the producers, each one's builder
+  checked against it.
+- **A held order never idles its trade (K9-K12).** An order named by a waiting run request or an owed letter is held,
+  on the owner, a design session or an agent; its stage is unchanged, its stall never poked to its trade, its clock
+  fresh when the hold lifts; Health lists it. When an order is held and its trade has another free, the trade gets
+  one line: "wo-1 (clock-t2) is held on the owner; wo-2 (clock-t2) is free: take it up". Per trade per day, the hours
+  idle with a free order and the holds filed in an order's first hour against later; Health has a line for a trade
+  idle past `floor.stall_hours` with a free order.
+
+### What agents will notice
+
+- **A trade:** its charter no longer asks it to tell the orchestrator an order is held: it puts the task ID and the
+  order's number in the hold's file name and the kit reads it. It may get the kit's line naming its next free order.
+  "Park it and move on" gives it three rules (ask first, park clean, never wait on a hold with a free order in hand).
+  A proof request carries `expect:`. Its settings carry the permission hook.
+- **The inspector:** `method/testing.md` says a proof's `expect:` is written from the requirement's own words before
+  the request is filed; its charter is unchanged. Its settings carry the permission hook.
+- **The millwright:** its settings carry the permission hook; the two records it writes are the owner's, and its read
+  is refused as any agent's.
+- **The vault:** its charter's callout says a gap whose default one edit undoes proceeds on it provisionally; the
+  procedure is `method/working-with-the-owner.md`'s; it writes `provisional: true` decisions, sends each design session
+  its day's list, and records their answers (never its own). `method/vault-layout.md` gives the `carried forward::`
+  line. `factory check vault` refuses a goal accomplished with an undone task not carried, or with a decision still
+  provisional. Its settings carry the permission hook.
+- **The orchestrator:** a carried task of the goal now working is started or handed before the goal's own open tasks.
+  Its settings carry the permission hook.
+
+### What the check and the hooks enforce
+
+- `decision.provisional`: a provisional decision with no default or no undo on its question, linked from an interface
+  page, answered by the vault or with no time, overturned with nothing replacing it, or written while
+  `questions.provisional` is off. `board.provisional`: a goal accomplished while one of its decisions is unconfirmed.
+- `board.accomplished`: a goal accomplished while a task of its own, or one it received, is undone and not carried.
+  `board.carried`: a line not in the form, a task not the goal's, a requirement not the task's, no receiver.
+  `board.owner_run` exempts a carried row.
+- A proof with no `expect:` is refused at filing, with the form; a run that misses it is not clean.
+- The permission hook's two records are owner files: the read hook refuses every agent (`OWNER_FILE`).
+
+### What no hook enforces
+
+A page's rules, which the check cannot see: whether a gap is truly reversible is the vault's judgement (K1.7); a
+proof's expectation is written from the requirement's own words (K3.4); a rule switched on for every producer lists
+the producers (K8); and a trade's three rules for a held order, ask first, park clean, never wait on a hold with a
+free order in hand (K11).
+
+### Defaults one edit can undo
+
+| Setting | Default | Off |
+| --- | --- | --- |
+| `questions.provisional = true` | a gap with a default and an undo proceeds on it | every question waits for its answer |
+
+And, each a choice in the kit: the receiver named other than by `after:` is written `· to [[<goal>]]`; a hold counts
+the owner first, then a design session, then an agent; a prompt clears on the session's next tool call or the end
+of its turn; the hour a flood folds in is measured from its newest letter.
+
+### Upgrading
+
+1. `factory apply kit v18.5`: the vault's, the trade's and the inspector's pages and charters arrive with the kit
+   through their imports; `factory apply settings` writes every type's permission hook (`upgrades/v18.5.toml`);
+   `factory verify`.
+2. Then restart the monitor (`factory monitor restart`), for Health's new lines, the Mail page and the Design screen.
+3. Then the vault adds the receiving goal to any `carried forward::` line that needs one (`· to [[<goal>]]` where no
+   goal's `after:` names the giver), and `factory check vault` lists any goal already accomplished with a task undone
+   and not carried, once; its tasks stay where v18.2 leaves them. Questions already waiting on a design session stay
+   waiting: K1 applies to gaps filed from now on.
 
 ## v18.4
 

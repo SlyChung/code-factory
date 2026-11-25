@@ -657,4 +657,4 @@ Built locally, stacked on v18.4, while SlyChung/code-factory#37 is reviewed; pus
 - [x] K10 · The trade is handed its next free order.
 - [x] K11 · What the trade's page says (Park it and move on).
 - [x] K12 · The number that says whether it worked: a trade idle with a free order (adds to K7).
-- [ ] Release: the CHANGELOG's v18.5 entry, `upgrades/v18.5.toml`, `factory.toml.md` `[questions]`.
+- [x] Release: the CHANGELOG's v18.5 entry, `upgrades/v18.5.toml`, `factory.toml.md` `[questions]`.

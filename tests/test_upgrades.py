@@ -600,6 +600,68 @@ class TestChangelogV18_6(unittest.TestCase):
         rows = [l for l in self.text.splitlines() if l.startswith("| v18.6 |")]
         self.assertEqual(len(rows), 1)
         self.assertIn("| docs | proposed |", rows[0])
+class TestChangelogV18_5(unittest.TestCase):
+    """v18.5: a question no longer stops a task, quiet failures get loud, carried work is the kit's (claude_code_dev's
+    V18.5 brief and its addendum, their release sections)."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v18.5\n", 1)[1].split("\n## v18.4\n", 1)[0] if "\n## v18.5\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_what_each_agent_type_notices(self):
+        self.assertTrue(self.entry, "a ## v18.5 section above ## v18.4")
+        part = self.entry.split("### What agents will notice", 1)[-1].split("###", 1)[0]
+        for who in ("A trade", "The inspector", "The millwright", "The vault", "The orchestrator"):
+            with self.subTest(who=who):
+                self.assertIn("**%s:**" % who, part)
+        for needle in ("`provisional: true`", "`carried forward::`", "`expect:`", "`PermissionDenied`",
+                       "`factory check vault --provisional`", "is free: take it up"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_what_the_check_and_hooks_enforce_and_what_only_a_page_says(self):
+        enforced = " ".join(self.entry.split("### What the check and the hooks enforce", 1)[-1].split("###", 1)[0].split())
+        for needle in ("`decision.provisional`", "`board.provisional`", "`board.accomplished`", "`board.carried`",
+                       "`OWNER_FILE`", "refused at filing"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, enforced)
+        page = " ".join(self.entry.split("### What no hook enforces", 1)[-1].split("###", 1)[0].split()).lower()
+        for needle in ("reversible", "requirement's own words", "producers", "ask first", "park clean",
+                       "never wait on a hold"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, page)
+
+    def test_the_defaults_one_edit_can_undo(self):
+        table = self.entry.split("### Defaults one edit can undo", 1)[-1].split("###", 1)[0]
+        self.assertIn("`questions.provisional = true`", table)
+
+    def test_the_upgrading_list_in_order(self):
+        steps = self.entry.split("### Upgrading", 1)[-1]
+        order = ["`factory apply kit v18.5`", "restart the monitor", "`carried forward::`"]
+        at = [steps.find(x) for x in order]
+        self.assertTrue(all(a >= 0 for a in at) and at == sorted(at), dict(zip(order, at)))
+
+    def test_the_permission_events_and_the_unattached_session(self):
+        self.assertIn("does not say whether either fires for a session nobody is attached to", self.flat)
+
+
+class TestManifestV18_5(unittest.TestCase):
+    def test_by_type_pages_charters_and_every_type_s_settings(self):
+        data = tomllib.loads((UPGRADES / "v18.5.toml").read_text())
+        self.assertEqual(data["closes"], [])
+        got = [(c["agents"], c["check"], c["path"], c.get("event"), c["expect"]) for c in data["change"]]
+        for kind in ("vault", "trade", "inspector"):
+            self.assertIn(("type:%s" % kind, "first_line", "{dir}/CLAUDE.md", None, "@{roots}/{stem}.md"), got)
+        hook = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+        for kind in ("vault", "orchestrator", "inspector", "trade", "millwright"):
+            for event in ("PermissionDenied", "Notification"):
+                with self.subTest(kind=kind, event=event):
+                    self.assertIn(("type:%s" % kind, "settings_hook", "{dir}/.claude/settings.json", event, hook), got)
+        for c in data["change"]:
+            self.assertTrue(c["agents"].startswith("type:"), "agents by type only")
+
+
 class TestChangelogV18_4(unittest.TestCase):
     """v18.4: fewer trips to the owner, and more done in each one (claude_code_dev's V18.4 brief and its addendum,
     their release sections), with the review of #36's follow-ups."""
