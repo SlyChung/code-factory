@@ -248,7 +248,16 @@
       box.id = "hb-last-" + L.kind;
       box.appendChild(el("h3", null, L.title));
       (L.groups || [{ agent: null, rows: L.rows }]).forEach(function (g) {
-        if (g.agent) box.appendChild(el("p", "hb-lasta", g.agent + " · " + g.rows.length));
+        if (g.agent) {
+          var head = el("p", "hb-lasta", g.agent + " · " + g.rows.length);
+          if (L.kind === "stuck" && window.FleetPoke) {      // v18.4 (K7): beside a stuck letter's agent
+            var pk = el("button", "poke-btn", "Poke");
+            pk.type = "button";
+            pk.addEventListener("click", function () { window.FleetPoke(g.agent, pk); });
+            head.appendChild(pk);
+          }
+          box.appendChild(head);
+        }
         box.appendChild(foldList(L.kind + ":" + (g.agent || ""), g.rows, function (r) {
           return el("p", "hb-sig " + L.kind + (r.tone ? " " + r.tone : L.kind === "stuck" ? " red" : ""), r.text);
         }));

@@ -278,6 +278,8 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 | `notice_cmd` | unset | v18.4: a command the watcher runs when the queue needs you, as a list (`["/usr/local/bin/notify", "--to", "phone"]`), without a shell, one line of counts as its last argument (never a request's name, task, sender or purpose), 20 seconds at most. Run once when the requests waiting reach `notice_waiting`, and once for each request waiting longer than `notice_hours`; never per pass. Unset: nothing runs; the Board's badge says the same either way. |
 | `notice_waiting` | 5 | v18.4: the number of requests waiting at which the notice is run and the Board's badge shows. It is told again only after the count falls below. |
 | `notice_hours` | 4 | v18.4: a request waiting longer than this (it holds its task) is told of once, and shows on the badge. |
+| `here_minutes` | 60 | v18.4: `factory here` with no minutes opens a window this long: every agent with work in flight (an order not finished: its trade and whoever it waits on) is told once to file now what it will need you for. A second call extends it and tells nobody; `--end` closes it. With the usage gate shut nobody is told. |
+| `here_lengths` | [30, 60, 120] | v18.4: the dashboard's "I'm here" buttons, in minutes; the collector refuses any other length. |
 
 ## `[fresh]` (`factory fresh`, v16.7; v17.8 by type)
 

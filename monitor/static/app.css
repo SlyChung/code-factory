@@ -1503,3 +1503,9 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 @media (max-width: 720px) { #view-design .dz-kinds { grid-template-columns: 1fr; } }
 #view-roadmap .rm-gapsp { margin: 2px 0 0; }
 #view-roadmap .rm-owner { color: var(--wait); cursor: help; }   /* v17.6 (K4): what waits on the owner, each step on hover */
+/* v18.4 (K6, K7): "I'm here" in the header, on every page; the poke on a lane and beside a stuck letter's agent */
+.top .here { display: inline-flex; gap: 6px; align-items: center; margin-right: 8px; font-size: 12.5px; }
+.top .here-left { font-weight: 600; color: var(--fg); }
+.here-btn, .poke-btn { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--line, currentColor); background: transparent; color: inherit; border-radius: 3px; cursor: pointer; }
+.lane .who .poke-btn { margin-left: 6px; }
+.hb-lasta .poke-btn { margin-left: 8px; }

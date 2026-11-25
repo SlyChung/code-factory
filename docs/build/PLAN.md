@@ -605,9 +605,9 @@ Built locally, stacked on v18.3, while SlyChung/code-factory#36 is reviewed; pus
 - [x] K3 · A preflight when a request is filed, and a run environment that is written down.
 - [x] K4 · The first of a kind runs alone.
 - [x] K5 · Operations are planned when a goal opens.
-- [ ] K6 · "I'm here".
-- [ ] K7 · A poke button.
-- [ ] K8 · What the dashboard may write.
+- [x] K6 · "I'm here".
+- [x] K7 · A poke button.
+- [x] K8 · What the dashboard may write.
 - [x] K9 · The console leads with what unblocks the most.
 - [x] K10 · A notice when the queue needs him.
 - [ ] K11 · The numbers that say whether it worked (with the addendum's A4).

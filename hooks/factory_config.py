@@ -185,6 +185,9 @@ DEFAULTS = {
         "notice_cmd": None,
         "notice_waiting": 5,
         "notice_hours": 4,
+        # v18.4 (K6): "I'm here": the window factory here opens with no minutes, and the dashboard button's three lengths
+        "here_minutes": 60,
+        "here_lengths": [30, 60, 120],
     },
 }
 
@@ -325,7 +328,12 @@ class Config:
         if isinstance(self.runs.get("notice_hours"), bool) or not isinstance(self.runs.get("notice_hours"), (int, float)) \
                 or not 0 < self.runs["notice_hours"] <= 720:
             raise ConfigError("%s: runs.notice_hours is a number above 0, at most 720" % self.path)
-        for key, lo, hi in (("rerun_minutes", 1, 1440), ("rerun_max", 1, 1000), ("notice_waiting", 1, 1000)):    # v18.4
+        lengths = self.runs.get("here_lengths")
+        if (not isinstance(lengths, list) or not lengths or len(lengths) > 6
+                or not all(type(m) is int and 1 <= m <= 480 for m in lengths)):
+            raise ConfigError("%s: runs.here_lengths is a list of up to 6 whole minutes, each from 1 to 480" % self.path)
+        for key, lo, hi in (("rerun_minutes", 1, 1440), ("rerun_max", 1, 1000), ("notice_waiting", 1, 1000),
+                            ("here_minutes", 1, 480)):    # v18.4
             if type(self.runs.get(key)) is not int or not lo <= self.runs[key] <= hi:
                 raise ConfigError("%s: runs.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
         self.mailroom = self.section(data, "mailroom")

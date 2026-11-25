@@ -70,6 +70,9 @@ USAGE = """usage: factory <command> [arguments]
   order new <task> <trade>          the orchestrator's: the next work-order number, recorded against the task
   order place <number> <stage>      the orchestrator's, once: an order the install could not place
   floor move <number> <stage>       the owner's: move a work order by hand, for when the kit is stuck; logged
+  here [minutes] | here --end        the owner is at the console: every agent with work in flight is told once to file
+                                    now what it will need him for (runs.here_minutes); a second call extends, --end closes
+  poke <agent>                      one agent gets the kit's line to read its mailbox; once a minute; asks if the gate is shut
   window check                      the millwright's read-back of the open update window: every listed change, ok
                                     or FAIL with whose fix it is; changes nothing (verify stays the owner's)
   mail sweep [--apply] [--days N] | mail sweep --old-names [--apply]
@@ -101,7 +104,7 @@ def run(command, argv, prog=None):
         return 0
     if command == "init":
         return fleetagent.init_main(argv, prog or "factory init")
-    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor", "fresh", "watch", "mail", "table", "window", "order", "floor"):
+    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor", "fresh", "watch", "mail", "table", "window", "order", "floor", "here", "poke"):
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
     try:
@@ -130,6 +133,10 @@ def run(command, argv, prog=None):
     if command in ("order", "floor"):     # v18.2 (K1): work-order numbers, the orchestrator's; a move by hand, the owner's
         import floor
         return fleetagent.main(prog or "factory " + command, floor.order_body if command == "order" else floor.floor_body, argv)
+    if command in ("here", "poke"):      # v18.4 (K6, K7): the owner at the console; one agent poked
+        import presence
+        return fleetagent.main(prog or "factory " + command, presence.here_body if command == "here" else presence.poke_body,
+                               argv)
     if command == "window":              # v18.1 (K4): the millwright's read-back of the open update window
         import fleetkit
         return fleetagent.main(prog or "factory window", fleetkit.window_body, argv)

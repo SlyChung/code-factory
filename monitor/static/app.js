@@ -699,7 +699,10 @@
     o.root = el("div", "lane");
     o.nm = el("span", "nm"); o.km = el("span", "km");
     o.on = el("span", "on"); o.on.hidden = true; o.onSig = null;   // v16.6 (K2): what the agent is on
-    o.who = append(el("div", "who"), [o.nm, o.km, o.on]);
+    o.poke = el("button", "poke-btn", "Poke");     // v18.4 (K7): the kit's line to read its mailbox
+    o.poke.type = "button";
+    o.poke.addEventListener("click", function () { if (window.FleetPoke) window.FleetPoke(o.a.name, o.poke); });
+    o.who = append(el("div", "who"), [o.nm, o.km, o.on, o.poke]);
     o.tl = el("div", "track-l"); o.tl.setAttribute("aria-hidden", "true");
     o.grid = el("span", "grid-l"); o.segs = el("span", "segs"); o.ticks = el("span", "ticks-h"); o.bins = el("span", "bins");
     o.owe = el("span", "owes");                  // item 7: the 3 px "owed a reply" band along the bottom of the track
@@ -2117,6 +2120,7 @@
 
   function onSnapshot(snap) {
     showAlarm(snap.alarm);
+    if ("here" in snap) setHere(snap.here);      // v18.4 (K6): the owner's window, on every page
     L.configure(snap.factory);    // the roster's order and the owner's name; a snapshot without the block keeps what was set
     if (snap.factory && typeof snap.factory.pace_tolerance === "number" && snap.factory.pace_tolerance >= 0) {
       PACE_TOLERANCE_PTS = snap.factory.pace_tolerance;
@@ -2161,6 +2165,7 @@
   }
   function onEvent(name, data) {
     if (name === "alarm") { showAlarm(data); return; }
+    if (name === "here") { setHere(data); return; }      // v18.4 (K6)
     if (name === "board") {          // v16.6 (K1): a new build of the board; both screens read the same one
       if (data && typeof data.snapshot === "string") {
         boardCtx.latest = data.snapshot;
@@ -2299,6 +2304,69 @@
     renderCur();
   }
   setInterval(tick, TICK_MS);
+
+  // ---------------------------------------------------------------- v18.4 (K6, K7): "I'm here" and the poke
+  // The dashboard's only actions on the factory: a length from the collector's list, or an agent's name. Nothing typed
+  // here reaches an agent; the collector logs each one done.
+  var PL = window.PresenceLogic, hereState = null;
+  function postJSON(path, body) {
+    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (d) { return [r.status, d]; }, function () { return [r.status, null]; }); });
+  }
+  function drawHere() {
+    var bar = document.getElementById("here-bar"), left = document.getElementById("here-left"),
+      btns = document.getElementById("here-btns");
+    if (!bar || !PL) return;
+    if (!hereState) { bar.hidden = true; return; }
+    bar.hidden = false;
+    var text = PL.leftText(hereState, Date.now() / 1000);
+    left.textContent = text || "";
+    left.hidden = !text;
+    btns.textContent = "";
+    PL.lengths(hereState).forEach(function (m) {
+      var b = el("button", "here-btn", (text ? "+" : "I'm here ") + m + " min");
+      b.type = "button";
+      b.addEventListener("click", function () {
+        postJSON("/api/here", PL.hereBody(m)).then(function (got) {
+          if (got[0] === 200 && got[1] && got[1].here) { setHere(got[1].here); return; }
+          left.hidden = false;
+          left.textContent = (got[1] && got[1].error) || "not told (" + got[0] + ")";
+        }, function () {});
+      });
+      btns.appendChild(b);
+    });
+    if (text) {
+      var end = el("button", "here-btn", "End");
+      end.type = "button";
+      end.addEventListener("click", function () {
+        postJSON("/api/here", PL.endBody()).then(function (got) { if (got[1] && got[1].here) setHere(got[1].here); }, function () {});
+      });
+      btns.appendChild(end);
+    }
+  }
+  // the window comes with the snapshot and as a `here` event when it changes; the time left is redrawn each tick
+  function setHere(d) { hereState = d && typeof d === "object" ? d : null; drawHere(); }
+  function tickHere() {
+    var left = document.getElementById("here-left");
+    if (!left || !PL || !hereState) return;
+    var text = PL.leftText(hereState, Date.now() / 1000);
+    if (!text && hereState.open) { hereState = Object.assign({}, hereState, { open: false }); drawHere(); return; }
+    if (text && left.textContent !== text) left.textContent = text;
+  }
+  setInterval(tickHere, 15000);
+  // One agent, the kit's line to read its mailbox; with the usage gate shut the page asks first.
+  window.FleetPoke = function (agent, btn) {
+    function said(text) { if (btn) { btn.title = text; btn.textContent = "Poke"; } }
+    function send(anyway) {
+      postJSON("/api/poke", PL.pokeBody(agent, anyway)).then(function (got) {
+        var r = PL.pokeResult(got[0], got[1]);
+        if (r.ask) { if (window.confirm(r.ask)) send(true); else said("not poked"); return; }
+        said(r.done ? r.text : r.error);
+      }, function () { said("not poked"); });
+    }
+    if (btn) btn.textContent = "Poking\u2026";
+    send(false);
+  };
 
   function loadSnapshot(isResync) {
     return fetch("/api/snapshot", { cache: "no-store" })

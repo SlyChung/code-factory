@@ -107,7 +107,8 @@ class App:
                  handled_enabled=False, clock=time.time, mono=time.monotonic, data_stack_cache=datastack_source.CACHE_SECONDS,
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
                  threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None, citations=None,
-                 devices_path=None, public_host=None, device_days=90, reply_poke=None, reply_max_chars=REPLY_MAX_CHARS):
+                 devices_path=None, public_host=None, device_days=90, reply_poke=None, reply_max_chars=REPLY_MAX_CHARS,
+                 presence=None, actions_log=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -124,6 +125,10 @@ class App:
         # poke (bin/fleetagent.poke, given by main(); None: the poke is owed and the answer says so)
         self.reply_poke = reply_poke
         self.reply_max_chars = int(reply_max_chars)
+        # v18.4 (K6-K8): "I'm here" and the poke, the dashboard's only actions on the factory (bin/presence.py through
+        # presence_of(); None: both answer 503), and the log of each one done: {t, device, action}
+        self.presence = presence
+        self.actions_log = actions_log
         self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock, history=history,
                                                   threshold=threshold)
         self.data_src = datastack_source.DataStackSource(status_argv or [], clock=mono, cache_seconds=data_stack_cache,
@@ -501,7 +506,18 @@ class App:
             sources["letters"] = self.letters.status()
         return {"now": self.iso(self.clock()), "factory": site.SITE.block(), "agents": self.agents(), "usage": usage,
                 "mail": self.messages(), "reply": self.reply_block(), "mail_edges": self.mail_edges(),
-                "data_stack": data_stack, "sources": sources, "alarm": self.alarm()}
+                "data_stack": data_stack, "sources": sources, "alarm": self.alarm(), **self.here_block()}
+
+    def here_block(self):
+        """v18.4 (K6): {"here": the window's state, its lengths and the agents} for every page; {} without presence."""
+        if self.presence is None:
+            return {}
+        try:
+            return {"here": dict(self.presence.state(), lengths=list(self.presence.lengths),
+                                 agents=list(self.presence.agents))}
+        except Exception as e:      # the type only; the page shows no window rather than failing
+            sys.stderr.write("here failed: %s\n" % type(e).__name__)
+            return {}
 
     def mail_edges(self):
         """v17.5 (K3): the mail graph's links from the last good scan; none without one."""
@@ -525,7 +541,7 @@ class App:
             sys.stderr.write("mail health failed: %s\n" % type(e).__name__)
         snap = self.snapshot()
         for name, value in (("usage", snap["usage"]), ("data_stack", snap["data_stack"]), ("sources", snap["sources"]),
-                            ("alarm", snap["alarm"])):
+                            ("alarm", snap["alarm"])) + ((("here", snap["here"]),) if "here" in snap else ()):
             blob = json.dumps(value, ensure_ascii=False)
             if self._sent.get(name) != blob:
                 self._sent[name] = blob
@@ -753,6 +769,63 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "no such device"})
         return self._send(204, b"", "text/plain; charset=utf-8")
 
+    def _action(self, raw):
+        """v18.4 (K8): POST /api/here {"minutes": <one of runs.here_lengths>} | {"end": true}, and POST /api/poke
+        {"agent": <a stem of factory.toml>, "anyway": true?}, from a signed-in device on this host's own origin, the
+        body capped. Fixed choices only: any other key or value is refused, so no text from the browser reaches an
+        agent. Each one done is logged: the time, the device, the action."""
+        app = self.server.app
+        self.close_connection = True
+        if app.presence is None:
+            return self._json(503, {"error": "not available"})
+        origin = self.headers.get("Origin")
+        if origin is not None and origin not in self._origins():
+            return self._json(403, {"error": "cross-origin request refused"})
+        doc, bad = self._body()
+        if bad:
+            return self._json(bad[0], {"error": bad[1]})
+        p = app.presence
+        try:
+            if raw == "/api/here":
+                if doc == {"end": True}:
+                    p.end()
+                    action, out = "here end", {"ended": True}
+                elif set(doc) == {"minutes"} and type(doc["minutes"]) is int and doc["minutes"] in p.lengths:
+                    got = p.here(doc["minutes"])
+                    if got.get("refused"):
+                        return self._json(409, {"error": got["refused"]})
+                    action = "here %d" % doc["minutes"]
+                    out = {"until": got["until"], "told": len(got["told"]), "extended": bool(got["extended"])}
+                else:
+                    return self._json(400, {"error": 'the body is {"minutes": %s} or {"end": true}'
+                                            % " | ".join(str(m) for m in p.lengths)})
+            else:
+                if (not set(doc) <= {"agent", "anyway"} or not isinstance(doc.get("agent"), str)
+                        or doc["agent"] not in p.agents or not isinstance(doc.get("anyway", False), bool)):
+                    return self._json(400, {"error": 'the body is {"agent": <an agent of factory.toml>}'})
+                said = p.poke(doc["agent"], doc.get("anyway", False))
+                action, out = "poke %s" % doc["agent"], {"poke": said}
+        except PresenceAsk as question:
+            return self._json(409, {"ask": str(question)})
+        except PresenceRefused as problem:
+            return self._json(409, {"error": str(problem)})
+        self._log_action(action)
+        if raw == "/api/here":
+            out.update(app.here_block())            # the window as it is now, so the page redraws at once
+        return self._json(200, out)
+
+    def _log_action(self, action):
+        app = self.server.app
+        if not app.actions_log:
+            return
+        entry = {"t": app.clock(), "device": (self._device or {}).get("id"), "action": action}
+        try:
+            os.makedirs(os.path.dirname(app.actions_log), mode=0o700, exist_ok=True)
+            with open(app.actions_log, "a", encoding="utf-8") as h:
+                h.write(json.dumps(entry, sort_keys=True) + "\n")
+        except OSError:
+            pass
+
     def do_GET(self):
         if not self._guard():
             return
@@ -793,6 +866,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/routes":
             code, doc = app.routes_doc(urlsplit(self.path).query)
             return self._json(code, doc)
+        if path == "/api/here":                     # v18.4 (K6): the window's state, for the time left on every page
+            block = app.here_block()
+            return self._json(200, block["here"]) if block else self._json(503, {"error": "not available"})
+        if path == "/api/poke":                     # v18.4 (K8): a write, never a GET
+            return self._text(405, "method not allowed")
         if path == "/api/efficiency":
             code, doc = app.efficiency_doc(urlsplit(self.path).query)
             return self._json(code, doc)
@@ -888,6 +966,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._unauthorized()
         if raw.startswith("/api/devices/"):
             return self._device_post(raw)
+        if raw in ("/api/here", "/api/poke"):        # v18.4 (K8): the dashboard's two actions on the factory
+            return self._action(raw)
         r = REPLY_ROUTE.match(unquote(raw)) if "%2f" not in raw.lower() and "%5c" not in raw.lower() else None
         if r:
             return self._reply(r.group(1))
@@ -1069,6 +1149,52 @@ def letterfile():
     return lf
 
 
+class PresenceAsk(Exception):
+    """v18.4 (K7): the usage gate is shut; the owner says yes first."""
+
+
+class PresenceRefused(Exception):
+    """v18.4 (K6, K7): not done, and why."""
+
+
+class Presence:
+    """v18.4 (K6, K7): bin/presence.py for the dashboard: the window's lengths and the agents, from factory.toml."""
+
+    def __init__(self, config):
+        self.config = config
+        self.lengths = list(config.runs["here_lengths"])
+        self.agents = sorted(config.agents)
+
+    def _p(self):
+        bin_dir = os.path.join(site.KIT, "bin")
+        if bin_dir not in sys.path:
+            sys.path.insert(0, bin_dir)
+        import presence
+        return presence
+
+    def here(self, minutes):
+        p = self._p()
+        try:
+            return p.here(self.config, minutes, time.time())
+        except p.Refused as problem:
+            raise PresenceRefused(str(problem))
+
+    def end(self):
+        return self._p().end(self.config, time.time())
+
+    def poke(self, agent, anyway):
+        p = self._p()
+        try:
+            return p.poke_agent(self.config, agent, time.time(), anyway=anyway, by="dashboard")
+        except p.Ask as question:
+            raise PresenceAsk(str(question))
+        except p.Refused as problem:
+            raise PresenceRefused(str(problem))
+
+    def state(self):
+        return self._p().state(self.config, time.time())
+
+
 def reply_poke_of(config):
     """v17.1 (K5): the Reply's poke: bin/fleetagent.poke, the line every owner's command types into a session."""
     def poke(stem, path):
@@ -1237,6 +1363,8 @@ def main(argv=None):
               citations=citation_findings(config), devices_path=devices_path(config),
               public_host=mon.get("public_host"), device_days=mon.get("device_days", 90),
               reply_poke=reply_poke_of(config), reply_max_chars=mon.get("reply_max_chars", REPLY_MAX_CHARS),
+              presence=Presence(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
+                                                                                 "dashboard-actions.jsonl")),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),
                   config=config, store=history, decisions=config.vault["decisions"]))
