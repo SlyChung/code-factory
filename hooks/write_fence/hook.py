@@ -371,6 +371,17 @@ class Fence:
             real, self.agent, ", ".join(self.repos), self.scratch or "(none given)", self.tmp, self.mem_base + os.sep + self.mem_slug,
             self.where_it_goes(real)))
 
+    def a_letter(self, raw):
+        """Whether raw is a letter already in the mail folder: directly in a mailbox, or in its handled/."""
+        try:
+            real = self.resolve(raw)[1]
+        except Refusal:
+            return False
+        if not self.under(real, self.corr):
+            return False
+        parts = os.path.relpath(real, self.corr).split(os.sep)
+        return parts[0] != self.broadcast and (len(parts) == 2 or (len(parts) == 3 and parts[1] == self.handled))
+
     def judge_letter_name(self, real, name):
         """The review of #35 (item 1): a letter's name says who wrote it, and the kit's floor pass acts on it so. A new
         letter whose name parses to a sender other than the writer's own stem (or one of its old names) is refused;
@@ -563,9 +574,11 @@ class Fence:
         filed, filed_paths = self.filings(scan) if getattr(self, "kind", None) == "vault" else (set(), set())
         committed = self.upkeep_commit(scan) if getattr(self, "kind", None) == "millwright" else None
         withdrawn = self.withdrawals(scan)
+        # the re-review of #35 (A): a move keeps a letter's name only when its source is a letter already in the mail
+        # folder; a file from anywhere else moved in under a name is a new letter, and its name is judged
         moved_names = {os.path.basename(a.path.rstrip("/")) for a in scan.accesses
-                       if (a.operation == "read" and a.note == "mv source") or
-                       (a.operation == "delete" and "removes its source" in a.note)}
+                       if ((a.operation == "read" and a.note == "mv source") or
+                           (a.operation == "delete" and "removes its source" in a.note)) and self.a_letter(a.path)}
         for a in scan.accesses:
             if a.operation not in WRITE_OPS or id(a) in withdrawn:
                 continue
@@ -596,7 +609,8 @@ class Fence:
                 self._installing = None
                 self._kept_name = False
             for dest in (a.move_to or []):
-                self._kept_name = os.path.basename(dest.rstrip("/")) == os.path.basename(a.path.rstrip("/"))
+                self._kept_name = (os.path.basename(dest.rstrip("/")) == os.path.basename(a.path.rstrip("/"))
+                                   and self.a_letter(a.path))
                 try:
                     self.judge(dest, "create")
                 finally:
