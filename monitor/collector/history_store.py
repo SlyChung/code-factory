@@ -792,6 +792,33 @@ class HistoryStore:
                                   % ", ".join(self.LEDGER_COLS), (lo, hi)).fetchall()
         return [dict(zip(self.LEDGER_COLS, r)) for r in got]
 
+    def tool_rows(self, frm=None, to=None):
+        """v18.3 (K4): the ledger's calls by tool name, [{minute, agent, sub, tool, n}], oldest first."""
+        self.flush()
+        lo = int(frm // 60) if frm is not None else -(1 << 62)
+        hi = int(to // 60) if to is not None else 1 << 62
+        with self.lock:
+            got = self.db.execute("SELECT minute, agent, sub, tool, n FROM ledger_tools WHERE minute >= ? AND minute < ? "
+                                  "ORDER BY minute", (lo, hi)).fetchall()
+        return [{"minute": m, "agent": a, "sub": s, "tool": t, "n": n} for m, a, s, t, n in got]
+
+    def context_rows(self, frm=None, to=None):
+        """v18.3 (K4): each main session's context samples, [{agent, t, tokens}], oldest first."""
+        self.flush()
+        with self.lock:
+            got = self.db.execute("SELECT agent, t, tokens FROM context_samples WHERE t >= ? AND t < ? ORDER BY t",
+                                  (frm if frm is not None else float("-inf"), to if to is not None else float("inf"))).fetchall()
+        return [{"agent": a, "t": t, "tokens": n} for a, t, n in got]
+
+    def run_rows(self, frm=None, to=None):
+        """v18.3 (K4): each subagent run, [{row, parent, name, t0, t1, calls, w, outcome}], by start."""
+        self.flush()
+        with self.lock:
+            got = self.db.execute("SELECT row, parent, name, t0, t1, calls, w, outcome FROM runs WHERE t0 >= ? AND t0 < ? "
+                                  "ORDER BY t0", (frm if frm is not None else float("-inf"),
+                                                  to if to is not None else float("inf"))).fetchall()
+        return [dict(zip(("row", "parent", "name", "t0", "t1", "calls", "w", "outcome"), r)) for r in got]
+
     def mark_fitted(self, frm, to):
         """v16.7 (K2): the rows between two epoch times are covered by the meter's fit: no longer estimated."""
         self.flush()

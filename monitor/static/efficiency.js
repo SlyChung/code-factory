@@ -461,6 +461,24 @@
     return append(el("div"), [append(el("div", "ef-reltools"), [picker, csv]), append(el("div", "ef-scroll"), [table])]);
   }
 
+  // v18.3 (K4): the vault's work by day: its own calls, its context, tokens by the vault and each worker, workers sent
+  function vaultWorkNode(d) {
+    var t = E.vaultWork(d);
+    if (!t.rows.length) return el("p", "ef-note", "No vault work in this window.");
+    var table = el("table", "ef-table");
+    var hr = el("tr");
+    t.head.forEach(function (h) { hr.appendChild(el("th", null, h)); });
+    table.appendChild(append(el("thead"), [hr]));
+    var body = el("tbody");
+    t.rows.forEach(function (r) {
+      var tr = el("tr");
+      r.forEach(function (c) { tr.appendChild(el("td", null, c)); });
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    return append(el("div", "ef-scroll"), [el("h3", null, "The vault's work"), table]);
+  }
+
   // v17.9 (K4): weighted tokens per task done, a point a day with a task done (hollow when the day is undercounted),
   // a dashed mark at each release
   function taskLineNode(d) {
@@ -571,7 +589,7 @@
       headlineNode(d),
       section("Where the tokens went", [append(el("div", "ef-bar-row"), [spanNode(), modeNode()]),
         S.mode === "lines" ? linesNode(d) : barsNode(d), S.activity ? drillNode(d) : null]),
-      section("By release", [releaseNode(d), taskLineNode(d)]),
+      section("By release", [releaseNode(d), taskLineNode(d), vaultWorkNode(d)]),
       section("Agents", [tableNode(d)]),
       section("Model changes and trials", modelsNode(d)),
       section("Design gaps by phase", designNode(d)),

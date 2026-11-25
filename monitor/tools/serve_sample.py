@@ -717,8 +717,23 @@ def sample_routes(sample):
 class SampleLedger:
     """What EfficiencySource reads from a history store, over fixed rows: ledger_rows, meter_samples, size."""
 
-    def __init__(self, rows, samples):
+    def __init__(self, rows, samples, tools=(), contexts=(), runs=()):
         self.rows, self.samples = rows, samples
+        self.tools, self.contexts, self.runs = list(tools), list(contexts), list(runs)
+
+    def _within(self, items, key, frm, to):
+        lo = -float("inf") if frm is None else frm
+        hi = float("inf") if to is None else to
+        return [x for x in items if lo <= key(x) < hi]
+
+    def tool_rows(self, frm=None, to=None):          # v18.3 (K4): the vault's calls by tool name
+        return self._within(self.tools, lambda x: x["minute"] * 60.0, frm, to)
+
+    def context_rows(self, frm=None, to=None):
+        return self._within(self.contexts, lambda x: x["t"], frm, to)
+
+    def run_rows(self, frm=None, to=None):
+        return self._within(self.runs, lambda x: x["t0"], frm, to)
 
     def ledger_rows(self, frm=None, to=None):
         lo = -float("inf") if frm is None else frm
@@ -736,6 +751,44 @@ class SampleLedger:
 
     def size(self):
         return {"since": self.rows[0]["minute"] * 60.0 if self.rows else None, "ledger_rows": len(self.rows), "bytes": None}
+
+
+def vault_work_sample(rows, day0, now, days=7):
+    """v18.3 (K4), SYNTHETIC: the vault's last week of work with its workers, so "The vault's work" can be looked at:
+    its own calls by tool name, its context, a scribe, a mail clerk and a reader sent most days (one scribe a day with no
+    shell call: no check line), and the oldest day with no worker at all. Adds the workers' ledger rows to rows; its own
+    random source, so the rest of the sample is unchanged. -> (tools, contexts, runs)."""
+    import random
+    rng = random.Random(183)
+    vault = ROSTER[0]
+    tools, contexts, runs = [], [], []
+    for back in range(days - 1, -1, -1):
+        day = (day0 - datetime.timedelta(days=back)).timestamp()
+        if day + 18 * 3600 > now:
+            continue
+        m = int(day // 60) + 9 * 60
+        for name, n in (("Read", rng.randint(20, 40)), ("Grep", rng.randint(5, 12)), ("Glob", rng.randint(1, 4)),
+                        ("Edit", rng.randint(2, 8)), ("Write", rng.randint(0, 3)), ("Bash", rng.randint(1, 4)),
+                        ("Agent", 0 if back == days - 1 else rng.randint(3, 6)), ("TodoWrite", rng.randint(0, 2))):
+            if n:
+                tools.append({"minute": m + rng.randint(0, 480), "agent": vault, "sub": "", "tool": name, "n": n})
+        for h in (9.5, 12, 15.5):
+            contexts.append({"agent": vault, "t": day + h * 3600, "tokens": rng.randint(60, 170) * 1000})
+        if back == days - 1:
+            continue                                   # the oldest day: no worker, so it reads zero
+        for i, (sub, model, k) in enumerate((("scribe", "Sonnet", 2), ("mail-clerk", "Haiku", 1), ("reader", "Haiku", 1))):
+            for j in range(k):
+                t0 = day + (10 + 2 * i + j) * 3600
+                runs.append({"row": vault + "/" + sub, "parent": vault, "name": sub, "t0": t0, "t1": t0 + 600,
+                             "calls": rng.randint(4, 12), "w": 0, "outcome": "done"})
+                if sub == "scribe" and j == 0:
+                    tools.append({"minute": int(t0 // 60) + 5, "agent": vault, "sub": sub, "tool": "Bash", "n": 1})
+                q = rng.uniform(0.5, 1.5)
+                rows.append({"minute": int(t0 // 60), "agent": vault, "sub": sub, "model": model, "activity": "spec",
+                             "task": None, "input": int(300 * q), "output": int(900 * q), "cache_read": int(12000 * q),
+                             "cache_write": int(1500 * q), "calls": rng.randint(4, 12), "starts": 0,
+                             "weighted_only": 0, "w": None})
+    return tools, contexts, runs
 
 
 def sample_efficiency(sample):
@@ -793,6 +846,7 @@ def sample_efficiency(sample):
                 if rework:
                     mistakes.append({"kind": rng.choice(["tests rejected", "done not accepted", "run failed"]),
                                      "agent": agent, "sub": "", "task": task, "t": day.timestamp() + 15 * 3600.0})
+    tools, contexts, runs = vault_work_sample(rows, day0, now)      # v18.3 (K4)
     rows.sort(key=lambda r: r["minute"])
     tw = dict(history_store.TOKEN_WEIGHT)
     mw = {k.lower(): v for k, v in history_store.MODEL_WEIGHT.items()}
@@ -819,7 +873,8 @@ def sample_efficiency(sample):
     trials = [{"agent": TRADE_A, "sub": (subs.get(TRADE_A) or ["review"])[0], "during": "haiku", "before": "inherit",
                "start": now - 6 * 86400.0, "end": now - 2 * 86400.0}]
     roster = {name: name for name in ROSTER[:3]}      # the sample's vault, orchestrator and inspector, by their type
-    src = efficiency_source.EfficiencySource(None, None, None, roster, None, {}, None, tz, SampleLedger(rows, samples),
+    src = efficiency_source.EfficiencySource(None, None, None, roster, None, {}, None, tz,
+                                             SampleLedger(rows, samples, tools, contexts, runs),
                                              clock=lambda: now, week_start=lambda: week_start, goals=lambda: goals,
                                              upgrades=lambda: SAMPLE_RELEASES, trials=lambda: trials)
     src.records = {"active": {}, "rework_from": {}, "proven": proven, "tasks_done": done, "mistakes": mistakes,

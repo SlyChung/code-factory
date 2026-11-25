@@ -148,6 +148,24 @@
   }
   // v17.9 (K4): weighted tokens per task done, by day: a point a day with a task done (hollow when undercounted), x in
   // 0..1 across the days shown, and a mark at each release's day
+  // v18.3 (K4): the vault's work by day, beside tokens per task done: {head, rows} of text cells
+  function vaultWork(doc) {
+    var v = (doc && doc.vault_work) || {}, workers = v.workers || [], days = v.days || [];
+    var head = ["Day", "Its own calls", "Its context", "The vault"].concat(workers, ["Workers sent"]);
+    var rows = days.map(function (d) {
+      var c = d.calls || {}, x = d.context || {}, w = d.weighted || {}, s = d.workers || {};
+      var calls = ["reads", "writes", "shell", "sends", "other"].map(function (kind) {
+        return (c[kind] || 0) + " " + kind; }).join(" \u00b7 ");
+      var ctx = x.median === null || x.median === undefined ? "\u2014" : k(x.median) + " median \u00b7 " + k(x.largest) + " largest";
+      var sent = workers.map(function (name) {
+        var r = s[name] || {}, n = r.sent || 0;
+        return name + " " + n + (r.no_check ? " (" + r.no_check + " without a check line)" : "");
+      }).join(" \u00b7 ");
+      return [String(d.day || "").slice(5), calls, ctx, k(w.vault || 0)].concat(
+        workers.map(function (name) { return k(w[name] || 0); }), [sent]);
+    });
+    return { head: head, rows: rows };
+  }
   function taskLine(doc) {
     var t = (doc && doc.task_line) || {}, days = t.days || [], n = days.length;
     var at = {};
@@ -594,7 +612,7 @@
     return lines.join("\n") + "\n";
   }
 
-  var api = { wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
+  var api = { vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

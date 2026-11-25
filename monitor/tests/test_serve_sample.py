@@ -1099,3 +1099,20 @@ class V18_2Sample(ServeSampleTest):
         self.assertEqual({x["letter"].endswith(".md") for x in f["findings"]}, {True, False})
         today = [x for x in f["days"] if x["d"] == d["now"][:10]]
         self.assertTrue(today and (today[0]["acted"] or today[0]["left"] or today[0]["stalled"]))
+
+
+class V18_3Sample(ServeSampleTest):
+    """v18.3 (K4): the served Efficiency shows the vault's work: workers sent most days, a scribe without a check line,
+    and the oldest day with no worker, reading zero."""
+
+    def test_efficiency_shows_the_vault_s_work(self):
+        st, body = self.get("/api/efficiency")
+        self.assertEqual(st, 200, body[:200])
+        vw = json.loads(body)["vault_work"]
+        days = vw["days"]
+        self.assertGreaterEqual(len(days), 5)
+        self.assertTrue(any(d["workers"]["scribe"]["sent"] for d in days))
+        self.assertTrue(any(d["workers"]["scribe"]["no_check"] for d in days))
+        self.assertTrue(any(d["weighted"]["scribe"] > 0 for d in days))
+        idle = [d for d in days if not any(w["sent"] for w in d["workers"].values())]
+        self.assertTrue(idle and all(v == 0 for k, v in idle[0]["weighted"].items() if k != "vault"))
