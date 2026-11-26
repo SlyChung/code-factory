@@ -11,7 +11,7 @@ directory and its own mailbox. They coordinate by letters, not by sharing a cont
 | **Owner** | you | Sets goals. Decides what can't be undone, what touches your data, what costs money. Signs off each phase. Reads the board, in the vault |
 | **Architect** | a design session (claude.ai, through the mailroom) | Talks a goal through with you, then sends it to the vault with what must be true when it's done |
 | **Engineer** | the **vault** agent | Writes each decision into the spec, the finished system's manual, and breaks it into goals and tasks with requirements on the board. Never reads the code |
-| **General contractor** | the **orchestrator** | Claims the next task off the board, grounds it against the code, writes numbered work orders carrying its requirements, releases the tests first and the code after, chases what stalls |
+| **General contractor** | the **orchestrator** | Started by the kit for each task: grounds it against the code and writes its work orders, numbered by the kit, carrying its requirements word for word. The kit then moves each order through its stages, the tests first and the code after, and chases what stalls |
 | **Trades** | one agent per crew: the repositories it answers for, one or several | Build what they're sent through four subagents (test-maker, implementation, review, triage), answer each other's questions directly |
 | **Subagents** | started by a trade per brief | Write the tests, write the code, read, or triage a notice, and report back to their trade. No mailbox; never commit |
 | **Inspector** | the inspector agent | Accepts the tests before any code, reruns them on every merge, and is the only one who can call a task done. **Never blocks a merge** |
@@ -28,7 +28,7 @@ The kit's `method/how-the-factory-works.md` is the rulebook every agent loads.
 3. The orchestrator claims the task, reads the code, and sends the trade that owns `widgets` a numbered work
    order carrying the requirements word for word.
 4. The trade's test-maker writes a tagged test per requirement, failing on today's code. The inspector
-   accepts them, and only then does the orchestrator release the code stage.
+   accepts them, and only then does the kit release the code stage.
 5. The trade's implementation subagent writes the code until the frozen tests pass; the trade commits and
    reports the SHA.
 6. The inspector checks the tests are unchanged and passing, confirms the task done, and the vault marks the
@@ -52,12 +52,18 @@ sender **pokes** the recipient: one line typed into its tmux session, so it read
 - **The page caps.** A pre-commit check keeps every page an agent loads at session start under its word cap.
 - **Your data stays yours.** No agent reads your data folder, and `fleet-seal` makes chosen files there
   append-only.
+- **The monitor and the mailroom listen on loopback.** The monitor binds `monitor.bind` in `factory.toml`
+  (default `127.0.0.1`), and its login token is made at each start and printed once, never stored. The mailroom
+  binds `host` in its `mailroom.json` (default `127.0.0.1`) and will not start without your own
+  `MAILROOM_SECRET`, 24 or more URL-safe characters; there is no default. Reaching either from another machine
+  is your choice and your setting (`monitor.public_host`, `public_hosts`).
 
 ## Your controls
 
 | You want to | Run |
 | --- | --- |
 | Start or stop the agents, or see who's running | `factory up`, `down`, `status`, `attach <agent>` |
+| Read and run, or deny, what the agents asked you to run | `factory runs` (the console), `factory run <id>`, `factory deny <id> "<reason>"` |
 | Set up a new factory | `factory init` (it asks; `--yes` takes every default) |
 | Add or retire a trade | `factory new trade` from its folder, `factory retire <name>` |
 | Install a kit release (and the fence) | `factory apply kit vN`, later `factory verify` |
