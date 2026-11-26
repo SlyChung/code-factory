@@ -17,7 +17,7 @@ has since changed, and the newer page and the code win.
 | [INVENTORY.md](INVENTORY.md), [inventory/](inventory/) | the inventory of that seed: every file as seeded, generic, project-specific or dead, and the script that made it |
 | [HARNESS-V14-K2.md](HARNESS-V14-K2.md) | one recorded proof, for v14: an agent editing another repository's `CLAUDE.md` under Claude Code's own checks |
 | [overlays/](overlays/) | a record of what the first factory's vault was asked to adopt: each agent's project page at the time. Kept as a record, never edited |
-| [screens/](screens/) | screenshots of the monitor and the run console taken while building, by release; each is listed in PROGRESS.md with the sample it was rendered from |
+| [screens/](screens/) | screenshots of the monitor and the run console taken while building, by release; PROGRESS.md names each, and for most the sample or toy factory it was rendered from |
 
 ## Why the first factory is named here
 

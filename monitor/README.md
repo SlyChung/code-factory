@@ -322,7 +322,7 @@ the top of `app.js`.
 
 ## On your phone (v16.4)
 
-The collector binds 127.0.0.1 only. Tailscale Serve, on your tailnet only, puts it at a fixed private address.
+The collector binds 127.0.0.1 (`monitor.bind`; leave it so). Tailscale Serve, on your tailnet only, puts it at a fixed private address.
 
 The dashboard says it too (v17.11): **Health → Devices** shows these steps with this factory's port and the
 `factory.toml` line to add while `monitor.public_host` is unset, and the phone's address beside the pairing code once it

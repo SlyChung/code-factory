@@ -1,6 +1,6 @@
 # Fleet monitor collector
 
-The real server behind `static/`. Python 3.11+ (it reads `factory.toml` with `tomllib`), standard library only. Binds **127.0.0.1 only**, serves GET only
+The real server behind `static/`. Python 3.11+ (it reads `factory.toml` with `tomllib`), standard library only. Binds `monitor.bind`, **127.0.0.1** unless you set another, serves GET only
 (plus a disabled POST), writes nothing except its own Unix socket file, the history database (below; `--no-history`
 turns it off; item 7 adds owed spans to it, mail health the open items per day) and, if given, `--series-file`.
 It emits the contract directly (no `normalize()` shim).

@@ -6,7 +6,7 @@
 Every default comes from the factory's factory.toml ([monitor], [gate], [owner], [agents.*], [layout]), read through
 the kit's hooks/factory_config.py: --config, else $FACTORY_TOML, else factory.toml beside the kit. Flags override it.
 
-Binds 127.0.0.1 only. GET only (plus POST /api/mail/{id}/handled and, v17.1, /api/mail/{id}/reply, both under
+Binds monitor.bind, 127.0.0.1 by default. GET only (plus POST /api/mail/{id}/handled and, v17.1, /api/mail/{id}/reply, both under
 monitor.handled; a reply is filed with the mailroom's own writer, mailroom/letterfile.py). Writes nothing but its
 own Unix socket file, the history database (--history-db, metadata only, mode 0600, outside the repository; off with
 --no-history) and, if --series-file is given, that file. Standard library only. See collector/README.md.
