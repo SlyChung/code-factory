@@ -92,6 +92,7 @@ None: this release adds no setting and changes none.
 
 `factory apply kit v18.6` installs it as any release. No agent's file changes, so it opens no update window and
 wakes no millwright.
+
 ## v18.4
 
 **v18.4: fewer trips to the owner, and more done in each one.** From claude_code_dev's V18.4 brief and its addendum

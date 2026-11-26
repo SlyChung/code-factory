@@ -33,8 +33,8 @@ out, code done) on the agents' typed letters, sets each task's state on the boar
 waited on too long ([agents/orchestrator/charter.md](agents/orchestrator/charter.md)).
 
 **You decide what runs.** An agent never runs an install or anything as root: it files a run request, and you
-read it exactly as it will run in `factory runs`, a console you drive with the arrow keys, then run it or deny it
-([method/how-the-factory-works.md](method/how-the-factory-works.md)).
+read it as it will run in `factory runs`, then run it or deny it; a shape you approved before can stand approved
+(`factory standing`) ([method/how-the-factory-works.md](method/how-the-factory-works.md)).
 
 **What keeps it safe:** a write fence in Claude Code's managed settings keeps each agent in its lane, a read hook
 keeps the vault out of the code, and a usage gate stops the fleet before your weekly limit.

@@ -612,6 +612,7 @@ Built locally while SlyChung/code-factory#36 was reviewed; rebased onto `main` a
 - [x] K10 · A notice when the queue needs him.
 - [x] K11 · The numbers that say whether it worked (with the addendum's A4).
 - [x] Release: the CHANGELOG's v18.4 entry, `upgrades/v18.4.toml`, `factory.toml.md`.
+
 ## v18.6 · Ready to be read by strangers (claude_code_dev's V18.6 brief, 2026-11-26)
 
 From `main` after v18.3, on its own branch (`claude/v18.6-public`), the owner's call: v18.4 and v18.5 are not merged.
