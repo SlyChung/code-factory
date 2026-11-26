@@ -8,6 +8,9 @@ The kit changes only here. A project's own rules live in its vault, never in the
 the kit: they report problems to their factory's `issues` mailbox, and the millwright
 (`agents/millwright/charter.md`) installs releases and diagnoses faults.
 
+A session working on someone else's contribution follows the same rules; `CONTRIBUTING.md` says how a change is
+proposed.
+
 ## Start of every session
 
 1. Read `docs/build/PLAN.md` (milestones and where things stand), the last 30 lines of `docs/build/PROGRESS.md`,
@@ -47,7 +50,7 @@ was asked to adopt; don't edit it.
 - **Generic means generic.** No project's name, path, person, host or address goes in `agents/`, `method/`, `mail/`,
   `hooks/`, `bin/`, `testing/`, `upgrades/` or the other folders `tests/test_agents.py` scans. A concrete work-order
   number counts too. Anything project-specific is a setting in `factory.toml`. The deny-list check runs in CI with the
-  owner's secret (`FACTORY_DENYLIST`).
+  owner's secret (`FACTORY_DENYLIST`); a fork's pull request gets no secret and checks the committed shapes only.
 - **Enforcement fails closed.** The fence, the read hook and the dispatcher refuse when they cannot decide. Where a
   hook can only read command text, the charter carries the rule and the CHANGELOG says so. When the scanner
   (`hooks/write_fence/bash_scan.py`) changes, its pin in `hook.py` changes with it.
