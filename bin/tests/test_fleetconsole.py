@@ -450,6 +450,8 @@ class UnderAPty(Console):
         time.sleep(0.3)
         self.send(ENTER)
         self.until("exit 0; log")
+        self.until("Allow this exact block again")       # v18.4 (K2): a clean run offers a rerun window; Enter is no
+        self.send(ENTER)
         self.until("Press Enter")
         self.send(ENTER)
         self.until("RUN REQUESTS WAITING")

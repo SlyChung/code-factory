@@ -1,0 +1,45 @@
+# What the millwright installs inside v18.4's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). Fewer trips to the owner: the trade's charter (several requests of one shape: the first alone,
+# the rest after: it) and its implementation subagent's two rules (a live change is a script with a dry run; a standing
+# request never reads what its hooks refuse) arrive with the kit and the definition; the vault's gap hunt asks for the
+# operations list and the survey (its page through its import, the skill rendered from it), and its mail clerk reports
+# what it filed and placed (the review of #36). Agents by type only.
+release = "v18.4"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "a trade reads its charter (several requests of one shape: the first alone, the rest after: it) through its one import"
+agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "a trade's implementation subagent: a live change is a script tested with a dry run; a standing request reads nothing its hooks refuse"
+agents = "type:trade"
+path = "{dir}/.claude/agents/implementation.md"
+check = "same_as"
+expect = "agents/trade/implementation.md"
+
+[[change]]
+what = "the vault reads its pages (the gap hunt's operations list and survey) through its one import"
+agents = "type:vault"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the gap-hunt skill, rendered from method/gap-hunt.md (step 6: ## Operations and ## Survey)"
+agents = "type:vault"
+path = "{dir}/.claude/skills/gap-hunt/SKILL.md"
+check = "same_as"
+expect = "agents/vault/skills/gap-hunt/SKILL.md"
+
+[[change]]
+what = "the vault's mail clerk reports what it filed and placed when it cannot finish (the review of #36)"
+agents = "type:vault"
+path = "{dir}/.claude/agents/mail-clerk.md"
+check = "same_as"
+expect = "agents/vault/mail-clerk.md"

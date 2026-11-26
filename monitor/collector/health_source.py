@@ -921,6 +921,21 @@ class HealthSource:
         except Exception:
             return empty
 
+    def standing_now(self):
+        """v18.4 (K1, A2): standing approvals through the kit's own reader (bin/standing.health_at): a suspended
+        template, one past runs.standing_watch runs today. Names and counts only."""
+        where = getattr(site.SITE, "standing", None)
+        if not where:
+            return []
+        kit_bin = os.path.join(site.KIT, "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        try:
+            import standing
+            return standing.health_at(where["dir"], where["ran"], where["watch"], self._now().timestamp())
+        except Exception:
+            return []
+
     def watch_records(self):
         """The watcher's log, <tools_dir>/watch/pokes.jsonl, as dicts in order; [] when there is none."""
         path = getattr(site.SITE, "pokes", None)
@@ -1223,6 +1238,7 @@ class HealthSource:
         out["stuck"] = self.stuck_now()
         out["watch"] = self.watch_now()
         out["floor"] = self.floor_now()
+        out["standing"] = self.standing_now()      # v18.4 (K1, A2)
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
             out["failing"] = list(self.failing()) if self.failing else []
         except Exception:

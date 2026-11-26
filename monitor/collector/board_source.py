@@ -286,6 +286,17 @@ def read_queue(queue, config, today, problems):
                             for a in fleetruns.after_ids(config, row["id"])]
             row["held"] = [{"after": fleetruns.shown(l), "why": w} for l, w in fleetruns.held_by(config, req)]
         waiting.append(row)
+    # v18.4 (K9): led by what unblocks the most, as the console is (fleetruns.holds_up, unblock_order); a request that
+    # holds up only its own task keeps its row as before
+    items = [{"id": r["id"], "task": r.get("task"), "after_ids": fleetruns.after_ids(config, r["id"]) if r.get("after")
+              else []} for r in waiting]
+    held = fleetruns.holds_up(items)
+    by_id = {r["id"]: r for r in waiting}
+    waiting = [by_id[i["id"]] for i in fleetruns.unblock_order(items, held)]
+    for r in waiting:
+        h = held[r["id"]]
+        if h["requests"] or h["tasks"] > 1:
+            r["holds"] = h
     hdir = os.path.join(queue, "handled")
     if os.path.isdir(hdir) and not os.path.islink(hdir):
         cutoff = (today - datetime.timedelta(days=HANDLED_DAYS)).isoformat()
@@ -315,6 +326,47 @@ def read_queue(queue, config, today, problems):
                 done["number"] = numbers[done["id"]]
             handled.append(done)
     return waiting, handled
+
+
+def run_numbers(config):
+    """v18.4 (K11, A4): the numbers that say whether fewer trips worked, through the kit's own reader
+    (bin/runstats.numbers): the last six weeks, every goal, every template. Counts and times only."""
+    empty = {"weeks": {}, "goals": {}, "templates": {}}
+    if config is None:
+        return empty
+    import runstats
+    try:
+        got = runstats.numbers(config)
+    except Exception:
+        return empty
+    got["weeks"] = {k: got["weeks"][k] for k in sorted(got["weeks"])[-6:]}
+    return got
+
+
+def standing_list(now):
+    """v18.4 (K1.7): each standing approval, how often it ran today and in all, its last result, suspended or not; read
+    through the kit's own reader (bin/standing.listing_at) from the paths the site names. [] without any."""
+    where = getattr(site.SITE, "standing", None)
+    if not where:
+        return []
+    import standing
+    t = now.timestamp() if hasattr(now, "timestamp") else float(now)
+    try:
+        return [{k: r[k] for k in ("name", "today", "total", "last", "suspended", "cap")}
+                for r in standing.listing_at(where["dir"], where["ran"], t)]
+    except Exception:
+        return []
+
+
+def queue_notice(waiting, config, now):
+    """v18.4 (K10): the Board's badge, at the crossing the owner's notice command is run at (bin/runnotice.py): the
+    requests waiting reach runs.notice_waiting, or one has waited past runs.notice_hours. Read from the rows already
+    read; nothing is written. -> {due, waiting, over, hours}."""
+    runs = getattr(config, "runs", None) or {}
+    hours, threshold = runs.get("notice_hours", 4), runs.get("notice_waiting", 5)
+    t = now.timestamp() if hasattr(now, "timestamp") else float(now)
+    over = sum(1 for r in waiting if isinstance(r.get("t"), (int, float)) and t - r["t"] > hours * 3600)
+    return {"due": len(waiting) >= threshold or over > 0, "waiting": len(waiting), "over": over, "hours": hours}
 
 
 def char_names(text):
@@ -695,6 +747,9 @@ class BoardSource:
         board["handled"] = handled
         held = sum(1 for r in waiting if r.get("held"))
         board["queue_counts"] = {"waiting": len(waiting) - held, "held": held}     # v17.10 (K6): held apart
+        board["queue_notice"] = queue_notice(waiting, self.config, now)                # v18.4 (K10): the badge
+        board["standing"] = standing_list(now)                                         # v18.4 (K1.7)
+        board["run_numbers"] = run_numbers(self.config)                                # v18.4 (K11, A4)
         roadmap, p2 = d.roadmap()
         # v17.2 (K3): the Design screen, from the same pass: the cards just built and the gap notes already read
         design = design_doc([dict(g, **d._design_extra.get(g["id"], {})) for g in roadmap["goals"]], v.get("gaps") or {}, now)

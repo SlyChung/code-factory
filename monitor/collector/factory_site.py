@@ -22,7 +22,7 @@ class Site:
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
                  waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None,
-                 floor=None, stall_hours=24, on_demand=()):
+                 floor=None, stall_hours=24, on_demand=(), standing=None):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
@@ -54,6 +54,8 @@ class Site:
         self.floor = floor                    # v18.2 (K4): <tools_dir>/floor, the kit's work-order record, log and findings
         self.stall_hours = stall_hours        # v18.2 (K4): floor.stall_hours, one window of a stalled order
         self.on_demand = list(on_demand)      # v18.2 (K7): the agents the floor pass starts per task (shown "on demand")
+        # v18.4 (K1, A2): {dir: <queue>/standing, ran: <tools_dir>/watch/standing-runs.jsonl, watch: runs.standing_watch}
+        self.standing = standing
 
     def for_owner_re(self):
         """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
@@ -110,7 +112,19 @@ def from_config(config):
                           for stem, a in config.agents.items() if a.get("dir")},
                 floor=config.at_root(os.path.join(config.layout["tools_dir"], "floor")),
                 stall_hours=float((getattr(config, "floor", None) or {}).get("stall_hours", 24)),
-                on_demand=config.on_demand() if hasattr(config, "on_demand") else ())
+                on_demand=config.on_demand() if hasattr(config, "on_demand") else (),
+                standing=standing_paths(config))
+
+
+def standing_paths(config):
+    """v18.4 (K1, A2): where the standing approvals and their runs are, and runs.standing_watch; None for a config
+    without a mail folder (a test's stand-in)."""
+    try:
+        return {"dir": os.path.join(config.correspondence, config.layout.get("runs", "runs"), "standing"),
+                "ran": config.at_root(os.path.join(config.layout["tools_dir"], "watch", "standing-runs.jsonl")),
+                "watch": int((getattr(config, "runs", None) or {}).get("standing_watch", 30))}
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
 
 
 def load_config(path=None):

@@ -1,0 +1,29 @@
+// "I'm here" and the poke (v18.4, K6 and K7), on every page. Pure logic, no DOM: the time left, the fixed bodies the
+// page sends (a length from the collector's list, an agent's name, nothing typed), and what a poke's answer means.
+// static/app.js draws it; tests/presence_v18_4.test.js tests this file in node.
+(function (root) {
+  "use strict";
+
+  // "You're here · 42 min left" while the window is open (whole minutes, rounded up); null otherwise
+  function leftText(st, nowSec) {
+    if (!st || !st.open || typeof st.until !== "number") return null;
+    var min = Math.max(1, Math.ceil((st.until - nowSec) / 60));
+    return "You're here · " + min + " min left";
+  }
+  function lengths(st) { return (st && Array.isArray(st.lengths)) ? st.lengths.slice() : []; }
+  function hereBody(minutes) { return { minutes: minutes }; }
+  function endBody() { return { end: true }; }
+  function pokeBody(agent, anyway) { return anyway ? { agent: agent, anyway: true } : { agent: agent }; }
+  // a poke's answer: {done, text}, {ask} (the usage gate is shut: the owner says yes first), or {error}
+  function pokeResult(status, doc) {
+    if (status === 200 && doc) return { done: true, text: doc.poke };
+    if (status === 409 && doc && doc.ask) return { ask: doc.ask };
+    if (doc && doc.error) return { error: doc.error };
+    return { error: "not poked (" + status + ")" };
+  }
+
+  var api = { leftText: leftText, lengths: lengths, hereBody: hereBody, endBody: endBody, pokeBody: pokeBody,
+    pokeResult: pokeResult };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.PresenceLogic = api;
+})(this);

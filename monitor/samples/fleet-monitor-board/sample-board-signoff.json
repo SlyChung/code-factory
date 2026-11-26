@@ -84,7 +84,18 @@
   "held": 0,
   "waiting": 1
  },
- "snapshot": "dbc3826bf4acbb19",
+ "queue_notice": {
+  "due": true,
+  "hours": 4,
+  "over": 1,
+  "waiting": 1
+ },
+ "run_numbers": {
+  "goals": {},
+  "templates": {},
+  "weeks": {}
+ },
+ "snapshot": "f6bfa86cdc03dc50",
  "sources": {
   "board": {
    "conformance": 6,
@@ -99,6 +110,7 @@
    "upgrades": 1
   }
  },
+ "standing": [],
  "summary": {
   "broken": 1,
   "loop": 0,

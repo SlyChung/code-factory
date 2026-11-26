@@ -225,7 +225,11 @@ def with_factory(raw, reply=False):
     end = raw.rstrip().rfind(b"}")
     tail = b',\n  "reply": ' + json.dumps(REPLY_BLOCK).encode("utf-8") if reply else b""
     edges = json.dumps(sample_mail_edges(json.loads(raw)["now"]), ensure_ascii=False).encode("utf-8")
-    return raw[:end].rstrip() + b',\n  "factory": ' + block + tail + b',\n  "mail_edges": ' + edges + b"\n}\n"
+    # the review of #37 (item 5): an "I'm here" window that is not open, so the header's bar can be looked at
+    here = json.dumps({"open": False, "since": None, "until": None, "told": 0, "filed": 0, "lengths": [30, 60, 120],
+                       "agents": [name for name, _ in sample_roster()]}, ensure_ascii=False).encode("utf-8")
+    return (raw[:end].rstrip() + b',\n  "factory": ' + block + tail + b',\n  "mail_edges": ' + edges +
+            b',\n  "here": ' + here + b"\n}\n")
 
 
 def frame(event, data):

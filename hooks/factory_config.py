@@ -175,6 +175,25 @@ DEFAULTS = {
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
     "runs": {
         "auto_deny_invalid": True,
+        # v18.4 (K2): after a clean run the owner may allow the same block again, unasked, for rerun_minutes or
+        # rerun_max runs, whichever comes first (the first non-zero exit closes it too)
+        "rerun_minutes": 60,
+        "rerun_max": 10,
+        # v18.4 (K10): a command the owner sets (a list, run without a shell, the counts as its last argument), run once
+        # when the requests waiting reach notice_waiting and once for each request waiting longer than notice_hours;
+        # unset, nothing runs (the Board's badge says the same)
+        "notice_cmd": None,
+        "notice_waiting": 5,
+        "notice_hours": 4,
+        # v18.4 (K6): "I'm here": the window factory here opens with no minutes, and the dashboard button's three lengths
+        "here_minutes": 60,
+        "here_lengths": [30, 60, 120],
+        # v18.4 (K1, A1, A2): standing approvals: all on or off; a template's daily cap when the owner gives none; the
+        # Health line past standing_watch runs in a day; a shape the history shows fewer times is not offered
+        "standing": True,
+        "standing_per_day": 10,
+        "standing_watch": 30,
+        "suggest_min": 3,
     },
 }
 
@@ -308,6 +327,24 @@ class Config:
         self.runs = self.section(data, "runs")
         if not isinstance(self.runs.get("auto_deny_invalid"), bool):
             raise ConfigError("%s: runs.auto_deny_invalid is true or false" % self.path)
+        cmd = self.runs.get("notice_cmd")                     # v18.4 (K10)
+        if cmd is not None and (not isinstance(cmd, list) or not cmd or not all(isinstance(a, str) and a for a in cmd)):
+            raise ConfigError("%s: runs.notice_cmd is a list: the command, then its arguments (run without a shell, the "
+                              "counts added as the last argument)" % self.path)
+        if isinstance(self.runs.get("notice_hours"), bool) or not isinstance(self.runs.get("notice_hours"), (int, float)) \
+                or not 0 < self.runs["notice_hours"] <= 720:
+            raise ConfigError("%s: runs.notice_hours is a number above 0, at most 720" % self.path)
+        lengths = self.runs.get("here_lengths")
+        if (not isinstance(lengths, list) or not lengths or len(lengths) > 6
+                or not all(type(m) is int and 1 <= m <= 480 for m in lengths)):
+            raise ConfigError("%s: runs.here_lengths is a list of up to 6 whole minutes, each from 1 to 480" % self.path)
+        if not isinstance(self.runs.get("standing"), bool):
+            raise ConfigError("%s: runs.standing is true or false" % self.path)
+        for key, lo, hi in (("rerun_minutes", 1, 1440), ("rerun_max", 1, 1000), ("notice_waiting", 1, 1000),
+                            ("here_minutes", 1, 480), ("standing_per_day", 1, 10000), ("standing_watch", 1, 100000),
+                            ("suggest_min", 1, 100)):    # v18.4
+            if type(self.runs.get(key)) is not int or not lo <= self.runs[key] <= hi:
+                raise ConfigError("%s: runs.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
         self.mailroom = self.section(data, "mailroom")
         self.mailroom.setdefault("senders", [self.owner_mailbox, "claude_*"])
         self.mailroom.setdefault("poke_skip", list(self.mailroom["senders"]))

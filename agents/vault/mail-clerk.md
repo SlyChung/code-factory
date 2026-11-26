@@ -27,8 +27,8 @@ you end when you report.
 - **You never edit, rename or delete a letter.** Filing is a move to `handled/` with the name kept:
   `mv <mailbox>/<name>.md <mailbox>/handled/`.
 - **Never quote a personal-data value:** say what kind it is and where.
-- **If you cannot finish, leave the tree as you found it:** move back what you filed, remove what you placed, and
-  say so.
+- **If you cannot finish, stop and say so:** report what you filed and what you placed; the vault puts them back.
+  Your lane moves nothing out of `handled/` and removes no letter.
 
 ## The digest
 

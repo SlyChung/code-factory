@@ -129,6 +129,14 @@ tags: [review]
 
 Steps 1 to 8 run. Found: silent 1.
 
+## Operations
+
+None.
+
+## Survey
+
+- Is the bell's port open on the machine? For clock-t7, filed in the opening batch.
+
 ## Misses
 """
 

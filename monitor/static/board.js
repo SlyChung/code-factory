@@ -72,6 +72,13 @@
     }
     if (d.broken_elsewhere && d.broken_elsewhere.length) wrap.appendChild(olderBreaks(d.broken_elsewhere));
     if (d.handled && d.handled.length) wrap.appendChild(handledList(d.handled));      // v17.11 (K7): always at the foot
+    var numbers = B.runNumberLines(d);                   // v18.4 (K11, A4): whether fewer trips worked, under the handled
+    if (numbers.length) {
+      var box = el("div", "rq-handled rq-numbers");
+      box.appendChild(el("p", "rq-hk", "Run requests: the numbers"));
+      numbers.forEach(function (t) { box.appendChild(el("p", "rq-after", t)); });
+      wrap.appendChild(box);
+    }
     wrap.appendChild(sources(d));
     if (S.state === "fail") wrap.appendChild(el("p", "bd-note bad", "Refresh failed: " + S.error + " (showing the last board read)"));
     b.appendChild(wrap);
@@ -230,6 +237,9 @@
     head.setAttribute("aria-expanded", S.qOpen ? "true" : "false");
     head.addEventListener("click", function () { S.qOpen = !S.qOpen; render(); });
     n.appendChild(head);
+    var badge = B.queueBadge(d);                         // v18.4 (K10): shown whether a notice command is set or not
+    if (badge) n.appendChild(el("p", "rq-badge", badge));
+    B.standingLines(d).forEach(function (t) { n.appendChild(el("p", "rq-after rq-standing", t)); });   // v18.4 (K1.7)
     if (!S.qOpen) return n;
     n.appendChild(el("p", "rq-note", "Run or deny each at your terminal: nothing on this page runs or changes anything."));
     B.queueGroups(d.queue).forEach(function (g) {
@@ -277,6 +287,7 @@
     line.appendChild(btn);
     row.appendChild(line);
     if (r.after) row.appendChild(el("p", r.held ? "rq-after rq-after-held" : "rq-after", r.held || r.after));
+    if (r.holds) row.appendChild(el("p", "rq-after rq-holds", r.holds));      // v18.4 (K9): what it holds up
     if (st) {
       row.appendChild(el("p", "rq-whole", r.whole));
       if (r.test) row.appendChild(el("p", "rq-test", r.test));

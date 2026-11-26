@@ -134,4 +134,5 @@ worker that did not finish, run `git status --porcelain` in the vault.
 
 The mail folder is not in the vault's repository: after a mail clerk, compare your mailbox with its result. A
 letter filed that you did not name goes back to the mailbox, name kept; a letter placed that you did not give is
-the clerk's mistake, and goes in your digest.
+the clerk's mistake, and goes in your digest. A mail clerk that could not finish reports what it filed and what it placed; you put
+them back, since its lane cannot.

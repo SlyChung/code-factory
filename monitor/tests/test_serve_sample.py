@@ -64,7 +64,7 @@ class ServeSampleTest(unittest.TestCase):
             raw = f.read()
         self.assertEqual(body, serve_sample.with_factory(raw))   # the file byte for byte, then the factory block
         doc = json.loads(body)
-        self.assertEqual({k: v for k, v in doc.items() if k != "mail_edges"},
+        self.assertEqual({k: v for k, v in doc.items() if k not in ("mail_edges", "here")},
                          dict(json.loads(raw), factory=serve_sample.sample_site().block()))
 
     def test_the_mail_graph_has_sample_links(self):

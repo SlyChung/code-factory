@@ -1713,7 +1713,9 @@ test("Run queue: a panel above the tasks while requests wait, one row each, root
   assert.ok(wrap.children.indexOf(p) < wrap.children.indexOf(cls(bd(ids), "bd-rows")[0]), "above the tasks");
   // v17.11 (K7): one summary line until opened; opened, one line a request; the whole purpose and the test line behind
   // "Show the request"; the handled list at the foot of the Board
-  assert.equal(text(p), "Run requests waiting · 1 (1 root) · oldest 2 d");
+  assert.equal(text(cls(p, "rq-sum")[0]), "Run requests waiting · 1 (1 root) · oldest 2 d");
+  // v18.4 (K10): the sample's request has waited two days, past runs.notice_hours: the badge says so under the line
+  assert.equal(text(cls(p, "rq-badge")[0]), "NEEDS YOU · 1 waiting · 1 over 4 h");
   assert.equal(cls(p, "rq-row").length, 0, "closed: the summary line only");
   cls(p, "rq-sum")[0].fire("click");
   const row = cls(panel(ids), "rq-row")[0];

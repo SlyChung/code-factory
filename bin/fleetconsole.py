@@ -39,6 +39,7 @@ class State:
         self.focus = 0
         self.reason, self.reason_for, self.reason_from = "", None, "list"
         self.show_handled = False
+        self.standing = []                   # v18.4 (K1.7): a line per standing approval, from poll()
         self.message = ""
         self.page = 20                       # the preview's page, set by the screen to its height
 
@@ -95,6 +96,37 @@ def sequences(st):
         if len(batches) == 1 and grouped(members[0]):
             continue                             # one goal batch holds it: the batch runs it in order
         out[SEQ + members[0]["id"]] = members
+    return out
+
+
+def alike(st):
+    """v18.4 (K4): requests from one sender whose blocks differ only in a few words (the same number of words, at most
+    a quarter of them different, and at least one the same), with nothing ordering them (a request in an after: chain is
+    ordered): [(sender, [ids])], each group of two or more. Running them all still stops at the first failure; the
+    console tells the owner to run one first."""
+    import re as _re
+    ordered_ids = {e["id"] for e in st.entries if e.get("after_ids")} | {a for e in st.entries
+                                                                         for a in e.get("after_ids") or []}
+    words = {e["id"]: _re.findall(r"\S+", e.get("block") or "") for e in st.entries
+             if e.get("from") and e.get("block") and e["id"] not in ordered_ids}
+    linked = set()
+    out, seen = [], set()
+    for e in st.entries:
+        if e["id"] in seen or e["id"] not in words:
+            continue
+        group = [e["id"]]
+        for o in st.entries:
+            if o["id"] == e["id"] or o["id"] in seen or o["id"] not in words or o.get("from") != e.get("from"):
+                continue
+            a, b = words[e["id"]], words[o["id"]]
+            if len(a) != len(b) or sum(x != y for x, y in zip(a, b)) > max(1, len(a) // 4):
+                continue
+            if any((x, y) in linked or (y, x) in linked for x in group for y in (o["id"],)):
+                continue
+            group.append(o["id"])
+        if len(group) > 1:
+            seen.update(group)
+            out.append((e.get("from"), group))
     return out
 
 
@@ -349,8 +381,10 @@ def batch_spans(n, row):
     marks = sorted({"ROOT" if m["user"] == "root" else "sudo" for m in members if m.get("user") == "root" or m.get("sudo")})
     numbers = ", ".join(tag(m) for m in members if tag(m))
     if row.get("sequence"):                  # v17.10 (K3): its requests, in the order they run
+        tasks = {m.get("task") for m in members if m.get("task")}      # v18.4 (K9): it holds everything in it
         return ([("    %2d  " % n, "text"), ("SEQUENCE %s" % " → ".join(tag(m) or m["id"] for m in members), "batch")] +
-                [("  %d requests" % len(members), "count")] + ([("  ", "text"), (" ".join(marks), "root")] if marks else []))
+                [("  %d requests" % len(members), "count")] + ([("  ", "text"), (" ".join(marks), "root")] if marks else []) +
+                holds_spans({"tasks": len(tasks), "requests": len(members)}))
     return ([("    %2d  " % n, "text"), ("BATCH %s" % row["batch"], "batch")] +
             ([("  " + numbers, "text")] if numbers else []) +
             [("  %d request%s" % (len(members), "" if len(members) == 1 else "s"), "count")] +
@@ -372,7 +406,15 @@ def row_spans(n, e, new, member=False):
     mark = "ROOT" if e["user"] == "root" else ("sudo" if e["sudo"] else "")
     return lead + [("%-14s %-12s " % (e["task"], e["from"]), "text"), ("%-4s" % mark, "root" if mark else "text"),
                    (" %s" % e["purpose"], "text")] + ([("  %s" % (e.get("replaces") or "refiles %s" % e["refiles"]), "count")]
-                                                      if e.get("refiles") else [])
+                                                      if e.get("refiles") else []) + holds_spans(e.get("holds"))
+
+
+def holds_spans(h):
+    """v18.4 (K9): "holds 2 tasks · 3 requests", once a request holds up more than its own task."""
+    if not h or (h["requests"] == 0 and h["tasks"] <= 1):
+        return []
+    return [("  holds %d task%s · %d request%s" % (h["tasks"], "" if h["tasks"] == 1 else "s", h["requests"],
+                                                 "" if h["requests"] == 1 else "s"), "count")]
 
 
 def batch_text(n, row, width):
@@ -395,6 +437,10 @@ def render_spans(st, width, height):
 
     if st.mode == "list" or (st.mode == "reason" and st.preview is None):
         line([("RUN REQUESTS WAITING - %d" % len(st.entries), "title")], "title")
+        for sender, ids in alike(st):              # v18.4 (K4): the first of a kind runs alone
+            line([("    %d alike from %s: run one first" % (len(ids), sender), "warn")], "warn")
+        for text in st.standing:             # v18.4 (K1.7): each standing approval, how often it ran, its last result
+            line([("    " + text, "count")])
         if not st.entries:
             line([("    nothing waits", "text")])
         for n, r in enumerate(rows(st), 1):
@@ -580,6 +626,11 @@ def poll(config, st):
     if replaced:
         st.message = fleetruns.shown("withdrawn, superseded: %s" % "; ".join("%s by %s" % r for r in replaced))
     update(st, fleetruns.entries(config, st.owner), handled_verdicts(config, fleetruns) if st.show_handled else [])
+    import standing
+    try:
+        st.standing = standing.lines(config, time.time())
+    except Exception:                         # the list is a view: the console goes on without it
+        st.standing = []
 
 
 KEYMAP = None
@@ -598,10 +649,11 @@ def key_name(curses, code):
     return None
 
 
-def run_shown(config, e, shown_print):
+def run_shown(config, e, shown_print, got=None):
     """Run the request whose preview was shown with fingerprint shown_print, through fleetruns.execute. The file is
     parsed again here, so nothing runs unless the bytes just parsed are the ones shown: execute then reads them once
-    more before anything starts, as `factory run` does. Refuses (fleetlib.refuse) when it is gone or changed."""
+    more before anything starts, as `factory run` does. Refuses (fleetlib.refuse) when it is gone or changed. got: a
+    list the request it ran is appended to (v18.4: the rerun window's question)."""
     import fleetlib
     import fleetruns
     if e is None:
@@ -613,6 +665,8 @@ def run_shown(config, e, shown_print):
     if fleetruns.fingerprint(req["raw"]) != shown_print:
         fleetlib.refuse("%s changed since it was shown (fingerprint %s); nothing ran. Open it again"
                         % (fleetruns.shown(e["id"]), shown_print))
+    if got is not None:
+        got.append(req)
     return fleetruns.execute(config, req, e["path"], shown_print)
 
 
@@ -705,8 +759,21 @@ def carry_out(config, st, action, leave, back, wait, ask=terminal_ask):
     leave()
     status = "ok"
     try:
-        code = run_shown(config, e, action[2])
+        got = []
+        code = run_shown(config, e, action[2], got)
         st.message = fleetruns.shown("ran %s, exit %d" % (rid, code))
+        import standing                       # v18.4 (K2): a clean run may be allowed again, for a while
+        if code == 0 and got and not standing.never(got[0]) and ask(
+                "Allow this exact block again for %d minutes, up to %d runs, unasked?"
+                % (config.runs["rerun_minutes"], config.runs["rerun_max"])):
+            line = standing.offer(config, got[0], code)
+            print(line)
+            st.message += "; " + line
+        if code == 0 and got:                 # v18.4 (A1.6): a list grows by approval
+            said = standing.offer_value(config, got[0], ask)
+            if said:
+                print(said)
+                st.message += "; " + said
     except fleetlib.Refused as refusal:
         print("not run: %s" % fleetruns.shown(refusal))
         st.message, status = fleetruns.shown("not run: %s" % refusal), "refused: %s" % refusal

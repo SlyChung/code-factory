@@ -35,6 +35,12 @@ Run them in order, for the goal whose review you are writing. Each gap you find 
    its `setup::` block, or as an owner item in `waits_for`. One that isn't is a `prerequisite` gap: the build would
    stop on it with nothing on the board saying why.
 
+   Then plan what the goal will need run on the machine. **`## Operations`** lists each move, switchover and
+   library release the goal contains, its steps in order and who files each; a library release names its consumers.
+   **`## Survey`** lists the read-only questions about the machine that its tasks depend on, filed together in the
+   goal's opening batch, never one at a time inside the work they inform. "None." is an answer; a missing section
+   is not.
+
 7. **Read before ruling.** A ruling on what a file may contain names the file's lines, after reading them, as a list
    of what is kept and what is removed, never as a category ("test fixtures go"). A ruling that can't read its target
    says so, and asks the owning trade for the list first. A broad ruling made without reading is how one gap becomes

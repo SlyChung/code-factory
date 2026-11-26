@@ -65,6 +65,15 @@ USER_RE = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 FENCE_RE = re.compile(r"^(```|~~~)[A-Za-z0-9_+-]*$")
 OUTPUT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 RUN_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+RUN_ENV = ("PATH", "HOME", "USER", "LOGNAME", "LANG")            # v18.4 (K3): all a block runs with; mail/README.md says so
+USER_SERVICE_ENV = ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")   # and a user-service command, these two besides
+USER_SERVICE_RE = re.compile(r"\b(?:systemctl|journalctl)\b[^\n;&|]*\s--user\b")
+SHELL_BUILTINS = frozenset((
+    "cd", "echo", "printf", "export", "set", "unset", "test", "[", "[[", "true", "false", "exit", "source", ".",
+    "read", "shift", "local", "declare", "typeset", "readonly", "eval", "exec", "wait", "trap", "return", "command",
+    "type", "pushd", "popd", "dirs", "umask", "ulimit", "alias", "unalias", ":", "let", "break", "continue", "builtin",
+    "hash", "getopts", "jobs", "kill", "times", "shopt", "caller", "mapfile", "readarray", "compgen", "complete",
+    "disown", "fg", "bg", "enable", "help", "history", "logout", "suspend"))
 SUDO_RE = re.compile(r"(^|[\s;&|(`$])sudo(\s|$)")
 SENDER_TYPES = ("trade", "inspector", "millwright")
 # v15.2 (K6): the millwright's request has no task or work order; it names its issues letter and is a fault fix
@@ -342,33 +351,26 @@ def parse_bytes(config, name, raw, named=None, writing=False):
         key, value = key.strip(), value.strip()
         if not sep or not key:
             raise Invalid("front-matter line %r is not `key: value`" % line, "Write each field on its own line as `key: value`.")
-        if key not in FIELDS + OPTIONAL:
+        if key not in FIELDS + OPTIONAL and key != "template" and not re.fullmatch(r"value\.b[0-9]+", key):
             raise Invalid("unknown field %s" % key, "Remove %s: the fields are those %s lists." % (key, TEMPLATE))
         if key in fields:
             raise Invalid("more than one %s: one request has one of each; a second one is a second request" % key,
                           "Keep one %s line, and file the second as a request of its own." % key)
         fields[key] = value
+    templated = "template" in fields           # v18.4 (K1): a request by template; the kit builds its block
+    if templated:
+        import standing
+        block = standing.fill(config, fields, lines[close + 1:])
+    elif any(k.startswith("value.") for k in fields):
+        raise Invalid("value.<blank>: belongs to a request by template", "Add template:, or remove the value lines.")
     wright = (config.agents.get(fields.get("from")) or {}).get("type") == "millwright"
     missing = [f for f in FIELDS if not fields.get(f) and not (wright and f in WRIGHT_OPTIONAL)]
     if wright and not fields.get("letter"):
         missing.append("letter: (the issues letter the job came from)")
     if missing:
         raise Invalid("missing %s" % ", ".join(missing), "Add %s, as %s shows." % (", ".join(missing), TEMPLATE))
-    body = [l for l in lines[close + 1:]]
-    while body and not body[0].strip():
-        body.pop(0)
-    while body and not body[-1].strip():
-        body.pop()
-    if len(body) < 2 or not FENCE_RE.match(body[0].strip()) or body[-1].strip() != body[0].strip()[:3]:
-        raise Invalid("the body must be one command block and nothing else",
-                      "Put the commands in one fenced block after the fields, and nothing else.")
-    inner = body[1:-1]
-    if any(FENCE_RE.match(l.strip()) for l in inner):
-        raise Invalid("the body must be one command block and nothing else",
-                      "Put the commands in one fenced block after the fields, and nothing else.")
-    block = "\n".join(inner).strip("\n")
-    if not block.strip():
-        raise Invalid("the command block is empty", "Put the commands to run inside the block.")
+    if not templated:
+        block = request_block(lines[close + 1:])
     # the name and the fields say the same
     if fields["from"] != named["sender"]:
         raise Invalid("from: %s, but the name's sender is %s" % (fields["from"], named["sender"]),
@@ -431,7 +433,122 @@ def parse_bytes(config, name, raw, named=None, writing=False):
         after_targets(config, fields["after"], name[:-3], writing)
     if "notify" in fields and fields["notify"] not in config.agents:
         raise Invalid("notify: %s is not an agent" % fields["notify"], "Set notify: to an agent's stem, or remove it.")
+    if writing:                               # v18.4 (K3): a request that cannot run as written never reaches the owner
+        preflight(block, fields["cwd"], "the block")
+        if fields.get("check"):
+            preflight(fields["check"], fields["cwd"], "check:")
     return {"fields": fields, "block": block, "named": named, "raw": raw, "id": name[:-3]}
+
+
+REFUSED_LOG = os.path.join("watch", "runs-refused.jsonl")
+BOUNDARIES = (("outside the template's roots", "roots"), ("session transcript", "transcript"),
+              ("never served", "never served"), ("mailbox", "mailbox"), ("OVERLAY", "read hook"),
+              ("HANDOFF", "read hook"), ("OWNER_FILE", "read hook"), ("CODE_BLIND", "read hook"),
+              ("read hook cannot judge", "read hook"), ("is not one of its values", "list"),
+              ("holds a character outside", "characters"), ("a name ", "name"), (" serves ", "agent"),
+              ("does not resolve", "preflight"), ("not a folder", "preflight"))
+
+
+def note_refused(config, sender, template, problem, t):
+    """v18.4 (A4, K11): the write fence refused a request as it was filed: {t, from, template, boundary} in
+    <tools_dir>/watch/runs-refused.jsonl, the boundary a word for which check refused it. Nothing of the request's text.
+    A note that cannot be written is no refusal of its own."""
+    boundary = next((b for needle, b in BOUNDARIES if needle in problem), "other")
+    try:
+        path = config.at_root(os.path.join(config.layout["tools_dir"], REFUSED_LOG))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as h:
+            h.write(json.dumps({"t": t, "from": sender, "template": template, "boundary": boundary}) + "\n")
+    except OSError:
+        pass
+
+
+def request_block(lines):
+    """The one fenced command block after the fields. Raises Invalid."""
+    body = list(lines)
+    while body and not body[0].strip():
+        body.pop(0)
+    while body and not body[-1].strip():
+        body.pop()
+    if len(body) < 2 or not FENCE_RE.match(body[0].strip()) or body[-1].strip() != body[0].strip()[:3]:
+        raise Invalid("the body must be one command block and nothing else",
+                      "Put the commands in one fenced block after the fields, and nothing else.")
+    inner = body[1:-1]
+    if any(FENCE_RE.match(l.strip()) for l in inner):
+        raise Invalid("the body must be one command block and nothing else",
+                      "Put the commands in one fenced block after the fields, and nothing else.")
+    block = "\n".join(inner).strip("\n")
+    if not block.strip():
+        raise Invalid("the command block is empty", "Put the commands to run inside the block.")
+    return block
+
+
+# The review of #37 (item 3): commands that can provide no program for a later line to run. Up to the first command
+# outside this set, a missing name or path is known not to run; after it, something earlier may have provided it.
+PROVIDES_NOTHING = ("cd", "export", "set", "unset", "true", "false", ":", "pushd", "popd", "umask", "shopt", "readonly",
+                    "local", "declare", "typeset", "ulimit", "wait", "trap")
+PRESENCE_RE = re.compile(r"(?:\bcommand\s+-[vV]|\bwhich|\btype(?:\s+-[a-zA-Z]+)?|\bhash)\s+([\w.+/-]+)")
+
+
+def preflight(text, cwd, where):
+    """v18.4 (K3), as a request is filed, refusing only what cannot run (the review of #37, item 3). A command is judged
+    only while nothing earlier in the text could have provided it (every command before it in PROVIDES_NOTHING), and a
+    name the text tests for (command -v, which, type, hash) never is. Judged: a bare name resolves on the runner's own
+    PATH (RUN_PATH); a path, absolute or relative to the command's own folder (the request's, after any cd), is a file
+    that exists and can be run. A shell builtin and a function the text defines pass. What the scanner cannot follow
+    (a command named at run time) passes, for the owner to read as before. Raises Invalid naming the command, with
+    the fix."""
+    scanner = os.path.join(os.path.dirname(BIN), "hooks", "write_fence")
+    if scanner not in sys.path:
+        sys.path.insert(0, scanner)
+    try:
+        import bash_scan
+        scan = bash_scan.scan_command(text, cwd, os.path.expanduser("~"), "/tmp")
+    except Exception:
+        return
+    defined = set(re.findall(r"(?m)(?:^|[;&|{\s])(?:function\s+)?([A-Za-z_][\w-]*)\s*\(\)", text))
+    tested = {os.path.basename(m) for m in PRESENCE_RE.findall(text)} | set(PRESENCE_RE.findall(text))
+    for c in scan.commands:
+        name, word = c.name, (c.word or "")
+        if not name:
+            continue
+        if name in PROVIDES_NOTHING:
+            continue
+        if name in SHELL_BUILTINS or name in defined or name in tested or word in tested \
+                or not re.fullmatch(r"[\w.+/~-]+", word or name):
+            return                                     # a builtin or a function may provide: judge no further
+        if "/" in word:
+            path = os.path.normpath(os.path.join(c.cwd or cwd, os.path.expanduser(word)))
+            if os.path.isfile(path) and os.access(path, os.X_OK):
+                return
+            raise Invalid("%s runs %s, which is not a file that exists and can be run (%s)" % (where, word, path),
+                          "Give a path that exists and can be run, absolute or from the request's folder; the block "
+                          "runs with PATH=%s and nothing more." % RUN_PATH)
+        if shutil.which(name, path=RUN_PATH):
+            return
+        raise Invalid("%s runs %s, which is not on the runner's PATH (%s)" % (where, name, RUN_PATH),
+                      "Give %s's full path, as an absolute path that exists on this machine; the block runs with "
+                      "PATH=%s and nothing more." % (name, RUN_PATH))
+
+
+def run_environment(block, user, runtime_root="/run/user"):
+    """v18.4 (K3): what a block runs with (RUN_ENV), and for a user-service command (systemctl --user, journalctl
+    --user) run as a user whose runtime folder exists, that folder and its bus address (USER_SERVICE_ENV). Nothing
+    else."""
+    import getpass
+    import pwd
+    owner = getpass.getuser()
+    env = {"PATH": RUN_PATH, "HOME": os.path.expanduser("~"), "USER": owner, "LOGNAME": owner, "LANG": "C.UTF-8"}
+    if USER_SERVICE_RE.search(block):
+        try:
+            uid = pwd.getpwnam(user).pw_uid
+        except KeyError:
+            return env
+        runtime = os.path.join(runtime_root, str(uid))
+        if os.path.isdir(runtime):
+            env["XDG_RUNTIME_DIR"] = runtime
+            env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=%s/bus" % runtime
+    return env
 
 
 REFILES_FIX = ("Set refiles: to the number (R-57) or the name of your own request this one replaces, or remove "
@@ -802,8 +919,9 @@ def visible(text):
 
 # ---------------------------------------------------------------- the result
 
-def file_result(config, req_or_sender, verdict, log=None, output=None):
-    """The result letter to the sender (and to notify), poked with its path only. -> the lines to print."""
+def file_result(config, req_or_sender, verdict, log=None, output=None, ran_by=None):
+    """The result letter to the sender (and to notify), poked with its path only. ran_by (v18.4): what ran it unasked,
+    said in the letter. -> the lines to print."""
     import fleetagent
     import mailnames
     if isinstance(req_or_sender, dict):
@@ -823,6 +941,9 @@ def file_result(config, req_or_sender, verdict, log=None, output=None):
         lines.append("**Log:** `%s`" % log)
     if output:
         lines.append("**Output:** `%s`" % output)
+    if ran_by:                                # v18.4 (K2, K1): nobody read it this time; the owner allowed it before
+        lines.append("")
+        lines.append("This ran by %s, unasked: the owner allowed it before, and nobody read it this time." % shown(ran_by))
     ask, step = next_step(verdict, task)
     failed = not re.match(r"ran, exit 0$", verdict.split("\n")[0])
     held = held_after(config, rid) if failed else []
@@ -1073,10 +1194,15 @@ def entries(config, owner=None):
                          sudo=bool(SUDO_RE.search(req["block"])), batch=f["batch"],
                          lines=preview_lines(req, owner, numbers.get(name[:-3]), entry["replaces"]))
             entry["from"] = f["from"]
+            entry["block"] = req["block"]                                       # v18.4 (K4): the console's "alike"
         out.append(entry)
     import mailnames
     for entry in out:                         # v17.10 (K3): what each runs after, for the console's sequences
         entry["after_ids"] = after_ids(config, entry["id"])
+    held = holds_up(out)                      # v18.4 (K9): what each holds up, and the queue led by what unblocks most
+    for entry in out:
+        entry["holds"] = held[entry["id"]]
+    out = unblock_order(out, held)
     held = running_dir(config)
     for name in sorted(n for n in os.listdir(held) if n.endswith(".md")) if os.path.isdir(held) else []:
         path, named = os.path.join(held, name), mailnames.parse(name)
@@ -1088,6 +1214,40 @@ def entries(config, owner=None):
     for entry in out:
         entry.setdefault("after_ids", after_ids(config, entry["id"]))
     return out
+
+
+def holds_up(items):
+    """v18.4 (K9): what each waiting request holds up. items: [{id, task, after_ids}] in the queue's order. -> {id:
+    {tasks, requests}}: the requests waiting after: it, followed to the end of every chain, and the distinct tasks of
+    it and of those (a request with no task, the millwright's, holds none of its own)."""
+    known = {i["id"] for i in items}
+    behind = {i["id"]: set() for i in items}
+    for i in items:
+        for a in i.get("after_ids") or []:
+            if a in known and a != i["id"]:
+                behind[a].add(i["id"])
+    task = {i["id"]: i.get("task") for i in items}
+    out = {}
+    for i in items:
+        seen, todo = set(), list(behind[i["id"]])
+        while todo:
+            x = todo.pop()
+            if x in seen or x == i["id"]:
+                continue
+            seen.add(x)
+            todo += behind[x]
+        tasks = {task[x] for x in seen | {i["id"]} if task[x]}
+        out[i["id"]] = {"tasks": len(tasks), "requests": len(seen)}
+    return out
+
+
+def unblock_order(items, held=None):
+    """v18.4 (K9): items ordered by what they hold up, tasks and requests together, most first; then by age (the
+    queue's own order, oldest first). A request never comes after one waiting after it: what waits behind it is
+    counted in its own number too."""
+    held = held or holds_up(items)
+    at = {i["id"]: n for n, i in enumerate(items)}
+    return sorted(items, key=lambda i: (-(held[i["id"]]["tasks"] + held[i["id"]]["requests"]), at[i["id"]]))
 
 
 def dependency_order(ids, after):
@@ -1127,6 +1287,9 @@ def preview_lines(req, owner=None, number=None, replaces=None):
     text, odd = visible(req["raw"].decode("utf-8"))
     lines = ["%srun request %s, fingerprint %s" % ("R-%d  " % number if number else "", req["id"], fingerprint(req["raw"])),
              ""] + text.rstrip("\n").split("\n") + [""]
+    if f.get("template"):                     # v18.4 (K1): the block the kit builds from the template, as it runs
+        lines += ["By standing approval %s, the block it builds:" % shown(f["template"])] + \
+                 ["    " + l for l in visible(req["block"])[0].rstrip("\n").split("\n")] + [""]
     if f.get("refiles"):
         lines.append("It %s." % (replaces or "refiles %s" % shown(f["refiles"])))
     if odd:
@@ -1222,6 +1385,9 @@ def runs_body(argv, ctx):
     for old, new in supersede(config):            # v17.9 (K5): a waiting request its sender replaced is withdrawn
         print(shown("withdrawn: %s, superseded by %s" % (old, new)))
     listed = entries(config)
+    import standing                           # v18.4 (K1.7): each standing approval, how often it ran, its last result
+    for line in standing.lines(config, time.time()):
+        print(shown(line))
     if not listed:
         print("no run requests in %s" % folder)
         return
@@ -1252,8 +1418,11 @@ def ask(question):
 def run_body(argv, ctx):
     if len(argv) == 2 and argv[1] == "--chain" or len(argv) == 2 and argv[0] == "--batch":
         return run_many(argv, ctx)            # v17.10 (K3)
+    again = len(argv) == 2 and argv[1] == "--again"     # v18.4 (K2): and allow this exact block again for a while
+    if again:
+        argv = argv[:1]
     if len(argv) != 1:
-        lib().refuse("usage: factory run <R-n|id> [--chain]  |  factory run --batch <name>")
+        lib().refuse("usage: factory run <R-n|id> [--chain | --again]  |  factory run --batch <name>")
     config = lib().config()
     rid, path = resolve(config, argv[0])
     try:
@@ -1271,8 +1440,15 @@ def run_body(argv, ctx):
     sys.stdout.flush()
     if not ask("Run it?"):
         lib().refuse("not run: the request stays in the queue")
-    execute(config, req, path, shown_print)
+    code = execute(config, req, path, shown_print)
     ctx.commit = shown_print
+    import standing
+    if again:
+        print(shown(standing.offer(config, req, code)))
+    if code == 0:                             # v18.4 (A1.6): a list grows by approval
+        said = standing.offer_value(config, req, ask)
+        if said:
+            print(shown(said))
 
 
 def run_many(argv, ctx):
@@ -1328,11 +1504,13 @@ def closing_line(config, what, ran, total, stopped, members):
             ("; now held: %s" % ", ".join(held) if held else ""))
 
 
-def execute(config, req, path, shown_print):
+def execute(config, req, path, shown_print, ran_by=None):
     """Run a request the owner was shown with fingerprint shown_print, as `factory run` and the console both do (v13: one
     way to run a request). The file is read again first and nothing runs if a byte changed. The block runs in the
     ordinary terminal, its output there and in the log; then the named output, the verdict, the move to handled/ and the
-    result letter. Refuses (fleetlib.refuse) when the file changed or the run was interrupted. -> the exit code."""
+    result letter. Refuses (fleetlib.refuse) when the file changed or the run was interrupted. ran_by (v18.4): what runs
+    it without the owner (a rerun window, a standing approval), written as the verdict's By: and said in the letter.
+    -> the exit code."""
     f, rid = req["fields"], req["id"]
     held = held_refusal(config, req, rid)     # v17.10 (K2): nothing runs before what it is after
     if held:
@@ -1352,7 +1530,7 @@ def execute(config, req, path, shown_print):
     command = [bash, "--noprofile", "--norc", "-e", "-c", req["block"]]
     if f["user"] != owner:
         command = [sudo, "-u", f["user"], "--"] + command
-    environment = {"PATH": RUN_PATH, "HOME": os.path.expanduser("~"), "USER": owner, "LOGNAME": owner, "LANG": "C.UTF-8"}
+    environment = run_environment(req["block"], f["user"])   # v18.4 (K3): written down in mail/README.md
     log_dir = os.path.join(os.path.dirname(lib().log_path()), "runs")
     os.makedirs(log_dir, mode=0o700, exist_ok=True)
     os.chmod(log_dir, 0o700)
@@ -1383,8 +1561,8 @@ def execute(config, req, path, shown_print):
             if done.returncode != 0:
                 handle.close()
                 verdict = "not run: its check exited %d" % done.returncode
-                dest = close(config, rid, verdict, shown_print, src=claimed)
-                printed = file_result(config, req, verdict, log=log)
+                dest = close(config, rid, verdict, shown_print, src=claimed, by=ran_by)
+                printed = file_result(config, req, verdict, log=log, ran_by=ran_by)
                 note_letters(dest, printed)
                 for line in printed:
                     print(line)
@@ -1415,8 +1593,8 @@ def execute(config, req, path, shown_print):
         output = write_output(config, f["output"], "".join(captured))
         print("output written to %s" % output)
     verdict = "ran, exit %d" % code
-    dest = close(config, rid, verdict, shown_print, src=claimed)
-    printed = file_result(config, req, verdict, log=log, output=output)
+    dest = close(config, rid, verdict, shown_print, src=claimed, by=ran_by)
+    printed = file_result(config, req, verdict, log=log, output=output, ran_by=ran_by)
     note_letters(dest, printed)
     for line in printed:
         print(line)

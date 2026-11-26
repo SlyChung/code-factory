@@ -55,7 +55,8 @@ builds it yet:
   of its tasks** (`planned` to `open`). Board notes are written with the Write and Edit tools, so the fence can read
   the state.
 - **`## Gap hunt`** says which steps of `method/gap-hunt.md` ran before the review, and the gaps found per kind;
-  `--ready` reports a review without it.
+  **`## Operations`** and **`## Survey`** say what the goal will need run on the machine and what it asks of the
+  machine first. `--ready` reports a review without any of the three.
 - **`## Misses`**, at the end of the review, records the gaps found during the build, for the next review to learn
   from: one line per `found: build` question note with its kind, as `factory check vault --misses <goal>` prints it.
   An item written by hand stays and is counted.

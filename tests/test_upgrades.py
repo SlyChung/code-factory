@@ -571,6 +571,64 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV18_4(unittest.TestCase):
+    """v18.4: fewer trips to the owner, and more done in each one (claude_code_dev's V18.4 brief and its addendum,
+    their release sections), with the review of #36's follow-ups."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v18.4\n", 1)[1].split("\n## v18.3\n", 1)[0] if "\n## v18.4\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_what_each_agent_type_notices(self):
+        self.assertTrue(self.entry, "a ## v18.4 section above ## v18.3")
+        part = self.entry.split("### What agents will notice", 1)[-1].split("###", 1)[0]
+        for who in ("A trade", "The inspector", "The millwright", "The vault", "The orchestrator"):
+            with self.subTest(who=who):
+                self.assertIn("**%s:**" % who, part)
+        for needle in ("`LETTER_KEPT`", "`LETTER_MOVES`", "`factory standing candidates`", "`factory here`",
+                       "`factory poke`", "`## Operations`", "`## Survey`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_what_only_a_page_says(self):
+        part = " ".join(self.entry.split("### What no hook enforces", 1)[-1].split("###", 1)[0].split()).lower()
+        for needle in ("read-only", "never used to read what", "first alone", "dry run", "what the preflight reads"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, part)
+
+    def test_the_defaults_one_edit_can_undo(self):
+        table = self.entry.split("### Defaults one edit can undo", 1)[-1].split("###", 1)[0]
+        for key in ("`runs.standing = true`", "`runs.standing_per_day = 10`", "`runs.standing_watch = 30`",
+                    "`runs.suggest_min = 3`", "`runs.rerun_minutes = 60`", "`runs.rerun_max = 10`",
+                    "`runs.here_minutes = 60`", "`runs.here_lengths = [30, 60, 120]`", "`runs.notice_cmd`",
+                    "`runs.notice_waiting = 5`", "`runs.notice_hours = 4`"):
+            with self.subTest(key=key):
+                self.assertIn(key, table)
+
+    def test_the_upgrading_list_in_order(self):
+        steps = self.entry.split("### Upgrading", 1)[-1]
+        order = ["`factory apply kit v18.4`", "restart the monitor", "`factory standing candidates`"]
+        at = [steps.find(x) for x in order]
+        self.assertTrue(all(a >= 0 for a in at) and at == sorted(at), dict(zip(order, at)))
+
+    def test_the_table_row(self):
+        self.assertRegex(self.text, r"(?m)^\| v18\.4 \| at the tag \| Fewer trips to the owner, and more done in each "
+                                    r"one \| console \| proposed \|$")
+
+
+class TestManifestV18_4(unittest.TestCase):
+    def test_the_trade_s_and_the_vault_s_pages_by_type(self):
+        data = tomllib.loads((UPGRADES / "v18.4.toml").read_text())
+        self.assertEqual(data["closes"], [])
+        self.assertEqual([(c["agents"], c["check"], c["path"], c["expect"]) for c in data["change"]], [
+            ("type:trade", "first_line", "{dir}/CLAUDE.md", "@{roots}/{stem}.md"),
+            ("type:trade", "same_as", "{dir}/.claude/agents/implementation.md", "agents/trade/implementation.md"),
+            ("type:vault", "first_line", "{dir}/CLAUDE.md", "@{roots}/{stem}.md"),
+            ("type:vault", "same_as", "{dir}/.claude/skills/gap-hunt/SKILL.md", "agents/vault/skills/gap-hunt/SKILL.md"),
+            ("type:vault", "same_as", "{dir}/.claude/agents/mail-clerk.md", "agents/vault/mail-clerk.md")])
+
+
 class TestChangelogV18_3(unittest.TestCase):
     """v18.3: the vault decides, and disposable workers do the reading, writing and filing (claude_code_dev's V18.3
     brief, its release section)."""
