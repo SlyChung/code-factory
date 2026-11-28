@@ -613,6 +613,18 @@ Built locally while SlyChung/code-factory#36 was reviewed; rebased onto `main` a
 - [x] K11 · The numbers that say whether it worked (with the addendum's A4).
 - [x] Release: the CHANGELOG's v18.4 entry, `upgrades/v18.4.toml`, `factory.toml.md`.
 
+## v18.6 · Ready to be read by strangers (claude_code_dev's V18.6 brief, 2026-11-26)
+
+From `main` after v18.3, on its own branch (`claude/v18.6-public`), the owner's call: v18.4 and v18.5 are not merged.
+History is not rewritten; a finding only in history is listed for the owner.
+
+- [x] K1 · `LICENSE`, MIT, 2026, SlyChung; the README names it.
+- [x] K2 · The README true of `main` and read cold, under 1,200 words, one picture; links and commands held by tests.
+- [x] K3 · `docs/build/README.md`: what the build record is.
+- [x] K4 · The sweep of what becomes public, reported in the pull request; the loopback defaults and no default credential held by tests.
+- [x] K5 · `SECURITY.md`, `CONTRIBUTING.md`; CI from a fork passes without the secret; `CLAUDE.md` true for a visitor.
+- [x] Release: the CHANGELOG's v18.6 entry; no `upgrades/v18.6.toml`.
+
 ## C · Conversion (after the owner says go; F5's one-line imports must be finished; runs on v11)
 
 - [ ] C1: ELIOT's `factory.toml` (beside this folder), written for v10 (its trunk, dragoman and sandman as

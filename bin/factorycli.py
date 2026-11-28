@@ -25,6 +25,11 @@ SCRIPTS = {
     "env-promote": ("fleet-env-promote", []),
 }
 
+# every command `factory` knows; `init` and `help` are answered before a factory is looked for
+COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
+                                               "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
+                                               "poke", "standing")
+
 USAGE = """usage: factory <command> [arguments]
 
   init [--yes] [--dry-run]          ask the setup questions, then write factory.toml and every agent's files
@@ -85,6 +90,7 @@ USAGE = """usage: factory <command> [arguments]
                                     open task's letter or a package folder
   monitor devices [--revoke <name|all>]
                                     the monitor's remembered devices; --revoke works with the monitor stopped
+  help                              this list
 
 Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
 
@@ -107,7 +113,7 @@ def run(command, argv, prog=None):
         return 0
     if command == "init":
         return fleetagent.init_main(argv, prog or "factory init")
-    if command not in SCRIPTS and command not in ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor", "fresh", "watch", "mail", "table", "window", "order", "floor", "here", "poke", "standing"):
+    if command not in COMMANDS:
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
     try:

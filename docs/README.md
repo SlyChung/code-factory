@@ -7,4 +7,4 @@
 | [fleet-ops.md](fleet-ops.md) | the `fleet-*` commands in detail |
 | [upgrade-toml.md](upgrade-toml.md) | a release's manifest of changes to agents' files |
 | [examples/](examples/) | an example fleet registry |
-| [build/](build/) | the record of building v1 from its first project: brief, plan, progress, open questions, the settings reference |
+| [build/](build/README.md) | the build record: the plan, the progress log, the parked questions, the settings reference ([what each file is](build/README.md)) |

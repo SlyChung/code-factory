@@ -571,6 +571,35 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV18_6(unittest.TestCase):
+    """v18.6: ready to be read by strangers (claude_code_dev's V18.6 brief, its release section). From main after v18.3,
+    beside v18.4 and v18.5, which are not merged yet: whichever merges second places its entry by number."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v18.6\n", 1)[1].split("\n## v18.", 1)[0] if "\n## v18.6\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_licence_and_the_pages_added(self):
+        self.assertTrue(self.entry, "a ## v18.6 section")
+        for needle in ("`LICENSE`", "MIT", "`README.md`", "`SECURITY.md`", "`CONTRIBUTING.md`", "`docs/build/README.md`",
+                       "`docs/images/board.png`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_nothing_an_agent_or_a_factory_does_changes(self):
+        self.assertIn("Nothing an agent or a factory does changes", self.flat)
+        self.assertIn("no `upgrades/v18.6.toml`", self.flat)
+        self.assertFalse((UPGRADES / "v18.6.toml").exists())
+
+    def test_the_defaults_section_says_there_are_none(self):
+        part = " ".join(self.entry.split("### Defaults one edit can undo", 1)[-1].split("###", 1)[0].split())
+        self.assertIn("None", part)
+
+    def test_the_table_row(self):
+        rows = [l for l in self.text.splitlines() if l.startswith("| v18.6 |")]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("| docs | proposed |", rows[0])
 class TestChangelogV18_4(unittest.TestCase):
     """v18.4: fewer trips to the owner, and more done in each one (claude_code_dev's V18.4 brief and its addendum,
     their release sections), with the review of #36's follow-ups."""

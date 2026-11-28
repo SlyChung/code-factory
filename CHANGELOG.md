@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v18.6 | at the tag | Ready to be read by strangers: an MIT licence, a README true of the kit, and the pages a public repository needs | docs | proposed |
 | v18.4 | at the tag | Fewer trips to the owner, and more done in each one | console | proposed |
 | v18.3 | at the tag | The vault decides, and disposable workers do the reading, writing and filing | roles | proposed |
 | v18.2 | at the tag | The kit holds the stages and the board's task states, and the orchestrator runs per task | kit | proposed |
@@ -51,6 +52,46 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v18.6
+
+**v18.6: ready to be read by strangers.** From claude_code_dev's V18.6 brief. The owner is making this repository
+public, as it is, with its history and its pull requests, under the MIT licence. **Nothing an agent or a factory does
+changes:** no charter, method page, hook, setting or letter shape moves, so there is no `upgrades/v18.6.toml` and no
+update window. Built from `main` after v18.3, beside v18.4 and v18.5, which are not merged yet.
+
+### What changed
+
+- **`LICENSE`:** the MIT licence, 2026, SlyChung. The README names it.
+- **`README.md`, rewritten for someone who knows Claude Code and nothing of this project,** under 1,200 words: what
+  the kit is, a picture (`docs/images/board.png`, the Board served from the monitor's invented sample data), who it
+  is for and that it is a personal project whose settings and letters change between releases, who is on site (the
+  vault's two workers, the orchestrator started per task), the kit holding each order's stages and the board's task
+  states, the run console, a quick start (the toy factory's test walks it; the README says what it leaves out), and
+  how the kit is built: briefs, a cloud session's pull request with its real counts, the owner's review and merge,
+  most commits written by Claude Code. Standing approvals are not in it: they arrive with v18.4.
+- **`docs/field-guide.md`:** the kit, not the orchestrator, releases the code stage and chases stalls (true since
+  v18.2); the run console's row; what the monitor and the mailroom listen on, and the settings that change it.
+- **`docs/build/README.md`:** the folder is the build record; each file's purpose in a line; why the first factory is
+  named there and nowhere in the kit's own folders.
+- **`SECURITY.md`:** report a weakness in the fence, the hooks or the dashboard privately, through GitHub's private
+  vulnerability reporting. **`CONTRIBUTING.md`:** issues welcome, talk before a pull request, the rules in
+  `CLAUDE.md`. `CLAUDE.md` says a fork's pull request checks the committed deny-list shapes only.
+- **Held by tests:** every relative link in the README and under `docs/` (outside the build record) resolves; every
+  `factory` command the README and the field guide show is one `factory` knows (`factorycli.COMMANDS`; `factory help`
+  now lists itself); the monitor binds `monitor.bind` (127.0.0.1) and makes its login token at each start; the
+  mailroom binds `host` (127.0.0.1) and will not start without `MAILROOM_SECRET`; the history job and the kit's
+  deny-list test pass with `FACTORY_DENYLIST` unset, as a fork's pull request runs them.
+- The monitor's READMEs said the collector binds "127.0.0.1 only"; they now name `monitor.bind`.
+
+### Defaults one edit can undo
+
+None: this release adds no setting and changes none.
+
+### Upgrading
+
+`factory apply kit v18.6` installs it as any release. No agent's file changes, so it opens no update window and
+wakes no millwright.
 
 ## v18.4
 
