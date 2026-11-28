@@ -29,17 +29,11 @@ class EveryCase(unittest.TestCase):
             tree = ast.parse(h.read())
         raised = [n.exc for n in ast.walk(tree) if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)
                   and getattr(n.exc.func, "id", None) == "Invalid"]
-        self.assertEqual(len(raised), 51, "fleetruns' 36 cases, v17.9's five refiles: cases (its shape, no such "
+        self.assertEqual(len(raised), 56, "fleetruns' 36 cases, v17.9's five refiles: cases (its shape, no such "
                                           "number, itself, another sender's, no request), which replace v16.5's one, "
                                           "v17.10's seven after: cases (its shape, none named, no such number, itself, "
                                           "no request, not waiting or run with exit 0 as written, a loop), and v18.4's "
                                           "preflight (a path that cannot run, a name not on the PATH: the review of #37) and value lines with no "
-                                          "template: (K1; a template's own cases are bin/standing.py's)")
-        self.assertEqual(len(raised), 55, "fleetruns' 36 cases, v17.9's five refiles: cases (its shape, no such "
-                                          "number, itself, another sender's, no request), which replace v16.5's one, "
-                                          "v17.10's seven after: cases (its shape, none named, no such number, itself, "
-                                          "no request, not waiting or run with exit 0 as written, a loop), and v18.4's "
-                                          "preflight (a command that does not resolve) and value lines with no "
                                           "template: (K1; a template's own cases are bin/standing.py's), and v18.5's five for a proof (K3: the requirement's ID, a proof with no expect:, an empty one, one anchored at one end, a pattern that does not compile)")
         for call in raised:
             with self.subTest(line=call.lineno):

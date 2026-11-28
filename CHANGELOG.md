@@ -93,6 +93,7 @@ None: this release adds no setting and changes none.
 
 `factory apply kit v18.6` installs it as any release. No agent's file changes, so it opens no update window and
 wakes no millwright.
+
 ## v18.5
 
 **v18.5: a question no longer stops a task, quiet failures get loud, and carried work is the kit's.** From
