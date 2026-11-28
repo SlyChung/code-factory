@@ -52,6 +52,15 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostCompact": [
@@ -60,6 +69,62 @@
           {
             "type": "command",
             "command": "python3 {{hooks}}/compact_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
             "timeout": 10
           }
         ]

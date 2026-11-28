@@ -153,6 +153,7 @@
     var barRow = append(el("div", "bd-barrow"), [progressBar(g.progress, g.first_hold), el("span", pctCls, B.pct(g.progress.pct))]);
     var under = append(el("p", "bd-under"), [B.barLine(g.progress) + " · ", el("span", "tone-" + w.tone, w.text)]);
     append(n, [head, barRow, under]);
+    if (B.timeText(g)) n.appendChild(el("p", "bd-under bd-time", B.timeText(g)));       // v18.5 (K7)
     if (g.requirements && g.requirements.length) {
       var reqs = el("ul", "bd-greqs");
       reqs.setAttribute("aria-label", "The phase's own requirements");
@@ -184,7 +185,9 @@
     x.setAttribute("aria-label", (open ? "Hide " : "Show ") + t.id + "'s requirements");
     x.addEventListener("click", function () { S.open[t.id] = !S.open[t.id]; render(); });
     var task = append(el("div", "bd-task"), [x, el("span", "bd-id", t.id), el("span", "bd-title", t.title),
-      t.type === "chore" ? el("span", "bd-chore", "CHORE") : null, t.component ? el("span", "bd-comp", t.component) : null]);
+      t.type === "chore" ? el("span", "bd-chore", "CHORE") : null, t.component ? el("span", "bd-comp", t.component) : null,
+      B.carriedText(t) ? el("span", "bd-chore bd-carried", B.carriedText(t)) : null,       // v18.5 (K6)
+      B.provisionalText(t) ? el("span", "bd-chore bd-provisional", B.provisionalText(t)) : null]);   // v18.5 (K1)
     var state = el("div", "bd-state st-" + t.state.replace(" ", "-"), B.STATE_LABEL[t.state] || t.state);
     var holds = el("div", "bd-holds");
     (t.broken || []).forEach(function (rid) {
@@ -197,6 +200,7 @@
     }
     var orders = el("div", "bd-orders");                       // v18.2 (K4): each order, its stage, whom it waits on
     B.orderLines(t).forEach(function (line) { orders.appendChild(el("div", "bd-order", line)); });
+    if (B.timeText(t)) orders.appendChild(el("div", "bd-order bd-time", B.timeText(t)));    // v18.5 (K7)
     append(n, [task, state, holds, orders]);
     if (open) n.appendChild(more(t));
     return n;

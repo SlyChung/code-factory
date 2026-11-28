@@ -42,6 +42,7 @@
   "started": "2026-10-05",
   "state": "ready for review",
   "target": "2026-11",
+  "time": null,
   "title": "The store commits each tick",
   "waiting": [
    "clock-t4-r2"
@@ -95,7 +96,7 @@
   "templates": {},
   "weeks": {}
  },
- "snapshot": "f6bfa86cdc03dc50",
+ "snapshot": "a2d6ce6c1fa4b348",
  "sources": {
   "board": {
    "conformance": 6,
@@ -135,6 +136,7 @@
      "state": "built"
     }
    ],
+   "carried_from": null,
    "component": "store",
    "holds": [],
    "id": "clock-t2",
@@ -142,6 +144,7 @@
    "owners": [
     "pipeworks"
    ],
+   "provisional": [],
    "rank": 1,
    "replaces": [],
    "requirements": [
@@ -179,6 +182,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The store commits each tick",
    "type": "task",
    "waits_for": []
@@ -192,6 +196,7 @@
      "state": "built"
     }
    ],
+   "carried_from": null,
    "component": "store",
    "holds": [],
    "id": "clock-t3",
@@ -199,6 +204,7 @@
    "owners": [
     "pipeworks"
    ],
+   "provisional": [],
    "rank": 2,
    "replaces": [
     "clock-t2-r2"
@@ -222,6 +228,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The store checkpoints every 30 seconds",
    "type": "task",
    "waits_for": []
@@ -235,6 +242,7 @@
      "state": "planned"
     }
    ],
+   "carried_from": null,
    "component": "ledger",
    "holds": [],
    "id": "clock-t4",
@@ -242,6 +250,7 @@
    "owners": [
     "parcels"
    ],
+   "provisional": [],
    "rank": 3,
    "replaces": [],
    "requirements": [
@@ -277,6 +286,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The ledger posts each tick",
    "type": "task",
    "waits_for": []
@@ -290,6 +300,7 @@
      "state": "planned"
     }
    ],
+   "carried_from": null,
    "component": "ledger",
    "holds": [],
    "id": "clock-t5",
@@ -297,6 +308,7 @@
    "owners": [
     "parcels"
    ],
+   "provisional": [],
    "rank": 4,
    "replaces": [],
    "requirements": [
@@ -318,6 +330,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The ledger reports its lag",
    "type": "task",
    "waits_for": []
@@ -331,6 +344,7 @@
      "state": "pending"
     }
    ],
+   "carried_from": null,
    "component": "clock",
    "holds": [],
    "id": "clock-t6",
@@ -338,6 +352,7 @@
    "owners": [
     "pipeworks"
    ],
+   "provisional": [],
    "rank": 5,
    "replaces": [],
    "requirements": [
@@ -359,6 +374,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The clock corrects its drift",
    "type": "task",
    "waits_for": []
@@ -372,6 +388,7 @@
      "state": "built"
     }
    ],
+   "carried_from": null,
    "component": "store",
    "holds": [],
    "id": "clock-t7",
@@ -379,6 +396,7 @@
    "owners": [
     "pipeworks"
    ],
+   "provisional": [],
    "rank": 6,
    "replaces": [],
    "requirements": [
@@ -394,6 +412,7 @@
    ],
    "stages": [],
    "state": "done",
+   "time": null,
    "title": "The store survives a restart",
    "type": "task",
    "waits_for": []
@@ -407,6 +426,7 @@
      "state": "planned"
     }
    ],
+   "carried_from": null,
    "component": "ledger",
    "holds": [],
    "id": "clock-t8",
@@ -414,6 +434,7 @@
    "owners": [
     "parcels"
    ],
+   "provisional": [],
    "rank": 7,
    "replaces": [],
    "requirements": [
@@ -429,6 +450,7 @@
    ],
    "stages": [],
    "state": "done",
+   "time": null,
    "title": "The ledger reads the store's ticks",
    "type": "task",
    "waits_for": [
@@ -438,6 +460,7 @@
   {
    "broken": [],
    "builds": [],
+   "carried_from": null,
    "component": "store",
    "holds": [],
    "id": "clock-t9",
@@ -445,6 +468,7 @@
    "owners": [
     "pipeworks"
    ],
+   "provisional": [],
    "rank": 8,
    "replaces": [],
    "requirements": [
@@ -466,6 +490,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "Tag the store's old tests",
    "type": "chore",
    "waits_for": []
@@ -479,6 +504,7 @@
      "state": "built"
     }
    ],
+   "carried_from": null,
    "component": "store",
    "holds": [],
    "id": "clock-t10",
@@ -486,6 +512,7 @@
    "owners": [
     "pipeworks"
    ],
+   "provisional": [],
    "rank": 9,
    "replaces": [],
    "requirements": [
@@ -507,6 +534,7 @@
     }
    ],
    "state": "done",
+   "time": null,
    "title": "The store reports its size",
    "type": "task",
    "waits_for": []

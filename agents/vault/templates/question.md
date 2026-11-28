@@ -22,4 +22,8 @@ tags: [question]
 
 <What the build needed and did not find, with the section or requirement it concerns.> <The options, and the default.>
 
+<v18.5: a default one edit undoes lets the task go on, on a provisional decision (method/working-with-the-owner.md):>
+default:: <the default, in a sentence>
+undo:: <the one edit that undoes it>
+
 <When it is settled, a line of its own:> settled:: [[D-<nnnn> <Title>]]

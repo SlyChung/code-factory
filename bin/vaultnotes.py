@@ -268,6 +268,73 @@ def parse_setup(lines):
     return setup, problems
 
 
+CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*(.*?)\s*$")
+# The review of #39 (K6): spaces around the hyphen optional, the requirement written whole (`clock-t9-r3`) or as the
+# suffix that completes the task's ID (`r3`), and a comma before the why optional, as the first factory writes it
+CARRIED_FORM_RE = re.compile(r"^\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`\s*)?"
+                             r",?\s*(.*?)(?:\s+·\s+to\s+\[\[([^\]|#]+)(?:\|[^\]]*)?\]\])?\s*$")
+
+
+def parse_carried(lines):
+    """v18.5 (K6): a goal's `carried forward::` lines, the first factory's form: `carried forward:: [[<task>]] -
+    `<requirement>` <why>` (or `[[<task>]]-`r<n>`, <why>`: see CARRIED_FORM_RE), the requirement optional, and `· to [[<goal>]]` at the end when the receiving goal is not
+    the one whose after: names this one. -> (carried, problems): [{task, requirement, to, why, line}], and (line,
+    text) for a line that is not in the form. line counts from 1 in `lines`."""
+    out, problems = [], []
+    for i, line in enumerate(lines):
+        m = CARRIED_RE.match(line)
+        if not m:
+            continue
+        f = CARRIED_FORM_RE.match(m.group(1))
+        if not f:
+            problems.append((i + 1, "a carried forward:: line is not `carried forward:: [[<task>]] - `<requirement>` "
+                                    "<why>` (the requirement optional; `· to [[<goal>]]` at the end names the receiver)"))
+            continue
+        task, req = f.group(1).strip(), f.group(2)
+        if req and "-" not in req:                       # the suffix: it completes the linked task's ID
+            req = "%s-%s" % (task, req)
+        out.append({"task": task, "requirement": req, "to": f.group(4).strip() if f.group(4) else None,
+                    "why": f.group(3).strip(), "line": i + 1})
+    return out, problems
+
+
+def receiver(goals, giver, item, task_goal=None):
+    """The goal that receives a carried item: the line's `to`; else, when the task is another goal's (task_goal: {task:
+    its goal}), that goal, where it already lives (the review of #39); else the one goal whose after: names the giver;
+    None when there is none or more than one. goals: {id: parsed goal}."""
+    if item.get("to"):
+        return item["to"]
+    home = (task_goal or {}).get(item["task"])
+    if home and home != giver:
+        return home
+    after = sorted(gid for gid, g in goals.items() if giver in (g.get("after") or []))
+    return after[0] if len(after) == 1 else None
+
+
+def carried_chain(goals, task_goal=None):
+    """{task: [(giver, receiver, item)]} following each carried task from goal to goal, in order. A loop stops.
+    task_goal: {task: its goal}, so a line naming another goal's task carries it into that goal."""
+    by_giver = {}
+    for gid, g in goals.items():
+        for item in g.get("carried") or []:
+            by_giver.setdefault((gid, item["task"]), item)
+    out = {}
+    for (gid, task), item in sorted(by_giver.items()):
+        if task in out:
+            continue
+        chain, at, seen = [], gid, set()
+        while (at, task) in by_giver and at not in seen:
+            seen.add(at)
+            it = by_giver[(at, task)]
+            to = receiver(goals, at, it, task_goal)
+            chain.append((at, to, it))
+            if to is None:
+                break
+            at = to
+        out[task] = chain
+    return out
+
+
 def parse_goal(text, nid):
     props, body = front_matter(text)
     if props.get("type") != "goal":
@@ -294,7 +361,7 @@ def parse_goal(text, nid):
             "reviewed": _date(reviewed[0], "reviewed") if reviewed else None, "setup": setup,
             "after": [board_id(a) for a in props.get("after", [])], "spec": [link(s)[0] for s in props.get("spec", [])],
             "started": _date(props.get("started"), "started"), "accomplished": _date(props.get("accomplished"), "accomplished"),
-            "requirements": reqs}
+            "requirements": reqs, "carried": parse_carried(body)[0]}
 
 
 def parse_task(text, nid):

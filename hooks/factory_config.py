@@ -173,6 +173,11 @@ DEFAULTS = {
         "grounding_hours": 2,
     },
     # v16.3 (K1): an invalid run request is denied with its fix, through fleetruns.deny, when the console reads it
+    # v18.5 (K1): a question that states its default and what undoes it is settled at once by a provisional decision,
+    # which a design session confirms or overturns later; off, every question waits for its answer as before
+    "questions": {
+        "provisional": True,
+    },
     "runs": {
         "auto_deny_invalid": True,
         # v18.4 (K2): after a clean run the owner may allow the same block again, unasked, for rerun_minutes or
@@ -324,6 +329,9 @@ class Config:
         self.ops.setdefault("seal_bin", "/usr/local/sbin/fleet-seal-%s" % self.slug)
         self.mail = dict(data.get("mail", {}))
         self.timezone = project.get("timezone", "UTC")
+        self.questions = self.section(data, "questions")
+        if not isinstance(self.questions.get("provisional"), bool):
+            raise ConfigError("%s: questions.provisional is true or false" % self.path)
         self.runs = self.section(data, "runs")
         if not isinstance(self.runs.get("auto_deny_invalid"), bool):
             raise ConfigError("%s: runs.auto_deny_invalid is true or false" % self.path)

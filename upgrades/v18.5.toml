@@ -1,0 +1,192 @@
+# What the millwright installs inside v18.5's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). The vault's charter (a reversible gap proceeds on its default) and its pages
+# (working-with-the-owner's procedure, vault-layout's carried line) arrive through its import; the trade's charter (the
+# kit reads a held order from the hold's file name) and "Park it and move on" through its; the inspector's testing
+# page (a proof says what proves it) through its. Every type's settings run the permission hook on PermissionDenied
+# and on a permission prompt's Notification, and on SessionStart and SessionEnd, which clear a waiting prompt (factory
+# apply settings writes them; PostToolUse and Stop entries come with them). Agents by type only.
+release = "v18.5"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "the vault reads its charter (a reversible gap proceeds on its default) and its pages through its one import"
+agents = "type:vault"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "a trade reads its charter (the order's number in the hold's file name) and Park it and move on through its one import"
+agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the inspector reads method/testing.md (a proof says what proves it) through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the vault's settings: a refusal by auto mode's classifier is recorded (factory apply settings)"
+agents = "type:vault"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "PermissionDenied"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the vault's settings: a session waiting at a permission prompt is recorded (factory apply settings)"
+agents = "type:vault"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "Notification"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the orchestrator's settings: a refusal by auto mode's classifier is recorded (factory apply settings)"
+agents = "type:orchestrator"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "PermissionDenied"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the orchestrator's settings: a session waiting at a permission prompt is recorded (factory apply settings)"
+agents = "type:orchestrator"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "Notification"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the inspector's settings: a refusal by auto mode's classifier is recorded (factory apply settings)"
+agents = "type:inspector"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "PermissionDenied"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the inspector's settings: a session waiting at a permission prompt is recorded (factory apply settings)"
+agents = "type:inspector"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "Notification"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the trade's settings: a refusal by auto mode's classifier is recorded (factory apply settings)"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "PermissionDenied"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the trade's settings: a session waiting at a permission prompt is recorded (factory apply settings)"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "Notification"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the millwright's settings: a refusal by auto mode's classifier is recorded (factory apply settings)"
+agents = "type:millwright"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "PermissionDenied"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the millwright's settings: a session waiting at a permission prompt is recorded (factory apply settings)"
+agents = "type:millwright"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "Notification"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the vault's settings: a session that starts again is no longer waiting at a prompt (the review of #39; factory apply settings)"
+agents = "type:vault"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionStart"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the vault's settings: a session that ends is no longer waiting at a prompt (the review of #39; factory apply settings)"
+agents = "type:vault"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionEnd"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the orchestrator's settings: a session that starts again is no longer waiting at a prompt (the review of #39; factory apply settings)"
+agents = "type:orchestrator"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionStart"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the orchestrator's settings: a session that ends is no longer waiting at a prompt (the review of #39; factory apply settings)"
+agents = "type:orchestrator"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionEnd"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the inspector's settings: a session that starts again is no longer waiting at a prompt (the review of #39; factory apply settings)"
+agents = "type:inspector"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionStart"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the inspector's settings: a session that ends is no longer waiting at a prompt (the review of #39; factory apply settings)"
+agents = "type:inspector"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionEnd"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "a trade's settings: a session that starts again is no longer waiting at a prompt (the review of #39; factory apply settings)"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionStart"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "a trade's settings: a session that ends is no longer waiting at a prompt (the review of #39; factory apply settings)"
+agents = "type:trade"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionEnd"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the millwright's settings: a session that starts again is no longer waiting at a prompt (the review of #39; factory apply settings)"
+agents = "type:millwright"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionStart"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
+
+[[change]]
+what = "the millwright's settings: a session that ends is no longer waiting at a prompt (the review of #39; factory apply settings)"
+agents = "type:millwright"
+path = "{dir}/.claude/settings.json"
+check = "settings_hook"
+event = "SessionEnd"
+expect = "python3 {hooks}/permission_record/record.py --config {config} {stem}"

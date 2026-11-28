@@ -391,7 +391,8 @@ def read_runs(runs):
         v = VERDICT_RE.search(vtext)
         verdict = v.group(1).strip() if v else ""
         ran = RAN_RE.match(verdict)
-        kind = ("run failed" if int(ran.group(1)) != 0 else "run") if ran else "run denied" if verdict.startswith("denied") \
+        kind = ("run failed" if int(ran.group(1)) != 0 else "run") if ran else "run failed" if verdict.startswith(
+            "expectation not met") else "run denied" if verdict.startswith("denied") \
             else "not run" if verdict.startswith("not run") else None
         if kind is None:
             continue

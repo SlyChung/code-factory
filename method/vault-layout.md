@@ -31,6 +31,12 @@ inspector files that.
 
 - **`Board/Tasks/<goal>/<task>.md`.** A task is filed under its goal when it is written and never moves,
   whatever its state. Its `goal:` names the same goal as its folder; one that does not is a misfiled note.
+- **A task carried to the next goal stays filed under the goal that gave it.** The giving goal's note says so,
+  one line a task: `carried forward:: [[<task>]] - `<requirement>` <why>`, the requirement optional (whole, or its
+  suffix: `[[<task>]]-`r3`, <why>` reads the same), and `· to [[<goal>]]` at the end when the receiver is not the
+  goal whose `after:` names this one. A line naming another goal's task carries it into that goal, where it lives.
+  The kit counts the task the receiver's from then on; neither goal is accomplished while it is undone and not
+  carried on.
 - **`Conformance/<goal>/<task>.md`,** by the inspector, the same way: under the goal of the task it proves.
 
 ### Questions

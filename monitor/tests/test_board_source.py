@@ -751,7 +751,7 @@ class Served(Board):
         # v17.2 (K3): the Design screen's document, behind the same login
         self.assertEqual(h.request("GET", "/api/design", auth=False)[0], 401)
         st, doc = h.get_json("/api/design")
-        self.assertEqual((st, sorted(doc)), (200, ["headline", "kinds", "next", "now", "open", "phases", "sources"]))
+        self.assertEqual((st, sorted(doc)), (200, ["defaults", "headline", "kinds", "next", "now", "open", "phases", "sources"]))
         self.assertEqual([r["goal"] for r in doc["phases"]], ["clock-g1", "clock-g2", "clock-g3", "ledger-g1"])
 
     def test_off_answers_503(self):

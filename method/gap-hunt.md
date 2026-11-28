@@ -52,7 +52,9 @@ Run them in order, for the goal whose review you are writing. Each gap you find 
    both hold are a `contradiction`. So are two sections that say different things about one fact.
 
 5. **Interfaces.** In every contract the goal uses: every condition it names has a producer, every field has a
-   consumer, and every example parses against its shapes. Each miss is an `interface` gap.
+   consumer, and every example parses against its shapes. Each miss is an `interface` gap. When a rule is switched
+   on for every producer of a record, the review lists the producers, and each one's builder is checked against the
+   rule; a producer left out is an `interface` gap. This is a page's rule: no check sees it.
 
 6. **What isn't a task.** Every owner file, install, credential, data set or other party a task needs is named in
    its `setup::` block, or as an owner item in `waits_for`. One that isn't is a `prerequisite` gap: the build would

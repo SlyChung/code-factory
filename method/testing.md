@@ -95,6 +95,12 @@ run X" was obeyed as written and violated in effect when the runner discovered X
 **A check that passes on every property its author thought of is not a check.** Verify the population, not
 its endpoints: a count, a range and an absence of duplicates can all pass while the thing itself is wrong.
 
+## A proof says what proves it
+
+**A run request that reads a requirement's result names it (`requirement:`) and says what proves it (`expect:`).**
+A proof's `expect:` is written from the requirement's own words before the request is filed: the line or the count
+the output must show, never what the last run happened to print. A run that exits 0 without it is not a clean run.
+
 ## Reporting
 
 **One done letter, To: orchestrator, with the commit SHA** (`mail/templates/done.md`): green,

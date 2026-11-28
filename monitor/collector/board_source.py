@@ -107,8 +107,13 @@ def read_vault(vault, decisions=DECISIONS):
     ups, found = health_source.read_upgrades(vault, decisions)    # Health's own source, the old page too when named (W5)
     if found["decisions"] == "missing":
         missing.append(decisions)
+    try:                                          # v18.5 (K1): the tasks built on a provisional decision
+        import provisional
+        built_on = provisional.tasks_on(vault)
+    except Exception:
+        built_on = {}
     return {"goals": goals, "tasks": tasks, "specs": specs, "conformance": conf, "upgrades": ups, "gaps": gaps,
-            "problems": problems.named, "missing": missing, "counts": counts}
+            "problems": problems.named, "missing": missing, "counts": counts, "provisional": built_on}
 
 
 _TIMES = {}
@@ -494,6 +499,18 @@ def order_key(number):
     return (head, int(tail)) if tail.isdigit() else (number, -1)
 
 
+def floor_log():
+    """v18.5 (K7): the floor's log, <tools_dir>/floor/floor.jsonl, through the kit's reader; [] without one."""
+    where = getattr(site.SITE, "floor", None)
+    if not where:
+        return []
+    try:
+        import tasktime
+        return tasktime.read(os.path.join(where, "floor.jsonl"))
+    except Exception:
+        return []
+
+
 class Derive:
     """One build of both documents from what was read. owed: owed_letters(); loops: [[agent, ...]]; agents: the fleet's
     agents (for stale); crew: {component: trade}; queue: read_queue()'s waiting list."""
@@ -508,6 +525,7 @@ class Derive:
         self.stale = {a.get("name") for a in agents if a.get("kind") != "subagent"
                       and history_store.display_state(a, self.now) == "stale"}
         self.floor = floor_orders()
+        self.record = floor_log()                   # v18.5 (K7): the floor's log, for a task's hours
         self.results = {}
         for note in vault["conformance"].values():
             for rid, row in note["rows"].items():
@@ -569,10 +587,60 @@ class Derive:
                 "stages": self.stages(t),
                 "owners": self.owners(t), "holds": self.holds(t), "broken": broken, "requirements": reqs,
                 "builds": [dict(b, state=self.section_state(b["page"], b["block"])) for b in t["builds"]],
-                "replaces": t["replaces"], "waits_for": t["waits_for"]}
+                "replaces": t["replaces"], "waits_for": t["waits_for"],
+                "carried_from": self.carried().get(t["id"], (None, None))[1],           # v18.5 (K6)
+                "time": self.task_time(t["id"]),                                     # v18.5 (K7)
+                "provisional": list((self.v.get("provisional") or {}).get(t["id"], []))}   # v18.5 (K1)
+
+    def when(self, t):
+        return datetime.datetime.fromtimestamp(t, self.tz).strftime("%m-%d %H:%M")
+
+    def task_time(self, tid):
+        """v18.5 (K7): the task's hours by what it waited on (bin/tasktime.py), with its line; None when the floor's log
+        has no line of it."""
+        if not self.record:
+            return None
+        import tasktime
+        got = tasktime.of_task(self.record, tid, self.now)
+        return None if got is None else dict(got, text=tasktime.line(got, self.when))
+
+    def goal_time(self, rows):
+        """v18.5 (K7): the goal's hours, summed over its tasks, and how many the floor's log does not have."""
+        if not self.record:
+            return None
+        import tasktime
+        got = tasktime.of_goal(self.record, [r["id"] for r in rows], self.now)
+        text = tasktime.line(got, self.when)
+        if got["partial"]:
+            text += " · %d counted from the record's start only" % got["partial"]
+        if got["unknown"]:
+            text += " · %d not in the floor's record" % got["unknown"]
+        return dict(got, text=text)
+
+    def carried(self):
+        """v18.5 (K6): {task: (the goal it was carried to last, the goal it came from)}, from the goals' `carried
+        forward::` lines (vaultnotes.carried_chain, as the floor and the check read them)."""
+        memo = getattr(self, "_carried", None)
+        if memo is not None and memo[0] is self.v:
+            return memo[1]
+        out = {}
+        task_goal = {tid: t.get("goal") for tid, t in self.v["tasks"].items() if t.get("goal")}
+        for task, chain in vaultnotes.carried_chain(self.v["goals"], task_goal).items():
+            hops = [(to, giver) for giver, to, _ in chain if to]
+            if hops:
+                out[task] = hops[-1]
+        self._carried = (self.v, out)
+        return out
+
+    def home(self, t, carried=None):
+        carried = self.carried() if carried is None else carried
+        return carried[t["id"]][0] if t["id"] in carried else t["goal"]
 
     def goal_tasks(self, gid):
-        return sorted((t for t in self.v["tasks"].values() if t["goal"] == gid), key=lambda t: (t["rank"], t["id"]))
+        """The goal's tasks in the board's order, a task carried to it first (the floor starts it first)."""
+        carried = self.carried()
+        return sorted((t for t in self.v["tasks"].values() if self.home(t, carried) == gid),
+                      key=lambda t: (t["id"] not in carried, t["rank"], t["id"]))
 
     def signoff(self, g):
         if g["state"] != "ready for review":
@@ -592,7 +660,7 @@ class Derive:
                 "week": self.week_change(g["id"], p), "first_hold": first, "signoff": signoff,
                 "requirements": [self.requirement(r) for r in g["requirements"]],
                 "broken": sorted({b for r in rows for b in r["broken"]}),
-                "owner_steps": self.owner_steps(g), "waiting": self.waiting(g, rows)}
+                "owner_steps": self.owner_steps(g), "waiting": self.waiting(g, rows), "time": self.goal_time(rows)}
 
     @staticmethod
     def owner_steps(g):
@@ -638,8 +706,9 @@ class Derive:
                    "broken": sum(len(r["broken"]) for r in rows)}
         named = {"stale": set(), "loop": set()}       # v16.6: the agents each part of "stuck" names, for their lanes
         elsewhere = []
+        carried = self.carried()
         for t in sorted(self.v["tasks"].values(), key=lambda t: (t["goal"], t["rank"], t["id"])):
-            if goal and t["goal"] == goal["id"]:
+            if goal and self.home(t, carried) == goal["id"]:
                 continue
             ids = [r["id"] for r in t["requirements"]
                    if t["state"] == "done" and (self.results.get(r["id"]) or {}).get("result") == "failing"]
@@ -777,6 +846,11 @@ class BoardSource:
         stamp = snapshot_of(board, roadmap)           # v16.6 (K1): one build, one stamp on both, unchanged by time alone
         board.update(now=iso, snapshot=stamp)
         roadmap.update(now=iso, snapshot=stamp)
+        try:                                   # v18.5 (K2): the record of defaults against rulings
+            import provisional
+            design["defaults"] = provisional.record(self.vault)
+        except Exception:
+            design["defaults"] = {}
         design.update(now=iso, sources=sources)
         self._design = design
         return now, board, roadmap

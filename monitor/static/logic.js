@@ -929,9 +929,35 @@
       return { msg: m, ageText: formatMailAge(sec), old: !m.handled && sec >= 3600,
         tagText: [m.tag || "", m.handled ? "handled" : ""].filter(Boolean).join(" · ") };
     });
-    return { items: items, unhandledCount: unhandled.length, allCount: all.length,
+    return { items: items, rows: foldMail(items, nowMs), unhandledCount: unhandled.length, allCount: all.length,
       summary: unhandled.length ? unhandled.length + " unhandled · oldest " + mb.oldestText : "0 unhandled",
       oldestText: mb.oldestText, oldestOld: mb.oldestOld };
+  }
+
+  // v18.5 (K5): a flood folds. Letters from one sender with one subject (and alike handled or not), each within an hour
+  // of the newest of them, are one row with a count; the row opens the newest. Only the list folds: nothing is filed,
+  // moved or deleted, and the counts above are the letters'. items: mailView's, newest first.
+  var FOLD_WITHIN_MS = 3600000;
+  function foldMail(items, nowMs) {
+    var rows = [], open = {};
+    items.forEach(function (it) {
+      var m = it.msg, key = JSON.stringify([m.from, m.subject, !!m.handled]), t = ms(m.received_at);
+      var r = open[key];
+      if (r && t !== null && r.t !== null && r.t - t <= FOLD_WITHIN_MS) {
+        r.count++; r.ids.push(m.id); r.old = r.old || it.old;
+        r.oldestT = t;
+        return;
+      }
+      r = open[key] = { msg: m, ageText: it.ageText, tagText: it.tagText, old: it.old, count: 1, ids: [m.id], t: t,
+        oldestT: t, newestText: it.ageText };
+      rows.push(r);
+    });
+    rows.forEach(function (r) {
+      r.oldestText = r.oldestT === null ? r.newestText : formatMailAge(Math.max(0, (nowMs - r.oldestT) / 1000));
+      if (r.count > 1 && r.oldestText !== r.newestText) r.ageText = r.newestText + "\u2013" + r.oldestText;
+      delete r.t; delete r.oldestT;
+    });
+    return rows;
   }
 
   // Which message the viewer shows: the wanted id if that message exists (even when the filter hides it, so a
@@ -1466,7 +1492,7 @@
     removalPhase: removalPhase, rowFlash: rowFlash, diffAgent: diffAgent,
     CONTEXT_HOT: CONTEXT_HOT, RECONNECT_MS: RECONNECT_MS, OFFLINE_MS: OFFLINE_MS, LINGER_MS: LINGER_MS, COLLAPSE_MS: COLLAPSE_MS,
     formatReceived: formatReceived, copyPayload: copyPayload, charCount: charCount, copiedText: copiedText,
-    CLIPBOARD_BLOCKED: CLIPBOARD_BLOCKED, mailNewestFirst: mailNewestFirst, mailView: mailView,
+    CLIPBOARD_BLOCKED: CLIPBOARD_BLOCKED, mailNewestFirst: mailNewestFirst, mailView: mailView, foldMail: foldMail,
     resolveSelection: resolveSelection, nextAfterHandled: nextAfterHandled, mailKicker: mailKicker,
     parseInline: parseInline, parseMarkdown: parseMarkdown,
     fromParts: fromParts, syncedNow: syncedNow, isoOffsetMinutes: isoOffsetMinutes, formatClockAt: formatClockAt,

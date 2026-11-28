@@ -417,6 +417,30 @@ class TheOwnersDevicesFile(ReadFence):
         self.allowed("shop", "Bash", {"command": "cat %s" % self.P("_tools/fleet/registry.json")})
 
 
+class ThePermissionRecords(ReadFence):
+    """v18.5 (K4): the record of permission refusals and of sessions waiting at a prompt is the owner's: no agent reads
+    it, by a read tool, a search of the folder that holds it, or a command that names it."""
+
+    AGENTS = ("vault", "shop", "orchestrator", "inspector", "millwright")
+
+    def setUp(self):
+        super().setUp()
+        self.files = [self.P("_tools/watch/permission-refusals.jsonl"), self.P("_tools/watch/at-prompt.json")]
+        os.makedirs(self.P("_tools/watch"))
+        for f in self.files:
+            with open(f, "w") as h:
+                h.write("{}\n")
+
+    def test_no_agent_reads_it(self):
+        for agent in self.AGENTS:
+            for f in self.files:
+                with self.subTest(agent=agent, file=f):
+                    self.refused(agent, "Read", {"file_path": f}, "OWNER_FILE")
+                    self.refused(agent, "Grep", {"pattern": "t", "path": self.P("_tools/watch")}, "OWNER_FILE")
+                    code, err = self.run_hook(agent, "Bash", {"command": "cat %s" % f})
+                    self.assertEqual(code, 2, err)
+
+
 class TheHandoffNote(ReadFence):
     """v16.7 (K3): a trade's handoff note, <agent dir>/.factory/handoff.md, is its own: it reads it at startup; no other
     agent reads it, by a read tool or a command that names it."""

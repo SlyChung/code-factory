@@ -319,18 +319,17 @@ def history(config):
         if "template" in req["fields"]:
             continue
         own = req["fields"]["user"] == owner and not fleetruns.SUDO_RE.search(req["block"])
-        if verdict.startswith("denied"):
-            kind = "denied"
-        elif not own:
-            continue
-        elif re.match(r"ran, exit 0$", verdict.split("\n")[0]):
-            kind = "clean"
-        elif verdict.startswith("ran, exit") or verdict.startswith("not run: its check"):
-            kind = "failed"
-        else:
+        kind = kind_of(verdict)
+        if kind is None or (kind != "denied" and not own):
             continue
         out.append({"req": req, "verdict": verdict, "kind": kind})
     return out
+
+
+def kind_of(verdict):
+    """The owner's verdict, as A1 counts it: clean, failed or denied (the numbers' own reading, bin/runstats.py)."""
+    import runstats
+    return runstats.kind_of(verdict)
 
 
 def candidates(config):

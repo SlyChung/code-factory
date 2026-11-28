@@ -396,13 +396,102 @@ class Check:
                 if s not in specs:
                     self.fail(note.rel, note.key_line("spec"), "board.resolve", "spec %s: no such spec page" % s)
         self.after_loops()
+        self.carried_lines()
         self.owner_runs()
+        self.accomplished_tasks()
+        self.provisional_decisions()
         current = sorted(gid for gid, g in self.goals.items() if g["state"] in CURRENT)
         if len(current) > 1:
             for gid in current:
                 note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("state"), "board.current",
                           "%d goals are working or ready for review: %s" % (len(current), ", ".join(current)))
+
+    def carried_lines(self):
+        """v18.5 (K6): each goal's `carried forward::` lines in the first factory's form, naming a task that exists (one
+        of another goal carries into that goal, where it lives: the review of #39), a requirement of that task when one
+        is named, and a receiving goal that exists."""
+        self.chains = vn.carried_chain(self.goals, {tid: t["goal"] for tid, t in self.tasks.items()})
+        for gid, g in sorted(self.goals.items()):
+            note = self.notes[self.board_rel[gid]]
+            start = (note.fm_end or 0) + 1
+            items, problems = vn.parse_carried(note.lines[start:])
+            for line, problem in problems:
+                self.fail(note.rel, start + line, "board.carried", problem)
+            for it in items:
+                line, task = start + it["line"], it["task"]
+                t = self.tasks.get(task)
+                if t is None:
+                    self.fail(note.rel, line, "board.carried", "carries %s: no such task" % task)
+                    continue
+                if it["requirement"] and it["requirement"] not in [r["id"] for r in t["requirements"]]:
+                    self.fail(note.rel, line, "board.carried", "carries %s, which is not a requirement of %s"
+                              % (it["requirement"], task))
+                to = vn.receiver(self.goals, gid, it, {tid: t["goal"] for tid, t in self.tasks.items()})
+                if to is None:
+                    self.fail(note.rel, line, "board.carried", "carries %s to no goal: no one goal's after: names %s; end "
+                              "the line `· to [[<goal>]]`" % (task, gid))
+                elif to not in self.goals:
+                    self.fail(note.rel, line, "board.carried", "carries %s to %s: no such goal" % (task, to))
+
+    def provisional_decisions(self):
+        """v18.5 (K1): what the check can see of a provisional decision (bin/provisional.py), and a goal accomplished
+        while a decision of its questions, or its tasks' questions, is still provisional (board.provisional)."""
+        import provisional
+        notes = [n for n in self.under("Questions") + self.under("Decisions") if not n.error]
+        got = provisional.from_texts([(n.rel, n.text) for n in notes])
+        linked = {}
+        for note in self.under(INTERFACES):
+            if note.error:
+                continue
+            for _, name, _ in self.links_in(note, 0, len(note.plain)):
+                title = (name or "").split("#")[0].strip()
+                if title in got["decisions"]:
+                    linked.setdefault(title, note.title)
+        enabled = bool((getattr(self.config, "questions", None) or {}).get("provisional", True))
+        for rel, field, text in provisional.problems(got, linked, enabled):
+            note = self.notes.get(rel)
+            self.fail(rel, note.key_line(field) if note else 1, "decision.provisional", text)
+        for gid, g in sorted(self.goals.items()):
+            if g["state"] != "accomplished":
+                continue
+            mine = {t for t, task in self.tasks.items() if task["goal"] == gid}
+            open_ = sorted(d["title"] for d in got["decisions"].values() if d["provisional"] == "true"
+                           and (gid in d["goals"] or mine & set(d["tasks"])))
+            if open_:
+                note = self.notes[self.board_rel[gid]]
+                self.fail(note.rel, note.key_line("state"), "board.provisional",
+                          "is accomplished while %s %s provisional: a design session confirms or overturns it first"
+                          % (", ".join(open_), "is" if len(open_) == 1 else "are"))
+
+    def received_by(self, gid):
+        """{task: the goal it came from} for each task carried into gid."""
+        return {task: giver for task, chain in getattr(self, "chains", {}).items() for giver, to, _ in chain if to == gid}
+
+    def carried_from(self, gid, task, requirement=None):
+        """True when gid carries the task on (any of its requirements, or the one named)."""
+        for giver, _, item in getattr(self, "chains", {}).get(task, []):
+            if giver == gid and (requirement is None or item["requirement"] in (None, requirement)):
+                return True
+        return False
+
+    def accomplished_tasks(self):
+        """v18.5 (K6): a goal is accomplished only when each of its tasks, and each it received, is done or carried on
+        (`carried forward::`)."""
+        for gid, g in sorted(self.goals.items()):
+            if g["state"] != "accomplished":
+                continue
+            got = self.received_by(gid)
+            mine = sorted(tid for tid, t in self.tasks.items() if t["goal"] == gid)
+            undone = ["%s%s" % (tid, " (received from %s)" % got[tid] if tid in got else "")
+                      for tid in mine + sorted(set(got) - set(mine))
+                      if tid in self.tasks and self.tasks[tid]["state"] != "done" and not self.carried_from(gid, tid)]
+            if undone:
+                note = self.notes[self.board_rel[gid]]
+                self.fail(note.rel, note.key_line("state"), "board.accomplished",
+                          "is accomplished while %s %s not done: carry each to the goal that receives it "
+                          "(`carried forward:: [[<task>]] - <why>`) or keep the goal open"
+                          % (", ".join(undone), "is" if len(undone) == 1 else "are"))
 
     def owner_runs(self):
         """v17.6 (K4): a goal is accomplished only when no requirement of it or its tasks waits on the owner (`owner run`
@@ -419,8 +508,9 @@ class Check:
         for gid, g in sorted(self.goals.items()):
             if g["state"] != "accomplished":
                 continue
-            ids = [gid] + sorted(tid for tid, t in self.tasks.items() if t["goal"] == gid)
-            waiting = sorted(r for i in ids for r, row in (rows.get(i) or {}).items() if row.get("result") == "owner run")
+            ids = [gid] + sorted(set(tid for tid, t in self.tasks.items() if t["goal"] == gid) | set(self.received_by(gid)))
+            waiting = sorted(r for i in ids for r, row in (rows.get(i) or {}).items() if row.get("result") == "owner run"
+                             and not self.carried_from(gid, i, r))          # v18.5 (K6): a carried row waits elsewhere
             if waiting:
                 note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("state"), "board.owner_run",
@@ -1136,6 +1226,25 @@ class Readiness:
                 self.fail(rel, 0, "ready.listed", "the review leaves out the contract %s" % name)
 
 
+def receives(config, goal):
+    """v18.5 (K6): what a goal receives, carried from the goal before: [{task, from, requirement, why}]."""
+    c = Check(config)
+    c.read()
+    c.board()
+    out = []
+    for task, chain in sorted(getattr(c, "chains", {}).items()):
+        for giver, to, item in chain:
+            if to == goal:
+                out.append({"task": task, "from": giver, "requirement": item["requirement"], "why": item["why"]})
+    return out
+
+
+def provisional_list(config):
+    """v18.5 (K1): {design session: [line]}, the provisional decisions each is to confirm: the vault's day's letter."""
+    import provisional
+    return provisional.day_list(config.vault_dir)
+
+
 def ready(config, goal, overrides=None):
     """-> the failures of `factory check vault --ready <goal>`; empty when the goal may open. overrides: {rel: text},
     the notes as a write would leave them (the write fence's gate on the vault's opening of a goal)."""
@@ -1143,7 +1252,7 @@ def ready(config, goal, overrides=None):
 
 
 USAGE = ("usage: factory check vault [path ...] [--json]\n       factory check vault --ready <goal> [--json]\n"
-         "       factory check vault --misses <goal>\n       factory check [mail]")
+         "       factory check vault --misses <goal>\n       factory check vault --provisional\n       factory check [mail]")
 
 
 def check_mail(config):
@@ -1209,9 +1318,18 @@ def main(argv, out=sys.stdout, err=sys.stderr):
     import factory_config
     if argv in ([], ["mail"]):          # v17.4 (K1): a bare check reads the agents' pages too
         return main_mail(out, err, pages=argv == [])
-    if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready", "--misses") for a in argv[1:]):
+    if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready", "--misses", "--provisional") for a in argv[1:]):
         print(USAGE, file=err)
         return 2
+    if argv[1:] == ["--provisional"]:         # v18.5 (K1): each design session's list for the vault's day's letter
+        try:
+            config = factory_config.load()
+        except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
+            print("factory check vault: cannot read the factory's settings: %s" % problem, file=err)
+            return 2
+        for session, lines in sorted(provisional_list(config).items()):
+            out.write("## %s\n%s\n" % (session, "\n".join(lines)))
+        return 0
     if "--misses" in argv:                    # v17.1 (K1): one goal's ## Misses, built from its notes
         rest = [a for a in argv[1:] if a != "--misses"]
         if argv.count("--misses") != 1 or len(rest) != 1 or not vn.ID_RE.fullmatch(rest[0]):
@@ -1240,13 +1358,17 @@ def main(argv, out=sys.stdout, err=sys.stderr):
         return 2
     if goal is not None:
         failures = ready(config, goal)
+        got = receives(config, goal)               # v18.5 (K6): what the goal receives, carried from the goal before
         if as_json:
-            json.dump({"vault": config.vault_dir, "ready": goal, "ok": not failures, "failures": failures}, out, indent=1,
-                      ensure_ascii=False)
+            json.dump({"vault": config.vault_dir, "ready": goal, "ok": not failures, "failures": failures,
+                       "receives": got}, out, indent=1, ensure_ascii=False)
             out.write("\n")
         else:
             for f in failures:
                 out.write("%(path)s:%(line)d: %(rule)s: %(found)s\n" % f)
+            for r in got:
+                out.write("%s receives %s%s from %s: %s\n" % (goal, r["task"], " (`%s`)" % r["requirement"]
+                                                             if r["requirement"] else "", r["from"], shown(r["why"])))
             out.write("%s is ready\n" % goal if not failures else "%s is not ready: %d failure%s\n"
                       % (goal, len(failures), "" if len(failures) == 1 else "s"))
         return 1 if failures else 0

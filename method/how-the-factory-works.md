@@ -81,6 +81,15 @@ irreversible. A spec that contradicts the code or itself.**
 **Write one letter to the vault with the options and your default, then take your next job. Do not wait.**
 It carries what is the owner's to him; no agent but the vault writes to the owner.
 
+**A trade with an order held** (v18.5; a page's rules, which no hook can see):
+
+1. **Ask first.** On taking an order, list what it needs from anyone else, every run and every question, and file
+   them together before writing anything. Then start the part that needs none of them.
+2. **Park clean.** A held order leaves the repository's tree clean, so the next order starts on a clean tree. Its
+   unfinished work stays where your own way of working keeps it apart, and the handoff note says where it stopped.
+3. **Never wait on a hold with a free order in hand.** The kit names your next free order when one is held. An
+   order whose hold has lifted comes before starting a new one.
+
 ## Refusing a job
 
 **Allowed: one letter to the vault saying why, then take the next job.** A refusal never goes back to the

@@ -148,6 +148,21 @@
     return ul;
   }
 
+  function defaultsNode(d) {                    // v18.5 (K2)
+    var rows = D.defaultsRows(d);
+    if (!rows.length) return el("p", "dz-note", "No provisional decision yet.");
+    var t = append(el("table", "dz-table"), [append(el("thead"), [append(el("tr"), [el("th", null, "Goal"),
+      el("th", null, "Kind"), el("th", null, "Made"), el("th", null, "Confirmed"), el("th", null, "Overturned"),
+      el("th", null, "Median to an answer")])])]);
+    var tb = el("tbody");
+    rows.forEach(function (r) {
+      tb.appendChild(append(el("tr"), [el("td", null, r.goal), el("td", null, r.kind), el("td", "dz-num", String(r.made)),
+        el("td", "dz-num", String(r.confirmed)), el("td", "dz-num", String(r.overturned)), el("td", "dz-num", r.median)]));
+    });
+    t.appendChild(tb);
+    return append(el("div", "dz-scroll"), [t]);
+  }
+
   function nextNode(d) {
     var n = D.nextView(d);
     if (!n) return el("p", "dz-note", "No goal planned after this one.");
@@ -164,7 +179,8 @@
     if (!S.doc) { b.appendChild(el("p", "dz-note", "Reading the design notes…")); return; }
     var d = S.doc;
     append(b, [headNode(d), section("Phases", [phasesNode(d)]), section("By kind", [kindsNode(d)]),
-      section("Open questions", [openNode(d)]), section("Next goal", [nextNode(d)]),
+      section("Open questions", [openNode(d)]), section("Defaults against rulings", [defaultsNode(d)]),
+      section("Next goal", [nextNode(d)]),
       S.state === "fail" ? el("p", "dz-note bad", "Refresh failed: " + S.error + " (showing the last read)") : null]);
   }
 

@@ -1905,16 +1905,16 @@
     attr(m.fU, "aria-pressed", mailFilter === "unhandled");
     attr(m.fA, "aria-pressed", mailFilter === "all");
     mailSel = L.resolveSelection(snap.mail, mailFilter, mailSel); // pinned: a new arrival does not steal it
-    var nodes = v.items.map(function (it) {
+    var nodes = v.rows.map(function (it) {      // v18.5 (K5): a flood is one row with its count
       var id = it.msg.id, o = m.items[id];
       if (!o) {
         o = m.items[id] = { btn: el("button", "item"), from: el("span", "from"), age: el("span", "age"),
-          subj: el("span", "subj"), tag: el("span", "tag"), tagT: el("span"), owd: el("span", "owd"),
+          subj: el("span", "subj"), n: el("span", "fold"), tag: el("span", "tag"), tagT: el("span"), owd: el("span", "owd"),
           chip: el("span", "tchip", L.taskOf(id) || "") };
         o.chip.hidden = !L.taskOf(id);       // v11: the task the letter's name carries; the reader links it to the Board
         attr(o.btn, "type", "button");
         append(o.tag, [o.tagT, o.owd]);
-        append(o.btn, [o.from, o.age, o.subj, o.chip, o.tag]);
+        append(o.btn, [o.from, o.age, o.subj, o.n, o.chip, o.tag]);
         o.btn.addEventListener("click", function () { selectMail(id); });
       }
       setCls(o.btn, "item" + (id === mailSel ? " on" : "") + (it.old ? " old" : "") + (it.msg.handled ? " done" : ""));
@@ -1922,6 +1922,8 @@
       setText(o.from, it.msg.from_name || it.msg.from);
       setText(o.age, it.ageText);
       setText(o.subj, it.msg.subject);
+      setText(o.n, it.count > 1 ? "\u00d7" + it.count : "");
+      setShow(o.n, it.count > 1);
       setText(o.tagT, it.tagText);
       var owes = it.msg.asks === true && !it.msg.handled;          // item 7 §8.7
       setText(o.owd, owes ? (it.tagText ? " \u00b7 " : "") + "reply owed" : "");

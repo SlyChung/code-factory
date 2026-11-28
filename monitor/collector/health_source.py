@@ -908,7 +908,7 @@ class HealthSource:
     def floor_now(self):
         """v18.2 (K4): the floor, read at each request from <tools_dir>/floor through the kit's own reader
         (bin/floor.health_at): the stuck orders, the pass's daily counts and its findings. Names and times only."""
-        empty = {"stuck": [], "days": [], "findings": []}
+        empty = {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "days": [], "findings": []}
         where = getattr(site.SITE, "floor", None)
         if not where:
             return empty
@@ -933,6 +933,35 @@ class HealthSource:
         try:
             import standing
             return standing.health_at(where["dir"], where["ran"], where["watch"], self._now().timestamp())
+        except Exception:
+            return []
+
+    def provisional_now(self):
+        """v18.5 (K1): the provisional decisions not yet confirmed, and the age of the oldest (bin/provisional.py)."""
+        if not self.vault:
+            return None
+        kit_bin = os.path.join(site.KIT, "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        try:
+            import provisional
+            return provisional.health_at(self.vault, self._now().timestamp())
+        except Exception:
+            return None
+
+    def permissions_now(self):
+        """v18.5 (K4): a refused or waiting session, through the kit's own reader (bin/permstops.health_at): one line
+        per agent, the refusals today and the last one's time, a session waiting at a permission prompt and since
+        when. Names and times only."""
+        where = getattr(site.SITE, "permissions", None)
+        if not where:
+            return []
+        kit_bin = os.path.join(site.KIT, "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        try:
+            import permstops
+            return permstops.health_at(where["refusals"], where["prompts"], self._now().timestamp())
         except Exception:
             return []
 
@@ -1239,6 +1268,8 @@ class HealthSource:
         out["watch"] = self.watch_now()
         out["floor"] = self.floor_now()
         out["standing"] = self.standing_now()      # v18.4 (K1, A2)
+        out["permissions"] = self.permissions_now()   # v18.5 (K4)
+        out["provisional"] = self.provisional_now()   # v18.5 (K1)
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
             out["failing"] = list(self.failing()) if self.failing else []
         except Exception:

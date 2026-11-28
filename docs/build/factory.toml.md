@@ -268,6 +268,12 @@ that has passed. The history database keeps everything by default; the ledger (t
 or subagent per minute per activity) is never pruned by `history_retention_days`. The collector's
 `--history-retention-days` flag overrides the setting.
 
+## `[questions]` (v18.5)
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `provisional` | true | A question that states its default (`default::`) and what undoes it (`undo::`) is settled at once by the vault's provisional decision, and its task goes on; a design session confirms or overturns it (`method/working-with-the-owner.md`). Nothing proceeds because time passed. False: every question waits for its answer as before, and `factory check vault` refuses a provisional decision. |
+
 ## `[runs]` (the run console, v16.3)
 
 | Key | Default | Notes |

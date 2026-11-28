@@ -95,8 +95,8 @@ itself, not a summary.** It also states:
 
 **When a step needs a command you are not allowed to run (CI, an install, anything as root), file a run
 request; never a script.** **One request is one related set of lines with one purpose;** two jobs are two
-requests. Fill every field, its `batch:` included, put the task ID in the filename, and **tell the
-orchestrator the order is held on it.** The result comes back to you as a letter.
+requests. Fill every field, its `batch:` included, and **put the task ID and the order's number in the
+filename:** the kit reads the hold from it. The result comes back to you as a letter.
 **To change a waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one;** tell
 the orchestrator the new number. **Steps that must run in order are separate requests, each naming the one before it
 in `after:`;** an order is never left to a letter, and two purposes are never one request. **Several requests of
@@ -106,8 +106,8 @@ append `withdrawn: <reason>` with the Edit tool.
 ## When you're blocked
 
 **A question that holds an order goes to whoever owns the answer:** the vault for the spec, another trade
-for its code, the vault for anything only the owner decides: it carries it to him. Put the task ID in the filename, and **tell
-the orchestrator the order is held.**
+for its code, the vault for anything only the owner decides: it carries it to him. **Put the task ID and the order's
+number in the filename.**
 
 ## What you do not do
 

@@ -108,8 +108,25 @@ def number_of(text):
     return int(m.group(1)) if m else None
 
 
+def order_key(value):
+    """One reading of an order's number, shared by the record and every reader (the review of #39): the number, as an
+    int or a string, or "wo-<n>" in any case, all read as "wo-<n>". None when it is none of these."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return "wo-%d" % value if value > 0 else None
+    text = str(value).strip().lower()
+    if text.isdigit():
+        return "wo-%d" % int(text) if int(text) > 0 else None
+    n = number_of(text)
+    return "wo-%d" % n if n else None
+
+
 def waits_on(config, order):
-    """Whom an order at its stage waits on: the trade, the inspector, or nobody once its code is done."""
+    """Whom an order at its stage waits on: the trade, the inspector, or nobody once its code is done. v18.5 (K9): a
+    held order waits on whoever holds it: the owner, or the reader of the letter it waits on."""
+    if order.get("held") and order["stage"] not in ("code done", WITHDRAWN):
+        return order["held"]["who"]
     if order["stage"] == "tests with the inspector":
         return config.inspector
     if order["stage"] in ("code done", WITHDRAWN):
@@ -487,6 +504,12 @@ def floor_pass(config, now, poke=None):
     out += stall_pass(config, now, poke)                              # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
     out += holds_pass(config, now)                                    # K3: held and released, the Board's reading
+    out += free_order_pass(config, now, poke)                         # v18.5 (K10): a held order's trade, its next
+    try:
+        out += idle_pass(config, now)                                 # v18.5 (K12): a trade idle with a free order
+    except Exception:                                                 # a measure: the pass goes on without it
+        pass
+    out += overturned_pass(config, now)                               # v18.5 (K1): an overturned default's task, again
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
     clear_findings(config)                                            # #35 (item 10): until the cause is gone
     return out
@@ -704,10 +727,45 @@ def task_rank(props):
         return float("inf")
 
 
+def carried_home(config):
+    """v18.5 (K6): {task: the goal it was carried to last}, from the goals' `carried forward::` lines (the receiver is
+    the line's `to`; else the task's own goal when it is another goal's task; else the one goal whose after: names the
+    giver). A line that names no receiver carries nothing."""
+    import vaultnotes
+    goals = {}
+    base = os.path.join(config.vault_dir, "Board", "Goals")
+    for d, _, files in os.walk(base):
+        for f in files:
+            if not f.endswith(".md"):
+                continue
+            try:
+                with open(os.path.join(d, f), encoding="utf-8") as h:
+                    props, body = vaultnotes.front_matter(h.read())
+                after = [vaultnotes.board_id(a) for a in props.get("after", [])]
+            except (OSError, vaultnotes.Malformed):
+                continue
+            goals[f[:-3]] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
+    # the review of #39: a line naming another goal's task carries it into that goal, where it already lives
+    names = {item["task"] for g in goals.values() for item in g["carried"]}
+    task_goal = {}
+    for task in names:
+        goal = task_props(config, task).get("goal")
+        if goal:
+            task_goal[task] = vaultnotes.board_id(goal)
+    out = {}
+    for task, chain in vaultnotes.carried_chain(goals, task_goal).items():
+        last = [to for _, to, _ in chain if to]
+        if last:
+            out[task] = last[-1]
+    return out
+
+
 def board_tasks(config):
-    """Every task note but the vault's own chores: [(rank, task, state, its goal's state)]."""
+    """Every task note but the vault's own chores: [(rank, task, state, its goal's state)]. v18.5 (K6): a carried
+    task is its receiving goal's, and comes before that goal's own tasks."""
     import vaultnotes
     out, goals = [], {}
+    carried = carried_home(config)
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in files:
@@ -718,10 +776,11 @@ def board_tasks(config):
             if props.get("component") == "vault":
                 continue
             goal = vaultnotes.board_id(props["goal"]) if props.get("goal") else None
+            goal = carried.get(task, goal)
             if goal not in goals:
                 goals[goal] = goal_state(config, goal) if goal else None
             out.append((task_rank(props), task, task_state(config, task), goals[goal]))
-    return sorted(out)
+    return sorted(out, key=lambda r: (r[1] not in carried, r[0], r[1]))
 
 
 def next_open_task(config, now=None):
@@ -913,10 +972,14 @@ def counted(config, kind, name, now):
 
 
 def stalled_for(stall_hours, order, now):
-    """How many whole stall_hours windows an order has waited at its stage; 0 for one that waits on nobody."""
-    if order.get("stage") not in STAGES or order["stage"] == "code done" or not order.get("waits_on"):
+    """How many whole stall_hours windows an order has waited at its stage; 0 for one that waits on nobody, or one
+    held (v18.5, K9: a held order's stall is never its trade's). The clock runs from the stage's move, or from the
+    hold's release when that is later."""
+    if order.get("stage") not in STAGES or order["stage"] == "code done" or not order.get("waits_on") \
+            or order.get("held"):
         return 0
-    since = order.get("moved_at")
+    since = max([t for t in (order.get("moved_at"), order.get("stall_from")) if isinstance(t, (int, float))] or [None],
+                key=lambda t: t or 0)
     if not isinstance(since, (int, float)):
         return 0
     return max(0, int((now - since) // (float(stall_hours) * 3600)))
@@ -984,7 +1047,8 @@ def health(config, now):
 
 def health_at(where, stall_hours, tz, now):
     """What Health shows of the floor, read from its folder (the collector has no factory config): {stuck: the orders
-    two windows or more at one stage, oldest first, [{order, task, stage, waits_on, since}]; days: [{d, acted, left,
+    two windows or more at one stage, oldest first, [{order, task, stage, waits_on, since}]; held (v18.5, K9): the
+    orders held, [{order, task, stage, on, who, since}]; days: [{d, acted, left,
     stalled}]; findings: [{letter, what, since}], what the pass could not decide}. Names and times only."""
     import datetime
     iso = lambda t: datetime.datetime.fromtimestamp(t, tz).replace(microsecond=0).isoformat()  # noqa: E731
@@ -999,6 +1063,9 @@ def health_at(where, stall_hours, tz, now):
     stuck = [{"order": n, "task": o.get("task"), "stage": o["stage"], "waits_on": o["waits_on"], "since": iso(o["moved_at"]),
               "_t": o["moved_at"]} for n, o in recorded.items() if isinstance(o, dict) and stalled_for(stall_hours, o, now) >= 2]
     stuck.sort(key=lambda r: (r.pop("_t"), r["order"]))
+    held = [{"order": n, "task": o.get("task"), "stage": o.get("stage"), "on": o["held"].get("on"),
+             "who": o["held"].get("who"), "since": iso(o["held"]["since"]) if isinstance(o["held"].get("since"), (int, float))
+             else None} for n, o in sorted(recorded.items()) if isinstance(o, dict) and isinstance(o.get("held"), dict)]
     days = {}
     try:
         with open(os.path.join(where, "floor.jsonl"), encoding="utf-8") as h:
@@ -1014,7 +1081,14 @@ def health_at(where, stall_hours, tz, now):
     except OSError:
         pass
     found = load("findings.json", [])
-    return {"stuck": stuck, "days": [days[d] for d in sorted(days)],
+    idle_free = []                                    # v18.5 (K12): a trade idle past stall_hours with a free order
+    for trade, st in sorted((load("orders.json", {}).get("idle_free") or {}).items()):
+        if isinstance(st, dict) and isinstance(st.get("since"), (int, float)) and now - st["since"] > stall_hours * 3600:
+            idle_free.append({"trade": trade, "free": st.get("free"), "hours": int((now - st["since"]) // 3600)})
+    today = datetime.datetime.fromtimestamp(now, tz).date().isoformat()
+    trades_today = {t: d[today] for t, d in trade_numbers_at(where, tz, now).items() if today in d}
+    return {"stuck": stuck, "held": held, "idle_free": idle_free, "trades_today": trades_today,             # v18.5
+            "days": [days[d] for d in sorted(days)],
             "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"])}
                          for f in (found if isinstance(found, list) else [])
                          if isinstance(f, dict) and isinstance(f.get("t"), (int, float))]}
@@ -1096,10 +1170,50 @@ def today_mmdd(config, now):
     return datetime.datetime.fromtimestamp(now, tz).strftime("%m-%d")
 
 
-def queue_write(config, task, now, **change):
-    """A change of a task note, queued: written by apply_writes, in order, when the note is clean."""
+def queue_write(config, task, now, on=None, **change):
+    """A change of a task note, queued: written by apply_writes, in order, when the note is clean. v18.5 (K7): a change
+    of state is a `task` line in the log, with its time, and a hold with whom it waits on (on: hold_kinds)."""
     with Locked(config) as data:
         data.setdefault("task_writes", []).append(dict(change, task=task, since=now))
+    if change.get("state"):
+        entry = {"kind": "task", "task": task, "state": change["state"], "t": now}
+        if on is not None:
+            entry["on"] = list(on)
+        log(config, entry)
+
+
+def overturned_pass(config, now):
+    """v18.5 (K1): a provisional decision a design session overturned: each task its questions name that is done or
+    proposed done is opened again for the rework, once a decision. -> [(task, "open")]"""
+    import provisional
+    out = []
+    try:
+        found = [d for d in provisional.read(config.vault_dir)["decisions"].values() if d["provisional"] == "overturned"]
+    except Exception:
+        return out
+    with Locked(config) as data:
+        seen = set(data.get("overturned") or [])
+        data["overturned"] = sorted(seen | {d["title"] for d in found})
+    for d in found:
+        if d["title"] in seen:
+            continue
+        for task in d["tasks"]:
+            if task_state(config, task) in ("done", "proposed done"):
+                queue_write(config, task, now, state="open", log="%s open: %s overturned" % (today_mmdd(config, now),
+                                                                                                d["title"][:6]))
+                out.append((task, "open"))
+    return out
+
+
+def hold_kinds(found):
+    """v18.5 (K7): whom a task's holds wait on, in order, once each: owner (a letter to the owner, a run request),
+    design (a letter to a design session), agent (a letter to another agent)."""
+    out = []
+    for h in found:
+        k = "owner" if h.get("kind") == "you" else "design" if h.get("design") else "agent"
+        if k not in out:
+            out.append(k)
+    return out
 
 
 def apply_writes(config, now):
@@ -1264,6 +1378,7 @@ def opens_pass(config, now):
     cannot find) leaves the row to the vault (OPEN.md)."""
     import vaultnotes
     out = []
+    carried = carried_home(config)              # v18.5 (K6): a carried task opens when its receiving goal is working
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in sorted(files):
@@ -1275,12 +1390,188 @@ def opens_pass(config, now):
             props = task_props(config, task)
             if props.get("after") or not props.get("goal") or props.get("component") == "vault":   # a chore: the vault's
                 continue
-            if goal_state(config, vaultnotes.board_id(props["goal"])) != "working":
+            if goal_state(config, carried.get(task, vaultnotes.board_id(props["goal"]))) != "working":
                 continue
             waits = [vaultnotes.board_id(w) for w in props.get("waits_for") or []]
             if all(task_path(config, w) and task_props(config, w).get("state") == "done" for w in waits):
                 queue_write(config, task, now, state="open", log="%s open" % today_mmdd(config, now))
                 out.append((task, "open"))
+    return out
+
+
+def work_package(config, box, name):
+    """True when the letter at <mail>/<box>/<name> asks for a work package (its header block only, never its body), as
+    taskholds.for_state reads it. A header that cannot be read is not one: it stays a hold, no release on a guess."""
+    if not (box and name):
+        return False
+    collector = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "monitor", "collector")
+    if collector not in sys.path:
+        sys.path.insert(0, collector)
+    import letters_source
+    got = letters_source.read_headers(os.path.join(config.correspondence, box, name), labels=("asking for",)) or {}
+    return any(v.strip().lower().startswith("a work package") for v in got.get("asking for") or [])
+
+
+def held_orders_pass(config, now, owed, waiting):
+    """v18.5 (K9): an order named by a waiting run request, or by a letter owed a reply (its name's `wo-<n>`), is held,
+    on the owner (a run request; a letter to the owner), a design session or an agent (the letter's reader). Its stage
+    does not change. When the hold lifts it waits on its trade again and its stall clock starts fresh. A hold naming
+    only its task holds no order. -> [(order, "held on <who>" | "released")]"""
+    roster = set(config.agents)
+    trades = {order_key(n): o.get("trade") for n, o in orders(config).items()}
+    holds = {}
+    for r in waiting:
+        key = order_key(r.get("wo"))
+        if key:
+            holds.setdefault(key, {"on": "owner", "who": "owner"})
+    for o in owed:
+        key, box = order_key(o.get("wo")), o.get("box")
+        # the review of #39: a hold is a letter the order's trade waits on someone else to answer; never a letter in
+        # the trade's own mailbox (its work order among them), and never a work package wherever it lies
+        if not key or box == trades.get(key) or work_package(config, box, o.get("name")):
+            continue
+        kind = "owner" if box == config.owner_mailbox else "agent" if box in roster else "design"
+        holds.setdefault(key, {"on": kind, "who": "owner" if kind == "owner" else box})
+    out, entries = [], []
+    with Locked(config) as data:
+        for number, o in data["orders"].items():
+            want = holds.get(order_key(number)) if o["stage"] not in ("code done", WITHDRAWN) else None
+            have = o.get("held")
+            if want and (not have or (have["on"], have["who"]) != (want["on"], want["who"])):
+                o["held"] = dict(want, since=(have or {}).get("since", now))      # a new holder: told afresh
+                o["waits_on"] = waits_on(config, o)
+                entries.append({"kind": "held", "order": number, "on": want["on"], "t": now})
+                out.append((number, "held on %s" % want["who"]))
+            elif not want and have:
+                del o["held"]
+                o["stall_from"] = now
+                o["waits_on"] = waits_on(config, o)
+                entries.append({"kind": "released", "order": number, "t": now})
+                out.append((number, "released"))
+    for e in entries:
+        log(config, e)
+    return out
+
+
+FREE_STAGES = ("tests out", "tests returned", "code out")       # the stages that are the trade's to move
+
+
+def free_order_pass(config, now, poke=None, gate_shut=None):
+    """v18.5 (K10): an order held while its trade has another that is free (dispatched to it, at a stage that is the
+    trade's to move, not held, not stopped by the kit): one fixed line to the trade naming the free one, once per hold,
+    never while the usage gate is shut; by the poke's usual rules for a session busy or down. No free order: nothing
+    is said. -> [(order, "told of <free>")]"""
+    if gate_shut is None:
+        import fleetwatch
+        gate_shut = lambda: fleetwatch.gate_is_shut(config, now)    # noqa: E731
+    recorded = orders(config)
+    out = []
+    for number, o in sorted(recorded.items(), key=lambda kv: (number_of(kv[0]) or 0)):
+        held = o.get("held")
+        if not held or held.get("told") or o["stage"] in ("code done", WITHDRAWN):
+            continue
+        free = [n for n, f in sorted(recorded.items(), key=lambda kv: (number_of(kv[0]) or 0))
+                if n != number and f.get("trade") == o.get("trade") and f.get("stage") in FREE_STAGES
+                and not f.get("held") and not f.get("kit_stopped")]
+        if not free or gate_shut():
+            continue
+        line = "%s (%s) is held on %s; %s (%s) is free: take it up" % (
+            number, o["task"], "the owner" if held["who"] == "owner" else held["who"], free[0], recorded[free[0]]["task"])
+        if poke is not None:
+            poke(o["trade"], line)
+        else:
+            import fleetagent
+            fleetagent.poke(config, o["trade"], None, None, line=line)
+        with Locked(config) as data:
+            if data["orders"].get(number, {}).get("held"):
+                data["orders"][number]["held"]["told"] = free[0]
+        log(config, {"kind": "free", "order": number, "free": free[0], "trade": o["trade"], "t": now})
+        out.append((number, "told of %s" % free[0]))
+    return out
+
+
+def free_orders(recorded, trade):
+    """The trade's free orders (K10's: dispatched to it, at a stage that is its to move, not held, not stopped), by
+    number."""
+    return [n for n, f in sorted(recorded.items(), key=lambda kv: (number_of(kv[0]) or 0))
+            if f.get("trade") == trade and f.get("stage") in FREE_STAGES and not f.get("held") and not f.get("kit_stopped")]
+
+
+def idle_pass(config, now, lanes=None):
+    """v18.5 (K12): each trade idle while it has a free order: since when, kept in the record (`idle_free`), and each
+    such stretch a line in the log when it ends ({trade, from, to}). Idle as the watcher reads it (no tool call for
+    its mail-idle minutes, or no lane at all). -> [(trade, "idle with <order>" | "busy again")]"""
+    import fleetwatch
+    if lanes is None:
+        import fleetfresh
+        lanes = fleetfresh.read_lanes(config, now)
+    recorded = orders(config)
+    out, ended = [], []
+    with Locked(config) as data:
+        state = data.setdefault("idle_free", {})
+        for stem, a in config.agents.items():
+            if a["type"] != "trade":
+                continue
+            free = free_orders(recorded, stem)
+            lane = lanes.get(stem)
+            idle = free and (lane is None or lane.get("state") != "working") and fleetwatch.idle(lane, now)
+            if idle and stem not in state:
+                state[stem] = {"since": now, "free": free[0]}
+                out.append((stem, "idle with %s" % free[0]))
+            elif not idle and stem in state:
+                ended.append({"kind": "idle_free", "trade": stem, "from": state[stem]["since"], "to": now, "t": now})
+                del state[stem]
+                out.append((stem, "busy again"))
+    for e in ended:
+        log(config, e)
+    return out
+
+
+def trade_numbers_at(where, tz, now):
+    """v18.5 (K12): per trade, per day: {idle_free_hours, holds_first_hour, holds_later}, from the floor's log (and the
+    stretch still open in its record, to now). A hold counts in its order's first hour when it was filed within an
+    hour of the order reaching its trade (tests out). Counts and times only."""
+    import datetime
+    day = lambda t: datetime.datetime.fromtimestamp(t, tz).date().isoformat()    # noqa: E731
+    out = {}
+
+    def row(trade, d):
+        return out.setdefault(trade, {}).setdefault(d, {"idle_free_hours": 0.0, "holds_first_hour": 0, "holds_later": 0})
+    entries = []
+    try:
+        with open(os.path.join(where, "floor.jsonl"), encoding="utf-8") as h:
+            for line in h:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(e, dict) and isinstance(e.get("t"), (int, float)):
+                    entries.append(e)
+    except OSError:
+        pass
+    trade_of = {e["order"]: e.get("trade") for e in entries if e.get("kind") == "issue" and e.get("order")}
+    out_at = {}
+    for e in entries:
+        if e.get("kind") == "move" and e.get("to") == "tests out":
+            out_at.setdefault(e.get("order"), e["t"])
+    for e in entries:
+        if e.get("kind") == "idle_free" and isinstance(e.get("from"), (int, float)) and e.get("trade"):
+            row(e["trade"], day(e["from"]))["idle_free_hours"] += (e.get("to", e["t"]) - e["from"]) / 3600.0
+        elif e.get("kind") == "held" and trade_of.get(e.get("order")):
+            first = out_at.get(e["order"])
+            key = "holds_first_hour" if first is not None and e["t"] - first <= 3600 else "holds_later"
+            row(trade_of[e["order"]], day(e["t"]))[key] += 1
+    try:
+        with open(os.path.join(where, "orders.json"), encoding="utf-8") as h:
+            open_ = json.load(h).get("idle_free") or {}
+    except (OSError, ValueError, AttributeError):
+        open_ = {}
+    for trade, st in open_.items():
+        if isinstance(st, dict) and isinstance(st.get("since"), (int, float)) and now > st["since"]:
+            row(trade, day(st["since"]))["idle_free_hours"] += (now - st["since"]) / 3600.0
+    for days in out.values():
+        for r in days.values():
+            r["idle_free_hours"] = round(r["idle_free_hours"], 2)
     return out
 
 
@@ -1300,7 +1591,7 @@ def holds_pass(config, now):
     if read(config).get("holds_unread"):
         with Locked(config) as data:
             data["holds_unread"] = False
-    out = []
+    out = held_orders_pass(config, now, owed, waiting)              # v18.5 (K9): which order is held, and on whom
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in files:
@@ -1317,6 +1608,7 @@ def holds_pass(config, now):
             want = "held" if links else "claimed"
             if want != state or links != have:
                 what = ("held on %s" % ", ".join(l.strip("[]") for l in links)) if links else "released"
-                queue_write(config, task, now, state=want, holds=links, log="%s %s" % (today_mmdd(config, now), what))
+                queue_write(config, task, now, state=want, holds=links, on=hold_kinds(taskholds.for_state(
+                    found, config.correspondence)) if links else None, log="%s %s" % (today_mmdd(config, now), what))
                 out.append((task, want))
     return out
