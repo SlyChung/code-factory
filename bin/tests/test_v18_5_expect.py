@@ -73,6 +73,41 @@ class Expect(T.Console):
         self.assertEqual((code, self.verdict(rid)), (0, "**Verdict:** ran, exit 0"))
 
 
+class TheBound(unittest.TestCase):
+    """The review of #39, item 3: a pattern whose match does not finish within a fixed short time is a miss, said as
+    such; it can never hold the runner (a rerun window runs it in the watcher's unasked pass)."""
+
+    def setUp(self):
+        sys.path[:0] = [p for p in (T.BIN, os.path.join(T.KIT, "hooks")) if p not in sys.path]
+
+    def test_a_catastrophic_pattern_on_a_long_line_is_a_miss_within_the_bound(self):
+        import time
+        import fleetruns
+        start = time.monotonic()
+        got = fleetruns.expectation(r"^(a+)+$", "a" * 40 + "b\n")
+        took = time.monotonic() - start
+        self.assertEqual(got[0], False)
+        self.assertIn("did not finish", got[1])
+        self.assertLess(took, fleetruns.EXPECT_SECONDS + 3, "bounded")
+
+    def test_an_ordinary_anchored_pattern_still_passes_and_a_fixed_string_too(self):
+        import fleetruns
+        self.assertEqual(fleetruns.expectation(r"^12 passed in .*$", "collected 12\n12 passed in 0.5s\n")[0], True)
+        self.assertEqual(fleetruns.expectation(r"^13 passed in .*$", "12 passed in 0.5s\n")[0], False)
+        self.assertEqual(fleetruns.expectation("3 passed", "== 3 passed ==\n")[0], True)
+
+
+class TheBoundAtTheRunner(Expect):
+    def test_the_runner_says_the_pattern_did_not_finish(self):
+        rid, code, out = self.run_one("printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\\n'\n", expect="^(a+)+$")
+        self.assertEqual(self.verdict(rid), "**Verdict:** expectation not met (ran, exit 0)")
+        self.assertIn("did not finish", out)
+
+
+for _name in [n for n in dir(Expect) if n.startswith("test_")]:     # its own test, not Expect's again
+    setattr(TheBoundAtTheRunner, _name, None)
+
+
 class TheNumbers(unittest.TestCase):
     """It counts as failed in the numbers (bin/runstats.py) and in a template candidate's history (bin/standing.py)."""
 

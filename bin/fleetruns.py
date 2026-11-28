@@ -494,12 +494,38 @@ def check_expect(fields):
                               "fixed string.")
 
 
+EXPECT_SECONDS = 2          # the review of #39 (item 3): the most a pattern may take over a run's output
+
+# The match runs in a child Python with no site, user or environment paths (-I), so the parent can stop it
+_MATCH = ("import re, sys\n"
+          "rx = re.compile(sys.argv[1])\n"
+          "sys.exit(0 if any(rx.match(l) for l in sys.stdin.read().splitlines()) else 1)\n")
+
+
+def expectation(want, output):
+    """-> (met, why): the output holds want, a pattern (^...$) on any one line or else the fixed string anywhere. A
+    pattern is matched in a child process with EXPECT_SECONDS to finish; one that does not finish, or that cannot be
+    run, is a miss (fails closed), and why says so. A fixed string is looked for here."""
+    if not (want.startswith("^") and want.endswith("$")):
+        return (want in output, None if want in output else "the output does not hold %s" % want)
+    import subprocess
+    try:
+        done = subprocess.run([sys.executable, "-I", "-c", _MATCH, want], input=output, text=True,
+                              capture_output=True, timeout=EXPECT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return (False, "the pattern %s did not finish within %d s over the output" % (want, EXPECT_SECONDS))
+    except OSError as problem:
+        return (False, "the pattern %s could not be matched (%s)" % (want, type(problem).__name__))
+    if done.returncode == 0:
+        return (True, None)
+    if done.returncode == 1:
+        return (False, "the output does not hold %s" % want)
+    return (False, "the pattern %s could not be matched" % want)
+
+
 def expectation_met(want, output):
-    """True when the output holds want: a pattern (^...$) on any one line, else the fixed string anywhere."""
-    if want.startswith("^") and want.endswith("$"):
-        rx = re.compile(want)
-        return any(rx.match(line) for line in output.splitlines())
-    return want in output
+    """True when the output holds want (expectation's verdict alone)."""
+    return expectation(want, output)[0]
 
 
 def request_block(lines):
@@ -1632,9 +1658,10 @@ def execute(config, req, path, shown_print, ran_by=None):
         output = write_output(config, f["output"], "".join(captured))
         print("output written to %s" % output)
     verdict = "ran, exit %d" % code
-    if code == 0 and f.get("expect") and not expectation_met(f["expect"], "".join(captured)):
+    met, why = expectation(f["expect"], "".join(captured)) if code == 0 and f.get("expect") else (True, None)
+    if not met:
         verdict, code = EXPECT_MISS, 1        # v18.5 (K3): exit 0 without what it was run to show is no clean run
-        print(shown("%s: the output does not hold %s" % (EXPECT_MISS, f["expect"])))
+        print(shown("%s: %s" % (EXPECT_MISS, why)))
     dest = close(config, rid, verdict, shown_print, src=claimed, by=ran_by)
     printed = file_result(config, req, verdict, log=log, output=output, ran_by=ran_by)
     note_letters(dest, printed)
