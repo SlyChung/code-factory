@@ -9,7 +9,7 @@ directory and its own mailbox. They coordinate by letters, not by sharing a cont
 | On a building site | In the factory | What it does |
 | --- | --- | --- |
 | **Owner** | you | Sets goals. Decides what can't be undone, what touches your data, what costs money. Signs off each phase. Reads the board, in the vault |
-| **Architect** | a design session (claude.ai, through the mailroom) | Talks a goal through with you, then sends it to the vault with what must be true when it's done |
+| **Architect** | a design session (claude.ai, through the factory's MCP server) | Talks a goal through with you, then sends it to the vault with what must be true when it's done |
 | **Engineer** | the **vault** agent | Writes each decision into the spec, the finished system's manual, and breaks it into goals and tasks with requirements on the board. Never reads the code |
 | **General contractor** | the **orchestrator** | Started by the kit for each task: grounds it against the code and writes its work orders, numbered by the kit, carrying its requirements word for word. The kit then moves each order through its stages, the tests first and the code after, and chases what stalls |
 | **Trades** | one agent per crew: the repositories it answers for, one or several | Build what they're sent through four subagents (test-maker, implementation, review, triage), answer each other's questions directly |
@@ -52,10 +52,10 @@ sender **pokes** the recipient: one line typed into its tmux session, so it read
 - **The page caps.** A pre-commit check keeps every page an agent loads at session start under its word cap.
 - **Your data stays yours.** No agent reads your data folder, and `fleet-seal` makes chosen files there
   append-only.
-- **The monitor and the mailroom listen on loopback.** The monitor binds `monitor.bind` in `factory.toml`
-  (default `127.0.0.1`), and its login token is made at each start and printed once, never stored. The mailroom
-  binds `host` in its `mailroom.json` (default `127.0.0.1`) and will not start without your own
-  `MAILROOM_SECRET`, 24 or more URL-safe characters; there is no default. Reaching either from another machine
+- **The monitor and the MCP server listen on loopback.** The monitor binds `monitor.bind` in `factory.toml`
+  (default `127.0.0.1`), and its login token is made at each start and printed once, never stored. The MCP server
+  binds `[mcp] host` in `factory.toml` (default `127.0.0.1`) and will not start without your own
+  `FACTORY_MCP_SECRET`, 24 or more URL-safe characters; there is no default. Reaching either from another machine
   is your choice and your setting (`monitor.public_host`, `public_hosts`).
 
 ## Your controls
@@ -70,7 +70,7 @@ sender **pokes** the recipient: one line typed into its tmux session, so it read
 | Install a repository's cron jobs or services | `factory apply <repo>` |
 | Make repositories, swap a rebuilt environment, seal data | `factory repo-new`, `factory env-promote`, `fleet-seal` |
 | Watch the factory | the monitor (`monitor/README.md`) |
-| Talk to it from a chat window | the mailroom (`mailroom/README.md`) |
+| Talk to it from a chat window | the factory's MCP server (`factory_mcp/README.md`) |
 
 `install.sh` puts `factory` on your PATH. Every one of these refuses to run inside a Claude Code session:
 they're yours alone. Every one prints what it will do and changes nothing without `--apply` or a `y`.

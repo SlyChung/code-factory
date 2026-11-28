@@ -3,13 +3,13 @@
 The kit's safety rests on a few parts: the write fence and the read hook that keep each agent in its lane
 (`hooks/write_fence/`, `hooks/read_fence/`, and the dispatcher that runs them, `hooks/dispatch/`), the other hooks
 in `hooks/`, the run console that shows the owner each command before it runs (`bin/fleetruns.py`,
-`bin/fleetconsole.py`), and the dashboard, which can file and answer the owner's mail (`monitor/`). The mailroom
-(`mailroom/`) serves a factory's mail to a chat session.
+`bin/fleetconsole.py`), and the dashboard, which can file and answer the owner's mail (`monitor/`). The factory's MCP server
+(`factory_mcp/`) serves a factory's mail to a chat session.
 
 ## Reporting a weakness
 
 If you find a way past the fence or the hooks, a way to make the console or a factory run something its owner did
-not approve, or a way into the dashboard or the mailroom, **report it privately**, through GitHub's private
+not approve, or a way into the dashboard or the MCP server, **report it privately**, through GitHub's private
 vulnerability reporting: the repository's **Security** tab, then **Report a vulnerability**. Please do not open a
 public issue or pull request for it.
 

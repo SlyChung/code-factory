@@ -161,6 +161,11 @@ row is the kit's alone and the fence refuses it too.
 
 ## Closed
 
+- **M6's mailroom settings in `mailroom.json`** (decided M6, "because one mailroom serves several factories" →
+  superseded 2026-11-26 by the owner, built in v18.7): "i think its time we bring the mcp server into the factory ...
+  we can rename it from the mailroom as well, probably just factory mcp." Each factory runs its own server, the factory's
+  MCP server (`factory_mcp/`), from `[mcp]` in its factory.toml, started by `factory up` and checked by `factory verify`;
+  the old table, the old secret's name and `mailroom.json` are still read for v18.7, each with one line.
 - **Q26 · Which folders Health's letters walk skips** (raised v17.11, K4 → closed 2026-11-21 by the owner, built in
   v17.11): the run queue and the frozen folder, which no agent reads; the broadcast folder stays counted, since every
   agent reads it. A frozen letter is never opened, but its name still marks its day a freeze, so the freeze bands stay.

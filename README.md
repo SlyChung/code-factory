@@ -57,7 +57,7 @@ happens on site, and the [architecture](docs/architecture.md) how the parts fit.
 
 - Linux or macOS, **Python 3.11+** (standard library only), [Claude Code](https://docs.claude.com/en/docs/claude-code),
   git and tmux; conda if your agents use environments.
-- Node 20 only for the monitor's tests; the `mcp` package only for the mailroom.
+- Node 20 only for the monitor's tests; the `mcp` package only for the MCP server.
 - `sudo`, once per release, to install the fence in Claude Code's managed settings.
 
 ## A factory
@@ -82,8 +82,8 @@ the rest. The settings reference is [docs/build/factory.toml.md](docs/build/fact
 
 `factory help` lists them all. Each prints what it will do first, and refuses to run inside a Claude Code session.
 
-Two more parts are optional: the **monitor**, a live dashboard ([monitor/](monitor/)), and the **mailroom**, an MCP
-server so a chat session can read and send the fleet's mail ([mailroom/](mailroom/)). Both listen on `127.0.0.1`
+Two more parts are optional: the **monitor**, a live dashboard ([monitor/](monitor/)), and the factory's **MCP
+server**, so a chat session can read and send its mail ([factory_mcp/](factory_mcp/)). Both listen on `127.0.0.1`
 only unless a setting says otherwise, and neither has a default password: the
 [field guide](docs/field-guide.md#what-keeps-it-safe) names the settings.
 

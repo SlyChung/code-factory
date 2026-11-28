@@ -630,5 +630,34 @@ class FactoryMode(Mailroom):
             self.assertIn('MCPServer("factory"', h.read())
 
 
+class CallRecord(FactoryMode):
+    """v18.7 (K1.5, K5): each call is one line in <tools_dir>/mcp/calls.jsonl: the tool and the time, and for a file
+    tool its root and path. Nothing a call asked for or got back."""
+
+    def record(self):
+        path = os.path.join(self.root, "_tools", "mcp", "calls.jsonl")
+        with open(path) as h:
+            return [json.loads(l) for l in h]
+
+    def test_each_call_and_a_file_tool_s_root_and_path(self):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace("[mailroom]\n", '[mailroom]\nfile_roots = {notes = "vault"}\n'))
+        m = self.load_factory()
+        m.list_projects()
+        m.list_mailboxes("toyworks")
+        m.files_list("toyworks", "notes", "private")
+        got = [{k: v for k, v in l.items() if k != "t"} for l in self.record()]
+        self.assertEqual(got, [{"tool": "list_projects"}, {"tool": "list_mailboxes"},
+                               {"tool": "files_list", "root": "notes", "path": "private"}])
+        self.assertTrue(all(isinstance(l["t"], float) for l in self.record()))
+
+    def test_the_old_settings_file_keeps_no_record(self):
+        m = self.factory_project()
+        m.list_projects()
+        self.assertFalse(os.path.exists(os.path.join(self.root, "_tools", "mcp", "calls.jsonl")))
+
+
 if __name__ == "__main__":
     unittest.main()

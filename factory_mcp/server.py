@@ -107,6 +107,7 @@ class Config:
     timezone: str
     projects: dict[str, Project]
     tmux_bin: str = "tmux"
+    record: Optional[str] = None            # v18.7 (K1.5): <tools_dir>/mcp/calls.jsonl, a factory's own server only
 
 
 KIT = Path(__file__).resolve().parent.parent
@@ -222,8 +223,10 @@ def load_factory(toml: str) -> Config:
     FACTORY = config
     m = config.mcp
     roots = {name: config.at_root(folder) for name, folder in m["file_roots"].items()}
-    return load_config("", {"host": m["host"], "port": m["port"], "public_hosts": list(m["public_hosts"]),
-                            "projects": {config.slug: {"factory": str(Path(toml).expanduser()), "file_roots": roots}}})
+    loaded = load_config("", {"host": m["host"], "port": m["port"], "public_hosts": list(m["public_hosts"]),
+                              "projects": {config.slug: {"factory": str(Path(toml).expanduser()), "file_roots": roots}}})
+    loaded.record = os.path.join(config.at_root(config.layout["tools_dir"]), "mcp", "calls.jsonl")
+    return loaded
 
 
 def configure() -> Config:
@@ -405,7 +408,36 @@ Files: files_list / files_read / files_search read a project's listed file roots
 mcp = MCPServer("factory", instructions=INSTRUCTIONS, version="0.1.0")
 
 
-@mcp.tool()
+def tool():
+    """mcp.tool(), and the call recorded (v18.7, K1.5): the tool and the time, and a file tool's root and path. Nothing
+    a call asks for or gets back is kept. A record that cannot be written never stops the call."""
+    import functools
+    import inspect
+
+    def wrap(f):
+        sig = inspect.signature(f)
+
+        @functools.wraps(f)
+        def inner(*args, **kwargs):
+            if CONFIG.record is not None:
+                try:
+                    kit_bin = str(KIT / "bin")
+                    if kit_bin not in sys.path:
+                        sys.path.insert(0, kit_bin)
+                    import mcpcalls
+                    bound = sig.bind_partial(*args, **kwargs).arguments
+                    if f.__name__.startswith("files_"):
+                        mcpcalls.record(CONFIG.record, f.__name__, root=bound.get("root"), rel=bound.get("path", ""))
+                    else:
+                        mcpcalls.record(CONFIG.record, f.__name__)
+                except Exception:
+                    pass
+            return f(*args, **kwargs)
+        return mcp.tool()(inner)
+    return wrap
+
+
+@tool()
 def list_projects() -> dict:
     """List the factories this mailroom serves, and which mailboxes this connector may sign as."""
     return {
@@ -414,7 +446,7 @@ def list_projects() -> dict:
     }
 
 
-@mcp.tool()
+@tool()
 def list_mailboxes(project: str) -> list[dict]:
     """Every mailbox in a factory with how many items are outstanding (sitting at its root)."""
     p = _project(project)
@@ -426,7 +458,7 @@ def list_mailboxes(project: str) -> list[dict]:
     return out
 
 
-@mcp.tool()
+@tool()
 def list_mail(project: str, mailbox: str, include_handled: bool = False, limit: int = 50) -> dict:
     """Outstanding letters in a mailbox (newest first), each with its first header lines for triage.
 
@@ -461,7 +493,7 @@ def list_mail(project: str, mailbox: str, include_handled: bool = False, limit: 
     return result
 
 
-@mcp.tool()
+@tool()
 def read_letter(project: str, mailbox: str, name: str) -> dict:
     """Read one letter (or a file inside a package) from any mailbox.
 
@@ -486,7 +518,7 @@ def read_letter(project: str, mailbox: str, name: str) -> dict:
     }
 
 
-@mcp.tool()
+@tool()
 def send_letter(
     project: str,
     sender: str,
@@ -589,7 +621,7 @@ def send_letter(
     return {"filed": filed, "name": written[0][1]}
 
 
-@mcp.tool()
+@tool()
 def handled(project: str, mailbox: str, letter: str) -> dict:
     """Move a letter you have ACTED ON from your inbox to your own handled/ folder.
 
@@ -676,7 +708,7 @@ def _resolve_note(v: Path, p: Project, ref: str) -> Path:
     raise MailError(f"{ref!r} is ambiguous: {[str(h.relative_to(v)) for h in hits[:20]]}")
 
 
-@mcp.tool()
+@tool()
 def vault_list(project: str, path: str = "", depth: int = 2) -> dict:
     """Browse a factory's vault (read-only, live from disk). `path` is a folder inside the vault;
     `depth` how many levels to show (1-4). Shows each note's size and last-modified time."""
@@ -702,7 +734,7 @@ def vault_list(project: str, path: str = "", depth: int = 2) -> dict:
     return {"vault_folder": base.relative_to(v).as_posix() or ".", "entries": out}
 
 
-@mcp.tool()
+@tool()
 def vault_read(project: str, note: str, start_line: int = 1, max_lines: int = 2000) -> dict:
     """Read one vault note, live. `note` is a vault-relative path ("03 Registers/shared/Moved Paths.md")
     or just a note name as Obsidian links it ("Moved Paths", "[[Fleet Naming]]")."""
@@ -726,7 +758,7 @@ def vault_read(project: str, note: str, start_line: int = 1, max_lines: int = 20
     }
 
 
-@mcp.tool()
+@tool()
 def vault_search(project: str, query: str, path: str = "", regex: bool = False, limit: int = 60) -> dict:
     """Search the vault's text (case-insensitive), live. Returns path:line and the matching line.
     Note names also match. Use `path` to search one folder; `regex` for a regular expression."""
@@ -835,7 +867,7 @@ def _walk(base: Path, under: Path, depth: int = 0):
             dirs[:] = []
 
 
-@mcp.tool()
+@tool()
 def files_list(project: str, root: str, path: str = "", depth: int = 2) -> dict:
     """Browse one of a project's file roots (read-only, live from disk). `root` is a name from the project's
     file_roots; `path` a folder inside it; `depth` how many levels to show (1-4). Shows each file's size and
@@ -859,7 +891,7 @@ def files_list(project: str, root: str, path: str = "", depth: int = 2) -> dict:
     return {"root": root, "folder": folder.relative_to(base).as_posix() or ".", "entries": out}
 
 
-@mcp.tool()
+@tool()
 def files_read(project: str, root: str, path: str, start_line: int = 1, max_lines: int = 2000) -> dict:
     """Read one text file from a project's file root, live, in a window of lines (at most 256 KB of text).
     Binary files are refused."""
@@ -889,7 +921,7 @@ def files_read(project: str, root: str, path: str, start_line: int = 1, max_line
     }
 
 
-@mcp.tool()
+@tool()
 def files_search(project: str, root: str, query: str, path: str = "", regex: bool = False, limit: int = 60) -> dict:
     """Search the text files of a project's file root (case-insensitive), live. Returns path:line and the matching
     line. Use `path` to search one folder; `regex` for a regular expression. Binary files are skipped."""
@@ -925,6 +957,17 @@ def files_search(project: str, root: str, query: str, path: str = "", regex: boo
 
 def main() -> None:
     key, lines = secret()
+    if CONFIG.record is not None:            # v18.7 (K1.5): the start and the stop, for Health
+        import atexit
+        kit_bin = str(KIT / "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        import mcpcalls
+        try:
+            mcpcalls.event(CONFIG.record, "start")
+            atexit.register(mcpcalls.event, CONFIG.record, "stop")
+        except OSError:
+            pass
     for line in RENAMED + lines:
         print(line, file=sys.stderr)
     if key is None:

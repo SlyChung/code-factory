@@ -10,7 +10,7 @@ flowchart LR
 
   subgraph machine[the owner's machine]
     direction LR
-    mailroom[mailroom<br/>MCP server]
+    mcp[factory's<br/>MCP server]
     subgraph factory[a factory: factory.toml]
       direction TB
       mail[(mail/<br/>one mailbox per agent)]
@@ -31,7 +31,7 @@ flowchart LR
     managed[[managed settings<br/>root-owned]]
   end
 
-  design -- letters --> mailroom --> mail
+  design -- letters --> mcp --> mail
   owner -- runs --> bin
   owner -- watches --> monitor
   mail <--> vault & orch & insp & trades
@@ -72,7 +72,7 @@ settings, which no agent can edit, so it binds every session on the machine.
 | Page caps | `hooks/capcheck/` | the vault's pre-commit | the vault's pages |
 | The owner's command | `bin/factory` (`install.sh` links it onto PATH); the scripts behind it in `bin/` | when the owner runs it; never inside a session | `factory.toml`, the registry |
 | Launcher | `bin/factory-up`, as `factory up`, `down`, `status` | when the owner runs it | `[agents.*]`, `[launcher]` |
-| Mailroom | `mailroom/` | a service | its `mailroom.json`, each factory's `factory.toml` |
+| The factory's MCP server | `factory_mcp/` | in tmux, started by `factory up` | `[mcp]` in `factory.toml`, the figures the collector writes |
 | Monitor | `monitor/` | a collector in tmux, a page in a browser, a mod in each session | `factory.toml`, the mail, the meter, the mod's events |
 
 ## A kit release
@@ -87,4 +87,4 @@ reports; `factory verify` reads each one back and closes the window.
 
 `docs/build/factory.toml.md` lists every key, its default and what reads it. Paths are relative to
 `project.root`; the root itself, if relative, to the folder holding the file. Secrets never go in it: the
-mailroom's comes from its environment.
+MCP server's comes from its environment or its secret file.

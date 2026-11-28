@@ -22,7 +22,7 @@ class Site:
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
                  waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None,
-                 floor=None, stall_hours=24, on_demand=(), standing=None, permissions=None):
+                 floor=None, stall_hours=24, on_demand=(), standing=None, permissions=None, mcp=None):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
@@ -58,6 +58,7 @@ class Site:
         self.standing = standing
         # v18.5 (K4): {refusals: <tools_dir>/watch/permission-refusals.jsonl, prompts: <tools_dir>/watch/at-prompt.json}
         self.permissions = permissions
+        self.mcp = mcp      # v18.7 (K1.5): <tools_dir>/mcp/calls.jsonl where the factory runs its MCP server, else None
 
     def for_owner_re(self):
         """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
@@ -115,7 +116,7 @@ def from_config(config):
                 floor=config.at_root(os.path.join(config.layout["tools_dir"], "floor")),
                 stall_hours=float((getattr(config, "floor", None) or {}).get("stall_hours", 24)),
                 on_demand=config.on_demand() if hasattr(config, "on_demand") else (),
-                standing=standing_paths(config), permissions=permission_paths(config))
+                standing=standing_paths(config), permissions=permission_paths(config), mcp=mcp_paths(config))
 
 
 def standing_paths(config):
@@ -135,6 +136,17 @@ def permission_paths(config):
         watch = config.at_root(os.path.join(config.layout["tools_dir"], "watch"))
         return {"refusals": os.path.join(watch, "permission-refusals.jsonl"),
                 "prompts": os.path.join(watch, "at-prompt.json")}
+    except (AttributeError, KeyError, TypeError):
+        return None
+
+
+def mcp_paths(config):
+    """v18.7 (K1.5): the factory's MCP server's record of calls, where the factory runs one; None otherwise (and for a
+    stand-in config)."""
+    try:
+        if not (config.mcp or {}).get("enabled"):
+            return None
+        return config.at_root(os.path.join(config.layout["tools_dir"], "mcp", "calls.jsonl"))
     except (AttributeError, KeyError, TypeError):
         return None
 

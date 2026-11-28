@@ -1,40 +1,43 @@
-# mailroom
+# The factory's MCP server
 
-An MCP server that gives claude.ai design sessions (or anything that speaks MCP) hands on one or more
-factories' correspondence: list, read, send and file letters by the protocol in `mail/PROTOCOL.md`, and read
-the vault and any folders listed as file roots. Nothing is ever edited, overwritten or deleted. Every letter is followed by a poke: one line typed
-into the recipient's tmux session, or "POKE OWED" when it is not running.
+An MCP server that gives a claude.ai session (or anything that speaks MCP) the factory: its mail by the protocol in
+`mail/PROTOCOL.md`, and its vault and listed folders read-only. Nothing is ever edited, overwritten or deleted;
+everything a session sends is a letter, followed by the kit's poke (held while the usage gate is shut). Until v18.7 it
+was the mailroom.
 
-## Settings
+## Running it
 
-- **The server's own** (`mailroom.json`, beside `mailroom.py` or at `$MAILROOM_CONFIG`; never committed):
-  `host`, `port`, `public_hosts` (the names a tunnel or proxy serves it under), `timezone` (else the first
-  factory's `project.timezone`, else UTC), `tmux_bin`, and `projects`.
-- **Each project:** `{"factory": "<path>/factory.toml"}`. The mailroom reads the correspondence and vault
-  folders, `[mailroom] senders`, `poke_skip` and `vault_exclude` from it, and skips the poke for every agent
-  with `poke = false`. This needs Python 3.11+. The explicit form of `mailroom.example.json` (`root`,
-  `senders`, `poke`, `vault`, `vault_exclude`) still works, on any Python with `mcp`.
-- **File roots (optional, per project):** `"file_roots": {"factory": "~/projects/toyworks/factory"}`, beside
-  `factory` or in the explicit form. `files_list`, `files_read` and `files_search` (modelled on the vault
-  tools) read those folders live and never write, move or delete. A call names the project and the root;
-  no folder is served unless it is listed. Never served, even by exact path: the folders `.git/`, `.claude/`,
-  `node_modules/` and `__pycache__/`, and `*.env`, `.env*`, `mailroom.env`, `mailroom.json`, `.denylist.local`,
-  `*.bundle`, `*.pem`, `*.key`, `id_rsa*` and `id_ed25519*`. A refused path gets the same answer as a missing
-  one. A path with `..` is refused outright. Links are followed, and anything that resolves outside its root,
-  or onto a never-served name, is refused. Binary files are refused by `files_read` and skipped by
-  `files_search`. A read returns at most 256 KB of text.
-- **The secret** comes only from the environment: `MAILROOM_SECRET`, 24+ URL-safe characters, the first path
-  segment of the URL (`/<secret>/mcp`). Keep it in `mailroom.env` (never committed).
+`factory up` starts it in its own tmux session (`[mcp] tmux_session`, `<prefix>mcp`), `factory down` stops it,
+`factory status` shows it and `factory verify` fails while it is down, naming the owner's fix. A factory runs one when
+its factory.toml has an `[mcp]` table (`enabled`, true by default when the table is there). It serves that one factory,
+named by its slug. An address already taken is said in one line and nothing starts on it.
 
-## Install as a service
+## Settings (`[mcp]` in factory.toml)
 
-```
-sed -e "s|@USER@|$USER|" -e "s|@DIR@|$PWD|" -e "s|@PYTHON@|<python with mcp>|" mailroom.service \
-  | sudo tee /etc/systemd/system/mailroom.service
-sudo systemctl daemon-reload && sudo systemctl enable --now mailroom
-```
+`host` (127.0.0.1), `port` (8765, the mailroom's, so a connector keeps its address), `public_hosts` (the names a tunnel
+or proxy serves it under), `senders` (the names that may sign; `[owner, "claude_*"]`), `poke_skip`, `vault_exclude`,
+`file_roots` (name = folder, read by the files tools; none unless listed), `secret_file`, `python` (an interpreter with
+the `mcp` package). docs/build/factory.toml.md has each.
+
+**The secret** comes from the environment or the secret file (`<tools_dir>/mcp/secret.env`, never committed, never
+served): `FACTORY_MCP_SECRET`, 24+ URL-safe characters, the first path segment of the URL (`/<secret>/mcp`).
+
+**Old names, read for v18.7 with one line each at start:** the `[mailroom]` table, `MAILROOM_SECRET` (in the environment
+or the secret file) and the old settings file `mailroom.json` (`MAILROOM_CONFIG`), with which the old service still runs
+the server. Both tables at once is refused.
+
+## The tools
+
+- **Mail:** `list_projects`, `list_mailboxes`, `list_mail`, `read_letter`, `send_letter`, `handled`.
+- **The vault and file roots, read-only:** `vault_list`, `vault_read`, `vault_search`, `files_list`, `files_read`,
+  `files_search`.
+
+## The record
+
+Each call is one line in `<tools_dir>/mcp/calls.jsonl`, the owner's: the tool and the time, and for a file tool its
+root and path. Health shows it: up or down and since when, the last call, calls today by tool.
 
 ## Tests
 
-`python3 -m unittest discover -s tests -p 'test_mailroom.py'` from the kit root (also in the kit's one test
+`python3 -m unittest discover -s tests -p 'test_factory_mcp*.py'` from the kit root (also in the kit's one test
 command). The `mcp` package is replaced by a stand-in, so the tests need only the standard library.
