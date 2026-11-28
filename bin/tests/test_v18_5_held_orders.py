@@ -132,6 +132,84 @@ class OnHealth(HeldOrders):
                          [(n, "clock-t2", "owner", "owner")])
 
 
+class RealFiles(HeldOrders):
+    """The review of #39, item 1: holds read from real files through the real readers (taskholds.inputs, not a stand-in),
+    whose order numbers come back as numbers. A question letter naming the order holds it on its reader; a waiting run
+    request naming it holds it on the owner; the order's own work-order letter, in its trade's mailbox, never holds it."""
+
+    def question(self, n, box="keeper", task="clock-t2", trade="builders"):
+        return self.put(box, "2026-11-13-%s-%s-%s-which-bound.md" % (trade, task, n),
+                        [("From", trade), ("To", box), ("Asking for", "a decision"), ("Task", task),
+                         ("Subject", "which bound")], "Which bound applies?\n")
+
+    def run_waiting(self, n, task="clock-t2", trade="builders"):
+        import test_fleetruns as R
+        folder = os.path.join(self.root, "mail", "runs")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "2026-11-13-%s-%s-%s-ci.md" % (trade, task, n))
+        with open(path, "w") as h:
+            import getpass
+            cwd = os.path.join(self.root, self.config().agents[trade]["dir"])
+            os.makedirs(cwd, exist_ok=True)
+            h.write(R.request(task=task, wo=n.split("-")[1], sender=trade, cwd=cwd, user=getpass.getuser()))
+        return path
+
+    def test_a_question_letter_naming_the_order_holds_it_on_its_reader(self):
+        n = self.first_order_out()
+        self.question(n)
+        self.floor_pass(now=NOW + HOUR)
+        held = self.order(n).get("held")
+        self.assertIsNotNone(held, "the letter names %s; the order is held" % n)
+        self.assertEqual((held["on"], held["who"]), ("agent", "keeper"))
+
+    def test_a_waiting_run_request_naming_the_order_holds_it_on_the_owner(self):
+        n = self.first_order_out()
+        self.run_waiting(n)
+        self.floor_pass(now=NOW + HOUR)
+        held = self.order(n).get("held")
+        self.assertIsNotNone(held)
+        self.assertEqual((held["on"], held["who"]), ("owner", "owner"))
+
+    def test_a_plain_dispatched_order_is_not_held_and_still_draws_its_stall_poke(self):
+        n = self.first_order_out()
+        self.floor_pass(now=NOW + HOUR)
+        self.assertNotIn("held", self.order(n), "its own work-order letter does not hold it")
+        self.floor_pass(now=NOW + 25 * HOUR)
+        self.assertEqual(len(self.to("builders")), 1, self.poked)
+
+    def test_a_letter_in_the_trade_s_own_mailbox_never_holds_its_order(self):
+        n = self.first_order_out()
+        self.question(n, box="builders", trade="orchestrator")
+        self.floor_pass(now=NOW + HOUR)
+        self.assertNotIn("held", self.order(n))
+
+    def test_the_free_order_line_reaches_the_trade_end_to_end(self):
+        a = self.issue()
+        self.work_order(a)
+        b = self.issue()
+        self.work_order(b)
+        self.floor_pass()
+        self.poked = []
+        self.question(a)
+        import fleetwatch
+        with mock.patch.object(fleetwatch, "gate_is_shut", lambda config, t: False):     # the meter: the gate open
+            self.floor_pass(now=NOW + HOUR)
+        lines = [p[1] for p in self.poked if p[0] == "builders" and "is free" in p[1]]
+        self.assertEqual(len(lines), 1, self.poked)
+        self.assertIn("%s (clock-t2) is held on keeper; %s (clock-t2) is free: take it up" % (a, b), lines[0])
+
+    def test_the_hold_lifts_when_the_letter_is_handled(self):
+        n = self.first_order_out()
+        path = self.question(n)
+        self.floor_pass(now=NOW + HOUR)
+        self.assertIn("held", self.order(n))
+        os.makedirs(os.path.join(self.root, "mail", "keeper", "handled"), exist_ok=True)
+        os.rename(path, os.path.join(self.root, "mail", "keeper", "handled", os.path.basename(path)))
+        self.floor_pass(now=NOW + 2 * HOUR)
+        self.assertNotIn("held", self.order(n))
+        self.assertEqual(self.order(n)["waits_on"], "builders")
+
+
 class TheTradesPage(unittest.TestCase):
     def test_the_trade_no_longer_writes_that_an_order_is_held(self):
         with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "agents", "trade", "charter.md")) as h:
@@ -141,10 +219,10 @@ class TheTradesPage(unittest.TestCase):
 
 
 for _name in [n for n in dir(F.Floor) if n.startswith("test_")]:     # its own tests, not the fixture's again
-    for _cls in (HeldOrders, FreeOrder, OnHealth):
+    for _cls in (HeldOrders, FreeOrder, OnHealth, RealFiles):
         setattr(_cls, _name, None)
 for _name in [n for n in dir(HeldOrders) if n.startswith("test_")]:
-    for _cls in (FreeOrder, OnHealth):
+    for _cls in (FreeOrder, OnHealth, RealFiles):
         if _name not in _cls.__dict__:
             setattr(_cls, _name, None)
 del _cls, _name

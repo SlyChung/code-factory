@@ -108,6 +108,20 @@ def number_of(text):
     return int(m.group(1)) if m else None
 
 
+def order_key(value):
+    """One reading of an order's number, shared by the record and every reader (the review of #39): the number, as an
+    int or a string, or "wo-<n>" in any case, all read as "wo-<n>". None when it is none of these."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return "wo-%d" % value if value > 0 else None
+    text = str(value).strip().lower()
+    if text.isdigit():
+        return "wo-%d" % int(text) if int(text) > 0 else None
+    n = number_of(text)
+    return "wo-%d" % n if n else None
+
+
 def waits_on(config, order):
     """Whom an order at its stage waits on: the trade, the inspector, or nobody once its code is done. v18.5 (K9): a
     held order waits on whoever holds it: the owner, or the reader of the letter it waits on."""
@@ -1377,26 +1391,43 @@ def opens_pass(config, now):
     return out
 
 
+def work_package(config, box, name):
+    """True when the letter at <mail>/<box>/<name> asks for a work package (its header block only, never its body), as
+    taskholds.for_state reads it. A header that cannot be read is not one: it stays a hold, no release on a guess."""
+    if not (box and name):
+        return False
+    collector = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "monitor", "collector")
+    if collector not in sys.path:
+        sys.path.insert(0, collector)
+    import letters_source
+    got = letters_source.read_headers(os.path.join(config.correspondence, box, name), labels=("asking for",)) or {}
+    return any(v.strip().lower().startswith("a work package") for v in got.get("asking for") or [])
+
+
 def held_orders_pass(config, now, owed, waiting):
     """v18.5 (K9): an order named by a waiting run request, or by a letter owed a reply (its name's `wo-<n>`), is held,
     on the owner (a run request; a letter to the owner), a design session or an agent (the letter's reader). Its stage
     does not change. When the hold lifts it waits on its trade again and its stall clock starts fresh. A hold naming
     only its task holds no order. -> [(order, "held on <who>" | "released")]"""
     roster = set(config.agents)
+    trades = {order_key(n): o.get("trade") for n, o in orders(config).items()}
     holds = {}
     for r in waiting:
-        if r.get("wo"):
-            holds.setdefault(str(r["wo"]).lower(), {"on": "owner", "who": "owner"})
+        key = order_key(r.get("wo"))
+        if key:
+            holds.setdefault(key, {"on": "owner", "who": "owner"})
     for o in owed:
-        if not o.get("wo"):
+        key, box = order_key(o.get("wo")), o.get("box")
+        # the review of #39: a hold is a letter the order's trade waits on someone else to answer; never a letter in
+        # the trade's own mailbox (its work order among them), and never a work package wherever it lies
+        if not key or box == trades.get(key) or work_package(config, box, o.get("name")):
             continue
-        box = o.get("box")
         kind = "owner" if box == config.owner_mailbox else "agent" if box in roster else "design"
-        holds.setdefault(str(o["wo"]).lower(), {"on": kind, "who": "owner" if kind == "owner" else box})
+        holds.setdefault(key, {"on": kind, "who": "owner" if kind == "owner" else box})
     out, entries = [], []
     with Locked(config) as data:
         for number, o in data["orders"].items():
-            want = holds.get(number.lower()) if o["stage"] not in ("code done", WITHDRAWN) else None
+            want = holds.get(order_key(number)) if o["stage"] not in ("code done", WITHDRAWN) else None
             have = o.get("held")
             if want and (not have or (have["on"], have["who"]) != (want["on"], want["who"])):
                 o["held"] = dict(want, since=(have or {}).get("since", now))      # a new holder: told afresh
