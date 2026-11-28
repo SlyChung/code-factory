@@ -104,6 +104,28 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "crossSessionInbound": "accept",

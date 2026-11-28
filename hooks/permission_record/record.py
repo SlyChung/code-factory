@@ -10,7 +10,8 @@ the CLI's hook events (code.claude.com/docs/en/hooks, read 2026-11-25):
   command, no content), never the classifier's reason, never an id.
 - Notification, notification_type "permission_prompt": sent once the prompt has waited about six seconds. The agent's
   entry in <tools_dir>/watch/at-prompt.json is set to the time, if it has none.
-- PostToolUse and Stop: the session moved on (a tool ran; the turn ended), so the prompt was answered. The agent's
+- PostToolUse and Stop: the session moved on (a tool ran; the turn ended), so the prompt was answered. SessionStart
+  (any source) and SessionEnd: the session that waited is gone or begins again (the review of #39). The agent's
   entry is removed.
 
 The documentation does not say whether either event fires for a session nobody is attached to (a `-p` run, or a tmux
@@ -29,7 +30,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REFUSALS = os.path.join("watch", "permission-refusals.jsonl")
 PROMPTS = os.path.join("watch", "at-prompt.json")
-MOVED_ON = ("PostToolUse", "Stop")
+MOVED_ON = ("PostToolUse", "Stop", "SessionStart", "SessionEnd")     # the review of #39: a start or an end, too
 
 
 def update_prompts(path, change):

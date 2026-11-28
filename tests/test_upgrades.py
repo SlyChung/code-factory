@@ -655,7 +655,7 @@ class TestManifestV18_5(unittest.TestCase):
             self.assertIn(("type:%s" % kind, "first_line", "{dir}/CLAUDE.md", None, "@{roots}/{stem}.md"), got)
         hook = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
         for kind in ("vault", "orchestrator", "inspector", "trade", "millwright"):
-            for event in ("PermissionDenied", "Notification"):
+            for event in ("PermissionDenied", "Notification", "SessionStart", "SessionEnd"):    # the review of #39
                 with self.subTest(kind=kind, event=event):
                     self.assertIn(("type:%s" % kind, "settings_hook", "{dir}/.claude/settings.json", event, hook), got)
         for c in data["change"]:

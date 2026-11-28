@@ -100,6 +100,19 @@ class TheHook(C.Fixture):
         self.hook(other, dict(self.COMMON, hook_event_name="Stop", stop_hook_active=False))
         self.assertEqual(self.waiting(), {}, "the turn ended")
 
+    def test_a_session_that_starts_or_ends_at_a_prompt_is_cleared(self):
+        """The review of #39, item 4: a session killed, restarted or ended while it waits would stay red on Health
+        until its next tool call. Its start, of any kind, and its end clear the agent's entry; nobody else's."""
+        stem, other = self.stem_of("orchestrator"), self.stem_of("trade")
+        for source in ("startup", "resume", "clear", "compact"):
+            self.hook(stem, self.prompt())
+            self.hook(other, self.prompt())
+            self.assertEqual(self.hook(stem, dict(self.COMMON, hook_event_name="SessionStart", source=source))[:2],
+                             (0, ""))
+            self.assertEqual(list(self.waiting()), [other], source)
+        self.hook(other, dict(self.COMMON, hook_event_name="SessionEnd", reason="other"))
+        self.assertEqual(self.waiting(), {}, "the session ended")
+
     def test_other_notifications_record_nothing(self):
         stem = self.stem_of("trade")
         for kind in ("idle_prompt", "auth_success", "elicitation_dialog"):
@@ -129,14 +142,15 @@ class TheHook(C.Fixture):
                                                                                 stem)
             with self.subTest(kind=kind):
                 for event, matcher in (("PermissionDenied", None), ("Notification", "permission_prompt"),
-                                       ("PostToolUse", None), ("Stop", None)):
+                                       ("PostToolUse", None), ("Stop", None), ("SessionStart", None),
+                                       ("SessionEnd", None)):
                     entries = [e for e in want.get(event, []) if any(h["command"] == command for h in e["hooks"])]
                     self.assertEqual(len(entries), 1, (event, want.get(event)))
                     self.assertEqual(entries[0].get("matcher"), matcher, event)
 
     def test_an_upgrade_may_name_the_two_events(self):
         import fleetkit
-        for event in ("PermissionDenied", "Notification"):
+        for event in ("PermissionDenied", "Notification", "SessionStart", "SessionEnd"):
             got = fleetkit.expand(self.config(), {"change": [{
                 "check": "settings_hook", "event": event, "path": "{dir}/.claude/settings.json",
                 "expect": "permission_record/record.py", "what": "x", "agents": "type:trade"}]})

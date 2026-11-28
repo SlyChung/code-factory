@@ -189,8 +189,9 @@ free order in hand (K11).
 And, each a choice in the kit: an `expect:` pattern is matched in a child process and has `EXPECT_SECONDS` (2) to
 finish over the output, or the run is a miss, "expectation not met", with the reason on the console (the review of
 #39); the receiver named other than by `after:` is written `· to [[<goal>]]`; a hold counts
-the owner first, then a design session, then an agent; a prompt clears on the session's next tool call or the end
-of its turn; the hour a flood folds in is measured from its newest letter.
+the owner first, then a design session, then an agent; a prompt clears on the session's next tool call, the end
+of its turn, or the session starting again or ending (`SessionStart`, `SessionEnd`: the review of #39); the hour a
+flood folds in is measured from its newest letter.
 
 ### Upgrading
 

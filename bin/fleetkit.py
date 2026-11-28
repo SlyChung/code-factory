@@ -163,7 +163,7 @@ def expand(config, manifest, release=None):
                 refuse("manifest: change %d: settings_value needs a key" % n)
         if check == "settings_hook" and change.get("event") not in ("PreToolUse", "PostToolUse", "Stop", "SessionStart", "UserPromptSubmit",
                                                              "SubagentStop", "PreCompact", "PostCompact",
-                                                             "PermissionDenied", "Notification"):   # v17.8, v17.9, v18.5
+                                                             "PermissionDenied", "Notification", "SessionEnd"):   # v17.8, v17.9, v18.5
             refuse("manifest: change %d: settings_hook needs an event" % n)
         for stem in selected(config, change.get("agents", "*")):
             values = placeholders(config, stem)
