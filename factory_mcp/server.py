@@ -130,7 +130,8 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         raise SystemExit(f"project {name}: reading factory.toml needs Python 3.11+ ({e})")
     except ValueError as e:       # factory_config.ConfigError
         raise SystemExit(f"project {name}: {e}")
-    m = config.mailroom
+    m = config.mcp
+    RENAMED.extend(line for line in config.renamed if line not in RENAMED)     # v18.7 (K1.1): the old names, one line each
     # v17.6 (K5): a mailbox resolves to the session of the agent that owns it (config.mailbox() read backwards), so
     # `issues` reaches the millwright's session; a mailbox no agent owns has no entry (and a design session's is skipped)
     quiet = [config.mailbox(stem) for stem, a in config.agents.items() if not a["poke"]]
@@ -148,8 +149,8 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
     }, config.timezone
 
 
-def load_config(path: str) -> Config:
-    raw = json.loads(Path(path).read_text())
+def load_config(path: str, raw: Optional[dict] = None) -> Config:
+    raw = raw if raw is not None else json.loads(Path(path).read_text())
     projects = {}
     zones = []
     for name, p in raw["projects"].items():
@@ -201,7 +202,69 @@ def load_config(path: str) -> Config:
     )
 
 
-CONFIG = load_config(os.environ.get("MAILROOM_CONFIG", "mailroom.json"))
+# v18.7 (K1.1): the old names still read this release, each with one line naming the new one; main() prints them
+RENAMED: list[str] = []
+FACTORY = None          # the factory.toml this server runs for (factory_config.Config), in the factory's own form
+
+
+def load_factory(toml: str) -> Config:
+    """v18.7 (K1): the factory's own server, from its factory.toml: [mcp] (or the old [mailroom]) for its address and
+    names, one project named by the factory's slug."""
+    global FACTORY
+    hooks = str(KIT / "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    import factory_config
+    try:
+        config = factory_config.load(str(Path(toml).expanduser()))
+    except ValueError as e:
+        raise SystemExit(str(e))
+    FACTORY = config
+    m = config.mcp
+    roots = {name: config.at_root(folder) for name, folder in m["file_roots"].items()}
+    return load_config("", {"host": m["host"], "port": m["port"], "public_hosts": list(m["public_hosts"]),
+                            "projects": {config.slug: {"factory": str(Path(toml).expanduser()), "file_roots": roots}}})
+
+
+def configure() -> Config:
+    """FACTORY_TOML: the factory's own server (v18.7). Otherwise the old settings file, MAILROOM_CONFIG or
+    ./mailroom.json, still read this release, with a line."""
+    if os.environ.get("FACTORY_TOML"):
+        return load_factory(os.environ["FACTORY_TOML"])
+    path = os.environ.get("MAILROOM_CONFIG", "mailroom.json")
+    RENAMED.append("the settings file %s (MAILROOM_CONFIG) is read for this release; a factory's own server takes its "
+                   "settings from [mcp] in its factory.toml and is started by `factory up`" % path)
+    return load_config(path)
+
+
+SECRET_RE = re.compile(r"[A-Za-z0-9_-]{24,}")
+
+
+def secret(env=None) -> tuple:
+    """-> (the secret or None, lines): FACTORY_MCP_SECRET from the environment, else the old MAILROOM_SECRET (with a
+    line), else either from the secret file ([mcp] secret_file, `NAME=value` lines; never committed, never served).
+    24+ URL-safe characters, or None."""
+    env = os.environ if env is None else env
+    lines = []
+    found = env.get("FACTORY_MCP_SECRET")
+    if not found and env.get("MAILROOM_SECRET"):
+        found = env["MAILROOM_SECRET"]
+        lines.append("MAILROOM_SECRET is read for this release; its new name is FACTORY_MCP_SECRET")
+    if not found and FACTORY is not None:
+        try:
+            with open(FACTORY.at_root(FACTORY.mcp["secret_file"]), encoding="utf-8") as h:
+                values = dict(l.strip().split("=", 1) for l in h if "=" in l and not l.lstrip().startswith("#"))
+        except OSError:
+            values = {}
+        found = values.get("FACTORY_MCP_SECRET")
+        if not found and values.get("MAILROOM_SECRET"):
+            found = values["MAILROOM_SECRET"]
+            lines.append("MAILROOM_SECRET in the secret file is read for this release; its new name is FACTORY_MCP_SECRET")
+    found = (found or "").strip()
+    return (found if SECRET_RE.fullmatch(found) else None), lines
+
+
+CONFIG = configure()
 TZ = ZoneInfo(CONFIG.timezone)
 
 
@@ -312,7 +375,7 @@ Files: files_list / files_read / files_search read a project's listed file roots
 (list_projects names them). Secrets, keys and .git are never served.
 """
 
-mcp = MCPServer("mailroom", instructions=INSTRUCTIONS, version="0.1.0")
+mcp = MCPServer("factory", instructions=INSTRUCTIONS, version="0.1.0")
 
 
 @mcp.tool()
@@ -834,9 +897,13 @@ def files_search(project: str, root: str, query: str, path: str = "", regex: boo
 # ---------------------------------------------------------------- run
 
 def main() -> None:
-    secret = os.environ.get("MAILROOM_SECRET", "")
-    if len(secret) < 24 or not re.fullmatch(r"[A-Za-z0-9_-]+", secret):
-        raise SystemExit("set MAILROOM_SECRET to 24+ url-safe characters (openssl rand -hex 24)")
+    key, lines = secret()
+    for line in RENAMED + lines:
+        print(line, file=sys.stderr)
+    if key is None:
+        raise SystemExit("set FACTORY_MCP_SECRET to 24+ url-safe characters (openssl rand -hex 24), in the environment "
+                         "or the secret file ([mcp] secret_file)")
+    secret_value = key
     allowed = [f"127.0.0.1:{CONFIG.port}", f"localhost:{CONFIG.port}", "127.0.0.1", "localhost"]
     allowed += CONFIG.public_hosts
     security = TransportSecuritySettings(
@@ -848,7 +915,7 @@ def main() -> None:
         transport="streamable-http",
         host=CONFIG.host,
         port=CONFIG.port,
-        streamable_http_path=f"/{secret}/mcp",
+        streamable_http_path=f"/{secret_value}/mcp",
         stateless_http=True,
         json_response=True,
         transport_security=security,

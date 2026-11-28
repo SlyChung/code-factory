@@ -19,7 +19,7 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "tests"))
-from test_mailroom import stub_mcp  # noqa: E402
+from test_factory_mcp import stub_mcp  # noqa: E402
 
 MARK = " (release ten)"
 
@@ -217,7 +217,7 @@ class TwoFactories(unittest.TestCase):
         saved = {k: os.environ.get(k) for k in ("MAILROOM_CONFIG", "FAKE_LOG", "FAKE_TMUX_STATE")}
         os.environ.update(MAILROOM_CONFIG=settings, FAKE_LOG=self.log, FAKE_TMUX_STATE=self.env["FAKE_TMUX_STATE"])
         try:
-            spec = importlib.util.spec_from_file_location("mailroom_two", os.path.join(REPO, "mailroom", "mailroom.py"))
+            spec = importlib.util.spec_from_file_location("mailroom_two", os.path.join(REPO, "factory_mcp", "server.py"))
             mailroom = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = mailroom
             spec.loader.exec_module(mailroom)

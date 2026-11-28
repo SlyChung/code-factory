@@ -609,7 +609,7 @@ class OneList(unittest.TestCase):
     """v17.4 (K5): the read hook's secrets are the mailroom's never-served names: one list, hooks/never_served.py."""
 
     def test_the_mailroom_imports_it_and_keeps_no_copy(self):
-        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "..", "mailroom", "mailroom.py")) as h:
+        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "..", "factory_mcp", "server.py")) as h:
             text = h.read()
         self.assertIn("from never_served import NEVER_DIRS, NEVER_NAMES", text)
         self.assertNotIn('NEVER_NAMES = (', text)

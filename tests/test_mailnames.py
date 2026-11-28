@@ -19,7 +19,7 @@ def mailroom_module():
     import ast
     import re
     import types
-    source = (REPO / "mailroom" / "mailroom.py").read_text()
+    source = (REPO / "factory_mcp" / "server.py").read_text()
     tree = ast.parse(source)
     picked = [node for node in tree.body
               if (isinstance(node, ast.Assign) and any(getattr(t, "id", None) in ("TASK_WORD", "TASK_RE", "LETTER_RE")
@@ -27,10 +27,10 @@ def mailroom_module():
               or (isinstance(node, ast.FunctionDef) and node.name == "_slugify")]
     module = types.ModuleType("mailroom_patterns")
     module.re = re
-    exec(compile(ast.Module(body=picked, type_ignores=[]), "mailroom.py", "exec"), module.__dict__)
-    # v17.1 (K5): the slug is made by the mailroom's one writer, mailroom/letterfile.py (standard library only)
+    exec(compile(ast.Module(body=picked, type_ignores=[]), "server.py", "exec"), module.__dict__)
+    # v17.1 (K5): the slug is made by the mailroom's one writer, factory_mcp/letterfile.py (standard library only)
     import importlib.util
-    spec = importlib.util.spec_from_file_location("letterfile", REPO / "mailroom" / "letterfile.py")
+    spec = importlib.util.spec_from_file_location("letterfile", REPO / "factory_mcp" / "letterfile.py")
     writer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(writer)
     module._slugify = writer.slugify

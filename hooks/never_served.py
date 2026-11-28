@@ -1,6 +1,6 @@
 """never_served.py -- one list of what is never served or read as a secret (v17.4, K5). Standard library only.
 
-The mailroom never serves these from a file root (mailroom/mailroom.py), and the read hook refuses the millwright a
+The mailroom never serves these from a file root (factory_mcp/server.py), and the read hook refuses the millwright a
 read, search or command naming one (hooks/read_fence/hook.py). One list, so the two never drift apart.
 """
 import fnmatch

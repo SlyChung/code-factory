@@ -7,7 +7,7 @@ Every default comes from the factory's factory.toml ([monitor], [gate], [owner],
 the kit's hooks/factory_config.py: --config, else $FACTORY_TOML, else factory.toml beside the kit. Flags override it.
 
 Binds monitor.bind, 127.0.0.1 by default. GET only (plus POST /api/mail/{id}/handled and, v17.1, /api/mail/{id}/reply, both under
-monitor.handled; a reply is filed with the mailroom's own writer, mailroom/letterfile.py). Writes nothing but its
+monitor.handled; a reply is filed with the mailroom's own writer, factory_mcp/letterfile.py). Writes nothing but its
 own Unix socket file, the history database (--history-db, metadata only, mode 0600, outside the repository; off with
 --no-history) and, if --series-file is given, that file. Standard library only. See collector/README.md.
 
@@ -1141,8 +1141,8 @@ def efficiency_of(config, vault_dir, history, app):
 
 
 def letterfile():
-    """The mailroom's one writer of a letter (mailroom/letterfile.py, standard library only), v17.1 (K5)."""
-    room = os.path.join(site.KIT, "mailroom")
+    """The mailroom's one writer of a letter (factory_mcp/letterfile.py, standard library only), v17.1 (K5)."""
+    room = os.path.join(site.KIT, "factory_mcp")
     if room not in sys.path:
         sys.path.insert(0, room)
     import letterfile as lf

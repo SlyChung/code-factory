@@ -1,4 +1,4 @@
-"""Tests for mailroom/mailroom.py: its settings (a factory.toml project, the explicit form) and one letter's round trip.
+"""Tests for factory_mcp/server.py (the mailroom until v18.7): its settings (a factory.toml project, the explicit form) and one letter's round trip.
 
 The `mcp` package is replaced by a stand-in before the module loads, so these need only the standard library. Each
 test loads a fresh copy of the module against a throwaway mailroom.json and factory tree; `tmux_bin` is a fake that
@@ -14,7 +14,7 @@ import types
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MAILROOM = os.path.join(REPO, "mailroom", "mailroom.py")
+MAILROOM = os.path.join(REPO, "factory_mcp", "server.py")
 
 
 def stub_mcp():
@@ -529,6 +529,71 @@ class FileRootTests(Mailroom):
             self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {"kit": os.path.join(self.tmp, "nope")}}}})
         with self.assertRaises(SystemExit):
             self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {"Bad Name": self.served}}}})
+
+
+class FactoryMode(Mailroom):
+    """v18.7 (K1.1, K1.2): the factory runs its own server, from its factory.toml (FACTORY_TOML), serving that one
+    factory under its slug. The old names are still read this release, each with one line naming the new one."""
+
+    def load_factory(self, env=None):
+        saved = {k: os.environ.get(k) for k in ("FACTORY_TOML", "MAILROOM_CONFIG", "FACTORY_MCP_SECRET",
+                                                 "MAILROOM_SECRET")}
+        for k in saved:
+            os.environ.pop(k, None)
+        os.environ["FACTORY_TOML"] = self.toml
+        os.environ.update(env or {})
+        try:
+            spec = importlib.util.spec_from_file_location("factory_mcp_under_test", MAILROOM)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = module
+            spec.loader.exec_module(module)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        return module
+
+    def test_one_factory_under_its_slug_from_factory_toml(self):
+        m = self.load_factory()
+        self.assertEqual(list(m.CONFIG.projects), ["toyworks"])
+        self.assertEqual((m.CONFIG.host, m.CONFIG.port), ("127.0.0.1", 8765))
+        self.assertEqual(m.CONFIG.timezone, "Europe/Paris")
+        self.assertEqual(str(m.CONFIG.projects["toyworks"].root), os.path.join(self.root, "correspondence"))
+
+    def test_the_old_table_is_named_once(self):
+        m = self.load_factory()
+        self.assertEqual(len([l for l in m.RENAMED if "[mailroom]" in l and "[mcp]" in l]), 1, m.RENAMED)
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace("[mailroom]", "[mcp]"))
+        self.assertEqual(self.load_factory().RENAMED, [])
+
+    def test_the_old_settings_file_is_read_with_a_line(self):
+        m = self.factory_project()
+        self.assertTrue(any("mailroom.json" in l and "factory up" in l for l in m.RENAMED), m.RENAMED)
+
+    def test_the_secret_by_its_new_name_its_old_one_or_the_secret_file(self):
+        good = "a" * 24
+        m = self.load_factory()
+        self.assertEqual(m.secret({"FACTORY_MCP_SECRET": good}), (good, []))
+        got, lines = m.secret({"MAILROOM_SECRET": good})
+        self.assertEqual(got, good)
+        self.assertTrue(any("MAILROOM_SECRET" in l and "FACTORY_MCP_SECRET" in l for l in lines), lines)
+        folder = os.path.join(self.root, "_tools", "mcp")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "secret.env"), "w") as h:
+            h.write("# the owner's\nFACTORY_MCP_SECRET=%s\n" % ("b" * 30))
+        self.assertEqual(m.secret({})[0], "b" * 30)
+        for bad in ("short", "has spaces in it, twenty-four+"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(m.secret({"FACTORY_MCP_SECRET": bad})[0])
+
+    def test_the_server_is_named_factory(self):
+        with open(MAILROOM) as h:
+            self.assertIn('MCPServer("factory"', h.read())
 
 
 if __name__ == "__main__":

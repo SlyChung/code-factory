@@ -212,22 +212,31 @@ it); the `session_files` key of the M1 draft is dropped.
 | `design_sessions` | `["claude_*"]` | same (claude_core, claude_server_stats, claude_graph, claude_epochs) |
 | `issues_project` | `"factory"` | the mailroom project that holds the `issues` mailbox |
 
-## `[mailroom]`
+## `[mcp]`
 
-Decided M6: what belongs to the server stays in the instance's `mailroom.json` (`host`, `port`,
-`public_hosts`, `timezone`, `tmux_bin`, the project list), because one mailroom serves several factories.
-A project there is `{"factory": "<path>/factory.toml"}` and takes the rest from this table. The secret
-comes only from the environment (`MAILROOM_SECRET`); the service's interpreter is a placeholder in the unit
-template. Reading `factory.toml` needs Python 3.11+, so the mailroom's environment moves to 3.11+ at
-conversion; the explicit project form still runs on 3.10.
+v18.7 (K1): the factory's MCP server, which the mailroom became (`factory_mcp/`). M6 kept the server's settings in
+`mailroom.json` because one mailroom served several factories; the owner superseded it on 2026-11-26 (`OPEN.md`): each
+factory runs its own, from this table, started by `factory up` in its own tmux session and checked by `factory verify`.
+**The old name, read for v18.7 with one line each:** a `[mailroom]` table is read as `[mcp]` (both at once is
+refused), `MAILROOM_SECRET` as `FACTORY_MCP_SECRET`, and `mailroom.json` (`MAILROOM_CONFIG`) still runs the old
+service. Reading `factory.toml` needs Python 3.11+ (`python`).
 
 | Key | Default | ELIOT |
 | --- | --- | --- |
-| `senders` | `["<owner.mailbox>", "claude_*"]` | `["owner", "claude_*"]` |
+| `enabled` | true when an `[mcp]` (or `[mailroom]`) table is present; false otherwise, so a factory that never ran one does not | `true` |
+| `host` | `"127.0.0.1"` (loopback) | same |
+| `port` | `8765` (the mailroom's, so a connector keeps its address) | same |
+| `public_hosts` | `[]`: the names a tunnel or proxy serves it under | from its `mailroom.json` |
+| `senders` | `["<owner.mailbox>", "claude_*"]`: the names that may sign; `factory mailbox new` adds one | `["owner", "claude_*"]` |
 | `poke_skip` | same as `senders`; plus every agent with `poke = false` | same |
 | `vault_exclude` | `[]` | `[]` |
+| `file_roots` | `{}`: name = folder, read by the files tools; none unless listed | from its `mailroom.json` |
+| `secret_file` | `"<tools_dir>/mcp/secret.env"`: `FACTORY_MCP_SECRET=`, never committed, never served | same |
+| `tmux_session` | `"<launcher.session_prefix>mcp"` | `"mcp"` (its prefix is empty) |
+| `python` | `"python3"`: an interpreter with the `mcp` package, 3.11+ | from its service's interpreter |
 
-`project.timezone` dates the letters when `mailroom.json` sets no `timezone`.
+`project.timezone` dates the letters. The call record is `<tools_dir>/mcp/calls.jsonl` and the figures the tools read
+are `<tools_dir>/monitor/figures.json`, both owner files.
 
 ## `[monitor]`
 

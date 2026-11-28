@@ -1,5 +1,5 @@
 """v17.1 (K5): Reply from the dashboard. POST /api/mail/{id}/reply {"body", "asking", "handled"} writes a protocol letter
-into the sender's mailbox with the mailroom's own writer (mailroom/letterfile.py, which the mailroom's send_letter calls
+into the sender's mailbox with the mailroom's own writer (factory_mcp/letterfile.py, which the mailroom's send_letter calls
 too): From the owner, In reply to <owner mailbox>/<name>, Subject Re: <subject>. It then pokes the recipient
 (bin/fleetagent.poke, injected here) and, when asked (the box's default), files the original. One POST does all three;
 a failure says which step, and the original is never filed without its reply written.
@@ -141,9 +141,9 @@ class Reply(MailBase):
         self.assertEqual(self.post({"body": "x"}, mid="2026-10-08-nothing")[0], 404)
 
     def test_one_writer(self):
-        # the mailroom's send_letter and this route both file through mailroom/letterfile.write; neither keeps a copy
+        # the mailroom's send_letter and this route both file through factory_mcp/letterfile.write; neither keeps a copy
         here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        with open(os.path.join(here, "mailroom", "mailroom.py")) as h:
+        with open(os.path.join(here, "factory_mcp", "server.py")) as h:
             room = h.read()
         with open(os.path.join(here, "monitor", "collector", "collector.py")) as h:
             coll = h.read()
