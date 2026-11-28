@@ -28,7 +28,7 @@ SCRIPTS = {
 # every command `factory` knows; `init` and `help` are answered before a factory is looked for
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
-                                               "poke", "standing")
+                                               "poke", "standing", "mailbox")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -72,6 +72,8 @@ USAGE = """usage: factory <command> [arguments]
                                     restart an idle long-lived agent (a trade, the vault, the orchestrator, the
                                     inspector) whose context is large, after its handoff note (--watch: the same
                                     loop as `factory watch`)
+  mailbox new <name> [--apply]      a mailbox for a chat that reaches the factory through its MCP server, the name
+                                    allowed to sign; a dry run unless --apply
   order new <task> <trade>          the orchestrator's: the next work-order number, recorded against the task
   order place <number> <stage>      the orchestrator's, once: an order the install could not place
   floor move <number> <stage>       the owner's: move a work order by hand, for when the kit is stuck; logged
@@ -142,6 +144,9 @@ def run(command, argv, prog=None):
     if command in ("order", "floor"):     # v18.2 (K1): work-order numbers, the orchestrator's; a move by hand, the owner's
         import floor
         return fleetagent.main(prog or "factory " + command, floor.order_body if command == "order" else floor.floor_body, argv)
+    if command == "mailbox":             # v18.7 (K2): a new mailbox for a chat, the owner's; never an MCP tool
+        import mailboxes
+        return fleetagent.main(prog or "factory mailbox", mailboxes.mailbox_body, argv)
     if command == "standing":            # v18.4 (K1): standing approvals, from the owner's own approvals
         import standing as standing_approvals    # a module name of its own: run() also calls standing() below
         return fleetagent.main(prog or "factory standing", standing_approvals.standing_body, argv)
