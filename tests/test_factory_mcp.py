@@ -659,5 +659,28 @@ class CallRecord(FactoryMode):
         self.assertFalse(os.path.exists(os.path.join(self.root, "_tools", "mcp", "calls.jsonl")))
 
 
+class FiguresServed(FactoryMode):
+    """v18.7 (K3): the figures tools read <tools_dir>/monitor/figures.json, the collector's; the monitor down is said."""
+
+    def test_down_then_answered(self):
+        import time
+        m = self.load_factory()
+        self.assertIn("down", m.status("toyworks")["monitor"])
+        folder = os.path.join(self.root, "_tools", "monitor")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "figures.json"), "w") as h:
+            json.dump({"taken": time.time(), "snapshot": {"agents": [{"id": "builders", "kind": "trade",
+                                                                       "state": "idle"}]}}, h)
+        got = m.agents("toyworks")
+        self.assertEqual([r["agent"] for r in got["rows"]], ["builders"])
+        self.assertNotIn("monitor", got)
+        with self.assertRaises(Exception):
+            m.usage("toyworks", group_by="colour")
+
+    def test_the_old_settings_file_has_no_figures(self):
+        m = self.factory_project()
+        self.assertTrue(m.CONFIG.projects["toyworks"].figures)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,22 +1,21 @@
-"""mailroom: a remote MCP server for file-based agent correspondence.
+"""The factory's MCP server (the mailroom until v18.7): a remote MCP server for a factory's file-based mail.
 
-Gives claude.ai design sessions (or anything else that speaks MCP) hands on the
-correspondence folders of one or more code factories, following the protocol in
-each factory's correspondence/README.md:
+Gives a claude.ai session (or anything else that speaks MCP) the factory's correspondence, following the protocol in
+mail/PROTOCOL.md, its vault and listed folders read-only, and (v18.7) the dashboard's figures as small tools:
 
-  * a letter is YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md with the bold header block
+  * a letter is YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md with the bold header block (hooks/mailnames.py)
   * <sender> is always the signer's own name; the server builds the name itself
   * nothing is ever edited, overwritten or deleted
   * moving a letter into your OWN handled/ is the only change a recipient makes
   * a package (folder) travels with its cover letter of the same name
-  * every letter is followed by a poke (here: tmux send-keys, when configured)
+  * every letter is followed by the kit's poke, held while the usage gate is shut
 
-Config: JSON file given by MAILROOM_CONFIG (default ./mailroom.json). It holds what belongs to this server
-         (host, port, public_hosts, timezone, tmux_bin) and its projects. A project is either
-         {"factory": "<path to factory.toml>"}, whose settings come from that file (Python 3.11+), or the
-         explicit form {"root", "senders", "poke": {"skip", "map"}, "vault", "vault_exclude"}. Either may add
-         "file_roots": {"<name>": "<folder>"}, folders the files_* tools read (read-only); none unless listed.
-Secret:  MAILROOM_SECRET, used as the first URL path segment: /<secret>/mcp
+Settings: FACTORY_TOML, the factory's own server: [mcp] in its factory.toml (`factory up` starts it). The old settings
+          file (MAILROOM_CONFIG, default ./mailroom.json) is still read this release, with a line: its projects are
+          {"factory": "<path to factory.toml>"} or the explicit form {"root", "senders", "poke", "vault",
+          "vault_exclude"}, each with "file_roots" optional.
+Secret:   FACTORY_MCP_SECRET (MAILROOM_SECRET still read, with a line), from the environment or [mcp] secret_file: the
+          first URL path segment, /<secret>/mcp
 """
 
 from __future__ import annotations
@@ -91,6 +90,7 @@ class Project:
     owner: Optional[str] = None              # the owner's mailbox; None in an explicit project that names none
     old_names: dict[str, str] = field(default_factory=dict)  # v17.3 (K4): an agent's old name -> the mailbox to use
     factory: Optional[str] = None            # v18.7 (K1.4): its factory.toml; its pokes are the kit's (the usage gate's)
+    figures: Optional[str] = None            # v18.7 (K3): <tools_dir>/monitor/figures.json, the collector's
 
     def may_act_as(self, mailbox: str) -> bool:
         return any(fnmatch.fnmatchcase(mailbox, p) for p in self.senders)
@@ -146,6 +146,7 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         "queue": config.layout["runs"],
         "old_names": config.old_names(),
         "factory_toml": str(Path(toml_path).expanduser()),
+        "figures": config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "figures.json")),
     }, config.timezone
 
 
@@ -192,6 +193,7 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             file_roots=file_roots,
             old_names={str(k): str(v) for k, v in (p.get("old_names") or {}).items()},
             factory=p.get("factory_toml"),
+            figures=p.get("figures"),
         )
     return Config(
         host=raw.get("host", "127.0.0.1"),
@@ -954,6 +956,73 @@ def files_search(project: str, root: str, query: str, path: str = "", regex: boo
 
 
 # ---------------------------------------------------------------- run
+
+# ---------------------------------------------------------------- v18.7 (K3): the factory's figures
+
+import figures_tools  # noqa: E402  (beside this file; standard library only)
+
+
+def _figures(project: str, name: str, **filters) -> dict:
+    p = _project(project)
+    if not p.figures:
+        raise MailError(f"project {project} has no figures: they come with a factory's own server (factory up)")
+    try:
+        return figures_tools.answer_from(p.figures, name, **{k: v for k, v in filters.items() if v is not None})
+    except ValueError as e:
+        raise MailError(str(e))
+
+
+def _described(name):
+    def wrap(f):
+        f.__doc__ = figures_tools.DESCRIPTIONS[name]
+        return tool()(f)
+    return wrap
+
+
+@_described("status")
+def status(project: str) -> dict:
+    return _figures(project, "status")
+
+
+@_described("usage")
+def usage(project: str, group_by: str = "agent") -> dict:
+    return _figures(project, "usage", group_by=group_by)
+
+
+@_described("efficiency")
+def efficiency(project: str, group_by: str = "agent") -> dict:
+    return _figures(project, "efficiency", group_by=group_by)
+
+
+@_described("agents")
+def agents(project: str, agent: Optional[str] = None) -> dict:
+    return _figures(project, "agents", agent=agent)
+
+
+@_described("mail_flow")
+def mail_flow(project: str, mailbox: Optional[str] = None) -> dict:
+    return _figures(project, "mail_flow", mailbox=mailbox)
+
+
+@_described("tasks")
+def tasks(project: str, state: Optional[str] = None, goal: Optional[str] = None) -> dict:
+    return _figures(project, "tasks", state=state, goal=goal)
+
+
+@_described("orders")
+def orders(project: str, stage: Optional[str] = None, trade: Optional[str] = None) -> dict:
+    return _figures(project, "orders", stage=stage, trade=trade)
+
+
+@_described("runs")
+def runs(project: str, state: Optional[str] = None) -> dict:
+    return _figures(project, "runs", state=state)
+
+
+@_described("times")
+def times(project: str, kind: Optional[str] = None, task: Optional[str] = None) -> dict:
+    return _figures(project, "times", kind=kind, task=task)
+
 
 def main() -> None:
     key, lines = secret()
