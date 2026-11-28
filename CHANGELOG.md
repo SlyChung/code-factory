@@ -126,7 +126,9 @@ day's digest, a flood of 70 alarm letters, and a goal that closed with work stil
 - **The owner's Mail page folds a flood (K5):** letters from one sender with one subject within an hour are one row
   with a count and their newest and oldest ages. Nothing is filed, moved or deleted, and the counts are the letters'.
 - **`carried forward::` is read by the kit (K6):** `carried forward:: [[<task>]] - `<requirement>` <why>`, the
-  requirement optional, `· to [[<goal>]]` when the receiver is not the goal whose `after:` names the giver. The
+  requirement optional and written whole or as its suffix (`[[<task>]]-`r3`, <why>`, the first factory's shape, reads
+  the same), `· to [[<goal>]]` when the receiver is not the goal whose `after:` names the giver; a line naming another
+  goal's task carries it into that goal, where it already lives, and moves nothing. The
   giver may be accomplished with that task undone or that requirement waiting on the owner's run; the floor treats
   the task as the receiver's, first among its tasks; the receiver is not accomplished until it is done or carried
   again; the Board shows it under the receiver, "CARRIED FROM <goal>"; `--ready` lists what a goal receives.
@@ -166,7 +168,7 @@ day's digest, a flood of 70 alarm letters, and a goal that closed with work stil
   page, answered by the vault or with no time, overturned with nothing replacing it, or written while
   `questions.provisional` is off. `board.provisional`: a goal accomplished while one of its decisions is unconfirmed.
 - `board.accomplished`: a goal accomplished while a task of its own, or one it received, is undone and not carried.
-  `board.carried`: a line not in the form, a task not the goal's, a requirement not the task's, no receiver.
+  `board.carried`: a line not in the form, a task that does not exist, a requirement not the task's, no receiver.
   `board.owner_run` exempts a carried row.
 - A proof with no `expect:` is refused at filing, with the form; a run that misses it is not clean.
 - The permission hook's two records are owner files: the read hook refuses every agent (`OWNER_FILE`).

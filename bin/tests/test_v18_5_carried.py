@@ -44,6 +44,20 @@ class TheLine(unittest.TestCase):
         self.assertEqual(got, [{"task": "clock-t2", "requirement": None, "to": "clock-g5", "line": 3,
                                 "why": "still running"}])
 
+    def test_the_first_factory_s_written_shape_no_spaces_the_suffix_and_a_comma(self):
+        """The review of #39, item 2: the line as the first factory writes it (invented names)."""
+        got, problems = self.parse("carried forward:: [[clock-t9]]-`r3`, the side-by-side run")
+        self.assertEqual(problems, [])
+        self.assertEqual(got, [{"task": "clock-t9", "requirement": "clock-t9-r3", "to": None, "line": 1,
+                                "why": "the side-by-side run"}])
+
+    def test_the_suffix_with_spaces_and_the_whole_id_with_a_comma(self):
+        got, problems = self.parse("carried forward:: [[clock-t9]] - `r3` the side-by-side run",
+                                   "carried forward:: [[clock-t9]] -`clock-t9-r4`, still running · to [[clock-g5]]")
+        self.assertEqual(problems, [])
+        self.assertEqual([(g["requirement"], g["why"], g["to"]) for g in got],
+                         [("clock-t9-r3", "the side-by-side run", None), ("clock-t9-r4", "still running", "clock-g5")])
+
     def test_a_line_not_in_the_form_is_a_problem_with_its_line(self):
         got, problems = self.parse("carried forward:: clock-t2 is still running")
         self.assertEqual(got, [])
@@ -87,11 +101,28 @@ class TheCheck(F.Vault):
         got = self.assertFails("board.accomplished", G2, found="clock-t1")
         self.assertTrue(any("clock-g1" in f["found"] for f in got if f["path"] == G2), "it says where from")
 
-    def test_a_line_that_names_a_task_of_another_goal_or_no_receiver(self):
-        self.carry("[[clock-t3]] - not this goal's")
-        self.assertFails("board.carried", G1, found="clock-t3")
-        self.edit(G1, "carried forward:: [[clock-t3]] - not this goal's\n", "carried forward:: [[clock-t2]] - x · to [[clock-g9]]\n")
+    def test_a_line_that_names_a_task_of_another_goal_carries_into_that_goal(self):
+        """The review of #39, item 2: the work went into a later goal's task, which already lives where it will be done:
+        the receiver is that task's own goal. Only a task that does not exist fails, and a receiver named that does not."""
+        self.carry("[[clock-t3]]-`r1`, the work went into the later task")
+        self.assertEqual([f for f in self.failures() if f["rule"] == "board.carried"], [])
+        self.edit(G1, "carried forward:: [[clock-t3]]-`r1`, the work went into the later task\n",
+                  "carried forward:: [[clock-t99]] - no such task\n")
+        self.assertFails("board.carried", G1, found="clock-t99")
+        self.edit(G1, "carried forward:: [[clock-t99]] - no such task\n", "carried forward:: [[clock-t2]] - x · to [[clock-g9]]\n")
         self.assertFails("board.carried", G1, found="clock-g9")
+
+    def test_one_accomplished_goal_with_a_carried_task_another_goal_s_task_and_one_with_no_line(self):
+        """Only the undone task with no line is reported."""
+        self.undone()
+        self.undone("clock-t2")
+        self.carry("[[clock-t1]]-`r1`, the side-by-side run")
+        self.edit(G1, "## Tasks\n", "carried forward:: [[clock-t3]]-`r1`, the work went into the later task\n\n## Tasks\n")
+        got = [f for f in self.failures() if f["path"] == G1]
+        self.assertEqual([f["rule"] for f in got], ["board.accomplished"], got)
+        self.assertIn("clock-t2", got[0]["found"])
+        self.assertNotIn("clock-t1", got[0]["found"])
+        self.assertNotIn("clock-t3", got[0]["found"])
 
     def test_a_requirement_of_another_task(self):
         self.carry("[[clock-t2]] - `clock-t1-r1` the wrong one")
@@ -173,6 +204,18 @@ class TheFloor(OD.OnDemand):
         floor.opens_pass(self.config(), OD.NOW)
         floor.apply_writes(self.config(), OD.NOW)
         self.assertEqual(self.task_state("clock-t9"), "open")
+
+    def test_a_line_naming_another_goal_s_task_moves_nothing(self):
+        """The review of #39, item 2: the task already lives in the goal that will do it; the floor does not send it to
+        the goal whose after: names the giver."""
+        goals = os.path.join(self.vault, "Board", "Goals")
+        with open(os.path.join(goals, "clock-g0.md"), "w") as h:
+            h.write("---\ntype: goal\nid: clock-g0\nstate: accomplished\ntags: [goal]\n---\n\n# clock-g0\n\n"
+                    "carried forward:: [[clock-t2]]-`r1`, the work went into the later task\n")
+        with open(os.path.join(goals, "clock-g5.md"), "w") as h:
+            h.write('---\ntype: goal\nid: clock-g5\nstate: planned\nafter: ["[[clock-g0]]"]\ntags: [goal]\n---\n\n# clock-g5\n')
+        import floor
+        self.assertIn(floor.carried_home(self.config()).get("clock-t2"), (None, "clock-g1"))
 
     def test_not_before(self):
         self.goal("clock-g5", "planned")

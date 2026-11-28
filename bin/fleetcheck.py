@@ -408,10 +408,10 @@ class Check:
                           "%d goals are working or ready for review: %s" % (len(current), ", ".join(current)))
 
     def carried_lines(self):
-        """v18.5 (K6): each goal's `carried forward::` lines in the first factory's form, naming a task of the goal (or
-        one it received), a requirement of that task when one is named, and a receiving goal that exists."""
-        self.chains = vn.carried_chain(self.goals)
-        received = {(to, task) for task, chain in self.chains.items() for _, to, _ in chain if to}
+        """v18.5 (K6): each goal's `carried forward::` lines in the first factory's form, naming a task that exists (one
+        of another goal carries into that goal, where it lives: the review of #39), a requirement of that task when one
+        is named, and a receiving goal that exists."""
+        self.chains = vn.carried_chain(self.goals, {tid: t["goal"] for tid, t in self.tasks.items()})
         for gid, g in sorted(self.goals.items()):
             note = self.notes[self.board_rel[gid]]
             start = (note.fm_end or 0) + 1
@@ -424,13 +424,10 @@ class Check:
                 if t is None:
                     self.fail(note.rel, line, "board.carried", "carries %s: no such task" % task)
                     continue
-                if t["goal"] != gid and (gid, task) not in received:
-                    self.fail(note.rel, line, "board.carried", "carries %s, a task of %s that this goal did not receive"
-                              % (task, t["goal"]))
                 if it["requirement"] and it["requirement"] not in [r["id"] for r in t["requirements"]]:
                     self.fail(note.rel, line, "board.carried", "carries %s, which is not a requirement of %s"
                               % (it["requirement"], task))
-                to = vn.receiver(self.goals, gid, it)
+                to = vn.receiver(self.goals, gid, it, {tid: t["goal"] for tid, t in self.tasks.items()})
                 if to is None:
                     self.fail(note.rel, line, "board.carried", "carries %s to no goal: no one goal's after: names %s; end "
                               "the line `· to [[<goal>]]`" % (task, gid))

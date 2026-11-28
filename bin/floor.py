@@ -729,7 +729,8 @@ def task_rank(props):
 
 def carried_home(config):
     """v18.5 (K6): {task: the goal it was carried to last}, from the goals' `carried forward::` lines (the receiver is
-    the line's `to`, else the one goal whose after: names the giver). A line that names no receiver carries nothing."""
+    the line's `to`; else the task's own goal when it is another goal's task; else the one goal whose after: names the
+    giver). A line that names no receiver carries nothing."""
     import vaultnotes
     goals = {}
     base = os.path.join(config.vault_dir, "Board", "Goals")
@@ -744,8 +745,15 @@ def carried_home(config):
             except (OSError, vaultnotes.Malformed):
                 continue
             goals[f[:-3]] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
+    # the review of #39: a line naming another goal's task carries it into that goal, where it already lives
+    names = {item["task"] for g in goals.values() for item in g["carried"]}
+    task_goal = {}
+    for task in names:
+        goal = task_props(config, task).get("goal")
+        if goal:
+            task_goal[task] = vaultnotes.board_id(goal)
     out = {}
-    for task, chain in vaultnotes.carried_chain(goals).items():
+    for task, chain in vaultnotes.carried_chain(goals, task_goal).items():
         last = [to for _, to, _ in chain if to]
         if last:
             out[task] = last[-1]
