@@ -48,6 +48,7 @@ import routes_source     # noqa: E402
 import history_store     # noqa: E402
 import compactions       # noqa: E402  (v17.9, K1)
 import letters_source    # noqa: E402
+import figures           # noqa: E402  (v18.7, K3: the figures file for the MCP server's tools)
 import devices as devices_mod  # noqa: E402
 import usage_source      # noqa: E402
 import factory_site as site  # noqa: E402
@@ -335,6 +336,12 @@ class App:
                 costs = {}
             doc = dict(doc, goals=[dict(g, estimate=costs[g["id"]]) if g.get("id") in costs else g for g in doc.get("goals") or []])
         return code, doc
+
+    def design_doc(self):
+        """GET /api/design (v17.2, K3). -> (status, body)."""
+        if self.board is None:
+            return 503, {"error": "the board is off"}
+        return self.board.design_doc()
 
     def run_doc(self, rid):
         """GET /api/runs/<id> (W4). -> (status, body)."""
@@ -888,7 +895,7 @@ class Handler(BaseHTTPRequestHandler):
             code, doc = app.board_doc(path[len("/api/"):])
             return self._json(code, doc)
         if path == "/api/design":            # v17.2 (K3): the Design screen, from the board's own pass
-            code, doc = app.board.design_doc() if app.board is not None else (503, {"error": "the board is off"})
+            code, doc = app.design_doc()
             return self._json(code, doc)
         if path == "/api/data-stack":
             doc, src = app.data_src.get()
@@ -1384,6 +1391,20 @@ def main(argv=None):
         threading.Thread(target=app.history_loop, daemon=True).start()
     if app.board is not None:
         threading.Thread(target=app.board_loop, daemon=True).start()
+    mcp = getattr(config, "mcp", None) or {} if config is not None else {}
+    if mcp.get("enabled"):     # v18.7 (K3): the figures the factory's MCP server's tools read, each poll
+        where = config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "figures.json"))
+        extra = {}
+        try:
+            kit_bin = os.path.join(site.KIT, "bin")
+            if kit_bin not in sys.path:
+                sys.path.insert(0, kit_bin)
+            import factorytimes
+            extra["times"] = lambda: factorytimes.collect(config)
+        except ImportError:
+            pass
+        threading.Thread(target=figures.loop, args=(app, where, args.poll_interval, app.stop, extra),
+                         daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
     if app.letters is None:
         letters = "off"
