@@ -389,9 +389,11 @@ def _poke(p: Project, mailbox: str, text: str) -> str:
 # ---------------------------------------------------------------- server
 
 INSTRUCTIONS = """\
-Correspondence for code factories (file-based agent mail). Every tool takes
-`project` (a factory name; call list_projects). Protocol, from correspondence/README.md:
-- Sign as YOUR OWN session name (`sender`). Never as another agent.
+The factory's MCP server: a factory's mail, its vault and listed folders read-only, its figures, and tools for a
+design session. Every tool takes `project` (call list_projects). Call status first: where things stand, in under 2 KB.
+Mail, by the factory's protocol (mail/PROTOCOL.md):
+- Sign as YOUR OWN name (`sender`), one [mcp] senders allows. Never as another agent. A new name gets a mailbox from
+  the owner (`factory mailbox new`); no tool makes one.
 - `asking_for` must begin with one of: a fix in your repo | a decision |
   awareness, no action | a reply | a vault update (to vault only).
   Work packages and inspections are never sent from here.
@@ -401,10 +403,12 @@ Correspondence for code factories (file-based agent mail). Every tool takes
 - handled() moves a letter from YOUR inbox to your handled/ ONLY after you have acted on it.
   Reply first if a reply was asked for. Never file a letter just to empty the inbox.
 - No secrets, credentials or personal data in letters.
-Vault: vault_list / vault_read / vault_search read the factory's vault live and read-only.
-Only the vault agent changes the vault; if a page is wrong, write to vault.
-Files: files_list / files_read / files_search read a project's listed file roots live and read-only
-(list_projects names them). Secrets, keys and .git are never served.
+Read beyond your own mail only what your work needs. This is a rule, not a check: nothing here asks who you are.
+Vault and files: read-only, live; lists and searches answer 20 at a time (offset pages, count_only gives the total).
+Only the vault agent changes the vault; if a page is wrong, write to vault, or send a ruling or a package (rule,
+propose), which the vault applies as written. Secrets, keys and .git are never served.
+Figures (status, usage, efficiency, agents, mail_flow, tasks, orders, runs, times): small answers from the figures
+the dashboard shows; each says when it was taken, and when it is cut, which filter narrows it.
 """
 
 mcp = MCPServer("factory", instructions=INSTRUCTIONS, version="0.1.0")
@@ -1053,6 +1057,75 @@ def runs(project: str, state: Optional[str] = None) -> dict:
 @_described("times")
 def times(project: str, kind: Optional[str] = None, task: Optional[str] = None) -> dict:
     return _figures(project, "times", kind=kind, task=task)
+
+
+# ---------------------------------------------------------------- v18.7 (K4): tools for a design session
+
+import design_tools  # noqa: E402  (beside this file)
+
+
+def _design(project: str, call, *args, **kwargs):
+    p = _project(project)
+    if not p.factory:
+        raise MailError(f"project {project}: the design tools come with a factory's own server (factory up)")
+    try:
+        return call(_FACTORY_CONFIG(p), *args, **kwargs)
+    except design_tools.Refused as e:
+        raise MailError(str(e))
+
+
+def _FACTORY_CONFIG(p: Project):
+    hooks = str(KIT / "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    import factory_config
+    config = _FACTORIES.get(p.factory)
+    if config is None:
+        config = _FACTORIES[p.factory] = factory_config.load(p.factory)
+    return config
+
+
+def _poked(project: str, sent: dict) -> dict:
+    """A letter a design tool filed is poked as any letter is (the kit's poke, held while the gate is shut)."""
+    p = _project(project)
+    box, name = sent["file"].split("/", 1)
+    return dict(sent, poke=_poke(p, box, f"New mail: {p.root / box / name}"))
+
+
+@tool()
+def goal(project: str, goal: str) -> dict:
+    """One phase's readiness: the readiness check's own result, its open questions, its gaps by kind."""
+    return _design(project, design_tools.goal, goal)
+
+
+@tool()
+def plan(project: str, goal: str) -> dict:
+    """The phase as rows: each task, what it waits for, its rank, its component and trade; the readiness review's
+    operations. Read-only."""
+    return _design(project, design_tools.plan, goal)
+
+
+@tool()
+def questions(project: str, sender: str) -> dict:
+    """What waits on you (sender): each open question as one packet (the question, its options, the vault's default,
+    what it touches, what undoing it costs), and the provisional decisions you are to confirm."""
+    return _design(project, design_tools.questions, sender)
+
+
+@tool()
+def rule(project: str, sender: str, question: Optional[str] = None, confirm: Optional[list[str]] = None,
+         overturn: Optional[str] = None, answer: Optional[str] = None) -> dict:
+    """Answer one question (question + answer), confirm a list of provisional decisions (confirm), or overturn one
+    with a ruling (overturn + answer): one letter to the vault in the form it applies as written."""
+    return _poked(project, _design(project, design_tools.rule, sender, question=question, confirm=confirm,
+                                   overturn=overturn, answer=answer))
+
+
+@tool()
+def propose(project: str, sender: str, subject: str, cover: str, changes: list[dict]) -> dict:
+    """Changes to vault pages as one package with its cover letter, to the vault: changes is [{page, text}], each a
+    page's whole new text. It arrives whole or not at all; the vault applies it."""
+    return _poked(project, _design(project, design_tools.propose, sender, subject, cover, changes))
 
 
 def main() -> None:

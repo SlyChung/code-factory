@@ -31,7 +31,7 @@ migrated to reach it; an environment above the floor stays as it is, and is note
 **Each repository's declaration states its own Python version beside its dependencies,** and a rebuild
 reads it. A rebuild that assumed the factory's floor would downgrade a repository that runs above it.
 
-**The kit's own tools are separate.** Hooks, commands, the collector and the mailroom need Python 3.11 or
+**The kit's own tools are separate.** Hooks, commands, the collector and the MCP server need Python 3.11 or
 later and never run inside an agent's environment.
 
 ## Renaming

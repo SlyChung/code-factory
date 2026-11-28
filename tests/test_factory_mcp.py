@@ -738,5 +738,44 @@ class Paging(Mailroom):
                          m.files_list("toyworks", "notes", limit=100)["total"])
 
 
+class DesignToolsServed(FactoryMode):
+    """v18.7 (K4): the server serves goal, plan, questions, rule and propose (factory_mcp/design_tools.py); a letter
+    they send is poked as any letter is; a refusal is the tool's error, to read."""
+
+    def test_served_and_a_ruling_is_poked(self):
+        with open(MAILROOM) as h:
+            src = h.read()
+        for name in ("goal", "plan", "questions", "rule", "propose"):
+            self.assertRegex(src, r"@tool\(\)\ndef %s\(" % name)
+        with open(self.tmux, "w") as h:
+            h.write(RUNNING_TMUX % self.tmp)
+        q = os.path.join(self.root, "vault", "Questions", "toy-g1")
+        os.makedirs(q)
+        with open(os.path.join(q, "Which bound.md"), "w") as h:
+            h.write("---\ntype: question\nkind: silent\ntags: [question]\n---\n\n# Which bound\n\nOptions: a or b.\n")
+        m = self.load_factory()
+        got = m.questions("toyworks", "claude_design")
+        self.assertEqual([p["question"] for p in got["questions"]], ["Which bound"])
+        sent = m.rule("toyworks", "claude_design", question="Which bound", answer="Bound a.")
+        self.assertTrue(sent["file"].startswith("keeper/"), sent)
+        self.assertIn("poked toyworks-keeper", sent["poke"])
+        with self.assertRaises(Exception):
+            m.rule("toyworks", "builders", question="Which bound", answer="x")
+
+
+class Instructions(FactoryMode):
+    def test_the_instructions_say_what_the_server_is_and_the_rule(self):
+        m = self.load_factory()
+        text = " ".join(m.INSTRUCTIONS.split())
+        self.assertTrue(text.startswith("The factory's MCP server"), text[:60])
+        for needle in ("Call status first", "This is a rule, not a check", "nothing here asks who you are",
+                       "factory mailbox new"):
+            self.assertIn(needle, text)
+        self.assertNotIn("mailroom", text.lower())
+        import denylist                  # the kit's own deny-list: committed shapes, the local file, CI's secret
+        for pat in denylist.patterns():
+            self.assertIsNone(pat.search(text), pat.pattern)
+
+
 if __name__ == "__main__":
     unittest.main()

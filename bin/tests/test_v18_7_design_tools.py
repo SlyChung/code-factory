@@ -1,0 +1,196 @@
+"""v18.7 (K4): tools for a design session (factory_mcp/design_tools.py), on the readiness check's own sample vault
+(test_fleetcheck_ready.Ready: clock-g3, ready, with its task clock-t7 and its review).
+
+  goal       one phase's readiness: the check's own result, its open questions, its gaps by kind
+  plan       the phase as rows: each task, what it waits for, its rank and its trade; the review's operations
+  questions  what waits on the calling name, each as one packet; provisional decisions it is to confirm
+  rule       answer one, confirm a list, or overturn one: one letter to the vault, in the form it applies as written
+  propose    changes to the vault as one package with its cover letter, whole or not at all
+
+Everything sent is a letter by the protocol, signed by the calling name. A name that may not sign is refused, and a
+question the calling name has ruled is never offered back while its letter waits.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v18_7_design_tools.py'
+"""
+import os
+import re
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.dirname(os.path.dirname(HERE))
+sys.path[:0] = [HERE, os.path.join(KIT, "factory_mcp")]
+import test_fleetcheck_ready as R  # noqa: E402
+import design_tools as D  # noqa: E402
+
+QUESTION = """---
+type: question
+found: review
+kind: silent
+tags: [question]
+---
+
+# Does the bell ring at midnight
+
+The spec says hourly and says nothing of midnight, where the hour is 0. Options: ring at 0, or skip it.
+
+default:: ring at midnight like any hour
+undo:: one line in the bell's schedule
+Concerns [[clock-t7]] and [[The Tick Clock#^clock-bell]].
+"""
+
+PROVISIONAL = """---
+type: decision
+by: vault
+by_default: true
+provisional: true
+confirm_by: claude_design
+made: 2026-11-20T10:00
+tags: [decision]
+---
+
+# D-00{n} Provisional call {n}
+
+The vault took the default.
+"""
+
+NAME = "claude_design"
+
+
+class DesignTools(R.Ready):
+    def setUp(self):
+        super().setUp()
+        os.makedirs(os.path.join(self.root, "mail", NAME, "handled"), exist_ok=True)
+        os.makedirs(os.path.join(self.root, "mail", "vault", "handled"), exist_ok=True)
+        self.write("Questions/clock-g3/Does the bell ring at midnight.md", QUESTION)
+
+    def vault_letters(self):
+        box = os.path.join(self.root, "mail", "vault")
+        return sorted(n for n in os.listdir(box) if n.endswith(".md"))
+
+    def read_letter(self, name):
+        with open(os.path.join(self.root, "mail", "vault", name)) as h:
+            return h.read()
+
+    # ------------------------------------------------------------------ read tools
+    def test_goal_is_the_check_s_result_its_questions_and_gaps(self):
+        got = D.goal(self.config(), "clock-g3")
+        self.assertEqual([f["rule"] for f in got["failures"]], [f["rule"] for f in self.ready()])
+        self.assertEqual(got["ready"], not self.ready())
+        self.assertEqual(got["open_questions"], ["Does the bell ring at midnight"])
+        self.assertEqual(got["gaps_by_kind"], {"silent": 1})
+
+    def test_plan_is_the_phase_as_rows(self):
+        got = D.plan(self.config(), "clock-g3")
+        row = next(r for r in got["rows"] if r["id"] == "clock-t7")
+        for key in ("title", "state", "rank", "waits_for", "component", "trade", "stream"):
+            self.assertIn(key, row)
+        self.assertIsNone(row["stream"])
+        self.assertIsInstance(got["operations"], list)
+
+    def test_questions_are_packets(self):
+        got = D.questions(self.config(), NAME)
+        q = next(p for p in got["questions"] if p["question"] == "Does the bell ring at midnight")
+        self.assertEqual(q["default"], "ring at midnight like any hour")
+        self.assertEqual(q["undo"], "one line in the bell's schedule")
+        self.assertIn("Options: ring at 0, or skip it.", q["options"])
+        self.assertIn("clock-t7", q["touches"])
+        self.assertEqual(q["goal"], "clock-g3")
+
+    def test_provisional_decisions_awaiting_this_name(self):
+        for n in (3, 4, 5):
+            self.write("Decisions/D-00%d Provisional call %d.md" % (n, n), PROVISIONAL.format(n=n))
+        got = D.questions(self.config(), NAME)
+        self.assertEqual(sorted(p["decision"] for p in got["provisional"]),
+                         ["D-003 Provisional call 3", "D-004 Provisional call 4", "D-005 Provisional call 5"])
+        self.assertEqual(D.questions(self.config(), "claude_other")["provisional"], [])
+
+    # ------------------------------------------------------------------ rule
+    def test_a_ruling_the_vault_s_own_check_accepts(self):
+        sent = D.rule(self.config(), NAME, question="Does the bell ring at midnight", answer="The bell rings at 0, as at any hour.")
+        letter = self.read_letter(sent["file"].split("/", 1)[1])
+        self.assertIn("**From:** %s" % NAME, letter)
+        self.assertIn("**Asking for:** a vault update", letter)
+        self.assertIn("**Rules:** [[Does the bell ring at midnight]]", letter)
+        rel, note = D.note_in(letter)
+        self.assertTrue(rel.startswith("Decisions/"))
+        self.write(rel, note)
+        self.edit("Questions/clock-g3/Does the bell ring at midnight.md", "Concerns [[clock-t7]]",
+                  "settled:: [[%s]]\nConcerns [[clock-t7]]" % rel.rsplit("/", 1)[1][:-3])
+        self.assertEqual([f for f in self.failures() if f["path"] == rel], [])
+        self.assertIn("by: %s" % NAME, note)
+
+    def test_a_ruled_question_is_not_offered_back(self):
+        D.rule(self.config(), NAME, question="Does the bell ring at midnight", answer="Ring at 0.")
+        got = D.questions(self.config(), NAME)
+        self.assertNotIn("Does the bell ring at midnight", [p["question"] for p in got["questions"]])
+
+    def test_a_confirmation_of_three_is_one_letter(self):
+        titles = []
+        for n in (3, 4, 5):
+            self.write("Decisions/D-00%d Provisional call %d.md" % (n, n), PROVISIONAL.format(n=n))
+            titles.append("D-00%d Provisional call %d" % (n, n))
+        before = self.vault_letters()
+        D.rule(self.config(), NAME, confirm=titles)
+        new = [n for n in self.vault_letters() if n not in before]
+        self.assertEqual(len(new), 1)
+        text = self.read_letter(new[0])
+        self.assertEqual(len(re.findall(r"^\*\*Confirms:\*\* \[\[", text, re.M)), 3)
+        self.assertIn("provisional: confirmed", text)
+        self.assertIn("answered_by: %s" % NAME, text)
+        self.assertEqual(D.questions(self.config(), NAME)["provisional"], [], "confirmed ones are not offered back")
+
+    def test_an_overturn_carries_its_ruling(self):
+        self.write("Decisions/D-003 Provisional call 3.md", PROVISIONAL.format(n=3))
+        sent = D.rule(self.config(), NAME, overturn="D-003 Provisional call 3", answer="Skip midnight: the bell is quiet at 0.")
+        text = self.read_letter(sent["file"].split("/", 1)[1])
+        self.assertIn("**Overturns:** [[D-003 Provisional call 3]]", text)
+        self.assertIn("provisional: overturned", text)
+        rel, note = D.note_in(text)
+        self.assertIn("overturned_by: \"[[%s]]\"" % rel.rsplit("/", 1)[1][:-3], text)
+
+    def test_one_thing_at_a_time(self):
+        with self.assertRaises(D.Refused):
+            D.rule(self.config(), NAME)
+        with self.assertRaises(D.Refused):
+            D.rule(self.config(), NAME, question="Does the bell ring at midnight", confirm=["x"], answer="y")
+        with self.assertRaises(D.Refused):
+            D.rule(self.config(), NAME, question="No such question", answer="y")
+
+    # ------------------------------------------------------------------ propose
+    def test_a_package_arrives_whole(self):
+        sent = D.propose(self.config(), NAME, "Bell wording", "Two pages say the bell plainly.",
+                         [{"page": "Specs/The Tick Clock.md", "text": "The bell rings hourly."},
+                          {"page": "Specs/Interfaces/Clock to Bell.md", "text": "A ring is one line."}])
+        box = os.path.join(self.root, "mail", "vault")
+        stem = sent["file"].split("/", 1)[1][:-3]
+        self.assertTrue(os.path.isfile(os.path.join(box, stem + ".md")))
+        self.assertEqual(len(os.listdir(os.path.join(box, stem))), 2)
+        self.assertIn("**Asking for:** a vault update", self.read_letter(stem + ".md"))
+
+    def test_or_not_at_all(self):
+        real = D.letterfile.write
+
+        def broken(*a, **kw):
+            raise D.letterfile.WriteError("the disk is full")
+        D.letterfile.write = broken
+        self.addCleanup(setattr, D.letterfile, "write", real)
+        before = sorted(os.listdir(os.path.join(self.root, "mail", "vault")))
+        with self.assertRaises(D.Refused):
+            D.propose(self.config(), NAME, "Bell wording", "x", [{"page": "Specs/The Tick Clock.md", "text": "y"}])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.root, "mail", "vault"))), before)
+
+    # ------------------------------------------------------------------ who may sign
+    def test_a_name_that_may_not_sign(self):
+        for call in (lambda: D.rule(self.config(), "builders", question="Does the bell ring at midnight", answer="x"),
+                     lambda: D.propose(self.config(), "builders", "x", "y", [{"page": "a.md", "text": "b"}])):
+            with self.assertRaises(D.Refused):
+                call()
+
+
+for _name in [n for n in dir(R.Ready) if n.startswith("test_")]:
+    setattr(DesignTools, _name, None)
+
+
+if __name__ == "__main__":
+    unittest.main()
