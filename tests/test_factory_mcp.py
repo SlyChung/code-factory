@@ -682,5 +682,61 @@ class FiguresServed(FactoryMode):
         self.assertTrue(m.CONFIG.projects["toyworks"].figures)
 
 
+class Paging(Mailroom):
+    """v18.7 (K3.7): the list and search tools answer 20 at a time by default, page with `offset`, and give the total
+    alone with `count_only`; each answer says the total and where the next page starts. A session never pulls a whole
+    folder into its context from one call."""
+
+    def setUp(self):
+        super().setUp()
+        box = os.path.join(self.root, "correspondence", "builders")
+        for i in range(30):
+            with open(os.path.join(box, "2026-11-%02d-keeper-note-%d.md" % (i % 28 + 1, i)), "w") as h:
+                h.write("**From:** keeper\n\nbell %d\n" % i)
+        for i in range(30):
+            with open(os.path.join(self.root, "vault", "page-%02d.md" % i), "w") as h:
+                h.write("the bell rings\n")
+
+    def test_list_mail_pages(self):
+        m = self.factory_project()
+        got = m.list_mail("toyworks", "builders")
+        self.assertEqual((len(got["outstanding"]), got["total"], got["next_offset"]), (20, 30, 20))
+        rest = m.list_mail("toyworks", "builders", offset=20)
+        self.assertEqual((len(rest["outstanding"]), rest["next_offset"]), (10, None))
+        self.assertEqual({i["name"] for i in got["outstanding"]} & {i["name"] for i in rest["outstanding"]}, set())
+        alone = m.list_mail("toyworks", "builders", count_only=True)
+        self.assertEqual(alone["total"], 30)
+        self.assertNotIn("outstanding", alone)
+
+    def test_vault_search_and_list_page(self):
+        m = self.factory_project()
+        got = m.vault_search("toyworks", "bell rings")
+        self.assertEqual((len(got["matches"]), got["total"], got["next_offset"]), (20, 30, 20))
+        self.assertEqual(m.vault_search("toyworks", "bell rings", count_only=True)["total"], 30)
+        listed = m.vault_list("toyworks")
+        self.assertEqual(len(listed["entries"]), 20)
+        self.assertGreaterEqual(listed["total"], 30)
+        self.assertEqual(len(m.vault_list("toyworks", offset=20, limit=5)["entries"]), 5)
+
+    def test_files_tools_page(self):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace("[mailroom]\n", '[mailroom]\nfile_roots = {notes = "vault"}\n'))
+        saved = os.environ.get("FACTORY_TOML")
+        os.environ["FACTORY_TOML"] = self.toml
+        self.addCleanup(lambda: os.environ.pop("FACTORY_TOML", None) if saved is None else
+                        os.environ.__setitem__("FACTORY_TOML", saved))
+        spec = importlib.util.spec_from_file_location("factory_mcp_paging", MAILROOM)
+        m = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = m
+        spec.loader.exec_module(m)
+        got = m.files_search("toyworks", "notes", "bell rings")
+        self.assertEqual((len(got["matches"]), got["total"]), (20, 30))
+        self.assertEqual(len(m.files_list("toyworks", "notes")["entries"]), 20)
+        self.assertEqual(m.files_list("toyworks", "notes", count_only=True)["total"],
+                         m.files_list("toyworks", "notes", limit=100)["total"])
+
+
 if __name__ == "__main__":
     unittest.main()

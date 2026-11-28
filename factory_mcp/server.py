@@ -460,16 +460,38 @@ def list_mailboxes(project: str) -> list[dict]:
     return out
 
 
+COUNT_CAP = 5000            # v18.7 (K3.7): the most a list or a search counts before it says it stopped
+PAGE = 20                   # v18.7 (K3.7): a list or a search answers this many at a time unless asked
+
+
+def _paged(out: dict, key: str, items: list, offset: int, limit: int, count_only: bool, capped: bool = False) -> dict:
+    """v18.7 (K3.7): out with items paged under key: `total`, and `next_offset` (None on the last page); with
+    count_only, the total alone. capped: the count stopped at COUNT_CAP (`total` is then at least that)."""
+    out["total"] = len(items)
+    if capped:
+        out["total_capped"] = True
+    if count_only:
+        return out
+    offset = max(0, offset)
+    limit = max(1, min(limit, 200))
+    out[key] = items[offset:offset + limit]
+    out["next_offset"] = offset + limit if offset + limit < len(items) else None
+    return out
+
+
 @tool()
-def list_mail(project: str, mailbox: str, include_handled: bool = False, limit: int = 50) -> dict:
-    """Outstanding letters in a mailbox (newest first), each with its first header lines for triage.
+def list_mail(project: str, mailbox: str, include_handled: bool = False, limit: int = PAGE, offset: int = 0,
+              count_only: bool = False) -> dict:
+    """Outstanding letters in a mailbox (newest first), each with its first header lines for triage, 20 at a time:
+    `offset` pages, `count_only` gives the total alone.
 
     A folder is a package; it has only arrived once its cover letter (same name + .md) sits beside it.
     Set include_handled to also list the newest items in handled/.
     """
     p = _project(project)
     d = _mailbox_dir(p, mailbox)
-    limit = max(1, min(limit, 200))
+    page = (max(0, offset), max(1, min(limit, 200)))
+    limit = COUNT_CAP
 
     def scan(dirpath: Path) -> list[dict]:
         items = []
@@ -489,9 +511,10 @@ def list_mail(project: str, mailbox: str, include_handled: bool = False, limit: 
                 break
         return items
 
-    result = {"mailbox": mailbox, "outstanding": scan(d)}
-    if include_handled and (d / "handled").is_dir():
-        result["handled"] = [{"name": i["name"]} for i in scan(d / "handled")]
+    found = scan(d)
+    result = _paged({"mailbox": mailbox}, "outstanding", found, page[0], page[1], count_only, len(found) >= COUNT_CAP)
+    if include_handled and not count_only and (d / "handled").is_dir():
+        result["handled"] = [{"name": i["name"]} for i in scan(d / "handled")[:page[1]]]
     return result
 
 
@@ -711,9 +734,11 @@ def _resolve_note(v: Path, p: Project, ref: str) -> Path:
 
 
 @tool()
-def vault_list(project: str, path: str = "", depth: int = 2) -> dict:
+def vault_list(project: str, path: str = "", depth: int = 2, limit: int = PAGE, offset: int = 0,
+               count_only: bool = False) -> dict:
     """Browse a factory's vault (read-only, live from disk). `path` is a folder inside the vault;
-    `depth` how many levels to show (1-4). Shows each note's size and last-modified time."""
+    `depth` how many levels to show (1-4). Shows each note's size and last-modified time, 20 at a time: `offset`
+    pages, `count_only` gives the total alone."""
     p = _project(project)
     v = _vault(p)
     base = _inside(v, v / path) if path else v
@@ -730,10 +755,10 @@ def vault_list(project: str, path: str = "", depth: int = 2) -> dict:
         elif f.suffix.lower() in TEXT_EXT:
             st = f.stat()
             out.append(f"{rel.as_posix()}  ({st.st_size} B, {datetime.fromtimestamp(st.st_mtime, TZ):%Y-%m-%d %H:%M})")
-        if len(out) >= 1000:
-            out.append("... truncated; narrow `path`")
+        if len(out) >= COUNT_CAP:
             break
-    return {"vault_folder": base.relative_to(v).as_posix() or ".", "entries": out}
+    return _paged({"vault_folder": base.relative_to(v).as_posix() or "."}, "entries", out, offset, limit, count_only,
+                  len(out) >= COUNT_CAP)
 
 
 @tool()
@@ -761,9 +786,11 @@ def vault_read(project: str, note: str, start_line: int = 1, max_lines: int = 20
 
 
 @tool()
-def vault_search(project: str, query: str, path: str = "", regex: bool = False, limit: int = 60) -> dict:
-    """Search the vault's text (case-insensitive), live. Returns path:line and the matching line.
-    Note names also match. Use `path` to search one folder; `regex` for a regular expression."""
+def vault_search(project: str, query: str, path: str = "", regex: bool = False, limit: int = PAGE, offset: int = 0,
+                 count_only: bool = False) -> dict:
+    """Search the vault's text (case-insensitive), live. Returns path:line and the matching line, 20 at a time:
+    `offset` pages, `count_only` gives the total alone. Note names also match. Use `path` to search one folder;
+    `regex` for a regular expression."""
     p = _project(project)
     v = _vault(p)
     base = _inside(v, v / path) if path else v
@@ -771,25 +798,26 @@ def vault_search(project: str, query: str, path: str = "", regex: bool = False, 
         pat = re.compile(query if regex else re.escape(query), re.IGNORECASE)
     except re.error as e:
         raise MailError(f"bad regex: {e}")
-    limit = max(1, min(limit, 300))
     names, hits, files_hit = [], [], set()
     for f in _vault_files(v, p, base):
         rel = f.relative_to(v).as_posix()
         if pat.search(f.stem):
             names.append(rel)
-        if f.stat().st_size > MAX_SEARCH_FILE or len(hits) >= limit:
+        if f.stat().st_size > MAX_SEARCH_FILE or len(hits) >= COUNT_CAP:
             continue
         try:
             for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
                 if pat.search(line):
                     hits.append(f"{rel}:{i}: {line.strip()[:240]}")
                     files_hit.add(rel)
-                    if len(hits) >= limit:
+                    if len(hits) >= COUNT_CAP:
                         break
         except OSError:
             continue
-    return {"note_names": names[:50], "matches": hits, "files": len(files_hit),
-            "truncated": len(hits) >= limit}
+    out = {"files": len(files_hit)}
+    if not count_only:
+        out["note_names"] = names[:PAGE]
+    return _paged(out, "matches", hits, offset, limit, count_only, len(hits) >= COUNT_CAP)
 
 
 # ---------------------------------------------------------------- file roots (read-only)
@@ -870,10 +898,11 @@ def _walk(base: Path, under: Path, depth: int = 0):
 
 
 @tool()
-def files_list(project: str, root: str, path: str = "", depth: int = 2) -> dict:
+def files_list(project: str, root: str, path: str = "", depth: int = 2, limit: int = PAGE, offset: int = 0,
+               count_only: bool = False) -> dict:
     """Browse one of a project's file roots (read-only, live from disk). `root` is a name from the project's
     file_roots; `path` a folder inside it; `depth` how many levels to show (1-4). Shows each file's size and
-    last-modified time."""
+    last-modified time, 20 at a time: `offset` pages, `count_only` gives the total alone."""
     p = _project(project)
     base = _file_root(p, root)
     folder = _served(base, path)
@@ -887,10 +916,10 @@ def files_list(project: str, root: str, path: str = "", depth: int = 2) -> dict:
         else:
             st = real.stat()
             out.append(f"{rel}  ({st.st_size} B, {datetime.fromtimestamp(st.st_mtime, TZ):%Y-%m-%d %H:%M})")
-        if len(out) >= 1000:
-            out.append("... truncated; narrow `path`")
+        if len(out) >= COUNT_CAP:
             break
-    return {"root": root, "folder": folder.relative_to(base).as_posix() or ".", "entries": out}
+    return _paged({"root": root, "folder": folder.relative_to(base).as_posix() or "."}, "entries", out, offset, limit,
+                  count_only, len(out) >= COUNT_CAP)
 
 
 @tool()
@@ -924,9 +953,11 @@ def files_read(project: str, root: str, path: str, start_line: int = 1, max_line
 
 
 @tool()
-def files_search(project: str, root: str, query: str, path: str = "", regex: bool = False, limit: int = 60) -> dict:
+def files_search(project: str, root: str, query: str, path: str = "", regex: bool = False, limit: int = PAGE,
+                 offset: int = 0, count_only: bool = False) -> dict:
     """Search the text files of a project's file root (case-insensitive), live. Returns path:line and the matching
-    line. Use `path` to search one folder; `regex` for a regular expression. Binary files are skipped."""
+    line, 20 at a time: `offset` pages, `count_only` gives the total alone. Use `path` to search one folder; `regex`
+    for a regular expression. Binary files are skipped."""
     p = _project(project)
     base = _file_root(p, root)
     under = _served(base, path)
@@ -934,11 +965,10 @@ def files_search(project: str, root: str, query: str, path: str = "", regex: boo
         pat = re.compile(query if regex else re.escape(query), re.IGNORECASE)
     except re.error as e:
         raise MailError(f"bad regex: {e}")
-    limit = max(1, min(limit, 300))
     hits, files_hit = [], set()
     found = [(under, under, False)] if under.is_file() else _walk(base, under)
     for f, real, is_dir in found:
-        if is_dir or not real.is_file() or len(hits) >= limit:
+        if is_dir or not real.is_file() or len(hits) >= COUNT_CAP:
             continue
         try:
             if real.stat().st_size > MAX_SEARCH_FILE or _binary(real):
@@ -948,11 +978,12 @@ def files_search(project: str, root: str, query: str, path: str = "", regex: boo
                 if pat.search(line):
                     hits.append(f"{rel}:{i}: {line.strip()[:240]}")
                     files_hit.add(rel)
-                    if len(hits) >= limit:
+                    if len(hits) >= COUNT_CAP:
                         break
         except OSError:
             continue
-    return {"root": root, "matches": hits, "files": len(files_hit), "truncated": len(hits) >= limit}
+    return _paged({"root": root, "files": len(files_hit)}, "matches", hits, offset, limit, count_only,
+                  len(hits) >= COUNT_CAP)
 
 
 # ---------------------------------------------------------------- run
