@@ -214,8 +214,15 @@ class TwoFactories(unittest.TestCase):
         with open(settings, "w") as h:
             json.dump({"tmux_bin": os.path.join(self.fakes, "tmux"),
                        "projects": {s: {"factory": os.path.join(r, "factory", "factory.toml")} for s, r in self.roots.items()}}, h)
-        saved = {k: os.environ.get(k) for k in ("MAILROOM_CONFIG", "FAKE_LOG", "FAKE_TMUX_STATE")}
-        os.environ.update(MAILROOM_CONFIG=settings, FAKE_LOG=self.log, FAKE_TMUX_STATE=self.env["FAKE_TMUX_STATE"])
+        saved = {k: os.environ.get(k) for k in ("MAILROOM_CONFIG", "FAKE_LOG", "FAKE_TMUX_STATE", "PATH")}
+        # v18.7 (K1.4): the kit's poke finds tmux on PATH and holds while the usage gate is shut: alpha's meter is open
+        import time
+        meter = os.path.join(self.roots["alpha"], "_tools", "usage", "meter.json")
+        os.makedirs(os.path.dirname(meter), exist_ok=True)
+        with open(meter, "w") as h:
+            json.dump({"used_percentage": 10, "resets_at": time.time() + 86400, "observed_at": time.time() - 30}, h)
+        os.environ.update(MAILROOM_CONFIG=settings, FAKE_LOG=self.log, FAKE_TMUX_STATE=self.env["FAKE_TMUX_STATE"],
+                          PATH=self.fakes + os.pathsep + os.environ.get("PATH", ""))
         try:
             spec = importlib.util.spec_from_file_location("mailroom_two", os.path.join(REPO, "factory_mcp", "server.py"))
             mailroom = importlib.util.module_from_spec(spec)
@@ -230,7 +237,7 @@ class TwoFactories(unittest.TestCase):
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
-        self.assertEqual(sent["filed"][0]["poke"], "poked tmux:alpha-vault")
+        self.assertEqual(sent["filed"][0]["poke"], "poked alpha-vault")      # v18.7 (K1.4): the kit's poke
         with open(self.log) as h:
             after = h.read().split("--- the letter\n", 1)[1]
         self.assertIn('"alpha-vault', after)

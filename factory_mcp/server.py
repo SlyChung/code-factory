@@ -67,13 +67,10 @@ ISSUES = "issues"
 EMERGENCY = "an emergency"
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]*$")
-# A letter's name, as the kit's hooks/mailnames.py has it (tests/test_mailnames.py checks the copies agree): the task's
-# ID after the sender, then the work order, then a slug in which no word looks like t<n> or g<n>.
-TASK_WORD = r"[tg][0-9]+"
-TASK_RE = re.compile(r"(?:(?![tg][0-9]+-)[a-z0-9]+-)+[tg][0-9]+")
-LETTER_RE = re.compile(r"^(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})-(?P<sender>[a-z0-9][a-z0-9_]*)-"
-                       r"(?:(?P<task>(?:(?![tg][0-9]+-)[a-z0-9]+-)+?[tg][0-9]+)-)?"
-                       r"(?:wo-(?P<wo>[0-9]+)-)?(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
+# A letter's name: the kit's own rules, hooks/mailnames.py, the one copy (v18.7, K1.4): the task's ID after the sender,
+# then the work order, then a slug in which no word looks like t<n> or g<n>.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
+import mailnames  # noqa: E402
 MAX_BODY = 64 * 1024        # "No large output. Link to a path instead."
 MAX_READ = 256 * 1024
 HEADER_LINES = 8            # what the Stop hook quotes; enough to triage
@@ -93,6 +90,7 @@ class Project:
     vault_stem: str = "vault"                # the vault: its letters to the owner are one a day, but an emergency (v14)
     owner: Optional[str] = None              # the owner's mailbox; None in an explicit project that names none
     old_names: dict[str, str] = field(default_factory=dict)  # v17.3 (K4): an agent's old name -> the mailbox to use
+    factory: Optional[str] = None            # v18.7 (K1.4): its factory.toml; its pokes are the kit's (the usage gate's)
 
     def may_act_as(self, mailbox: str) -> bool:
         return any(fnmatch.fnmatchcase(mailbox, p) for p in self.senders)
@@ -146,6 +144,7 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         "vault_exclude": list(m["vault_exclude"]),
         "queue": config.layout["runs"],
         "old_names": config.old_names(),
+        "factory_toml": str(Path(toml_path).expanduser()),
     }, config.timezone
 
 
@@ -191,6 +190,7 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             owner=p.get("owner"),
             file_roots=file_roots,
             old_names={str(k): str(v) for k, v in (p.get("old_names") or {}).items()},
+            factory=p.get("factory_toml"),
         )
     return Config(
         host=raw.get("host", "127.0.0.1"),
@@ -334,9 +334,36 @@ def _head(path: Path, n: int = HEADER_LINES) -> list[str]:
         return []
 
 
+_FACTORIES: dict = {}
+
+
+def _kit_poke(p: Project, mailbox: str, text: str) -> str:
+    """v18.7 (K1.4): a factory project's poke is the kit's own (bin/fleetagent.poke), so the usage gate holds it as it
+    holds every other poke: while the gate is shut the letter is filed and the poke waits for the watcher."""
+    kit_bin = str(KIT / "bin")
+    if kit_bin not in sys.path:
+        sys.path.insert(0, kit_bin)
+    import factory_config
+    import fleetagent
+    import fleetwatch
+    config = _FACTORIES.get(p.factory)
+    if config is None:
+        config = _FACTORIES[p.factory] = factory_config.load(p.factory)
+    stems = [stem for stem in config.agents if config.mailbox(stem) == mailbox]
+    if not stems:
+        return "not poked: no agent reads the mailbox %s" % mailbox
+    if fleetwatch.gate_is_shut(config):
+        return "POKE OWED: the usage gate is shut; the watcher pokes about waiting mail once it opens"
+    said = fleetagent.poke(config, stems[0], None, None, line=text)
+    return "POKE OWED: " + said if said.startswith("poke owed") else said
+
+
 def _poke(p: Project, mailbox: str, text: str) -> str:
     if p.skips_poke(mailbox):
         return "not poked: this mailbox is read by a person or a claude.ai session, not a tmux agent"
+    if p.factory:
+        return _kit_poke(p, mailbox, text)
+    # the explicit project form keeps its own poke this release
     target = p.poke_map.get(mailbox, mailbox)
     tmux = CONFIG.tmux_bin
     try:
@@ -536,7 +563,7 @@ def send_letter(
         _inside(p.root, p.root / in_reply_to)
     if component:
         component = _one_line(component, 80)
-    if task is not None and not TASK_RE.fullmatch(task):
+    if task is not None and not mailnames.TASK_RE.fullmatch(task):
         raise MailError(f"task {task!r} is not a board ID (words and hyphens ending in t<n> or g<n>, like clock-t2)")
     if wo is not None and (isinstance(wo, bool) or not isinstance(wo, int) or wo < 1):
         raise MailError(f"wo {wo!r} is not a work-order number")

@@ -1501,6 +1501,22 @@ def window_body(argv, ctx, config=None):
         raise lib().Failed("%d change(s) do not read back yet" % (len(failed) + len(failures)))
 
 
+def mcp_line(config, sessions=None):
+    """v18.7 (K1.3): verify's line for the factory's MCP server, as for the monitor's parts. -> (ok, line), or None for a
+    factory that runs none. sessions: the tmux sessions up (read from tmux when not given)."""
+    m = config.mcp
+    if not m["enabled"]:
+        return None
+    if sessions is None:
+        import fleetagent
+        sessions = fleetagent.tmux_sessions()
+    address = "%s:%d" % (m["host"], m["port"])
+    if m["tmux_session"] in sessions:
+        return True, "ok   factory mcp %s (%s)" % (address, m["tmux_session"])
+    return False, "FAIL the factory's MCP server is not running (%s, %s)  -> the owner: factory up" % (
+        m["tmux_session"], address)
+
+
 def verify(argv, ctx, config):
     refuse = lib().refuse
     path = window_path(config)
@@ -1566,6 +1582,11 @@ def verify(argv, ctx, config):
         if not any(os.path.realpath(factory_up_settings.plugin_path(config, p)) == mod for p in config.launcher["plugin_dirs"]):
             print("  WARN the monitor is on, but no launcher.plugin_dirs entry is the kit's mod (%s): agents start "
                   "without it, and the monitor shows them with no heartbeat" % mod)
+    got = mcp_line(config)                    # v18.7 (K1.3): the factory's MCP server, which `factory up` starts
+    if got is not None:
+        print("  " + got[1])
+        if not got[0]:
+            failures.append("factory mcp")
     import fleetruns                          # v17.9 (K6): the folder a requester withdraws into; verify only reads
     if not os.path.isdir(fleetruns.withdrawn_dir(config)):
         print("  FAIL the run-request queue has no withdrawn/ (%s)  -> the owner: run factory runs, or the release again"

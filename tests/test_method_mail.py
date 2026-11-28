@@ -6,6 +6,7 @@ breaks an agent silently; the protocol's stems must match what the mailroom enfo
 
 import ast
 import re
+import sys
 import unittest
 from pathlib import Path
 
@@ -575,8 +576,9 @@ class TestRunNumbersNamed(unittest.TestCase):
 
     def test_the_mailroom_never_reads_r_57_as_a_task(self):
         import re
-        src = (REPO / "factory_mcp" / "server.py").read_text()
-        task_re = re.compile(re.search(r'TASK_RE = re\.compile\(r"(.+?)"\)', src).group(1))
+        sys.path.insert(0, str(REPO / "hooks"))
+        import mailnames                       # v18.7 (K1.4): the server's one copy of the rules
+        task_re = mailnames.TASK_RE
         self.assertIsNone(task_re.fullmatch("r-57"))
         self.assertIsNone(task_re.search("see R-57 and D-0042".lower()))
 

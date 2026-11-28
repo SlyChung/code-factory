@@ -80,6 +80,13 @@ poke = false
 """
 
 
+RUNNING_TMUX = """#!/bin/sh
+printf '%%s\\n' "$*" >> "%s/tmux.log"
+if [ "$1" = list-sessions ]; then printf 'toyworks-builders\\ntoyworks-wright\\ntoyworks-keeper\\n'; fi
+exit 0
+"""
+
+
 class Mailroom(unittest.TestCase):
     def setUp(self):
         stub_mcp()
@@ -92,10 +99,24 @@ class Mailroom(unittest.TestCase):
         self.toml = os.path.join(self.root, "factory.toml")
         with open(self.toml, "w") as h:
             h.write(FACTORY.format(root=self.root))
-        self.tmux = os.path.join(self.tmp, "tmux")
+        # v18.7 (K1.4): the kit's poke finds tmux on PATH and asks it which sessions run; the usage gate is open
+        fakes = os.path.join(self.tmp, "bin")
+        os.makedirs(fakes)
+        self.tmux = os.path.join(fakes, "tmux")
         with open(self.tmux, "w") as h:
             h.write("#!/bin/sh\necho \"$*\" >> \"%s/tmux.log\"\nexit 1\n" % self.tmp)
         os.chmod(self.tmux, 0o755)
+        old_path = os.environ.get("PATH", "")
+        os.environ["PATH"] = fakes + os.pathsep + old_path
+        self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        self.meter(10)
+
+    def meter(self, used):
+        import time
+        path = os.path.join(self.root, "_tools", "usage", "meter.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            json.dump({"used_percentage": used, "resets_at": time.time() + 86400, "observed_at": time.time() - 30}, h)
 
     def load(self, settings):
         path = os.path.join(self.tmp, "mailroom.json")
@@ -230,26 +251,39 @@ class LetterTests(Mailroom):
             m.send_letter("toyworks", "claude_design", "builders", "x", "a work package", "y")
 
     def test_the_poke_names_only_the_path_never_the_subject(self):
-        with open(self.tmux, "w") as h:  # a session that is running: has-session succeeds, every call is logged
-            h.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> \"%s/tmux.log\"\nexit 0\n" % self.tmp)
+        with open(self.tmux, "w") as h:  # its sessions run; every call is logged
+            h.write(RUNNING_TMUX % self.tmp)
         m = self.factory_project()
         subject = "urgent $(touch /tmp/pwned); rm -rf ~\nEnter"
         sent = m.send_letter("toyworks", "claude_design", "builders", subject, "a reply", "Body.")
         entry = sent["filed"][0]
-        self.assertEqual(entry["poke"], "poked tmux:toyworks-builders")
+        self.assertEqual(entry["poke"], "poked toyworks-builders")      # v18.7 (K1.4): the kit's poke
         with open(os.path.join(self.tmp, "tmux.log")) as h:
             typed = h.read()
         want = "New mail: %s" % os.path.join(self.root, "correspondence", entry["file"])
-        self.assertIn("send-keys -t toyworks-builders -l %s\n" % want, typed)
+        self.assertIn("send-keys -t toyworks-builders: -l %s\n" % want, typed)
         for fragment in ("rm -rf", "$(", ";", "~", "New mail from"):  # the file name is a slug: [a-z0-9-] only
             self.assertNotIn(fragment, typed)
         with open(os.path.join(self.root, "correspondence", entry["file"])) as h:
             self.assertIn("**Subject:** urgent $(touch /tmp/pwned); rm -rf ~ Enter", h.read())
 
+    def test_the_usage_gate_holds_the_poke(self):
+        """v18.7 (K1.4): the kit's poke, so the gate holds it as it holds every other: the letter is filed, the poke
+        waits (the watcher pokes about waiting mail once the gate opens)."""
+        with open(self.tmux, "w") as h:
+            h.write(RUNNING_TMUX % self.tmp)
+        self.meter(99)
+        m = self.factory_project()
+        sent = m.send_letter("toyworks", "claude_design", "builders", "Held", "a reply", "Body.")
+        self.assertIn("usage gate", sent["filed"][0]["poke"])
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "correspondence", sent["filed"][0]["file"])))
+        log = os.path.join(self.tmp, "tmux.log")
+        self.assertFalse(os.path.exists(log) and "send-keys" in open(log).read(), "nothing typed")
+
     def test_a_letter_about_a_task_carries_its_id(self):
         # V4: <date>-<sender>-<task>[-wo-<n>]-<slug>.md, and a Task: line in the header.
         with open(self.tmux, "w") as h:
-            h.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> \"%s/tmux.log\"\nexit 0\n" % self.tmp)
+            h.write(RUNNING_TMUX % self.tmp)
         m = self.factory_project()
         sent = m.send_letter("toyworks", "claude_design", "builders", "Lock timeout on t3", "a reply", "Body.",
                              task="clock-t2", wo=7)
@@ -338,8 +372,8 @@ class V14Tests(Mailroom):
         self.assertEqual(m.CONFIG.projects["toyworks"].poke_map["issues"], "toyworks-wright")
 
     def running_tmux(self):
-        with open(self.tmux, "w") as h:   # every session runs; every call logged
-            h.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> \"%s/tmux.log\"\nexit 0\n" % self.tmp)
+        with open(self.tmux, "w") as h:   # its sessions run; every call logged
+            h.write(RUNNING_TMUX % self.tmp)
 
     def typed(self):
         with open(os.path.join(self.tmp, "tmux.log")) as h:
@@ -352,15 +386,15 @@ class V14Tests(Mailroom):
         self.running_tmux()
         m = self.with_toml('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
         sent = m.send_letter("toyworks", "claude_design", "issues", "Stale line", "a rules edit: the line", "x")
-        self.assertEqual(sent["filed"][0]["poke"], "poked tmux:toyworks-wright")
-        self.assertIn("send-keys -t toyworks-wright -l New mail: ", self.typed())
+        self.assertEqual(sent["filed"][0]["poke"], "poked toyworks-wright")
+        self.assertIn("send-keys -t toyworks-wright: -l New mail: ", self.typed())
         self.assertNotIn("issues -l", self.typed())
 
     def test_v17_6_an_agent_s_own_mailbox_unchanged_and_a_design_session_not_poked(self):
         self.running_tmux()
         m = self.with_toml('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
         sent = m.send_letter("toyworks", "owner", "builders", "Hello", "a reply", "x")
-        self.assertEqual(sent["filed"][0]["poke"], "poked tmux:toyworks-builders")
+        self.assertEqual(sent["filed"][0]["poke"], "poked toyworks-builders")
         sent = m.send_letter("toyworks", "owner", "claude_design", "Hello", "a reply", "x")
         self.assertIn("not poked", sent["filed"][0]["poke"])
         p = m.CONFIG.projects["toyworks"]
