@@ -202,7 +202,7 @@ class MailSource:
 
     def mark_handled(self, mid):
         """v15.2 (K4): move the owner's letter <mid>.md, and its package folder <mid>/ if it has one, into his
-        handled/, as the mailroom's handled() does. -> "moved" | "unknown" | "already". Only a regular file at the
+        handled/, as the MCP server's handled() does. -> "moved" | "unknown" | "already". Only a regular file at the
         mailbox's root, by a name the mail reader accepts; nothing is moved over what handled/ holds; never a link."""
         if not NAME_RE.fullmatch(mid + ".md") or mid.startswith("."):
             return "unknown"

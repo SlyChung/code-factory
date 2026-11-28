@@ -1,7 +1,7 @@
 # code-factory: working on the kit
 
 This repository is the **code factory kit**: the agent bases, the method pages, the mail protocol, the hooks, the
-owner's `factory` command, the mailroom and the monitor that every factory installs as a release. A session here
+owner's `factory` command, the factory's MCP server and the monitor that every factory installs as a release. A session here
 changes the kit. It never works on a project's product, and it never runs inside a factory.
 
 The kit changes only here. A project's own rules live in its vault, never in the kit. A factory's agents never edit
@@ -24,7 +24,7 @@ proposed.
 **In this repository, on the branch the session was given.** Commit there and push there. **The owner merges and
 tags**: never push to `main`, never tag, never merge your own pull request.
 
-Nothing outside the repository: no project's vault, mail folder, repositories or factory settings, no live mailroom
+Nothing outside the repository: no project's vault, mail folder, repositories or factory settings, no live MCP server
 or monitor, no crontab, systemd or anything root-owned. `docs/build/overlays/` is a record of what one project's vault
 was asked to adopt; don't edit it.
 

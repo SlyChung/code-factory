@@ -7,7 +7,7 @@ Every default comes from the factory's factory.toml ([monitor], [gate], [owner],
 the kit's hooks/factory_config.py: --config, else $FACTORY_TOML, else factory.toml beside the kit. Flags override it.
 
 Binds monitor.bind, 127.0.0.1 by default. GET only (plus POST /api/mail/{id}/handled and, v17.1, /api/mail/{id}/reply, both under
-monitor.handled; a reply is filed with the mailroom's own writer, factory_mcp/letterfile.py). Writes nothing but its
+monitor.handled; a reply is filed with the MCP server's own writer, factory_mcp/letterfile.py). Writes nothing but its
 own Unix socket file, the history database (--history-db, metadata only, mode 0600, outside the repository; off with
 --no-history) and, if --series-file is given, that file. Standard library only. See collector/README.md.
 
@@ -987,7 +987,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin not in self._origins():
             return self._json(403, {"error": "cross-origin request refused"})
-        # v15.2 (K4): the owner's letter, and its package folder, move to his handled/, as the mailroom's handled()
+        # v15.2 (K4): the owner's letter, and its package folder, move to his handled/, as the MCP server's handled()
         # moves them. The id from the URL is never echoed; a letter is only ever one at his mailbox's root.
         cl = (self.headers.get("Content-Length") or "").strip()
         n = int(cl) if cl.isascii() and cl.isdigit() else -1
@@ -1001,7 +1001,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(doc, dict) or not isinstance(doc.get("handled"), bool):
             return self._json(400, {"error": 'the body is {"handled": true}'})
         if doc["handled"] is False:
-            return self._json(400, {"error": "a handled letter stays handled: the mailroom files a letter one way"})
+            return self._json(400, {"error": "a handled letter stays handled: a letter is filed one way"})
         app = self.server.app
         if app.mail is None:
             return self._json(404, {"error": "unknown message id"})
@@ -1148,7 +1148,7 @@ def efficiency_of(config, vault_dir, history, app):
 
 
 def letterfile():
-    """The mailroom's one writer of a letter (factory_mcp/letterfile.py, standard library only), v17.1 (K5)."""
+    """The MCP server's one writer of a letter (factory_mcp/letterfile.py, standard library only), v17.1 (K5)."""
     room = os.path.join(site.KIT, "factory_mcp")
     if room not in sys.path:
         sys.path.insert(0, room)

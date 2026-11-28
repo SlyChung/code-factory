@@ -1,7 +1,7 @@
 """letterfile.py -- the one writer of a protocol letter (mail/PROTOCOL.md, "Sending a letter"): its name, its header block,
-and its exclusive create. The mailroom's send_letter() calls it after its own checks, and so does the monitor's Reply
+and its exclusive create. The factory's MCP server's send_letter() calls it after its own checks, and so does the monitor's Reply
 (v17.1, K5): one writer, not a copy. Standard library only, so the collector can import it; it imports nothing from the
-kit (the mailroom keeps its own copies of the name's patterns, and tests/test_mailnames.py checks they agree).
+kit (the server names letters by hooks/mailnames.py, and tests/test_mailnames.py checks this slug agrees).
 
     write(root, sender, recipients, subject, asking_for, body, now, component=None, in_reply_to=None, task=None,
           wo=None, slug=None) -> [(mailbox, file name)]
@@ -13,7 +13,7 @@ and pokes nobody: the caller pokes.
 import os
 import re
 
-# The five openings a person's letter may begin with (the mailroom's instructions; the monitor's Reply box offers them)
+# The five openings a person's letter may begin with (the MCP server's instructions; the monitor's Reply box offers them)
 OPENINGS = ("a fix in your repo", "a decision", "awareness, no action", "a reply", "a vault update")
 
 

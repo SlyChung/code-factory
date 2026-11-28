@@ -100,7 +100,7 @@ export function classify(x, m) {
 }
 
 // v17.9 (K3): did the call do something a wake-up is for? A file written outside handled/, a letter or message sent,
-// a commit, merge or push. A read, a search, filing a letter (a move into handled/, the mailroom's `handled`) are
+// a commit, merge or push. A read, a search, filing a letter (a move into handled/, the MCP server's `handled`) are
 // nothing. The path and the command are compared and dropped: only true or false leaves here.
 const SENDS = /(?:^|__)(?:send_letter|SendMessage)$/;
 const COMMITS = new RegExp(AT + 'git(?:\\s+-C\\s+\\S+)?\\s+(?:commit|merge|push)(?:\\s|$)');

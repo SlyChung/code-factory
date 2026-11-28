@@ -658,3 +658,17 @@ Built locally, stacked on v18.4, while SlyChung/code-factory#37 is reviewed; pus
 - [x] K11 · What the trade's page says (Park it and move on).
 - [x] K12 · The number that says whether it worked: a trade idle with a free order (adds to K7).
 - [x] Release: the CHANGELOG's v18.5 entry, `upgrades/v18.5.toml`, `factory.toml.md` `[questions]`.
+
+## v18.7 · The factory's MCP server (claude_code_dev's V18.7 brief, 2026-11-26)
+
+Built from `main` after v18.5 merged (K4 uses its provisional decisions and its task timeline); the first build, kept
+local while it waited, was lost with its container and rebuilt, pushed step by step. Reopens M6 (`OPEN.md`, Closed:
+superseded).
+
+- [x] K1 · Its name (`factory_mcp/`, `[mcp]`, the old names read with a line), and the factory runs it (`factory up`,
+  `down`, `status`, `verify`), one copy of each rule, a record of calls, the Health line.
+- [x] K2 · `factory mailbox new`.
+- [x] K3 · The factory's figures as nine small tools, from the collector's figures file; paging on the list and search tools.
+- [x] K4 · Tools for a design session: `goal`, `plan`, `questions`, `rule`, `propose`; the ruling form.
+- [x] K5 · The file tools stay, and are counted.
+- [x] Release: the CHANGELOG's v18.7 entry, `upgrades/v18.7.toml`, `factory.toml.md` `[mcp]`, the pages renamed.

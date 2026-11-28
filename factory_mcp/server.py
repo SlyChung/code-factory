@@ -115,7 +115,7 @@ KIT = Path(__file__).resolve().parent.parent
 
 def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
     """A project entry in the explicit form, read from a factory's factory.toml; and that factory's timezone.
-    The settings: layout.correspondence (root), layout.vault, mailroom.senders / poke_skip / vault_exclude, and
+    The settings: layout.correspondence (root), layout.vault, [mcp] senders / poke_skip / vault_exclude, and
     every agent with poke = false added to the skip list. An agent's mailbox is poked at its tmux session,
     launcher.session_prefix + its name, so two factories' agents of one name are never confused."""
     import sys
@@ -308,7 +308,7 @@ def _mailbox_dir(p: Project, mailbox: str) -> Path:
         raise MailError(f"bad mailbox name {mailbox!r}")
     if mailbox == p.queue:
         raise MailError(f"{mailbox}/ is the run-request queue, not a mailbox: only a trade or the inspector files a "
-                        "run request, and never through the mailroom")
+                        "run request, and never through the MCP server")
     d = p.root / mailbox
     if not d.is_dir():
         raise MailError(f"no mailbox {mailbox!r} in project {p.name}; ls shows: {_mailboxes(p)}")
@@ -445,7 +445,7 @@ def tool():
 
 @tool()
 def list_projects() -> dict:
-    """List the factories this mailroom serves, and which mailboxes this connector may sign as."""
+    """List the factories this server serves, and which mailboxes this connector may sign as."""
     return {
         name: {"senders_allowed": p.senders, "mailboxes": _mailboxes(p), "file_roots": sorted(p.file_roots)}
         for name, p in CONFIG.projects.items()

@@ -1,9 +1,10 @@
 # The factory's MCP server
 
 An MCP server that gives a claude.ai session (or anything that speaks MCP) the factory: its mail by the protocol in
-`mail/PROTOCOL.md`, and its vault and listed folders read-only. Nothing is ever edited, overwritten or deleted;
-everything a session sends is a letter, followed by the kit's poke (held while the usage gate is shut). Until v18.7 it
-was the mailroom.
+`mail/PROTOCOL.md`, its vault and listed folders read-only, the figures the dashboard shows as small tools, and tools
+for a design session to see a phase and rule on it. Nothing is ever edited, overwritten or deleted; everything a
+session sends is a letter, followed by the kit's poke (held while the usage gate is shut). Until v18.7 it was the
+mailroom.
 
 ## Running it
 
@@ -30,7 +31,15 @@ the server. Both tables at once is refused.
 
 - **Mail:** `list_projects`, `list_mailboxes`, `list_mail`, `read_letter`, `send_letter`, `handled`.
 - **The vault and file roots, read-only:** `vault_list`, `vault_read`, `vault_search`, `files_list`, `files_read`,
-  `files_search`.
+  `files_search`. A list or search answers 20 at a time (`offset` pages, `count_only` gives the total alone).
+- **The figures** (`figures_tools.py`), from `<tools_dir>/monitor/figures.json`, which the collector writes each poll:
+  `status` (call it first), `usage`, `efficiency`, `agents`, `mail_flow`, `tasks`, `orders`, `runs`, `times`. At most
+  50 rows and 4 KB an answer, cut with the filter that narrows it; counts, names and times only; when the monitor is
+  down, the time of the last figures.
+- **A design session** (`design_tools.py`): `goal`, `plan`, `questions`, `rule`, `propose`. A ruling is one letter in
+  the form of `mail/templates/ruling.md`; a package arrives whole or not at all.
+
+A session cannot make itself a mailbox: the owner runs `factory mailbox new <name>`.
 
 ## The record
 

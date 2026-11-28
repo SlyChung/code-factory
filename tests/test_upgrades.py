@@ -571,6 +571,58 @@ class TestChangelogV17_5(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
+class TestChangelogV18_7(unittest.TestCase):
+    """v18.7: the factory's MCP server (claude_code_dev's V18.7 brief, its release section)."""
+
+    def setUp(self):
+        self.text = (REPO / "CHANGELOG.md").read_text()
+        self.entry = self.text.split("\n## v18.7\n", 1)[1].split("\n## v18.", 1)[0] if "\n## v18.7\n" in self.text else ""
+        self.flat = " ".join(self.entry.split())
+
+    def test_the_new_name_and_what_still_answers_to_the_old_one(self):
+        self.assertTrue(self.entry, "a ## v18.7 section")
+        for needle in ("`factory_mcp/`", "`[mcp]`", "`[mailroom]`", "`MAILROOM_SECRET`", "`FACTORY_MCP_SECRET`",
+                       "`mailroom.json`", "`factory mailbox new`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_what_a_session_can_newly_see_and_do(self):
+        for tool in ("`status`", "`usage`", "`efficiency`", "`agents`", "`mail_flow`", "`tasks`", "`orders`", "`runs`",
+                     "`times`", "`goal`", "`plan`", "`questions`", "`rule`", "`propose`"):
+            with self.subTest(tool=tool):
+                self.assertIn(tool, self.flat)
+
+    def test_a_rule_not_a_check_and_the_file_tools(self):
+        part = " ".join(self.entry.split("### What no hook enforces", 1)[-1].split("###", 1)[0].split()).lower()
+        self.assertIn("a rule in the server's instructions, not a check", part)
+        self.assertIn("a month of", self.flat)
+
+    def test_the_defaults_one_edit_can_undo(self):
+        table = self.entry.split("### Defaults one edit can undo", 1)[-1].split("###", 1)[0]
+        for needle in ("`enabled`", "`MAX_ROWS`", "`MAX_BYTES`", "20", "`STALE`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, table)
+
+    def test_the_upgrading_steps_in_order(self):
+        part = " ".join(self.entry.split("### Upgrading", 1)[-1].split("###", 1)[0].split())
+        steps = ["[mailroom]", "stop", "factory up", "factory verify", "connector"]
+        at = [part.find(s) for s in steps]
+        self.assertTrue(all(a >= 0 for a in at), at)
+        self.assertEqual(at, sorted(at))
+
+
+class TestManifestV18_7(unittest.TestCase):
+    def test_by_type_for_every_page_whose_words_change(self):
+        data = tomllib.loads((UPGRADES / "v18.7.toml").read_text())
+        self.assertEqual(data["closes"], [])
+        got = [(c["agents"], c["check"], c["path"], c["expect"]) for c in data["change"]]
+        for kind in ("vault", "orchestrator", "inspector", "trade", "millwright"):
+            with self.subTest(kind=kind):
+                self.assertIn(("type:%s" % kind, "first_line", "{dir}/CLAUDE.md", "@{roots}/{stem}.md"), got)
+        for c in data["change"]:
+            self.assertTrue(c["agents"].startswith("type:"), "agents by type only")
+
+
 class TestChangelogV18_6(unittest.TestCase):
     """v18.6: ready to be read by strangers (claude_code_dev's V18.6 brief, its release section). From main after v18.3,
     beside v18.4 and v18.5, which are not merged yet: whichever merges second places its entry by number."""

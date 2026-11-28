@@ -17,7 +17,7 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   given a word the hook cannot resolve is refused. Otherwise its Bash is read as the write fence reads it: the paths
   the text names. A script it runs can still open an overlay; that part is a charter rule.
 - **The orchestrator, the inspector and the millwright** read everything, but one file. v17.4 (K5): **the millwright**
-  reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no file the mailroom never
+  reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no file the MCP server never
   serves (hooks/never_served.py): not by a read tool, a search of a folder that holds one, or a command naming one, and
   an unparsable command naming one is refused. Letter bodies addressed to others, and what a script it runs opens, stay
   its charter's.
@@ -47,7 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOOKS = os.path.dirname(HERE)
 sys.path.insert(0, HOOKS)
 import factory_config  # noqa: E402
-import never_served  # noqa: E402  (v17.4, K5: the mailroom's never-served names, one list)
+import never_served  # noqa: E402  (v17.4, K5: the MCP server's never-served names, one list)
 
 RULES = {
     "FAIL_CLOSED": "the read hook could not decide (bad stdin, settings, import, or a bug): it refuses",
@@ -55,7 +55,7 @@ RULES = {
     "VAULT_BASH": "the vault's Bash runs only the commands on its allowed list, with nothing computed at run time",
     "OVERLAY": "a trade reads its own overlay and no other agent's",
     "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json) and the watcher's records (<tools_dir>/watch/) are the owner's: no agent reads them",
-    "MILLWRIGHT_READS": "the millwright reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no secret (the mailroom's never-served names): its charter's limits, held by the hook (v17.4; fence.millwright_read_limits = false turns it off)",
+    "MILLWRIGHT_READS": "the millwright reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no secret (the never-served names): its charter's limits, held by the hook (v17.4; fence.millwright_read_limits = false turns it off)",
     "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
 }
 HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/fleetfresh.py writes it
@@ -304,7 +304,7 @@ class Reader:
         if under(path, self.data) or under(path, self.transcripts):
             why = "%s is under %s" % (path, self.data if under(path, self.data) else self.transcripts)
         elif never_served.secret_name(os.path.basename(path)):
-            why = "%s is a secret by the mailroom's never-served names" % path
+            why = "%s is a secret by the never-served names" % path
         elif recursive and content:
             search = True
             for base in (self.data, self.transcripts):
@@ -320,7 +320,7 @@ class Reader:
                         break
                     hit = next((f for f in files if never_served.secret_name(f)), None)
                     if hit:
-                        why = "%s holds %s, a secret by the mailroom's never-served names" % (path, os.path.join(top, hit))
+                        why = "%s holds %s, a secret by the never-served names" % (path, os.path.join(top, hit))
                         break
         if why and search:          # the review of #25 (item 5): a search refused says how to go on
             raise Refusal("MILLWRIGHT_READS", "%s. Do not search it whole: name the files you need, or search a folder "
