@@ -1140,7 +1140,8 @@ def run(argv, config, who, now, out=print):
     if name == "show" and len(a) == 2:
         out(show(load(vault), a[1]))
     elif name == "jobs" and len(a) == 2:
-        for line in job_lines(load(vault), a[1]):
+        rules = (config.agents.get(a[1]) or {}).get("type") == "inspector"
+        for line in job_lines(load(vault), a[1], rules=rules):
             out(line)
     elif name == "set" and len(a) >= 3:
         fields = {}
@@ -1233,5 +1234,49 @@ def board_body(argv, ctx):
         fleetlib.refuse(str(problem))
 
 
-def job_lines(rec, agent):
-    return ["%s: no work orders" % agent]          # K4 fills this in
+# ---------------------------------------------------------------- K4: a ranked job list for every agent
+
+GROUPS = (("picked", True), ("picked", False), ("open", True), ("open", False), ("held", True), ("held", False),
+          ("reported", True), ("reported", False), ("stuck", True), ("stuck", False), ("new", True), ("new", False))
+
+
+def linked(rec, order):
+    """An order in a sequence: it comes after another, or another comes after it."""
+    return bool(order.get("after")) or any(order["id"] in (o.get("after") or []) for o in rec.orders.values())
+
+
+def _rank(rec, task):
+    try:
+        return int((rec.tasks.get(task) or {}).get("front", {}).get("rank"))
+    except (TypeError, ValueError):
+        return 10 ** 9
+
+
+def jobs(rec, agent, rules=False):
+    """The agent's orders in rank, worked out, never stored: in progress, then those it can take (linked before free),
+    then held, reported, stuck, new; by task priority within each, then by number. rules: also every order reported,
+    for the agent that rules on them. -> [{"order", "status", "task", "rank", "linked", "waits"}]"""
+    mine = [o for o in rec.orders.values() if o.get("status") not in ("done", "withdrawn")
+            and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
+    out = []
+    for o in mine:
+        link = linked(rec, o)
+        out.append({"order": o["id"], "status": o["status"], "task": o.get("task"), "rank": _rank(rec, o.get("task")),
+                    "linked": link, "waits": [i for _, i in unresolved(rec, o)],
+                    "key": (GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
+                            _rank(rec, o.get("task")), int(ORDER_RE.match(o["id"]).group(1)) if ORDER_RE.match(o["id"])
+                            else 0)})
+    out.sort(key=lambda j: j["key"])
+    for j in out:
+        del j["key"]
+    return out
+
+
+def job_lines(rec, agent, rules=False):
+    found = jobs(rec, agent, rules)
+    if not found:
+        return ["%s: no work orders" % agent]
+    return ["%d. %s · %s · %s · rank %s · %s%s" % (
+        n, j["order"], j["status"], j["task"], j["rank"] if j["rank"] < 10 ** 9 else "-",
+        "linked" if j["linked"] else "free", (" · waits on " + ", ".join(j["waits"])) if j["waits"] else "")
+        for n, j in enumerate(found, 1)]
