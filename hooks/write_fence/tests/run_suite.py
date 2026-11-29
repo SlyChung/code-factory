@@ -462,6 +462,45 @@ def v18_2_task_note():
     os.remove(P(t))
 
 
+def v19_1_board():
+    """v19.1 (K3, K5): in a vault with a board record (Board/record/board.json), the record and the goal and task notes it
+    renders are the kit's: no agent writes them by any tool; every change is a `factory board` command, run by the agent
+    type [board.may] names (today's roles by default), and reading is anyone's. TASK_NOTE and READY stay for a vault not
+    converted yet."""
+    v = VAULT_DIR
+    marker = v + "/Board/record/board.json"
+    t = v + "/Board/Tasks/bell-g1/bell-t7.md"
+    touch(marker, '{"schema": 1}\n')
+    touch(v + "/Board/record/tasks/bell-g1/bell-t7.json", "{}\n")
+    touch(t, "---\ntype: task\nid: bell-t7\nstate: open\n---\n<!-- generated -->\n# bell-t7 · rings\n")
+    W("v19.1 board: the vault writes no rendered task note", VAULT, P(t), 2, "BOARD")
+    expect("v19.1 board: nor edits one [vault Edit]", VAULT, "Edit", {"file_path": P(t), "old_string": "state: open",
+                                                                     "new_string": "state: claimed"}, 2, "BOARD")
+    W("v19.1 board: nor a goal note", VAULT, P(v + "/Board/Goals/bell-g1.md"), 2, "BOARD")
+    W("v19.1 board: nor a record file", VAULT, P(v + "/Board/record/tasks/bell-g1/bell-t7.json"), 2, "BOARD")
+    W("v19.1 board: nor a new record file", VAULT, P(v + "/Board/record/gaps/gap-1.json"), 2, "BOARD")
+    B("v19.1 board: nor by a shell write", VAULT, "echo x >> %s" % P(t), 2, "BOARD")
+    B("v19.1 board: nor removes the record", VAULT, "rm -rf %s" % P(v + "/Board/record"), 2, "BOARD")
+    W("v19.1 board: the vault still writes its spec", VAULT, P(v + "/Specs/bell.md"), 0)
+    B("v19.1 board: the vault sets a task's field by command", VAULT, "factory board set bell-t7 rank=3", 0)
+    B("v19.1 board: and adds a requirement", VAULT, "factory board add requirement bell-t7 'It rings.'", 0)
+    B("v19.1 board: the orchestrator adds an order", "orchestrator", "factory board add order bell-t7 builders", 0)
+    B("v19.1 board: the inspector rules", "inspector", "factory board rule wo-%d confirm" % 3, 0)
+    for agent in ("builders", "orchestrator", "vault", "inspector", "millwright"):
+        B("v19.1 board: reading is anyone's", agent, "factory board jobs builders", 0)
+        B("v19.1 board: and show", agent, "factory board show bell-t7", 0)
+    B("v19.1 board: the orchestrator sets no task's field", "orchestrator", "factory board set bell-t7 rank=3", 2, "BOARD")
+    B("v19.1 board: a trade picks nothing yet (v19.2)", "builders", "factory board pick wo-%d" % 3, 2, "BOARD")
+    B("v19.1 board: nor signs a phase", "builders", "factory board sign 1 open", 2, "BOARD")
+    B("v19.1 board: the vault frees no order (the owner's)", VAULT, "factory board free wo-%d" % 3, 2, "BOARD")
+    B("v19.1 board: an unknown command is no agent's", VAULT, "factory board rewrite bell-t7", 2, "BOARD")
+    for rel in (marker, v + "/Board/record/tasks/bell-g1/bell-t7.json", t):
+        os.remove(P(rel))
+    os.rmdir(P(v + "/Board/record/tasks/bell-g1"))
+    os.rmdir(P(v + "/Board/record/tasks"))
+    os.rmdir(P(v + "/Board/record"))
+
+
 def review_35_letter_names():
     """The review of #35 (item 1): a letter's name says who wrote it, and the floor pass reads it so. The fence refuses
     a new letter whose name parses to a sender that is not the writer's own stem, `factory` included; a name that does
@@ -2263,7 +2302,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

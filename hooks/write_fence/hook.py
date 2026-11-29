@@ -64,6 +64,7 @@ RULES = {
     "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
     "LETTER_MOVES": "only the vault moves a letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's handled/ (the millwright's: within issues) (the review of #36)",
     "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
+    "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
@@ -284,6 +285,11 @@ class Fence:
         if op == "delete" and os.path.isdir(literal) and not os.path.islink(literal):
             for inner in self.protected_below(real):
                 self.judge(inner, "delete")
+        # 0c'. v19.1 (K3, K5): the board's record and the notes it renders are the kit's, written by `factory board` alone
+        if op in WRITE_OPS and self.board_converted() and (
+                any(self.board_path(x) for x in (literal, real)) or (op == "delete" and self.under(self.board_record(), real))):
+            raise Refusal("BOARD", "%s is the board's record or a note the kit renders from it; lane missed: `factory board` "
+                          "(factory board, with no command, lists them; board.may says whose each is)" % real)
         # 0d. the vault: never the conformance record, nor its repository's git hooks or config
         if self.kind == "vault":
             if any(self.under(x, self.conformance) for x in (literal, real)) or (op == "delete" and self.under(self.conformance, real)):
@@ -714,6 +720,14 @@ class Fence:
                 c.name == "factory" and c.args and c.args[0] == "window" for c in scan.commands):
             raise Refusal("WINDOW_CHECK", "`factory window check` is the millwright's read-back of an update window; "
                           "lane missed: none, the owner's `factory verify` reads an install back")
+        for c in scan.commands:        # v19.1 (K3): `factory board`, by the agent type [board.may] names; reading is anyone's
+            if getattr(self, "kind", None) is not None and c.name == "factory" and c.args and c.args[0] == "board":
+                words = list(c.args[1:])
+                name = ("add " + words[1]) if words[:1] == ["add"] and len(words) > 1 else (words[0] if words else "")
+                allowed = list((getattr(self.config, "board", None) or {}).get("may", {}).get(self.kind, []))
+                if name not in ("", "jobs", "show") and name not in allowed:
+                    raise Refusal("BOARD", "`factory board %s` is not the %s's (board.may); lane missed: %s" % (
+                        name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))
         if getattr(self, "kind", None) not in (None, "orchestrator") and any(     # v18.2 (K1): the kit's numbers
                 c.name == "factory" and c.args and c.args[0] == "order" for c in scan.commands):
             raise Refusal("ORDERS", "`factory order` is the orchestrator's: it takes a work order's number from the kit; "
@@ -1139,6 +1153,18 @@ class Fence:
                           "import, never a rule imported" % real)
 
     # ---------------------------------------------------------------- v14, K3: the vault's gate and its letters
+    def board_record(self):
+        return os.path.join(os.path.realpath(self.config.vault_dir), "Board", "record")
+
+    def board_converted(self):
+        """v19.1: the vault has a board record (fails closed: the folder alone counts)."""
+        return os.path.isdir(self.board_record())
+
+    def board_path(self, path):
+        """The record itself, anything in it, or a goal or task note the kit renders."""
+        record = self.board_record()
+        return path == record or self.under(path, record) or bool(self.board_note(path))
+
     def board_note(self, real):
         """-> "goal" or "task" for a note in the vault's Board/Goals or Board/Tasks, at any depth (v15.2: a task in its
         goal's folder, and anything deeper, so a note filed where the layout has no place is still gated), else None."""
@@ -1199,7 +1225,8 @@ class Fence:
 
     def judge_vault_bash(self, raw, op):
         literal, real = self.resolve(raw)
-        if op in ("write", "create", "modify") and (self.board_note(real) or self.board_note(literal)):
+        if op in ("write", "create", "modify") and not self.board_converted() and (
+                self.board_note(real) or self.board_note(literal)):
             raise Refusal("READY", "%s is a board note; lane missed: the vault writes board notes with the Write and Edit "
                           "tools, which the fence can read" % real)
         if op in ("write", "create", "modify") and (self.owner_letter(real) or self.owner_letter(literal)):
@@ -1210,7 +1237,7 @@ class Fence:
         literal, real = self.resolve(raw)
         if self.owner_letter(real):
             self.judge_owner_letter(tool, inp, real)
-        kind = self.board_note(real)
+        kind = self.board_note(real) if not self.board_converted() else None     # v19.1: BOARD judges a converted vault
         if kind:
             self.judge_opening(kind, tool, inp, real)
         if kind == "task":
