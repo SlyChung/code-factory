@@ -977,7 +977,14 @@ class HealthSource:
             sys.path.insert(0, kit_bin)
         try:
             import mcpcalls
-            return mcpcalls.health_at(where, self._now().timestamp(), self.tz)
+            import socket
+            host, port = where["address"]
+            try:                # the review of #40: up is whether it answers, as verify asks; the record says since
+                with socket.create_connection(("127.0.0.1" if host in ("0.0.0.0", "::") else host, port), timeout=0.5):
+                    up = True
+            except OSError:
+                up = False
+            return mcpcalls.health_at(where["record"], self._now().timestamp(), self.tz, up=up)
         except Exception:
             return None
 

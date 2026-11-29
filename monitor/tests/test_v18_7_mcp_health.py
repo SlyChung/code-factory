@@ -23,8 +23,15 @@ class McpHealth(Base):
         before = factory_site.SITE
         self.addCleanup(factory_site.use, before)
         site = copy.copy(before)
-        site.mcp = self.record
+        site.mcp = {"record": self.record, "address": ("127.0.0.1", self.free_port())}
         factory_site.use(site)
+
+    @staticmethod
+    def free_port():
+        import socket
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return s.getsockname()[1]
 
     def line(self):
         src = self.source()
@@ -32,7 +39,24 @@ class McpHealth(Base):
         src.compute()
         return src.document()[1]["mcp"]
 
+    def answering(self):
+        """A listener at the server's address, for the length of a test."""
+        import socket
+        srv = socket.socket()
+        srv.bind(factory_site.SITE.mcp["address"])
+        srv.listen(1)
+        self.addCleanup(srv.close)
+
+    def test_stopped_by_factory_down_reads_down(self):
+        """The review of #40, item 6: killed with its session, the server writes no stop; nothing answers."""
+        with open(self.record, "w") as h:
+            h.write(json.dumps({"t": time.time() - 600, "event": "start"}) + "\n")
+        got = self.line()
+        self.assertEqual(got["tone"], "amber")
+        self.assertIn("down", got["text"])
+
     def test_up_with_calls(self):
+        self.answering()
         now = time.time()
         with open(self.record, "w") as h:
             for entry in ({"t": now - 600, "event": "start"}, {"t": now - 60, "tool": "status"},
@@ -59,7 +83,9 @@ class McpHealth(Base):
 
             def at_root(self, p):
                 return os.path.join("/r", p)
-        self.assertEqual(factory_site.mcp_paths(C()), "/r/_tools/mcp/calls.jsonl")
+        C.mcp = {"enabled": True, "host": "127.0.0.1", "port": 8765}
+        self.assertEqual(factory_site.mcp_paths(C()), {"record": "/r/_tools/mcp/calls.jsonl",
+                                                        "address": ("127.0.0.1", 8765)})
         C.mcp = {"enabled": False}
         self.assertIsNone(factory_site.mcp_paths(C()))
 

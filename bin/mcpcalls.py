@@ -60,18 +60,26 @@ def _when(t, tz, now):
     return d.strftime("%H:%M") if d.date() == today else d.strftime("%Y-%m-%d %H:%M")
 
 
-def health_at(path, now, tz):
+def health_at(path, now, tz, up=None):
     """Health's line: {tone, text}, or None when the server has no record. Up (no tone) or down (amber) and since when,
-    the last call, today's calls by tool. Counts and times only."""
+    the last call, today's calls by tool. Counts and times only. up: whether the server answers now (the review of
+    #40: `factory down` kills its session, which writes no stop); None reads it from the record's last event."""
     lines = read(path)
     if not lines:
         return None
     events = [l for l in lines if l.get("event") in ("start", "stop")]
     calls = [l for l in lines if isinstance(l.get("tool"), str)]
-    up = bool(events) and events[-1]["event"] == "start"
+    recorded = bool(events) and events[-1]["event"] == "start"
+    up = recorded if up is None else bool(up)
     parts = []
-    if events:
-        parts.append("%s since %s" % ("up" if up else "down", _when(events[-1]["t"], tz, now)))
+    if up and recorded:
+        parts.append("up since %s" % _when(events[-1]["t"], tz, now))
+    elif up:
+        parts.append("up")
+    elif events and not recorded:
+        parts.append("down since %s" % _when(events[-1]["t"], tz, now))
+    elif events or calls:
+        parts.append("down (last seen %s)" % _when(max([e["t"] for e in events] + [c["t"] for c in calls]), tz, now))
     if calls:
         parts.append("last call %s" % _when(calls[-1]["t"], tz, now))
     today = datetime.datetime.fromtimestamp(now, tz).date()
@@ -83,4 +91,4 @@ def health_at(path, now, tz):
         parts.append("today %d call%s: %s" % (sum(counts.values()), "" if sum(counts.values()) == 1 else "s",
                                              ", ".join("%s %d" % kv for kv in sorted(counts.items(),
                                                                                      key=lambda kv: (-kv[1], kv[0])))))
-    return {"tone": "" if up or not events else "amber", "text": "the MCP server: " + " · ".join(parts)}
+    return {"tone": "" if up else "amber", "text": "the MCP server: " + " · ".join(parts)}

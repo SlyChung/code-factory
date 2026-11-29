@@ -58,7 +58,7 @@ class Site:
         self.standing = standing
         # v18.5 (K4): {refusals: <tools_dir>/watch/permission-refusals.jsonl, prompts: <tools_dir>/watch/at-prompt.json}
         self.permissions = permissions
-        self.mcp = mcp      # v18.7 (K1.5): <tools_dir>/mcp/calls.jsonl where the factory runs its MCP server, else None
+        self.mcp = mcp      # v18.7 (K1.5): {record: <tools_dir>/mcp/calls.jsonl, address: (host, port)}, else None
 
     def for_owner_re(self):
         """A From line that ends ", for <owner>": a letter signed by someone else on the owner's behalf."""
@@ -144,9 +144,11 @@ def mcp_paths(config):
     """v18.7 (K1.5): the factory's MCP server's record of calls, where the factory runs one; None otherwise (and for a
     stand-in config)."""
     try:
-        if not (config.mcp or {}).get("enabled"):
+        m = config.mcp or {}
+        if not m.get("enabled"):
             return None
-        return config.at_root(os.path.join(config.layout["tools_dir"], "mcp", "calls.jsonl"))
+        return {"record": config.at_root(os.path.join(config.layout["tools_dir"], "mcp", "calls.jsonl")),
+                "address": (m.get("host", "127.0.0.1"), m.get("port", 8765))}
     except (AttributeError, KeyError, TypeError):
         return None
 

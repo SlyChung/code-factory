@@ -64,6 +64,17 @@ class TheRecord(unittest.TestCase):
         self.assertEqual(got["tone"], "amber")
         self.assertIn("down since 09:10", got["text"])
 
+    def test_up_or_down_is_whether_it_answers(self):
+        """The review of #40, item 6: `factory down` kills the session, which writes no stop; the record alone said
+        "up" after the server was gone. Up or down is whether it answers (given), the record gives since when."""
+        mcpcalls.event(self.path, "start", now=T0)
+        mcpcalls.record(self.path, "status", now=T0 + 60)
+        got = mcpcalls.health_at(self.path, T0 + 3600, UTC, up=False)
+        self.assertEqual(got["tone"], "amber")
+        self.assertIn("down", got["text"])
+        self.assertNotIn("up since", got["text"])
+        self.assertIn("up since 09:00", mcpcalls.health_at(self.path, T0 + 3600, UTC, up=True)["text"])
+
     def test_no_record_no_line(self):
         self.assertIsNone(mcpcalls.health_at(self.path, T0, UTC))
 
