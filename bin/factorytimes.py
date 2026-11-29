@@ -4,6 +4,7 @@ Each kind is a count, a median and a ninth decile of the finished spans, and the
 
   order in <stage>        the floor's log (<tools_dir>/floor/floor.jsonl): an order's issue, moves and placings
   letter to first read    the read hook's record (<tools_dir>/watch/reads.jsonl) against the letter's Date line
+                          (its file's time when the line has no clock)
   request to its run      the run numbers (first sight, <tools_dir>/fleet/run-numbers.jsonl) against the verdict's When
   question to its ruling  the vault's provisional decisions: made, then answered (v18.5, K2)
 
@@ -79,8 +80,8 @@ def _letter_time(path):
     except OSError:
         return None
     m = DATE_RE.search(head)
-    if m:
-        day, clock, zone = m.group(1), m.group(2) or "00:00", m.group(3) or "+00:00"
+    if m and m.group(2):         # the review of #40: a date with no clock is no time of day; the file's time is
+        day, clock, zone = m.group(1), m.group(2), m.group(3) or "+00:00"
         zone = "+00:00" if zone == "Z" else (zone if ":" in zone else zone[:3] + ":" + zone[3:])
         try:
             return datetime.datetime.fromisoformat("%sT%s%s" % (day, clock, zone)).timestamp()

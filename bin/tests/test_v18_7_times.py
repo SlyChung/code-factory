@@ -65,6 +65,21 @@ class TheRest(unittest.TestCase):
         got = factorytimes.letter_reads(reads, os.path.join(self.tmp, "mail"), {"builders": "builders"})
         self.assertEqual(got["median"], 2.5)
 
+    def test_a_date_only_letter_starts_at_its_file_s_time(self):
+        """The review of #40, item 5: an agent's letter carries its date with no clock; read as midnight it made a
+        one-minute read fifteen hours. With no clock on the Date line, the span starts at the file's time."""
+        mail = os.path.join(self.tmp, "mail", "builders")
+        os.makedirs(mail)
+        name = "2026-11-20-keeper-clock-t2-a-note.md"
+        path = os.path.join(mail, name)
+        with open(path, "w") as h:
+            h.write("**From:** keeper\n**Date:** 2026-11-20\n\nBody.\n")
+        written = datetime.datetime(2026, 11, 20, 15, 19, tzinfo=datetime.timezone.utc).timestamp()
+        os.utime(path, (written, written))
+        reads = [{"agent": "builders", "letter": name, "first_read": "2026-11-20T15:20:00Z"}]
+        got = factorytimes.letter_reads(reads, os.path.join(self.tmp, "mail"), {"builders": "builders"})
+        self.assertLess(got["median"], 0.1)
+
     def test_a_request_to_its_run(self):
         numbers = [{"n": 1, "id": "r1", "seen": T0}, {"n": 2, "id": "r2", "seen": T0}]
         got = factorytimes.request_runs(numbers, {"r1": T0 + 3 * H}, T0 + 5 * H)
