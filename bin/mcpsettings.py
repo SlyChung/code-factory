@@ -3,7 +3,8 @@
 The old hand-installed service kept what factory.toml did not: its address, the names a tunnel serves it under, its
 file roots, its timezone and its project's name in mailroom.json, its secret in its environment file. This reads the old
 settings file and prints the `[mcp]` table to paste in place of `[mailroom]`, and what is not a setting there: the
-secret line for the secret file, the timezone, and the project's new name. It writes nothing.
+secret line for the secret file and the timezone; and (v19) the project's old name as `name`, so the chats keep calling
+it as before. It writes nothing.
 """
 import argparse
 import json
@@ -25,13 +26,15 @@ def _toml(value):
     return json.dumps(str(value))
 
 
-def table(config, old, project):
+def table(config, old, project, name=None):
     """The lines of the [mcp] table: the old file's address and names, the project's file roots, the old table's keys."""
     m = config.mcp
     lines = ["[mcp]", "host = %s" % _toml(old.get("host", m["host"])), "port = %s" % _toml(old.get("port", m["port"])),
              "public_hosts = %s" % _toml(old.get("public_hosts", m["public_hosts"]))]
     for key in ("senders", "poke_skip", "vault_exclude"):
         lines.append("%s = %s" % (key, _toml(m[key])))
+    if name != config.slug:          # v19 (K1): the chats keep calling it by the name they use
+        lines.append("name = %s" % _toml(name))
     roots = dict(m["file_roots"])
     roots.update({k: str(v) for k, v in (project.get("file_roots") or {}).items()})
     if roots:
@@ -62,7 +65,7 @@ def mcp_body(argv, ctx):
     name, project = mine[0]
     print("# In %s, in place of the [mailroom] table:" % config.path)
     print()
-    print("\n".join(table(config, old, project)))
+    print("\n".join(table(config, old, project, name)))
     print()
     secret = config.at_root(config.mcp["secret_file"])
     print("# The secret: the line MAILROOM_SECRET=... from the old service's environment file, renamed, in")
@@ -72,6 +75,4 @@ def mcp_body(argv, ctx):
         print("# The old file dated letters in %s; the server now uses project.timezone (%s)." % (old["timezone"],
                                                                                                    config.timezone))
     if name != config.slug:
-        print("# The project was %r; the server now names it by the factory's slug, %r: a session calling it by the old"
-              % (name, config.slug))
-        print("# name gets an unknown project, and list_projects names the new one.")
+        print("# The project keeps its name, %r (name =): the chats call it as before." % name)

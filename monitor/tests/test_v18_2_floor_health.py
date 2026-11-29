@@ -68,7 +68,8 @@ class FloorHealth(Base):
         self.assertEqual([f["letter"] for f in self.doc()["findings"]], ["2026-10-12-inspector-clock-t9-tests-accepted.md"])
 
     def test_no_floor_no_lines(self):
-        self.assertEqual(self.doc(), {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "days": [], "findings": []})
+        self.assertEqual(self.doc(), {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "waiting": [], "days": [],
+                                      "findings": []})          # waiting: the review of #41
 
 
 if __name__ == "__main__":

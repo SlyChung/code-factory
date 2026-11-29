@@ -673,3 +673,15 @@ superseded).
 - [x] K4 · Tools for a design session: `goal`, `plan`, `questions`, `rule`, `propose`; the ruling form.
 - [x] K5 · The file tools stay, and are counted.
 - [x] Release: the CHANGELOG's v18.7 entry, `upgrades/v18.7.toml`, `factory.toml.md` `[mcp]`, the pages renamed.
+
+## v19 · The release the first factory installs, carrying v18.1 to v18.7 (claude_code_dev's V19 brief, 2026-11-28)
+
+Started from `main` after v18.7 merged (N = 7). No feature: a test of the catch-up, the loose ends, one upgrading list.
+
+- [x] K1a · The catch-up as a reusable test (`bin/tests/catchup.py`): the toy v18 factory, the walk, the merged window,
+  the install's settings, the vault's letters, verify's line (items 1 to 4, 18).
+- [x] K1b · Work in flight after the install: placing, the orchestrator, the goals, holds, provisional decisions,
+  standing approvals, the permission record, a script's letters (items 5 to 13).
+- [x] K1c · The MCP server in the owner's order, the watcher's first two passes, the monitor on this shape (14 to 17).
+- [x] K2 · Loose ends across the point releases.
+- [ ] K3 · The CHANGELOG's v19 entry; every suite as kit; the pull request.

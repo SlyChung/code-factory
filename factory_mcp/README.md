@@ -11,14 +11,15 @@ mailroom.
 `factory up` starts it in its own tmux session (`[mcp] tmux_session`, `<prefix>mcp`), `factory down` stops it,
 `factory status` shows it and `factory verify` fails while it is down, naming the owner's fix. A factory runs one when
 its factory.toml has an `[mcp]` table (`enabled`, true by default when the table is there). It serves that one factory,
-named by its slug. An address already taken is said in one line and nothing starts on it.
+named by `[mcp] name` (its slug unless set). An address already taken is said in one line and nothing starts on it.
 
 ## Settings (`[mcp]` in factory.toml)
 
 `host` (127.0.0.1), `port` (8765, the mailroom's, so a connector keeps its address), `public_hosts` (the names a tunnel
 or proxy serves it under), `senders` (the names that may sign; `[owner, "claude_*"]`), `poke_skip`, `vault_exclude`,
 `file_roots` (name = folder, read by the files tools; none unless listed), `secret_file`, `python` (an interpreter with
-the `mcp` package). docs/build/factory.toml.md has each.
+the `mcp` package), `name` (the project's name in the server, the one the chats call it by; the factory's slug unless
+set). docs/build/factory.toml.md has each.
 
 **The secret** comes from the environment or the secret file (`<tools_dir>/mcp/secret.env`, never committed, never
 served): `FACTORY_MCP_SECRET`, 24+ URL-safe characters, the first path segment of the URL (`/<secret>/mcp`).

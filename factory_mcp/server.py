@@ -212,7 +212,7 @@ FACTORY = None          # the factory.toml this server runs for (factory_config.
 
 def load_factory(toml: str) -> Config:
     """v18.7 (K1): the factory's own server, from its factory.toml: [mcp] (or the old [mailroom]) for its address and
-    names, one project named by the factory's slug."""
+    names, one project named [mcp] name (v19: the name its chats call it by; the factory's slug unless set)."""
     global FACTORY
     hooks = str(KIT / "hooks")
     if hooks not in sys.path:
@@ -226,7 +226,7 @@ def load_factory(toml: str) -> Config:
     m = config.mcp
     roots = {name: config.at_root(folder) for name, folder in m["file_roots"].items()}
     loaded = load_config("", {"host": m["host"], "port": m["port"], "public_hosts": list(m["public_hosts"]),
-                              "projects": {config.slug: {"factory": str(Path(toml).expanduser()), "file_roots": roots}}})
+                              "projects": {m["name"]: {"factory": str(Path(toml).expanduser()), "file_roots": roots}}})
     loaded.record = os.path.join(config.at_root(config.layout["tools_dir"]), "mcp", "calls.jsonl")
     return loaded
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The review of #40, item 1: `factory mcp settings [--from <mailroom.json>]`, the owner's. It reads the old service's
 settings file and prints the `[mcp]` table to paste into factory.toml (host, port, public_hosts, file_roots, and the
-keys the old table had), with what is not a setting there: the secret to put in the secret file, the timezone the old
-file set, and the project's new name (the factory's slug). It writes nothing.
+keys the old table had, and (v19) the project's old name as `name`), with what is not a setting there: the secret to put
+in the secret file and the timezone the old file set. It writes nothing.
 
     python3 -m unittest discover -s bin/tests -p 'test_v18_7_mcp_settings_cmd.py'
 """
@@ -81,8 +81,8 @@ class McpSettings(unittest.TestCase):
         self.assertIn("FACTORY_MCP_SECRET=", out)
         self.assertIn(os.path.join("_tools", "mcp", "secret.env"), out)
         self.assertIn("Asia/Tokyo", out, "the old file's timezone, which project.timezone replaces")
-        self.assertIn("toyworks", out, "the project's new name, the factory's slug")
-        self.assertIn("toys", out)
+        self.assertIn('name = "toys"', table, "v19 (K1): the project keeps the name its chats call it by")
+        self.assertNotIn("unknown project", out)
         self.assertEqual(self.tree(), before, "it writes nothing")
 
     def test_no_old_file(self):

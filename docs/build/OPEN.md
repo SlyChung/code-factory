@@ -159,6 +159,23 @@ The fence still lets the vault move a task from `planned` to `open`, and no othe
 change it:** a reading of `after:` and of a setup's done state the kit can share with the vault check; then the
 row is the kit's alone and the fence refuses it too.
 
+### Q28 · The watcher's lanes in tests (raised by the V19 brief, K2, 2026-11-29)
+
+**What happens.** The watcher reads each agent's lane (its last call, its state, its context) from the monitor's
+history. Every test of the passes that need a lane (the fresh pass, the on-demand orchestrator, the idle count, the
+first passes, and v19's catch-up) hands it the lanes as rows; none builds the monitor's history and reads them back.
+**Until decided:** as is; v19's catch-up feeds the passes the lanes a factory just started has. **What would close it:**
+a test that records sessions' calls through the monitor's ingest into a history store and runs the passes on what it
+reads back.
+
+### Q29 · The Efficiency document's model changes are quadratic (raised by the review of #40, item 9, 2026-11-29)
+
+**What happens.** The Efficiency document compares each model change's before and after over the whole ledger, so
+its cost grows with the square of the number of model changes: a sample that changed model on every row took 107 s on
+30,000 rows. A real ledger changes models rarely (one model to each agent's worker: 6 s on 300,000 rows), and the
+figures file takes it at most every 15 minutes (v18.7). **Until decided:** as is. **What would change it:** each
+change's two sides summed from the rows once, by agent and time, rather than for each change.
+
 ## Closed
 
 - **M6's mailroom settings in `mailroom.json`** (decided M6, "because one mailroom serves several factories" →

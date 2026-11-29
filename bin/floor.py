@@ -501,22 +501,30 @@ def floor_pass(config, now, poke=None):
                 out += on_verdict(config, name, path, f, now, poke)
         counted(config, "left" if os.path.exists(path) else "acted", name, now)   # K4: Health's daily counts
     out += recheck(config, now, poke)                                 # #35 (item 4): a task whose order was withdrawn
+    out += holds_pass(config, now)                                    # K3: held and released, the Board's reading;
+    #                                                                   v19 (K2): before the stall pokes
     out += stall_pass(config, now, poke)                              # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
-    out += holds_pass(config, now)                                    # K3: held and released, the Board's reading
     out += free_order_pass(config, now, poke)                         # v18.5 (K10): a held order's trade, its next
     try:
         out += idle_pass(config, now)                                 # v18.5 (K12): a trade idle with a free order
     except Exception:                                                 # a measure: the pass goes on without it
         pass
     out += overturned_pass(config, now)                               # v18.5 (K1): an overturned default's task, again
+    try:                                                              # the review of #41: a skipped task is never silent
+        waits = waiting_open(config)
+        with Locked(config) as data:
+            data["waiting"] = waits
+    except Exception:
+        pass
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
     clear_findings(config)                                            # #35 (item 10): until the cause is gone
     return out
 
 
 def on_done(config, name, path, f, now, poke, sender=None):
-    number, stage, commit = f.get("Order", "").lower(), f.get("Stage", ""), f.get("Commit", "")   # #35 (item 7)
+    number = order_key(f.get("Order")) or f.get("Order", "").lower()       # #35 (item 7); v19: the one reading
+    stage, commit = f.get("Stage", ""), f.get("Commit", "")
     o = orders(config).get(number)
     if o is None:
         find(config, name, "Order %r names no order the kit issued" % number, now)
@@ -639,12 +647,13 @@ def in_flight(config):
             if len(match) == 1 and f["Verdict"] in ("tests accepted", "tests rejected"):
                 match[0]["stage"] = "code out" if f["Verdict"] == "tests accepted" else "tests returned"
             continue
-        number = "wo-%d" % named["wo"] if named.get("wo") else f.get("Order")
+        number = "wo-%d" % named["wo"] if named.get("wo") else order_key(f.get("Order"))
         p = found.get(number)
         if p is None or p["stage"] is None or named.get("sender") != p["trade"] or not reports_on(name):
             continue
         stage, commit = f.get("Stage"), f.get("Commit", "")
-        if f.get("Order") != number or stage not in DONE_STAGES or not COMMIT_RE.match(commit):
+        # v19 (K1): `WO-N` and `wo-N` are one order, read the one way every reader reads it (order_key)
+        if order_key(f.get("Order")) != number or stage not in DONE_STAGES or not COMMIT_RE.match(commit):
             p["stage"], p["why"] = None, "%s has no Order, Stage and Commit lines the kit can read" % name
         elif stage == "tests":
             p["stage"], p["commits"]["tests"] = "tests with the inspector", commit
@@ -698,6 +707,11 @@ RESUME_PROMPT = ("The kit started you to resume %s: it is claimed and has no wor
                  "your inbox is empty.")
 TASK_PROMPT = ("The kit started you for %s and marked it claimed for you. Ground it and dispatch its work orders, each "
                "numbered by `factory order new %s <trade>`; you are stopped once they are out and your inbox is empty.")
+INSTALL_LETTER_PROMPT = ("The kit started you for the letters in your mailbox (%d waiting), the first since the kit "
+                         "installed a release. %d of them predate the install, and the stages of the work orders they "
+                         "report on are already placed by the kit: file each of those in your handled/, and act only on "
+                         "one that still asks something of you. You are stopped once your inbox is empty and nothing "
+                         "you started is unfinished.")
 LETTER_PROMPT = ("The kit started you for a letter it left you: %s (%d waiting in your mailbox). Read and act on each; "
                  "you are stopped once your inbox is empty and nothing you started is unfinished.")
 
@@ -793,8 +807,91 @@ def next_open_task(config, now=None):
         find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work order "
              "(%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere)),
              now, cause={"kind": "elsewhere"})
-    working = [t for _, t, state, goal in tasks if state == "open" and goal == "working"]
+    working = [t for _, t, state, goal in tasks if state == "open" and goal == "working" and kit_hands(config, t)]
     return working[0] if working else None
+
+
+NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
+
+
+def kit_hands(config, task):
+    """v19 (the owner's default): the kit hands out no chore that is not a trade's (a `component: vault` or
+    `component: owner` chore: the vault's own, the owner's), and no task with a wait not met (unmet_waits)."""
+    props = task_props(config, task)
+    if props.get("type") == "chore" and props.get("component") in NOT_A_TRADE:
+        return False
+    return not unmet_waits(config, props)
+
+
+def owner_steps(config):
+    """{id: done (a date) or None} of every owner's step in the goals' `setup::` blocks, read as the check reads them."""
+    import vaultnotes
+    out = {}
+    for d, _, files in os.walk(os.path.join(config.vault_dir, "Board", "Goals")):
+        for f in files:
+            if not f.endswith(".md"):
+                continue
+            try:
+                with open(os.path.join(d, f), encoding="utf-8") as h:
+                    props, body = vaultnotes.front_matter(h.read())
+                setup, _ = vaultnotes.parse_setup(body)
+            except (OSError, vaultnotes.Malformed):
+                continue
+            for item in setup or []:
+                if item.get("part") == "owner" and item.get("id"):
+                    out[item["id"]] = item.get("done")
+    return out
+
+
+def unmet_waits(config, props, steps=None):
+    """The review of #41: a task's waits not met, read as the check reads them: a task's, met when that task is done;
+    `setup:<id>`, met when the owner's step is ticked. A wait the kit cannot read is not met."""
+    import vaultnotes
+    out = []
+    for w in props.get("waits_for") or []:
+        w = vaultnotes.board_id(w) or str(w).strip()             # a link or a bare name, as the check reads it
+        if w.startswith("setup:"):
+            steps = owner_steps(config) if steps is None else steps
+            if not steps.get(w[len("setup:"):]):
+                out.append(w)
+        elif task_props(config, vaultnotes.board_id(w)).get("state") != "done":
+            out.append(vaultnotes.board_id(w) or w)
+    return out
+
+
+def waiting_open(config):
+    """The review of #41: the working goal's open tasks the kit does not hand out for a wait not met, each with its
+    waits ([{task, on}]); the owner's and the vault's chores are not among them (Health lists the owner's as his)."""
+    steps = owner_steps(config)
+    out = []
+    for _, t, state, goal in board_tasks(config):
+        if state != "open" or goal != "working":
+            continue
+        props = task_props(config, t)
+        if props.get("type") == "chore" and props.get("component") in NOT_A_TRADE:
+            continue
+        on = unmet_waits(config, props, steps)
+        if on:
+            out.append({"task": t, "on": on})
+    return out
+
+
+def owner_chores_at(vault_dir):
+    """v19: the owner's chores not done ({task, state}, by ID), read from the board's notes: Health lists them as his."""
+    import vaultnotes
+    out = []
+    for d, _, files in os.walk(os.path.join(vault_dir, "Board", "Tasks")):
+        for f in files:
+            if not f.endswith(".md"):
+                continue
+            try:
+                with open(os.path.join(d, f), encoding="utf-8") as h:
+                    props = vaultnotes.front_matter(h.read())[0]
+            except (OSError, vaultnotes.Malformed):
+                continue
+            if props.get("type") == "chore" and props.get("component") == "owner" and props.get("state") != "done":
+                out.append({"task": props.get("id") or f[:-3], "state": props.get("state")})
+    return sorted(out, key=lambda c: c["task"])
 
 
 def with_orders(config):
@@ -817,7 +914,8 @@ def to_resume(config, but=None):
     and blocks nothing; once its hold lifts it is here. but: the task under way, left out."""
     have = with_orders(config)
     return [t for _, t, state, goal in board_tasks(config)
-            if state == "claimed" and goal == "working" and t not in have and t != but]
+            if state == "claimed" and goal == "working" and t not in have and t != but
+            and task_props(config, t).get("component") not in NOT_A_TRADE]
 
 
 def grounding_open(config, st):
@@ -939,7 +1037,11 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
     if gate_shut():
         return [(orch, "not started: the usage gate is shut")]
     if waiting:
-        start(orch, LETTER_PROMPT % (waiting[0], len(waiting)))
+        # v19: letters older than the install's placing are about stages already placed; the prompt says so
+        placed_at = read(config).get("since") or 0
+        old = [n for n, p in letters_in(os.path.join(config.correspondence, config.mailbox(orch)))
+               if os.path.getmtime(p) < placed_at]
+        start(orch, INSTALL_LETTER_PROMPT % (len(waiting), len(old)) if old else LETTER_PROMPT % (waiting[0], len(waiting)))
         st = {"started_at": now, "letter": waiting[0], "task": grounding_open(config, st)}
         what = "a letter: %s" % waiting[0]
     else:
@@ -1087,7 +1189,9 @@ def health_at(where, stall_hours, tz, now):
             idle_free.append({"trade": trade, "free": st.get("free"), "hours": int((now - st["since"]) // 3600)})
     today = datetime.datetime.fromtimestamp(now, tz).date().isoformat()
     trades_today = {t: d[today] for t, d in trade_numbers_at(where, tz, now).items() if today in d}
+    waiting = [w for w in load("orders.json", {}).get("waiting") or [] if isinstance(w, dict)]    # the review of #41
     return {"stuck": stuck, "held": held, "idle_free": idle_free, "trades_today": trades_today,             # v18.5
+            "waiting": waiting,
             "days": [days[d] for d in sorted(days)],
             "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"])}
                          for f in (found if isinstance(found, list) else [])
@@ -1506,6 +1610,8 @@ def idle_pass(config, now, lanes=None):
         import fleetfresh
         lanes = fleetfresh.read_lanes(config, now)
     recorded = orders(config)
+    # the review of #41: from the later of the kit's placing and the watcher's own start (each `factory up` starts it)
+    since = max(read(config).get("since") or 0, fleetwatch.loop_started(config))
     out, ended = [], []
     with Locked(config) as data:
         state = data.setdefault("idle_free", {})
@@ -1514,7 +1620,10 @@ def idle_pass(config, now, lanes=None):
                 continue
             free = free_orders(recorded, stem)
             lane = lanes.get(stem)
-            idle = free and (lane is None or lane.get("state") != "working") and fleetwatch.idle(lane, now)
+            # v19 (K1): a trade whose session has made no call since the kit placed its orders is starting and being
+            # handed them, not idle with free work (a session that never calls is the silence alarm's)
+            called = isinstance((lane or {}).get("last_call"), (int, float)) and lane["last_call"] >= since
+            idle = free and called and lane.get("state") != "working" and fleetwatch.idle(lane, now)
             if idle and stem not in state:
                 state[stem] = {"since": now, "free": free[0]}
                 out.append((stem, "idle with %s" % free[0]))

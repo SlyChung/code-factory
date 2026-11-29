@@ -36,6 +36,9 @@ mailbox = "owner"
 vault = "vault"
 correspondence = "mail"
 
+[monitor]
+history_db = "{root}/state/history.sqlite3"   # v19: the test's own, never ~/.local/state
+
 [agents.keeper]
 type = "vault"
 dir = "vault"

@@ -908,7 +908,7 @@ class HealthSource:
     def floor_now(self):
         """v18.2 (K4): the floor, read at each request from <tools_dir>/floor through the kit's own reader
         (bin/floor.health_at): the stuck orders, the pass's daily counts and its findings. Names and times only."""
-        empty = {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "days": [], "findings": []}
+        empty = {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "waiting": [], "days": [], "findings": []}
         where = getattr(site.SITE, "floor", None)
         if not where:
             return empty
@@ -962,6 +962,19 @@ class HealthSource:
         try:
             import permstops
             return permstops.health_at(where["refusals"], where["prompts"], self._now().timestamp())
+        except Exception:
+            return []
+
+    def owner_chores_now(self):
+        """v19: the owner's chores not done, his on Health, through the kit's own reader (bin/floor.owner_chores_at)."""
+        if not self.vault:
+            return []
+        kit_bin = os.path.join(site.KIT, "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        try:
+            import floor
+            return floor.owner_chores_at(self.vault)
         except Exception:
             return []
 
@@ -1292,6 +1305,7 @@ class HealthSource:
         out["floor"] = self.floor_now()
         out["standing"] = self.standing_now()      # v18.4 (K1, A2)
         out["permissions"] = self.permissions_now()   # v18.5 (K4)
+        out["owner_chores"] = self.owner_chores_now()  # v19
         out["mcp"] = self.mcp_now()                   # v18.7 (K1.5)
         out["provisional"] = self.provisional_now()   # v18.5 (K1)
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
