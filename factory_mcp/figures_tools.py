@@ -21,8 +21,8 @@ DESCRIPTIONS = {
     "status": "Call this first. Where the factory stands, in under 2 KB: the release, the usage gate and the week's "
               "use, who is up, the orders under way and whom each waits on, run requests waiting on the owner, the "
               "oldest stuck thing.",
-    "usage": "What was spent: weighted tokens grouped by agent, day, model, activity, phase or release (group_by), and "
-             "the week's use against its plan.",
+    "usage": "What was spent: weighted tokens grouped by agent, worker, day, model, activity, phase or release "
+             "(group_by), and the week's use against its plan.",
     "efficiency": "What the spending bought: tokens per task and per proven requirement, rework and overhead shares, "
                   "mistakes, wake-ups that did nothing, start-up cost; by agent, phase or release (group_by), each with "
                   "its change from the one before.",
@@ -35,8 +35,9 @@ DESCRIPTIONS = {
               "trade.",
     "runs": "Run requests: counts by state and kind, and each one's task, sender and verdict. Filter by state.",
     "times": "How long things take, as a count, a median, a ninth decile and the oldest still open, in hours: a letter "
-             "to its first read, a request to its run, an order in each stage, a question to its ruling, a release "
-             "from tag to tag (kind); or one task's hours by what it waited on (task).",
+             "to its first read, a letter to its reply, a request to its run, an order in each stage, a question to "
+             "its ruling (kind), each also by agent or goal (group_by); or one task's hours by what it waited on "
+             "(task).",
 }
 
 
@@ -127,6 +128,16 @@ def usage(doc, group_by="agent", now=None):
             total = sum((v.get("weighted") or 0) if isinstance(v, dict) else (v or 0) for v in agents.values())
             rows.append({"activity": act, "weighted": round(total, 1)})
         rows.sort(key=lambda r: -r["weighted"])
+    elif group_by == "worker":       # the review of #40, item 2: each agent's workers, and the agent's own share
+        rows = []
+        for a in eff.get("agents") or []:
+            subs = a.get("subs") or []
+            for s in subs:
+                rows.append({"agent": a["agent"], "worker": s.get("sub"), "weighted": s.get("weighted")})
+            own = (a.get("weighted") or 0) - sum(s.get("weighted") or 0 for s in subs)
+            if own or not subs:
+                rows.append({"agent": a["agent"], "worker": None, "weighted": round(own, 1)})
+        rows.sort(key=lambda r: -(r["weighted"] or 0))
     elif group_by == "release":
         rows = [{"release": r["release"], "weighted": r.get("weighted"), "current": r.get("current")}
                 for r in reversed(eff.get("releases") or [])]
@@ -134,7 +145,7 @@ def usage(doc, group_by="agent", now=None):
         rows = [{"goal": p["goal"], "phase": p.get("phase"), "per_task": p.get("per_task"), "per_req": p.get("per_req")}
                 for p in eff.get("phases") or []]
     else:
-        raise ValueError("group_by is one of agent, day, model, activity, phase, release")
+        raise ValueError("group_by is one of agent, worker, day, model, activity, phase, release")
     u = snap.get("usage") or {}
     return answer(doc, rows, "usage(group_by=...)", {"week": {"used_pct": u.get("used_pct"), "target_pct": u.get(
         "target_pct"), "week_start": u.get("week_start"), "resets": u.get("reset_at")}}, now=now)
@@ -240,11 +251,16 @@ def runs(doc, state=None, now=None):
                                                   "queue": board.get("queue_counts")}, now=now)
 
 
-def times(doc, kind=None, task=None, now=None):
+def times(doc, kind=None, task=None, group_by=None, now=None):
     got = doc.get("times") or {}
     if task:
         one = (got.get("tasks") or {}).get(task)
         return answer(doc, [dict(one, task=task)] if one else [], "times(kind=...)", now=now)
+    if group_by is not None:
+        if group_by not in ("agent", "goal"):
+            raise ValueError("group_by is one of agent, goal")
+        rows = [dict(r) for r in (got.get("groups") or {}).get(group_by) or [] if not kind or r.get("kind") == kind]
+        return answer(doc, rows, "times(kind=..., group_by=%s)" % group_by, now=now)
     rows = [dict(r) for r in got.get("spans") or [] if not kind or r.get("kind") == kind]
     return answer(doc, rows, "times(kind=...) or times(task=...)", {"kinds": sorted({r.get("kind") for r in
                                                                                        got.get("spans") or []})}, now=now)

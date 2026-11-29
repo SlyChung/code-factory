@@ -1077,8 +1077,8 @@ def runs(project: str, state: Optional[str] = None) -> dict:
 
 
 @_described("times")
-def times(project: str, kind: Optional[str] = None, task: Optional[str] = None) -> dict:
-    return _figures(project, "times", kind=kind, task=task)
+def times(project: str, kind: Optional[str] = None, task: Optional[str] = None, group_by: Optional[str] = None) -> dict:
+    return _figures(project, "times", kind=kind, task=task, group_by=group_by)
 
 
 # ---------------------------------------------------------------- v18.7 (K4): tools for a design session

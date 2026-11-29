@@ -5,11 +5,15 @@ Each kind is a count, a median and a ninth decile of the finished spans, and the
   order in <stage>        the floor's log (<tools_dir>/floor/floor.jsonl): an order's issue, moves and placings
   letter to first read    the read hook's record (<tools_dir>/watch/reads.jsonl) against the letter's Date line
                           (its file's time when the line has no clock)
+  letter to its reply     a letter's time to the first letter whose `In reply to:` names it; one asking for a reply
+                          that nothing answers yet is open (the review of #40)
   request to its run      the run numbers (first sight, <tools_dir>/fleet/run-numbers.jsonl) against the verdict's When
   question to its ruling  the vault's provisional decisions: made, then answered (v18.5, K2)
 
-and, for each task the floor has a line for, its hours by what it waited on (v18.5's timeline, bin/tasktime.py). The
-collector takes these at the moment it takes its other figures (monitor/collector/figures.py). Counts and times only.
+Each kind also by agent (the trade, the reader, the one who replied, who filed the request, who ruled) and by goal (an
+order's or a request's task's goal on the board, a ruling's question's), each group summing to its kind (the review of
+#40, item 2); and, for each task the floor has a line for, its hours by what it waited on (v18.5's timeline,
+bin/tasktime.py). The collector takes these at the moment it takes its other figures (monitor/collector/figures.py). Counts and times only.
 """
 import datetime
 import json
@@ -50,26 +54,49 @@ def _read_lines(path):
     return out
 
 
-def order_stages(log, now):
-    """[stats per stage]: how long orders stayed in each stage; the stage each order is at now is still open."""
-    at = {}             # order -> (stage, since)
-    done, still = {}, {}
+def stats_of(kind, items, now):
+    """stats of items [{start, end}]: end None is still open, measured to now."""
+    done = [max(0.0, (i["end"] - i["start"]) / HOUR) for i in items if i["end"] is not None]
+    still = [max(0.0, (now - i["start"]) / HOUR) for i in items if i["end"] is None]
+    return stats(kind, done, still)
+
+
+def order_items(log):
+    """[{kind, start, end, agent (the trade), task}]: each stay of an order in a stage; the stage it is at now is open
+    (end None) unless it is code done or withdrawn."""
+    at, trade, task, out = {}, {}, {}, []
     for e in sorted((e for e in log if isinstance(e.get("t"), (int, float))), key=lambda e: e["t"]):
         order, kind = e.get("order"), e.get("kind")
         if not order:
             continue
         if kind == "issue":
             at[order] = ("issued", e["t"])
+            trade[order], task[order] = e.get("trade"), e.get("task")
         elif kind in ("move", "place"):
             if order in at:
                 stage, since = at[order]
-                done.setdefault(stage, []).append((e["t"] - since) / HOUR)
+                out.append({"kind": "order in %s" % stage, "start": since, "end": e["t"], "agent": trade.get(order),
+                            "task": task.get(order)})
             at[order] = (e.get("to") or e.get("stage"), e["t"])
     for order, (stage, since) in at.items():
         if stage not in ("code done", "withdrawn"):
-            still.setdefault(stage, []).append((now - since) / HOUR)
-    stages = sorted(set(done) | set(still), key=lambda s: (s != "issued", s))
-    return [stats("order in %s" % s, done.get(s, []), still.get(s, [])) for s in stages]
+            out.append({"kind": "order in %s" % stage, "start": since, "end": None, "agent": trade.get(order),
+                        "task": task.get(order)})
+    return out
+
+
+def _by_kind(items, now):
+    kinds = {}
+    for i in items:
+        kinds.setdefault(i["kind"], []).append(i)
+    return kinds
+
+
+def order_stages(log, now):
+    """[stats per stage]: how long orders stayed in each stage; the stage each order is at now is still open."""
+    kinds = _by_kind(order_items(log), now)
+    order = sorted(kinds, key=lambda k: (k != "order in issued", k))
+    return [stats_of(k, kinds[k], now) for k in order]
 
 
 def _letter_time(path):
@@ -100,9 +127,9 @@ def _stamp(text):
         return None
 
 
-def letter_reads(reads, mail_root, boxes):
-    """stats: a letter's Date line to its first read by the agent whose mailbox holds it. boxes: {agent: mailbox}."""
-    done = []
+def read_items(reads, mail_root, boxes):
+    """[{kind, start, end, agent}]: a letter's time to its first read by the agent whose mailbox holds it."""
+    out = []
     for r in reads:
         read_at, box = _stamp(r.get("first_read")), boxes.get(r.get("agent"), r.get("agent"))
         name = r.get("letter") or ""
@@ -111,61 +138,177 @@ def letter_reads(reads, mail_root, boxes):
         for folder in (os.path.join(mail_root, box), os.path.join(mail_root, box, "handled")):
             sent = _letter_time(os.path.join(folder, name))
             if sent is not None:
-                done.append(max(0.0, (read_at - sent) / HOUR))
+                out.append({"kind": "letter to first read", "start": min(sent, read_at), "end": read_at,
+                            "agent": r.get("agent")})
                 break
-    return stats("letter to first read", done, [])
+    return out
 
 
-def request_runs(numbers, verdicts, now):
-    """stats: a request's first sight to its verdict's When; one with no verdict yet is still open."""
-    done, still = [], []
+def letter_reads(reads, mail_root, boxes):
+    """stats: a letter's Date line to its first read by the agent whose mailbox holds it. boxes: {agent: mailbox}."""
+    return stats_of("letter to first read", read_items(reads, mail_root, boxes), 0)
+
+
+FIELD_RE = re.compile(r"^\*\*(From|In reply to|Asking for):\*\*\s*(.*?)\s*$", re.M)
+
+
+def _letters(mail_root):
+    """(mailbox/name, path, head) of every letter in every mailbox and its handled/."""
+    try:
+        boxes = sorted(os.listdir(mail_root))
+    except OSError:
+        return
+    for box in boxes:
+        if box.startswith((".", "_")):
+            continue
+        for folder in (os.path.join(mail_root, box), os.path.join(mail_root, box, "handled")):
+            try:
+                names = sorted(os.listdir(folder))
+            except OSError:
+                continue
+            for n in names:
+                if not n.endswith(".md"):
+                    continue
+                path = os.path.join(folder, n)
+                try:
+                    with open(path, encoding="utf-8", errors="replace") as h:
+                        head = h.read(2048)
+                except OSError:
+                    continue
+                yield "%s/%s" % (box, n), path, head
+
+
+def reply_items(mail_root):
+    """[{kind, start, end, agent}]: a letter's time to the first letter that answers it (`In reply to:`), agent the one
+    who replied; a letter asking for a reply that nothing answers yet is open (end None), agent the one it is to."""
+    letters, replies = {}, {}
+    for key, path, head in _letters(mail_root):
+        fields = dict(FIELD_RE.findall(head))
+        when = _letter_time(path)
+        if when is None:
+            continue
+        letters[key] = (when, fields, key.split("/", 1)[0])
+        to = fields.get("In reply to", "").strip("` ")
+        if to:
+            box, _, name = to.partition("/")
+            replies.setdefault(name, []).append((when, fields.get("From") or None))
+    out = []
+    for key, (when, fields, box) in letters.items():
+        answers = sorted(a for a in replies.get(key.split("/", 1)[1], []) if a[0] >= when - 60)
+        if answers:
+            out.append({"kind": "letter to its reply", "start": when, "end": answers[0][0], "agent": answers[0][1]})
+        elif fields.get("Asking for", "").lower().startswith("a reply"):
+            out.append({"kind": "letter to its reply", "start": when, "end": None, "agent": box})
+    return out
+
+
+def request_items(numbers, verdicts, fields=None):
+    """[{kind, start, end, agent, task}]: a request's first sight to its verdict's When; open with no verdict yet.
+    fields: {id: the request's front matter} for who filed it and for which task."""
+    out = []
     for r in numbers:
         seen = r.get("seen")
         if not isinstance(seen, (int, float)):
             continue
-        ran = verdicts.get(r.get("id"))
-        (done.append((ran - seen) / HOUR) if ran is not None else still.append((now - seen) / HOUR))
-    return stats("request to its run", done, still)
+        f = (fields or {}).get(r.get("id")) or {}
+        out.append({"kind": "request to its run", "start": seen, "end": verdicts.get(r.get("id")),
+                    "agent": f.get("from") or None, "task": f.get("task") or None})
+    return out
 
 
-def rulings_from(decisions, now):
-    """stats: a provisional decision's `made` to its `answered`; one not answered yet is still open."""
+def request_runs(numbers, verdicts, now):
+    """stats: a request's first sight to its verdict's When; one with no verdict yet is still open."""
+    return stats_of("request to its run", request_items(numbers, verdicts), now)
+
+
+def ruling_items(decisions):
+    """[{kind, start, end, agent, goal}]: a provisional decision's `made` to its `answered`; open until answered.
+    agent: who answered it, else who is to confirm it; goal: its question's goal."""
     import provisional
-    done, still = [], []
+    out = []
     for d in decisions.values():
         made = provisional.when(d.get("made"))
         if made is None:
             continue
-        answered = provisional.when(d.get("answered"))
-        (done.append((answered - made) / HOUR) if answered is not None else still.append((now - made) / HOUR))
-    return stats("question to its ruling", done, still)
+        goals = d.get("goals") or []
+        out.append({"kind": "question to its ruling", "start": made, "end": provisional.when(d.get("answered")),
+                    "agent": d.get("answered_by") or d.get("confirm_by") or None,
+                    "goal": goals[0] if goals else None})
+    return out
+
+
+def rulings_from(decisions, now):
+    """stats: a provisional decision's `made` to its `answered`; one not answered yet is still open."""
+    return stats_of("question to its ruling", ruling_items(decisions), now)
+
+
+def _task_goals(config):
+    """{task: goal} from the board's task notes (a carried task is its receiving goal's); {} when they cannot be read."""
+    try:
+        import floor
+        import vaultnotes
+        carried = floor.carried_home(config)
+        out = {}
+        for d, _, files in os.walk(os.path.join(config.vault_dir, "Board", "Tasks")):
+            for f in files:
+                if f.endswith(".md"):
+                    props = floor.task_props(config, f[:-3])
+                    goal = vaultnotes.board_id(props["goal"]) if props.get("goal") else None
+                    out[f[:-3]] = carried.get(f[:-3], goal)
+        return out
+    except Exception:
+        return {}
+
+
+def groups_of(items, now, key):
+    """[stats + {key}] per (kind, key value), each kind's in order of its count; a missing value is None."""
+    by = {}
+    for i in items:
+        by.setdefault((i["kind"], i.get(key)), []).append(i)
+    rows = [dict(stats_of(kind, got, now), **{key: value}) for (kind, value), got in by.items()]
+    return sorted(rows, key=lambda r: (r["kind"], -r["count"] - r["open"], str(r[key])))
 
 
 def collect(config, now=None):
-    """{spans: [stats], tasks: {task: {span, hours, done}}}, from the records on disk."""
+    """{spans: [stats], groups: {agent: [...], goal: [...]}, tasks: {task: {span, hours, done}}}, from the records on
+    disk. Each group's counts sum to its kind's."""
     import floor
     import runnumbers
     import fleetruns
     now = time.time() if now is None else now
     log = _read_lines(floor.log_path(config))
-    spans = order_stages(log, now)
+    items = order_items(log)
     tools = config.at_root(config.layout["tools_dir"])
     reads = _read_lines(os.path.join(tools, "watch", "reads.jsonl"))
-    spans.append(letter_reads(reads, config.correspondence, {s: config.mailbox(s) for s in config.agents}))
+    items += read_items(reads, config.correspondence, {s: config.mailbox(s) for s in config.agents})
+    items += reply_items(config.correspondence)
     numbers = runnumbers.read(config)
     handled = os.path.join(fleetruns.queue(config), config.layout["handled"])
-    verdicts = {}
+    verdicts, fields = {}, {}
     for r in numbers:
         when = runnumbers._when(os.path.join(handled, "%s.verdict.md" % r.get("id")))
         if when is not None:
             verdicts[r["id"]] = when
-    spans.append(request_runs(numbers, verdicts, now))
+    try:
+        for rid, path in fleetruns.request_files(config):
+            fields[rid] = fleetruns.header_fields(path)
+    except Exception:
+        fields = {}
+    items += request_items(numbers, verdicts, fields)
     try:
         import provisional
         decisions = provisional.read(config.vault_dir).get("decisions") or {}
     except Exception:
         decisions = {}
-    spans.append(rulings_from(decisions, now))
+    items += ruling_items(decisions)
+    goals = _task_goals(config)
+    for i in items:
+        if "goal" not in i:
+            i["goal"] = goals.get(i.get("task"))
+    kinds = _by_kind(items, now)
+    stages = sorted((k for k in kinds if k.startswith("order in ")), key=lambda k: (k != "order in issued", k))
+    order = stages + ["letter to first read", "letter to its reply", "request to its run", "question to its ruling"]
+    spans = [stats_of(k, kinds.get(k, []), now) for k in order]
     tasks = {}
     try:
         import tasktime
@@ -176,4 +319,5 @@ def collect(config, now=None):
                      for t, got in each.items() if got}
     except Exception:
         tasks = {}
-    return {"spans": spans, "tasks": tasks}
+    return {"spans": spans, "groups": {"agent": groups_of(items, now, "agent"), "goal": groups_of(items, now, "goal")},
+            "tasks": tasks}

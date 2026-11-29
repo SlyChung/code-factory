@@ -118,6 +118,37 @@ class FiguresTools(unittest.TestCase):
         self.assertEqual(got["rows"][0]["kind"], "letter to first read")
         self.assertEqual(self.call("times", task="clock-t2")["rows"][0]["span"], 30.0)
 
+    # ------------------------------------------------------------------ the review of #40, item 2 (K3.1)
+    def test_usage_by_worker_sums_to_usage_by_agent(self):
+        doc = dict(self.doc, efficiency=dict(self.doc["efficiency"], agents=[
+            {"agent": "builders", "weighted": 100.0, "subs": [{"sub": "reader", "weighted": 30.0},
+                                                             {"sub": "writer", "weighted": 50.0}]},
+            {"agent": "keeper", "weighted": 40.0, "subs": []}]))
+        got = self.F.usage(doc, group_by="worker")
+        rows = {(r["agent"], r["worker"]): r["weighted"] for r in got["rows"]}
+        self.assertEqual(rows, {("builders", "reader"): 30.0, ("builders", "writer"): 50.0,
+                                ("builders", None): 20.0, ("keeper", None): 40.0})
+        by_agent = self.F.usage(doc, group_by="agent")["rows"]
+        self.assertEqual(sum(rows.values()), sum(r["weighted"] for r in by_agent))
+
+    def test_times_by_agent_or_goal(self):
+        spans = [{"kind": "letter to first read", "count": 3, "median": 1.5}]
+        groups = {"agent": [{"kind": "letter to first read", "agent": "builders", "count": 2, "median": 1.0},
+                            {"kind": "letter to first read", "agent": "keeper", "count": 1, "median": 4.0}],
+                  "goal": [{"kind": "order in issued", "goal": "clock-g1", "count": 1, "median": 2.0}]}
+        doc = dict(self.doc, times={"spans": spans, "groups": groups, "tasks": {}})
+        got = self.F.times(doc, group_by="agent", kind="letter to first read")
+        self.assertEqual([r["agent"] for r in got["rows"]], ["builders", "keeper"])
+        self.assertEqual(self.F.times(doc, group_by="goal")["rows"][0]["goal"], "clock-g1")
+        with self.assertRaises(ValueError):
+            self.F.times(doc, group_by="weather")
+
+    def test_the_times_description_says_only_what_it_answers(self):
+        text = self.F.DESCRIPTIONS["times"]
+        self.assertNotIn("tag to tag", text)
+        for kind in ("a letter to its reply", "agent", "goal"):
+            self.assertIn(kind, " ".join(text.split()))
+
     def test_the_cap_and_the_cut(self):
         doc = dict(self.doc, snapshot=dict(self.doc["snapshot"], agents=[
             {"id": "agent%03d" % i, "kind": "trade", "state": "idle", "model": "m", "context_pct": 1} for i in range(80)]))

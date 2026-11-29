@@ -96,7 +96,9 @@ records it superseded, with the date and the owner's words.
   sources, stripped of every letter's body, every request's command, and everything of devices, sign-in and pairing.
   Nine tools read it: `status` (where things stand, under 2 KB; its description says to call it first), `usage`,
   `efficiency`, `agents`, `mail_flow`, `tasks`, `orders`, `runs` and `times` (how long things take, as a count, a
-  median, a ninth decile and the oldest still open, from the kit's own records). Each answer is at most 50 rows and
+  median, a ninth decile and the oldest still open, from the kit's own records: a letter to its first read and to
+  its reply, a request to its run, an order in each stage, a question to its ruling, each also by agent or goal,
+  every group summing to its kind). `usage` groups by worker too: each agent's workers and the agent's own share. Each answer is at most 50 rows and
   4 KB, says when its figures were taken, and when cut says so and names the filter that narrows it. When the monitor
   is down, a tool says so with the time of the last figures. No figures tool writes. Each poll records how long
   each source took (`took`, in seconds). On an invented sample of 4,000 letters and a 3 MB poke log, one poll took
