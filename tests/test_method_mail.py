@@ -6,6 +6,7 @@ breaks an agent silently; the protocol's stems must match what the mailroom enfo
 
 import ast
 import re
+import sys
 import unittest
 from pathlib import Path
 
@@ -43,13 +44,13 @@ def protocol_stems():
 
 def mailroom_stems():
     """ASKING_FOR_STEMS as the mailroom defines it, read from its syntax tree."""
-    tree = ast.parse((REPO / "mailroom" / "mailroom.py").read_text())
+    tree = ast.parse((REPO / "factory_mcp" / "server.py").read_text())
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == "ASKING_FOR_STEMS" for t in node.targets
         ):
             return [e.value for e in node.value.elts]
-    raise AssertionError("mailroom.py defines no ASKING_FOR_STEMS")
+    raise AssertionError("factory_mcp/server.py defines no ASKING_FOR_STEMS")
 
 
 class TestMethod(unittest.TestCase):
@@ -575,8 +576,9 @@ class TestRunNumbersNamed(unittest.TestCase):
 
     def test_the_mailroom_never_reads_r_57_as_a_task(self):
         import re
-        src = (REPO / "mailroom" / "mailroom.py").read_text()
-        task_re = re.compile(re.search(r'TASK_RE = re\.compile\(r"(.+?)"\)', src).group(1))
+        sys.path.insert(0, str(REPO / "hooks"))
+        import mailnames                       # v18.7 (K1.4): the server's one copy of the rules
+        task_re = mailnames.TASK_RE
         self.assertIsNone(task_re.fullmatch("r-57"))
         self.assertIsNone(task_re.search("see R-57 and D-0042".lower()))
 

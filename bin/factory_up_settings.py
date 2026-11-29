@@ -80,7 +80,27 @@ def settings(config):
         ("WATCH", "1" if (config.fresh["enabled"] or config.watch["mail_enabled"] or config.watch["open_enabled"])
          else "0"),
         ("ON_DEMAND", " ".join(config.on_demand())),      # v18.2 (K7): started per task by the floor pass
+        # v18.7 (K1): the factory's MCP server, which `factory up` starts as it starts the watcher
+        ("MCP", "1" if config.mcp["enabled"] else "0"),
+        ("MCP_SESSION", config.mcp["tmux_session"]),
+        ("MCP_PYTHON", config.mcp["python"]),
+        ("MCP_ADDRESS", "%s:%d" % (config.mcp["host"], config.mcp["port"])),
+        # the review of #40: the server's own output, kept beside its record of calls
+        ("MCP_LOG", os.path.join(config.at_root(config.layout["tools_dir"]), "mcp", "server.log")),
     ]
+
+
+def listening(config):
+    """v18.7 (K1.6): True when something already answers at the server's address (the old hand-installed service,
+    until the owner stops it)."""
+    import socket
+    host = config.mcp["host"]
+    try:
+        with socket.create_connection(("127.0.0.1" if host in ("0.0.0.0", "::") else host, config.mcp["port"]),
+                                      timeout=1):
+            return True
+    except OSError:
+        return False
 
 
 def roster(config):
@@ -108,11 +128,13 @@ def activity(config, stem):
 
 
 def main(argv):
-    if argv not in (["settings"], ["roster"]) and not (len(argv) == 2 and argv[0] == "activity"):
-        print("usage: factory_up_settings.py settings|roster|activity <stem>", file=sys.stderr)
+    if argv not in (["settings"], ["roster"], ["listening"]) and not (len(argv) == 2 and argv[0] == "activity"):
+        print("usage: factory_up_settings.py settings|roster|listening|activity <stem>", file=sys.stderr)
         return 1
     try:
         config = factory_config.load()
+        if argv == ["listening"]:
+            return 0 if listening(config) else 1
         if argv[0] == "activity":
             if argv[1] not in config.agents:
                 raise ValueError("no agent %r" % argv[1])

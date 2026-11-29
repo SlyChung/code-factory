@@ -1,4 +1,4 @@
-"""Tests for mailroom/mailroom.py: its settings (a factory.toml project, the explicit form) and one letter's round trip.
+"""Tests for factory_mcp/server.py (the mailroom until v18.7): its settings (a factory.toml project, the explicit form) and one letter's round trip.
 
 The `mcp` package is replaced by a stand-in before the module loads, so these need only the standard library. Each
 test loads a fresh copy of the module against a throwaway mailroom.json and factory tree; `tmux_bin` is a fake that
@@ -14,7 +14,7 @@ import types
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MAILROOM = os.path.join(REPO, "mailroom", "mailroom.py")
+MAILROOM = os.path.join(REPO, "factory_mcp", "server.py")
 
 
 def stub_mcp():
@@ -80,6 +80,13 @@ poke = false
 """
 
 
+RUNNING_TMUX = """#!/bin/sh
+printf '%%s\\n' "$*" >> "%s/tmux.log"
+if [ "$1" = list-sessions ]; then printf 'toyworks-builders\\ntoyworks-wright\\ntoyworks-keeper\\n'; fi
+exit 0
+"""
+
+
 class Mailroom(unittest.TestCase):
     def setUp(self):
         stub_mcp()
@@ -92,10 +99,24 @@ class Mailroom(unittest.TestCase):
         self.toml = os.path.join(self.root, "factory.toml")
         with open(self.toml, "w") as h:
             h.write(FACTORY.format(root=self.root))
-        self.tmux = os.path.join(self.tmp, "tmux")
+        # v18.7 (K1.4): the kit's poke finds tmux on PATH and asks it which sessions run; the usage gate is open
+        fakes = os.path.join(self.tmp, "bin")
+        os.makedirs(fakes)
+        self.tmux = os.path.join(fakes, "tmux")
         with open(self.tmux, "w") as h:
             h.write("#!/bin/sh\necho \"$*\" >> \"%s/tmux.log\"\nexit 1\n" % self.tmp)
         os.chmod(self.tmux, 0o755)
+        old_path = os.environ.get("PATH", "")
+        os.environ["PATH"] = fakes + os.pathsep + old_path
+        self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        self.meter(10)
+
+    def meter(self, used):
+        import time
+        path = os.path.join(self.root, "_tools", "usage", "meter.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            json.dump({"used_percentage": used, "resets_at": time.time() + 86400, "observed_at": time.time() - 30}, h)
 
     def load(self, settings):
         path = os.path.join(self.tmp, "mailroom.json")
@@ -230,26 +251,39 @@ class LetterTests(Mailroom):
             m.send_letter("toyworks", "claude_design", "builders", "x", "a work package", "y")
 
     def test_the_poke_names_only_the_path_never_the_subject(self):
-        with open(self.tmux, "w") as h:  # a session that is running: has-session succeeds, every call is logged
-            h.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> \"%s/tmux.log\"\nexit 0\n" % self.tmp)
+        with open(self.tmux, "w") as h:  # its sessions run; every call is logged
+            h.write(RUNNING_TMUX % self.tmp)
         m = self.factory_project()
         subject = "urgent $(touch /tmp/pwned); rm -rf ~\nEnter"
         sent = m.send_letter("toyworks", "claude_design", "builders", subject, "a reply", "Body.")
         entry = sent["filed"][0]
-        self.assertEqual(entry["poke"], "poked tmux:toyworks-builders")
+        self.assertEqual(entry["poke"], "poked toyworks-builders")      # v18.7 (K1.4): the kit's poke
         with open(os.path.join(self.tmp, "tmux.log")) as h:
             typed = h.read()
         want = "New mail: %s" % os.path.join(self.root, "correspondence", entry["file"])
-        self.assertIn("send-keys -t toyworks-builders -l %s\n" % want, typed)
+        self.assertIn("send-keys -t toyworks-builders: -l %s\n" % want, typed)
         for fragment in ("rm -rf", "$(", ";", "~", "New mail from"):  # the file name is a slug: [a-z0-9-] only
             self.assertNotIn(fragment, typed)
         with open(os.path.join(self.root, "correspondence", entry["file"])) as h:
             self.assertIn("**Subject:** urgent $(touch /tmp/pwned); rm -rf ~ Enter", h.read())
 
+    def test_the_usage_gate_holds_the_poke(self):
+        """v18.7 (K1.4): the kit's poke, so the gate holds it as it holds every other: the letter is filed, the poke
+        waits (the watcher pokes about waiting mail once the gate opens)."""
+        with open(self.tmux, "w") as h:
+            h.write(RUNNING_TMUX % self.tmp)
+        self.meter(99)
+        m = self.factory_project()
+        sent = m.send_letter("toyworks", "claude_design", "builders", "Held", "a reply", "Body.")
+        self.assertIn("usage gate", sent["filed"][0]["poke"])
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "correspondence", sent["filed"][0]["file"])))
+        log = os.path.join(self.tmp, "tmux.log")
+        self.assertFalse(os.path.exists(log) and "send-keys" in open(log).read(), "nothing typed")
+
     def test_a_letter_about_a_task_carries_its_id(self):
         # V4: <date>-<sender>-<task>[-wo-<n>]-<slug>.md, and a Task: line in the header.
         with open(self.tmux, "w") as h:
-            h.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> \"%s/tmux.log\"\nexit 0\n" % self.tmp)
+            h.write(RUNNING_TMUX % self.tmp)
         m = self.factory_project()
         sent = m.send_letter("toyworks", "claude_design", "builders", "Lock timeout on t3", "a reply", "Body.",
                              task="clock-t2", wo=7)
@@ -338,8 +372,8 @@ class V14Tests(Mailroom):
         self.assertEqual(m.CONFIG.projects["toyworks"].poke_map["issues"], "toyworks-wright")
 
     def running_tmux(self):
-        with open(self.tmux, "w") as h:   # every session runs; every call logged
-            h.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> \"%s/tmux.log\"\nexit 0\n" % self.tmp)
+        with open(self.tmux, "w") as h:   # its sessions run; every call logged
+            h.write(RUNNING_TMUX % self.tmp)
 
     def typed(self):
         with open(os.path.join(self.tmp, "tmux.log")) as h:
@@ -352,15 +386,15 @@ class V14Tests(Mailroom):
         self.running_tmux()
         m = self.with_toml('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
         sent = m.send_letter("toyworks", "claude_design", "issues", "Stale line", "a rules edit: the line", "x")
-        self.assertEqual(sent["filed"][0]["poke"], "poked tmux:toyworks-wright")
-        self.assertIn("send-keys -t toyworks-wright -l New mail: ", self.typed())
+        self.assertEqual(sent["filed"][0]["poke"], "poked toyworks-wright")
+        self.assertIn("send-keys -t toyworks-wright: -l New mail: ", self.typed())
         self.assertNotIn("issues -l", self.typed())
 
     def test_v17_6_an_agent_s_own_mailbox_unchanged_and_a_design_session_not_poked(self):
         self.running_tmux()
         m = self.with_toml('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
         sent = m.send_letter("toyworks", "owner", "builders", "Hello", "a reply", "x")
-        self.assertEqual(sent["filed"][0]["poke"], "poked tmux:toyworks-builders")
+        self.assertEqual(sent["filed"][0]["poke"], "poked toyworks-builders")
         sent = m.send_letter("toyworks", "owner", "claude_design", "Hello", "a reply", "x")
         self.assertIn("not poked", sent["filed"][0]["poke"])
         p = m.CONFIG.projects["toyworks"]
@@ -529,6 +563,248 @@ class FileRootTests(Mailroom):
             self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {"kit": os.path.join(self.tmp, "nope")}}}})
         with self.assertRaises(SystemExit):
             self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {"Bad Name": self.served}}}})
+
+
+class FactoryMode(Mailroom):
+    """v18.7 (K1.1, K1.2): the factory runs its own server, from its factory.toml (FACTORY_TOML), serving that one
+    factory under its slug. The old names are still read this release, each with one line naming the new one."""
+
+    def load_factory(self, env=None):
+        saved = {k: os.environ.get(k) for k in ("FACTORY_TOML", "MAILROOM_CONFIG", "FACTORY_MCP_SECRET",
+                                                 "MAILROOM_SECRET")}
+        for k in saved:
+            os.environ.pop(k, None)
+        os.environ["FACTORY_TOML"] = self.toml
+        os.environ.update(env or {})
+        try:
+            spec = importlib.util.spec_from_file_location("factory_mcp_under_test", MAILROOM)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = module
+            spec.loader.exec_module(module)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        return module
+
+    def test_one_factory_under_its_slug_from_factory_toml(self):
+        m = self.load_factory()
+        self.assertEqual(list(m.CONFIG.projects), ["toyworks"])
+        self.assertEqual((m.CONFIG.host, m.CONFIG.port), ("127.0.0.1", 8765))
+        self.assertEqual(m.CONFIG.timezone, "Europe/Paris")
+        self.assertEqual(str(m.CONFIG.projects["toyworks"].root), os.path.join(self.root, "correspondence"))
+
+    def test_the_old_table_is_named_once(self):
+        m = self.load_factory()
+        self.assertEqual(len([l for l in m.RENAMED if "[mailroom]" in l and "[mcp]" in l]), 1, m.RENAMED)
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace("[mailroom]", "[mcp]"))
+        self.assertEqual(self.load_factory().RENAMED, [])
+
+    def test_the_old_settings_file_is_read_with_a_line(self):
+        m = self.factory_project()
+        self.assertTrue(any("mailroom.json" in l and "factory up" in l for l in m.RENAMED), m.RENAMED)
+
+    def test_the_secret_by_its_new_name_its_old_one_or_the_secret_file(self):
+        good = "a" * 24
+        m = self.load_factory()
+        self.assertEqual(m.secret({"FACTORY_MCP_SECRET": good}), (good, []))
+        got, lines = m.secret({"MAILROOM_SECRET": good})
+        self.assertEqual(got, good)
+        self.assertTrue(any("MAILROOM_SECRET" in l and "FACTORY_MCP_SECRET" in l for l in lines), lines)
+        folder = os.path.join(self.root, "_tools", "mcp")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "secret.env"), "w") as h:
+            h.write("# the owner's\nFACTORY_MCP_SECRET=%s\n" % ("b" * 30))
+        self.assertEqual(m.secret({})[0], "b" * 30)
+        for bad in ("short", "has spaces in it, twenty-four+"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(m.secret({"FACTORY_MCP_SECRET": bad})[0])
+
+    def test_the_server_is_named_factory(self):
+        with open(MAILROOM) as h:
+            self.assertIn('MCPServer("factory"', h.read())
+
+
+class SendersReadAgain(FactoryMode):
+    """The review of #40, item 8: `factory mailbox new` adds a name to [mcp] senders in factory.toml; the running
+    server reads factory.toml again when it changes, so the new name may sign without a restart. A factory.toml that
+    no longer reads is refused until it does (fails closed), never served from the old settings."""
+
+    def rewrite(self, old, new):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace(old, new))
+        st = os.stat(self.toml)
+        os.utime(self.toml, ns=(st.st_atime_ns, st.st_mtime_ns + 10 ** 9))
+
+    def test_a_name_added_to_senders_may_sign_without_a_restart(self):
+        m = self.load_factory()
+        self.assertNotIn("reviewer", m._project("toyworks").senders)
+        self.rewrite("[mailroom]\n", '[mailroom]\nsenders = ["owner", "claude_*", "reviewer"]\n')
+        self.assertIn("reviewer", m._project("toyworks").senders)
+        self.assertTrue(m._project("toyworks").may_act_as("reviewer"))
+        config = m._FACTORY_CONFIG(m._project("toyworks"))
+        self.assertIn("reviewer", config.mcp["senders"], "the design tools read the same settings")
+
+    def test_a_factory_toml_that_no_longer_reads_is_refused(self):
+        m = self.load_factory()
+        self.rewrite("[mailroom]\n", "[mailroom\n")
+        with self.assertRaises(m.MailError) as got:
+            m._project("toyworks")
+        self.assertIn("factory.toml", str(got.exception))
+
+
+class CallRecord(FactoryMode):
+    """v18.7 (K1.5, K5): each call is one line in <tools_dir>/mcp/calls.jsonl: the tool and the time, and for a file
+    tool its root and path. Nothing a call asked for or got back."""
+
+    def record(self):
+        path = os.path.join(self.root, "_tools", "mcp", "calls.jsonl")
+        with open(path) as h:
+            return [json.loads(l) for l in h]
+
+    def test_each_call_and_a_file_tool_s_root_and_path(self):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace("[mailroom]\n", '[mailroom]\nfile_roots = {notes = "vault"}\n'))
+        m = self.load_factory()
+        m.list_projects()
+        m.list_mailboxes("toyworks")
+        m.files_list("toyworks", "notes", "private")
+        got = [{k: v for k, v in l.items() if k != "t"} for l in self.record()]
+        self.assertEqual(got, [{"tool": "list_projects"}, {"tool": "list_mailboxes"},
+                               {"tool": "files_list", "root": "notes", "path": "private"}])
+        self.assertTrue(all(isinstance(l["t"], float) for l in self.record()))
+
+    def test_the_old_settings_file_keeps_no_record(self):
+        m = self.factory_project()
+        m.list_projects()
+        self.assertFalse(os.path.exists(os.path.join(self.root, "_tools", "mcp", "calls.jsonl")))
+
+
+class FiguresServed(FactoryMode):
+    """v18.7 (K3): the figures tools read <tools_dir>/monitor/figures.json, the collector's; the monitor down is said."""
+
+    def test_down_then_answered(self):
+        import time
+        m = self.load_factory()
+        self.assertIn("down", m.status("toyworks")["monitor"])
+        folder = os.path.join(self.root, "_tools", "monitor")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "figures.json"), "w") as h:
+            json.dump({"taken": time.time(), "snapshot": {"agents": [{"id": "builders", "kind": "trade",
+                                                                       "state": "idle"}]}}, h)
+        got = m.agents("toyworks")
+        self.assertEqual([r["agent"] for r in got["rows"]], ["builders"])
+        self.assertNotIn("monitor", got)
+        with self.assertRaises(Exception):
+            m.usage("toyworks", group_by="colour")
+
+    def test_the_old_settings_file_has_no_figures(self):
+        m = self.factory_project()
+        self.assertTrue(m.CONFIG.projects["toyworks"].figures)
+
+
+class Paging(Mailroom):
+    """v18.7 (K3.7): the list and search tools answer 20 at a time by default, page with `offset`, and give the total
+    alone with `count_only`; each answer says the total and where the next page starts. A session never pulls a whole
+    folder into its context from one call."""
+
+    def setUp(self):
+        super().setUp()
+        box = os.path.join(self.root, "correspondence", "builders")
+        for i in range(30):
+            with open(os.path.join(box, "2026-11-%02d-keeper-note-%d.md" % (i % 28 + 1, i)), "w") as h:
+                h.write("**From:** keeper\n\nbell %d\n" % i)
+        for i in range(30):
+            with open(os.path.join(self.root, "vault", "page-%02d.md" % i), "w") as h:
+                h.write("the bell rings\n")
+
+    def test_list_mail_pages(self):
+        m = self.factory_project()
+        got = m.list_mail("toyworks", "builders")
+        self.assertEqual((len(got["outstanding"]), got["total"], got["next_offset"]), (20, 30, 20))
+        rest = m.list_mail("toyworks", "builders", offset=20)
+        self.assertEqual((len(rest["outstanding"]), rest["next_offset"]), (10, None))
+        self.assertEqual({i["name"] for i in got["outstanding"]} & {i["name"] for i in rest["outstanding"]}, set())
+        alone = m.list_mail("toyworks", "builders", count_only=True)
+        self.assertEqual(alone["total"], 30)
+        self.assertNotIn("outstanding", alone)
+
+    def test_vault_search_and_list_page(self):
+        m = self.factory_project()
+        got = m.vault_search("toyworks", "bell rings")
+        self.assertEqual((len(got["matches"]), got["total"], got["next_offset"]), (20, 30, 20))
+        self.assertEqual(m.vault_search("toyworks", "bell rings", count_only=True)["total"], 30)
+        listed = m.vault_list("toyworks")
+        self.assertEqual(len(listed["entries"]), 20)
+        self.assertGreaterEqual(listed["total"], 30)
+        self.assertEqual(len(m.vault_list("toyworks", offset=20, limit=5)["entries"]), 5)
+
+    def test_files_tools_page(self):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace("[mailroom]\n", '[mailroom]\nfile_roots = {notes = "vault"}\n'))
+        saved = os.environ.get("FACTORY_TOML")
+        os.environ["FACTORY_TOML"] = self.toml
+        self.addCleanup(lambda: os.environ.pop("FACTORY_TOML", None) if saved is None else
+                        os.environ.__setitem__("FACTORY_TOML", saved))
+        spec = importlib.util.spec_from_file_location("factory_mcp_paging", MAILROOM)
+        m = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = m
+        spec.loader.exec_module(m)
+        got = m.files_search("toyworks", "notes", "bell rings")
+        self.assertEqual((len(got["matches"]), got["total"]), (20, 30))
+        self.assertEqual(len(m.files_list("toyworks", "notes")["entries"]), 20)
+        self.assertEqual(m.files_list("toyworks", "notes", count_only=True)["total"],
+                         m.files_list("toyworks", "notes", limit=100)["total"])
+
+
+class DesignToolsServed(FactoryMode):
+    """v18.7 (K4): the server serves goal, plan, questions, rule and propose (factory_mcp/design_tools.py); a letter
+    they send is poked as any letter is; a refusal is the tool's error, to read."""
+
+    def test_served_and_a_ruling_is_poked(self):
+        with open(MAILROOM) as h:
+            src = h.read()
+        for name in ("goal", "plan", "questions", "rule", "propose"):
+            self.assertRegex(src, r"@tool\(\)\ndef %s\(" % name)
+        with open(self.tmux, "w") as h:
+            h.write(RUNNING_TMUX % self.tmp)
+        q = os.path.join(self.root, "vault", "Questions", "toy-g1")
+        os.makedirs(q)
+        with open(os.path.join(q, "Which bound.md"), "w") as h:
+            h.write("---\ntype: question\nkind: silent\ntags: [question]\n---\n\n# Which bound\n\nOptions: a or b.\n")
+        m = self.load_factory()
+        got = m.questions("toyworks", "claude_design")
+        self.assertEqual([p["question"] for p in got["questions"]], ["Which bound"])
+        sent = m.rule("toyworks", "claude_design", question="Which bound", answer="Bound a.")
+        self.assertTrue(sent["file"].startswith("keeper/"), sent)
+        self.assertIn("poked toyworks-keeper", sent["poke"])
+        with self.assertRaises(Exception):
+            m.rule("toyworks", "builders", question="Which bound", answer="x")
+
+
+class Instructions(FactoryMode):
+    def test_the_instructions_say_what_the_server_is_and_the_rule(self):
+        m = self.load_factory()
+        text = " ".join(m.INSTRUCTIONS.split())
+        self.assertTrue(text.startswith("The factory's MCP server"), text[:60])
+        for needle in ("Call status first", "This is a rule, not a check", "nothing here asks who you are",
+                       "factory mailbox new"):
+            self.assertIn(needle, text)
+        self.assertNotIn("mailroom", text.lower())
+        import denylist                  # the kit's own deny-list: committed shapes, the local file, CI's secret
+        for pat in denylist.patterns():
+            self.assertIsNone(pat.search(text), pat.pattern)
 
 
 if __name__ == "__main__":

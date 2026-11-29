@@ -50,6 +50,23 @@ class Endpoint(Toy):
         self.assertIn(("builders", "code", "clock-t1", 100), got)
         self.assertIn(("builders", "code", "", 30), got, "between tasks: overhead")
 
+    def test_usage_by_the_hour_sums_to_the_agents_weighted(self):
+        """The review of #40, item 2 (K3.2): the ledger's weighted tokens, one event a row, for the figures file's
+        hourly rows; summed, they are the Efficiency screen's agents' weighted tokens."""
+        self.spend(2.1, "builders", 0)
+        self.spend(2.5, "builders", 100)
+        self.spend(2.6, "keeper", 0)
+        self.spend(2.7, "keeper", 70)
+        self.spend(3 + 10.5 / 24, "builders", 130)
+        events = self.src.usage_events(None)
+        self.assertTrue(all(set(g) == {"agent", "worker", "model", "activity"} for _, _, g in events))
+        code, doc = self.src.doc("")
+        self.assertEqual(code, 200)
+        self.assertGreater(sum(w for _, w, _ in events), 0)
+        self.assertAlmostEqual(sum(w for _, w, _ in events), sum(a["weighted"] for a in doc["agents"]), places=6)
+        later = self.src.usage_events(T0 + 3 * DAY)
+        self.assertLess(len(later), len(events), "since leaves the earlier rows out")
+
     def test_tokens_on_a_task_after_its_first_rework_event_are_rework(self):
         self.src.records["active"]["builders"] = [(T0 + 3 * DAY, None, "clock-t1")]   # back on the task, still open
         self.spend(3.1, "builders", 0)

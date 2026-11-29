@@ -10,7 +10,7 @@ import json
 import os
 import unittest
 
-import test_mailroom as M
+import test_factory_mcp as M
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -49,7 +49,7 @@ class MailroomListensOnLoopback(M.Mailroom):
         for secret in (None, "", "short", "a" * 23, "has space " + "a" * 20, "slash/" + "a" * 20):
             with self.subTest(secret=secret), self.assertRaises(SystemExit) as stop:
                 self.started(m, secret)
-            self.assertIn("MAILROOM_SECRET", str(stop.exception.code))
+            self.assertIn("FACTORY_MCP_SECRET", str(stop.exception.code))     # v18.7: the new name
 
     def test_the_secret_is_the_path_and_nothing_else_serves(self):
         m = self.factory_project()
@@ -58,7 +58,7 @@ class MailroomListensOnLoopback(M.Mailroom):
         self.assertEqual(got["streamable_http_path"], "/%s/mcp" % secret)
 
     def test_the_example_settings_carry_no_credential(self):
-        with open(os.path.join(REPO, "mailroom", "mailroom.example.json")) as h:
+        with open(os.path.join(REPO, "factory_mcp", "mailroom.example.json")) as h:
             example = json.load(h)
         self.assertEqual(example["host"], "127.0.0.1")
         text = json.dumps(example).lower()

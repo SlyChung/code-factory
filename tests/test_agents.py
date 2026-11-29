@@ -31,7 +31,7 @@ CHARTER_WORDS = 1500  # a charter loads at session start
 ALARM = "A broken import gives you no rules at all and nothing says so."
 
 # Folders that must carry nothing project-specific. Each milestone adds its own.
-GENERIC_DIRS = ("agents", "method", "mail", "hooks", "bin", "testing", "upgrades", "mailroom", "monitor", "examples", "skills", ".github",
+GENERIC_DIRS = ("agents", "method", "mail", "hooks", "bin", "testing", "upgrades", "factory_mcp", "monitor", "examples", "skills", ".github",
                 "README.md", "install.sh", "docs/README.md", "docs/field-guide.md", "docs/architecture.md", "docs/fleet-ops.md",
                 "docs/upgrade-toml.md", "docs/examples")
 

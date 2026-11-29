@@ -50,7 +50,7 @@ kinds and old names are the `[agents.*]` tables (the millwright is left out); th
 `GET /`, `/static/...`, `/api/snapshot`, `/api/mail/{id}` (full text of one letter), `/api/data-stack` (the document, or 503 with the source error),
 `/api/history?from=ISO&to=ISO&bin=N` (below), `/api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]` (mail health, below), `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` (v15.2) answers 403 when `monitor.handled` is off (it is on by default;
 `--enable-handled` turns it on whatever the setting); on, `{"handled": true}` moves the owner's letter, and its package
-folder if it has one, to his `handled/`, as the mailroom's `handled()` does, and answers the updated message: 404 for
+folder if it has one, to his `handled/`, as the MCP server's `handled()` does, and answers the updated message: 404 for
 an id that is no letter at his mailbox's root (a link, a dotfile, anything that escapes it), 409 `already handled` when
 `handled/` holds it, 400 for `{"handled": false}` (a handled letter stays handled) or a bad body; a cross-origin
 `Origin` gets 403. Everything else is 404/405. No CORS headers.
@@ -303,7 +303,7 @@ one row per day per measure, never pruned. The first pass fills back as far as t
 marked `backfilled`; the ledger's first start copies the history's usage it still holds, marked `weighted_only`.
 `GET /api/ledger?from=&to=` and `GET /api/base?from=&to=` (days, inclusive) serve them, and each pass writes the day's
 `ledger-<day>.csv` and `base-<day>.csv` to `<tools_dir>/monitor/export/`, where a design session reads them through the
-mailroom's file tools. Health shows the history's size, its growth in the last week and the ledger's rows.
+MCP server's file tools. Health shows the history's size, its growth in the last week and the ledger's rows.
 
 **A part that keeps failing (v15.1).** The board thread polls the board and the Efficiency source apart; each failure
 is logged under its own name, by type only (`board failed: <type>`, `efficiency failed: <type>`), and one never stops

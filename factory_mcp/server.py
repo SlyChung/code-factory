@@ -1,22 +1,21 @@
-"""mailroom: a remote MCP server for file-based agent correspondence.
+"""The factory's MCP server (the mailroom until v18.7): a remote MCP server for a factory's file-based mail.
 
-Gives claude.ai design sessions (or anything else that speaks MCP) hands on the
-correspondence folders of one or more code factories, following the protocol in
-each factory's correspondence/README.md:
+Gives a claude.ai session (or anything else that speaks MCP) the factory's correspondence, following the protocol in
+mail/PROTOCOL.md, its vault and listed folders read-only, and (v18.7) the dashboard's figures as small tools:
 
-  * a letter is YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md with the bold header block
+  * a letter is YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md with the bold header block (hooks/mailnames.py)
   * <sender> is always the signer's own name; the server builds the name itself
   * nothing is ever edited, overwritten or deleted
   * moving a letter into your OWN handled/ is the only change a recipient makes
   * a package (folder) travels with its cover letter of the same name
-  * every letter is followed by a poke (here: tmux send-keys, when configured)
+  * every letter is followed by the kit's poke, held while the usage gate is shut
 
-Config: JSON file given by MAILROOM_CONFIG (default ./mailroom.json). It holds what belongs to this server
-         (host, port, public_hosts, timezone, tmux_bin) and its projects. A project is either
-         {"factory": "<path to factory.toml>"}, whose settings come from that file (Python 3.11+), or the
-         explicit form {"root", "senders", "poke": {"skip", "map"}, "vault", "vault_exclude"}. Either may add
-         "file_roots": {"<name>": "<folder>"}, folders the files_* tools read (read-only); none unless listed.
-Secret:  MAILROOM_SECRET, used as the first URL path segment: /<secret>/mcp
+Settings: FACTORY_TOML, the factory's own server: [mcp] in its factory.toml (`factory up` starts it). The old settings
+          file (MAILROOM_CONFIG, default ./mailroom.json) is still read this release, with a line: its projects are
+          {"factory": "<path to factory.toml>"} or the explicit form {"root", "senders", "poke", "vault",
+          "vault_exclude"}, each with "file_roots" optional.
+Secret:   FACTORY_MCP_SECRET (MAILROOM_SECRET still read, with a line), from the environment or [mcp] secret_file: the
+          first URL path segment, /<secret>/mcp
 """
 
 from __future__ import annotations
@@ -67,13 +66,10 @@ ISSUES = "issues"
 EMERGENCY = "an emergency"
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]*$")
-# A letter's name, as the kit's hooks/mailnames.py has it (tests/test_mailnames.py checks the copies agree): the task's
-# ID after the sender, then the work order, then a slug in which no word looks like t<n> or g<n>.
-TASK_WORD = r"[tg][0-9]+"
-TASK_RE = re.compile(r"(?:(?![tg][0-9]+-)[a-z0-9]+-)+[tg][0-9]+")
-LETTER_RE = re.compile(r"^(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})-(?P<sender>[a-z0-9][a-z0-9_]*)-"
-                       r"(?:(?P<task>(?:(?![tg][0-9]+-)[a-z0-9]+-)+?[tg][0-9]+)-)?"
-                       r"(?:wo-(?P<wo>[0-9]+)-)?(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
+# A letter's name: the kit's own rules, hooks/mailnames.py, the one copy (v18.7, K1.4): the task's ID after the sender,
+# then the work order, then a slug in which no word looks like t<n> or g<n>.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
+import mailnames  # noqa: E402
 MAX_BODY = 64 * 1024        # "No large output. Link to a path instead."
 MAX_READ = 256 * 1024
 HEADER_LINES = 8            # what the Stop hook quotes; enough to triage
@@ -93,6 +89,8 @@ class Project:
     vault_stem: str = "vault"                # the vault: its letters to the owner are one a day, but an emergency (v14)
     owner: Optional[str] = None              # the owner's mailbox; None in an explicit project that names none
     old_names: dict[str, str] = field(default_factory=dict)  # v17.3 (K4): an agent's old name -> the mailbox to use
+    factory: Optional[str] = None            # v18.7 (K1.4): its factory.toml; its pokes are the kit's (the usage gate's)
+    figures: Optional[str] = None            # v18.7 (K3): <tools_dir>/monitor/figures.json, the collector's
 
     def may_act_as(self, mailbox: str) -> bool:
         return any(fnmatch.fnmatchcase(mailbox, p) for p in self.senders)
@@ -109,6 +107,7 @@ class Config:
     timezone: str
     projects: dict[str, Project]
     tmux_bin: str = "tmux"
+    record: Optional[str] = None            # v18.7 (K1.5): <tools_dir>/mcp/calls.jsonl, a factory's own server only
 
 
 KIT = Path(__file__).resolve().parent.parent
@@ -116,7 +115,7 @@ KIT = Path(__file__).resolve().parent.parent
 
 def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
     """A project entry in the explicit form, read from a factory's factory.toml; and that factory's timezone.
-    The settings: layout.correspondence (root), layout.vault, mailroom.senders / poke_skip / vault_exclude, and
+    The settings: layout.correspondence (root), layout.vault, [mcp] senders / poke_skip / vault_exclude, and
     every agent with poke = false added to the skip list. An agent's mailbox is poked at its tmux session,
     launcher.session_prefix + its name, so two factories' agents of one name are never confused."""
     import sys
@@ -130,7 +129,8 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         raise SystemExit(f"project {name}: reading factory.toml needs Python 3.11+ ({e})")
     except ValueError as e:       # factory_config.ConfigError
         raise SystemExit(f"project {name}: {e}")
-    m = config.mailroom
+    m = config.mcp
+    RENAMED.extend(line for line in config.renamed if line not in RENAMED)     # v18.7 (K1.1): the old names, one line each
     # v17.6 (K5): a mailbox resolves to the session of the agent that owns it (config.mailbox() read backwards), so
     # `issues` reaches the millwright's session; a mailbox no agent owns has no entry (and a design session's is skipped)
     quiet = [config.mailbox(stem) for stem, a in config.agents.items() if not a["poke"]]
@@ -145,11 +145,13 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         "vault_exclude": list(m["vault_exclude"]),
         "queue": config.layout["runs"],
         "old_names": config.old_names(),
+        "factory_toml": str(Path(toml_path).expanduser()),
+        "figures": config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "figures.json")),
     }, config.timezone
 
 
-def load_config(path: str) -> Config:
-    raw = json.loads(Path(path).read_text())
+def load_config(path: str, raw: Optional[dict] = None) -> Config:
+    raw = raw if raw is not None else json.loads(Path(path).read_text())
     projects = {}
     zones = []
     for name, p in raw["projects"].items():
@@ -190,6 +192,8 @@ def load_config(path: str) -> Config:
             owner=p.get("owner"),
             file_roots=file_roots,
             old_names={str(k): str(v) for k, v in (p.get("old_names") or {}).items()},
+            factory=p.get("factory_toml"),
+            figures=p.get("figures"),
         )
     return Config(
         host=raw.get("host", "127.0.0.1"),
@@ -201,7 +205,71 @@ def load_config(path: str) -> Config:
     )
 
 
-CONFIG = load_config(os.environ.get("MAILROOM_CONFIG", "mailroom.json"))
+# v18.7 (K1.1): the old names still read this release, each with one line naming the new one; main() prints them
+RENAMED: list[str] = []
+FACTORY = None          # the factory.toml this server runs for (factory_config.Config), in the factory's own form
+
+
+def load_factory(toml: str) -> Config:
+    """v18.7 (K1): the factory's own server, from its factory.toml: [mcp] (or the old [mailroom]) for its address and
+    names, one project named by the factory's slug."""
+    global FACTORY
+    hooks = str(KIT / "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    import factory_config
+    try:
+        config = factory_config.load(str(Path(toml).expanduser()))
+    except ValueError as e:
+        raise SystemExit(str(e))
+    FACTORY = config
+    m = config.mcp
+    roots = {name: config.at_root(folder) for name, folder in m["file_roots"].items()}
+    loaded = load_config("", {"host": m["host"], "port": m["port"], "public_hosts": list(m["public_hosts"]),
+                              "projects": {config.slug: {"factory": str(Path(toml).expanduser()), "file_roots": roots}}})
+    loaded.record = os.path.join(config.at_root(config.layout["tools_dir"]), "mcp", "calls.jsonl")
+    return loaded
+
+
+def configure() -> Config:
+    """FACTORY_TOML: the factory's own server (v18.7). Otherwise the old settings file, MAILROOM_CONFIG or
+    ./mailroom.json, still read this release, with a line."""
+    if os.environ.get("FACTORY_TOML"):
+        return load_factory(os.environ["FACTORY_TOML"])
+    path = os.environ.get("MAILROOM_CONFIG", "mailroom.json")
+    RENAMED.append("the settings file %s (MAILROOM_CONFIG) is read for this release; a factory's own server takes its "
+                   "settings from [mcp] in its factory.toml and is started by `factory up`" % path)
+    return load_config(path)
+
+
+SECRET_RE = re.compile(r"[A-Za-z0-9_-]{24,}")
+
+
+def secret(env=None) -> tuple:
+    """-> (the secret or None, lines): FACTORY_MCP_SECRET from the environment, else the old MAILROOM_SECRET (with a
+    line), else either from the secret file ([mcp] secret_file, `NAME=value` lines; never committed, never served).
+    24+ URL-safe characters, or None."""
+    env = os.environ if env is None else env
+    lines = []
+    found = env.get("FACTORY_MCP_SECRET")
+    if not found and env.get("MAILROOM_SECRET"):
+        found = env["MAILROOM_SECRET"]
+        lines.append("MAILROOM_SECRET is read for this release; its new name is FACTORY_MCP_SECRET")
+    if not found and FACTORY is not None:
+        try:
+            with open(FACTORY.at_root(FACTORY.mcp["secret_file"]), encoding="utf-8") as h:
+                values = dict(l.strip().split("=", 1) for l in h if "=" in l and not l.lstrip().startswith("#"))
+        except OSError:
+            values = {}
+        found = values.get("FACTORY_MCP_SECRET")
+        if not found and values.get("MAILROOM_SECRET"):
+            found = values["MAILROOM_SECRET"]
+            lines.append("MAILROOM_SECRET in the secret file is read for this release; its new name is FACTORY_MCP_SECRET")
+    found = (found or "").strip()
+    return (found if SECRET_RE.fullmatch(found) else None), lines
+
+
+CONFIG = configure()
 TZ = ZoneInfo(CONFIG.timezone)
 
 
@@ -211,10 +279,32 @@ class MailError(ToolError):
 
 # ---------------------------------------------------------------- helpers
 
+def _mtime(path: Optional[str]) -> Optional[int]:
+    try:
+        return os.stat(path).st_mtime_ns if path else None
+    except OSError:
+        return None
+
+
+# the review of #40, item 8: a factory's settings are read again when its factory.toml changes, so a name
+# `factory mailbox new` adds to [mcp] senders may sign without a restart
+_READ_AT = {name: _mtime(p.factory) for name, p in CONFIG.projects.items() if p.factory}
+
+
 def _project(name: str) -> Project:
     p = CONFIG.projects.get(name)
     if p is None:
         raise MailError(f"unknown project {name!r}; known: {sorted(CONFIG.projects)}")
+    if p.factory and _mtime(p.factory) != _READ_AT.get(name):
+        entry = {"factory": p.factory, "file_roots": {k: str(v) for k, v in p.file_roots.items()}}
+        try:
+            fresh = load_config("", {"projects": {name: entry}}).projects[name]
+        except SystemExit as e:          # fails closed: nothing is served from settings that no longer read
+            raise MailError(f"project {name}: its factory.toml changed and cannot be read now ({e}); "
+                            "nothing is served until it can")
+        CONFIG.projects[name] = p = fresh
+        _FACTORIES.pop(p.factory, None)
+        _READ_AT[name] = _mtime(p.factory)
     return p
 
 
@@ -240,7 +330,7 @@ def _mailbox_dir(p: Project, mailbox: str) -> Path:
         raise MailError(f"bad mailbox name {mailbox!r}")
     if mailbox == p.queue:
         raise MailError(f"{mailbox}/ is the run-request queue, not a mailbox: only a trade or the inspector files a "
-                        "run request, and never through the mailroom")
+                        "run request, and never through the MCP server")
     d = p.root / mailbox
     if not d.is_dir():
         raise MailError(f"no mailbox {mailbox!r} in project {p.name}; ls shows: {_mailboxes(p)}")
@@ -271,9 +361,36 @@ def _head(path: Path, n: int = HEADER_LINES) -> list[str]:
         return []
 
 
+_FACTORIES: dict = {}
+
+
+def _kit_poke(p: Project, mailbox: str, text: str) -> str:
+    """v18.7 (K1.4): a factory project's poke is the kit's own (bin/fleetagent.poke), so the usage gate holds it as it
+    holds every other poke: while the gate is shut the letter is filed and the poke waits for the watcher."""
+    kit_bin = str(KIT / "bin")
+    if kit_bin not in sys.path:
+        sys.path.insert(0, kit_bin)
+    import factory_config
+    import fleetagent
+    import fleetwatch
+    config = _FACTORIES.get(p.factory)
+    if config is None:
+        config = _FACTORIES[p.factory] = factory_config.load(p.factory)
+    stems = [stem for stem in config.agents if config.mailbox(stem) == mailbox]
+    if not stems:
+        return "not poked: no agent reads the mailbox %s" % mailbox
+    if fleetwatch.gate_is_shut(config):
+        return "POKE OWED: the usage gate is shut; the watcher pokes about waiting mail once it opens"
+    said = fleetagent.poke(config, stems[0], None, None, line=text)
+    return "POKE OWED: " + said if said.startswith("poke owed") else said
+
+
 def _poke(p: Project, mailbox: str, text: str) -> str:
     if p.skips_poke(mailbox):
         return "not poked: this mailbox is read by a person or a claude.ai session, not a tmux agent"
+    if p.factory:
+        return _kit_poke(p, mailbox, text)
+    # the explicit project form keeps its own poke this release
     target = p.poke_map.get(mailbox, mailbox)
     tmux = CONFIG.tmux_bin
     try:
@@ -294,9 +411,11 @@ def _poke(p: Project, mailbox: str, text: str) -> str:
 # ---------------------------------------------------------------- server
 
 INSTRUCTIONS = """\
-Correspondence for code factories (file-based agent mail). Every tool takes
-`project` (a factory name; call list_projects). Protocol, from correspondence/README.md:
-- Sign as YOUR OWN session name (`sender`). Never as another agent.
+The factory's MCP server: a factory's mail, its vault and listed folders read-only, its figures, and tools for a
+design session. Every tool takes `project` (call list_projects). Call status first: where things stand, in under 2 KB.
+Mail, by the factory's protocol (mail/PROTOCOL.md):
+- Sign as YOUR OWN name (`sender`), one [mcp] senders allows. Never as another agent. A new name gets a mailbox from
+  the owner (`factory mailbox new`); no tool makes one.
 - `asking_for` must begin with one of: a fix in your repo | a decision |
   awareness, no action | a reply | a vault update (to vault only).
   Work packages and inspections are never sent from here.
@@ -306,25 +425,56 @@ Correspondence for code factories (file-based agent mail). Every tool takes
 - handled() moves a letter from YOUR inbox to your handled/ ONLY after you have acted on it.
   Reply first if a reply was asked for. Never file a letter just to empty the inbox.
 - No secrets, credentials or personal data in letters.
-Vault: vault_list / vault_read / vault_search read the factory's vault live and read-only.
-Only the vault agent changes the vault; if a page is wrong, write to vault.
-Files: files_list / files_read / files_search read a project's listed file roots live and read-only
-(list_projects names them). Secrets, keys and .git are never served.
+Read beyond your own mail only what your work needs. This is a rule, not a check: nothing here asks who you are.
+Vault and files: read-only, live; lists and searches answer 20 at a time (offset pages, count_only gives the total).
+Only the vault agent changes the vault; if a page is wrong, write to vault, or send a ruling or a package (rule,
+propose), which the vault applies as written. Secrets, keys and .git are never served.
+Figures (status, usage, efficiency, agents, mail_flow, tasks, orders, runs, times): small answers from the figures
+the dashboard shows; each says when it was taken, and when it is cut, which filter narrows it.
 """
 
-mcp = MCPServer("mailroom", instructions=INSTRUCTIONS, version="0.1.0")
+mcp = MCPServer("factory", instructions=INSTRUCTIONS, version="0.1.0")
 
 
-@mcp.tool()
+def tool():
+    """mcp.tool(), and the call recorded (v18.7, K1.5): the tool and the time, and a file tool's root and path. Nothing
+    a call asks for or gets back is kept. A record that cannot be written never stops the call."""
+    import functools
+    import inspect
+
+    def wrap(f):
+        sig = inspect.signature(f)
+
+        @functools.wraps(f)
+        def inner(*args, **kwargs):
+            if CONFIG.record is not None:
+                try:
+                    kit_bin = str(KIT / "bin")
+                    if kit_bin not in sys.path:
+                        sys.path.insert(0, kit_bin)
+                    import mcpcalls
+                    bound = sig.bind_partial(*args, **kwargs).arguments
+                    if f.__name__.startswith("files_"):
+                        mcpcalls.record(CONFIG.record, f.__name__, root=bound.get("root"), rel=bound.get("path", ""))
+                    else:
+                        mcpcalls.record(CONFIG.record, f.__name__)
+                except Exception:
+                    pass
+            return f(*args, **kwargs)
+        return mcp.tool()(inner)
+    return wrap
+
+
+@tool()
 def list_projects() -> dict:
-    """List the factories this mailroom serves, and which mailboxes this connector may sign as."""
+    """List the factories this server serves, and which mailboxes this connector may sign as."""
     return {
         name: {"senders_allowed": p.senders, "mailboxes": _mailboxes(p), "file_roots": sorted(p.file_roots)}
         for name, p in CONFIG.projects.items()
     }
 
 
-@mcp.tool()
+@tool()
 def list_mailboxes(project: str) -> list[dict]:
     """Every mailbox in a factory with how many items are outstanding (sitting at its root)."""
     p = _project(project)
@@ -336,16 +486,38 @@ def list_mailboxes(project: str) -> list[dict]:
     return out
 
 
-@mcp.tool()
-def list_mail(project: str, mailbox: str, include_handled: bool = False, limit: int = 50) -> dict:
-    """Outstanding letters in a mailbox (newest first), each with its first header lines for triage.
+COUNT_CAP = 5000            # v18.7 (K3.7): the most a list or a search counts before it says it stopped
+PAGE = 20                   # v18.7 (K3.7): a list or a search answers this many at a time unless asked
+
+
+def _paged(out: dict, key: str, items: list, offset: int, limit: int, count_only: bool, capped: bool = False) -> dict:
+    """v18.7 (K3.7): out with items paged under key: `total`, and `next_offset` (None on the last page); with
+    count_only, the total alone. capped: the count stopped at COUNT_CAP (`total` is then at least that)."""
+    out["total"] = len(items)
+    if capped:
+        out["total_capped"] = True
+    if count_only:
+        return out
+    offset = max(0, offset)
+    limit = max(1, min(limit, 200))
+    out[key] = items[offset:offset + limit]
+    out["next_offset"] = offset + limit if offset + limit < len(items) else None
+    return out
+
+
+@tool()
+def list_mail(project: str, mailbox: str, include_handled: bool = False, limit: int = PAGE, offset: int = 0,
+              count_only: bool = False) -> dict:
+    """Outstanding letters in a mailbox (newest first), each with its first header lines for triage, 20 at a time:
+    `offset` pages, `count_only` gives the total alone.
 
     A folder is a package; it has only arrived once its cover letter (same name + .md) sits beside it.
     Set include_handled to also list the newest items in handled/.
     """
     p = _project(project)
     d = _mailbox_dir(p, mailbox)
-    limit = max(1, min(limit, 200))
+    page = (max(0, offset), max(1, min(limit, 200)))
+    limit = COUNT_CAP
 
     def scan(dirpath: Path) -> list[dict]:
         items = []
@@ -365,13 +537,14 @@ def list_mail(project: str, mailbox: str, include_handled: bool = False, limit: 
                 break
         return items
 
-    result = {"mailbox": mailbox, "outstanding": scan(d)}
-    if include_handled and (d / "handled").is_dir():
-        result["handled"] = [{"name": i["name"]} for i in scan(d / "handled")]
+    found = scan(d)
+    result = _paged({"mailbox": mailbox}, "outstanding", found, page[0], page[1], count_only, len(found) >= COUNT_CAP)
+    if include_handled and not count_only and (d / "handled").is_dir():
+        result["handled"] = [{"name": i["name"]} for i in scan(d / "handled")[:page[1]]]
     return result
 
 
-@mcp.tool()
+@tool()
 def read_letter(project: str, mailbox: str, name: str) -> dict:
     """Read one letter (or a file inside a package) from any mailbox.
 
@@ -396,7 +569,7 @@ def read_letter(project: str, mailbox: str, name: str) -> dict:
     }
 
 
-@mcp.tool()
+@tool()
 def send_letter(
     project: str,
     sender: str,
@@ -473,7 +646,7 @@ def send_letter(
         _inside(p.root, p.root / in_reply_to)
     if component:
         component = _one_line(component, 80)
-    if task is not None and not TASK_RE.fullmatch(task):
+    if task is not None and not mailnames.TASK_RE.fullmatch(task):
         raise MailError(f"task {task!r} is not a board ID (words and hyphens ending in t<n> or g<n>, like clock-t2)")
     if wo is not None and (isinstance(wo, bool) or not isinstance(wo, int) or wo < 1):
         raise MailError(f"wo {wo!r} is not a work-order number")
@@ -499,7 +672,7 @@ def send_letter(
     return {"filed": filed, "name": written[0][1]}
 
 
-@mcp.tool()
+@tool()
 def handled(project: str, mailbox: str, letter: str) -> dict:
     """Move a letter you have ACTED ON from your inbox to your own handled/ folder.
 
@@ -586,10 +759,12 @@ def _resolve_note(v: Path, p: Project, ref: str) -> Path:
     raise MailError(f"{ref!r} is ambiguous: {[str(h.relative_to(v)) for h in hits[:20]]}")
 
 
-@mcp.tool()
-def vault_list(project: str, path: str = "", depth: int = 2) -> dict:
+@tool()
+def vault_list(project: str, path: str = "", depth: int = 2, limit: int = PAGE, offset: int = 0,
+               count_only: bool = False) -> dict:
     """Browse a factory's vault (read-only, live from disk). `path` is a folder inside the vault;
-    `depth` how many levels to show (1-4). Shows each note's size and last-modified time."""
+    `depth` how many levels to show (1-4). Shows each note's size and last-modified time, 20 at a time: `offset`
+    pages, `count_only` gives the total alone."""
     p = _project(project)
     v = _vault(p)
     base = _inside(v, v / path) if path else v
@@ -606,13 +781,13 @@ def vault_list(project: str, path: str = "", depth: int = 2) -> dict:
         elif f.suffix.lower() in TEXT_EXT:
             st = f.stat()
             out.append(f"{rel.as_posix()}  ({st.st_size} B, {datetime.fromtimestamp(st.st_mtime, TZ):%Y-%m-%d %H:%M})")
-        if len(out) >= 1000:
-            out.append("... truncated; narrow `path`")
+        if len(out) >= COUNT_CAP:
             break
-    return {"vault_folder": base.relative_to(v).as_posix() or ".", "entries": out}
+    return _paged({"vault_folder": base.relative_to(v).as_posix() or "."}, "entries", out, offset, limit, count_only,
+                  len(out) >= COUNT_CAP)
 
 
-@mcp.tool()
+@tool()
 def vault_read(project: str, note: str, start_line: int = 1, max_lines: int = 2000) -> dict:
     """Read one vault note, live. `note` is a vault-relative path ("03 Registers/shared/Moved Paths.md")
     or just a note name as Obsidian links it ("Moved Paths", "[[Fleet Naming]]")."""
@@ -636,10 +811,12 @@ def vault_read(project: str, note: str, start_line: int = 1, max_lines: int = 20
     }
 
 
-@mcp.tool()
-def vault_search(project: str, query: str, path: str = "", regex: bool = False, limit: int = 60) -> dict:
-    """Search the vault's text (case-insensitive), live. Returns path:line and the matching line.
-    Note names also match. Use `path` to search one folder; `regex` for a regular expression."""
+@tool()
+def vault_search(project: str, query: str, path: str = "", regex: bool = False, limit: int = PAGE, offset: int = 0,
+                 count_only: bool = False) -> dict:
+    """Search the vault's text (case-insensitive), live. Returns path:line and the matching line, 20 at a time:
+    `offset` pages, `count_only` gives the total alone. Note names also match. Use `path` to search one folder;
+    `regex` for a regular expression."""
     p = _project(project)
     v = _vault(p)
     base = _inside(v, v / path) if path else v
@@ -647,25 +824,26 @@ def vault_search(project: str, query: str, path: str = "", regex: bool = False, 
         pat = re.compile(query if regex else re.escape(query), re.IGNORECASE)
     except re.error as e:
         raise MailError(f"bad regex: {e}")
-    limit = max(1, min(limit, 300))
     names, hits, files_hit = [], [], set()
     for f in _vault_files(v, p, base):
         rel = f.relative_to(v).as_posix()
         if pat.search(f.stem):
             names.append(rel)
-        if f.stat().st_size > MAX_SEARCH_FILE or len(hits) >= limit:
+        if f.stat().st_size > MAX_SEARCH_FILE or len(hits) >= COUNT_CAP:
             continue
         try:
             for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
                 if pat.search(line):
                     hits.append(f"{rel}:{i}: {line.strip()[:240]}")
                     files_hit.add(rel)
-                    if len(hits) >= limit:
+                    if len(hits) >= COUNT_CAP:
                         break
         except OSError:
             continue
-    return {"note_names": names[:50], "matches": hits, "files": len(files_hit),
-            "truncated": len(hits) >= limit}
+    out = {"files": len(files_hit)}
+    if not count_only:
+        out["note_names"] = names[:PAGE]
+    return _paged(out, "matches", hits, offset, limit, count_only, len(hits) >= COUNT_CAP)
 
 
 # ---------------------------------------------------------------- file roots (read-only)
@@ -745,11 +923,12 @@ def _walk(base: Path, under: Path, depth: int = 0):
             dirs[:] = []
 
 
-@mcp.tool()
-def files_list(project: str, root: str, path: str = "", depth: int = 2) -> dict:
+@tool()
+def files_list(project: str, root: str, path: str = "", depth: int = 2, limit: int = PAGE, offset: int = 0,
+               count_only: bool = False) -> dict:
     """Browse one of a project's file roots (read-only, live from disk). `root` is a name from the project's
     file_roots; `path` a folder inside it; `depth` how many levels to show (1-4). Shows each file's size and
-    last-modified time."""
+    last-modified time, 20 at a time: `offset` pages, `count_only` gives the total alone."""
     p = _project(project)
     base = _file_root(p, root)
     folder = _served(base, path)
@@ -763,13 +942,13 @@ def files_list(project: str, root: str, path: str = "", depth: int = 2) -> dict:
         else:
             st = real.stat()
             out.append(f"{rel}  ({st.st_size} B, {datetime.fromtimestamp(st.st_mtime, TZ):%Y-%m-%d %H:%M})")
-        if len(out) >= 1000:
-            out.append("... truncated; narrow `path`")
+        if len(out) >= COUNT_CAP:
             break
-    return {"root": root, "folder": folder.relative_to(base).as_posix() or ".", "entries": out}
+    return _paged({"root": root, "folder": folder.relative_to(base).as_posix() or "."}, "entries", out, offset, limit,
+                  count_only, len(out) >= COUNT_CAP)
 
 
-@mcp.tool()
+@tool()
 def files_read(project: str, root: str, path: str, start_line: int = 1, max_lines: int = 2000) -> dict:
     """Read one text file from a project's file root, live, in a window of lines (at most 256 KB of text).
     Binary files are refused."""
@@ -799,10 +978,12 @@ def files_read(project: str, root: str, path: str, start_line: int = 1, max_line
     }
 
 
-@mcp.tool()
-def files_search(project: str, root: str, query: str, path: str = "", regex: bool = False, limit: int = 60) -> dict:
+@tool()
+def files_search(project: str, root: str, query: str, path: str = "", regex: bool = False, limit: int = PAGE,
+                 offset: int = 0, count_only: bool = False) -> dict:
     """Search the text files of a project's file root (case-insensitive), live. Returns path:line and the matching
-    line. Use `path` to search one folder; `regex` for a regular expression. Binary files are skipped."""
+    line, 20 at a time: `offset` pages, `count_only` gives the total alone. Use `path` to search one folder; `regex`
+    for a regular expression. Binary files are skipped."""
     p = _project(project)
     base = _file_root(p, root)
     under = _served(base, path)
@@ -810,11 +991,10 @@ def files_search(project: str, root: str, query: str, path: str = "", regex: boo
         pat = re.compile(query if regex else re.escape(query), re.IGNORECASE)
     except re.error as e:
         raise MailError(f"bad regex: {e}")
-    limit = max(1, min(limit, 300))
     hits, files_hit = [], set()
     found = [(under, under, False)] if under.is_file() else _walk(base, under)
     for f, real, is_dir in found:
-        if is_dir or not real.is_file() or len(hits) >= limit:
+        if is_dir or not real.is_file() or len(hits) >= COUNT_CAP:
             continue
         try:
             if real.stat().st_size > MAX_SEARCH_FILE or _binary(real):
@@ -824,19 +1004,178 @@ def files_search(project: str, root: str, query: str, path: str = "", regex: boo
                 if pat.search(line):
                     hits.append(f"{rel}:{i}: {line.strip()[:240]}")
                     files_hit.add(rel)
-                    if len(hits) >= limit:
+                    if len(hits) >= COUNT_CAP:
                         break
         except OSError:
             continue
-    return {"root": root, "matches": hits, "files": len(files_hit), "truncated": len(hits) >= limit}
+    return _paged({"root": root, "files": len(files_hit)}, "matches", hits, offset, limit, count_only,
+                  len(hits) >= COUNT_CAP)
 
 
 # ---------------------------------------------------------------- run
 
+# ---------------------------------------------------------------- v18.7 (K3): the factory's figures
+
+import figures_tools  # noqa: E402  (beside this file; standard library only)
+
+
+def _figures(project: str, name: str, **filters) -> dict:
+    p = _project(project)
+    if not p.figures:
+        raise MailError(f"project {project} has no figures: they come with a factory's own server (factory up)")
+    try:
+        return figures_tools.answer_from(p.figures, name, **{k: v for k, v in filters.items() if v is not None})
+    except ValueError as e:
+        raise MailError(str(e))
+
+
+def _described(name):
+    def wrap(f):
+        f.__doc__ = figures_tools.DESCRIPTIONS[name]
+        return tool()(f)
+    return wrap
+
+
+@_described("status")
+def status(project: str) -> dict:
+    return _figures(project, "status")
+
+
+@_described("usage")
+def usage(project: str, group_by: str = "agent") -> dict:
+    return _figures(project, "usage", group_by=group_by)
+
+
+@_described("efficiency")
+def efficiency(project: str, group_by: str = "agent") -> dict:
+    return _figures(project, "efficiency", group_by=group_by)
+
+
+@_described("agents")
+def agents(project: str, agent: Optional[str] = None) -> dict:
+    return _figures(project, "agents", agent=agent)
+
+
+@_described("mail_flow")
+def mail_flow(project: str, mailbox: Optional[str] = None) -> dict:
+    return _figures(project, "mail_flow", mailbox=mailbox)
+
+
+@_described("tasks")
+def tasks(project: str, state: Optional[str] = None, goal: Optional[str] = None) -> dict:
+    return _figures(project, "tasks", state=state, goal=goal)
+
+
+@_described("orders")
+def orders(project: str, stage: Optional[str] = None, trade: Optional[str] = None) -> dict:
+    return _figures(project, "orders", stage=stage, trade=trade)
+
+
+@_described("runs")
+def runs(project: str, state: Optional[str] = None) -> dict:
+    return _figures(project, "runs", state=state)
+
+
+@_described("times")
+def times(project: str, kind: Optional[str] = None, task: Optional[str] = None, group_by: Optional[str] = None) -> dict:
+    return _figures(project, "times", kind=kind, task=task, group_by=group_by)
+
+
+@_described("series")
+def series(project: str, figure: str = "usage", bucket: str = "day", period: Optional[str] = None,
+           by: Optional[str] = None) -> dict:
+    return _figures(project, "series", figure=figure, bucket=bucket, period=period, by=by)
+
+
+# ---------------------------------------------------------------- v18.7 (K4): tools for a design session
+
+import design_tools  # noqa: E402  (beside this file)
+
+
+def _design(project: str, call, *args, **kwargs):
+    p = _project(project)
+    if not p.factory:
+        raise MailError(f"project {project}: the design tools come with a factory's own server (factory up)")
+    try:
+        return call(_FACTORY_CONFIG(p), *args, **kwargs)
+    except design_tools.Refused as e:
+        raise MailError(str(e))
+
+
+def _FACTORY_CONFIG(p: Project):
+    hooks = str(KIT / "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    import factory_config
+    config = _FACTORIES.get(p.factory)
+    if config is None:
+        config = _FACTORIES[p.factory] = factory_config.load(p.factory)
+    return config
+
+
+def _poked(project: str, sent: dict) -> dict:
+    """A letter a design tool filed is poked as any letter is (the kit's poke, held while the gate is shut)."""
+    p = _project(project)
+    box, name = sent["file"].split("/", 1)
+    return dict(sent, poke=_poke(p, box, f"New mail: {p.root / box / name}"))
+
+
+@tool()
+def goal(project: str, goal: str) -> dict:
+    """One phase's readiness: the readiness check's own result, its open questions, its gaps by kind."""
+    return _design(project, design_tools.goal, goal)
+
+
+@tool()
+def plan(project: str, goal: str) -> dict:
+    """The phase as rows: each task, what it waits for, its rank, its component and trade; the readiness review's
+    operations. Read-only."""
+    return _design(project, design_tools.plan, goal)
+
+
+@tool()
+def questions(project: str, sender: str, goal: Optional[str] = None, offset: int = 0) -> dict:
+    """Every open question in the vault you (sender) have not yet ruled on, of one goal when named, 20 at a time
+    (offset pages; total says how many), each as one packet (the question, its options, the vault's default, what it
+    touches, what undoing it costs); and the provisional decisions you are to confirm. At most 4 KB an answer."""
+    return _design(project, design_tools.questions, sender, goal=goal, offset=offset)
+
+
+@tool()
+def rule(project: str, sender: str, question: Optional[str] = None, confirm: Optional[list[str]] = None,
+         overturn: Optional[str] = None, answer: Optional[str] = None) -> dict:
+    """Answer one question (question + answer), confirm a list of provisional decisions (confirm), or overturn one
+    with a ruling (overturn + answer): one letter to the vault in the form it applies as written."""
+    return _poked(project, _design(project, design_tools.rule, sender, question=question, confirm=confirm,
+                                   overturn=overturn, answer=answer))
+
+
+@tool()
+def propose(project: str, sender: str, subject: str, cover: str, changes: list[dict]) -> dict:
+    """Changes to vault pages as one package with its cover letter, to the vault: changes is [{page, text}], each a
+    page's whole new text. It arrives whole or not at all; the vault applies it."""
+    return _poked(project, _design(project, design_tools.propose, sender, subject, cover, changes))
+
+
 def main() -> None:
-    secret = os.environ.get("MAILROOM_SECRET", "")
-    if len(secret) < 24 or not re.fullmatch(r"[A-Za-z0-9_-]+", secret):
-        raise SystemExit("set MAILROOM_SECRET to 24+ url-safe characters (openssl rand -hex 24)")
+    key, lines = secret()
+    if CONFIG.record is not None:            # v18.7 (K1.5): the start and the stop, for Health
+        import atexit
+        kit_bin = str(KIT / "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        import mcpcalls
+        try:
+            mcpcalls.event(CONFIG.record, "start")
+            atexit.register(mcpcalls.event, CONFIG.record, "stop")
+        except OSError:
+            pass
+    for line in RENAMED + lines:
+        print(line, file=sys.stderr)
+    if key is None:
+        raise SystemExit("set FACTORY_MCP_SECRET to 24+ url-safe characters (openssl rand -hex 24), in the environment "
+                         "or the secret file ([mcp] secret_file)")
+    secret_value = key
     allowed = [f"127.0.0.1:{CONFIG.port}", f"localhost:{CONFIG.port}", "127.0.0.1", "localhost"]
     allowed += CONFIG.public_hosts
     security = TransportSecuritySettings(
@@ -848,7 +1187,7 @@ def main() -> None:
         transport="streamable-http",
         host=CONFIG.host,
         port=CONFIG.port,
-        streamable_http_path=f"/{secret}/mcp",
+        streamable_http_path=f"/{secret_value}/mcp",
         stateless_http=True,
         json_response=True,
         transport_security=security,

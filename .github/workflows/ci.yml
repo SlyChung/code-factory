@@ -26,7 +26,7 @@ jobs:
         run: sudo apt-get install -y --no-install-recommends tmux
       - name: pytest (the requirement plugin's tests run real pytest sessions)
         run: python -m pip install pytest
-      - name: kit tests (hooks, commands, mailroom, the toy factory, the deny-list over the generic folders)
+      - name: kit tests (hooks, commands, the MCP server, the toy factory, the deny-list over the generic folders)
         env:
           FACTORY_DENYLIST: ${{ secrets.FACTORY_DENYLIST }}
         run: python -m unittest discover -s tests

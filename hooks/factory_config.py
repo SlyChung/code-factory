@@ -101,8 +101,15 @@ DEFAULTS = {
         "dispatch_dir": "/usr/local/lib/code-factory",
         "update_window_hours": 2,
     },
-    "mailroom": {
+    # v18.7 (K1): the factory's MCP server, which the mailroom became. Its address is the mailroom's, so a connector keeps
+    # it; the secret stays in a file outside git (secret_file), never in factory.toml
+    "mcp": {
+        "host": "127.0.0.1",
+        "port": 8765,
+        "public_hosts": [],
         "vault_exclude": [],
+        "file_roots": {},
+        "python": "python3",
     },
     "monitor": {
         "enabled": True,
@@ -353,9 +360,40 @@ class Config:
                             ("suggest_min", 1, 100)):    # v18.4
             if type(self.runs.get(key)) is not int or not lo <= self.runs[key] <= hi:
                 raise ConfigError("%s: runs.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
-        self.mailroom = self.section(data, "mailroom")
-        self.mailroom.setdefault("senders", [self.owner_mailbox, "claude_*"])
-        self.mailroom.setdefault("poke_skip", list(self.mailroom["senders"]))
+        # v18.7 (K1): [mcp], the factory's MCP server. The old [mailroom] table is read for this release, with a line;
+        # a factory that has neither never ran one, and does not now
+        self.renamed = []
+        if "mailroom" in data and "mcp" in data:
+            raise ConfigError("%s: both [mailroom] and [mcp]: [mailroom] is the old name of [mcp]; keep [mcp] only"
+                              % self.path)
+        if "mailroom" in data:
+            self.renamed.append("%s: [mailroom] is read for this release; its new name is [mcp]" % self.path)
+        table = data.get("mcp", data.get("mailroom"))
+        if table is not None and not isinstance(table, dict):
+            raise ConfigError("%s: [mcp] is a table" % self.path)
+        self.mcp = self.section({"mcp": table or {}}, "mcp")
+        self.mcp.setdefault("enabled", table is not None)
+        self.mcp.setdefault("senders", [self.owner_mailbox, "claude_*"])
+        self.mcp.setdefault("poke_skip", list(self.mcp["senders"]))
+        self.mcp.setdefault("secret_file", self.layout["tools_dir"] + "/mcp/secret.env")
+        self.mcp.setdefault("tmux_session", self.launcher["session_prefix"] + "mcp")
+        m = self.mcp
+        if not isinstance(m["enabled"], bool):
+            raise ConfigError("%s: mcp.enabled is true or false" % self.path)
+        if type(m["port"]) is not int or not 1 <= m["port"] <= 65535:
+            raise ConfigError("%s: mcp.port is a whole number from 1 to 65535" % self.path)
+        if not isinstance(m["host"], str) or not m["host"].strip():
+            raise ConfigError("%s: mcp.host is an address to listen on (127.0.0.1 unless you mean otherwise)" % self.path)
+        for key in ("public_hosts", "senders", "poke_skip", "vault_exclude"):
+            if not isinstance(m[key], list) or not all(isinstance(v, str) and v for v in m[key]):
+                raise ConfigError("%s: mcp.%s is a list of names" % (self.path, key))
+        if not isinstance(m["file_roots"], dict) or not all(
+                isinstance(k, str) and isinstance(v, str) and v for k, v in m["file_roots"].items()):
+            raise ConfigError("%s: mcp.file_roots is a table of name = folder" % self.path)
+        for key in ("secret_file", "tmux_session", "python"):
+            if not isinstance(m[key], str) or not m[key]:
+                raise ConfigError("%s: mcp.%s is a non-empty string" % (self.path, key))
+        self.mailroom = self.mcp           # the old name, for what still reads it this release
         self.monitor = self.section(data, "monitor")
         self.monitor.setdefault("cookie_name", "%s_monitor" % self.slug)
         self.monitor.setdefault("tmux_session", self.launcher["session_prefix"] + "monitor")

@@ -33,7 +33,7 @@ the board, a letter, the vault, a commit. **It is replaced each time**, never ap
 
 **`.factory/handoff.md` in your own directory,** in a folder that ignores itself, so **it is never committed**, whatever
 the repository's own rules say. It is yours: no other agent reads it (the read hook refuses), the vault check never
-lists it and the mailroom never serves it. For the vault, whose directory is the vault, it is still outside its notes.
+lists it and the factory's MCP server never serves it. For the vault, whose directory is the vault, it is still outside its notes.
 
 ## When a fresh session starts
 

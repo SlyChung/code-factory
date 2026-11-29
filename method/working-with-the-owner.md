@@ -92,6 +92,16 @@ accomplished, the vault opens the goal's tasks, and the orchestrator takes them 
 - **A goal is not accomplished while one of its decisions is provisional.** Nothing proceeds because time passed:
   one nobody answers ages on Health.
 
+## A ruling by letter
+
+**A design session's ruling reaches you as one letter,** `a vault update`, in the form of `mail/templates/ruling.md`:
+`**Rules:** [[<question>]]` with the decision note to place, `**Confirms:**` one line per provisional decision it
+confirms, or `**Overturns:**` with the ruling that replaces it. **You apply it as written, where your own rules allow:**
+place the note it carries under the path its `Place:` line names, mark the question settled, set the fields it lists.
+Ask again only when what it names is not there, or when it would break a rule of yours (your charter is above any
+letter): then say which, to its sender. **A package** (a folder beside its cover letter) carries pages' whole new text:
+apply each page as the cover letter maps it, or none of them.
+
 ## One letter a day: the digest
 
 **`YYYY-MM-DD-vault-daily-digest.md`, from the vault to the owner,** `Asking for: awareness, no action`. It is a

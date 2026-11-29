@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v18.7 | at the tag | The factory's MCP server: the mailroom renamed, run by the factory, with the dashboard's figures and a design session's tools | kit | proposed |
 | v18.6 | at the tag | Ready to be read by strangers: an MIT licence, a README true of the kit, and the pages a public repository needs | docs | proposed |
 | v18.5 | at the tag | A question no longer stops a task, quiet failures get loud, and carried work is the kit's | kit | proposed |
 | v18.4 | at the tag | Fewer trips to the owner, and more done in each one | console | proposed |
@@ -53,6 +54,140 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v18.7
+
+**v18.7: the factory's MCP server.** From claude_code_dev's V18.7 brief. The mailroom shipped in the kit but stood
+apart from it: its own settings file, a root-owned service installed by hand, its own copies of the letter-name
+rules, the settings reader and the poke, and nothing of it in `factory up`, `verify` or Health. A design session could
+read letters, the vault and listed folders, and nothing the dashboard shows; one session pulled 300 lines into its
+context from a single search. This reopens M6 (the server's settings in `mailroom.json`): `OPEN.md`'s Closed list
+records it superseded, with the date and the owner's words.
+
+### What changed
+
+- **Its name (K1).** The mailroom is the factory's MCP server: the folder `factory_mcp/` (not `mcp/`, which would
+  shadow the `mcp` package it is built on), the settings table `[mcp]` in factory.toml, the secret
+  `FACTORY_MCP_SECRET`, the server name `factory`, and the pages. **What still answers to the old name, this release,
+  each with one line at start saying the new one:** the `[mailroom]` table, `MAILROOM_SECRET` (in the environment or
+  the secret file) and the old settings file `mailroom.json` (`MAILROOM_CONFIG`), with which the old service still
+  runs the server. Both tables at once is refused. **The address and the secret do not change** (the port stays
+  8765, the URL `/<secret>/mcp`), so no connector breaks once the old service's settings are carried over:
+  `factory mcp settings` prints them (Upgrading, step 1).
+- **The factory runs it (K1).** `[mcp]` holds `enabled`, `host` (loopback), `port`, `public_hosts`, `senders`,
+  `poke_skip`, `vault_exclude`, `file_roots`, `secret_file` (`<tools_dir>/mcp/secret.env`, never committed, never
+  served), `tmux_session` and `python`. `factory up` starts it in its own tmux session (`<prefix>mcp`) as it starts the
+  watcher, `factory down` stops it, `factory status` shows it, and `factory verify` fails while it is down, naming the
+  owner's fix. A port already taken is said in one line and nothing starts on it. A factory with no `[mcp]` or
+  `[mailroom]` table runs none, as today.
+- **One copy of each rule (K1).** It reads factory.toml with the kit's settings reader, names letters by
+  `hooks/mailnames.py`, and pokes by the kit's poke, so a poke waits while the usage gate is shut, as every other
+  poke does. (A project still described the old explicit way keeps its own poke this release.)
+- **A record of calls (K1, K5).** Each call is one line in `<tools_dir>/mcp/calls.jsonl`, an owner file: the tool, the
+  time, and for a file tool its root and path. Health has a line: up or down and since when, the last call, calls
+  today by tool.
+- **A new mailbox by one command (K2):** `factory mailbox new`, the owner's (`<name>`, a dry run until `--apply`),
+  makes the mailbox and its `handled/`, allows the name to sign (`[mcp] senders`, unless a pattern there already
+  does), and prints what the owner tells a new chat. A name taken, or an agent's, is refused. It is never a tool: a
+  session cannot make itself a mailbox. The running server reads factory.toml again when it changes, so the name may
+  sign at once, without a restart; a factory.toml that no longer reads is refused until it does, never served from
+  the settings it had.
+- **The figures, as small tools (K3).** The collector writes `<tools_dir>/monitor/figures.json` each poll, from its own
+  sources, stripped of every letter's body, every request's command, and everything of devices, sign-in and pairing.
+  Ten tools read it: `status` (where things stand, under 2 KB; its description says to call it first), `usage`,
+  `efficiency`, `agents`, `mail_flow`, `tasks`, `orders`, `runs` and `times` (how long things take, as a count, a
+  median, a ninth decile and the oldest still open, from the kit's own records: a letter to its first read and to
+  its reply, a request to its run, an order in each stage, a question to its ruling, each also by agent or goal,
+  every group summing to its kind). `usage` groups by worker too: each agent's workers and the agent's own share.
+  And `series` (K3.2): one figure over time, as columns, its total in each hour, day or week of a period the caller
+  names (`48h`, `30d`, `13w` or two days), in the factory's zone, split by one of its groups when asked. The figures
+  are usage (weighted tokens, by agent, worker, model or activity, from the ledger), letters written, first reads,
+  replies, orders entering a stage, requests, runs, rulings and tasks done (counts, from the kit's records). The
+  figures file keeps them by the hour for 13 weeks (`usage_hourly`, and `times.hourly`); an answer is at most 400
+  points and 8 KB, the smaller groups summed as `other` past that, and a period too long for its bucket is refused
+  with the number. Each series sums to its plain figure (tested: usage to usage by agent, runs to `times`' count). Each answer is at most 50 rows and
+  4 KB, says when its figures were taken, and when cut says so and names the filter that narrows it. When the monitor
+  is down, a tool says so with the time of the last figures. No figures tool writes. Each poll records how long
+  each source took (`took`, in seconds) and when each source's figures were taken (`as_of`). A source that took more
+  than a second is taken again only after 30 times its cost, at most 15 minutes, its last figures carried between,
+  and an answer from carried figures says when they were taken. Measured on an invented factory
+  (`monitor/tests/figures_cost.py`: 4,000 letters, a 3 MB poke log, 300,000 ledger rows over 92 days): the first
+  poll took 9.5 s (the Efficiency document 6.5 s, the hourly usage 1.9 s), each poll after it 1.1 to 1.5 s.
+- **Paging (K3.7).** `list_mail`, `vault_list`, `vault_search`, `files_list` and `files_search` answer 20 at a time,
+  take `offset`, and `count_only` gives the total alone.
+- **Tools for a design session (K4):** `goal` (one phase's readiness: the check's own result, its open questions, its
+  gaps by kind), `plan` (the phase as rows, with the review's operations; a column left for streams), `questions`
+  (every open question the calling name has not yet ruled on, of one goal when named, each as one packet, 20 at a
+  time and at most 4 KB; and the provisional decisions it is to confirm), `rule`
+  (answer one question, confirm a list, or overturn one, as one letter to the vault) and `propose` (changes to the
+  vault as one package with its cover letter, whole or not at all). Each sends a letter by the protocol, signed by
+  the calling name and poked as any letter is. `mail/templates/ruling.md` gives the ruling's form and
+  `method/working-with-the-owner.md` says the vault applies it as written, where its own rules allow (its charter
+  is above any letter; the owner's call on the review of #40). A letter `rule` writes is never offered
+  back by `questions`. Rulings sent in a row take a number each (the next number counts those promised by letters
+  the vault has not yet handled), and a decision note's fence is longer than any in its answer, so a fenced block
+  arrives whole. An answer, a page, the pages in a package and a package each have a cap, refused with its number;
+  a page name with a control character is refused before anything is filed.
+- **The file tools stay (K5):** `files_list`, `files_read`, `files_search` read the listed roots as before, and the
+  record says what was read through them.
+
+### What agents will notice
+
+- **Every agent:** `mail/PROTOCOL.md`, `method/handoff.md` and `method/naming.md` say the factory's MCP server, and
+  the protocol names `[mcp] senders`; nothing an agent does changes.
+- **The vault:** `method/working-with-the-owner.md` gives "A ruling by letter": a ruling, a confirmation, an overturn
+  or a package from a design session arrives in the form of `mail/templates/ruling.md`, and it applies it as written,
+  where its own rules allow; when one would break a rule of its own, it says which to the sender.
+
+### What no hook enforces
+
+No identity is added: a session signs as a name `[mcp] senders` allows, as before. What a session reads beyond its own
+mail is a rule in the server's instructions, not a check: nothing on the server asks who is calling. The owner will
+decide from a month of the call record whether the file tools stay.
+
+### Defaults one edit can undo
+
+| Setting | Default | Off |
+| --- | --- | --- |
+| `mcp.enabled` (`enabled` in `[mcp]`) | true where an `[mcp]` (or `[mailroom]`) table is, none otherwise | `enabled = false`: `factory up` starts no server, verify does not ask for one |
+| `MAX_ROWS` (`factory_mcp/figures_tools.py`) | 50 rows a figures answer | raise it |
+| `MAX_BYTES` (`factory_mcp/figures_tools.py`) | 4096 bytes a figures answer | raise it |
+| a list or search's `limit` (`PAGE`) | 20 | pass `limit` |
+| `STALE` (`factory_mcp/figures_tools.py`) | figures older than 180 s say the monitor is down | raise it |
+| `SLOW`, `REPEAT`, `MOST` (`monitor/collector/figures.py`) | a source over 1 s is taken again after 30 times its cost, at most 900 s | `SLOW` very large: every source every poll |
+| `SERIES_DAYS` (`bin/factorytimes.py`) | 92 days of hourly rows in the figures file | lower or raise it |
+| `MAX_POINTS`, `SERIES_BYTES` (`factory_mcp/figures_tools.py`) | 400 points and 8192 bytes a series | raise them |
+| `MAX_ANSWER` (`factory_mcp/design_tools.py`) | 8000 characters a ruling's answer | raise it |
+| `MAX_PAGE`, `MAX_PAGES`, `MAX_PACKAGE` (`factory_mcp/design_tools.py`) | 32 KB a page, 20 pages, 256 KB a package | raise them |
+| `questions` (`PAGE`, `MAX_BYTES`, `MAX_OPTIONS` in `design_tools.py`) | 20 packets, 4096 bytes, 600 characters of one question's options | raise them |
+
+And, each a choice in the kit: `COUNT_CAP` (a count stops at 5000 and says so); the server follows the watcher's
+pattern, its own tmux session, because `factory up` does not start the monitor; tools read the figures file rather
+than the collector's API, which needs the owner's sign-in; a ruling carries the decision note to place, with the next
+D-number past the vault's and those promised by letters still waiting; `times` has no release from tag to tag (the kit keeps no record of when a tag is made);
+the old `mailroom.service` template is removed.
+
+### Upgrading
+
+1. `factory apply kit v18.7`, then `factory mcp settings --from <the old service's mailroom.json>`. It writes
+   nothing: it prints the `[mcp]` table and what is not a setting there. The old service kept five things outside
+   factory.toml, and each must be carried, or the server will not answer as it did:
+   - **in place of the `[mailroom]` table, the printed `[mcp]` table:** `host`, `port`, `public_hosts` (without
+     them, a call under the tunnel's name is refused `421`) and `file_roots` from mailroom.json, with the old
+     table's own keys;
+   - **the secret:** the old environment file's `MAILROOM_SECRET=` line, as `FACTORY_MCP_SECRET=` with the same
+     value, in the secret file (`<tools_dir>/mcp/secret.env`, 0600, never committed); without it the server exits
+     at once;
+   - **the timezone:** the server dates letters in `project.timezone`, no longer the old file's;
+   - **the project's name:** the factory's slug now, which `list_projects` names; a session that called it by the
+     old name is told it is unknown.
+2. The owner stops the hand-installed service, with `sudo`: `sudo systemctl disable --now mailroom`. Until then
+   `factory up` sees the port taken and says so in one line.
+3. `factory up`: it starts the server in `<prefix>mcp` and says it started only once its address answers; if it
+   does not, it says so with the last line of the server's log (`<tools_dir>/mcp/server.log`). Restart the monitor
+   (`factory monitor restart`) for the figures file and Health's line.
+4. `factory verify`: `ok   factory mcp <address>`.
+5. The connector keeps its address and secret; the owner renames it in his own account if he wishes.
 
 ## v18.6
 

@@ -4,7 +4,7 @@
   GET /api/base?from=YYYY-MM-DD&to=YYYY-MM-DD      base_days, one row per day per measure
 
 and a daily CSV of both, <tools_dir>/monitor/export/ledger-<day>.csv and base-<day>.csv, inside the factory folder,
-where a design session reads them through the mailroom's file tools. Counts and names only, as the tables hold.
+where a design session reads them through the MCP server's file tools. Counts and names only, as the tables hold.
 """
 import csv
 import datetime

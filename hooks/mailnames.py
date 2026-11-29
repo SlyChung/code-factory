@@ -8,8 +8,7 @@
 - slug: what the letter is about. **No word of a slug looks like t<n> or g<n>,** so a name always reads back one way:
   slugify writes such a word as t-<n>.
 
-Standard library only. The mailroom keeps its own copy of TASK_WORD, TASK_RE, LETTER_RE and _slugify (it imports
-nothing from the kit); tests/test_mailnames.py checks the two agree.
+Standard library only. The factory's MCP server uses these (v18.7: one copy; it kept its own before).
 """
 import re
 

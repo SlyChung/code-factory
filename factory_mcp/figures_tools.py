@@ -1,0 +1,421 @@
+"""figures_tools.py -- v18.7 (K3): the factory's figures as small tools. Standard library only; nothing written.
+
+Each tool answers one narrow question from <tools_dir>/monitor/figures.json, which the collector writes each poll from
+its own sources (monitor/collector/figures.py): the same figures the dashboard shows, taken at the same moment. An
+answer is at most MAX_ROWS rows and MAX_BYTES bytes; past that it is cut, says so, and names the filter that narrows
+it. Every answer says when its figures were taken; figures older than STALE seconds say the monitor is down, with the
+time of the last ones. Counts, names and times only.
+"""
+import datetime
+import json
+import os
+import re
+import time
+import zoneinfo
+
+MAX_ROWS = 50
+MAX_BYTES = 4096
+STALE = 180            # seconds: the collector writes every poll (30 s by default)
+STATUS_BYTES = 2048    # status is under 2 KB
+DOWN = ("offline",)    # an agent the dashboard shows as not running
+
+DESCRIPTIONS = {
+    "status": "Call this first. Where the factory stands, in under 2 KB: the release, the usage gate and the week's "
+              "use, who is up, the orders under way and whom each waits on, run requests waiting on the owner, the "
+              "oldest stuck thing.",
+    "usage": "What was spent: weighted tokens grouped by agent, worker, day, model, activity, phase or release "
+             "(group_by), and the week's use against its plan.",
+    "efficiency": "What the spending bought: tokens per task and per proven requirement, rework and overhead shares, "
+                  "mistakes, wake-ups that did nothing, start-up cost; by agent, phase or release (group_by), each with "
+                  "its change from the one before.",
+    "agents": "Each agent's state and since when, last activity, model, context in use, compactions and fresh "
+              "starts. Filter by agent.",
+    "mail_flow": "Who wrote to whom and how often, what waits unread, replies owed. Filter by mailbox.",
+    "tasks": "The board's tasks: counts by state, and each one's state, goal, what it waits for and what holds it. "
+             "Filter by state or goal.",
+    "orders": "Work orders: counts by stage, and each one's task, stage, trade and whom it waits on. Filter by stage or "
+              "trade.",
+    "runs": "Run requests: counts by state and kind, and each one's task, sender and verdict. Filter by state.",
+    "times": "How long things take, as a count, a median, a ninth decile and the oldest still open, in hours: a letter "
+             "to its first read, a letter to its reply, a request to its run, an order in each stage, a question to "
+             "its ruling (kind), each also by agent or goal (group_by); or one task's hours by what it waited on "
+             "(task).",
+    "series": "One figure over time, as columns: its total in each hour, day or week (bucket) of a period you name "
+              "(period: 48h, 30d, 13w, or 2026-11-01..2026-11-20; the last 13 weeks are kept), in the factory's zone, "
+              "split by one of its groups when asked (by). figure: usage (weighted tokens, by agent, worker, model "
+              "or activity), letters (by sender or mailbox), reads, replies (by agent), orders (entering a stage; by "
+              "stage, trade or goal), requests, runs, rulings (by agent or goal), tasks (done; by goal). At most 400 "
+              "points and 8 KB; past that the smaller groups are summed as other.",
+}
+
+
+# ---------------------------------------------------------------- the answer's shape
+
+def _iso(t):
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def _size(obj):
+    return len(json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
+
+
+def _carried(doc, out, sources):
+    """The review of #40, item 9: a slow source is taken less often; when one this answer reads was taken before the
+    rest, as_of says when."""
+    at = [t for t in ((doc.get("as_of") or {}).get(s) for s in sources) if isinstance(t, (int, float))]
+    if at and min(at) < doc["taken"] - 1:
+        out["as_of"] = _iso(min(at))
+
+
+def answer(doc, rows, narrow, extra=None, limit=MAX_BYTES, now=None, sources=()):
+    """{taken, [monitor_down], [as_of], rows, [cut]}: rows cut to MAX_ROWS and to limit bytes; the cut says of how
+    many, how many shown, and which filter narrows it."""
+    out = {"taken": _iso(doc["taken"])}
+    now = time.time() if now is None else now
+    if now - doc["taken"] > STALE:
+        out["monitor"] = "down: these are the last figures, taken %s" % out["taken"]
+    _carried(doc, out, sources)
+    out.update(extra or {})
+    shown = list(rows[:MAX_ROWS])
+    while shown and _size(dict(out, rows=shown, cut={"of": len(rows), "shown": len(shown), "narrow": narrow})) > limit:
+        shown.pop()
+    out["rows"] = shown
+    if len(shown) < len(rows):
+        out["cut"] = {"of": len(rows), "shown": len(shown), "narrow": narrow}
+    return out
+
+
+MAX_POINTS = 400        # the review of #40, item 2 (K3.2): a series' points (buckets times its columns, total included)
+SERIES_BYTES = 8192
+BUCKETS = ("hour", "day", "week")
+DEFAULT_PERIOD = {"hour": "48h", "day": "30d", "week": "13w"}
+PERIOD_RE = re.compile(r"^(\d{1,4})([hdw])$")
+RANGE_RE = re.compile(r"^(\d{4}-\d\d-\d\d)\.\.(\d{4}-\d\d-\d\d)$")
+SERIES = {"usage": "weighted tokens", "letters": "count", "reads": "count", "replies": "count", "orders": "count",
+          "requests": "count", "runs": "count", "rulings": "count", "tasks": "count"}
+
+
+def _hourly_of(doc, figure):
+    if figure == "usage":
+        return doc.get("usage_hourly")
+    return ((doc.get("times") or {}).get("hourly") or {}).get(figure)
+
+
+def _label(hour, bucket, tz):
+    local = datetime.datetime.fromtimestamp(hour * 3600, tz)
+    if bucket == "hour":
+        return local.strftime("%Y-%m-%dT%H")
+    day = local.date()
+    if bucket == "week":
+        day = day - datetime.timedelta(days=day.weekday())
+    return day.isoformat()
+
+
+def _span(period, bucket, taken, tz):
+    """(first hour, last hour) the period covers, in epoch hours."""
+    period = (period or DEFAULT_PERIOD[bucket]).strip()
+    m, r = PERIOD_RE.match(period), RANGE_RE.match(period)
+    if m:
+        n = int(m.group(1)) * {"h": 1, "d": 24, "w": 168}[m.group(2)]
+        last = int(taken // 3600)
+        return last - n, last
+    if r:
+        try:
+            a, b = (datetime.date.fromisoformat(x) for x in r.groups())
+        except ValueError:
+            a = b = None
+        if a and b and a <= b:
+            start = datetime.datetime(a.year, a.month, a.day, tzinfo=tz).timestamp()
+            end = datetime.datetime(b.year, b.month, b.day, tzinfo=tz) + datetime.timedelta(days=1)
+            return int(start // 3600), int(end.timestamp() // 3600) - 1
+    raise ValueError("period is a number and h, d or w (48h, 30d, 13w), or two days: 2026-11-01..2026-11-20")
+
+
+def series(doc, figure="usage", bucket="day", period=None, by=None, now=None):
+    if figure not in SERIES:
+        raise ValueError("figure is one of %s" % ", ".join(SERIES))
+    if bucket not in BUCKETS:
+        raise ValueError("bucket is one of hour, day, week")
+    got = _hourly_of(doc, figure) or {"by": [], "keys": [], "rows": []}
+    groups = [b for b in got.get("by") or []]
+    if by is not None and by not in groups:
+        raise ValueError("%s groups by %s" % (figure, ", ".join(groups) or "nothing here"))
+    zone = (doc.get("times") or {}).get("tz") or "UTC"
+    try:
+        tz = zoneinfo.ZoneInfo(zone)
+    except Exception:
+        tz, zone = datetime.timezone.utc, "UTC"
+    first, last = _span(period, bucket, doc["taken"], tz)
+    labels, where = [], {}
+    for h in range(first, last + 1):
+        lab = _label(h, bucket, tz)
+        if lab not in where:
+            where[lab] = len(labels)
+            labels.append(lab)
+            if len(labels) > MAX_POINTS:
+                break
+    if len(labels) > MAX_POINTS or (by is not None and 2 * len(labels) > MAX_POINTS):
+        raise ValueError("%s by %s over %s is more than %d points: ask for a shorter period or a larger bucket"
+                         % (figure, bucket, period or DEFAULT_PERIOD[bucket], MAX_POINTS))
+    digits = 1 if SERIES[figure] != "count" else None
+    total = [0] * len(labels)
+    cols = {}
+    at = groups.index(by) if by is not None else None
+    keys = got.get("keys") or []
+    for h, k, v in got.get("rows") or []:
+        if not first <= h <= last:
+            continue
+        i = where[_label(h, bucket, tz)]
+        total[i] += v
+        if at is not None:
+            name = str(keys[k][at]) if k < len(keys) and keys[k][at] is not None else "none"
+            cols.setdefault(name, [0] * len(labels))[i] += v
+
+    def tidy(values):
+        return [round(x, digits) if digits is not None else x for x in values]
+    out = {"taken": _iso(doc["taken"])}
+    if (time.time() if now is None else now) - doc["taken"] > STALE:
+        out["monitor"] = "down: these are the last figures, taken %s" % out["taken"]
+    _carried(doc, out, ("usage_hourly",) if figure == "usage" else ("times",))
+    out.update({"figure": figure, "unit": SERIES[figure], "bucket": bucket, "tz": zone, "from": labels[0],
+                "to": labels[-1], "t": labels, "total": tidy(total)})
+    if at is None:
+        return out
+    order = sorted(cols, key=lambda c: -sum(cols[c]))
+    shown = {}
+    for i, c in enumerate(order):
+        rest = order[i + 1:]
+        trial = dict(shown, **{c: tidy(cols[c])})
+        if rest:
+            trial["other"] = tidy([sum(cols[r][j] for r in rest) for j in range(len(labels))])
+        if len(labels) * (1 + len(trial)) > MAX_POINTS or \
+                _size(dict(out, columns=trial, cut={"of": len(order), "shown": len(trial), "narrow": "period"})) > SERIES_BYTES:
+            break
+        shown[c] = tidy(cols[c])
+    rest = order[len(shown):]
+    if rest:
+        shown["other"] = tidy([sum(cols[r][j] for r in rest) for j in range(len(labels))])
+        out["cut"] = {"of": len(order), "shown": len(shown) - 1,
+                      "narrow": "a shorter period or a larger bucket; the smaller groups are summed as other"}
+    out["columns"] = shown
+    return out
+
+
+def counts(rows, key):
+    out = {}
+    for r in rows:
+        out[r.get(key)] = out.get(r.get(key), 0) + 1
+    return dict(sorted(out.items(), key=lambda kv: (-kv[1], str(kv[0]))))
+
+
+def _get(doc, *path):
+    for p in path:
+        doc = (doc or {}).get(p) if isinstance(doc, dict) else None
+    return doc
+
+
+# ---------------------------------------------------------------- the tools
+
+def status(doc, now=None):
+    snap = doc.get("snapshot") or {}
+    eff = doc.get("efficiency") or {}
+    board = doc.get("board") or {}
+    health = doc.get("health") or {}
+    current = [r["release"] for r in eff.get("releases") or [] if r.get("current")]
+    usage = snap.get("usage") or {}
+    agents = snap.get("agents") or []
+    gate = doc.get("gate") or {}
+    extra = {
+        "release": current[0] if current else None,
+        "gate": {"shut": gate.get("shut"), "used_pct": usage.get("used_pct"), "target_pct": usage.get("target_pct"),
+                 "resets": usage.get("reset_at")},
+        "up": sorted(a["id"] for a in agents if a.get("state") not in DOWN and a.get("kind") in ("core", "trade")),
+        "down": sorted(a["id"] for a in agents if a.get("state") in DOWN and a.get("kind") in ("core", "trade")),
+        "waiting_on_owner": {"requests": _get(board, "queue_counts", "waiting"),
+                             "held": _get(board, "queue_counts", "held")},
+    }
+    stuck = sorted(health.get("stuck") or [], key=lambda s: s.get("since") or "")
+    if stuck:
+        extra["oldest_stuck"] = {k: stuck[0].get(k) for k in ("agent", "since", "pokes")}
+    rows = [{"order": o.get("order") or o.get("number"), "task": o.get("task"), "stage": o.get("stage"),
+             "waits_on": o.get("waits_on")} for o in _orders(doc) if o.get("stage") not in ("code done", "withdrawn")]
+    return answer(doc, rows, "orders(stage=..., trade=...)", extra, limit=STATUS_BYTES, now=now,
+                  sources=("snapshot", "efficiency", "board", "health"))
+
+
+def usage(doc, group_by="agent", now=None):
+    eff = doc.get("efficiency") or {}
+    snap = doc.get("snapshot") or {}
+    if group_by == "agent":
+        rows = [{"agent": a["agent"], "model": a.get("model"), "weighted": a.get("weighted")} for a in eff.get("agents") or []]
+    elif group_by == "model":
+        by = {}
+        for a in eff.get("agents") or []:
+            by[a.get("model")] = by.get(a.get("model"), 0) + (a.get("weighted") or 0)
+        rows = [{"model": m, "weighted": round(w, 1)} for m, w in sorted(by.items(), key=lambda kv: -kv[1])]
+    elif group_by == "day":
+        rows = [{"day": d["day"], "weighted": round(sum((d.get("by") or {}).values()), 1), "by": d.get("by")}
+                for d in reversed(eff.get("days") or [])]
+    elif group_by == "activity":
+        rows = []
+        for act, agents in (eff.get("activity_by_agent") or {}).items():
+            total = sum((v.get("weighted") or 0) if isinstance(v, dict) else (v or 0) for v in agents.values())
+            rows.append({"activity": act, "weighted": round(total, 1)})
+        rows.sort(key=lambda r: -r["weighted"])
+    elif group_by == "worker":       # the review of #40, item 2: each agent's workers, and the agent's own share
+        rows = []
+        for a in eff.get("agents") or []:
+            subs = a.get("subs") or []
+            for s in subs:
+                rows.append({"agent": a["agent"], "worker": s.get("sub"), "weighted": s.get("weighted")})
+            own = (a.get("weighted") or 0) - sum(s.get("weighted") or 0 for s in subs)
+            if own or not subs:
+                rows.append({"agent": a["agent"], "worker": None, "weighted": round(own, 1)})
+        rows.sort(key=lambda r: -(r["weighted"] or 0))
+    elif group_by == "release":
+        rows = [{"release": r["release"], "weighted": r.get("weighted"), "current": r.get("current")}
+                for r in reversed(eff.get("releases") or [])]
+    elif group_by == "phase":
+        rows = [{"goal": p["goal"], "phase": p.get("phase"), "per_task": p.get("per_task"), "per_req": p.get("per_req")}
+                for p in eff.get("phases") or []]
+    else:
+        raise ValueError("group_by is one of agent, worker, day, model, activity, phase, release")
+    u = snap.get("usage") or {}
+    return answer(doc, rows, "usage(group_by=...)", {"week": {"used_pct": u.get("used_pct"), "target_pct": u.get(
+        "target_pct"), "week_start": u.get("week_start"), "resets": u.get("reset_at")}}, now=now,
+        sources=("efficiency", "snapshot"))
+
+
+def efficiency(doc, group_by="agent", now=None):
+    eff = doc.get("efficiency") or {}
+    if group_by == "agent":
+        start = {s["agent"]: s.get("per_start") for s in eff.get("startup") or []}
+        rows = [{"agent": a["agent"], "per_task": a.get("per_task"), "per_req": a.get("per_req"),
+                 "rework_share": a.get("rework_share"), "overhead_share": a.get("overhead_share"),
+                 "mistakes": a.get("mistakes"), "wakeups": a.get("wakeups"), "per_start": start.get(a["agent"])}
+                for a in eff.get("agents") or []]
+    elif group_by == "release":
+        rows = [{"release": r["release"], "per_task": r.get("per_task"), "per_req": r.get("per_req"),
+                 "rework_share": r.get("rework_share"), "overhead_share": r.get("overhead_share"),
+                 "nothing_share": r.get("nothing_share"), "change": r.get("change")}
+                for r in reversed(eff.get("releases") or [])]
+    elif group_by == "phase":
+        rows = [{k: p.get(k) for k in ("goal", "phase", "per_task", "per_req", "proven", "requirements", "gaps_per_req")}
+                for p in eff.get("phases") or []]
+    else:
+        raise ValueError("group_by is one of agent, phase, release")
+    head = eff.get("headline") or {}
+    return answer(doc, rows, "efficiency(group_by=...)", {"this_week": head.get("this"), "change": head.get("change")},
+                  now=now, sources=("efficiency",))
+
+
+def agents(doc, agent=None, now=None):
+    snap = doc.get("snapshot") or {}
+    eff = {a["agent"]: a for a in (doc.get("efficiency") or {}).get("agents") or []}
+    rows = []
+    for a in snap.get("agents") or []:
+        if agent and a.get("id") != agent:
+            continue
+        e = eff.get(a.get("id")) or {}
+        rows.append({"agent": a.get("id"), "kind": a.get("kind"), "state": a.get("state"), "since": a.get("state_since"),
+                     "last": a.get("last_update"), "model": a.get("model"), "context_pct": a.get("context_pct"),
+                     "task": (a.get("task") or {}).get("title"), "compactions": e.get("compactions"),
+                     "fresh": e.get("fresh")})
+    return answer(doc, rows, "agents(agent=...)", now=now, sources=("snapshot", "efficiency"))
+
+
+def mail_flow(doc, mailbox=None, now=None):
+    snap = doc.get("snapshot") or {}
+    edges = [e for e in snap.get("mail_edges") or [] if not mailbox or mailbox in (e.get("from"), e.get("to"))]
+    rows = [{k: e.get(k) for k in ("from", "to", "count", "unread", "owed", "oldest_unread")} for e in edges]
+    rows.sort(key=lambda r: (-(r["unread"] or 0), -(r["count"] or 0)))
+    waiting = {}
+    for e in edges:
+        waiting[e.get("to")] = waiting.get(e.get("to"), 0) + (e.get("unread") or 0)
+    return answer(doc, rows, "mail_flow(mailbox=...)", {"unread_by_mailbox": {k: v for k, v in waiting.items() if v},
+                                                        "replies_owed": sum(e.get("owed") or 0 for e in edges)},
+                  now=now, sources=("snapshot",))
+
+
+def tasks(doc, state=None, goal=None, now=None):
+    board = doc.get("board") or {}
+    found = board.get("tasks") or []
+    goal_id = _get(board, "goal", "id")
+    rows = []
+    for t in found:
+        if state and t.get("state") != state:
+            continue
+        if goal and goal != goal_id:
+            continue
+        rows.append({"task": t.get("id"), "title": t.get("title"), "state": t.get("state"), "goal": goal_id,
+                     "rank": t.get("rank"), "waits_for": t.get("waits_for"), "holds": len(t.get("holds") or []),
+                     "carried_from": t.get("carried_from")})
+    return answer(doc, rows, "tasks(state=..., goal=...)", {"by_state": counts(found, "state"),
+                                                             "summary": board.get("summary")},
+                  now=now, sources=("board",))
+
+
+def _orders(doc):
+    out = []
+    for t in (doc.get("board") or {}).get("tasks") or []:
+        for o in t.get("orders") or []:
+            if isinstance(o, dict):
+                out.append(dict(o, task=o.get("task") or t.get("id")))
+    return out
+
+
+def orders(doc, stage=None, trade=None, now=None):
+    found = _orders(doc)
+    rows = [{"order": o.get("order") or o.get("number"), "task": o.get("task"), "stage": o.get("stage"),
+             "trade": o.get("trade"), "waits_on": o.get("waits_on"), "held": (o.get("held") or {}).get("who")}
+            for o in found if (not stage or o.get("stage") == stage) and (not trade or o.get("trade") == trade)]
+    floor = (doc.get("health") or {}).get("floor") or {}
+    return answer(doc, rows, "orders(stage=..., trade=...)", {"by_stage": counts(found, "stage"),
+                                                              "stalled": len(floor.get("stuck") or []),
+                                                              "held": len(floor.get("held") or [])},
+                  now=now, sources=("board", "health"))
+
+
+def runs(doc, state=None, now=None):
+    board = doc.get("board") or {}
+    found = ([dict(r, state="waiting") for r in board.get("queue") or []] +
+             [dict(r, state="handled") for r in board.get("handled") or []])
+    for r in found:
+        r["kind"] = "owner test" if r.get("owner_test") else "run"
+    rows = [{"request": r.get("id"), "number": r.get("number"), "task": r.get("task"), "from": r.get("from"),
+             "state": r["state"], "kind": r["kind"], "verdict": r.get("verdict"), "date": r.get("date")}
+            for r in found if not state or r["state"] == state]
+    return answer(doc, rows, "runs(state=...)", {"by_state": counts(found, "state"), "by_kind": counts(found, "kind"),
+                                                  "queue": board.get("queue_counts")}, now=now, sources=("board",))
+
+
+def times(doc, kind=None, task=None, group_by=None, now=None):
+    got = doc.get("times") or {}
+    if task:
+        one = (got.get("tasks") or {}).get(task)
+        return answer(doc, [dict(one, task=task)] if one else [], "times(kind=...)", now=now, sources=("times",))
+    if group_by is not None:
+        if group_by not in ("agent", "goal"):
+            raise ValueError("group_by is one of agent, goal")
+        rows = [dict(r) for r in (got.get("groups") or {}).get(group_by) or [] if not kind or r.get("kind") == kind]
+        return answer(doc, rows, "times(kind=..., group_by=%s)" % group_by, now=now, sources=("times",))
+    rows = [dict(r) for r in got.get("spans") or [] if not kind or r.get("kind") == kind]
+    return answer(doc, rows, "times(kind=...) or times(task=...)", {"kinds": sorted({r.get("kind") for r in
+                                                                                       got.get("spans") or []})},
+                  now=now, sources=("times",))
+
+
+TOOLS = {"status": status, "usage": usage, "efficiency": efficiency, "agents": agents, "mail_flow": mail_flow,
+         "tasks": tasks, "orders": orders, "runs": runs, "times": times, "series": series}
+
+
+def answer_from(path, name, now=None, **filters):
+    """The tool's answer from the figures file at path; when there is none, the monitor is down and nothing was taken."""
+    try:
+        with open(path, encoding="utf-8") as h:
+            doc = json.load(h)
+    except (OSError, ValueError):
+        return {"monitor": "down: it has written no figures yet (%s)" % os.path.basename(path), "rows": []}
+    if not isinstance(doc, dict) or not isinstance(doc.get("taken"), (int, float)):
+        return {"monitor": "down: its figures cannot be read", "rows": []}
+    return TOOLS[name](doc, now=now, **filters)

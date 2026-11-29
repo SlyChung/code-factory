@@ -7,7 +7,7 @@ Every default comes from the factory's factory.toml ([monitor], [gate], [owner],
 the kit's hooks/factory_config.py: --config, else $FACTORY_TOML, else factory.toml beside the kit. Flags override it.
 
 Binds monitor.bind, 127.0.0.1 by default. GET only (plus POST /api/mail/{id}/handled and, v17.1, /api/mail/{id}/reply, both under
-monitor.handled; a reply is filed with the mailroom's own writer, mailroom/letterfile.py). Writes nothing but its
+monitor.handled; a reply is filed with the MCP server's own writer, factory_mcp/letterfile.py). Writes nothing but its
 own Unix socket file, the history database (--history-db, metadata only, mode 0600, outside the repository; off with
 --no-history) and, if --series-file is given, that file. Standard library only. See collector/README.md.
 
@@ -48,6 +48,7 @@ import routes_source     # noqa: E402
 import history_store     # noqa: E402
 import compactions       # noqa: E402  (v17.9, K1)
 import letters_source    # noqa: E402
+import figures           # noqa: E402  (v18.7, K3: the figures file for the MCP server's tools)
 import devices as devices_mod  # noqa: E402
 import usage_source      # noqa: E402
 import factory_site as site  # noqa: E402
@@ -335,6 +336,12 @@ class App:
                 costs = {}
             doc = dict(doc, goals=[dict(g, estimate=costs[g["id"]]) if g.get("id") in costs else g for g in doc.get("goals") or []])
         return code, doc
+
+    def design_doc(self):
+        """GET /api/design (v17.2, K3). -> (status, body)."""
+        if self.board is None:
+            return 503, {"error": "the board is off"}
+        return self.board.design_doc()
 
     def run_doc(self, rid):
         """GET /api/runs/<id> (W4). -> (status, body)."""
@@ -888,7 +895,7 @@ class Handler(BaseHTTPRequestHandler):
             code, doc = app.board_doc(path[len("/api/"):])
             return self._json(code, doc)
         if path == "/api/design":            # v17.2 (K3): the Design screen, from the board's own pass
-            code, doc = app.board.design_doc() if app.board is not None else (503, {"error": "the board is off"})
+            code, doc = app.design_doc()
             return self._json(code, doc)
         if path == "/api/data-stack":
             doc, src = app.data_src.get()
@@ -980,7 +987,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin not in self._origins():
             return self._json(403, {"error": "cross-origin request refused"})
-        # v15.2 (K4): the owner's letter, and its package folder, move to his handled/, as the mailroom's handled()
+        # v15.2 (K4): the owner's letter, and its package folder, move to his handled/, as the MCP server's handled()
         # moves them. The id from the URL is never echoed; a letter is only ever one at his mailbox's root.
         cl = (self.headers.get("Content-Length") or "").strip()
         n = int(cl) if cl.isascii() and cl.isdigit() else -1
@@ -994,7 +1001,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(doc, dict) or not isinstance(doc.get("handled"), bool):
             return self._json(400, {"error": 'the body is {"handled": true}'})
         if doc["handled"] is False:
-            return self._json(400, {"error": "a handled letter stays handled: the mailroom files a letter one way"})
+            return self._json(400, {"error": "a handled letter stays handled: a letter is filed one way"})
         app = self.server.app
         if app.mail is None:
             return self._json(404, {"error": "unknown message id"})
@@ -1110,6 +1117,28 @@ def subagent_model_of(lookup):
     return model_of
 
 
+USAGE_BY = ("agent", "worker", "model", "activity")
+
+
+def figures_extra(app, config, clock=time.time):
+    """v18.7 (K3): the figures file's sources beyond the screens: `times` (the kit's records, with their hourly rows),
+    and (the review of #40, item 2, K3.2) `usage_hourly`, the ledger's weighted tokens by the hour over the same
+    window, for the series tool."""
+    extra = {}
+    try:
+        kit_bin = os.path.join(site.KIT, "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        import factorytimes
+    except ImportError:
+        return extra
+    extra["times"] = lambda: factorytimes.collect(config)
+    if getattr(app, "efficiency", None) is not None:
+        extra["usage_hourly"] = lambda: factorytimes.hourly(
+            app.efficiency.usage_events(clock() - factorytimes.SERIES_DAYS * 86400.0), USAGE_BY, digits=1)
+    return extra
+
+
 def efficiency_of(config, vault_dir, history, app):
     """v15 (K5): the Efficiency screen's source, from the factory's layout: its roster's types, its crew repositories,
     the run queue, the kit. The Roadmap's goals and Health's upgrades feed its timeline."""
@@ -1141,8 +1170,8 @@ def efficiency_of(config, vault_dir, history, app):
 
 
 def letterfile():
-    """The mailroom's one writer of a letter (mailroom/letterfile.py, standard library only), v17.1 (K5)."""
-    room = os.path.join(site.KIT, "mailroom")
+    """The MCP server's one writer of a letter (factory_mcp/letterfile.py, standard library only), v17.1 (K5)."""
+    room = os.path.join(site.KIT, "factory_mcp")
     if room not in sys.path:
         sys.path.insert(0, room)
     import letterfile as lf
@@ -1384,6 +1413,12 @@ def main(argv=None):
         threading.Thread(target=app.history_loop, daemon=True).start()
     if app.board is not None:
         threading.Thread(target=app.board_loop, daemon=True).start()
+    mcp = getattr(config, "mcp", None) or {} if config is not None else {}
+    if mcp.get("enabled"):     # v18.7 (K3): the figures the factory's MCP server's tools read, each poll
+        where = config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "figures.json"))
+        extra = figures_extra(app, config)
+        threading.Thread(target=figures.loop, args=(app, where, args.poll_interval, app.stop, extra),
+                         daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
     if app.letters is None:
         letters = "off"

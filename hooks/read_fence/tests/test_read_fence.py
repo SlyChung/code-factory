@@ -441,6 +441,30 @@ class ThePermissionRecords(ReadFence):
                     self.assertEqual(code, 2, err)
 
 
+class TheMcpServersFiles(ReadFence):
+    """v18.7 (K1.5, K3): the factory's MCP server's record of calls and its secret file, and the figures file the
+    collector writes for its tools, are the owner's: no agent reads them."""
+
+    AGENTS = ("vault", "shop", "orchestrator", "inspector", "millwright")
+
+    def setUp(self):
+        super().setUp()
+        self.files = [self.P("_tools/mcp/calls.jsonl"), self.P("_tools/mcp/secret.env"), self.P("_tools/mcp/server.log"),
+                      self.P("_tools/monitor/figures.json")]
+        for f in self.files:
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, "w") as h:
+                h.write("{}\n")
+
+    def test_no_agent_reads_them(self):
+        for agent in self.AGENTS:
+            for f in self.files:
+                with self.subTest(agent=agent, file=f):
+                    self.refused(agent, "Read", {"file_path": f}, "OWNER_FILE")
+                    code, err = self.run_hook(agent, "Bash", {"command": "cat %s" % f})
+                    self.assertEqual(code, 2, err)
+
+
 class TheHandoffNote(ReadFence):
     """v16.7 (K3): a trade's handoff note, <agent dir>/.factory/handoff.md, is its own: it reads it at startup; no other
     agent reads it, by a read tool or a command that names it."""
@@ -609,7 +633,7 @@ class OneList(unittest.TestCase):
     """v17.4 (K5): the read hook's secrets are the mailroom's never-served names: one list, hooks/never_served.py."""
 
     def test_the_mailroom_imports_it_and_keeps_no_copy(self):
-        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "..", "mailroom", "mailroom.py")) as h:
+        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "..", "factory_mcp", "server.py")) as h:
             text = h.read()
         self.assertIn("from never_served import NEVER_DIRS, NEVER_NAMES", text)
         self.assertNotIn('NEVER_NAMES = (', text)

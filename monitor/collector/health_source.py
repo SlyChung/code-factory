@@ -965,6 +965,29 @@ class HealthSource:
         except Exception:
             return []
 
+    def mcp_now(self):
+        """v18.7 (K1.5): the factory's MCP server, from its record of calls through the kit's own reader
+        (bin/mcpcalls.health_at): up or down and since when, the last call, calls today by tool. None where the factory
+        runs none, or it has no record yet."""
+        where = getattr(site.SITE, "mcp", None)
+        if not where:
+            return None
+        kit_bin = os.path.join(site.KIT, "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        try:
+            import mcpcalls
+            import socket
+            host, port = where["address"]
+            try:                # the review of #40: up is whether it answers, as verify asks; the record says since
+                with socket.create_connection(("127.0.0.1" if host in ("0.0.0.0", "::") else host, port), timeout=0.5):
+                    up = True
+            except OSError:
+                up = False
+            return mcpcalls.health_at(where["record"], self._now().timestamp(), self.tz, up=up)
+        except Exception:
+            return None
+
     def watch_records(self):
         """The watcher's log, <tools_dir>/watch/pokes.jsonl, as dicts in order; [] when there is none."""
         path = getattr(site.SITE, "pokes", None)
@@ -1269,6 +1292,7 @@ class HealthSource:
         out["floor"] = self.floor_now()
         out["standing"] = self.standing_now()      # v18.4 (K1, A2)
         out["permissions"] = self.permissions_now()   # v18.5 (K4)
+        out["mcp"] = self.mcp_now()                   # v18.7 (K1.5)
         out["provisional"] = self.provisional_now()   # v18.5 (K1)
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute
             out["failing"] = list(self.failing()) if self.failing else []

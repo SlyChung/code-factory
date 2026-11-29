@@ -2,7 +2,7 @@
 
     <date>-<sender>[-<task>][-wo-<n>]-<slug>.md
 
-The mailroom keeps its own copy of the patterns (it imports nothing from the kit); they must agree.
+v18.7 (K1.4): the factory's MCP server imports these (one copy); its letter writer's slug must agree.
 """
 import sys
 import unittest
@@ -14,25 +14,14 @@ import mailnames  # noqa: E402
 
 
 def mailroom_module():
-    """The mailroom's TASK_RE and LETTER_RE, read from its source (loading the server needs its settings), and the slug
-    its writer makes."""
-    import ast
-    import re
-    import types
-    source = (REPO / "mailroom" / "mailroom.py").read_text()
-    tree = ast.parse(source)
-    picked = [node for node in tree.body
-              if (isinstance(node, ast.Assign) and any(getattr(t, "id", None) in ("TASK_WORD", "TASK_RE", "LETTER_RE")
-                                                       for t in node.targets))
-              or (isinstance(node, ast.FunctionDef) and node.name == "_slugify")]
-    module = types.ModuleType("mailroom_patterns")
-    module.re = re
-    exec(compile(ast.Module(body=picked, type_ignores=[]), "mailroom.py", "exec"), module.__dict__)
-    # v17.1 (K5): the slug is made by the mailroom's one writer, mailroom/letterfile.py (standard library only)
+    """The slug the server's one writer makes (factory_mcp/letterfile.py, standard library only, shared with the
+    monitor's Reply). v18.7 (K1.4): the patterns themselves are mailnames' alone; the server imports them."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("letterfile", REPO / "mailroom" / "letterfile.py")
+    import types
+    spec = importlib.util.spec_from_file_location("letterfile", REPO / "factory_mcp" / "letterfile.py")
     writer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(writer)
+    module = types.ModuleType("server_names")
     module._slugify = writer.slugify
     return module
 
@@ -52,6 +41,17 @@ NAMES = {
     "2026-10-29-pipes-done.txt": None,
     "26-10-29-pipes-done.md": None,
 }
+
+
+class OneCopy(unittest.TestCase):
+    def test_the_server_keeps_no_copy_of_its_own(self):
+        """v18.7 (K1.4): the factory's MCP server names letters by hooks/mailnames.py, the one copy."""
+        import ast
+        tree = ast.parse((REPO / "factory_mcp" / "server.py").read_text())
+        own = [t.id for node in tree.body if isinstance(node, ast.Assign) for t in node.targets
+               if getattr(t, "id", None) in ("TASK_WORD", "TASK_RE", "LETTER_RE")]
+        self.assertEqual(own, [])
+        self.assertIn("import mailnames", (REPO / "factory_mcp" / "server.py").read_text())
 
 
 class TestParse(unittest.TestCase):
@@ -98,11 +98,6 @@ class TestBuild(unittest.TestCase):
 
 
 class TestTheMailroomAgrees(unittest.TestCase):
-    def test_the_same_patterns(self):
-        m = mailroom_module()
-        self.assertEqual(m.TASK_RE.pattern, mailnames.TASK_RE.pattern)
-        self.assertEqual(m.LETTER_RE.pattern, mailnames.LETTER_RE.pattern)
-
     def test_the_same_slugs(self):
         m = mailroom_module()
         for text in ("Fix t3 before g12 ships", "Done: wo-7, all green", "’quoted’ and `ticked`", "", "x" * 200):

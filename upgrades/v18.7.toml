@@ -1,0 +1,44 @@
+# What the millwright installs inside v18.7's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). The mailroom is the factory's MCP server: mail/PROTOCOL.md, method/handoff.md and
+# method/naming.md say the new name, and method/working-with-the-owner.md gives a ruling by letter (the form of
+# mail/templates/ruling.md, applied as written). Every type reads them through its one import; no agent's settings
+# change. The server itself is the owner's: `factory up` starts it (CHANGELOG, Upgrading). Agents by type only.
+release = "v18.7"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "the vault reads the protocol's new name and working-with-the-owner's ruling by letter through its one import"
+agents = "type:vault"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the orchestrator reads the protocol, handoff and naming pages' new name through its one import"
+agents = "type:orchestrator"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the inspector reads the protocol, handoff and naming pages' new name through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "a trade reads the protocol, handoff and naming pages' new name through its one import"
+agents = "type:trade"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the millwright reads the protocol, handoff and naming pages' new name through its one import"
+agents = "type:millwright"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"

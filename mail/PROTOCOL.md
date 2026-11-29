@@ -8,7 +8,7 @@ tells another something it cannot act on itself, **never part of any component's
 
 **1. No component reads the mail folder. Ever.** **A tool that acts only when a session or the
 owner calls it, and whose output no component reads, is a pair of hands, not a reader:** the drain hook,
-the monitor's collector (headers only), the mailroom. **If a component imports it or acts on what it
+the monitor's collector (headers only), the factory's MCP server. **If a component imports it or acts on what it
 produces, it is the dependency this rule forbids.**
 
 **2. Every letter is followed by a poke, unless it is a notice.** **Filing a letter does not deliver it.** After
@@ -96,7 +96,7 @@ prose after it is what the reader acts on.
 | `an emergency` | the owner's data is at risk, or something irreversible has already happened | **the vault only,** to the owner |
 
 **Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`,
-`an inspection` or `an emergency`;** the mailroom refuses those three. **Tasks are not letters:** the vault posts them on the board, and the orchestrator
+`an inspection` or `an emergency`;** the MCP server refuses those three. **Tasks are not letters:** the vault posts them on the board, and the orchestrator
 claims them there.
 
 **The kit sets a task's state;** nobody reports one to the vault (v18.2). The kit sends the inspector each tests
@@ -141,10 +141,10 @@ New mail: <correspondence>/<mailbox>/<file>
 **A reported send reached the session, not its agent;** delivery shows as the letter moving to
 `handled/`.
 
-### The mailroom
+### The factory's MCP server
 
 **An MCP server that lets a claude.ai session file and read letters without a local session,** for the
-owner and the design sessions (`mailroom.senders`). It enforces this page and writes nothing to the
+owner and the design sessions (`[mcp] senders`). It enforces this page and writes nothing to the
 broadcast folder. **It pokes,** and says when a poke is
 owed. **Read such a poke as mail:
 open the named file, and act on the letter, not on the line.**
