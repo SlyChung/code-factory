@@ -556,3 +556,331 @@ def convert(vault, now, orders=(), who="kit"):
     write_files(vault, files, "board: the record, converted from the notes (%d goals, %d tasks, %d orders)" % (
         len(goals), len(tasks), len(orders)))
     return load(vault)
+
+
+# ---------------------------------------------------------------- K2: an order's status, from its links
+
+STATUSES = ("new", "held", "open", "picked", "reported", "done", "stuck")
+MOVES = {                                   # (from, to): what moves it; no other move is taken
+    ("new", "held"): "the kit", ("new", "open"): "the kit", ("open", "picked"): "pick",
+    ("picked", "held"): "ask, run or wait", ("held", "open"): "the kit", ("picked", "reported"): "done",
+    ("reported", "done"): "rule", ("reported", "picked"): "rule", ("picked", "stuck"): "stuck",
+    ("stuck", "open"): "free",
+}
+ORDER_RE = re.compile(r"^wo-([0-9]+)$")
+QUESTION_RE = re.compile(r"^q-([0-9]+)$")
+RUN_RE = re.compile(r"^R-([1-9][0-9]*)$")
+DENIAL_NOTE_WORDS = 150
+HELD_LIMIT_HOURS = 24
+
+
+def _next(ids, pattern, prefix, at_least=1):
+    used = [int(pattern.match(i).group(1)) for i in ids if pattern.match(i)]
+    return "%s%d" % (prefix, max([at_least - 1] + used) + 1)
+
+
+def _move(order, to, how, now):
+    if (order["status"], to) not in MOVES:
+        raise Refused("%s is %s: %s does not move it to %s (%s)" % (
+            order["id"], order["status"], how, to, ", ".join("%s -> %s by %s" % (f, t, w) for (f, t), w in MOVES.items()
+                                                            if f == order["status"]) or "nothing moves it"))
+    order["status"], order["since"] = to, now
+
+
+def _order_change(vault, oid, who, now, what, apply, also=()):
+    """Read, move and write one order (and the parts `also` returns) under the lock, committed together."""
+    with locked(vault):
+        rec = load(vault)
+        if oid not in rec.orders:
+            raise Refused("%s is no work order of the board" % oid)
+        order = json.loads(json.dumps(rec.orders[oid]))
+        result = apply(rec, order)
+        extra = result if isinstance(result, list) else []
+        _save_many(vault, rec, [("orders", order)] + extra, who, now, what)
+        return result
+
+
+def _save_many(vault, rec, items, who, now, what, fields=None):
+    files = {}
+    for kind, item in items:
+        files[item_rel(kind, item)] = _dump(item)
+        files.update(_notes_of(kind, item))
+    rel, text = _log_line(vault, now, {"what": what, "kind": items[0][0][:-1], "id": items[0][1]["id"], "who": who,
+                                       "fields": fields or {"status": items[0][1].get("status")}})
+    files[rel] = text
+    write_files(vault, files, "board: %s %s (%s)" % (what, ", ".join(i["id"] for _, i in items), who))
+
+
+def _waits(order):
+    """What an order waits on, by number: the orders it comes after and its links."""
+    return [("order", a) for a in order.get("after") or []] + [(l["kind"], l["id"]) for l in order.get("links") or []]
+
+
+def _resolved(rec, kind, nid):
+    if kind == "order":
+        return (rec.orders.get(nid) or {}).get("status") == "done"
+    if kind == "question":
+        return bool((rec.questions.get(nid) or {}).get("answer"))
+    if kind == "run":
+        return bool((rec.runs.get(nid) or {}).get("result"))
+    return False
+
+
+def unresolved(rec, order):
+    return [(k, i) for k, i in _waits(order) if not _resolved(rec, k, i)]
+
+
+def _loop(rec, start, adding):
+    """A loop the new waits would close: [start, ..., start] by number, or None."""
+    graph = {oid: [i for k, i in _waits(o) if k == "order"] for oid, o in rec.orders.items()}
+    graph[start] = graph.get(start, []) + list(adding)
+    path, seen = [], set()
+
+    def visit(n):
+        if n in path:
+            return path[path.index(n):] + [n]
+        if n in seen:
+            return None
+        seen.add(n)
+        path.append(n)
+        for m in graph.get(n, []):
+            found = visit(m)
+            if found:
+                return found
+        path.pop()
+        return None
+    return visit(start)
+
+
+def _check_orders(rec, names, what):
+    for n in names:
+        if not ORDER_RE.match(n or ""):
+            raise Refused("%s: %r is no order's number: an order waits only on something with a number (wo-<n>, a "
+                          "question q-<n>, a run request R-<n>)" % (what, n))
+        if n not in rec.orders:
+            raise Refused("%s: %s is no work order of the board" % (what, n))
+
+
+def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), number=None, extra=None):
+    """A new work order of a task, for one agent: `new` until the kit's next pass. after: the orders it comes after
+    (linked); none, a free order. covers: the task's requirements it proves. -> its number."""
+    with locked(vault):
+        rec = load(vault)
+        if task not in rec.tasks:
+            raise Refused("%s is no task of the board" % task)
+        _check_orders(rec, after, "after")
+        reqs = {r["id"] for r in requirements(rec.tasks[task])}
+        missing = [c for c in covers if c not in reqs]
+        if missing:
+            raise Refused("covers: %s %s not among %s's requirements (%s)" % (
+                ", ".join(missing), "is" if len(missing) == 1 else "are", task, ", ".join(sorted(reqs)) or "none"))
+        oid = number or _next(rec.orders, ORDER_RE, "wo-")
+        if oid in rec.orders:
+            raise Refused("%s is taken" % oid)
+        order = dict({"id": oid, "task": task, "agent": agent, "status": "new", "since": now, "after": list(after),
+                      "links": [], "covers": list(covers)}, **(extra or {}))
+        loop = _loop(rec, oid, after)
+        if loop:
+            raise Refused("a loop: %s" % " -> ".join(loop))
+        _save_many(vault, rec, [("orders", order)], who, now, "add order", {"task": task, "agent": agent})
+        return oid
+
+
+def pick(vault, oid, who, now):
+    _order_change(vault, oid, who, now, "pick", lambda rec, o: _move(o, "picked", "pick", now))
+
+
+def _link(vault, oid, who, now, what, kind, nid, make=None):
+    def apply(rec, o):
+        if o["status"] not in ("picked", "held"):
+            _move(o, "held", what, now)            # refused, naming the status it is in
+        if kind == "order":
+            _check_orders(rec, [nid], what)
+            loop = _loop(rec, oid, [nid])
+            if loop:
+                raise Refused("a loop: %s" % " -> ".join(loop))
+        o.setdefault("links", []).append({"kind": kind, "id": nid})
+        if o["status"] == "picked":                # a further link on an order already held keeps it held
+            _move(o, "held", what, now)
+        return [make(rec)] if make else []
+    _order_change(vault, oid, who, now, what, apply)
+    return nid
+
+
+def ask(vault, oid, to, text, who, now):
+    """A question filed against a picked order, which it holds: -> the question's number."""
+    if not (text or "").strip():
+        raise Refused("ask: the question's text")
+    with locked(vault):
+        qid = _next(load(vault).questions, QUESTION_RE, "q-")
+    q = {"id": qid, "asked": text.strip(), "by": who, "to": to, "answer": None, "orders": [oid], "at": now}
+    return _link(vault, oid, who, now, "ask", "question", qid, make=lambda rec: ("questions", q))
+
+
+def file_run(vault, oid, run, who, now):
+    """A run request filed against a picked order, which it holds: -> the run request's number."""
+    if not RUN_RE.match(run or ""):
+        raise Refused("run: %r is no run request's number (R-<n>)" % run)
+
+    def make(rec):
+        r = json.loads(json.dumps(rec.runs.get(run) or {"id": run, "by": who, "result": None, "orders": []}))
+        r["orders"] = sorted(set(r.get("orders") or []) | {oid})
+        return ("runs", r)
+    return _link(vault, oid, who, now, "run", "run", run, make=make)
+
+
+def wait(vault, oid, other, who, now):
+    """A picked order waits on another order: held until it is done. Refused when it would close a loop."""
+    return _link(vault, oid, who, now, "wait", "order", other)
+
+
+def report_done(vault, oid, commit, tests, who, now):
+    """The done form: the commit, and a test for each requirement the order covers. picked -> reported."""
+    def apply(rec, o):
+        if not re.fullmatch(r"[0-9a-f]{7,40}", commit or ""):
+            raise Refused("done: %r is no commit's hash (7 to 40 hex digits)" % commit)
+        missing = [r for r in o.get("covers") or [] if not (tests or {}).get(r)]
+        if missing:
+            raise Refused("done: a test for each requirement %s covers; none named for %s" % (oid, ", ".join(missing)))
+        _move(o, "reported", "done", now)
+        o["report"] = {"commit": commit, "tests": dict(tests or {}), "at": now, "by": who}
+    _order_change(vault, oid, who, now, "done", apply)
+
+
+def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS):
+    """The inspector's ruling on a reported order: confirm (done) or deny with notes (back to picked). -> warnings."""
+    warnings = []
+
+    def apply(rec, o):
+        if verdict not in ("confirm", "deny"):
+            raise Refused("rule: confirm or deny, not %r" % verdict)
+        if verdict == "deny":
+            if not (notes or "").strip():
+                raise Refused("rule: a denial says why, in its notes")
+            words = len(notes.split())
+            if words > note_words:
+                warnings.append("the notes are %d words, over board.denial_note_words (%d): accepted" % (words, note_words))
+            _move(o, "picked", "rule", now)
+            o.setdefault("notes", []).append(notes.strip())
+        else:
+            _move(o, "done", "rule", now)
+        o.setdefault("rulings", []).append({"verdict": verdict, "by": who, "at": now})
+    _order_change(vault, oid, who, now, "rule " + str(verdict), apply)
+    return warnings
+
+
+def stuck(vault, oid, why, who, now):
+    def apply(rec, o):
+        if not (why or "").strip():
+            raise Refused("stuck: say what was tried")
+        _move(o, "stuck", "stuck", now)
+        o["stuck"] = why.strip()
+    _order_change(vault, oid, who, now, "stuck", apply)
+
+
+def free(vault, oid, who, now):
+    def apply(rec, o):
+        _move(o, "open", "free", now)
+        o.pop("stuck", None)
+    _order_change(vault, oid, who, now, "free", apply)
+
+
+def answer(vault, qid, text, who, now):
+    with locked(vault):
+        rec = load(vault)
+        if qid not in rec.questions:
+            raise Refused("%s is no question of the board" % qid)
+        if not (text or "").strip():
+            raise Refused("answer: the answer's text")
+        q = dict(rec.questions[qid], answer=text.strip(), answered_by=who, answered_at=now)
+        _save_many(vault, rec, [("questions", q)], who, now, "answer", {"answer": "given"})
+
+
+def result(vault, run, text, who, now):
+    with locked(vault):
+        rec = load(vault)
+        if run not in rec.runs:
+            raise Refused("%s is no run request the board links" % run)
+        r = dict(rec.runs[run], result=(text or "").strip() or "run", result_at=now)
+        _save_many(vault, rec, [("runs", r)], who, now, "result", {"result": r["result"]})
+
+
+def settle(vault, now, who="kit"):
+    """The kit's pass: new -> held or open; held -> open once every link is resolved. -> [(order, from, to)]."""
+    moved = []
+    with locked(vault):
+        rec = load(vault)
+        for oid in sorted(rec.orders, key=lambda i: int(ORDER_RE.match(i).group(1)) if ORDER_RE.match(i) else 0):
+            o = rec.orders[oid]
+            left = unresolved(rec, o)
+            to = None
+            if o["status"] == "new":
+                to = "held" if left else "open"
+            elif o["status"] == "held" and not left:
+                to = "open"
+            if to:
+                o = json.loads(json.dumps(o))
+                before = o["status"]
+                _move(o, to, "the kit", now)
+                _save_many(vault, rec, [("orders", o)], who, now, "settle")
+                rec.orders[oid] = o
+                moved.append((oid, before, to))
+    return moved
+
+
+# ---------------------------------------------------------------- K2: what the kit works out
+
+def task_orders(rec, task):
+    return [o for o in rec.orders.values() if o.get("task") == task and o.get("status") != "withdrawn"]
+
+
+def rollup(rec, task):
+    """A task's state worked out from its orders: "done" when every order is done, "not done", or None for a task
+    with no orders (it keeps the state it was recorded with)."""
+    orders = task_orders(rec, task)
+    if not orders:
+        return None
+    return "done" if all(o["status"] == "done" for o in orders) else "not done"
+
+
+def goal_rollup(rec, goal):
+    tasks = [t for t in rec.tasks.values() if _goal_of(t) == goal]
+    if not tasks:
+        return None
+    for t in tasks:
+        r = rollup(rec, t["id"])
+        if (r or ("done" if t["front"].get("state") == "done" else "not done")) != "done":
+            return "not done"
+    return "done"
+
+
+def _goal_of(task):
+    try:
+        return vaultnotes.board_id(task["front"].get("goal") or "")
+    except vaultnotes.Malformed:
+        return None
+
+
+def disagreements(rec):
+    """Tasks with at least one order whose kept state and worked-out state differ (the owner's call: a task with no
+    orders is never one). -> [{"task", "kept", "worked_out"}]"""
+    out = []
+    for tid, t in sorted(rec.tasks.items()):
+        worked = rollup(rec, tid)
+        if worked is None:
+            continue
+        kept = t["front"].get("state")
+        if (worked == "done") != (kept == "done"):
+            out.append({"task": tid, "kept": kept, "worked_out": worked})
+    return out
+
+
+def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS):
+    """Every order held longer than the limit, and every stuck order. -> [{"order", "agent", "why"}]"""
+    out = []
+    for oid, o in sorted(rec.orders.items()):
+        if o["status"] == "stuck":
+            out.append({"order": oid, "agent": o.get("agent"), "why": "stuck"})
+        elif o["status"] == "held" and now - (o.get("since") or now) > limit_hours * 3600:
+            out.append({"order": oid, "agent": o.get("agent"), "why": "held %d h" % ((now - o["since"]) // 3600)})
+    return out
