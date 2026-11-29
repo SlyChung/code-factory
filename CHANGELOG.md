@@ -56,6 +56,172 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
 
+## v19
+
+**v19: the release the first factory installs, carrying v18.1 to v18.7.** It adds no feature. It gives the install a
+test of the exact catch-up the first factory will run (`bin/tests/test_v19_catchup.py`, on `bin/tests/catchup.py`,
+which a later whole version reuses with its own walk), a check of what the point releases left unjoined, and one
+upgrading list. No `upgrades/v19.toml`: the catch-up found no agent's file that needs one.
+
+### The point releases it carries
+
+- **v18.1:** an install the millwright can finish, and the owner never fixes by hand.
+- **v18.2:** the kit holds the stages and the board's task states, and the orchestrator runs per task.
+- **v18.3:** the vault decides, and disposable workers do the reading, writing and filing.
+- **v18.4:** fewer trips to the owner, and more done in each one.
+- **v18.5:** a question no longer stops a task, quiet failures get loud, and carried work is the kit's.
+- **v18.6:** ready to be read by strangers.
+- **v18.7:** the factory's MCP server, with the dashboard's figures and a design session's tools.
+
+### What the catch-up test found
+
+A toy factory shaped as the first factory stands on v18 (an accomplished goal with tasks not done, a working goal of
+over a hundred tasks, seven orders in flight, fifty letters waiting for the orchestrator, a project's script writing
+to agents, a hand-installed mailroom, a monitor with its history) runs `factory apply kit v19`, `factory verify`,
+`factory down` and `factory up`, then the watcher's first two passes, on real files through the kit's own readers.
+What it found, each fixed with a test that failed first:
+
+- **An order whose trade wrote its number in capitals (`**Order:** WO-N`) was left unplaced** by the install, which
+  compared the line exactly. The install and the floor pass now read it as every reader does (`floor.order_key`).
+- **The install's plan listed as "claimed with no work order" every task whose order it was about to place,** telling
+  the owner the orchestrator would ground tasks it never will. The plan now leaves them out.
+- **The server named the project by the factory's slug,** where the chats call it by the old service's name in every
+  call. `[mcp] name` keeps their name, and `factory mcp settings` prints it.
+- **Every trade with a placed order was counted idle with free work on the watcher's first pass,** its session still
+  starting. A trade is counted only once its session has made a call since the kit placed its orders.
+
+And, reading the point releases together (K2):
+
+- **The floor pass poked a stall before it decided the holds,** so an order held as of that pass had its trade poked
+  once. The holds come first.
+- **The Board matched a task note's orders to the record by their text,** so a bare number showed twice, once with no
+  stage. It reads each through `floor.order_key`.
+- **Health's lines sat where each release put them.** They now run most urgent first: a part failing, the watcher,
+  the meter, a session stopped at a permission prompt, stuck letters, the floor (stalled, idle with a free order, what
+  it left, held, its counts), the MCP server, provisional decisions, standing approvals, issues, the mailboxes, then
+  what only informs.
+- **Upgrading steps that named a command to run that is no longer the owner's or never existed** are corrected in
+  place: v18.5's `factory apply settings` (the install writes them, v18.1) and the `factory monitor restart` of
+  v18.4, v18.5 and v18.7 (there is none: `tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`).
+- **The commands the releases added** are in `factory`'s usage text and the README's table (`order withdraw`,
+  `check vault --provisional` among them), and `factory.toml.md` gives every setting with its default.
+
+### One loop, one order
+
+The watcher's loop: the fresh pass, then every 2 minutes, in this order:
+
+1. **runs:** the queue kept (`withdrawn/` made, a `refiles:` replacement, a withdrawn request's waiters told), the
+   unasked runs (standing templates and open rerun windows), the owner's notice;
+2. **floor:** the typed letters (stages moved, inspections asked, verdicts acted on), a withdrawn order's task looked
+   at again, **the holds** (each task's, then each order's), **then the stall pokes**, planned tasks opened, a held
+   order's trade told of its free one, the idle count, an overturned decision's tasks reopened, the notes written;
+   then the orchestrator started, handed a task or stopped;
+3. **mail**, then **open**, then **morning**.
+
+The preflight is no pass: it runs wherever a request is read (as it is filed, at the console, by the unasked runs).
+`closes` is empty in every manifest of the walk, so the millwright is sent no list.
+
+### Defaults one edit can undo
+
+| Setting | Default | From |
+| --- | --- | --- |
+| `mcp.name` | the factory's slug: the name the server serves the project under | v19 |
+| the idle count | a trade counted once its session has called since the placing (`floor.idle_pass`) | v19 |
+| Health's order, and holds before stall pokes | as "One loop, one order" and "What the catch-up test found" give them | v19 |
+| `mcp.enabled` | true where an `[mcp]` (or `[mailroom]`) table is, none otherwise | v18.7 |
+| the figures tools' caps | 50 rows and 4096 bytes an answer, 20 a page, 400 points and 8192 bytes a series, 92 days of hourly rows; figures older than 180 s say the monitor is down; a source over 1 s taken again after 30 times its cost, at most 900 s | v18.7 |
+| the design tools' caps | an answer 8000 characters, a page 32 KB, 20 pages and 256 KB a package; `questions` 20 at a time, 4096 bytes | v18.7 |
+| `questions.provisional` | true: a gap with a default and an undo proceeds on it | v18.5 |
+| `EXPECT_SECONDS` | 2: an `expect:` pattern's time over a run's output | v18.5 |
+| `runs.standing`, `runs.standing_per_day`, `runs.standing_watch`, `runs.suggest_min` | true, 10, 30, 3 | v18.4 |
+| `runs.rerun_minutes`, `runs.rerun_max` | 60, 10 | v18.4 |
+| `runs.here_minutes`, `runs.here_lengths` | 60, [30, 60, 120] | v18.4 |
+| `runs.notice_cmd`, `runs.notice_waiting`, `runs.notice_hours` | unset, 5, 4 | v18.4 |
+| `subagent_models`: `scribe`, `mail-clerk`; their `maxTurns` | sonnet, haiku; 40, 30 | v18.3 |
+| `floor.enabled`, `floor.stall_hours`, `floor.orchestrator_idle_minutes`, `floor.grounding_hours` | true, 24, 10, 2 | v18.2 |
+| `standing` on the orchestrator's `agents.<stem>` | false: on demand; true makes it a standing session again | v18.2 |
+
+v18.1 and v18.6 add none. v18.1's one decision stands: a failed verify keeps the millwright's write access to the
+listed files until the window's own time runs out (`ops.update_window_hours`).
+
+### What no hook enforces
+
+- **v18.1:** that the millwright reports what the read-back printed; a shell write of a listed crew `CLAUDE.md` is
+  refused, not read.
+- **v18.2:** the typed lines are the trade's to write correctly and the verdict line the inspector's (a line the pass
+  cannot read is a finding, never a guess); that the orchestrator asks the kit for every number (the pass ignores a
+  work order under a number it never issued); `LETTER_SENDER` reads a letter's name, not its lines.
+- **v18.3:** one scribe at a time; the vault's words placed unchanged; a mail clerk's poke (it says whether it went).
+- **v18.4:** that a block declared read-only writes nothing; that a standing request is never used to read what an
+  agent's hooks refuse it, beyond what the kit can judge; several requests of one shape filed first alone, and a live
+  change as a script tested with a dry run; what the preflight cannot name (a command built at run time); what a path
+  blank's folder holds beneath it.
+- **v18.5:** whether a gap is truly reversible; a proof's expectation written from the requirement's own words; a
+  rule switched on for every producer lists them; a trade's three rules for a held order.
+- **v18.7:** no identity is added (a session signs as a name `[mcp] senders` allows); what a session reads beyond
+  its own mail is a rule in the server's instructions, not a check.
+
+### What each agent will notice
+
+- **The vault:** at its restart, two workers it can send (the scribe, the mail clerk), the gap hunt's two sections,
+  provisional decisions it writes and a design session confirms, a ruling by letter applied as written where its own
+  rules allow; the kit sets the board's task states and opens planned tasks where it can read the wait; one upgrade
+  letter per release in the walk.
+- **The orchestrator:** it no longer stands. The floor pass starts it fresh, with no handoff note, for the letters
+  waiting in its mailbox and then for each task; it grounds, takes each number from the kit and dispatches; no
+  staging, no holds, no proposing done, no reports.
+- **The inspector:** the kit asks it for each inspection and every verdict goes to the orchestrator's mailbox; a
+  proof's `expect:` is written from the requirement's words; what it files is preflighted.
+- **A trade:** its done letter's typed lines (`Order`, `Stage`, `Commit`); the kit releases its code stage; a hold's
+  file name carries its order, and it may be told once of its next free order; a request that cannot run is refused
+  as it is filed, with the fix; its implementation subagent.
+- **The millwright:** it runs `factory window check` before it reports; settings are the kit's; its window installs
+  the vault's two workers and its gap-hunt skill, and each trade's implementation subagent.
+
+### The first day
+
+What the owner will see that is not a fault:
+
+- the vault's eight upgrade letters, one per release in the walk, and its letter asking to commit the pages the kit
+  re-rendered;
+- the orchestrator absent from `factory status` until the floor pass starts it: once for the letters waiting in its
+  mailbox, then for each task;
+- `factory check vault` naming the accomplished goal's tasks not done and not carried, once; it stops nothing else;
+- held orders on Health (a trade's question to another agent, a rerun waiting on him), and a trade told once of its
+  free order;
+- no standing approval until he approves one;
+- figures that read "none" until there is a day of history: task times, the floor's stages, standing runs, the
+  server's calls.
+
+### Upgrading from v18
+
+Each step is one the catch-up test runs, in this order.
+
+1. `git -C <kit> fetch --tags`, then `factory apply kit v19`, and `y`. The plan lists the walk (v18.1 … v18.7, v19,
+   each with its line), the orders in flight it places at their stages and any the orchestrator is to place, and the
+   claimed tasks with no order. The install writes every agent's settings itself and places the orders; the vault
+   gets its eight letters, and the millwright its window (the vault's scribe and mail clerk and its gap-hunt skill,
+   each trade's implementation subagent).
+2. `factory verify`, once the millwright reports: it passes and writes the install's line (v19, from v18, the walk).
+3. The old mailroom's settings and secret, carried into the factory's **before** the old service stops:
+   `factory mcp settings --from <its mailroom.json>` prints the `[mcp]` table to paste into factory.toml (with
+   `name` when the chats call the project something other than the factory's slug) and the line for the secret file.
+   While the old service holds the address, the new server cannot take it, and verify names the next step.
+4. The old service stopped, **before** the factory is restarted: `sudo systemctl disable --now mailroom`; then
+   `factory down` and `factory up`. It says the server started once it answers, and leaves the orchestrator to the
+   floor pass.
+5. One call from a chat: `status`. It answers on the same address, under the same public host name, with the same
+   secret, under the project's name the chats already use.
+6. Restart the monitor (`tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`) and check:
+   Health reads "kit v19 · latest v19 · 0 behind"; the MCP server's line is there; a figure with no history reads
+   "none".
+7. Restart the vault for its workers (`factory restart <vault>`); it then adds the `carried forward::` lines
+   `factory check vault` asks for, for the accomplished goal's tasks not done.
+8. Last and optional: `factory standing candidates`, and approve the shapes you agree with; `factory mail sweep` and
+   `factory mail sweep --old-names` as dry runs, then `--apply` what you agree with.
+
+**About CI:** the history check stays red on `main` with its 30 pattern-5 hits; this release adds none.
+
 ## v18.7
 
 **v18.7: the factory's MCP server.** From claude_code_dev's V18.7 brief. The mailroom shipped in the kit but stood
@@ -186,7 +352,8 @@ the old `mailroom.service` template is removed.
    `factory up` sees the port taken and says so in one line.
 3. `factory up`: it starts the server in `<prefix>mcp` and says it started only once its address answers; if it
    does not, it says so with the last line of the server's log (`<tools_dir>/mcp/server.log`). Restart the monitor
-   (`factory monitor restart`) for the figures file and Health's line.
+   (`tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`) for the figures file and
+   Health's line.
 4. `factory verify`: `ok   factory mcp <address>`.
 5. The connector keeps its address and secret; the owner renames it in his own account if he wishes.
 
@@ -336,7 +503,8 @@ flood folds in is measured from its newest letter.
    through their imports; the install writes every type's permission hook itself, as `factory apply settings` would
    (v18.1; corrected at v19: the owner runs no `factory apply settings`), and `upgrades/v18.5.toml` reads it back;
    `factory verify`.
-2. Then restart the monitor (`factory monitor restart`), for Health's new lines, the Mail page and the Design screen.
+2. Then restart the monitor (`tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`; corrected at
+   v19: there is no `factory monitor restart`), for Health's new lines, the Mail page and the Design screen.
 3. Then the vault adds the receiving goal to any `carried forward::` line that needs one (`· to [[<goal>]]` where no
    goal's `after:` names the giver), and `factory check vault` lists any goal already accomplished with a task undone
    and not carried, once; its tasks stay where v18.2 leaves them. Questions already waiting on a design session stay
@@ -446,7 +614,8 @@ The first commit carries the review of SlyChung/code-factory#36's three follow-u
 
 1. `factory apply kit v18.4`: the trade's and the vault's pages arrive with the kit and their imports; the window
    installs the implementation subagent, the gap-hunt skill and the mail clerk (`upgrades/v18.4.toml`); `factory verify`.
-2. Then restart the monitor (`factory monitor restart`), for the dashboard's two buttons and the numbers.
+2. Then restart the monitor (`tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`;
+   corrected at v19), for the dashboard's two buttons and the numbers.
 3. Then list the candidates and approve the first templates: `factory standing candidates`, then `factory standing
    approve C-n` for each you want, naming a path blank's roots. Nothing is approved on install, and no window is open.
 
