@@ -501,9 +501,10 @@ def floor_pass(config, now, poke=None):
                 out += on_verdict(config, name, path, f, now, poke)
         counted(config, "left" if os.path.exists(path) else "acted", name, now)   # K4: Health's daily counts
     out += recheck(config, now, poke)                                 # #35 (item 4): a task whose order was withdrawn
+    out += holds_pass(config, now)                                    # K3: held and released, the Board's reading;
+    #                                                                   v19 (K2): before the stall pokes
     out += stall_pass(config, now, poke)                              # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
-    out += holds_pass(config, now)                                    # K3: held and released, the Board's reading
     out += free_order_pass(config, now, poke)                         # v18.5 (K10): a held order's trade, its next
     try:
         out += idle_pass(config, now)                                 # v18.5 (K12): a trade idle with a free order

@@ -83,6 +83,11 @@ class Install(C.Factory):
             self.assertRegex(text, r"(?m)^\*\*Asking for:\*\* a vault update")
             self.assertRegex(text, r"factory: %s \|" % re.escape(release))
             self.assertFalse(mailclosed.is_notice(os.path.join(box, name)), name)
+        # ... and none counted as a hold on an order or a letter owed: the owed letters the holds and the Board read
+        import taskholds
+        owed, waiting = taskholds.inputs(self.config(), __import__("time").time())
+        self.assertEqual([o["name"] for o in owed if "-factory-upgrade-" in o["name"]], [], "none owed")
+        self.assertFalse([o for o in owed if o.get("wo") and "-factory-" in o["name"]], "none holds an order")
 
         # (18) the window's work, then verify passes and writes one line: v19, from v18, the walk
         self.do_the_window(out)

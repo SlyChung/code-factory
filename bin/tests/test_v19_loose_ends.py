@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""v19 (K2): loose ends across the v18 point releases, each on the kit's own code.
+
+  one loop, one order   the floor pass decides holds before it pokes a stall: an order held this pass draws no stall
+                        poke in the same pass (v18.5's holds came after v18.2's stall pass)
+
+    python3 -m unittest discover -s bin/tests -p 'test_v19_loose_ends.py'
+"""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_v18_5_held_orders as HO  # noqa: E402
+
+NOW = HO.NOW
+HOUR = HO.HOUR
+
+
+class OneOrder(HO.HeldOrders):
+    def test_a_hold_found_this_pass_comes_before_the_stall_poke(self):
+        n = self.first_order_out()
+        self.with_holds(waiting=[HO.run_request(n)], now=NOW + 25 * HOUR)   # stalled a day, and held as of now
+        self.assertEqual(self.order(n)["held"]["on"], "owner")
+        self.assertEqual(self.to("builders"), [], "held on the owner: its trade is not poked about the stall")
+
+
+class OneReading(unittest.TestCase):
+    """The Board reads an order's number as the floor does (floor.order_key): `WO-N`, `wo-N` and a bare `N` in a task
+    note are the record's `wo-N`."""
+
+    def test_the_board_s_stages_match_the_note_s_spelling_to_the_record(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
+        import board_source
+        d = board_source.Derive.__new__(board_source.Derive)
+        n = 7
+        d.floor = {"wo-%d" % n: {"task": "clock-t2", "stage": "tests out", "waits_on": "builders"},
+                   "wo-%d" % (n + 1): {"task": "clock-t2", "stage": "code out", "waits_on": "builders"}}
+        got = d.stages({"id": "clock-t2", "orders": [str(n), "WO-%d" % (n + 1)]})
+        self.assertEqual([(g["order"], g["stage"]) for g in got], [(str(n), "tests out"), ("WO-%d" % (n + 1), "code out")],
+                         "one order each, in the note's spelling, with the record's stage")
+
+
+for _name in [n for n in dir(HO.HeldOrders) if n.startswith("test_")]:
+    setattr(OneOrder, _name, None)
+
+
+if __name__ == "__main__":
+    unittest.main()
