@@ -26,6 +26,29 @@ class OneOrder(HO.HeldOrders):
         self.assertEqual(self.to("builders"), [], "held on the owner: its trade is not poked about the stall")
 
 
+class IdleAfterEveryUp(HO.HeldOrders):
+    """The review of #41, item 2: a trade is counted idle with free work only once its session has called since the
+    later of the kit's placing and the watcher's own start, which `factory up` makes afresh each time."""
+
+    def test_a_second_up_days_after_the_install(self):
+        import json
+        import floor
+        import fleetwatch
+        n = self.first_order_out()
+        config = self.config()
+        up = NOW + 3 * 24 * HOUR
+        path = fleetwatch.log_path(config, fleetwatch.LOOP_STARTED)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            json.dump({"t": up}, h)
+        lanes = {"builders": {"state": "idle", "last_call": up - 600, "context_tokens": 1, "subs_running": 0}}
+        floor.idle_pass(config, up + 300, lanes=lanes)
+        self.assertNotIn("builders", floor.read(config).get("idle_free") or {}, "its session is starting again")
+        lanes["builders"]["last_call"] = up + 60
+        floor.idle_pass(config, up + 600, lanes=lanes)
+        self.assertEqual(floor.read(config)["idle_free"]["builders"]["free"], n, "called since the up: counted")
+
+
 class OneReading(unittest.TestCase):
     """The Board reads an order's number as the floor does (floor.order_key): `WO-N`, `wo-N` and a bare `N` in a task
     note are the record's `wo-N`."""
@@ -62,6 +85,7 @@ class OwnState(unittest.TestCase):
 
 for _name in [n for n in dir(HO.HeldOrders) if n.startswith("test_")]:
     setattr(OneOrder, _name, None)
+    setattr(IdleAfterEveryUp, _name, None)
 
 
 if __name__ == "__main__":

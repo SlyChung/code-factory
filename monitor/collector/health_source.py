@@ -908,7 +908,7 @@ class HealthSource:
     def floor_now(self):
         """v18.2 (K4): the floor, read at each request from <tools_dir>/floor through the kit's own reader
         (bin/floor.health_at): the stuck orders, the pass's daily counts and its findings. Names and times only."""
-        empty = {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "days": [], "findings": []}
+        empty = {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "waiting": [], "days": [], "findings": []}
         where = getattr(site.SITE, "floor", None)
         if not where:
             return empty

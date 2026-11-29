@@ -357,6 +357,10 @@ class Running(Factory):
             "chore", "clock-t31", WORKING_GOAL, "held", 23, component="owner",
             extra='orders: []\nholds: ["[[2026-11-26-conductor-clock-t31-the-signing-key]]"]\n'))
         tasks += ["clock-t30", "clock-t31"]
+        # an open task ranked first whose only wait is the owner's step, ticked (the review of #41)
+        self.vnote("Board/Tasks/clock-t32.md", note("chore", "clock-t32", WORKING_GOAL, "open", 0,
+                                                    waits=["setup:fence-key"]))
+        tasks.append("clock-t32")
         tasks += ["clock-t26", "clock-t27", "clock-t28"]
         for k in range(WORKING):
             tid = "clock-t%d" % (100 + k)
@@ -365,12 +369,14 @@ class Running(Factory):
             tasks.append(tid)
         g2 = g("Board/Goals/%s.md" % WORKING_GOAL).replace("- [[clock-t3]] · [[clock-t4]] · [[clock-t5]]",
                                                             "- " + " · ".join("[[%s]]" % t for t in tasks))
+        g2 = g2.replace("## Tasks", "setup::\n  - owner: install the fence key · fence-key · done 2026-11-20\n\n## Tasks", 1)
         self.vnote("Board/Goals/%s.md" % WORKING_GOAL, g2)
         # the planned goals, one of whose tasks the accomplished goal's line names
         for gid, after, first in (("gauge-g3", WORKING_GOAL, 40), ("gauge-g4", "gauge-g3", 50)):
             self.vnote("Board/Goals/%s.md" % gid, g2.replace(WORKING_GOAL, gid).replace("state: working", "state: planned")
                        .replace('after: ["[[clock-g1]]"]', 'after: ["[[%s]]"]' % after)
                        .replace("started: 2026-10-21\n", "")
+                       .replace("setup::\n  - owner: install the fence key · fence-key · done 2026-11-20\n\n", "")
                        .split("## Tasks")[0] + "## Tasks\n\n- " + " · ".join("[[clock-t%d]]" % (first + i) for i in range(3)) + "\n")
             for i in range(3):
                 tid = "clock-t%d" % (first + i)

@@ -511,6 +511,12 @@ def floor_pass(config, now, poke=None):
     except Exception:                                                 # a measure: the pass goes on without it
         pass
     out += overturned_pass(config, now)                               # v18.5 (K1): an overturned default's task, again
+    try:                                                              # the review of #41: a skipped task is never silent
+        waits = waiting_open(config)
+        with Locked(config) as data:
+            data["waiting"] = waits
+    except Exception:
+        pass
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
     clear_findings(config)                                            # #35 (item 10): until the cause is gone
     return out
@@ -810,12 +816,64 @@ NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is neve
 
 def kit_hands(config, task):
     """v19 (the owner's default): the kit hands out no chore that is not a trade's (a `component: vault` or
-    `component: owner` chore: the vault's own, the owner's), and no task that waits on a task not done."""
+    `component: owner` chore: the vault's own, the owner's), and no task with a wait not met (unmet_waits)."""
     props = task_props(config, task)
     if props.get("type") == "chore" and props.get("component") in NOT_A_TRADE:
         return False
+    return not unmet_waits(config, props)
+
+
+def owner_steps(config):
+    """{id: done (a date) or None} of every owner's step in the goals' `setup::` blocks, read as the check reads them."""
     import vaultnotes
-    return all(task_props(config, vaultnotes.board_id(w)).get("state") == "done" for w in props.get("waits_for") or [])
+    out = {}
+    for d, _, files in os.walk(os.path.join(config.vault_dir, "Board", "Goals")):
+        for f in files:
+            if not f.endswith(".md"):
+                continue
+            try:
+                with open(os.path.join(d, f), encoding="utf-8") as h:
+                    props, body = vaultnotes.front_matter(h.read())
+                setup, _ = vaultnotes.parse_setup(body)
+            except (OSError, vaultnotes.Malformed):
+                continue
+            for item in setup or []:
+                if item.get("part") == "owner" and item.get("id"):
+                    out[item["id"]] = item.get("done")
+    return out
+
+
+def unmet_waits(config, props, steps=None):
+    """The review of #41: a task's waits not met, read as the check reads them: a task's, met when that task is done;
+    `setup:<id>`, met when the owner's step is ticked. A wait the kit cannot read is not met."""
+    import vaultnotes
+    out = []
+    for w in props.get("waits_for") or []:
+        w = vaultnotes.board_id(w) or str(w).strip()             # a link or a bare name, as the check reads it
+        if w.startswith("setup:"):
+            steps = owner_steps(config) if steps is None else steps
+            if not steps.get(w[len("setup:"):]):
+                out.append(w)
+        elif task_props(config, vaultnotes.board_id(w)).get("state") != "done":
+            out.append(vaultnotes.board_id(w) or w)
+    return out
+
+
+def waiting_open(config):
+    """The review of #41: the working goal's open tasks the kit does not hand out for a wait not met, each with its
+    waits ([{task, on}]); the owner's and the vault's chores are not among them (Health lists the owner's as his)."""
+    steps = owner_steps(config)
+    out = []
+    for _, t, state, goal in board_tasks(config):
+        if state != "open" or goal != "working":
+            continue
+        props = task_props(config, t)
+        if props.get("type") == "chore" and props.get("component") in NOT_A_TRADE:
+            continue
+        on = unmet_waits(config, props, steps)
+        if on:
+            out.append({"task": t, "on": on})
+    return out
 
 
 def owner_chores_at(vault_dir):
@@ -1131,7 +1189,9 @@ def health_at(where, stall_hours, tz, now):
             idle_free.append({"trade": trade, "free": st.get("free"), "hours": int((now - st["since"]) // 3600)})
     today = datetime.datetime.fromtimestamp(now, tz).date().isoformat()
     trades_today = {t: d[today] for t, d in trade_numbers_at(where, tz, now).items() if today in d}
+    waiting = [w for w in load("orders.json", {}).get("waiting") or [] if isinstance(w, dict)]    # the review of #41
     return {"stuck": stuck, "held": held, "idle_free": idle_free, "trades_today": trades_today,             # v18.5
+            "waiting": waiting,
             "days": [days[d] for d in sorted(days)],
             "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"])}
                          for f in (found if isinstance(found, list) else [])
@@ -1550,7 +1610,8 @@ def idle_pass(config, now, lanes=None):
         import fleetfresh
         lanes = fleetfresh.read_lanes(config, now)
     recorded = orders(config)
-    since = read(config).get("since") or 0
+    # the review of #41: from the later of the kit's placing and the watcher's own start (each `factory up` starts it)
+    since = max(read(config).get("since") or 0, fleetwatch.loop_started(config))
     out, ended = [], []
     with Locked(config) as data:
         state = data.setdefault("idle_free", {})

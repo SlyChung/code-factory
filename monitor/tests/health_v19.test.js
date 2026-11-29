@@ -47,3 +47,8 @@ test("the owner's chores, his, after the floor's lines and before the server's",
   assert.ok(kinds.lastIndexOf("floor") < kinds.indexOf("owner") && kinds.indexOf("owner") < kinds.indexOf("mcp"));
   assert.deepEqual(H.signals(DOC).filter((s) => s.kind === "owner"), [], "none, no line");
 });
+
+test("an open task the kit does not hand out for a wait is on Health, with what it waits on (the review of #41)", () => {
+  const f = { waiting: [{ task: "clock-t32", on: ["setup:fence-key"] }] };
+  assert.deepEqual(H.floorLines(f, NOW).map((l) => l.text), ["open, not handed out: clock-t32 waits on setup:fence-key"]);
+});

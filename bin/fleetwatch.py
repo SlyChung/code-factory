@@ -45,6 +45,7 @@ FRESH_EVERY = 60.0         # the fresh pass, as v16.7
 POKES = os.path.join("watch", "pokes.jsonl")
 READS = os.path.join("watch", "reads.jsonl")
 STARTED = os.path.join("watch", "started.json")     # v17.3 (K1): when the watcher first ran in this factory
+LOOP_STARTED = os.path.join("watch", "loop-started.json")   # v19: when this watcher's loop started (each factory up)
 SENDER = "factory"                                  # v17.3 (K1): the watcher's letters are the kit's, never the owner's
 ARCHIVED = os.path.join("watch", "archived.json")   # v17.3 (A4): the day the log was last archived
 LAST_PASS = os.path.join("watch", "last-pass.json")  # v17.3 (A2): each turn of the loop, for Health's watcher-down line
@@ -180,6 +181,25 @@ def gate_is_shut(config, now=None):
         return usage_gate.state(config.at_root(g["meter_file"]), g["threshold"], now)["state"] != "ok"
     except Exception:
         return True
+
+
+def loop_started(config):
+    """The review of #41: when the running watcher's loop started ({t}, written as the loop starts, so after each
+    `factory up`); 0 when there is none."""
+    try:
+        with open(log_path(config, LOOP_STARTED), encoding="utf-8") as handle:
+            t = json.load(handle).get("t")
+        return float(t) if isinstance(t, (int, float)) else 0.0
+    except (OSError, ValueError, AttributeError):
+        return 0.0
+
+
+def mark_loop_started(config, now):
+    path = log_path(config, LOOP_STARTED)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        json.dump({"t": now}, handle)
+    os.replace(path + ".tmp", path)
 
 
 def started_at(config, now):
@@ -837,6 +857,10 @@ def main(argv):
                 print("%-6s %-14s %s" % (name, stem, outcome))
         return 0
     last_mail = 0.0
+    try:                                  # the review of #41: the idle count starts from this loop's start
+        mark_loop_started(lib().config(), time.time())
+    except Exception as problem:
+        print("watch: cannot record the loop's start: %s" % type(problem).__name__, file=sys.stderr, flush=True)
     while True:
         try:
             config = lib().config()

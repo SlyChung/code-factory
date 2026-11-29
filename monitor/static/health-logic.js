@@ -151,6 +151,9 @@
       out.push({ tone: "amber", text: /\.md$/.test(x.letter || "") ? "the floor left " + x.letter + ": " + x.what
         : "the floor: " + x.what });
     });
+    (f.waiting || []).forEach(function (w) {      // the review of #41: an open task the kit does not hand out yet
+      out.push({ tone: "amber", text: "open, not handed out: " + w.task + " waits on " + (w.on || []).join(", ") });
+    });
     (f.held || []).forEach(function (o) {         // v18.5 (K9): a held order, with whom it waits on
       out.push({ tone: "amber", text: "held: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
         String(o.since || "").slice(5, 10) + ", on " + (o.who === "owner" ? "the owner" : o.who) });

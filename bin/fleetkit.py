@@ -1516,6 +1516,11 @@ def mcp_line(config, sessions=None):
     address = "%s:%d" % (m["host"], m["port"])
     if m["tmux_session"] in sessions:
         return True, "ok   factory mcp %s (%s)" % (address, m["tmux_session"])
+    import factory_up_settings
+    if factory_up_settings.listening(config):     # the review of #41: the old service holds it; not the install's fault
+        return True, ("WARN the factory's MCP server is not running: %s is held by another server (the old mailroom "
+                      "service?)  -> the owner: carry its settings (factory mcp settings --from <its mailroom.json>), "
+                      "stop it (sudo systemctl disable --now mailroom), then factory down and factory up" % address)
     return False, "FAIL the factory's MCP server is not running (%s, %s)  -> the owner: factory up" % (
         m["tmux_session"], address)
 

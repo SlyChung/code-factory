@@ -90,11 +90,16 @@ What it found, each fixed with a test that failed first:
 - **The server named the project by the factory's slug,** where the chats call it by the old service's name in every
   call. `[mcp] name` keeps their name, and `factory mcp settings` prints it.
 - **Every trade with a placed order was counted idle with free work on the watcher's first pass,** its session still
-  starting. A trade is counted only once its session has made a call since the kit placed its orders.
+  starting. A trade is counted only once its session has made a call since the later of the kit's placing and the
+  watcher's own start, which each `factory up` makes afresh (`watch/loop-started.json`).
 - **The kit would have handed the orchestrator the owner's chore** (`component: owner`, `orders: []`), ranked before
   the working goal's open tasks and waiting on a task not done. It hands out no chore that is not a trade's (the
-  owner's, as the vault's) and no task that waits on a task not done; such a chore blocks no grounding, and Health
-  lists the owner's open chores as his ("your chores").
+  owner's, as the vault's) and no task with a wait not met; such a chore blocks no grounding, and Health lists the
+  owner's open chores as his ("your chores"). A wait is read as the check reads it: a task's, met when that task is
+  done; `setup:<id>`, met when the owner's step is ticked (the review of #41: a ticked step's task was otherwise never
+  handed out). An open task the kit holds back for a wait is on Health with what it waits on.
+- **`factory verify` failed the install while the old mailroom held the address** on a factory whose factory.toml
+  already had a `[mailroom]` table: its server line is now a WARN naming what to carry and stop.
 - **The orchestrator's first start after the install** was for "a letter it left you", with fifty waiting from before
   the install. Its prompt now says those predate the install and their orders' stages are already placed, so it files
   them and acts only on one that still asks something of it.
@@ -135,8 +140,8 @@ The preflight is no pass: it runs wherever a request is read (as it is filed, at
 | Setting | Default | From |
 | --- | --- | --- |
 | `mcp.name` | the factory's slug: the name the server serves the project under | v19 |
-| the idle count | a trade counted once its session has called since the placing (`floor.idle_pass`) | v19 |
-| what the kit hands out | no chore that is not a trade's (`component: vault` or `owner`: `floor.NOT_A_TRADE`), and no task that waits on a task not done; Health lists the owner's open chores as his | v19, the owner's |
+| the idle count | a trade counted once its session has called since the later of the placing and the watcher's start (`floor.idle_pass`) | v19 |
+| what the kit hands out | no chore that is not a trade's (`component: vault` or `owner`: `floor.NOT_A_TRADE`), and no task that waits on a task not done or an owner's step not ticked; Health lists the owner's open chores as his, and each open task held back for a wait | v19, the owner's |
 | Health's order, and holds before stall pokes | as "One loop, one order" and "What the catch-up test found" give them | v19 |
 | `mcp.enabled` | true where an `[mcp]` (or `[mailroom]`) table is, none otherwise | v18.7 |
 | the figures tools' caps | 50 rows and 4096 bytes an answer, 20 a page, 400 points and 8192 bytes a series, 92 days of hourly rows; figures older than 180 s say the monitor is down; a source over 1 s taken again after 30 times its cost, at most 900 s | v18.7 |
@@ -215,6 +220,8 @@ Each step is one the catch-up test runs, in this order.
    gets its eight letters, and the millwright its window (the vault's scribe and mail clerk and its gap-hunt skill,
    each trade's implementation subagent).
 2. `factory verify`, once the millwright reports: it passes and writes the install's line (v19, from v18, the walk).
+   Where factory.toml already has a `[mailroom]` table, its server line is a WARN while the old service holds the
+   address, naming steps 3 and 4; it does not fail the install.
 3. The old mailroom's settings and secret, carried into the factory's **before** the old service stops:
    `factory mcp settings --from <its mailroom.json>` prints the `[mcp]` table to paste into factory.toml (with
    `name` when the chats call the project something other than the factory's slug) and the line for the secret file.
@@ -226,9 +233,8 @@ Each step is one the catch-up test runs, in this order.
    secret, under the project's name the chats already use.
 6. Restart the monitor (`tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`) and check:
    Health reads "kit v19 · latest v19 · 0 behind"; the MCP server's line is there; a figure with no history reads
-   "none".
-7. Restart the vault for its workers (`factory restart <vault>`).
-8. Last and optional: `factory standing candidates`, and approve the shapes you agree with; `factory mail sweep` and
+   "none". (Step 4's `factory up` already started the vault on the workers the window installed.)
+7. Last and optional: `factory standing candidates`, and approve the shapes you agree with; `factory mail sweep` and
    `factory mail sweep --old-names` as dry runs, then `--apply` what you agree with.
 
 **About CI:** the history check stays red on `main` with its 30 pattern-5 hits; this release adds none.

@@ -211,8 +211,26 @@ class AfterInstall(C.Running):
         self.assertNotIn("clock-t27", floor.to_resume(self.config), "a held task blocks nothing")
         self.assertEqual(floor.task_state(self.config, "clock-t28"), "proposed done", "left to its rulings")
         self.assertEqual(floor.task_state(self.config, "clock-t41"), "planned", "a planned goal's task is not started")
-        self.assertEqual(floor.next_open_task(self.config, self.now), "clock-t3",
-                         "the working goal's open task, next: never the owner's chore ranked before it")
+        self.assertEqual(floor.next_open_task(self.config, self.now), "clock-t32",
+                         "the working goal's first open task, its owner's step ticked; never the owner's chore")
+
+    def test_7_a_wait_on_an_owner_s_step(self):
+        """The review of #41, item 1: a wait is read as the check reads it: a task's, met when that task is done;
+        `setup:<id>`, met when the owner's step is ticked. One not met keeps the task from being handed out, and Health
+        names it with what it waits on."""
+        import floor
+        self.assertTrue(floor.kit_hands(self.config, "clock-t32"), "its owner's step is ticked")
+        path = self.P("vault/Board/Goals/%s.md" % C.WORKING_GOAL)
+        with open(path) as h:
+            text = h.read()
+        with open(path, "w") as h:
+            h.write(text.replace(" · done 2026-11-20", ""))
+        self.assertFalse(floor.kit_hands(self.config, "clock-t32"))
+        self.assertEqual(floor.next_open_task(self.config, self.now), "clock-t3")
+        self.floor_pass(self.now + 60)
+        waiting = floor.health(self.config, self.now + 120).get("waiting") or []
+        self.assertIn({"task": "clock-t32", "on": ["setup:fence-key"]}, waiting, "named on Health, with its wait")
+        self.assertNotIn("clock-t30", [w["task"] for w in waiting], "the owner's chore is listed as his, not here")
 
     def test_7_the_owner_s_chores_are_his(self):
         """The kit never claims or hands out a chore that is not a trade's (the owner's, as the vault's), nor a task that
@@ -441,6 +459,25 @@ class Server(C.Running):
         p = m._project("toys")
         for chat in C.CHATS:
             self.assertTrue(p.may_act_as(chat), "%s may still sign" % chat)
+
+
+    def test_14_verify_while_the_old_service_holds_the_address(self):
+        """The review of #41, item 3: a factory whose factory.toml already has a [mailroom] table turns the server on;
+        while the old service holds the address, verify says to carry its settings and stop it, and does not fail the
+        install on it."""
+        import socket
+        with open(self.toml, "a") as h:
+            h.write("\n[mailroom]\nport = %d\n" % self.port)
+        with socket.socket() as old:
+            old.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            old.bind(("127.0.0.1", self.port))
+            old.listen(1)
+            code, out = self.kit_cmd("verify")
+        self.assertEqual(code, 0, out)
+        line = [l for l in out.splitlines() if "MCP server" in l or "factory mcp" in l]
+        self.assertEqual(len(line), 1, out)
+        for words in ("factory mcp settings", "systemctl disable --now mailroom", "factory up"):
+            self.assertIn(words, line[0])
 
 
 class FirstPasses(C.Running):

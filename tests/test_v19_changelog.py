@@ -66,7 +66,7 @@ class TheEntry(unittest.TestCase):
         self.assertEqual(steps, [str(n) for n in range(1, len(steps) + 1)], "one list, numbered in order")
         flat = " ".join(text.split())
         order = ["git -C", "factory apply kit v19", "factory verify", "factory mcp settings", "systemctl disable --now",
-                 "factory down", "factory up", "status", "factory-monitor.sh", "factory restart <vault>",
+                 "factory down", "factory up", "status", "factory-monitor.sh",
                  "factory standing candidates", "factory mail sweep"]
         at = [flat.find(w) for w in order]
         self.assertNotIn(-1, at, dict(zip(order, at)))
@@ -74,6 +74,7 @@ class TheEntry(unittest.TestCase):
         self.assertNotIn("factory apply settings", flat, "the install writes the settings itself (v18.1)")
         self.assertNotIn("factory monitor restart", flat, "no such command")
         self.assertNotIn("carried forward::", flat, "the accomplished goal has nothing undone: the vault adds no line")
+        self.assertNotIn("factory restart", flat, "factory up has started the vault on its workers already (#41, item 4)")
         first = " ".join(section("The first day").split())
         self.assertNotIn("carried forward::", first)
         self.assertNotIn("not carried", first)
