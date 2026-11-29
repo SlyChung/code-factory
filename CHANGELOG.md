@@ -119,6 +119,9 @@ page. The worked-out state takes over in v19.2.
 - **`factory board edit`, the vault's, changes one body line** of a goal or task, found exactly once: a `setup::`
   tick, `reviewed::`, `carried forward::`, prose, a requirement's sentence with its block ID kept. The brief's list had
   no command for a note's body, which the vault edits today by hand.
+- **The kit's commits to the record skip the vault repository's pre-commit hook** (`--no-verify`: the page-cap
+  check is for the vault's own pages; a rendered note and a JSON record file are the kit's). No merge trigger runs
+  there: it is only ever a crew repository's.
 - **A hand edit of a rendered note past the fence** is replaced at the next change, and the record's log says so.
 - **Efficiency keeps reading the notes' git history,** which every change continues: the kit commits a note with its
   record file.
