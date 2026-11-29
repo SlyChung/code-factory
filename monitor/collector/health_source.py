@@ -965,6 +965,19 @@ class HealthSource:
         except Exception:
             return []
 
+    def owner_chores_now(self):
+        """v19: the owner's chores not done, his on Health, through the kit's own reader (bin/floor.owner_chores_at)."""
+        if not self.vault:
+            return []
+        kit_bin = os.path.join(site.KIT, "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        try:
+            import floor
+            return floor.owner_chores_at(self.vault)
+        except Exception:
+            return []
+
     def mcp_now(self):
         """v18.7 (K1.5): the factory's MCP server, from its record of calls through the kit's own reader
         (bin/mcpcalls.health_at): up or down and since when, the last call, calls today by tool. None where the factory
@@ -1292,6 +1305,7 @@ class HealthSource:
         out["floor"] = self.floor_now()
         out["standing"] = self.standing_now()      # v18.4 (K1, A2)
         out["permissions"] = self.permissions_now()   # v18.5 (K4)
+        out["owner_chores"] = self.owner_chores_now()  # v19
         out["mcp"] = self.mcp_now()                   # v18.7 (K1.5)
         out["provisional"] = self.provisional_now()   # v18.5 (K1)
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute

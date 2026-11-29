@@ -42,6 +42,24 @@ class OneReading(unittest.TestCase):
                          "one order each, in the note's spelling, with the record's stage")
 
 
+class OwnState(unittest.TestCase):
+    """The watcher's and the fresh pass's test factories keep the monitor's history inside their own folder: a test that
+    wrote it to the user's ~/.local/state left lanes there that every later run's passes read (found by v19's suites
+    run as an ordinary user)."""
+
+    def test_the_history_is_the_test_s_own(self):
+        import test_fleetwatch as W
+        import test_fleetfresh as FR
+        for module in (W, FR):
+            with self.subTest(module=module.__name__):
+                case = (module.Watch if module is W else module.Fresh)("setUp")
+                case.setUp()
+                self.addCleanup(case.doCleanups)
+                import fleetfresh
+                self.assertTrue(fleetfresh.history_db(case.config()).startswith(case.root + os.sep),
+                                fleetfresh.history_db(case.config()))
+
+
 for _name in [n for n in dir(HO.HeldOrders) if n.startswith("test_")]:
     setattr(OneOrder, _name, None)
 

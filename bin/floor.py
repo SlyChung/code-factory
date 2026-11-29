@@ -701,6 +701,11 @@ RESUME_PROMPT = ("The kit started you to resume %s: it is claimed and has no wor
                  "your inbox is empty.")
 TASK_PROMPT = ("The kit started you for %s and marked it claimed for you. Ground it and dispatch its work orders, each "
                "numbered by `factory order new %s <trade>`; you are stopped once they are out and your inbox is empty.")
+INSTALL_LETTER_PROMPT = ("The kit started you for the letters in your mailbox (%d waiting), the first since the kit "
+                         "installed a release. %d of them predate the install, and the stages of the work orders they "
+                         "report on are already placed by the kit: file each of those in your handled/, and act only on "
+                         "one that still asks something of you. You are stopped once your inbox is empty and nothing "
+                         "you started is unfinished.")
 LETTER_PROMPT = ("The kit started you for a letter it left you: %s (%d waiting in your mailbox). Read and act on each; "
                  "you are stopped once your inbox is empty and nothing you started is unfinished.")
 
@@ -796,8 +801,39 @@ def next_open_task(config, now=None):
         find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work order "
              "(%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere)),
              now, cause={"kind": "elsewhere"})
-    working = [t for _, t, state, goal in tasks if state == "open" and goal == "working"]
+    working = [t for _, t, state, goal in tasks if state == "open" and goal == "working" and kit_hands(config, t)]
     return working[0] if working else None
+
+
+NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
+
+
+def kit_hands(config, task):
+    """v19 (the owner's default): the kit hands out no chore that is not a trade's (a `component: vault` or
+    `component: owner` chore: the vault's own, the owner's), and no task that waits on a task not done."""
+    props = task_props(config, task)
+    if props.get("type") == "chore" and props.get("component") in NOT_A_TRADE:
+        return False
+    import vaultnotes
+    return all(task_props(config, vaultnotes.board_id(w)).get("state") == "done" for w in props.get("waits_for") or [])
+
+
+def owner_chores_at(vault_dir):
+    """v19: the owner's chores not done ({task, state}, by ID), read from the board's notes: Health lists them as his."""
+    import vaultnotes
+    out = []
+    for d, _, files in os.walk(os.path.join(vault_dir, "Board", "Tasks")):
+        for f in files:
+            if not f.endswith(".md"):
+                continue
+            try:
+                with open(os.path.join(d, f), encoding="utf-8") as h:
+                    props = vaultnotes.front_matter(h.read())[0]
+            except (OSError, vaultnotes.Malformed):
+                continue
+            if props.get("type") == "chore" and props.get("component") == "owner" and props.get("state") != "done":
+                out.append({"task": props.get("id") or f[:-3], "state": props.get("state")})
+    return sorted(out, key=lambda c: c["task"])
 
 
 def with_orders(config):
@@ -820,7 +856,8 @@ def to_resume(config, but=None):
     and blocks nothing; once its hold lifts it is here. but: the task under way, left out."""
     have = with_orders(config)
     return [t for _, t, state, goal in board_tasks(config)
-            if state == "claimed" and goal == "working" and t not in have and t != but]
+            if state == "claimed" and goal == "working" and t not in have and t != but
+            and task_props(config, t).get("component") not in NOT_A_TRADE]
 
 
 def grounding_open(config, st):
@@ -942,7 +979,11 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
     if gate_shut():
         return [(orch, "not started: the usage gate is shut")]
     if waiting:
-        start(orch, LETTER_PROMPT % (waiting[0], len(waiting)))
+        # v19: letters older than the install's placing are about stages already placed; the prompt says so
+        placed_at = read(config).get("since") or 0
+        old = [n for n, p in letters_in(os.path.join(config.correspondence, config.mailbox(orch)))
+               if os.path.getmtime(p) < placed_at]
+        start(orch, INSTALL_LETTER_PROMPT % (len(waiting), len(old)) if old else LETTER_PROMPT % (waiting[0], len(waiting)))
         st = {"started_at": now, "letter": waiting[0], "task": grounding_open(config, st)}
         what = "a letter: %s" % waiting[0]
     else:

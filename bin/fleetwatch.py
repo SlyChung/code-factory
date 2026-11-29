@@ -776,8 +776,9 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
     every = w["open_minutes"] * 60.0
+    import floor                                  # v19: never a chore that is not a trade's, nor a task still waiting
     due = sorted(t for t, state, at in (board_tasks(config) if tasks is None else tasks)
-                 if state == "open" and now - at >= every)
+                 if state == "open" and now - at >= every and floor.kit_hands(config, t))
     if not due:
         return []
     last = max([e.get("t") or 0 for e in read_log(config, now) if e.get("kind") == "open"] or [0])

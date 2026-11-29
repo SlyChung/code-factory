@@ -220,6 +220,9 @@
     (doc.permissions || []).forEach(function (p) { out.push({ kind: "permission", tone: p.tone, text: p.text }); });
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
     floorLines(doc.floor, doc.now).forEach(function (l) { out.push({ kind: "floor", tone: l.tone, text: l.text }); });
+    // v19: the owner's chores, his: the kit hands none of them out
+    var mine = (doc.owner_chores || []).map(function (c) { return c.task + " (" + c.state + ")"; });
+    if (mine.length) out.push({ kind: "owner", tone: "amber", text: "your chores: " + mine.join(", ") });
     // v18.7 (K1.5); v19 (K2): after the agents' and the floor's lines, a chat's connector being less urgent than work
     if (doc.mcp) out.push({ kind: "mcp", tone: doc.mcp.tone || "", text: doc.mcp.text });
     if (doc.provisional) out.push({ kind: "provisional", tone: "amber", text: doc.provisional });   // v18.5 (K1)
@@ -247,7 +250,8 @@
   var KIND_LABEL = { stuck: "stuck", compaction: "compactions", idle: "idle compaction", watch: "the watcher",
     issues: "issues", mailbox: "mailboxes", noTokens: "calls without tokens", verdict: "verdict lines", vault: "the vault",
     meter: "the meter", failing: "failing", floor: "the floor", standing: "standing approvals",
-    permission: "permission stops", provisional: "provisional decisions", mcp: "the MCP server" };
+    permission: "permission stops", provisional: "provisional decisions", mcp: "the MCP server",
+    owner: "your chores" };
   function urgent(s) {
     return s.kind === "failing" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
       (s.kind === "meter" && / not counted: /.test(s.text)) || (s.kind === "permission" && s.tone === "red");

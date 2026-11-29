@@ -168,7 +168,7 @@ class AfterInstall(C.Running):
                           "has no Order, Stage and Commit lines the kit can read" % (wo(564), wo(564))])
         resume = [l for l in self.out.splitlines() if "tasks claimed with no work order" in l]
         self.assertEqual(len(resume), 1, self.out)
-        self.assertIn("claimed with no work order: clock-t7, clock-t26 (", resume[0],
+        self.assertIn("claimed with no work order: clock-t26 (", resume[0],
                       "a task whose order the install placed is not one to ground")
         self.assertEqual(self.sent_by_the_kit(), [], "nothing sent about what was placed")
         before = self.stages()
@@ -189,7 +189,12 @@ class AfterInstall(C.Running):
                     alarm=lambda *a: self.fail("an alarm"), poke=lambda s, l: self.pokes.append((s, l)))
         floor.orchestrator_pass(self.config, self.now, running=lambda s: False, lanes={}, **args)
         self.assertEqual(len(starts), 1)
-        self.assertIn("(%d waiting in your mailbox)" % waiting, starts[0][1])
+        self.assertIn("(%d waiting)" % waiting, starts[0][1])
+        # what becomes of the 50: every one predates the install, and every order it reports on is placed already;
+        # the prompt says so, so the orchestrator files each in its handled/ and acts only on one that still asks
+        # something of it. The floor files none of them (below), and starts it once, not once per letter.
+        for words in ("predate the install", "already placed", "file", "still asks"):
+            self.assertIn(words, starts[0][1])
         for k in range(1, 4):              # up and working: never started again, never handed a task while busy
             floor.orchestrator_pass(self.config, self.now + k * 60, running=lambda s: True,
                                     lanes={"conductor": {"last_call": self.now + k * 60 - 5}}, **args)
@@ -202,14 +207,41 @@ class AfterInstall(C.Running):
     def test_7_the_working_goal_goes_on(self):
         import floor
         self.floor_pass(self.now + 60)
-        self.assertEqual(floor.to_resume(self.config), ["clock-t7", "clock-t26"], "claimed, no order: grounded in turn")
+        self.assertEqual(floor.to_resume(self.config), ["clock-t26"], "claimed, no order: grounded")
         self.assertNotIn("clock-t27", floor.to_resume(self.config), "a held task blocks nothing")
         self.assertEqual(floor.task_state(self.config, "clock-t28"), "proposed done", "left to its rulings")
-        self.assertEqual(floor.task_state(self.config, "clock-t40"), "planned", "a planned goal's task is not started")
-        self.assertEqual(floor.next_open_task(self.config, self.now), "clock-t3", "the working goal's open task, next")
+        self.assertEqual(floor.task_state(self.config, "clock-t41"), "planned", "a planned goal's task is not started")
+        self.assertEqual(floor.next_open_task(self.config, self.now), "clock-t3",
+                         "the working goal's open task, next: never the owner's chore ranked before it")
+
+    def test_7_the_owner_s_chores_are_his(self):
+        """The kit never claims or hands out a chore that is not a trade's (the owner's, as the vault's), nor a task that
+        waits on a task not done; such a chore blocks no grounding, and Health lists the owner's open chores as his."""
+        import floor
+        starts = []
+        for box in ("conductor",):                         # the orchestrator has read and filed its letters
+            for n in self.box(box):
+                os.rename(self.P("correspondence/%s/%s" % (box, n)), self.P("correspondence/%s/handled/%s" % (box, n)))
+        args = dict(start=lambda s, p: starts.append((s, p)), stop=lambda s: None, gate_shut=lambda: False,
+                    alarm=lambda *a: None, poke=lambda s, l: self.pokes.append((s, l)))
+        for k in range(4):
+            self.floor_pass(self.now + 60 * k)
+            floor.orchestrator_pass(self.config, self.now + 60 * k + 1, running=lambda s: False, lanes={}, **args)
+        self.assertTrue(starts, "the orchestrator was started for its next grounding")
+        self.assertFalse([p for _, p in starts if "clock-t30" in p or "clock-t31" in p], starts)
+        self.assertEqual((floor.task_state(self.config, "clock-t30"), floor.task_state(self.config, "clock-t31")),
+                         ("open", "held"), "never claimed by the kit")
+        self.assertNotIn("clock-t30", floor.to_resume(self.config))
+        self.assertEqual(floor.owner_chores_at(self.config.vault_dir), [{"task": "clock-t30", "state": "open"},
+                                                                        {"task": "clock-t31", "state": "held"}],
+                         "Health lists them as his")
 
     # ------------------------------------------------------------ (8) the accomplished goal
     def test_8_the_accomplished_goal(self):
+        """Nothing left undone. Its two carried forward:: lines each name a requirement that exists: one on a task that
+        is done and the working goal's (its ID keeps the old goal's prefix: a task's goal is its goal: line alone), one
+        on an open task of a planned goal. The check reports nothing; the floor moves nothing for either line; the open
+        task of the planned goal is counted on Health once and not started."""
         import floor
         import fleetcheck
         import vaultnotes
@@ -219,24 +251,21 @@ class AfterInstall(C.Running):
         self.assertEqual(problems, [])
         self.assertEqual([(c["task"], c["requirement"]) for c in carried],
                          [("clock-t7", "clock-t7-r1"), ("clock-t40", "clock-t40-r1")], "read as written")
-        home = floor.carried_home(self.config)
-        self.assertEqual((home.get("clock-t7"), home.get("clock-t40")), ("clock-g2", "clock-g3"))
-        self.assertEqual(floor.task_state(self.config, "clock-t40"), "planned", "the later goal's task moves nothing")
-        failures = fleetcheck.check_vault(self.config)
-        self.assertEqual([(f["rule"], f["path"]) for f in failures], [("board.accomplished", "Board/Goals/clock-g1.md")],
-                         "the two undone tasks with no line, once, and nothing else")
-        self.assertIn("clock-t10, clock-t9", failures[0]["message"] if "message" in failures[0] else str(failures[0]))
-        self.floor_pass(self.now + 60)                       # that failure stops no pass
-        self.assertIn("clock-t10", floor.left_elsewhere(self.config), "the held task, counted on Health")
-        self.assertNotIn("clock-t10", floor.to_resume(self.config), "and not started")
-        # the vault adds the two lines: the floor treats those tasks as the receiving goal's
-        with open(self.P("vault/Board/Goals/clock-g1.md")) as h:
-            text = h.read()
-        with open(self.P("vault/Board/Goals/clock-g1.md"), "w") as h:
-            h.write(text.replace("\n\n## Tasks", "\ncarried forward:: [[clock-t9]] - after the gauge\n"
-                                                 "carried forward:: [[clock-t10]] - its reading\n\n## Tasks"))
-        self.assertEqual(fleetcheck.check_vault(self.config), [])
-        self.assertEqual(floor.to_resume(self.config), ["clock-t7", "clock-t9", "clock-t26"])
+        for c in carried:
+            with open(floor.task_path(self.config, c["task"])) as h:
+                self.assertIn("^%s" % c["requirement"], h.read(), "the requirement exists")
+        self.assertEqual(fleetcheck.check_vault(self.config), [], "the check reports nothing")
+        self.assertEqual(floor.carried_home(self.config).get("clock-t7"), C.WORKING_GOAL, "its goal: line, not its ID")
+        before = {t: floor.task_state(self.config, t) for t in ("clock-t7", "clock-t40")}
+        for k in range(3):
+            self.floor_pass(self.now + 60 * k)
+            floor.next_open_task(self.config, self.now + 60 * k)
+        self.assertEqual({t: floor.task_state(self.config, t) for t in before}, before, "the floor moves nothing")
+        self.assertEqual(floor.left_elsewhere(self.config), ["clock-t40"])
+        said = [f for f in floor.health(self.config, self.now + 300)["findings"] if "clock-t40" in f.get("what", "")]
+        self.assertEqual(len(said), 1, "counted on Health once")
+        self.assertNotIn("clock-t40", floor.to_resume(self.config) + [floor.next_open_task(self.config, None)],
+                         "not started")
 
     # ------------------------------------------------------------ (9, 13) held orders; the script's letters
     def test_9_held_orders_and_13_the_script_s_letters(self):

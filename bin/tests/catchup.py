@@ -248,13 +248,14 @@ CHATS = ["claude_%s" % n for n in ("alpha", "beta", "gamma", "delta", "sigma", "
 SCRIPT = "claude_nightly"            # a project's own script, signing under a chat-shaped name: no agent, not the owner
 WORKING = 112                        # the working goal's tasks the kit generates, besides the toy's own
 TOP = 566                            # the newest work order's number
+WORKING_GOAL = "relay-g2"            # the working goal: another prefix than its tasks' (the clock's)
 RERUN = "wo-%d" % TOP                # F's order, which the rerun names
 
 
-def note(kind, tid, goal, state, rank, extra="", title=None, waits=()):
-    return ("---\ntype: %s\nid: %s\ngoal: \"[[%s]]\"\ncomponent: store\nwaits_for: [%s]\nrank: %d\nstate: %s\n%s"
+def note(kind, tid, goal, state, rank, extra="", title=None, waits=(), component="store"):
+    return ("---\ntype: %s\nid: %s\ngoal: \"[[%s]]\"\ncomponent: %s\nwaits_for: [%s]\nrank: %d\nstate: %s\n%s"
             "replaces: []\ntags: [%s]\n---\n\n# %s · %s\n\n## Requirements\n\n- %s holds. ^%s-r1\n"
-            % (kind, tid, goal, ", ".join('"[[%s]]"' % w for w in waits), rank, state, extra, kind, tid,
+            % (kind, tid, goal, component, ", ".join('"[[%s]]"' % w for w in waits), rank, state, extra, kind, tid,
                title or "Step %s" % tid, title or tid, tid))
 
 
@@ -308,56 +309,73 @@ class Running(Factory):
                 continue
             src, dest = os.path.join(TOY_VAULT, name), self.P("vault/" + name)
             (shutil.copytree if os.path.isdir(src) else shutil.copyfile)(src, dest)
+        # each goal its own prefix, every task the clock's: a task's goal is its goal: line alone, never its ID
+        os.rename(self.P("vault/Board/Goals/clock-g2.md"), self.P("vault/Board/Goals/%s.md" % WORKING_GOAL))
+        for d, _, files in os.walk(self.P("vault")):
+            for n in files:
+                if n.endswith(".md"):
+                    path = os.path.join(d, n)
+                    with open(path) as h:
+                        text = h.read()
+                    if "clock-g2" in text:
+                        with open(path, "w") as h:
+                            h.write(text.replace("clock-g2", WORKING_GOAL))
         def g(rel):
             with open(self.P("vault/" + rel)) as h:
                 return h.read()
         t5 = g("Board/Tasks/clock-t5.md").replace("2026-10-30-store-clock-t5-job-9-checkpoint-interval",
                                                   "2026-11-22-builders-clock-t5-checkpoint-interval")
         self.vnote("Board/Tasks/clock-t5.md", t5.replace("orders: [job-9]", "orders: [WO-%d]" % 9))
-        # the accomplished goal: four tasks not done; two carried, one naming a later goal's task; two with no line,
-        # one of them held with no order
+        # the accomplished goal: nothing left undone. Its two carried forward:: lines each name a requirement that
+        # exists: one on a task now the working goal's (done; its ID keeps the old goal's prefix), one on an open task
+        # of a planned goal
         g1 = g("Board/Goals/clock-g1.md").replace(
-            "## Tasks\n\n- [[clock-t1]] · [[clock-t2]]",
+            "## Tasks\n",
             "carried forward:: [[clock-t7]]-`r1`, the side-by-side run\n"
-            "carried forward:: [[clock-t40]]-`r1`, waits on the gauge\n\n"
-            "## Tasks\n\n- [[clock-t1]] · [[clock-t2]] · [[clock-t7]] · [[clock-t9]] · [[clock-t10]]")
+            "carried forward:: [[clock-t40]]-`r1`, waits on the gauge\n\n## Tasks\n")
         self.vnote("Board/Goals/clock-g1.md", g1)
-        self.vnote("Board/Tasks/clock-t7.md", note("chore", "clock-t7", "clock-g1", "claimed", 3))
-        self.vnote("Board/Tasks/clock-t9.md", note("chore", "clock-t9", "clock-g1", "claimed", 4))
-        self.vnote("Board/Tasks/clock-t10.md", note("chore", "clock-t10", "clock-g1", "held", 5,
-                                                    extra='holds: ["[[2026-11-20-keeper-clock-t10-the-gauge-reading]]"]\n'))
-        # the working goal: the toy's tasks, the orders in flight, a claimed task with no order, a held task, a task
-        # proposed done by rulings alone, and over a hundred more waiting on them
-        flight = {"clock-t19": 560, "clock-t20": 561, "clock-t21": 562, "clock-t22": 563, "clock-t23": 564, "clock-t24": 565,
-                  "clock-t25": 566}
-        tasks = ["clock-t3", "clock-t4", "clock-t5", "clock-t6"]
+        self.vnote("Board/Tasks/clock-t7.md", note("chore", "clock-t7", WORKING_GOAL, "done", 3))
+        # the working goal: the toy's tasks, the orders in flight, a claimed task with no order, a held one, one
+        # proposed done by rulings alone, the owner's two chores, and over a hundred more waiting on them
+        flight = {"clock-t19": 560, "clock-t20": 561, "clock-t21": 562, "clock-t22": 563, "clock-t23": 564,
+                  "clock-t24": 565, "clock-t25": 566}
+        tasks = ["clock-t3", "clock-t4", "clock-t5", "clock-t6", "clock-t7"]
         for i, (tid, n) in enumerate(sorted(flight.items())):
-            self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, "clock-g2", "claimed", 10 + i,
+            self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, WORKING_GOAL, "claimed", 10 + i,
                                                         extra="orders: [WO-%d]\n" % n))
             tasks.append(tid)
-        self.vnote("Board/Tasks/clock-t26.md", note("chore", "clock-t26", "clock-g2", "claimed", 20))
+        self.vnote("Board/Tasks/clock-t26.md", note("chore", "clock-t26", WORKING_GOAL, "claimed", 20))
         self.vnote("Board/Tasks/clock-t27.md", note(
-            "chore", "clock-t27", "clock-g2", "held", 21, extra='orders: []\nholds: ["[[2026-11-25-conductor-clock-t27-ruling]]"]\n'))
-        self.vnote("Board/Tasks/clock-t28.md", note("chore", "clock-t28", "clock-g2", "proposed done", 22,
+            "chore", "clock-t27", WORKING_GOAL, "held", 21,
+            extra='orders: []\nholds: ["[[2026-11-25-conductor-clock-t27-ruling]]"]\n'))
+        self.vnote("Board/Tasks/clock-t28.md", note("chore", "clock-t28", WORKING_GOAL, "proposed done", 22,
                                                     extra="orders: []\n"))
+        # the owner's chores: open, waiting on a task not done and ranked before the open tasks; and held
+        self.vnote("Board/Tasks/clock-t30.md", note("chore", "clock-t30", WORKING_GOAL, "open", 0, extra="orders: []\n",
+                                                    component="owner", waits=["clock-t20"]))
+        self.vnote("Board/Tasks/clock-t31.md", note(
+            "chore", "clock-t31", WORKING_GOAL, "held", 23, component="owner",
+            extra='orders: []\nholds: ["[[2026-11-26-conductor-clock-t31-the-signing-key]]"]\n'))
+        tasks += ["clock-t30", "clock-t31"]
         tasks += ["clock-t26", "clock-t27", "clock-t28"]
         for k in range(WORKING):
             tid = "clock-t%d" % (100 + k)
-            self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, "clock-g2", "planned", 100 + k,
+            self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, WORKING_GOAL, "planned", 100 + k,
                                                         waits=[sorted(flight)[k % len(flight)]]))
             tasks.append(tid)
-        g2 = g("Board/Goals/clock-g2.md").replace("- [[clock-t3]] · [[clock-t4]] · [[clock-t5]]",
-                                                    "- " + " · ".join("[[%s]]" % t for t in tasks))
-        self.vnote("Board/Goals/clock-g2.md", g2)
+        g2 = g("Board/Goals/%s.md" % WORKING_GOAL).replace("- [[clock-t3]] · [[clock-t4]] · [[clock-t5]]",
+                                                            "- " + " · ".join("[[%s]]" % t for t in tasks))
+        self.vnote("Board/Goals/%s.md" % WORKING_GOAL, g2)
         # the planned goals, one of whose tasks the accomplished goal's line names
-        for gid, after, first in (("clock-g3", "clock-g2", 40), ("clock-g4", "clock-g3", 50)):
-            self.vnote("Board/Goals/%s.md" % gid, g2.replace("clock-g2", gid).replace("state: working", "state: planned")
+        for gid, after, first in (("gauge-g3", WORKING_GOAL, 40), ("gauge-g4", "gauge-g3", 50)):
+            self.vnote("Board/Goals/%s.md" % gid, g2.replace(WORKING_GOAL, gid).replace("state: working", "state: planned")
                        .replace('after: ["[[clock-g1]]"]', 'after: ["[[%s]]"]' % after)
                        .replace("started: 2026-10-21\n", "")
                        .split("## Tasks")[0] + "## Tasks\n\n- " + " · ".join("[[clock-t%d]]" % (first + i) for i in range(3)) + "\n")
             for i in range(3):
                 tid = "clock-t%d" % (first + i)
-                self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, gid, "planned", i + 1))
+                self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, gid, "open" if tid == "clock-t40" else "planned",
+                                                            i + 1))
         subprocess.run(["git", "-C", self.P("vault"), "init", "-q"], check=True)
         subprocess.run(["git", "-C", self.P("vault"), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "-A"],
                        check=True)
@@ -431,9 +449,10 @@ class Running(Factory):
         for i in range(3):
             self.letter("claude_design", "2026-11-2%d-keeper-question-%d.md" % (i, i),
                         [("From", "keeper"), ("To", "claude_design"), ("Asking for", "a decision")], hours_ago=72 + i)
-        # the held task's letter to the vault (clock-t10), and the owner's ruling holding clock-t27
-        self.letter("keeper", "2026-11-20-keeper-clock-t10-the-gauge-reading.md",
-                    [("From", "keeper"), ("To", "keeper"), ("Asking for", "a reply")], hours_ago=200)
+        # the letters holding clock-t27 and the owner's held chore, clock-t31
+        self.letter("owner", "2026-11-26-conductor-clock-t31-the-signing-key.md",
+                    [("From", "conductor"), ("To", "owner"), ("Asking for", "a decision"), ("Task", "clock-t31")],
+                    hours_ago=80)
         self.letter("owner", "2026-11-22-builders-clock-t5-checkpoint-interval.md",
                     [("From", "builders"), ("To", "owner"), ("Asking for", "a decision: the checkpoint interval"),
                      ("Task", "clock-t5")], hours_ago=150)

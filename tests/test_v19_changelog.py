@@ -66,13 +66,23 @@ class TheEntry(unittest.TestCase):
         self.assertEqual(steps, [str(n) for n in range(1, len(steps) + 1)], "one list, numbered in order")
         flat = " ".join(text.split())
         order = ["git -C", "factory apply kit v19", "factory verify", "factory mcp settings", "systemctl disable --now",
-                 "factory down", "factory up", "status", "factory-monitor.sh", "carried forward::",
+                 "factory down", "factory up", "status", "factory-monitor.sh", "factory restart <vault>",
                  "factory standing candidates", "factory mail sweep"]
         at = [flat.find(w) for w in order]
         self.assertNotIn(-1, at, dict(zip(order, at)))
         self.assertEqual(at, sorted(at), "the steps in the order the catch-up proves: %s" % dict(zip(order, at)))
         self.assertNotIn("factory apply settings", flat, "the install writes the settings itself (v18.1)")
         self.assertNotIn("factory monitor restart", flat, "no such command")
+        self.assertNotIn("carried forward::", flat, "the accomplished goal has nothing undone: the vault adds no line")
+        first = " ".join(section("The first day").split())
+        self.assertNotIn("carried forward::", first)
+        self.assertNotIn("not carried", first)
+        self.assertIn("your chores", first, "the owner's chores on Health, his")
+
+    def test_the_owner_s_default(self):
+        text = " ".join(section("Defaults one edit can undo").split())
+        self.assertIn("no chore that is not a trade's", text)
+        self.assertIn("no task that waits on a task not done", text)
 
     def test_the_row(self):
         with open(os.path.join(REPO, "CHANGELOG.md"), encoding="utf-8") as h:

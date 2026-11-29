@@ -75,9 +75,11 @@ upgrading list. No `upgrades/v19.toml`: the catch-up found no agent's file that 
 
 ### What the catch-up test found
 
-A toy factory shaped as the first factory stands on v18 (an accomplished goal with tasks not done, a working goal of
-over a hundred tasks, seven orders in flight, fifty letters waiting for the orchestrator, a project's script writing
-to agents, a hand-installed mailroom, a monitor with its history) runs `factory apply kit v19`, `factory verify`,
+A toy factory shaped as the first factory stands on v18 (an accomplished goal with nothing undone and two
+`carried forward::` lines naming requirements that exist, a carried task whose `goal:` names the working goal while its
+ID keeps the old goal's prefix, a working goal of over a hundred tasks with two of the owner's chores, seven orders in
+flight, fifty letters waiting for the orchestrator, a project's script writing to agents, a hand-installed mailroom, a
+monitor with its history) runs `factory apply kit v19`, `factory verify`,
 `factory down` and `factory up`, then the watcher's first two passes, on real files through the kit's own readers.
 What it found, each fixed with a test that failed first:
 
@@ -89,6 +91,13 @@ What it found, each fixed with a test that failed first:
   call. `[mcp] name` keeps their name, and `factory mcp settings` prints it.
 - **Every trade with a placed order was counted idle with free work on the watcher's first pass,** its session still
   starting. A trade is counted only once its session has made a call since the kit placed its orders.
+- **The kit would have handed the orchestrator the owner's chore** (`component: owner`, `orders: []`), ranked before
+  the working goal's open tasks and waiting on a task not done. It hands out no chore that is not a trade's (the
+  owner's, as the vault's) and no task that waits on a task not done; such a chore blocks no grounding, and Health
+  lists the owner's open chores as his ("your chores").
+- **The orchestrator's first start after the install** was for "a letter it left you", with fifty waiting from before
+  the install. Its prompt now says those predate the install and their orders' stages are already placed, so it files
+  them and acts only on one that still asks something of it.
 
 And, reading the point releases together (K2):
 
@@ -127,6 +136,7 @@ The preflight is no pass: it runs wherever a request is read (as it is filed, at
 | --- | --- | --- |
 | `mcp.name` | the factory's slug: the name the server serves the project under | v19 |
 | the idle count | a trade counted once its session has called since the placing (`floor.idle_pass`) | v19 |
+| what the kit hands out | no chore that is not a trade's (`component: vault` or `owner`: `floor.NOT_A_TRADE`), and no task that waits on a task not done; Health lists the owner's open chores as his | v19, the owner's |
 | Health's order, and holds before stall pokes | as "One loop, one order" and "What the catch-up test found" give them | v19 |
 | `mcp.enabled` | true where an `[mcp]` (or `[mailroom]`) table is, none otherwise | v18.7 |
 | the figures tools' caps | 50 rows and 4096 bytes an answer, 20 a page, 400 points and 8192 bytes a series, 92 days of hourly rows; figures older than 180 s say the monitor is down; a source over 1 s taken again after 30 times its cost, at most 900 s | v18.7 |
@@ -168,8 +178,9 @@ listed files until the window's own time runs out (`ops.update_window_hours`).
   rules allow; the kit sets the board's task states and opens planned tasks where it can read the wait; one upgrade
   letter per release in the walk.
 - **The orchestrator:** it no longer stands. The floor pass starts it fresh, with no handoff note, for the letters
-  waiting in its mailbox and then for each task; it grounds, takes each number from the kit and dispatches; no
-  staging, no holds, no proposing done, no reports.
+  waiting in its mailbox (its first start after the install says those predate it: it files them and acts only on one
+  that still asks) and then for each task; it grounds, takes each number from the kit and dispatches; it is never handed
+  the owner's chores; no staging, no holds, no proposing done, no reports.
 - **The inspector:** the kit asks it for each inspection and every verdict goes to the orchestrator's mailbox; a
   proof's `expect:` is written from the requirement's words; what it files is preflighted.
 - **A trade:** its done letter's typed lines (`Order`, `Stage`, `Commit`); the kit releases its code stage; a hold's
@@ -186,7 +197,8 @@ What the owner will see that is not a fault:
   re-rendered;
 - the orchestrator absent from `factory status` until the floor pass starts it: once for the letters waiting in its
   mailbox, then for each task;
-- `factory check vault` naming the accomplished goal's tasks not done and not carried, once; it stops nothing else;
+- the owner's own chores on Health as his ("your chores"), never handed out by the kit; the open task of a planned
+  goal that the accomplished goal's line names, counted once, not started;
 - held orders on Health (a trade's question to another agent, a rerun waiting on him), and a trade told once of its
   free order;
 - no standing approval until he approves one;
@@ -215,8 +227,7 @@ Each step is one the catch-up test runs, in this order.
 6. Restart the monitor (`tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`) and check:
    Health reads "kit v19 · latest v19 · 0 behind"; the MCP server's line is there; a figure with no history reads
    "none".
-7. Restart the vault for its workers (`factory restart <vault>`); it then adds the `carried forward::` lines
-   `factory check vault` asks for, for the accomplished goal's tasks not done.
+7. Restart the vault for its workers (`factory restart <vault>`).
 8. Last and optional: `factory standing candidates`, and approve the shapes you agree with; `factory mail sweep` and
    `factory mail sweep --old-names` as dry runs, then `--apply` what you agree with.
 
