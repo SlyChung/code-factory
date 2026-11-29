@@ -1,0 +1,118 @@
+# The board's record
+
+> **The board is one record, kept by the kit in the vault's repository, and changed only by `factory board`.** The goal
+> and task notes are rendered from it. This page is read when a command is needed, not at start.
+
+## The record
+
+`Board/record/` in the vault's repository holds one JSON file an item, committed there:
+
+| Part | File | Holds |
+| --- | --- | --- |
+| phase | `phases/phase-<n>.json` | a boundary the owner sets and signs; its order |
+| goal | `goals/<goal>.json` | its note's front matter and body, its requirements |
+| task | `tasks/<goal>/<task>.json` | its note's front matter (`waits_for` is its link to the tasks it comes after, `rank` its priority), its requirements, its log |
+| work order | `orders/wo-<n>.json` | one agent's piece of a task: its status, what it comes after, its links, the requirements it covers, its report |
+| question | `questions/q-<n>.json` | what was asked, by whom, of whom, the answer; the orders it holds |
+| run request | `runs/R-<n>.json` | a run request an order waits on, and its result |
+| gap | `gaps/gap-<n>.json` | what could not be planned: the phase, the level, what is missing, what it holds up |
+| log | `log/<YYYY-MM>.jsonl` | every change: what, who, when |
+
+`board.json` carries the schema version. **A change to one task rewrites no other goal's data.** Every number that
+existed before the record (a task's ID, an order's, a run request's) is kept.
+
+## The notes are rendered
+
+**The kit renders every goal and task note from the record at every change,** at its path and with its block IDs, so
+every link in the vault still resolves. Each note says it is generated, on the line after its front matter. **A
+rendered note is never read back as the source:** the kit, the check, the monitor and the data tools read the record.
+**The fence refuses a hand edit** of a note or the record, by any tool (`BOARD`).
+
+## Status is worked out from links
+
+**A work order waits only on things with a number:** a question, a run request, another order. Its status moves as
+below and no other way:
+
+| From | To | When | Set by |
+| --- | --- | --- | --- |
+| new | held | it comes after an order that is not done | the kit |
+| new | open | it waits on nothing | the kit |
+| open | picked | its agent takes it | `pick` |
+| picked | held | a link is filed against it | `ask`, `run`, `wait` |
+| held | open | every link is resolved | the kit, each pass |
+| picked | reported | the done form is filed | `done` |
+| reported | done | confirmed | `rule` |
+| reported | picked | denied, with notes | `rule` |
+| picked | stuck | the stuck form is filed: nothing can be named | `stuck` |
+| stuck | open | the owner frees it | `free` |
+
+- **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.**
+- **A loop of orders waiting on each other is refused as it is filed,** by name.
+- **An order held longer than `board.held_limit_hours`, and every stuck order, is listed for the owner.**
+- **A denial whose notes run past `board.denial_note_words`** is accepted, with a warning.
+- **A task is done when its last order is done, a goal when its last task is:** the kit works both out. Until v19.2 the
+  record also keeps each task's and goal's state, moved by today's events; Health counts the tasks with at least one
+  order whose two states disagree. A task with no orders keeps the state it was recorded with.
+- **A phase opens and closes only by the owner's `sign`.**
+
+## Until v19.2: the kit keeps the record from what it reads
+
+Agents still work by letters. The kit calls the status commands itself from what it already reads:
+
+| The floor | The order's status |
+| --- | --- |
+| issued | open |
+| unplaced (the install could not read it) | new |
+| tests out, tests returned, code out | picked |
+| tests with the inspector, code done | reported |
+| done accepted | done |
+| withdrawn | withdrawn (out of the task's roll-up) |
+
+A letter owed a reply about an order is a question link; a waiting run request that names it, a run-request link. When
+the letter leaves its mailbox, or the request the queue, the kit resolves the link and the order returns to its stage.
+**A kit write never waits on a vault edit;** one the vault's repository does not take (its index held) is kept and
+tried again, and Health names it after `floor.stall_hours`.
+
+## A ranked job list for every agent
+
+`factory board jobs <agent>` lists the agent's orders in rank, worked out and never stored: in progress first, then
+those it can take, **linked orders before free ones**, by task priority within each, then held, reported, stuck, new;
+each with its status and what it waits on by number. A held linked order lets a free one rise above it. The inspector's
+list also holds every order reported to it.
+
+## One way in
+
+Every change is one command that sets named fields of one item, checks the values, writes atomically and commits that
+change alone; reading is a command too.
+
+| Command | What it does | Whose (`board.may`, by agent type) |
+| --- | --- | --- |
+| `jobs <agent>`, `show <id>` | read | anyone's |
+| `add goal <id> "<title>" [--phase <n>]` | a goal | the vault |
+| `add task <id> <goal> "<title>" [--component <repo>] [--rank <n>] [--chore]` | a task | the vault |
+| `add requirement <task or goal> "<sentence>" [--run-owner]` | a requirement, `<owner>-r<n>` | the vault |
+| `set <id> <field>=<value> ...` | named fields of a goal or task | the vault |
+| `priority <task> <n>` | a task's rank | the vault |
+| `gap add <phase> <level> "<what is missing>" [--holds <id>,...]`, `gap close <gap-n>` | a gap | the vault |
+| `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...]` | a work order, numbered by the kit | the orchestrator |
+| `rule <wo> confirm` or `rule <wo> deny "<notes>"` | the ruling on a reported order | the inspector |
+| `pick`, `done <wo> <commit> [<requirement>=<test> ...]`, `stuck <wo> "<what was tried>"`, `ask <wo> <to> "<question>"`, `run <wo> <R-n>`, `wait <wo> <wo>`, `answer <q-n> "<answer>"`, `result <R-n> "<result>"`, `idle <agent>` | an order's status | the kit, until v19.2 hands them to the agents |
+| `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
+
+- **`set` checks each value and says the fix:** a rank is a whole number, a state one of the states, a wait a task of
+  the board or `setup:<id>`, a goal one of the board's.
+- **A goal to `working`, or a task from `planned` to `open`, is set only while `factory check vault --ready <goal>`
+  reports nothing.**
+- **The fence refuses a command to a type `board.may` does not name.** Where a hook cannot see what a command will do,
+  the command checks it itself, and the CHANGELOG says so.
+
+## When the record cannot be read
+
+**Nothing moves:** the floor pass stops, the notes stay as they were, and Health says which file. A write that died
+half way is undone on the next read, from a journal in the repository's `.git`.
+
+## The conversion
+
+`factory apply kit v19.1`, with the factory down, reads every goal note, task note and floor order into the record,
+renders the notes, and proves the round trip: each rendered note's front matter and requirement lines equal the note it
+replaced. The plan lists every difference. A note it cannot read stops the install before anything is written, by name.
