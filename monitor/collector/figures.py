@@ -33,7 +33,8 @@ def _doc(got):
 
 
 def gather(app, now=None, extra=None):
-    """{taken, snapshot, health, efficiency, board, roadmap, design, routes, <extra>...}, stripped."""
+    """{taken, snapshot, health, efficiency, board, roadmap, design, routes, <extra>..., took}, stripped; took is each
+    source's seconds and all of them together."""
     taken = time.time() if now is None else now
     readers = {
         "snapshot": app.snapshot,
@@ -46,12 +47,18 @@ def gather(app, now=None, extra=None):
     }
     readers.update(extra or {})
     out = {"taken": taken}
+    took = {}
+    start = time.monotonic()
     for name, read in readers.items():
+        began = time.monotonic()
         try:
             out[name] = strip(read())
         except Exception as e:          # one source failing never stops the others; the type only
             sys.stderr.write("figures: %s failed: %s\n" % (name, type(e).__name__))
             out[name] = None
+        took[name] = round(time.monotonic() - began, 3)
+    took["all"] = round(time.monotonic() - start, 3)
+    out["took"] = took                  # the review of #40, item 9: each source's cost, in seconds, every poll
     return out
 
 

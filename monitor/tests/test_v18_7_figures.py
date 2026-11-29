@@ -68,6 +68,19 @@ class Gather(unittest.TestCase):
         self.assertIsNone(got["broken"], "a source that fails is None")
 
 
+class Took(unittest.TestCase):
+    """The review of #40, item 9: each poll says how long each source took, in seconds, so its cost is measured on the
+    factory itself and `status` can say it."""
+
+    def test_each_source_s_time(self):
+        import time as _time
+        got = figures.gather(FakeApp(), now=1.0, extra={"slow": lambda: _time.sleep(0.05) or {}})
+        self.assertEqual(set(got["took"]), {"snapshot", "health", "efficiency", "board", "roadmap", "design", "routes",
+                                            "slow", "all"})
+        self.assertGreaterEqual(got["took"]["slow"], 0.05)
+        self.assertGreaterEqual(got["took"]["all"], got["took"]["slow"])
+
+
 class Write(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="figures-")

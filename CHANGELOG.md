@@ -98,7 +98,10 @@ records it superseded, with the date and the owner's words.
   `efficiency`, `agents`, `mail_flow`, `tasks`, `orders`, `runs` and `times` (how long things take, as a count, a
   median, a ninth decile and the oldest still open, from the kit's own records). Each answer is at most 50 rows and
   4 KB, says when its figures were taken, and when cut says so and names the filter that narrows it. When the monitor
-  is down, a tool says so with the time of the last figures. No figures tool writes.
+  is down, a tool says so with the time of the last figures. No figures tool writes. Each poll records how long
+  each source took (`took`, in seconds). On an invented sample of 4,000 letters and a 3 MB poke log, one poll took
+  0.2 to 0.4 s; on 12,000 letters and 6 MB it took 0.5 to 1.0 s (`monitor/tests/figures_cost.py` measures it), so
+  every source is taken every poll.
 - **Paging (K3.7).** `list_mail`, `vault_list`, `vault_search`, `files_list` and `files_search` answer 20 at a time,
   take `offset`, and `count_only` gives the total alone.
 - **Tools for a design session (K4):** `goal` (one phase's readiness: the check's own result, its open questions, its
