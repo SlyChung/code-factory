@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -455,8 +456,9 @@ class Running(Factory):
             self.put("correspondence/runs/handled/%s.md" % rid, self.request("tanners", "clock-t25", "the suite",
                                                                              wo="566"), 24 * 30 - n)
             self.put("correspondence/runs/handled/%s.verdict.md" % rid,
-                     "**Verdict:** ran, exit 0\n**When:** 2026-11-%02d 10:00\n**By:** owner\n**Fingerprint:** %s\n"
-                     % (1 + n % 27, "f" * 16), 24 * 30 - n)
+                     "**Verdict:** ran, exit 0\n**When:** %s\n**By:** owner\n**Fingerprint:** %s\n**Number:** R-%d\n"
+                     % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.at(24 * 30 - n) + 600)), "f" * 16, n),
+                     24 * 30 - n)
             lines.append({"n": n, "id": rid, "seen": self.at(24 * 30 - n), "batch": None})
         rid = "2026-11-28-tanners-clock-t25-%s-the-rerun" % RERUN
         self.put("correspondence/runs/%s.md" % rid, self.request("tanners", "clock-t25", "the rerun the inspector asked for",

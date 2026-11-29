@@ -682,6 +682,6 @@ Started from `main` after v18.7 merged (N = 7). No feature: a test of the catch-
   the install's settings, the vault's letters, verify's line (items 1 to 4, 18).
 - [x] K1b · Work in flight after the install: placing, the orchestrator, the goals, holds, provisional decisions,
   standing approvals, the permission record, a script's letters (items 5 to 13).
-- [ ] K1c · The MCP server in the owner's order, the watcher's first two passes, the monitor on this shape (14 to 17).
+- [x] K1c · The MCP server in the owner's order, the watcher's first two passes, the monitor on this shape (14 to 17).
 - [ ] K2 · Loose ends across the point releases.
 - [ ] K3 · The CHANGELOG's v19 entry; every suite as kit; the pull request.

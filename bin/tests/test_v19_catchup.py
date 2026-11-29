@@ -7,6 +7,7 @@ files through the real readers (bin/tests/catchup.py builds the factory and the 
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unittest
@@ -406,6 +407,192 @@ class Server(C.Running):
         p = m._project("toys")
         for chat in C.CHATS:
             self.assertTrue(p.may_act_as(chat), "%s may still sign" % chat)
+
+
+class FirstPasses(C.Running):
+    """Items 15 and 16: the watcher's first two passes after the install, every session just started, in the loop's
+    order (fresh, runs, floor with the orchestrator's, mail, open, morning), and a second an hour later."""
+
+    def setUp(self):
+        super().setUp()
+        self.install()
+        C.real_kit_path()
+        os.environ["FACTORY_TOML"] = self.toml
+        self.addCleanup(os.environ.pop, "FACTORY_TOML", None)
+        import factory_config
+        self.config = factory_config.load(self.toml)
+        self.now = __import__("time").time() + 120          # `factory up` a moment after the install
+        self.poked, self.said, self.restarted, self.started = [], [], [], []
+
+    def lanes(self, now):
+        """Every standing session just started: a new context, idle half an hour; the orchestrator not up."""
+        out = {stem: {"context_tokens": 20000, "last_call": now - 1800, "state": "idle", "subs_running": 0}
+               for stem in self.config.agents if stem != "conductor"}
+        if self.started:                                    # started by the floor pass, and at work on its letters
+            out["conductor"] = {"context_tokens": 20000, "last_call": now - 30, "state": "working", "subs_running": 0}
+        return out
+
+    def turn(self, now, starting=()):
+        import fleetwatch
+        import fleetfresh
+        import floor
+        config = self.config
+        lanes = self.lanes(now)
+        poke = lambda stem, line: self.poked.append((stem, line))           # noqa: E731
+        running = lambda stem: stem not in starting and (stem != "conductor" or bool(self.started))  # noqa: E731
+        return {
+            "fresh": fleetfresh.pass_once(config, now, lanes=lanes, say=lambda s, l: self.said.append((s, l)),
+                                          restart=lambda s: self.restarted.append(s), running=running,
+                                          wait_for_note=lambda *a: True, silent=fleetwatch.silent_agents(config, now)),
+            "runs": fleetwatch.runs_pass(config, now),
+            "floor": floor.floor_pass(config, now, poke=poke) + floor.orchestrator_pass(
+                config, now, running=running, start=lambda s, p: self.started.append((s, p)),
+                stop=lambda s: None, lanes=lanes, gate_shut=lambda: False, alarm=lambda *a: self.fail("an alarm"),
+                poke=poke),
+            "mail": fleetwatch.mail_pass(config, now, lanes=lanes, poke=poke, running=running, gate_shut=lambda: False,
+                                         reads=set(), file_letter=lambda *a, **k: self.fail("a report letter: %r" % (a,)),
+                                         alarm_run=lambda *a, **k: self.fail("the alarm ran")),
+            "open": fleetwatch.open_pass(config, now, lanes=lanes, poke=poke, running=running, gate_shut=lambda: False),
+            "morning": fleetwatch.morning_pass(config, now, poke=poke, running=running, gate_shut=lambda: False,
+                                               lanes=lanes),
+        }
+
+    def records(self):
+        with open(self.P("_tools/watch/pokes.jsonl")) as h:
+            return [json.loads(l) for l in h if l.strip()]
+
+    def floor_log(self):
+        import floor
+        try:
+            with open(floor.log_path(self.config)) as h:
+                return [json.loads(l) for l in h if l.strip()]
+        except OSError:
+            return []
+
+    def assert_quiet(self, got, before, floor_before):
+        new = self.records()[before:]
+        self.assertEqual([e for e in new if e.get("kind") in ("poke", "stuck", "probe", "silent", "alarm", "roll_call")],
+                         [], "no poke, no stuck report, no roll call, no alarm")
+        batches = [e["agent"] for e in new if e.get("kind") == "notice_batch"]
+        self.assertEqual(len(batches), len(set(batches)), "at most one notice batch per idle agent")
+        self.assertEqual(self.restarted, [], "no fresh start")
+        self.assertEqual(self.said, [], "no handoff asked for")
+        for name in ("mail", "open"):
+            self.assertEqual([o for o in got[name] if not o[1].startswith("not:")], [], name)
+        import floor
+        self.assertEqual(floor.read(self.config).get("idle_free") or {}, {},
+                         "no trade counted idle with free work while its session starts and reads its orders")
+
+    def test_15_the_first_pass_and_16_the_second_an_hour_later_are_quiet(self):
+        packages = sorted(n for n in os.listdir(self.P("correspondence/assessor")) if not n.endswith(".md"))
+        before, floor_before = len(self.records()), len(self.floor_log())
+        got = self.turn(self.now, starting=C.TRADES)       # the trades' sessions still starting
+        self.assert_quiet(got, before, floor_before)
+        notices = [(s, l) for s, l in self.poked if "notice" in l]
+        self.assertEqual(len(notices), len({s for s, _ in notices}), notices)
+        self.assertEqual([s for s, _ in self.poked if s not in ("weavers", "wright") and "notice" not in _],
+                         [], "no agent poked but weavers' free order (item 9) and the millwright's morning: %s" % self.poked)
+        self.assertEqual(sorted(n for n in os.listdir(self.P("correspondence/assessor")) if not n.endswith(".md")),
+                         packages, "the old package folders left as they are")
+        first = list(self.poked)
+        before, floor_before = len(self.records()), len(self.floor_log())
+        got = self.turn(self.now + 3600)
+        self.assert_quiet(got, before, floor_before)
+        self.assertEqual([p for p in self.poked[len(first):] if "notice" not in p[1]], [],
+                         "nothing new arrived: nothing said")
+
+
+class Monitor(C.Running):
+    """Item 17: the monitor starts on this shape (the collector from the kit's own checkout, with its history and a
+    meter, after the install and the owner's [mcp] table), with no error on any document a page reads: Health reads the
+    kit's release, the figures file is written, and a figure with no history yet reads as none."""
+
+    def setUp(self):
+        super().setUp()
+        self.install()
+        shutil.copytree(os.path.join(C.T.KIT, "monitor", "collector"), os.path.join(self.kit, "monitor", "collector"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(os.path.join(C.T.KIT, "monitor", "static"), os.path.join(self.kit, "monitor", "static"))
+        with open(self.toml, "a") as h:
+            h.write("\n[mcp]\nport = 8799\n")
+
+    def last_day(self):
+        """The History page's first call: the last 24 hours, by the hour."""
+        import datetime
+        import urllib.parse
+        now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+        q = {"from": (now - datetime.timedelta(hours=24)).isoformat(), "to": now.isoformat(), "bin": "60"}
+        return "/api/history?" + urllib.parse.urlencode(q)
+
+    def get(self, port, cookie, path):
+        import http.client
+        hc = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        hc.request("GET", path, headers={"Host": "localhost:%d" % port, "Cookie": cookie})
+        r = hc.getresponse()
+        body = r.read().decode()
+        hc.close()
+        return r.status, body
+
+    def test_17_the_monitor_on_this_shape(self):
+        import http.client
+        import signal
+        import time as _time
+        status = os.path.join(self.tmp, "status")
+        with open(status, "w") as h:
+            h.write("#!/bin/sh\necho '{\"schema\": 1}'\n")
+        os.chmod(status, 0o755)
+        state = os.path.join(self.root, "state")
+        os.makedirs(state, mode=0o700)
+        cmd = [sys.executable, os.path.join(self.kit, "monitor", "collector", "collector.py"), "--port", "0", "--config",
+               self.toml, "--meter", self.P("usage/meter.json"), "--status-cmd", status,
+               "--socket", os.path.join(self.tmp, "s", "mod.sock"), "--history-db", os.path.join(state, "history.sqlite3"),
+               "--poll-interval", "1"]
+        os.makedirs(os.path.join(self.tmp, "s"), mode=0o700)
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=self.root,
+                             env=dict({k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")},
+                                      FACTORY_TOML=self.toml))
+        self.addCleanup(lambda: p.poll() is None and p.kill())
+        first = p.stdout.readline()
+        login = p.stdout.readline()
+        self.assertRegex(login, r"open http://localhost:\d+/login#", first + login + (p.stderr.read() if p.poll() else ""))
+        port, tok = re.fullmatch(r"open http://localhost:(\d+)/login#(\S+)\n", login).groups()
+        port = int(port)
+        hc = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        hc.request("POST", "/api/login", body=json.dumps({"token": tok}), headers={"Host": "localhost:%d" % port})
+        r = hc.getresponse()
+        r.read()
+        cookie = r.getheader("Set-Cookie").split(";", 1)[0]
+        hc.close()
+        docs = {}
+        for path in ("/api/snapshot", "/api/health", "/api/efficiency", "/api/board", "/api/roadmap", "/api/design",
+                     "/api/routes", "/api/here", self.last_day()):
+            code, body = self.get(port, cookie, path)
+            self.assertEqual(code, 200, "%s: %s" % (path, body[:300]))
+            docs[path] = json.loads(body)
+        kit = docs["/api/health"].get("kit") or {}
+        self.assertEqual((kit.get("release"), kit.get("latest"), kit.get("behind")), (self.TARGET, self.TARGET, 0), kit)
+        figures = self.P("_tools/monitor/figures.json")
+        deadline = _time.time() + 60
+        while not os.path.exists(figures) and _time.time() < deadline:
+            _time.sleep(0.5)
+        self.assertTrue(os.path.exists(figures), "the figures file is written")
+        p.send_signal(signal.SIGTERM)
+        err = p.communicate(timeout=30)[1]
+        self.assertNotIn("Traceback", err)
+        self.assertNotIn("failed", err, err[-2000:])
+        # a figure with no history yet reads as none: no error, no zero where nothing was measured
+        C.real_kit_path()
+        sys.path.insert(0, os.path.join(C.T.KIT, "factory_mcp"))
+        import figures_tools as F
+        with open(figures) as h:
+            doc = json.load(h)
+        times = F.times(doc)
+        for row in times["rows"]:
+            if not row.get("count"):
+                self.assertIsNone(row.get("median"), "no median where nothing finished: %s" % row)
+        health = doc.get("health") or {}
+        self.assertIsNone(health.get("mcp"), "no record of calls yet: none, not zero calls")
+        self.assertEqual((health.get("standing") or {}).get("runs_today") or 0, 0)
 
 
 if __name__ == "__main__":

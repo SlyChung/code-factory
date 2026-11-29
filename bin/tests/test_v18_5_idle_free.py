@@ -81,7 +81,10 @@ class ThePass(HO.HeldOrders):
         self.assertNotIn("builders", floor.read(self.config()).get("idle_free") or {})
         with open(floor.log_path(self.config())) as h:
             got = [json.loads(l) for l in h if '"idle_free"' in l]
-        self.assertEqual([(e["trade"], e["from"], e["to"]) for e in got], [("builders", NOW, NOW + 3 * H)], "from the first pass that saw it")
+        # v19 (K1): from the first pass that saw it idle after a call; the floor pass inside first_order_out saw no
+        # lane at all, a session starting, which is no longer counted
+        self.assertEqual([(e["trade"], e["from"], e["to"]) for e in got], [("builders", NOW + H, NOW + 3 * H)],
+                         "from the first pass that saw it")
 
     def test_no_free_order_no_time(self):
         import floor

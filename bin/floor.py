@@ -1508,6 +1508,7 @@ def idle_pass(config, now, lanes=None):
         import fleetfresh
         lanes = fleetfresh.read_lanes(config, now)
     recorded = orders(config)
+    since = read(config).get("since") or 0
     out, ended = [], []
     with Locked(config) as data:
         state = data.setdefault("idle_free", {})
@@ -1516,7 +1517,10 @@ def idle_pass(config, now, lanes=None):
                 continue
             free = free_orders(recorded, stem)
             lane = lanes.get(stem)
-            idle = free and (lane is None or lane.get("state") != "working") and fleetwatch.idle(lane, now)
+            # v19 (K1): a trade whose session has made no call since the kit placed its orders is starting and being
+            # handed them, not idle with free work (a session that never calls is the silence alarm's)
+            called = isinstance((lane or {}).get("last_call"), (int, float)) and lane["last_call"] >= since
+            idle = free and called and lane.get("state") != "working" and fleetwatch.idle(lane, now)
             if idle and stem not in state:
                 state[stem] = {"since": now, "free": free[0]}
                 out.append((stem, "idle with %s" % free[0]))
