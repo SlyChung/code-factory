@@ -89,7 +89,9 @@ records it superseded, with the date and the owner's words.
 - **A new mailbox by one command (K2):** `factory mailbox new`, the owner's (`<name>`, a dry run until `--apply`),
   makes the mailbox and its `handled/`, allows the name to sign (`[mcp] senders`, unless a pattern there already
   does), and prints what the owner tells a new chat. A name taken, or an agent's, is refused. It is never a tool: a
-  session cannot make itself a mailbox.
+  session cannot make itself a mailbox. The running server reads factory.toml again when it changes, so the name may
+  sign at once, without a restart; a factory.toml that no longer reads is refused until it does, never served from
+  the settings it had.
 - **The figures, as small tools (K3).** The collector writes `<tools_dir>/monitor/figures.json` each poll, from its own
   sources, stripped of every letter's body, every request's command, and everything of devices, sign-in and pairing.
   Nine tools read it: `status` (where things stand, under 2 KB; its description says to call it first), `usage`,

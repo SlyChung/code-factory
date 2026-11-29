@@ -630,6 +630,36 @@ class FactoryMode(Mailroom):
             self.assertIn('MCPServer("factory"', h.read())
 
 
+class SendersReadAgain(FactoryMode):
+    """The review of #40, item 8: `factory mailbox new` adds a name to [mcp] senders in factory.toml; the running
+    server reads factory.toml again when it changes, so the new name may sign without a restart. A factory.toml that
+    no longer reads is refused until it does (fails closed), never served from the old settings."""
+
+    def rewrite(self, old, new):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace(old, new))
+        st = os.stat(self.toml)
+        os.utime(self.toml, ns=(st.st_atime_ns, st.st_mtime_ns + 10 ** 9))
+
+    def test_a_name_added_to_senders_may_sign_without_a_restart(self):
+        m = self.load_factory()
+        self.assertNotIn("reviewer", m._project("toyworks").senders)
+        self.rewrite("[mailroom]\n", '[mailroom]\nsenders = ["owner", "claude_*", "reviewer"]\n')
+        self.assertIn("reviewer", m._project("toyworks").senders)
+        self.assertTrue(m._project("toyworks").may_act_as("reviewer"))
+        config = m._FACTORY_CONFIG(m._project("toyworks"))
+        self.assertIn("reviewer", config.mcp["senders"], "the design tools read the same settings")
+
+    def test_a_factory_toml_that_no_longer_reads_is_refused(self):
+        m = self.load_factory()
+        self.rewrite("[mailroom]\n", "[mailroom\n")
+        with self.assertRaises(m.MailError) as got:
+            m._project("toyworks")
+        self.assertIn("factory.toml", str(got.exception))
+
+
 class CallRecord(FactoryMode):
     """v18.7 (K1.5, K5): each call is one line in <tools_dir>/mcp/calls.jsonl: the tool and the time, and for a file
     tool its root and path. Nothing a call asked for or got back."""

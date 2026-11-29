@@ -279,10 +279,32 @@ class MailError(ToolError):
 
 # ---------------------------------------------------------------- helpers
 
+def _mtime(path: Optional[str]) -> Optional[int]:
+    try:
+        return os.stat(path).st_mtime_ns if path else None
+    except OSError:
+        return None
+
+
+# the review of #40, item 8: a factory's settings are read again when its factory.toml changes, so a name
+# `factory mailbox new` adds to [mcp] senders may sign without a restart
+_READ_AT = {name: _mtime(p.factory) for name, p in CONFIG.projects.items() if p.factory}
+
+
 def _project(name: str) -> Project:
     p = CONFIG.projects.get(name)
     if p is None:
         raise MailError(f"unknown project {name!r}; known: {sorted(CONFIG.projects)}")
+    if p.factory and _mtime(p.factory) != _READ_AT.get(name):
+        entry = {"factory": p.factory, "file_roots": {k: str(v) for k, v in p.file_roots.items()}}
+        try:
+            fresh = load_config("", {"projects": {name: entry}}).projects[name]
+        except SystemExit as e:          # fails closed: nothing is served from settings that no longer read
+            raise MailError(f"project {name}: its factory.toml changed and cannot be read now ({e}); "
+                            "nothing is served until it can")
+        CONFIG.projects[name] = p = fresh
+        _FACTORIES.pop(p.factory, None)
+        _READ_AT[name] = _mtime(p.factory)
     return p
 
 

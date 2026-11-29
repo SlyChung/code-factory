@@ -41,7 +41,8 @@ the server. Both tables at once is refused.
   question the caller has not ruled on, 20 at a time and 4 KB at most; an answer, a page and a package each have a
   cap (`design_tools.py`), refused with its number.
 
-A session cannot make itself a mailbox: the owner runs `factory mailbox new <name>`.
+A session cannot make itself a mailbox: the owner runs `factory mailbox new <name>`. The server reads factory.toml
+again when it changes, so the new name may sign at once; a factory.toml that no longer reads is refused until it does.
 
 ## The record
 
