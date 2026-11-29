@@ -884,3 +884,354 @@ def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS):
         elif o["status"] == "held" and now - (o.get("since") or now) > limit_hours * 3600:
             out.append({"order": oid, "agent": o.get("agent"), "why": "held %d h" % ((now - o["since"]) // 3600)})
     return out
+
+
+# ---------------------------------------------------------------- K3: the parts the vault and the owner add
+
+GAP_RE = re.compile(r"^gap-([0-9]+)$")
+
+
+def _note_item(kind, nid, front, title, body_after=""):
+    folder = "Goals" if kind == "goals" else "Tasks"
+    if kind == "tasks":
+        goal = vaultnotes.board_id(front["goal"])
+        rel = "Board/Tasks/%s/%s.md" % (goal, nid)
+    else:
+        rel = "Board/Goals/%s.md" % nid
+    text = front_text(front) + "\n\n# %s · %s\n\n## Requirements\n%s" % (nid, title, body_after)
+    item = _from_note(text, rel, kind)
+    item["note"] = rel
+    del folder
+    return item
+
+
+def add_goal(vault, gid, title, who, now, phase=None):
+    if not vaultnotes.ID_RE.fullmatch(gid or "") or not re.search(r"-g[0-9]+$", gid):
+        raise Refused("add goal: %r is no goal's ID (words and hyphens ending in g<n>, like clock-g1)" % gid)
+    front = {"type": "goal", "id": gid}
+    if phase:
+        front["phase"] = phase
+    front.update({"after": [], "state": "planned", "tags": ["goal"]})
+    with locked(vault):
+        rec = load(vault)
+        check_fields(rec, "goals", {}, {"phase": phase} if phase else {})
+    return add(vault, "goals", _note_item("goals", gid, front, title), who, now)
+
+
+def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind="task", waits_for=()):
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-t[0-9]+", tid or ""):
+        raise Refused("add task: %r is no task's ID (words and hyphens ending in t<n>, like clock-t2)" % tid)
+    front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": component or "",
+             "waits_for": ["[[%s]]" % w for w in waits_for], "rank": str(rank if rank is not None else 0),
+             "state": "planned", "orders": [], "replaces": [], "holds": [], "tags": [kind]}
+    with locked(vault):
+        rec = load(vault)
+        check_fields(rec, "tasks", {}, {k: front[k] for k in ("goal", "rank", "waits_for")})
+    return add(vault, "tasks", _note_item("tasks", tid, front, title), who, now)
+
+
+def add_requirement(vault, owner_id, sentence, who, now, run_owner=False):
+    """A requirement of a task or goal: one testable sentence, `<owner>-r<n>`. -> its ID."""
+    sentence = " ".join((sentence or "").split())
+    if not sentence or "^" in sentence:
+        raise Refused("add requirement: one testable sentence, without ^")
+    with locked(vault):
+        rec = load(vault)
+        kind, item = rec.find(owner_id)
+        if kind not in ("tasks", "goals"):
+            raise Refused("add requirement: %s is no task or goal of the board" % owner_id)
+        item = json.loads(json.dumps(item))
+        used = [int(r["id"].rsplit("-r", 1)[1]) for r in requirements(item) if re.search(r"-r[0-9]+$", r["id"])]
+        rid = "%s-r%d" % (owner_id, max([0] + used) + 1)
+        entry = {"id": rid, "text": sentence, "lines": ["  run:: owner"] if run_owner else []}
+        block = next((b for b in item["body"] if "requirements" in b), None)
+        if block is None:
+            item["body"].insert(len(item["body"]) - 1 if item["body"] and "text" in item["body"][-1] else len(item["body"]),
+                                {"text": ["", "## Requirements", ""]})
+            block = {"requirements": []}
+            item["body"].insert(item["body"].index(next(b for b in item["body"] if b.get("text") == ["", "## Requirements", ""])) + 1, block)
+        at = max([i + 1 for i, r in enumerate(block["requirements"]) if "id" in r] or [0])
+        if at == 0:
+            at = next((i + 1 for i, r in enumerate(block["requirements"]) if r.get("raw", "x").strip() == ""), 0)
+        block["requirements"].insert(at, entry)
+        _save(vault, rec, kind, item, who, now, "add requirement", {"requirement": rid})
+        return rid
+
+
+def phase_id(number):
+    return "phase-%s" % number
+
+
+def add_phase(vault, number, who, now, order=None):
+    if not vaultnotes.PHASE_RE.fullmatch(str(number)):
+        raise Refused("add phase: a number, 0.5 allowed, one decimal at most, not %r" % number)
+    return add(vault, "phases", {"id": phase_id(number), "number": str(number), "order": order if order is not None
+                                 else float(number), "opened": None, "closed": None}, who, now)["id"]
+
+
+def sign(vault, number, what, who, now):
+    """The owner opens or closes a phase. The one way a phase moves."""
+    if what not in ("open", "close"):
+        raise Refused("sign: open or close, not %r" % what)
+    pid = phase_id(number) if not str(number).startswith("phase-") else number
+    day = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%Y-%m-%d")
+    with locked(vault):
+        rec = load(vault)
+        if pid not in rec.phases:
+            raise Refused("sign: %s is no phase of the board (add it: factory board add phase <n>)" % pid)
+        p = dict(rec.phases[pid])
+        if what == "open":
+            if p.get("opened"):
+                raise Refused("sign: %s opened %s already" % (pid, p["opened"]))
+            p["opened"] = day
+        else:
+            if not p.get("opened") or p.get("closed"):
+                raise Refused("sign: %s is %s: only an open phase closes" % (pid, "closed" if p.get("closed") else "not open"))
+            p["closed"] = day
+        p["signed_by"] = who
+        _save(vault, rec, "phases", p, who, now, "sign " + what, {what: day})
+
+
+def gap(vault, args, who, now):
+    """`gap add <phase> <level> <what is missing> [--holds id,...]` or `gap close <gap-n>`. -> the gap's ID."""
+    if args[:1] == ["close"] and len(args) == 2:
+        with locked(vault):
+            rec = load(vault)
+            if args[1] not in rec.gaps:
+                raise Refused("gap close: %s is no gap of the board" % args[1])
+            g = dict(rec.gaps[args[1]], closed=now)
+            _save(vault, rec, "gaps", g, who, now, "gap close", {"closed": now})
+        return args[1]
+    args, holds = _option(args, "--holds")
+    if args[:1] != ["add"] or len(args) != 4:
+        raise Refused("usage: factory board gap add <phase> <level> \"<what is missing>\" [--holds <id>,...] | "
+                      "gap close <gap-n>")
+    with locked(vault):
+        gid = _next(load(vault).gaps, GAP_RE, "gap-")
+    return add(vault, "gaps", {"id": gid, "phase": args[1], "level": args[2], "missing": args[3],
+                               "holds": _names(holds), "closed": None}, who, now)["id"]
+
+
+def idle(vault, agent, who, now):
+    """An agent says it is idle: one line in the record's log."""
+    rel, text = _log_line(vault, now, {"what": "idle", "kind": "agent", "id": agent, "who": who, "fields": {}})
+    with locked(vault):
+        write_files(vault, {rel: text}, "board: idle %s (%s)" % (agent, who))
+
+
+# ---------------------------------------------------------------- K3: `factory board`
+
+USAGE = """usage: factory board <command> ...      (method/board.md)
+  read      jobs <agent> | show <id>
+  vault     add goal <id> "<title>" [--phase <n>] | add task <id> <goal> "<title>" [--component <repo>] [--rank <n>]
+            [--chore] | add requirement <task|goal> "<sentence>" [--run-owner] | set <id> <field>=<value> ... |
+            priority <task> <n> | gap add <phase> <level> "<what is missing>" [--holds <id>,...] | gap close <gap-n>
+  orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...]
+  status    pick <wo> | done <wo> <commit> [<requirement>=<test> ...] | stuck <wo> "<what was tried>" |
+            ask <wo> <to> "<question>" | run <wo> <R-n> | wait <wo> <wo> | rule <wo> confirm|deny ["<notes>"] |
+            answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
+  owner     add phase <n> | sign <phase> open|close | free <wo>"""
+READS = ("jobs", "show")
+
+
+def _option(args, name, flag=False):
+    if name not in args:
+        return args, (False if flag else None)
+    i = args.index(name)
+    if flag:
+        return args[:i] + args[i + 1:], True
+    if i + 1 >= len(args):
+        raise Refused("%s needs a value" % name)
+    return args[:i] + args[i + 2:], args[i + 1]
+
+
+def _names(text):
+    return [n.strip() for n in (text or "").split(",") if n.strip()]
+
+
+def command_name(argv):
+    if not argv:
+        return None
+    if argv[0] == "add" and len(argv) > 1:
+        return "add " + argv[1]
+    return argv[0]
+
+
+def caller(config, cwd=None, env=None):
+    """-> (who, type): the agent whose folder the command runs in, or ("owner", None) in the owner's own shell. A session
+    (CLAUDECODE set) in no agent's folder is refused."""
+    env = os.environ if env is None else env
+    if "CLAUDECODE" not in env:
+        return "owner", None
+    here = os.path.realpath(cwd or os.getcwd())
+    best = None
+    for stem, a in config.agents.items():
+        d = os.path.realpath(config.at_root(a["dir"]))
+        if (here == d or here.startswith(d + os.sep)) and (best is None or len(d) > len(best[1])):
+            best = (stem, d)
+    if best is None:
+        raise Refused("this session is none of this factory's agents: `factory board` writes from an agent's own folder, "
+                      "or from the owner's shell")
+    return best[0], config.agents[best[0]]["type"]
+
+
+def may_run(config, kind, name):
+    if name in READS:
+        return
+    allowed = config.board["may"].get(kind, [])
+    if name not in allowed:
+        raise Refused("`%s` is not the %s's (board.may): the %s may run %s" % (
+            name, kind, kind, ", ".join(allowed) if allowed else "nothing but jobs and show"))
+
+
+def _value(text):
+    return vaultnotes._list(text) if text.strip().startswith("[") else text.strip()
+
+
+def show(rec, nid):
+    kind, item = rec.find(nid)
+    if item is None:
+        raise Refused("%s is no part of the board" % nid)
+    if kind in ("tasks", "goals"):
+        f = item["front"]
+        parts = ["%s · %s · %s" % (nid, f.get("type", kind[:-1]), _title(item))]
+        for key, label in (("state", "state"), ("rank", "rank"), ("phase", "phase"), ("goal", "goal"),
+                           ("component", "component")):
+            if f.get(key):
+                parts.append("%s %s" % (label, vaultnotes.board_id(f[key]) if key == "goal" else f[key]))
+        waits = [vaultnotes.board_id(w) for w in f.get("waits_for") or []]
+        if waits:
+            parts.append("waits for " + ", ".join(waits))
+        orders = sorted(o["id"] for o in task_orders(rec, nid))
+        if orders:
+            parts.append("orders " + ", ".join("%s %s" % (o, rec.orders[o]["status"]) for o in orders))
+        reqs = requirements(item)
+        if reqs:
+            parts.append("requirements " + ", ".join(r["id"] for r in reqs))
+        if kind == "tasks" and rollup(rec, nid):
+            parts.append("worked out: " + rollup(rec, nid))
+        return " · ".join(parts)
+    if kind == "orders":
+        left = unresolved(rec, item)
+        return " · ".join(p for p in [
+            "%s · order of %s for %s" % (nid, item.get("task"), item.get("agent")), item["status"],
+            ("after " + ", ".join(item["after"])) if item.get("after") else "free",
+            ("waits on " + ", ".join(i for _, i in left)) if left else "",
+            ("covers " + ", ".join(item["covers"])) if item.get("covers") else "",
+            ("stage " + item["stage"]) if item.get("stage") else ""] if p)
+    return "%s · %s · %s" % (nid, kind[:-1], json.dumps({k: v for k, v in item.items() if k != "id"}, ensure_ascii=False))
+
+
+def _title(item):
+    for b in item.get("body") or []:
+        for line in b.get("text") or []:
+            m = vaultnotes.TITLE_RE.match(line)
+            if m:
+                return m.group(2)
+    return ""
+
+
+def run(argv, config, who, now, out=print):
+    """One `factory board` command; who: the caller's name. Raises Refused."""
+    vault = config.vault_dir
+    if not exists(vault):
+        raise Refused("the vault has no board record yet: `factory apply kit` converts it")
+    name, a = command_name(argv), list(argv)
+    if name == "show" and len(a) == 2:
+        out(show(load(vault), a[1]))
+    elif name == "jobs" and len(a) == 2:
+        for line in job_lines(load(vault), a[1]):
+            out(line)
+    elif name == "set" and len(a) >= 3:
+        fields = {}
+        for pair in a[2:]:
+            if "=" not in pair:
+                raise Refused("set: each change is field=value, like rank=3 or waits_for=[\"[[clock-t1]]\"]")
+            k, v = pair.split("=", 1)
+            fields[k.strip()] = _value(v)
+        change(vault, a[1], fields, who, now)
+        out("%s: %s (set by %s)" % (a[1], ", ".join("%s %s" % kv for kv in fields.items()), who))
+    elif name == "priority" and len(a) == 3:
+        change(vault, a[1], {"rank": a[2]}, who, now)
+        out("%s: rank %s (set by %s)" % (a[1], a[2], who))
+    elif name == "add goal" and len(a) >= 4:
+        a, phase = _option(a, "--phase")
+        add_goal(vault, a[2], " ".join(a[3:]), who, now, phase=phase)
+        out("%s added by %s" % (a[2], who))
+    elif name == "add task" and len(a) >= 5:
+        a, component = _option(a, "--component")
+        a, rank = _option(a, "--rank")
+        a, chore = _option(a, "--chore", flag=True)
+        add_task(vault, a[2], a[3], " ".join(a[4:]), who, now, component=component, rank=rank,
+                 kind="chore" if chore else "task")
+        out("%s added by %s" % (a[2], who))
+    elif name == "add requirement" and len(a) >= 4:
+        a, run_owner = _option(a, "--run-owner", flag=True)
+        out("%s added by %s" % (add_requirement(vault, a[2], " ".join(a[3:]), who, now, run_owner=run_owner), who))
+    elif name == "add order" and len(a) >= 4:
+        a, after = _option(a, "--after")
+        a, covers = _option(a, "--covers")
+        if len(a) != 4:
+            raise Refused(USAGE)
+        out("%s added by %s" % (add_order(vault, a[2], a[3], now, who=who, after=_names(after), covers=_names(covers)), who))
+    elif name == "add phase" and len(a) == 3:
+        out("%s added by %s" % (add_phase(vault, a[2], who, now), who))
+    elif name == "pick" and len(a) == 2:
+        pick(vault, a[1], who, now)
+        out("%s picked by %s" % (a[1], who))
+    elif name == "done" and len(a) >= 3:
+        tests = dict(p.split("=", 1) for p in a[3:] if "=" in p)
+        report_done(vault, a[1], a[2], tests, who, now)
+        out("%s reported by %s" % (a[1], who))
+    elif name == "stuck" and len(a) >= 3:
+        stuck(vault, a[1], " ".join(a[2:]), who, now)
+        out("%s stuck (%s)" % (a[1], who))
+    elif name == "ask" and len(a) >= 4:
+        out("%s asked; %s held" % (ask(vault, a[1], a[2], " ".join(a[3:]), who, now), a[1]))
+    elif name == "run" and len(a) == 3:
+        file_run(vault, a[1], a[2], who, now)
+        out("%s held on %s" % (a[1], a[2]))
+    elif name == "wait" and len(a) == 3:
+        wait(vault, a[1], a[2], who, now)
+        out("%s held on %s" % (a[1], a[2]))
+    elif name == "rule" and len(a) >= 3:
+        for w in rule(vault, a[1], a[2], " ".join(a[3:]) or None, who, now, note_words=config.board["denial_note_words"]):
+            out("warning: " + w)
+        out("%s %s by %s" % (a[1], "confirmed" if a[2] == "confirm" else "denied", who))
+    elif name == "answer" and len(a) >= 3:
+        answer(vault, a[1], " ".join(a[2:]), who, now)
+        out("%s answered by %s" % (a[1], who))
+    elif name == "result" and len(a) >= 3:
+        result(vault, a[1], " ".join(a[2:]), who, now)
+        out("%s: result recorded" % a[1])
+    elif name == "sign" and len(a) == 3:
+        sign(vault, a[1], a[2], who, now)
+        out("%s: %s, signed by %s" % (a[1], a[2], who))
+    elif name == "free" and len(a) == 2:
+        free(vault, a[1], who, now)
+        out("%s freed by %s" % (a[1], who))
+    elif name == "gap" and len(a) >= 2:
+        out("%s (%s)" % (gap(vault, a[1:], who, now), who))
+    elif name == "idle" and len(a) == 2:
+        idle(vault, a[1], who, now)
+        out("%s idle (%s)" % (a[1], who))
+    else:
+        raise Refused(USAGE)
+
+
+def board_body(argv, ctx):
+    """`factory board`, through the guard every fleet command shares; an agent runs it in its own session."""
+    import fleetlib
+    import time
+    config = fleetlib.config()
+    try:
+        who, kind = caller(config)
+        if who != "owner":
+            may_run(config, kind, command_name(argv) or "")
+        run(argv, config, who, time.time())
+    except (Refused, Unreadable) as problem:
+        fleetlib.refuse(str(problem))
+
+
+def job_lines(rec, agent):
+    return ["%s: no work orders" % agent]          # K4 fills this in

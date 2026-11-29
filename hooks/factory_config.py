@@ -32,6 +32,9 @@ VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decision
 VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
+# v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
+BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "priority", "pick", "done",
+                  "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle")
 DEFAULTS = {
     "layout": {
         "correspondence": "mail",
@@ -173,6 +176,18 @@ DEFAULTS = {
     # stage has not moved in stall_hours gets one poke, then a line on Health (K4); the orchestrator on demand: stopped
     # after orchestrator_idle_minutes idle with nothing left to it, Health told after grounding_hours started and silent
     # (Part B)
+    # v19.1 (K2, K3): the board's record: how long an order may stay held before the owner sees it, how long a
+    # denial's notes run before `rule` warns, and who may run which `factory board` command, by agent type (the kit
+    # moves status; the owner, in their own shell, may run any)
+    "board": {
+        "held_limit_hours": 24,
+        "denial_note_words": 150,
+        "may": {
+            "vault": ["add goal", "add task", "add requirement", "set", "priority", "gap"],
+            "orchestrator": ["add order"],
+            "inspector": ["rule"],
+        },
+    },
     "floor": {
         "enabled": True,
         "stall_hours": 24,
@@ -533,6 +548,24 @@ class Config:
             self.idle_compaction_types[kind] = self.idle_compaction_table(table, "idle_compaction.%s" % kind)
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
+        self.board = self.section(data, "board")             # v19.1 (K3)
+        for key in ("held_limit_hours", "denial_note_words"):
+            v = self.board.get(key)
+            if type(v) is not int or v <= 0:
+                raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))
+        may = dict(DEFAULTS["board"]["may"])
+        given = (data.get("board") or {}).get("may") or {}
+        if not isinstance(given, dict):
+            raise ConfigError("%s: board.may is a table by agent type: [board.may] vault = [\"set\", ...]" % self.path)
+        for kind, names in given.items():
+            if kind not in TYPES:
+                raise ConfigError("%s: board.may.%s: a row is an agent type (%s)" % (self.path, kind, ", ".join(TYPES)))
+            if not isinstance(names, list) or [n for n in names if n not in BOARD_COMMANDS]:
+                raise ConfigError("%s: board.may.%s: a list of board commands (%s); not %s" % (
+                    self.path, kind, ", ".join(BOARD_COMMANDS),
+                    ", ".join(repr(n) for n in (names if isinstance(names, list) else [names]) if n not in BOARD_COMMANDS)))
+            may[kind] = list(names)
+        self.board["may"] = may
         self.floor = self.section(data, "floor")             # v18.2
         if not isinstance(self.floor.get("enabled"), bool):
             raise ConfigError("%s: floor.enabled is true or false" % self.path)
