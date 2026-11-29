@@ -475,12 +475,18 @@ def change(vault, nid, fields, who, now, why=None):
 
 def _save(vault, rec, kind, item, who, now, what, fields, why=None):
     files = {item_rel(kind, item): _dump(item)}
+    replaced = False
+    old_item = getattr(rec, kind).get(item["id"])
+    if kind in ("tasks", "goals") and old_item and item.get("note"):
+        on_disk = _read_text(os.path.join(vault, item["note"]))
+        replaced = on_disk is not None and on_disk != render(old_item)     # a hand edit the fence did not stop
     old = rec.rel.get(item["id"])
     if old and old != item_rel(kind, item):
         files[old] = None
     files.update(_notes_of(kind, item))
     rel, text = _log_line(vault, now, {"what": what, "kind": kind[:-1], "id": item["id"], "who": who,
-                                       "fields": fields, **({"why": why} if why else {})})
+                                       "fields": fields, **({"why": why} if why else {}),
+                                       **({"replaced": "a hand edit of the note"} if replaced else {})})
     files[rel] = text
     write_files(vault, {k: v for k, v in files.items() if v is not None},
                 "board: %s %s %s (%s)" % (what, item["id"], ", ".join(sorted(fields)) if isinstance(fields, dict)
@@ -605,8 +611,9 @@ def _save_many(vault, rec, items, who, now, what, fields=None):
     for kind, item in items:
         files[item_rel(kind, item)] = _dump(item)
         files.update(_notes_of(kind, item))
+    fields = dict(fields or {"status": items[0][1].get("status")})
     rel, text = _log_line(vault, now, {"what": what, "kind": items[0][0][:-1], "id": items[0][1]["id"], "who": who,
-                                       "fields": fields or {"status": items[0][1].get("status")}})
+                                       "fields": fields})
     files[rel] = text
     write_files(vault, files, "board: %s %s (%s)" % (what, ", ".join(i["id"] for _, i in items), who))
 
@@ -1280,3 +1287,184 @@ def job_lines(rec, agent, rules=False):
         n, j["order"], j["status"], j["task"], j["rank"] if j["rank"] < 10 ** 9 else "-",
         "linked" if j["linked"] else "free", (" · waits on " + ", ".join(j["waits"])) if j["waits"] else "")
         for n, j in enumerate(found, 1)]
+
+
+# ---------------------------------------------------------------- K3: the kit keeps the record from what it reads today
+
+STAGE_STATUS = {                    # each floor stage maps to exactly one status (v19.1: one order carries tests and code)
+    "issued": "open", "unplaced": "new", "tests out": "picked", "tests with the inspector": "reported",
+    "tests returned": "picked", "code out": "picked", "code done": "reported", "withdrawn": "withdrawn",
+}
+FLOOR_ONLY = ("number", "trade")    # the floor's names for the record's id and agent
+RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "report", "notes", "rulings", "stuck",
+               "moves")             # the record's own fields of an order; the rest are the floor's
+
+
+def floor_orders(vault):
+    """{number: the floor's order} from the record: the record's order with the floor's names for id and agent."""
+    out = {}
+    top = os.path.join(record_dir(vault), "orders")
+    for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
+        if name.endswith(".json"):
+            o = _read_json(os.path.join(top, name), os.path.join(RECORD, "orders", name))
+            out[o["id"]] = dict(o, number=o["id"], trade=o.get("agent"))
+    return out
+
+
+def _path(frm, to):
+    """The moves from one status to another by the table, shortest first: [(from, to)], or None."""
+    if frm == to:
+        return []
+    seen, queue = {frm}, [(frm, [])]
+    while queue:
+        at, route = queue.pop(0)
+        for (f, t) in MOVES:
+            if f == at and t not in seen:
+                if t == to:
+                    return route + [(f, t)]
+                seen.add(t)
+                queue.append((t, route + [(f, t)]))
+    return None
+
+
+def _kit_links(rec, o, now, made):
+    """The order's hold as a link the kit files: a question for a letter owed a reply, a run request for one waiting.
+    A hold lifted resolves the kit's open links. made: the questions and run requests written with the order."""
+    held = o.get("held")
+    mine = [l for l in o.get("links") or [] if l.get("by") == "kit" and not _resolved(rec, l["kind"], l["id"])]
+    if held:
+        if mine:
+            return
+        if held.get("run") and RUN_RE.match(held["run"]):
+            run = json.loads(json.dumps(rec.runs.get(held["run"]) or {"id": held["run"], "by": o.get("agent"),
+                                                                      "result": None, "orders": []}))
+            run["orders"] = sorted(set(run.get("orders") or []) | {o["id"]})
+            rec.runs[run["id"]] = run
+            made.append(("runs", run))
+            o.setdefault("links", []).append({"kind": "run", "id": run["id"], "by": "kit"})
+        else:
+            qid = _next(rec.questions, QUESTION_RE, "q-")
+            q = {"id": qid, "asked": "a reply to %s" % (held.get("letter") or "a letter"), "by": o.get("agent"),
+                 "to": held.get("who"), "letter": held.get("letter"), "answer": None, "orders": [o["id"]], "at": now}
+            rec.questions[qid] = q
+            made.append(("questions", q))
+            o.setdefault("links", []).append({"kind": "question", "id": qid, "by": "kit"})
+        return
+    for l in mine:
+        if l["kind"] == "question":
+            q = dict(rec.questions[l["id"]], answer="answered: the letter left its mailbox", answered_by="kit",
+                     answered_at=now)
+            rec.questions[q["id"]] = q
+            made.append(("questions", q))
+        elif l["kind"] == "run":
+            r = dict(rec.runs[l["id"]], result="run or withdrawn: it left the queue", result_at=now)
+            rec.runs[r["id"]] = r
+            made.append(("runs", r))
+
+
+def sync_order(rec, o, now):
+    """The order's status from its floor stage and holds, moved by the table (each move logged in `moves`). Done and
+    withdrawn are final. -> the parts written with it."""
+    made = []
+    o.setdefault("status", "new")
+    o.setdefault("since", now)
+    o.setdefault("after", [])
+    o.setdefault("links", [])
+    if o["status"] in ("done", "withdrawn"):
+        return made
+    _kit_links(rec, o, now, made)
+    want = STAGE_STATUS.get(o.get("stage"), o["status"])
+    if want == "withdrawn":
+        o["status"], o["since"] = "withdrawn", now
+        return made
+    if o.get("held") and want in ("picked", "open"):
+        want = "held"
+    route = _path(o["status"], want)
+    if route is None:                     # no move of the table leads there: say so in the order, never guess
+        o.setdefault("moves", []).append({"to": want, "at": now, "by": "kit", "refused": "no move from %s" % o["status"]})
+        return made
+    for f, t in route:
+        o["status"], o["since"] = t, now
+        o.setdefault("moves", []).append({"from": f, "to": t, "at": now, "by": "kit", "how": MOVES[(f, t)]})
+    return made
+
+
+def put_floor_orders(vault, changed, now, who="kit"):
+    """The floor's changed orders into the record, each with its status worked out, committed together."""
+    if not changed:
+        return
+    with locked(vault):
+        rec = load(vault)
+        items = []
+        for number, fo in sorted(changed.items()):
+            old = rec.orders.get(number) or {}
+            o = {k: json.loads(json.dumps(v)) for k, v in old.items() if k in RECORD_ONLY}
+            o.update({k: v for k, v in fo.items() if k not in FLOOR_ONLY})     # a key the floor dropped is dropped
+            o["id"], o["agent"] = number, fo.get("trade", o.get("agent"))
+            items.extend(sync_order(rec, o, now))
+            rec.orders[number] = o
+            items.insert(0, ("orders", o))
+        _save_many(vault, rec, items, who, now, "floor", {"orders": sorted(changed)})
+
+
+def orders_done(vault, task, now, who="kit"):
+    """The task is done (`done accepted`): each of its orders reported is confirmed done."""
+    with locked(vault):
+        rec = load(vault)
+        items = []
+        for o in task_orders(rec, task):
+            if o["status"] == "reported":
+                o = json.loads(json.dumps(o))
+                _move(o, "done", "rule", now)
+                o.setdefault("moves", []).append({"from": "reported", "to": "done", "at": now, "by": who,
+                                                  "how": "rule: done accepted"})
+                items.append(("orders", o))
+        if items:
+            _save_many(vault, rec, items, who, now, "done accepted", {"task": task})
+
+
+def note_texts(vault, top):
+    """[(rel, text)] of the board's notes under Board/<top> ("Goals" or "Tasks"): rendered from the record when the
+    vault has one (a rendered note is never read back as the source), else read from the notes."""
+    if not exists(vault):
+        out = []
+        for rel, _ in notes_in_paths(vault, top):
+            try:
+                out.append((rel, vaultnotes.read_note(os.path.join(vault, rel))))
+            except vaultnotes.Malformed:
+                continue
+        return out
+    rec = load(vault)
+    items = rec.goals if top == "Goals" else rec.tasks
+    return sorted((i["note"], render(i)) for i in items.values())
+
+
+def notes_in_paths(vault, top):
+    out = []
+    for d, dirs, files in os.walk(os.path.join(vault, "Board", top)):
+        dirs.sort()
+        for name in sorted(files):
+            if name.endswith(".md"):
+                out.append((os.path.relpath(os.path.join(d, name), vault), os.path.join(d, name)))
+    return out
+
+
+_CACHE = {}
+
+
+def load_cached(vault):
+    """The record for readers: read again only when the record's log has moved (every write appends to it)."""
+    top = os.path.join(record_dir(vault), "log")
+    try:
+        names = sorted(os.listdir(top))
+        st = os.stat(os.path.join(top, names[-1])) if names else None
+        key = (names[-1] if names else None, st.st_size if st else 0, st.st_mtime_ns if st else 0,
+               os.stat(os.path.join(record_dir(vault), "board.json")).st_mtime_ns)
+    except OSError:
+        key = None
+    hit = _CACHE.get(vault)
+    if key is not None and hit and hit[0] == key and not os.path.exists(_private(vault, "board-journal.json")):
+        return hit[1]
+    rec = load(vault)
+    _CACHE[vault] = (key, rec)
+    return rec

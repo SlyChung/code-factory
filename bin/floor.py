@@ -45,6 +45,17 @@ def log_path(config):
     return os.path.join(folder(config), "floor.jsonl")
 
 
+def _board(config):
+    """v19.1 (K3): the board module when the vault has a record, else None. In a converted vault the work orders live
+    in the record (Board/record/orders/), orders.json keeps the floor's own bookkeeping, and a task's state, orders,
+    holds and log are written to the record and rendered at once."""
+    import board
+    try:
+        return board if board.exists(config.vault_dir) else None
+    except OSError:
+        return None
+
+
 class Locked:
     """The record, read and written under one lock (fcntl.flock on orders.lock)."""
 
@@ -56,14 +67,29 @@ class Locked:
         self.handle = open(os.path.join(folder(self.config), "orders.lock"), "a")
         fcntl.flock(self.handle, fcntl.LOCK_EX)
         self.data = read(self.config)
+        self.board = _board(self.config)
+        self.before = json.loads(json.dumps(self.data["orders"])) if self.board else None
         return self.data
 
     def __exit__(self, kind, value, tb):
         try:
             if kind is None:
+                keep = self.data
+                if self.board:          # v19.1: the orders that changed go to the record, their status worked out
+                    changed = {n: o for n, o in self.data["orders"].items() if self.before.get(n) != o}
+                    pending = dict(self.data.get("orders_pending") or {})
+                    pending.update(changed)
+                    try:
+                        self.board.put_floor_orders(self.config.vault_dir, pending, time.time())
+                        pending = {}
+                    except (self.board.Refused, self.board.Unreadable, OSError):
+                        pass            # the vault's repository did not take it (its index held): kept, tried again
+                    keep = dict(self.data, orders={}, orders_pending=pending)
+                    if not pending:
+                        keep.pop("orders_pending")
                 tmp = record_path(self.config) + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as h:
-                    json.dump(self.data, h, indent=1, sort_keys=True)
+                    json.dump(keep, h, indent=1, sort_keys=True)
                 os.replace(tmp, record_path(self.config))
         finally:
             fcntl.flock(self.handle, fcntl.LOCK_UN)
@@ -71,14 +97,19 @@ class Locked:
 
 
 def read(config):
+    data = {"orders": {}, "next": None}
     try:
         with open(record_path(config), encoding="utf-8") as h:
-            data = json.load(h)
-        if isinstance(data, dict) and isinstance(data.get("orders"), dict):
-            return data
+            found = json.load(h)
+        if isinstance(found, dict) and isinstance(found.get("orders"), dict):
+            data = found
     except (OSError, ValueError):
         pass
-    return {"orders": {}, "next": None}
+    b = _board(config)
+    if b:
+        data["orders"] = b.floor_orders(config.vault_dir)
+        data["orders"].update(json.loads(json.dumps(data.get("orders_pending") or {})))   # not yet committed: newest
+    return data
 
 
 def orders(config):
@@ -746,19 +777,15 @@ def carried_home(config):
     the line's `to`; else the task's own goal when it is another goal's task; else the one goal whose after: names the
     giver). A line that names no receiver carries nothing."""
     import vaultnotes
+    import board
     goals = {}
-    base = os.path.join(config.vault_dir, "Board", "Goals")
-    for d, _, files in os.walk(base):
-        for f in files:
-            if not f.endswith(".md"):
-                continue
-            try:
-                with open(os.path.join(d, f), encoding="utf-8") as h:
-                    props, body = vaultnotes.front_matter(h.read())
-                after = [vaultnotes.board_id(a) for a in props.get("after", [])]
-            except (OSError, vaultnotes.Malformed):
-                continue
-            goals[f[:-3]] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
+    for rel, text in board.note_texts(config.vault_dir, "Goals"):      # v19.1: from the record, once converted
+        try:
+            props, body = vaultnotes.front_matter(text)
+            after = [vaultnotes.board_id(a) for a in props.get("after", [])]
+        except vaultnotes.Malformed:
+            continue
+        goals[os.path.basename(rel)[:-3]] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
     # the review of #39: a line naming another goal's task carries it into that goal, where it already lives
     names = {item["task"] for g in goals.values() for item in g["carried"]}
     task_goal = {}
@@ -779,21 +806,18 @@ def board_tasks(config):
     task is its receiving goal's, and comes before that goal's own tasks."""
     import vaultnotes
     out, goals = [], {}
+    import board
     carried = carried_home(config)
-    base = os.path.join(config.vault_dir, "Board", "Tasks")
-    for d, _, files in os.walk(base):
-        for f in files:
-            if not f.endswith(".md"):
-                continue
-            task = f[:-3]
-            props = task_props(config, task)
-            if props.get("component") == "vault":
-                continue
-            goal = vaultnotes.board_id(props["goal"]) if props.get("goal") else None
-            goal = carried.get(task, goal)
-            if goal not in goals:
-                goals[goal] = goal_state(config, goal) if goal else None
-            out.append((task_rank(props), task, task_state(config, task), goals[goal]))
+    for rel, _ in board.note_texts(config.vault_dir, "Tasks"):        # v19.1: from the record, once converted
+        task = os.path.basename(rel)[:-3]
+        props = task_props(config, task)
+        if props.get("component") == "vault":
+            continue
+        goal = vaultnotes.board_id(props["goal"]) if props.get("goal") else None
+        goal = carried.get(task, goal)
+        if goal not in goals:
+            goals[goal] = goal_state(config, goal) if goal else None
+        out.append((task_rank(props), task, task_state(config, task), goals[goal]))
     return sorted(out, key=lambda r: (r[1] not in carried, r[0], r[1]))
 
 
@@ -826,17 +850,15 @@ def kit_hands(config, task):
 def owner_steps(config):
     """{id: done (a date) or None} of every owner's step in the goals' `setup::` blocks, read as the check reads them."""
     import vaultnotes
+    import board
     out = {}
-    for d, _, files in os.walk(os.path.join(config.vault_dir, "Board", "Goals")):
-        for f in files:
-            if not f.endswith(".md"):
-                continue
-            try:
-                with open(os.path.join(d, f), encoding="utf-8") as h:
-                    props, body = vaultnotes.front_matter(h.read())
-                setup, _ = vaultnotes.parse_setup(body)
-            except (OSError, vaultnotes.Malformed):
-                continue
+    for _, text in board.note_texts(config.vault_dir, "Goals"):
+        try:
+            props, body = vaultnotes.front_matter(text)
+            setup, _ = vaultnotes.parse_setup(body)
+        except vaultnotes.Malformed:
+            continue
+        if True:
             for item in setup or []:
                 if item.get("part") == "owner" and item.get("id"):
                     out[item["id"]] = item.get("done")
@@ -879,18 +901,19 @@ def waiting_open(config):
 def owner_chores_at(vault_dir):
     """v19: the owner's chores not done ({task, state}, by ID), read from the board's notes: Health lists them as his."""
     import vaultnotes
+    import board
     out = []
-    for d, _, files in os.walk(os.path.join(vault_dir, "Board", "Tasks")):
-        for f in files:
-            if not f.endswith(".md"):
-                continue
-            try:
-                with open(os.path.join(d, f), encoding="utf-8") as h:
-                    props = vaultnotes.front_matter(h.read())[0]
-            except (OSError, vaultnotes.Malformed):
-                continue
-            if props.get("type") == "chore" and props.get("component") == "owner" and props.get("state") != "done":
-                out.append({"task": props.get("id") or f[:-3], "state": props.get("state")})
+    try:
+        found = board.note_texts(vault_dir, "Tasks")
+    except board.Unreadable:
+        found = []
+    for rel, text in found:
+        try:
+            props = vaultnotes.front_matter(text)[0]
+        except vaultnotes.Malformed:
+            continue
+        if props.get("type") == "chore" and props.get("component") == "owner" and props.get("state") != "done":
+            out.append({"task": props.get("id") or os.path.basename(rel)[:-3], "state": props.get("state")})
     return sorted(out, key=lambda c: c["task"])
 
 
@@ -1204,7 +1227,12 @@ FLOOR_KEYS = ("state", "orders", "holds")
 
 
 def task_path(config, task):
-    """The task note's path in the vault's board, at any depth below Board/Tasks/, or None."""
+    """The task note's path in the vault's board, at any depth below Board/Tasks/, or None. v19.1: in a converted vault,
+    the note the record renders for the task."""
+    b = _board(config)
+    if b:
+        t = b.load_cached(config.vault_dir).tasks.get(task)
+        return os.path.join(config.vault_dir, t["note"]) if t else None
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         if task + ".md" in files:
@@ -1213,8 +1241,12 @@ def task_path(config, task):
 
 
 def task_props(config, task):
-    """The note's front matter ({} when there is no readable note)."""
+    """The note's front matter ({} when there is no readable note). v19.1: from the record, never the rendered note."""
     import vaultnotes
+    b = _board(config)
+    if b:
+        t = b.load_cached(config.vault_dir).tasks.get(task)
+        return dict(t["front"]) if t else {}
     path = task_path(config, task)
     if not path:
         return {}
@@ -1274,11 +1306,38 @@ def today_mmdd(config, now):
     return datetime.datetime.fromtimestamp(now, tz).strftime("%m-%d")
 
 
+def record_write(config, w, now):
+    """v19.1 (K3): one queued task change, written to the record and its note rendered, at once (never waits on a vault
+    edit). Raises board.Refused or OSError when it cannot be written; the change then stays queued."""
+    import board
+    fields = {}
+    if w.get("state"):
+        fields["state"] = w["state"]
+    if w.get("orders") is not None:
+        fields["orders"] = list(w["orders"])
+    if w.get("holds") is not None:
+        fields["holds"] = list(w["holds"])
+    if w.get("log"):
+        fields["log"] = w["log"]
+    if fields:
+        board.change(config.vault_dir, w["task"], fields, who="kit", now=now)
+
+
 def queue_write(config, task, now, on=None, **change):
     """A change of a task note, queued: written by apply_writes, in order, when the note is clean. v18.5 (K7): a change
-    of state is a `task` line in the log, with its time, and a hold with whom it waits on (on: hold_kinds)."""
-    with Locked(config) as data:
-        data.setdefault("task_writes", []).append(dict(change, task=task, since=now))
+    of state is a `task` line in the log, with its time, and a hold with whom it waits on (on: hold_kinds). v19.1: in a
+    converted vault it is written to the record at once; only one that cannot be written waits in the queue."""
+    b = _board(config)
+    written = False
+    if b and not (read(config).get("task_writes") and any(w["task"] == task for w in read(config)["task_writes"])):
+        try:
+            record_write(config, dict(change, task=task), now)
+            written = True
+        except (b.Refused, b.Unreadable, OSError):
+            written = False
+    if not written:
+        with Locked(config) as data:
+            data.setdefault("task_writes", []).append(dict(change, task=task, since=now))
     if change.get("state"):
         entry = {"kind": "task", "task": task, "state": change["state"], "t": now}
         if on is not None:
@@ -1327,9 +1386,22 @@ def apply_writes(config, now):
     with Locked(config) as data:
         queued = list(data.get("task_writes") or [])
     left, held = [], set()
+    b = _board(config)
     for w in queued:
         if w["task"] in held:                    # an earlier change of this note is still waiting: keep the order
             left.append(w)
+            continue
+        if b:                                    # v19.1: the record takes it at once; no wait on a vault edit
+            try:
+                record_write(config, w, now)
+                out.append((w["task"], w.get("state") or "holds"))
+            except (b.Refused, b.Unreadable, OSError) as problem:
+                left.append(w)
+                held.add(w["task"])
+                if now - w["since"] >= config.floor["stall_hours"] * 3600:
+                    find(config, w["task"], "the kit could not write %s to the board's record for %d h: %s" % (
+                        w["task"], (now - w["since"]) // 3600, str(problem)[:200]), now,
+                        cause={"kind": "write", "task": w["task"]})
             continue
         path = task_path(config, w["task"])
         if not path:
@@ -1454,6 +1526,9 @@ def on_task_verdict(config, name, path, f, now, poke):
             send(config, config.vault_stem, "mark-built.md", "mark-built", task, None,
                  {"vault": config.vault_stem, "verdict": name}, poke)
         queue_write(config, task, now, state="done", holds=[], log="%s done (%s)" % (today_mmdd(config, now), name[:-3]))
+        b = _board(config)
+        if b:                                              # v19.1: its orders reported are confirmed done
+            b.orders_done(config.vault_dir, task, now)
     else:
         queue_write(config, task, now, state="open", log="%s done not accepted: [[%s]]" % (today_mmdd(config, now), name[:-3]))
         with Locked(config) as data:                       # a reopened task may be proposed done again
@@ -1465,6 +1540,10 @@ def on_task_verdict(config, name, path, f, now, poke):
 def goal_state(config, goal):
     """A goal note's state, read from Board/Goals at any depth; None when there is no readable note."""
     import vaultnotes
+    b = _board(config)
+    if b:
+        g = b.load_cached(config.vault_dir).goals.get(goal)
+        return g["front"].get("state") if g else None
     base = os.path.join(config.vault_dir, "Board", "Goals")
     for d, _, files in os.walk(base):
         if goal + ".md" in files:
@@ -1527,7 +1606,9 @@ def held_orders_pass(config, now, owed, waiting):
     for r in waiting:
         key = order_key(r.get("wo"))
         if key:
-            holds.setdefault(key, {"on": "owner", "who": "owner"})
+            number = r.get("number")
+            holds.setdefault(key, dict({"on": "owner", "who": "owner"},
+                                       **({"run": "R-%d" % number} if isinstance(number, int) else {})))
     for o in owed:
         key, box = order_key(o.get("wo")), o.get("box")
         # the review of #39: a hold is a letter the order's trade waits on someone else to answer; never a letter in
@@ -1535,7 +1616,8 @@ def held_orders_pass(config, now, owed, waiting):
         if not key or box == trades.get(key) or work_package(config, box, o.get("name")):
             continue
         kind = "owner" if box == config.owner_mailbox else "agent" if box in roster else "design"
-        holds.setdefault(key, {"on": kind, "who": "owner" if kind == "owner" else box})
+        holds.setdefault(key, {"on": kind, "who": "owner" if kind == "owner" else box,
+                               "letter": (o.get("name") or "")[:-3] or None})
     out, entries = [], []
     with Locked(config) as data:
         for number, o in data["orders"].items():
