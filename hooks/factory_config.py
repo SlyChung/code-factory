@@ -33,7 +33,7 @@ VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
-BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "priority", "pick", "done",
+BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "edit", "priority", "pick", "done",
                   "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle")
 DEFAULTS = {
     "layout": {
@@ -183,7 +183,7 @@ DEFAULTS = {
         "held_limit_hours": 24,
         "denial_note_words": 150,
         "may": {
-            "vault": ["add goal", "add task", "add requirement", "set", "priority", "gap"],
+            "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap"],
             "orchestrator": ["add order"],
             "inspector": ["rule"],
         },

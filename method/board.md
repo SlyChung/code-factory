@@ -92,6 +92,7 @@ change alone; reading is a command too.
 | `add task <id> <goal> "<title>" [--component <repo>] [--rank <n>] [--chore]` | a task | the vault |
 | `add requirement <task or goal> "<sentence>" [--run-owner]` | a requirement, `<owner>-r<n>` | the vault |
 | `set <id> <field>=<value> ...` | named fields of a goal or task | the vault |
+| `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `reviewed::`, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault |
 | `priority <task> <n>` | a task's rank | the vault |
 | `gap add <phase> <level> "<what is missing>" [--holds <id>,...]`, `gap close <gap-n>` | a gap | the vault |
 | `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...]` | a work order, numbered by the kit | the orchestrator |

@@ -107,7 +107,7 @@ page. The worked-out state takes over in v19.2.
 
 - **`board.held_limit_hours = 24`;** for an order the install converts, counted from the install.
 - **`board.denial_note_words = 150`:** over it, `rule` warns and accepts.
-- **`[board.may]`:** the vault `add goal`, `add task`, `add requirement`, `set`, `priority`, `gap`; the orchestrator
+- **`[board.may]`:** the vault `add goal`, `add task`, `add requirement`, `set`, `edit`, `priority`, `gap`; the orchestrator
   `add order`; the inspector `rule`; reading anyone's; the owner, in their own shell, any. A type left out keeps its row.
 - **The layout:** `Board/record/`, one file an item, tasks under their goal's folder, the log by month.
 - **A task's front matter keeps its names in the record:** `waits_for` is its link to the tasks it comes after, `rank`
@@ -116,6 +116,9 @@ page. The worked-out state takes over in v19.2.
   `rule`; `unplaced` maps to `new`; a withdrawn order is `withdrawn`, out of its task's roll-up.
 - **`factory board add order` numbers the order as `factory order new` did** (the floor's issuing); `factory order`
   stays for `place` and `withdraw`.
+- **`factory board edit`, the vault's, changes one body line** of a goal or task, found exactly once: a `setup::`
+  tick, `reviewed::`, `carried forward::`, prose, a requirement's sentence with its block ID kept. The brief's list had
+  no command for a note's body, which the vault edits today by hand.
 - **A hand edit of a rendered note past the fence** is replaced at the next change, and the record's log says so.
 - **Efficiency keeps reading the notes' git history,** which every change continues: the kit commits a note with its
   record file.

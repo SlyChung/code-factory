@@ -484,6 +484,8 @@ def v19_1_board():
     W("v19.1 board: the vault still writes its spec", VAULT, P(v + "/Specs/bell.md"), 0)
     B("v19.1 board: the vault sets a task's field by command", VAULT, "factory board set bell-t7 rank=3", 0)
     B("v19.1 board: and adds a requirement", VAULT, "factory board add requirement bell-t7 'It rings.'", 0)
+    B("v19.1 board: and edits a line of a note", VAULT, "factory board edit bell-t7 'old line' 'new line'", 0)
+    B("v19.1 board: an edit is the vault's", "orchestrator", "factory board edit bell-t7 'old line' 'new line'", 2, "BOARD")
     B("v19.1 board: the orchestrator adds an order", "orchestrator", "factory board add order bell-t7 builders", 0)
     B("v19.1 board: the inspector rules", "inspector", "factory board rule wo-%d confirm" % 3, 0)
     for agent in ("builders", "orchestrator", "vault", "inspector", "millwright"):

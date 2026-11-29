@@ -995,6 +995,45 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False):
         return rid
 
 
+def edit_line(vault, nid, old, new, who, now):
+    """One body line of a goal or task, found exactly once, replaced (new "" removes it; a new line may hold \\n for
+    several). The front matter is `set`'s; the log is the kit's; a requirement keeps its block ID, so every link to it
+    still resolves; the generated line is the kit's."""
+    if not old or "\n" in old:
+        raise Refused("edit: name one whole line of the note, as it reads, to be found once")
+    if GENERATED in (old, new):
+        raise Refused("edit: the generated line is the kit's")
+    with locked(vault):
+        rec = load(vault)
+        kind, item = rec.find(nid)
+        if kind not in ("tasks", "goals"):
+            raise Refused("edit: %s is no goal or task of the board" % nid)
+        text = render(item)
+        head, _, body = text.partition("\n" + GENERATED + "\n")
+        lines = body.split("\n")
+        hits = [i for i, l in enumerate(lines) if l == old]
+        if len(hits) != 1:
+            raise Refused("edit: %r is %s in %s's note" % (old, "not found" if not hits else "found %d times" % len(hits), nid))
+        before = vaultnotes.REQ_LINE_RE.match(old)
+        lines[hits[0]:hits[0] + 1] = new.split("\n") if new else []
+        after = [vaultnotes.REQ_LINE_RE.match(l) for l in (new.split("\n") if new else [])]
+        if before and vaultnotes.REQ_ID_RE.fullmatch(before.group(2)):
+            ids = [m.group(2) for m in after if m]
+            if before.group(2) not in ids:
+                raise Refused("edit: a requirement keeps its block ID (^%s), so every link to it resolves; a new one is "
+                              "`add requirement`" % before.group(2))
+        try:
+            new_item = _from_note(head + "\n" + "\n".join(lines), item["note"], kind)
+        except (vaultnotes.Malformed, StopIteration) as problem:
+            raise Refused("edit: the note would not read after it: %s" % problem)
+        if new_item.get("log", []) != item.get("log", []):
+            raise Refused("edit: the log is the kit's; its lines are written as the work moves")
+        if new_item["front"] != item["front"]:
+            raise Refused("edit: the front matter is `set`'s")
+        new_item = dict(item, body=new_item["body"])
+        return _save(vault, rec, kind, new_item, who, now, "edit", {"line": old[:80]})
+
+
 def phase_id(number):
     return "phase-%s" % number
 
@@ -1062,7 +1101,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md)
   read      jobs <agent> | show <id>
   vault     add goal <id> "<title>" [--phase <n>] | add task <id> <goal> "<title>" [--component <repo>] [--rank <n>]
             [--chore] | add requirement <task|goal> "<sentence>" [--run-owner] | set <id> <field>=<value> ... |
-            priority <task> <n> | gap add <phase> <level> "<what is missing>" [--holds <id>,...] | gap close <gap-n>
+            edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> <level> "<what is missing>" [--holds <id>,...] | gap close <gap-n>
   orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...]
   status    pick <wo> | done <wo> <commit> [<requirement>=<test> ...] | stuck <wo> "<what was tried>" |
             ask <wo> <to> "<question>" | run <wo> <R-n> | wait <wo> <wo> | rule <wo> confirm|deny ["<notes>"] |
@@ -1191,6 +1230,9 @@ def run(argv, config, who, now, out=print):
             ready_gate(config, a[1], fields["state"])
         change(vault, a[1], fields, who, now)
         out("%s: %s (set by %s)" % (a[1], ", ".join("%s %s" % kv for kv in fields.items()), who))
+    elif name == "edit" and len(a) == 4:
+        edit_line(vault, a[1], a[2], a[3], who, now)
+        out("%s: one line edited (by %s)" % (a[1], who))
     elif name == "priority" and len(a) == 3:
         change(vault, a[1], {"rank": a[2]}, who, now)
         out("%s: rank %s (set by %s)" % (a[1], a[2], who))

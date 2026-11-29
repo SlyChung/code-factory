@@ -405,7 +405,7 @@ into it, with the factory down.
 
 ```toml
 [board.may]
-vault = ["add goal", "add task", "add requirement", "set", "priority", "gap"]
+vault = ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap"]
 orchestrator = ["add order"]
 inspector = ["rule"]
 ```

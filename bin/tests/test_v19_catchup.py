@@ -221,10 +221,16 @@ class AfterInstall(C.Running):
         import floor
         self.assertTrue(floor.kit_hands(self.config, "clock-t32"), "its owner's step is ticked")
         path = self.P("vault/Board/Goals/%s.md" % C.WORKING_GOAL)
-        with open(path) as h:
-            text = h.read()
-        with open(path, "w") as h:
-            h.write(text.replace(" · done 2026-11-20", ""))
+        import board
+        if board.exists(self.P("vault")):       # v19.1: the install converted the board; the vault edits it by command
+            line = next(l for l in open(path).read().splitlines() if "· done 2026-11-20" in l)
+            board.edit_line(self.P("vault"), C.WORKING_GOAL, line, line.replace(" · done 2026-11-20", ""), who="keeper",
+                            now=self.now)
+        else:
+            with open(path) as h:
+                text = h.read()
+            with open(path, "w") as h:
+                h.write(text.replace(" · done 2026-11-20", ""))
         self.assertFalse(floor.kit_hands(self.config, "clock-t32"))
         self.assertEqual(floor.next_open_task(self.config, self.now), "clock-t3")
         self.floor_pass(self.now + 60)

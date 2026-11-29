@@ -46,7 +46,8 @@ class Settings(Board):
     def test_the_defaults(self):
         c = self.config()
         self.assertEqual((c.board["held_limit_hours"], c.board["denial_note_words"]), (24, 150))
-        self.assertEqual(c.board["may"]["vault"], ["add goal", "add task", "add requirement", "set", "priority", "gap"])
+        self.assertEqual(c.board["may"]["vault"], ["add goal", "add task", "add requirement", "set", "edit", "priority",
+                                                     "gap"])
         self.assertEqual(c.board["may"]["orchestrator"], ["add order"])
         self.assertEqual(c.board["may"]["inspector"], ["rule"])
 
@@ -144,6 +145,55 @@ class TheFloorAndTheGate(Board):
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertIn("factory check vault --ready clock-g1", r.stderr)
         self.assertEqual(self.board.load(self.vault).goals["clock-g1"]["front"]["state"], "planned")
+
+
+class EditALine(Board):
+    """The vault's body lines (`setup::` ticks, `reviewed::`, `carried forward::`, prose, a requirement's sentence) by
+    `factory board edit <id> "<line>" "<new line>"`: one line found once; the log stays the kit's; a requirement keeps
+    its block ID; the generated line is the kit's."""
+
+    def goal_text(self):
+        return open(os.path.join(self.vault, "Board/Goals/clock-g1.md")).read()
+
+    def test_the_vault_ticks_and_unticks_an_owner_s_step(self):
+        r = self.run_board("edit", "clock-g1", "  - owner: install the fence key · fence-key · done 2026-11-20",
+                           "  - owner: install the fence key · fence-key")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("  - owner: install the fence key · fence-key\n", self.goal_text())
+        self.assertNotIn("done 2026-11-20", self.goal_text())
+        import vaultnotes
+        setup, _ = vaultnotes.parse_setup(vaultnotes.front_matter(self.goal_text())[1])
+        self.assertEqual([i.get("done") for i in setup if i.get("part") == "owner"], [None])
+
+    def test_a_line_not_found_once_is_refused(self):
+        r = self.run_board("edit", "clock-g1", "  - no such line", "x")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("not found", r.stderr)
+        r = self.run_board("edit", "clock-t2", "", "x")
+        self.assertIn("found", r.stderr)
+
+    def test_the_log_and_the_generated_line_are_the_kit_s(self):
+        r = self.run_board("edit", "clock-t2", "- 10-30 held on the owner", "- 10-30 nothing")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("the log is the kit's", r.stderr)
+        r = self.run_board("edit", "clock-t2", self.board.GENERATED, "")
+        self.assertEqual(r.returncode, 2)
+
+    def test_a_requirement_keeps_its_block_id(self):
+        r = self.run_board("edit", "clock-t2", "- The store makes no commit on a tick with no observations. ^clock-t2-r2",
+                           "- The store makes no commit on an empty tick. ^clock-t2-r2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        reqs = {q["id"]: q["text"] for q in self.board.requirements(self.board.load(self.vault).tasks["clock-t2"])}
+        self.assertEqual(reqs["clock-t2-r2"], "The store makes no commit on an empty tick.")
+        r = self.run_board("edit", "clock-t2", "- The store makes no commit on an empty tick. ^clock-t2-r2",
+                           "- The store makes no commit on an empty tick. ^clock-t2-r9")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("block ID", r.stderr)
+
+    def test_edit_is_the_vault_s(self):
+        r = self.run_board("edit", "clock-g1", "reviewed:: 2026-10-19", "reviewed:: 2026-10-20", where="orchestrator")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("`edit` is not the orchestrator's", r.stderr)
 
 
 if __name__ == "__main__":
