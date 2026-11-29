@@ -22,6 +22,7 @@ import re
 import time
 
 HOUR = 3600.0
+SERIES_DAYS = 92          # the review of #40, item 2 (K3.2): hourly rows kept in the figures file, about 13 weeks
 DATE_RE = re.compile(r"^\*\*Date:\*\*\s*(\d{4}-\d\d-\d\d)(?:[ T](\d\d:\d\d)(?::\d\d)?)?\s*([+-]\d\d:?\d\d|Z)?", re.M)
 
 
@@ -178,9 +179,10 @@ def _letters(mail_root):
                 yield "%s/%s" % (box, n), path, head
 
 
-def reply_items(mail_root):
+def reply_items(mail_root, written=None):
     """[{kind, start, end, agent}]: a letter's time to the first letter that answers it (`In reply to:`), agent the one
-    who replied; a letter asking for a reply that nothing answers yet is open (end None), agent the one it is to."""
+    who replied; a letter asking for a reply that nothing answers yet is open (end None), agent the one it is to.
+    written, a list, gains (time, sender, mailbox) for every letter."""
     letters, replies = {}, {}
     for key, path, head in _letters(mail_root):
         fields = dict(FIELD_RE.findall(head))
@@ -188,6 +190,8 @@ def reply_items(mail_root):
         if when is None:
             continue
         letters[key] = (when, fields, key.split("/", 1)[0])
+        if written is not None:
+            written.append((when, fields.get("From") or None, key.split("/", 1)[0]))
         to = fields.get("In reply to", "").strip("` ")
         if to:
             box, _, name = to.partition("/")
@@ -260,6 +264,46 @@ def _task_goals(config):
         return {}
 
 
+def hourly(events, by, since=None, digits=None):
+    """{by, keys, rows}: events [(time, value, {key: value})] summed by the hour (epoch hours) and the values of by;
+    rows [[hour, key index, sum]], keys [[value of each of by]]. Events before since are left out."""
+    sums, index = {}, {}
+    for t, v, group in events:
+        if not isinstance(t, (int, float)) or (since is not None and t < since):
+            continue
+        key = tuple(group.get(b) for b in by)
+        k = index.setdefault(key, len(index))
+        h = int(t // HOUR)
+        sums[(h, k)] = sums.get((h, k), 0) + v
+    rows = [[h, k, round(v, digits) if digits is not None else v] for (h, k), v in sorted(sums.items())]
+    return {"by": list(by), "keys": [list(k) for k in sorted(index, key=index.get)], "rows": rows}
+
+
+def series_of(items, written, log, goals, since):
+    """{figure: hourly rows} of the kit's own records: letters written, first reads, replies, orders entering a stage,
+    requests seen, runs (verdicts), rulings, tasks done."""
+    def done(kind):
+        return [i for i in items if i["kind"] == kind and i["end"] is not None]
+    ag = lambda i: {"agent": i.get("agent"), "goal": i.get("goal")}  # noqa: E731
+    return {
+        "letters": hourly([(t, 1, {"sender": who, "mailbox": box}) for t, who, box in written], ("sender", "mailbox"),
+                          since),
+        "reads": hourly([(i["end"], 1, {"agent": i.get("agent")}) for i in done("letter to first read")], ("agent",),
+                        since),
+        "replies": hourly([(i["end"], 1, {"agent": i.get("agent")}) for i in done("letter to its reply")], ("agent",),
+                          since),
+        "orders": hourly([(i["start"], 1, {"stage": i["kind"][len("order in "):], "trade": i.get("agent"),
+                                           "goal": i.get("goal")}) for i in items if i["kind"].startswith("order in ")],
+                         ("stage", "trade", "goal"), since),
+        "requests": hourly([(i["start"], 1, ag(i)) for i in items if i["kind"] == "request to its run"],
+                           ("agent", "goal"), since),
+        "runs": hourly([(i["end"], 1, ag(i)) for i in done("request to its run")], ("agent", "goal"), since),
+        "rulings": hourly([(i["end"], 1, ag(i)) for i in done("question to its ruling")], ("agent", "goal"), since),
+        "tasks": hourly([(e.get("t"), 1, {"goal": goals.get(e.get("task"))}) for e in log
+                         if e.get("kind") == "task" and e.get("state") == "done"], ("goal",), since),
+    }
+
+
 def groups_of(items, now, key):
     """[stats + {key}] per (kind, key value), each kind's in order of its count; a missing value is None."""
     by = {}
@@ -281,7 +325,8 @@ def collect(config, now=None):
     tools = config.at_root(config.layout["tools_dir"])
     reads = _read_lines(os.path.join(tools, "watch", "reads.jsonl"))
     items += read_items(reads, config.correspondence, {s: config.mailbox(s) for s in config.agents})
-    items += reply_items(config.correspondence)
+    written = []
+    items += reply_items(config.correspondence, written)
     numbers = runnumbers.read(config)
     handled = os.path.join(fleetruns.queue(config), config.layout["handled"])
     verdicts, fields = {}, {}
@@ -320,4 +365,5 @@ def collect(config, now=None):
     except Exception:
         tasks = {}
     return {"spans": spans, "groups": {"agent": groups_of(items, now, "agent"), "goal": groups_of(items, now, "goal")},
-            "tasks": tasks}
+            "tasks": tasks, "tz": config.timezone, "series_days": SERIES_DAYS,
+            "hourly": series_of(items, written, log, goals, now - SERIES_DAYS * 86400.0)}

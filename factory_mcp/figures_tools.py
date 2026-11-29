@@ -9,7 +9,9 @@ time of the last ones. Counts, names and times only.
 import datetime
 import json
 import os
+import re
 import time
+import zoneinfo
 
 MAX_ROWS = 50
 MAX_BYTES = 4096
@@ -38,6 +40,12 @@ DESCRIPTIONS = {
              "to its first read, a letter to its reply, a request to its run, an order in each stage, a question to "
              "its ruling (kind), each also by agent or goal (group_by); or one task's hours by what it waited on "
              "(task).",
+    "series": "One figure over time, as columns: its total in each hour, day or week (bucket) of a period you name "
+              "(period: 48h, 30d, 13w, or 2026-11-01..2026-11-20; the last 13 weeks are kept), in the factory's zone, "
+              "split by one of its groups when asked (by). figure: usage (weighted tokens, by agent, worker, model "
+              "or activity), letters (by sender or mailbox), reads, replies (by agent), orders (entering a stage; by "
+              "stage, trade or goal), requests, runs, rulings (by agent or goal), tasks (done; by goal). At most 400 "
+              "points and 8 KB; past that the smaller groups are summed as other.",
 }
 
 
@@ -51,13 +59,22 @@ def _size(obj):
     return len(json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
 
 
-def answer(doc, rows, narrow, extra=None, limit=MAX_BYTES, now=None):
-    """{taken, [monitor_down], rows, [cut]}: rows cut to MAX_ROWS and to limit bytes; the cut says of how many, how
-    many shown, and which filter narrows it."""
+def _carried(doc, out, sources):
+    """The review of #40, item 9: a slow source is taken less often; when one this answer reads was taken before the
+    rest, as_of says when."""
+    at = [t for t in ((doc.get("as_of") or {}).get(s) for s in sources) if isinstance(t, (int, float))]
+    if at and min(at) < doc["taken"] - 1:
+        out["as_of"] = _iso(min(at))
+
+
+def answer(doc, rows, narrow, extra=None, limit=MAX_BYTES, now=None, sources=()):
+    """{taken, [monitor_down], [as_of], rows, [cut]}: rows cut to MAX_ROWS and to limit bytes; the cut says of how
+    many, how many shown, and which filter narrows it."""
     out = {"taken": _iso(doc["taken"])}
     now = time.time() if now is None else now
     if now - doc["taken"] > STALE:
         out["monitor"] = "down: these are the last figures, taken %s" % out["taken"]
+    _carried(doc, out, sources)
     out.update(extra or {})
     shown = list(rows[:MAX_ROWS])
     while shown and _size(dict(out, rows=shown, cut={"of": len(rows), "shown": len(shown), "narrow": narrow})) > limit:
@@ -65,6 +82,122 @@ def answer(doc, rows, narrow, extra=None, limit=MAX_BYTES, now=None):
     out["rows"] = shown
     if len(shown) < len(rows):
         out["cut"] = {"of": len(rows), "shown": len(shown), "narrow": narrow}
+    return out
+
+
+MAX_POINTS = 400        # the review of #40, item 2 (K3.2): a series' points (buckets times its columns, total included)
+SERIES_BYTES = 8192
+BUCKETS = ("hour", "day", "week")
+DEFAULT_PERIOD = {"hour": "48h", "day": "30d", "week": "13w"}
+PERIOD_RE = re.compile(r"^(\d{1,4})([hdw])$")
+RANGE_RE = re.compile(r"^(\d{4}-\d\d-\d\d)\.\.(\d{4}-\d\d-\d\d)$")
+SERIES = {"usage": "weighted tokens", "letters": "count", "reads": "count", "replies": "count", "orders": "count",
+          "requests": "count", "runs": "count", "rulings": "count", "tasks": "count"}
+
+
+def _hourly_of(doc, figure):
+    if figure == "usage":
+        return doc.get("usage_hourly")
+    return ((doc.get("times") or {}).get("hourly") or {}).get(figure)
+
+
+def _label(hour, bucket, tz):
+    local = datetime.datetime.fromtimestamp(hour * 3600, tz)
+    if bucket == "hour":
+        return local.strftime("%Y-%m-%dT%H")
+    day = local.date()
+    if bucket == "week":
+        day = day - datetime.timedelta(days=day.weekday())
+    return day.isoformat()
+
+
+def _span(period, bucket, taken, tz):
+    """(first hour, last hour) the period covers, in epoch hours."""
+    period = (period or DEFAULT_PERIOD[bucket]).strip()
+    m, r = PERIOD_RE.match(period), RANGE_RE.match(period)
+    if m:
+        n = int(m.group(1)) * {"h": 1, "d": 24, "w": 168}[m.group(2)]
+        last = int(taken // 3600)
+        return last - n, last
+    if r:
+        try:
+            a, b = (datetime.date.fromisoformat(x) for x in r.groups())
+        except ValueError:
+            a = b = None
+        if a and b and a <= b:
+            start = datetime.datetime(a.year, a.month, a.day, tzinfo=tz).timestamp()
+            end = datetime.datetime(b.year, b.month, b.day, tzinfo=tz) + datetime.timedelta(days=1)
+            return int(start // 3600), int(end.timestamp() // 3600) - 1
+    raise ValueError("period is a number and h, d or w (48h, 30d, 13w), or two days: 2026-11-01..2026-11-20")
+
+
+def series(doc, figure="usage", bucket="day", period=None, by=None, now=None):
+    if figure not in SERIES:
+        raise ValueError("figure is one of %s" % ", ".join(SERIES))
+    if bucket not in BUCKETS:
+        raise ValueError("bucket is one of hour, day, week")
+    got = _hourly_of(doc, figure) or {"by": [], "keys": [], "rows": []}
+    groups = [b for b in got.get("by") or []]
+    if by is not None and by not in groups:
+        raise ValueError("%s groups by %s" % (figure, ", ".join(groups) or "nothing here"))
+    zone = (doc.get("times") or {}).get("tz") or "UTC"
+    try:
+        tz = zoneinfo.ZoneInfo(zone)
+    except Exception:
+        tz, zone = datetime.timezone.utc, "UTC"
+    first, last = _span(period, bucket, doc["taken"], tz)
+    labels, where = [], {}
+    for h in range(first, last + 1):
+        lab = _label(h, bucket, tz)
+        if lab not in where:
+            where[lab] = len(labels)
+            labels.append(lab)
+            if len(labels) > MAX_POINTS:
+                break
+    if len(labels) > MAX_POINTS or (by is not None and 2 * len(labels) > MAX_POINTS):
+        raise ValueError("%s by %s over %s is more than %d points: ask for a shorter period or a larger bucket"
+                         % (figure, bucket, period or DEFAULT_PERIOD[bucket], MAX_POINTS))
+    digits = 1 if SERIES[figure] != "count" else None
+    total = [0] * len(labels)
+    cols = {}
+    at = groups.index(by) if by is not None else None
+    keys = got.get("keys") or []
+    for h, k, v in got.get("rows") or []:
+        if not first <= h <= last:
+            continue
+        i = where[_label(h, bucket, tz)]
+        total[i] += v
+        if at is not None:
+            name = str(keys[k][at]) if k < len(keys) and keys[k][at] is not None else "none"
+            cols.setdefault(name, [0] * len(labels))[i] += v
+
+    def tidy(values):
+        return [round(x, digits) if digits is not None else x for x in values]
+    out = {"taken": _iso(doc["taken"])}
+    if (time.time() if now is None else now) - doc["taken"] > STALE:
+        out["monitor"] = "down: these are the last figures, taken %s" % out["taken"]
+    _carried(doc, out, ("usage_hourly",) if figure == "usage" else ("times",))
+    out.update({"figure": figure, "unit": SERIES[figure], "bucket": bucket, "tz": zone, "from": labels[0],
+                "to": labels[-1], "t": labels, "total": tidy(total)})
+    if at is None:
+        return out
+    order = sorted(cols, key=lambda c: -sum(cols[c]))
+    shown = {}
+    for i, c in enumerate(order):
+        rest = order[i + 1:]
+        trial = dict(shown, **{c: tidy(cols[c])})
+        if rest:
+            trial["other"] = tidy([sum(cols[r][j] for r in rest) for j in range(len(labels))])
+        if len(labels) * (1 + len(trial)) > MAX_POINTS or \
+                _size(dict(out, columns=trial, cut={"of": len(order), "shown": len(trial), "narrow": "period"})) > SERIES_BYTES:
+            break
+        shown[c] = tidy(cols[c])
+    rest = order[len(shown):]
+    if rest:
+        shown["other"] = tidy([sum(cols[r][j] for r in rest) for j in range(len(labels))])
+        out["cut"] = {"of": len(order), "shown": len(shown) - 1,
+                      "narrow": "a shorter period or a larger bucket; the smaller groups are summed as other"}
+    out["columns"] = shown
     return out
 
 
@@ -106,7 +239,8 @@ def status(doc, now=None):
         extra["oldest_stuck"] = {k: stuck[0].get(k) for k in ("agent", "since", "pokes")}
     rows = [{"order": o.get("order") or o.get("number"), "task": o.get("task"), "stage": o.get("stage"),
              "waits_on": o.get("waits_on")} for o in _orders(doc) if o.get("stage") not in ("code done", "withdrawn")]
-    return answer(doc, rows, "orders(stage=..., trade=...)", extra, limit=STATUS_BYTES, now=now)
+    return answer(doc, rows, "orders(stage=..., trade=...)", extra, limit=STATUS_BYTES, now=now,
+                  sources=("snapshot", "efficiency", "board", "health"))
 
 
 def usage(doc, group_by="agent", now=None):
@@ -148,7 +282,8 @@ def usage(doc, group_by="agent", now=None):
         raise ValueError("group_by is one of agent, worker, day, model, activity, phase, release")
     u = snap.get("usage") or {}
     return answer(doc, rows, "usage(group_by=...)", {"week": {"used_pct": u.get("used_pct"), "target_pct": u.get(
-        "target_pct"), "week_start": u.get("week_start"), "resets": u.get("reset_at")}}, now=now)
+        "target_pct"), "week_start": u.get("week_start"), "resets": u.get("reset_at")}}, now=now,
+        sources=("efficiency", "snapshot"))
 
 
 def efficiency(doc, group_by="agent", now=None):
@@ -171,7 +306,7 @@ def efficiency(doc, group_by="agent", now=None):
         raise ValueError("group_by is one of agent, phase, release")
     head = eff.get("headline") or {}
     return answer(doc, rows, "efficiency(group_by=...)", {"this_week": head.get("this"), "change": head.get("change")},
-                  now=now)
+                  now=now, sources=("efficiency",))
 
 
 def agents(doc, agent=None, now=None):
@@ -186,7 +321,7 @@ def agents(doc, agent=None, now=None):
                      "last": a.get("last_update"), "model": a.get("model"), "context_pct": a.get("context_pct"),
                      "task": (a.get("task") or {}).get("title"), "compactions": e.get("compactions"),
                      "fresh": e.get("fresh")})
-    return answer(doc, rows, "agents(agent=...)", now=now)
+    return answer(doc, rows, "agents(agent=...)", now=now, sources=("snapshot", "efficiency"))
 
 
 def mail_flow(doc, mailbox=None, now=None):
@@ -198,7 +333,8 @@ def mail_flow(doc, mailbox=None, now=None):
     for e in edges:
         waiting[e.get("to")] = waiting.get(e.get("to"), 0) + (e.get("unread") or 0)
     return answer(doc, rows, "mail_flow(mailbox=...)", {"unread_by_mailbox": {k: v for k, v in waiting.items() if v},
-                                                        "replies_owed": sum(e.get("owed") or 0 for e in edges)}, now=now)
+                                                        "replies_owed": sum(e.get("owed") or 0 for e in edges)},
+                  now=now, sources=("snapshot",))
 
 
 def tasks(doc, state=None, goal=None, now=None):
@@ -215,7 +351,8 @@ def tasks(doc, state=None, goal=None, now=None):
                      "rank": t.get("rank"), "waits_for": t.get("waits_for"), "holds": len(t.get("holds") or []),
                      "carried_from": t.get("carried_from")})
     return answer(doc, rows, "tasks(state=..., goal=...)", {"by_state": counts(found, "state"),
-                                                             "summary": board.get("summary")}, now=now)
+                                                             "summary": board.get("summary")},
+                  now=now, sources=("board",))
 
 
 def _orders(doc):
@@ -235,7 +372,8 @@ def orders(doc, stage=None, trade=None, now=None):
     floor = (doc.get("health") or {}).get("floor") or {}
     return answer(doc, rows, "orders(stage=..., trade=...)", {"by_stage": counts(found, "stage"),
                                                               "stalled": len(floor.get("stuck") or []),
-                                                              "held": len(floor.get("held") or [])}, now=now)
+                                                              "held": len(floor.get("held") or [])},
+                  now=now, sources=("board", "health"))
 
 
 def runs(doc, state=None, now=None):
@@ -248,26 +386,27 @@ def runs(doc, state=None, now=None):
              "state": r["state"], "kind": r["kind"], "verdict": r.get("verdict"), "date": r.get("date")}
             for r in found if not state or r["state"] == state]
     return answer(doc, rows, "runs(state=...)", {"by_state": counts(found, "state"), "by_kind": counts(found, "kind"),
-                                                  "queue": board.get("queue_counts")}, now=now)
+                                                  "queue": board.get("queue_counts")}, now=now, sources=("board",))
 
 
 def times(doc, kind=None, task=None, group_by=None, now=None):
     got = doc.get("times") or {}
     if task:
         one = (got.get("tasks") or {}).get(task)
-        return answer(doc, [dict(one, task=task)] if one else [], "times(kind=...)", now=now)
+        return answer(doc, [dict(one, task=task)] if one else [], "times(kind=...)", now=now, sources=("times",))
     if group_by is not None:
         if group_by not in ("agent", "goal"):
             raise ValueError("group_by is one of agent, goal")
         rows = [dict(r) for r in (got.get("groups") or {}).get(group_by) or [] if not kind or r.get("kind") == kind]
-        return answer(doc, rows, "times(kind=..., group_by=%s)" % group_by, now=now)
+        return answer(doc, rows, "times(kind=..., group_by=%s)" % group_by, now=now, sources=("times",))
     rows = [dict(r) for r in got.get("spans") or [] if not kind or r.get("kind") == kind]
     return answer(doc, rows, "times(kind=...) or times(task=...)", {"kinds": sorted({r.get("kind") for r in
-                                                                                       got.get("spans") or []})}, now=now)
+                                                                                       got.get("spans") or []})},
+                  now=now, sources=("times",))
 
 
 TOOLS = {"status": status, "usage": usage, "efficiency": efficiency, "agents": agents, "mail_flow": mail_flow,
-         "tasks": tasks, "orders": orders, "runs": runs, "times": times}
+         "tasks": tasks, "orders": orders, "runs": runs, "times": times, "series": series}
 
 
 def answer_from(path, name, now=None, **filters):

@@ -669,6 +669,7 @@ superseded).
   `down`, `status`, `verify`), one copy of each rule, a record of calls, the Health line.
 - [x] K2 · `factory mailbox new`.
 - [x] K3 · The factory's figures as nine small tools, from the collector's figures file; paging on the list and search tools.
+- [x] K3.2 · `series`: every figure by the hour, day or week over a named period, as columns (the review of #40).
 - [x] K4 · Tools for a design session: `goal`, `plan`, `questions`, `rule`, `propose`; the ruling form.
 - [x] K5 · The file tools stay, and are counted.
 - [x] Release: the CHANGELOG's v18.7 entry, `upgrades/v18.7.toml`, `factory.toml.md` `[mcp]`, the pages renamed.

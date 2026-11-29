@@ -53,6 +53,9 @@ class FiguresTools(unittest.TestCase):
             with self.subTest(tool=name):
                 got = self.call(name)
                 self.assertIn("taken", got)
+                if name == "series":            # columns, not rows: its own caps (the review of #40, item 2)
+                    self.assertLessEqual(len(json.dumps(got, separators=(",", ":"))), self.F.SERIES_BYTES)
+                    continue
                 self.assertLessEqual(len(got["rows"]), self.F.MAX_ROWS)
                 self.assertLessEqual(len(json.dumps(got, separators=(",", ":"))), self.F.MAX_BYTES + 200)
                 self.assertNotIn("monitor", got, "fresh figures: the monitor is up")
@@ -149,6 +152,85 @@ class FiguresTools(unittest.TestCase):
         for kind in ("a letter to its reply", "agent", "goal"):
             self.assertIn(kind, " ".join(text.split()))
 
+    # ------------------------------------------------------------------ the review of #40, item 2 (K3.2)
+    def series_doc(self, taken, usage_rows=None, letters_rows=None, runs_rows=None, keys=None):
+        H = 3600
+        return dict(self.doc, taken=taken, usage_hourly={"by": ["agent", "worker", "model", "activity"],
+                                                         "keys": keys or [["builders", None, "m", "code"],
+                                                                          ["keeper", None, "m", "mail"]],
+                                                         "rows": usage_rows or []},
+                    times={"tz": "Europe/Paris", "series_days": 92,
+                           "spans": [{"kind": "request to its run", "count": sum(r[2] for r in runs_rows or []),
+                                      "open": 0}],
+                           "hourly": {"letters": {"by": ["sender", "mailbox"], "keys": [["keeper", "builders"]],
+                                                  "rows": letters_rows or []},
+                                      "runs": {"by": ["agent", "goal"], "keys": [["builders", "clock-g1"]],
+                                               "rows": runs_rows or []}}})
+
+    def test_series_by_day_in_the_factory_s_zone(self):
+        import datetime
+        taken = datetime.datetime(2026, 11, 22, 12, 0, tzinfo=datetime.timezone.utc).timestamp()
+        late = int(datetime.datetime(2026, 11, 20, 23, 30, tzinfo=datetime.timezone.utc).timestamp() // 3600)
+        doc = self.series_doc(taken, letters_rows=[[late, 0, 2], [late - 12, 0, 1]])
+        got = self.F.series(doc, "letters", bucket="day", period="3d", now=taken)
+        self.assertEqual(got["t"], ["2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22"])
+        self.assertEqual(got["total"], [0, 1, 2, 0], "23:30 UTC is the next day in Paris")
+        self.assertEqual((got["unit"], got["tz"]), ("count", "Europe/Paris"))
+        week = self.F.series(doc, "letters", bucket="week", period="2w", now=taken)
+        self.assertEqual(week["t"][-1], "2026-11-16", "a week is named by its Monday")
+
+    def test_a_series_sums_to_the_plain_figure(self):
+        import datetime
+        taken = datetime.datetime(2026, 11, 22, 12, 0, tzinfo=datetime.timezone.utc).timestamp()
+        h = int(taken // 3600)
+        doc = self.series_doc(taken, usage_rows=[[h - 30, 0, 5.5], [h - 2, 0, 4.5], [h - 50, 1, 3.0]],
+                              runs_rows=[[h - 5, 0, 1], [h - 70, 0, 2]])
+        doc["efficiency"] = dict(doc["efficiency"], agents=[{"agent": "builders", "weighted": 10.0},
+                                                             {"agent": "keeper", "weighted": 3.0}])
+        got = self.F.series(doc, "usage", bucket="day", period="13w", by="agent", now=taken)
+        plain = {r["agent"]: r["weighted"] for r in self.F.usage(doc, group_by="agent")["rows"]}
+        self.assertEqual({k: sum(v) for k, v in got["columns"].items()}, plain)
+        self.assertEqual(sum(got["total"]), sum(plain.values()))
+        runs = self.F.series(doc, "runs", bucket="week", period="13w", now=taken)
+        self.assertEqual(sum(runs["total"]), self.F.times(doc, kind="request to its run")["rows"][0]["count"])
+
+    def test_series_caps(self):
+        import datetime
+        taken = datetime.datetime(2026, 11, 22, 12, 0, tzinfo=datetime.timezone.utc).timestamp()
+        h = int(taken // 3600)
+        with self.assertRaises(ValueError) as got:
+            self.F.series(self.series_doc(taken), "usage", bucket="hour", period="30d", now=taken)
+        self.assertIn("400", str(got.exception))
+        keys = [["agent%02d" % i, None, "m", "code"] for i in range(40)]
+        rows = [[h - d * 24, i, 1.0 + i] for i in range(40) for d in range(60)]
+        doc = self.series_doc(taken, usage_rows=rows, keys=keys)
+        got = self.F.series(doc, "usage", bucket="day", period="60d", by="agent", now=taken)
+        points = len(got["t"]) * (1 + len(got["columns"]))
+        self.assertLessEqual(points, self.F.MAX_POINTS)
+        self.assertLessEqual(len(json.dumps(got, separators=(",", ":"))), self.F.SERIES_BYTES)
+        self.assertIn("other", got["columns"])
+        self.assertEqual(got["cut"]["of"], 40)
+        self.assertAlmostEqual(sum(sum(v) for v in got["columns"].values()), sum(got["total"]), places=3)
+        self.assertAlmostEqual(sum(got["total"]), sum(r[2] for r in rows), places=3)
+
+    def test_series_refusals(self):
+        doc = self.series_doc(time.time())
+        for kwargs in ({"figure": "weather"}, {"figure": "usage", "bucket": "minute"},
+                       {"figure": "usage", "by": "colour"}, {"figure": "usage", "period": "a while"}):
+            with self.subTest(**kwargs):
+                with self.assertRaises(ValueError):
+                    self.F.series(doc, **kwargs)
+        self.assertIn("series", self.F.TOOLS)
+        self.assertIn("series", self.F.DESCRIPTIONS)
+
+    def test_carried_figures_say_when_they_were_taken(self):
+        """The review of #40, item 9: a slow source is taken less often; an answer from it says when."""
+        taken = time.time()
+        doc = dict(self.doc, taken=taken, as_of={"efficiency": taken - 120, "snapshot": taken})
+        got = self.F.usage(doc)
+        self.assertEqual(got["as_of"], self.F._iso(taken - 120))
+        self.assertNotIn("as_of", self.F.mail_flow(doc), "fresh figures say nothing more")
+
     def test_the_cap_and_the_cut(self):
         doc = dict(self.doc, snapshot=dict(self.doc["snapshot"], agents=[
             {"id": "agent%03d" % i, "kind": "trade", "state": "idle", "model": "m", "context_pct": 1} for i in range(80)]))
@@ -190,10 +272,11 @@ class MonitorDown(unittest.TestCase):
 
 
 class Served(unittest.TestCase):
-    def test_the_server_serves_the_nine_with_these_descriptions(self):
+    def test_the_server_serves_the_ten_with_these_descriptions(self):
         with open(os.path.join(REPO, "factory_mcp", "server.py")) as h:
             src = h.read()
-        for name in ("status", "usage", "efficiency", "agents", "mail_flow", "tasks", "orders", "runs", "times"):
+        for name in ("status", "usage", "efficiency", "agents", "mail_flow", "tasks", "orders", "runs", "times",
+                     "series"):
             with self.subTest(tool=name):
                 self.assertIn('@_described("%s")' % name, src)
 

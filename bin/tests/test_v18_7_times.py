@@ -145,6 +145,52 @@ class TheRest(unittest.TestCase):
                     self.assertEqual(sum(g["count"] for g in rows), spans[kind]["count"])
                     self.assertEqual(sum(g["open"] for g in rows), spans[kind]["open"])
 
+    # ------------------------------------------------------------------ the review of #40, item 2 (K3.2)
+    def test_hourly_rows(self):
+        events = [(T0 + 60, 2.0, {"agent": "builders"}), (T0 + 120, 3.0, {"agent": "builders"}),
+                  (T0 + H + 5, 1.0, {"agent": "keeper"}), (T0 - 400 * H, 9.0, {"agent": "old"})]
+        got = factorytimes.hourly(events, ("agent",), since=T0 - H)
+        self.assertEqual(got["by"], ["agent"])
+        rows = {(h, tuple(got["keys"][k])): v for h, k, v in got["rows"]}
+        self.assertEqual(rows, {(int(T0 // H), ("builders",)): 5.0, (int(T0 // H) + 1, ("keeper",)): 1.0},
+                         "summed in the hour; before since left out")
+
+    def test_the_series_sum_to_the_plain_figures(self):
+        import factory_config
+        toml = os.path.join(self.tmp, "factory.toml")
+        os.makedirs(os.path.join(self.tmp, "vault", "Board", "Tasks"))
+        with open(toml, "w") as h:
+            h.write('[project]\nname = "Toy"\nroot = "%s"\n\n[owner]\nname = "Owner"\n\n[layout]\nvault = "vault"\n'
+                    'correspondence = "mail"\n' % self.tmp)
+        config = factory_config.load(toml)
+        self.letter("builders/handled", "2026-11-20-keeper-a-question.md", "keeper", "09:00", asking="a reply")
+        self.letter("keeper", "2026-11-20-builders-re-a-question.md", "builders", "12:00",
+                    reply_to="builders/2026-11-20-keeper-a-question.md")
+        self.letter("builders", "2026-11-20-keeper-another.md", "keeper", "10:00", asking="a reply")
+        import floor
+        os.makedirs(os.path.dirname(floor.log_path(config)), exist_ok=True)
+        with open(floor.log_path(config), "w") as h:
+            for e in ({"kind": "issue", "order": "wo-%d" % 1, "task": "clock-t2", "trade": "builders", "t": T0},
+                      {"kind": "move", "order": "wo-%d" % 1, "from": "issued", "to": "tests out", "t": T0 + 2 * H},
+                      {"kind": "task", "task": "clock-t2", "state": "done", "t": T0 + 5 * H}):
+                h.write(json.dumps(e) + "\n")
+        tools = os.path.join(self.tmp, "_tools", "watch")
+        os.makedirs(tools)
+        with open(os.path.join(tools, "reads.jsonl"), "w") as h:
+            h.write(json.dumps({"agent": "builders", "letter": "2026-11-20-keeper-another.md",
+                                "first_read": "2026-11-20T11:00:00Z"}) + "\n")
+        got = factorytimes.collect(config, now=T0 + 6 * H)
+        spans = {s["kind"]: s for s in got["spans"]}
+        sums = {name: sum(v for _, _, v in f["rows"]) for name, f in got["hourly"].items()}
+        self.assertEqual(sums["reads"], spans["letter to first read"]["count"])
+        self.assertEqual(sums["replies"], spans["letter to its reply"]["count"])
+        self.assertEqual(sums["orders"], sum(s["count"] + s["open"] for k, s in spans.items() if k.startswith("order in")))
+        self.assertEqual(sums["letters"], 3)
+        self.assertEqual(sums["tasks"], 1)
+        for name in ("requests", "runs", "rulings"):
+            self.assertEqual(sums[name], 0)
+        self.assertEqual(got["series_days"], factorytimes.SERIES_DAYS)
+
     def test_collect_has_every_kind_and_no_body(self):
         toml = os.path.join(self.tmp, "factory.toml")
         os.makedirs(os.path.join(self.tmp, "vault"))

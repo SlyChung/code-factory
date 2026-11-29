@@ -1117,6 +1117,28 @@ def subagent_model_of(lookup):
     return model_of
 
 
+USAGE_BY = ("agent", "worker", "model", "activity")
+
+
+def figures_extra(app, config, clock=time.time):
+    """v18.7 (K3): the figures file's sources beyond the screens: `times` (the kit's records, with their hourly rows),
+    and (the review of #40, item 2, K3.2) `usage_hourly`, the ledger's weighted tokens by the hour over the same
+    window, for the series tool."""
+    extra = {}
+    try:
+        kit_bin = os.path.join(site.KIT, "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        import factorytimes
+    except ImportError:
+        return extra
+    extra["times"] = lambda: factorytimes.collect(config)
+    if getattr(app, "efficiency", None) is not None:
+        extra["usage_hourly"] = lambda: factorytimes.hourly(
+            app.efficiency.usage_events(clock() - factorytimes.SERIES_DAYS * 86400.0), USAGE_BY, digits=1)
+    return extra
+
+
 def efficiency_of(config, vault_dir, history, app):
     """v15 (K5): the Efficiency screen's source, from the factory's layout: its roster's types, its crew repositories,
     the run queue, the kit. The Roadmap's goals and Health's upgrades feed its timeline."""
@@ -1394,15 +1416,7 @@ def main(argv=None):
     mcp = getattr(config, "mcp", None) or {} if config is not None else {}
     if mcp.get("enabled"):     # v18.7 (K3): the figures the factory's MCP server's tools read, each poll
         where = config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "figures.json"))
-        extra = {}
-        try:
-            kit_bin = os.path.join(site.KIT, "bin")
-            if kit_bin not in sys.path:
-                sys.path.insert(0, kit_bin)
-            import factorytimes
-            extra["times"] = lambda: factorytimes.collect(config)
-        except ImportError:
-            pass
+        extra = figures_extra(app, config)
         threading.Thread(target=figures.loop, args=(app, where, args.poll_interval, app.stop, extra),
                          daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())

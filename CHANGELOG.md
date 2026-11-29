@@ -94,16 +94,25 @@ records it superseded, with the date and the owner's words.
   the settings it had.
 - **The figures, as small tools (K3).** The collector writes `<tools_dir>/monitor/figures.json` each poll, from its own
   sources, stripped of every letter's body, every request's command, and everything of devices, sign-in and pairing.
-  Nine tools read it: `status` (where things stand, under 2 KB; its description says to call it first), `usage`,
+  Ten tools read it: `status` (where things stand, under 2 KB; its description says to call it first), `usage`,
   `efficiency`, `agents`, `mail_flow`, `tasks`, `orders`, `runs` and `times` (how long things take, as a count, a
   median, a ninth decile and the oldest still open, from the kit's own records: a letter to its first read and to
   its reply, a request to its run, an order in each stage, a question to its ruling, each also by agent or goal,
-  every group summing to its kind). `usage` groups by worker too: each agent's workers and the agent's own share. Each answer is at most 50 rows and
+  every group summing to its kind). `usage` groups by worker too: each agent's workers and the agent's own share.
+  And `series` (K3.2): one figure over time, as columns, its total in each hour, day or week of a period the caller
+  names (`48h`, `30d`, `13w` or two days), in the factory's zone, split by one of its groups when asked. The figures
+  are usage (weighted tokens, by agent, worker, model or activity, from the ledger), letters written, first reads,
+  replies, orders entering a stage, requests, runs, rulings and tasks done (counts, from the kit's records). The
+  figures file keeps them by the hour for 13 weeks (`usage_hourly`, and `times.hourly`); an answer is at most 400
+  points and 8 KB, the smaller groups summed as `other` past that, and a period too long for its bucket is refused
+  with the number. Each series sums to its plain figure (tested: usage to usage by agent, runs to `times`' count). Each answer is at most 50 rows and
   4 KB, says when its figures were taken, and when cut says so and names the filter that narrows it. When the monitor
   is down, a tool says so with the time of the last figures. No figures tool writes. Each poll records how long
-  each source took (`took`, in seconds). On an invented sample of 4,000 letters and a 3 MB poke log, one poll took
-  0.2 to 0.4 s; on 12,000 letters and 6 MB it took 0.5 to 1.0 s (`monitor/tests/figures_cost.py` measures it), so
-  every source is taken every poll.
+  each source took (`took`, in seconds) and when each source's figures were taken (`as_of`). A source that took more
+  than a second is taken again only after 30 times its cost, at most 15 minutes, its last figures carried between,
+  and an answer from carried figures says when they were taken. Measured on an invented factory
+  (`monitor/tests/figures_cost.py`: 4,000 letters, a 3 MB poke log, 300,000 ledger rows over 92 days): the first
+  poll took 9.5 s (the Efficiency document 6.5 s, the hourly usage 1.9 s), each poll after it 1.1 to 1.5 s.
 - **Paging (K3.7).** `list_mail`, `vault_list`, `vault_search`, `files_list` and `files_search` answer 20 at a time,
   take `offset`, and `count_only` gives the total alone.
 - **Tools for a design session (K4):** `goal` (one phase's readiness: the check's own result, its open questions, its
@@ -145,6 +154,9 @@ decide from a month of the call record whether the file tools stay.
 | `MAX_BYTES` (`factory_mcp/figures_tools.py`) | 4096 bytes a figures answer | raise it |
 | a list or search's `limit` (`PAGE`) | 20 | pass `limit` |
 | `STALE` (`factory_mcp/figures_tools.py`) | figures older than 180 s say the monitor is down | raise it |
+| `SLOW`, `REPEAT`, `MOST` (`monitor/collector/figures.py`) | a source over 1 s is taken again after 30 times its cost, at most 900 s | `SLOW` very large: every source every poll |
+| `SERIES_DAYS` (`bin/factorytimes.py`) | 92 days of hourly rows in the figures file | lower or raise it |
+| `MAX_POINTS`, `SERIES_BYTES` (`factory_mcp/figures_tools.py`) | 400 points and 8192 bytes a series | raise them |
 | `MAX_ANSWER` (`factory_mcp/design_tools.py`) | 8000 characters a ruling's answer | raise it |
 | `MAX_PAGE`, `MAX_PAGES`, `MAX_PACKAGE` (`factory_mcp/design_tools.py`) | 32 KB a page, 20 pages, 256 KB a package | raise them |
 | `questions` (`PAGE`, `MAX_BYTES`, `MAX_OPTIONS` in `design_tools.py`) | 20 packets, 4096 bytes, 600 characters of one question's options | raise them |

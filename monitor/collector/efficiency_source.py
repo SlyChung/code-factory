@@ -123,6 +123,19 @@ class EfficiencySource:
         doc["to"] = None if to is None else datetime.datetime.fromtimestamp(to - 1, self.tz).date().isoformat()
         return 200, doc
 
+    def usage_events(self, since):
+        """The review of #40, item 2 (K3.2): the ledger's rows since an epoch time (None: everything kept) as events
+        [(time, weighted tokens, {agent, worker, model, activity})], weighed as the Efficiency screen weighs them; the
+        figures file sums them by the hour."""
+        if self.store is None:
+            return []
+        tw = dict(history_store.TOKEN_WEIGHT)
+        mw = {k.lower(): v for k, v in history_store.MODEL_WEIGHT.items()}
+        mw["default"] = history_store.DEFAULT_MODEL_WEIGHT
+        return [(r["minute"] * 60.0, efficiency.weigh(r, tw, mw),
+                 {"agent": r["agent"], "worker": r["sub"] or None, "model": r["model"], "activity": r["activity"]})
+                for r in self.store.ledger_rows(since, None)]
+
     def vault_work(self, tw, mw, frm, to):
         """v18.3 (K4): the vault's work by day: its own calls by kind, its context, weighted tokens by the vault and each
         worker type, workers sent. From the history's records of events the plugin already sends."""

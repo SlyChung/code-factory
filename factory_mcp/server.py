@@ -1081,6 +1081,12 @@ def times(project: str, kind: Optional[str] = None, task: Optional[str] = None, 
     return _figures(project, "times", kind=kind, task=task, group_by=group_by)
 
 
+@_described("series")
+def series(project: str, figure: str = "usage", bucket: str = "day", period: Optional[str] = None,
+           by: Optional[str] = None) -> dict:
+    return _figures(project, "series", figure=figure, bucket=bucket, period=period, by=by)
+
+
 # ---------------------------------------------------------------- v18.7 (K4): tools for a design session
 
 import design_tools  # noqa: E402  (beside this file)

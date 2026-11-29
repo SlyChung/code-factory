@@ -81,6 +81,86 @@ class Took(unittest.TestCase):
         self.assertGreaterEqual(got["took"]["all"], got["took"]["slow"])
 
 
+class SlowSourcesLessOften(unittest.TestCase):
+    """The review of #40, item 9: on a factory-sized ledger the Efficiency document and the hourly usage cost seconds a
+    poll. A source that took more than SLOW seconds is taken again only after REPEAT times its cost (at most MOST
+    seconds); between, its last figures are carried, and as_of says when each source's figures were taken."""
+
+    class Timer:
+        def __init__(self):
+            self.t = 0.0
+            self.costs = {}
+            self.now = None
+
+        def __call__(self):
+            return self.t
+
+    def test_a_slow_source_is_carried_until_its_time(self):
+        timer = self.Timer()
+        calls = {"slow": 0, "fast": 0}
+
+        def slow():
+            calls["slow"] += 1
+            timer.t += 2.0                 # two seconds a take
+            return {"n": calls["slow"]}
+
+        def fast():
+            calls["fast"] += 1
+            return {"n": calls["fast"]}
+
+        class App:
+            pass
+        state = {}
+        sources = {"slow": slow, "fast": fast}
+        t0 = 1800000000.0
+        first = figures.gather(App(), now=t0, extra=sources, state=state, timer=timer, base=False)
+        self.assertEqual(first["slow"], {"n": 1})
+        later = figures.gather(App(), now=t0 + 10, extra=sources, state=state, timer=timer, base=False)
+        self.assertEqual(later["slow"], {"n": 1}, "carried")
+        self.assertEqual(later["as_of"]["slow"], t0)
+        self.assertEqual(later["as_of"]["fast"], t0 + 10)
+        self.assertEqual(later["fast"], {"n": 2}, "a fast source is taken every poll")
+        due = figures.gather(App(), now=t0 + figures.REPEAT * 2.0 + 1, extra=sources, state=state, timer=timer,
+                             base=False)
+        self.assertEqual(due["slow"], {"n": 2}, "taken again once REPEAT times its cost has passed")
+        self.assertEqual(calls["slow"], 2)
+
+    def test_the_wait_is_bounded(self):
+        self.assertLessEqual(figures.wait_for(1000.0), figures.MOST)
+        self.assertEqual(figures.wait_for(figures.SLOW / 2), 0)
+
+
+class Extra(unittest.TestCase):
+    """The review of #40, item 2 (K3.2): the figures file carries the ledger's weighted tokens by the hour, over the
+    window the kit's own hourly rows cover, beside `times`."""
+
+    def test_usage_by_the_hour(self):
+        import collector
+
+        class Eff:
+            def usage_events(self, since):
+                self.since = since
+                return [(since + 10.0, 2.5, {"agent": "builders", "worker": None, "model": "m", "activity": "code"}),
+                        (since + 20.0, 1.5, {"agent": "builders", "worker": None, "model": "m", "activity": "code"})]
+
+        class App:
+            efficiency = Eff()
+        extra = collector.figures_extra(App(), object(), clock=lambda: 1800000000.0)
+        got = extra["usage_hourly"]()
+        self.assertEqual(got["by"], ["agent", "worker", "model", "activity"])
+        self.assertEqual([r[2] for r in got["rows"]], [4.0])
+        import factorytimes
+        self.assertEqual(App.efficiency.since, 1800000000.0 - factorytimes.SERIES_DAYS * 86400.0)
+        self.assertIn("times", extra)
+
+    def test_no_history_no_usage_rows(self):
+        import collector
+
+        class App:
+            efficiency = None
+        self.assertNotIn("usage_hourly", collector.figures_extra(App(), object()))
+
+
 class Write(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="figures-")

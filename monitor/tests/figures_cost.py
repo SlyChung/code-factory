@@ -5,7 +5,8 @@ the real collector with [mcp] on, waits for figures.json and prints each source'
 
     python3 tests/figures_cost.py [--letters 4000] [--poke-mb 3] [--polls 3]
 
-from monitor/. Every value is invented; nothing outside the temp folder is read or written.
+from monitor/ (also --ledger-rows, 300000 by default). Every value is invented; nothing outside the temp folder is
+read or written.
 """
 import argparse
 import glob
@@ -65,11 +66,43 @@ def build(t, letters, poke_mb):
     return corr
 
 
+def fill_ledger(path, rows):
+    """rows ledger rows over the last 92 days, made by the history store's own schema (invented agents and tasks)."""
+    if not rows:
+        return
+    sys.path.insert(0, os.path.join(support.REPO, "collector"))
+    import history_store
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    history_store.HistoryStore(path, lambda t: str(t)).db.close()
+    import sqlite3
+    rng = random.Random(11)
+    now = int(time.time() // 60)
+    stems = [stem for stem, _, _ in _samples.TOY_ROSTER]
+    db = sqlite3.connect(path)
+    seen = set()
+    batch = []
+    while len(seen) < rows:
+        stem, sub = rng.choice(stems), rng.choice(("", "reader", "writer"))
+        model = ("opus", "sonnet")[(len(stem) + len(sub)) % 2]      # one model an agent's worker, as a factory runs
+        key = (now - rng.randrange(92 * 24 * 60), stem, sub, model, rng.choice(("code", "tests", "mail", "review")),
+               "job-%d" % rng.randrange(40))
+        if key in seen:
+            continue
+        seen.add(key)
+        batch.append(key + (rng.randrange(5000), rng.randrange(800), rng.randrange(20000), 0, 1, 0, 0, 0, 1, 0))
+    db.executemany("INSERT INTO ledger (minute, agent, sub, model, activity, task, input, output, cache_read, "
+                   "cache_write, calls, starts, weighted_only, w, estimated, no_usage) VALUES (%s)"
+                   % ", ".join("?" * 16), batch)
+    db.commit()
+    db.close()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--letters", type=int, default=4000)
     ap.add_argument("--poke-mb", type=float, default=3.0)
     ap.add_argument("--polls", type=int, default=3)
+    ap.add_argument("--ledger-rows", type=int, default=300000)
     args = ap.parse_args(argv)
     t = support.Tree()
     p = None
@@ -78,6 +111,7 @@ def main(argv=None):
         corr = build(t, args.letters, args.poke_mb)
         toml = t.factory_toml(extra="\n[mcp]\nenabled = true\n")
         hist = os.path.join(t.root, "state", "history.sqlite3")
+        fill_ledger(hist, args.ledger_rows)
         cmd = [sys.executable, COLLECTOR_PY, "--port", "0", "--config", toml, "--meter", t.meter, "--status-cmd",
                t.status, "--socket", t.sock, "--correspondence", corr, "--history-db", hist, "--poll-interval", "2"]
         p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, cwd=t.root)
@@ -93,7 +127,8 @@ def main(argv=None):
                     seen.append(doc)
             time.sleep(0.2)
         size = os.path.getsize(os.path.join(t.root, "_tools", "watch", "pokes.jsonl"))
-        print("sample: %d letters in %d mailboxes, poke log %.1f MB" % (args.letters, len(BOXES), size / 2 ** 20))
+        print("sample: %d letters in %d mailboxes, poke log %.1f MB, %d ledger rows over 92 days"
+              % (args.letters, len(BOXES), size / 2 ** 20, args.ledger_rows))
         if not seen:
             print("no figures written; the collector said:")
             p.send_signal(signal.SIGTERM)
