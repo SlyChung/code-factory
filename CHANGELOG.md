@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v19 | at the tag | The release the first factory installs, carrying v18.1 to v18.7 | kit | proposed |
 | v18.7 | at the tag | The factory's MCP server: the mailroom renamed, run by the factory, with the dashboard's figures and a design session's tools | kit | proposed |
 | v18.6 | at the tag | Ready to be read by strangers: an MIT licence, a README true of the kit, and the pages a public repository needs | docs | proposed |
 | v18.5 | at the tag | A question no longer stops a task, quiet failures get loud, and carried work is the kit's | kit | proposed |

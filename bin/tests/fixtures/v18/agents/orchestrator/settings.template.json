@@ -1,0 +1,60 @@
+{
+  "model": "{{model}}",
+  "env": {
+    "FACTORY_TOML": "{{config}}"
+  },
+  "autoCompactWindow": "{{context}}",
+  "permissions": {
+    "additionalDirectories": [
+      "{{root}}"
+    ],
+    "allow": [
+      "Edit(/{{correspondence}}/**)",
+      "{{allow}}"
+    ],
+    "deny": [
+      "{{deny}}"
+    ]
+  },
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/compact_keep/keep.py orchestrator",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{hooks}}/drain_inbox/drain-inbox.sh --config {{config}} {{stem}}",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/compact_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "crossSessionInbound": "accept",
+  "statusLine": {
+    "type": "command",
+    "command": "python3 {{hooks}}/usage_gate/statusline_meter.py --config {{config}}",
+    "refreshInterval": 60
+  }
+}

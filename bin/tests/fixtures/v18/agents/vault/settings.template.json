@@ -1,0 +1,70 @@
+{
+  "model": "{{model}}",
+  "env": {
+    "FACTORY_TOML": "{{config}}",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+  },
+  "autoCompactWindow": "{{context}}",
+  "permissions": {
+    "additionalDirectories": [
+      "{{correspondence}}"
+    ],
+    "allow": [
+      "Agent(reader)",
+      "Agent(second-reader)",
+      "{{allow}}"
+    ],
+    "deny": [
+      "Agent(fork)",
+      "Agent(model:*)",
+      "Agent(general-purpose)",
+      "Agent(Explore)",
+      "Agent(Plan)",
+      "Agent(claude)",
+      "Agent(statusline-setup)",
+      "Agent(claude-code-guide)",
+      "{{deny}}"
+    ]
+  },
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/compact_keep/keep.py vault",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{hooks}}/drain_inbox/drain-inbox.sh --config {{config}} {{stem}}",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 {{hooks}}/compact_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "crossSessionInbound": "accept",
+  "statusLine": {
+    "type": "command",
+    "command": "python3 {{hooks}}/usage_gate/statusline_meter.py --config {{config}}",
+    "refreshInterval": 60
+  }
+}
