@@ -333,7 +333,8 @@ flood folds in is measured from its newest letter.
 ### Upgrading
 
 1. `factory apply kit v18.5`: the vault's, the trade's and the inspector's pages and charters arrive with the kit
-   through their imports; `factory apply settings` writes every type's permission hook (`upgrades/v18.5.toml`);
+   through their imports; the install writes every type's permission hook itself, as `factory apply settings` would
+   (v18.1; corrected at v19: the owner runs no `factory apply settings`), and `upgrades/v18.5.toml` reads it back;
    `factory verify`.
 2. Then restart the monitor (`factory monitor restart`), for Health's new lines, the Mail page and the Design screen.
 3. Then the vault adds the receiving goal to any `carried forward::` line that needs one (`· to [[<goal>]]` where no

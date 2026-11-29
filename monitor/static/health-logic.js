@@ -135,6 +135,8 @@
   // v18.2 (K4): the floor, the kit's work-order pass: an order two floor.stall_hours windows at one stage (red), what the
   // pass could not decide, for as long as the kit keeps it (until its cause is gone: the review of #35, item 10) (amber),
   // and today's counts (doc.now's date). [{tone, text}]
+  // v19 (K2): most urgent first: an order stalled, a trade idle with a free order, what the floor left, an order held,
+  // then the counts that only inform
   function floorLines(f, now) {
     if (!f) return [];
     var out = [];
@@ -142,21 +144,21 @@
       out.push({ tone: "red", text: "stalled: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
         String(o.since || "").slice(5, 10) + (o.waits_on ? ", waits on " + o.waits_on : "") });
     });
+    (f.idle_free || []).forEach(function (t) {     // v18.5 (K12): a trade idle with a free order, past stall_hours
+      out.push({ tone: "red", text: t.trade + ": idle " + t.hours + " h with a free order, " + t.free });
+    });
+    (f.findings || []).forEach(function (x) {
+      out.push({ tone: "amber", text: /\.md$/.test(x.letter || "") ? "the floor left " + x.letter + ": " + x.what
+        : "the floor: " + x.what });
+    });
     (f.held || []).forEach(function (o) {         // v18.5 (K9): a held order, with whom it waits on
       out.push({ tone: "amber", text: "held: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
         String(o.since || "").slice(5, 10) + ", on " + (o.who === "owner" ? "the owner" : o.who) });
-    });
-    (f.idle_free || []).forEach(function (t) {     // v18.5 (K12): a trade idle with a free order, past stall_hours
-      out.push({ tone: "red", text: t.trade + ": idle " + t.hours + " h with a free order, " + t.free });
     });
     Object.keys(f.trades_today || {}).sort().forEach(function (trade) {
       var r = f.trades_today[trade];
       out.push({ tone: "", text: trade + " today: idle with a free order " + r.idle_free_hours + " h \u00b7 holds filed " +
         "in an order's first hour " + r.holds_first_hour + ", later " + r.holds_later });
-    });
-    (f.findings || []).forEach(function (x) {
-      out.push({ tone: "amber", text: /\.md$/.test(x.letter || "") ? "the floor left " + x.letter + ": " + x.what
-        : "the floor: " + x.what });
     });
     var today = String(now || "").slice(0, 10);
     (f.days || []).forEach(function (d) {
@@ -200,12 +202,14 @@
     if (bad.length) parts.push(bad.join(", ") + " settings unreadable");
     return "idle compaction, as rendered: " + parts.join(" \u00b7 ");
   }
-  // v17 (K2), v18 (K2): the signals the point releases added, in one list, most urgent first, not a release at a time:
-  // a part of the collector that keeps failing (what follows may be stale), the watcher (the alarm, the watcher or a
-  // session down), the meter (sessions not counted: the spend shown is short), letters stuck after the watcher's pokes,
-  // the issues mailbox by age, the mailboxes, calls without tokens, verdict lines; then what only informs: the
-  // compactions, the vault's decision notes and citations, the idle-compaction settings. [{kind, tone, text}]; [] when
-  // there is nothing to say.
+  // v17 (K2), v18 (K2), v19 (K2): the signals the point releases added, in one list, most urgent first, not a release at
+  // a time: a part of the collector that keeps failing (what follows may be stale), the watcher (the alarm, the watcher
+  // or a session down), the meter (sessions not counted: the spend shown is short), a session stopped at a permission
+  // prompt (refusals alone amber), letters stuck after the watcher's pokes, the floor (an order stalled, a trade idle
+  // with a free order, what the floor left, an order held, then its counts), the factory's MCP server, provisional
+  // decisions, standing approvals, the issues mailbox by age, the mailboxes, calls without tokens, verdict lines; then
+  // what only informs: the compactions, the vault's decision notes and citations, the idle-compaction settings.
+  // [{kind, tone, text}]; [] when there is nothing to say.
   function signals(doc) {
     var out = [];
     function add(kind, tone, lines) { lines.forEach(function (t) { out.push({ kind: kind, tone: tone, text: t }); }); }
@@ -214,9 +218,10 @@
     meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
     // v18.5 (K4): a session waiting at a permission prompt is stopped (red, urgent); refusals alone are amber
     (doc.permissions || []).forEach(function (p) { out.push({ kind: "permission", tone: p.tone, text: p.text }); });
-    if (doc.mcp) out.push({ kind: "mcp", tone: doc.mcp.tone || "", text: doc.mcp.text });     // v18.7 (K1.5)
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
     floorLines(doc.floor, doc.now).forEach(function (l) { out.push({ kind: "floor", tone: l.tone, text: l.text }); });
+    // v18.7 (K1.5); v19 (K2): after the agents' and the floor's lines, a chat's connector being less urgent than work
+    if (doc.mcp) out.push({ kind: "mcp", tone: doc.mcp.tone || "", text: doc.mcp.text });
     if (doc.provisional) out.push({ kind: "provisional", tone: "amber", text: doc.provisional });   // v18.5 (K1)
     add("standing", "amber", doc.standing || []);      // v18.4 (K1, A2): a suspended template, one past its watch
     var issues = issuesLine(doc.issues);

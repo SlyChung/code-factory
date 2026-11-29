@@ -58,16 +58,19 @@ USAGE = """usage: factory <command> [arguments]
                                     in one go; --batch: every request of one batch, in run order
   deny <id> "<reason>"              refuse one; the sender gets the reason
   check vault [path ...] [--json]   check the vault, or those notes, against method/spec-system.md; read-only
+  check vault --provisional         the provisional decisions each design session is to confirm; read-only
   check citations [--json]          the vault's citations in every crew repository's tracked files; read-only
   table make <page>#^<id> --into <package folder> | table install <file> <destination> | table check <file>
                                     a marked spec table as a generated file: made into an unsent package, installed
                                     byte for byte, checked against the spec (method/generated-files.md)
   check [mail]                      the mail folder's folders nobody owns, and old names still holding letters
   watch [--once [--dry-run]]        the owner-side loop, in this order: the fresh pass, then every 2 minutes the
-                                    runs pass (the run queue kept), the floor pass (work orders' stages moved on typed
-                                    letters), the mail pass (an idle agent with a letter waiting is poked; its notices
-                                    batched), the open pass (open tasks poke an idle orchestrator) and
-                                    the morning pass; `factory up` starts it in its own tmux session
+                                    runs pass (the run queue kept, the unasked runs, the owner's notice),
+                                    the floor pass (stages moved on typed letters, holds, then stall pokes, tasks
+                                    opened, a held order's trade told of its free one, the idle count, overturned
+                                    decisions, the notes written; then the orchestrator), the mail pass (an idle
+                                    agent with a letter waiting is poked; its notices batched), the open pass and the
+                                    morning pass; `factory up` starts it in its own tmux session
   fresh --once [--dry-run] | --watch
                                     restart an idle long-lived agent (a trade, the vault, the orchestrator, the
                                     inspector) whose context is large, after its handoff note (--watch: the same
@@ -77,6 +80,7 @@ USAGE = """usage: factory <command> [arguments]
                                     allowed to sign; a dry run unless --apply
   order new <task> <trade>          the orchestrator's: the next work-order number, recorded against the task
   order place <number> <stage>      the orchestrator's, once: an order the install could not place
+  order withdraw <number>           the orchestrator's: take an order back; its task is grounded again
   floor move <number> <stage>       the owner's: move a work order by hand, for when the kit is stuck; logged
   standing candidates | approve <C-n> [...] | list | suspend|resume|remove <name> | add <name> <blank> <value>
                                     standing approvals: the shapes you approved that ran clean, offered; one you approve

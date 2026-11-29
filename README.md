@@ -48,9 +48,8 @@ cd code-factory
 ```
 
 `install.sh` puts one command, `factory`, on your PATH. Then
-[examples/toy-factory/](examples/toy-factory/) builds a four-agent factory around two tiny repositories. Its steps
-are what `tests/test_toy_factory.py` runs; that test does not cover the clone, starting real Claude Code sessions
-(`factory up`), or the fence's install, which needs `sudo`. Then the [field guide](docs/field-guide.md) says what
+[examples/toy-factory/](examples/toy-factory/) builds a four-agent factory around two tiny repositories, the steps
+`tests/test_toy_factory.py` runs (not the clone, real sessions (`factory up`), or the fence's `sudo` install). Then the [field guide](docs/field-guide.md) says what
 happens on site, and the [architecture](docs/architecture.md) how the parts fit.
 
 ## Requirements
@@ -77,10 +76,11 @@ the rest. The settings reference is [docs/build/factory.toml.md](docs/build/fact
 | `run R-n --chain`, `run --batch <name>` | a request and what runs after it, or a whole batch, in one go |
 | `watch`, `fresh` | the loop `factory up` starts: fresh starts, the floor, pokes about waiting mail |
 | `check vault` | check the spec and the board; read-only |
+| `order`, `standing`, `here`, `poke`, `mailbox new`, `mcp settings` | the rest; `factory help` says each |
 | `mail sweep`, `mail sweep --old-names` | file finished letters; deliver letters left under an old name |
 | `table make`, `table install`, `table check` | a marked spec table as a generated file |
 
-`factory help` lists them all. Each prints what it will do first, and refuses to run inside a Claude Code session.
+Each prints what it will do first, and refuses to run inside a Claude Code session.
 
 Two more parts are optional: the **monitor**, a live dashboard ([monitor/](monitor/)), and the factory's **MCP
 server**, so a chat session can read and send its mail ([factory_mcp/](factory_mcp/)). Both listen on `127.0.0.1`
