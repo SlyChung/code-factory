@@ -22,8 +22,11 @@ class Site:
                  excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
                  waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None,
-                 floor=None, stall_hours=24, on_demand=(), standing=None, permissions=None, mcp=None):
+                 floor=None, stall_hours=24, on_demand=(), standing=None, permissions=None, mcp=None, vault_dir=None,
+                 held_limit_hours=24):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
+        self.vault_dir = vault_dir            # v19.1 (K7): the vault, whose board record holds the work orders once converted
+        self.held_limit_hours = held_limit_hours  # v19.1 (K2): board.held_limit_hours
         self.owner = owner
         self.owner_name = owner_name or owner[:1].upper() + owner[1:]
         self.roster = {stem: kind for stem, kind, _ in roster}          # stem -> monitor kind, in table order
@@ -95,7 +98,8 @@ def from_config(config):
     roster = [(stem, monitor_kind(a), a["type"]) for stem, a in config.agents.items() if a["type"] not in LEFT_OUT]
     aliases = {old: stem for stem, a in config.agents.items() for old in a.get("aliases", ())}
     vault = config.vault or {}
-    return Site(owner=config.owner_mailbox, owner_name=config.owner, roster=roster, aliases=aliases,
+    return Site(vault_dir=config.vault_dir, held_limit_hours=(getattr(config, "board", None) or {}).get("held_limit_hours", 24),
+                owner=config.owner_mailbox, owner_name=config.owner, roster=roster, aliases=aliases,
                 timezone=config.timezone, title=config.monitor.get("title") or "FLEET",
                 excluded=(config.layout["frozen"], config.layout["broadcast"]),
                 wo_prefix=config.mail.get("wo_prefix", "WO"),

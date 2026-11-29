@@ -53,8 +53,40 @@ class Malformed(ValueError):
 
 
 # ------------------------------------------------------------------ reading notes
+def _board_place(path):
+    """(vault, "Board/<Goals|Tasks>/...") for a board note's path in a vault with a board record, else None."""
+    parts = os.path.normpath(os.path.abspath(path)).split(os.sep)
+    for i in range(len(parts) - 2, 0, -1):
+        if parts[i] == "Board" and parts[i + 1] in ("Goals", "Tasks"):
+            vault = os.sep.join(parts[:i]) or os.sep
+            if os.path.isfile(os.path.join(vault, "Board", "record", "board.json")):
+                return vault, "/".join(parts[i:])
+            return None
+    return None
+
+
+def board_notes(vault):
+    """v19.1 (K7): {"Board/Goals/...md" | "Board/Tasks/...md": the item} from the board's record. Raises Malformed when
+    the record cannot be read (nothing is read past it)."""
+    import board                                  # bin/board.py, which imports this module
+    try:
+        rec = board.load_cached(vault)
+    except (board.Unreadable, OSError) as e:
+        raise Malformed("the board's record cannot be read: %s" % e)
+    return {i["note"]: i for i in list(rec.goals.values()) + list(rec.tasks.values()) if i.get("note")}
+
+
 def read_note(path):
-    """-> the note's text, or raises Malformed. A symlink, a non-file or a file over MAX_BYTES is not read."""
+    """-> the note's text, or raises Malformed. A symlink, a non-file or a file over MAX_BYTES is not read. v19.1 (K7):
+    a goal or task note of a vault with a board record is read from the record (the kit's rendering of it), never from
+    the file: a rendered note is never read back as the source, and a note the record does not hold is none."""
+    place = _board_place(path)
+    if place:
+        import board
+        item = board_notes(place[0]).get(place[1])
+        if item is None:
+            raise Malformed("not in the board's record (Board/record/): `factory board` adds a goal or task")
+        return board.render(item)
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
@@ -488,6 +520,18 @@ def _notes(folder, recursive=False, vault=None):
     """-> sorted [(rel inside folder, path)] of the .md files; None when the folder is missing; OUTSIDE when it, or a
     folder on the way to it, is a link that leads out of the vault (review of #2: only the last part was checked)."""
     out = []
+    place = _board_place(os.path.join(folder, "x.md"))
+    if place and os.path.isdir(folder):          # v19.1 (K7): the board's notes as the record holds them
+        top = os.path.dirname(place[1])
+        try:
+            notes = board_notes(place[0])
+        except Malformed:
+            notes = {}
+        for rel in sorted(notes):
+            if rel.startswith(top + "/") and (recursive or "/" not in rel[len(top) + 1:]):
+                inner = rel[len(top) + 1:].replace("/", os.sep)
+                out.append((inner, os.path.join(folder, inner)))
+        return sorted(out)
     if not os.path.isdir(folder) or os.path.islink(folder):
         return None
     if vault is not None:

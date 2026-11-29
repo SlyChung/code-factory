@@ -140,6 +140,14 @@
   function floorLines(f, now) {
     if (!f) return [];
     var out = [];
+    var b = f.board || {};
+    if (b.unreadable) {                            // v19.1: nothing moves while the board's record cannot be read
+      out.push({ tone: "red", text: "the board's record cannot be read: " + b.unreadable + "; the floor moves nothing" });
+    }
+    (b.for_owner || []).forEach(function (o) {     // v19.1 (K2): held past board.held_limit_hours, or stuck
+      out.push({ tone: "red", text: o.why === "stuck" ? "stuck: " + o.order + " (" + o.agent + "): factory board free " + o.order
+        : o.why + ": " + o.order + " (" + o.agent + ")" });
+    });
     (f.stuck || []).forEach(function (o) {
       out.push({ tone: "red", text: "stalled: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
         String(o.since || "").slice(5, 10) + (o.waits_on ? ", waits on " + o.waits_on : "") });
@@ -223,6 +231,10 @@
     (doc.permissions || []).forEach(function (p) { out.push({ kind: "permission", tone: p.tone, text: p.text }); });
     add("stuck", "red", stuckLines(doc.stuck, doc.now));
     floorLines(doc.floor, doc.now).forEach(function (l) { out.push({ kind: "floor", tone: l.tone, text: l.text }); });
+    // v19.1 (the owner's call): a task with orders whose kept state and orders disagree, one line each, folded below
+    ((doc.floor && doc.floor.board && doc.floor.board.disagreements) || []).forEach(function (d) {
+      out.push({ kind: "board", tone: "amber", text: d.task + ": kept " + d.kept + ", its orders say " + d.worked_out });
+    });
     // v19: the owner's chores, his: the kit hands none of them out
     var mine = (doc.owner_chores || []).map(function (c) { return c.task + " (" + c.state + ")"; });
     if (mine.length) out.push({ kind: "owner", tone: "amber", text: "your chores: " + mine.join(", ") });
@@ -254,7 +266,7 @@
     issues: "issues", mailbox: "mailboxes", noTokens: "calls without tokens", verdict: "verdict lines", vault: "the vault",
     meter: "the meter", failing: "failing", floor: "the floor", standing: "standing approvals",
     permission: "permission stops", provisional: "provisional decisions", mcp: "the MCP server",
-    owner: "your chores" };
+    owner: "your chores", board: "the board" };
   function urgent(s) {
     return s.kind === "failing" || (s.kind === "watch" && /^alarm/.test(s.text)) ||
       (s.kind === "meter" && / not counted: /.test(s.text)) || (s.kind === "permission" && s.tone === "red");
@@ -297,7 +309,12 @@
     var last = [];
     order.forEach(function (k) {
       var lines = by[k];
-      if (k === "stuck") {
+      if (k === "board") {                       // a count that opens, never a list on the page
+        top.push({ kind: k, tone: "amber", text: "the board: " + plural(lines.length, "task", "tasks") +
+          " whose kept state and orders disagree", more: k });
+        last.push({ kind: k, title: "Tasks whose kept state and orders disagree",
+          rows: lines.map(function (l) { return { text: l.text, tone: l.tone }; }) });
+      } else if (k === "stuck") {
         var list = (doc.stuck || []);
         top.push({ kind: k, tone: "red", text: stuckSummary(list, doc.now), more: k });
         last.push({ kind: k, title: "Stuck letters, by agent, oldest first", groups: stuckGroups(list, doc.now) });

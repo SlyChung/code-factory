@@ -249,16 +249,16 @@ def rulings_from(decisions, now):
 def _task_goals(config):
     """{task: goal} from the board's task notes (a carried task is its receiving goal's); {} when they cannot be read."""
     try:
+        import board
         import floor
         import vaultnotes
         carried = floor.carried_home(config)
         out = {}
-        for d, _, files in os.walk(os.path.join(config.vault_dir, "Board", "Tasks")):
-            for f in files:
-                if f.endswith(".md"):
-                    props = floor.task_props(config, f[:-3])
-                    goal = vaultnotes.board_id(props["goal"]) if props.get("goal") else None
-                    out[f[:-3]] = carried.get(f[:-3], goal)
+        for rel, _ in board.note_texts(config.vault_dir, "Tasks"):     # v19.1: from the record, once converted
+            f = os.path.basename(rel)
+            props = floor.task_props(config, f[:-3])
+            goal = vaultnotes.board_id(props["goal"]) if props.get("goal") else None
+            out[f[:-3]] = carried.get(f[:-3], goal)
         return out
     except Exception:
         return {}

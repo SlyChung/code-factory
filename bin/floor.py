@@ -406,6 +406,12 @@ def cause_stands(config, f):
         return bool((read(config).get("on_demand") or {}).get("told"))
     if kind == "holds":                                        # the holds unread at the last holds pass
         return bool(read(config).get("holds_unread"))
+    if kind == "board":                                        # v19.1: the board's record unreadable
+        b = _board(config)
+        try:
+            return bool(b and b.load(config.vault_dir) is None)
+        except Exception:
+            return True
     return True
 
 
@@ -491,6 +497,14 @@ def floor_pass(config, now, poke=None):
     watcher's first-run cutoff (K6: nothing is sent about the past)."""
     if not config.floor["enabled"]:
         return []
+    b = _board(config)
+    if b:                                   # v19.1: the record unreadable: nothing moves, the notes stay, Health says so
+        try:
+            b.load_cached(config.vault_dir)
+        except (b.Unreadable, OSError) as problem:
+            find(config, "board", "the board's record cannot be read, so the floor moves nothing: %s" % problem, now,
+                 cause={"kind": "board"})
+            return [("board", "the record cannot be read")]
     import fleetwatch
     import mailnames
     since = max(fleetwatch.started_at(config, now), read(config).get("since") or 0)   # K6: from the placing
@@ -807,8 +821,12 @@ def board_tasks(config):
     import vaultnotes
     out, goals = [], {}
     import board
-    carried = carried_home(config)
-    for rel, _ in board.note_texts(config.vault_dir, "Tasks"):        # v19.1: from the record, once converted
+    try:
+        carried = carried_home(config)
+        found = board.note_texts(config.vault_dir, "Tasks")         # v19.1: from the record, once converted
+    except board.Unreadable:
+        return []                                                     # the record unreadable: nothing moves
+    for rel, _ in found:
         task = os.path.basename(rel)[:-3]
         props = task_props(config, task)
         if props.get("component") == "vault":
@@ -1167,10 +1185,11 @@ def health(config, now):
         tz = zoneinfo.ZoneInfo(config.timezone)
     except (zoneinfo.ZoneInfoNotFoundError, ValueError):
         tz = datetime.timezone.utc
-    return health_at(folder(config), config.floor["stall_hours"], tz, now)
+    return health_at(folder(config), config.floor["stall_hours"], tz, now, vault=config.vault_dir,
+                     held_limit=config.board["held_limit_hours"])
 
 
-def health_at(where, stall_hours, tz, now):
+def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
     """What Health shows of the floor, read from its folder (the collector has no factory config): {stuck: the orders
     two windows or more at one stage, oldest first, [{order, task, stage, waits_on, since}]; held (v18.5, K9): the
     orders held, [{order, task, stage, on, who, since}]; days: [{d, acted, left,
@@ -1185,6 +1204,16 @@ def health_at(where, stall_hours, tz, now):
         except (OSError, ValueError):
             return default
     recorded = load("orders.json", {}).get("orders") or {}
+    board_doc = None
+    if vault:                                         # v19.1: the orders are the board record's once converted
+        import board
+        if board.exists(vault):
+            try:
+                rec = board.load(vault)
+                recorded = board.floor_orders(vault)
+                board_doc = {"disagreements": board.disagreements(rec), "for_owner": board.for_owner(rec, now, held_limit)}
+            except (board.Unreadable, OSError) as problem:
+                recorded, board_doc = {}, {"unreadable": str(problem)[:300]}
     stuck = [{"order": n, "task": o.get("task"), "stage": o["stage"], "waits_on": o["waits_on"], "since": iso(o["moved_at"]),
               "_t": o["moved_at"]} for n, o in recorded.items() if isinstance(o, dict) and stalled_for(stall_hours, o, now) >= 2]
     stuck.sort(key=lambda r: (r.pop("_t"), r["order"]))
@@ -1214,7 +1243,7 @@ def health_at(where, stall_hours, tz, now):
     trades_today = {t: d[today] for t, d in trade_numbers_at(where, tz, now).items() if today in d}
     waiting = [w for w in load("orders.json", {}).get("waiting") or [] if isinstance(w, dict)]    # the review of #41
     return {"stuck": stuck, "held": held, "idle_free": idle_free, "trades_today": trades_today,             # v18.5
-            "waiting": waiting,
+            "waiting": waiting, "board": board_doc,
             "days": [days[d] for d in sorted(days)],
             "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"])}
                          for f in (found if isinstance(found, list) else [])

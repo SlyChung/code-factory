@@ -69,7 +69,7 @@ class FloorHealth(Base):
 
     def test_no_floor_no_lines(self):
         self.assertEqual(self.doc(), {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "waiting": [], "days": [],
-                                      "findings": []})          # waiting: the review of #41
+                                      "findings": [], "board": None})   # waiting: the review of #41; board: v19.1
 
 
 if __name__ == "__main__":

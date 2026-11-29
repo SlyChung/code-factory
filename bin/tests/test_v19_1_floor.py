@@ -147,6 +147,23 @@ class Orders(TS.TaskState):
         self.floor_pass(now=NOW + 60)
         self.assertEqual(self.poked, [], "a pass after the kit's own commits pokes nobody")
 
+    def test_health_reads_the_orders_from_the_record_and_counts_what_disagrees(self):
+        n = self.issue()
+        self.work_order(n)
+        self.floor_pass()
+        import floor
+        h = floor.health(self.config(), NOW + 3600)
+        self.assertEqual(h["board"], {"disagreements": [], "for_owner": []})
+        self.put("keeper", "2026-11-13-builders-clock-t2-%s-which-branch.md" % n,
+                 [("From", "builders"), ("To", "keeper"), ("Asking for", "a decision"), ("Task", "clock-t2")], "Which?\n")
+        self.floor_pass()
+        held_at = self.board.load(self.vault).orders[n]["since"]
+        h = floor.health(self.config(), held_at + 30 * 3600)
+        self.assertEqual([o["order"] for o in h["held"]], [n], "held, read from the record (orders.json keeps none)")
+        self.assertEqual([(o["order"], o["why"]) for o in h["board"]["for_owner"]], [(n, "held 30 h")])
+        self.board.change(self.vault, "clock-t2", {"state": "done"}, who="kit", now=NOW)      # kept done, orders not
+        h = floor.health(self.config(), held_at + 3600)
+        self.assertEqual(h["board"]["disagreements"], [{"task": "clock-t2", "kept": "done", "worked_out": "not done"}])
 
 for _name in dir(TS.TaskState):     # Orders adds only its own rows; OnTheRecord runs the task states again
     if _name.startswith("test_") and _name not in Orders.__dict__:
