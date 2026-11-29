@@ -148,7 +148,8 @@ def run(command, argv, prog=None):
         return monitordevices.main(argv)
     if command in ("order", "floor"):     # v18.2 (K1): work-order numbers, the orchestrator's; a move by hand, the owner's
         import floor
-        return fleetagent.main(prog or "factory " + command, floor.order_body if command == "order" else floor.floor_body, argv)
+        return fleetagent.main(prog or "factory " + command, floor.order_body if command == "order" else floor.floor_body, argv,
+                               agents_run_it=command == "order")      # v19.1: the orchestrator runs it in its session
     if command == "mcp":                 # the review of #40: the [mcp] table from the old mailroom.json, writes nothing
         import mcpsettings
         return fleetagent.main(prog or "factory mcp", mcpsettings.mcp_body, argv)
@@ -164,7 +165,7 @@ def run(command, argv, prog=None):
                                argv)
     if command == "window":              # v18.1 (K4): the millwright's read-back of the open update window
         import fleetkit
-        return fleetagent.main(prog or "factory window", fleetkit.window_body, argv)
+        return fleetagent.main(prog or "factory window", fleetkit.window_body, argv, agents_run_it=True)   # the millwright's
     if command == "mail":                # v17.1 (K4): file the finished letters
         import fleetmail
         return fleetagent.main(prog or "factory mail", fleetmail.mail_body, argv)

@@ -141,15 +141,16 @@ class Parser(argparse.ArgumentParser):
         raise Refused("usage: " + message)
 
 
-def run_script(script, argv, body):
+def run_script(script, argv, body, agents_run_it=False):
     """Run body(argv, ctx) with the guards every fleet command shares. Returns the exit code.
 
-    CLAUDECODE set -> refused before anything else. factory.toml unreadable -> exit 1, nothing done, nothing
+    CLAUDECODE set -> refused before anything else, unless agents_run_it: a command an agent runs in its own session
+    (`factory order`, `factory window check`), whose agent type the fence decides (v19.1). factory.toml unreadable -> exit 1, nothing done, nothing
     logged (the log's place is in it). The run log is checked writable before any work and appended once at
     the end: ok, refused or error.
     """
     ctx = Context()
-    if "CLAUDECODE" in os.environ:
+    if "CLAUDECODE" in os.environ and not agents_run_it:
         reason = "CLAUDECODE is set: this runs only from the owner's own shell"
         print("%s: refused: %s" % (script, reason), file=sys.stderr)
         try:
