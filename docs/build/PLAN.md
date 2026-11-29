@@ -684,4 +684,13 @@ Started from `main` after v18.7 merged (N = 7). No feature: a test of the catch-
   standing approvals, the permission record, a script's letters (items 5 to 13).
 - [x] K1c · The MCP server in the owner's order, the watcher's first two passes, the monitor on this shape (14 to 17).
 - [x] K2 · Loose ends across the point releases.
-- [ ] K3 · The CHANGELOG's v19 entry; every suite as kit; the pull request.
+- [x] K3 · The CHANGELOG's v19 entry; every suite as kit; the pull request.
+
+## v19.0 · Agents run their own commands in their own sessions (found building v19.1, 2026-11-29)
+
+From `main` at v19, in its own pull request (the owner's call): `factory order` and `factory window check` ran only
+from the owner's shell, so no agent could run them. The owner merges and tags `v19.0`.
+
+- [x] The two commands let a session through; the fence keeps their agent types; every other command refuses one.
+- [x] The install of `v19.0` proved from v18 on the first factory's shape, and from v19.
+- [x] The CHANGELOG's v19.0 entry; every suite as kit; the pull request.
