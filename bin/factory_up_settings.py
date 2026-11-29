@@ -85,6 +85,8 @@ def settings(config):
         ("MCP_SESSION", config.mcp["tmux_session"]),
         ("MCP_PYTHON", config.mcp["python"]),
         ("MCP_ADDRESS", "%s:%d" % (config.mcp["host"], config.mcp["port"])),
+        # the review of #40: the server's own output, kept beside its record of calls
+        ("MCP_LOG", os.path.join(config.at_root(config.layout["tools_dir"]), "mcp", "server.log")),
     ]
 
 

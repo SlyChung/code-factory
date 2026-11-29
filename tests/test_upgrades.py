@@ -605,7 +605,8 @@ class TestChangelogV18_7(unittest.TestCase):
 
     def test_the_upgrading_steps_in_order(self):
         part = " ".join(self.entry.split("### Upgrading", 1)[-1].split("###", 1)[0].split())
-        steps = ["[mailroom]", "stop", "factory up", "factory verify", "connector"]
+        steps = ["factory mcp settings", "[mailroom]", "FACTORY_MCP_SECRET", "stop", "factory up", "factory verify",
+                 "connector"]
         at = [part.find(s) for s in steps]
         self.assertTrue(all(a >= 0 for a in at), at)
         self.assertEqual(at, sorted(at))

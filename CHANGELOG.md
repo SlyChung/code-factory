@@ -72,7 +72,8 @@ records it superseded, with the date and the owner's words.
   each with one line at start saying the new one:** the `[mailroom]` table, `MAILROOM_SECRET` (in the environment or
   the secret file) and the old settings file `mailroom.json` (`MAILROOM_CONFIG`), with which the old service still
   runs the server. Both tables at once is refused. **The address and the secret do not change** (the port stays
-  8765, the URL `/<secret>/mcp`), so no connector breaks.
+  8765, the URL `/<secret>/mcp`), so no connector breaks once the old service's settings are carried over:
+  `factory mcp settings` prints them (Upgrading, step 1).
 - **The factory runs it (K1).** `[mcp]` holds `enabled`, `host` (loopback), `port`, `public_hosts`, `senders`,
   `poke_skip`, `vault_exclude`, `file_roots`, `secret_file` (`<tools_dir>/mcp/secret.env`, never committed, never
   served), `tmux_session` and `python`. `factory up` starts it in its own tmux session (`<prefix>mcp`) as it starts the
@@ -142,14 +143,25 @@ the old `mailroom.service` template is removed.
 
 ### Upgrading
 
-1. Rename the `[mailroom]` table in factory.toml to `[mcp]` (its keys are the same); move `MAILROOM_SECRET` to
-   `FACTORY_MCP_SECRET` in the secret file, or leave it for this release.
+1. `factory apply kit v18.7`, then `factory mcp settings --from <the old service's mailroom.json>`. It writes
+   nothing: it prints the `[mcp]` table and what is not a setting there. The old service kept five things outside
+   factory.toml, and each must be carried, or the server will not answer as it did:
+   - **in place of the `[mailroom]` table, the printed `[mcp]` table:** `host`, `port`, `public_hosts` (without
+     them, a call under the tunnel's name is refused `421`) and `file_roots` from mailroom.json, with the old
+     table's own keys;
+   - **the secret:** the old environment file's `MAILROOM_SECRET=` line, as `FACTORY_MCP_SECRET=` with the same
+     value, in the secret file (`<tools_dir>/mcp/secret.env`, 0600, never committed); without it the server exits
+     at once;
+   - **the timezone:** the server dates letters in `project.timezone`, no longer the old file's;
+   - **the project's name:** the factory's slug now, which `list_projects` names; a session that called it by the
+     old name is told it is unknown.
 2. The owner stops the hand-installed service, with `sudo`: `sudo systemctl disable --now mailroom`. Until then
    `factory up` sees the port taken and says so in one line.
-3. `factory apply kit v18.7`, then `factory up`: it starts the server in `<prefix>mcp`; restart the monitor
+3. `factory up`: it starts the server in `<prefix>mcp` and says it started only once its address answers; if it
+   does not, it says so with the last line of the server's log (`<tools_dir>/mcp/server.log`). Restart the monitor
    (`factory monitor restart`) for the figures file and Health's line.
 4. `factory verify`: `ok   factory mcp <address>`.
-5. The connector keeps its address; the owner renames it in his own account if he wishes.
+5. The connector keeps its address and secret; the owner renames it in his own account if he wishes.
 
 ## v18.6
 

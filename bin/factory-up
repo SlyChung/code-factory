@@ -33,7 +33,7 @@ load_settings() {
   out="$(python3 "$HELPER" settings)" || return 1
   while IFS=$'\t' read -r k v; do
     case "$k" in
-      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX|MONITOR_SOCKET|SESSION_PREFIX|WATCH|ON_DEMAND|MCP|MCP_SESSION|MCP_PYTHON|MCP_ADDRESS)
+      ROOT|CONFIG|STAGGER|STOP_TIMEOUT|CLAUDE_ARGS_CONF|PLUGIN_DIRS|AGENT_VAR|STAMP|LOGDIR|PY_VERSION|ENV_PREFIX|MONITOR_SOCKET|SESSION_PREFIX|WATCH|ON_DEMAND|MCP|MCP_SESSION|MCP_PYTHON|MCP_ADDRESS|MCP_LOG)
         printf -v "$k" '%s' "$v" ;;
       *) warn "unexpected setting from the helper: $k"; return 1 ;;
     esac
@@ -286,10 +286,22 @@ start_mcp() {
     return 0
   fi
   local kit; kit="$(cd "$HERE/.." && pwd)"
+  mkdir -p "$(dirname "$MCP_LOG")" && chmod 700 "$(dirname "$MCP_LOG")" 2>/dev/null
   tmux new-session -d -s "$MCP_SESSION" -c "$ROOT" \
-    "export FACTORY_TOML=$(printf '%q' "$CONFIG") && exec $(printf '%q' "$MCP_PYTHON") $(printf '%q' "$kit/factory_mcp/server.py")" \
+    "export FACTORY_TOML=$(printf '%q' "$CONFIG") && exec $(printf '%q' "$MCP_PYTHON") $(printf '%q' "$kit/factory_mcp/server.py") 2>>$(printf '%q' "$MCP_LOG")" \
     || { warn "factory mcp: tmux new-session failed"; return 1; }
-  printf '+  factory mcp started (%s, %s)\n' "$MCP_SESSION" "$MCP_ADDRESS"
+  # the review of #40: started only once its address answers; a server that exits at once says why, from its log
+  local waited=0 limit="${FACTORY_MCP_WAIT:-10}"
+  while [ "$waited" -lt "$limit" ]; do
+    if python3 "$HELPER" listening; then
+      printf '+  factory mcp started (%s, %s)\n' "$MCP_SESSION" "$MCP_ADDRESS"
+      return 0
+    fi
+    sleep 1; waited=$((waited + 1))
+  done
+  local last=""; [ -f "$MCP_LOG" ] && last="$(grep -v '^[[:space:]]*$' "$MCP_LOG" | tail -n 1)"
+  warn "factory mcp did not start: nothing answers at $MCP_ADDRESS after ${limit}s${last:+; its log ($MCP_LOG) ends: $last}"
+  return 1
 }
 
 stop_mcp() {

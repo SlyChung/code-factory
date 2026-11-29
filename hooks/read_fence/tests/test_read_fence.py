@@ -449,7 +449,7 @@ class TheMcpServersFiles(ReadFence):
 
     def setUp(self):
         super().setUp()
-        self.files = [self.P("_tools/mcp/calls.jsonl"), self.P("_tools/mcp/secret.env"),
+        self.files = [self.P("_tools/mcp/calls.jsonl"), self.P("_tools/mcp/secret.env"), self.P("_tools/mcp/server.log"),
                       self.P("_tools/monitor/figures.json")]
         for f in self.files:
             os.makedirs(os.path.dirname(f), exist_ok=True)
