@@ -7,6 +7,7 @@ files through the real readers (bin/tests/catchup.py builds the factory and the 
 import json
 import os
 import re
+import subprocess
 import sys
 import unittest
 
@@ -123,11 +124,7 @@ class AfterInstall(C.Running):
 
     def setUp(self):
         super().setUp()
-        code, self.out = self.kit_cmd(self.TARGET, "--yes")
-        self.assertEqual(code, 0, self.out)
-        self.do_the_window(self.out)
-        code, out = self.kit_cmd("verify")
-        self.assertEqual(code, 0, "\n".join(l for l in out.splitlines() if "FAIL" in l)[-2000:])
+        self.out = self.install()
         C.real_kit_path()
         os.environ["FACTORY_TOML"] = self.toml
         self.addCleanup(os.environ.pop, "FACTORY_TOML", None)
@@ -301,6 +298,114 @@ class AfterInstall(C.Running):
         self.assertEqual([n for n in names if os.path.exists(os.path.join(watch, n))], [])
         self.assertEqual(permstops.health_at(os.path.join(watch, names[0]), os.path.join(watch, names[1]), self.now), [],
                          "Health is quiet without it")
+
+
+class Server(C.Running):
+    """Items 6 (`factory up` leaves the orchestrator to the floor) and 14: the factory's MCP server, in the order the
+    owner meets it. The old service runs from its own settings file beside its secret, under a project name the chats
+    use, a public host name and a file root; v19's upgrading steps carry them."""
+
+    OLD_SECRET = "Old-Secret_" + "x" * 20
+
+    def setUp(self):
+        super().setUp()
+        self.install()
+        self.up_fakes()
+        import socket
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        os.makedirs(self.P("service"))
+        os.makedirs(self.P("notes"))
+        with open(self.P("service/mailroom.json"), "w") as h:
+            json.dump({"host": "127.0.0.1", "port": self.port, "public_hosts": ["mail.example.invalid"],
+                       "timezone": "Europe/Paris", "projects": {"toys": {"factory": self.toml,
+                                                                         "file_roots": {"notes": self.P("notes")}}}}, h)
+        with open(self.P("service/mailroom.env"), "w") as h:
+            h.write("MAILROOM_SECRET=%s\n" % self.OLD_SECRET)
+
+    def carry(self):
+        """v19's upgrading step 3: `factory mcp settings --from` the old file, its table pasted into factory.toml and the
+        secret's line into the secret file it names; nothing else touched."""
+        r = subprocess.run([os.path.join(C.T.KIT, "bin", "factory"), "mcp", "settings", "--from",
+                            self.P("service/mailroom.json")], capture_output=True, text=True, timeout=60,
+                           env=dict({k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")},
+                                    FACTORY_TOML=self.toml))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        table = "[mcp]" + r.stdout.split("[mcp]", 1)[1].split("\n\n", 1)[0] + "\n"
+        with open(self.toml, "a") as h:
+            h.write("\n" + table)
+        secret_file = re.search(r"(\S+secret\.env)", r.stdout).group(1).strip("`(),")
+        os.makedirs(os.path.dirname(secret_file), exist_ok=True)
+        with open(secret_file, "w") as h:
+            h.write("FACTORY_MCP_SECRET=%s\n" % self.OLD_SECRET)
+        os.chmod(secret_file, 0o600)
+        return r.stdout
+
+    def server(self):
+        """The server module as `factory up` runs it (FACTORY_TOML), with the mcp package's stand-in."""
+        import importlib.util
+        sys.path.insert(0, os.path.join(C.T.KIT, "tests"))
+        import test_factory_mcp as M
+        M.stub_mcp()
+        saved = {k: os.environ.get(k) for k in ("FACTORY_TOML", "MAILROOM_CONFIG", "FACTORY_MCP_SECRET", "MAILROOM_SECRET")}
+        for k in saved:
+            os.environ.pop(k, None)
+        os.environ["FACTORY_TOML"] = self.toml
+        try:
+            spec = importlib.util.spec_from_file_location("factory_mcp_v19", M.MAILROOM)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = module
+            spec.loader.exec_module(module)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        return module
+
+    def test_6_factory_up_leaves_the_orchestrator_to_the_floor(self):
+        code, out, err = self.factory_up("up")
+        self.assertEqual(code, 0, err)
+        self.assertIn("conductor: on demand, started by the floor pass", out)
+        self.assertNotIn("toyworks-conductor", self.sessions())
+
+    def test_14_the_server_in_the_order_the_owner_meets_it(self):
+        import socket
+        said = self.carry()
+        self.assertNotIn("factory's slug", said, "the chats keep the name they use: nothing to tell them")
+        # the old service still on the address: one line, nothing started there, and verify says what comes next
+        with socket.socket() as old:
+            old.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            old.bind(("127.0.0.1", self.port))
+            old.listen(1)
+            code, out, err = self.factory_up("up")
+            taken = [l for l in err.splitlines() if "taken" in l]
+            self.assertEqual(len(taken), 1, err)
+            self.assertIn("sudo systemctl disable --now mailroom", taken[0])
+            self.assertNotIn("toyworks-mcp", self.sessions())
+        code, out = self.kit_cmd("verify")
+        fail = [l for l in out.splitlines() if "MCP server" in l]
+        self.assertEqual(len(fail), 1, out)
+        self.assertIn("-> the owner: factory up", fail[0])
+        # the old service stopped: down, then up, and it says started only once the server answers
+        self.factory_up("down")
+        code, out, err = self.factory_up("up", FAKE_LISTEN=str(self.port), FACTORY_MCP_WAIT="5")
+        self.assertEqual(code, 0, err)
+        self.assertIn("factory mcp started (toyworks-mcp", out)
+        # the server as it now runs: the address, the public host, the secret, the name, the file roots, the senders
+        m = self.server()
+        self.assertEqual((m.CONFIG.host, m.CONFIG.port), ("127.0.0.1", self.port))
+        self.assertIn("mail.example.invalid", m.CONFIG.public_hosts, "a call under the public host name is answered")
+        with open(os.path.join(self.P("_tools/mcp/secret.env"))) as h:
+            self.assertIn(self.OLD_SECRET, h.read())
+        self.assertEqual(m.secret({})[0], self.OLD_SECRET, "the secret the connector already has")
+        self.assertEqual(list(m.list_projects()), ["toys"], "the project answers to the name the chats already use")
+        self.assertEqual(m.list_projects()["toys"]["file_roots"], ["notes"], "the file roots are served")
+        p = m._project("toys")
+        for chat in C.CHATS:
+            self.assertTrue(p.may_act_as(chat), "%s may still sign" % chat)
 
 
 if __name__ == "__main__":

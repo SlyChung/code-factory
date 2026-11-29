@@ -494,3 +494,60 @@ class Running(Factory):
             for i in range(300):
                 h.write(json.dumps({"t": self.at(24 * 20) + i * 600, "agent": TRADES[i % len(TRADES)], "type": "trade",
                                     "trigger": "auto", "inbox": i % 3, "running": 0}) + "\n")
+
+    # ------------------------------------------------------------ the install, and `factory up` with fakes
+    def install(self):
+        """`factory apply kit TARGET --yes`, the window's work, `factory verify`. -> the install's output."""
+        code, out = self.kit_cmd(self.TARGET, "--yes")
+        self.assertEqual(code, 0, out)
+        self.do_the_window(out)
+        code, said = self.kit_cmd("verify")
+        self.assertEqual(code, 0, "\n".join(l for l in said.splitlines() if "FAIL" in l)[-2000:])
+        return out
+
+    def up_fakes(self):
+        """tmux, conda and claude as test_factory_up has them (a session is a line in a file), and the launcher's own
+        settings for a test; tmux also opens a listener at the server's address when FAKE_LISTEN is set."""
+        import test_factory_up as U
+        self.sb = os.path.join(self.tmp, "sb")
+        bin_ = os.path.join(self.sb, "fakebin")
+        for d in (bin_, os.path.join(self.sb, "envs"), os.path.join(self.sb, "condabase", "etc", "profile.d")):
+            os.makedirs(d, exist_ok=True)
+        with open(os.path.join(self.sb, "condabase", "etc", "profile.d", "conda.sh"), "w") as h:
+            h.write('conda() { if [ "$1" = activate ]; then export FAKE_ENV="$2"; else command conda "$@"; fi; }\n')
+        for name, text in (("tmux", U.FAKE_TMUX), ("conda", U.FAKE_CONDA), ("claude", U.FAKE_CLAUDE)):
+            with open(os.path.join(bin_, name), "w") as h:
+                h.write(text)
+            os.chmod(os.path.join(bin_, name), 0o755)
+        listen = os.path.join(self.sb, "listen")
+        os.makedirs(listen)
+        with open(os.path.join(listen, "tmux"), "w") as h:
+            h.write('#!/bin/sh\n'
+                    'if [ "$1" = new-session ] && [ -n "$FAKE_LISTEN" ]; then\n'
+                    '  case "$*" in *-mcp*) python3 -c "import socket,sys,time\n'
+                    's=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n'
+                    "s.bind(('127.0.0.1', int(sys.argv[1]))); s.listen(5); time.sleep(6)\" \"$FAKE_LISTEN\" "
+                    '>/dev/null 2>&1 & ;; esac\nfi\nexec %s "$@"\n' % os.path.join(bin_, "tmux"))
+        os.chmod(os.path.join(listen, "tmux"), 0o755)
+        self.up_path = os.pathsep.join([listen, bin_, os.environ["PATH"]])
+        with open(self.toml, "a") as h:
+            h.write('\n[launcher]\nstagger_seconds = 0\nstop_timeout_seconds = 1\nenv_log_dir = "%s"\n'
+                    % os.path.join(self.sb, "logs"))
+
+    def factory_up(self, *args, **env):
+        """The kit's own `factory up` (bin/factory-up), on this factory, with the fakes. -> (code, stdout, stderr)."""
+        e = dict(os.environ, PATH=self.up_path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb)
+        for inherited in ("CLAUDE_ARGS", "CLAUDE_CODE_PLUGIN_DIRS", "CREATE_ENVS", "FACTORY_MONITOR_SOCKET",
+                          "FACTORY_ACTIVITY_PATHS"):
+            e.pop(inherited, None)
+        e.update(env)
+        r = subprocess.run(["bash", os.path.join(T.KIT, "bin", "factory-up")] + list(args), capture_output=True,
+                           text=True, env=e, timeout=180)
+        return r.returncode, r.stdout, r.stderr
+
+    def sessions(self):
+        path = os.path.join(self.sb, "sessions")
+        if not os.path.exists(path):
+            return []
+        with open(path) as h:
+            return h.read().split()

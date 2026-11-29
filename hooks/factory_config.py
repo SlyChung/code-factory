@@ -377,6 +377,8 @@ class Config:
         self.mcp.setdefault("poke_skip", list(self.mcp["senders"]))
         self.mcp.setdefault("secret_file", self.layout["tools_dir"] + "/mcp/secret.env")
         self.mcp.setdefault("tmux_session", self.launcher["session_prefix"] + "mcp")
+        # v19 (K1): the name the server serves this factory under, the one its chats call it by; the slug unless set
+        self.mcp.setdefault("name", self.slug)
         m = self.mcp
         if not isinstance(m["enabled"], bool):
             raise ConfigError("%s: mcp.enabled is true or false" % self.path)
@@ -393,6 +395,9 @@ class Config:
         for key in ("secret_file", "tmux_session", "python"):
             if not isinstance(m[key], str) or not m[key]:
                 raise ConfigError("%s: mcp.%s is a non-empty string" % (self.path, key))
+        if not isinstance(m["name"], str) or not re.fullmatch(r"[a-z0-9_][a-z0-9_.-]{0,63}", m["name"]):
+            raise ConfigError("%s: mcp.name is the project's name in the server: lowercase letters, digits, _ . -"
+                              % self.path)
         self.mailroom = self.mcp           # the old name, for what still reads it this release
         self.monitor = self.section(data, "monitor")
         self.monitor.setdefault("cookie_name", "%s_monitor" % self.slug)

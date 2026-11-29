@@ -232,6 +232,7 @@ service. Reading `factory.toml` needs Python 3.11+ (`python`).
 | `vault_exclude` | `[]` | `[]` |
 | `file_roots` | `{}`: name = folder, read by the files tools; none unless listed | from its `mailroom.json` |
 | `secret_file` | `"<tools_dir>/mcp/secret.env"`: `FACTORY_MCP_SECRET=`, never committed, never served | same |
+| `name` | the factory's slug: v19, the name the server serves this factory under, the one its chats call it by (`factory mcp settings` prints the old service's project name here when it differs) | from its `mailroom.json` |
 | `tmux_session` | `"<launcher.session_prefix>mcp"` | `"mcp"` (its prefix is empty) |
 | `python` | `"python3"`: an interpreter with the `mcp` package, 3.11+ | from its service's interpreter |
 
