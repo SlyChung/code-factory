@@ -582,8 +582,9 @@ class Monitor(C.Running):
         super().setUp()
         self.install()
         shutil.copytree(os.path.join(C.T.KIT, "monitor", "collector"), os.path.join(self.kit, "monitor", "collector"),
-                        ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copytree(os.path.join(C.T.KIT, "monitor", "static"), os.path.join(self.kit, "monitor", "static"))
+                        ignore=shutil.ignore_patterns("__pycache__"), dirs_exist_ok=True)   # v19.1: the toy kit has it
+        shutil.copytree(os.path.join(C.T.KIT, "monitor", "static"), os.path.join(self.kit, "monitor", "static"),
+                        dirs_exist_ok=True)
         with open(self.toml, "a") as h:
             h.write("\n[mcp]\nport = 8799\n")
 

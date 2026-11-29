@@ -107,9 +107,11 @@ class Factory(T.Kit):
             h.write(TOML.format(root=self.root, release=self.FROM, python=sys.executable) + agents_toml())
         for stem in TYPES:
             os.makedirs(self.P(DIRS.get(stem, stem)), exist_ok=True)
-        for part in ("method", "mail", "factory_mcp"):      # the pages a skill or a page block renders from; the server
+        # the pages a skill or a page block renders from; the server; the monitor's letter sources, which the install's
+        # holds read when it converts the board (v19.1)
+        for part in ("method", "mail", "factory_mcp", "monitor"):
             shutil.copytree(os.path.join(T.KIT, part), os.path.join(self.kit, part),
-                            ignore=shutil.ignore_patterns("tests", "__pycache__"))
+                            ignore=shutil.ignore_patterns("tests", "test", "__pycache__", "node_modules", "sample*"))
         shutil.copyfile(os.path.join(T.KIT, "CHANGELOG.md"), os.path.join(self.kit, "CHANGELOG.md"))
         with open(os.path.join(self.kit, ".gitignore"), "w") as h:     # the readers run from the toy kit write these
             h.write("__pycache__/\n")

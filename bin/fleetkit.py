@@ -1239,6 +1239,29 @@ def apply_release(argv, ctx, config):
     except Exception as problem:              # said here; the install's own placing stops it below
         flight_error = "%s: %s" % (type(problem).__name__, problem)
         print("  work orders in flight: cannot be read (%s); the install will stop before its release line" % flight_error)
+    # v19.1 (K6): the board's record, converted in one step with the factory down; a note the kit cannot read, or one the
+    # round trip would change, stops the install here, before anything is written
+    import board
+    try:
+        will_hold = {}                        # the orders as they will stand: those in the record, and those placed now
+        try:
+            import floor
+            will_hold = dict(floor.read(config)["orders"])
+            for p in (found if config.floor["enabled"] and not flight_error else []):
+                will_hold.setdefault(p["order"], {"trade": p["trade"], "task": p["task"],
+                                                  "stage": p["stage"] or floor.UNPLACED})
+        except Exception:
+            will_hold = {}
+        for line in board.plan_lines(board.convert_factory(config, time.time(), dry=True, floor_orders_now=will_hold)):
+            print("  " + line)
+    except (board.Unreadable, board.Refused) as problem:
+        lib().refuse(str(problem))
+    if not board.exists(config.vault_dir):
+        up = conversion_blocked(config)
+        if up:
+            lib().refuse("the board's record is converted with the factory down, and %s %s up: factory down, then "
+                         "factory apply kit %s again; nothing has been written" % (", ".join(up), "is" if len(up) == 1
+                                                                                     else "are", release))
     if closes:
         print("  issues it closes: %s (%d at the top of issues), handed to %s"
               % (", ".join(closes), at_the_top(config, closes), millwright))
@@ -1319,6 +1342,21 @@ def apply_release(argv, ctx, config):
             floor.place(config, time.time())
         except Exception as problem:
             raise lib().Failed("placing the work orders in flight failed (%s: %s); run kit %s again"
+                               % (type(problem).__name__, problem, release))
+    import board                             # v19.1 (K6): after the placing, so the orders placed convert at their stages
+    if not board.exists(config.vault_dir):
+        try:
+            import floor
+            if config.floor["enabled"]:          # what the floor knows of each order's holds, as links
+                import taskholds
+                owed, waiting = taskholds.inputs(config, time.time())
+                floor.held_orders_pass(config, time.time(), owed, waiting)
+            board.convert_factory(config, time.time())
+            with floor.Locked(config) as data:   # the orders are the record's now: orders.json keeps the bookkeeping
+                data.pop("orders_pending", None)
+            floor.apply_writes(config, time.time())
+        except Exception as problem:
+            raise lib().Failed("converting the board's record failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
     set_release(config, release)
     if os.path.exists(progress_path(config)):
@@ -1502,6 +1540,17 @@ def window_body(argv, ctx, config=None):
         left % 3600 // 60))
     if failed or failures:
         raise lib().Failed("%d change(s) do not read back yet" % (len(failed) + len(failures)))
+
+
+def conversion_blocked(config, sessions=None):
+    """v19.1 (K6): the agents whose sessions are up: the board's record is converted with the factory down."""
+    if sessions is None:
+        try:
+            import fleetagent
+            sessions = fleetagent.tmux_sessions()
+        except Exception:
+            sessions = []
+    return sorted(stem for stem in config.agents if config.session(stem) in sessions)
 
 
 def mcp_line(config, sessions=None):

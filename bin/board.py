@@ -540,9 +540,37 @@ def read_notes(vault):
     return goals, tasks
 
 
-def convert(vault, now, orders=(), who="kit"):
-    """Read every goal and task note (and the orders given) into the record, render the notes, commit once.
-    -> the record. Refused when a record exists."""
+def round_trip(item, text):
+    """-> what differs between a note and the note its item renders: [] when the front matter (as read), the
+    requirement lines and the body are the same; "front matter's form" when only the front matter's text differs (its
+    quoting or spacing); anything else names the part. The conversion refuses a note whose values or requirement lines
+    would change."""
+    rendered = render(item).replace(GENERATED + "\n", "", 1)
+    old = text
+    if old.startswith("---\n"):
+        lines = old.split("\n")
+        close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+        if close is not None and close + 1 < len(lines) and lines[close + 1] == GENERATED:
+            old = "\n".join(lines[:close + 1] + lines[close + 2:])
+    if rendered == old:
+        return []
+    out = []
+    (a, abody), (b, bbody) = vaultnotes.front_matter(old), vaultnotes.front_matter(rendered)
+    if a != b:
+        out.append("front matter: %s" % ", ".join(sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))))
+    reqs = lambda body: [l for l in body if vaultnotes.REQ_LINE_RE.match(l)]
+    if reqs(abody) != reqs(bbody):
+        out.append("requirement lines")
+    if abody != bbody and not out:
+        out.append("body")
+    if not out:
+        out.append("front matter's form")
+    return out
+
+
+def convert(vault, now, orders=(), who="kit", extra=()):
+    """Read every goal and task note (and the orders given, and extra (kind, item) parts) into the record, render the
+    notes, commit once. -> the record. Refused when a record exists."""
     if exists(vault):
         raise Refused("the vault already has a record")
     goals, tasks = read_notes(vault)
@@ -555,6 +583,8 @@ def convert(vault, now, orders=(), who="kit"):
         files[t["note"]] = render(t)
     for o in orders:
         files[item_rel("orders", o)] = _dump(o)
+    for kind, item in extra:
+        files[item_rel(kind, item)] = _dump(item)
     rel, text = _log_line(vault, now, {"what": "convert", "kind": "board", "id": "board", "who": who,
                                        "fields": {"goals": len(goals), "tasks": len(tasks), "orders": len(orders)}})
     files[rel] = text
@@ -1157,6 +1187,8 @@ def run(argv, config, who, now, out=print):
                 raise Refused("set: each change is field=value, like rank=3 or waits_for=[\"[[clock-t1]]\"]")
             k, v = pair.split("=", 1)
             fields[k.strip()] = _value(v)
+        if who != "owner" and "state" in fields:
+            ready_gate(config, a[1], fields["state"])
         change(vault, a[1], fields, who, now)
         out("%s: %s (set by %s)" % (a[1], ", ".join("%s %s" % kv for kv in fields.items()), who))
     elif name == "priority" and len(a) == 3:
@@ -1181,7 +1213,7 @@ def run(argv, config, who, now, out=print):
         a, covers = _option(a, "--covers")
         if len(a) != 4:
             raise Refused(USAGE)
-        out("%s added by %s" % (add_order(vault, a[2], a[3], now, who=who, after=_names(after), covers=_names(covers)), who))
+        out("%s added by %s" % (issue_order(config, a[2], a[3], now, who, _names(after), _names(covers)), who))
     elif name == "add phase" and len(a) == 3:
         out("%s added by %s" % (add_phase(vault, a[2], who, now), who))
     elif name == "pick" and len(a) == 2:
@@ -1225,6 +1257,51 @@ def run(argv, config, who, now, out=print):
         out("%s idle (%s)" % (a[1], who))
     else:
         raise Refused(USAGE)
+
+
+def issue_order(config, task, agent, now, who, after=(), covers=()):
+    """`factory board add order`: the work order the floor moves (floor.issue: its number, its stage `issued`), then
+    what it comes after and the requirements it covers, checked as add_order checks them. -> its number."""
+    import floor
+    vault = config.vault_dir
+    rec = load(vault)
+    if task not in rec.tasks:
+        raise Refused("%s is no task of the board" % task)
+    _check_orders(rec, after, "after")
+    reqs = {r["id"] for r in requirements(rec.tasks[task])}
+    missing = [c for c in covers if c not in reqs]
+    if missing:
+        raise Refused("covers: %s not among %s's requirements (%s)" % (", ".join(missing), task, ", ".join(sorted(reqs))))
+    try:
+        number = floor.issue(config, task, agent, now)
+    except floor.Refused as problem:
+        raise Refused(str(problem))
+    if after or covers:
+        change(vault, number, {"after": list(after), "covers": list(covers)}, who, now)
+    return number
+
+
+def ready_gate(config, nid, state):
+    """READY, in a converted vault: a goal to working, or a task from planned to open, only while
+    `factory check vault --ready <goal>` reports nothing (method/working-with-the-owner.md)."""
+    rec = load(config.vault_dir)
+    kind, item = rec.find(nid)
+    if kind == "goals" and state == "working" and item["front"].get("state") != "working":
+        goal = nid
+    elif kind == "tasks" and state == "open" and item["front"].get("state") in (None, "planned"):
+        goal = vaultnotes.board_id(item["front"].get("goal") or "") if item["front"].get("goal") else ""
+    else:
+        return
+    import fleetcheck
+    try:
+        failures = fleetcheck.ready(config, goal, {})
+    except Exception as problem:
+        raise Refused("the vault check could not run (%s: %s), so nothing opens" % (type(problem).__name__, problem))
+    if failures:
+        first = failures[0]
+        raise Refused("%s opens %s, and `factory check vault --ready %s` reports %d: %s:%d: %s: %s%s; settle the goal's "
+                      "readiness review first" % (nid, goal, goal, len(failures), first["path"], first["line"],
+                                                  first["rule"], first["found"], " ..." if len(failures) > 1 else ""))
 
 
 def board_body(argv, ctx):
@@ -1468,3 +1545,78 @@ def load_cached(vault):
     rec = load(vault)
     _CACHE[vault] = (key, rec)
     return rec
+
+
+# ---------------------------------------------------------------- K6: a running factory converts in one step
+
+def convert_factory(config, now, dry=False, floor_orders_now=None):
+    """The install's conversion: every goal note, task note and floor order into the record, the notes rendered, the
+    round trip proved, committed once. Each order becomes a free order of its task at the status its stage maps to; a
+    letter owed becomes a question link, a waiting run request a run-request link; the held limit counts from now.
+    -> the plan {"already", "goals", "tasks", "orders", "questions", "runs", "differences"}. Raises Unreadable (a note
+    the kit cannot read, by name) or Refused (a note whose values the round trip would change) before anything is
+    written. floor_orders_now: the floor's orders (read from orders.json when not given)."""
+    vault = config.vault_dir
+    if exists(vault):
+        return {"already": True}
+    goals, tasks = read_notes(vault)
+    differences, changed = [], []
+    for item in goals + tasks:
+        text = vaultnotes.read_note(os.path.join(vault, item["note"]))
+        diff = round_trip(item, text)
+        if diff and diff != ["front matter's form"]:
+            changed.append("%s: %s" % (item["note"], ", ".join(diff)))
+        elif diff:
+            differences.append(item["note"])
+    if changed:
+        raise Refused("the record would change what these notes say, so nothing was written: %s" % "; ".join(changed))
+    if floor_orders_now is None:
+        import floor
+        floor_orders_now = floor.read(config)["orders"]
+    orders, extra = record_orders(floor_orders_now, now, tasks)
+    plan = {"already": False, "goals": len(goals), "tasks": len(tasks), "orders": len(orders),
+            "questions": sum(1 for k, _ in extra if k == "questions"), "runs": sum(1 for k, _ in extra if k == "runs"),
+            "differences": differences, "statuses": {}}
+    for o in orders:
+        plan["statuses"][o["status"]] = plan["statuses"].get(o["status"], 0) + 1
+    if dry:
+        return plan
+    convert(vault, now, orders=orders, who="kit", extra=extra)
+    return plan
+
+
+def record_orders(floor_orders_now, now, tasks=()):
+    """The floor's orders as the record's: each a free order of its task at the status its stage maps to, its holds
+    as links. -> (orders, [(kind, question or run request)])."""
+    rec = Record()
+    for t in tasks:
+        rec.tasks[t["id"]] = t
+    orders, extra = [], []
+    for number, fo in sorted(floor_orders_now.items()):
+        o = {k: json.loads(json.dumps(v)) for k, v in fo.items() if k not in FLOOR_ONLY}
+        o.update(id=number, agent=fo.get("trade"), status="new", since=now, after=[], links=[], covers=[])
+        made = sync_order(rec, o, now)
+        rec.orders[number] = o
+        orders.append(o)
+        for kind, item in made:
+            extra = [(k, i) for k, i in extra if i["id"] != item["id"]] + [(kind, item)]
+    return orders, extra
+
+
+def plan_lines(plan):
+    if plan.get("already"):
+        return ["board record: the vault has one; nothing to convert"]
+    lines = ["board record (v19.1): %d goals, %d tasks and %d work orders into Board/record/, the notes rendered from it, "
+             "with the factory down" % (plan["goals"], plan["tasks"], plan["orders"])]
+    if plan["orders"]:
+        lines.append("  each order a free order of its task: %s" % ", ".join(
+            "%d %s" % (n, s) for s, n in sorted(plan["statuses"].items())))
+    if plan["questions"] or plan["runs"]:
+        lines.append("  holds as links: %d letter(s) owed a reply as questions, %d run request(s) waiting" % (
+            plan["questions"], plan["runs"]))
+    if plan["differences"]:
+        lines.append("  %d note(s) differ only in their front matter's form (quoting, spacing): %s" % (
+            len(plan["differences"]), ", ".join(plan["differences"][:5]) + (" ..." if len(plan["differences"]) > 5 else "")))
+    else:
+        lines.append("  every note renders back as it was, line for line")
+    return lines

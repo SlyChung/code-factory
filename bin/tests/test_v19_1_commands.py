@@ -122,5 +122,29 @@ class Values(Board):
         self.assertIn("- The store keeps every tick's observations. ^clock-t2-r4", note)
 
 
+class TheFloorAndTheGate(Board):
+    def test_an_order_added_by_command_is_one_the_floor_moves(self):
+        r = self.run_board("add", "order", "clock-t2", "builders", where="orchestrator")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        oid = r.stdout.split()[0]
+        import floor
+        o = floor.orders(self.config())[oid]
+        self.assertEqual((o["stage"], o["trade"], o["task"]), ("issued", "builders", "clock-t2"))
+        self.assertEqual(self.board.load(self.vault).orders[oid]["status"], "open")
+
+    def test_an_order_for_no_trade_is_refused(self):
+        r = self.run_board("add", "order", "clock-t2", "keeper", where="orchestrator")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("not a trade", r.stderr)
+
+    def test_the_vault_opens_a_goal_only_while_its_readiness_check_passes(self):
+        """READY, which the fence judged on the note, is the command's in a converted vault."""
+        self.board.change(self.vault, "clock-g1", {"state": "planned"}, who="kit", now=W.NOW)
+        r = self.run_board("set", "clock-g1", "state=working")
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("factory check vault --ready clock-g1", r.stderr)
+        self.assertEqual(self.board.load(self.vault).goals["clock-g1"]["front"]["state"], "planned")
+
+
 if __name__ == "__main__":
     unittest.main()
