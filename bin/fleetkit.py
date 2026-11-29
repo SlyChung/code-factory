@@ -1230,7 +1230,10 @@ def apply_release(argv, ctx, config):
     flight_error = None
     try:
         import floor
-        for line in floor.plan_lines(floor.place(config, time.time(), dry=True), floor.to_resume(config)) \
+        found = floor.place(config, time.time(), dry=True) if config.floor["enabled"] else []
+        # v19 (K1): a task whose order this install places is not one to ground: the plan reads the record as it will be
+        placing = {p["task"] for p in found}
+        for line in floor.plan_lines(found, [t for t in floor.to_resume(config) if t not in placing]) \
                 if config.floor["enabled"] else []:
             print("  " + line)
     except Exception as problem:              # said here; the install's own placing stops it below

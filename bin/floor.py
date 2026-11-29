@@ -516,7 +516,8 @@ def floor_pass(config, now, poke=None):
 
 
 def on_done(config, name, path, f, now, poke, sender=None):
-    number, stage, commit = f.get("Order", "").lower(), f.get("Stage", ""), f.get("Commit", "")   # #35 (item 7)
+    number = order_key(f.get("Order")) or f.get("Order", "").lower()       # #35 (item 7); v19: the one reading
+    stage, commit = f.get("Stage", ""), f.get("Commit", "")
     o = orders(config).get(number)
     if o is None:
         find(config, name, "Order %r names no order the kit issued" % number, now)
@@ -639,12 +640,13 @@ def in_flight(config):
             if len(match) == 1 and f["Verdict"] in ("tests accepted", "tests rejected"):
                 match[0]["stage"] = "code out" if f["Verdict"] == "tests accepted" else "tests returned"
             continue
-        number = "wo-%d" % named["wo"] if named.get("wo") else f.get("Order")
+        number = "wo-%d" % named["wo"] if named.get("wo") else order_key(f.get("Order"))
         p = found.get(number)
         if p is None or p["stage"] is None or named.get("sender") != p["trade"] or not reports_on(name):
             continue
         stage, commit = f.get("Stage"), f.get("Commit", "")
-        if f.get("Order") != number or stage not in DONE_STAGES or not COMMIT_RE.match(commit):
+        # v19 (K1): `WO-N` and `wo-N` are one order, read the one way every reader reads it (order_key)
+        if order_key(f.get("Order")) != number or stage not in DONE_STAGES or not COMMIT_RE.match(commit):
             p["stage"], p["why"] = None, "%s has no Order, Stage and Commit lines the kit can read" % name
         elif stage == "tests":
             p["stage"], p["commits"]["tests"] = "tests with the inspector", commit

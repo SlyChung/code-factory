@@ -57,6 +57,9 @@ correspondence = "correspondence"
 [mail]
 wo_prefix = "wo"
 
+[gate]
+meter_file = "{root}/usage/meter.json"
+
 [ops]
 managed_settings = "{root}/etc/managed-settings.json"
 dispatch_dir = "{root}/lib/code-factory"
@@ -74,6 +77,15 @@ def agents_toml():
         if stem in KINDS:
             out.append('kind = "%s"\n' % KINDS[stem])
     return "\n" + "\n".join(out)
+
+
+def real_kit_path():
+    """In-process readers come from this repository's bin/ and hooks/, the same code as the toy kit's TARGET: a toy kit
+    is deleted with its test, and a module imported from it would stay cached for the next."""
+    for p in (os.path.join(T.KIT, "hooks"), os.path.join(T.KIT, "bin")):
+        if p in sys.path:
+            sys.path.remove(p)
+        sys.path.insert(0, p)
 
 
 class Factory(T.Kit):
@@ -225,3 +237,260 @@ class Factory(T.Kit):
                     dest = c["path"].replace("{dir}", self.P(DIRS.get(stem, stem)))
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
                     shutil.copyfile(os.path.join(self.kit, c["expect"]), dest)
+
+
+# ---------------------------------------------------------------- a running factory: the board, the mail, the records
+TOY_VAULT = os.path.join(HERE, "vaults", "toy")
+HOUR, DAY = 3600.0, 86400.0
+CHATS = ["claude_%s" % n for n in ("alpha", "beta", "gamma", "delta", "sigma", "omega", "kappa", "lambda", "theta",
+                                     "zeta", "iota")] + ["claude_design"]
+SCRIPT = "claude_nightly"            # a project's own script, signing under a chat-shaped name: no agent, not the owner
+WORKING = 112                        # the working goal's tasks the kit generates, besides the toy's own
+TOP = 566                            # the newest work order's number
+RERUN = "wo-%d" % TOP                # F's order, which the rerun names
+
+
+def note(kind, tid, goal, state, rank, extra="", title=None, waits=()):
+    return ("---\ntype: %s\nid: %s\ngoal: \"[[%s]]\"\ncomponent: store\nwaits_for: [%s]\nrank: %d\nstate: %s\n%s"
+            "replaces: []\ntags: [%s]\n---\n\n# %s · %s\n\n## Requirements\n\n- %s holds. ^%s-r1\n"
+            % (kind, tid, goal, ", ".join('"[[%s]]"' % w for w in waits), rank, state, extra, kind, tid,
+               title or "Step %s" % tid, title or tid, tid))
+
+
+class Running(Factory):
+    """The factory on the day it installs: its board, work in flight, mail, run queue and records, then the install.
+    Orders in flight (each a work order the orchestrator filed in its trade's mailbox):
+
+      A  TOP-5  clock-t20  builders  nothing back yet                                    -> tests out
+      G  TOP-6  clock-t19  weavers   nothing back yet: weavers' free order               -> tests out
+      B  TOP-4  clock-t21  readers   tests reported (its Order line in capitals), accepted -> code out
+      C  TOP-3  clock-t22  carvers   tests reported, with the inspector                  -> tests with the inspector
+      D  TOP-2  clock-t23  smiths    a done letter from before the typed lines           -> the orchestrator's to place
+      E  TOP-1  clock-t24  weavers   tests out; the trade's question to the inspector, owed, names it
+      F  TOP    clock-t25  tanners   tests out; the rerun the inspector asked for waits on the owner
+      old orders under ten, finished long ago (their tasks done): no record
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.T0 = __import__("time").time()
+        os.makedirs(self.P("usage"), exist_ok=True)              # the meter the monitor keeps: the gate open
+        with open(self.P("usage/meter.json"), "w") as h:
+            json.dump({"used_percentage": 42.0, "resets_at": self.T0 + 4 * DAY, "observed_at": self.T0 - 60}, h)
+        self.shape_vault()
+        self.shape_mail()
+        self.shape_runs()
+        self.shape_records()
+
+    def at(self, hours_ago):
+        return self.T0 - hours_ago * HOUR
+
+    def put(self, rel, text, hours_ago=1.0):
+        path = self.P(rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            h.write(text)
+        os.utime(path, (self.at(hours_ago), self.at(hours_ago)))
+        return path
+
+    def letter(self, box, name, header, body="Body.\n", hours_ago=1.0):
+        return self.put("correspondence/%s/%s" % (box, name), "".join("**%s:** %s\n" % kv for kv in header) + "\n" + body,
+                        hours_ago)
+
+    def vnote(self, rel, text):
+        self.put("vault/" + rel, text, hours_ago=48)
+
+    # ------------------------------------------------------------ the board
+    def shape_vault(self):
+        for name in os.listdir(TOY_VAULT):
+            if name in ("_roots", "CLAUDE.md"):           # the vault agent's own import stays
+                continue
+            src, dest = os.path.join(TOY_VAULT, name), self.P("vault/" + name)
+            (shutil.copytree if os.path.isdir(src) else shutil.copyfile)(src, dest)
+        def g(rel):
+            with open(self.P("vault/" + rel)) as h:
+                return h.read()
+        t5 = g("Board/Tasks/clock-t5.md").replace("2026-10-30-store-clock-t5-job-9-checkpoint-interval",
+                                                  "2026-11-22-builders-clock-t5-checkpoint-interval")
+        self.vnote("Board/Tasks/clock-t5.md", t5.replace("orders: [job-9]", "orders: [WO-%d]" % 9))
+        # the accomplished goal: four tasks not done; two carried, one naming a later goal's task; two with no line,
+        # one of them held with no order
+        g1 = g("Board/Goals/clock-g1.md").replace(
+            "## Tasks\n\n- [[clock-t1]] · [[clock-t2]]",
+            "carried forward:: [[clock-t7]]-`r1`, the side-by-side run\n"
+            "carried forward:: [[clock-t40]]-`r1`, waits on the gauge\n\n"
+            "## Tasks\n\n- [[clock-t1]] · [[clock-t2]] · [[clock-t7]] · [[clock-t9]] · [[clock-t10]]")
+        self.vnote("Board/Goals/clock-g1.md", g1)
+        self.vnote("Board/Tasks/clock-t7.md", note("chore", "clock-t7", "clock-g1", "claimed", 3))
+        self.vnote("Board/Tasks/clock-t9.md", note("chore", "clock-t9", "clock-g1", "claimed", 4))
+        self.vnote("Board/Tasks/clock-t10.md", note("chore", "clock-t10", "clock-g1", "held", 5,
+                                                    extra='holds: ["[[2026-11-20-keeper-clock-t10-the-gauge-reading]]"]\n'))
+        # the working goal: the toy's tasks, the orders in flight, a claimed task with no order, a held task, a task
+        # proposed done by rulings alone, and over a hundred more waiting on them
+        flight = {"clock-t19": 560, "clock-t20": 561, "clock-t21": 562, "clock-t22": 563, "clock-t23": 564, "clock-t24": 565,
+                  "clock-t25": 566}
+        tasks = ["clock-t3", "clock-t4", "clock-t5", "clock-t6"]
+        for i, (tid, n) in enumerate(sorted(flight.items())):
+            self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, "clock-g2", "claimed", 10 + i,
+                                                        extra="orders: [WO-%d]\n" % n))
+            tasks.append(tid)
+        self.vnote("Board/Tasks/clock-t26.md", note("chore", "clock-t26", "clock-g2", "claimed", 20))
+        self.vnote("Board/Tasks/clock-t27.md", note(
+            "chore", "clock-t27", "clock-g2", "held", 21, extra='orders: []\nholds: ["[[2026-11-25-conductor-clock-t27-ruling]]"]\n'))
+        self.vnote("Board/Tasks/clock-t28.md", note("chore", "clock-t28", "clock-g2", "proposed done", 22,
+                                                    extra="orders: []\n"))
+        tasks += ["clock-t26", "clock-t27", "clock-t28"]
+        for k in range(WORKING):
+            tid = "clock-t%d" % (100 + k)
+            self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, "clock-g2", "planned", 100 + k,
+                                                        waits=[sorted(flight)[k % len(flight)]]))
+            tasks.append(tid)
+        g2 = g("Board/Goals/clock-g2.md").replace("- [[clock-t3]] · [[clock-t4]] · [[clock-t5]]",
+                                                    "- " + " · ".join("[[%s]]" % t for t in tasks))
+        self.vnote("Board/Goals/clock-g2.md", g2)
+        # the planned goals, one of whose tasks the accomplished goal's line names
+        for gid, after, first in (("clock-g3", "clock-g2", 40), ("clock-g4", "clock-g3", 50)):
+            self.vnote("Board/Goals/%s.md" % gid, g2.replace("clock-g2", gid).replace("state: working", "state: planned")
+                       .replace('after: ["[[clock-g1]]"]', 'after: ["[[%s]]"]' % after)
+                       .replace("started: 2026-10-21\n", "")
+                       .split("## Tasks")[0] + "## Tasks\n\n- " + " · ".join("[[clock-t%d]]" % (first + i) for i in range(3)) + "\n")
+            for i in range(3):
+                tid = "clock-t%d" % (first + i)
+                self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, gid, "planned", i + 1))
+        subprocess.run(["git", "-C", self.P("vault"), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", self.P("vault"), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "-A"],
+                       check=True)
+        subprocess.run(["git", "-C", self.P("vault"), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit",
+                        "-q", "-m", "the vault"], check=True)
+
+    # ------------------------------------------------------------ the mail
+    def shape_mail(self):
+        for stem in TYPES:
+            box = "issues" if stem == "wright" else stem
+            os.makedirs(self.P("correspondence/%s/handled" % box), exist_ok=True)
+        for box in ["owner", "masons"] + CHATS:          # masons: carvers' old name, beside the new one
+            os.makedirs(self.P("correspondence/%s/handled" % box), exist_ok=True)
+        wo = lambda n: "wo-%d" % n          # noqa: E731
+        orders = {560: ("clock-t19", "weavers"), 561: ("clock-t20", "builders"), 562: ("clock-t21", "readers"), 563: ("clock-t22", "carvers"),
+                  564: ("clock-t23", "smiths"), 565: ("clock-t24", "weavers"), 566: ("clock-t25", "tanners")}
+        for n, (task, trade) in orders.items():
+            where = trade if n in (560, 561, 565, 566) else trade + "/handled"
+            self.letter(where, "2026-11-2%d-conductor-%s-%s-the-work.md" % (n % 7, task, wo(n)),
+                        [("From", "conductor"), ("To", trade), ("Asking for", "a work package: the tests stage"),
+                         ("Task", task)], hours_ago=60 - (n - 561) * 4)
+        # B: tests in, its Order line in capitals, and accepted; the verdict still in the orchestrator's inbox
+        self.letter("conductor/handled", "2026-11-26-readers-clock-t21-%s-done-tests.md" % wo(562),
+                    [("From", "readers"), ("To", "conductor"), ("Asking for", "awareness, no action"), ("Task", "clock-t21"),
+                     ("Order", wo(562).upper()), ("Stage", "tests"), ("Commit", "b2b2b2b")], hours_ago=30)
+        self.letter("conductor", "2026-11-26-assessor-clock-t21-tests-accepted.md",
+                    [("From", "assessor"), ("To", "conductor"), ("Asking for", "awareness, no action"),
+                     ("Task", "clock-t21"), ("Verdict", "tests accepted"), ("Commit", "b2b2b2b")], hours_ago=28)
+        # C: tests in, with the inspector; D: a done letter before the typed lines
+        self.letter("conductor/handled", "2026-11-27-carvers-clock-t22-%s-done-tests.md" % wo(563),
+                    [("From", "carvers"), ("To", "conductor"), ("Asking for", "awareness, no action"), ("Task", "clock-t22"),
+                     ("Order", wo(563)), ("Stage", "tests"), ("Commit", "c3c3c3c")], hours_ago=20)
+        self.letter("conductor/handled", "2026-11-27-smiths-clock-t23-%s-done.md" % wo(564),
+                    [("From", "smiths"), ("To", "conductor"), ("Asking for", "awareness, no action")], "Tests in.\n",
+                    hours_ago=18)
+        # E: the trade's question to the inspector, owed a reply, naming its order
+        self.letter("assessor", "2026-11-28-weavers-clock-t24-%s-which-fixture.md" % wo(565),
+                    [("From", "weavers"), ("To", "assessor"), ("Asking for", "a reply"), ("Task", "clock-t24")], hours_ago=6)
+        # old orders, finished long ago: their work orders and done letters in handled/, their tasks done (the toy's)
+        for n, task in ((3, "clock-t1"), (7, "clock-t2"), (8, "clock-t2")):
+            self.letter("builders/handled", "2026-10-0%d-conductor-%s-%s-the-old-work.md" % (n, task, wo(n)),
+                        [("From", "conductor"), ("To", "builders"), ("Asking for", "a work package: the tests stage"),
+                         ("Task", task)], hours_ago=1200 - n)
+        # done reports and verdicts from the last days, in mailboxes and handled/ (twenty to fifty a day)
+        for i in range(40):
+            box = "conductor" if i % 2 else "conductor/handled"
+            self.letter(box, "2026-11-2%d-assessor-clock-t%d-done-accepted-%d.md" % (i % 8, 1 + i % 2, i),
+                        [("From", "assessor"), ("To", "conductor"), ("Asking for", "awareness, no action"),
+                         ("Task", "clock-t%d" % (1 + i % 2)), ("Verdict", "done accepted"), ("Commit", "a%06d" % i)],
+                        hours_ago=24 + i)
+        # a letter under the old name; the script's letters to agents, one naming an order in flight
+        self.letter("masons", "2026-11-20-conductor-old-name-letter.md",
+                    [("From", "conductor"), ("To", "masons"), ("Asking for", "awareness, no action")], hours_ago=200)
+        self.letter("assessor", "2026-11-28-%s-clock-t20-%s-nightly-run.md" % (SCRIPT, wo(561)),
+                    [("From", SCRIPT), ("To", "assessor"), ("Asking for", "a reply"), ("Task", "clock-t20")], hours_ago=5)
+        self.letter("conductor", "2026-11-28-%s-clock-t20-%s-nightly-report.md" % (SCRIPT, wo(561)),
+                    [("From", SCRIPT), ("To", "conductor"), ("Asking for", "awareness, no action"), ("Task", "clock-t20")],
+                    "The nightly run passed.\n", hours_ago=5)
+        # the rest of the fifty waiting in the orchestrator's mailbox: the trades' notes
+        waiting = len(self.box("conductor"))
+        for i in range(50 - waiting):
+            trade = TRADES[i % len(TRADES)]
+            self.letter("conductor", "2026-11-28-%s-a-note-%02d.md" % (trade, i),
+                        [("From", trade), ("To", "conductor"), ("Asking for", "awareness, no action")], hours_ago=2 + i)
+        # ten package folders from two months ago in the inspector's mailbox, no cover letter
+        for i in range(10):
+            folder = self.P("correspondence/assessor/2026-09-%02d-conductor-package-%d" % (10 + i, i))
+            os.makedirs(folder)
+            self.put(os.path.relpath(os.path.join(folder, "page.md"), self.root), "# a page\n", hours_ago=24 * 60)
+        # questions waiting on a design session, whose mailbox has unread letters days old
+        for i in range(3):
+            self.letter("claude_design", "2026-11-2%d-keeper-question-%d.md" % (i, i),
+                        [("From", "keeper"), ("To", "claude_design"), ("Asking for", "a decision")], hours_ago=72 + i)
+        # the held task's letter to the vault (clock-t10), and the owner's ruling holding clock-t27
+        self.letter("keeper", "2026-11-20-keeper-clock-t10-the-gauge-reading.md",
+                    [("From", "keeper"), ("To", "keeper"), ("Asking for", "a reply")], hours_ago=200)
+        self.letter("owner", "2026-11-22-builders-clock-t5-checkpoint-interval.md",
+                    [("From", "builders"), ("To", "owner"), ("Asking for", "a decision: the checkpoint interval"),
+                     ("Task", "clock-t5")], hours_ago=150)
+        self.letter("owner", "2026-11-25-conductor-clock-t27-ruling.md",
+                    [("From", "conductor"), ("To", "owner"), ("Asking for", "a decision"), ("Task", "clock-t27")],
+                    hours_ago=90)
+
+    def box(self, rel):
+        d = self.P("correspondence/" + rel)
+        return sorted(n for n in os.listdir(d) if n.endswith(".md")) if os.path.isdir(d) else []
+
+    # ------------------------------------------------------------ the run queue
+    def shape_runs(self):
+        """Requests numbered past 200, their verdicts in handled/; F's rerun waiting on the owner."""
+        queue = self.P("correspondence/runs")
+        os.makedirs(os.path.join(queue, "handled"), exist_ok=True)
+        lines = []
+        for n in range(1, 205):
+            rid = "2026-11-%02d-tanners-clock-t25-%s-run-%03d" % (1 + n % 27, RERUN, n)
+            self.put("correspondence/runs/handled/%s.md" % rid, self.request("tanners", "clock-t25", "the suite",
+                                                                             wo="566"), 24 * 30 - n)
+            self.put("correspondence/runs/handled/%s.verdict.md" % rid,
+                     "**Verdict:** ran, exit 0\n**When:** 2026-11-%02d 10:00\n**By:** owner\n**Fingerprint:** %s\n"
+                     % (1 + n % 27, "f" * 16), 24 * 30 - n)
+            lines.append({"n": n, "id": rid, "seen": self.at(24 * 30 - n), "batch": None})
+        rid = "2026-11-28-tanners-clock-t25-%s-the-rerun" % RERUN
+        self.put("correspondence/runs/%s.md" % rid, self.request("tanners", "clock-t25", "the rerun the inspector asked for",
+                                                              wo="566"), 3)
+        lines.append({"n": 205, "id": rid, "seen": self.at(3), "batch": None})
+        os.makedirs(self.P("_tools/fleet"), exist_ok=True)
+        with open(self.P("_tools/fleet/run-numbers.jsonl"), "w") as h:
+            for line in lines:
+                h.write(json.dumps(line) + "\n")
+
+    def request(self, sender, task, purpose, wo=None):
+        """A run request as a trade writes it (test_fleetruns' own shape), from that trade's folder."""
+        import getpass
+        import test_fleetruns as R
+        return R.request(task=task, wo=wo if wo is not None else "none", sender=sender, purpose=purpose,
+                         cwd=self.P(sender), user=getpass.getuser())
+
+    # ------------------------------------------------------------ the watch record
+    def shape_records(self):
+        """A poke log of about 3 MB, about 7,000 first reads, a few hundred compactions; all before the install."""
+        watch = self.P("_tools/watch")
+        os.makedirs(watch, exist_ok=True)
+        with open(os.path.join(watch, "pokes.jsonl"), "w") as h:
+            size, i = 0, 0
+            while size < 3 * 1024 * 1024:
+                line = json.dumps({"kind": "poke", "agent": TRADES[i % len(TRADES)], "letter": "2026-10-%02d-x-%d.md"
+                                   % (1 + i % 28, i), "t": self.at(24 * 30) + i}) + "\n"
+                h.write(line)
+                size, i = size + len(line), i + 1
+        with open(os.path.join(watch, "reads.jsonl"), "w") as h:
+            for i in range(7000):
+                h.write(json.dumps({"agent": TRADES[i % len(TRADES)], "letter": "2026-10-%02d-x-%d.md" % (1 + i % 28, i),
+                                    "first_read": "2026-10-%02dT10:00:00Z" % (1 + i % 28)}) + "\n")
+        with open(os.path.join(watch, "compactions.jsonl"), "w") as h:
+            for i in range(300):
+                h.write(json.dumps({"t": self.at(24 * 20) + i * 600, "agent": TRADES[i % len(TRADES)], "type": "trade",
+                                    "trigger": "auto", "inbox": i % 3, "running": 0}) + "\n")
