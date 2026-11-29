@@ -101,13 +101,17 @@ records it superseded, with the date and the owner's words.
   take `offset`, and `count_only` gives the total alone.
 - **Tools for a design session (K4):** `goal` (one phase's readiness: the check's own result, its open questions, its
   gaps by kind), `plan` (the phase as rows, with the review's operations; a column left for streams), `questions`
-  (what waits on the calling name, each as one packet, and the provisional decisions it is to confirm), `rule`
+  (every open question the calling name has not yet ruled on, of one goal when named, each as one packet, 20 at a
+  time and at most 4 KB; and the provisional decisions it is to confirm), `rule`
   (answer one question, confirm a list, or overturn one, as one letter to the vault) and `propose` (changes to the
   vault as one package with its cover letter, whole or not at all). Each sends a letter by the protocol, signed by
   the calling name and poked as any letter is. `mail/templates/ruling.md` gives the ruling's form and
   `method/working-with-the-owner.md` says the vault applies it as written, where its own rules allow (its charter
   is above any letter; the owner's call on the review of #40). A letter `rule` writes is never offered
-  back by `questions`.
+  back by `questions`. Rulings sent in a row take a number each (the next number counts those promised by letters
+  the vault has not yet handled), and a decision note's fence is longer than any in its answer, so a fenced block
+  arrives whole. An answer, a page, the pages in a package and a package each have a cap, refused with its number;
+  a page name with a control character is refused before anything is filed.
 - **The file tools stay (K5):** `files_list`, `files_read`, `files_search` read the listed roots as before, and the
   record says what was read through them.
 
@@ -134,11 +138,14 @@ decide from a month of the call record whether the file tools stay.
 | `MAX_BYTES` (`factory_mcp/figures_tools.py`) | 4096 bytes a figures answer | raise it |
 | a list or search's `limit` (`PAGE`) | 20 | pass `limit` |
 | `STALE` (`factory_mcp/figures_tools.py`) | figures older than 180 s say the monitor is down | raise it |
+| `MAX_ANSWER` (`factory_mcp/design_tools.py`) | 8000 characters a ruling's answer | raise it |
+| `MAX_PAGE`, `MAX_PAGES`, `MAX_PACKAGE` (`factory_mcp/design_tools.py`) | 32 KB a page, 20 pages, 256 KB a package | raise them |
+| `questions` (`PAGE`, `MAX_BYTES`, `MAX_OPTIONS` in `design_tools.py`) | 20 packets, 4096 bytes, 600 characters of one question's options | raise them |
 
 And, each a choice in the kit: `COUNT_CAP` (a count stops at 5000 and says so); the server follows the watcher's
 pattern, its own tmux session, because `factory up` does not start the monitor; tools read the figures file rather
 than the collector's API, which needs the owner's sign-in; a ruling carries the decision note to place, with the next
-D-number taken from the vault; `times` has no release from tag to tag (the kit keeps no record of when a tag is made);
+D-number past the vault's and those promised by letters still waiting; `times` has no release from tag to tag (the kit keeps no record of when a tag is made);
 the old `mailroom.service` template is removed.
 
 ### Upgrading

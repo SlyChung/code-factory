@@ -12,6 +12,7 @@ question the calling name has ruled is never offered back while its letter waits
 
     python3 -m unittest discover -s bin/tests -p 'test_v18_7_design_tools.py'
 """
+import json
 import os
 import re
 import sys
@@ -179,6 +180,63 @@ class DesignTools(R.Ready):
         with self.assertRaises(D.Refused):
             D.propose(self.config(), NAME, "Bell wording", "x", [{"page": "Specs/The Tick Clock.md", "text": "y"}])
         self.assertEqual(sorted(os.listdir(os.path.join(self.root, "mail", "vault"))), before)
+
+    # ------------------------------------------------------------------ the review of #40, items 3, 4 and 7
+    def more_questions(self, n):
+        for i in range(n):
+            self.write("Questions/clock-g3/Open question %02d.md" % i, QUESTION.replace(
+                "# Does the bell ring at midnight", "# Open question %02d" % i))
+
+    def test_rulings_in_a_row_take_three_numbers(self):
+        self.more_questions(3)
+        placed = []
+        for i in range(3):
+            sent = D.rule(self.config(), NAME, question="Open question %02d" % i, answer="Answer %d." % i)
+            placed.append(D.note_in(self.read_letter(sent["file"].split("/", 1)[1]))[0])
+        numbers = [re.search(r"D-(\d+)", p).group(1) for p in placed]
+        self.assertEqual(len(set(numbers)), 3, placed)
+
+    def test_an_answer_with_a_fenced_block_arrives_whole(self):
+        answer = "Use this form:\n\n```toml\nbell = 0\n```\n\nAnd the last paragraph stays."
+        sent = D.rule(self.config(), NAME, question="Does the bell ring at midnight", answer=answer)
+        rel, note = D.note_in(self.read_letter(sent["file"].split("/", 1)[1]))
+        self.assertIn("And the last paragraph stays.", note)
+        self.assertIn("```toml\nbell = 0\n```", note)
+
+    def test_the_caps(self):
+        box = os.path.join(self.root, "mail", "vault")
+        before = sorted(os.listdir(box))
+        with self.assertRaises(D.Refused) as got:
+            D.rule(self.config(), NAME, question="Does the bell ring at midnight", answer="x" * (D.MAX_ANSWER + 1))
+        self.assertIn(str(D.MAX_ANSWER), str(got.exception))
+        for changes in ([{"page": "a.md", "text": "x" * (D.MAX_PAGE + 1)}],
+                        [{"page": "p%d.md" % i, "text": "x"} for i in range(D.MAX_PAGES + 1)],
+                        [{"page": "p%d.md" % i, "text": "x" * D.MAX_PAGE} for i in range(D.MAX_PACKAGE // D.MAX_PAGE + 1)]):
+            with self.subTest(n=len(changes)):
+                with self.assertRaises(D.Refused):
+                    D.propose(self.config(), NAME, "Too much", "x", changes)
+        self.assertEqual(sorted(os.listdir(box)), before, "nothing filed")
+
+    def test_questions_are_paged_and_small(self):
+        base = D.questions(self.config(), NAME)["total"]
+        self.more_questions(30)
+        got = D.questions(self.config(), NAME)
+        self.assertLessEqual(len(got["questions"]), D.PAGE)
+        self.assertEqual(got["total"], base + 30)
+        self.assertLessEqual(len(json.dumps(got, ensure_ascii=False).encode("utf-8")), D.MAX_BYTES)
+        self.assertEqual(got["cut"]["next_offset"], len(got["questions"]))
+        rest = D.questions(self.config(), NAME, offset=D.PAGE)
+        self.assertEqual(len(rest["questions"]), base + 30 - D.PAGE)
+        self.assertNotIn("cut", rest)
+        one = D.questions(self.config(), NAME, goal="clock-g3")
+        self.assertTrue(all(q["goal"] == "clock-g3" for q in one["questions"]))
+
+    def test_a_page_name_with_a_nul_is_refused_before_anything_is_made(self):
+        box = os.path.join(self.root, "mail", "vault")
+        before = sorted(os.listdir(box))
+        with self.assertRaises(D.Refused):
+            D.propose(self.config(), NAME, "Bad name", "x", [{"page": "a\x00b.md", "text": "y"}])
+        self.assertEqual(sorted(os.listdir(box)), before)
 
     # ------------------------------------------------------------------ who may sign
     def test_a_name_that_may_not_sign(self):

@@ -11,6 +11,7 @@ the vault (and its scribe) applies what the letter carries, in the form of mail/
 """
 import datetime
 import fnmatch
+import json
 import os
 import re
 import shutil
@@ -27,6 +28,18 @@ LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 FIELD_RE = re.compile(r"^([a-z_]+)::\s*(.*)$", re.M)
 D_RE = re.compile(r"^D-(\d+)\b")
 ASKING = "a vault update"
+PLACE_RE = re.compile(r"^\*\*Place:\*\* Decisions/D-(\d+)\b", re.M)
+NOTE_RE = re.compile(r"^\*\*Place:\*\* (.+?)\s*$\n+(`{3,})markdown\n(.*?)\n\2[ \t]*$", re.M | re.S)
+BAD_NAME_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+# the review of #40: every answer and package has a size, each refused with its number
+MAX_ANSWER = 8000         # characters in a ruling's answer
+MAX_PAGE = 32768          # bytes in one page of a package
+MAX_PAGES = 20            # pages in one package
+MAX_PACKAGE = 262144      # bytes in one package, its pages together
+PAGE = 20                 # questions answers this many at a time; offset pages
+MAX_BYTES = 4096          # and at most this many bytes, as the figures tools
+MAX_OPTIONS = 600         # characters of one question's options shown in its packet
 
 
 class Refused(Exception):
@@ -166,15 +179,42 @@ def _title(path):
     return None
 
 
-def questions(config, name):
+def _size(obj):
+    return len(json.dumps(obj, ensure_ascii=False).encode("utf-8"))      # as sent, spaces and all
+
+
+def _short(text, limit=MAX_OPTIONS):
+    text = text or ""
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "\u2026"
+
+
+def questions(config, name, goal=None, offset=0):
+    """Every open question in the vault (of one goal when named) that name has not yet ruled on, PAGE at a time from
+    offset and at most MAX_BYTES; and the provisional decisions name is to confirm."""
     done = ruled(config, name)
-    packets = [{"question": q["title"], "goal": q["goal"], "kind": q["kind"], "options": q["options"],
-                "default": q["default"], "undo": q["undo"], "touches": q["touches"]}
-               for q in _questions(config) if not q["settled"] and q["title"] not in done["questions"]]
-    provisional = [{"decision": t, "made": d.get("made"), "questions": d.get("questions"), "tasks": d.get("tasks")}
+    packets = [{"question": q["title"], "goal": q["goal"], "kind": q["kind"], "options": _short(q["options"]),
+                "default": q["default"], "undo": q["undo"], "touches": q["touches"][:5]}
+               for q in _questions(config) if not q["settled"] and q["title"] not in done["questions"]
+               and (goal is None or q["goal"] == goal)]
+    provisional = [{"decision": t, "made": d.get("made")}
                    for t, d in sorted(_decisions(config).items())
                    if d.get("provisional") == "true" and d.get("confirm_by") == name and t not in done["decisions"]]
-    return {"name": name, "questions": packets, "provisional": provisional}
+    offset = max(0, int(offset or 0))
+    out = {"name": name, "total": len(packets), "offset": offset, "provisional_total": len(provisional),
+           "provisional": provisional[:PAGE]}
+    shown = packets[offset:offset + PAGE]
+    narrow = "goal" if goal is None else "offset"
+
+    def whole(rows):
+        return dict(out, questions=rows, cut={"of": len(packets), "shown": len(rows), "narrow": narrow})
+    while out["provisional"] and _size(whole([])) > MAX_BYTES:
+        out["provisional"].pop()
+    while shown and _size(whole(shown)) > MAX_BYTES:
+        shown.pop()
+    out["questions"] = shown
+    if offset + len(shown) < len(packets):
+        out["cut"] = {"of": len(packets), "shown": len(shown), "next_offset": offset + len(shown), "narrow": narrow}
+    return out
 
 
 # ---------------------------------------------------------------- sending
@@ -185,13 +225,37 @@ def may_sign(config, name):
         raise Refused("%s may not sign here: the names that may are [mcp] senders (%s)" % (name, ", ".join(senders)))
 
 
+def _promised(config):
+    """The decision numbers that letters still waiting in the vault's mailbox carry to place, from any sender."""
+    box = os.path.join(config.correspondence, config.mailbox(config.vault_stem))
+    out = []
+    try:
+        names = sorted(os.listdir(box))
+    except OSError:
+        return out
+    for n in names:
+        if n.endswith(".md"):
+            try:
+                out += PLACE_RE.findall(_read(os.path.join(box, n)))
+            except OSError:
+                continue
+    return out
+
+
 def next_number(config):
+    """One past the highest decision number in the vault or promised by a letter the vault has not yet handled, so
+    rulings sent in a row take a number each."""
     width, top = 4, 0
-    for rel, _ in _notes(config, "Decisions"):
-        m = D_RE.match(os.path.basename(rel))
-        if m:
-            top, width = max(top, int(m.group(1))), max(width, len(m.group(1)))
+    found = [D_RE.match(os.path.basename(rel)) for rel, _ in _notes(config, "Decisions")]
+    for digits in [m.group(1) for m in found if m] + _promised(config):
+        top, width = max(top, int(digits)), max(width, len(digits))
     return "D-%0*d" % (width, top + 1)
+
+
+def fence(text):
+    """A backtick fence longer than any run of backticks in text, so a fenced block inside it arrives whole."""
+    runs = [len(r) for r in re.findall(r"`+", text)]
+    return "`" * max(3, max(runs, default=0) + 1)
 
 
 def title_of(text, limit=60):
@@ -234,10 +298,10 @@ def _decision_note(config, name, title, answer, links, extra=""):
 def note_in(letter):
     """(vault-relative path, note text) the letter carries for the vault to place: the `Place:` line and the fenced
     block after it."""
-    m = re.search(r"^\*\*Place:\*\* (.+?)\s*$\n+```markdown\n(.*?)\n```", letter, re.M | re.S)
+    m = NOTE_RE.search(letter)
     if not m:
         raise Refused("the letter carries no note to place")
-    return m.group(1), m.group(2) + "\n"
+    return m.group(1), m.group(3) + "\n"
 
 
 def rule(config, name, question=None, confirm=None, overturn=None, answer=None):
@@ -246,6 +310,9 @@ def rule(config, name, question=None, confirm=None, overturn=None, answer=None):
     if len(given) != 1:
         raise Refused("one at a time: a question to answer, a list of provisional decisions to confirm, or one to "
                       "overturn")
+    if answer is not None and len(answer) > MAX_ANSWER:
+        raise Refused("an answer is at most %d characters; this one is %d: put the detail in a page and propose it"
+                      % (MAX_ANSWER, len(answer)))
     lines = []
     if question:
         q = next((q for q in _questions(config) if q["title"] == question and not q["settled"]), None)
@@ -254,9 +321,10 @@ def rule(config, name, question=None, confirm=None, overturn=None, answer=None):
         if not (answer or "").strip():
             raise Refused("a ruling carries its answer")
         rel, full, note = _decision_note(config, name, question, answer, [question] + q["touches"][:3])
+        f = fence(note)
         lines += ["**Rules:** [[%s]]" % question, "",
                   "Place the decision note below as written, and mark the question settled:: [[%s]]." % full, "",
-                  "**Place:** %s" % rel, "", "```markdown", note.rstrip("\n"), "```"]
+                  "**Place:** %s" % rel, "", f + "markdown", note.rstrip("\n"), f]
         subject = "Ruling: %s" % question
     elif confirm:
         decisions = _decisions(config)
@@ -276,11 +344,12 @@ def rule(config, name, question=None, confirm=None, overturn=None, answer=None):
         if not (answer or "").strip():
             raise Refused("an overturn carries the ruling that replaces it")
         rel, full, note = _decision_note(config, name, title_of(answer), answer, [overturn])
+        f = fence(note)
         stamp = _now(config).strftime("%Y-%m-%dT%H:%M")
         lines += ["**Overturns:** [[%s]]" % overturn, "", "In it, as written:", "", "```yaml",
                   "provisional: overturned", "answered: %s" % stamp, "answered_by: %s" % name,
                   'overturned_by: "[[%s]]"' % full, "```", "", "And place the ruling that replaces it:", "",
-                  "**Place:** %s" % rel, "", "```markdown", note.rstrip("\n"), "```"]
+                  "**Place:** %s" % rel, "", f + "markdown", note.rstrip("\n"), f]
         subject = "Overturned: %s" % overturn
     return dict(send(config, name, subject, "\n".join(lines)), subject=subject)
 
@@ -292,6 +361,17 @@ def propose(config, name, subject, cover, changes):
     if not changes or not all(isinstance(c, dict) and c.get("page") and isinstance(c.get("text"), str)
                               for c in changes):
         raise Refused("a package carries at least one change: {page, text}")
+    if len(changes) > MAX_PAGES:
+        raise Refused("a package holds at most %d pages; this one has %d: send it as more than one"
+                      % (MAX_PAGES, len(changes)))
+    total = 0
+    for c in changes:
+        size = len(c["text"].encode("utf-8"))
+        if size > MAX_PAGE:
+            raise Refused("a page is at most %d bytes; %s is %d" % (MAX_PAGE, c["page"], size))
+        total += size
+    if total > MAX_PACKAGE:
+        raise Refused("a package is at most %d bytes; this one is %d: send it as more than one" % (MAX_PACKAGE, total))
     box = os.path.join(config.correspondence, config.mailbox(config.vault_stem))
     names = {}
     for c in changes:
@@ -299,6 +379,8 @@ def propose(config, name, subject, cover, changes):
         if ".." in page.split("/"):
             raise Refused("a page inside the vault: %s" % c["page"])
         base = os.path.basename(page)
+        if BAD_NAME_RE.search(page) or not base or base.startswith("."):
+            raise Refused("not a page name: %r" % c["page"])
         names[page] = base if base not in names.values() else page.replace("/", " - ")
     stem = "-".join([_now(config).strftime("%Y-%m-%d"), name, letterfile.slugify(subject)])
     n = 2
