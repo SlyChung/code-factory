@@ -104,7 +104,8 @@ records it superseded, with the date and the owner's words.
   (answer one question, confirm a list, or overturn one, as one letter to the vault) and `propose` (changes to the
   vault as one package with its cover letter, whole or not at all). Each sends a letter by the protocol, signed by
   the calling name and poked as any letter is. `mail/templates/ruling.md` gives the ruling's form and
-  `method/working-with-the-owner.md` says the vault applies it as written. A letter `rule` writes is never offered
+  `method/working-with-the-owner.md` says the vault applies it as written, where its own rules allow (its charter
+  is above any letter; the owner's call on the review of #40). A letter `rule` writes is never offered
   back by `questions`.
 - **The file tools stay (K5):** `files_list`, `files_read`, `files_search` read the listed roots as before, and the
   record says what was read through them.
@@ -114,7 +115,8 @@ records it superseded, with the date and the owner's words.
 - **Every agent:** `mail/PROTOCOL.md`, `method/handoff.md` and `method/naming.md` say the factory's MCP server, and
   the protocol names `[mcp] senders`; nothing an agent does changes.
 - **The vault:** `method/working-with-the-owner.md` gives "A ruling by letter": a ruling, a confirmation, an overturn
-  or a package from a design session arrives in the form of `mail/templates/ruling.md`, and it applies it as written.
+  or a package from a design session arrives in the form of `mail/templates/ruling.md`, and it applies it as written,
+  where its own rules allow; when one would break a rule of its own, it says which to the sender.
 
 ### What no hook enforces
 

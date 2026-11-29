@@ -54,7 +54,8 @@ class TheRulingForm(unittest.TestCase):
     def test_the_vault_applies_it_as_written(self):
         text = " ".join(read("method/working-with-the-owner.md").split())
         self.assertIn("`mail/templates/ruling.md`", text)
-        self.assertIn("apply it as written", text)
+        self.assertIn("apply it as written, where your own rules allow", text)     # the owner's call on #40
+        self.assertIn("where the vault's own rules allow", " ".join(read("mail/templates/ruling.md").split()))
         self.assertRegex(text, r"package")
 
     def test_the_tools_write_the_template_s_lines(self):

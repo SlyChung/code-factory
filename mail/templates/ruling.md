@@ -1,4 +1,4 @@
-# A ruling by letter (the factory's MCP server's `rule` tool writes these; the vault applies them as written)
+# A ruling by letter (the factory's MCP server's `rule` tool writes these; the vault applies them as written, where the vault's own rules allow)
 
 One letter to the vault, `**Asking for:** a vault update: <subject>`, signed by the design session. Exactly one of the
 three forms below.
