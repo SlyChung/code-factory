@@ -1401,6 +1401,15 @@ def run(argv, config, who, now, out=print):
     name, a = command_name(argv), list(argv)
     if name == "show" and len(a) == 2:
         out(show(load(vault), a[1]))
+    elif name == "jobs" and len(a) == 2 and (config.agents.get(a[1]) or {}).get("type") == "orchestrator":
+        import floor                               # v19.2 (K9): the tasks it has to write orders for
+        rec, found = load(vault), floor.orchestrator_jobs(config)
+        for n, t in enumerate(found, 1):
+            rank = _rank(rec, t)
+            out("%d. %s · %s · rank %s · no orders yet" % (n, t, ((rec.tasks.get(t) or {}).get("front") or {}).get("state"),
+                                                           rank if rank < 10 ** 9 else "-"))
+        if not found:
+            out("%s: no tasks to write orders for" % a[1])
     elif name == "jobs" and len(a) == 2:
         rules = (config.agents.get(a[1]) or {}).get("type") == "inspector"
         for line in job_lines(load(vault), a[1], rules=rules):

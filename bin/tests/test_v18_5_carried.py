@@ -192,9 +192,9 @@ class TheFloor(OD.OnDemand):
         self.giver("clock-g1")
         self.orch()
         self.assertEqual(len(self.started), 1)
-        self.assertIn("clock-t9", self.started[0][1])
-        self.assertEqual(self.task_state("clock-t2"), "open")
         import floor
+        self.assertEqual(floor.orchestrator_jobs(self.config())[0], "clock-t9", "v19.2 (K9): first on its job list")
+        self.assertEqual(self.task_state("clock-t2"), "open")
         self.assertNotIn("clock-t9", floor.left_elsewhere(self.config()))
 
     def test_a_planned_carried_task_opens_when_the_receiving_goal_is_working(self):
@@ -222,9 +222,9 @@ class TheFloor(OD.OnDemand):
         self.giver("clock-g5")
         self.orch()
         self.assertEqual(len(self.started), 1)
-        self.assertIn("clock-t2", self.started[0][1])
-        self.assertEqual(self.task_state("clock-t9"), "open")
         import floor
+        self.assertEqual(floor.orchestrator_jobs(self.config()), ["clock-t2"], "v19.2 (K9): its job list")
+        self.assertEqual(self.task_state("clock-t9"), "open")
         self.assertIn("clock-t9", floor.left_elsewhere(self.config()))
 
 

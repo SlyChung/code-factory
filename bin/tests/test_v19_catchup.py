@@ -211,8 +211,9 @@ class AfterInstall(C.Running):
         self.assertNotIn("clock-t27", floor.to_resume(self.config), "a held task blocks nothing")
         self.assertEqual(floor.task_state(self.config, "clock-t28"), "proposed done", "left to its rulings")
         self.assertEqual(floor.task_state(self.config, "clock-t41"), "planned", "a planned goal's task is not started")
-        self.assertEqual(floor.next_open_task(self.config, self.now), "clock-t32",
-                         "the working goal's first open task, its owner's step ticked; never the owner's chore")
+        self.assertEqual(floor.orchestrator_jobs(self.config, self.now)[:2], ["clock-t26", "clock-t32"],
+                         "v19.2 (K9): its job list: the grounding to resume, then the working goal's first open task, "
+                         "its owner's step ticked; never the owner's chore")
 
     def test_7_a_wait_on_an_owner_s_step(self):
         """The review of #41, item 1: a wait is read as the check reads it: a task's, met when that task is done;
@@ -232,7 +233,8 @@ class AfterInstall(C.Running):
             with open(path, "w") as h:
                 h.write(text.replace(" · done 2026-11-20", ""))
         self.assertFalse(floor.kit_hands(self.config, "clock-t32"))
-        self.assertEqual(floor.next_open_task(self.config, self.now), "clock-t3")
+        self.assertNotIn("clock-t32", floor.orchestrator_jobs(self.config, self.now))     # v19.2 (K9)
+        self.assertIn("clock-t3", floor.orchestrator_jobs(self.config, self.now))
         self.floor_pass(self.now + 60)
         waiting = floor.health(self.config, self.now + 120).get("waiting") or []
         self.assertIn({"task": "clock-t32", "on": ["setup:fence-key"]}, waiting, "named on Health, with its wait")
@@ -283,13 +285,13 @@ class AfterInstall(C.Running):
         before = {t: floor.task_state(self.config, t) for t in ("clock-t7", "clock-t40")}
         for k in range(3):
             self.floor_pass(self.now + 60 * k)
-            floor.next_open_task(self.config, self.now + 60 * k)
+            floor.orchestrator_jobs(self.config, self.now + 60 * k)                     # v19.2 (K9)
         self.assertEqual({t: floor.task_state(self.config, t) for t in before}, before, "the floor moves nothing")
         self.assertEqual(floor.left_elsewhere(self.config), ["clock-t40"])
         said = [f for f in floor.health(self.config, self.now + 300)["findings"] if "clock-t40" in f.get("what", "")]
         self.assertEqual(len(said), 1, "counted on Health once")
-        self.assertNotIn("clock-t40", floor.to_resume(self.config) + [floor.next_open_task(self.config, None)],
-                         "not started")
+        self.assertNotIn("clock-t40", floor.to_resume(self.config) + floor.orchestrator_jobs(self.config),
+                         "not on the orchestrator's list")
 
     # ------------------------------------------------------------ (9, 13) held orders; the script's letters
     def test_9_held_orders_and_13_the_script_s_letters(self):

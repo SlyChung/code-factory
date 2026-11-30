@@ -97,7 +97,9 @@ change alone; reading is a command too.
 | `gap add <phase> <level> "<what is missing>" [--holds <id>,...]`, `gap close <gap-n>` | a gap | the vault |
 | `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...]` | a work order, numbered by the kit | the orchestrator |
 | `rule <wo> confirm` or `rule <wo> deny "<notes>"` | the ruling on a reported order | the inspector |
-| `pick`, `done <wo> <commit> [<requirement>=<test> ...]`, `stuck <wo> "<what was tried>"`, `ask <wo> <to> "<question>"`, `run <wo> <R-n>`, `wait <wo> <wo>`, `answer <q-n> "<answer>"`, `result <R-n> "<result>"`, `idle <agent>` | an order's status | the kit, until v19.2 hands them to the agents |
+| `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the agent the order is for: each type its own forms |
+| `answer <q-n> "<answer>"` | a question put to the vault | the vault |
+| `result <R-n> "<result>"` | a run request's result | the kit, from the console's verdict |
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
 
 - **`set` checks each value and says the fix:** a rank is a whole number, a state one of the states, a wait a task of

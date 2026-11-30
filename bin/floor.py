@@ -759,21 +759,17 @@ def plan_lines(found, resume=()):
     out += ["%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"])
             for p in found if not p["stage"]]
     if resume:                               # the review of #35 (item 3)
-        out.append("tasks claimed with no work order: %s (the orchestrator is started for or handed each, in turn, "
+        out.append("tasks claimed with no work order: %s (first on the orchestrator's job list, "
                    "before any open task; a held one once its hold lifts)" % ", ".join(resume))
     return out
 
 
 # ---------------------------------------------------------------- K7: the orchestrator runs per task
-HAND_PROMPT = ("The kit hands you %s, next on the board, and marked it claimed for you. Ground it and dispatch its work "
-               "orders, each numbered by `factory order new %s <trade>`.")
-HAND_RESUME_PROMPT = ("The kit hands you %s to resume: it is claimed and has no work order yet. Ground it and dispatch "
-                      "its work orders, each numbered by `factory order new %s <trade>`.")
-RESUME_PROMPT = ("The kit started you to resume %s: it is claimed and has no work order yet. Ground it and dispatch its "
-                 "work orders, each numbered by `factory order new %s <trade>`; you are stopped once they are out and "
-                 "your inbox is empty.")
-TASK_PROMPT = ("The kit started you for %s and marked it claimed for you. Ground it and dispatch its work orders, each "
-               "numbered by `factory order new %s <trade>`; you are stopped once they are out and your inbox is empty.")
+JOBS_PROMPT = ("The kit started you for your job list: factory board jobs %s, the tasks to write orders for, top first. "
+               "For each, ground it and write its orders by `factory board add order` (method/board.md); the kit claims "
+               "nothing for you. You are stopped once your list and your inbox are empty.")
+JOBS_TOLD = ("Your job list changed: factory board jobs %s. Write the orders for the top task; the kit claims nothing "
+             "for you.")
 INSTALL_LETTER_PROMPT = ("The kit started you for the letters in your mailbox (%d waiting), the first since the kit "
                          "installed a release. %d of them predate the install, and the stages of the work orders they "
                          "report on are already placed by the kit: file each of those in your handled/, and act only on "
@@ -861,18 +857,37 @@ def board_tasks(config):
     return sorted(out, key=lambda r: (r[1] not in carried, r[0], r[1]))
 
 
-def next_open_task(config, now=None):
-    """The next open task by the board's order: the lowest rank, then ID, among the open tasks of a working goal (the
-    review of #35, item 2: rank orders tasks within their phase). An open task of a goal that is not working is left,
-    and Health says how many, once."""
+def orchestrator_jobs(config, now=None):
+    """v19.2 (K9, the owner's Q3 default A): the orchestrator's job list, the tasks it has to write orders for, in the
+    board's order: a claimed task of the working goal with no order first (a grounding to resume), then the working
+    goal's open tasks by rank (the review of #35, item 2), a chore of the vault's or the owner's and a task whose wait is
+    not met left out. A task with an order, in the kit's record or the board's, is off it. With now: an open task of a
+    goal that is not working is left, and Health says how many, once. The kit hands out nothing and claims nothing."""
     tasks = board_tasks(config)
     elsewhere = left_elsewhere(config)
     if elsewhere and now is not None:
         find(config, "open tasks", "%d task%s of goals that are not working, open or claimed or held with no work order "
              "(%s): the kit starts none of them" % (len(elsewhere), "" if len(elsewhere) == 1 else "s", ", ".join(elsewhere)),
              now, cause={"kind": "elsewhere"})
-    working = [t for _, t, state, goal in tasks if state == "open" and goal == "working" and kit_hands(config, t)]
-    return working[0] if working else None
+    have = tasks_with_orders(config)
+    resume = [t for _, t, state, goal in tasks if state == "claimed" and goal == "working" and t not in have
+              and task_props(config, t).get("component") not in NOT_A_TRADE]
+    opened = [t for _, t, state, goal in tasks if state == "open" and goal == "working" and t not in have
+              and kit_hands(config, t)]
+    return resume + opened
+
+
+def tasks_with_orders(config):
+    """The tasks with an order not withdrawn: the kit's record (with_orders) and, in a converted vault, the board's."""
+    import board
+    have = set(with_orders(config))
+    if board.exists(config.vault_dir):
+        try:
+            rec = board.load(config.vault_dir)
+        except board.Unreadable:
+            return have
+        have |= {o.get("task") for o in rec.orders.values() if o.get("task") and o.get("status") != "withdrawn"}
+    return have
 
 
 NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
@@ -981,28 +996,6 @@ def to_resume(config, but=None):
             and task_props(config, t).get("component") not in NOT_A_TRADE]
 
 
-def grounding_open(config, st):
-    """The grounding under way (the re-review of #35, B): the task the orchestrator was last started for or handed, while
-    it is claimed, in a working goal, with no work order filed. None otherwise: a held task blocks nothing."""
-    task = st.get("task")
-    if not task:
-        return None
-    row = [r for r in board_tasks(config) if r[1] == task]
-    if not row or row[0][3] != "working" or task_state(config, task) != "claimed":
-        return None
-    filed = [o for o in orders(config).values() if o["task"] == task and o["stage"] not in (ISSUED, WITHDRAWN)]
-    return None if filed else task
-
-
-def next_grounding(config, now, st):
-    """-> (task, resumed): the next grounding to hand or start for, resumes first, then the working goal's next open
-    task; (None, False) when there is none."""
-    resume = to_resume(config, but=st.get("task"))
-    if resume:
-        return resume[0], True
-    return next_open_task(config, now), False
-
-
 def open_waits(config, now):
     """The review of #35 (item 5): an open task of a working goal that has waited floor.stall_hours unstarted is named
     on Health, once."""
@@ -1025,6 +1018,13 @@ def acted_since(config, t):
     """A number taken or a letter filed from the orchestrator's mailbox since t."""
     if any((o.get("issued_at") or 0) >= t for o in orders(config).values()):
         return True
+    import board
+    if board.exists(config.vault_dir):
+        try:
+            if any((o.get("since") or 0) >= t and o.get("kind") != "mail" for o in board.load(config.vault_dir).orders.values()):
+                return True
+        except board.Unreadable:
+            pass
     handled = os.path.join(config.correspondence, config.mailbox(config.orchestrator), config.layout["handled"])
     for name, path in letters_in(handled):
         try:
@@ -1037,11 +1037,11 @@ def acted_since(config, t):
 
 def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=None, gate_shut=None, alarm=None,
                       poke=None):
-    """K7: an on-demand orchestrator, started fresh for a letter the floor pass left in its mailbox or, with none, for
-    the next open task (claimed by the kit; the grounding under way first), one at a time and never while the usage
-    gate is shut; stopped once idle for floor.orchestrator_idle_minutes with its inbox empty and nothing it started
-    unfinished; started and nothing dispatched or filed within floor.grounding_hours: a finding and the alarm path, once.
-    -> [(stem, outcome)]."""
+    """K7, v19.2 (K9): an on-demand orchestrator, started fresh for a letter the floor pass left in its mailbox or, with
+    none, for its job list (orchestrator_jobs), never while the usage gate is shut; up and idle, told in one line, once,
+    each time its list changes; stopped once idle for floor.orchestrator_idle_minutes with its inbox and its list empty
+    and no number it took unfiled; started or told and no order written or letter filed within floor.grounding_hours: a
+    finding and the alarm path, once. The kit claims no task and hands none out. -> [(stem, outcome)]."""
     if not config.floor["enabled"] or config.orchestrator not in config.on_demand():
         return []
     import fleetwatch
@@ -1057,45 +1057,36 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
     st = dict(read(config).get("on_demand") or {})
     waiting = [n for n, _ in letters_in(os.path.join(config.correspondence, config.mailbox(orch)))]
     open_waits(config, now)
-
-    def claim(task):
-        if task_state(config, task) == "open":
-            queue_write(config, task, now, state="claimed", log="%s claimed; handed to the orchestrator" % today_mmdd(config, now))
+    jobs = orchestrator_jobs(config, now)
 
     def save(state):
         with Locked(config) as data:
             data["on_demand"] = state
 
     if running(orch):
-        started = st.get("handed_at") or st.get("started_at")      # the re-review of #35 (C): from the hand too
-        if started and not st.get("told") and now - started >= config.floor["grounding_hours"] * 3600 \
+        started = st.get("told_at") or st.get("started_at")
+        if started and jobs and not st.get("told") and now - started >= config.floor["grounding_hours"] * 3600 \
                 and not acted_since(config, started):
-            find(config, "orchestrator", "the orchestrator, started for %s, has dispatched or filed nothing in %s hours"
-                 % (st.get("task") or st.get("letter") or "its mail", config.floor["grounding_hours"]), now,
+            find(config, "orchestrator", "the orchestrator, started or told for its job list (%s), has written or filed "
+                 "nothing in %s hours" % (", ".join(jobs[:5]), config.floor["grounding_hours"]), now,
                  cause={"kind": "grounding"})
             alarm(orch, started)
             st["told"] = True
             save(st)
         last = (lanes.get(orch) or {}).get("last_call")
         idle = isinstance(last, (int, float)) and now - last >= config.floor["orchestrator_idle_minutes"] * 60
-        unfinished = grounding_open(config, st) or any(o["stage"] == ISSUED for o in orders(config).values())
-        if idle and not unfinished:
-            # the review of #35 (item 5): up and idle, no grounding under way, a task next: it is handed by the fixed
-            # line, still one grounding at a time
-            task, resumed = next_grounding(config, now, st)
-            if task:
-                if not resumed:
-                    claim(task)
-                poke(orch, (HAND_RESUME_PROMPT if resumed else HAND_PROMPT) % (task, task))   # #35's third review
-                st.update(task=task, handed_at=now, told=False)
-                save(st)
-                log(config, {"kind": "hand", "agent": orch, "for": task, "resumed": resumed, "t": now})
-                return [(orch, "handed %s%s" % (task, " (resumed)" if resumed else ""))]
-        if idle and not waiting and not unfinished:
+        unfinished = any(o["stage"] == ISSUED for o in orders(config).values())
+        if idle and jobs and jobs != st.get("jobs"):
+            poke(orch, JOBS_TOLD % orch)
+            st.update(jobs=jobs, told_at=now, told=False)
+            save(st)
+            log(config, {"kind": "told", "agent": orch, "jobs": len(jobs), "t": now})
+            return [(orch, "told: its job list (%d)" % len(jobs))]
+        if idle and not waiting and not unfinished and not jobs:
             stop(orch)
             log(config, {"kind": "stop", "agent": orch, "t": now})
             save({})
-            return [(orch, "stopped: idle, its inbox empty, nothing unfinished")]
+            return [(orch, "stopped: idle, its inbox and its job list empty")]
         return []
     if gate_shut():
         return [(orch, "not started: the usage gate is shut")]
@@ -1105,19 +1096,14 @@ def orchestrator_pass(config, now, running=None, start=None, stop=None, lanes=No
         old = [n for n, p in letters_in(os.path.join(config.correspondence, config.mailbox(orch)))
                if os.path.getmtime(p) < placed_at]
         start(orch, INSTALL_LETTER_PROMPT % (len(waiting), len(old)) if old else LETTER_PROMPT % (waiting[0], len(waiting)))
-        st = {"started_at": now, "letter": waiting[0], "task": grounding_open(config, st)}
+        st = {"started_at": now, "letter": waiting[0], "jobs": jobs}
         what = "a letter: %s" % waiting[0]
+    elif jobs:
+        start(orch, JOBS_PROMPT % orch)
+        st = {"started_at": now, "jobs": jobs}
+        what = "its job list (%d)" % len(jobs)
     else:
-        task, resumed = grounding_open(config, st), True
-        if not task:
-            task, resumed = next_grounding(config, now, st)
-        if not task:
-            return []
-        if not resumed:
-            claim(task)
-        start(orch, (RESUME_PROMPT if resumed else TASK_PROMPT) % (task, task))
-        st = {"started_at": now, "task": task}
-        what = task
+        return []
     save(st)
     log(config, {"kind": "start", "agent": orch, "for": what, "t": now})
     return [(orch, "started for %s" % what)]
