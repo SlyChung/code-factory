@@ -610,6 +610,8 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("reported", "done"): "rule", ("reported", "picked"): "rule", ("picked", "stuck"): "stuck",
     ("stuck", "open"): "free",
     ("reported", "open"): "rule, denied after the reporter's session was cleared past the verdict wait",   # v19.2 (K5)
+    ("open", "done"): "the kit: a mail order's letter filed",                                              # v19.2 (K7)
+    ("picked", "done"): "the kit: a mail order's letter filed",
 }
 ORDER_RE = re.compile(r"^wo-([0-9]+)$")
 QUESTION_RE = re.compile(r"^q-([0-9]+)$")
@@ -704,6 +706,21 @@ def _check_orders(rec, names, what):
                           "question q-<n>, a run request R-<n>)" % (what, n))
         if n not in rec.orders:
             raise Refused("%s: %s is no work order of the board" % (what, n))
+
+
+def add_mail_order(vault, agent, letter, number, now, who="kit"):
+    """v19.2 (K7): a letter that has waited is one mail order on its reader's list (letter: <box>/<name>). It is done
+    when the letter is filed."""
+    return add(vault, "orders", {"id": number, "kind": "mail", "agent": agent, "task": None, "letter": letter,
+                                 "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
+
+
+def close_mail_order(vault, oid, now, who="kit"):
+    def apply(rec, o):
+        if o.get("kind") != "mail":
+            raise Refused("%s is no mail order: only a mail order is closed by its letter" % oid)
+        _move(o, "done", "the kit", now)
+    _order_change(vault, oid, who, now, "mail filed", apply)
 
 
 def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), number=None, extra=None):
@@ -810,6 +827,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
     def apply(rec, o):
         if verdict not in ("confirm", "deny"):
             raise Refused("rule: confirm or deny, not %r" % verdict)
+        if o["status"] != "reported":
+            raise Refused("%s is %s: only a reported order is ruled on" % (oid, o["status"]))
         if verdict == "deny":
             if not (notes or "").strip():
                 raise Refused("rule: a denial says why, in its notes")
@@ -1486,7 +1505,8 @@ def board_body(argv, ctx):
 
 # ---------------------------------------------------------------- K4: a ranked job list for every agent
 
-GROUPS = (("picked", True), ("picked", False), ("open", True), ("open", False), ("held", True), ("held", False),
+GROUPS = (("picked", True), ("picked", False), ("open", True), ("open", "mail"), ("open", False), ("held", True),
+          ("held", False),
           ("reported", True), ("reported", False), ("stuck", True), ("stuck", False), ("new", True), ("new", False))
 
 
@@ -1510,7 +1530,7 @@ def jobs(rec, agent, rules=False):
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
     out = []
     for o in mine:
-        link = linked(rec, o)
+        link = "mail" if o.get("kind") == "mail" else linked(rec, o)        # v19.2 (K7): after linked, before free
         out.append({"order": o["id"], "status": o["status"], "task": o.get("task"), "rank": _rank(rec, o.get("task")),
                     "linked": link, "waits": [i for _, i in unresolved(rec, o)],
                     "key": (GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
@@ -1550,7 +1570,8 @@ def floor_orders(vault):
     for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
         if name.endswith(".json"):
             o = _read_json(os.path.join(top, name), os.path.join(RECORD, "orders", name))
-            out[o["id"]] = dict(o, number=o["id"], trade=o.get("agent"))
+            if "stage" in o:                  # v19.2: a board-only order (a mail order) is not the floor's
+                out[o["id"]] = dict(o, number=o["id"], trade=o.get("agent"))
     return out
 
 

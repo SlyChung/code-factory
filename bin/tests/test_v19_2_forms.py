@@ -68,7 +68,8 @@ class Stuck(Forms):
         self.assertEqual(r.returncode, 0, r.stderr)
         o = self.order()
         self.assertEqual((o["status"], o["where"], o["stuck"]), ("stuck", "the build step", "it hangs and no log says why"))
-        self.assertEqual([x["order"] for x in self.board.for_owner(self.board.load(self.vault), W.NOW)], [self.wo])
+        stuck = [x["order"] for x in self.board.for_owner(self.board.load(self.vault), W.NOW) if x["why"] == "stuck"]
+        self.assertEqual(stuck, [self.wo])
 
 
 class Wait(Forms):

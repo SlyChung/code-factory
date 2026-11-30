@@ -65,6 +65,54 @@ def cleared_waiting(config, order):
     return order in (read_state(config).get("cleared_waiting") or [])
 
 
+def letter_sender(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as h:
+            for line in h.read(4096).splitlines():
+                if line.lower().startswith("**from:**"):
+                    return line.split(":**", 1)[1].strip().lower()
+    except OSError:
+        pass
+    return None
+
+
+def mail_orders(config, rec, now, first):
+    """v19.2 (K7): each letter at the top of a list-working agent's mailbox that has waited watch.mail_minutes (counted
+    from the loop's first run at most) becomes one mail order; a mail order whose letter left the top is done. The
+    owner's mailbox has no agent, so it is never given one; a letter the kit wrote (`factory`) is never one."""
+    import board
+    import floor
+    out = []
+    wait = config.watch["mail_minutes"] * 60
+    have = {o.get("letter"): o for o in rec.orders.values() if o.get("kind") == "mail"}
+    for stem, a in sorted(config.agents.items()):
+        if a["type"] not in LIST_TYPES:
+            continue
+        box = config.mailbox(stem)
+        folder = os.path.join(config.correspondence, box)
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+        for name in names:
+            rel = "%s/%s" % (box, name)
+            if rel in have:
+                continue
+            path = os.path.join(folder, name)
+            if letter_sender(path) in ("factory", "kit"):
+                continue
+            try:
+                since = max(os.path.getmtime(path), first)
+            except OSError:
+                continue
+            if now - since >= wait:
+                number = board.add_mail_order(config.vault_dir, stem, rel, floor.reserve_number(config), now)
+                out.append((stem, "mail order %s: %s" % (number, rel)))
+        for rel, o in have.items():
+            if o["agent"] == stem and o["status"] in ("open", "picked") and not os.path.exists(
+                    os.path.join(config.correspondence, rel)):
+                board.close_mail_order(config.vault_dir, o["id"], now)
+                out.append((stem, "mail order %s done: filed" % o["id"]))
+    return out
+
+
 def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None):
     """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
     running(stem) says whether its session is up (a session that is down starts clear at its next start); start(stem,
@@ -144,6 +192,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         else:
             agents.pop(stem, None)
     idle = state.setdefault("idle", {})
+    first = state.setdefault("first_run", now)
+    out.extend(mail_orders(config, rec, now, first))
     for e in idles:
         stem = e.get("id")
         if stem in config.agents and config.agents[stem]["type"] in LIST_TYPES:

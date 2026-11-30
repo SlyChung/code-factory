@@ -167,6 +167,24 @@ def waits_on(config, order):
     return order["trade"]
 
 
+def reserve_number(config):
+    """v19.2 (K7): the next work-order number, taken and not recorded as a floor order (a mail order is the board's
+    alone, with no stage): 'wo-N'."""
+    with Locked(config) as data:
+        n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
+        data["next"] = n + 1
+    return "wo-%d" % n
+
+
+def used_numbers(config, data):
+    """Every number taken: the floor's orders, and (v19.2) every order of the board's record, a board-only one too."""
+    used = [number_of(n) or 0 for n in data["orders"]]
+    b = _board(config)
+    if b:
+        used += [number_of(n) or 0 for n in b.load(config.vault_dir).orders]
+    return used
+
+
 def issue(config, task, trade, now=None, extra=None):
     """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'. extra: the board's own
     fields of the order from its start (v19.2: kind, after, covers, phase)."""
@@ -175,8 +193,7 @@ def issue(config, task, trade, now=None, extra=None):
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+", task or ""):
         raise Refused("%r is not a task's ID (words and hyphens ending in t<n>, like clock-t2)" % task)
     with Locked(config) as data:
-        used = [number_of(n) or 0 for n in data["orders"]]
-        n = max([data.get("next") or 1] + [u + 1 for u in used] + [highest_in_mail(config) + 1])
+        n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
         number = "wo-%d" % n
         now = time.time() if now is None else now
         order = {"number": number, "task": task, "trade": trade, "stage": ISSUED, "commits": {}, "issued_at": now,

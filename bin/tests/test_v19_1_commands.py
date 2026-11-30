@@ -140,7 +140,8 @@ class TheFloorAndTheGate(Board):
 
     def test_the_vault_opens_a_goal_only_while_its_readiness_check_passes(self):
         """READY, which the fence judged on the note, is the command's in a converted vault."""
-        self.board.change(self.vault, "clock-g1", {"state": "planned"}, who="kit", now=W.NOW)
+        self.board.change(self.vault, "clock-g1", {"state": "planned"}, who="kit", now=W.NOW,
+                          _derived=True)              # v19.2 (K8): a goal's state is set only as the kit works it out
         r = self.run_board("set", "clock-g1", "state=working")
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertIn("factory check vault --ready clock-g1", r.stderr)
