@@ -129,6 +129,9 @@ page. The worked-out state takes over in v19.2.
 
 ### What no hook enforces
 
+- **A `factory` command run with its CLAUDECODE dropped:** the fence refuses a command text that names CLAUDECODE or
+  runs `env -i`, `--ignore-environment` or `env -` (`OWNER_SHELL`, every agent type); a name assembled at run time, or
+  a program that clears its own environment before calling `factory`, is past what it reads.
 - **What a board command does:** the fence reads the command's name and refuses a type `[board.may]` does not name; the
   command checks the values and the readiness gate itself (a goal to `working`, a task `planned` to `open`, only while
   `factory check vault --ready` passes). A command hidden in a script is refused as before (`UNRESOLVED`).
