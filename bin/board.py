@@ -727,8 +727,10 @@ def pick(vault, oid, who, now):
     _order_change(vault, oid, who, now, "pick", lambda rec, o: _move(o, "picked", "pick", now))
 
 
-def _link(vault, oid, who, now, what, kind, nid, make=None):
+def _link(vault, oid, who, now, what, kind, nid, make=None, where=None):
     def apply(rec, o):
+        if where:
+            o["where"] = where.strip()
         if o["status"] not in ("picked", "held"):
             _move(o, "held", what, now)            # refused, naming the status it is in
         if kind == "order":
@@ -766,9 +768,9 @@ def file_run(vault, oid, run, who, now):
     return _link(vault, oid, who, now, "run", "run", run, make=make)
 
 
-def wait(vault, oid, other, who, now):
+def wait(vault, oid, other, who, now, where=None):
     """A picked order waits on another order: held until it is done. Refused when it would close a loop."""
-    return _link(vault, oid, who, now, "wait", "order", other)
+    return _link(vault, oid, who, now, "wait", "order", other, where=where)
 
 
 def report_done(vault, oid, commit, tests, who, now):
@@ -778,7 +780,8 @@ def report_done(vault, oid, commit, tests, who, now):
             raise Refused("done: %r is no commit's hash (7 to 40 hex digits)" % commit)
         missing = [r for r in o.get("covers") or [] if not (tests or {}).get(r)]
         if missing:
-            raise Refused("done: a test for each requirement %s covers; none named for %s" % (oid, ", ".join(missing)))
+            raise Refused("done: a test for each requirement %s covers: %s missing" % (
+                oid, ", ".join("--test %s=<test>" % r for r in missing)))
         _move(o, "reported", "done", now)
         o["report"] = {"commit": commit, "tests": dict(tests or {}), "at": now, "by": who}
     _order_change(vault, oid, who, now, "done", apply)
@@ -806,12 +809,14 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS):
     return warnings
 
 
-def stuck(vault, oid, why, who, now):
+def stuck(vault, oid, why, who, now, where=None):
     def apply(rec, o):
         if not (why or "").strip():
             raise Refused("stuck: say what was tried")
         _move(o, "stuck", "stuck", now)
         o["stuck"] = why.strip()
+        if where:
+            o["where"] = where.strip()
     _order_change(vault, oid, who, now, "stuck", apply)
 
 
@@ -1207,6 +1212,39 @@ def _title(item):
     return ""
 
 
+def form(argv, what, required, optional=(), repeat=()):
+    """A form's fields: `<command> <wo> --field value ...`. -> {"order": wo, field: value, ...; a repeated field a
+    list}. A field missing, or one the form does not take, is refused by its name."""
+    args = list(argv[1:])
+    if not args or args[0].startswith("--"):
+        raise Refused("%s: the order's number first, like factory board %s wo-<n> ..." % (what, what))
+    out = {"order": args.pop(0)}
+    for r in repeat:
+        out[r] = []
+    while args:
+        key = args.pop(0)
+        if key not in required + optional + repeat:
+            raise Refused("%s: %s is no field of this form (it takes %s)" % (what, key, ", ".join(required + optional + repeat)))
+        if not args:
+            raise Refused("%s: %s needs a value" % (what, key))
+        value = args.pop(0)
+        if key in repeat:
+            out[key].append(value)
+        else:
+            out[key] = value
+    missing = [k for k in required if not (out.get(k) or "").strip()]
+    if missing:
+        raise Refused("%s: %s %s missing" % (what, ", ".join(missing), "is" if len(missing) == 1 else "are"))
+    return out
+
+
+def where_words(config, text, out):
+    limit = config.board.get("where_stopped_words", 150)
+    n = len((text or "").split())
+    if n > limit:
+        out("warning: where it stopped is %d words, over board.where_stopped_words (%d): accepted" % (n, limit))
+
+
 def run(argv, config, who, now, out=print):
     """One `factory board` command; who: the caller's name. Raises Refused."""
     vault = config.vault_dir
@@ -1261,21 +1299,31 @@ def run(argv, config, who, now, out=print):
     elif name == "pick" and len(a) == 2:
         pick(vault, a[1], who, now)
         out("%s picked by %s" % (a[1], who))
-    elif name == "done" and len(a) >= 3:
-        tests = dict(p.split("=", 1) for p in a[3:] if "=" in p)
-        report_done(vault, a[1], a[2], tests, who, now)
-        out("%s reported by %s" % (a[1], who))
-    elif name == "stuck" and len(a) >= 3:
-        stuck(vault, a[1], " ".join(a[2:]), who, now)
-        out("%s stuck (%s)" % (a[1], who))
+    elif name == "done" and len(a) >= 2:
+        f = form(a, "done", ("--commit",), repeat=("--test",))
+        tests = {}
+        for pair in f["--test"]:
+            if "=" not in pair:
+                raise Refused("done: --test is <requirement>=<test>, like --test clock-t2-r1=test_one_commit")
+            k, v = pair.split("=", 1)
+            tests[k.strip()] = v.strip()
+        report_done(vault, f["order"], f["--commit"], tests, who, now)
+        out("%s reported by %s" % (f["order"], who))
+    elif name == "stuck" and len(a) >= 2:
+        f = form(a, "stuck", ("--where", "--why"))
+        where_words(config, f["--where"], out)
+        stuck(vault, f["order"], f["--why"], who, now, where=f["--where"])
+        out("%s stuck (%s): on the owner's list" % (f["order"], who))
     elif name == "ask" and len(a) >= 4:
         out("%s asked; %s held" % (ask(vault, a[1], a[2], " ".join(a[3:]), who, now), a[1]))
     elif name == "run" and len(a) == 3:
         file_run(vault, a[1], a[2], who, now)
         out("%s held on %s" % (a[1], a[2]))
-    elif name == "wait" and len(a) == 3:
-        wait(vault, a[1], a[2], who, now)
-        out("%s held on %s" % (a[1], a[2]))
+    elif name == "wait" and len(a) >= 2:
+        f = form(a, "wait", ("--on", "--where"))
+        where_words(config, f["--where"], out)
+        wait(vault, f["order"], f["--on"], who, now, where=f["--where"])
+        out("%s held on %s" % (f["order"], f["--on"]))
     elif name == "rule" and len(a) >= 3:
         for w in rule(vault, a[1], a[2], " ".join(a[3:]) or None, who, now, note_words=config.board["denial_note_words"]):
             out("warning: " + w)
