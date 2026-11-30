@@ -503,6 +503,28 @@ def v19_1_board():
     os.rmdir(P(v + "/Board/record"))
 
 
+def v19_2_status_letters():
+    """v19.2 (K7): no letter carries a status. A new letter written with the Write tool that carries an order's typed
+    lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board
+    command to use instead; any other letter goes as before."""
+    letter = lambda body: "**From:** builders\n**To:** orchestrator\n**Date:** 2026-11-30\n**Subject:** s\n" + body
+    W2 = lambda name, agent, box, text, code, rule=None: expect(
+        name + " [%s Write]" % agent, agent, "Write",
+        {"file_path": P("correspondence/%s/2026-11-30-%s-clock-t2-note.md" % (box, agent)), "content": text}, code, rule)
+    W2("v19.2 status letters: a done report is a form", "builders", "orchestrator",
+       letter("**Asking for:** awareness, no action\n**Task:** clock-t2\n**Order:** wo-%d\n**Stage:** tests\n"
+              "**Commit:** abc1234\n" % 3), 2, "STATUS_LETTER")
+    W2("v19.2 status letters: a verdict is the board's rule", "inspector", "orchestrator",
+       letter("**Asking for:** awareness, no action\n**Task:** clock-t2\n**Verdict:** tests accepted\n"), 2,
+       "STATUS_LETTER")
+    W2("v19.2 status letters: a work order is an order on the board", "orchestrator", "builders",
+       letter("**Asking for:** a work package: the tests stage\n**Task:** clock-t2\n"), 2, "STATUS_LETTER")
+    W2("v19.2 status letters: an inspection goes on the inspector's list", "builders", "inspector",
+       letter("**Asking for:** an inspection\n**Task:** clock-t2\n"), 2, "STATUS_LETTER")
+    W2("v19.2 status letters: a note between trades still goes", "builders", "readers",
+       letter("**Asking for:** awareness, no action\n\nThe parser's interface moved.\n"), 0)
+
+
 def review_35_letter_names():
     """The review of #35 (item 1): a letter's name says who wrote it, and the floor pass reads it so. The fence refuses
     a new letter whose name parses to a sender that is not the writer's own stem, `factory` included; a name that does
@@ -2304,7 +2326,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

@@ -65,6 +65,7 @@ RULES = {
     "LETTER_MOVES": "only the vault moves a letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's handled/ (the millwright's: within issues) (the review of #36)",
     "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
     "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
+    "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
@@ -411,6 +412,40 @@ class Fence:
         return parts[0] != self.broadcast and (len(parts) == 2 or (len(parts) == 3 and (
             parts[1] == self.handled or (parts[0] == ISSUES and parts[1] == "waiting"))))
 
+    STATUS_LINES = (("**Order:**", "factory board done <wo> --commit <sha> --test <requirement>=<test> ..."),
+                    ("**Stage:**", "factory board done <wo> --commit <sha> --test <requirement>=<test> ..."),
+                    ("**Commit:**", "factory board done <wo> --commit <sha> --test <requirement>=<test> ..."),
+                    ("**Verdict:**", "factory board rule <wo> confirm, or deny \"<notes>\""))
+    STATUS_ASKS = (("a work package", "factory board add order <task> <trade>"),
+                   ("an inspection", "factory board done <wo> ...: a done report puts the inspection on the "
+                                     "inspector's list"))
+
+    def judge_status_letter(self, inp, raw):
+        """v19.2 (K7): a new letter in a mailbox (not the run queue) that carries a status is refused, naming the
+        board command to use instead."""
+        corr = getattr(self, "corr", None)
+        text = inp.get("content") if isinstance(inp, dict) else None
+        if not corr or not isinstance(raw, str) or not isinstance(text, str):
+            return
+        literal, real = self.resolve(raw)
+        parent = os.path.dirname(real)
+        if os.path.dirname(parent) != os.path.realpath(corr) or not real.endswith(".md"):
+            return
+        if os.path.basename(parent) == self.config.layout.get("runs", "runs"):
+            return
+        for line in text.splitlines():
+            stripped = line.strip()
+            for mark, command in self.STATUS_LINES:
+                if stripped.startswith(mark):
+                    raise Refusal("STATUS_LETTER", "%s carries a status (%s): an order's status is the board's; lane "
+                                  "missed: %s" % (os.path.basename(real), mark.strip("*:"), command))
+            if stripped.lower().startswith("**asking for:**"):
+                asked = stripped[len("**asking for:**"):].strip().lower()
+                for kind, command in self.STATUS_ASKS:
+                    if asked.startswith(kind):
+                        raise Refusal("STATUS_LETTER", "%s asks for %s: that is the board's, not a letter's; lane "
+                                      "missed: %s" % (os.path.basename(real), kind, command))
+
     def judge_letter_name(self, real, name):
         """The review of #35 (item 1): a letter's name says who wrote it, and the kit's floor pass acts on it so. A new
         letter whose name parses to a sender other than the writer's own stem (or one of its old names) is refused;
@@ -523,6 +558,7 @@ class Fence:
             if getattr(self, "kind", None) == "vault":
                 self.judge_vault_content(tool, inp, path)
             if tool == "Write":
+                self.judge_status_letter(inp, path)      # v19.2 (K7)
                 self.judge_request(inp, path)
             return
         if tool == "Bash":
