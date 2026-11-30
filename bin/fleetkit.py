@@ -1347,10 +1347,14 @@ def apply_release(argv, ctx, config):
     if not board.exists(config.vault_dir):
         try:
             import floor
-            if config.floor["enabled"]:          # what the floor knows of each order's holds, as links
-                import taskholds
-                owed, waiting = taskholds.inputs(config, time.time())
-                floor.held_orders_pass(config, time.time(), owed, waiting)
+            if config.floor["enabled"] and floor.read(config)["orders"]:   # an order's holds, as links (none: none)
+                try:
+                    import taskholds
+                    owed, waiting = taskholds.inputs(config, time.time())
+                    floor.held_orders_pass(config, time.time(), owed, waiting)
+                except Exception as problem:        # the watcher's first floor pass reads them and files the links
+                    print("  holds: not read at the install (%s: %s); the watcher's first floor pass files them"
+                          % (type(problem).__name__, problem))
             board.convert_factory(config, time.time())
             with floor.Locked(config) as data:   # the orders are the record's now: orders.json keeps the bookkeeping
                 data.pop("orders_pending", None)
@@ -1543,14 +1547,17 @@ def window_body(argv, ctx, config=None):
 
 
 def conversion_blocked(config, sessions=None):
-    """v19.1 (K6): the agents whose sessions are up: the board's record is converted with the factory down."""
+    """v19.1 (K6): the agents whose sessions are up: the board's record is converted with the factory down. The
+    millwright is not counted: the install itself starts it for its window, and it writes neither the board nor its
+    mail."""
     if sessions is None:
         try:
             import fleetagent
             sessions = fleetagent.tmux_sessions()
         except Exception:
             sessions = []
-    return sorted(stem for stem in config.agents if config.session(stem) in sessions)
+    return sorted(stem for stem, a in config.agents.items()
+                  if config.session(stem) in sessions and a["type"] != "millwright")
 
 
 def mcp_line(config, sessions=None):

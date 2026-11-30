@@ -69,7 +69,7 @@ class TheCharters(unittest.TestCase):
             self.skipTest("no v19 tag in this checkout (CI fetches none)")
         new = read("agents/vault/charter.md")
         self.assertEqual(bold(old) - bold(new), set(), "every rule kept, word for word")
-        self.assertIn("**The board is the kit's record:** change it with `factory board` (`method/board.md`).",
+        self.assertIn("**The board is the kit's record:** change it with `factory board`.",
                       flat(new))
 
     def test_the_vault_s_cut_and_its_cap(self):

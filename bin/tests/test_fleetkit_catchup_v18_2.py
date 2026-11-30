@@ -42,9 +42,15 @@ class InFlight(V18.CatchUpV18):
     def floor_record(self):
         try:
             with open(self.P("_tools/floor/orders.json")) as h:
-                return {n: o["stage"] for n, o in json.load(h)["orders"].items()}
+                found = {n: o["stage"] for n, o in json.load(h)["orders"].items()}
         except (OSError, ValueError):
             return None
+        record = os.path.join(self.P("vault"), "Board", "record", "orders")    # v19.1: converted, the board's record
+        for name in sorted(os.listdir(record)) if os.path.isdir(record) else []:
+            with open(os.path.join(record, name)) as h:
+                o = json.load(h)
+            found[o["id"]] = o["stage"]
+        return found
 
     def vault_letters(self):
         box = self.P("correspondence/keeper")
