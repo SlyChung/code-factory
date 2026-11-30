@@ -141,6 +141,17 @@ class Parser(argparse.ArgumentParser):
         raise Refused("usage: " + message)
 
 
+def session_agent(cfg, cwd=None):
+    """-> (stem, type) of the agent whose folder cwd is in (the deepest), or (None, None)."""
+    here = os.path.realpath(cwd or os.getcwd())
+    best = None
+    for stem, a in cfg.agents.items():
+        d = os.path.realpath(cfg.at_root(a["dir"]))
+        if (here == d or here.startswith(d + os.sep)) and (best is None or len(d) > len(best[1])):
+            best = (stem, d)
+    return (best[0], cfg.agents[best[0]]["type"]) if best else (None, None)
+
+
 def run_script(script, argv, body, agents_run_it=False):
     """Run body(argv, ctx) with the guards every fleet command shares. Returns the exit code.
 
@@ -150,6 +161,27 @@ def run_script(script, argv, body, agents_run_it=False):
     the end: ok, refused or error.
     """
     ctx = Context()
+    if "CLAUDECODE" in os.environ and isinstance(agents_run_it, (tuple, list)):
+        # the review of #42: the command says who may run it, not the fence alone: an agent of one of these types,
+        # in its own folder; a session in no agent's folder, or of another type, is refused (fails closed)
+        try:
+            stem, kind = session_agent(config())
+            if stem is None:
+                reason = "this session is none of this factory's agents: `%s` runs in an agent's own folder" % script
+            elif kind not in agents_run_it:
+                reason = "`%s` is the %s's: it runs only in a session of that type" % (script, " or the ".join(agents_run_it))
+            else:
+                reason = None
+        except factory_config.ConfigError as error:
+            reason = "the factory's settings cannot be read (%s), so who runs this cannot be told" % error
+        if reason:
+            print("%s: refused: %s" % (script, reason), file=sys.stderr)
+            try:
+                log_check()
+                log_append(script, argv, None, "refused: " + reason)
+            except (OSError, factory_config.ConfigError):
+                pass
+            return EXIT_REFUSED
     if "CLAUDECODE" in os.environ and not agents_run_it:
         reason = "CLAUDECODE is set: this runs only from the owner's own shell"
         print("%s: refused: %s" % (script, reason), file=sys.stderr)
