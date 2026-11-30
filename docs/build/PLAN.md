@@ -702,3 +702,11 @@ state beside the worked-out one (A), compared only for a task with orders, shown
 - [ ] Release: the CHANGELOG's v19.1 entry, `upgrades/v19.1.toml`, `[board]`, `method/board.md`, every suite as kit,
   the pull request.
 
+## v19.0 · Agents run their own commands in their own sessions (found building v19.1, 2026-11-29)
+
+From `main` at v19, in its own pull request (the owner's call): `factory order` and `factory window check` ran only
+from the owner's shell, so no agent could run them. The owner merges and tags `v19.0`.
+
+- [x] The two commands let a session through; the fence keeps their agent types; every other command refuses one.
+- [x] The install of `v19.0` proved from v18 on the first factory's shape, and from v19.
+- [x] The CHANGELOG's v19.0 entry; every suite as kit; the pull request.
