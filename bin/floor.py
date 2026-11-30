@@ -425,6 +425,9 @@ def cause_stands(config, f):
         return bool((read(config).get("on_demand") or {}).get("told"))
     if kind == "holds":                                        # the holds unread at the last holds pass
         return bool(read(config).get("holds_unread"))
+    if kind == "clear":                                        # v19.2, the review of #44: a clear that did not take
+        import theloop
+        return c.get("agent") in (theloop.read_state(config).get("clear_failed") or [])
     if kind == "derive":                                       # v19.2: the worked-out states still waiting
         return bool(read(config).get("derive_waiting"))
     if kind == "board":                                        # v19.1: the board's record unreadable

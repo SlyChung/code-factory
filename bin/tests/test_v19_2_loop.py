@@ -36,8 +36,10 @@ class Loop(Fm.Forms):
         self.up = {"builders", "readers", "inspector", "keeper"}
 
     def run_pass(self, now=NOW):
+        # the review of #44 (3): a clear waits for the turn's end; here every session that is up is between turns
+        lanes = {s: {"state": "idle", "context_tokens": None, "last_call": now, "subs_running": 0} for s in self.up}
         return self.loop.loop_pass(self.config(), now, send=lambda stem, keys: self.typed.append((stem, keys)),
-                                   running=lambda stem: stem in self.up)
+                                   running=lambda stem: stem in self.up, lanes=lanes)
 
     def clears(self, stem="builders"):
         return [k for s, k in self.typed if s == stem and k == "/clear"]

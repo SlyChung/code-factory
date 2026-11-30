@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """v19.2 (K3): held, stuck, and being told. A held order is freed on the pass after its last link resolves, returns to
 its agent's list at its priority, and the agent is told in one line through its session; never by a letter, and the
-telling changes nothing on the board. An agent whose session is down is told when it is next up; an idle one is started
-(not while the usage gate is shut). A stuck order is on the owner's list at once.
+telling changes nothing on the board. The review of #44: only an idle agent is told (started, or its line typed into
+its emptied session; not while the usage gate is shut); a working or down one reads its list at its next clear or start. A stuck order is on the owner's list at once.
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_told.py'
 """
@@ -24,10 +24,11 @@ class Told(L.Loop):
         self.gate = False
 
     def run_pass(self, now=NOW):
+        lanes = {s: {"state": "idle", "context_tokens": None, "last_call": now, "subs_running": 0} for s in self.up}
         return self.loop.loop_pass(self.config(), now, send=lambda stem, keys: self.typed.append((stem, keys)),
                                    running=lambda stem: stem in self.up,
                                    start=lambda stem, line: self.started.append((stem, line)),
-                                   gate_shut=lambda: self.gate)
+                                   gate_shut=lambda: self.gate, lanes=lanes)
 
     def held_on_both(self):
         q = self.board.ask(self.vault, self.wo, "keeper", "Which clock?", who="builders", now=NOW)
@@ -40,6 +41,8 @@ class Told(L.Loop):
     def test_an_order_held_on_a_question_and_a_run_frees_only_when_both_resolve_and_is_told_once(self):
         q = self.held_on_both()
         self.run_pass()
+        # the review of #44 (4): only an idle agent is told; this one has nothing else open, so it registers idle
+        self.assertEqual(self.run_board("idle", "builders", where="builders").returncode, 0)
         self.board.answer(self.vault, q, "The one clock.", who="keeper", now=NOW)
         self.run_pass(NOW + MIN)
         self.assertEqual(self.board.load(self.vault).orders[self.wo]["status"], "held")
@@ -61,7 +64,8 @@ class Told(L.Loop):
         self.run_pass(NOW + MIN)
         self.assertEqual(self.board.log_entries(self.vault), log)
 
-    def test_an_agent_down_is_told_when_it_is_next_up(self):
+    def test_an_agent_down_and_not_idle_is_never_told_its_next_start_reads_its_list(self):
+        # the review of #44 (4), retargeted from "an agent down is told when it is next up"
         self.up.discard("builders")
         q = self.held_on_both()
         self.board.answer(self.vault, q, "yes", who="keeper", now=NOW)
@@ -70,7 +74,8 @@ class Told(L.Loop):
         self.assertEqual(self.told(), [])
         self.up.add("builders")
         self.run_pass(NOW + MIN)
-        self.assertEqual(len(self.told()), 1)
+        self.assertEqual(self.told(), [])
+        self.assertEqual(self.started, [])
 
     def test_an_idle_agent_is_started_but_not_while_the_gate_is_shut(self):
         self.board.change(self.vault, self.other, {"status": "held"}, who="kit", now=NOW)   # readers' order, freed below

@@ -69,16 +69,17 @@ are one new method page, `method/the-loop.md`, read when a form is needed; each 
 
 - **K1 · The loop.** Start clear, read the job list (`factory board jobs <you>`), pick the top open order, work it, end
   it reported done, held on a link filed, or reported stuck; the kit clears the session (`/clear`, then one line naming
-  the list). With nothing open: housekeeping, then `factory board idle <you>`, and a second clear. The Stop hook tells
+  the list) once its turn has ended, and checks the clear took. With nothing open: housekeeping, then `factory board
+  idle <you>`, and a second clear, `/clear` alone. The Stop hook tells
   an agent that stops with a picked order and nothing filed the three endings, once a session an order.
 - **K2 · Forms, each one board command with named fields:** `done --commit --test <requirement>=<test>`, `stuck --where
   --why`, `ask --to --question --where [--default]`, `wait --on --where`, and `run`, which writes the console's request
   into the run queue itself (checked as the console checks one) and holds the order on it. A field missing is refused
   by name. Each form, send mail and housekeeping is a skill rendered by `bin/kitskills.py` to the types that use it.
 - **K3 · Held, stuck and told.** A held order is freed on the pass after its last link resolves (a run request by the
-  console's verdict or a withdrawal, a question by its answer), and its agent is told in one line through the poke
-  channel: at once, when its session is next up, or by starting it when idle (never while the usage gate is shut).
-  Being told is never a letter and never changes the board. A stuck order is on the owner's list at once.
+  console's verdict or a withdrawal, a question by its answer). Only an idle agent is told: started, or its line
+  typed into its emptied session (never while the usage gate is shut); a working agent reads its list at its next
+  clear. Being told is never a letter and never changes the board. A stuck order is on the owner's list at once.
 - **K4 · Tests and code are two orders,** the code order after the tests order; the inspector's confirm freezes the
   tests onto the code order. `factory board add order --text` carries the order's text, where the work-order letter
   was. **The stages go:** in a converted vault no letter moves or holds an order, and Health reads a stall and a hold

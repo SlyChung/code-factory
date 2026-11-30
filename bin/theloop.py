@@ -21,6 +21,10 @@ CLEAR = "/clear"
 START_LINE = ("Your session is clear. Read your job list, factory board jobs %s, and pick the top open order "
               "(method/the-loop.md); with nothing open: housekeeping, then factory board idle %s.")
 DENIED_LINE = "%s was denied: %s Work on it in this session, then report done again."
+TESTS_ACCEPTED_LINE = ("%s: tests accepted, code next. The tests are frozen; write the code in this session, then "
+                       "report done again with the commit they pass at.")
+CLEAR_TOOK = 0.5               # the review of #44 (3): a clear took when a call since it ran at under half the context
+CLEAR_CHECK_MINUTES = 10       # ... and Health says, once, when none has in this long
 FREE_LINE = ("%s is free (%s): every link it waited on is resolved, and it is back on your list at its priority. "
              "factory board jobs %s")
 
@@ -231,13 +235,25 @@ def vault_orders(config, rec, now, first):
     return out
 
 
-def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None):
+def read_lanes(config, now):
+    try:
+        import fleetwatch
+        return fleetwatch.fresh().read_lanes(config, now)
+    except Exception:
+        return {}
+
+
+def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None):
     """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
     running(stem) says whether its session is up (a session that is down starts clear at its next start); start(stem,
     line) starts an idle agent's session with the line; gate_shut() is the usage gate (shut: nobody is started).
 
-    K3: a held order whose last link resolved is freed (held -> open, the board's one change here) and its agent told
-    in one line, once: at once when its session is up, when it is next up, or by starting it when it is idle."""
+    K3: a held order whose last link resolved is freed (held -> open, the board's one change here). The review of
+    #44: only an idle agent is told, once, by starting it or by its line in its emptied session; a working agent reads
+    its list at its next clear. lanes ({stem: {state, context_tokens, last_call}}, the monitor's): a clear is typed
+    only once the session's turn has ended (state idle), and is checked: a call since it at under CLEAR_TOOK of the
+    context before; one that does not take in CLEAR_CHECK_MINUTES is never typed again, and Health says so once. After
+    an idle registration the kit types `/clear` and nothing else."""
     import board
     now = time.time() if now is None else now
     send = send or (lambda stem, keys: tmux_send(config, stem, keys))
@@ -251,6 +267,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     vault = config.vault_dir
     if not board.exists(vault):
         return []
+    lanes = read_lanes(config, now) if lanes is None else lanes
     freed = [oid for oid, frm, to in board.settle(vault, now) if (frm, to) == ("held", "open")]
     resolve_runs(config, vault, now)              # an order it frees is freed on the pass after
     resolve_kit_links(config, vault, now)
@@ -266,14 +283,47 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     idle_seen = state.get("idle_seen") or 0
     idles = [e for e in board.log_entries(vault) if e.get("what") == "idle" and (e.get("t") or 0) > idle_seen]
     out = []
+    owed = state.setdefault("clears_owed", {})
+    checks = state.setdefault("clear_checks", {})
+    failed = set(state.get("clear_failed") or [])
 
-    def clear(stem, why):
-        if running(stem):
-            send(stem, CLEAR)
-            send(stem, START_LINE % (stem, stem))
-            out.append((stem, "cleared: " + why))
-        else:
+    def turn_over(stem):
+        lane = lanes.get(stem) or {}
+        return lane.get("state") == "idle" and not lane.get("subs_running")
+
+    def clear(stem, why, line=True):
+        if not running(stem):
+            owed.pop(stem, None)
             out.append((stem, "starts clear at its next start: " + why))
+            return
+        if not turn_over(stem):                   # the review of #44 (3a): never mid-turn; a second form still to come
+            owed[stem] = {"why": why, "line": line}
+            out.append((stem, "clear owed, its turn runs: " + why))
+            return
+        owed.pop(stem, None)
+        send(stem, CLEAR)
+        if line:                                  # the review of #44 (1): after an idle, the clear alone
+            send(stem, START_LINE % (stem, stem))
+            checks[stem] = {"at": now, "ctx": (lanes.get(stem) or {}).get("context_tokens"), "why": why}
+        out.append((stem, "cleared: " + why))
+
+    for stem, c in list(checks.items()):         # the review of #44 (3b): did it take?
+        lane = lanes.get(stem) or {}
+        if (lane.get("last_call") or 0) > c["at"] and (c.get("ctx") is None or
+                                                       (lane.get("context_tokens") or 0) < c["ctx"] * CLEAR_TOOK):
+            checks.pop(stem)
+            failed.discard(stem)
+        elif now - c["at"] >= CLEAR_CHECK_MINUTES * 60:
+            checks.pop(stem)
+            failed.add(stem)
+            import floor
+            floor.find(config, stem, "the clear of %s (%s) did not take: no call since at under half its context "
+                       "of %s tokens; the kit never types it again, and its session is the old one" % (
+                           stem, c.get("why"), c.get("ctx")), now, cause={"kind": "clear", "agent": stem})
+            out.append((stem, "clear did not take: on Health"))
+    for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
+        if stem not in failed:
+            clear(stem, o.get("why") or "owed", line=o.get("line", True))
 
     for stem, a in sorted(config.agents.items()):
         if a["type"] not in LIST_TYPES:
@@ -296,10 +346,14 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     clear(stem, "%s: no verdict in %d min" % (st["order"], wait // 60))
                     st = {}
             elif status == "picked" and st.get("phase") == "verdict":
-                notes = (order.get("notes") or [""])[-1]
+                last = ((order.get("rulings") or [{}])[-1]).get("verdict")
+                if last == "confirm":                 # the review of #44 (2): one order, its tests accepted
+                    line, what = TESTS_ACCEPTED_LINE % st["order"], "tests accepted, code next: told"
+                else:
+                    line, what = DENIED_LINE % (st["order"], (order.get("notes") or [""])[-1]), "denied: told"
                 if running(stem):
-                    send(stem, DENIED_LINE % (st["order"], notes))
-                out.append((stem, "%s denied: told" % st["order"]))
+                    send(stem, line)
+                out.append((stem, "%s %s" % (st["order"], what)))
                 st = dict(st, phase="working")
             elif status == "open":
                 st = {}
@@ -319,25 +373,30 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     for e in idles:
         stem = e.get("id")
         if stem in config.agents and config.agents[stem]["type"] in LIST_TYPES:
-            clear(stem, "idle after housekeeping")
+            clear(stem, "idle after housekeeping", line=False)
             idle[stem] = e.get("t")
     for stem in list(idle):
         if stem in agents:                         # it picked an order since: no longer idle
             idle.pop(stem)
     left = []
-    for t in tells:
+    for t in tells:                               # the review of #44 (4): only an idle agent is told
         stem = t["agent"]
         line = FREE_LINE % (t["order"], t["task"], stem)
-        if running(stem):
-            send(stem, line)
+        if stem not in idle:
+            out.append((stem, "not told: %s free; it works, and its list has it at its next clear" % t["order"]))
+        elif running(stem) and turn_over(stem) and stem not in failed:
+            send(stem, line)                          # its emptied session, cleared at its idle
+            checks[stem] = {"at": now, "ctx": None, "why": "told %s free" % t["order"]}
+            idle.pop(stem, None)
             out.append((stem, "told: %s free" % t["order"]))
-        elif stem in idle and not gate_shut():
+        elif not running(stem) and not gate_shut():
             start(stem, line)
             idle.pop(stem, None)
             out.append((stem, "started: %s free" % t["order"]))
         else:
-            left.append(t)                         # told when its session is next up
+            left.append(t)                         # the gate shut, or its turn not over: the next pass
     state["tells"] = left
+    state["clear_failed"] = sorted(failed)
     if idles:
         state["idle_seen"] = max(e.get("t") or 0 for e in idles)
     state["cleared_waiting"] = sorted(waited)

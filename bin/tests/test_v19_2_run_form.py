@@ -97,8 +97,7 @@ class RunForm(L.Loop):
         self.run_pass(NOW + MIN)                                   # resolves the run from the verdict
         self.assertEqual(self.board.load(self.vault).runs[name[:-3]]["result"], "ran, exit 0")
         self.run_pass(NOW + 2 * MIN)
-        self.assertEqual(self.order()["status"], "open")
-        self.assertIn("%s is free" % self.wo, " ".join(self.lines()))
+        self.assertEqual(self.order()["status"], "open")      # back on its list; told only if idle (the review of #44)
 
     def test_a_denial_or_a_withdrawal_resolves_it_too(self):
         self.form("run", self.wo, *self.whole())
