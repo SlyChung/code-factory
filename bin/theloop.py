@@ -113,6 +113,27 @@ def mail_orders(config, rec, now, first):
     return out
 
 
+def resolve_runs(config, vault, now):
+    """v19.2 (K2, K3): a run request the form filed is resolved by the console's verdict beside it in handled/ (run,
+    denied or refused) or by its requester's withdrawal. -> [request id]."""
+    import board
+    import fleetruns
+    out = []
+    for rid, r in sorted(board.load(vault).runs.items()):
+        if r.get("result") or not r.get("request"):
+            continue
+        state, verdict, _ = fleetruns.state_of(config, rid)
+        if state in ("run", "denied", "refused"):
+            text = verdict or state
+        elif state == "withdrawn":
+            text = "withdrawn: %s" % (verdict or "by its requester")
+        else:
+            continue
+        board.result(vault, rid, text, "kit", now)
+        out.append(rid)
+    return out
+
+
 def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None):
     """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
     running(stem) says whether its session is up (a session that is down starts clear at its next start); start(stem,
@@ -134,6 +155,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     if not board.exists(vault):
         return []
     freed = [oid for oid, frm, to in board.settle(vault, now) if (frm, to) == ("held", "open")]
+    resolve_runs(config, vault, now)              # an order it frees is freed on the pass after
     rec = board.load(vault)
     state = read_state(config)
     tells = state.setdefault("tells", [])

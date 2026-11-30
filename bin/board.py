@@ -795,6 +795,69 @@ def file_run(vault, oid, run, who, now):
     return _link(vault, oid, who, now, "run", "run", run, make=make)
 
 
+RUN_FORM = ("--command", "--why", "--where", "--cwd", "--user", "--changes", "--undo", "--batch")
+RUN_FORM_OPTIONAL = ("--kind", "--check", "--output", "--notify", "--after", "--expect", "--requirement")
+
+
+def request_run(config, f, who, now):
+    """v19.2 (K2): the run request form. The kit writes the request into the run queue in the console's format
+    (fleetruns), checked as the write fence checks a request written by hand, and holds the order on it: the link's
+    id is the request's id (its file name). Nothing is written when the order is not the caller's picked order or the
+    console would refuse the request. -> the request's id."""
+    import fleetruns
+    import mailnames
+    oid = f["order"]
+    o = load(config.vault_dir).orders.get(oid)
+    if o is None:
+        raise Refused("%s is no work order of the board" % oid)
+    if o["status"] != "picked" or o.get("agent") != who:
+        raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order" % (
+            oid, o["status"], o.get("agent")))
+    m = ORDER_RE.match(oid)
+    fields = [("task", o.get("task")), ("wo", m.group(1) if m else "none"), ("from", who),
+              ("purpose", f["--why"]), ("cwd", f["--cwd"]), ("user", f["--user"]), ("changes", f["--changes"]),
+              ("undo", f["--undo"]), ("batch", f["--batch"])]
+    fields += [(k[2:], f[k]) for k in RUN_FORM_OPTIONAL if f.get(k)]
+    for k, v in fields:
+        if "\n" in str(v or ""):
+            raise Refused("run: --%s is one line" % k)
+    command = f["--command"].strip("\n")
+    if "```" in command:
+        raise Refused("run: --command holds a fence (```): the command is the lines that run, and nothing else")
+    text = "---\n%s\n---\n\n```sh\n%s\n```\n" % ("\n".join("%s: %s" % (k, v) for k, v in fields if v), command)
+    day = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%Y-%m-%d")
+    try:
+        name = mailnames.build(day, who, f["--why"], task=o.get("task"), wo=int(m.group(1)) if m else None)
+    except ValueError as e:
+        raise Refused("run: %s" % e)
+    queue = fleetruns.queue(config)
+    base, n = name[:-3], 2
+    while any(os.path.lexists(os.path.join(d, name)) for d in (queue, fleetruns.running_dir(config),
+                                                                 fleetruns.withdrawn_dir(config),
+                                                                 os.path.join(queue, config.layout["handled"]))):
+        name, n = "%s-%d.md" % (base, n), n + 1
+    raw = text.encode("utf-8")
+    try:
+        fleetruns.parse_bytes(config, name, raw, writing=True)
+    except fleetruns.Invalid as e:
+        raise Refused("run: the console would refuse it: %s. %s" % (e.reason(), e.fix))
+    rid = name[:-3]
+
+    def make(rec):
+        return ("runs", {"id": rid, "by": who, "request": name, "result": None, "orders": [oid], "at": now})
+    os.makedirs(queue, exist_ok=True)
+    path = os.path.join(queue, name)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    with os.fdopen(fd, "wb") as h:
+        h.write(raw)
+    try:
+        _link(config.vault_dir, oid, who, now, "run", "run", rid, make=make, where=f["--where"])
+    except BaseException:
+        os.remove(path)
+        raise
+    return rid
+
+
 def wait(vault, oid, other, who, now, where=None):
     """A picked order waits on another order: held until it is done. Refused when it would close a loop."""
     return _link(vault, oid, who, now, "wait", "order", other, where=where)
@@ -1194,7 +1257,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md)
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> <level> "<what is missing>" [--holds <id>,...] | gap close <gap-n>
   orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...]
   status    pick <wo> | done <wo> <commit> [<requirement>=<test> ...] | stuck <wo> "<what was tried>" |
-            ask <wo> <to> "<question>" | run <wo> <R-n> | wait <wo> <wo> | rule <wo> confirm|deny ["<notes>"] |
+            ask <wo> <to> "<question>" | run <wo> --command "<command>" ... | wait <wo> <wo> | rule <wo> confirm|deny ["<notes>"] |
             answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
   owner     add phase <n> | sign <phase> open|close | free <wo>"""
 READS = ("jobs", "show")
@@ -1404,9 +1467,11 @@ def run(argv, config, who, now, out=print):
         where_words(config, f["--where"], out)
         out("%s asked; %s held" % (ask(vault, f["order"], f["--to"], f["--question"], who, now, where=f["--where"],
                                        default=f.get("--default")), f["order"]))
-    elif name == "run" and len(a) == 3:
-        file_run(vault, a[1], a[2], who, now)
-        out("%s held on %s" % (a[1], a[2]))
+    elif name == "run" and len(a) >= 2:
+        f = form(a, "run", RUN_FORM, optional=RUN_FORM_OPTIONAL)
+        where_words(config, f["--where"], out)
+        rid = request_run(config, f, who, now)
+        out("%s filed in the run queue for the owner; %s held on it" % (rid, f["order"]))
     elif name == "wait" and len(a) >= 2:
         f = form(a, "wait", ("--on", "--where"))
         where_words(config, f["--where"], out)

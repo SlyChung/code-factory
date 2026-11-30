@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""v19.2 (K2): a run request is one form. `factory board run <wo>` takes the exact command, why, where it stopped, and
+the fields the owner's console needs (cwd, user, changes, undo, batch); the kit writes the request into the run queue
+in the console's own format, checked as the write fence checks a request, and the order is held on it. The loop
+resolves the link from the console's verdict (run, denied, refused) or the requester's withdrawal, and the order is
+freed on the pass after. A form missing a field, or a request the console would refuse, writes nothing.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v19_2_run_form.py'
+"""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_v19_2_loop as L  # noqa: E402
+
+NOW, MIN = L.NOW, L.MIN
+
+
+class RunForm(L.Loop):
+    def whole(self, **change):
+        fields = {"--command": "make install", "--why": "the clock needs its service installed",
+                  "--where": "the code is built, the service is not installed", "--cwd": self.root, "--user": "root",
+                  "--changes": "installs the clock's service", "--undo": "make uninstall", "--batch": "clock-g1-open"}
+        fields.update(change)
+        args = []
+        for k, v in fields.items():
+            if v is not None:
+                args += [k, v]
+        return args
+
+    def queue(self):
+        folder = os.path.join(self.root, "mail", "runs")
+        return sorted(n for n in os.listdir(folder) if n.endswith(".md"))
+
+    def test_each_field_missing_is_refused_by_name_and_nothing_is_written(self):
+        for field in ("--command", "--why", "--where", "--cwd", "--user", "--changes", "--undo", "--batch"):
+            r = self.form("run", self.wo, *self.whole(**{field: None}))
+            self.assertEqual(r.returncode, 2, field)
+            self.assertIn(field, r.stderr)
+        self.assertEqual(self.queue(), [])
+        self.assertEqual(self.order()["status"], "picked")
+
+    def test_the_form_whole_writes_the_request_the_console_reads_and_holds_the_order(self):
+        r = self.form("run", self.wo, *self.whole())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        [name] = self.queue()
+        import fleetruns
+        req = fleetruns.parse(self.config(), os.path.join(self.root, "mail", "runs", name))
+        f = req["fields"]
+        self.assertEqual((f["task"], f["wo"], f["from"], f["purpose"], f["cwd"], f["user"], f["batch"]),
+                         ("clock-t2", self.wo[len("wo-"):], "builders", "the clock needs its service installed",
+                          self.root, "root", "clock-g1-open"))
+        self.assertEqual(req["block"].strip(), "make install")
+        o = self.order()
+        self.assertEqual((o["status"], o["where"]), ("held", "the code is built, the service is not installed"))
+        self.assertEqual((o["links"][-1]["kind"], o["links"][-1]["id"]), ("run", name[:-3]))
+        self.assertIn(name[:-3], r.stdout)
+
+    def test_a_request_the_console_would_refuse_writes_nothing(self):
+        r = self.form("run", self.wo, *self.whole(**{"--cwd": os.path.join(self.root, "no-such-folder")}))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("cwd", r.stderr)
+        r = self.form("run", self.wo, *self.whole(**{"--batch": "someday"}))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("batch", r.stderr)
+        self.assertEqual(self.queue(), [])
+        self.assertEqual(self.order()["status"], "picked")
+
+    def test_an_order_not_picked_by_the_caller_writes_nothing(self):
+        r = self.form("run", self.other, *self.whole())
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(self.queue(), [])
+
+    def test_the_console_s_verdict_resolves_it_and_the_order_is_freed_on_the_pass_after(self):
+        self.form("run", self.wo, *self.whole())
+        [name] = self.queue()
+        self.run_pass()
+        self.assertEqual(self.order()["status"], "held", "waiting in the queue")
+        import fleetruns
+        fleetruns.close(self.config(), name[:-3], "ran, exit 0", None)
+        self.run_pass(NOW + MIN)                                   # resolves the run from the verdict
+        self.assertEqual(self.board.load(self.vault).runs[name[:-3]]["result"], "ran, exit 0")
+        self.run_pass(NOW + 2 * MIN)
+        self.assertEqual(self.order()["status"], "open")
+        self.assertIn("%s is free" % self.wo, " ".join(self.lines()))
+
+    def test_a_denial_or_a_withdrawal_resolves_it_too(self):
+        self.form("run", self.wo, *self.whole())
+        [name] = self.queue()
+        import fleetruns
+        fleetruns.close(self.config(), name[:-3], "denied: run it as the service's user", None)
+        self.run_pass()
+        self.assertEqual(self.board.load(self.vault).runs[name[:-3]]["result"], "denied: run it as the service's user")
+
+
+if __name__ == "__main__":
+    unittest.main()
