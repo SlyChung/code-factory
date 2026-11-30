@@ -43,8 +43,11 @@ below and no other way:
 | picked | reported | the done form is filed | `done` |
 | reported | done | confirmed | `rule` |
 | reported | picked | denied, with notes | `rule` |
+| reported | open | denied after the reporter's session was cleared, past `board.verdict_wait_minutes` | `rule` |
 | picked | stuck | the stuck form is filed: nothing can be named | `stuck` |
 | stuck | open | the owner frees it | `free` |
+| open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |
+| picked | done | the same, once picked | the kit |
 
 - **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.**
 - **A loop of orders waiting on each other is refused as it is filed,** by name.
