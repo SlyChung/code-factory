@@ -98,7 +98,7 @@ def from_config(config):
     roster = [(stem, monitor_kind(a), a["type"]) for stem, a in config.agents.items() if a["type"] not in LEFT_OUT]
     aliases = {old: stem for stem, a in config.agents.items() for old in a.get("aliases", ())}
     vault = config.vault or {}
-    return Site(vault_dir=config.vault_dir, held_limit_hours=(getattr(config, "board", None) or {}).get("held_limit_hours", 24),
+    return Site(vault_dir=getattr(config, "vault_dir", None), held_limit_hours=(getattr(config, "board", None) or {}).get("held_limit_hours", 24),
                 owner=config.owner_mailbox, owner_name=config.owner, roster=roster, aliases=aliases,
                 timezone=config.timezone, title=config.monitor.get("title") or "FLEET",
                 excluded=(config.layout["frozen"], config.layout["broadcast"]),
