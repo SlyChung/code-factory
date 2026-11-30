@@ -133,6 +133,8 @@ def settings_json(config, stem, kind, values):
         data["idleCompaction"] = idle["enabled"]
     if "min_tokens" in idle:
         data.setdefault("env", {})["CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS"] = str(idle["min_tokens"])
+    if not getattr(config, "fork_subagents", False):    # v19.2 (K6): Claude Code's own switch: fork mode off
+        data.setdefault("env", {})["CLAUDE_CODE_FORK_SUBAGENT"] = "0"
     return data
 
 

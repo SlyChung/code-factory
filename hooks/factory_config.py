@@ -438,6 +438,11 @@ class Config:
         agents = data.get("agents", {})
         if not isinstance(agents, dict):
             raise ConfigError("%s: agents is not a table of [agents.<stem>] tables" % self.path)
+        # v19.2 (K6): every agent's subagents start without the parent's conversation unless this is true
+        agents = dict(agents)
+        self.fork_subagents = agents.pop("fork_subagents", False)
+        if not isinstance(self.fork_subagents, bool):
+            raise ConfigError("%s: agents.fork_subagents is true or false (false: subagents start clean)" % self.path)
         pattern = re.compile(r"^(?:%s)$" % data.get("naming", {}).get("stem_pattern", "[a-z][a-z0-9_]{0,63}"))
         core_dirs = {"vault": self.layout["vault"],
                      "orchestrator": os.path.normpath(os.path.join(self.layout["factory"], "orchestrator")),
