@@ -717,6 +717,6 @@ the CHANGELOG.
 - [x] K7 · Mail without status: the twelve templates retired; `STATUS_LETTER`; mail orders; no mail hold in an order.
 - [x] K8 · The worked-out state takes over; Health's disagreement count goes.
 - [x] K9 · The millwright's issues, the vault's questions, chores and built marks, the orchestrator's own list.
-- [ ] Release: the CHANGELOG's v19.2 entry, `upgrades/v19.2.toml`, `[board]` and `[fresh]` in factory.toml.md, the
+- [x] Release: the CHANGELOG's v19.2 entry, `upgrades/v19.2.toml`, `[board]` and `[fresh]` in factory.toml.md, the
   charters, the protocol and the method pages, every suite as kit, the pull request.
 
