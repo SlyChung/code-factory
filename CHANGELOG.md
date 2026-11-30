@@ -7,6 +7,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | --- | --- | --- | --- | --- |
 | v19.2 | at the tag | One loop for every agent that works orders: a job list, one order a session, each ending a form, a clean session after | kit | proposed |
 | v19.1 | at the tag | The board is one record of phases, goals, tasks and work orders, changed only by board commands, with a ranked job list for every agent | kit | proposed |
+| v19.0 | at the tag | Agents run their own commands in their own sessions: the orchestrator's work-order numbers, the millwright's read-back | kit | proposed |
 | v19 | at the tag | The release the first factory installs, carrying v18.1 to v18.7 | kit | proposed |
 | v18.7 | at the tag | The factory's MCP server: the mailroom renamed, run by the factory, with the dashboard's figures and a design session's tools | kit | proposed |
 | v18.6 | at the tag | Ready to be read by strangers: an MIT licence, a README true of the kit, and the pages a public repository needs | docs | proposed |
@@ -237,6 +238,9 @@ page. The worked-out state takes over in v19.2.
 
 ### What no hook enforces
 
+- **A `factory` command run with its CLAUDECODE dropped:** the fence refuses a command text that names CLAUDECODE or
+  runs `env -i`, `--ignore-environment` or `env -` (`OWNER_SHELL`, every agent type); a name assembled at run time, or
+  a program that clears its own environment before calling `factory`, is past what it reads.
 - **What a board command does:** the fence reads the command's name and refuses a type `[board.may]` does not name; the
   command checks the values and the readiness gate itself (a goal to `working`, a task `planned` to `open`, only while
   `factory check vault --ready` passes). A command hidden in a script is refused as before (`UNRESOLVED`).
@@ -257,6 +261,33 @@ page. The worked-out state takes over in v19.2.
 3. `factory verify`.
 4. `factory up`.
 5. Restart the monitor: `tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`.
+
+## v19.0
+
+**v19.0: agents run their own commands in their own sessions.** A fix to v19, found while building v19.1. Claude Code
+sets `CLAUDECODE` in every agent's shell, and the guard every `factory` command shares refused a command run with it
+("this runs only from the owner's own shell"). So inside an agent's session:
+
+- **the orchestrator could not take a work order's number** (`factory order new`, v18.2), place an order the install
+  could not place, or withdraw one (`factory order place`, `factory order withdraw`);
+- **the millwright could not read an update window back** (`factory window check`, v18.1).
+
+No test ran the command as an agent runs it: the order tests called `floor.issue` directly. Now `factory order` and
+`factory window` let a session through, and the fence still decides which agent type may run each (`ORDERS`, the
+orchestrator's; `WINDOW_CHECK`, the millwright's). Every other command still refuses a session, the owner's
+`factory floor` among them. Red first: 2 failures (`bin/tests/test_v19_1_agent_commands.py`).
+
+**Its name.** The kit reads a release as `vN` or `vN.M`, so the fix between v19 and v19.1 is `v19.0`, which sorts after
+v19 and before v19.1. `bin/tests/test_v19_0_install.py` proves the install: from v18 on the first factory's shape, the
+walk is v18.1 to v18.7, v19 and v19.0, and `factory verify` passes; a factory on v19 applies v19.0 alone.
+
+No agent's file changes, so there is no `upgrades/v19.0.toml` and no update window. Defaults one edit can undo: none.
+
+### Upgrading
+
+- **From v18:** v19's upgrading list, with `v19.0` in place of `v19`: `factory apply kit v19.0` walks v19 too.
+- **From v19:** `git -C <kit> fetch --tags`, `factory apply kit v19.0`, `factory verify`. Nothing restarts: an agent
+  runs the kit's `factory` from the checkout, so its next command is v19.0's.
 
 ## v19
 

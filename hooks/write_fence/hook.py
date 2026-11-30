@@ -37,6 +37,10 @@ ISSUES = factory_config.ISSUES      # the millwright's mailbox (v14); its waitin
 BASH_SCAN_PIN = "481bb7aa0619039d"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
+# the review of #43 (item 1): a `factory` command reads CLAUDECODE to tell an agent from the owner
+OWNER_SHELL_NAME_RE = re.compile(r"CLAUDECODE")
+OWNER_SHELL_ENV_RE = re.compile(r"(?:^|[\s;&|(`'\"])env\b[^;&|\n]*?\s(?:-[A-Za-z]*i[A-Za-z]*\b|--ignore-environment\b|-(?=\s|$))")
+
 RULES = {
     "FAIL_CLOSED": "the fence could not decide (bad stdin, policy, import, or a bug): it refuses",
     "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), a skill (.claude/skills/, v17.6), the hook directory, factory.toml or the update window (the millwright excepted for what an open update window lists; v17.5: the orchestrator has no exception)",
@@ -67,6 +71,7 @@ RULES = {
     "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
+    "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: a command text that names CLAUDECODE at all, or runs env with -i, --ignore-environment or a bare -, is refused for every agent type; a form built at run time (a name assembled in a variable) is past what the fence reads, and the CHANGELOG names it (the review of #43)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -739,6 +744,10 @@ class Fence:
                                   "config (--get, --list) and never writes it" % " ".join(rest)[:60])
 
     def judge_bash(self, command):
+        if OWNER_SHELL_NAME_RE.search(command) or OWNER_SHELL_ENV_RE.search(command):
+            raise Refusal("OWNER_SHELL", "the command drops, empties or names CLAUDECODE, by which a `factory` command "
+                          "tells an agent from the owner; lane missed: none, run the command as it stands, in your "
+                          "own session")
         if "hookspath" in command.lower():
             raise Refusal("HOOKS_PATH", "the command names core.hooksPath, which carries the factory's merge trigger; lane "
                           "missed: none, no route to it is an agent's (git config, git -c, GIT_CONFIG_* or anything else)")

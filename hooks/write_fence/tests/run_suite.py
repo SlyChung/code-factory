@@ -529,6 +529,28 @@ def v19_2_status_letters():
        letter("**Asking for:** awareness, no action\n\nThe parser's interface moved.\n"), 0)
 
 
+def review_43_owner_shell():
+    """The review of #43 (item 1): a `factory` command decides who runs it by CLAUDECODE, which Claude Code sets in
+    every agent's shell: absent, the caller is the owner, whose commands skip the readiness gate and are logged as his.
+    The fence refuses, for every agent type, a command whose text drops or empties it (env -u, env -i, unset, an empty
+    or other assignment) or names it at all; the owner's own shell has no fence."""
+    for agent in (VAULT, "builders"):
+        for name, cmd in (("env -u", "env -u CLAUDECODE factory board set bell-t7 state=open"),
+                          ("env -u, glued", "env -uCLAUDECODE factory board jobs builders"),
+                          ("env --unset", "env --unset=CLAUDECODE factory board jobs builders"),
+                          ("env -i", "env -i PATH=/usr/bin factory board set bell-t7 state=open"),
+                          ("env --ignore-environment", "env --ignore-environment factory board jobs builders"),
+                          ("unset first", "unset CLAUDECODE; factory board set bell-t7 state=open"),
+                          ("unset in a subshell", "(unset CLAUDECODE && factory board idle builders)"),
+                          ("an empty assignment", "CLAUDECODE= factory board set bell-t7 state=open"),
+                          ("an empty quoted assignment", "CLAUDECODE='' factory board jobs builders"),
+                          ("export empty", "export CLAUDECODE=; factory board jobs builders"),
+                          ("through a shell", "bash -c 'unset CLAUDECODE; factory board jobs builders'")):
+            B("review #43: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OWNER_SHELL")
+        B("review #43: an agent's own factory command still runs [%s]" % agent, agent, "factory board jobs builders", 0)
+    B("review #43: env without -u or -i still runs", "builders", "env | grep -c PATH", 0)
+
+
 def review_35_letter_names():
     """The review of #35 (item 1): a letter's name says who wrote it, and the floor pass reads it so. The fence refuses
     a new letter whose name parses to a sender that is not the writer's own stem, `factory` included; a name that does
@@ -2330,7 +2352,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

@@ -151,7 +151,7 @@ def run(command, argv, prog=None):
     if command in ("order", "floor"):     # v18.2 (K1): work-order numbers, the orchestrator's; a move by hand, the owner's
         import floor
         return fleetagent.main(prog or "factory " + command, floor.order_body if command == "order" else floor.floor_body, argv,
-                               agents_run_it=command == "order")      # v19.1: the orchestrator runs it in its session
+                               agents_run_it=("orchestrator",) if command == "order" else False)   # the review of #42
     if command == "board":               # v19.1 (K3): the board's record, one command a change; agents run it in their sessions
         import board
         return fleetagent.main(prog or "factory board", board.board_body, argv, agents_run_it=True)
@@ -170,7 +170,8 @@ def run(command, argv, prog=None):
                                argv)
     if command == "window":              # v18.1 (K4): the millwright's read-back of the open update window
         import fleetkit
-        return fleetagent.main(prog or "factory window", fleetkit.window_body, argv, agents_run_it=True)   # the millwright's
+        return fleetagent.main(prog or "factory window", fleetkit.window_body, argv,
+                               agents_run_it=("millwright",))      # the review of #42: the millwright's, checked here
     if command == "mail":                # v17.1 (K4): file the finished letters
         import fleetmail
         return fleetagent.main(prog or "factory mail", fleetmail.mail_body, argv)
