@@ -155,6 +155,48 @@ def question_orders(config, rec, now):
     return out
 
 
+def letter_waiting(config, letter):
+    """Whether a letter (its name, with or without .md) is still at the top of any mailbox."""
+    name = letter if letter.endswith(".md") else letter + ".md"
+    top = config.correspondence
+    return any(os.path.isfile(os.path.join(top, box, name)) for box in (os.listdir(top) if os.path.isdir(top) else []))
+
+
+def resolve_kit_links(config, vault, now):
+    """v19.2 (K4): the stages are gone, so the floor no longer lifts a hold. An order the v19.1 install converted while
+    a letter or a waiting run request held it carries a kit-filed link, resolved here: a question when its letter has
+    left the top of its mailbox; a run request when it has left the queue (by its number's request; a number the kit
+    cannot match to a request is never guessed). -> [the links resolved]."""
+    import board
+    rec = board.load(vault)
+    kit = sorted({(l["kind"], l["id"]) for o in rec.orders.values() if o.get("status") == "held"
+                  for l in o.get("links") or [] if l.get("by") == "kit"})
+    ids, out = None, []
+    for kind, nid in kit:
+        if kind == "question":
+            q = rec.questions.get(nid) or {}
+            if q.get("answer") or not q.get("letter") or letter_waiting(config, q["letter"]):
+                continue
+            board.answer(vault, nid, "answered: the letter left its mailbox", "kit", now)
+        elif kind == "run":
+            if (rec.runs.get(nid) or {}).get("result"):
+                continue
+            if ids is None:
+                import runnumbers
+                ids = {"R-%d" % n: i for i, n in runnumbers.ensure(config).items()}
+            rid = ids.get(nid)
+            if rid is None:
+                continue
+            import fleetruns
+            if fleetruns.state_of(config, rid)[0] in ("waiting", "running"):
+                continue
+            board.result(vault, nid, "run or withdrawn: it left the queue", "kit", now)
+        else:
+            continue
+        out.append(nid)
+    return out
+
+
 def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None):
     """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
     running(stem) says whether its session is up (a session that is down starts clear at its next start); start(stem,
@@ -177,6 +219,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         return []
     freed = [oid for oid, frm, to in board.settle(vault, now) if (frm, to) == ("held", "open")]
     resolve_runs(config, vault, now)              # an order it frees is freed on the pass after
+    resolve_kit_links(config, vault, now)
     rec = board.load(vault)
     state = read_state(config)
     tells = state.setdefault("tells", [])

@@ -425,6 +425,8 @@ def cause_stands(config, f):
         return bool((read(config).get("on_demand") or {}).get("told"))
     if kind == "holds":                                        # the holds unread at the last holds pass
         return bool(read(config).get("holds_unread"))
+    if kind == "derive":                                       # v19.2: the worked-out states still waiting
+        return bool(read(config).get("derive_waiting"))
     if kind == "board":                                        # v19.1: the board's record unreadable
         b = _board(config)
         try:
@@ -529,8 +531,11 @@ def floor_pass(config, now, poke=None):
     since = max(fleetwatch.started_at(config, now), read(config).get("since") or 0)   # K6: from the placing
     out = []
     recorded = orders(config)
+    # v19.2 (K4): in a converted vault an order's status is its only state, moved by the forms: no work-order letter,
+    # typed letter or letter-held order moves it, and the job lists and the loop do what the free-order and idle passes did
+    letters = not b
     # 1. a work order filed in a trade's mailbox (or already in its handled/) under a number the kit issued: tests out
-    for stem, a in config.agents.items():
+    for stem, a in config.agents.items() if letters else ():
         if a["type"] != "trade":
             continue
         box = os.path.join(config.correspondence, config.mailbox(stem))
@@ -547,7 +552,7 @@ def floor_pass(config, now, poke=None):
                     out.append((number, "tests out"))
     # 2. the typed letters in the orchestrator's mailbox
     box = os.path.join(config.correspondence, config.mailbox(config.orchestrator))
-    for name, path in letters_in(box, since):
+    for name, path in letters_in(box, since) if letters else ():
         f = typed(path)
         if f.get("From") == "factory" or (mailnames.parse(name) or {}).get("sender") == "factory":
             continue
@@ -565,15 +570,17 @@ def floor_pass(config, now, poke=None):
                 out += on_verdict(config, name, path, f, now, poke)
         counted(config, "left" if os.path.exists(path) else "acted", name, now)   # K4: Health's daily counts
     out += recheck(config, now, poke)                                 # #35 (item 4): a task whose order was withdrawn
-    out += holds_pass(config, now)                                    # K3: held and released, the Board's reading;
-    #                                                                   v19 (K2): before the stall pokes
-    out += stall_pass(config, now, poke)                              # K4: one poke per window
+    if letters:
+        out += holds_pass(config, now)                                # K3: held and released, the Board's reading;
+        #                                                               v19 (K2): before the stall pokes
+        out += stall_pass(config, now, poke)                          # K4: one poke per window
     out += opens_pass(config, now)                                    # K3.1: planned -> open, where the notes say
-    out += free_order_pass(config, now, poke)                         # v18.5 (K10): a held order's trade, its next
-    try:
-        out += idle_pass(config, now)                                 # v18.5 (K12): a trade idle with a free order
-    except Exception:                                                 # a measure: the pass goes on without it
-        pass
+    if letters:
+        out += free_order_pass(config, now, poke)                     # v18.5 (K10): a held order's trade, its next
+        try:
+            out += idle_pass(config, now)                             # v18.5 (K12): a trade idle with a free order
+        except Exception:                                             # a measure: the pass goes on without it
+            pass
     out += overturned_pass(config, now)                               # v18.5 (K1): an overturned default's task, again
     try:                                                              # the review of #41: a skipped task is never silent
         waits = waiting_open(config)
@@ -583,8 +590,17 @@ def floor_pass(config, now, poke=None):
         pass
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
     if b:                                       # v19.2 (K8): a task with orders, and a goal, at its worked-out state
-        for c in b.derive(config.vault_dir, now):
-            out.append((c["id"], c["worked_out"]))
+        try:
+            for c in b.derive(config.vault_dir, now):
+                out.append((c["id"], c["worked_out"]))
+            with Locked(config) as data:
+                data.pop("derive_waiting", None)
+        except OSError as problem:              # the vault's repository did not take it (its index held): next pass
+            with Locked(config) as data:
+                first = data.setdefault("derive_waiting", now)
+            if now - first >= config.floor["stall_hours"] * 3600:
+                find(config, "board", "the kit's worked-out states have waited %d h for the vault's repository: %s"
+                     % ((now - first) // 3600, str(problem)[:200]), now, cause={"kind": "derive"})
     clear_findings(config)                                            # #35 (item 10): until the cause is gone
     return out
 
@@ -1126,7 +1142,7 @@ def stalled_for(stall_hours, order, now):
     """How many whole stall_hours windows an order has waited at its stage; 0 for one that waits on nobody, or one
     held (v18.5, K9: a held order's stall is never its trade's). The clock runs from the stage's move, or from the
     hold's release when that is later."""
-    if order.get("stage") not in STAGES or order["stage"] == "code done" or not order.get("waits_on") \
+    if order.get("stage") not in STAGES + ("picked",) or order["stage"] == "code done" or not order.get("waits_on") \
             or order.get("held"):
         return 0
     since = max([t for t in (order.get("moved_at"), order.get("stall_from")) if isinstance(t, (int, float))] or [None],
@@ -1219,6 +1235,20 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
             try:
                 rec = board.load(vault)
                 recorded = board.floor_orders(vault)
+                for oid, o in rec.orders.items():             # v19.2 (K4): a stall is read from the status
+                    if o.get("status") == "picked" and isinstance(o.get("since"), (int, float)):
+                        recorded[oid] = dict(o, number=oid, trade=o.get("agent"), stage="picked",
+                                             moved_at=o["since"], waits_on=o.get("agent"))
+                    elif o.get("status") == "held":           # and a hold from the links it waits on
+                        waits = board.unresolved(rec, o)
+                        who = [(rec.questions.get(i) or {}).get("to") if k == "question" else "owner" if k == "run"
+                               else (rec.orders.get(i) or {}).get("agent") for k, i in waits]
+                        recorded[oid] = dict(o, number=oid, trade=o.get("agent"), stage="held",
+                                             held={"on": [i for _, i in waits], "who": ", ".join(w for w in who if w)
+                                                   or None, "since": o.get("since")})
+                    elif oid in recorded:
+                        recorded[oid] = dict(recorded[oid], stage=o.get("status"), moved_at=o.get("since") or 0,
+                                             waits_on=o.get("agent"))
                 board_doc = {"for_owner": board.for_owner(rec, now, held_limit)}       # v19.2 (K8): no count
             except (board.Unreadable, OSError) as problem:
                 recorded, board_doc = {}, {"unreadable": str(problem)[:300]}

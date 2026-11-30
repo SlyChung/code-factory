@@ -295,26 +295,27 @@ class AfterInstall(C.Running):
 
     # ------------------------------------------------------------ (9, 13) held orders; the script's letters
     def test_9_held_orders_and_13_the_script_s_letters(self):
+        """v19.2 (K4, K7): retargeted. The install converted the board with its holds as kit links (the trade's question,
+        the waiting rerun), which the loop resolves (test_v19_2_no_stages.CarriedHolds); no letter adds a hold since (the
+        script's letter holds nothing), nobody is told a free order by a poke, and a stall is Health's, read from the
+        status, never a poke. The script's letters move no stage."""
         wo = lambda n: "wo-%d" % n          # noqa: E731
-        got = dict(self.floor_pass(self.now + 60))
-        import floor
-        held = {n: (o.get("held") or {}).get("who") for n, o in floor.orders(self.config).items()}
-        self.assertEqual(held[wo(565)], "assessor", "the trade's question holds its order on its reader")
-        self.assertEqual(held[wo(566)], "owner", "the waiting rerun holds its order on the owner")
-        self.assertIsNone(held[wo(561)], "the script's letter naming it holds nothing")
-        self.assertIsNone(held[wo(560)])
-        told = [l for s, l in self.pokes if s == "weavers"]
-        self.assertEqual(len(told), 1, self.pokes)
-        self.assertIn("%s (clock-t24) is held on assessor; %s (clock-t19) is free" % (wo(565), wo(560)), told[0])
+        self.floor_pass(self.now + 60)
+        import board
+        rec = board.load(self.config.vault_dir)
+        kit = lambda n: [(l["kind"], l.get("by")) for l in rec.orders[wo(n)].get("links") or []]     # noqa: E731
+        self.assertEqual((rec.orders[wo(565)]["status"], kit(565)), ("held", [("question", "kit")]),
+                         "converted held on the trade's question: a kit link, resolved when its letter is filed")
+        self.assertEqual((rec.orders[wo(566)]["status"], kit(566)), ("held", [("run", "kit")]),
+                         "converted held on the waiting rerun: resolved when it leaves the queue")
+        self.assertNotEqual(rec.orders[wo(561)]["status"], "held", "the script's letter naming it holds nothing")
+        self.assertNotEqual(rec.orders[wo(560)]["status"], "held")
+        self.assertEqual([l for s, l in self.pokes if s == "weavers"], [], "no free-order poke: the job lists")
         self.floor_pass(self.now + 120)
-        self.assertEqual(len([l for s, l in self.pokes if s == "weavers"]), 1, "told once")
         self.assertEqual(self.stages()[wo(561)], "tests out", "the script's letters move no stage")
-        # a day later: the order with only its work order draws its stall poke; a held one does not
         self.pokes = []
         self.floor_pass(self.now + 25 * 3600)
-        stalled = {s for s, l in self.pokes}
-        self.assertIn("builders", stalled, self.pokes)
-        self.assertNotIn("tanners", stalled, "held on the owner: no stall poke")
+        self.assertEqual([s for s, l in self.pokes if "stall" in l.lower()], [], "no stall poke: Health reads it")
 
     # ------------------------------------------------------------ (10) provisional decisions
     def test_10_provisional_decisions(self):
