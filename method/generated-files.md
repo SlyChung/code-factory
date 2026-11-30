@@ -32,8 +32,7 @@ by the header in the header's order; JSON with no spaces, no ASCII escaping, UTF
 ## How it travels
 
 **The orchestrator makes the file while it writes the order;** an order whose task names a marked table has a
-package: a letter to the trade, named for the tests order, asking `awareness, no action`, whose cover letter lists each
-file's three `source_` fields; the order's text names it (v19.2: no letter carries a status). **It travels with the
+package: its cover letter, asking `awareness, no action`, lists each file's `source_` fields. **It travels with the
 tests order, once.** Each consuming
 task's order carries its own copy, made at the commit current then. **Nobody writes one by hand;** no hook sees who
 runs `make`.

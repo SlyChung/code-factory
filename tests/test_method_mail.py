@@ -319,8 +319,7 @@ class TestDraft3(unittest.TestCase):
         lists each file with its source_page, source_version and source_digest, or "none". The 400-word cap stays."""
         # v19.2 (K7): the work-order letter is retired; the package's own cover letter lists the files
         flat = " ".join((METHOD / "generated-files.md").read_text().replace("**", "").split())
-        for needle in ("source_", "cover letter", "factory table make", "the order's text names it",
-                       "awareness, no action"):
+        for needle in ("source_", "cover letter", "factory table make", "awareness, no action"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat)
 
