@@ -805,7 +805,7 @@ def file_run(vault, oid, run, who, now):
 
 
 RUN_FORM = ("--command", "--why", "--where", "--cwd", "--user", "--changes", "--undo", "--batch")
-RUN_FORM_OPTIONAL = ("--kind", "--check", "--output", "--notify", "--after", "--expect", "--requirement")
+RUN_FORM_OPTIONAL = ("--kind", "--check", "--output", "--notify", "--after", "--refiles", "--expect", "--requirement")
 
 
 def request_run(config, f, who, now):
@@ -1277,7 +1277,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md)
   vault     add goal <id> "<title>" [--phase <n>] | add task <id> <goal> "<title>" [--component <repo>] [--rank <n>]
             [--chore] | add requirement <task|goal> "<sentence>" [--run-owner] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> <level> "<what is missing>" [--holds <id>,...] | gap close <gap-n>
-  orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...]
+  orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--text "<the order's text>"]
   status    pick <wo> | done <wo> <commit> [<requirement>=<test> ...] | stuck <wo> "<what was tried>" |
             ask <wo> <to> "<question>" | run <wo> --command "<command>" ... | wait <wo> <wo> | rule <wo> confirm|deny ["<notes>"] |
             answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
@@ -1369,7 +1369,8 @@ def show(rec, nid):
             ("after " + ", ".join(item["after"])) if item.get("after") else "free",
             ("waits on " + ", ".join(i for _, i in left)) if left else "",
             ("covers " + ", ".join(item["covers"])) if item.get("covers") else "",
-            ("stage " + item["stage"]) if item.get("stage") else ""] if p)
+            ("stage " + item["stage"]) if item.get("stage") else "",
+            ("text: " + item["text"]) if item.get("text") else ""] if p)
     return "%s · %s · %s" % (nid, kind[:-1], json.dumps({k: v for k, v in item.items() if k != "id"}, ensure_ascii=False))
 
 
@@ -1470,9 +1471,11 @@ def run(argv, config, who, now, out=print):
     elif name == "add order" and len(a) >= 4:
         a, after = _option(a, "--after")
         a, covers = _option(a, "--covers")
+        a, text = _option(a, "--text")             # v19.2 (K7): the order's text, where the work-order letter was
         if len(a) != 4:
             raise Refused(USAGE)
-        out("%s added by %s" % (issue_order(config, a[2], a[3], now, who, _names(after), _names(covers)), who))
+        out("%s added by %s" % (issue_order(config, a[2], a[3], now, who, _names(after), _names(covers), text=text),
+                                who))
     elif name == "add phase" and len(a) == 3:
         out("%s added by %s" % (add_phase(vault, a[2], who, now), who))
     elif name == "pick" and len(a) == 2:
@@ -1539,7 +1542,7 @@ def run(argv, config, who, now, out=print):
         raise Refused(USAGE)
 
 
-def issue_order(config, task, agent, now, who, after=(), covers=()):
+def issue_order(config, task, agent, now, who, after=(), covers=(), text=None):
     """`factory board add order`: the work order the floor moves (floor.issue: its number, its stage `issued`), then
     what it comes after and the requirements it covers, checked as add_order checks them. -> its number."""
     import floor
@@ -1553,15 +1556,16 @@ def issue_order(config, task, agent, now, who, after=(), covers=()):
     if missing:
         raise Refused("covers: %s not among %s's requirements (%s)" % (", ".join(missing), task, ", ".join(sorted(reqs))))
     two = config.board.get("tests_and_code", "two") == "two"
+    said = {"text": " ".join(text.split())} if (text or "").strip() else {}
     try:
         if two:                      # v19.2 (K4): tests, then code, the second linked after the first
-            tests = floor.issue(config, task, agent, now, extra={"kind": "tests", "after": list(after),
-                                                                 "covers": list(covers)})
-            code = floor.issue(config, task, agent, now, extra={"kind": "code", "after": [tests],
-                                                                "covers": list(covers)})
+            tests = floor.issue(config, task, agent, now, extra=dict(said, kind="tests", after=list(after),
+                                                                     covers=list(covers)))
+            code = floor.issue(config, task, agent, now, extra=dict(said, kind="code", after=[tests],
+                                                                    covers=list(covers)))
             return "%s %s" % (tests, code)
-        return floor.issue(config, task, agent, now, extra={"kind": "one", "phase": "tests", "after": list(after),
-                                                            "covers": list(covers)})
+        return floor.issue(config, task, agent, now, extra=dict(said, kind="one", phase="tests", after=list(after),
+                                                                covers=list(covers)))
     except floor.Refused as problem:
         raise Refused(str(problem))
 

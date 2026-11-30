@@ -68,6 +68,20 @@ class RunForm(L.Loop):
         self.assertEqual(self.queue(), [])
         self.assertEqual(self.order()["status"], "picked")
 
+    def test_refiles_replaces_a_waiting_request_of_yours(self):
+        self.form("run", self.wo, *self.whole())
+        [first] = self.queue()
+        self.board.settle(self.vault, NOW)
+        self.form("pick", self.other)
+        r = self.form("run", self.other, *self.whole(**{"--why": "the service, as the owner asked", "--refiles":
+                                                         first[:-3]}))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        import fleetruns
+        second = [n for n in self.queue() if n != first]
+        self.assertEqual(len(second), 1, self.queue())
+        f = fleetruns.parse(self.config(), os.path.join(self.root, "mail", "runs", second[0]))["fields"]
+        self.assertEqual(f["refiles"], first[:-3])
+
     def test_an_order_not_picked_by_the_caller_writes_nothing(self):
         r = self.form("run", self.other, *self.whole())
         self.assertEqual(r.returncode, 2)

@@ -52,6 +52,18 @@ class TwoOrders(Two):
         self.assertEqual(self.o(code)["after"], [tests])
         self.assertEqual((self.o(tests)["covers"], self.o(code)["covers"]), (["clock-t2-r1"], ["clock-t2-r1"]))
 
+    def test_the_order_s_text_is_written_with_it_and_shown(self):
+        """K7 retired the work-order letter: the grounding (the repository, the paths, the sequence, how each
+        requirement is verified) is the orders' text, given with --text and shown by `factory board show`."""
+        text = "In the store repository: src/clock.py; prove r1 by a test of one commit per tick."
+        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", "--text", text,
+                           where="orchestrator")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        tests, code = r.stdout.split()[:2]
+        self.assertEqual((self.o(tests)["text"], self.o(code)["text"]), (text, text))
+        shown = self.run_board("show", tests, where="builders").stdout
+        self.assertIn(text, shown)
+
     def test_the_code_order_cannot_be_picked_before_the_tests_order_is_done(self):
         r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="orchestrator")
         tests, code = r.stdout.split()[0], r.stdout.split()[1]
