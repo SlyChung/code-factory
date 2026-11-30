@@ -189,9 +189,9 @@ DEFAULTS = {
             "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap", "answer",
                       "pick", "done", "stuck", "ask", "wait", "idle"],
             "orchestrator": ["add order"],
-            "inspector": ["rule", "pick", "stuck", "ask", "run", "wait", "idle"],
-            "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle"],
-            "millwright": ["pick", "done", "stuck", "ask", "run", "idle"],
+            "inspector": ["rule", "pick", "stuck", "ask", "run", "wait", "idle", "answer"],
+            "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer"],
+            "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
     },
     "floor": {

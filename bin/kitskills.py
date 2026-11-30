@@ -44,7 +44,7 @@ FORMS_BY_TYPE = {
     "inspector": ("report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
                   "housekeeping"),
     "vault": ("report-done", "report-stuck", "ask-a-question", "wait-on-an-order", "send-mail", "housekeeping"),
-    "millwright": ("report-done", "report-stuck", "ask-a-question", "file-a-run-request", "send-mail", "housekeeping"),
+    "millwright": ("report-stuck", "ask-a-question", "file-a-run-request", "send-mail", "housekeeping"),   # K9: filed, done
 }
 for _kind, _names in FORMS_BY_TYPE.items():
     for _name in _names:

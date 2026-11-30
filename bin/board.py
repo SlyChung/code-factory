@@ -708,19 +708,28 @@ def _check_orders(rec, names, what):
             raise Refused("%s: %s is no work order of the board" % (what, n))
 
 
-def add_mail_order(vault, agent, letter, number, now, who="kit"):
+LIST_KINDS = ("mail", "issue", "question")    # v19.2 (K7, K9): orders the kit makes and closes; never reported done
+
+
+def add_mail_order(vault, agent, letter, number, now, who="kit", kind="mail"):
     """v19.2 (K7): a letter that has waited is one mail order on its reader's list (letter: <box>/<name>). It is done
-    when the letter is filed."""
-    return add(vault, "orders", {"id": number, "kind": "mail", "agent": agent, "task": None, "letter": letter,
+    when the letter is filed. K9: kind "issue", a letter in the millwright's `issues` mailbox, at once."""
+    return add(vault, "orders", {"id": number, "kind": kind, "agent": agent, "task": None, "letter": letter,
+                                 "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
+
+
+def add_question_order(vault, agent, qid, number, now, who="kit"):
+    """v19.2 (K9): a question put to an agent that works orders is one answer order on its list; done when answered."""
+    return add(vault, "orders", {"id": number, "kind": "question", "agent": agent, "task": None, "question": qid,
                                  "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
 
 
 def close_mail_order(vault, oid, now, who="kit"):
     def apply(rec, o):
-        if o.get("kind") != "mail":
-            raise Refused("%s is no mail order: only a mail order is closed by its letter" % oid)
+        if o.get("kind") not in LIST_KINDS:
+            raise Refused("%s is no mail, issue or answer order: only those are closed by the kit" % oid)
         _move(o, "done", "the kit", now)
-    _order_change(vault, oid, who, now, "mail filed", apply)
+    _order_change(vault, oid, who, now, "closed by the kit", apply)
 
 
 def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), number=None, extra=None):
@@ -866,6 +875,11 @@ def wait(vault, oid, other, who, now, where=None):
 def report_done(vault, oid, commit, tests, who, now):
     """The done form: the commit, and a test for each requirement the order covers. picked -> reported."""
     def apply(rec, o):
+        if o.get("kind") in ("mail", "issue"):
+            raise Refused("done: %s is a %s order; filing its letter ends it (the kit closes it)" % (oid, o["kind"]))
+        if o.get("kind") == "question":
+            raise Refused("done: %s is an answer order; `factory board answer %s \"<answer>\"` ends it"
+                          % (oid, o.get("question")))
         if not re.fullmatch(r"[0-9a-f]{7,40}", commit or ""):
             raise Refused("done: %r is no commit's hash (7 to 40 hex digits)" % commit)
         code_stage = o.get("kind") == "code" or (o.get("kind") == "one" and o.get("phase") == "code")
@@ -943,6 +957,9 @@ def answer(vault, qid, text, who, now):
             raise Refused("%s is no question of the board" % qid)
         if not (text or "").strip():
             raise Refused("answer: the answer's text")
+        to = rec.questions[qid].get("to")
+        if to and who not in (to, "owner", "kit"):        # v19.2 (K9)
+            raise Refused("%s was put to %s: only it, or the owner, answers it" % (qid, to))
         q = dict(rec.questions[qid], answer=text.strip(), answered_by=who, answered_at=now)
         _save_many(vault, rec, [("questions", q)], who, now, "answer", {"answer": "given"})
 
@@ -1474,7 +1491,11 @@ def run(argv, config, who, now, out=print):
     elif name == "ask" and len(a) >= 2:
         f = form(a, "ask", ("--to", "--question", "--where"), optional=("--default",))
         where_words(config, f["--where"], out)
-        out("%s asked; %s held" % (ask(vault, f["order"], f["--to"], f["--question"], who, now, where=f["--where"],
+        to = f["--to"]
+        of_type = sorted(s for s, ag in config.agents.items() if ag.get("type") == to)
+        if to not in config.agents and len(of_type) == 1:  # v19.2 (K9): the vault by its type
+            to = of_type[0]
+        out("%s asked; %s held" % (ask(vault, f["order"], to, f["--question"], who, now, where=f["--where"],
                                        default=f.get("--default")), f["order"]))
     elif name == "run" and len(a) >= 2:
         f = form(a, "run", RUN_FORM, optional=RUN_FORM_OPTIONAL)
@@ -1604,8 +1625,10 @@ def jobs(rec, agent, rules=False):
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
     out = []
     for o in mine:
-        link = "mail" if o.get("kind") == "mail" else linked(rec, o)        # v19.2 (K7): after linked, before free
-        out.append({"order": o["id"], "status": o["status"], "task": o.get("task"), "rank": _rank(rec, o.get("task")),
+        link = ("mail" if o.get("kind") in ("mail", "issue") else True if o.get("kind") == "question"
+                else linked(rec, o))     # v19.2 (K7): after linked, before free; K9: an answer frees another's order
+        out.append({"order": o["id"], "status": o["status"], "task": o.get("task") or o.get("letter") or o.get("question"),
+                    "rank": _rank(rec, o.get("task")),
                     "linked": link, "waits": [i for _, i in unresolved(rec, o)],
                     "key": (GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
                             _rank(rec, o.get("task")), int(ORDER_RE.match(o["id"]).group(1)) if ORDER_RE.match(o["id"])

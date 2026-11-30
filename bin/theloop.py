@@ -83,11 +83,12 @@ def mail_orders(config, rec, now, first):
     import board
     import floor
     out = []
-    wait = config.watch["mail_minutes"] * 60
-    have = {o.get("letter"): o for o in rec.orders.values() if o.get("kind") == "mail"}
+    have = {o.get("letter"): o for o in rec.orders.values() if o.get("kind") in ("mail", "issue")}
     for stem, a in sorted(config.agents.items()):
         if a["type"] not in LIST_TYPES:
             continue
+        issues = a["type"] == "millwright"       # K9: each letter in `issues` is a job, an order at once, the kit's too
+        wait = 0 if issues else config.watch["mail_minutes"] * 60
         box = config.mailbox(stem)
         folder = os.path.join(config.correspondence, box)
         names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
@@ -96,15 +97,16 @@ def mail_orders(config, rec, now, first):
             if rel in have:
                 continue
             path = os.path.join(folder, name)
-            if letter_sender(path) in ("factory", "kit"):
+            if not issues and letter_sender(path) in ("factory", "kit"):
                 continue
             try:
                 since = max(os.path.getmtime(path), first)
             except OSError:
                 continue
-            if now - since >= wait:
-                number = board.add_mail_order(config.vault_dir, stem, rel, floor.reserve_number(config), now)
-                out.append((stem, "mail order %s: %s" % (number, rel)))
+            if issues or now - since >= wait:
+                number = board.add_mail_order(config.vault_dir, stem, rel, floor.reserve_number(config), now,
+                                              kind="issue" if issues else "mail")
+                out.append((stem, "%s order %s: %s" % ("issue" if issues else "mail", number, rel)))
         for rel, o in have.items():
             if o["agent"] == stem and o["status"] in ("open", "picked") and not os.path.exists(
                     os.path.join(config.correspondence, rel)):
@@ -131,6 +133,25 @@ def resolve_runs(config, vault, now):
             continue
         board.result(vault, rid, text, "kit", now)
         out.append(rid)
+    return out
+
+
+def question_orders(config, rec, now):
+    """v19.2 (K9): a question put to an agent that works orders is one answer order on its list; the order is done on
+    the pass after the question is answered. The owner's and a design session's questions are on the record only."""
+    import board
+    import floor
+    out = []
+    have = {o.get("question"): o for o in rec.orders.values() if o.get("kind") == "question"}
+    for qid, q in sorted(rec.questions.items()):
+        to = q.get("to")
+        o = have.get(qid)
+        if o is None and not q.get("answer") and (config.agents.get(to) or {}).get("type") in LIST_TYPES:
+            number = board.add_question_order(config.vault_dir, to, qid, floor.reserve_number(config), now)
+            out.append((to, "answer order %s: %s" % (number, qid)))
+        elif o is not None and q.get("answer") and o["status"] in ("open", "picked"):
+            board.close_mail_order(config.vault_dir, o["id"], now)
+            out.append((o["agent"], "answer order %s done: answered" % o["id"]))
     return out
 
 
@@ -216,6 +237,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     idle = state.setdefault("idle", {})
     first = state.setdefault("first_run", now)
     out.extend(mail_orders(config, rec, now, first))
+    out.extend(question_orders(config, rec, now))
     for e in idles:
         stem = e.get("id")
         if stem in config.agents and config.agents[stem]["type"] in LIST_TYPES:
