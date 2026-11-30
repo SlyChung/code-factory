@@ -104,7 +104,9 @@ class FirstPasses(W.Watch):
             self.assertEqual([o for o in got[name] if not o[1].startswith("not:")], [], name)
         self.assertFalse([o for o in got["fresh"] if not o[1].startswith("not:")], got["fresh"])
         # v18.2 (K7): the orchestrator is on demand, the floor pass's, never weighed for a fresh restart
-        self.assertTrue(all("small (context 20k)" in o[1] or "not running" in o[1] or "on demand" in o[1] for o in got["fresh"]),
+        # v19.2 (K6): a type that works from a list is never weighed either: the kit clears it at each order's end
+        self.assertTrue(all("small (context 20k)" in o[1] or "not running" in o[1] or "on demand" in o[1]
+                            or "works from its job list" in o[1] for o in got["fresh"]),
                         "each agent weighed by its context and left: %s" % got["fresh"])
 
     def test_the_first_pass_and_the_second_an_hour_later_are_quiet(self):
