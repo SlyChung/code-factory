@@ -64,7 +64,7 @@ factory board run <wo> --command "<the exact command>" --why "<why>" --where "<w
 ```
 
 - **One request is one purpose;** two jobs are two requests.
-- **The console's other fields go the same way, when needed:** `--kind`, `--check`, `--output`, `--notify`,
+- **The console's other fields go the same way, when needed:** `--kind`, `--check`, `--output`, `--notify`, `--refiles`,
   `--after`, `--expect`, `--requirement`. A request the console would refuse is refused here, with its fix.
 - The kit files the request in the run queue for the owner, and the order is held. **Move on to your next order.**
 

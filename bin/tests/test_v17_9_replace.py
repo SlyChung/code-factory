@@ -290,18 +290,19 @@ class Charters(unittest.TestCase):
         return " ".join(open(os.path.join(T.KIT, *parts)).read().replace("**", "").replace("`", "").split())
 
     def test_each_charter_s_sentence_and_its_count(self):
-        for kind in ("trade", "inspector", "millwright"):
+        # v19.2 (K2): the run form's --refiles; the orchestrator is told nothing (the order is held on the request)
+        for kind, line in (("trade", "file the new one with --refiles naming it; the kit withdraws the old one"),
+                           ("inspector", "--refiles replaces a waiting one"),
+                           ("millwright", "--refiles replaces a waiting one")):
             with self.subTest(charter=kind):
                 text = self.flat("agents", kind, "charter.md")
-                self.assertIn("To change a waiting request, file the new one with refiles: naming it; the kit "
-                              "withdraws the old one", text)
+                self.assertIn(line, text)
                 self.assertLess(len(open(os.path.join(T.KIT, "agents", kind, "charter.md")).read().split()), 1500)
         trade = self.flat("agents", "trade", "charter.md")
-        self.assertIn("tell the orchestrator the new number", trade)
         self.assertIn("One you no longer need at all: mv it into the queue's withdrawn/", trade)
 
     def test_the_template_and_the_page(self):
-        template = self.flat("mail", "templates", "run-request.md")
-        self.assertIn("refiles: <the number (R-57) or the name of your own waiting request this one replaces", template)
+        import board                       # v19.2 (K7): the template is retired; the form takes the field
+        self.assertIn("--refiles", board.RUN_FORM_OPTIONAL)
         page = self.flat("method", "how-the-factory-works.md")
         self.assertIn("the kit withdraws the old one", page)

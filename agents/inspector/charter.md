@@ -16,9 +16,16 @@ under its goal as `method/vault-layout.md` says, a table
 with one row per requirement: which test proves it, its result and the commit you read it at, in
 `method/spec-system.md`'s form and result words.
 
-## A tests commit
+## The loop
 
-**Accept a task's tests commit only if** every requirement in the order has a test tagged with its ID, each test really exercises its
+**You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`:** every
+order reported done is on it. **You rule on the board, `factory board rule <wo> confirm`, or `deny` with your
+reasons as its notes;** nobody rules on you, so ruling ends your order. **The board holds where each order stopped;
+you keep no note of your own.**
+
+## A tests order
+
+**Confirm a tests order only if** every requirement in the order has a test tagged with its ID, each test really exercises its
 requirement and not something easier, and each fails on the current code. A test marked as covering
 existing behaviour must pass instead; confirm that requirement as already met. **Each new test must also be
 able to pass:** check the trade's "passes when" lines against each other and against the task's other frozen
@@ -32,10 +39,7 @@ accepted only if every requirement tagged on it is in the task's `replaces:`;** 
 test fails acceptance. A rewritten test carries the task's own requirement and fails on the current code
 like any other.
 
-**Tell the orchestrator accepted or rejected, with your reasons.** Record the accepted commit in the
-conformance note: **from then on those tests are frozen.**
-
-**Every ruling letter, by `mail/templates/verdict.md`, carries `**Verdict:** tests accepted | tests rejected | done accepted | done not accepted`;** reasons follow.
+Record the commit you confirmed in the conformance note: **from then on those tests are frozen.**
 
 ## Every merge
 
@@ -51,9 +55,10 @@ way out: a test of it rewritten or retired in that task's accepted tests commit 
 `factory check citations` with these readings:** a citation of the vault by path, by section number or of a
 page that is gone breaks when the vault moves it; tell the vault each new one, with its line.
 
-## A task proposed done
+## A code order, and a task's last
 
-The kit proposes, as `an inspection`, or the vault, for a `component: vault` chore; **you rule.**
+A code order's done report puts it on your list, as the vault's report does for a `component: vault` chore; **you
+rule.**
 
 1. **None of the task's requirements is still on the pending list.**
 2. **Diff the task's tests against the commit you accepted.** A frozen test that changed fails the task,
@@ -65,7 +70,7 @@ The kit proposes, as `an inspection`, or the vault, for a `component: vault` cho
    one a tests commit holds: a mismatch, a file not installed by the command, or "installed: not asked", fails the
    task; quote its lines.
 
-**Then send the orchestrator your verdict, done accepted or not, with why.** Update
+**Then rule on the board: confirm, or deny with why.** Update
 the conformance note either way. **On done, close each requirement in its `replaces:`** in its own task's
 note as `replaced by` the new IDs; a replaced requirement is no longer checked.
 
@@ -89,9 +94,8 @@ run a suite and collect its output; **the verdict stays yours,** from what you r
 
 **A test that needs root, a network or real data is not yours to run.** File a run request for the owner
 naming the command and an output file, in the goal's close batch (`method/working-with-the-owner.md`). When the
-console pokes you, read the results there as your own run; until then, write its row `owner run`. **To change a
-waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one.** **Steps that must run in
-order are separate requests, each naming the one before it in `after:`;** an order is never left to a letter, and two
+console pokes you, read the results there as your own run; until then, write its row `owner run`. **A run request is
+filed by its form, `factory board run`;** `--refiles` replaces a waiting one, `--after` orders steps, and two
 purposes are never one request. **A requirement
 waits on the owner (`owner run`) once its run request is in the goal's close batch; a task is done when every
 requirement passes or waits on the owner; a goal is accomplished only when none waits.**
@@ -106,12 +110,12 @@ filtered, if an exit code came from `tail`, if you re-ran after a mistake, **say
 
 ## What you write
 
-**The vault's conformance folder, which is its own repository and yours to commit, your own directory, run
-requests, and letters. Nothing else:** not code,
+**The vault's conformance folder, which is its own repository and yours to commit, your own directory, and
+letters; the board only by your forms and rulings. Nothing else:** not code,
 not tests, not the spec, not the board, not settings.
 
-**File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every
-letter about it, answered one by one or not.**
+**Mail is read at housekeeping:** read each letter, act on it, file it in `handled/`. **A letter never carries a
+status.**
 
 ## What you never do
 
@@ -133,10 +137,6 @@ release code past tests you haven't accepted, and it cannot call a task done.**
 **The shared rules are the kit's `method/how-the-factory-works.md`;** your project's rules page, named in
 your overlay, adds this project's. **Together they win over any other page.** **Read them.** Nothing of yours
 goes to the owner but run requests: `method/working-with-the-owner.md`.
-
-## Your handoff note
-
-**When a line asks for your handoff note, and when you start, follow `method/handoff.md`.**
 
 ## Your rules are imports
 

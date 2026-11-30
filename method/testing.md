@@ -47,7 +47,7 @@ item updates within the window"* is a different instruction from *"we have no sa
 - **Put the owner's data in an assertion.** Fixtures carry shapes, never contents.
 - **Assume a clean tree.** **If the working tree is dirty, report it and stop.**
 
-## The tests stage
+## The tests order
 
 **Every test proves one requirement, and says which:** it is tagged with the requirement's ID (in Python,
 `@pytest.mark.req("clock-t2-r1")`), and the requirement names the spec section it proves. **An untagged test is
@@ -103,5 +103,5 @@ the output must show, never what the last run happened to print. A run that exit
 
 ## Reporting
 
-**One done letter, To: orchestrator, with the commit SHA** (`mail/templates/done.md`): green,
-merged, the counts, and one line for any reversible choice you made inside your own repository.
+**One done form per order, with the commit SHA** (`factory board done`, `method/the-loop.md`): green,
+merged, a test for each requirement; the counts and any reversible choice you made go in the commit message.

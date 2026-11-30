@@ -37,7 +37,7 @@ letter that releases, opens, unblocks or permits anything is not a notice.**
   everybody/       # broadcasts (layout.broadcast)
   <owner>/  vault/  orchestrator/  inspector/  issues/
   <trade>/  <design session>/
-  runs/            # run requests (layout.runs): not a mailbox; mail/templates/run-request.md
+  runs/            # run requests (layout.runs): not a mailbox; written by `factory board run`
   _frozen/         # retired mailboxes; never written
 ```
 
@@ -74,8 +74,8 @@ no large output: link to a path instead.
 **Asking for:** <a stem from the table below>, then anything you like
 ```
 
-**Write only when you are blocked or done. No acknowledgements, status updates or thanks. 400 words at
-most** (`caps.letter`). **No agent but the vault writes to the owner.**
+**Write only what carries no status: a status is a form on the board (`method/the-loop.md`). No
+acknowledgements, status updates or thanks. 400 words at most** (`caps.letter`). **No agent but the vault writes to the owner.**
 
 ### Asking for
 
@@ -89,19 +89,18 @@ prose after it is what the reader acts on.
 | `awareness, no action` | you will hit this eventually; nothing to do today | anyone |
 | `a reply` | a question; say by when, if it matters | anyone |
 | `a vault update` | something landed and the documented picture is behind | anyone, **to the vault only** |
-| `a work package` | **work to be done:** a work order, to the trade that owns the code, carrying its requirements word for word: its tests stage, then, once the inspector has accepted the tests, its code stage | **the orchestrator only** |
-| `an inspection` | **a request for a verdict,** to the inspector: check this tests commit or this task proposed done against its spec and requirements. **It never blocks a merge** | **the kit (`factory`),** the vault for its own `component: vault` chores, and the owner by hand |
+| `a work package` | **retired (v19.2):** work is an order on the board, `factory board add order` | nobody |
+| `an inspection` | **retired (v19.2):** a done report puts the order on the inspector's list | nobody |
 | `a rules edit` | a line of your own rules, or a reference in a repository's `CLAUDE.md`, is stale: the line, the edit, and why | anyone, **to `issues` only:** the millwright's job |
 | `a fix in the kit` | the kit, a hook or the fence misbehaved: what happened, how to reproduce it, the cause at `path:line`, a proposed fix | anyone, **to `issues` only** |
 | `an emergency` | the owner's data is at risk, or something irreversible has already happened | **the vault only,** to the owner |
 
 **Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`,
 `an inspection` or `an emergency`;** the MCP server refuses those three. **Tasks are not letters:** the vault posts them on the board, and the orchestrator
-claims them there.
+writes their orders there.
 
-**The kit sets a task's state;** nobody reports one to the vault (v18.2). The kit sends the inspector each tests
-commit and each task proposed done as `an inspection`; the verdict goes to the orchestrator's mailbox, where the
-kit reads it. On done, the vault gets one letter, `a vault update` (`mail/templates/mark-built.md`).
+**The kit works a task's state out from its orders;** nobody reports one. A done report puts the order on the
+inspector's list, which rules on the board; a task done puts a `built` order on the vault's list (v19.2).
 
 ### Refusing a job
 
@@ -162,6 +161,8 @@ left.
 any broadcast touched in the last `drain.broadcast_days` days; **if any of it is new this session, the turn
 continues** with the list in front of the agent.
 
+- **During an order it holds nothing for mail:** mail is read at housekeeping, or a letter that has waited becomes
+  a mail order (`method/the-loop.md`).
 - **Check your inbox when a session starts;** the hook only runs at the first stop.
 - **Read the whole inbox, then plan.**
 - **What you cannot act on stays outstanding.** Say where it stands; that is a complete answer.
@@ -173,9 +174,8 @@ turn is lost with a receipt attached.
 
 ## Reporting a commit
 
-**Every merged commit is reported in one letter to the orchestrator, with a poke,** documentation
-included, after the commit exists. Batching is fine; omitting one is not. **Use `mail/templates/done.md`.** **The vault learns what landed from the orchestrator's
-reports and the inspector's verdicts, not from done letters.**
+**Every commit an order makes is reported by its done form,** never by a letter. **The vault learns what landed from
+its `built` orders, not from letters.**
 
 ## Who decides
 

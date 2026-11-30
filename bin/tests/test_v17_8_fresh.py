@@ -166,8 +166,10 @@ class ThePage(unittest.TestCase):
         for kind in ("vault", "orchestrator", "inspector", "trade", "millwright"):
             text = open(os.path.join(KIT, "agents", kind, "charter.md")).read()
             with self.subTest(charter=kind):
-                if kind != "millwright":
+                if kind == "orchestrator":       # v19.2 (K6): a type that works from a list keeps no note
                     self.assertIn("method/handoff.md", text)
+                else:
+                    self.assertNotIn("method/handoff.md", text)
                 self.assertLess(len(text.split()), 1500)
 
 

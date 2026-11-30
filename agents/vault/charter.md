@@ -33,7 +33,12 @@ The **orchestrator** dispatches; **the kit** moves state; the **inspector** judg
 
 **The shared rules are the kit's `method/how-the-factory-works.md`; how the spec and the board are
 written, `method/spec-system.md`; where each note lives, `method/vault-layout.md`; working with the owner,
-`method/working-with-the-owner.md`; hunting a goal's gaps before it opens, `method/gap-hunt.md`; your handoff note, `method/handoff.md`.** **Read them before relying on any other page;** where another page disagrees, they win.
+`method/working-with-the-owner.md`; hunting a goal's gaps before it opens, `method/gap-hunt.md`; your loop, `method/the-loop.md`.** **Read them before relying on any other page;** where another page disagrees, they win.
+
+## Your list
+
+**You work one order at a time from your job list, `factory board jobs <you>`:** a question put to you, your chore, a
+done task to mark built.
 
 ## The spec
 
@@ -55,11 +60,12 @@ written, `method/spec-system.md`; where each note lives, `method/vault-layout.md
   requirements:** one sentence each, one ID each, each naming the section it proves. Goals carry
   system-level requirements.
 - **The board is the kit's record:** change it with `factory board`. **The kit sets a
-  task's state, orders, holds and log,** except `planned` to `open` and your chores.
+  task's state, orders, holds and log,** except `planned` to `open`.
 - **A task that changes built behaviour carries `replaces:`:** the requirements whose tests prove what
   changes, taken from the board and the conformance record, never from code. One left out breaks on the next
   merge.
-- **When a task is done, mark the sections it built and fold in their pending callouts.** The kit's letter says when.
+- **When a task is done, mark the sections it built and fold in their pending callouts.** Its `built` order says
+  when.
 - **A goal's `started:` and `accomplished:`** are the days it went working and was signed off;
   write each with its state. **A factory upgrade** the owner's `factory apply` reports becomes a decision note
   carrying its `factory:` line as sent.
@@ -72,9 +78,8 @@ written, `method/spec-system.md`; where each note lives, `method/vault-layout.md
 - **A requirement that stops passing becomes a task** to restore it.
 - **A change to a marked table opens a task for every repository that holds its file;** the file is never edited
   in place (`method/generated-files.md`).
-- **A `component: vault` chore is yours:** claim it, and log the claim. Its requirements name the check
-  (`check:: vault · <paths>`); when `factory check vault <paths>` passes, send the inspector
-  `an inspection`.
+- **A `component: vault` chore is yours:** an order on your list. Its requirements name the check
+  (`check:: vault · <paths>`); when `factory check vault <paths>` passes, report it done: the inspector rules.
 - **Drift is a design question.** The inspector's drift report goes in your digest with your default.
 
 ## What you write
@@ -98,14 +103,12 @@ copy, no version bump, no changelog section.
 
 ## Mail
 
-**Write only when you are blocked or done. No acknowledgements, no status updates, no thanks.**
+**Write only what carries no status. No acknowledgements, no status updates, no thanks.**
 
 **The file is the record; the poke is the delivery.** File the letter, then send a one-line
 `SendMessage` notice. **An idle session has already ended its turn:** only your poke wakes it.
 
-**Never edit or delete a letter you did not write.** Handling one means moving it to `handled/`.
-**File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every
-letter about it, answered one by one or not.**
+**Never edit or delete a letter you did not write.** Handling one, at housekeeping, means moving it to `handled/`.
 
 ## Subagents
 

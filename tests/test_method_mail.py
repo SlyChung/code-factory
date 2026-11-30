@@ -32,7 +32,7 @@ PAGES = (
     "the-loop.md",         # v19.2: the loop and its forms, each form a skill
     "vault-workers.md",      # v18.3 (K3): how the vault briefs its workers
 )
-TEMPLATES = ("done.md", "blocked.md", "work-order.md", "question.md", "issue.md", "install-report.md")   # v18.2: no report.md
+TEMPLATES = ("issue.md", "install-report.md")   # v18.2: no report.md; v19.2 (K7): no done, blocked, work order or question
 PAGE_WORDS = 2000  # a method page or the protocol
 HEADER = ("**From:**", "**To:**", "**Date:**", "**Subject:**", "**Asking for:**")
 
@@ -200,17 +200,17 @@ class TestMillwrightRunRequest(unittest.TestCase):
 
     def test_the_charter_says_when(self):
         text = " ".join((REPO / "agents" / "millwright" / "charter.md").read_text().split())
-        for needle in ("`batch: fix`", "`letter:`", "the diff, verbatim, as the block", "reading back the root-owned parts",
+        for needle in ("`--batch fix`", "the kit names the `issues` letter", "the diff, verbatim, as the block",
+                       "reading back the root-owned parts",
                        "`sudo` only where a file is root's", "a fix the owner approved that needs root",
                        "Never** to do through the owner"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
     def test_the_template_and_the_readme(self):
-        tpl = (MAIL / "templates" / "run-request.md").read_text()
-        self.assertIn("letter:", tpl)
-        self.assertIn("the millwright", tpl)
-        self.assertIn("the millwright", (MAIL / "README.md").read_text().split("`run-request.md`", 1)[1].split("\n", 1)[0])
+        # v19.2 (K9): the form names the issues letter the millwright's order came from (test_v19_2_lists)
+        row = (MAIL / "README.md").read_text().split("`factory board run`", 1)[1].split("\n", 1)[0]
+        self.assertIn("the millwright (whose request names its issues letter)", row)
 
 
 class TestWorkingWithTheOwner(unittest.TestCase):
@@ -309,7 +309,7 @@ class TestDraft3(unittest.TestCase):
                 self.assertIn(needle, text)
 
     def test_done_reports_go_to_the_orchestrator_only(self):
-        for rel in ("method/how-the-factory-works.md", "mail/PROTOCOL.md", "mail/templates/done.md"):
+        for rel in ("method/how-the-factory-works.md", "mail/PROTOCOL.md"):      # v19.2: no done.md
             text = self.page(rel)
             with self.subTest(page=rel):
                 self.assertNotRegex(text, r"(?i)orchestrator, vault|both inboxes")
@@ -317,21 +317,19 @@ class TestDraft3(unittest.TestCase):
     def test_v17_7_a_work_order_lists_its_generated_files(self):
         """v17.7 (K3): an order whose task names a marked table is a package; the work order is its cover letter and
         lists each file with its source_page, source_version and source_digest, or "none". The 400-word cap stays."""
-        text = (MAIL / "templates" / "work-order.md").read_text()
-        flat = " ".join(text.replace("**", "").split())
-        self.assertIn("Generated files:", flat)
-        for needle in ("source_page", "source_version", "source_digest", '"none"', "factory table make",
-                       "method/generated-files.md"):
+        # v19.2 (K7): the work-order letter is retired; the package's own cover letter lists the files
+        flat = " ".join((METHOD / "generated-files.md").read_text().replace("**", "").split())
+        for needle in ("source_", "cover letter", "factory table make", "the order's text names it",
+                       "awareness, no action"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat)
-        self.assertIn("400 words at most", flat)
 
     def test_a_work_package_is_a_work_order_only(self):
         text = self.page("mail/PROTOCOL.md")
         table = text.split("### Asking for", 1)[1].split("###", 1)[0]
         row = next(l for l in table.splitlines() if l.startswith("| `a work package`"))
-        self.assertIn("work order", row)
-        self.assertRegex(row.rsplit("|", 2)[1], r"(?i)the orchestrator only")
+        self.assertIn("retired (v19.2)", row)          # work is an order on the board
+        self.assertIn("factory board add order", row)
         self.assertNotRegex(row, r"(?i)\ba task\b")
 
     def test_an_inspection_is_the_orchestrator_s_request_for_a_verdict(self):
@@ -339,20 +337,20 @@ class TestDraft3(unittest.TestCase):
         text = self.page("mail/PROTOCOL.md")
         table = text.split("### Asking for", 1)[1].split("###", 1)[0]
         row = next(l for l in table.splitlines() if l.startswith("| `an inspection`"))
-        self.assertIn("verdict", row)
-        self.assertRegex(row.rsplit("|", 2)[1], r"(?i)the kit.*owner")      # v18.2 (K2): the kit sends it, as `factory`
+        self.assertIn("retired (v19.2)", row)          # the inspector's list, and its rule on the board
+        self.assertIn("inspector's list", row)
         self.assertNotIn("as `a reply`", text)
-        method = self.page("method/how-the-factory-works.md")
-        self.assertIn("an inspection", method)
 
     def test_a_work_order_carries_the_task_s_replaces(self):
         # the owner, 2026-10-29 (OPEN Q11): the orchestrator copies replaces: into the order, as it does requirements
-        self.assertIn("**Replaces:**", self.page("mail/templates/work-order.md"))
+        # v19.2 (K7): the work-order letter is retired; the orchestrator's charter says it of the order itself
+        charter = " ".join(self.page("agents/orchestrator/charter.md").split())
+        self.assertIn("the task's `replaces:`, if it has one, into the order whose tests it changes", charter)
 
     def test_the_templates_carry_the_task_id(self):
-        for name in ("work-order.md", "done.md", "blocked.md", "task-inspection.md", "mark-built.md"):   # v18.2
+        for name in ("task-inspection.md", "mark-built.md"):   # v18.2; v19.2 (K7): the kit's own letters, the rest retired
             with self.subTest(template=name):
-                self.assertIn("**Task:**", (MAIL / "templates" / name).read_text())
+                self.assertIn("**Task:**", (REPO / "bin" / "letters" / name).read_text())
 
 
 class TestSpecSystem(unittest.TestCase):
@@ -379,7 +377,7 @@ class TestSpecSystem(unittest.TestCase):
         self.assertNotIn("A task is what the orchestrator claims", self.text)
         protocol = (REPO / "mail" / "PROTOCOL.md").read_text()
         row = next(line for line in protocol.splitlines() if line.startswith("| `an inspection` |"))
-        self.assertIn("the vault for its own `component: vault` chores", row)
+        self.assertIn("retired (v19.2)", row)          # a chore is an order on the vault's list (test_v19_2_lists)
 
     def test_requirements_tests_and_owner_runs(self):
         for needle in ('@pytest.mark.req("clock-t2-r1")', "existing=True", 'run="owner"', "run:: owner",
@@ -451,8 +449,9 @@ class TestSetup(unittest.TestCase):
                 self.assertIn(needle, text)
 
     def test_the_run_request_template_names_its_batch(self):
-        text = (MAIL / "templates" / "run-request.md").read_text()
-        for needle in ("batch:", "<goal>-open", "<goal>-close", "fix", "kind:", "check:"):
+        # v19.2 (K2, K7): the template is retired; the form takes the same fields, and the README's row says them
+        text = (MAIL / "README.md").read_text().split("`factory board run`", 1)[1].split("\n", 1)[0]
+        for needle in ("--batch", "<goal>-open", "<goal>-close", "fix", "--kind", "--check"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
@@ -551,10 +550,10 @@ class TestRunRequestsChecked(unittest.TestCase):
     def test_the_trades_charter_and_the_page(self):
         for path in (REPO / "agents" / "trade" / "charter.md", METHOD / "how-the-factory-works.md"):
             text = " ".join(path.read_text().split())
-            with self.subTest(page=path.name):
-                self.assertIn("with the Write tool", text)
-                self.assertRegex(text, r"(?i)by Bash is not checked")
-                self.assertIn("denied with", text)
+            with self.subTest(page=path.name):         # v19.2 (K2): the form checks it as the console would
+                self.assertIn("its form, `factory board run`", text)
+                self.assertRegex(text, r"(?i)the console")
+                self.assertIn("with its fix", text)
 
 
 class TestRunNumbersNamed(unittest.TestCase):
@@ -573,8 +572,9 @@ class TestRunNumbersNamed(unittest.TestCase):
                 self.assertIn("`R-57`", text)
 
     def test_the_template_names_refiles(self):
-        tpl = (MAIL / "templates" / "run-request.md").read_text()
-        self.assertIn("refiles: <", tpl)
+        sys.path.insert(0, str(REPO / "bin"))                   # v19.2: the form's own field
+        import board
+        self.assertIn("--refiles", board.RUN_FORM_OPTIONAL)
 
     def test_the_mailroom_never_reads_r_57_as_a_task(self):
         import re
@@ -607,7 +607,7 @@ class TestWithdrawn(unittest.TestCase):
     charter say how (a plain `mv` into the queue's withdrawn/, then `withdrawn: <reason>` by the Edit tool)."""
 
     def test_the_readme_and_the_trades_charter_say_how(self):
-        row = (MAIL / "README.md").read_text().split("`run-request.md`", 1)[1].split("\n", 1)[0]
+        row = (MAIL / "README.md").read_text().split("`factory board run`", 1)[1].split("\n", 1)[0]   # v19.2: the form
         charter = " ".join((REPO / "agents" / "trade" / "charter.md").read_text().split())
         for text in (row, charter):
             self.assertIn("withdrawn/", text)

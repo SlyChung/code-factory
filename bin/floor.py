@@ -445,7 +445,8 @@ def clear_findings(config):
 
 
 def render(template, values):
-    with open(os.path.join(KIT, "mail", "templates", template), encoding="utf-8") as h:
+    # v19.2 (K7): the kit's own letters, for a vault not converted yet; no agent reads them, and none is a template
+    with open(os.path.join(KIT, "bin", "letters", template), encoding="utf-8") as h:
         text = h.read()
     for k, v in values.items():
         text = text.replace("{{%s}}" % k, str(v))

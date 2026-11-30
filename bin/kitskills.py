@@ -18,9 +18,9 @@ SKILLS = {
     ("vault", "gap-hunt"): ("method/gap-hunt.md", ["The steps"],
                             "The gap hunt's nine steps for one goal before it opens. Use when reading a goal for its "
                             "design gaps, to find each one and its kind."),
-    ("trade", "tests-stage"): ("method/testing.md", ["The tests stage", "The pending list"],
-                               "How a tests stage is written: tagging, adopting, retiring, the pending list, and what "
-                               "the inspector refuses. Use when writing a work order's tests."),
+    ("trade", "tests-stage"): ("method/testing.md", ["The tests order", "The pending list"],
+                               "How a tests order is written: tagging, adopting, retiring, the pending list, and what "
+                               "the inspector refuses. Use when writing a tests order's tests."),
 }
 
 # v19.2 (K2): the loop's forms, one skill each, rendered from method/the-loop.md to every type that uses it

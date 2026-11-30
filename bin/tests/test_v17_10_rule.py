@@ -26,14 +26,17 @@ def flat(*parts):
 
 class Rule(unittest.TestCase):
     def test_each_charter_s_sentence_and_its_count(self):
-        for kind in ("trade", "inspector", "millwright"):
+        # v19.2 (K2): the run form's --after, and two purposes are never one request
+        for kind, line in (("trade", "each naming the one before it in --after; two purposes are never one request"),
+                           ("inspector", "--after orders steps, and two purposes are never one request"),
+                           ("millwright", "--after orders steps, and two purposes are never one request")):
             with self.subTest(charter=kind):
-                self.assertIn(SENTENCE, flat("agents", kind, "charter.md"))
+                self.assertIn(line, flat("agents", kind, "charter.md"))
                 self.assertLess(len(open(os.path.join(T.KIT, "agents", kind, "charter.md")).read().split()), 1500)
 
     def test_the_template_s_line(self):
-        self.assertIn("after: <the number (R-57) or the name of each request this one runs after", flat("mail", "templates",
-                                                                                                        "run-request.md"))
+        import board                       # v19.2 (K7): the template is retired; the form takes the field
+        self.assertIn("--after", board.RUN_FORM_OPTIONAL)
 
 
 class Note(R.Fixture):

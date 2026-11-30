@@ -9,6 +9,8 @@ import pathlib
 import re
 import unittest
 
+import test_v19_2_pages as V19_2
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BEFORE = json.loads((ROOT / "tests" / "fixtures" / "v18_1_bold.json").read_text())
 
@@ -64,7 +66,7 @@ class TheRulesStay(unittest.TestCase):
             now = set(bold((ROOT / page).read_text()))
             for s in sentences:
                 with self.subTest(page=page, sentence=s[:60]):
-                    if s not in now:
+                    if s not in now and not V19_2.removed_by_v19_2(page, s):    # v19.2: its own list, with reasons
                         self.assertIn(REMOVED.get(page, {}).get(s), WHY, "a rule left the page")
 
     def test_the_list_names_only_what_left(self):
@@ -77,17 +79,20 @@ class TheRulesStay(unittest.TestCase):
 
     def test_the_orchestrator_keeps_one_sentence_saying_the_kit_holds_them(self):
         page = (ROOT / "agents" / "orchestrator" / "charter.md").read_text()
-        self.assertIn("**The kit holds each order's stages, a task's holds and its proposed done:**", page)
+        self.assertIn("**The board holds each order's status and a task's state:**", page)     # v19.2 (K4)
         for gone in ("## Holds", "## Done", "## Tests first, then code", "tell the vault the claim"):
             self.assertNotIn(gone, page)
 
     def test_the_trade_reports_the_typed_lines(self):
         page = (ROOT / "agents" / "trade" / "charter.md").read_text()
-        self.assertIn("`Order`, `Stage` and `Commit` lines exactly", page)
+        # v19.2 (K2, K7): the typed lines went with the done letter: the done form carries the commit and the tests
+        self.assertNotIn("`Order`, `Stage` and `Commit` lines exactly", page)
+        self.assertIn("factory board done <wo> --commit <sha> --test", " ".join(page.split()))
 
     def test_the_inspector_has_one_address_for_verdicts(self):
         page = (ROOT / "agents" / "inspector" / "charter.md").read_text()
-        self.assertIn("The kit proposes, as `an inspection`", page)
+        # v19.2 (K5): one address still: the board; a done report puts the order on its list, and it rules there
+        self.assertIn("puts it on your list", page)
         self.assertNotIn("confirm the task done to the vault", page)
 
     def test_the_method_table_says_what_the_kit_reads(self):
@@ -98,9 +103,10 @@ class TheRulesStay(unittest.TestCase):
     def test_the_orchestrator_is_started_per_task_and_ends_when_it_has_dispatched(self):
         # v18.2 (K8): what agents are told; trades and the inspector keep writing to its mailbox, nothing says standing
         page = " ".join((ROOT / "agents" / "orchestrator" / "charter.md").read_text().split())
-        self.assertIn("The kit starts you, fresh, for the next open task", page)
-        self.assertIn("you end once you have dispatched and your inbox is empty", page)
-        self.assertIn("Started per task, you keep no handoff note", page)
+        # v19.2 (K9): started for its job list, not per task, and the kit claims nothing
+        self.assertIn("The kit starts you, fresh, for your list", page)
+        self.assertIn("you end once your list and your inbox are empty", page)
+        self.assertIn("Started for your list, you keep no handoff note", page)
         for other in ("trade", "inspector"):
             self.assertNotRegex((ROOT / "agents" / other / "charter.md").read_text(), r"(?i)orchestrator[^.]*standing")
 
@@ -109,8 +115,8 @@ class TheRulesStay(unittest.TestCase):
         self.assertFalse((ROOT / "mail" / "templates" / "report.md").exists())
         protocol = " ".join((ROOT / "mail" / "PROTOCOL.md").read_text().split())
         self.assertNotIn("Reports to the vault", protocol)
-        self.assertIn("**The kit sets a task's state;**", protocol)
-        self.assertIn("`mail/templates/mark-built.md`", protocol)
+        self.assertIn("**The kit works a task's state out from its orders;**", protocol)   # v19.2 (K8)
+        self.assertIn("a `built` order on the vault's list", protocol)                   # v19.2 (K9): no letter
         self.assertNotIn("`report.md`", (ROOT / "mail" / "README.md").read_text())
 
 
