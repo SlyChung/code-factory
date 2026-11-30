@@ -80,6 +80,15 @@ def letter_sender(path):
     return None
 
 
+def asks_nothing(path):
+    """A letter whose `Asking for:` asks nothing (mailclosed.is_notice): an awareness letter."""
+    import mailclosed
+    try:
+        return mailclosed.is_notice(mailclosed.head(path).get("asking for"))
+    except OSError:
+        return False
+
+
 def mail_orders(config, rec, now, first):
     """v19.2 (K7): each letter at the top of a list-working agent's mailbox that has waited watch.mail_minutes (counted
     from the loop's first run at most) becomes one mail order; a mail order whose letter left the top is done. The
@@ -102,6 +111,8 @@ def mail_orders(config, rec, now, first):
                 continue
             path = os.path.join(folder, name)
             if not issues and letter_sender(path) in ("factory", "kit"):
+                continue
+            if asks_nothing(path):                 # v19.2's addendum (A3): a notice waits for housekeeping
                 continue
             try:
                 since = max(os.path.getmtime(path), first)

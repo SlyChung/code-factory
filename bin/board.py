@@ -608,6 +608,7 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("new", "held"): "the kit", ("new", "open"): "the kit", ("open", "picked"): "pick",
     ("picked", "held"): "ask, run or wait", ("held", "open"): "the kit", ("picked", "reported"): "done",
     ("reported", "done"): "rule", ("reported", "picked"): "rule", ("picked", "stuck"): "stuck",
+    ("reported", "stuck"): "rule",          # v19.2's addendum (A1): the second denial
     ("stuck", "open"): "free",
     ("reported", "open"): "rule, denied after the reporter's session was cleared past the verdict wait",   # v19.2 (K5)
     ("open", "done"): "the kit: a mail order's letter filed",                                              # v19.2 (K7)
@@ -915,7 +916,12 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             words = len(notes.split())
             if words > note_words:
                 warnings.append("the notes are %d words, over board.denial_note_words (%d): accepted" % (words, note_words))
-            _move(o, "open" if reopen else "picked", "rule", now)       # reopen: its session was cleared (K5)
+            denied = sum(1 for r in o.get("rulings") or [] if r.get("verdict") == "deny")
+            if denied >= 1:                    # v19.2's addendum (A1): two denials and the order is stuck, the owner's
+                _move(o, "stuck", "rule", now)
+                o["stuck"] = "denied twice: %s" % notes.strip()
+            else:
+                _move(o, "open" if reopen else "picked", "rule", now)   # reopen: its session was cleared (K5)
             o.setdefault("notes", []).append(notes.strip())
         elif o.get("kind") == "one" and o.get("phase", "tests") == "tests":     # v19.2 (K4): tests accepted, code next
             _move(o, "picked", "rule", now)

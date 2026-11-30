@@ -103,6 +103,21 @@ are one new method page, `method/the-loop.md`, read when a form is needed; each 
   marks its sections built; its done form closes it with no ruling). The orchestrator's job list is the tasks it has
   to write orders for; it is started for it, told when it changes, and the kit claims nothing: `next_open_task` is gone.
 
+### The review of #44, and the addendum
+
+- **After an idle registration the kit types `/clear` alone;** an idle agent's session is typed into again only with
+  an order to name (it was started again every pass).
+- **On a single tests-and-code order the inspector's confirm of the tests is told as "tests accepted, code next",**
+  read from the order's last ruling, never as a denial.
+- **A clear waits for the session's turn to end** (the monitor's lane reads idle) and is checked: a call since it at
+  under half the context before. One that does not take in 10 minutes is never typed again, and Health says so once.
+  Claude Code queues a command typed during a turn and runs it when the turn ends (its interactive-mode docs); the
+  kit waits all the same, so a second form in the same turn is never cut off.
+- **A freed order is told only to an idle agent;** a working one reads its list at its next clear.
+- **A1: two denials and the order is stuck** (reported → stuck, the owner's, its notes as why).
+- **A3: a letter that asks nothing never becomes a mail or issue order,** and so never starts a session.
+- **A4: an owner's chore keeps its recorded state** and gets no order (proved; it already held).
+
 ### Found on the way, each red first
 
 - **An order the v19.1 install converted while held** carried a kit link nothing resolved once the letter passes went:

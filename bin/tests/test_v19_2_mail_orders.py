@@ -23,7 +23,8 @@ class MailOrders(L.Loop):
         path = os.path.join(self.root, "mail", box, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as h:
-            h.write("**From:** %s\n**To:** %s\n**Asking for:** awareness, no action\n\nThe parser moved.\n" % (sender, box))
+            # v19.2's addendum (A3): a letter that asks nothing is never a mail order; these ask for a reply
+            h.write("**From:** %s\n**To:** %s\n**Asking for:** a reply: does the parser move?\n\nThe parser.\n" % (sender, box))
         os.utime(path, (now - age_minutes * 60, now - age_minutes * 60))
         return path
 
