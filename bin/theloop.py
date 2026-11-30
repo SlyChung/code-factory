@@ -21,6 +21,8 @@ CLEAR = "/clear"
 START_LINE = ("Your session is clear. Read your job list, factory board jobs %s, and pick the top open order "
               "(method/the-loop.md); with nothing open: housekeeping, then factory board idle %s.")
 DENIED_LINE = "%s was denied: %s Work on it in this session, then report done again."
+FREE_LINE = ("%s is free (%s): every link it waited on is resolved, and it is back on your list at its priority. "
+             "factory board jobs %s")
 
 
 def state_path(config):
@@ -63,18 +65,33 @@ def cleared_waiting(config, order):
     return order in (read_state(config).get("cleared_waiting") or [])
 
 
-def loop_pass(config, now=None, send=None, running=None):
+def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None):
     """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
-    running(stem) says whether its session is up (a session that is down starts clear at its next start)."""
+    running(stem) says whether its session is up (a session that is down starts clear at its next start); start(stem,
+    line) starts an idle agent's session with the line; gate_shut() is the usage gate (shut: nobody is started).
+
+    K3: a held order whose last link resolved is freed (held -> open, the board's one change here) and its agent told
+    in one line, once: at once when its session is up, when it is next up, or by starting it when it is idle."""
     import board
     now = time.time() if now is None else now
     send = send or (lambda stem, keys: tmux_send(config, stem, keys))
     running = running or (lambda stem: tmux_running(config, stem))
+    if start is None:
+        import floor
+        start = lambda stem, line: floor.session_start(config, stem, line)     # noqa: E731
+    if gate_shut is None:
+        import fleetwatch
+        gate_shut = lambda: fleetwatch.gate_is_shut(config, now)               # noqa: E731
     vault = config.vault_dir
     if not board.exists(vault):
         return []
+    freed = [oid for oid, frm, to in board.settle(vault, now) if (frm, to) == ("held", "open")]
     rec = board.load(vault)
     state = read_state(config)
+    tells = state.setdefault("tells", [])
+    for oid in freed:
+        o = rec.orders[oid]
+        tells.append({"agent": o.get("agent"), "order": oid, "task": o.get("task")})
     agents = state.setdefault("agents", {})
     waited = set(state.get("cleared_waiting") or [])
     wait = config.board.get("verdict_wait_minutes", 30) * 60
@@ -126,10 +143,29 @@ def loop_pass(config, now=None, send=None, running=None):
             agents[stem] = st
         else:
             agents.pop(stem, None)
+    idle = state.setdefault("idle", {})
     for e in idles:
         stem = e.get("id")
         if stem in config.agents and config.agents[stem]["type"] in LIST_TYPES:
             clear(stem, "idle after housekeeping")
+            idle[stem] = e.get("t")
+    for stem in list(idle):
+        if stem in agents:                         # it picked an order since: no longer idle
+            idle.pop(stem)
+    left = []
+    for t in tells:
+        stem = t["agent"]
+        line = FREE_LINE % (t["order"], t["task"], stem)
+        if running(stem):
+            send(stem, line)
+            out.append((stem, "told: %s free" % t["order"]))
+        elif stem in idle and not gate_shut():
+            start(stem, line)
+            idle.pop(stem, None)
+            out.append((stem, "started: %s free" % t["order"]))
+        else:
+            left.append(t)                         # told when its session is next up
+    state["tells"] = left
     if idles:
         state["idle_seen"] = max(e.get("t") or 0 for e in idles)
     state["cleared_waiting"] = sorted(waited)
