@@ -185,10 +185,13 @@ DEFAULTS = {
         "where_stopped_words": 150,          # v19.2 (K2): a form's "where it stopped" past this warns and is accepted
         "verdict_wait_minutes": 30,          # v19.2 (K5): how long a reporter's session waits for the verdict
         "tests_and_code": "two",             # v19.2 (K4): two linked orders per trade's piece; "one": one order, two phases
-        "may": {
-            "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap"],
+        "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
+            "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap", "answer",
+                      "pick", "done", "stuck", "ask", "wait", "idle"],
             "orchestrator": ["add order"],
-            "inspector": ["rule"],
+            "inspector": ["rule", "pick", "stuck", "ask", "run", "wait", "idle"],
+            "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle"],
+            "millwright": ["pick", "done", "stuck", "ask", "run", "idle"],
         },
     },
     "floor": {

@@ -492,7 +492,11 @@ def v19_1_board():
         B("v19.1 board: reading is anyone's", agent, "factory board jobs builders", 0)
         B("v19.1 board: and show", agent, "factory board show bell-t7", 0)
     B("v19.1 board: the orchestrator sets no task's field", "orchestrator", "factory board set bell-t7 rank=3", 2, "BOARD")
-    B("v19.1 board: a trade picks nothing yet (v19.2)", "builders", "factory board pick wo-%d" % 3, 2, "BOARD")
+    B("v19.2 board: a trade picks its order (the forms are the agents')", "builders", "factory board pick wo-%d" % 3, 0)
+    B("v19.2 board: and files a run request by its form, the command quoted", "builders",
+      "factory board run wo-%d --command 'sudo make install' --why 'the service' --where 'built' --cwd /srv "
+      "--user root --changes 'installs it' --undo 'make uninstall' --batch bell-g1-open" % 3, 0)
+    B("v19.2 board: the orchestrator picks nothing", "orchestrator", "factory board pick wo-%d" % 3, 2, "BOARD")
     B("v19.1 board: nor signs a phase", "builders", "factory board sign 1 open", 2, "BOARD")
     B("v19.1 board: the vault frees no order (the owner's)", VAULT, "factory board free wo-%d" % 3, 2, "BOARD")
     B("v19.1 board: an unknown command is no agent's", VAULT, "factory board rewrite bell-t7", 2, "BOARD")

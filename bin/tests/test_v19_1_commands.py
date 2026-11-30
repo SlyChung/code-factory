@@ -46,10 +46,10 @@ class Settings(Board):
     def test_the_defaults(self):
         c = self.config()
         self.assertEqual((c.board["held_limit_hours"], c.board["denial_note_words"]), (24, 150))
-        self.assertEqual(c.board["may"]["vault"], ["add goal", "add task", "add requirement", "set", "edit", "priority",
-                                                     "gap"])
+        self.assertEqual(c.board["may"]["vault"][:7], ["add goal", "add task", "add requirement", "set", "edit",
+                                                         "priority", "gap"])
         self.assertEqual(c.board["may"]["orchestrator"], ["add order"])
-        self.assertEqual(c.board["may"]["inspector"], ["rule"])
+        self.assertEqual(c.board["may"]["inspector"][0], "rule")       # v19.2: the forms besides (test_v19_2_may)
 
     def test_a_table_naming_no_type_or_no_command_is_refused(self):
         import factory_config
