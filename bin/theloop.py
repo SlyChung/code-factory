@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""theloop.py -- v19.2 (K1, K5, K6): every agent that works orders (trade, inspector, vault, millwright) runs one loop,
+and the kit keeps its sessions clean. Standard library only.
+
+  1. the session starts clear and reads its job list (`factory board jobs <stem>`)
+  2. it picks the top open order: one order a session
+  3. the order ends one of three ways: reported done, held on a link it filed, or reported stuck
+  4. the kit clears the session (`/clear`, then one line naming the job list); back to 1
+  5. with nothing open: housekeeping, `factory board idle <stem>`, and the kit clears it a second time
+
+After a done report the session waits for the verdict: confirmed, it is cleared; denied, the notes reach the same
+session, which works on; past board.verdict_wait_minutes it is cleared, and a later denial returns the order open with
+its notes. The pass writes no letter and changes nothing on the board: its own state is <tools_dir>/floor/loop.json.
+"""
+import json
+import os
+import time
+
+LIST_TYPES = ("trade", "inspector", "vault", "millwright")
+CLEAR = "/clear"
+START_LINE = ("Your session is clear. Read your job list, factory board jobs %s, and pick the top open order "
+              "(method/the-loop.md); with nothing open: housekeeping, then factory board idle %s.")
+DENIED_LINE = "%s was denied: %s Work on it in this session, then report done again."
+
+
+def state_path(config):
+    import floor
+    return os.path.join(floor.folder(config), "loop.json")
+
+
+def read_state(config):
+    try:
+        with open(state_path(config), encoding="utf-8") as h:
+            data = json.load(h)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(config, data):
+    path = state_path(config)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as h:
+        json.dump(data, h, indent=1, sort_keys=True)
+    os.replace(path + ".tmp", path)
+
+
+def tmux_send(config, stem, keys):
+    import subprocess
+    session = config.session(stem)
+    subprocess.run(["tmux", "send-keys", "-t", session + ":", "-l", keys], capture_output=True)
+    subprocess.run(["tmux", "send-keys", "-t", session + ":", "Enter"], capture_output=True)
+
+
+def tmux_running(config, stem):
+    import fleetagent
+    return config.session(stem) in fleetagent.tmux_sessions()
+
+
+def cleared_waiting(config, order):
+    """Whether the reporter's session was cleared past the verdict wait for this order: its denial then returns the
+    order open, not to the session."""
+    return order in (read_state(config).get("cleared_waiting") or [])
+
+
+def loop_pass(config, now=None, send=None, running=None):
+    """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
+    running(stem) says whether its session is up (a session that is down starts clear at its next start)."""
+    import board
+    now = time.time() if now is None else now
+    send = send or (lambda stem, keys: tmux_send(config, stem, keys))
+    running = running or (lambda stem: tmux_running(config, stem))
+    vault = config.vault_dir
+    if not board.exists(vault):
+        return []
+    rec = board.load(vault)
+    state = read_state(config)
+    agents = state.setdefault("agents", {})
+    waited = set(state.get("cleared_waiting") or [])
+    wait = config.board.get("verdict_wait_minutes", 30) * 60
+    idle_seen = state.get("idle_seen") or 0
+    idles = [e for e in board.log_entries(vault) if e.get("what") == "idle" and (e.get("t") or 0) > idle_seen]
+    out = []
+
+    def clear(stem, why):
+        if running(stem):
+            send(stem, CLEAR)
+            send(stem, START_LINE % (stem, stem))
+            out.append((stem, "cleared: " + why))
+        else:
+            out.append((stem, "starts clear at its next start: " + why))
+
+    for stem, a in sorted(config.agents.items()):
+        if a["type"] not in LIST_TYPES:
+            continue
+        st = agents.get(stem) or {}
+        order = rec.orders.get(st.get("order") or "")
+        if order is not None:
+            status = order["status"]
+            if status in ("held", "stuck"):
+                clear(stem, "%s %s" % (st["order"], status))
+                st = {}
+            elif status == "done":
+                clear(stem, "%s done" % st["order"])
+                st = {}
+            elif status == "reported":
+                if st.get("phase") != "verdict":
+                    st = dict(st, phase="verdict", since=now)
+                elif now - st["since"] >= wait:
+                    waited.add(st["order"])
+                    clear(stem, "%s: no verdict in %d min" % (st["order"], wait // 60))
+                    st = {}
+            elif status == "picked" and st.get("phase") == "verdict":
+                notes = (order.get("notes") or [""])[-1]
+                if running(stem):
+                    send(stem, DENIED_LINE % (st["order"], notes))
+                out.append((stem, "%s denied: told" % st["order"]))
+                st = dict(st, phase="working")
+            elif status == "open":
+                st = {}
+        if not st:
+            picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+            if picked:
+                st = {"order": picked[0], "phase": "working", "since": now}
+        if st:
+            agents[stem] = st
+        else:
+            agents.pop(stem, None)
+    for e in idles:
+        stem = e.get("id")
+        if stem in config.agents and config.agents[stem]["type"] in LIST_TYPES:
+            clear(stem, "idle after housekeeping")
+    if idles:
+        state["idle_seen"] = max(e.get("t") or 0 for e in idles)
+    state["cleared_waiting"] = sorted(waited)
+    write_state(config, state)
+    return out

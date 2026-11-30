@@ -602,6 +602,7 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("picked", "held"): "ask, run or wait", ("held", "open"): "the kit", ("picked", "reported"): "done",
     ("reported", "done"): "rule", ("reported", "picked"): "rule", ("picked", "stuck"): "stuck",
     ("stuck", "open"): "free",
+    ("reported", "open"): "rule, denied after the reporter's session was cleared past the verdict wait",   # v19.2 (K5)
 }
 ORDER_RE = re.compile(r"^wo-([0-9]+)$")
 QUESTION_RE = re.compile(r"^q-([0-9]+)$")
@@ -787,7 +788,7 @@ def report_done(vault, oid, commit, tests, who, now):
     _order_change(vault, oid, who, now, "done", apply)
 
 
-def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS):
+def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reopen=False):
     """The inspector's ruling on a reported order: confirm (done) or deny with notes (back to picked). -> warnings."""
     warnings = []
 
@@ -800,7 +801,7 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS):
             words = len(notes.split())
             if words > note_words:
                 warnings.append("the notes are %d words, over board.denial_note_words (%d): accepted" % (words, note_words))
-            _move(o, "picked", "rule", now)
+            _move(o, "open" if reopen else "picked", "rule", now)       # reopen: its session was cleared (K5)
             o.setdefault("notes", []).append(notes.strip())
         else:
             _move(o, "done", "rule", now)
@@ -1325,7 +1326,9 @@ def run(argv, config, who, now, out=print):
         wait(vault, f["order"], f["--on"], who, now, where=f["--where"])
         out("%s held on %s" % (f["order"], f["--on"]))
     elif name == "rule" and len(a) >= 3:
-        for w in rule(vault, a[1], a[2], " ".join(a[3:]) or None, who, now, note_words=config.board["denial_note_words"]):
+        import theloop
+        for w in rule(vault, a[1], a[2], " ".join(a[3:]) or None, who, now, note_words=config.board["denial_note_words"],
+                      reopen=theloop.cleared_waiting(config, a[1])):
             out("warning: " + w)
         out("%s %s by %s" % (a[1], "confirmed" if a[2] == "confirm" else "denied", who))
     elif name == "answer" and len(a) >= 3:

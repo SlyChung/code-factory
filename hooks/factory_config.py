@@ -183,6 +183,7 @@ DEFAULTS = {
         "held_limit_hours": 24,
         "denial_note_words": 150,
         "where_stopped_words": 150,          # v19.2 (K2): a form's "where it stopped" past this warns and is accepted
+        "verdict_wait_minutes": 30,          # v19.2 (K5): how long a reporter's session waits for the verdict
         "may": {
             "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap"],
             "orchestrator": ["add order"],
@@ -555,7 +556,7 @@ class Config:
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
         self.board = self.section(data, "board")             # v19.1 (K3)
-        for key in ("held_limit_hours", "denial_note_words", "where_stopped_words"):
+        for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes"):
             v = self.board.get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))
