@@ -74,6 +74,29 @@ class FirstFactory(C.Running):
         for g in rec.goals.values():
             self.assertTrue(g["front"].get("phase") is None or vaultnotes.PHASE_RE.fullmatch(g["front"]["phase"]))
 
+    def test_three_more_shapes_none_a_link_and_none_stops_the_install(self):
+        """The review of #43 (item 3): a letter from a sender that is neither an agent nor the owner, an old package
+        folder with no cover letter, and a mailbox with dozens of letters waiting. None becomes a link; none stops the
+        install."""
+        wo = lambda n: "wo-%d" % n          # noqa: E731
+        for box in ("builders", "conductor"):
+            self.letter(box, "2026-11-28-stranger-clock-t20-%s-which-branch.md" % wo(561),
+                        [("From", "stranger"), ("To", box), ("Asking for", "a reply: which branch?"), ("Task", "clock-t20")],
+                        hours_ago=5)
+        self.put("correspondence/builders/2026-11-01-conductor-clock-t20-%s-pack/table.json" % wo(561), "[]\n",
+                 hours_ago=600)
+        for k in range(40):
+            self.letter("tanners", "2026-11-28-builders-clock-t25-note-%d.md" % k,
+                        [("From", "builders"), ("To", "tanners"), ("Asking for", "awareness, no action"),
+                         ("Task", "clock-t25")], hours_ago=3 + k / 10.0)
+        self.install()
+        rec = board.load(self.P("vault"))
+        letters = [q.get("letter") or "" for q in rec.questions.values()]
+        self.assertFalse([l for l in letters if "stranger" in l or "-pack" in l or "-note-" in l], letters)
+        self.assertNotEqual(rec.orders[wo(561)]["status"], "held", "a stranger's letter holds nothing")
+        self.assertEqual([(l["kind"]) for l in rec.orders[wo(566)].get("links") or []], ["run"],
+                         "the tanners' order held on its rerun alone; forty notes hold nothing")
+
     def test_each_order_a_free_order_of_its_task_at_its_stage_s_status_in_its_agent_s_hands(self):
         self.install()
         rec = board.load(self.P("vault"))
