@@ -699,6 +699,24 @@ state beside the worked-out one (A), compared only for a task with orders, shown
 - [x] K5 · The notes rendered from the record; never read back.
 - [x] K6 · The conversion in `factory apply kit`, with the factory down; the round trip proved.
 - [x] K7 · Every reader reads the record; Health's board lines.
-- [ ] Release: the CHANGELOG's v19.1 entry, `upgrades/v19.1.toml`, `[board]`, `method/board.md`, every suite as kit,
+- [x] Release: the CHANGELOG's v19.1 entry, `upgrades/v19.1.toml`, `[board]`, `method/board.md`, every suite as kit,
   the pull request.
+
+## v19.2 · One loop for every agent that works orders (claude_code_dev's V19.2 brief, 2026-11-29)
+
+From v19.1's branch (its pull request first), the second of five briefs that end in v20. The owner's three questions
+(the run form, a question to a non-vault agent, the orchestrator's list) are built at their defaults, each named in
+the CHANGELOG.
+
+- [x] K1 · The loop: a job list, one order a session, the kit clears the session at each ending; the Stop hook's endings.
+- [x] K2 · The forms, each one board command with named fields, each a skill; the run form writes the queue file.
+- [x] K3 · Held, stuck and told: freed on the pass after the last link resolves; told in one line, never a letter.
+- [x] K4 · Tests and code are two orders; the order's text; the stages go in a converted vault.
+- [x] K5 · The inspector rules on the board; the verdict wait.
+- [x] K6 · Clean starts: no handoff note; `[fresh]` and `[idle_compaction]` ignored for list types; fork mode off.
+- [x] K7 · Mail without status: the twelve templates retired; `STATUS_LETTER`; mail orders; no mail hold in an order.
+- [x] K8 · The worked-out state takes over; Health's disagreement count goes.
+- [x] K9 · The millwright's issues, the vault's questions, chores and built marks, the orchestrator's own list.
+- [ ] Release: the CHANGELOG's v19.2 entry, `upgrades/v19.2.toml`, `[board]` and `[fresh]` in factory.toml.md, the
+  charters, the protocol and the method pages, every suite as kit, the pull request.
 

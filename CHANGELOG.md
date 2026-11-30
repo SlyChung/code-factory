@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v19.2 | at the tag | One loop for every agent that works orders: a job list, one order a session, each ending a form, a clean session after | kit | proposed |
 | v19.1 | at the tag | The board is one record of phases, goals, tasks and work orders, changed only by board commands, with a ranked job list for every agent | kit | proposed |
 | v19 | at the tag | The release the first factory installs, carrying v18.1 to v18.7 | kit | proposed |
 | v18.7 | at the tag | The factory's MCP server: the mailroom renamed, run by the factory, with the dashboard's figures and a design session's tools | kit | proposed |
@@ -56,6 +57,113 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v19.2
+
+**v19.2: one loop for every agent that works orders (a trade, the inspector, the vault, the millwright): a job list,
+one order a session, each ending a form, and a clean session after.** From claude_code_dev's V19.2 brief, the second of
+five that end in v20. **The status commands are the agents' now; no letter carries a status.** The loop and its forms
+are one new method page, `method/the-loop.md`, read when a form is needed; each form is also a skill.
+
+### What changed
+
+- **K1 · The loop.** Start clear, read the job list (`factory board jobs <you>`), pick the top open order, work it, end
+  it reported done, held on a link filed, or reported stuck; the kit clears the session (`/clear`, then one line naming
+  the list). With nothing open: housekeeping, then `factory board idle <you>`, and a second clear. The Stop hook tells
+  an agent that stops with a picked order and nothing filed the three endings, once a session an order.
+- **K2 · Forms, each one board command with named fields:** `done --commit --test <requirement>=<test>`, `stuck --where
+  --why`, `ask --to --question --where [--default]`, `wait --on --where`, and `run`, which writes the console's request
+  into the run queue itself (checked as the console checks one) and holds the order on it. A field missing is refused
+  by name. Each form, send mail and housekeeping is a skill rendered by `bin/kitskills.py` to the types that use it.
+- **K3 · Held, stuck and told.** A held order is freed on the pass after its last link resolves (a run request by the
+  console's verdict or a withdrawal, a question by its answer), and its agent is told in one line through the poke
+  channel: at once, when its session is next up, or by starting it when idle (never while the usage gate is shut).
+  Being told is never a letter and never changes the board. A stuck order is on the owner's list at once.
+- **K4 · Tests and code are two orders,** the code order after the tests order; the inspector's confirm freezes the
+  tests onto the code order. `factory board add order --text` carries the order's text, where the work-order letter
+  was. **The stages go:** in a converted vault no letter moves or holds an order, and Health reads a stall and a hold
+  from the status and the links.
+- **K5 · The inspector rules on the board** (`factory board rule`); a done report is on its list. The reporter's
+  session waits `board.verdict_wait_minutes` for the verdict; past it the session is cleared and a later denial returns
+  the order open, with its notes.
+- **K6 · Clean starts.** No handoff note for a type that works orders; `[fresh]` and `[idle_compaction]` are read,
+  ignored for those types, and named by a bare `factory check`. Every type's settings turn Claude Code's fork mode off.
+- **K7 · Mail is for what has no status.** Twelve templates retired (below). A letter carrying an order's typed lines,
+  or asking for a work package or an inspection, is refused at send by the fence (`STATUS_LETTER`), naming the
+  command. A letter that has waited `watch.mail_minutes` at the top of a list-working agent's mailbox is one mail order
+  on its list, after its linked orders and before its free ones, done when the letter is filed; the owner's mailbox
+  never has one. The Stop hook holds no session for mail during an order.
+- **K8 · The worked-out state takes over** for a task with orders and every goal between opening and sign-off; Health's
+  disagreement count goes. A task done before the conversion keeps its state.
+- **K9 · Every list.** Each letter in `issues` is one order on the millwright's list at once; a question put to an
+  agent that works orders is an answer order on its list, answered only by it or the owner; a `component: vault` chore
+  of the working goal is an order on the vault's list, and a task worked out done is a `built` order there (the vault
+  marks its sections built; its done form closes it with no ruling). The orchestrator's job list is the tasks it has
+  to write orders for; it is started for it, told when it changes, and the kit claims nothing: `next_open_task` is gone.
+
+### Found on the way, each red first
+
+- **An order the v19.1 install converted while held** carried a kit link nothing resolved once the letter passes went:
+  the loop resolves it when its letter is filed or its request leaves the queue.
+- **The floor pass raised when the vault's repository held its index** while writing the worked-out states: the write
+  waits for the next pass, and Health names it after `floor.stall_hours`.
+- **Health's held list read only the letter holds,** so it showed nothing held in a converted vault.
+- **The vault lost its signal to mark sections built,** and its way to finish a chore, with the mark-built and
+  inspection letters: both are orders on its list now.
+- **The millwright's run request needs `letter:`;** the form names the issues letter its order came from.
+
+### Every rule retired
+
+- **Templates:** done, blocked, verdict, work order, question, run request (deleted); inspection, code stage, tests
+  returned, rejected twice, task inspection, mark built (the kit's own letters, now `bin/letters/`, for a vault not
+  converted yet; no agent reads them).
+- **Stems:** `a work package` and `an inspection` (the protocol lists them as retired; the fence refuses them).
+- **The floor's letter passes in a converted vault:** work-order letters, typed done and verdict letters, holds, stall
+  pokes, the free-order pass and the idle pass.
+- **The orchestrator's hand-out:** the kit's claim of a task, the hand line, one grounding at a time.
+- **The handoff note** for a type that works orders, and the fresh restart and idle compaction for those types.
+- **Every bold rule a page lost is listed with what replaced it** (`tests/test_v19_2_pages.py`, against v19.1's pages).
+
+### Defaults one edit can undo
+
+- **`board.tests_and_code = "two"`;** `"one"` keeps a single order that reports tests, then code.
+- **`board.verdict_wait_minutes = 30`.** The prompt cache lives an hour on a Claude subscription within its plan, five
+  minutes on an API key (Claude Code's `promptCacheTtl`): the wait is the reporter's, not the cache's.
+- **`board.where_stopped_words = 150`:** over it, the form warns and accepts.
+- **`agents.fork_subagents = false`:** env `CLAUDE_CODE_FORK_SUBAGENT=0` in every type's settings.
+- **The retired letter types,** as above.
+- **`[board.may]`:** each list-working type picks, goes idle and runs its own forms, and answers what is put to it; the
+  inspector rules; the orchestrator adds orders.
+- **The three questions put to the owner, at their defaults:** the run form writes the queue file (Q1, A); a question
+  to an agent that works orders is an answer order on its list (Q2); the orchestrator has a job list of the tasks without
+  orders (Q3, A).
+- **A request written by hand is still checked and taken by the fence** (a request by standing approval has no form
+  yet); the charters name the form.
+- **A `built` order and a chore order are the vault's;** a mail, issue or answer order is closed by the kit, never
+  reported done.
+
+### What no hook enforces
+
+- **That an agent works one order a session, and keeps no note:** the charters and the loop say it; the Stop hook
+  reminds once.
+- **A blocked letter or a question by letter:** the fence refuses a letter's typed lines and the two retired stems, and
+  the charters carry the rest.
+
+### What each agent will notice
+
+- **A trade:** its job list; two orders a piece; every ending a form; its session cleared after each.
+- **The inspector:** done reports on its list; it rules with `factory board rule`.
+- **The vault:** answer, chore and built orders on its list; questions answered by `factory board answer`.
+- **The millwright:** each `issues` letter is an order on its list; filing the letter ends it.
+- **The orchestrator:** its job list of tasks without orders; `factory board add order --covers --text` writes two.
+
+### Upgrading from v19.1
+
+1. `factory down`: every session starts clear at `factory up`.
+2. `git -C <kit> fetch --tags`, then `factory apply kit v19.2` (it renders every type's settings).
+3. `factory verify`.
+4. `factory up`.
+5. Restart the monitor: `tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`.
 
 ## v19.1
 
