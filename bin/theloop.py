@@ -197,6 +197,40 @@ def resolve_kit_links(config, vault, now):
     return out
 
 
+def vault_orders(config, rec, now, first):
+    """v19.2 (K9; K7 retired the mark-built letter): the vault's work on its list. A `component: vault` chore of the
+    working goal, open or claimed, with no order, is one order for the vault, covering the chore's requirements and
+    ruled on like any other. A task worked out done, whose last order went done since the loop's first run, is one
+    `built` order: the vault marks the sections it built, and its done form closes it. -> [(stem, what)]."""
+    import board
+    import floor
+    stems = sorted(s for s, a in config.agents.items() if a["type"] == "vault")
+    if len(stems) != 1:
+        return []
+    keeper, out = stems[0], []
+    live = [o for o in rec.orders.values() if o.get("status") != "withdrawn"]
+    have = {o.get("task") for o in live}
+    built = {o.get("task") for o in live if o.get("kind") == "built"}
+    for tid, t in sorted(rec.tasks.items()):
+        f = t.get("front") or {}
+        if f.get("type") == "chore" and f.get("component") == "vault":
+            goal = (rec.goals.get(board._goal_of(t)) or {}).get("front") or {}
+            if f.get("state") in ("open", "claimed") and goal.get("state") == "working" and tid not in have:
+                oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config),
+                                      covers=[r["id"] for r in board.requirements(t)])
+                out.append((keeper, "chore order %s: %s" % (oid, tid)))
+            continue
+        mine = board.task_orders(rec, tid)
+        if tid in built or not mine or board.task_state(rec, tid) != "done":
+            continue
+        if max(o.get("since") or 0 for o in mine) < first:
+            continue                              # done before the loop began: marked by the letters of its day
+        oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config),
+                              extra={"kind": "built"})
+        out.append((keeper, "built order %s: %s" % (oid, tid)))
+    return out
+
+
 def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None):
     """One pass over every list-working agent. -> [(stem, what)]. send(stem, keys) types a line into the session;
     running(stem) says whether its session is up (a session that is down starts clear at its next start); start(stem,
@@ -281,6 +315,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     first = state.setdefault("first_run", now)
     out.extend(mail_orders(config, rec, now, first))
     out.extend(question_orders(config, rec, now))
+    out.extend(vault_orders(config, rec, now, first))
     for e in idles:
         stem = e.get("id")
         if stem in config.agents and config.agents[stem]["type"] in LIST_TYPES:

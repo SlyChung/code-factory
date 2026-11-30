@@ -823,7 +823,9 @@ def request_run(config, f, who, now):
         raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order" % (
             oid, o["status"], o.get("agent")))
     m = ORDER_RE.match(oid)
+    letter = os.path.basename(o["letter"]) if o.get("kind") == "issue" and o.get("letter") else None
     fields = [("task", o.get("task")), ("wo", m.group(1) if m else "none"), ("from", who),
+              ("letter", letter),            # v19.2 (K9): the millwright's names the issues letter its order came from
               ("purpose", f["--why"]), ("cwd", f["--cwd"]), ("user", f["--user"]), ("changes", f["--changes"]),
               ("undo", f["--undo"]), ("batch", f["--batch"])]
     fields += [(k[2:], f[k]) for k in RUN_FORM_OPTIONAL if f.get(k)]
@@ -849,7 +851,7 @@ def request_run(config, f, who, now):
     try:
         fleetruns.parse_bytes(config, name, raw, writing=True)
     except fleetruns.Invalid as e:
-        raise Refused("run: the console would refuse it: %s. %s" % (e.reason(), e.fix))
+        raise Refused("run: the console would refuse it: %s" % e.reason())
     rid = name[:-3]
 
     def make(rec):
@@ -892,7 +894,8 @@ def report_done(vault, oid, commit, tests, who, now):
         if missing:
             raise Refused("done: a test for each requirement %s covers: %s missing" % (
                 oid, ", ".join("--test %s=<test>" % r for r in missing)))
-        _move(o, "reported", "done", now)
+        # v19.2 (K9): a `built` order (the vault marks a done task's sections built) is done on its form: no ruling
+        _move(o, "done" if o.get("kind") == "built" else "reported", "done", now)
         o["report"] = {"commit": commit, "tests": dict(tests or {}), "at": now, "by": who}
     _order_change(vault, oid, who, now, "done", apply)
 
@@ -999,7 +1002,9 @@ def settle(vault, now, who="kit"):
 # ---------------------------------------------------------------- K2: what the kit works out
 
 def task_orders(rec, task):
-    return [o for o in rec.orders.values() if o.get("task") == task and o.get("status") != "withdrawn"]
+    """The task's work orders; a `built` order (the vault's, after the task is done, v19.2 K9) is not one of them."""
+    return [o for o in rec.orders.values() if o.get("task") == task and o.get("status") != "withdrawn"
+            and o.get("kind") != "built"]
 
 
 def rollup(rec, task):

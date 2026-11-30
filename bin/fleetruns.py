@@ -98,7 +98,7 @@ class Invalid(Exception):
         return "invalid: %s. %s" % (str(self).rstrip("."), self.fix)
 
 
-TEMPLATE = "mail/templates/run-request.md"
+TEMPLATE = "the request `factory board run` writes (method/the-loop.md)"    # v19.2 (K7): the template is retired
 
 
 def refile(named, fields):

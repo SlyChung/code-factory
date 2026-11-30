@@ -64,6 +64,22 @@ class Millwright(Lists):
         self.run_pass(NOW + 3 * MIN)
         self.assertEqual(self.clears("wright"), ["/clear"])
 
+    def test_its_run_request_names_the_issues_letter_its_order_came_from(self):
+        self.issue("2026-11-30-builders-hook-refuses-a-pick.md")
+        self.run_pass()
+        [o] = self.orders_of("wright", "issue")
+        self.run_board("pick", o["id"], where="millwright")
+        r = self.run_board("run", o["id"], "--command", "ls -la", "--why", "read back the hook", "--where", "reproduced",
+                           "--cwd", self.root, "--user", "root", "--changes", "nothing", "--undo", "none",
+                           "--batch", "fix", where="millwright")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        queue = os.path.join(self.root, "mail", "runs")
+        [name] = [n for n in os.listdir(queue) if n.endswith(".md")]
+        import fleetruns
+        f = fleetruns.parse(self.config(), os.path.join(queue, name))["fields"]
+        self.assertEqual((f["letter"], f["batch"], f.get("task")),
+                         ("2026-11-30-builders-hook-refuses-a-pick.md", "fix", None))
+
     def test_done_is_refused_on_a_mail_or_issue_order(self):
         self.issue("2026-11-30-builders-hook-refuses-a-pick.md")
         self.run_pass()
@@ -105,7 +121,66 @@ class Answers(Lists):
         self.board.answer(self.vault, qid, "The owner's.", "owner", NOW)       # the owner answers any
 
 
-for _cls in (Millwright, Answers):                # L.Loop's own tests run in their own file
+class VaultOrders(Lists):
+    """K9, with K7's mark-built letter retired: the vault's work is on its list too. A `component: vault` chore of the
+    working goal, open, with no order, is one order on the vault's list, ruled by the inspector like any other; a task
+    worked out done (its last order done since the loop began) is one `built` order on the vault's list, telling it to
+    mark the sections built, which its done form closes with no ruling. Neither counts in its task's state."""
+
+    def chore(self, tid="clock-t9"):
+        self.board.add_task(self.vault, tid, "clock-g1", "Mark the store", "keeper", NOW, component="vault",
+                            kind="chore")
+        self.board.add_requirement(self.vault, tid, "The store page says built.", "keeper", NOW)
+        self.board.change(self.vault, tid, {"state": "open"}, who="keeper", now=NOW)
+        return tid
+
+    def finish_the_task(self, now=NOW):
+        """Every order of clock-t2 (two pairs, tests then code), reported and confirmed: the task is worked out done."""
+        b = self.board
+        for _ in range(4):
+            b.settle(self.vault, now)
+            rec = b.load(self.vault)
+            for oid, o in sorted(rec.orders.items()):
+                if o.get("task") != "clock-t2" or o["status"] not in ("open", "picked"):
+                    continue
+                if o["status"] == "open":
+                    b.pick(self.vault, oid, who="builders", now=now)
+                b.report_done(self.vault, oid, "abc1234", {r: "test_one" for r in o.get("covers") or []}, "builders",
+                              now)
+                b.rule(self.vault, oid, "confirm", None, "inspector", now)
+        self.assertEqual(b.task_state(b.load(self.vault), "clock-t2"), "done")
+
+    def test_a_vault_chore_is_one_order_on_the_vault_s_list(self):
+        tid = self.chore()
+        self.run_pass()
+        self.run_pass(NOW + MIN)
+        orders = [o for o in self.board.load(self.vault).orders.values() if o.get("task") == tid]
+        self.assertEqual([o["agent"] for o in orders], ["keeper"])
+        self.assertEqual(orders[0]["covers"], ["%s-r1" % tid])
+
+    def test_a_task_done_is_one_built_order_closed_by_the_vault_s_done_form(self):
+        self.run_pass(NOW - MIN)                                   # the loop's first run
+        self.finish_the_task()
+        self.run_pass(NOW + MIN)
+        rec = self.board.load(self.vault)
+        built = [o for o in rec.orders.values() if o.get("kind") == "built"]
+        self.assertEqual([(o["agent"], o["task"]) for o in built], [("keeper", "clock-t2")])
+        self.assertEqual(self.board.task_state(rec, "clock-t2"), "done", "the built order does not count")
+        self.run_pass(NOW + 2 * MIN)
+        self.assertEqual(len([o for o in self.board.load(self.vault).orders.values() if o.get("kind") == "built"]), 1)
+        b = built[0]["id"]
+        self.assertEqual(self.run_board("pick", b, where="vault").returncode, 0)
+        r = self.run_board("done", b, "--commit", "def5678", where="vault")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.board.load(self.vault).orders[b]["status"], "done", "no ruling")
+
+    def test_a_task_done_before_the_loop_began_gets_none(self):
+        self.finish_the_task()
+        self.run_pass(NOW + 10 * MIN)                              # the first run, after the task was done
+        self.assertEqual([o for o in self.board.load(self.vault).orders.values() if o.get("kind") == "built"], [])
+
+
+for _cls in (Millwright, Answers, VaultOrders):                # L.Loop's own tests run in their own file
     for _name in dir(L.Loop):
         if _name.startswith("test_") and _name not in _cls.__dict__:
             setattr(_cls, _name, None)
