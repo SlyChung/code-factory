@@ -61,6 +61,26 @@ class OnTheRecord(TS.TaskState):
         n = self.claimed()
         self.assertEqual(self.props()[0]["orders"], ["WO-%d" % 1], "one order, in the note's own spelling: %s" % n)
 
+    def test_a_question_naming_the_task_holds_it_and_its_answer_releases_it(self):
+        """v19.2 (K7, K8): a letter carries no status, so a letter naming only the task holds nothing; the task's state
+        is worked out from its order, picked: claimed. A hold is a link filed on an order (test_v19_2_told)."""
+        self.claimed()
+        self.put("keeper", "2026-11-13-builders-clock-t2-which-branch.md",
+                 [("From", "builders"), ("To", "keeper"), ("Asking for", "a decision"), ("Task", "clock-t2")],
+                 "Which branch?\n")
+        self.floor_pass()
+        self.assertEqual(self.props()[0]["state"], "claimed")
+
+    def test_done_not_accepted_reopens_it_with_the_verdict_linked(self):
+        """v19.2 (K5, K7): the verdict letter is retired; the inspector denies on the board, which returns the order to
+        its trade (reported -> picked), and the task is worked out claimed (test_v19_2_loop, test_v19_2_two_orders)."""
+        n = self.proposed()
+        import board
+        board.rule(self.vault, n, "deny", "the code does not prove r1", who="inspector", now=NOW)
+        self.floor_pass()
+        self.assertEqual(self.props()[0]["state"], "claimed")
+        self.assertEqual(board.load(self.vault).orders[n]["notes"], ["the code does not prove r1"])
+
     def test_a_dirty_note_is_left_then_reported_after_the_wait(self):
         """Replaced: a kit write never waits on a vault edit (the brief, K3)."""
         n = self.issue()
@@ -117,7 +137,7 @@ class Orders(TS.TaskState):
         self.floor_pass()
         self.assertEqual(self.record(n)["status"], "done")
         self.assertEqual(self.board.rollup(self.board.load(self.vault), "clock-t2"), "done")
-        self.assertEqual(self.board.disagreements(self.board.load(self.vault)), [])
+        self.assertEqual(self.board.task_state(self.board.load(self.vault), "clock-t2"), "done")   # v19.2 (K8)
 
     def test_a_letter_owed_holds_the_order_on_a_question_and_its_answer_frees_it(self):
         n = self.issue()
@@ -153,7 +173,7 @@ class Orders(TS.TaskState):
         self.floor_pass()
         import floor
         h = floor.health(self.config(), NOW + 3600)
-        self.assertEqual(h["board"], {"disagreements": [], "for_owner": []})
+        self.assertEqual(h["board"], {"for_owner": []})            # v19.2 (K8): the disagreements count went
         self.put("keeper", "2026-11-13-builders-clock-t2-%s-which-branch.md" % n,
                  [("From", "builders"), ("To", "keeper"), ("Asking for", "a decision"), ("Task", "clock-t2")], "Which?\n")
         self.floor_pass()
@@ -161,9 +181,6 @@ class Orders(TS.TaskState):
         h = floor.health(self.config(), held_at + 30 * 3600)
         self.assertEqual([o["order"] for o in h["held"]], [n], "held, read from the record (orders.json keeps none)")
         self.assertEqual([(o["order"], o["why"]) for o in h["board"]["for_owner"]], [(n, "held 30 h")])
-        self.board.change(self.vault, "clock-t2", {"state": "done"}, who="kit", now=NOW)      # kept done, orders not
-        h = floor.health(self.config(), held_at + 3600)
-        self.assertEqual(h["board"]["disagreements"], [{"task": "clock-t2", "kept": "done", "worked_out": "not done"}])
 
 for _name in dir(TS.TaskState):     # Orders adds only its own rows; OnTheRecord runs the task states again
     if _name.startswith("test_") and _name not in Orders.__dict__:

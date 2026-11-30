@@ -167,8 +167,9 @@ def waits_on(config, order):
     return order["trade"]
 
 
-def issue(config, task, trade, now=None):
-    """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'."""
+def issue(config, task, trade, now=None, extra=None):
+    """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'. extra: the board's own
+    fields of the order from its start (v19.2: kind, after, covers, phase)."""
     if trade not in config.agents or config.agents[trade]["type"] != "trade":
         raise Refused("%s is not a trade of this factory" % trade)
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+", task or ""):
@@ -181,6 +182,7 @@ def issue(config, task, trade, now=None):
         order = {"number": number, "task": task, "trade": trade, "stage": ISSUED, "commits": {}, "issued_at": now,
                  "moved_at": now, "rejections": 0, "verdicts": [], "letter": None}
         order["waits_on"] = waits_on(config, order)
+        order.update(extra or {})
         data["orders"][number] = order
         data["next"] = n + 1
     log(config, {"kind": "issue", "order": number, "task": task, "trade": trade})
@@ -563,6 +565,9 @@ def floor_pass(config, now, poke=None):
     except Exception:
         pass
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
+    if b:                                       # v19.2 (K8): a task with orders, and a goal, at its worked-out state
+        for c in b.derive(config.vault_dir, now):
+            out.append((c["id"], c["worked_out"]))
     clear_findings(config)                                            # #35 (item 10): until the cause is gone
     return out
 
@@ -1211,7 +1216,7 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
             try:
                 rec = board.load(vault)
                 recorded = board.floor_orders(vault)
-                board_doc = {"disagreements": board.disagreements(rec), "for_owner": board.for_owner(rec, now, held_limit)}
+                board_doc = {"for_owner": board.for_owner(rec, now, held_limit)}       # v19.2 (K8): no count
             except (board.Unreadable, OSError) as problem:
                 recorded, board_doc = {}, {"unreadable": str(problem)[:300]}
     stuck = [{"order": n, "task": o.get("task"), "stage": o["stage"], "waits_on": o["waits_on"], "since": iso(o["moved_at"]),
@@ -1340,7 +1345,7 @@ def record_write(config, w, now):
     edit). Raises board.Refused or OSError when it cannot be written; the change then stays queued."""
     import board
     fields = {}
-    if w.get("state"):
+    if w.get("state") and not board.task_orders(board.load(config.vault_dir), w["task"]):   # v19.2 (K8): else worked out
         fields["state"] = w["state"]
     if w.get("orders") is not None:
         fields["orders"] = list(w["orders"])

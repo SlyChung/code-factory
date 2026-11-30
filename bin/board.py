@@ -450,7 +450,7 @@ def _notes_of(kind, item):
     return {}
 
 
-def change(vault, nid, fields, who, now, why=None):
+def change(vault, nid, fields, who, now, why=None, _derived=False):
     """Set named fields of one item: checked, written with its rendered note and a log line, committed alone.
     fields: front-matter fields of a goal or task ({"rank": "3"}; "log": a line for the note's log), or an order's,
     a question's, a run request's, a gap's or a phase's own fields. -> the item as written."""
@@ -460,6 +460,13 @@ def change(vault, nid, fields, who, now, why=None):
         if item is None:
             raise Refused("%s is no part of the board: `factory board show <id>` names what is" % nid)
         item = json.loads(json.dumps(item))
+        if kind in ("tasks", "goals") and "state" in fields and not _derived:     # v19.2 (K8)
+            if kind == "tasks" and task_orders(rec, nid):
+                raise Refused("state: %s's state is worked out from its orders; nobody sets it" % nid)
+            if kind == "goals" and (item["front"].get("state"), fields["state"]) not in (
+                    ("planned", "working"), ("ready for review", "accomplished"), ("working", "accomplished")):
+                raise Refused("state: a goal opens by its readiness review (planned to working) and is signed off "
+                              "(accomplished); between, the kit works it out from its tasks")
         if kind in ("tasks", "goals"):
             check_fields(rec, kind, item, fields)
             for key, value in fields.items():
@@ -781,7 +788,13 @@ def report_done(vault, oid, commit, tests, who, now):
     def apply(rec, o):
         if not re.fullmatch(r"[0-9a-f]{7,40}", commit or ""):
             raise Refused("done: %r is no commit's hash (7 to 40 hex digits)" % commit)
-        missing = [r for r in o.get("covers") or [] if not (tests or {}).get(r)]
+        code_stage = o.get("kind") == "code" or (o.get("kind") == "one" and o.get("phase") == "code")
+        frozen = (o.get("frozen") or {}).get("tests") or {}
+        moved = sorted(r for r, t in (tests or {}).items() if frozen.get(r) not in (None, t))
+        if moved:
+            raise Refused("done: %s's tests are frozen (%s); the code order names the commit they pass at, never other "
+                          "tests: %s" % (oid, ", ".join("%s=%s" % kv for kv in sorted(frozen.items())), ", ".join(moved)))
+        missing = [] if code_stage else [r for r in o.get("covers") or [] if not (tests or {}).get(r)]
         if missing:
             raise Refused("done: a test for each requirement %s covers: %s missing" % (
                 oid, ", ".join("--test %s=<test>" % r for r in missing)))
@@ -805,9 +818,20 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
                 warnings.append("the notes are %d words, over board.denial_note_words (%d): accepted" % (words, note_words))
             _move(o, "open" if reopen else "picked", "rule", now)       # reopen: its session was cleared (K5)
             o.setdefault("notes", []).append(notes.strip())
+        elif o.get("kind") == "one" and o.get("phase", "tests") == "tests":     # v19.2 (K4): tests accepted, code next
+            _move(o, "picked", "rule", now)
+            o["phase"], o["frozen"] = "code", {"commit": o["report"]["commit"], "tests": o["report"].get("tests", {})}
         else:
             _move(o, "done", "rule", now)
         o.setdefault("rulings", []).append({"verdict": verdict, "by": who, "at": now})
+        extra = []
+        if verdict == "confirm" and o.get("kind") == "tests":                  # the tests freeze onto the code order
+            for c in rec.orders.values():
+                if c.get("kind") == "code" and oid in (c.get("after") or []):
+                    c = json.loads(json.dumps(c))
+                    c["frozen"] = {"commit": o["report"]["commit"], "tests": o["report"].get("tests", {})}
+                    extra.append(("orders", c))
+        return extra
     _order_change(vault, oid, who, now, "rule " + str(verdict), apply)
     return warnings
 
@@ -906,18 +930,57 @@ def _goal_of(task):
         return None
 
 
-def disagreements(rec):
-    """Tasks with at least one order whose kept state and worked-out state differ (the owner's call: a task with no
-    orders is never one). -> [{"task", "kept", "worked_out"}]"""
-    out = []
-    for tid, t in sorted(rec.tasks.items()):
-        worked = rollup(rec, tid)
-        if worked is None:
-            continue
-        kept = t["front"].get("state")
-        if (worked == "done") != (kept == "done"):
-            out.append({"task": tid, "kept": kept, "worked_out": worked})
-    return out
+def task_state(rec, task):
+    """v19.2 (K8): a task's state worked out from its orders, or None for a task with none (it keeps its own)."""
+    statuses = [o["status"] for o in task_orders(rec, task)]
+    if not statuses:
+        return None
+    s = set(statuses)
+    if s == {"done"}:
+        return "done"
+    if s <= {"reported", "done"}:
+        return "proposed done"
+    if "picked" in s:
+        return "claimed"
+    if s & {"held", "stuck"}:
+        return "held"
+    if "reported" in s:
+        return "claimed"
+    return "open"
+
+
+def goal_state(rec, goal):
+    """v19.2 (K8): between its opening (the vault's readiness review) and its sign-off (the owner's), a goal is
+    working until its last task is done, then ready for review. None outside those two states."""
+    g = rec.goals.get(goal)
+    if not g or g["front"].get("state") not in ("working", "ready for review"):
+        return None
+    tasks = [t for t in rec.tasks.values() if _goal_of(t) == goal]
+    done = tasks and all((task_state(rec, t["id"]) or t["front"].get("state")) == "done" for t in tasks)
+    return "ready for review" if done else "working"
+
+
+def derive(vault, now, dry=False, who="kit"):
+    """v19.2 (K8): every task with orders, and every goal between opening and sign-off, set to its worked-out state.
+    -> [{"id", "kind", "kept", "worked_out"}], each change (dry: listed, nothing written)."""
+    rec = load(vault)
+    changes = []
+    for tid in sorted(rec.tasks):
+        worked = task_state(rec, tid)
+        kept = rec.tasks[tid]["front"].get("state")
+        if worked and worked != kept:
+            changes.append({"id": tid, "kind": "task", "kept": kept, "worked_out": worked})
+    for gid in sorted(rec.goals):
+        worked = goal_state(rec, gid)
+        kept = rec.goals[gid]["front"].get("state")
+        if worked and worked != kept:
+            changes.append({"id": gid, "kind": "goal", "kept": kept, "worked_out": worked})
+    if not dry:
+        for c in changes:
+            change(vault, c["id"], {"state": c["worked_out"], "log": "%s %s (worked out)" % (
+                datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%m-%d"), c["worked_out"])},
+                who=who, now=now, _derived=True)
+    return changes
 
 
 def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS):
@@ -1370,13 +1433,18 @@ def issue_order(config, task, agent, now, who, after=(), covers=()):
     missing = [c for c in covers if c not in reqs]
     if missing:
         raise Refused("covers: %s not among %s's requirements (%s)" % (", ".join(missing), task, ", ".join(sorted(reqs))))
+    two = config.board.get("tests_and_code", "two") == "two"
     try:
-        number = floor.issue(config, task, agent, now)
+        if two:                      # v19.2 (K4): tests, then code, the second linked after the first
+            tests = floor.issue(config, task, agent, now, extra={"kind": "tests", "after": list(after),
+                                                                 "covers": list(covers)})
+            code = floor.issue(config, task, agent, now, extra={"kind": "code", "after": [tests],
+                                                                "covers": list(covers)})
+            return "%s %s" % (tests, code)
+        return floor.issue(config, task, agent, now, extra={"kind": "one", "phase": "tests", "after": list(after),
+                                                            "covers": list(covers)})
     except floor.Refused as problem:
         raise Refused(str(problem))
-    if after or covers:
-        change(vault, number, {"after": list(after), "covers": list(covers)}, who, now)
-    return number
 
 
 def ready_gate(config, nid, state):
@@ -1552,8 +1620,8 @@ def sync_order(rec, o, now):
     if want == "withdrawn":
         o["status"], o["since"] = "withdrawn", now
         return made
-    if o.get("held") and want in ("picked", "open"):
-        want = "held"
+    if (o.get("held") and want in ("picked", "open")) or (want == "open" and unresolved(rec, o)):
+        want = "held"                     # a hold, or (v19.2) an order it comes after not done yet
     route = _path(o["status"], want)
     if route is None:                     # no move of the table leads there: say so in the order, never guess
         o.setdefault("moves", []).append({"to": want, "at": now, "by": "kit", "refused": "no move from %s" % o["status"]})

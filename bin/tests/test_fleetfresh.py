@@ -10,6 +10,10 @@ bin/fleetfresh.py, `factory fresh`). An owner-side watcher, never the agent and 
   Who      every trade by default; a core agent only when fresh.agents names it
   Dry run  --once --dry-run prints what it would do and changes nothing
 
+v19.2 (K6): a type that works from its job list (a trade, the inspector, the vault, the millwright) is no longer
+restarted: the kit clears its session at each order's end. The pass's mechanics are tested on the standing orchestrator,
+the one type it still restarts, on its own numbers (idle 15 minutes, over 120,000).
+
     python3 -m unittest discover -s bin/tests -p 'test_fleetfresh.py'
 """
 import json
@@ -24,6 +28,7 @@ BIN = os.path.dirname(HERE)
 sys.path[:0] = [BIN, os.path.join(os.path.dirname(BIN), "hooks")]
 
 NOW = 1_800_000_000.0
+LISTED = "not: it works from its job list, and the kit clears its session at each order's end"   # v19.2 (K6)
 CONFIG = """[project]
 name = "Toyworks"
 root = "{root}"
@@ -61,7 +66,8 @@ class Fresh(unittest.TestCase):
     def setUp(self):
         self.root = os.path.realpath(tempfile.mkdtemp(prefix="fleet-fresh-"))
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
-        for d in ("vault", "orchestrator", "builders", "readers", "mail/builders", "mail/readers", "mail/runs/running"):
+        for d in ("vault", "orchestrator", "builders", "readers", "mail/builders", "mail/readers", "mail/orchestrator",
+                  "mail/runs/running"):
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
         self.write_config()
         self.said, self.restarted, self.notes, self.down = [], [], {}, set()
@@ -124,24 +130,38 @@ class Fresh(unittest.TestCase):
 
 
 class Conditions(Fresh):
+    # v19.2 (K6): a trade works from its job list and is no longer restarted, so the pass's mechanics are tested on the
+    # orchestrator, standing (on demand the floor pass stops it), on its own numbers: idle over 15 minutes, over 120,000
+    def setUp(self):
+        super().setUp()
+        self.standing()
+
+    def due(self, ctx=184000, idle_minutes=20, **kw):
+        """An orchestrator's lane, idle and large enough on its own numbers."""
+        return self.lane(ctx=ctx, idle_minutes=idle_minutes, **kw)
+
     def test_idle_large_and_clear_restarts_after_the_note(self):
+        # v19.2 (K6): the orchestrator, not a trade; the trade on the same lane is not restarted
         import fleetfresh
-        out = self.run_pass({"builders": self.lane(ctx=184000)})
-        self.assertEqual(self.said, [("builders", fleetfresh.LINE % 150)])
-        self.assertEqual(self.restarted, ["builders"])
-        self.assertEqual(dict(out)["builders"], "restarted")
+        out = self.run_pass({"orchestrator": self.due(), "builders": self.due()})
+        self.assertEqual(self.said, [("orchestrator", fleetfresh.LINE % 150)])
+        self.assertEqual(self.restarted, ["orchestrator"])
+        self.assertEqual(dict(out)["orchestrator"], "restarted")
+        self.assertEqual(dict(out)["builders"], LISTED)
+        self.assertEqual(len(self.log()), 1)
         entry = self.log()[0]
-        self.assertEqual((entry["agent"], entry["context_before"], entry["outcome"]), ("builders", 184000, "restarted"))
+        self.assertEqual((entry["agent"], entry["context_before"], entry["outcome"]), ("orchestrator", 184000, "restarted"))
         self.assertGreater(entry["note_words"], 0)
         self.assertEqual(entry["t"], NOW)
 
     def test_each_condition_alone_blocks_a_restart(self):
+        # v19.2 (K6): on the orchestrator; on a trade every case was "not:" whatever the condition
         cases = {
-            "busy": ({"builders": self.lane(idle_minutes=2)}, None),
-            "small": ({"builders": self.lane(ctx=60000)}, None),
-            "letter": ({"builders": self.lane()}, lambda: self.letter("builders")),
-            "subagent": ({"builders": self.lane(subs=1)}, None),
-            "request": ({"builders": self.lane()}, lambda: self.running("builders")),
+            "busy": ({"orchestrator": self.due(idle_minutes=2)}, None),
+            "small": ({"orchestrator": self.due(ctx=60000)}, None),
+            "letter": ({"orchestrator": self.due()}, lambda: self.letter("orchestrator")),
+            "subagent": ({"orchestrator": self.due(subs=1)}, None),
+            "request": ({"orchestrator": self.due()}, lambda: self.running("orchestrator")),
         }
         for name, (lanes, setup) in cases.items():
             with self.subTest(blocked_by=name):
@@ -150,51 +170,65 @@ class Conditions(Fresh):
                     setup()
                 out = dict(self.run_pass(lanes))
                 self.assertEqual((self.said, self.restarted), ([], []), name)
-                self.assertTrue(out["builders"].startswith("not:"), out)
+                self.assertTrue(out["orchestrator"].startswith("not:"), out)
+                self.assertNotEqual(out["orchestrator"], LISTED, name)
 
     def test_a_letter_arriving_between_the_note_and_the_restart_cancels_it(self):
-        out = dict(self.run_pass({"builders": self.lane()}, on_note=lambda: self.letter("builders")))
+        # v19.2 (K6): on the orchestrator, which the pass still restarts
+        out = dict(self.run_pass({"orchestrator": self.due()}, on_note=lambda: self.letter("orchestrator")))
         self.assertEqual(self.restarted, [])
-        self.assertEqual(out["builders"], "cancelled: a letter arrived")
+        self.assertEqual(out["orchestrator"], "cancelled: a letter arrived")
         import fleetfresh
-        self.assertTrue(os.path.exists(fleetfresh.note_path(self.config(), "builders")), "the note stays for next time")
+        self.assertTrue(os.path.exists(fleetfresh.note_path(self.config(), "orchestrator")), "the note stays for next time")
 
     def test_a_note_that_never_changes_times_out_with_no_restart_and_is_logged(self):
-        out = dict(self.run_pass({"builders": self.lane()}, write_note=False))
+        # v19.2 (K6): on the orchestrator, which the pass still restarts
+        out = dict(self.run_pass({"orchestrator": self.due()}, write_note=False))
         self.assertEqual(self.restarted, [])
-        self.assertEqual(out["builders"], "timed out: no handoff note")
+        self.assertEqual(out["orchestrator"], "timed out: no handoff note")
         self.assertEqual(self.log()[0]["outcome"], "timed out: no handoff note")
 
     def test_dry_run_changes_nothing(self):
-        out = dict(self.run_pass({"builders": self.lane()}, dry_run=True))
+        # v19.2 (K6): on the orchestrator; 130,000 is over its 120,000 (a trade's 120,000 lane was over 80,000)
+        out = dict(self.run_pass({"orchestrator": self.due(ctx=130000)}, dry_run=True))
         self.assertEqual((self.said, self.restarted, self.log()), ([], [], []))
-        self.assertEqual(out["builders"], "would restart (context 120k)")
+        self.assertEqual(out["orchestrator"], "would restart (context 130k)")
 
     def test_the_core_agents_on_their_own_numbers_and_fresh_agents_still_names_them(self):
         # v17.8 (K2) changed this test: left out, fresh.agents covers the vault and the orchestrator too, on their own
         # numbers (15 minutes, 120,000): this lane (120,000, idle 10 minutes) is neither large nor idle enough for them
+        # v19.2 (K6): the vault works from its job list and is never restarted, even when fresh.agents names it; the
+        # orchestrator is the one core agent the pass restarts, still on its own numbers
         lanes = {"orchestrator": self.lane(), "keeper": self.lane(), "builders": self.lane(ctx=10)}
-        self.run_pass(lanes)
+        out = dict(self.run_pass(lanes))
         self.assertEqual(self.restarted, [])
+        self.assertTrue(out["orchestrator"].startswith("not: busy"), out["orchestrator"])   # 10 minutes: under its 15
         lanes = {"orchestrator": self.lane(ctx=130000, idle_minutes=20), "keeper": self.lane(ctx=130000, idle_minutes=20)}
-        self.run_pass(lanes)
-        self.assertEqual(self.restarted, ["keeper"], "v18.2 (K7): an on-demand orchestrator is the floor pass's")
-        self.restarted = []
+        self.write_config()                   # on demand, as by default
+        out = dict(self.run_pass(lanes))
+        self.assertEqual(self.restarted, [], "v18.2 (K7): an on-demand orchestrator is the floor pass's")
+        self.assertEqual(out["keeper"], LISTED)
         self.standing()                       # v18.2 (K7): standing, it is restarted as before
         self.run_pass(lanes)
-        self.assertEqual(self.restarted, ["keeper", "orchestrator"])
+        self.assertEqual(self.restarted, ["orchestrator"])
         self.restarted = []
         self.write_config('\n[fresh]\nagents = ["orchestrator"]\n')
         self.standing()
         self.run_pass(lanes)
         self.assertEqual(self.restarted, ["orchestrator"])
+        self.restarted = []
+        self.write_config('\n[fresh]\nagents = ["keeper"]\n')
+        self.standing()
+        out = dict(self.run_pass(lanes))
+        self.assertEqual((self.restarted, out), ([], {"keeper": LISTED}), "named, the vault is still not restarted")
 
     def test_a_session_that_is_not_running_is_left_alone(self):
-        # after `factory down` the history still holds each trade's last lane, idle and large
-        self.down = {"builders"}
-        out = dict(self.run_pass({"builders": self.lane()}))
+        # after `factory down` the history still holds each agent's last lane, idle and large
+        # v19.2 (K6): on the orchestrator, which the pass still restarts
+        self.down = {"orchestrator"}
+        out = dict(self.run_pass({"orchestrator": self.due()}))
         self.assertEqual((self.said, self.restarted), ([], []))
-        self.assertEqual(out["builders"], "not: its session is not running")
+        self.assertEqual(out["orchestrator"], "not: its session is not running")
 
     def test_off_does_nothing(self):
         self.write_config('\n[fresh]\nenabled = false\n')

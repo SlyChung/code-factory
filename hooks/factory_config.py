@@ -184,6 +184,7 @@ DEFAULTS = {
         "denial_note_words": 150,
         "where_stopped_words": 150,          # v19.2 (K2): a form's "where it stopped" past this warns and is accepted
         "verdict_wait_minutes": 30,          # v19.2 (K5): how long a reporter's session waits for the verdict
+        "tests_and_code": "two",             # v19.2 (K4): two linked orders per trade's piece; "one": one order, two phases
         "may": {
             "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap"],
             "orchestrator": ["add order"],
@@ -531,6 +532,8 @@ class Config:
         for key, lo, hi in (("threshold", 1000, CONTEXT_MAX), ("idle_minutes", 1, 1440)):
             if type(f.get(key)) is not int or not lo <= f[key] <= hi:
                 raise ConfigError("%s: fresh.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
+        f_given = data.get("fresh") or {}
+        self.fresh_given = dict(f_given) if isinstance(f_given, dict) else {}   # v19.2 (K6): what the file sets
         self.fresh_types = {}
         for kind, base in FRESH_TYPES.items():
             own = dict(base, **({"idle_minutes": f["idle_minutes"], "threshold": f["threshold"]} if kind == "trade" else {}))
@@ -560,6 +563,8 @@ class Config:
             v = self.board.get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))
+        if self.board.get("tests_and_code") not in ("two", "one"):
+            raise ConfigError('%s: board.tests_and_code is "two" (a tests order, then a code order) or "one"' % self.path)
         may = dict(DEFAULTS["board"]["may"])
         given = (data.get("board") or {}).get("may") or {}
         if not isinstance(given, dict):

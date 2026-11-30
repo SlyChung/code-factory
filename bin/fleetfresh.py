@@ -248,7 +248,11 @@ def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wa
     running = running or (lambda stem: is_running(config, stem))
     out = []
     on_demand = config.on_demand()
+    import theloop
     for stem in agents(config):
+        if config.agents[stem]["type"] in theloop.LIST_TYPES:   # v19.2 (K6): cleared by the kit at every order's end
+            out.append((stem, "not: it works from its job list, and the kit clears its session at each order's end"))
+            continue
         if stem in on_demand:                # v18.2 (K7): started fresh per task; stopped by the floor pass, never restarted
             out.append((stem, "not: on demand, no handoff note: the floor pass stops it"))
             continue

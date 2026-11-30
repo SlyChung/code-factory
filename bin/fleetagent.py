@@ -128,7 +128,8 @@ def settings_json(config, stem, kind, values):
     factory.toml sets it: `idleCompaction` and the env's CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS. Unset, neither is
     written, and Claude Code's own default applies."""
     data = fill_json(template(kind, "settings.template.json"), values)
-    idle = config.idle_compaction_for(stem, kind)
+    import theloop
+    idle = {} if kind in theloop.LIST_TYPES else config.idle_compaction_for(stem, kind)   # v19.2 (K6): ignored
     if "enabled" in idle:
         data["idleCompaction"] = idle["enabled"]
     if "min_tokens" in idle:

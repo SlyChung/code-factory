@@ -111,21 +111,31 @@ class IdleCompaction(Fixture):
                 self.assertNotIn("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", d.get("env", {}))
 
     def test_by_type_and_by_agent(self):
+        # v19.2 (K6): the vault, a trade and the inspector work from their job lists: their tables are read and ignored,
+        # nothing rendered. The orchestrator renders its own table, and its type's
         self.write_toml('\n[idle_compaction.vault]\nenabled = false\n\n[idle_compaction.trade]\nmin_tokens = 150000\n'
                         '\n[agents.orchestrator]\ntype = "orchestrator"\nidle_compaction = { enabled = true, min_tokens = 300000 }\n')
         vault, trade, orch, insp = (self.desired(k) for k in ("vault", "trade", "orchestrator", "inspector"))
-        self.assertIs(vault["idleCompaction"], False)
+        self.assertNotIn("idleCompaction", vault)
         self.assertNotIn("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", vault["env"])
         self.assertNotIn("idleCompaction", trade)
-        self.assertEqual(trade["env"]["CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS"], "150000")
+        self.assertNotIn("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", trade.get("env", {}))
         self.assertIs(orch["idleCompaction"], True)
         self.assertEqual(orch["env"]["CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS"], "300000")
         self.assertNotIn("idleCompaction", insp)
+        self.write_toml('\n[idle_compaction.orchestrator]\nmin_tokens = 150000\n')
+        orch = self.desired("orchestrator")
+        self.assertEqual(orch["env"]["CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS"], "150000", "by type")
+        self.assertNotIn("idleCompaction", orch, "enabled unset: not rendered")
 
     def test_an_agent_s_own_wins_over_its_type(self):
+        # v19.2 (K6): on the orchestrator; the vault works from its job list and renders neither its own nor its type's
+        self.write_toml('\n[idle_compaction.orchestrator]\nenabled = false\n'
+                        '\n[agents.orchestrator]\ntype = "orchestrator"\nidle_compaction = { enabled = true }\n')
+        self.assertIs(self.desired("orchestrator")["idleCompaction"], True)
         self.write_toml('\n[idle_compaction.vault]\nenabled = false\n'
                         '\n[agents.vault]\ntype = "vault"\nidle_compaction = { enabled = true }\n')
-        self.assertIs(self.desired("vault")["idleCompaction"], True)
+        self.assertNotIn("idleCompaction", self.desired("vault"))
 
     def test_a_value_under_the_cli_s_minimum_is_refused_with_its_line(self):
         import factory_config
