@@ -23,6 +23,33 @@ SKILLS = {
                                "the inspector refuses. Use when writing a work order's tests."),
 }
 
+# v19.2 (K2): the loop's forms, one skill each, rendered from method/the-loop.md to every type that uses it
+FORMS = {
+    "report-done": ("Report done", "The done form: one board command with the order, the commit and a test for each "
+                                   "requirement. Use when your work on an order is finished."),
+    "report-stuck": ("Report stuck", "The stuck form: where it stopped and why nothing can be named. Use when you "
+                                     "cannot go on and have nothing to wait on."),
+    "ask-a-question": ("Ask a question", "The question form: who answers, the question, where it stopped, your "
+                                         "default. Use when an order needs an answer you do not have."),
+    "file-a-run-request": ("File a run request", "The run-request form: the exact command, why, where it stopped. Use "
+                                                 "when an order needs a command you may not run."),
+    "wait-on-an-order": ("Wait on an order", "The wait form: the order it waits on and where it stopped. Use when an "
+                                             "order needs another order's result first."),
+    "send-mail": ("Send mail", "When a letter is right and what it never carries. Use before writing any letter."),
+    "housekeeping": ("Housekeeping", "Mailbox, repositories, then idle. Use when your job list has nothing open."),
+}
+FORMS_BY_TYPE = {
+    "trade": ("report-done", "report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
+              "housekeeping"),
+    "inspector": ("report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
+                  "housekeeping"),
+    "vault": ("report-done", "report-stuck", "ask-a-question", "wait-on-an-order", "send-mail", "housekeeping"),
+    "millwright": ("report-done", "report-stuck", "ask-a-question", "file-a-run-request", "send-mail", "housekeeping"),
+}
+for _kind, _names in FORMS_BY_TYPE.items():
+    for _name in _names:
+        SKILLS[(_kind, _name)] = ("method/the-loop.md", [FORMS[_name][0]], FORMS[_name][1])
+
 
 def section(text, heading):
     """The body of `## heading` up to the next `## `, stripped."""

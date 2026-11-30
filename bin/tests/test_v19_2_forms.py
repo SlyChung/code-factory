@@ -87,6 +87,27 @@ class Wait(Forms):
         self.assertEqual(o["links"][-1]["id"], self.other)
 
 
+class Ask(Forms):
+    def test_each_field_missing_is_refused_by_name(self):
+        whole = ["--to", "keeper", "--question", "Which clock?", "--where", "the store"]
+        for i in range(0, len(whole), 2):
+            args = whole[:i] + whole[i + 2:]
+            r = self.form("ask", self.wo, *args)
+            self.assertEqual(r.returncode, 2, args)
+            self.assertIn(whole[i], r.stderr)
+        self.assertEqual(self.order()["status"], "picked")
+
+    def test_the_form_whole_with_a_default(self):
+        r = self.form("ask", self.wo, "--to", "keeper", "--question", "Which clock?", "--where", "the store",
+                      "--default", "the one clock")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rec = self.board.load(self.vault)
+        q = rec.questions[rec.orders[self.wo]["links"][-1]["id"]]
+        self.assertEqual((q["asked"], q["to"], q["default"], q["where"]),
+                         ("Which clock?", "keeper", "the one clock", "the store"))
+        self.assertEqual(rec.orders[self.wo]["status"], "held")
+
+
 class WhereStopped(Forms):
     def test_past_the_words_it_warns_and_accepts(self):
         self.write_config('\n[board]\nwhere_stopped_words = 5\n\n[board.may]\ntrade = ["pick", "stuck"]\n')

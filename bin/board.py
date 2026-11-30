@@ -747,14 +747,16 @@ def _link(vault, oid, who, now, what, kind, nid, make=None, where=None):
     return nid
 
 
-def ask(vault, oid, to, text, who, now):
-    """A question filed against a picked order, which it holds: -> the question's number."""
+def ask(vault, oid, to, text, who, now, where=None, default=None):
+    """A question filed against a picked order, which it holds: -> the question's number. where: where the order
+    stopped; default: the asker's own answer, if it has one (v19.2, K2)."""
     if not (text or "").strip():
         raise Refused("ask: the question's text")
     with locked(vault):
         qid = _next(load(vault).questions, QUESTION_RE, "q-")
-    q = {"id": qid, "asked": text.strip(), "by": who, "to": to, "answer": None, "orders": [oid], "at": now}
-    return _link(vault, oid, who, now, "ask", "question", qid, make=lambda rec: ("questions", q))
+    q = {"id": qid, "asked": text.strip(), "by": who, "to": to, "answer": None, "orders": [oid], "at": now,
+         "default": (default or "").strip() or None, "where": (where or "").strip() or None}
+    return _link(vault, oid, who, now, "ask", "question", qid, make=lambda rec: ("questions", q), where=where)
 
 
 def file_run(vault, oid, run, who, now):
@@ -1315,8 +1317,11 @@ def run(argv, config, who, now, out=print):
         where_words(config, f["--where"], out)
         stuck(vault, f["order"], f["--why"], who, now, where=f["--where"])
         out("%s stuck (%s): on the owner's list" % (f["order"], who))
-    elif name == "ask" and len(a) >= 4:
-        out("%s asked; %s held" % (ask(vault, a[1], a[2], " ".join(a[3:]), who, now), a[1]))
+    elif name == "ask" and len(a) >= 2:
+        f = form(a, "ask", ("--to", "--question", "--where"), optional=("--default",))
+        where_words(config, f["--where"], out)
+        out("%s asked; %s held" % (ask(vault, f["order"], f["--to"], f["--question"], who, now, where=f["--where"],
+                                       default=f.get("--default")), f["order"]))
     elif name == "run" and len(a) == 3:
         file_run(vault, a[1], a[2], who, now)
         out("%s held on %s" % (a[1], a[2]))
