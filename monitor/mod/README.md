@@ -21,7 +21,7 @@ independent. Only these events and fields:
 | `context` | `context_pct` 0-100, `tokens.input`, `tokens.output` (session totals); v1.4: `tokens.cache_read` and `tokens.cache_write` (the cache reads and writes, apart: `input` is then the uncached input only; v1.3 folded them into input), and a `context` line after each main-loop request, so the collector can give a request's tokens to the call before it; optional `subagent` (v1.2): that subagent's own usage, never added to the parent's. v1.3: `context_tokens` (the live window's input tokens: `session.measure`'s `context.tokens`), `context_limit` + `context_limit_kind` (`compaction` or `window`, see "Context limit"); `context_pct` is then tokens / limit (capped at 100), and absent while tokens are unknown |
 | `subagent_start` / `subagent_stop` | `subagent` id, `name` (the agent TYPE, e.g. `Explore`); `subagent_start` also carries `task` = the subagent's `description` from `$.agent.list()` (cleaned, <= 80 chars). That description is the only subagent text ever sent |
 | `rate_limit` | (v1.3, stage 4) `window: 'seven_day'`, `pct` (0-100, one decimal), optional `resets_at` (ISO): the account's weekly usage as the engine reports it (`session.measure` / `$.session.usage()` `rateLimits`, the `seven_day` entry only; `five_hour` and spend limits are not sent). Sent when the figure or the reset time changes, and with hello after a refused send |
-| `bye` | none |
+| `bye` | none; also at a `/clear` (v19.2): the cleared session ends, and the next line, under a new id, gets the 409 that sends the new session's hello with `start: true`, its totals from nothing |
 
 Any event (v17.8): `dropped`, the session's count of lines the whitelist refused so far (cumulative, 1 or more). It
 rides the next line that can be sent after a refusal, and every `context` line after it; a session with none never
@@ -135,7 +135,7 @@ Read from the declaration file, `/tmp/claude-1000/bundled-skills/2.1.296/<hash>/
 | hook | fields read | used for |
 | :- | :- | :- |
 | `session.start` | none | init; hello + state are sent at once |
-| `session.end` | `reason` | `bye` (not on `clear`) |
+| `session.end` | `reason` | `bye`; on `clear` (v19.2) a `bye` and a new session id: totals from nothing, a start hello owed |
 | `turn.start` | none | state `working` |
 | `turn.step` | `agentId` of the step; the RESULT's `usage` counts only (a streaming hook that forwards every chunk and the result untouched) | subagent tokens and context; v1.4: the main loop's tokens per request |
 | `turn.complete` | `agentId`, `usage.{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` | state `idle` (main loop); the turn's tokens only when none of its requests was counted from `turn.step` |

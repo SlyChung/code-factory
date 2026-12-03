@@ -51,3 +51,38 @@ test('the whitelist: start is true or absent', () => {
   assert.equal(line({ v: 1, event: 'hello', agent: 'vault', start: 'yes' }).start, undefined);
   assert.equal(line({ v: 1, event: 'hello', agent: 'vault', start: true }).start, true);
 });
+
+// v19.2 addendum (A6, A5): a /clear starts a new session. The old one says bye; the new one has its own id, starts its
+// totals from nothing and owes a start hello, so the collector counts it as a session and its tokens as its own.
+test('a clear ends the session and starts a new one, with its own id, totals from nothing and a start', async () => {
+  const bodies = []; const known = new Set();
+  const h = makeHost({ fetch: async (u, i) => {
+    bodies.push(i.body);
+    const ls = i.body.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    if (ls.some((m) => m.event === 'hello')) ls.forEach((m) => known.add(m.session));
+    return ls.every((m) => known.has(m.session)) ? { ok: true, status: 204 } : { ok: false, status: 409 };
+  } });
+  h.$.clock.after = () => ({ cancel() {} });
+  await h.fire('session.start', EVENTS['session.start']); await settle();
+  await h.fire('turn.start', EVENTS['turn.start']); await settle();
+  await h.fire('turn.complete', EVENTS['turn.complete']); await settle();
+  const lines = () => bodies.join('').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const first = hellos(bodies)[0].session;
+  const before = lines().filter((m) => m.event === 'context' && m.tokens).map((m) => m.tokens.input);
+  assert.ok(before.length && before[before.length - 1] > 0, 'the first session spent something');
+  bodies.length = 0;
+  await h.fire('session.end', { ...EVENTS['session.end'], reason: 'clear' }); await settle();
+  await h.fire('session.start', EVENTS['session.start']); await settle();
+  h.advance(2000);
+  await h.fire('turn.start', EVENTS['turn.start']); await settle();
+  const after = lines();
+  assert.ok(after.some((m) => m.event === 'bye' && m.session === first), 'the old session says bye');
+  const fresh = hellos(bodies).filter((m) => m.session !== first);
+  assert.ok(fresh.length >= 1, 'a hello for a new session');
+  assert.equal(fresh[0].start, true, 'the new session is a start');
+  assert.ok(after.filter((m) => m.session !== first && m.event === 'context' && m.tokens)
+    .every((m) => m.tokens.input === 0 && m.tokens.output === 0), 'its totals start from nothing');
+  await h.fire('turn.complete', EVENTS['turn.complete']); await settle();
+  const later = lines().filter((m) => m.session !== first && m.event === 'context' && m.tokens);
+  assert.ok(later.length && later[later.length - 1].tokens.input <= before[before.length - 1], 'its own spend only');
+});

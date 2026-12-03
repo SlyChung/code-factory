@@ -231,6 +231,14 @@ start; **outside the fleet**, the residual by week. The foot names the weights i
 gains **4 weeks** and **All** at daily bins and the same timeline; the Roadmap's planned and working cards read what the
 phase will cost (an estimate).
 
+**The ledger fault's rows (v19.2).** Before v19.2 the ledger kept one running total per agent, and two sessions of one
+agent reporting in turn added a whole session's total as one minute's use. `factory ledger repair` (a dry run; then
+`--apply`) marks every agent's minute above `monitor.ledger_minute_bound`, with that minute's weights, wake-ups and
+runs; nothing is deleted. Every figure leaves a marked row out (Efficiency, History's weights, the meter's fit, whose
+intervals holding one are dropped, the wake-ups, the figures tools), and the hours that hold one are hatched on every
+timeline, named in `usage` (`incomplete_hours`) and `series` (`incomplete`), and flagged in the export (`marked` in
+`ledger-<day>.csv`, `incomplete` in `base-<day>.csv`). The true use of those minutes is lost; nothing is invented for it.
+
 ## Lanes spans (15 m · 1 h · 6 h · 24 h)
 
 The axis row holds the span control (`SPAN`, four ≥ 44 px buttons with `aria-pressed`, the active one underlined in

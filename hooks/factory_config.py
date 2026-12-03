@@ -128,6 +128,9 @@ DEFAULTS = {
         "token_weights": {"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25},
         "history_retention_days": 0,
         "ledger_retention_days": 0,
+        # v19.2 (A6): the most one session adds to the ledger in a minute, all four kinds of token together; above it a
+        # reading is an anomaly on Health, never added (a gap since the session's last reading earns its minutes)
+        "ledger_minute_bound": 50000000,
         # v15.2 (K4): the Mail screen's Handled button moves the owner's letter to his handled/
         "handled": True,
         # v17.1 (K5): the Mail screen's Reply box, under the same switch: a reply's body is at most this many characters
@@ -429,6 +432,10 @@ class Config:
         if not (days == "never" or (type(days) is int and 1 <= days <= 3650)):
             raise ConfigError('%s: monitor.device_days %r is a whole number of days from 1 to 3650, or "never"'
                               % (self.path, days))
+        bound = self.monitor["ledger_minute_bound"]
+        if not (type(bound) is int and bound >= 1):
+            raise ConfigError("%s: monitor.ledger_minute_bound %r is a whole number of tokens, 1 or more"
+                              % (self.path, bound))
         host = self.monitor["public_host"]
         if host is not None and not (isinstance(host, str) and re.fullmatch(
                 r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+", host)):

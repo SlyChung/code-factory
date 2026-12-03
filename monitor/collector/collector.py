@@ -373,6 +373,11 @@ class App:
                 doc["not_counted"] = self.history.not_counted(self.health.tz) if self.history is not None else []
             except Exception:
                 doc["not_counted"] = []
+            # v19.2 (A6): the readings the ledger did not add (a dip in one session, a minute past the bound)
+            try:
+                doc["ledger_anomalies"] = self.history.anomalies(self.health.tz) if self.history is not None else []
+            except Exception:
+                doc["ledger_anomalies"] = []
             # v17.9 (K1, K2): compactions per agent per day, marked, beside the fresh starts; each agent's idle
             # compaction as its settings render it
             try:
@@ -1134,8 +1139,13 @@ def figures_extra(app, config, clock=time.time):
         return extra
     extra["times"] = lambda: factorytimes.collect(config)
     if getattr(app, "efficiency", None) is not None:
-        extra["usage_hourly"] = lambda: factorytimes.hourly(
-            app.efficiency.usage_events(clock() - factorytimes.SERIES_DAYS * 86400.0), USAGE_BY, digits=1)
+        def usage_hourly():
+            since = clock() - factorytimes.SERIES_DAYS * 86400.0
+            got = factorytimes.hourly(app.efficiency.usage_events(since), USAGE_BY, digits=1)
+            hours = getattr(app.efficiency, "incomplete_hours", None)     # v19.2 (A8): hours holding a marked row
+            got["incomplete"] = hours(since) if hours is not None else []
+            return got
+        extra["usage_hourly"] = usage_hourly
     return extra
 
 
@@ -1382,7 +1392,9 @@ def main(argv=None):
         try:
             history = history_store.HistoryStore(args.history_db or expand_runtime(mon["history_db"]), tz_iso,
                                                  retention_days=retention, ledger_retention_days=ledger_retention,
-                                                 keep_titles=args.history_task_titles, repo=REPO)
+                                                 keep_titles=args.history_task_titles, repo=REPO,
+                                                 minute_bound=mon.get("ledger_minute_bound",
+                                                                      history_store.LEDGER_MINUTE_BOUND))
         except (history_store.HistoryRefused, OSError, history_store.sqlite3.Error) as e:
             sys.exit("cannot open the history database: %s" % e)
     app = App(meter, status_argv=shlex.split(cmd), series_file=args.series_file, static_dir=args.static_dir,

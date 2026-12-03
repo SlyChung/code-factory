@@ -1197,7 +1197,12 @@
     while (host.firstChild) host.removeChild(host.firstChild);
     if (!tl || !window.EfficiencyLogic) return;
     var g = window.EfficiencyLogic.timeline(tl, from, to, now, cur ? cur.offsetMin : 0, host.clientWidth || 0);
-    host.style.height = (g.bands.length || g.ticks.length || g.partial) ? (24 + g.rows * 14) + "px" : "0px";
+    host.style.height = (g.bands.length || g.ticks.length || g.partial || g.gaps.length) ? (24 + g.rows * 14) + "px" : "0px";
+    g.gaps.forEach(function (s) {   // v19.2 (A8): hours whose use was lost, behind everything else
+      var n = el("span", "htl-gap");
+      n.title = s.title; n.style.left = r2(s.left) + "%"; n.style.width = r2(s.width) + "%";
+      host.appendChild(n);
+    });
     g.bands.forEach(function (b, i) {
       var n = el("a", "htl-band" + (i % 2 ? " alt" : ""), b.label);
       n.href = b.href; n.title = b.title;

@@ -146,6 +146,21 @@ export class Controller {
     if (r.sub !== undefined && !this.subs.has(r.sub)) return;   // its row is gone; the collector dropped its calls
     this._emit(M.toolDone(call, r.sub));
   }
+  // v19.2 addendum (A6, A5): a /clear starts a new session. The old one says bye; the new one takes its own id, its
+  // totals start from nothing and it owes a start hello (the next line's 409 sends it), so the collector counts its
+  // tokens as its own and the loop sees the clear take.
+  _newSession() {
+    if (this.transport) this._emit(M.bye());
+    this.sessionId = newSessionId();
+    this.tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    this.noUsage = 0; this.stepSeen = false; this.startup = true;
+    this.pct = undefined; this.ctxTokens = undefined;
+    this.dropped = 0; this.droppedOwed = false;
+    this.subs = new Map(); this.running = new Map();
+    this.tasks.reset(); this.lastTask = null;
+    this.startOwed = true; this.sentStart = false;
+    this._setState('idle');
+  }
   _forgetMain() { for (const [call, r] of this.running) if (r.sub === undefined) this.running.delete(call); }
 
   // Keepalive: a ping about every PING_MS. Primary path is a $.clock.after timer; fallback is a ping
@@ -344,7 +359,7 @@ export class Controller {
         await this._readLimit();
         break;
       case 'session.end':
-        if (d.reason === 'clear') { this.tasks.reset(); this.lastTask = null; this._setState('idle'); break; }
+        if (d.reason === 'clear') { this._newSession(); break; }
         this._emit(M.bye()); this.over = true; break;
       case 'turn.start': this.stepSeen = false; this._setState('working'); break;
       case 'turn.complete':

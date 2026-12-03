@@ -261,6 +261,7 @@ are `<tools_dir>/monitor/figures.json`, both owner files.
 | `token_weights` | `{input=1, output=5, cache_read=0.1, cache_write=1.25}` (v15) | same |
 | `history_retention_days` | 0 (v15: keep everything; a number of days prunes History's tables) | 0 |
 | `ledger_retention_days` | 0 (v15: the ledger is kept; a number of days prunes it) | 0 |
+| `ledger_minute_bound` | 50000000 (v19.2: the most one session adds to the ledger in a minute, the four kinds of token together; a reading above it, times the minutes since that session's last, is an anomaly on Health and is never added; `factory ledger repair` marks the rows written before v19.2 that are above it, one agent's minute) | 50000000 |
 | `handled` | true (v15.2: the Mail screen's Handled button moves the owner's letter to his `handled/`; false answers 403) | true |
 | `reply_max_chars` | 8000 (v17.1: the Mail screen's Reply box, under the same switch as `handled`: a reply's body is at most this many characters; one POST writes it into the sender's mailbox with the mailroom's writer, pokes the sender and, ticked by default, files the letter) | 8000 |
 | `waiting_stale_days` | 7 (v16.1: the Mail screen's waiting graph hides an edge whose oldest letter is older than this many days, behind a "show all" toggle) | 7 |

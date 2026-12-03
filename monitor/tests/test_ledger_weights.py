@@ -93,10 +93,11 @@ class NoUsage(Store):
         got = sum(n for (n,) in self.rows("no_usage"))
         self.assertEqual(got, 5, "each increase, from none")
 
-    def test_a_first_figure_is_a_baseline_and_a_drop_is_a_new_session(self):
+    def test_a_first_figure_is_a_baseline_and_a_drop_adds_nothing(self):
         self.see(0, tokens=toks(0, 0), no_usage=4)        # may predate a collector restart: never counted twice
-        self.see(10, tokens=toks(0, 0), no_usage=1)       # a new session's count
-        self.assertEqual(sum(n for (n,) in self.rows("no_usage")), 1)
+        self.see(10, tokens=toks(0, 0), no_usage=1)       # v19.2 (A6): a dip is never a new session; it adds nothing
+        self.see(20, tokens=toks(0, 0), no_usage=6)       # and counting goes on past the high mark
+        self.assertEqual(sum(n for (n,) in self.rows("no_usage")), 2)
 
     def test_a_day_s_calls_without_tokens_per_agent(self):
         self.see(0, tokens=toks(0, 0))

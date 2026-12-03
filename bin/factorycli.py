@@ -28,7 +28,7 @@ SCRIPTS = {
 # every command `factory` knows; `init` and `help` are answered before a factory is looked for
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
-                                               "poke", "standing", "mailbox", "mcp", "board")
+                                               "poke", "standing", "mailbox", "mcp", "board", "ledger")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -99,6 +99,9 @@ USAGE = """usage: factory <command> [arguments]
                                     open task's letter or a package folder
   monitor devices [--revoke <name|all>]
                                     the monitor's remembered devices; --revoke works with the monitor stopped
+  ledger repair [--apply]           mark the ledger rows the fault before v19.2 wrote (one agent's minute above
+                                    monitor.ledger_minute_bound): kept, and left out of every figure; a dry run unless
+                                    --apply
   help                              this list
 
 Run from the owner's own shell, anywhere inside the project. Exit 0 ok, 2 refused (nothing changed), 1 error."""
@@ -155,6 +158,9 @@ def run(command, argv, prog=None):
     if command == "board":               # v19.1 (K3): the board's record, one command a change; agents run it in their sessions
         import board
         return fleetagent.main(prog or "factory board", board.board_body, argv, agents_run_it=True)
+    if command == "ledger":              # v19.2 addendum (A8): the rows the ledger fault wrote, marked; the owner's
+        import ledgerrepair
+        return fleetagent.main(prog or "factory ledger", ledgerrepair.ledger_body, argv)
     if command == "mcp":                 # the review of #40: the [mcp] table from the old mailroom.json, writes nothing
         import mcpsettings
         return fleetagent.main(prog or "factory mcp", mcpsettings.mcp_body, argv)

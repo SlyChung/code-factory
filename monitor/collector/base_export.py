@@ -3,8 +3,13 @@
   GET /api/ledger?from=YYYY-MM-DD&to=YYYY-MM-DD    the ledger's rows, unweighted, by minute
   GET /api/base?from=YYYY-MM-DD&to=YYYY-MM-DD      base_days, one row per day per measure
 
-and a daily CSV of both, <tools_dir>/monitor/export/ledger-<day>.csv and base-<day>.csv, inside the factory folder,
+and a daily CSV of both, <tools_dir>/monitor/export/ledger-<day>.csv and base-<day>.csv, inside the factory folder
+(v17.9: wakeups-<day>.csv; v19.2, A5: orders-<day>.csv, each order's cost that day and what no order took),
 where a design session reads them through the MCP server's file tools. Counts and names only, as the tables hold.
+
+v19.2 (A8): the ledger's rows the ledger fault wrote, once `factory ledger repair --apply` has marked them, stay in
+/api/ledger and ledger-<day>.csv with `marked` 1, and are left out of every figure (base, wakeups, orders); a day that
+holds one says `incomplete` 1 on each of its base-<day>.csv rows.
 """
 import csv
 import datetime
@@ -13,7 +18,7 @@ from urllib.parse import parse_qs
 
 import history_store
 
-BASE_COLS = ("day", "measure", "n", "backfilled")
+BASE_COLS = ("day", "measure", "n", "backfilled", "incomplete")
 
 
 def _range(query, tz):
@@ -50,7 +55,7 @@ def ledger_doc(store, query, tz):
     except ValueError:
         return 400, {"error": "from and to are YYYY-MM-DD"}
     lo, hi = _bounds(frm, to, tz)
-    return 200, {"columns": list(history_store.HistoryStore.LEDGER_COLS), "rows": store.ledger_rows(lo, hi)}
+    return 200, {"columns": list(history_store.HistoryStore.LEDGER_COLS), "rows": store.ledger_rows(lo, hi, marked=True)}
 
 
 WAKE_COLS = ("day", "agent", "wakeups", "nothing", "nothing_weighted", "day_weighted", "share")
@@ -79,16 +84,43 @@ def wake_rows(store, ledger, day, lo, hi, tz):
     return out
 
 
+ORDER_COLS = ("day", "order", "agent", "type", "model", "sessions", "start_sizes", "picked", "ended", "how",
+              "sessions_on_record", "calls", "input", "output", "cache_read", "cache_write")
+
+
+def order_rows(store, lo, hi, tz):
+    """v19.2 (A5): the day's main-session tokens by order, and one no-order row per agent (order empty): together,
+    the day's ledger for its main sessions. Sessions and start sizes space-separated, times ISO, how as recorded."""
+    if not hasattr(store, "order_day_rows"):
+        return []
+
+    def when(t):
+        return "" if t is None else datetime.datetime.fromtimestamp(t, tz).isoformat(timespec="seconds")
+
+    out = []
+    for r in store.order_day_rows(tz, lo, hi):
+        out.append([r["day"], r["order"], r["agent"], r["type"] or "", r["model"], " ".join(r["sessions"]),
+                    " ".join("" if x is None else str(x) for x in r["start_sizes"]), when(r["picked"]), when(r["ended"]),
+                    r["how"] or "", "" if r["sessions_on_record"] is None else int(r["sessions_on_record"]),
+                    r["calls"], r["input"], r["output"], r["cache_read"], r["cache_write"]])
+    return out
+
+
 def write_csv(store, out_dir, day, tz):
-    """The day's three CSV files (rewritten whole: a later pass that day replaces them); v17.9 (K3): wakeups."""
+    """The day's CSV files (rewritten whole: a later pass that day replaces them); v17.9 (K3): wakeups; v19.2 (A5):
+    orders."""
     os.makedirs(out_dir, exist_ok=True)
     d = datetime.date.fromisoformat(day)
     lo, hi = _bounds(d, d, tz)
     cols = history_store.HistoryStore.LEDGER_COLS
-    ledger = store.ledger_rows(lo, hi)
-    for name, header, rows in (("ledger", cols, [[r[c] for c in cols] for r in ledger]),
-                               ("base", BASE_COLS, [[a, b, _num(c), int(bool(e))] for a, b, c, e in store.base_rows(day, day)]),
-                               ("wakeups", WAKE_COLS, wake_rows(store, ledger, day, lo, hi, tz))):
+    every = store.ledger_rows(lo, hi, marked=True)
+    ledger = [r for r in every if not r.get("marked")]
+    gap = int(any(r.get("marked") for r in every))
+    for name, header, rows in (("ledger", cols, [[r.get(c, 0) for c in cols] for r in every]),
+                               ("base", BASE_COLS, [[a, b, _num(c), int(bool(e)), gap]
+                                                    for a, b, c, e in store.base_rows(day, day)]),
+                               ("wakeups", WAKE_COLS, wake_rows(store, ledger, day, lo, hi, tz)),
+                               ("orders", ORDER_COLS, order_rows(store, lo, hi, tz))):
         path = os.path.join(out_dir, "%s-%s.csv" % (name, day))
         with open(path + ".tmp", "w", newline="", encoding="utf-8") as h:
             w = csv.writer(h)

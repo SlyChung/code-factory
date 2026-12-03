@@ -127,6 +127,13 @@
     ((doc && doc.meter_dropped) || []).forEach(function (r) {
       out.push({ tone: "amber", text: r.agent + ": " + r.n + (r.n === 1 ? " line" : " lines") + " the meter could not send this session" });
     });
+    // v19.2 (A6): readings the ledger refused: a counter that went back within one session, a minute past the bound
+    ((doc && doc.ledger_anomalies) || []).forEach(function (r) {
+      var why = r.kind === "bound" ? (r.tokens >= 1e9 ? (r.tokens / 1e9).toFixed(1) + " G" : Math.round(r.tokens / 1e6) + " M") +
+        " tokens in a minute, past the bound" : "a counter went back within one session";
+      out.push({ tone: "amber", text: r.day + " \u00b7 " + r.agent + ": " + r.n + (r.n === 1 ? " reading" : " readings") +
+        " not added to the ledger: " + why });
+    });
     return out;
   }
   // v17.9 (K1): compactions per agent per day, split three ways, the fresh starts beside them; a mid-job one named, amber
