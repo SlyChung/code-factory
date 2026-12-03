@@ -15,6 +15,8 @@
   F3  each agent registered idle with work on its list is told (or started) once for each order; `factory board idle`
       is refused while the agent has an order open or picked, naming it; a tell for a working agent is kept until its
       next clear or idle, never dropped
+  F4  one order a session: the forms that end an order say to stop, and the kit clears the session; `factory board
+      pick` refuses a second pick in a session whose clear is owed, naming why
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_review44_second.py'
 """
@@ -139,6 +141,9 @@ class F5InFlightOrdersAreOne(Wd.Watched):
         o = self.order(wo)
         self.assertEqual((o["status"], o.get("kind"), o.get("phase")), ("reported", None, None), "as converted")
         self.turn(NOW)
+        # its new session after the install finds nothing open on its list: housekeeping, then idle (F3 tells it)
+        self.assertEqual(self.run_board("idle", "readers", where="readers").returncode, 0)
+        self.turn(NOW + MIN // 2)
         self.rule(wo, "confirm")
         self.turn(NOW + MIN)
         o = self.order(wo)
@@ -346,8 +351,65 @@ class F3IdleAgentsAreToldOfTheirWork(Wd.Watched):
         self.idle()
 
 
+class F4OneOrderASession(Wd.Watched):
+    def pick(self, oid):
+        return self.run_board("pick", oid, where="builders")
+
+    def test_a_clear_owed_for_one_order_never_lands_on_the_next(self):
+        self.turn(NOW)
+        self.b("ask", self.wo, "--to", "keeper", "--question", "Which clock?", "--where", "the store")
+        self.lane("builders", state="working", last_call=NOW + MIN)
+        r = self.pick(self.other)
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("one order a session", r.stderr)
+        self.assertIn(self.wo, r.stderr)
+        self.turn(NOW + MIN)
+        r = self.pick(self.other)
+        self.assertEqual(r.returncode, 2, "the clear owed: %s" % r.stdout)
+        self.assertIn("one order a session", r.stderr)
+        self.lane("builders", state="idle", last_call=NOW + MIN)
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(self.clears(), ["/clear"])
+        r = self.pick(self.other)
+        self.assertEqual(r.returncode, 0, "its next session picks: %s" % r.stderr)
+        self.b("done", self.other, "--commit", "abc1234")
+        self.turn(NOW + 3 * MIN)
+        self.turn(NOW + 4 * MIN)
+        self.assertEqual(self.clears(), ["/clear"], "no clear while it waits for its verdict")
+        r = self.run_board("rule", self.other, "deny", "the test pins setup", where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + 5 * MIN)
+        self.assertIn("%s was denied: the test pins setup" % self.other, self.typed_to("builders")[-1])
+        self.assertEqual(self.clears(), ["/clear"])
+        self.assertEqual(self.status(self.other), "picked")
+
+    def test_a_pick_while_an_order_waits_for_its_verdict_is_refused(self):
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        r = self.pick(self.other)
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("verdict", r.stderr)
+
+    def test_a_second_picked_order_is_refused(self):
+        r = self.pick(self.other)
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("%s is picked" % self.wo, r.stderr)
+
+    def test_the_forms_that_end_an_order_say_stop(self):
+        import kitskills
+        page = open(os.path.join(Wd.L.W.BIN, "..", "method", "the-loop.md")).read()
+        self.assertNotIn("move on to your next order", page.lower())
+        for heading in ("Report stuck", "Ask a question", "File a run request", "Wait on an order", "Report done"):
+            body = kitskills.section(page, heading)
+            self.assertIn("stop", body.lower(), heading)
+        for (kind, name), _ in kitskills.SKILLS.items():
+            with open(kitskills.path_of(kind, name)) as h:
+                self.assertNotIn("move on to your next order", h.read().lower(), (kind, name))
+
+
 for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne, F6NoMailPokesForListTypes,
-             F10NoReplay, F11OneClearAPass, F9TheInspectorIsCleared, F3IdleAgentsAreToldOfTheirWork):
+             F10NoReplay, F11OneClearAPass, F9TheInspectorIsCleared, F3IdleAgentsAreToldOfTheirWork, F4OneOrderASession):
     for _name in dir(Wd.L.Loop):
         if _name.startswith("test_") and _name not in _cls.__dict__:
             setattr(_cls, _name, None)

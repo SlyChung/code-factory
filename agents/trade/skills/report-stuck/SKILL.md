@@ -15,4 +15,4 @@ factory board stuck <wo> --where "<where it stopped>" --why "<why nothing can be
 
 - **Where it stopped:** what is done, what is not, the last thing tried.
 - **Why nothing can be named:** what you would wait on if you could.
-- The owner sees it at once. **Move on to your next order.**
+- The owner sees it at once. **Stop: the kit clears your session.**

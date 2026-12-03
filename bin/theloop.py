@@ -248,6 +248,40 @@ def vault_orders(config, rec, now, first):
 
 
 WORKED = ("pick", "done", "ask", "run", "wait", "stuck", "answer", "rule confirm", "rule deny")   # an agent at work
+ENDINGS = ("done", "ask", "run", "wait", "stuck")      # the forms that end an order (and a ruling, the inspector's)
+ONE_A_SESSION = ("pick: one order a session (method/the-loop.md): %s; stop now, and the kit clears your session when "
+                 "your turn ends (/clear, then a line naming your job list); your next session picks")
+
+
+def pick_refused(config, stem, oid):
+    """The second review of #44 (F4): why `factory board pick` is refused to an agent's session, or None. One order a
+    session: not while another order of its own is picked; not once its session has ended an order (a form, or a
+    ruling, in the board's log since the loop's last pass), nor while the loop owes it a clear or the order its session
+    worked waits for its verdict or has moved off it."""
+    import board
+    rec = board.load(config.vault_dir)
+    other = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"
+                   and o["id"] != oid)
+    if other:
+        return ONE_A_SESSION % ("%s is picked: end it on a form first" % other[0])
+    state = read_state(config)
+    if not state:                                 # the loop has not run: nothing it owes
+        return None
+    owed = (state.get("clears_owed") or {}).get(stem)
+    if owed:
+        return ONE_A_SESSION % ("this session ended %s" % owed.get("why"))
+    st = (state.get("agents") or {}).get(stem) or {}
+    o = rec.orders.get(st.get("order") or "")
+    if o is not None and o["id"] != oid:
+        if o["status"] == "reported":
+            return ONE_A_SESSION % ("%s waits for its verdict in this session" % o["id"])
+        if o["status"] != "picked":
+            return ONE_A_SESSION % ("this session ended %s (%s)" % (o["id"], o["status"]))
+    log, _ = board.log_since(config.vault_dir, state.get("log_seen"))
+    ended = [e for e in log if e.get("who") == stem and (e.get("what") in ENDINGS or str(e.get("what")).startswith("rule "))]
+    if ended:
+        return ONE_A_SESSION % ("this session ended %s (%s)" % (ended[-1].get("id"), ended[-1].get("what")))
+    return None
 OPEN_LINE = "%s is open on your job list (%s). factory board jobs %s, and pick the top open order (method/the-loop.md)."
 REOPENED_LINE = ("%s was denied after your session was cleared: %s It is open on your job list again. "
                  "factory board jobs %s")
@@ -395,6 +429,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if stem not in failed:
             clear(stem, o.get("why") or "owed", line=o.get("line", True))
 
+    for e in log:                                 # F4: a pick or a form by an agent names the order its session works,
+        who, oid = e.get("who"), e.get("id")      # seen between two passes
+        o = rec.orders.get(oid or "")
+        if (e.get("what") in ("pick",) + ENDINGS and o is not None and o.get("agent") == who
+                and (agents.get(who) or {}).get("order") != oid and (config.agents.get(who) or {}).get("type") in LIST_TYPES):
+            agents[who] = {"order": oid, "phase": "working", "since": now}
     for stem, a in sorted(config.agents.items()):
         if a["type"] not in LIST_TYPES:
             continue
@@ -430,12 +470,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 st = {}
         if not st:
             picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
-            reported = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem
-                              and o["status"] == "reported" and o["id"] not in waited)
             if picked:
                 st = {"order": picked[0], "phase": "working", "since": now}
-            elif reported:                        # the second review of #44 (F5): one reported before the loop saw it
-                st = {"order": reported[0], "phase": "verdict", "since": now}
         if st:
             agents[stem] = st
         else:

@@ -38,7 +38,7 @@ written, `method/spec-system.md`; where each note lives, `method/vault-layout.md
 ## Your list
 
 **You work one order at a time from your job list, `factory board jobs <you>`:** a question put to you, your chore, a
-done task to mark built.
+done task to mark built. After each form, stop.
 
 ## The spec
 

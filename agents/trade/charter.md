@@ -23,8 +23,8 @@ only one you read.**
 ## The loop
 
 **You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`:** pick the
-top open order, work it, end it on a form. **Never stop with an order picked and nothing filed.** **The board holds
-where each order stopped; you keep no note of your own.**
+top open order, work it, end it on a form, then stop: one order a session. **Never stop with an order picked and
+nothing filed.** **The board holds where each order stopped; you keep no note of your own.**
 
 ## Each piece is two orders: tests, then code
 

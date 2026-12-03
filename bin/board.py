@@ -1584,6 +1584,11 @@ def run(argv, config, who, now, out=print):
     elif name == "add phase" and len(a) == 3:
         out("%s added by %s" % (add_phase(vault, a[2], who, now), who))
     elif name == "pick" and len(a) == 2:
+        if who != "owner":
+            import theloop                         # the second review of #44 (F4): one order a session
+            why = theloop.pick_refused(config, who, a[1])
+            if why:
+                raise Refused(why)
         pick(vault, a[1], who, now)
         out("%s picked by %s" % (a[1], who))
     elif name == "done" and len(a) >= 2:
