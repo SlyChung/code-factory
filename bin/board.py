@@ -301,12 +301,30 @@ def load(vault):
 
 
 def log_entries(vault):
+    return [e for _, entries in _log_files(vault) for e in entries]
+
+
+def _log_files(vault):
     out = []
     top = os.path.join(record_dir(vault), "log")
     for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
         with open(os.path.join(top, name), encoding="utf-8") as h:
-            out.extend(json.loads(line) for line in h if line.strip())
+            out.append((name, [json.loads(line) for line in h if line.strip()]))
     return out
+
+
+def log_since(vault, seen):
+    """The log's entries written since `seen` ({file: entries read}, as this returned it last), each file read past its
+    count; every file only grows. seen None (a reader's first look): none. -> (entries, the new seen)."""
+    files = _log_files(vault)
+    counts = {name: len(entries) for name, entries in files}
+    if not isinstance(seen, dict):
+        return [], counts
+    new = []
+    for name, entries in files:
+        n = seen.get(name, 0)
+        new.extend(entries[n if isinstance(n, int) and n <= len(entries) else len(entries):])
+    return new, counts
 
 
 # ---------------------------------------------------------------- the record, written

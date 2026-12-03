@@ -8,6 +8,9 @@
       the confirm of its tests is "tests accepted, code next", never done
   F6  in a converted vault the mail pass and its notice batches type nothing into an agent that works orders: its
       letters are mail orders on its list (K7), and a notice waits for its housekeeping (A3)
+  F10 the loop's first run replays no idle registration made before it, and an idle registration never clears a session
+      with an order picked or reported
+  F11 at most one clear an agent a pass: an owed clear typed, the idle clear of the same turn is not
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_review44_second.py'
 """
@@ -186,7 +189,48 @@ class F6NoMailPokesForListTypes(Wd.Watched):
         self.assertIn("1 unread letter: a-plan", self.typed_to("orchestrator"))
 
 
-for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne, F6NoMailPokesForListTypes):
+class F10NoReplay(Wd.Watched):
+    def test_an_idle_registered_before_the_loop_s_first_run_is_not_replayed(self):
+        self.board.idle(self.vault, "builders", "builders", NOW - 3600)    # v19.1's command, before the loop ran
+        self.assertEqual(self.status(self.wo), "picked")
+        self.turn(NOW)
+        self.turn(NOW + MIN)
+        self.assertEqual(self.typed_to("builders"), [], "a session with a picked order is not cleared by the install")
+
+    def test_an_idle_registration_never_clears_a_session_with_an_order_reported(self):
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.turn(NOW + MIN)
+        self.board.idle(self.vault, "builders", "builders", NOW + MIN)
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(self.clears(), [], "it waits for its verdict")
+
+
+class F11OneClearAPass(Wd.Watched):
+    def setUp(self):
+        super().setUp()
+        r = self.run_board("add", "order", "clock-t2", "readers", where="orchestrator")
+        self.ro = r.stdout.split()[0]
+        self.board.settle(self.vault, NOW)
+        self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)
+
+    def test_an_owed_clear_and_an_idle_in_the_same_turn_are_one_clear(self):
+        self.turn(NOW)
+        r = self.run_board("stuck", self.ro, "--where", "the parser", "--why", "nothing to name", where="readers")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.lane("readers", state="working", last_call=NOW + MIN)
+        self.turn(NOW + MIN)
+        self.assertEqual(self.clears("readers"), [], "its turn runs")
+        self.assertEqual(self.run_board("idle", "readers", where="readers").returncode, 0)
+        self.lane("readers", state="idle", last_call=NOW + MIN)
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(self.clears("readers"), ["/clear"], self.typed_to("readers"))
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(self.clears("readers"), ["/clear"], "and none the pass after")
+
+
+for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne, F6NoMailPokesForListTypes,
+             F10NoReplay, F11OneClearAPass):
     for _name in dir(Wd.L.Loop):
         if _name.startswith("test_") and _name not in _cls.__dict__:
             setattr(_cls, _name, None)

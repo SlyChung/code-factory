@@ -78,6 +78,7 @@ class Told(L.Loop):
         self.assertEqual(self.started, [])
 
     def test_an_idle_agent_is_started_but_not_while_the_gate_is_shut(self):
+        self.run_pass(NOW - MIN)                   # the second review of #44 (F10): no idle before the first run replayed
         self.board.change(self.vault, self.other, {"status": "held"}, who="kit", now=NOW)   # readers' order, freed below
         self.board.change(self.vault, self.other, {"agent": "readers", "links": []}, who="kit", now=NOW)
         r = self.run_board("idle", "readers", where="readers")

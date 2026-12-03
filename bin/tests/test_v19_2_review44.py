@@ -53,6 +53,7 @@ class IdleIsOnlyAClear(Review):
         self.launched = []
 
     def test_after_an_idle_only_clear_is_typed(self):
+        self.run_pass(NOW)                         # the second review of #44 (F10): no idle before the first run replayed
         self.assertEqual(self.run_board("idle", "readers", where="readers").returncode, 0)
         self.run_pass(NOW + MIN)
         self.assertEqual(self.typed_to("readers"), ["/clear"])

@@ -109,6 +109,7 @@ class Endings(Loop):
 
 class Idle(Loop):
     def test_after_housekeeping_idle_is_a_second_clear(self):
+        self.run_pass(NOW)                         # the second review of #44 (F10): no idle before the first run replayed
         r = self.run_board("idle", "readers", where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.run_pass(NOW + MIN)

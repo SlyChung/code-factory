@@ -291,9 +291,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     agents = state.setdefault("agents", {})
     waited = set(state.get("cleared_waiting") or [])
     wait = config.board.get("verdict_wait_minutes", 30) * 60
-    idle_seen = state.get("idle_seen") or 0
-    idles = [e for e in board.log_entries(vault) if e.get("what") == "idle" and (e.get("t") or 0) > idle_seen]
+    # the second review of #44 (F10): the loop's first run replays nothing of the board's log written before it
+    log, log_seen = board.log_since(vault, state.get("log_seen"))
+    idles = [e for e in log if e.get("what") == "idle"]
     out = []
+    cleared_now = set()                               # F11: one clear an agent a pass
     owed = state.setdefault("clears_owed", {})
     checks = state.setdefault("clear_checks", {})
     failed = set(state.get("clear_failed") or [])
@@ -303,6 +305,10 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         return lane.get("state") == "idle" and not lane.get("subs_running")
 
     def clear(stem, why, line=True):
+        if stem in cleared_now:                   # F11: already cleared this pass; this ending is in the same session
+            owed.pop(stem, None)
+            out.append((stem, "cleared once this pass: " + why))
+            return
         if not running(stem):
             owed.pop(stem, None)
             out.append((stem, "starts clear at its next start: " + why))
@@ -312,6 +318,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             out.append((stem, "clear owed, its turn runs: " + why))
             return
         owed.pop(stem, None)
+        cleared_now.add(stem)
         send(stem, CLEAR)
         if line:                                  # the review of #44 (1): after an idle, the clear alone
             send(stem, START_LINE % (stem, stem))
@@ -388,7 +395,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     for e in idles:
         stem = e.get("id")
         if stem in config.agents and config.agents[stem]["type"] in LIST_TYPES:
-            clear(stem, "idle after housekeeping", line=False)
+            busy = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem
+                          and o["status"] in ("picked", "reported"))
+            if busy:                              # F10: never while it has an order picked or waiting for its verdict
+                out.append((stem, "idle, not cleared: %s %s" % (busy[0], rec.orders[busy[0]]["status"])))
+            else:
+                clear(stem, "idle after housekeeping", line=False)
             idle[stem] = e.get("t")
     for stem in list(idle):
         if stem in agents:                         # it picked an order since: no longer idle
@@ -412,8 +424,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             left.append(t)                         # the gate shut, or its turn not over: the next pass
     state["tells"] = left
     state["clear_failed"] = sorted(failed)
-    if idles:
-        state["idle_seen"] = max(e.get("t") or 0 for e in idles)
+    state["log_seen"] = log_seen
+    state.pop("idle_seen", None)
     state["cleared_waiting"] = sorted(waited)
     write_state(config, state)
     return out
