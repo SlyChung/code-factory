@@ -82,7 +82,7 @@ RULES = {
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
-    "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys to its own session; at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
+    "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys with no target, to its own pane (the third review of #43); at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -874,11 +874,11 @@ class Fence:
                 why = self.tmux_refusal(c)
                 if why:
                     raise Refusal("OUTSIDE_SESSION", "`tmux %s`: %s; lane missed: tmux's reads (ls, list-windows, "
-                                  "has-session, show-options, capture-pane, display), and send-keys to %s, its own session"
-                                  % (" ".join(c.args)[:60], why, self.config.session(self.agent)))
+                                  "has-session, show-options, capture-pane, display), and send-keys with no target, "
+                                  "to its own pane" % (" ".join(c.args)[:60], why))
 
     def tmux_refusal(self, c):
-        """-> why a tmux command may start a process, or None for a read (or keys sent to the agent's own session)."""
+        """-> why a tmux command may start a process, or None for a read (or keys sent to the agent's own pane)."""
         args, i = list(c.args), 0
         while i < len(args) and args[i].startswith("-") and len(args[i]) > 1:
             if any(f in args[i] for f in "cfC"):
@@ -903,16 +903,31 @@ class Fence:
                 continue
             name, words = sub[0], sub[1:]
             if name in ("send-keys", "send"):
-                targets = [words[k + 1] for k, w in enumerate(words) if w == "-t" and k + 1 < len(words)]
-                targets += [w[2:] for w in words if w.startswith("-t") and len(w) > 2]
-                if c.expanded or any(re.split(r"[:.]", t.lstrip("="))[0] != own for t in targets):
-                    return "send-keys types into another session"
+                # the third review of #43, item 5: a target, its own session's included, reaches any window of it (a
+                # shell the owner opened there among them); only keys to the agent's own pane, with no target, pass
+                if c.expanded or self.send_keys_targets(words):
+                    return "send-keys with a target types into another window or session"
                 continue
             if name not in TMUX_READS:
                 return "`%s` may start a process" % name
             if name in ("display-message", "display") and any("#(" in w for w in words):
                 return "#() runs a command"
         return None
+
+    @staticmethod
+    def send_keys_targets(words):
+        """True when send-keys' options name a target (-t, alone, glued or in a cluster), read as tmux's getopt does:
+        up to the first word that is not an option, or `--`; -N takes a count, glued or the next word."""
+        i = 0
+        while i < len(words):
+            w = words[i]
+            if w == "--" or not w.startswith("-") or len(w) < 2:
+                return False
+            flags = w[1:]
+            if "t" in flags.split("N", 1)[0]:
+                return True
+            i += 2 if flags.endswith("N") and "N" not in flags[:-1] else 1
+        return False
 
     def judge_bash(self, command):
         if "hookspath" in command.lower():
