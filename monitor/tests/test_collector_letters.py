@@ -573,8 +573,10 @@ class WireContent(unittest.TestCase):
         con = __import__("sqlite3").connect(hist)
         rows = con.execute("SELECT agent, recipient FROM owed").fetchall()
         con.close()
+        # v19.3 (K10): the toy's orchestrator is retired, no agent of the roster, so it owes nothing; a letter the vault
+        # owes its mailbox is still listed
         self.assertEqual(sorted(rows), [("graph", "claude_alpha"), ("graph", "trove"), ("inspector", "amelia"),
-                                        ("orchestrator", "vault"), ("vault", "claude_alpha"), ("vault", "orchestrator")])
+                                        ("vault", "claude_alpha"), ("vault", "orchestrator")])
 
     def test_owed_rows_hold_names_and_times_only(self):
         store = history_store_mod.HistoryStore(":memory:", lambda ts: str(ts), clock=self.clock)

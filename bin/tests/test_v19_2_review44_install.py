@@ -60,7 +60,7 @@ class DoneBeforeTheConversion(C.Running):
         old = (floor.session_start, fleetwatch.gate_is_shut)
         os.environ.update(PATH=fake + os.pathsep + os.environ.get("PATH", ""), FAKE_TMUX_LOG=os.path.join(fake, "log"),
                           FAKE_TMUX_UP=os.path.join(fake, "up"))
-        floor.session_start = lambda *a: None
+        floor.session_start = lambda *a, **kw: None        # v19.3 (K1): a planner's start passes its model= too
         fleetwatch.gate_is_shut = lambda config, now=None: False
         try:
             return dict(fleetwatch.turn(factory_config.load(self.toml), time.time()))

@@ -94,8 +94,8 @@ ROSTER = """
 type = "vault"
 dir = "docs/vault"
 
-[agents.orchestrator]
-type = "orchestrator"
+[agents.planner]
+type = "planner"
 
 [agents.builders]
 type = "trade"
@@ -118,7 +118,7 @@ class Sandbox(unittest.TestCase):
         self.root = os.path.join(self.sb, "root")
         for d in ("docs/vault", "builders", "store", "kit"):
             os.makedirs(os.path.join(self.root, d))
-        for d in ("orchestrator", "inspector"):  # core agents default to the folder holding factory.toml
+        for d in ("planner", "inspector"):  # core agents default to the folder holding factory.toml
             os.makedirs(os.path.join(self.sb, d))
         os.makedirs(os.path.join(self.sb, "envs"))
         os.makedirs(os.path.join(self.sb, "condabase", "etc", "profile.d"))
@@ -188,27 +188,30 @@ class TestUp(Sandbox):
 
     def test_bare_up_starts_the_roster_in_table_order_the_millwright_too(self):
         # v14, K2: the millwright is a standing session, idle until a letter in issues; a bare up starts it with the rest
-        # v18.2 (K7): the orchestrator runs on demand, started per task by the floor pass: a bare up leaves it
+        # v18.2 (K7): the orchestrator ran on demand; v19.3 (K1): the planner does, started for a job: a bare up leaves it
         code, out, err = self.run_up("up")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.sessions(), ["toy-inspector", "toy-vault", "toy-builders", "toy-store",
                                            "toy-millwright", "toy-watch"])     # v16.8 (K1): and the watcher
         self.assertEqual([c["agent"] for c in self.lines("claude.log")],
                          ["inspector", "vault", "builders", "store", "millwright"])
-        self.assertIn("orchestrator: on demand", out)
+        self.assertIn("planner: on demand", out)
 
     def test_an_on_demand_agent_named_is_started_with_its_first_prompt(self):
-        # v18.2 (K7): the floor pass starts it so, `factory-up up <stem>` with CLAUDE_ARGS its first prompt
-        code, out, err = self.run_up("up", "orchestrator", CLAUDE_ARGS="'The kit started you for clock-t2.'")
+        # v18.2 (K7): the floor pass starts it so, `factory-up up <stem>` with CLAUDE_ARGS its first prompt; v19.3 (K1):
+        # the planner, for its job
+        code, out, err = self.run_up("up", "planner", CLAUDE_ARGS="'The kit started you for orders@clock-t2.'")
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.sessions(), ["toy-orchestrator"])
-        self.assertEqual(self.launched()["orchestrator"]["argv"][-1], "The kit started you for clock-t2.")
+        self.assertEqual(self.sessions(), ["toy-planner"])
+        self.assertEqual(self.launched()["planner"]["argv"][-1], "The kit started you for orders@clock-t2.")
 
-    def test_standing_true_is_started_with_the_rest(self):
-        self.write_toml(roster=ROSTER.replace('type = "orchestrator"\n', 'type = "orchestrator"\nstanding = true\n', 1))
+    def test_standing_true_is_refused_for_the_planner(self):
+        # v19.3 (K1): retargeted from "a standing orchestrator is started with the rest": the planner is never standing
+        self.write_toml(roster=ROSTER.replace('type = "planner"\n', 'type = "planner"\nstanding = true\n', 1))
         code, out, err = self.run_up("up")
-        self.assertEqual(code, 0, err)
-        self.assertIn("toy-orchestrator", self.sessions())
+        self.assertNotEqual(code, 0)
+        self.assertIn("standing", out + err)
+        self.assertNotIn("toy-planner", self.sessions())
 
     def test_bare_up_starts_the_watcher_in_its_own_session_once(self):
         # v16.7 (K3), v16.8 (K1): `factory watch` (its fresh, mail and open passes), given to tmux as the session's
@@ -288,13 +291,13 @@ class TestUp(Sandbox):
         self.run_up("up", "builders", XDG_RUNTIME_DIR=os.path.join(self.sb, "run"))
         self.assertEqual(self.launched()["builders"]["socket"], os.path.join(self.sb, "run", "toy-monitor", "mod.sock"))
         self.write_toml(extra='[monitor]\nsocket = "~/sockets/$TOY_SOCK.sock"\n\n')
-        self.run_up("up", "orchestrator", HOME=os.path.join(self.sb, "home"), TOY_SOCK="mod")
-        self.assertEqual(self.launched()["orchestrator"]["socket"], os.path.join(self.sb, "home", "sockets", "mod.sock"))
+        self.run_up("up", "planner", HOME=os.path.join(self.sb, "home"), TOY_SOCK="mod")      # v19.3: the planner
+        self.assertEqual(self.launched()["planner"]["socket"], os.path.join(self.sb, "home", "sockets", "mod.sock"))
 
     def test_the_activity_map_is_injected_from_the_factory_s_layout(self):
         # v15, K2: the mod works out each call's category from these folders; one variable, a JSON object of paths
         os.makedirs(os.path.join(self.root, "builders", "parser", ".git"))     # a crew repository inside the trade's folder
-        self.run_up("up", "builders", "orchestrator")
+        self.run_up("up", "builders", "planner")                  # v19.3 (K1): the planner in the orchestrator's place
         root, kit = os.path.realpath(self.root), os.path.dirname(BIN)
         got = json.loads(self.launched()["builders"]["activity"])
         self.assertEqual(got, {"type": "trade", "dir": os.path.join(root, "builders"), "kit": kit,
@@ -302,8 +305,8 @@ class TestUp(Sandbox):
                                "vault": os.path.join(root, "docs", "vault"), "repos": [os.path.join(root, "builders", "parser")],
                                "rules": [os.path.join(root, "builders", "CLAUDE.md"),
                                          os.path.join(root, "docs", "vault", "_roots", "builders.md")]})
-        orch = json.loads(self.launched()["orchestrator"]["activity"])
-        self.assertEqual((orch["type"], orch["rules"][1]), ("orchestrator", os.path.join(root, "docs", "vault", "_roots", "orchestrator.md")))
+        orch = json.loads(self.launched()["planner"]["activity"])
+        self.assertEqual((orch["type"], orch["rules"][1]), ("planner", os.path.join(root, "docs", "vault", "_roots", "planner.md")))
 
     def test_no_monitor_socket_when_the_monitor_is_off(self):
         self.write_toml(extra='[monitor]\nenabled = false\n\n')
@@ -429,17 +432,17 @@ class TestDownAndStatus(Sandbox):
 
     def test_status_states(self):
         self.up("vault", "store")
-        shutil.rmtree(os.path.join(self.sb, "orchestrator"))
+        shutil.rmtree(os.path.join(self.sb, "planner"))          # v19.3 (K1): the planner, the on-demand agent
         code, out, err = self.run_up("status")
         rows = {l.split()[0]: l for l in out.splitlines()[1:]}
         self.assertEqual(rows["vault"].split()[1], "up")
         self.assertEqual(rows["builders"].split()[1], "down")
-        self.assertIn("<MISSING>", rows["orchestrator"])
+        self.assertIn("<MISSING>", rows["planner"])
         self.assertIn("millwright", rows)
-        os.makedirs(os.path.join(self.sb, "orchestrator"))
+        os.makedirs(os.path.join(self.sb, "planner"))
         code, out, err = self.run_up("status")
         rows = {l.split()[0]: l for l in out.splitlines()[1:]}
-        self.assertEqual(rows["orchestrator"].split()[1:3], ["on", "demand"], "v18.2 (K7): stopped on demand, never down")
+        self.assertEqual(rows["planner"].split()[1:3], ["on", "demand"], "v18.2 (K7): stopped on demand, never down")
         code, out, err = self.run_up("status", "store", FAKE_PANE="bash")
         self.assertEqual(out.splitlines()[1].split()[1], "shell(!)")
 

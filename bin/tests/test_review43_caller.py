@@ -50,10 +50,11 @@ class AlsoDirs(C.Board):
         import factory_config
         config = self.config()
         env = {"CLAUDE_PROJECT_DIR": os.path.join(self.root, "palette")}
-        self.assertEqual(factory_config.session_agent(config, env, cwd=os.path.join(self.root, "orchestrator")),
+        # v19.3 (K1): the planner's folder, where the orchestrator's was
+        self.assertEqual(factory_config.session_agent(config, env, cwd=os.path.join(self.root, "planner")),
                          "painters")
-        self.assertEqual(factory_config.session_agent(config, {}, cwd=os.path.join(self.root, "orchestrator")),
-                         "orchestrator")
+        self.assertEqual(factory_config.session_agent(config, {}, cwd=os.path.join(self.root, "planner")),
+                         "planner")
         self.assertIsNone(factory_config.session_agent(config, {}, cwd=os.path.join(self.root, "mail")))
 
     def test_the_fence_and_the_commands_agree(self):

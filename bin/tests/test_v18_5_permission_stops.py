@@ -83,7 +83,7 @@ class TheHook(C.Fixture):
         self.assertEqual((code, out), (0, ""))
 
     def test_a_prompt_waits_until_the_session_moves_on(self):
-        stem = self.stem_of("orchestrator")
+        stem = self.stem_of("planner")              # v19.3 (K1): the planner carries the hook where the orchestrator did
         self.assertEqual(self.hook(stem, self.prompt())[:2], (0, ""))
         got = self.waiting()
         self.assertEqual(list(got), [stem])
@@ -103,7 +103,7 @@ class TheHook(C.Fixture):
     def test_a_session_that_starts_or_ends_at_a_prompt_is_cleared(self):
         """The review of #39, item 4: a session killed, restarted or ended while it waits would stay red on Health
         until its next tool call. Its start, of any kind, and its end clear the agent's entry; nobody else's."""
-        stem, other = self.stem_of("orchestrator"), self.stem_of("trade")
+        stem, other = self.stem_of("planner"), self.stem_of("trade")     # v19.3 (K1): the planner, as above
         for source in ("startup", "resume", "clear", "compact"):
             self.hook(stem, self.prompt())
             self.hook(other, self.prompt())

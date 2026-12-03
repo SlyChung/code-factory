@@ -47,14 +47,18 @@ class Settings(Board):
     def test_the_defaults(self):
         c = self.config()
         self.assertEqual((c.board["held_limit_hours"], c.board["denial_note_words"]), (24, 150))
-        self.assertEqual(c.board["may"]["vault"][:7], ["add goal", "add task", "add requirement", "set", "edit",
-                                                         "priority", "gap"])
-        self.assertEqual(c.board["may"]["orchestrator"], ["add order"])
+        # v19.3 (K1, K4): the planner adds goals, tasks, requirements and orders; the vault keeps set, edit, priority, gap
+        self.assertEqual(c.board["may"]["vault"][:4], ["set", "edit", "priority", "gap"])
+        self.assertEqual(c.board["may"]["planner"][:3], ["add goal", "add task", "add requirement"])
+        self.assertIn("add order", c.board["may"]["planner"])
+        self.assertNotIn("add requirement", c.board["may"]["vault"])
+        self.assertNotIn("orchestrator", c.board["may"])
         self.assertEqual(c.board["may"]["inspector"][0], "rule")       # v19.2: the forms besides (test_v19_2_may)
 
     def test_a_table_naming_no_type_or_no_command_is_refused(self):
         import factory_config
-        for extra, words in (('\n[board.may]\nplanner = ["add order"]\n', "planner"),
+        # v19.3 (K1): the planner is a type now; a row naming no type at all is still refused
+        for extra, words in (('\n[board.may]\nforeman = ["add order"]\n', "foreman"),
                              ('\n[board.may]\nvault = ["rewrite"]\n', "rewrite"),
                              ('\n[board]\nheld_limit_hours = 0\n', "held_limit_hours")):
             self.write_config(extra)
@@ -71,15 +75,16 @@ class WhoMayRun(Board):
         self.assertIn("by keeper", r.stdout)
 
     def test_the_wrong_type_is_refused_by_name(self):
-        r = self.run_board("set", "clock-t2", "rank=3", where="orchestrator")
+        # v19.3 (K1): the planner where the orchestrator was; it may `set`, so a command it may not run is `priority`
+        r = self.run_board("priority", "clock-t2", "3", where="planner")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("`set` is not the orchestrator's (board.may): the orchestrator may run add order", r.stderr)
+        self.assertIn("`priority` is not the planner's (board.may): the planner may run add goal", r.stderr)
         self.assertEqual(self.front()["rank"], "2")
         r = self.run_board("sign", "1", "open", where="builders")
         self.assertIn("`sign` is not the trade's", r.stderr)
 
     def test_reading_is_anyone_s(self):
-        for where in ("builders", "orchestrator", "vault"):
+        for where in ("builders", "planner", "vault"):          # v19.3 (K1): the planner where the orchestrator was
             r = self.run_board("show", "clock-t2", where=where)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("clock-t2", r.stdout)
@@ -112,12 +117,16 @@ class Values(Board):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.front("gauge-t1")["waits_for"], ["[[clock-t2]]"])
 
-    def test_the_orchestrator_adds_an_order_and_the_vault_a_requirement(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="orchestrator")
+    def test_the_planner_adds_an_order_and_a_requirement(self):
+        # v19.3 (K1, K4): the planner adds orders where the orchestrator did, and requirements where the vault did
+        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         oid = r.stdout.split()[0]
         self.assertEqual(self.board.load(self.vault).orders[oid]["covers"], ["clock-t2-r1"])
         r = self.run_board("add", "requirement", "clock-t2", "The store keeps every tick's observations.")
+        self.assertEqual(r.returncode, 2, "the vault no longer runs `add requirement`")
+        r = self.run_board("add", "requirement", "clock-t2", "The store keeps every tick's observations.",
+                           where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.split()[0], "clock-t2-r4")
         note = open(os.path.join(self.vault, "Board/Tasks/clock-g1/clock-t2.md")).read()
@@ -126,7 +135,7 @@ class Values(Board):
 
 class TheFloorAndTheGate(Board):
     def test_an_order_added_by_command_is_one_the_floor_moves(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "builders", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         oid = r.stdout.split()[0]
         import floor
@@ -135,7 +144,7 @@ class TheFloorAndTheGate(Board):
         self.assertEqual(self.board.load(self.vault).orders[oid]["status"], "open")
 
     def test_an_order_for_no_trade_is_refused(self):
-        r = self.run_board("add", "order", "clock-t2", "keeper", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "keeper", where="planner")
         self.assertEqual(r.returncode, 2)
         self.assertIn("not a trade", r.stderr)
 
@@ -192,10 +201,13 @@ class EditALine(Board):
         self.assertEqual(r.returncode, 2)
         self.assertIn("block ID", r.stderr)
 
-    def test_edit_is_the_vault_s(self):
-        r = self.run_board("edit", "clock-g1", "reviewed:: 2026-10-19", "reviewed:: 2026-10-20", where="orchestrator")
+    def test_edit_is_the_vault_s_and_the_planner_s(self):
+        # v19.3 (K4): the planner may `edit` as well; a trade still may not
+        r = self.run_board("edit", "clock-g1", "reviewed:: 2026-10-19", "reviewed:: 2026-10-20", where="builders")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("`edit` is not the orchestrator's", r.stderr)
+        self.assertIn("`edit` is not the trade's", r.stderr)
+        r = self.run_board("edit", "clock-g1", "reviewed:: 2026-10-19", "reviewed:: 2026-10-20", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":

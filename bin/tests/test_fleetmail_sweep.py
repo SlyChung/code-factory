@@ -170,39 +170,43 @@ class Sweep(T.Vault):
 class OldNames(Sweep):
     """v17.3 (K4): `factory mail sweep --old-names` moves each letter at an old name's top (an agent's aliases, the
     millwright's stem) into the current mailbox's top, same file name, never over one there; a record line each, rule
-    `old-name`; a dry run unless --apply. The watcher's first-run cutoff spares what it moved."""
+    `old-name`; a dry run unless --apply. The watcher's first-run cutoff spares what it moved.
+
+    v19.3 (K1): the aliased agent was the orchestrator, whose table the kit now reads as retired (it is sent nothing);
+    the same old name is the inspector's here (assessor), an agent letters still reach."""
 
     def setUp(self):
         super().setUp()
         self.settings(EXTRA.replace('[agents.orchestrator]\ntype = "orchestrator"\n',
-                                    '[agents.orchestrator]\ntype = "orchestrator"\naliases = ["conductor"]\n'))
+                                    '[agents.assessor]\ntype = "inspector"\naliases = ["conductor"]\n'))
+        self.there = self.put("assessor", "2026-11-12-vault-today.md", "awareness, no action", age=2)
         self.a = self.put("conductor", "2026-11-03-builders-a-spec-point.md", "a decision", age=3)
         self.b = self.put("conductor", "2026-11-04-builders-another.md", "a reply", age=2)
-        self.taken = self.put("conductor", "2026-11-12-vault-today.md", "a reply")          # orchestrator/ has one
+        self.taken = self.put("conductor", "2026-11-12-vault-today.md", "a reply")          # assessor/ has one
         self.fault = self.put("wright", "2026-11-05-builders-a-fault.md", "a fix in the kit")
 
     def test_a_dry_run_lists_and_moves_nothing(self):
         out = "\n".join(fleetmail.sweep(self.config(), old_names=True))
         self.assertIn("a dry run", out)
-        self.assertIn("conductor -> orchestrator: 2026-11-03-builders-a-spec-point.md", out)
+        self.assertIn("conductor -> assessor: 2026-11-03-builders-a-spec-point.md", out)
         self.assertIn("wright -> issues: 2026-11-05-builders-a-fault.md", out)
         self.assertTrue(os.path.exists(self.a))
         self.assertEqual(self.record(), [])
 
     def test_apply_moves_each_to_the_current_mailbox_s_top_never_over_one(self):
         out = "\n".join(fleetmail.sweep(self.config(), apply=True, old_names=True))
-        for path, box in ((self.a, "orchestrator"), (self.b, "orchestrator"), (self.fault, "issues")):
+        for path, box in ((self.a, "assessor"), (self.b, "assessor"), (self.fault, "issues")):
             with self.subTest(letter=os.path.basename(path)):
                 self.assertFalse(os.path.exists(path))
                 self.assertTrue(os.path.isfile(os.path.join(self.mail, box, os.path.basename(path))))
         self.assertTrue(os.path.exists(self.taken), "never over a letter of the same name")
-        self.assertIn("left: orchestrator/ already holds 2026-11-12-vault-today.md", out)
-        with open(os.path.join(self.mail, "orchestrator", "2026-11-12-vault-today.md")) as h:
+        self.assertIn("left: assessor/ already holds 2026-11-12-vault-today.md", out)
+        with open(os.path.join(self.mail, "assessor", "2026-11-12-vault-today.md")) as h:
             self.assertIn("awareness, no action", h.read(), "the one there is untouched")
         got = sorted((r["mailbox"], r["letter"], r["rule"], r["from"]) for r in self.record())
-        self.assertEqual(got, [("issues", "2026-11-05-builders-a-fault.md", "old-name", "wright"),
-                               ("orchestrator", "2026-11-03-builders-a-spec-point.md", "old-name", "conductor"),
-                               ("orchestrator", "2026-11-04-builders-another.md", "old-name", "conductor")])
+        self.assertEqual(got, [("assessor", "2026-11-03-builders-a-spec-point.md", "old-name", "conductor"),
+                               ("assessor", "2026-11-04-builders-another.md", "old-name", "conductor"),
+                               ("issues", "2026-11-05-builders-a-fault.md", "old-name", "wright")])
 
     def test_the_command_line(self):
         with self.assertRaises(fleetmail.lib().Refused):
@@ -219,11 +223,11 @@ class OldNames(Sweep):
         poked = []
         now = time.time()
         for i in range(2):
-            fleetwatch.mail_pass(self.config(), now + i * 60, lanes={"orchestrator": {"last_call": now - 3600}},
-                                 poke=lambda s, line: poked.append((s, line)), running=lambda s: s == "orchestrator",
+            fleetwatch.mail_pass(self.config(), now + i * 60, lanes={"assessor": {"last_call": now - 3600}},
+                                 poke=lambda s, line: poked.append((s, line)), running=lambda s: s == "assessor",
                                  gate_shut=lambda: False, reads=set(), read_times={}, auth_check=lambda: None)
         self.assertEqual(len(poked), 1, poked)
-        self.assertEqual(poked[0][0], "orchestrator")
+        self.assertEqual(poked[0][0], "assessor")
         self.assertIn("a-spec-point", poked[0][1])
 
 

@@ -180,10 +180,10 @@ class F5InFlightOrdersAreOne(Wd.Watched):
 class F6NoMailPokesForListTypes(Wd.Watched):
     def setUp(self):
         super().setUp()
-        self.up.add("orchestrator")
+        self.up.add("planner")                  # v19.3 (K1): the planner, where the orchestrator was
         self.letter("readers", "the-parser-moved", 120, sender="builders", ask="awareness, no action")
         self.letter("readers", "which-parser", 120, sender="builders", ask="a reply: which parser?")
-        self.letter("orchestrator", "a-plan", 120, sender="keeper", ask="a reply: which task first?")
+        self.letter("planner", "a-plan", 120, sender="keeper", ask="a reply: which task first?")
 
     def pokes(self):
         import fleetwatch
@@ -198,9 +198,12 @@ class F6NoMailPokesForListTypes(Wd.Watched):
         self.assertFalse([k for k in said if "unread letter" in k or "notice" in k], said)
         self.assertNotIn("readers", [a for a, _ in self.pokes()])
 
-    def test_an_agent_that_works_no_orders_is_still_poked(self):
+    def test_the_planner_that_works_no_orders_is_never_typed_to(self):
+        # v19.3 (K1): the agent that works no orders was the orchestrator, poked for its mail; it retired, and the
+        # planner, the one type left off the job lists, is started for one job and never typed to, mail or none
         self.turn(NOW)
-        self.assertIn("1 unread letter: a-plan", self.typed_to("orchestrator"))
+        self.assertEqual(self.typed_to("planner"), [])
+        self.assertNotIn("planner", [a for a, k in self.pokes() if k in ("poke", "notice_batch")])
 
 
 class F10NoReplay(Wd.Watched):
@@ -223,7 +226,7 @@ class F10NoReplay(Wd.Watched):
 class F11OneClearAPass(Wd.Watched):
     def setUp(self):
         super().setUp()
-        r = self.run_board("add", "order", "clock-t2", "readers", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
         self.ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)
@@ -245,7 +248,7 @@ class F11OneClearAPass(Wd.Watched):
 
 class F9TheInspectorIsCleared(Wd.Watched):
     def test_the_inspector_is_cleared_once_after_each_ruling(self):
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
         ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.run_board("pick", ro, where="readers").returncode, 0)
@@ -272,7 +275,7 @@ class F9TheInspectorIsCleared(Wd.Watched):
 class F3IdleAgentsAreToldOfTheirWork(Wd.Watched):
     def setUp(self):
         super().setUp()
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
         self.ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
 
@@ -291,7 +294,7 @@ class F3IdleAgentsAreToldOfTheirWork(Wd.Watched):
         self.turn(NOW)
         self.idle()
         self.turn(NOW + MIN)
-        r = self.run_board("add", "order", "clock-t2", "readers", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
         new = r.stdout.split()[0]
         self.turn(NOW + 2 * MIN)
         self.turn(NOW + 3 * MIN)
@@ -422,7 +425,7 @@ class A7TheClearIsJudgedByTheNewSession(Wd.Watched):
 
     def setUp(self):
         super().setUp()
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="orchestrator")
+        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
         self.ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)

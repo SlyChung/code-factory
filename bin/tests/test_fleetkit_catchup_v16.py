@@ -39,8 +39,9 @@ class CatchUpV16(T.Kit):
                 self.commit(release)
         self.at_release("v15")
         self.git("checkout", "-q", "--detach", "v16")              # step 2 of the v16 entry
-        for stem in self.agents():
-            self.settings(stem, "400000")                         # as every factory's are since v10
+        for stem, a in self.agents().items():
+            if a[0] != "planner":           # v19.3 (K1): the kit implies a planner a v15 factory never had
+                self.settings(stem, "400000")                     # as every factory's are since v10
 
     def agents(self):
         import factory_config
@@ -72,8 +73,12 @@ class CatchUpV16(T.Kit):
             return []
 
     def test_the_catch_up_from_v15_to_v16(self):
-        agents = self.agents()
-        self.assertEqual({t for t, _, _ in agents.values()}, {"vault", "orchestrator", "inspector", "trade", "millwright"})
+        # v19.3 (K1): the core agent the kit implies is the planner where it was the orchestrator; v15.4's five changes
+        # name the types of v15, and the planner is none of them, so the catch-up is the other four types' (a v15
+        # factory had no planner: it gets no settings here)
+        everyone = self.agents()
+        self.assertEqual({t for t, _, _ in everyone.values()}, {"vault", "planner", "inspector", "trade", "millwright"})
+        agents = {stem: a for stem, a in everyone.items() if a[0] != "planner"}
         self.assertFalse(os.path.exists(self.P("_tools/fleet/settings")), "made before v14: no settings record")
         self.do_the_changes()                                       # v1's changes, long since in place
         for stem in agents:

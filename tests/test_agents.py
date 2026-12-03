@@ -13,7 +13,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 AGENTS = REPO / "agents"
 
-TYPES = ("vault", "orchestrator", "inspector", "trade", "millwright")
+TYPES = ("vault", "planner", "inspector", "trade", "millwright")     # v19.3 (K10): the planner in the orchestrator's place
 # A trade's subagents (agents/trade/<name>.md), each spawned per brief; a trade's crew is its repositories.
 SUBAGENTS = ("test-maker", "implementation", "review", "triage")
 IMPORT_LINE = "@{{roots}}/{{stem}}.md"
@@ -21,7 +21,7 @@ IMPORT_LINE = "@{{roots}}/{{stem}}.md"
 # The BRIEF's defaults, which agents/README.md must state.
 DEFAULTS = {
     "vault": ("opus", 400000),
-    "orchestrator": ("sonnet", 400000),
+    "planner": ("opus", 400000),         # v19.3 (K1)
     "inspector": ("sonnet", 400000),
     "trade": ("sonnet", 150000),      # v16.7 (K1)
     "millwright": ("sonnet", 400000),
@@ -229,12 +229,12 @@ class TestDraft3Charters(unittest.TestCase):
         self.assertIn("factory check vault", text)
         self.assertIn("check:: vault", text)
 
-    def test_orchestrator_claims_stages_and_reports(self):
-        text = self.charter("orchestrator")
-        # v18.2 (K5): the kit holds the stages, the holds and the proposed done; one sentence says so
-        # v19.2 (K4, K9): its job list, two orders a piece, and the board holds the status
-        for needle in ("job list", "word for word", "tests then code", "The board holds each order's status",
-                       "never write the board"):
+    def test_the_planner_plans_from_the_spec_one_job_a_session(self):
+        # v19.3 (K1, K2, K4): retargeted from the orchestrator's charter test (claims, stages, reports), which retired
+        text = " ".join(self.charter("planner").replace("**", "").split())
+        for needle in ("factory board jobs", "One job a session", "word for word", "tests then code",
+                       "Only the kit issues an order's number", "never authorship", "factory board idle",
+                       "method/planning.md", "board.order_budget"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
         self.assertNotRegex(text, r"(?i)digest|fix order")
@@ -265,9 +265,10 @@ class TestDraft3Charters(unittest.TestCase):
         # v12, the owner's call of 2026-11-01: the vault claims a component: vault task and asks the inspector for
         # the verdict; the orchestrator never claims one
         # v19.2 (K9): the chore is an order on the vault's list, reported done by its form; the inspector rules
-        vault, orch, insp = self.charter("vault"), self.charter("orchestrator"), self.charter("inspector")
+        # v19.3 (K10): the orchestrator's half retired with it; the planner's job list leaves a vault chore out
+        # (floor.order_jobs, test_v19_3_planner)
+        vault, insp = self.charter("vault"), self.charter("inspector")
         for text, needles in ((vault, ("component: vault", "an order on your list", "report it done")),
-                              (orch, ("component: vault", "never claim")),
                               (insp, ("component: vault", "the vault"))):
             for needle in needles:
                 with self.subTest(needle=needle):
@@ -284,7 +285,7 @@ class TestDraft3Charters(unittest.TestCase):
     def test_tests_follow_the_spec_through_replaces(self):
         # the owner, 2026-10-29 (OPEN Q11)
         for t, needles in (("inspector", ("replaces:", "replaced by")), ("trade", ("replaces:",)),
-                           ("orchestrator", ("replaces:",)), ("vault", ("replaces:",))):
+                           ("planner", ("replaces:",)), ("vault", ("replaces:",))):
             text = self.charter(t)
             for needle in needles:
                 with self.subTest(charter=t, needle=needle):
@@ -458,7 +459,7 @@ class TestFilingRule(unittest.TestCase):
 
     def test_each_type_s_charter_carries_it_within_its_cap(self):
         import test_v19_2_pages as V19_2
-        for t in ("trade", "orchestrator", "inspector", "vault", "millwright"):
+        for t in ("trade", "inspector", "vault", "millwright"):     # v19.3: the planner has no mail job (its own test)
             with self.subTest(type=t):
                 text = " ".join((AGENTS / t / "charter.md").read_text().replace("**", "").split())
                 if not V19_2.removed_by_v19_2("agents/%s/charter.md" % t, self.RULE):   # v19.2 (K7): housekeeping
@@ -546,26 +547,21 @@ class TestMillwrightContact(unittest.TestCase):
 
 
 class TestOrchestratorWritesNoSettings(unittest.TestCase):
-    """v17.5 (K2, the owner's decision of 11-15): the orchestrator writes no agent's settings, page or rules, its own
-    included. Its charter's Settings row is that one rule and where each change goes: a setting and a page to the vault
-    (`a vault update`, for the owner's digest: factory.toml, then factory apply settings), a stale line of a repository's
-    CLAUDE.md to issues (`a rules edit`). "Start sessions" stays its. No page in the scanned folders still says it edits
-    settings."""
+    """v17.5 (K2, the owner's decision of 11-15): the orchestrator wrote no agent's settings, page or rules, its own
+    included. v19.3 (K10): it retired; the planner in its place writes the board alone, and a change the factory needs
+    is a letter to issues. No page in the scanned folders still says it edits settings."""
 
     def text(self):
-        return " ".join((AGENTS / "orchestrator" / "charter.md").read_text().replace("**", "").split())
+        return " ".join((AGENTS / "planner" / "charter.md").read_text().replace("**", "").split())
 
-    def test_the_settings_row(self):
-        row = next(l for l in (AGENTS / "orchestrator" / "charter.md").read_text().splitlines()
-                   if l.startswith("| **Settings**"))
-        flat = " ".join(row.replace("**", "").split())
-        for needle in ("You write no agent's settings, page or rules, your own included.", "a vault update",
-                       "factory.toml", "factory apply settings", "an agent's page", "`issues`", "a rules edit"):
+    def test_the_planner_writes_the_board_and_nothing_else(self):
+        for needle in ("The board, by `factory board`, and nothing else", "no agent's directory and no part of the kit",
+                       "A change the kit needs is a letter to the factory's `issues` mailbox",
+                       "The write fence, its lanes, the hooks and the kit are not yours"):
             with self.subTest(needle=needle):
-                self.assertIn(needle, flat)
-        self.assertNotIn("you may edit", flat.lower())
-        self.assertIn("Start sessions", self.text(), "starting sessions stays the orchestrator's")
-        self.assertLess(words(AGENTS / "orchestrator" / "charter.md"), CHARTER_WORDS)
+                self.assertIn(needle, self.text())
+        self.assertNotIn("you may edit", self.text().lower())
+        self.assertLess(words(AGENTS / "planner" / "charter.md"), CHARTER_WORDS)
 
     def test_no_page_says_it_edits_settings(self):
         pattern = re.compile(r"(may )?edit(s|ing)? (the )?other agents'? settings|other agents' settings and roots|"

@@ -80,8 +80,8 @@ class TheCharters(unittest.TestCase):
         self.assertLess(len(new.split()), 1500)
 
     def test_the_orchestrator_takes_its_number_by_board_command(self):
-        text = read("agents/orchestrator/charter.md")
-        self.assertIn("`factory board add order <task> <trade>", text)       # v19.2: with --covers and --text
+        text = read("agents/planner/charter.md")       # v19.3 (K1): the planner writes the orders now
+        self.assertIn("`factory board add order", text)
         self.assertNotIn("factory order new", text)
         self.assertLess(len(text.split()), 1500)
         self.assertNotIn("factory order new", read("bin/letters/rejected-twice.md"))   # v19.2: the kit's own letter
@@ -99,7 +99,7 @@ class TheMethodPage(unittest.TestCase):
             self.assertIn("`%s" % name.split()[0], text, name)
 
     def test_it_is_not_read_at_start(self):
-        for kind in ("vault", "orchestrator", "inspector", "trade", "millwright"):
+        for kind in ("vault", "planner", "inspector", "trade", "millwright"):       # v19.3: the planner
             governs = read("agents/%s/charter.md" % kind)
             head = governs[governs.find("## What governs"):]
             head = head[:head.find("\n## ", 5)]

@@ -85,15 +85,17 @@ class Definitions(unittest.TestCase):
     def test_the_names_by_type(self):
         sys.path.insert(0, os.path.join(KIT, "hooks"))
         import factory_config
-        self.assertEqual(factory_config.subagents_of("vault"), ("reader", "second-reader", "scribe", "mail-clerk"))
+        # v19.3 (K5): the second-reader moved to the planner
+        self.assertEqual(factory_config.subagents_of("vault"), ("reader", "scribe", "mail-clerk"))
 
 
 class Installed(S.Installed):
     def test_the_settings_allow_the_two_and_still_deny_the_rest(self):
         s = self.settings("vault")
         allow, deny = s["permissions"]["allow"], s["permissions"]["deny"]
-        for name in ("reader", "second-reader", "scribe", "mail-clerk"):
+        for name in ("reader", "scribe", "mail-clerk"):          # v19.3 (K5): the second-reader is the planner's
             self.assertIn("Agent(%s)" % name, allow)
+        self.assertNotIn("Agent(second-reader)", allow)
         for name in S.BUILT_IN:
             self.assertIn("Agent(%s)" % name, deny)
         self.assertIn("Agent(model:*)", deny)

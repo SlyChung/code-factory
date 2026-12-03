@@ -3,6 +3,8 @@
 v16.7's idle-and-large restart (`[fresh]`) and v17.9's idle compaction (`[idle_compaction]`) no longer apply to it.
 Their settings are read, ignored, and named by a bare `factory check`. The orchestrator keeps both.
 
+v19.3 (K1): the orchestrator retired; the planner, the one type that works from no list, keeps idle compaction.
+
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_ignored.py'
 """
 import io
@@ -15,7 +17,7 @@ sys.path.insert(0, HERE)
 import test_v18_2_floor_pass as F  # noqa: E402
 
 SET = ('\n[fresh.trade]\nthreshold = 90000\n\n[idle_compaction.trade]\nenabled = true\nmin_tokens = 120000\n'
-       '\n[idle_compaction.orchestrator]\nenabled = true\n')
+       '\n[idle_compaction.planner]\nenabled = true\n')     # v19.3 (K1): the planner's
 
 
 class Ignored(F.Floor):
@@ -36,7 +38,7 @@ class Ignored(F.Floor):
         trade = fleetsettings.desired(c, "builders")
         self.assertNotIn("idleCompaction", trade)
         self.assertNotIn("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", trade.get("env", {}))
-        self.assertIs(fleetsettings.desired(c, "orchestrator").get("idleCompaction"), True, "the orchestrator keeps it")
+        self.assertIs(fleetsettings.desired(c, "planner").get("idleCompaction"), True, "the planner keeps it")
 
     def test_a_bare_factory_check_names_each_ignored_setting(self):
         import fleetcheck
@@ -46,7 +48,7 @@ class Ignored(F.Floor):
         text = out.getvalue()
         self.assertIn("[fresh.trade] is ignored", text)
         self.assertIn("[idle_compaction.trade] is ignored", text)
-        self.assertNotIn("[idle_compaction.orchestrator]", text)
+        self.assertNotIn("[idle_compaction.planner]", text)
 
 
 for _name in dir(F.Floor):          # the floor's own rows run in their own file

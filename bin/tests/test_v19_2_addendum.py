@@ -77,7 +77,8 @@ class A4OwnersChores(Ls.Lists):
         self.assertEqual(rec.tasks["clock-t8"]["front"]["state"], "open")
         self.assertEqual([o for o in rec.orders.values() if o.get("task") == "clock-t8"], [])
         import floor
-        self.assertNotIn("clock-t8", floor.orchestrator_jobs(self.config()))
+        # v19.3 (K1): the planner's list, where the orchestrator's was: an owner's chore is never an orders job
+        self.assertNotIn("orders@clock-t8", [j["id"] for j in floor.planner_jobs(self.config(), NOW + 2 * MIN)])
 
 
 for _cls in (A1TwoDenials, A3NoticesWait, A4OwnersChores):

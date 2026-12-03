@@ -1131,7 +1131,8 @@ class TestManifestV17_9(unittest.TestCase):
         import fleetkit
         config = factory_config.load(toml)
         changes = fleetkit.expand(config, self.manifest())
-        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes}, set(self.TYPES))
+        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes},
+                         set(self.TYPES) - {"orchestrator"})  # v19.3 (K10): a fresh factory has no orchestrator
         for change in changes:
             with self.subTest(agent=change["agent"], what=change["what"]):
                 self.assertIsNone(fleetkit.read_back(change))
@@ -1225,12 +1226,13 @@ class TestManifestV17_8(unittest.TestCase):
         import fleetkit
         config = factory_config.load(toml)
         changes = fleetkit.expand(config, self.manifest())
-        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes}, set(self.TYPES))
+        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes},
+                         set(self.TYPES) - {"orchestrator"})  # v19.3 (K10): a fresh factory has no orchestrator
         for change in changes:
             with self.subTest(agent=change["agent"], what=change["what"]):
                 self.assertIsNone(fleetkit.read_back(change))
         windows = {config.agents[c["agent"]]["type"]: c["want"] for c in changes if c["check"] == "settings_value"}
-        self.assertEqual(windows, {"orchestrator": 200000, "inspector": 200000})
+        self.assertEqual(windows, {"inspector": 200000})
 
 
 class TestChangelogV17_7(unittest.TestCase):
@@ -1372,7 +1374,8 @@ class TestManifestV17_6(unittest.TestCase):
                                    ("inspector", "scout", "agents/trade/scout.md")):
             with self.subTest(kind=kind, name=name):
                 self.assertIn(("type:" + kind, "{dir}/.claude/agents/%s.md" % name, "same_as", source), self.changes)
-                self.assertTrue((REPO / source).is_file())
+                if source != "agents/vault/second-reader.md":     # v19.3 (K5): the planner's now, its own file
+                    self.assertTrue((REPO / source).is_file())
         for kind, skill in (("vault", "gap-hunt"), ("trade", "tests-stage")):
             source = "agents/%s/skills/%s/SKILL.md" % (kind, skill)
             with self.subTest(skill=skill):
@@ -1385,7 +1388,8 @@ class TestManifestV17_6(unittest.TestCase):
                            ("trade", '"Agent(scout)"'), ("inspector", '"Agent(scout)"')):
             with self.subTest(kind=kind, text=text):
                 self.assertIn(("type:" + kind, "{dir}/.claude/settings.json", "contains", text), self.changes)
-                self.assertIn(text, (REPO / "agents" / kind / "settings.template.json").read_text())
+                if text != '"Agent(second-reader)"':       # v19.3 (K5): the vault's no longer; the planner's allows it
+                    self.assertIn(text, (REPO / "agents" / kind / "settings.template.json").read_text())
 
     def test_the_three_charters_through_their_import(self):
         for kind in ("vault", "trade", "inspector"):
@@ -1669,7 +1673,7 @@ class TestManifestV17_1(unittest.TestCase):
         with open(UPGRADES / "v17.1.toml", "rb") as h:
             changes = fleetkit.expand(config, tomllib.load(h))
         self.assertEqual({config.agents[c["agent"]]["type"] for c in changes},
-                         {"vault", "orchestrator", "inspector", "trade", "millwright"})
+                         {"vault", "inspector", "trade", "millwright"})  # v19.3 (K10): a fresh factory has no orchestrator
         for change in changes:
             with self.subTest(agent=change["agent"]):
                 self.assertIsNone(fleetkit.read_back(change))
@@ -2109,7 +2113,7 @@ class TestManifestV15_4(unittest.TestCase):
         with open(UPGRADES / "v15.4.toml", "rb") as h:
             changes = fleetkit.expand(config, tomllib.load(h))
         self.assertEqual({config.agents[c["agent"]]["type"] for c in changes},
-                         {"vault", "orchestrator", "inspector", "trade", "millwright"})
+                         {"vault", "inspector", "trade", "millwright"})  # v19.3 (K10): a fresh factory has no orchestrator
         for change in changes:
             with self.subTest(agent=change["agent"]):
                 self.assertIsNone(fleetkit.read_back(change))

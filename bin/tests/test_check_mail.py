@@ -17,7 +17,9 @@ import test_fleetcheck as T  # noqa: E402
 
 import fleetcheck  # noqa: E402
 
-EXTRA = ('\n[agents.orchestrator]\ntype = "orchestrator"\naliases = ["conductor", "stage"]\n\n'
+# v19.3 (K1): the aliased agent was the orchestrator, whose table the kit now reads as retired (its aliases with it);
+# the same old names are the inspector's here (assessor), a live agent
+EXTRA = ('\n[agents.assessor]\ntype = "inspector"\naliases = ["conductor", "stage"]\n\n'
          '[agents.wright]\ntype = "millwright"\n')
 
 
@@ -26,7 +28,7 @@ class CheckMail(T.Vault):
         super().setUp()
         self.settings(EXTRA)
         self.mail = os.path.join(self.root, "mail")
-        for box in ("builders", "orchestrator", "issues", "claude_design", "everybody", "_frozen", "conductor", "stage",
+        for box in ("builders", "assessor", "issues", "claude_design", "everybody", "_frozen", "conductor", "stage",
                     "wright", "scratch", "old_store", ".hidden"):
             os.makedirs(os.path.join(self.mail, box, "handled"), exist_ok=True)
         for name in ("2026-11-03-builders-a.md", "2026-11-04-builders-b.md"):
@@ -47,7 +49,7 @@ class CheckMail(T.Vault):
         code, out, err = self.run_check("mail")
         self.assertEqual(code, 1, err)
         lines = out.strip().splitlines()
-        self.assertIn("mail.old-name: conductor/: an old name of orchestrator, 2 letters at its top: "
+        self.assertIn("mail.old-name: conductor/: an old name of assessor, 2 letters at its top: "
                       "factory mail sweep --old-names delivers them", lines)
         self.assertIn("mail.old-name: wright/: an old name of issues, 1 letter at its top: "
                       "factory mail sweep --old-names delivers them", lines)
@@ -72,6 +74,33 @@ class CheckMail(T.Vault):
             shutil.rmtree(os.path.join(self.mail, box))
         code, out, _ = self.run_check("mail")
         self.assertEqual((code, out.strip()), (0, "the mail folder: every folder is someone's"))
+
+
+class RetiredMailbox(CheckMail):
+    """v19.3 (K10): the install leaves the retired orchestrator's mailbox where it was, and its old names with it: they
+    are the retired agent's, not nobody's, and a running factory's check stays quiet about them."""
+
+    def setUp(self):
+        T.Vault.setUp(self)
+        self.settings('\n[agents.conductor]\ntype = "orchestrator"\naliases = ["stage"]\n')
+        self.mail = os.path.join(self.root, "mail")
+        for box in ("builders", "conductor", "stage"):
+            os.makedirs(os.path.join(self.mail, box, "handled"), exist_ok=True)
+        open(os.path.join(self.mail, "conductor", "2026-11-26-assessor-clock-t21-tests-accepted.md"), "w").close()
+        open(os.path.join(self.mail, "stage", "2026-11-03-builders-a.md"), "w").close()
+
+    def test_the_retired_agent_s_folders_are_someone_s(self):
+        code, out, err = self.run_check("mail")
+        self.assertEqual((code, out.strip()), (0, "the mail folder: every folder is someone's"), err)
+
+    def test_the_findings_and_their_counts(self):
+        pass
+
+    def test_a_bare_check_is_the_mail_check(self):
+        pass
+
+    def test_nothing_to_say(self):
+        pass
 
 
 if __name__ == "__main__":

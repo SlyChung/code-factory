@@ -22,6 +22,7 @@ PAGES = (
     "naming.md",
     "code-style.md",
     "spec-system.md",
+    "planning.md",                  # v19.3 (K1): the planner's jobs
     "foundations.md",
     "working-with-the-owner.md",
     "vault-layout.md",
@@ -216,7 +217,7 @@ class TestMillwrightRunRequest(unittest.TestCase):
 class TestWorkingWithTheOwner(unittest.TestCase):
     """v14, K3: design is finished before a goal opens; the build asks nothing; one letter a day, the digest."""
 
-    CHARTERS = ("vault", "orchestrator", "trade", "inspector")
+    CHARTERS = ("vault", "planner", "trade", "inspector")       # v19.3: the planner in the orchestrator's place
 
     def setUp(self):
         self.path = METHOD / "working-with-the-owner.md"
@@ -343,7 +344,8 @@ class TestDraft3(unittest.TestCase):
     def test_a_work_order_carries_the_task_s_replaces(self):
         # the owner, 2026-10-29 (OPEN Q11): the orchestrator copies replaces: into the order, as it does requirements
         # v19.2 (K7): the work-order letter is retired; the orchestrator's charter says it of the order itself
-        charter = " ".join(self.page("agents/orchestrator/charter.md").split())
+        # v19.3 (K1): the planner writes the orders now, and its charter says it
+        charter = " ".join(self.page("agents/planner/charter.md").split())
         self.assertIn("the task's `replaces:`, if it has one, into the order whose tests it changes", charter)
 
     def test_the_templates_carry_the_task_id(self):

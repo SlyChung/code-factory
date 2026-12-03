@@ -207,7 +207,10 @@ class CommandLine(Base):
             self.assertEqual(hs.main(["--config", toml]), 0)
         doc = json.loads(out.getvalue())
         self.assertEqual(doc["groups"][-1], _samples.TOY_OWNER)
-        self.assertEqual(list(factory_site.SITE.roster), [r[0] for r in _samples.TOY_ROSTER])
+        # v19.3 (K10): the toy's `[agents.orchestrator]` table is read as retired, and the planner, a core agent the file
+        # leaves out, comes first
+        self.assertEqual(list(factory_site.SITE.roster),
+                         ["planner"] + [r[0] for r in _samples.TOY_ROSTER if r[0] != "orchestrator"])
 
     def test_unreadable_settings_exit_with_the_reason(self):
         with self.assertRaises(SystemExit) as e:

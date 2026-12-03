@@ -7,6 +7,9 @@ the checkout and the root parts have succeeded.
 The v18.1 rehearsal's toy (its kit one tree tagged at each release) gains one more release, v18.1, whose
 orchestrator template carries a new key and whose manifest checks for it; the checkout stays at v17.
 
+v19.3 (K1): the orchestrator's table is read as retired, so the template that changes is the inspector's (R.HALF, the
+agent whose settings the rehearsal half-writes): the same mechanics on a live type.
+
     python3 -m unittest discover -s bin/tests -p 'test_v18_1_template_change.py'
 """
 import json
@@ -22,8 +25,8 @@ MANIFEST = '''release = "v18.1"
 closes = []
 
 [[change]]
-what = "the orchestrator's settings carry the new release's key"
-agents = "type:orchestrator"
+what = "the inspector's settings carry the new release's key"
+agents = "type:inspector"
 path = "{dir}/.claude/settings.json"
 check = "settings_value"
 key = "%s"
@@ -35,7 +38,7 @@ class TemplateChange(R.FirstFactory):
     def setUp(self):
         super().setUp()
         self.git("checkout", "-q", "main")                          # the tip, v18
-        path = os.path.join(self.kit, "agents", "orchestrator", "settings.template.json")
+        path = os.path.join(self.kit, "agents", "inspector", "settings.template.json")
         with open(path) as h:
             text = h.read()
         with open(path, "w") as h:
@@ -63,8 +66,8 @@ class TemplateChange(R.FirstFactory):
     def test_the_install_writes_what_the_target_release_gives(self):
         code, out = self.kit_cmd("v18.1", "--yes")
         self.assertEqual(code, 0, out[-3000:])
-        self.assertEqual(self.settings("conductor").get(PROBE[0]), PROBE[1], "the target's template, not the old checkout's")
-        self.assertEqual(self.settings("conductor"), self.desired("conductor"))
+        self.assertEqual(self.settings(R.HALF).get(PROBE[0]), PROBE[1], "the target's template, not the old checkout's")
+        self.assertEqual(self.settings(R.HALF), self.desired(R.HALF))
         self.assertEqual([p for p in self.window_paths() if p.endswith("settings.json")], [], "the window lists no settings")
         self.assertNotIn("edited by hand", out)
         self.assertNotIn("Go on", out)
@@ -89,11 +92,11 @@ class TemplateChange(R.FirstFactory):
         code, out = self.kit_cmd("v18.1", "--yes")
         self.assertNotEqual(code, 0, out[-2000:])
         self.assertNotIn("edited by hand", out)
-        self.assertNotIn("settings conductor: written", out, "it stops at a root part, before the settings")
+        self.assertNotIn("settings %s: written" % R.HALF, out, "it stops at a root part, before the settings")
         self.assertEqual(self.snapshot(), before, "the install stopped before its writes")
 
     def test_a_check_the_kit_s_own_settings_would_fail_is_the_kit_s_defect(self):
-        # a release whose manifest asks of the orchestrator's settings what its own template does not give
+        # a release whose manifest asks of the inspector's settings what its own template does not give
         self.git("checkout", "-q", "main")
         self.commit("v18.2", manifest=True, text=MANIFEST.replace("v18.1", "v18.2").replace(PROBE[1], "not what it gives"))
         self.git("checkout", "-q", "--detach", "v17")

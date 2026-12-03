@@ -59,7 +59,8 @@ class InitTests(Project):
         self.assertEqual(data["owner"], {"name": "Pat Example", "mailbox": "pat_example"})
         self.assertEqual(data["layout"], {"vault": "vault", "factory": "factory", "correspondence": "mail"})
         self.assertNotIn("agents", data)
-        for stem, directory in (("vault", "vault"), ("orchestrator", "factory/orchestrator"), ("inspector", "factory/inspector")):
+        # v19.3 (K1): the core three are the vault, the planner and the inspector
+        for stem, directory in (("vault", "vault"), ("planner", "factory/planner"), ("inspector", "factory/inspector")):
             with open(self.P(directory, "CLAUDE.md")) as h:
                 self.assertEqual(h.readline().strip(), "@" + self.P("vault", "_roots", stem + ".md"))
             with open(self.P(directory, ".claude", "settings.json")) as h:
@@ -90,14 +91,16 @@ class InitTests(Project):
         self.assertEqual(data["project"], {"name": "Toy Works", "slug": "toy_works", "root": "..", "timezone": "UTC"})
         self.assertEqual(data["owner"], {"name": "Pat Example", "mailbox": "ow"})
         self.assertEqual(data["layout"], {"vault": "docs/vault", "factory": "ops", "correspondence": "letters"})
-        self.assertTrue(os.path.isfile(self.P("ops", "orchestrator", "CLAUDE.md")))
+        self.assertTrue(os.path.isfile(self.P("ops", "planner", "CLAUDE.md")))       # v19.3 (K1): the planner's
+        self.assertFalse(os.path.exists(self.P("ops", "orchestrator")), "v19.3 (K1): no orchestrator is made")
         self.assertTrue(os.path.isdir(self.P("letters", "ow")))
 
     def test_the_plan_is_shown_and_no_creates_nothing(self):
         code, out = self.run_factory("init", answers="\n" * 7 + "n\n")
         self.assertEqual(code, 0, out)
         self.assertIn("factory.toml in %s" % self.P("factory"), out)
-        self.assertIn("orchestrator: CLAUDE.md", out)
+        self.assertIn("planner: CLAUDE.md", out)                  # v19.3 (K1): the planner where the orchestrator was
+        self.assertNotIn("orchestrator", out)
         self.assertIn("nothing created", out)
         self.assertEqual(os.listdir(self.root), [])
 

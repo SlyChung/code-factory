@@ -188,12 +188,12 @@ class TheFloor(OD.OnDemand):
                     "carried forward:: [[clock-t9]] - `clock-t9-r1` the side-by-side run · to [[%s]]\n" % (state, to))
         self.task_note("clock-t9", goal="clock-g0", rank=9)
 
-    def test_started_when_the_receiving_goal_is_working_before_its_own_open_tasks(self):
+    # v19.3 (K1, K10): "started when the receiving goal is working, before its own open tasks" and "not before" read
+    # the orchestrator's job list, which retired with it; the planner's list is by phase (test_v19_3_planner.py,
+    # Orders). What the floor does with a carried task, its state and where it is left, stays here.
+    def test_a_carried_task_to_a_working_goal_is_not_left_elsewhere(self):
         self.giver("clock-g1")
-        self.orch()
-        self.assertEqual(len(self.started), 1)
         import floor
-        self.assertEqual(floor.orchestrator_jobs(self.config())[0], "clock-t9", "v19.2 (K9): first on its job list")
         self.assertEqual(self.task_state("clock-t2"), "open")
         self.assertNotIn("clock-t9", floor.left_elsewhere(self.config()))
 
@@ -217,13 +217,10 @@ class TheFloor(OD.OnDemand):
         import floor
         self.assertIn(floor.carried_home(self.config()).get("clock-t2"), (None, "clock-g1"))
 
-    def test_not_before(self):
+    def test_to_a_goal_not_yet_working_it_is_left_elsewhere(self):
         self.goal("clock-g5", "planned")
         self.giver("clock-g5")
-        self.orch()
-        self.assertEqual(len(self.started), 1)
         import floor
-        self.assertEqual(floor.orchestrator_jobs(self.config()), ["clock-t2"], "v19.2 (K9): its job list")
         self.assertEqual(self.task_state("clock-t9"), "open")
         self.assertIn("clock-t9", floor.left_elsewhere(self.config()))
 

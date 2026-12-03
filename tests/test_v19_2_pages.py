@@ -143,9 +143,24 @@ def removed_by_v19_2(page, sentence):
     return gone.get(sentence) or next((why for s, why in gone.items() if flat_s and flat_s in s), None)
 
 
+# v19.3 (K10): a page that left the kit with its agent type. Its rules went with it or moved to the planner's charter
+# (agents/planner/charter.md), which test_agents and test_v19_3_* hold; the CHANGELOG lists them.
+RETIRED_PAGES = {"agents/orchestrator/charter.md": "v19.3 (K10): the orchestrator retires; the planner writes the orders"}
+
+
+def retired(case, page):
+    """True for a page that left the kit, after checking it has."""
+    if page not in RETIRED_PAGES:
+        return False
+    case.assertFalse((ROOT / page).exists(), "%s is retired: %s" % (page, RETIRED_PAGES[page]))
+    return True
+
+
 class TheRulesStay(unittest.TestCase):
     def test_every_bold_sentence_survives_or_is_listed(self):
         for page, sentences in BEFORE.items():
+            if retired(self, page):
+                continue
             now = set(bold((ROOT / page).read_text()))
             for s in sentences:
                 with self.subTest(page=page, sentence=s[:60]):
@@ -154,6 +169,8 @@ class TheRulesStay(unittest.TestCase):
 
     def test_the_list_names_only_what_left(self):
         for page, gone in REMOVED.items():
+            if retired(self, page):
+                continue
             now = set(bold((ROOT / page).read_text()))
             for s, why in gone.items():
                 with self.subTest(page=page, sentence=s[:60]):
@@ -163,6 +180,8 @@ class TheRulesStay(unittest.TestCase):
 
     def test_each_page_under_its_cap(self):
         for page in BEFORE:
+            if retired(self, page):
+                continue
             cap = 1500 if page.startswith("agents/") else 2000
             with self.subTest(page=page):
                 self.assertLess(len((ROOT / page).read_text().split()), cap)
@@ -188,14 +207,16 @@ class TheLoop(unittest.TestCase):
         self.assertIn("factory board done", text)
         self.assertNotIn("`Order`, `Stage` and `Commit` lines", text)
 
-    def test_the_orchestrator_writes_orders_from_its_list_and_the_kit_claims_nothing(self):
-        text = flat("agents/orchestrator/charter.md")
+    def test_the_planner_writes_orders_from_its_list_and_the_kit_claims_nothing(self):
+        text = flat("agents/planner/charter.md")       # v19.3 (K1): the orchestrator's rule, now the planner's
         self.assertIn("factory board jobs", text)
         self.assertIn("factory board add order", text)
         self.assertNotIn("which it marks claimed", text)
 
     def test_no_page_tells_an_agent_to_write_a_status_in_a_letter(self):
         for page in BEFORE:
+            if retired(self, page):
+                continue
             text = flat(page)
             with self.subTest(page=page):
                 self.assertNotIn("**Stage:**", text)

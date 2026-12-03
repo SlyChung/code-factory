@@ -22,16 +22,19 @@ def read(*rel):
 
 class TheReadersReadTheVaultOnly(unittest.TestCase):
     def test_neither_definition_names_a_repository_as_a_place_to_look(self):
-        for name in ("reader", "second-reader"):
-            text = read("agents", "vault", name + ".md")
+        # v19.3 (K5): the second-reader is the planner's now (agents/planner/); it names no repository either, and the
+        # two lines about the vault's own pages are the vault's reader's alone
+        for kind, name in (("vault", "reader"), ("planner", "second-reader")):
+            text = read("agents", kind, name + ".md")
             head, body = text.split("---\n", 2)[1], text.split("---\n", 2)[2]
             flat = " ".join(body.replace("**", "").split())
             with self.subTest(definition=name):
                 self.assertNotIn("repositor", head, "the description names no repository")
                 self.assertIsNone(re.search(r"repositor(?:y|ies) (?:the brief names|the work will touch|by (?:its )?path)",
                                             flat))
-                self.assertIn("the vault's pages", flat)
-                self.assertIn("You read no repository in a trade's crew", flat)
+                if kind == "vault":
+                    self.assertIn("the vault's pages", flat)
+                    self.assertIn("You read no repository in a trade's crew", flat)
 
 
 class SonnetIsTheDefault(unittest.TestCase):

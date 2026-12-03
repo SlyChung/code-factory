@@ -31,7 +31,9 @@ PROBE_ASK = "factory watch: list your mailbox, so the watcher knows you are here
 class RollCall(Base):
     """Item 1: the night of 11-15 replayed. Five sessions up, none able to act, two holding mail."""
 
-    UP = ("orchestrator", "builders", "readers", "t1", "t2")
+    # v19.3 (K1): the fifth session up was the standing orchestrator; it retired, and the planner is never a standing
+    # session, so the fifth is another trade (t3)
+    UP = ("t3", "builders", "readers", "t1", "t2")
 
     def setUp(self):
         super().setUp()
@@ -64,9 +66,9 @@ class RollCall(Base):
             self.run_at(NOW + i * 120, dead)
         calls = self.entries("rollcall")
         self.assertEqual(len(calls), 1, "never per pass")
-        self.assertEqual(sorted(calls[0]["agents"]), ["orchestrator", "t1", "t2"], "the running ones not yet silent")
-        asked = [(s, l) for t, s, l in self.poked if t == calls[0]["t"] and s in ("orchestrator", "t1", "t2")]
-        self.assertEqual(sorted(s for s, _ in asked), ["orchestrator", "t1", "t2"])
+        self.assertEqual(sorted(calls[0]["agents"]), ["t1", "t2", "t3"], "the running ones not yet silent")
+        asked = [(s, l) for t, s, l in self.poked if t == calls[0]["t"] and s in ("t1", "t2", "t3")]
+        self.assertEqual(sorted(s for s, _ in asked), ["t1", "t2", "t3"])
         for _, line in asked:
             self.assertTrue(line.startswith(PROBE_ASK), line)
         alarm = self.entries("alarm")[0]
@@ -77,7 +79,7 @@ class RollCall(Base):
             now = NOW + i * 120
             calls = self.entries("rollcall")
             lanes = {s: {"last_call": NOW - 3600, "state": "idle"} for s in ("builders", "readers")}
-            for s in ("orchestrator", "t1", "t2"):
+            for s in ("t3", "t1", "t2"):
                 lanes[s] = {"last_call": (calls[0]["t"] + 60) if calls and now > calls[0]["t"] + 60 else NOW - 3600,
                             "state": "idle"}
             self.run_at(now, lanes)
@@ -87,36 +89,11 @@ class RollCall(Base):
 
 
 class SilentWithoutMail(Base):
-    """Item 2: a silent agent with no letter due is probed on its own clock, and the open pass is unblocked."""
+    """Item 2: a silent agent with no letter due is probed on its own clock, and the open pass is unblocked.
 
-    def setUp(self):
-        super().setUp()
-        self.standing()           # v18.2 (K7): these probe a standing orchestrator, as before
-
-    def test_the_orchestrator_that_answers_in_words_is_probed_answers_and_is_poked_again(self):
-        self.task("clock-t45", minutes_old=60)
-        cfg = self.config()
-        life = {"t": NOW - 3600}
-        out = []
-        for i in range(400):                                          # 13 hours and more
-            now = NOW + i * 120
-            lanes = {"orchestrator": {"last_call": life["t"], "state": "idle", "context_tokens": 1000, "subs_running": 0}}
-            fleetwatch.mail_pass(cfg, now, lanes=lanes, poke=lambda s, l: self.poked.append((now, s, l)),
-                                 running=lambda s: True, gate_shut=lambda: False, reads=set())
-            out.append(fleetwatch.open_pass(cfg, now, lanes=lanes, poke=lambda s, l: self.poked.append((now, s, l)),
-                                            running=lambda s: True, gate_shut=lambda: False))
-            probes = [e for e in self.log(every=True) if e["kind"] == "probe"]
-            if probes and life["t"] < probes[0]["t"]:
-                life["t"] = probes[0]["t"] + 60                         # it answers the probe with a tool call
-        kinds = [(e["kind"], e["t"] - NOW) for e in self.log(every=True) if e["kind"] in ("silent", "probe", "answered")]
-        self.assertEqual(kinds[0], ("silent", 600), "poked open at 0, silent at ten minutes")
-        self.assertEqual(kinds[1], ("probe", 600 + 1800), "probed thirty minutes after going silent, with no mail")
-        self.assertEqual(kinds[2][0], "answered")
-        probe_line = [l for t, s, l in self.poked if t == NOW + 2400][0]
-        self.assertTrue(probe_line.startswith(PROBE_ASK), probe_line)
-        self.assertIn("clock-t45", probe_line, "its open tasks after the ask")
-        opens = [e["t"] - NOW for e in self.log(every=True) if e["kind"] == "open"]
-        self.assertTrue(any(t > 2400 for t in opens), "the open pass pokes again once it has answered: %s" % opens)
+    v19.3 (K1): test_the_orchestrator_that_answers_in_words_is_probed_answers_and_is_poked_again is retired with the
+    standing orchestrator: the open pass pokes no agent now (the planner is never typed to; its jobs are
+    test_v19_3_planner's). The probe on the clock, mail or none, is the test below."""
 
     def test_a_silent_agent_with_no_mail_is_probed_on_the_clock_not_every_pass(self):
         self.letter("builders", "clock-t4-tests-ready", 10)

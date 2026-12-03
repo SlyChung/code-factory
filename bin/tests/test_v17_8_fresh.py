@@ -14,7 +14,10 @@
   the page   method/handoff.md holds the rule; each charter carries one line pointing there
 
 v19.2 (K6): the vault, the inspector and a trade work from their job lists and are no longer restarted (the kit clears
-their sessions at each order's end); of the three, the orchestrator is the one the pass still restarts.
+their sessions at each order's end); of the three, the orchestrator was the one the pass still restarted. v19.3 (K1,
+K10): the orchestrator retired and the planner is never one of the pass's agents, so none is restarted. Its tests of the
+conditions (busy, small, a letter waiting) and of the line's word cap, run on the orchestrator, retired with it; no
+agent reaches them now (test_fleetfresh.py says the same).
 
     python3 -m unittest discover -s bin/tests -p 'test_v17_8_fresh.py'
 """
@@ -30,70 +33,39 @@ INSPECTOR = '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n\n[age
 
 
 class Core(F.Fresh):
-    def write_config(self, extra=""):
-        super().write_config(extra)
-        self.standing()           # v18.2 (K7): the fresh pass restarts a standing orchestrator; on demand, never
-
     def setUp(self):
         super().setUp()
-        for d in ("inspector", "kit", "mail/keeper", "mail/orchestrator", "mail/inspector", "mail/issues"):
+        for d in ("inspector", "kit", "mail/keeper", "mail/planner", "mail/inspector", "mail/issues"):
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
         self.write_config(INSPECTOR)
 
     def test_the_three_are_covered_by_default_and_never_the_millwright(self):
+        # v19.3 (K1): nor the planner, the one on-demand agent: the core agents covered are the vault and the inspector
         import fleetfresh
-        self.assertEqual(fleetfresh.agents(self.config()), ["keeper", "orchestrator", "builders", "readers", "inspector"])
+        self.assertEqual(fleetfresh.agents(self.config()), ["keeper", "builders", "readers", "inspector"])
 
-    def test_each_restarted_when_idle_large_and_clear(self):
-        # v19.2 (K6): the vault and the inspector work from their job lists and are not restarted; the orchestrator is,
-        # and its record carries its type
-        lanes = {s: self.lane(ctx=130000, idle_minutes=16) for s in ("keeper", "orchestrator", "inspector")}
+    def test_none_restarted_when_idle_large_and_clear(self):
+        # v19.2 (K6): the vault and the inspector work from their job lists and are not restarted; v19.3 (K1, K10): the
+        # orchestrator, the one the pass restarted, retired, and the planner is never the pass's
+        lanes = {s: self.lane(ctx=130000, idle_minutes=16) for s in ("keeper", "planner", "inspector")}
         out = dict(self.run_pass(lanes))
-        self.assertEqual([out[s] for s in ("keeper", "orchestrator", "inspector")], [F.LISTED, "restarted", F.LISTED])
-        self.assertEqual(self.restarted, ["orchestrator"])
-        self.assertEqual({e["agent"]: e["type"] for e in self.log()}, {"orchestrator": "orchestrator"})
-
-    def test_not_when_any_fails(self):
-        # v19.2 (K6): busy and small on the orchestrator's numbers (15 minutes, 120,000), not the vault's: the vault is
-        # no longer restarted
-        for lane, why in ((self.lane(ctx=130000, idle_minutes=10), "busy"), (self.lane(ctx=110000, idle_minutes=20), "small")):
-            with self.subTest(why=why):
-                self.restarted = []
-                out = dict(self.run_pass({"orchestrator": lane}))
-                self.assertTrue(out["orchestrator"].startswith("not: " + why), out["orchestrator"])
-                self.assertEqual(self.restarted, [])
-        self.letter("orchestrator")
-        out = dict(self.run_pass({"orchestrator": self.lane(ctx=130000, idle_minutes=20)}))
-        self.assertEqual(out["orchestrator"], "not: a letter waiting")
+        self.assertEqual([out[s] for s in ("keeper", "inspector")], [F.LISTED, F.LISTED])
+        self.assertNotIn("planner", out)
+        self.assertEqual((self.said, self.restarted, self.log()), ([], [], []))
 
     def test_the_inspector_held_by_an_inspection_in_hand(self):
         # v19.2 (K6): the inspector works from its job list and is never restarted, so an inspection in hand is never
         # cut short: no line, no restart
-        with open(os.path.join(self.root, "mail", "inspector", "2026-11-20-orchestrator-clock-t4-tests.md"), "w") as h:
-            h.write("**From:** orchestrator\n**Asking for:** an inspection: the tests commit 1a2b3c4\n")
+        with open(os.path.join(self.root, "mail", "inspector", "2026-11-20-planner-clock-t4-tests.md"), "w") as h:
+            h.write("**From:** planner\n**Asking for:** an inspection: the tests commit 1a2b3c4\n")
         out = dict(self.run_pass({"inspector": self.lane(ctx=130000, idle_minutes=20)}))
         self.assertEqual(out["inspector"], F.LISTED)
         self.assertEqual((self.said, self.restarted), ([], []))
 
-    def test_the_line_carries_the_note_s_cap_so_one_edit_changes_it(self):
-        # v19.2 (K6): the vault is told nothing (not restarted), so the one edit is [fresh.orchestrator]'s note_words
-        lanes = {s: self.lane(ctx=130000, idle_minutes=16) for s in ("keeper", "orchestrator")}
-        self.run_pass(lanes)
-        said = dict(self.said)
-        self.assertNotIn("keeper", said)
-        self.assertEqual(said["orchestrator"], "Write your handoff note now (at most 150 words), then stop.")
-        self.write_config(INSPECTOR + '\n[fresh.orchestrator]\nnote_words = 200\n')
-        self.said = []
-        self.run_pass({"orchestrator": self.lane(ctx=130000, idle_minutes=16)})
-        self.assertEqual(self.said, [("orchestrator", "Write your handoff note now (at most 200 words), then stop.")])
-
     def test_a_trade_keeps_its_numbers(self):
-        # v19.2 (K6): a trade is not restarted even on its own numbers (idle 6 minutes, 90,000); the orchestrator on the
-        # same lane is held by its own (15 minutes)
-        out = dict(self.run_pass({"builders": self.lane(ctx=90000, idle_minutes=6),
-                                  "orchestrator": self.lane(ctx=90000, idle_minutes=6)}))
+        # v19.2 (K6): a trade is not restarted even on its own numbers (idle 6 minutes, 90,000)
+        out = dict(self.run_pass({"builders": self.lane(ctx=90000, idle_minutes=6)}))
         self.assertEqual(out["builders"], F.LISTED)
-        self.assertTrue(out["orchestrator"].startswith("not: busy"), out["orchestrator"])
         self.assertEqual(self.restarted, [])
 
 
@@ -101,7 +73,7 @@ class Numbers(F.Fresh):
     def test_the_two_sets_of_defaults(self):
         cfg = self.config()
         self.assertEqual(cfg.fresh_for("keeper"), {"idle_minutes": 15, "threshold": 120000, "note_words": 300})
-        self.assertEqual(cfg.fresh_for("orchestrator"), {"idle_minutes": 15, "threshold": 120000, "note_words": 150})
+        self.assertEqual(cfg.fresh_for("inspector"), {"idle_minutes": 15, "threshold": 120000, "note_words": 150})
         self.assertEqual(cfg.fresh_for("builders"), {"idle_minutes": 5, "threshold": 80000, "note_words": 150})
 
     def test_an_override_by_type_and_by_agent(self):
@@ -163,13 +135,12 @@ class ThePage(unittest.TestCase):
                 self.assertIn(needle, page)
         self.assertLess(len(page.split()), 2000)
         self.assertIn("handoff.md", open(os.path.join(KIT, "method", "README.md")).read())
-        for kind in ("vault", "orchestrator", "inspector", "trade", "millwright"):
+        for kind in ("vault", "planner", "inspector", "trade", "millwright"):
             text = open(os.path.join(KIT, "agents", kind, "charter.md")).read()
             with self.subTest(charter=kind):
-                if kind == "orchestrator":       # v19.2 (K6): a type that works from a list keeps no note
-                    self.assertIn("method/handoff.md", text)
-                else:
-                    self.assertNotIn("method/handoff.md", text)
+                # v19.2 (K6): a type that works from a list keeps no note; v19.3 (K1): nor the planner, started fresh for
+                # one job a session (the orchestrator's charter, the one that cited the page, retired)
+                self.assertNotIn("method/handoff.md", text)
                 self.assertLess(len(text.split()), 1500)
 
 
