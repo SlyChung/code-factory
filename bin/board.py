@@ -1286,6 +1286,7 @@ def run(argv, config, who, now, out=print):
                 raise Refused("set: each change is field=value, like rank=3 or waits_for=[\"[[clock-t1]]\"]")
             k, v = pair.split("=", 1)
             fields[k.strip()] = _value(v)
+        check_set(load(vault), a[1], fields, who)
         if who != "owner" and "state" in fields:
             ready_gate(config, a[1], fields["state"])
         change(vault, a[1], fields, who, now)
@@ -1359,6 +1360,45 @@ def run(argv, config, who, now, out=print):
         out("%s idle (%s)" % (a[1], who))
     else:
         raise Refused(USAGE)
+
+
+SET_ELSEWHERE = {                    # the second review of #43: what moves each other part, named in `set`'s refusal
+    "orders": "an order's status moves by `factory board pick`, `done`, `stuck`, `ask`, `run`, `wait`, `factory board "
+              "rule` and the owner's `free`; its agent, `after` and `covers` are set once, by `factory board add order`",
+    "phases": "a phase moves by the owner's `factory board sign <phase> open|close`",
+    "questions": "a question is answered by `factory board answer <q-n> \"<answer>\"`",
+    "runs": "a run request's result is recorded by `factory board result <R-n> \"<result>\"`",
+    "gaps": "a gap closes by `factory board gap close <gap-n>`",
+}
+KIT_FIELDS = {                       # a task's fields the kit keeps as the work moves; the owner may set them
+    "state": "the kit moves a task's state from its orders (only `planned` to `open` is the vault's, through the "
+             "readiness gate, and its own chores' states)",
+    "orders": "a task's orders are the kit's: `factory board add order` (the orchestrator's) adds one",
+    "holds": "a task's holds are the kit's: it holds an order on a question or a run request (`ask`, `run`, `wait`)",
+    "log": "a task's log is the kit's: its lines are written as the work moves",
+}
+
+
+def check_set(rec, nid, fields, who):
+    """`set` takes a goal or a task, and from anyone but the owner none of a task's kit fields (the second review of
+    #43): each refusal names what moves it instead."""
+    kind, item = rec.find(nid)
+    if item is None:
+        raise Refused("%s is no part of the board: `factory board show <id>` names what is" % nid)
+    if kind not in ("goals", "tasks"):
+        names = {"orders": "work order", "phases": "phase", "questions": "question", "runs": "run request", "gaps": "gap"}
+        raise Refused("set: %s is a %s; `set` names fields of a goal or a task only: %s" % (
+            nid, names.get(kind, kind), SET_ELSEWHERE.get(kind, "nothing sets it")))
+    if who == "owner" or kind != "tasks":
+        return
+    front = item["front"]
+    chore = front.get("component") == "vault" and fields.get("component", "vault") == "vault"
+    for key in sorted(fields):
+        if key not in KIT_FIELDS or chore:
+            continue
+        if key == "state" and fields[key] == "open" and front.get("state") in (None, "planned"):
+            continue
+        raise Refused("set: %s's `%s` is not the %s's to set: %s" % (nid, key, who, KIT_FIELDS[key]))
 
 
 def issue_order(config, task, agent, now, who, after=(), covers=()):

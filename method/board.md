@@ -101,7 +101,8 @@ change alone; reading is a command too.
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
 
 - **`set` checks each value and says the fix:** a rank is a whole number, a state one of the states, a wait a task of
-  the board or `setup:<id>`, a goal one of the board's.
+  the board or `setup:<id>`, a goal one of the board's. It takes a goal or a task only; a task's `state`, `orders`,
+  `holds` and log are the kit's (the vault's own chores aside), but `planned` to `open`.
 - **A goal to `working`, or a task from `planned` to `open`, is set only while `factory check vault --ready <goal>`
   reports nothing.**
 - **The fence refuses a command to a type `board.may` does not name.** Where a hook cannot see what a command will do,
