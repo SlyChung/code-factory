@@ -202,5 +202,28 @@ class TheLoop(unittest.TestCase):
                 self.assertNotIn("**Verdict:** tests accepted", text)
 
 
+class TheOwnersCommands(unittest.TestCase):
+    """The owner's third review of #43, item 2: what no hook can enforce about the owner's identity is said on the
+    board's page and under v19.2's "What no hook enforces"."""
+
+    def test_the_board_page_says_an_agent_never_runs_an_owner_s_command_by_any_route(self):
+        text = flat("method/board.md")
+        self.assertIn("An agent never runs an owner's command, by any route", text)
+        self.assertLess(len(text.split()), 2000)
+        # item 3: a Claude Code process of any user among the parents refuses, so `sudo -u` alone is no longer past
+        rule = text[text.index("An agent never runs an owner's command"):]
+        self.assertNotIn("`sudo -u`", rule[:rule.index(" ## ")])
+
+    def test_the_changelog_says_it_under_v19_2(self):
+        log = (ROOT / "CHANGELOG.md").read_text()
+        v192 = log[log.index("\n## v19.2"):log.index("\n## v19.1")]
+        section = v192[v192.index("### What no hook enforces"):]
+        section = " ".join(section[:section.index("\n### ", 5)].split())
+        self.assertIn("An agent never runs an owner's command, by any route", section)
+        for route in ("`setsid`", "`ssh localhost`", "`systemctl --user`"):
+            self.assertIn(route, section)
+        self.assertIn("`sudo -u` to another user is refused by the parent check", section)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -101,5 +101,47 @@ class Set(C.Board):
         self.assertEqual((self.front()["rank"], self.front()["component"]), ("3", "gauge"))
 
 
+class ComponentVault(C.Board):
+    """The owner's third review of #43, item 1: `set <task> component=vault` was the vault's for any task, and a
+    `component: vault` task is a chore whose kit fields the vault sets, so two commands set a held task's orders and
+    holds. Now a caller other than the owner may not set `component` to or from `vault` on a task with orders or
+    holds."""
+    refused = Set.refused
+
+    def test_the_two_command_sequence_is_refused_at_its_first_step(self):
+        self.refused("clock-t2", "component=vault", "component", "orders or holds")
+        self.refused("clock-t2", "orders=[]", "orders")
+        self.refused("clock-t2", "holds=[]", "holds")
+        front = self.front()
+        self.assertEqual(front["component"], "store")
+        self.assertEqual((front["state"], front["orders"]), ("held", ["wo-%d" % 7, "wo-%d" % 8]))
+        self.assertEqual(len(front["holds"]), 1)
+
+    def test_a_chore_with_an_order_is_not_made_a_task_s(self):
+        self.board.add_task(self.vault, "clock-t5", "clock-g1", "File the digest", who="keeper", now=W.NOW,
+                            component="vault", kind="chore")
+        self.board.add_order(self.vault, "clock-t5", "builders", now=W.NOW, number="wo-%d" % 9)
+        self.refused("clock-t5", "component=gauge", "component", "orders or holds")
+        self.assertEqual(self.front("clock-t5")["component"], "vault")
+
+    def test_a_chore_made_as_a_chore_is_still_the_vault_s(self):
+        self.board.add_task(self.vault, "clock-t5", "clock-g1", "File the digest", who="keeper", now=W.NOW,
+                            component="vault", kind="chore")
+        r = self.run_board("set", "clock-t5", "state=done", "component=vault")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.front("clock-t5")["state"], "done")
+
+    def test_a_task_with_no_orders_or_holds_may_still_change_component(self):
+        self.board.add_task(self.vault, "clock-t6", "clock-g1", "The gauge", who="keeper", now=W.NOW)
+        r = self.run_board("set", "clock-t6", "component=vault")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.front("clock-t6")["component"], "vault")
+
+    def test_the_owner_may(self):
+        r = self.run_board("set", "clock-t2", "component=vault", where=".", session=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.front()["component"], "vault")
+
+
 if __name__ == "__main__":
     unittest.main()

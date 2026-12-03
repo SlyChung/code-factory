@@ -1,3 +1,8 @@
 # tests
 
 Tests for the hooks and commands, the secret scan, and a deny-list check run in CI on every pull request.
+
+The owner's commands refuse a caller with a Claude Code process of any user among its parents. From inside a Claude Code
+session, run a suite out of that session's process tree, or every test that runs an owner's command is refused:
+
+    python3 tests/run_detached.py python3 -m unittest discover -s tests
