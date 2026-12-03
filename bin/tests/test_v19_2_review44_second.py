@@ -12,6 +12,9 @@
       with an order picked or reported
   F11 at most one clear an agent a pass: an owed clear typed, the idle clear of the same turn is not
   F9  each ruling by the inspector is an ending: its session is cleared once its turn ends
+  F3  each agent registered idle with work on its list is told (or started) once for each order; `factory board idle`
+      is refused while the agent has an order open or picked, naming it; a tell for a working agent is kept until its
+      next clear or idle, never dropped
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_review44_second.py'
 """
@@ -256,8 +259,95 @@ class F9TheInspectorIsCleared(Wd.Watched):
         self.assertEqual(self.clears("inspector"), ["/clear", "/clear"])
 
 
+class F3IdleAgentsAreToldOfTheirWork(Wd.Watched):
+    def setUp(self):
+        super().setUp()
+        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="orchestrator")
+        self.ro = r.stdout.split()[0]
+        self.board.settle(self.vault, NOW)
+
+    def idle(self, stem="readers"):
+        r = self.run_board("idle", stem, where=stem)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def told_of(self, oid, stem="readers"):
+        return [k for k in self.typed_to(stem) if k.startswith(oid + " ") or k.startswith(oid + ":")] + \
+            [l for s, l in self.launched if s == stem and l.startswith(oid)]
+
+    def test_a_new_order_for_an_idle_agent_is_told_once(self):
+        """A: a new order is written for an idle agent."""
+        self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)
+        self.run_board("stuck", self.ro, "--where", "the parser", "--why", "nothing to name", where="readers")
+        self.turn(NOW)
+        self.idle()
+        self.turn(NOW + MIN)
+        r = self.run_board("add", "order", "clock-t2", "readers", where="orchestrator")
+        new = r.stdout.split()[0]
+        self.turn(NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(len(self.told_of(new)), 1, self.typed_to("readers"))
+        self.assertIn("factory board jobs readers", self.told_of(new)[0])
+
+    def test_a_denial_after_the_verdict_wait_reaches_the_idle_reporter_once(self):
+        """B: no verdict in 30 minutes, the reporter cleared, idle; the inspector then denies (reported -> open)."""
+        self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)
+        self.turn(NOW)
+        r = self.run_board("done", self.ro, "--commit", "abc1234", "--test", "clock-t2-r1=test_one", where="readers")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + MIN)
+        self.turn(NOW + 32 * MIN)
+        self.assertEqual(self.clears("readers"), ["/clear"], "cleared past the verdict wait")
+        self.idle()
+        self.turn(NOW + 33 * MIN)
+        self.assertEqual(self.run_board("rule", self.ro, "deny", "the test pins setup", where="inspector").returncode, 0)
+        self.assertEqual(self.status(self.ro), "open")
+        self.turn(NOW + 34 * MIN)
+        self.turn(NOW + 35 * MIN)
+        self.assertEqual(len(self.told_of(self.ro)), 1, self.typed_to("readers"))
+        self.assertIn("the test pins setup", self.told_of(self.ro)[0])
+
+    def test_an_order_freed_during_housekeeping_refuses_the_idle_and_its_tell_is_kept(self):
+        """C: the order is freed while the agent does housekeeping, and the agent then registers idle."""
+        self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)
+        self.turn(NOW)
+        r = self.run_board("ask", self.ro, "--to", "keeper", "--question", "Which clock?", "--where", "the store",
+                           where="readers")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + MIN)                                     # held: cleared
+        q = self.order(self.ro)["links"][-1]["id"]
+        self.lane("readers", state="working", last_call=NOW + 2 * MIN)       # its housekeeping
+        self.board.answer(self.vault, q, "The one clock.", "keeper", NOW + 2 * MIN)
+        self.turn(NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(self.status(self.ro), "open")
+        self.assertEqual(self.told_of(self.ro), [], "not while it works")
+        self.assertEqual([t["order"] for t in self.loop.read_state(self.config())["tells"]], [self.ro], "kept")
+        r = self.run_board("idle", "readers", where="readers")
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn(self.ro, r.stderr)
+
+    def test_idle_is_refused_while_an_order_is_picked(self):
+        self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)
+        r = self.run_board("idle", "readers", where="readers")
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("%s is picked" % self.ro, r.stderr)
+
+    def test_a_mail_order_whose_letter_is_filed_does_not_refuse_the_idle(self):
+        self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)
+        self.run_board("stuck", self.ro, "--where", "the parser", "--why", "nothing to name", where="readers")
+        self.turn(NOW)
+        name = self.letter("readers", "which-parser", 30, sender="builders", ask="a reply: which parser?")
+        self.turn(NOW + 10 * MIN)                                # past watch.mail_minutes: a mail order
+        mail = [o for o in self.board.load(self.vault).orders.values() if o.get("kind") == "mail"]
+        self.assertEqual([o["status"] for o in mail], ["open"])
+        os.makedirs(os.path.join(self.root, "mail", "readers", "handled"), exist_ok=True)
+        os.rename(os.path.join(self.root, "mail", "readers", name),
+                  os.path.join(self.root, "mail", "readers", "handled", name))       # its housekeeping filed it
+        self.idle()
+
+
 for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne, F6NoMailPokesForListTypes,
-             F10NoReplay, F11OneClearAPass, F9TheInspectorIsCleared):
+             F10NoReplay, F11OneClearAPass, F9TheInspectorIsCleared, F3IdleAgentsAreToldOfTheirWork):
     for _name in dir(Wd.L.Loop):
         if _name.startswith("test_") and _name not in _cls.__dict__:
             setattr(_cls, _name, None)

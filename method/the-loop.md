@@ -14,8 +14,9 @@
    clears; denied, the notes come to this session and you work on.
 5. **Nothing open on your list:** your housekeeping, then `factory board idle <you>`. The kit clears you again.
 
-**Idle is never a state inside the loop.** A held order of yours that is free again is back on your list at its
-priority; if you are idle, the kit starts you with one line naming it.
+**Idle is never a state inside the loop.** `factory board idle` is refused while an order of yours is open or
+picked. Once you are idle, each order that comes onto your list (a new one, one freed, a denial, a ruling to make) is
+told to you once: the kit starts you, or types one line naming it.
 
 ## Report done
 

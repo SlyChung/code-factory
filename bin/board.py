@@ -1642,6 +1642,14 @@ def run(argv, config, who, now, out=print):
     elif name == "gap" and len(a) >= 2:
         out("%s (%s)" % (gap(vault, a[1:], who, now), who))
     elif name == "idle" and len(a) == 2:
+        import theloop                             # the second review of #44 (F3): idle with nothing open or picked
+        mine = [o for o in theloop.work_on_list(config, load(vault), a[1]) if o.get("agent") == a[1]]
+        if mine:
+            o = mine[0]
+            raise Refused("idle: %s is %s on your job list (%s): %s" % (
+                o["id"], o["status"], o.get("task") or o.get("letter") or o.get("question"),
+                "end it on a form first (method/the-loop.md)" if o["status"] == "picked"
+                else "pick it, `factory board pick %s`" % o["id"]))
         idle(vault, a[1], who, now)
         out("%s idle (%s)" % (a[1], who))
     else:

@@ -42,6 +42,8 @@ class Told(L.Loop):
         q = self.held_on_both()
         self.run_pass()
         # the review of #44 (4): only an idle agent is told; this one has nothing else open, so it registers idle
+        # (the second review of #44, F3: idle is refused with an order open; builders' other order is readers' here)
+        self.board.change(self.vault, self.other, {"agent": "readers"}, who="kit", now=NOW)
         self.assertEqual(self.run_board("idle", "builders", where="builders").returncode, 0)
         self.board.answer(self.vault, q, "The one clock.", who="keeper", now=NOW)
         self.run_pass(NOW + MIN)

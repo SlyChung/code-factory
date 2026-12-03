@@ -165,6 +165,8 @@ class TellsGoOnlyToIdleAgents(Review):
         self.assertEqual(self.told(), [], self.typed_to("builders"))
 
     def test_an_idle_agent_is_told_by_its_line_once(self):
+        # the second review of #44 (F3): idle is refused with an order open; builders' other order is readers' here
+        self.board.change(self.vault, self.other, {"agent": "readers"}, who="kit", now=NOW)
         self.assertEqual(self.run_board("idle", "builders", where="builders").returncode, 0)
         self.run_pass(NOW + MIN)
         self.free(NOW + 2 * MIN)

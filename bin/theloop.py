@@ -247,6 +247,57 @@ def vault_orders(config, rec, now, first):
     return out
 
 
+WORKED = ("pick", "done", "ask", "run", "wait", "stuck", "answer", "rule confirm", "rule deny")   # an agent at work
+OPEN_LINE = "%s is open on your job list (%s). factory board jobs %s, and pick the top open order (method/the-loop.md)."
+REOPENED_LINE = ("%s was denied after your session was cleared: %s It is open on your job list again. "
+                 "factory board jobs %s")
+RULE_LINE = "%s is reported, on your job list to rule on (%s). factory board jobs %s"
+
+
+def closing(config, rec, o):
+    """A mail, issue or answer order the kit closes on its next pass: its letter left the top of its mailbox, or its
+    question has its answer. It is no work on a list."""
+    if o.get("kind") in ("mail", "issue") and o.get("letter"):
+        return not os.path.exists(os.path.join(config.correspondence, o["letter"]))
+    if o.get("kind") == "question":
+        return bool((rec.questions.get(o.get("question")) or {}).get("answer"))
+    return False
+
+
+def work_on_list(config, rec, stem):
+    """The second review of #44 (F3): what an agent's job list has for it to take up: each order of its own open or
+    picked, and for the inspector each order reported by another; none the kit is about to close."""
+    rules = (config.agents.get(stem) or {}).get("type") == "inspector"
+    out = []
+    for o in sorted(rec.orders.values(), key=lambda o: o["id"]):
+        mine = o.get("agent") == stem and o["status"] in ("open", "picked")
+        if (mine or (rules and o["status"] == "reported" and o.get("agent") != stem)) and not closing(config, rec, o):
+            out.append(o)
+    return out
+
+
+def told_key(o):
+    """An order, as it stands since it last moved: told once as it is, again once it moves back to the list."""
+    return "%s@%s" % (o["id"], o.get("since"))
+
+
+def tell_line(rec, o, stem, freed=False):
+    task = o.get("task") or o.get("letter") or o.get("question")
+    last = ((o.get("rulings") or [{}])[-1]).get("verdict")
+    note = (o.get("notes") or [""])[-1]
+    if o["status"] == "reported":
+        return RULE_LINE % (o["id"], task, stem)
+    if o["status"] == "picked" and last == "confirm":
+        return TESTS_ACCEPTED_LINE % o["id"]
+    if o["status"] == "picked" and last == "deny":
+        return DENIED_LINE % (o["id"], note)
+    if o["status"] == "open" and last == "deny":
+        return REOPENED_LINE % (o["id"], note, stem)
+    if freed:
+        return FREE_LINE % (o["id"], task, stem)
+    return OPEN_LINE % (o["id"], task, stem)
+
+
 def read_lanes(config, now):
     try:
         import fleetwatch
@@ -372,6 +423,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     line, what = DENIED_LINE % (st["order"], (order.get("notes") or [""])[-1]), "denied: told"
                 if running(stem):
                     send(stem, line)
+                    state.setdefault("told", {}).setdefault(stem, []).append(told_key(order))
                 out.append((stem, "%s %s" % (st["order"], what)))
                 st = dict(st, phase="working")
             elif status == "open":
@@ -400,36 +452,58 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     out.extend(mail_orders(config, rec, now, first))
     out.extend(question_orders(config, rec, now))
     out.extend(vault_orders(config, rec, now, first))
-    for e in idles:
-        stem = e.get("id")
-        if stem in config.agents and config.agents[stem]["type"] in LIST_TYPES:
-            busy = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem
-                          and o["status"] in ("picked", "reported"))
-            if busy:                              # F10: never while it has an order picked or waiting for its verdict
-                out.append((stem, "idle, not cleared: %s %s" % (busy[0], rec.orders[busy[0]]["status"])))
-            else:
-                clear(stem, "idle after housekeeping", line=False)
-            idle[stem] = e.get("t")
-    for stem in list(idle):
-        if stem in agents:                         # it picked an order since: no longer idle
-            idle.pop(stem)
-    left = []
-    for t in tells:                               # the review of #44 (4): only an idle agent is told
-        stem = t["agent"]
-        line = FREE_LINE % (t["order"], t["task"], stem)
-        if stem not in idle:
-            out.append((stem, "not told: %s free; it works, and its list has it at its next clear" % t["order"]))
-        elif running(stem) and turn_over(stem) and stem not in failed:
-            send(stem, line)                          # its emptied session, cleared at its idle
-            checks[stem] = {"at": now, "ctx": None, "why": "told %s free" % t["order"]}
-            idle.pop(stem, None)
-            out.append((stem, "told: %s free" % t["order"]))
-        elif not running(stem) and not gate_shut():
-            start(stem, line)
-            idle.pop(stem, None)
-            out.append((stem, "started: %s free" % t["order"]))
+    for e in log:                                 # idle, in the log's order: a later pick or form ends it
+        stem = e.get("id") if e.get("what") == "idle" else e.get("who")
+        if (config.agents.get(stem) or {}).get("type") not in LIST_TYPES:
+            continue
+        if e.get("what") != "idle":
+            if e.get("what") in WORKED:
+                idle.pop(stem, None)
+            continue
+        busy = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem
+                      and o["status"] in ("picked", "reported"))
+        if busy:                                  # F10: never while it has an order picked or waiting for its verdict
+            out.append((stem, "idle, not cleared: %s %s" % (busy[0], rec.orders[busy[0]]["status"])))
         else:
-            left.append(t)                         # the gate shut, or its turn not over: the next pass
+            clear(stem, "idle after housekeeping", line=False)
+        idle[stem] = e.get("t")
+    rec = board.load(vault)                       # with the orders this pass made
+    freed_now = {t["order"] for t in tells}
+    told = state.setdefault("told", {})
+    for stem in sorted(idle):                     # the second review of #44 (F3): an idle agent with work on its list
+        work = [o for o in work_on_list(config, rec, stem)]
+        keys = {told_key(o) for o in work}
+        had = [k for k in told.get(stem) or [] if k in keys]
+        new = [o for o in work if told_key(o) not in had]
+        told[stem] = had
+        if not new:
+            continue
+        line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now)
+        if running(stem):
+            if not turn_over(stem):
+                out.append((stem, "told at its turn's end: %s" % new[0]["id"]))
+                continue
+            send(stem, line)                      # its emptied session, cleared at its idle
+            what = "told"
+        elif gate_shut():
+            out.append((stem, "not started, the usage gate is shut: %s" % new[0]["id"]))
+            continue
+        else:
+            start(stem, line)
+            what = "started"
+        told[stem] = had + [told_key(o) for o in new]
+        out.append((stem, "%s: %s" % (what, ", ".join(o["id"] for o in new))))
+    for stem in [s for s in told if s not in idle]:
+        told.pop(stem)
+    left = []
+    for t in tells:                               # the review of #44 (4): a working agent is not told; F3: kept
+        o = rec.orders.get(t["order"]) or {}
+        if o.get("status") != "open" or told_key(o) in (told.get(t["agent"]) or []):
+            continue                              # picked since, or told at its idle: done with
+        if t["agent"] in cleared_now:
+            continue                              # its start line names its list
+        out.append((t["agent"], "not told: %s free; it works, and its list has it at its next clear" % t["order"]))
+        left.append(t)
     state["tells"] = left
     state["clear_failed"] = sorted(failed)
     state["log_seen"] = log_seen
