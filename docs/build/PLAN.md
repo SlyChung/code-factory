@@ -746,13 +746,13 @@ copy carrying `spec:: ^<id>`) is built at its default, the owner's question open
 - [x] K1 · The planner: a type and a core agent; its job list (spec, phase, stuck, orders); started fresh for one job,
   never typed to; its two models; nothing filed counted; `gate.escalate_to` the owner.
 - [x] K2 · The four questions on `method/planning.md`; a changed requirement reaches exactly the tasks that carry it.
-- [ ] K3 · The unplanned board and its coverage rows.
+- [x] K3 · The unplanned board and its coverage rows.
 - [x] K4 · A task's orders: `met`, stuck by denials to the planner, `withdraw --replaced-by`, `board.order_budget`.
 - [x] K5 · Six subagents and three skills; the fence holds the six as read-only.
-- [ ] K6 · A change order is a list of deltas; `factory spec apply`.
-- [ ] K7 · One requirement form, checked by the kit.
-- [ ] K8 · The vault keeps only the spec; `vault.gap_section_limit`; the resolution doc.
-- [ ] K9 · A goal opens when it is planned; the readiness review retires.
+- [x] K6 · A change order is a list of deltas; `factory spec apply`.
+- [x] K7 · One requirement form, checked by the kit.
+- [x] K8 · The vault keeps only the spec; `vault.gap_section_limit`; the resolution doc.
+- [x] K9 · A goal opens when it is planned; the readiness review retires.
 - [x] K10 · The orchestrator retires; the install on a running factory.
 - [ ] Release: the CHANGELOG's v19.3 entry, `upgrades/v19.3.toml`, factory.toml.md, the upgrading steps, every suite
   as kit, the pull request.
