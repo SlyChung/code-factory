@@ -250,6 +250,9 @@ those rows.
   reminds once.
 - **A blocked letter or a question by letter:** the fence refuses a letter's typed lines and the two retired stems, and
   the charters carry the rest.
+- **An agent never runs an owner's command, by any route** (the third review of #43; `method/board.md` says so): past
+  the fence and the command's parent check, a process that clears its environment and leaves its parents (`setsid`,
+  `nohup`, a double fork), `ssh localhost`, `systemctl --user` and `sudo -u` are the page's rule only.
 
 - **"Stop after a form", and after a ruling:** the pages and charters say it; the kit refuses the next pick, and clears
   the session once its turn ends, but nothing stops an agent working on in the same turn.

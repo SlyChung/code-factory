@@ -114,6 +114,8 @@ change alone; reading is a command too.
   reports nothing.**
 - **The fence refuses a command to a type `board.may` does not name.** Where a hook cannot see what a command will do,
   the command checks it itself, and the CHANGELOG says so.
+- **An agent never runs an owner's command, by any route:** past the fence and the command's parent check, a process
+  that clears its environment and leaves its parents, `ssh localhost`, `systemctl --user` or `sudo -u` is beyond any hook.
 
 ## When the record cannot be read
 
