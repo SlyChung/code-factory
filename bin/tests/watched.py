@@ -142,3 +142,16 @@ class Watched(L.Loop):
 
     def status(self, oid):
         return self.board.load(self.vault).orders[oid]["status"]
+
+    def converted(self, n, agent, stage, task="clock-t2", commits=None):
+        """An order the install converted while in flight: the floor's order at its stage, through the conversion's
+        own mapping (board.record_orders), so it carries the stage and no kind. -> its number."""
+        number = "wo-%d" % n
+        fo = {"number": number, "trade": agent, "task": task, "stage": stage, "commits": dict(commits or {}),
+              "moved_at": NOW - 3600, "waits_on": []}
+        rec = self.board.load(self.vault)
+        orders, extra = self.board.record_orders({number: fo}, NOW - 3600, list(rec.tasks.values()))
+        for kind, item in extra:
+            self.board.add(self.vault, kind, item, "kit", NOW - 3600)
+        self.board.add(self.vault, "orders", orders[0], "kit", NOW - 3600)
+        return number

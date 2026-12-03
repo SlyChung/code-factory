@@ -370,8 +370,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 st = {}
         if not st:
             picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+            reported = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem
+                              and o["status"] == "reported" and o["id"] not in waited)
             if picked:
                 st = {"order": picked[0], "phase": "working", "since": now}
+            elif reported:                        # the second review of #44 (F5): one reported before the loop saw it
+                st = {"order": reported[0], "phase": "verdict", "since": now}
         if st:
             agents[stem] = st
         else:

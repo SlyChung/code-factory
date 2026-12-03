@@ -875,6 +875,18 @@ def wait(vault, oid, other, who, now, where=None):
     return _link(vault, oid, who, now, "wait", "order", other, where=where)
 
 
+def phase_of(o):
+    """The phase of an order that carries tests and code: a "one" order's own (v19.2, K4), and (the second review of
+    #44, F5) an order in flight at the install, which has a floor stage and no kind: its phase, once a ruling set it,
+    else its stage's ("code out" and "code done" are code; every other stage is tests). None for any other order."""
+    kind = o.get("kind")
+    if kind == "one":
+        return o.get("phase", "tests")
+    if kind is None and o.get("stage"):
+        return o.get("phase") or ("code" if o["stage"] in ("code out", "code done") else "tests")
+    return None
+
+
 def report_done(vault, oid, commit, tests, who, now):
     """The done form: the commit, and a test for each requirement the order covers. picked -> reported."""
     def apply(rec, o):
@@ -885,7 +897,7 @@ def report_done(vault, oid, commit, tests, who, now):
                           % (oid, o.get("question")))
         if not re.fullmatch(r"[0-9a-f]{7,40}", commit or ""):
             raise Refused("done: %r is no commit's hash (7 to 40 hex digits)" % commit)
-        code_stage = o.get("kind") == "code" or (o.get("kind") == "one" and o.get("phase") == "code")
+        code_stage = o.get("kind") == "code" or phase_of(o) == "code"
         frozen = (o.get("frozen") or {}).get("tests") or {}
         moved = sorted(r for r, t in (tests or {}).items() if frozen.get(r) not in (None, t))
         if moved:
@@ -925,9 +937,11 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             else:
                 _move(o, "open" if reopen else "picked", "rule", now)   # reopen: its session was cleared (K5)
             o.setdefault("notes", []).append(notes.strip())
-        elif o.get("kind") == "one" and o.get("phase", "tests") == "tests":     # v19.2 (K4): tests accepted, code next
+        elif phase_of(o) == "tests":            # v19.2 (K4): tests accepted, code next; F5: an order in flight too
             _move(o, "picked", "rule", now)
-            o["phase"], o["frozen"] = "code", {"commit": o["report"]["commit"], "tests": o["report"].get("tests", {})}
+            report = o.get("report") or {}
+            o["phase"], o["frozen"] = "code", {"commit": report.get("commit") or (o.get("commits") or {}).get("tests"),
+                                               "tests": report.get("tests", {})}
         else:
             _move(o, "done", "rule", now)
         o.setdefault("rulings", []).append({"verdict": verdict, "by": who, "at": now})

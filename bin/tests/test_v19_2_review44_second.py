@@ -4,6 +4,8 @@
   F1  the watcher runs the loop: after the floor pass, under the usage gate, and in `factory watch --once`
   F12 (A1) board.denials_before_stuck, a setting (default 1): that many denials go back to the agent, the next makes
       the order stuck; a whole number of 1 or more, refused otherwise; the count starts again after the owner's `free`
+  F5  an order in flight at the install (no kind, a floor stage) is one order of two phases, its phase from its stage:
+      the confirm of its tests is "tests accepted, code next", never done
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_review44_second.py'
 """
@@ -118,7 +120,45 @@ class F12DenialsBeforeStuck(Wd.Watched):
         self.assertEqual(self.status(self.wo), "picked")
 
 
-for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck):
+class F5InFlightOrdersAreOne(Wd.Watched):
+    def rule(self, oid, verdict, *notes):
+        r = self.run_board("rule", oid, verdict, *notes, where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_the_confirm_of_a_converted_tests_order_is_tests_accepted_code_next(self):
+        wo = self.converted(40, "readers", "tests with the inspector", commits={"tests": "abc1234"})
+        o = self.order(wo)
+        self.assertEqual((o["status"], o.get("kind"), o.get("phase")), ("reported", None, None), "as converted")
+        self.turn(NOW)
+        self.rule(wo, "confirm")
+        self.turn(NOW + MIN)
+        o = self.order(wo)
+        self.assertEqual((o["status"], o.get("phase")), ("picked", "code"))
+        self.assertEqual(o["frozen"]["commit"], "abc1234", "its tests frozen at the commit they were inspected at")
+        said = " ".join(self.typed_to("readers"))
+        self.assertIn("%s: tests accepted, code next" % wo, said)
+        self.assertNotIn("denied", said)
+        r = self.run_board("done", wo, "--commit", "def5678", where="readers")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.rule(wo, "confirm")
+        self.assertEqual(self.status(wo), "done", "the code confirmed: done")
+
+    def test_a_converted_code_order_confirmed_is_done(self):
+        wo = self.converted(41, "readers", "code done", commits={"tests": "abc1234", "code": "def5678"})
+        self.turn(NOW)
+        self.rule(wo, "confirm")
+        self.turn(NOW + MIN)
+        self.assertEqual(self.status(wo), "done")
+
+    def test_a_converted_order_at_code_out_reports_code_with_no_tests(self):
+        wo = self.converted(42, "readers", "code out", commits={"tests": "abc1234"})
+        self.assertEqual(self.status(wo), "picked")
+        r = self.run_board("done", wo, "--commit", "def5678", where="readers")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.status(wo), "reported")
+
+
+for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne):
     for _name in dir(Wd.L.Loop):
         if _name.startswith("test_") and _name not in _cls.__dict__:
             setattr(_cls, _name, None)
