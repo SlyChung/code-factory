@@ -1645,13 +1645,16 @@ def opens_pass(config, now):
     import vaultnotes
     out = []
     carried = carried_home(config)              # v18.5 (K6): a carried task opens when its receiving goal is working
+    import unplanned                            # v19.3 (K9): a task an open task gap names does not open
+    b = _board(config)
+    held = unplanned.held_tasks(b.load_cached(config.vault_dir)) if b else set()
     base = os.path.join(config.vault_dir, "Board", "Tasks")
     for d, _, files in os.walk(base):
         for f in sorted(files):
             if not f.endswith(".md"):
                 continue
             task = f[:-3]
-            if task_state(config, task) != "planned":
+            if task_state(config, task) != "planned" or task in held:
                 continue
             props = task_props(config, task)
             if props.get("after") or not props.get("goal") or props.get("component") == "vault":   # a chore: the vault's
