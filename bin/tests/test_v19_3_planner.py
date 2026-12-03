@@ -306,5 +306,34 @@ class Starts(Planner):
                          "told once, and still standing after the pass that clears findings whose cause is gone")
 
 
+class PlannerDown(Planner):
+    """The brief's "nobody answers": the planner down, a task nearing opening waits, and Health names it after
+    floor.stall_hours, once; its orders written, the finding goes."""
+
+    def waits(self):
+        import floor
+        return [f for f in floor.findings(self.config()) if (f.get("cause") or {}).get("kind") == "planner wait"]
+
+    def test_a_task_waiting_on_the_planner_past_stall_hours_is_named_on_health_until_its_orders_land(self):
+        import floor
+        floor.session_start = lambda config, stem, prompt, model=None: None      # it never comes up
+        self.phase_open()
+        self.task("clock-t5")
+        self.turn(NOW)
+        self.turn(NOW + 23 * 3600)
+        self.assertEqual(self.waits(), [], "not before floor.stall_hours")
+        later = NOW + 24 * 3600 + MIN
+        self.turn(later)
+        self.turn(later + MIN)
+        got = self.waits()
+        self.assertEqual([f["letter"] for f in got], ["clock-t5"], "named once")
+        self.assertIn("planner", got[0]["what"])
+        self.assertIn("24 h", got[0]["what"])
+        r = self.run_board("add", "order", "clock-t5", "builders", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(later + 2 * MIN)
+        self.assertEqual(self.waits(), [], "its orders written, the finding goes")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -130,7 +130,8 @@ class ThePage(unittest.TestCase):
         page = " ".join(open(os.path.join(KIT, "method", "handoff.md")).read().replace("**", "").split())
         for needle in ("Write your handoff note now (at most N words), then stop.", ".factory/handoff.md", "never committed",
                        "after its rules and before its inbox", "300 words", "150 words", "nothing that belongs in the vault",
-                       "Decisions/", "about to dispatch", "nothing but what it waits on"):
+                       "Decisions/", "nothing but what it waits on"):     # v19.3 (K10): "about to dispatch" was the
+            #                                                                     orchestrator's line, retired with it
             with self.subTest(needle=needle):
                 self.assertIn(needle, page)
         self.assertLess(len(page.split()), 2000)

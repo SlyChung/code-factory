@@ -349,6 +349,14 @@ class AtOnce(L.Loop):
         self.assertEqual([(o["letter"], o.get("change")) for o in orders],
                          [("keeper/2026-12-03-claude_design-the-store.md", True)])
 
+    def test_one_already_filed_is_never_replayed(self):
+        """The brief's first run: a change order in handled/ makes no order (a check, green on arrival)."""
+        os.makedirs(os.path.join(self.root, "mail", "keeper", "handled"), exist_ok=True)
+        self.put("handled/2026-12-01-claude_design-the-store.md", letter(section(added=[ADDED])))
+        self.run_pass(L.NOW - 3600)
+        self.run_pass(L.NOW)
+        self.assertEqual([o for o in self.board.load(self.vault).orders.values() if o.get("agent") == "keeper"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
