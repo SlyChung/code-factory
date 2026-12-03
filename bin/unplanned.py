@@ -143,6 +143,12 @@ def _done(rec, tid):
     return rec.tasks[tid]["front"].get("state") == "done" or board.task_state(rec, tid) == "done"
 
 
+def _met(requirement):
+    """v19.3 (K4): a requirement already true in the code (`met:: <where>` under it, `factory board met`) gets no
+    order, so no order covering it is no gap."""
+    return any(l.strip().startswith("met::") for l in requirement.get("lines") or [])
+
+
 def coverage_rows(rec, log=None):
     """The kit check's rows: computed, never stored. Each the planner's, at work-order level."""
     added = _added(log)
@@ -162,7 +168,7 @@ def coverage_rows(rec, log=None):
                   for r, t in (src or {}).items() if str(t or "").strip()}
         first = min((added.get(o["id"]) for o in orders if added.get(o["id"]) is not None), default=None)
         for r in board.requirements(rec.tasks[tid]):
-            if r["id"] not in covered:
+            if r["id"] not in covered and not _met(r):
                 row("uncovered", tid, "%s: no order covers it" % r["id"], first)
         for o in orders:
             if not o.get("covers"):

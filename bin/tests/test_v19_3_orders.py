@@ -56,6 +56,17 @@ class AlreadyTrue(Orders):
         with open(os.path.join(self.vault, "Board", "Tasks", "clock-g1", "clock-t2.md")) as h:
             self.assertIn("met:: store/commit.py:40", h.read())
 
+    def test_a_requirement_already_true_is_not_uncovered_on_the_unplanned_board(self):
+        import unplanned
+        def uncovered():
+            rec = self.board.load(self.vault)
+            return [r["missing"] for r in unplanned.coverage_rows(rec) if r["rule"] == "uncovered"
+                    and r["holds"] == ["clock-t2"]]
+        self.b("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1")
+        self.assertIn("clock-t2-r2: no order covers it", uncovered())
+        self.b("met", "clock-t2-r2", "--where", "store/commit.py:40, test_no_empty_commit")
+        self.assertNotIn("clock-t2-r2: no order covers it", uncovered(), "met:: is covered: it gets no order")
+
     def test_met_is_the_planners(self):
         r = self.run_board("met", "clock-t2-r2", "--where", "x", where="builders")
         self.assertNotEqual(r.returncode, 0)
