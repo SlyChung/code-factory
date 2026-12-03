@@ -34,12 +34,21 @@ import factory_config  # noqa: E402
 ISSUES = factory_config.ISSUES      # the millwright's mailbox (v14); its waiting/ is v17.4's middle state
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "481bb7aa0619039d"
+BASH_SCAN_PIN = "897ee37ded5feb67"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
-# the review of #43 (item 1): a `factory` command reads CLAUDECODE to tell an agent from the owner
-OWNER_SHELL_NAME_RE = re.compile(r"CLAUDECODE")
-OWNER_SHELL_ENV_RE = re.compile(r"(?:^|[\s;&|(`'\"])env\b[^;&|\n]*?\s(?:-[A-Za-z]*i[A-Za-z]*\b|--ignore-environment\b|-(?=\s|$))")
+# the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
+# agent from the owner; the fence reads the text with quotes, backslashes and line continuations inside words removed
+OWNER_NAME = "CLAUDECODE"
+PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
+GREPS = ("grep", "egrep", "fgrep", "zgrep")          # may name it as a pattern: they run nothing
+ENV_SWITCHERS = ("sudo", "su", "runuser", "doas")    # each starts its command in an environment of its own
+# what starts a process outside the agent's session, so its parents are not the agent's (the second review of #43)
+OUTSIDE_SESSION = ("at", "batch", "systemd-run", "screen")
+TMUX_READS = {"list-sessions", "ls", "list-windows", "lsw", "list-panes", "lsp", "list-clients", "lsc", "list-buffers",
+              "lsb", "list-commands", "lscm", "list-keys", "lsk", "has-session", "has", "show-options", "show",
+              "show-window-options", "showw", "show-environment", "showenv", "show-buffer", "showb", "show-messages",
+              "showmsgs", "capture-pane", "capturep", "display-message", "display", "info", "server-info"}
 
 RULES = {
     "FAIL_CLOSED": "the fence could not decide (bad stdin, policy, import, or a bug): it refuses",
@@ -70,7 +79,8 @@ RULES = {
     "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
     "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
-    "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: a command text that names CLAUDECODE at all, or runs env with -i, --ignore-environment or a bare -, is refused for every agent type; a form built at run time (a name assembled in a variable) is past what the fence reads, and the CHANGELOG names it (the review of #43)",
+    "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as grep's pattern, or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
+    "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys to its own session; at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -707,11 +717,144 @@ class Fence:
                     raise Refusal("HOOKS_PATH", "`git config %s` writes git config; lane missed: none, an agent reads git "
                                   "config (--get, --list) and never writes it" % " ".join(rest)[:60])
 
+    @staticmethod
+    def owner_text(command):
+        """The command text with quotes, backslashes and line continuations removed, as the shell joins a word."""
+        return re.sub(r"\\\n", "", command).replace("\\", "").replace("'", "").replace('"', "")
+
+    def judge_owner_text(self, command, scan=None):
+        """OWNER_SHELL on the text: the name, anywhere but as grep's pattern; a prefix expansion that lists it."""
+        text = self.owner_text(command)
+        searched = sum(a.count(OWNER_NAME) for c in (scan.commands if scan else []) if c.name in GREPS for a in c.args)
+        if text.count(OWNER_NAME) > searched:
+            raise Refusal("OWNER_SHELL", "the command names CLAUDECODE, by which a `factory` command tells an agent from "
+                          "the owner; lane missed: none, run the command as it stands, in your own session; to search for "
+                          "the name, grep may name it as its pattern, or spell it with a character class, as "
+                          "`grep -rn 'CLAUDE[C]ODE' <path>`")
+        for m in PREFIX_EXPANSION_RE.finditer(text):
+            if OWNER_NAME.startswith(m.group(1)):
+                raise Refusal("OWNER_SHELL", "`${!%s...}` lists the variables named %s..., CLAUDECODE among them; lane "
+                              "missed: none, run the command as it stands, in your own session" % (m.group(1), m.group(1)))
+
+    @staticmethod
+    def env_drops(args):
+        """-> (drops, hidden) for env's words before its command: drops, a way it removes variables (-i, -, an abbreviation
+        of --ignore-environment, -u, --unset); hidden, -S or --split-string, which hides its command in one word."""
+        drops, hidden, i = [], False, 0
+        while i < len(args):
+            a = args[i]
+            if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", a):
+                i += 1
+                continue
+            if a == "-":
+                drops.append("-")
+            elif a == "--":
+                break
+            elif a.startswith("--"):
+                opt, has_value = a[2:].split("=", 1)[0], "=" in a
+                if opt and "ignore-environment".startswith(opt):
+                    drops.append(a)
+                elif opt and "unset".startswith(opt):
+                    drops.append(a)
+                    i += 0 if has_value else 1
+                elif opt and "split-string".startswith(opt):
+                    hidden = True
+                elif opt and "chdir".startswith(opt) and not has_value:
+                    i += 1
+            elif a.startswith("-") and len(a) > 1:
+                for j, ch in enumerate(a[1:]):
+                    if ch == "i":
+                        drops.append(a)
+                    elif ch in "uCS":
+                        hidden = hidden or ch == "S"
+                        if ch == "u":
+                            drops.append(a)
+                        if j == len(a) - 2:
+                            i += 1          # the value is the next word
+                        break
+            else:
+                break
+            i += 1
+        return drops, hidden
+
+    def judge_owner_commands(self, scan):
+        """OWNER_SHELL on the commands: env -S always; a command that drops the environment beside a `factory` command."""
+        drops = []
+        for c in scan.commands:
+            if c.name == "env":
+                dropped, hidden = self.env_drops(c.args)
+                if hidden:
+                    raise Refusal("OWNER_SHELL", "`env -S` hides the command it runs in one word, which may drop CLAUDECODE; "
+                                  "lane missed: none, run the command as it stands, in your own session")
+                drops += ["env %s" % d for d in dropped]
+            elif c.name == "exec":
+                for a in c.args:
+                    if not a.startswith("-") or a == "--":
+                        break
+                    if "c" in a[1:]:
+                        drops.append("exec %s" % a)
+            elif c.name == "unset" or (c.name in ("export", "declare", "typeset", "readonly", "local") and any(
+                    a.startswith("-") and "n" in a or a.startswith("+") and "x" in a for a in c.args)):
+                if c.expanded or any(a.startswith("CLAUDE") or any(g in a for g in "*?[") for a in c.args):
+                    drops.append("%s of a name built at run time" % c.name)
+            elif c.name in ENV_SWITCHERS:
+                drops.append(c.name)
+        if drops and any(c.name == "factory" for c in scan.commands):
+            raise Refusal("OWNER_SHELL", "the command runs `factory` beside %s, which drops the environment's CLAUDECODE, by "
+                          "which a `factory` command tells an agent from the owner; lane missed: none, run the `factory` "
+                          "command as it stands, in your own session" % ", ".join(sorted(set(drops))))
+
+    def judge_outside_session(self, scan):
+        """OUTSIDE_SESSION, for agents: nothing started outside the session (tmux but its reads, at, batch, ...)."""
+        for c in scan.commands:
+            if c.name in OUTSIDE_SESSION or (c.name == "crontab" and c.args != ["-l"]):
+                raise Refusal("OUTSIDE_SESSION", "`%s` starts a process outside this session, whose parents are not this "
+                              "agent's; lane missed: none, an agent runs its commands in its own session" % c.name)
+            if c.name == "tmux":
+                why = self.tmux_refusal(c)
+                if why:
+                    raise Refusal("OUTSIDE_SESSION", "`tmux %s`: %s; lane missed: tmux's reads (ls, list-windows, "
+                                  "has-session, show-options, capture-pane, display), and send-keys to %s, its own session"
+                                  % (" ".join(c.args)[:60], why, self.config.session(self.agent)))
+
+    def tmux_refusal(self, c):
+        """-> why a tmux command may start a process, or None for a read (or keys sent to the agent's own session)."""
+        args, i = list(c.args), 0
+        while i < len(args) and args[i].startswith("-") and len(args[i]) > 1:
+            if any(f in args[i] for f in "cfC"):
+                return "%s runs commands of its own" % args[i]
+            i += 2 if args[i][-1] in "LST" and len(args[i]) == 2 else 1
+        rest = args[i:]
+        if not rest:
+            return "tmux with no command starts a new session"
+        subs, cur = [], []
+        for a in rest:
+            if a == ";":
+                subs.append(cur)
+                cur = []
+            elif a.endswith(";"):
+                return "a command chained in one word"
+            else:
+                cur.append(a)
+        subs.append(cur)
+        own = self.config.session(self.agent)
+        for sub in subs:
+            if not sub:
+                continue
+            name, words = sub[0], sub[1:]
+            if name in ("send-keys", "send"):
+                targets = [words[k + 1] for k, w in enumerate(words) if w == "-t" and k + 1 < len(words)]
+                targets += [w[2:] for w in words if w.startswith("-t") and len(w) > 2]
+                if c.expanded or any(re.split(r"[:.]", t.lstrip("="))[0] != own for t in targets):
+                    return "send-keys types into another session"
+                continue
+            if name not in TMUX_READS:
+                return "`%s` may start a process" % name
+            if name in ("display-message", "display") and any("#(" in w for w in words):
+                return "#() runs a command"
+        return None
+
     def judge_bash(self, command):
-        if OWNER_SHELL_NAME_RE.search(command) or OWNER_SHELL_ENV_RE.search(command):
-            raise Refusal("OWNER_SHELL", "the command drops, empties or names CLAUDECODE, by which a `factory` command "
-                          "tells an agent from the owner; lane missed: none, run the command as it stands, in your "
-                          "own session")
         if "hookspath" in command.lower():
             raise Refusal("HOOKS_PATH", "the command names core.hooksPath, which carries the factory's merge trigger; lane "
                           "missed: none, no route to it is an agent's (git config, git -c, GIT_CONFIG_* or anything else)")
@@ -719,7 +862,12 @@ class Fence:
         try:
             scan = bs.scan_command(command, self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
+            self.judge_owner_text(command)
             raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
+        self.judge_owner_text(command, scan)
+        self.judge_owner_commands(scan)
+        if getattr(self, "kind", None) is not None:
+            self.judge_outside_session(scan)
         self.judge_git_config(scan)
         for u in scan.unresolved:
             if u.operation in WRITE_OPS or u.operation == "exec":
