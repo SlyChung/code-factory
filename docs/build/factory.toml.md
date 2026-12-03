@@ -428,6 +428,17 @@ trade = ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer"]
 millwright = ["pick", "stuck", "ask", "run", "idle", "answer"]
 ```
 
+## `[spec]` (the requirement form, v19.3)
+
+A spec requirement reads "When <condition>, the <thing> shall <result>", with at least one `example:: when <...>,
+then <...>` line (`method/spec-system.md`). The kit checks every requirement a change adds or changes: in
+`factory spec apply` (a change order, `method/change-orders.md`) and in the vault's pre-commit hook
+(`hooks/capcheck/reqform.py`, after capcheck).
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `requirement_form` | `"refuse"` | `"refuse"`: a new or changed requirement out of the form refuses the change order whole, or the commit. `"warn"`: it is reported and taken. A requirement that exists unchanged is only ever warned about, either way. |
+
 ## `[ops]` (the `fleet-*` commands)
 
 | Key | Default | ELIOT |

@@ -1,0 +1,134 @@
+# Change orders
+
+> **A change to the spec arrives as a change order: a list of deltas, applied whole by one kit command, or not at
+> all.** The vault reads this page when a change order is on its list; a design session reads it before it writes
+> one. How the spec is written, and the requirement form: `method/spec-system.md`.
+
+## What one is
+
+- **A letter to the vault, `Asking for: a vault update`, whose first heading is `# Change order`.** It may run past a
+  letter's 400 words (`caps.letter`): `capcheck --letters` does not count it.
+- **It is an order on the vault's list at once,** a mail order marked `change`, not after `watch.mail_minutes`.
+  Filing the letter ends the order, as for any mail order.
+- **The design tool `propose` writes one** from its `sections`, read back before it is filed: a change order the vault
+  could not read is refused there, and nothing is filed. A spec page that exists is never sent as its whole text.
+
+## The form
+
+```markdown
+**From:** claude_design
+**To:** vault
+**Date:** 2026-12-03 10:00 +00:00
+**Subject:** The store commits once a tick
+**Asking for:** a vault update: a change order, applied whole with factory spec apply
+
+# Change order
+
+Why, in a few lines: the reason, never applied.
+
+## The Tick Clock#^clock-store-commits
+
+### Added
+
+- When the store restarts, the store shall read its last commit first. ^clock-store-commits-r4
+  example:: when the store starts after a stop, then its first read is the last commit
+
+### Changed
+
+Old:
+
+- When a tick has observations, the store shall make exactly one commit. ^clock-store-commits-r1
+  example:: when a tick has three observations, then the store makes one commit holding all three
+
+New:
+
+- When a tick has observations, the store shall make exactly one commit within a second. ^clock-store-commits-r1
+  example:: when a tick has three observations, then the store makes one commit within a second
+
+### Removed
+
+- When a tick has no observations, the store shall make no commit. ^clock-store-commits-r2
+  example:: when a tick passes with nothing observed, then the store's history has no new commit
+
+### Prose
+
+Old:
+
+The store commits once per tick.
+
+New:
+
+The store commits once per tick, and only then.
+
+## The Tick Clock#^clock-chime (new)
+
+### Heading
+
+The chime marks the half hour
+
+### Added
+
+- When the half hour turns, the chime shall sound once.
+  example:: when the clock reads 14:30, then the chime sounds once
+```
+
+- **`## <page>#^<section block ID>`** names one section: the page by its title (its file name under `Specs/`), the
+  section by the block ID that ends its state line. A section may be named more than once.
+- **`(new)` after it adds the section** at the end of the page: `### Heading` holds its heading, and the kit writes
+  its state line, `state:: planned ^<block ID>`.
+- **`### Added`:** each requirement whole, in the form, with its example lines. **An item with no ID takes the next
+  number** in its section; one with an ID must be new to the page.
+- **`### Changed`:** `Old:` the item as the spec holds it, `New:` the item as it is to read. **It keeps its ID.**
+- **`### Removed`:** each item as the spec holds it.
+- **`### Prose`:** `Old:` one or more paragraphs as the spec holds them, `New:` what replaces them. **An empty `New:`
+  removes them; a `New:` with no `Old:` is added** after the section's prose, before its requirements.
+- **"As the spec holds it" means word for word;** spaces and line breaks aside, nothing else is forgiven.
+- **A requirement is the section's,** `^<section block ID>-r<N>`; a requirement of another section is refused, and so
+  is one named twice in a change order.
+
+## Applying one (the vault)
+
+1. **Read it against the spec,** as for any vault update.
+2. **`factory spec apply <change-order> --dry-run`** lists what would move and writes nothing.
+3. **`factory spec apply <change-order>`** (the letter's path in the mail folder, or its name in your mailbox). It is
+   yours, run in your session, or the owner's; nobody else's. **It applies every delta or none.** It refuses when:
+   - an `Old:` does not match the spec, or a section, a page or a requirement it names is not there;
+   - a requirement to add is in the page already (a change order applied twice is refused the second time);
+   - a page it touches has an edit not committed;
+   - a requirement it adds or changes is out of the form, while `spec.requirement_form = "refuse"`;
+   - the vault's pre-commit hook refuses the commit (a page over its cap, the form).
+4. **Applied:** the pages it touched are committed alone, whatever else is staged, and the commit lists what moved
+   (below). Then file the letter: the kit closes the order.
+5. **Refused: nothing in the spec changed.** The command prints the reply, every reason in it, with the text the spec
+   holds wherever an `Old:` did not match. **Send it to the change order's author as `a reply`,** in reply to the
+   change order, then file the letter. **Never fix a change order by hand:** its author sends a new one.
+
+## What moved
+
+**A change order's commit ends with trailers,** which the planner's spec job reads instead of the diff:
+
+```
+Change-order: vault/2026-12-03-claude_design-the-store-commits-once-a-tick.md
+Sections: clock-store-commits, clock-chime
+Added: clock-chime-r1, clock-store-commits-r4
+Changed: clock-store-commits-r1
+Removed: clock-store-commits-r2
+Moved: clock-chime-r1, clock-store-commits-r1, clock-store-commits-r2, clock-store-commits-r4
+```
+
+- **`Moved` is every requirement added, changed or removed,** and nothing else: a prose change moves no
+  requirement, and a `Changed` whose new text is the old text moves nothing. `none` when there is none.
+- **A spec commit that is no change order carries no list:** its diff is read instead.
+
+## The form, checked on every spec commit
+
+**The vault's pre-commit hook runs `reqform.py` after capcheck** on the spec pages staged: a requirement new to them,
+or changed, out of the form refuses the commit; `spec.requirement_form = "warn"` reports it and lets the commit
+through. **A requirement that exists unchanged is only warned about,** and is put in the form when it is next
+changed. Pages outside `Specs/` are not checked.
+
+## What no hook enforces
+
+- **That the spec changes only by change order.** The vault may still commit a spec page by hand, which the form
+  check sees and the list of what moved does not; its diff is read instead.
+- **That a refusal reaches its author.** The command prints the reply; sending it is the vault's.

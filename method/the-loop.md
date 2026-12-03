@@ -19,6 +19,9 @@
 picked. Once you are idle, each order that comes onto your list (a new one, one freed, a denial, a ruling to make) is
 told to you once: the kit starts you, or types one line naming it.
 
+**A change order** (a letter to the vault whose first heading is `# Change order`) is on the vault's list at once:
+`method/change-orders.md`.
+
 ## Report done
 
 **When:** your work on the order is finished: committed, the suite green, every skip named.

@@ -16,6 +16,7 @@ its own rules on its rules page, named in each overlay.
 | `gap-hunt.md` | hunting a goal's design gaps before it opens: the seven kinds, the nine steps, the review's `## Gap hunt`, what the kit counts |
 | `handoff.md` | the handoff note: when a long-lived agent is asked for one, what it holds by type, where it lives, and that a fresh session reads it after its rules and before its inbox |
 | `generated-files.md` | a table on a spec page that code reads: the `generates::` mark, `factory table make`, `install` and `check`, what the fence refuses, a changed table |
+| `change-orders.md` | a change to the spec as a list of deltas: the form, `factory spec apply`, what moved, the requirement form on every spec commit |
 | `spec-system.md` | how the vault writes the spec and the board: sections and states, requirements and tests, `replaces:`, the conformance record, goals and their dates, tasks, phases, holds, upgrades as decisions |
 
 No file name here has a space: an import path with one fails silently.
