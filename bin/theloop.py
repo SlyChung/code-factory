@@ -333,6 +333,35 @@ def tell_line(rec, o, stem, freed=False):
     return OPEN_LINE % (o["id"], task, stem)
 
 
+def overdue(config, state, lanes, failed, now):
+    """The second review of #44 (F8): a clear owed past board.clear_owed_minutes is one finding on Health, kept while
+    that clear is owed; so are that many minutes with no monitor lanes at all (no database, an unreadable one, or an
+    empty table), kept while there are none. A clear that did not take has its own finding. -> [(stem, what)]."""
+    import floor
+    bound = config.board.get("clear_owed_minutes", 60)
+    out = []
+    for stem, o in sorted((state.get("clears_owed") or {}).items()):
+        since = o.setdefault("since", now)
+        if stem in failed or now - since < bound * 60:
+            continue
+        lane = lanes.get(stem) or {}
+        floor.find(config, stem, "a clear of %s (%s) has been owed over %d min: the kit types it only once its turn "
+                   "has ended, and the monitor's lane reads %s" % (stem, o.get("why"), bound, lane.get("state") or
+                                                                  "nothing"), now,
+                   cause={"kind": "clear owed", "agent": stem, "since": since})
+        out.append((stem, "clear owed over %d min: on Health" % bound))
+    if lanes or not any(a["type"] in LIST_TYPES for a in config.agents.values()):
+        state.pop("no_lanes_since", None)
+        return out
+    since = state.setdefault("no_lanes_since", now)
+    if now - since >= bound * 60:
+        floor.find(config, "loop", "the loop has read no monitor lanes for over %d min: no clear is typed and no idle "
+                   "agent is told until it does (the monitor's history database, monitor.history_db)" % bound, now,
+                   cause={"kind": "no lanes", "since": since})
+        out.append(("loop", "no monitor lanes over %d min: on Health" % bound))
+    return out
+
+
 def took(check, lane):
     """Whether the clear a check records took (A7). With the monitor's session id on the lane: a session other than
     the one the clear was typed into, begun at or after it; a reading of the old session says nothing (it may still
@@ -415,7 +444,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             out.append((stem, "starts clear at its next start: " + why))
             return
         if not turn_over(stem):                   # the review of #44 (3a): never mid-turn; a second form still to come
-            owed[stem] = {"why": why, "line": line}
+            owed[stem] = {"why": why, "line": line, "since": (owed.get(stem) or {}).get("since", now)}   # F8
             out.append((stem, "clear owed, its turn runs: " + why))
             return
         owed.pop(stem, None)
@@ -559,6 +588,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         out.append((t["agent"], "not told: %s free; it works, and its list has it at its next clear" % t["order"]))
         left.append(t)
     state["tells"] = left
+    out.extend(overdue(config, state, lanes, failed, now))
     state["clear_failed"] = sorted(failed)
     state["log_seen"] = log_seen
     state.pop("idle_seen", None)

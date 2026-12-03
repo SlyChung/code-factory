@@ -184,6 +184,7 @@ DEFAULTS = {
         "denial_note_words": 150,
         "where_stopped_words": 150,          # v19.2 (K2): a form's "where it stopped" past this warns and is accepted
         "verdict_wait_minutes": 30,          # v19.2 (K5): how long a reporter's session waits for the verdict
+        "clear_owed_minutes": 60,            # the second review of #44 (F8): an owed clear, or no lanes, this long: Health
         "tests_and_code": "two",             # v19.2 (K4): two linked orders per trade's piece; "one": one order, two phases
         "denials_before_stuck": 1,           # v19.2's addendum (A1): denials that go back to the agent; the next is stuck
         "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
@@ -563,7 +564,8 @@ class Config:
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
         self.board = self.section(data, "board")             # v19.1 (K3)
-        for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes"):
+        for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
+                    "clear_owed_minutes"):
             v = self.board.get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))

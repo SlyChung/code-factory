@@ -20,6 +20,8 @@
   F7, A7 a clear is judged by the new session (lanes_now.session and session_t0, the monitor's): it took when a newer
       session is seen, whatever the old one's reading says after; with no session columns, by the context; a clear
       judged not to take is never typed again, and blocks no tell to an idle agent
+  F8  a clear owed past board.clear_owed_minutes (default 60) is one finding on Health, and so are that many minutes
+      with no monitor lanes at all
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_review44_second.py'
 """
@@ -498,9 +500,67 @@ class A7TheClearIsJudgedByTheNewSession(Wd.Watched):
         self.assertEqual(got["context_tokens"], 90000)
 
 
+class F8AnOwedClearIsOnHealth(Wd.Watched):
+    """F8: an owed clear past board.clear_owed_minutes (default 60) is one finding on Health, and so are that many
+    minutes with no monitor lanes at all."""
+
+    def said(self, word):
+        import floor
+        return [f for f in floor.findings(self.config()) if word in f["what"]]
+
+    def test_a_clear_owed_past_the_bound_is_one_finding_gone_once_it_is_typed(self):
+        self.turn(NOW)
+        self.b("stuck", self.wo, "--where", "the build", "--why", "nothing to name")
+        self.lane("builders", state="waiting", last_call=NOW)        # e.g. a permission prompt: nothing is typed
+        self.turn(NOW + MIN)
+        self.turn(NOW + 30 * MIN)
+        self.assertEqual(self.said("owed"), [], "under the bound")
+        self.turn(NOW + 61 * MIN)
+        self.turn(NOW + 62 * MIN)
+        self.turn(NOW + 90 * MIN)
+        self.assertEqual(len(self.said("owed")), 1, self.said(""))
+        self.assertIn("builders", self.said("owed")[0]["what"])
+        self.assertEqual(self.clears(), [], "still never mid-turn")
+        self.lane("builders", state="idle", last_call=NOW + 91 * MIN)
+        self.turn(NOW + 91 * MIN)
+        self.assertEqual(self.clears(), ["/clear"])
+        self.turn(NOW + 92 * MIN)
+        self.assertEqual(self.said("owed"), [], "gone once typed")
+        self.assertEqual(self.config().board["clear_owed_minutes"], 60, "the default")
+
+    def test_the_bound_is_a_setting(self):
+        import factory_config
+        self.write_config(Wd.CONFIG + "\n[board]\nclear_owed_minutes = 5\n")
+        self.turn(NOW)
+        self.b("stuck", self.wo, "--where", "the build", "--why", "nothing to name")
+        self.lane("builders", state="working", last_call=NOW)
+        self.turn(NOW + MIN)
+        self.turn(NOW + 7 * MIN)
+        self.assertEqual(len(self.said("owed")), 1)
+        for value in ('"x"', "0", "1.5"):
+            self.write_config(Wd.CONFIG + "\n[board]\nclear_owed_minutes = %s\n" % value)
+            with self.assertRaises(factory_config.ConfigError) as caught:
+                self.config()
+            self.assertIn("board.clear_owed_minutes", str(caught.exception))
+
+    def test_no_lanes_for_the_bound_is_one_finding(self):
+        path = self.config().monitor["history_db"]
+        self.write_lanes = lambda now: os.path.exists(path) and os.remove(path)     # no monitor database
+        self.turn(NOW)
+        self.turn(NOW + 30 * MIN)
+        self.assertEqual(self.said("no monitor lanes"), [], "under the bound")
+        self.turn(NOW + 61 * MIN)
+        self.turn(NOW + 75 * MIN)
+        self.assertEqual(len(self.said("no monitor lanes")), 1, self.said(""))
+        del self.write_lanes                                             # the monitor back
+        self.turn(NOW + 76 * MIN)
+        self.turn(NOW + 77 * MIN)
+        self.assertEqual(self.said("no monitor lanes"), [])
+
+
 for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne, F6NoMailPokesForListTypes,
              F10NoReplay, F11OneClearAPass, F9TheInspectorIsCleared, F3IdleAgentsAreToldOfTheirWork, F4OneOrderASession,
-             A7TheClearIsJudgedByTheNewSession):
+             A7TheClearIsJudgedByTheNewSession, F8AnOwedClearIsOnHealth):
     for _name in dir(Wd.L.Loop):
         if _name.startswith("test_") and _name not in _cls.__dict__:
             setattr(_cls, _name, None)
