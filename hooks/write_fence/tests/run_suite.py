@@ -560,6 +560,7 @@ def review_43b_owner_shell():
                  ("inside bash -c", "bash -c 'unset ${!CLAUDE@}; factory board sign 3 open'"),
                  ("in a here-doc to bash", "bash <<'EOF'\nenv -i factory board sign 3 open\nEOF"),
                  ("sudo to oneself", 'sudo -u "$USER" factory board sign 3 open'),
+                 ("an owner's script by its own name", "env -i ~/kit/bin/fleet-apply kit v19.1"),
                  ("python, named", "python3 -c \"import os; os.environ.pop('CLAUDE''CODE'); os.execvp('factory', ['factory'])\""))
     for agent in (VAULT, "builders"):
         for name, cmd in spellings:

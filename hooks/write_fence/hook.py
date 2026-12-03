@@ -799,7 +799,7 @@ class Fence:
                     drops.append("%s of a name built at run time" % c.name)
             elif c.name in ENV_SWITCHERS:
                 drops.append(c.name)
-        if drops and any(c.name == "factory" for c in scan.commands):
+        if drops and any(c.name == "factory" or c.name.startswith(("factory-", "fleet-")) for c in scan.commands):
             raise Refusal("OWNER_SHELL", "the command runs `factory` beside %s, which drops the environment's CLAUDECODE, by "
                           "which a `factory` command tells an agent from the owner; lane missed: none, run the `factory` "
                           "command as it stands, in your own session" % ", ".join(sorted(set(drops))))
