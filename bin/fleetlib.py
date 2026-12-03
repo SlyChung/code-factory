@@ -229,16 +229,17 @@ def owner_shell_refusal(find=None):
     return None
 
 
-def run_script(script, argv, body, agents_run_it=False):
+def run_script(script, argv, body, agents_run_it=False, log_args=None):
     """Run body(argv, ctx) with the guards every fleet command shares. Returns the exit code.
 
     CLAUDECODE set -> refused before anything else, unless agents_run_it: a command an agent runs in its own session
     (`factory order`, `factory window check`), whose agent type the fence decides (v19.1). factory.toml unreadable -> exit 1, nothing done, nothing
     logged (the log's place is in it). The run log is checked writable before any work and appended once at
-    the end: ok, refused or error. CLAUDECODE absent, the caller is the owner only when no Claude Code process is among
+    the end: ok, refused or error; log_args: what of argv the log keeps (all of it, unless given). CLAUDECODE absent, the caller is the owner only when no Claude Code process is among
     its parents and they can be read (owner_shell_refusal; the second review of #43).
     """
     ctx = Context()
+    logged = log_args(argv) if log_args else argv     # the second review of #43: free text summarised, never kept
     if "CLAUDECODE" in os.environ and isinstance(agents_run_it, (tuple, list)):
         # the review of #42: the command says who may run it, not the fence alone: an agent of one of these types,
         # in its own folder; a session in no agent's folder, or of another type, is refused (fails closed)
@@ -256,7 +257,7 @@ def run_script(script, argv, body, agents_run_it=False):
             print("%s: refused: %s" % (script, reason), file=sys.stderr)
             try:
                 log_check()
-                log_append(script, argv, None, "refused: " + reason)
+                log_append(script, logged, None, "refused: " + reason)
             except (OSError, factory_config.ConfigError):
                 pass
             return EXIT_REFUSED
@@ -270,7 +271,7 @@ def run_script(script, argv, body, agents_run_it=False):
         print("%s: refused: %s" % (script, reason), file=sys.stderr)
         try:
             log_check()
-            log_append(script, argv, None, "refused: " + reason)
+            log_append(script, logged, None, "refused: " + reason)
         except (OSError, factory_config.ConfigError):
             pass
         return EXIT_REFUSED
@@ -299,7 +300,7 @@ def run_script(script, argv, body, agents_run_it=False):
         print("%s: error: %s: %s" % (script, type(unexpected).__name__, unexpected), file=sys.stderr)
         status, code = "error: %s: %s" % (type(unexpected).__name__, unexpected), EXIT_ERROR
     try:
-        log_append(script, argv, ctx.commit, status)
+        log_append(script, logged, ctx.commit, status)
     except OSError as error:
         print("%s: error: could not append to the run log (%s)" % (script, error), file=sys.stderr)
         code = EXIT_ERROR if code == EXIT_OK else code

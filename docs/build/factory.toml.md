@@ -401,6 +401,7 @@ into it, with the factory down.
 | --- | --- | --- |
 | `held_limit_hours` | 24 | An order held longer than this, and every stuck order, is on Health for the owner. Counted from the install for the orders it converts. |
 | `denial_note_words` | 150 | A denial's notes past this many words: `factory board rule` warns, and accepts them. |
+| `text_words` | 300 | A free-text field of a board command (a title, a requirement, an edited line, a question, an answer, a note) past this many words is refused. The run log keeps each as its word count, never its text. |
 | `may` | the table below | Who may run which writing command, by agent type. Reading (`jobs`, `show`) is anyone's; the owner, in their own shell, may run any; the kit moves status itself. A type left out keeps its default row; a row names only board commands. |
 
 ```toml

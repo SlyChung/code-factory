@@ -984,6 +984,7 @@ def init_main(argv, prog="factory init"):
     return 0
 
 
-def main(script, body, argv=None, agents_run_it=False):
+def main(script, body, argv=None, agents_run_it=False, log_args=None):
     sys.path.insert(0, BIN)
-    return lib().run_script(script, sys.argv[1:] if argv is None else argv, body, agents_run_it=agents_run_it)
+    return lib().run_script(script, sys.argv[1:] if argv is None else argv, body, agents_run_it=agents_run_it,
+                            log_args=log_args)

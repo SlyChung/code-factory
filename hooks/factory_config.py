@@ -182,6 +182,7 @@ DEFAULTS = {
     "board": {
         "held_limit_hours": 24,
         "denial_note_words": 150,
+        "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
         "may": {
             "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap"],
             "orchestrator": ["add order"],
@@ -549,7 +550,7 @@ class Config:
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
         self.board = self.section(data, "board")             # v19.1 (K3)
-        for key in ("held_limit_hours", "denial_note_words"):
+        for key in ("held_limit_hours", "denial_note_words", "text_words"):
             v = self.board.get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))

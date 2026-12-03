@@ -1216,6 +1216,53 @@ def command_name(argv):
     return argv[0]
 
 
+# the second review of #43 (finding 8): where each command's free text starts, and the options that take a value
+FREE_FROM = {"add goal": 3, "add task": 4, "add requirement": 3, "edit": 2, "stuck": 2, "ask": 3, "rule": 3,
+             "answer": 2, "result": 2, "gap": 4}
+VALUE_OPTIONS = ("--phase", "--component", "--rank", "--holds", "--after", "--covers")
+FLAG_OPTIONS = ("--chore", "--run-owner")
+
+
+def split_free(argv):
+    """-> (the command's words, IDs and options; its free text, a list of strings: `edit`'s two lines apart, every
+    other command's words as one)."""
+    argv = list(argv)
+    name = command_name(argv)
+    start = FREE_FROM.get(name)
+    if start is None or (name == "gap" and argv[1:2] != ["add"]):
+        return argv, []
+    head, opts, free, i = argv[:start], [], [], start
+    while i < len(argv):
+        if argv[i] in VALUE_OPTIONS and i + 1 < len(argv):
+            opts += argv[i:i + 2]
+            i += 2
+            continue
+        if argv[i] in FLAG_OPTIONS:
+            opts.append(argv[i])
+        else:
+            free.append(argv[i])
+        i += 1
+    if not free:
+        return head + opts, []
+    return head + opts, (free if name == "edit" else [" ".join(free)])
+
+
+def log_args(argv):
+    """The run log's record of a `factory board` command: its words, IDs and options, each free text replaced by its
+    word count (the second review of #43: a question, a note or a line of the vault's is no run log's)."""
+    head, free = split_free(argv)
+    return head + ["<%d words>" % len(f.split()) for f in free]
+
+
+def check_text(argv, cap):
+    """Refuse a free-text field past board.text_words words."""
+    for f in split_free(argv)[1]:
+        words = len(f.split())
+        if words > cap:
+            raise Refused("%s: the text is %d words, over board.text_words (%d): say it in fewer, or put the detail in a "
+                          "letter and name the letter here" % (command_name(argv), words, cap))
+
+
 def caller(config, cwd=None, env=None):
     """-> (who, type): the agent the session is (fleetlib.session_agent, the fence's own notion: its project directory,
     else the folder the command runs in, also_dirs included), or ("owner", None) in the owner's own shell. A session
@@ -1296,6 +1343,7 @@ def run(argv, config, who, now, out=print):
     if not exists(vault):
         raise Refused("the vault has no board record yet: `factory apply kit` converts it")
     name, a = command_name(argv), list(argv)
+    check_text(a, config.board["text_words"])
     if name == "show" and len(a) == 2:
         out(show(load(vault), a[1]))
     elif name == "jobs" and len(a) == 2:
