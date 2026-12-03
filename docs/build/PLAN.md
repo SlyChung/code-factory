@@ -756,5 +756,5 @@ copy carrying `spec:: ^<id>`) is built at its default, the owner's question open
 - [x] K8 · The vault keeps only the spec; `vault.gap_section_limit`; the resolution doc.
 - [x] K9 · A goal opens when it is planned; the readiness review retires.
 - [x] K10 · The orchestrator retires; the install on a running factory.
-- [ ] Release: the CHANGELOG's v19.3 entry, `upgrades/v19.3.toml`, factory.toml.md, the upgrading steps, every suite
+- [x] Release: the CHANGELOG's v19.3 entry, `upgrades/v19.3.toml`, factory.toml.md, the upgrading steps, every suite
   as kit, the pull request.
