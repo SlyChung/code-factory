@@ -216,22 +216,18 @@ class TheVaultRunsTheVaultCheck(ReadFence):
             with self.subTest(command=command):
                 self.allowed("vault", "Bash", {"command": command})
 
-    def test_the_readiness_check_of_one_goal(self):
-        # v14, K3: `factory check vault --ready <goal>` before the vault opens a goal; a board ID, never a path
+    def test_the_readiness_check_is_retired(self):
+        # v19.3 (K9): `factory check vault --ready <goal>` retired with the readiness review: a goal opens when it is
+        # planned, worked out by the kit; the option is on no allowed list, so the vault's command is refused
         for command in ("factory check vault --ready clock-g3", "factory check vault --ready clock-g3 --json",
-                        "factory check vault --json --ready clock-g3"):
-            with self.subTest(command=command):
-                self.allowed("vault", "Bash", {"command": command})
-        for command in ("factory check vault --ready", "factory check vault --ready ../shop", "factory check vault --ready /etc",
-                        "factory check vault --ready clock-g3 Home.md", "factory check vault --ready a --ready b",
-                        "factory check vault --ready=clock-g3"):
+                        "factory check vault --json --ready clock-g3", "factory check vault --ready"):
             with self.subTest(command=command):
                 code, err = self.run_hook("vault", "Bash", {"command": command})
                 self.assertEqual(code, 2, command)
 
     def test_the_misses_of_one_goal(self):
-        # v17.1 (K1): `factory check vault --misses <goal>` prints the review's ## Misses built from the goal's notes;
-        # a board ID, never a path, never with --ready
+        # v17.1 (K1): `factory check vault --misses <goal>` prints the ## Misses built from the goal's notes; a board ID,
+        # never a path, never with another option
         self.allowed("vault", "Bash", {"command": "factory check vault --misses clock-g3"})
         for command in ("factory check vault --misses", "factory check vault --misses ../shop",
                         "factory check vault --misses clock-g3 Home.md", "factory check vault --misses a --misses b",

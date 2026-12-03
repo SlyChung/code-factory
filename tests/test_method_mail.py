@@ -155,7 +155,7 @@ class TestVaultLayout(unittest.TestCase):
                        "never moves", "`Conformance/<goal>/<task>.md`", "`Questions/<goal>/<title>.md`",
                        "`Questions/Later/`", "`git mv`", "`settled::`", "`Decisions/<goal>/D-nnnn <Title>.md`",
                        "`Decisions/Before phases/`", "`Specs/<Area>/<Page>.md`", "`Specs/Interfaces/`",
-                       "the owner approves them as a decision note", "`Design/<goal> readiness review.md`",
+                       "the owner approves them as a decision note",       # v19.3 (K9): the readiness review retired
                        "Nothing moves to an archive", "Links are by note name, never by path", "`layout.path-link`",
                        "`Specs/<Area>/<Area>.md`", "Goal folders sort by ID", "`Home.md`", "`layout.ungrouped`"):
             with self.subTest(needle=needle):
@@ -237,10 +237,12 @@ class TestWorkingWithTheOwner(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, ready)
 
-    def test_the_readiness_review_is_the_phase_gate(self):
-        for needle in ("`Design/<goal> readiness review.md`", "`- [ ]`", "`factory check vault --ready <goal>`",
-                       "`reviewed::`", "A goal cannot open while its review has an open item", "## Misses",
-                       "in phase order without asking"):
+    def test_a_goal_opens_when_it_is_planned(self):
+        # v19.3 (K9): the readiness review, the phase gate before it, retired
+        for needle in ("## A goal opens when it is planned", "`sign`", "Inside an open phase the kit opens a goal",
+                       "no open gap at goal or task level holds it", "`factory board unplanned`",
+                       "the owner for one the vault escalated", "A goal already open stays open",
+                       "`factory check vault --ready` retired in v19.3"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.text)
 
@@ -438,8 +440,8 @@ class TestSetup(unittest.TestCase):
 
     def test_spec_system_describes_the_setup_block(self):
         text = " ".join((METHOD / "spec-system.md").read_text().split())
-        for needle in ("`setup::`", "`setup:: none`", "environment", "unit", "crontab", "promotion", "`reviewed::`",
-                       "method/working-with-the-owner.md", "readiness review"):
+        for needle in ("`setup::`", "`setup:: none`", "environment", "unit", "crontab", "promotion",
+                       "method/working-with-the-owner.md"):              # v19.3 (K9): `reviewed::` retired
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 

@@ -231,9 +231,10 @@ class BoardNotes(Vault):
         got = self.failures()
         self.assertTrue(any(f["rule"] == "board.after-loop" for f in got), got)
 
-    def test_at_most_one_goal_working_or_ready_for_review(self):
+    def test_two_goals_working_or_ready_for_review_pass(self):
+        # v19.3 (K9): board.current retired; the kit opens every goal that is planned, two in a phase among them
         self.edit("Board/Goals/clock-g1.md", "state: accomplished", "state: ready for review")
-        self.assertFails("board.current", "Board/Goals/clock-g1.md", 7)
+        self.assertEqual([f for f in self.failures() if f["rule"] == "board.current"], [])
 
 
 class VaultChecks(Vault):

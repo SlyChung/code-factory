@@ -465,8 +465,8 @@ def v18_2_task_note():
 def v19_1_board():
     """v19.1 (K3, K5): in a vault with a board record (Board/record/board.json), the record and the goal and task notes it
     renders are the kit's: no agent writes them by any tool; every change is a `factory board` command, run by the agent
-    type [board.may] names (today's roles by default), and reading is anyone's. TASK_NOTE and READY stay for a vault not
-    converted yet."""
+    type [board.may] names (today's roles by default), and reading is anyone's (v19.3: the unplanned board too). TASK_NOTE
+    and READY stay for a vault not converted yet."""
     v = VAULT_DIR
     marker = v + "/Board/record/board.json"
     t = v + "/Board/Tasks/bell-g1/bell-t7.md"
@@ -495,6 +495,7 @@ def v19_1_board():
     for agent in ("builders", "planner", "vault", "inspector", "millwright"):
         B("v19.1 board: reading is anyone's", agent, "factory board jobs builders", 0)
         B("v19.1 board: and show", agent, "factory board show bell-t7", 0)
+        B("v19.3 board: and the unplanned board (K3)", agent, "factory board unplanned --phase 1", 0)
     B("v19.3 board: the planner sets a task's field", "planner", "factory board set bell-t7 rank=3", 0)
     B("v19.3 board: the planner sets no priority (the vault's)", "planner", "factory board priority bell-t7 3", 2,
       "BOARD")
@@ -1708,8 +1709,8 @@ def v14_letter(name, asking):
 
 
 def v14():
-    """v14, K3: the vault opens a goal, or one of its tasks, only while `factory check vault --ready` reports nothing; and it
-    writes the owner one letter a day, by the Write tool and dated today, a second only as `an emergency`."""
+    """v14, K3: the vault writes the owner one letter a day, by the Write tool and dated today, a second only as `an
+    emergency`. Its gate on opening a goal (`factory check vault --ready`) retired in v19.3 (K9)."""
     import datetime
     v = VAULT_DIR
     touch(v + "/Specs/Bell.md", V14_SPEC)
@@ -1730,39 +1731,17 @@ def v14():
 
     g1, g2, g3 = (v + "/Board/Goals/%s.md" % g for g in ("bell-g1", "bell-g2", "bell-g3"))
     t1, t2 = (v + "/Board/Tasks/%s.md" % t for t in ("bell-t1", "bell-t2"))
-    write("v14 gate: a ready goal opens", g1, goal("bell-g1", "working"), 0)
-    edit("v14 gate: a ready goal opens by an edit", g1, "state: planned", "state: working", 0)
-    write("v14 gate: a goal with no review does not open", g2, goal("bell-g2", "working"), 2, "READY")
-    # v17.1 (K2): a review that says no gap hunt ran holds the goal too
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Gap hunt")[0] + "\n")
-    write("v17.1 gate: a review with no ## Gap hunt does not open its goal", g1, goal("bell-g1", "working"), 2, "READY")
-    # v18.4 (K5): nor one with no ## Operations or no ## Survey
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Survey")[0] + "\n")
-    write("v18.4 gate: a review with no ## Survey does not open its goal", g1, goal("bell-g1", "working"), 2, "READY")
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.replace("## Operations", "## Moves"))
-    write("v18.4 gate: a review with no ## Operations does not open its goal", g1, goal("bell-g1", "working"), 2,
-          "READY")
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW.split("\n## Gap hunt")[0] + "\n")
-    # the review of #22, item 1: once its goal is working, the review needs no hunt, and the goal's tasks still open
-    touch(g1, goal("bell-g1", "working"))
-    write("v17.1 gate: a working goal's task opens though its review has no ## Gap hunt", t1,
-          task("bell-t1", "bell-g1", "bell-rings", "open"), 0)
-    touch(g1, goal("bell-g1", "planned"))
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW)
-    edit("v14 gate: nor by an edit", g2, "state: planned", "state: working", 2, "READY")
-    expect("v14 gate: nor by a MultiEdit [vault MultiEdit]", VAULT, "MultiEdit", {"file_path": P(g2), "edits": [
-        {"old_string": "target: later", "new_string": "target: 2026-12"}, {"old_string": "state: planned", "new_string": "state: working"}]},
-        2, "READY")
-    write("v14 gate: a ready goal's task opens", t1, task("bell-t1", "bell-g1", "bell-rings", "open"), 0)
-    write("v14 gate: an unready goal's task does not open", t2, task("bell-t2", "bell-g2", "bell-quiet", "open"), 2, "READY")
-    edit("v14 gate: nor by an edit", t2, "state: planned", "state: open", 2, "READY")
-    write("v14 gate: a new task, open at once, of an unready goal", v + "/Board/Tasks/bell-t9.md",
-          task("bell-t9", "bell-g2", "bell-quiet", "open"), 2, "READY")
+    # v19.3 (K9): the readiness gate retired (17 checks with it): in a vault not converted yet the vault's own write
+    # opens a goal or a task, review or none; a converted vault's board is the kit's (BOARD), where a goal opens when
+    # it is planned
+    write("v19.3 gate retired: a goal with no review opens by the vault's write", g2, goal("bell-g2", "working"), 0)
+    edit("v19.3 gate retired: and by an edit", g2, "state: planned", "state: working", 0)
+    write("v19.3 gate retired: a task of a goal with no review opens", t2, task("bell-t2", "bell-g2", "bell-quiet", "open"),
+          0)
     write("v14 gate: an unready goal's notes are still written while they open nothing", g2,
           goal("bell-g2", "planned") + "\n## Log\n\n- 11-03 planned\n", 0)
     edit("v14 gate: a goal already working is not opened again", g3, "The bell rings on every hour.",
          "The bell rings on every hour, loudly.", 0)
-    edit("v14 gate: an edit the fence cannot apply to the note is refused", g2, "no such text", "state: working", 2, "READY")
     write("v14 gate: a spec page is not gated", v + "/Specs/Bell.md", V14_SPEC + "\nMore.\n", 0)
     B("v14 gate: board notes by Bash are refused", VAULT, "echo x > %s" % P(t1), 2, "READY")
     B("v14 gate: nor a copy over one", VAULT, "cp %s %s" % (P(t2), P(t1)), 2, "READY")
@@ -1851,7 +1830,7 @@ def v14_upkeep():
 
 
 def v15_2():
-    """v15.2 (method/vault-layout.md): the gate finds a task in its goal's folder, and fails closed on a board note at
+    """v15.2 (method/vault-layout.md): a board note at any depth is read (its gate retired in v19.3), and a Bash write to one fails closed at
     any depth; the vault files a note into its goal's folder with `git mv`, which changes no state; the conformance
     record's lane covers every folder below it."""
     v = VAULT_DIR
@@ -1862,14 +1841,8 @@ def v15_2():
 
     touch(v + "/Board/Tasks/bell-g2/bell-t7.md", task("bell-t7", "bell-g2", "bell-quiet", "planned"))
     touch(v + "/Board/Tasks/bell-g1/bell-t8.md", task("bell-t8", "bell-g1", "bell-rings", "planned"))
-    write("v15.2 gate: a task in an unready goal's folder does not open", v + "/Board/Tasks/bell-g2/bell-t7.md",
-          task("bell-t7", "bell-g2", "bell-quiet", "open"), 2, "READY")
     write("v15.2 gate: a task in a ready goal's folder opens", v + "/Board/Tasks/bell-g1/bell-t8.md",
           task("bell-t8", "bell-g1", "bell-rings", "open"), 0)
-    write("v15.2 gate: a task two folders down is still gated", v + "/Board/Tasks/bell-g2/x/bell-t6.md",
-          task("bell-t6", "bell-g2", "bell-quiet", "open"), 2, "READY")
-    write("v15.2 gate: a goal in a folder is still gated", v + "/Board/Goals/x/bell-g2.md",
-          V14_GOAL % {"g": "bell-g2", "state": "working"}, 2, "READY")
     B("v15.2 gate: a task in a goal's folder by Bash is refused", VAULT,
       "echo x > %s" % P(v + "/Board/Tasks/bell-g1/bell-t8.md"), 2, "READY")
     B("v15.2 layout: the vault files a task into its goal's folder with git mv", VAULT,

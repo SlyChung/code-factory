@@ -3,8 +3,10 @@ composing letters by hand. Read from the vault and the kit's own records; everyt
 (mail/PROTOCOL.md), signed by the calling name, to the vault, as "a vault update". The session never writes the vault:
 the vault (and its scribe) applies what the letter carries, in the form of mail/templates/ruling.md, as written.
 
-  goal       one phase's readiness: the readiness check's own result, its open questions, its gaps by kind
-  plan       the phase as rows: each task, what it waits for, its rank and its trade; the review's operations
+  goal       one goal's state and, read from the unplanned board, what holds it from opening (v19.3, K9: the
+             readiness check retired); its open questions, its gaps by kind
+  unplanned  the unplanned board (v19.3, K3): every open gap and the kit check's rows, who has each and since when
+  plan      the phase as rows: each task, what it waits for, its rank and its trade; the review's operations
   questions  what waits on the calling name, each as one packet; the provisional decisions it is to confirm
   rule       answer one question, confirm a list of provisional decisions, or overturn one with a ruling
   propose    changes to vault pages as one package with its cover letter, whole or not at all
@@ -136,18 +138,52 @@ def ruled(config, name):
 # ---------------------------------------------------------------- the read tools
 
 def goal(config, gid):
-    import fleetcheck
-    failures = fleetcheck.ready(config, gid)
+    """v19.3 (K9): a goal's state and what holds it from opening, read from the unplanned board (the readiness check
+    retired); its open questions and gaps by kind, as before."""
     qs = [q for q in _questions(config) if q["goal"] == gid]
     kinds = {}
     for q in qs:
         kinds[q["kind"] or "none"] = kinds.get(q["kind"] or "none", 0) + 1
-    return {"goal": gid, "ready": not failures,
-            "failures": [{k: f.get(k) for k in ("rule", "path", "found")} for f in failures],
-            "open_questions": sorted(q["title"] for q in qs if not q["settled"]), "gaps_by_kind": kinds}
+    out = {"goal": gid, "state": None, "opens": None, "held_by": [],
+           "open_questions": sorted(q["title"] for q in qs if not q["settled"]), "gaps_by_kind": kinds}
+    import board
+    if board.exists(config.vault_dir):
+        import unplanned
+        rec = board.load(config.vault_dir)
+        g = rec.goals.get(gid)
+        out["state"] = (g or {}).get("front", {}).get("state")
+        out["opens"] = out["state"] not in (None, "planned") or unplanned.opens(rec, gid)
+        out["held_by"] = [] if out["state"] not in (None, "planned") else unplanned.why_not(rec, gid)
+    return out
+
+
+def unplanned(config, phase=None, closed=False, offset=0):
+    """v19.3 (K3): the unplanned board as rows (bin/unplanned.py), PAGE at a time from offset and at most MAX_BYTES:
+    every open gap (or closed, with how) and the kit check's rows: level, phase, kind, what is missing, what it holds,
+    who has it and since when."""
+    import board
+    import unplanned as u
+    if not board.exists(config.vault_dir):
+        raise Refused("the vault has no board record yet: the unplanned board comes with it")
+    rows = u.view(board.load(config.vault_dir), board.log_entries(config.vault_dir), phase=phase, closed=closed)
+    out = {"total": len(rows), "offset": offset, "rows": []}
+    for r in rows[offset:offset + PAGE]:
+        row = dict(r, since=u.when(r["since"]), closed=u.when(r["closed"]) if r["closed"] else None)
+        if _size(dict(out, rows=out["rows"] + [row])) > MAX_BYTES:
+            out["cut"] = "at %d bytes: page on with offset %d" % (MAX_BYTES, offset + len(out["rows"]))
+            break
+        out["rows"].append(row)
+    return out
 
 
 def _review_operations(config, gid):
+    """The goal note's `## Operations` (v19.3: the readiness review retired), else an old review's."""
+    for rel, path in _notes(config, "Board/Goals"):
+        if os.path.splitext(os.path.basename(rel))[0] == gid:
+            body = _front(_read(path))[1]
+            if "## Operations" in body:
+                section = body.split("## Operations", 1)[1].split("\n## ", 1)[0]
+                return [l.strip("- ").strip() for l in section.splitlines() if l.strip()]
     for rel, path in _notes(config, "Design"):
         props, body = _front(_read(path))
         if props.get("type") == "review" and gid in str(props.get("goal")):

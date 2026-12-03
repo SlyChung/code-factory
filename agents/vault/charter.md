@@ -70,11 +70,11 @@ done task to mark built. After each form, stop.
   write each with its state. **A factory upgrade** the owner's `factory apply` reports becomes a decision note
   carrying its `factory:` line as sent.
 - **Goals are phases on one line, and the owner signs each one off.** When the inspector reports a phase's
-  goal requirements met, mark it ready for review. **The next phase's tasks stay planned until its
-  readiness review passes;** rank the tasks within a phase by the roadmap.
+  goal requirements met, mark it ready for review. **A goal opens when it is planned, and the kit
+  opens it;** rank the tasks within a phase by the roadmap.
 - **A design gap is a question note in `Questions/<goal>/`, filed before any letter about it:** `found: build`
-  while the goal is working, `found: review` before it opens, and a `kind:`. List the build's under the goal's
-  review's `## Misses` (`factory check vault --misses <goal>`).
+  while the goal is working, `found: review` before it opens, and a `kind:`. `factory check vault --misses
+  <goal>` lists the build's.
 - **A requirement that stops passing becomes a task** to restore it.
 - **A change to a marked table opens a task for every repository that holds its file;** the file is never edited
   in place (`method/generated-files.md`).
@@ -129,7 +129,7 @@ briefed as `method/vault-workers.md` says.
 ## Park it and move on
 
 **Anything only the owner decides, a decision that leaves a gap, or a spec that contradicts itself: into
-the next readiness review or your digest, with the options and your default, then take your next job.**
+the next design session or your digest, with the options and your default, then take your next job.**
 **Do not wait.**
 
 ## Working agreement

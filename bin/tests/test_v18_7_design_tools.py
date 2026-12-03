@@ -1,7 +1,7 @@
-"""v18.7 (K4): tools for a design session (factory_mcp/design_tools.py), on the readiness check's own sample vault
-(test_fleetcheck_ready.Ready: clock-g3, ready, with its task clock-t7 and its review).
+"""v18.7 (K4): tools for a design session (factory_mcp/design_tools.py), on the retired readiness check's sample vault
+(test_fleetcheck_ready.Ready: clock-g3, with its task clock-t7 and its review).
 
-  goal       one phase's readiness: the check's own result, its open questions, its gaps by kind
+  goal       one goal's state and what holds it (v19.3: the unplanned board), its open questions, its gaps by kind
   plan       the phase as rows: each task, what it waits for, its rank and its trade; the review's operations
   questions  what waits on the calling name, each as one packet; provisional decisions it is to confirm
   rule       answer one, confirm a list, or overturn one: one letter to the vault, in the form it applies as written
@@ -74,10 +74,12 @@ class DesignTools(R.Ready):
             return h.read()
 
     # ------------------------------------------------------------------ read tools
-    def test_goal_is_the_check_s_result_its_questions_and_gaps(self):
+    def test_goal_is_its_state_its_questions_and_gaps(self):
+        # v19.3 (K9): the readiness check retired; on a vault with no board record the goal's state is unknown here
+        # (test_v19_3_goal_opens reads it from the unplanned board)
         got = D.goal(self.config(), "clock-g3")
-        self.assertEqual([f["rule"] for f in got["failures"]], [f["rule"] for f in self.ready()])
-        self.assertEqual(got["ready"], not self.ready())
+        self.assertEqual((got["state"], got["opens"], got["held_by"]), (None, None, []))
+        self.assertNotIn("failures", got)
         self.assertEqual(got["open_questions"], ["Does the bell ring at midnight"])
         self.assertEqual(got["gaps_by_kind"], {"silent": 1})
 

@@ -538,7 +538,7 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                 raise Refused("state: %s's state is worked out from its orders; nobody sets it" % nid)
             if kind == "goals" and (item["front"].get("state"), fields["state"]) not in (
                     ("planned", "working"), ("ready for review", "accomplished"), ("working", "accomplished")):
-                raise Refused("state: a goal opens by its readiness review (planned to working) and is signed off "
+                raise Refused("state: a goal opens when it is planned (planned to working, v19.3) and is signed off "
                               "(accomplished); between, the kit works it out from its tasks")
         if kind in ("tasks", "goals"):
             check_fields(rec, kind, item, fields)
@@ -1213,9 +1213,14 @@ def task_state(rec, task):
 
 
 def goal_state(rec, goal):
-    """v19.2 (K8): between its opening (the vault's readiness review) and its sign-off (the owner's), a goal is
-    working until its last task is done, then ready for review. None outside those two states."""
+    """v19.2 (K8): between its opening and its sign-off (the owner's), a goal is working until its last task is done,
+    then ready for review. v19.3 (K9): a planned goal opens (working) once it is planned: its phase signed open, the
+    goals it comes after accomplished, no open gap at goal or task level holding it (bin/unplanned.py). None otherwise;
+    a goal already open is never closed by a gap filed after it."""
     g = rec.goals.get(goal)
+    if g and g["front"].get("state") in (None, "planned"):
+        import unplanned
+        return "working" if unplanned.opens(rec, goal) else None
     if not g or g["front"].get("state") not in ("working", "ready for review"):
         return None
     tasks = [t for t in rec.tasks.values() if _goal_of(t) == goal]
@@ -1228,10 +1233,12 @@ def derive(vault, now, dry=False, who="kit"):
     -> [{"id", "kind", "kept", "worked_out"}], each change (dry: listed, nothing written)."""
     changes = derived(load(vault))
     if not dry:
+        day = datetime.datetime.fromtimestamp(now, datetime.timezone.utc)
         for c in changes:
-            change(vault, c["id"], {"state": c["worked_out"], "log": "%s %s (worked out)" % (
-                datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%m-%d"), c["worked_out"])},
-                who=who, now=now, _derived=True)
+            opened = ({"started": day.strftime("%Y-%m-%d")} if c["kind"] == "goal" and c["kept"] in (None, "planned")
+                      else {})                  # v19.3 (K9): the day the kit opened it
+            change(vault, c["id"], dict(opened, state=c["worked_out"], log="%s %s (worked out)" % (
+                day.strftime("%m-%d"), c["worked_out"])), who=who, now=now, _derived=True)
     return changes
 
 
@@ -1471,21 +1478,10 @@ def sign(vault, number, what, who, now):
 
 
 def gap(vault, args, who, now):
-    """`gap add <phase> <level> <what is missing> [--holds id,...]` or `gap close <gap-n>`. -> the gap's ID."""
-    if args[:1] == ["close"] and len(args) == 2:
-        with locked(vault):
-            rec = load(vault)
-            if args[1] not in rec.gaps:
-                raise Refused("gap close: %s is no gap of the board" % args[1])
-            g = dict(rec.gaps[args[1]], closed=now)
-            _save(vault, rec, "gaps", g, who, now, "gap close", {"closed": now})
-        return args[1]
-    args, holds = _option(args, "--holds")
-    if args[:1] != ["add"] or len(args) != 4:
-        raise Refused("usage: factory board gap add <phase> <level> \"<what is missing>\" [--holds <id>,...] | "
-                      "gap close <gap-n>")
-    return add(vault, "gaps", lambda rec: {"id": _next(rec.gaps, GAP_RE, "gap-"), "phase": args[1], "level": args[2],
-                                           "missing": args[3], "holds": _names(holds), "closed": None}, who, now)["id"]
+    """v19.3 (K3): `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds id,...]`, `gap close <gap-n>
+    --by <what filled it>`, `gap escalate <gap-n>` (bin/unplanned.py). -> the gap's ID."""
+    import unplanned
+    return unplanned.gap(vault, args, who, now)
 
 
 def job_log(vault, what, job, agent, now, how=None):
@@ -1507,16 +1503,17 @@ def idle(vault, agent, who, now):
 # ---------------------------------------------------------------- K3: `factory board`
 
 USAGE = """usage: factory board <command> ...      (method/board.md)
-  read      jobs <agent> | show <id>
+  read      jobs <agent> | show <id> | unplanned [--phase <n>] [--closed]
   vault     add goal <id> "<title>" [--phase <n>] | add task <id> <goal> "<title>" [--component <repo>] [--rank <n>]
             [--chore] | add requirement <task|goal> "<sentence>" [--run-owner] [--spec <id>] | set <id> <field>=<value> ... |
-            edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> <level> "<what is missing>" [--holds <id>,...] | gap close <gap-n>
+            edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
+            [--kind <kind>] [--holds <id>,...] | gap close <gap-n> --by <what filled it> | gap escalate <gap-n>
   orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--text "<the order's text>"]
   status    pick <wo> | done <wo> <commit> [<requirement>=<test> ...] | stuck <wo> "<what was tried>" |
             ask <wo> <to> "<question>" | run <wo> --command "<command>" ... | wait <wo> <wo> | rule <wo> confirm|deny ["<notes>"] |
             answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
   owner     add phase <n> | sign <phase> open|close | free <wo>"""
-READS = ("jobs", "show")
+READS = ("jobs", "show", "unplanned")         # v19.3 (K3): the unplanned board is anyone's to read
 
 
 def _option(args, name, flag=False):
@@ -1545,7 +1542,7 @@ def command_name(argv):
 # the second review of #43 (finding 8): where each command's free text starts, and the options that take a value
 FREE_FROM = {"add goal": 3, "add task": 4, "add requirement": 3, "edit": 2, "rule": 3, "answer": 2, "result": 2,
              "gap": 4}
-VALUE_OPTIONS = ("--phase", "--component", "--rank", "--holds", "--after", "--covers")
+VALUE_OPTIONS = ("--phase", "--component", "--rank", "--holds", "--after", "--covers", "--kind", "--by")
 FLAG_OPTIONS = ("--chore", "--run-owner")
 # v19.2's forms (ask, stuck, wait, run, done) and `add order --text`: the fields that are free text, each counted in
 # place; every other field (an id, a path, a user, a yes or no) is kept
@@ -1863,7 +1860,20 @@ def run(argv, config, who, now, out=print):
     elif name == "free" and len(a) == 2:
         free(vault, a[1], who, now)
         out("%s freed by %s" % (a[1], who))
+    elif name == "unplanned":                      # v19.3 (K3): the unplanned board, anyone's
+        import unplanned
+        b, phase = _option(a[1:], "--phase")
+        b, closed = _option(b, "--closed", flag=True)
+        if b:
+            raise Refused(USAGE)
+        rows = unplanned.view(load(vault), log_entries(vault), phase=phase, closed=closed)
+        for line in unplanned.lines(rows):
+            out(line)
+        if not rows:
+            out("no %s gaps%s" % ("closed" if closed else "open", " in phase %s" % phase if phase else ""))
     elif name == "gap" and len(a) >= 2:
+        if a[1] == "escalate" and who != "owner" and (config.agents.get(who) or {}).get("type") != "vault":
+            raise Refused("gap escalate is the vault's: it hands the owner a gap it has (method/board.md)")
         out("%s (%s)" % (gap(vault, a[1:], who, now), who))
     elif name == "idle" and len(a) == 2:
         import theloop                             # the second review of #44 (F3): idle with nothing open or picked
@@ -1886,7 +1896,7 @@ SET_ELSEWHERE = {                    # the second review of #43: what moves each
     "phases": "a phase moves by the owner's `factory board sign <phase> open|close`",
     "questions": "a question is answered by `factory board answer <q-n> \"<answer>\"`",
     "runs": "a run request's result is recorded by `factory board result <R-n> \"<result>\"`",
-    "gaps": "a gap closes by `factory board gap close <gap-n>`",
+    "gaps": "a gap closes by `factory board gap close <gap-n> --by <what filled it>`",
 }
 KIT_FIELDS = {                       # a task's fields the kit keeps as the work moves; the owner may set them
     "state": "the kit moves a task's state from its orders (only `planned` to `open` is the vault's, through the "
@@ -1955,26 +1965,12 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None):
 
 
 def ready_gate(config, nid, state):
-    """READY, in a converted vault: a goal to working, or a task from planned to open, only while
-    `factory check vault --ready <goal>` reports nothing (method/working-with-the-owner.md)."""
-    rec = load(config.vault_dir)
-    kind, item = rec.find(nid)
-    if kind == "goals" and state == "working" and item["front"].get("state") != "working":
-        goal = nid
-    elif kind == "tasks" and state == "open" and item["front"].get("state") in (None, "planned"):
-        goal = vaultnotes.board_id(item["front"].get("goal") or "") if item["front"].get("goal") else ""
-    else:
-        return
-    import fleetcheck
-    try:
-        failures = fleetcheck.ready(config, goal, {})
-    except Exception as problem:
-        raise Refused("the vault check could not run (%s: %s), so nothing opens" % (type(problem).__name__, problem))
-    if failures:
-        first = failures[0]
-        raise Refused("%s opens %s, and `factory check vault --ready %s` reports %d: %s:%d: %s: %s%s; settle the goal's "
-                      "readiness review first" % (nid, goal, goal, len(failures), first["path"], first["line"],
-                                                  first["rule"], first["found"], " ..." if len(failures) > 1 else ""))
+    """v19.3 (K9): a goal to working, or a task from planned to open, set by anyone but the owner only where the kit's
+    own rule would open it (bin/unplanned.py); the readiness review and `factory check vault --ready` retired."""
+    import unplanned
+    why = unplanned.opening_refused(load(config.vault_dir), nid, state)
+    if why:
+        raise Refused(why)
 
 
 def board_body(argv, ctx):

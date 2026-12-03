@@ -167,8 +167,6 @@ tags: [goal]
 
 # clock-g1 · The system runs off one clock
 
-reviewed:: 2026-10-19
-
 setup::
   - environment: store
 
@@ -182,10 +180,10 @@ setup::
   at most. `factory check vault` refuses anything else.
 - **`started:`** and **`accomplished:`** are the days it went working and was signed off.
 - **A goal's requirements are system-level** and become integration tests.
-- **States:** `planned` until the phase before is signed off; `working` while any task is open;
-  `ready for review` when the inspector reports its own requirements pass; `accomplished` when the owner signs it off.
-- **`reviewed::`** is the day the owner signed off the goal's readiness review; **a goal opens only when its review
-  passes** (`factory check vault --ready`, `method/working-with-the-owner.md`).
+- **States:** `planned` until it opens; `working` while any task is open; `ready for review` when the inspector
+  reports its own requirements pass; `accomplished` when the owner signs it off.
+- **The kit opens a goal** in an open phase once the goals it comes after are accomplished and no gap at goal or
+  task level holds it (`method/working-with-the-owner.md`).
 - **`setup::`** lists what the goal's repositories need on the machine, one item each: `- environment: <repository>`
   (from its own pins), `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
   `- promotion: <ENV> · <repository>`, and `- owner: <what the owner does> · <a short id>` for a step no command does,
@@ -236,7 +234,7 @@ tags: [task]
 
 | Event | From | To | What the kit reads |
 | --- | --- | --- | --- |
-| its goal's readiness review passes and everything it waits for is done | planned | open | goal working, waits done |
+| its goal is open, no task gap holds it, its waits are done | planned | open | goal working, waits done |
 | claimed, with its order numbers | open | claimed | handed over or dispatched |
 | a question or a run request blocks it | claimed | held | a hold |
 | the block is answered | held | claimed | no hold |

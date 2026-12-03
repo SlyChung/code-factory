@@ -148,13 +148,14 @@ class TheFloorAndTheGate(Board):
         self.assertEqual(r.returncode, 2)
         self.assertIn("not a trade", r.stderr)
 
-    def test_the_vault_opens_a_goal_only_while_its_readiness_check_passes(self):
-        """READY, which the fence judged on the note, is the command's in a converted vault."""
+    def test_the_vault_opens_a_goal_only_where_the_kit_would(self):
+        """READY, which the fence judged on the note, is the command's in a converted vault; v19.3 (K9): by the kit's
+        own rule, the readiness check retired (phase 1 has no record here, so nothing opens)."""
         self.board.change(self.vault, "clock-g1", {"state": "planned"}, who="kit", now=W.NOW,
                           _derived=True)              # v19.2 (K8): a goal's state is set only as the kit works it out
         r = self.run_board("set", "clock-g1", "state=working")
         self.assertEqual(r.returncode, 2, r.stdout)
-        self.assertIn("factory check vault --ready clock-g1", r.stderr)
+        self.assertIn("clock-g1 does not open: phase 1 is no phase of the board", r.stderr)
         self.assertEqual(self.board.load(self.vault).goals["clock-g1"]["front"]["state"], "planned")
 
 

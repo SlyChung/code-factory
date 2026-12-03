@@ -1,5 +1,5 @@
-"""fleetcheck.py -- `factory check vault [path ...] [--json]`: a vault checked against method/spec-system.md (v12); and
-`factory check vault --ready <goal> [--json]` (v14): whether a goal may open (method/working-with-the-owner.md).
+"""fleetcheck.py -- `factory check vault [path ...] [--json]`: a vault checked against method/spec-system.md (v12). v19.3
+(K9): `--ready <goal>`, the readiness review's check, retired: a goal opens when it is planned (bin/unplanned.py).
 
 Read-only: it reads the vault, the names of the files in the mail folder (for holds, never a letter) and the factory's
 settings, and it prints. The inspector runs it to prove a vault chore (`check:: vault` on a requirement), the vault
@@ -22,8 +22,8 @@ What it checks, each failure one line: the note's path in the vault, the line, t
   board.*       a goal or task note reads as the monitor reads it (its reasons); a requirement line is `- <one
                 sentence> ^<note id>-r<n>`; a task's builds name sections that exist, and a chore has none; goal,
                 waits_for, replaces, after and spec resolve; a `check:: vault · <path> ...` line names notes of the
-                vault; no `after:` loop; at most one goal working or ready for
-                review; a goal's `setup::` block has the shape spec-system.md gives (board.setup, v14)
+                vault; no `after:` loop; a goal's `setup::` block has the shape spec-system.md gives (board.setup,
+                v14). v19.3 (K9): board.current (at most one goal working) retired: the kit opens every goal planned
   decision.*    a note in Decisions/ is named `D-<nnnn> <Title>` and has `type: decision`
   question.type a note in Questions/ has `type: question`
   link.*        every wikilink resolves, to a note by title and to a block on it by `#^block`; a link names a block,
@@ -38,13 +38,7 @@ marked default), an interface page without sections headed Shapes, Examples and 
 Specs/Interfaces/ linking an interface page its `contracts::` does not name (section.contracts). A board note is found by its ID flat or in its goal's folder, so a vault part-way through its
 move checks as it did before.
   note.missing  a path given on the command line is no note of the vault
---ready <goal>: its readiness review (Design/<goal> readiness review.md) settled and signed off, and every section its
-tasks build, every section the review lists (v16.2: a checkbox item, or an item under a heading that starts
-"Sections"), and every contract those sections name ready: ready.goal, ready.after, ready.reviewed, ready.setup,
-ready.requirements, ready.contract, ready.question (a link to an open question, or an open question in
-Questions/<goal>/; a question with a `settled::` line is settled), ready.approved, ready.review, ready.item, ready.listed,
-ready.gaphunt (v17.1: a review with no `## Gap hunt`, while its goal is planned: once working, none is asked). The write fence runs it on the vault's edit that would open the
-goal or one of its tasks, and refuses while it reports anything. With paths, only the failures in those notes are
+With paths, only the failures in those notes are
 reported; the whole vault is still read, so their links resolve.
 Text inside code (``` fences and `spans`) is not read as links, headings or block IDs.
 
@@ -67,7 +61,6 @@ import vaultnotes as vn  # noqa: E402
 TOP_ALWAYS = (".git", ".obsidian", ".gitignore")
 AGENT_OWN = ("CLAUDE.md", ".claude", ".factory")   # v17.8: .factory/ holds the agent's own handoff note
 RETIRED_KEYS = ("status", "version", "source")
-CURRENT = ("working", "ready for review")
 WIKILINK_RE = re.compile(r"!?\[\[([^\[\]\n]*?)\]\]")
 BLOCK_RE = re.compile(r"(?:^|\s)\^([A-Za-z0-9-]+)\s*$")
 HEADING2_RE = re.compile(r"^##\s+\S")
@@ -400,12 +393,6 @@ class Check:
         self.owner_runs()
         self.accomplished_tasks()
         self.provisional_decisions()
-        current = sorted(gid for gid, g in self.goals.items() if g["state"] in CURRENT)
-        if len(current) > 1:
-            for gid in current:
-                note = self.notes[self.board_rel[gid]]
-                self.fail(note.rel, note.key_line("state"), "board.current",
-                          "%d goals are working or ready for review: %s" % (len(current), ", ".join(current)))
 
     def carried_lines(self):
         """v18.5 (K6): each goal's `carried forward::` lines in the first factory's form, naming a task that exists (one
@@ -723,13 +710,11 @@ class Check:
 
     def design_gaps(self):
         """v17.1 (K1): a question note in a working goal's folder is a design gap: `found:` (build or review) and `kind:`
-        (vn.GAP_KINDS), each a finding when missing or unknown; a `found: build` gap its goal's review's `## Misses`
-        does not list is review.misses."""
+        (vn.GAP_KINDS), each a finding when missing or unknown. v19.3 (K9): review.misses retired with the readiness
+        review."""
         for gid, g in sorted(self.goals.items()):
             if g.get("state") != "working":
                 continue
-            review = self.notes.get(review_rel(gid))
-            listed = {n for _, _, names in vn.misses_items(review.plain) for n in names} if review is not None else set()
             for note in self.under("Questions/%s" % gid):
                 if note.error:
                     continue
@@ -744,10 +729,6 @@ class Check:
                 if q["kind"] not in vn.GAP_KINDS:
                     self.find(note.rel, note.key_line("kind") or 1, "question.kind",
                               "kind: is %r, not one of %s" % (q["kind"] or "", ", ".join(vn.GAP_KINDS)))
-                if q["found"] == "build" and note.title not in listed:
-                    self.find(note.rel, 1, "review.misses", "%s does not list it under ## Misses (factory check vault "
-                              "--misses %s prints the section)" % (review_rel(gid) if review is not None else
-                                                                   "no readiness review (%s)" % review_rel(gid), gid))
 
     def typed(self, note, kind):
         try:
@@ -942,12 +923,10 @@ LAYOUT_SAYS = {"Board/Tasks": "a goal's ID", "Conformance": "a goal's ID", "Ques
                "Board/Goals": "goals are flat"}
 
 
-# ---------------------------------------------------------------------- v14, K3: the readiness review is the phase gate
+# ---------------------------------------------------------------------- v14, K3: contracts (the readiness review: v19.3)
 INTERFACES = "Specs/Interfaces/"
 CONTRACT_PARTS = ("Shapes", "Examples", "Failure behaviour")
 ANY_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
-CHECKBOX_RE = re.compile(r"^\s*-\s+\[([ xX])\]\s")
-APPROVED_RE = re.compile(r"^approved::\s*(.*)$")
 
 
 review_rel = vn.review_rel
@@ -997,235 +976,6 @@ def contract_problems(note):
     return out
 
 
-class Readiness:
-    """`factory check vault --ready <goal>` (method/working-with-the-owner.md): the goal's readiness review settled and
-    signed off, and every section it builds and every contract its tasks rely on ready. Each failure as the vault
-    check's, with a ready.* rule."""
-
-    def __init__(self, config, goal, overrides=None):
-        self.goal = goal
-        self.check = Check(config, overrides)
-        self.check.read()
-        self.check.board()
-        self.failures = []
-
-    def fail(self, path, line, rule, found):
-        self.failures.append({"path": path, "line": line, "rule": rule, "found": shown(found)})
-
-    def resolve(self, name):
-        return self.check.resolve(name)
-
-    def section(self, page, block):
-        """-> (note, heading index, end index, state line) of the section with that block, or None."""
-        rel = self.resolve(page)
-        note = self.check.notes.get(rel) if rel else None
-        if note is None:
-            return None
-        lines = self.check.state_blocks(note)
-        if block not in lines:
-            return None
-        h = lines[block] - 2
-        end = next((j for j in range(h + 1, len(note.plain)) if HEADING_RE.match(note.plain[j])), len(note.plain))
-        return note, h, end, note.plain[h + 1]
-
-    settled = staticmethod(Check.settled)
-    links_in = staticmethod(Check.links_in)
-
-    def run(self):
-        c, gid = self.check, self.goal
-        g = c.goals.get(gid)
-        if g is None:
-            self.fail("Board/Goals/%s.md" % gid, 0, "ready.goal", "%s is not a goal on the board" % gid)
-            return self.failures
-        gnote = c.notes[c.board_rel[gid]]
-        for a in g["after"]:
-            state = c.goals[a]["state"] if a in c.goals else "not on the board"
-            if state != "accomplished":
-                self.fail(gnote.rel, gnote.key_line("after"), "ready.after", "the phase before, %s, is %s, not accomplished"
-                          % (a, state))
-        if not g["reviewed"]:
-            self.fail(gnote.rel, 1, "ready.reviewed", "no `reviewed:: <date>`: the owner has not signed the review off")
-        body_start = (gnote.fm_end or 0) + 1
-        setup, problems = vn.parse_setup(gnote.lines[body_start:])
-        if setup is None:
-            self.fail(gnote.rel, 1, "ready.setup", "the goal states no setup (`setup::`, or `setup:: none`)")
-        for line, problem in problems:
-            self.fail(gnote.rel, body_start + line, "ready.setup", problem)
-        tasks = [(tid, t) for tid, t in sorted(c.tasks.items()) if t["goal"] == gid]
-        if not tasks:
-            self.fail(gnote.rel, 1, "ready.requirements", "the goal has no tasks")
-        sections = []
-        for tid, t in tasks:
-            if not t["requirements"]:
-                self.fail(c.board_rel[tid], 1, "ready.requirements", "%s carries no requirement" % tid)
-            for b in t["builds"]:
-                key = (b["page"], b["block"])
-                if b["block"] and key not in sections:
-                    sections.append(key)
-        for key in self.review_sections():                  # v16.2 (K2): every section the review lists, too
-            if key not in sections:
-                sections.append(key)
-        for note in c.under("Questions/%s" % gid):         # v15.2: the goal's own questions, by their folder
-            if not note.error and not self.settled(note):
-                self.fail(note.rel, 1, "ready.question", "an open question in Questions/%s/: %s" % (gid, note.title))
-        contracts = []
-        for page, block in sections:
-            found = self.section(page, block)
-            if found is None:
-                continue                       # the vault check names a build of no section (board.builds)
-            for name in self.ready_section(found):
-                if name not in contracts:
-                    contracts.append(name)
-        for name in contracts:
-            self.ready_contract(name)
-        self.ready_review(sections, contracts)
-        return self.failures
-
-    def review_sections(self):
-        """v16.2 (K2): [(page, block)] of the spec sections the readiness review lists: every checkbox item's, and every
-        list item's under a heading that starts "Sections" ("Sections the goal builds", "... leans on"). `## Misses` is
-        a record of the build, not the goal's list."""
-        note = self.check.notes.get(review_rel(self.goal))
-        if note is None:
-            return []
-        out, under = [], None
-        for i, line in enumerate(note.plain):
-            if note.in_front_matter(i):
-                continue
-            m = ANY_HEADING_RE.match(line)
-            if m:
-                under = m.group(2).strip().lower()
-                continue
-            if not (CHECKBOX_RE.match(line) or (ITEM_RE.match(line.strip()) and (under or "").startswith("sections"))):
-                continue
-            if (under or "").startswith("misses"):
-                continue
-            for _, name, frag in self.links_in(note, i, i + 1):
-                key = (name, frag[1:])
-                if frag.startswith("^") and key not in out and self.section(*key) is not None:
-                    out.append(key)
-        return out
-
-    def ready_section(self, found):
-        """One section's conditions; -> the contracts it names that exist in Specs/Interfaces/."""
-        c = self.check
-        note, h, end, state = found
-        block = vn.STATE_LINE_RE.match(state.strip()).group(2)
-        target = "%s#^%s" % (note.title, block)
-        named = []
-        for name in field_links(state, "contracts"):
-            name = name.split("#")[0].strip()
-            rel = self.resolve(name)
-            if rel is None:
-                self.fail(note.rel, h + 2, "ready.contract", "%s names the contract %s, which does not exist" % (target, name))
-            elif not rel.startswith(INTERFACES):
-                self.fail(note.rel, h + 2, "ready.contract", "%s names the contract %s, which is not in %s" % (target, name, INTERFACES))
-            else:
-                named.append(name)
-        linked = self.links_in(note, h, end)
-        for line, name, _ in linked:
-            rel = self.resolve(name)
-            if rel and rel.startswith("Questions/") and not self.settled(c.notes[rel]):
-                self.fail(note.rel, line, "ready.question", "%s links the open question %s" % (target, name))
-        approved = {}
-        for i in range(h, end):
-            m = APPROVED_RE.match(note.plain[i])
-            if m:
-                for a in WIKILINK_RE.finditer(m.group(1)):
-                    approved[a.group(1).split("|")[0].split("#")[0].strip()] = i + 1
-        decisions = {self.resolve(name) for _, name, _ in linked}
-        for rel, d in c.notes.items():
-            if rel.startswith("Decisions/") and any(n == note.title and f == "^" + block
-                                                    for _, n, f in self.links_in(d, 0, len(d.plain))):
-                decisions.add(rel)
-        for rel in sorted(r for r in decisions if r and r.startswith("Decisions/")):
-            d = c.notes[rel]
-            try:
-                by = d.props().get("by")
-            except vn.Malformed:
-                by = None
-            if not by:
-                self.fail(rel, 1, "ready.approved", "%s shapes %s and says not who decided (`by:`)" % (d.title, target))
-            elif by == "owner" and d.title not in approved:
-                self.fail(note.rel, h + 1, "ready.approved", "%s is the owner's call and %s does not record it "
-                          "(`approved:: [[%s]]`)" % (d.title, target, d.title))
-        for name, line in sorted(approved.items()):
-            rel = self.resolve(name)
-            by = None
-            if rel and rel.startswith("Decisions/"):
-                try:
-                    by = c.notes[rel].props().get("by")
-                except vn.Malformed:
-                    pass
-            if by != "owner":
-                self.fail(note.rel, line, "ready.approved", "approved:: %s, which is not the owner's decision" % name)
-        return named
-
-    def ready_contract(self, name):
-        note = self.check.notes[self.resolve(name)]
-        for line, problem in contract_problems(note):
-            self.fail(note.rel, line, "ready.contract", problem)
-
-    def state_on_disk(self, gid):
-        """The goal's state as its note now stands, before the write the fence is judging (its overrides show the goal as
-        the write would leave it, working when the write opens it). None when it cannot be read: then the hunt is asked."""
-        rel = self.check.board_rel.get(gid)
-        note = self.check.notes.get(rel) if rel else None
-        try:
-            with open(note.path, encoding="utf-8") as handle:
-                return vn.parse_goal(handle.read(), gid)["state"]
-        except (OSError, AttributeError, TypeError, vn.Malformed):
-            return None
-
-    def ready_review(self, sections, contracts):
-        c, gid, rel = self.check, self.goal, review_rel(self.goal)
-        note = c.notes.get(rel)
-        if note is None:
-            self.fail(rel, 0, "ready.review", "no readiness review: the vault writes %s before the goal opens" % rel)
-            return
-        try:
-            props = note.props()
-        except vn.Malformed as e:
-            props = {}
-            self.fail(rel, 1, "ready.review", str(e))
-        try:
-            of = vn.board_id(props.get("goal", "")) if props.get("goal") else None
-        except vn.Malformed:
-            of = None
-        if props.get("type") != "review" or of != gid:
-            self.fail(rel, 1, "ready.review", "not a review of %s (`type: review`, `goal: \"[[%s]]\"`)" % (gid, gid))
-        # v17.1 (K2), and the review of #22 (item 1): the hunt is a step before a goal opens, so only a goal not yet working
-        # needs it; one already working (opened before v17.1) keeps opening its tasks, its signed review untouched
-        not_open = self.state_on_disk(gid) in (None, "planned")
-        if not_open and not any(re.match(r"^##\s+gap hunt\s*$", line.strip(), re.I) for line in note.plain):
-            self.fail(rel, 0, "ready.gaphunt", "no ## Gap hunt: the steps of method/gap-hunt.md run, and the gaps "
-                      "found per kind")
-        # v18.4 (K5): what the goal will need run on the machine, and the read-only questions its tasks depend on,
-        # planned before it opens ("None." is an answer); a goal already working keeps its signed review
-        for heading, what in (("Operations", "each move, switchover and library release, its steps in order and who "
-                               "files each"), ("Survey", "the read-only questions about the machine, filed in the "
-                               "goal's opening batch")):
-            if not_open and not any(re.match(r"^##\s+%s\s*$" % heading, line.strip(), re.I) for line in note.plain):
-                self.fail(rel, 0, "ready.operations", "no ## %s: %s (method/gap-hunt.md, step 6)" % (heading, what))
-        listed = set()
-        for i, line in enumerate(note.plain):
-            m = CHECKBOX_RE.match(line)
-            if not m:
-                continue
-            if m.group(1) == " ":
-                self.fail(rel, i + 1, "ready.item", "an open item: %s" % line.strip())
-            for _, name, frag in self.links_in(note, i, i + 1):
-                listed.add(name)
-                listed.add("%s#%s" % (name, frag) if frag else name)
-        listed |= {"%s#^%s" % key for key in self.review_sections()}     # v16.2: an item under "Sections ..." too
-        for page, block in sections:
-            if "%s#^%s" % (page, block) not in listed:
-                self.fail(rel, 0, "ready.listed", "the review leaves out the section %s#^%s" % (page, block))
-        for name in contracts:
-            if name not in listed:
-                self.fail(rel, 0, "ready.listed", "the review leaves out the contract %s" % name)
-
-
 def receives(config, goal):
     """v18.5 (K6): what a goal receives, carried from the goal before: [{task, from, requirement, why}]."""
     c = Check(config)
@@ -1245,13 +995,7 @@ def provisional_list(config):
     return provisional.day_list(config.vault_dir)
 
 
-def ready(config, goal, overrides=None):
-    """-> the failures of `factory check vault --ready <goal>`; empty when the goal may open. overrides: {rel: text},
-    the notes as a write would leave them (the write fence's gate on the vault's opening of a goal)."""
-    return Readiness(config, goal, overrides).run()
-
-
-USAGE = ("usage: factory check vault [path ...] [--json]\n       factory check vault --ready <goal> [--json]\n"
+USAGE = ("usage: factory check vault [path ...] [--json]\n"
          "       factory check vault --misses <goal>\n       factory check vault --provisional\n       factory check [mail]")
 
 
@@ -1343,7 +1087,7 @@ def main(argv, out=sys.stdout, err=sys.stderr):
     import factory_config
     if argv in ([], ["mail"]):          # v17.4 (K1): a bare check reads the agents' pages too
         return main_mail(out, err, pages=argv == [])
-    if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--ready", "--misses", "--provisional") for a in argv[1:]):
+    if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--misses", "--provisional") for a in argv[1:]):
         print(USAGE, file=err)
         return 2
     if argv[1:] == ["--provisional"]:         # v18.5 (K1): each design session's list for the vault's day's letter
@@ -1369,34 +1113,11 @@ def main(argv, out=sys.stdout, err=sys.stderr):
         return 0
     as_json = "--json" in argv
     paths = [a for a in argv[1:] if a != "--json"]
-    goal = None
-    if "--ready" in paths:                    # v14: one goal, no paths
-        rest = [a for a in paths if a != "--ready"]
-        if paths.count("--ready") != 1 or len(rest) != 1 or not vn.ID_RE.fullmatch(rest[0]):
-            print(USAGE, file=err)
-            return 2
-        goal, paths = rest[0], []
     try:
         config = factory_config.load()
     except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:
         print("factory check vault: cannot read the factory's settings: %s" % problem, file=err)
         return 2
-    if goal is not None:
-        failures = ready(config, goal)
-        got = receives(config, goal)               # v18.5 (K6): what the goal receives, carried from the goal before
-        if as_json:
-            json.dump({"vault": config.vault_dir, "ready": goal, "ok": not failures, "failures": failures,
-                       "receives": got}, out, indent=1, ensure_ascii=False)
-            out.write("\n")
-        else:
-            for f in failures:
-                out.write("%(path)s:%(line)d: %(rule)s: %(found)s\n" % f)
-            for r in got:
-                out.write("%s receives %s%s from %s: %s\n" % (goal, r["task"], " (`%s`)" % r["requirement"]
-                                                             if r["requirement"] else "", r["from"], shown(r["why"])))
-            out.write("%s is ready\n" % goal if not failures else "%s is not ready: %d failure%s\n"
-                      % (goal, len(failures), "" if len(failures) == 1 else "s"))
-        return 1 if failures else 0
     findings = []
     try:
         failures = check_vault(config, paths or None, findings=findings)
