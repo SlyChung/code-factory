@@ -734,4 +734,6 @@ the CHANGELOG.
   clear judged on the new session, A8 `factory ledger repair` and the marked rows left out of every figure.
 - [x] v19.1's second review of #43 merged in; the held order freed by the loop only, v19.2's forms in the run log.
 - [x] Release, again: the CHANGELOG's sections for all of the above, the upgrading steps, every suite as kit.
+- [x] The owner's third review of #44: a failed clear ends at a newer session; the loop goes by the lane (`board.stopped_minutes`). Item 3, a live `/clear`, left to the owner.
+- [x] The owner's third review of #43, its five items carried here.
 

@@ -160,6 +160,20 @@ are one new method page, `method/the-loop.md`, read when a form is needed; each 
   running the mod, which this build does not touch. Until it is seen, a clear judged wrongly costs one Health finding
   and no agent: item 1.
 
+### The owner's third review of #43, carried here, each red first
+
+- **1 · `component` to or from `vault` is the owner's on a task with orders or holds,** so the vault can no longer
+  make such a task its chore and then set its kit fields (2 of 14 red).
+- **2 · `method/board.md`: an agent never runs an owner's command, by any route;** what gets past both checks is named
+  there and below (2 of 10 red).
+- **3 · A Claude Code process of any user among the parents refuses an owner's command,** not only the same user's
+  (1 of 9 red). A suite run from inside a Claude Code session therefore runs detached:
+  `python3 tests/run_detached.py <the suite's command>` (`tests/README.md`); CI runs as before.
+- **4 · `rg` and `git grep` may name the variable as their pattern,** as `grep` may; an option that runs a program
+  (`rg --pre`, `git grep -O`) is refused (8 of 2,363 checks red).
+- **5 · `tmux send-keys` passes the fence with no target only:** a target, its own session included, is refused, so
+  an agent cannot type into a window the owner opened in its tmux session (6 of 2,373 checks red).
+
 ### v19.1's second review of #43, carried
 
 All eight findings came in with v19.1 (its entry). Three places where v19.2 had moved on, each red first on the merge:
@@ -260,6 +274,8 @@ those rows.
 - **`orders-<day>.csv`** in the daily export; **`marked`** in `ledger-<day>.csv` and `/api/ledger`, which keep every
   row; **`incomplete`** on each row of `base-<day>.csv` for a day that holds a marked row.
 - **The repair marks the whole agent-minute,** its activities summed, and the history's weights, wake-ups and runs of it.
+- **An agent's `tmux send-keys` with no target only** (v19.1 allowed its own session too); **`rg` and `git grep`** may
+  name the variable, as `grep`; **any user's Claude Code** among the parents counts.
 - **`board.stopped_minutes = 10`:** the same as the wait before a clear is judged; a turn that has ended waits for
   input, so the wait only covers the monitor's lag.
 - **A held order is freed by the loop's pass, not the write** (the merge of #43's second review).
@@ -274,7 +290,6 @@ those rows.
   the fence and the command's parent check, a process that clears its environment and leaves its parents (`setsid`,
   `nohup`, a double fork), `ssh localhost` and `systemctl --user` are the page's rule only; `sudo -u` to another user is
   refused by the parent check, which counts a Claude Code process of any user.
-
 - **"Stop after a form", and after a ruling:** the pages and charters say it; the kit refuses the next pick, and clears
   the session once its turn ends, but nothing stops an agent working on in the same turn.
 - **That the owner runs `factory ledger repair`:** until then the fault's rows count, as before.
