@@ -149,7 +149,7 @@ class ThePage(unittest.TestCase):
     def test_each_row_of_the_table(self):
         with open(os.path.join(KIT, "method", "planning.md")) as h:
             text = h.read()
-        for row in ("| Already true in the code? | no order", "| Can it be tested as written? | next | a `work order` gap",
+        for row in ("| Already true in the code? | no order", "| Can it be tested as written? | next | a `task` gap for the vault",
                     "| Does it touch more than one trade? | one piece for each trade | one piece",
                     "| Does a piece need another order's result? | linked after that order | a free order"):
             self.assertIn(row, text)

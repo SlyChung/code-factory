@@ -5,7 +5,7 @@ The orchestrator wrote a task's work orders when the task opened; the planner wr
 (floor.order_jobs). A running factory has tasks the orchestrator never reached. At the install:
 
 - every task of an open phase that has no work orders (not done or proposed done, not a chore of the vault's or the
-  owner's) becomes one `work order` gap, filed by the kit, holding the task. The task stays on the planner's list
+  owner's) becomes one `order` gap (a task with no work orders), filed by the kit, holding the task. The task stays on the planner's list
   (floor.order_jobs reads past the kit's own gaps) and the gap closes, naming the orders, once they are written
   (close_filled, each planner pass);
 - each phase not yet open with no goals becomes the planner's first job (`phase@<n>`); a phase with goals is planned;
@@ -19,7 +19,7 @@ import os
 
 import board
 
-LEVEL = "work order"
+LEVEL = "order"                 # unplanned.LEVELS: a task with no work orders, the planner's
 MISSING = ("no work orders: planned before v19.3, when the orchestrator wrote a task's orders as it opened; the "
            "planner writes them now")
 
@@ -111,7 +111,7 @@ def apply(config, now, dry=False):
 def plan_lines(config, found):
     out = []
     if found["gaps"]:
-        out.append("planner: %d task%s of an open phase with no work orders become%s a `work order` gap the planner "
+        out.append("planner: %d task%s of an open phase with no work orders become%s an `order` gap the planner "
                    "fills: %s" % (len(found["gaps"]), "" if len(found["gaps"]) == 1 else "s",
                                   "s" if len(found["gaps"]) == 1 else "", ", ".join(found["gaps"])))
     else:

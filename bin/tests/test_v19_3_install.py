@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v19.3 (K10): the planner's part of `factory apply kit v19.3` on a running factory, on the watcher's fixture.
 
-  gaps           every task of an open phase that has no work orders becomes one `work order` gap, filed by the kit;
+  gaps           every task of an open phase that has no work orders becomes one `order` gap, filed by the kit;
                  a done task (or one proposed done), a chore of the vault's or the owner's and a task with orders get
                  none; a second run files none again
   states         goals, tasks and orders keep their numbers, states and statuses: nothing open changes hands
@@ -54,7 +54,7 @@ class Gaps(Install):
         gaps = self.gaps()
         self.assertEqual(sorted(gaps), ["clock-t5"], "none for a done task, a chore of the owner's, or clock-t2's")
         g = gaps["clock-t5"]
-        self.assertEqual((g["level"], g["phase"], g["filed_by"], g["closed"]), ("work order", "1", "kit", None))
+        self.assertEqual((g["level"], g["phase"], g["filed_by"], g["closed"]), ("order", "1", "kit", None))
         self.assertIn("no work orders", g["missing"])
 
     def test_a_second_run_files_none_again(self):
@@ -98,7 +98,7 @@ class TheList(Install):
     def test_a_gap_the_planner_filed_still_takes_a_task_off_its_list(self):
         self.phase_open()
         self.task("clock-t5")
-        r = self.run_board("gap", "add", "1", "work order", "clock-t5-r1 cannot be tested as written", "--holds",
+        r = self.run_board("gap", "add", "1", "task", "clock-t5-r1 cannot be tested as written", "--holds",
                            "clock-t5", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("orders@clock-t5", [j["id"] for j in self.jobs()], "the vault's to answer first")

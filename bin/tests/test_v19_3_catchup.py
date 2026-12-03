@@ -3,7 +3,7 @@
 over a hundred tasks without orders, letters waiting for the orchestrator, and no planner in its factory.toml.
 
 After the install nothing open has changed hands or state: the working goal works, the orders in flight keep their
-numbers and statuses, a claimed task stays claimed. Every task of an open phase with no orders is one `work order` gap
+numbers and statuses, a claimed task stays claimed. Every task of an open phase with no orders is one `order` gap (a task with no work orders)
 the planner fills; none is about a done task, an owner's chore or a task with orders. The planner's folder is made as
 `factory new` makes an agent, its table is in factory.toml, and its files are no window's. The orchestrator's folder and
 mailbox stay as they were, its waiting letters are listed in the plan, nothing is sent to it, and `factory up` starts
@@ -73,7 +73,7 @@ class OnTheFirstFactory(C.Running):
         rec = board.load(self.P("vault"))
         # the plan
         self.assertIn("the planner's folder, made as `factory new` makes an agent (planner):", out)
-        self.assertRegex(out, r"planner: \d+ tasks of an open phase with no work orders become a `work order` gap")
+        self.assertRegex(out, r"planner: \d+ tasks of an open phase with no work orders become an `order` gap")
         self.assertIn("2026-11-26-assessor-clock-t21-tests-accepted.md", out, "the orchestrator's waiting letter")
         # nothing open changed hands or state
         self.assertEqual(rec.goals[C.WORKING_GOAL]["front"]["state"], "working")
@@ -85,7 +85,7 @@ class OnTheFirstFactory(C.Running):
         # the gaps: one per task of the open goal with no orders; none about a done task, an owner's chore, or orders
         held = {h: g for g in rec.gaps.values() for h in g.get("holds") or []}
         for tid in ("clock-t3", "clock-t26", "clock-t100", "clock-t%d" % (100 + C.WORKING - 1)):
-            self.assertEqual((held[tid]["level"], held[tid]["filed_by"]), ("work order", "kit"), tid)
+            self.assertEqual((held[tid]["level"], held[tid]["filed_by"]), ("order", "kit"), tid)
         for tid in ["clock-t7", "clock-t28", "clock-t30", "clock-t31"] + list(FLIGHT):
             self.assertNotIn(tid, held, tid)
         self.assertNotIn("clock-t41", held, "a planned goal's task is no open phase's")

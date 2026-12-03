@@ -12,7 +12,7 @@ description: The table each requirement goes through, and how an order is filed.
 | Question | Yes | No |
 | --- | --- | --- |
 | Already true in the code? | no order: record it against the requirement, with where it is true | next |
-| Can it be tested as written? | next | a `work order` gap for the vault |
+| Can it be tested as written? | next | a `task` gap for the vault |
 | Does it touch more than one trade? | one piece for each trade | one piece |
 | Does a piece need another order's result? | linked after that order | a free order |
 
