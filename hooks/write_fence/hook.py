@@ -41,7 +41,8 @@ BASH_SCAN_PIN = "897ee37ded5feb67"
 # agent from the owner; the fence reads the text with quotes, backslashes and line continuations inside words removed
 OWNER_NAME = "CLAUDECODE"
 PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
-GREPS = ("grep", "egrep", "fgrep", "zgrep")          # may name it as a pattern: they run nothing
+GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern: they run nothing (rg but --pre)
+GIT_OPTIONS_WITH_VALUES = ("-C", "--git-dir", "--work-tree", "--namespace", "-c", "--config-env")
 ENV_SWITCHERS = ("sudo", "su", "runuser", "doas")    # each starts its command in an environment of its own
 # what starts a process outside the agent's session, so its parents are not the agent's (the second review of #43)
 OUTSIDE_SESSION = ("at", "batch", "systemd-run", "screen")
@@ -80,7 +81,7 @@ RULES = {
     "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
-    "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as grep's pattern, or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
+    "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
     "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys to its own session; at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
@@ -759,18 +760,41 @@ class Fence:
         return re.sub(r"\\\n", "", command).replace("\\", "").replace("'", "").replace('"', "")
 
     def judge_owner_text(self, command, scan=None):
-        """OWNER_SHELL on the text: the name, anywhere but as grep's pattern; a prefix expansion that lists it."""
+        """OWNER_SHELL on the text: the name, anywhere but as a search's pattern (search_words); a prefix expansion
+        that lists it."""
         text = self.owner_text(command)
-        searched = sum(a.count(OWNER_NAME) for c in (scan.commands if scan else []) if c.name in GREPS for a in c.args)
+        searched = sum(a.count(OWNER_NAME) for c in (scan.commands if scan else []) for a in self.search_words(c))
         if text.count(OWNER_NAME) > searched:
             raise Refusal("OWNER_SHELL", "the command names CLAUDECODE, by which a `factory` command tells an agent from "
                           "the owner; lane missed: none, run the command as it stands, in your own session; to search for "
-                          "the name, grep may name it as its pattern, or spell it with a character class, as "
+                          "the name, grep, rg or git grep may name it as its pattern, or spell it with a character class, as "
                           "`grep -rn 'CLAUDE[C]ODE' <path>`")
         for m in PREFIX_EXPANSION_RE.finditer(text):
             if OWNER_NAME.startswith(m.group(1)):
                 raise Refusal("OWNER_SHELL", "`${!%s...}` lists the variables named %s..., CLAUDECODE among them; lane "
                               "missed: none, run the command as it stands, in your own session" % (m.group(1), m.group(1)))
+
+    @staticmethod
+    def search_words(c):
+        """-> the words of a search that may name CLAUDECODE as its pattern: grep's, rg's and git grep's (the third
+        review of #43, item 4), none where an option runs a program (rg --pre, git grep -O or --open-files-in-pager)."""
+        args = list(c.args)
+        if c.name == "git":
+            i = 0
+            while i < len(args) and args[i].startswith("-"):
+                i += 2 if args[i] in GIT_OPTIONS_WITH_VALUES else 1
+            if i >= len(args) or args[i] != "grep":
+                return []
+            args = args[i + 1:]
+            if any(a.startswith("--open-files-in-pager") or (a.startswith("-") and not a.startswith("--") and "O" in a)
+                   for a in args):
+                return []
+            return args
+        if c.name not in GREPS:
+            return []
+        if c.name == "rg" and any(a.startswith("--pre") for a in args):
+            return []
+        return args
 
     @staticmethod
     def env_drops(args):

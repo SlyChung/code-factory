@@ -635,6 +635,25 @@ def review_43b_owner_shell():
       "awk '/CLAUDECODE/' notes.md", 2, "OWNER_SHELL")
 
 
+def review_43c_searches():
+    """The third review of #43, item 4: `rg` and `git grep` were refused where `grep` passed, with the name as their
+    pattern; agents search with both. Each passes the fence with the name as its pattern and is still refused when the
+    name is elsewhere on the line, or where its option runs a program (rg --pre, git grep -O)."""
+    for agent in (VAULT, "builders"):
+        for name, cmd in (("rg for the name", "rg -n CLAUDECODE bin/"),
+                          ("rg by its path", "/usr/bin/rg CLAUDECODE"),
+                          ("git grep for the name", "git grep -n CLAUDECODE"),
+                          ("git grep with git's options", "git -C src --no-pager grep -n CLAUDECODE -- bin/")):
+            B("third review #43: %s passes [%s]" % (name, agent), agent, cmd, 0)
+        for name, cmd in (("rg naming it beside a drop", "rg -c CLAUDECODE notes.md; unset CLAUDECODE"),
+                          ("git grep naming it beside a drop",
+                           "git grep -n CLAUDECODE; env -u CLAUDECODE factory board jobs builders"),
+                          ("rg's --pre", "rg --pre 'env -u CLAUDECODE factory board sign 3 open' CLAUDECODE"),
+                          ("git grep's pager", "git grep -O'env -u CLAUDECODE factory board sign 3 open' CLAUDECODE"),
+                          ("git, not grep", "git log --grep CLAUDECODE; unset CLAUDECODE")):
+            B("third review #43: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OWNER_SHELL")
+
+
 def review_35_letter_names():
     """The review of #35 (item 1): a letter's name says who wrote it, and the floor pass reads it so. The fence refuses
     a new letter whose name parses to a sender that is not the writer's own stem, `factory` included; a name that does
@@ -2436,7 +2455,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
