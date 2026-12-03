@@ -201,6 +201,11 @@ DEFAULTS = {
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
     },
+    # v19.3 (K7): a new or changed spec requirement out of the form "When <condition>, the <thing> shall <result>" with
+    # an example line: "refuse" refuses it (factory spec apply, the vault's pre-commit hook), "warn" reports and takes it
+    "spec": {
+        "requirement_form": "refuse",
+    },
     "floor": {
         "enabled": True,
         "stall_hours": 24,
@@ -597,6 +602,10 @@ class Config:
                     ", ".join(repr(n) for n in (names if isinstance(names, list) else [names]) if n not in BOARD_COMMANDS)))
             may[kind] = list(names)
         self.board["may"] = may
+        self.spec = self.section(data, "spec")               # v19.3 (K7)
+        if self.spec.get("requirement_form") not in ("refuse", "warn"):
+            raise ConfigError('%s: spec.requirement_form is "refuse" (a requirement out of the form is refused) or '
+                              '"warn" (reported and taken), not %r' % (self.path, self.spec.get("requirement_form")))
         self.floor = self.section(data, "floor")             # v18.2
         if not isinstance(self.floor.get("enabled"), bool):
             raise ConfigError("%s: floor.enabled is true or false" % self.path)
