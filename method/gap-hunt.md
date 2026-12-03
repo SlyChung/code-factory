@@ -2,16 +2,16 @@
 
 **How the vault, and a design session working with it, hunts a goal's design gaps before the goal opens.** The owner's
 rule (`working-with-the-owner.md`): *if a design question reaches him, not enough design was done before the build
-started.* A gap the build finds parks a task and costs a ruling mid-build; the same gap found in review costs one line
-of the review. This page turns each kind of gap the kit counts into a step.
+started.* A gap the build finds parks a task and costs a ruling mid-build; the same gap found before the goal opens
+costs one row of the unplanned board. This page turns each kind of gap the kit counts into a step.
 
 ## A gap is a question note
 
 Every gap, found here or by the build, is filed as a question note in `Questions/<goal>/`
 (`agents/vault/templates/question.md`), before any letter about it, with two properties:
 
-- **`found:`** `review` when this hunt, the review or a design session found it before the goal opened; `build` when
-  the goal was `working`.
+- **`found:`** `review` when this hunt or a design session found it before the goal opened; `build` when the goal
+  was `working`.
 - **`kind:`**, one of:
 
 | `kind` | Meaning |
@@ -25,15 +25,15 @@ Every gap, found here or by the build, is filed as a question note in `Questions
 | `other` | none of the above |
 
 When it is settled, it gets `settled:: [[D-…]]`, as every question does. `factory check vault` names a note in a
-working goal's folder without either property (`question.found`, `question.kind`), and a `found: build` note its
-review's `## Misses` does not list (`review.misses`); `factory check vault --misses <goal>` prints that section.
+working goal's folder without either property (`question.found`, `question.kind`); `factory check vault --misses <goal>`
+prints the `found: build` notes as `## Misses`.
 
 ## The steps
 
-Run them in order, for the goal whose review you are writing. Each gap you find is filed as above, `found: review`.
+Run them in order, for a goal before it opens. Each gap you find is filed as above, `found: review`.
 
 1. **Scope.** Every section the goal builds or leans on, every contract its tasks use, and every requirement of its
-   tasks. The review lists the sections and contracts already; the requirements are on the task notes.
+   tasks. The tasks name the sections they build; the requirements are on the task notes.
 
 2. **Build it in your head, one requirement at a time.** For each, answer:
    - where each input comes from, and whether it exists;
@@ -53,7 +53,7 @@ Run them in order, for the goal whose review you are writing. Each gap you find 
 
 5. **Interfaces.** In every contract the goal uses: every condition it names has a producer, every field has a
    consumer, and every example parses against its shapes. Each miss is an `interface` gap. When a rule is switched
-   on for every producer of a record, the review lists the producers, and each one's builder is checked against the
+   on for every producer of a record, the hunt lists the producers, and each one's builder is checked against the
    rule; a producer left out is an `interface` gap. This is a page's rule: no check sees it.
 
 6. **What isn't a task.** Every owner file, install, credential, data set or other party a task needs is named in
@@ -71,25 +71,13 @@ Run them in order, for the goal whose review you are writing. Each gap you find 
    says so, and asks the owning trade for the list first. A broad ruling made without reading is how one gap becomes
    five; when it happens, the gaps it caused are `ruling`.
 
-8. **Each gap becomes a review item.** An open checkbox in the review, with what is missing, the options and your
-   default, linking its question note. The design session with the owner settles it as any other open item.
+8. **Each gap becomes a row of the unplanned board:** `factory board gap add <phase> <level> "<what is missing>"
+   --kind <kind> --holds <ids>`, naming its question note. One at goal or task level holds its goal from opening.
+   The design session with the owner settles it; the change that fills it closes it (`gap close <gap-n> --by`).
 
-9. **After the build.** When the goal is accomplished, compare the kinds under its review's `## Misses` with the
-   kinds this hunt found. A kind that keeps getting through, found in build more than in review, earns a step on
+9. **After the build.** When the goal is accomplished, compare the kinds under its `## Misses` with the kinds this
+   hunt found. A kind that keeps getting through, found in build more than in review, earns a step on
    this page: a letter to the factory's `issues` mailbox asking for it. That is how the page grows.
-
-## What the review says
-
-The readiness review carries a short **`## Gap hunt`** section: the steps run (all nine, or which and why not), and
-the count of gaps found per kind. `factory check vault --ready <goal>` reports a review without it, or without
-`## Operations` and `## Survey` (step 6), and the goal does not open while it does.
-
-```markdown
-## Gap hunt
-
-Steps 1 to 8 run. Found: silent 4 · untestable 2 · prerequisite 1. Each is an item above, and a note in
-Questions/clock-g3/.
-```
 
 ## What is counted
 

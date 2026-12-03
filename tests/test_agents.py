@@ -348,7 +348,7 @@ class TestGapHunt(unittest.TestCase):
 
     KINDS = ("silent", "contradiction", "interface", "untestable", "prerequisite", "ruling", "other")
     STEPS = ("Scope", "Build it in your head", "Check the numbers", "Pairs", "Interfaces", "What isn't a task",
-             "Read before ruling", "Each gap becomes a review item", "After the build")
+             "Read before ruling", "Each gap becomes a row", "After the build")       # v19.3 (K9): the review retired
     # every rule of the vault's charter as it stood at v17 (its bold spans, and the rules written plain)
     VAULT_RULES = (
         "You keep the spec, and the board that is built from it.",
@@ -418,7 +418,8 @@ class TestGapHunt(unittest.TestCase):
         for (_, title), step in zip(got, self.STEPS):
             with self.subTest(step=step):
                 self.assertTrue(title.startswith(step), title)
-        for needle in ("found: review", "## Gap hunt", "## Misses", "setup::", "waits_for", "factory check vault --ready"):
+        # v19.3 (K9): "## Gap hunt" and "factory check vault --ready" retired with the readiness review
+        for needle in ("found: review", "## Misses", "setup::", "waits_for", "factory board gap add", "--kind"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
@@ -444,8 +445,8 @@ class TestGapHunt(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
         review = " ".join((REPO / "method" / "working-with-the-owner.md").read_text().split())
-        self.assertIn("`## Gap hunt`", review)
-        self.assertIn("--misses", review)
+        self.assertIn("unplanned board", review)                     # v19.3 (K9): the review's `## Gap hunt` retired
+        self.assertIn("--misses", self.page())
 
 
 class TestFilingRule(unittest.TestCase):

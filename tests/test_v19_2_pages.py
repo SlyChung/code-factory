@@ -140,7 +140,9 @@ def removed_by_v19_2(page, sentence):
     rule's text or by a part of it (a test that pins a phrase of a sentence); None if v19.2 did not replace it."""
     gone = REMOVED.get(page, {})
     flat_s = " ".join(sentence.replace("**", "").split())
-    return gone.get(sentence) or next((why for s, why in gone.items() if flat_s and flat_s in s), None)
+    import test_v19_3_k9_pages as K9                    # and v19.3 (K9), which lists the rules the review took with it
+    return (gone.get(sentence) or next((why for s, why in gone.items() if flat_s and flat_s in s), None)
+            or K9.removed_by_k9(page, sentence))
 
 
 class TheRulesStay(unittest.TestCase):
@@ -149,7 +151,7 @@ class TheRulesStay(unittest.TestCase):
             now = set(bold((ROOT / page).read_text()))
             for s in sentences:
                 with self.subTest(page=page, sentence=s[:60]):
-                    if s not in now:
+                    if s not in now and not removed_by_v19_2(page, s):     # v19.3 (K9) lists its own
                         self.assertIn(REMOVED.get(page, {}).get(s), WHY, "a rule left the page")
 
     def test_the_list_names_only_what_left(self):
