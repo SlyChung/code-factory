@@ -190,9 +190,9 @@ def _ps_entry(pid, ps):
 
 def claude_ancestor(pid=None, proc="/proc", uid=None, ps="ps"):
     """-> a line naming the first Claude Code process among pid's parents (this process's when not given), or None.
-    One of another OS user does not count, unless uid is root's (an agent runs as the factory's user; the walk passes
-    through `sudo`). Raises AncestryUnknown when not even pid itself can be read (no /proc and no `ps`). A parent that
-    cannot be read ends the walk. The second review of #43."""
+    One of any OS user counts (the third review of #43, item 3: until then another user's counted only when uid was
+    root's; uid is kept for callers and no longer decides). Raises AncestryUnknown when not even pid itself can be read
+    (no /proc and no `ps`). A parent that cannot be read ends the walk. The second review of #43."""
     pid = os.getpid() if pid is None else pid
     uid = os.getuid() if uid is None else uid
     read = (lambda p: _proc_entry(p, proc))
@@ -209,7 +209,7 @@ def claude_ancestor(pid=None, proc="/proc", uid=None, ps="ps"):
         if entry is None:
             return None
         ppid, comm, argv, owner = entry
-        if _is_claude(comm, argv) and (owner == uid or uid == 0):
+        if _is_claude(comm, argv):
             return "%s, process %d" % (" ".join(argv[:2]) or comm, current)
         current = ppid
     return None

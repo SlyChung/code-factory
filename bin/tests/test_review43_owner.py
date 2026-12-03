@@ -6,8 +6,11 @@ readiness gate, and the owner's own commands (`factory apply`, `floor`, `run`, `
 
 Now every owner-only path also refuses when a Claude Code process is among the caller's ancestors (its parents, read
 from /proc, else from `ps`), and fails closed, saying so, when they cannot be read at all. A Claude Code process of
-another OS user does not count, unless the command runs as root: an agent runs as the factory's own user, and the
-walk passes through `sudo`. The owner's own terminal (no Claude Code above it, no CLAUDECODE) is the owner, as before.
+any OS user counts (the third review of #43, item 3; until then another user's counted only when the command ran as
+root). The owner's own terminal (no Claude Code above it, no CLAUDECODE) is the owner, as before.
+
+Run from inside a Claude Code session, every test that runs an owner's command for real sees that session among its
+parents and is refused: run the suite out of the session's process tree, by `tests/run_detached.py`.
 
     python3 -m unittest discover -s bin/tests -p 'test_review43_owner.py'
 """
@@ -111,10 +114,14 @@ class Ancestry(unittest.TestCase):
         p = self.proc((50, 40, "python3", ["python3"]), (40, 30, "bash", ["-bash"]), (30, 1, "tmux: server", ["tmux"]))
         self.assertIsNone(self.lib.claude_ancestor(50, proc=p))
 
-    def test_another_user_s_claude_does_not_count(self):
+    def test_another_user_s_claude_counts(self):
+        # the third review of #43, item 3: a Claude Code process of another OS user among the parents refuses too,
+        # whoever the command runs as (it was ignored unless the command ran as root)
         p = self.proc((50, 40, "python3", ["python3"]), (40, 1, "claude", ["claude"]))
-        self.assertIsNone(self.lib.claude_ancestor(50, proc=p, uid=os.getuid() + 1))
+        self.assertTrue(self.lib.claude_ancestor(50, proc=p, uid=os.getuid() + 1))
         self.assertTrue(self.lib.claude_ancestor(50, proc=p, uid=0), "as root, any Claude Code above counts")
+        reason = self.lib.owner_shell_refusal(lambda: self.lib.claude_ancestor(50, proc=p, uid=os.getuid() + 1))
+        self.assertIn("Claude Code", reason)
 
     def test_ps_is_read_where_proc_is_not(self):
         missing = os.path.join(self.root, "no-proc")
