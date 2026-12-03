@@ -64,6 +64,7 @@ REMOVED = {
         "Tell the orchestrator the order is held on it.": "the forms",
         "File it with the Write tool:": "the forms",
         "A request that replaces a waiting one names it in `refiles:`": "the forms",
+        "Never wait on a hold with a free order in hand.": "the loop",
         "Write only when you are blocked or done. No acknowledgements, no status updates, no thanks. 400 words at "
         "most.": "mail without status",
     },

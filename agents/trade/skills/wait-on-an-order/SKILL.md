@@ -14,4 +14,4 @@ factory board wait <wo> --on <the other wo> --where "<where it stopped>"
 ```
 
 - A wait that would close a loop is refused, by name.
-- The order is held; **move on to your next order.**
+- The order is held; **stop: the kit clears your session.**

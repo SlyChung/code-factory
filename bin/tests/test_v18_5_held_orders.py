@@ -245,6 +245,6 @@ class ParkItAndMoveOn(unittest.TestCase):
         for rule in ("Ask first.", "list what it needs from anyone else, every run and every question, and file them "
                      "together before writing anything", "Then start the part that needs none of them.",
                      "Park clean.", "A held order leaves the repository's tree clean", "the form's `--where` says where it "
-                     "stopped", "Never wait on a hold with a free order in hand.",
+                     "stopped", "Never wait on a hold. File its form and stop",     # v19.2's second review (F4)
                      "An order whose hold has lifted comes before starting a new one."):
             self.assertIn(rule, flat)

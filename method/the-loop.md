@@ -7,15 +7,17 @@
 ## The loop
 
 1. **Start with a clear session.** Read your job list: `factory board jobs <you>`.
-2. **Pick the top open order:** `factory board pick <wo>`. One order a session.
+2. **Pick the top open order:** `factory board pick <wo>`. **One order a session:** a second pick is refused.
 3. **Work it.** It ends one of three ways: **reported done**, **held** on a link you filed (a question, a run request,
    another order), or **reported stuck**. File the form; never stop with an order picked and nothing filed.
-4. **The kit clears your session.** After a done report it waits for the inspector's verdict first: confirmed, it
-   clears; denied, the notes come to this session and you work on.
+4. **Then stop: the kit clears your session** once your turn ends (`/clear`, then a line naming your job list), and
+   your next session takes the next order. After a done report it waits for the inspector's verdict first:
+   confirmed, it clears; denied, the notes come to this session and you work on.
 5. **Nothing open on your list:** your housekeeping, then `factory board idle <you>`. The kit clears you again.
 
-**Idle is never a state inside the loop.** A held order of yours that is free again is back on your list at its
-priority; if you are idle, the kit starts you with one line naming it.
+**Idle is never a state inside the loop.** `factory board idle` is refused while an order of yours is open or
+picked. Once you are idle, each order that comes onto your list (a new one, one freed, a denial, a ruling to make) is
+told to you once: the kit starts you, or types one line naming it.
 
 ## Report done
 
@@ -27,8 +29,8 @@ factory board done <wo> --commit <sha> --test <requirement>=<test> [--test ...]
 
 - **One `--test` for each requirement the order covers,** naming the test that proves it.
 - **The commit is the one the work is in,** on the branch the repository is on.
-- The order goes to the inspector's list. **Stay in this session until the verdict.** A second denial makes the order
-  stuck, the owner's.
+- The order goes to the inspector's list. **Stop, and stay in this session until the verdict.** A denial past
+  `board.denials_before_stuck` (the second, by default) makes the order stuck, the owner's.
 
 ## Report stuck
 
@@ -40,7 +42,7 @@ factory board stuck <wo> --where "<where it stopped>" --why "<why nothing can be
 
 - **Where it stopped:** what is done, what is not, the last thing tried.
 - **Why nothing can be named:** what you would wait on if you could.
-- The owner sees it at once. **Move on to your next order.**
+- The owner sees it at once. **Stop: the kit clears your session.**
 
 ## Ask a question
 
@@ -53,7 +55,7 @@ factory board ask <wo> --to <who> --question "<the question>" --where "<where it
 - **To whoever owns the answer:** the vault for the spec, another trade for its code, the vault for anything only
   the owner decides.
 - **Give your default when you have one.**
-- The order is held; **move on to your next order.** You are told when it is free.
+- The order is held; **stop: the kit clears your session.** You are told when it is free.
 
 ## File a run request
 
@@ -67,7 +69,8 @@ factory board run <wo> --command "<the exact command>" --why "<why>" --where "<w
 - **One request is one purpose;** two jobs are two requests.
 - **The console's other fields go the same way, when needed:** `--kind`, `--check`, `--output`, `--notify`, `--refiles`,
   `--after`, `--expect`, `--requirement`. A request the console would refuse is refused here, with its fix.
-- The kit files the request in the run queue for the owner, and the order is held. **Move on to your next order.**
+- The kit files the request in the run queue for the owner, and the order is held. **Stop: the kit clears your
+  session.**
 
 ## Wait on an order
 
@@ -78,7 +81,7 @@ factory board wait <wo> --on <the other wo> --where "<where it stopped>"
 ```
 
 - A wait that would close a loop is refused, by name.
-- The order is held; **move on to your next order.**
+- The order is held; **stop: the kit clears your session.**
 
 ## Send mail
 

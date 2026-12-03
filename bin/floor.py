@@ -428,6 +428,13 @@ def cause_stands(config, f):
     if kind == "clear":                                        # v19.2, the review of #44: a clear that did not take
         import theloop
         return c.get("agent") in (theloop.read_state(config).get("clear_failed") or [])
+    if kind == "clear owed":                                   # the second review of #44 (F8): that clear still owed
+        import theloop
+        o = (theloop.read_state(config).get("clears_owed") or {}).get(c.get("agent")) or {}
+        return o.get("since") == c.get("since")
+    if kind == "no lanes":                                     # ... and the loop still without monitor lanes
+        import theloop
+        return theloop.read_state(config).get("no_lanes_since") == c.get("since")
     if kind == "derive":                                       # v19.2: the worked-out states still waiting
         return bool(read(config).get("derive_waiting"))
     if kind == "board":                                        # v19.1: the board's record unreadable

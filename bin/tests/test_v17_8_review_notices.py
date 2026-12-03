@@ -123,9 +123,12 @@ class OnePass(W.Watch):
         self.assertEqual(self.poked, [("orchestrator", "1 notice waiting: read it, then file it")])
 
     def test_the_loop_runs_the_fresh_pass_before_the_mail_pass(self):
-        src = open(os.path.join(KIT, "bin", "fleetwatch.py")).read().split("def main(", 1)[1]
-        for part in src.split("while True:"):
-            self.assertLess(part.index("pass_once("), part.index("mail_pass("))
+        with open(os.path.join(KIT, "bin", "fleetwatch.py")) as h:
+            whole = h.read()
+        src = whole.split("def main(", 1)[1]
+        for part in src.split("while True:"):                 # the second review of #44 (F1): the passes after the
+            self.assertLess(part.index("pass_once("), part.index("turn("))      # fresh pass are turn()'s, mail among them
+        self.assertIn('PASSES = ("runs", "floor", "loop", "mail", "open", "morning")', whole)
 
 
 class ThePage(unittest.TestCase):

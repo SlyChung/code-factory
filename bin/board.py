@@ -301,12 +301,30 @@ def load(vault):
 
 
 def log_entries(vault):
+    return [e for _, entries in _log_files(vault) for e in entries]
+
+
+def _log_files(vault):
     out = []
     top = os.path.join(record_dir(vault), "log")
     for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
         with open(os.path.join(top, name), encoding="utf-8") as h:
-            out.extend(json.loads(line) for line in h if line.strip())
+            out.append((name, [json.loads(line) for line in h if line.strip()]))
     return out
+
+
+def log_since(vault, seen):
+    """The log's entries written since `seen` ({file: entries read}, as this returned it last), each file read past its
+    count; every file only grows. seen None (a reader's first look): none. -> (entries, the new seen)."""
+    files = _log_files(vault)
+    counts = {name: len(entries) for name, entries in files}
+    if not isinstance(seen, dict):
+        return [], counts
+    new = []
+    for name, entries in files:
+        n = seen.get(name, 0)
+        new.extend(entries[n if isinstance(n, int) and n <= len(entries) else len(entries):])
+    return new, counts
 
 
 # ---------------------------------------------------------------- the record, written
@@ -875,6 +893,18 @@ def wait(vault, oid, other, who, now, where=None):
     return _link(vault, oid, who, now, "wait", "order", other, where=where)
 
 
+def phase_of(o):
+    """The phase of an order that carries tests and code: a "one" order's own (v19.2, K4), and (the second review of
+    #44, F5) an order in flight at the install, which has a floor stage and no kind: its phase, once a ruling set it,
+    else its stage's ("code out" and "code done" are code; every other stage is tests). None for any other order."""
+    kind = o.get("kind")
+    if kind == "one":
+        return o.get("phase", "tests")
+    if kind is None and o.get("stage"):
+        return o.get("phase") or ("code" if o["stage"] in ("code out", "code done") else "tests")
+    return None
+
+
 def report_done(vault, oid, commit, tests, who, now):
     """The done form: the commit, and a test for each requirement the order covers. picked -> reported."""
     def apply(rec, o):
@@ -885,7 +915,7 @@ def report_done(vault, oid, commit, tests, who, now):
                           % (oid, o.get("question")))
         if not re.fullmatch(r"[0-9a-f]{7,40}", commit or ""):
             raise Refused("done: %r is no commit's hash (7 to 40 hex digits)" % commit)
-        code_stage = o.get("kind") == "code" or (o.get("kind") == "one" and o.get("phase") == "code")
+        code_stage = o.get("kind") == "code" or phase_of(o) == "code"
         frozen = (o.get("frozen") or {}).get("tests") or {}
         moved = sorted(r for r, t in (tests or {}).items() if frozen.get(r) not in (None, t))
         if moved:
@@ -901,8 +931,10 @@ def report_done(vault, oid, commit, tests, who, now):
     _order_change(vault, oid, who, now, "done", apply)
 
 
-def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reopen=False):
-    """The inspector's ruling on a reported order: confirm (done) or deny with notes (back to picked). -> warnings."""
+def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reopen=False, denials_before_stuck=1):
+    """The inspector's ruling on a reported order: confirm (done) or deny with notes (back to picked). -> warnings.
+    denials_before_stuck (board.denials_before_stuck): the denials that go back to the agent, counted since the order
+    was last freed by the owner; the next one makes it stuck, the owner's."""
     warnings = []
 
     def apply(rec, o):
@@ -916,16 +948,18 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             words = len(notes.split())
             if words > note_words:
                 warnings.append("the notes are %d words, over board.denial_note_words (%d): accepted" % (words, note_words))
-            denied = sum(1 for r in o.get("rulings") or [] if r.get("verdict") == "deny")
-            if denied >= 1:                    # v19.2's addendum (A1): two denials and the order is stuck, the owner's
+            denied = sum(1 for r in (o.get("rulings") or [])[o.get("denials_from", 0):] if r.get("verdict") == "deny")
+            if denied >= denials_before_stuck:  # v19.2's addendum (A1): past the setting, the order is stuck, the owner's
                 _move(o, "stuck", "rule", now)
-                o["stuck"] = "denied twice: %s" % notes.strip()
+                o["stuck"] = "denied %s: %s" % ("twice" if denied == 1 else "%d times" % (denied + 1), notes.strip())
             else:
                 _move(o, "open" if reopen else "picked", "rule", now)   # reopen: its session was cleared (K5)
             o.setdefault("notes", []).append(notes.strip())
-        elif o.get("kind") == "one" and o.get("phase", "tests") == "tests":     # v19.2 (K4): tests accepted, code next
+        elif phase_of(o) == "tests":            # v19.2 (K4): tests accepted, code next; F5: an order in flight too
             _move(o, "picked", "rule", now)
-            o["phase"], o["frozen"] = "code", {"commit": o["report"]["commit"], "tests": o["report"].get("tests", {})}
+            report = o.get("report") or {}
+            o["phase"], o["frozen"] = "code", {"commit": report.get("commit") or (o.get("commits") or {}).get("tests"),
+                                               "tests": report.get("tests", {})}
         else:
             _move(o, "done", "rule", now)
         o.setdefault("rulings", []).append({"verdict": verdict, "by": who, "at": now})
@@ -956,6 +990,7 @@ def free(vault, oid, who, now):
     def apply(rec, o):
         _move(o, "open", "free", now)
         o.pop("stuck", None)
+        o["denials_from"] = len(o.get("rulings") or [])     # the second review of #44 (F12): denials counted again
     _order_change(vault, oid, who, now, "free", apply)
 
 
@@ -1041,8 +1076,11 @@ def _goal_of(task):
 
 
 def task_state(rec, task):
-    """v19.2 (K8): a task's state worked out from its orders, or None for a task with none (it keeps its own)."""
-    statuses = [o["status"] for o in task_orders(rec, task)]
+    """v19.2 (K8): a task's state worked out from its orders, or None for a task with none (it keeps its own). An order
+    reported in its tests phase (a single order, or one in flight at the install) is still being worked: the task is
+    claimed, never proposed done (the second review of #44, found with F2)."""
+    statuses = ["picked" if o["status"] == "reported" and phase_of(o) == "tests" else o["status"]
+                for o in task_orders(rec, task)]
     if not statuses:
         return None
     s = set(statuses)
@@ -1073,7 +1111,17 @@ def goal_state(rec, goal):
 def derive(vault, now, dry=False, who="kit"):
     """v19.2 (K8): every task with orders, and every goal between opening and sign-off, set to its worked-out state.
     -> [{"id", "kind", "kept", "worked_out"}], each change (dry: listed, nothing written)."""
-    rec = load(vault)
+    changes = derived(load(vault))
+    if not dry:
+        for c in changes:
+            change(vault, c["id"], {"state": c["worked_out"], "log": "%s %s (worked out)" % (
+                datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%m-%d"), c["worked_out"])},
+                who=who, now=now, _derived=True)
+    return changes
+
+
+def derived(rec):
+    """derive's changes for a record, read or as it will be; nothing written."""
     changes = []
     for tid in sorted(rec.tasks):
         worked = task_state(rec, tid)
@@ -1085,12 +1133,63 @@ def derive(vault, now, dry=False, who="kit"):
         kept = rec.goals[gid]["front"].get("state")
         if worked and worked != kept:
             changes.append({"id": gid, "kind": "goal", "kept": kept, "worked_out": worked})
-    if not dry:
-        for c in changes:
-            change(vault, c["id"], {"state": c["worked_out"], "log": "%s %s (worked out)" % (
-                datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%m-%d"), c["worked_out"])},
-                who=who, now=now, _derived=True)
     return changes
+
+
+# ---------------------------------------------------------------- the second review of #44 (F2): the v19.2 install
+
+DONE_BEFORE = "done, its task was done before the conversion"
+
+
+def done_before(rec):
+    """Each order of a task recorded done that sits at reported or picked: v19.0's floor left a finished order at
+    `code done`, which v19.1's conversion mapped to reported. -> [(order, task, status)]."""
+    out = []
+    for tid, t in sorted(rec.tasks.items()):
+        if (t.get("front") or {}).get("state") == "done":
+            out.extend((o["id"], tid, o["status"]) for o in sorted(task_orders(rec, tid), key=lambda o: o["id"])
+                       if o["status"] in ("reported", "picked"))
+    return out
+
+
+def finish_done_before(vault, now, who="kit"):
+    """At the v19.2 install: each order done_before names goes to done, as `done accepted` moved them
+    (orders_done), so a task done before the conversion keeps its state (K8). -> done_before's list."""
+    with locked(vault):
+        rec = load(vault)
+        found = done_before(rec)
+        items = []
+        for oid, task, status in found:
+            o = json.loads(json.dumps(rec.orders[oid]))
+            _move(o, "done", "the v19.2 install", now)
+            o.setdefault("moves", []).append({"from": status, "to": "done", "at": now, "by": who,
+                                              "how": "the v19.2 install: " + DONE_BEFORE})
+            items.append(("orders", o))
+        if items:
+            _save_many(vault, rec, items, who, now, "done before v19.2", {"orders": [i["id"] for _, i in items]})
+        return found
+
+
+def done_before_plan(rec):
+    """The install's plan of finish_done_before on a record (read, or as the conversion will write it): -> (its list,
+    derive's changes once they are done). Nothing written."""
+    after = Record()
+    for k in KINDS:
+        setattr(after, k, dict(getattr(rec, k)))
+    found = done_before(rec)
+    for oid, _, _ in found:
+        after.orders[oid] = dict(rec.orders[oid], status="done")
+    return found, derived(after)
+
+
+def done_before_lines(found, changes):
+    lines = ["orders of tasks done before the conversion (v19.2, K8): %s" % (
+        "none" if not found else "%d, each to done" % len(found))]
+    lines += ["  %s (%s, %s): %s" % (oid, task, status, DONE_BEFORE) for oid, task, status in found]
+    lines.append("worked-out states the install leaves (the watcher's first floor pass writes them): %s" % (
+        "none change" if not changes else "%d change" % len(changes)))
+    lines += ["  %s %s -> %s" % (c["id"], c["kept"], c["worked_out"]) for c in changes]
+    return lines
 
 
 def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS):
@@ -1485,6 +1584,11 @@ def run(argv, config, who, now, out=print):
     elif name == "add phase" and len(a) == 3:
         out("%s added by %s" % (add_phase(vault, a[2], who, now), who))
     elif name == "pick" and len(a) == 2:
+        if who != "owner":
+            import theloop                         # the second review of #44 (F4): one order a session
+            why = theloop.pick_refused(config, who, a[1])
+            if why:
+                raise Refused(why)
         pick(vault, a[1], who, now)
         out("%s picked by %s" % (a[1], who))
     elif name == "done" and len(a) >= 2:
@@ -1524,7 +1628,8 @@ def run(argv, config, who, now, out=print):
     elif name == "rule" and len(a) >= 3:
         import theloop
         for w in rule(vault, a[1], a[2], " ".join(a[3:]) or None, who, now, note_words=config.board["denial_note_words"],
-                      reopen=theloop.cleared_waiting(config, a[1])):
+                      reopen=theloop.cleared_waiting(config, a[1]),
+                      denials_before_stuck=config.board["denials_before_stuck"]):
             out("warning: " + w)
         out("%s %s by %s" % (a[1], "confirmed" if a[2] == "confirm" else "denied", who))
     elif name == "answer" and len(a) >= 3:
@@ -1542,6 +1647,14 @@ def run(argv, config, who, now, out=print):
     elif name == "gap" and len(a) >= 2:
         out("%s (%s)" % (gap(vault, a[1:], who, now), who))
     elif name == "idle" and len(a) == 2:
+        import theloop                             # the second review of #44 (F3): idle with nothing open or picked
+        mine = [o for o in theloop.work_on_list(config, load(vault), a[1]) if o.get("agent") == a[1]]
+        if mine:
+            o = mine[0]
+            raise Refused("idle: %s is %s on your job list (%s): %s" % (
+                o["id"], o["status"], o.get("task") or o.get("letter") or o.get("question"),
+                "end it on a form first (method/the-loop.md)" if o["status"] == "picked"
+                else "pick it, `factory board pick %s`" % o["id"]))
         idle(vault, a[1], who, now)
         out("%s idle (%s)" % (a[1], who))
     else:
@@ -1672,7 +1785,7 @@ STAGE_STATUS = {                    # each floor stage maps to exactly one statu
 }
 FLOOR_ONLY = ("number", "trade")    # the floor's names for the record's id and agent
 RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "report", "notes", "rulings", "stuck",
-               "moves")             # the record's own fields of an order; the rest are the floor's
+               "moves", "denials_from")   # the record's own fields of an order; the rest are the floor's
 
 
 def floor_orders(vault):
@@ -1879,6 +1992,13 @@ def convert_factory(config, now, dry=False, floor_orders_now=None):
     for o in orders:
         plan["statuses"][o["status"]] = plan["statuses"].get(o["status"], 0) + 1
     if dry:
+        rec = Record()                    # the record as it will be written, for a later step's plan (v19.2's, F2)
+        for kind, items in (("goals", goals), ("tasks", tasks), ("orders", orders)):
+            for item in items:
+                getattr(rec, kind)[item["id"]] = item
+        for kind, item in extra:
+            getattr(rec, kind)[item["id"]] = item
+        plan["record"] = rec
         return plan
     convert(vault, now, orders=orders, who="kit", extra=extra)
     return plan

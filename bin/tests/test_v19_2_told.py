@@ -42,6 +42,8 @@ class Told(L.Loop):
         q = self.held_on_both()
         self.run_pass()
         # the review of #44 (4): only an idle agent is told; this one has nothing else open, so it registers idle
+        # (the second review of #44, F3: idle is refused with an order open; builders' other order is readers' here)
+        self.board.change(self.vault, self.other, {"agent": "readers"}, who="kit", now=NOW)
         self.assertEqual(self.run_board("idle", "builders", where="builders").returncode, 0)
         self.board.answer(self.vault, q, "The one clock.", who="keeper", now=NOW)
         self.run_pass(NOW + MIN)
@@ -78,6 +80,7 @@ class Told(L.Loop):
         self.assertEqual(self.started, [])
 
     def test_an_idle_agent_is_started_but_not_while_the_gate_is_shut(self):
+        self.run_pass(NOW - MIN)                   # the second review of #44 (F10): no idle before the first run replayed
         self.board.change(self.vault, self.other, {"status": "held"}, who="kit", now=NOW)   # readers' order, freed below
         self.board.change(self.vault, self.other, {"agent": "readers", "links": []}, who="kit", now=NOW)
         r = self.run_board("idle", "readers", where="readers")
