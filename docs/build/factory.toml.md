@@ -414,6 +414,7 @@ into it, with the factory down.
 | `clear_owed_minutes` | 60 | v19.2: the kit types a clear only once the session's turn has ended (its monitor lane reads idle). A clear owed this long is on Health, kept until it is typed; so is the loop reading no monitor lanes at all for this long. An hour: longer than any turn that ends on a form should run, and short enough that a session held at a prompt, or a monitor not running after the upgrade, is seen the same morning. |
 | `denials_before_stuck` | 1 | v19.2 (A1): how many of an order's denials go back to its agent; the next one makes the order stuck, the owner's, with its notes as why. Counted again from the owner's `free`. A whole number, 1 or more. |
 | `tests_and_code` | `"two"` | v19.2: `"two"`: `factory board add order` writes two linked orders for a trade's piece, tests then code; the code order opens once the tests order is confirmed, which freezes its tests. `"one"`: one order that reports tests, then code. An order in flight at the install finishes as one. |
+| `text_words` | 300 | A free-text field of a board command (a title, a requirement, an edited line, a question, an answer, a note) past this many words is refused. The run log keeps each as its word count, never its text. |
 | `may` | the table below | Who may run which writing command, by agent type. Reading (`jobs`, `show`) is anyone's; the owner, in their own shell, may run any; the kit resolves links and closes the orders it makes. A type left out keeps its default row; a row names only board commands. |
 
 ```toml

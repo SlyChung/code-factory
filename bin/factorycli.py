@@ -157,7 +157,8 @@ def run(command, argv, prog=None):
                                agents_run_it=("orchestrator",) if command == "order" else False)   # the review of #42
     if command == "board":               # v19.1 (K3): the board's record, one command a change; agents run it in their sessions
         import board
-        return fleetagent.main(prog or "factory board", board.board_body, argv, agents_run_it=True)
+        return fleetagent.main(prog or "factory board", board.board_body, argv, agents_run_it=True,
+                               log_args=board.log_args)     # the second review of #43: free text as word counts
     if command == "ledger":              # v19.2 addendum (A8): the rows the ledger fault wrote, marked; the owner's
         import ledgerrepair
         return fleetagent.main(prog or "factory ledger", ledgerrepair.ledger_body, argv)

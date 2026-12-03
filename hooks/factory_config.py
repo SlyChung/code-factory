@@ -190,6 +190,7 @@ DEFAULTS = {
         "clear_owed_minutes": 60,            # the second review of #44 (F8): an owed clear, or no lanes, this long: Health
         "tests_and_code": "two",             # v19.2 (K4): two linked orders per trade's piece; "one": one order, two phases
         "denials_before_stuck": 1,           # v19.2's addendum (A1): denials that go back to the agent; the next is stuck
+        "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
         "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
             "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap", "answer",
                       "pick", "done", "stuck", "ask", "wait", "idle"],
@@ -572,7 +573,7 @@ class Config:
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
         self.board = self.section(data, "board")             # v19.1 (K3)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
-                    "clear_owed_minutes"):
+                    "clear_owed_minutes", "text_words"):
             v = self.board.get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))
@@ -738,6 +739,44 @@ class Config:
     @property
     def roots(self):
         return os.path.join(self.vault_dir, self.layout["roots_dir"])
+
+
+def slug_of(path):
+    """The directory name Claude Code gives a project under ~/.claude/projects/: separators and underscores become '-'."""
+    return path.replace("/", "-").replace("_", "-")
+
+
+def session_agent(config, environ=None, cwd=None, transcript=None):
+    """-> the stem of the agent a Claude Code session is, or None: the one place the fence and the commands an agent
+    runs decide it (the second review of #43). The session's project directory decides first ($CLAUDE_PROJECT_DIR);
+    else the project slug in its transcript's path (the fence's: ~/.claude/projects/<slug>/<session>.jsonl); else the
+    working directory (a command's: the fence never passes one, so an agent that cd's out of its folder is still that
+    agent to it). Each is matched against every agent's dir and also_dirs; the deepest match wins. The first of the
+    three that is given decides, a match or not."""
+    environ = {} if environ is None else environ
+    lanes = [(name, config.at_root(repo)) for name, a in config.agents.items() for repo in [a["dir"]] + a["also_dirs"]]
+    project = environ.get("CLAUDE_PROJECT_DIR")
+    if not (isinstance(project, str) and os.path.isabs(project)):
+        project = None
+    if project is None and not transcript and cwd:
+        project = cwd
+    if project is not None:
+        project = os.path.realpath(project)
+        best = None
+        for name, repo in lanes:
+            repo = os.path.realpath(repo)
+            if (project == repo or project.startswith(repo + os.sep)) and (best is None or len(repo) > best[0]):
+                best = (len(repo), name)
+        return best[1] if best else None
+    if isinstance(transcript, str) and transcript:
+        slug = os.path.basename(os.path.dirname(transcript))
+        best = None
+        for name, repo in lanes:
+            rs = slug_of(os.path.realpath(repo))
+            if (slug == rs or slug.startswith(rs + "-")) and (best is None or len(rs) > best[0]):
+                best = (len(rs), name)
+        return best[1] if best else None
+    return None
 
 
 def load(path=None):

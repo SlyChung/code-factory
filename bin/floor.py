@@ -185,9 +185,10 @@ def used_numbers(config, data):
     return used
 
 
-def issue(config, task, trade, now=None, extra=None):
-    """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'. extra: the board's own
-    fields of the order from its start (v19.2: kind, after, covers, phase)."""
+def issue(config, task, trade, now=None, extra=None, record=None):
+    """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'. record: the board record's
+    own fields of the new order (what it comes after, what it covers), in it before its status is first worked out.
+    extra: the board's own fields of the order from its start (v19.2: kind, after, covers, phase)."""
     if trade not in config.agents or config.agents[trade]["type"] != "trade":
         raise Refused("%s is not a trade of this factory" % trade)
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+", task or ""):
@@ -198,6 +199,7 @@ def issue(config, task, trade, now=None, extra=None):
         now = time.time() if now is None else now
         order = {"number": number, "task": task, "trade": trade, "stage": ISSUED, "commits": {}, "issued_at": now,
                  "moved_at": now, "rejections": 0, "verdicts": [], "letter": None}
+        order.update(record or {})
         order["waits_on"] = waits_on(config, order)
         order.update(extra or {})
         data["orders"][number] = order

@@ -53,7 +53,8 @@ below and no other way:
 - **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.**
 - **A loop of orders waiting on each other is refused as it is filed,** by name.
 - **An order held longer than `board.held_limit_hours`, and every stuck order, is listed for the owner.**
-- **A denial whose notes run past `board.denial_note_words`** is accepted, with a warning.
+- **A denial whose notes run past `board.denial_note_words`** is accepted, with a warning. Any free text past
+  `board.text_words` (300) is refused: put the detail in a letter and name it. The run log keeps its word count only.
 - **A task is done when its last order is done, a goal when its last task is:** the kit works both out. Until v19.2 the
   record also keeps each task's and goal's state, moved by today's events; Health counts the tasks with at least one
   order whose two states disagree. A task with no orders keeps the state it was recorded with.
@@ -107,7 +108,8 @@ change alone; reading is a command too.
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
 
 - **`set` checks each value and says the fix:** a rank is a whole number, a state one of the states, a wait a task of
-  the board or `setup:<id>`, a goal one of the board's.
+  the board or `setup:<id>`, a goal one of the board's. It takes a goal or a task only; a task's `state`, `orders`,
+  `holds` and log are the kit's (the vault's own chores aside), but `planned` to `open`.
 - **A goal to `working`, or a task from `planned` to `open`, is set only while `factory check vault --ready <goal>`
   reports nothing.**
 - **The fence refuses a command to a type `board.may` does not name.** Where a hook cannot see what a command will do,
@@ -116,7 +118,8 @@ change alone; reading is a command too.
 ## When the record cannot be read
 
 **Nothing moves:** the floor pass stops, the notes stay as they were, and Health says which file. A write that died
-half way is undone on the next read, from a journal in the repository's `.git`.
+half way is undone by the next write, under the lock, from a journal in the repository's `.git`; one whose commit
+landed is kept. A reader never undoes anything.
 
 ## The conversion
 

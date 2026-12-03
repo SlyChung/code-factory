@@ -33,6 +33,7 @@ class Board(W.Watch):
     def run_board(self, *args, where="vault", session=True):
         env = dict(os.environ, FACTORY_TOML=self.toml)
         env.pop("CLAUDECODE", None)
+        env.pop("CLAUDE_PROJECT_DIR", None)    # the working directory decides, as in an agent's shell
         if session:
             env["CLAUDECODE"] = "1"
         return subprocess.run([sys.executable, FACTORY, "board"] + list(args), capture_output=True, text=True, env=env,

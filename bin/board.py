@@ -14,8 +14,8 @@ from it at every change and are never read back as the source (`method/board.md`
   log/<YYYY-MM>.jsonl          every change: what, who, when
 
 A change sets named fields of one item, checks them, writes the item, its rendered note and one log line atomically
-(a journal in the repository's .git undoes a write that died half way, on the next read) and commits those files
-alone. Stdlib only.
+(a journal in the repository's .git lets the next writer, under the lock, undo a write that died half way, or keep one
+whose commit landed; a reader never undoes anything) and commits those files alone. Stdlib only.
 """
 import contextlib
 import datetime
@@ -24,6 +24,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 
 import vaultnotes
 
@@ -67,11 +68,46 @@ def _private(vault, name):
     return os.path.join(record_dir(vault), "." + name)
 
 
+_HELD = threading.local()            # the vaults whose lock this thread holds, so its own reads take no second lock
+
+
+def _held():
+    if not hasattr(_HELD, "vaults"):
+        _HELD.vaults = set()
+    return _HELD.vaults
+
+
 @contextlib.contextmanager
 def locked(vault):
+    """The writers' lock, exclusive. A writer, and only a writer, first finishes or undoes a write that died (the
+    second review of #43: a reader that undid a write in flight lost it)."""
+    key = os.path.realpath(vault)
     handle = open(_private(vault, "board.lock"), "a")
     try:
         fcntl.flock(handle, fcntl.LOCK_EX)
+        _held().add(key)
+        _recover(vault)
+        yield
+    finally:
+        _held().discard(key)
+        fcntl.flock(handle, fcntl.LOCK_UN)
+        handle.close()
+
+
+@contextlib.contextmanager
+def _shared(vault):
+    """The readers' lock, shared: a reader waits out a write in flight and never sees one half done. It never undoes
+    anything; a lock file it cannot open leaves it reading the record as it finds it."""
+    if os.path.realpath(vault) in _held():
+        yield
+        return
+    try:
+        handle = open(_private(vault, "board.lock"), "a")
+    except OSError:
+        yield
+        return
+    try:
+        fcntl.flock(handle, fcntl.LOCK_SH)
         yield
     finally:
         fcntl.flock(handle, fcntl.LOCK_UN)
@@ -275,9 +311,13 @@ def _read_json(path, rel):
 
 
 def load(vault):
-    """The whole record. Raises Unreadable, naming the file, when any part cannot be read; a write that died half way
-    is undone first."""
-    _recover(vault)
+    """The whole record, read under the shared lock (inside a writer, under its own). Raises Unreadable, naming the
+    file, when any part cannot be read. A reader never undoes a write: only the next writer does, under the lock."""
+    with _shared(vault):
+        return _load(vault)
+
+
+def _load(vault):
     base = record_dir(vault)
     head = _read_json(os.path.join(base, "board.json"), os.path.join(RECORD, "board.json"))
     if not isinstance(head, dict) or not isinstance(head.get("schema"), int) or head["schema"] > SCHEMA:
@@ -354,8 +394,20 @@ def _put(path, text):
         os.fsync(h.fileno())
 
 
+def _head_text(vault, rel):
+    r = git(vault, "show", "HEAD:" + rel)
+    return r.stdout if r.returncode == 0 else None
+
+
+def _landed(vault, before):
+    """A write whose commit is in the repository: every path the journal names reads in HEAD as it reads on disk."""
+    return bool(_git_dir(vault)) and all(_head_text(vault, rel) == _read_text(os.path.join(vault, rel)) for rel in before)
+
+
 def _recover(vault):
-    """A journal left by a write that died half way: every file it names back as it was, and out of the index."""
+    """A journal left by a write that died: the writer's, under the lock, never a reader's. When HEAD already holds
+    every path as it reads on disk, the write landed (a kill after the commit): the journal goes and nothing is put
+    back. Otherwise every file it names goes back as it was, and out of the index."""
     journal = _private(vault, "board-journal.json")
     if not os.path.exists(journal):
         return
@@ -364,12 +416,13 @@ def _recover(vault):
             before = json.load(h)
     except (OSError, ValueError):
         raise Unreadable("%s cannot be read: a write to the record died half way and cannot be undone" % journal)
+    landed = _landed(vault, before)
     for rel, text in before.items():
-        _put(os.path.join(vault, rel), text)
-        _tmp = os.path.join(vault, rel) + ".tmp"
+        if not landed:
+            _put(os.path.join(vault, rel), text)
         with contextlib.suppress(FileNotFoundError):
-            os.remove(_tmp)
-    if _git_dir(vault):
+            os.remove(os.path.join(vault, rel) + ".tmp")
+    if _git_dir(vault) and not landed:
         git(vault, "reset", "-q", "--", *before)
     os.remove(journal)
 
@@ -396,7 +449,9 @@ def write_files(vault, files, message):
             r = git(vault, "add", "--", *rels)
             if r.returncode == 0:
                 r = git(vault, "commit", "-q", "--no-verify", "-m", message, "--", *rels)
-            if r.returncode != 0:
+                if r.returncode != 0 and git(vault, "diff", "--quiet", "HEAD", "--", *rels).returncode == 0:
+                    r = None        # "nothing to commit", HEAD already holding every path as written: the write is done
+            if r is not None and r.returncode != 0:
                 raise OSError("the vault's repository did not take the commit: %s" % (r.stderr.strip()[:300]))
     except BaseException:
         if _ROLLBACK_ON_ERROR:
@@ -524,9 +579,11 @@ def _save(vault, rec, kind, item, who, now, what, fields, why=None):
 
 
 def add(vault, kind, item, who, now, why=None):
-    """A new item of a kind: refused when its ID is taken."""
+    """A new item of a kind: refused when its ID is taken. item: the item, or a function of the record that makes it
+    (its number taken under the same lock as the write)."""
     with locked(vault):
         rec = load(vault)
+        item = item(rec) if callable(item) else item
         if rec.find(item["id"])[1] is not None:
             raise Refused("%s is taken: every part of the board has its own ID" % item["id"])
         return _save(vault, rec, kind, item, who, now, "add", sorted(k for k in item if k != "id"), why)
@@ -596,6 +653,11 @@ def round_trip(item, text):
 def convert(vault, now, orders=(), who="kit", extra=()):
     """Read every goal and task note (and the orders given, and extra (kind, item) parts) into the record, render the
     notes, commit once. -> the record. Refused when a record exists."""
+    with locked(vault):
+        return _convert(vault, now, orders, who, extra)
+
+
+def _convert(vault, now, orders, who, extra):
     if exists(vault):
         raise Refused("the vault already has a record")
     goals, tasks = read_notes(vault)
@@ -781,22 +843,28 @@ def pick(vault, oid, who, now):
 
 
 def _link(vault, oid, who, now, what, kind, nid, make=None, where=None):
+    """nid: the linked part's number, or a function of the record that takes it, under the same lock as the write (the
+    second review of #43: a number taken under one lock and written under another was taken twice). make(rec, id):
+    the linked part, written with the order. where: where the order stopped (v19.2, K2)."""
+    taken = {}
+
     def apply(rec, o):
+        taken["id"] = nid(rec) if callable(nid) else nid
         if where:
             o["where"] = where.strip()
         if o["status"] not in ("picked", "held"):
             _move(o, "held", what, now)            # refused, naming the status it is in
         if kind == "order":
-            _check_orders(rec, [nid], what)
-            loop = _loop(rec, oid, [nid])
+            _check_orders(rec, [taken["id"]], what)
+            loop = _loop(rec, oid, [taken["id"]])
             if loop:
                 raise Refused("a loop: %s" % " -> ".join(loop))
-        o.setdefault("links", []).append({"kind": kind, "id": nid})
+        o.setdefault("links", []).append({"kind": kind, "id": taken["id"]})
         if o["status"] == "picked":                # a further link on an order already held keeps it held
             _move(o, "held", what, now)
-        return [make(rec)] if make else []
+        return [make(rec, taken["id"])] if make else []
     _order_change(vault, oid, who, now, what, apply)
-    return nid
+    return taken["id"]
 
 
 def ask(vault, oid, to, text, who, now, where=None, default=None):
@@ -804,11 +872,12 @@ def ask(vault, oid, to, text, who, now, where=None, default=None):
     stopped; default: the asker's own answer, if it has one (v19.2, K2)."""
     if not (text or "").strip():
         raise Refused("ask: the question's text")
-    with locked(vault):
-        qid = _next(load(vault).questions, QUESTION_RE, "q-")
-    q = {"id": qid, "asked": text.strip(), "by": who, "to": to, "answer": None, "orders": [oid], "at": now,
-         "default": (default or "").strip() or None, "where": (where or "").strip() or None}
-    return _link(vault, oid, who, now, "ask", "question", qid, make=lambda rec: ("questions", q), where=where)
+    return _link(vault, oid, who, now, "ask", "question", lambda rec: _next(rec.questions, QUESTION_RE, "q-"),
+                 make=lambda rec, qid: ("questions", {"id": qid, "asked": text.strip(), "by": who, "to": to,
+                                                      "answer": None, "orders": [oid], "at": now,
+                                                      "default": (default or "").strip() or None,
+                                                      "where": (where or "").strip() or None}),
+                 where=where)
 
 
 def file_run(vault, oid, run, who, now):
@@ -816,7 +885,7 @@ def file_run(vault, oid, run, who, now):
     if not RUN_RE.match(run or ""):
         raise Refused("run: %r is no run request's number (R-<n>)" % run)
 
-    def make(rec):
+    def make(rec, run):
         r = json.loads(json.dumps(rec.runs.get(run) or {"id": run, "by": who, "result": None, "orders": []}))
         r["orders"] = sorted(set(r.get("orders") or []) | {oid})
         return ("runs", r)
@@ -873,7 +942,7 @@ def request_run(config, f, who, now):
         raise Refused("run: the console would refuse it: %s" % e.reason())
     rid = name[:-3]
 
-    def make(rec):
+    def make(rec, rid):
         return ("runs", {"id": rid, "by": who, "request": name, "result": None, "orders": [oid], "at": now})
     os.makedirs(queue, exist_ok=True)
     path = os.path.join(queue, name)
@@ -1362,16 +1431,14 @@ def gap(vault, args, who, now):
     if args[:1] != ["add"] or len(args) != 4:
         raise Refused("usage: factory board gap add <phase> <level> \"<what is missing>\" [--holds <id>,...] | "
                       "gap close <gap-n>")
-    with locked(vault):
-        gid = _next(load(vault).gaps, GAP_RE, "gap-")
-    return add(vault, "gaps", {"id": gid, "phase": args[1], "level": args[2], "missing": args[3],
-                               "holds": _names(holds), "closed": None}, who, now)["id"]
+    return add(vault, "gaps", lambda rec: {"id": _next(rec.gaps, GAP_RE, "gap-"), "phase": args[1], "level": args[2],
+                                           "missing": args[3], "holds": _names(holds), "closed": None}, who, now)["id"]
 
 
 def idle(vault, agent, who, now):
     """An agent says it is idle: one line in the record's log."""
-    rel, text = _log_line(vault, now, {"what": "idle", "kind": "agent", "id": agent, "who": who, "fields": {}})
-    with locked(vault):
+    with locked(vault):          # the log read under the lock (the second review of #43): no change's line is lost
+        rel, text = _log_line(vault, now, {"what": "idle", "kind": "agent", "id": agent, "who": who, "fields": {}})
         write_files(vault, {rel: text}, "board: idle %s (%s)" % (agent, who))
 
 
@@ -1413,22 +1480,93 @@ def command_name(argv):
     return argv[0]
 
 
+# the second review of #43 (finding 8): where each command's free text starts, and the options that take a value
+FREE_FROM = {"add goal": 3, "add task": 4, "add requirement": 3, "edit": 2, "rule": 3, "answer": 2, "result": 2,
+             "gap": 4}
+VALUE_OPTIONS = ("--phase", "--component", "--rank", "--holds", "--after", "--covers")
+FLAG_OPTIONS = ("--chore", "--run-owner")
+# v19.2's forms (ask, stuck, wait, run, done) and `add order --text`: the fields that are free text, each counted in
+# place; every other field (an id, a path, a user, a yes or no) is kept
+TEXT_FIELDS = ("--question", "--where", "--why", "--default", "--text", "--command", "--changes", "--undo", "--check",
+               "--expect")
+FORM_COMMANDS = ("ask", "stuck", "wait", "run", "done")
+
+
+class _Text(str):
+    """A free text in a command's summary."""
+
+
+def _summary(argv):
+    """-> the command as a list: its words, IDs and options kept, each free text a _Text (`edit`'s two lines apart,
+    another command's positional words as one, after its options; a form's text fields in place)."""
+    argv = list(argv)
+    name = command_name(argv)
+    if name in FORM_COMMANDS or name == "add order":
+        out, i = [], 0
+        while i < len(argv):
+            if argv[i] in TEXT_FIELDS and i + 1 < len(argv):
+                out += [argv[i], _Text(argv[i + 1])]
+                i += 2
+                continue
+            out.append(argv[i])
+            i += 1
+        return out
+    start = FREE_FROM.get(name)
+    if start is None or (name == "gap" and argv[1:2] != ["add"]):
+        return argv
+    head, opts, free, i = argv[:start], [], [], start
+    while i < len(argv):
+        if argv[i] in VALUE_OPTIONS and i + 1 < len(argv):
+            opts += argv[i:i + 2]
+            i += 2
+            continue
+        if argv[i] in FLAG_OPTIONS:
+            opts.append(argv[i])
+        else:
+            free.append(argv[i])
+        i += 1
+    if not free:
+        return head + opts
+    return head + opts + [_Text(f) for f in (free if name == "edit" else [" ".join(free)])]
+
+
+def split_free(argv):
+    """-> (the command's words, IDs and options; its free texts, a list of strings)."""
+    got = _summary(argv)
+    return [w for w in got if not isinstance(w, _Text)], [str(w) for w in got if isinstance(w, _Text)]
+
+
+def log_args(argv):
+    """The run log's record of a `factory board` command: its words, IDs and options, each free text replaced by its
+    word count (the second review of #43: a question, a note or a line of the vault's is no run log's)."""
+    return ["<%d words>" % len(w.split()) if isinstance(w, _Text) else w for w in _summary(argv)]
+
+
+def check_text(argv, cap):
+    """Refuse a free-text field past board.text_words words."""
+    for f in split_free(argv)[1]:
+        words = len(f.split())
+        if words > cap:
+            raise Refused("%s: the text is %d words, over board.text_words (%d): say it in fewer, or put the detail in a "
+                          "letter and name the letter here" % (command_name(argv), words, cap))
+
+
 def caller(config, cwd=None, env=None):
-    """-> (who, type): the agent whose folder the command runs in, or ("owner", None) in the owner's own shell. A session
-    (CLAUDECODE set) in no agent's folder is refused."""
+    """-> (who, type): the agent the session is (fleetlib.session_agent, the fence's own notion: its project directory,
+    else the folder the command runs in, also_dirs included), or ("owner", None) in the owner's own shell. A session
+    (CLAUDECODE set) that is none of the agents is refused."""
+    import fleetlib
     env = os.environ if env is None else env
     if "CLAUDECODE" not in env:
+        why = fleetlib.owner_shell_refusal()       # the second review of #43: a Claude Code process above is no owner
+        if why:
+            raise Refused(why)
         return "owner", None
-    here = os.path.realpath(cwd or os.getcwd())
-    best = None
-    for stem, a in config.agents.items():
-        d = os.path.realpath(config.at_root(a["dir"]))
-        if (here == d or here.startswith(d + os.sep)) and (best is None or len(d) > len(best[1])):
-            best = (stem, d)
-    if best is None:
-        raise Refused("this session is none of this factory's agents: `factory board` writes from an agent's own folder, "
-                      "or from the owner's shell")
-    return best[0], config.agents[best[0]]["type"]
+    stem, kind = fleetlib.session_agent(config, cwd=cwd, env=env)
+    if stem is None:
+        raise Refused("this session is none of this factory's agents: `factory board` writes from an agent's own folder "
+                      "(its dir or also_dirs), or from the owner's shell")
+    return stem, kind
 
 
 def may_run(config, kind, name):
@@ -1527,6 +1665,7 @@ def run(argv, config, who, now, out=print):
     if not exists(vault):
         raise Refused("the vault has no board record yet: `factory apply kit` converts it")
     name, a = command_name(argv), list(argv)
+    check_text(a, config.board["text_words"])
     if name == "show" and len(a) == 2:
         out(show(load(vault), a[1]))
     elif name == "jobs" and len(a) == 2 and (config.agents.get(a[1]) or {}).get("type") == "orchestrator":
@@ -1549,6 +1688,7 @@ def run(argv, config, who, now, out=print):
                 raise Refused("set: each change is field=value, like rank=3 or waits_for=[\"[[clock-t1]]\"]")
             k, v = pair.split("=", 1)
             fields[k.strip()] = _value(v)
+        check_set(load(vault), a[1], fields, who)
         if who != "owner" and "state" in fields:
             ready_gate(config, a[1], fields["state"])
         change(vault, a[1], fields, who, now)
@@ -1661,6 +1801,45 @@ def run(argv, config, who, now, out=print):
         raise Refused(USAGE)
 
 
+SET_ELSEWHERE = {                    # the second review of #43: what moves each other part, named in `set`'s refusal
+    "orders": "an order's status moves by `factory board pick`, `done`, `stuck`, `ask`, `run`, `wait`, `factory board "
+              "rule` and the owner's `free`; its agent, `after` and `covers` are set once, by `factory board add order`",
+    "phases": "a phase moves by the owner's `factory board sign <phase> open|close`",
+    "questions": "a question is answered by `factory board answer <q-n> \"<answer>\"`",
+    "runs": "a run request's result is recorded by `factory board result <R-n> \"<result>\"`",
+    "gaps": "a gap closes by `factory board gap close <gap-n>`",
+}
+KIT_FIELDS = {                       # a task's fields the kit keeps as the work moves; the owner may set them
+    "state": "the kit moves a task's state from its orders (only `planned` to `open` is the vault's, through the "
+             "readiness gate, and its own chores' states)",
+    "orders": "a task's orders are the kit's: `factory board add order` (the orchestrator's) adds one",
+    "holds": "a task's holds are the kit's: it holds an order on a question or a run request (`ask`, `run`, `wait`)",
+    "log": "a task's log is the kit's: its lines are written as the work moves",
+}
+
+
+def check_set(rec, nid, fields, who):
+    """`set` takes a goal or a task, and from anyone but the owner none of a task's kit fields (the second review of
+    #43): each refusal names what moves it instead."""
+    kind, item = rec.find(nid)
+    if item is None:
+        raise Refused("%s is no part of the board: `factory board show <id>` names what is" % nid)
+    if kind not in ("goals", "tasks"):
+        names = {"orders": "work order", "phases": "phase", "questions": "question", "runs": "run request", "gaps": "gap"}
+        raise Refused("set: %s is a %s; `set` names fields of a goal or a task only: %s" % (
+            nid, names.get(kind, kind), SET_ELSEWHERE.get(kind, "nothing sets it")))
+    if who == "owner" or kind != "tasks":
+        return
+    front = item["front"]
+    chore = front.get("component") == "vault" and fields.get("component", "vault") == "vault"
+    for key in sorted(fields):
+        if key not in KIT_FIELDS or chore:
+            continue
+        if key == "state" and fields[key] == "open" and front.get("state") in (None, "planned"):
+            continue
+        raise Refused("set: %s's `%s` is not the %s's to set: %s" % (nid, key, who, KIT_FIELDS[key]))
+
+
 def issue_order(config, task, agent, now, who, after=(), covers=(), text=None):
     """`factory board add order`: the work order the floor moves (floor.issue: its number, its stage `issued`), then
     what it comes after and the requirements it covers, checked as add_order checks them. -> its number."""
@@ -1676,7 +1855,8 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None):
         raise Refused("covers: %s not among %s's requirements (%s)" % (", ".join(missing), task, ", ".join(sorted(reqs))))
     two = config.board.get("tests_and_code", "two") == "two"
     said = {"text": " ".join(text.split())} if (text or "").strip() else {}
-    try:
+    try:     # what it comes after goes in with it (extra), before its status is first worked out (the second
+             # review of #43)
         if two:                      # v19.2 (K4): tests, then code, the second linked after the first
             tests = floor.issue(config, task, agent, now, extra=dict(said, kind="tests", after=list(after),
                                                                      covers=list(covers)))
@@ -1792,11 +1972,12 @@ def floor_orders(vault):
     """{number: the floor's order} from the record: the record's order with the floor's names for id and agent."""
     out = {}
     top = os.path.join(record_dir(vault), "orders")
-    for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
-        if name.endswith(".json"):
-            o = _read_json(os.path.join(top, name), os.path.join(RECORD, "orders", name))
-            if "stage" in o:                  # v19.2: a board-only order (a mail order) is not the floor's
-                out[o["id"]] = dict(o, number=o["id"], trade=o.get("agent"))
+    with _shared(vault):
+        for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
+            if name.endswith(".json"):
+                o = _read_json(os.path.join(top, name), os.path.join(RECORD, "orders", name))
+                if "stage" in o:              # v19.2: a board-only order (a mail order) is not the floor's
+                    out[o["id"]] = dict(o, number=o["id"], trade=o.get("agent"))
     return out
 
 
@@ -1866,8 +2047,9 @@ def sync_order(rec, o, now):
     if want == "withdrawn":
         o["status"], o["since"] = "withdrawn", now
         return made
-    if (o.get("held") and want in ("picked", "open")) or (want == "open" and unresolved(rec, o)):
-        want = "held"                     # a hold, or (v19.2) an order it comes after not done yet
+    if (o.get("held") or unresolved(rec, o) or o["status"] == "held") and want in ("picked", "open"):
+        want = "held"                     # a hold, what it comes after or its links (#43's second review); and v19.2:
+                                          # a held order is freed only by the loop's pass (settle), which tells its agent
     route = _path(o["status"], want)
     if route is None:                     # no move of the table leads there: say so in the order, never guess
         o.setdefault("moves", []).append({"to": want, "at": now, "by": "kit", "refused": "no move from %s" % o["status"]})
