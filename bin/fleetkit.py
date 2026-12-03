@@ -1115,6 +1115,11 @@ def apply_release(argv, ctx, config):
     # a change already in place needs no window: a factory made at this release holds them all, millwright or not
     in_place = [c for c in changes if read_back(c, will.get(c["path"])) is None]
     changes = [c for c in changes if read_back(c, will.get(c["path"])) is not None]
+    # v19.3 (K10): a factory with no planner's folder gets one at the install, as `factory new` makes an agent: its
+    # files are the kit's to write then, never the window's
+    new_agents = planner_to_make(config, releases)
+    if new_agents:
+        changes = [c for c in changes if c["agent"] not in new_agents]
     hand_files = {s["path"] for s in kept}
     stuck = [c for c in changes if c["path"] in hand_files]            # held by a hand edit: never the millwright's
     # the review of #34 (item 1): a check that still fails on a file the kit itself writes is the kit's own defect
@@ -1259,8 +1264,17 @@ def apply_release(argv, ctx, config):
             rec = board.load(config.vault_dir) if plan.get("already") else plan["record"]
             for line in board.done_before_lines(*board.done_before_plan(rec)):
                 print("  " + line)
+        if "v19.3" in releases:              # v19.3 (K10): what the planner takes over, as the plan says
+            import plannerinstall
+            rec = board.load(config.vault_dir) if plan.get("already") else plan["record"]
+            for line in plannerinstall.plan_lines(config, plannerinstall.found_in(config, rec)):
+                print("  " + line)
     except (board.Unreadable, board.Refused) as problem:
         lib().refuse(str(problem))
+    for stem, steps in new_agents.items():
+        print("  the %s's folder, made as `factory new` makes an agent (%s):" % (config.agents[stem]["type"], stem))
+        for label, _, _ in steps:
+            print("    " + label)
     if not board.exists(config.vault_dir):
         up = conversion_blocked(config)
         if up:
@@ -1373,6 +1387,21 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("finishing the orders of tasks done before the conversion failed (%s: %s); run kit %s "
                                "again" % (type(problem).__name__, problem, release))
+    for stem, steps in new_agents.items():   # v19.3 (K10): the planner's folder, then each step read back
+        for label, do, _ in steps:
+            do()
+            print("%s: %s" % (stem, label.strip()))
+        for label, _, check in steps:
+            problem = check()
+            if problem:
+                raise lib().Failed("the %s's folder: %s: %s; run kit %s again" % (stem, label.strip(), problem, release))
+    if "v19.3" in releases and board.exists(config.vault_dir):    # v19.3 (K10), as the plan said
+        try:
+            import plannerinstall
+            plannerinstall.apply(config, time.time())
+        except Exception as problem:
+            raise lib().Failed("handing the planner its gaps and first jobs failed (%s: %s); run kit %s again"
+                               % (type(problem).__name__, problem, release))
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))
@@ -1390,6 +1419,20 @@ def apply_release(argv, ctx, config):
         verify([], ctx, config)
         if closes:
             hand_closes(config, millwright, release, closes)
+
+
+def planner_to_make(config, releases):
+    """v19.3 (K10): {stem: the steps `factory new` takes} for the planner when the install brings it and its folder has
+    no CLAUDE.md (a factory whose file names no planner gets the kit's default, factory_config.CORE); else {}."""
+    stem = getattr(config, "planner", None)
+    if "v19.3" not in releases or not stem:
+        return {}
+    a = config.agents[stem]
+    directory = config.at_root(a["dir"])
+    if os.path.exists(os.path.join(directory, "CLAUDE.md")):
+        return {}
+    import fleetagent
+    return {stem: fleetagent.plan_new(config, "planner", stem, directory, False, a["model"], a["context"])}
 
 
 def window_wrong(config, stem, entry):

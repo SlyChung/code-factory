@@ -10,6 +10,12 @@
     ],
     "allow": [
       "Edit(/{{correspondence}}/**)",
+      "Agent(spec-reader)",
+      "Agent(second-reader)",
+      "Agent(diff-reader)",
+      "Agent(task-drafter)",
+      "Agent(code-scout)",
+      "Agent(order-writer)",
       "{{allow}}"
     ],
     "deny": [
@@ -22,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 {{hooks}}/compact_keep/keep.py orchestrator",
+            "command": "python3 {{hooks}}/compact_keep/keep.py planner",
             "timeout": 10
           }
         ]

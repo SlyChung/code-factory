@@ -136,11 +136,11 @@ def running_requests(config, stem):
     return out
 
 
-COVERED = ("trade", "vault", "orchestrator", "inspector")     # v17.8 (K2): the millwright is never restarted fresh
+COVERED = ("trade", "vault", "inspector")     # v17.8 (K2): the millwright is never restarted fresh; v19.3: nor the planner
 
 
 def agents(config):
-    """fresh.agents, else every trade, the vault, the orchestrator and the inspector (v17.8, K2), in factory.toml's
+    """fresh.agents, else every trade, the vault and the inspector (v17.8, K2; v19.3: the planner never), in factory.toml's
     order."""
     named = config.fresh.get("agents")
     if named is not None:

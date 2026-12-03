@@ -3,7 +3,9 @@
   order_of(agent)   the order the agent has picked in the record now, or None: the history store asks it as each token
                     arrives, so a token after the form (the order reported, held or stuck) is no order's
   info()            {order: {agent, type, picked, ended, how}} from the record's log: the first pick, the last ending
-                    after it and what that ending was (done, held, stuck or denied); ended None while it is worked
+                    after it and what that ending was (done, held, stuck or denied); ended None while it is worked.
+                    v19.3 (K1): a planner's job the same way, from the kit's start and stop lines (how: filed, nothing
+                    filed, down)
 
 Counts, names, ids and times only: the record's notes, questions and reports are never read here. With no record (a
 vault not converted) both answer nothing, and no order row is written.
@@ -38,6 +40,12 @@ class OrderCosts:
             for o in b.load_cached(self.vault).orders.values():
                 if o.get("agent") == agent and o.get("status") == "picked":
                     return o["id"]
+            if self.types.get(agent) == "planner":      # v19.3 (K1): the job the kit started it for, until stopped
+                last = None
+                for e in b.log_entries(self.vault):
+                    if e.get("kind") == "job" and e.get("agent") == agent:
+                        last = e
+                return last["id"] if last and last.get("what") == "start" else None
         except Exception:
             return None
         return None
@@ -67,4 +75,11 @@ class OrderCosts:
                 if what == "rule confirm" and (e.get("fields") or {}).get("status") == "picked":
                     continue                                    # tests accepted, code next: worked on
                 r["ended"], r["how"] = t, ENDINGS[what]
+        for e in sorted((e for e in entries if e.get("kind") == "job"), key=lambda e: e.get("t") or 0):
+            r = out.setdefault(e.get("id"), {"agent": e.get("agent"), "type": self.types.get(e.get("agent")),
+                                             "picked": None, "ended": None, "how": None})    # v19.3 (K1): a planner's job
+            if e.get("what") == "start":
+                r["picked"], r["ended"], r["how"] = r["picked"] or e.get("t"), None, None
+            elif e.get("what") == "stop":
+                r["ended"], r["how"] = e.get("t"), (e.get("fields") or {}).get("how") or "filed"
         return out

@@ -154,7 +154,7 @@ def run(command, argv, prog=None):
     if command in ("order", "floor"):     # v18.2 (K1): work-order numbers, the orchestrator's; a move by hand, the owner's
         import floor
         return fleetagent.main(prog or "factory " + command, floor.order_body if command == "order" else floor.floor_body, argv,
-                               agents_run_it=("orchestrator",) if command == "order" else False)   # the review of #42
+                               agents_run_it=("planner",) if command == "order" else False)   # the review of #42; v19.3
     if command == "board":               # v19.1 (K3): the board's record, one command a change; agents run it in their sessions
         import board
         return fleetagent.main(prog or "factory board", board.board_body, argv, agents_run_it=True,

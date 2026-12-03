@@ -1,0 +1,27 @@
+---
+name: write-a-tasks-orders
+description: The table each requirement goes through, and how an order is filed. Use for an orders job or a stuck job.
+---
+
+<!-- Rendered from method/planning.md by bin/kitskills.py: edit the page, never this file. -->
+
+## Writing a task's orders
+
+**Have `code-scout` read where the task lands in the code, then take each requirement through the table, in order:**
+
+| Question | Yes | No |
+| --- | --- | --- |
+| Already true in the code? | no order: record it against the requirement, with where it is true | next |
+| Can it be tested as written? | next | a `work order` gap for the vault |
+| Does it touch more than one trade? | one piece for each trade | one piece |
+| Does a piece need another order's result? | linked after that order | a free order |
+
+- **Each piece is a tests order and a code order:** `factory board add order <task> <trade> --covers <requirements>
+  --after <wo>,... --text "<what you found>"` writes both, the code order after the tests order.
+- **What you found in the code goes in the order's `--text`,** within `board.text_words`, where its agent reads it at
+  the pick. **Never in a letter.**
+- **Every requirement of the task is covered by exactly one order, or recorded as already true.** The kit's coverage
+  rows on the unplanned board name one that is not, and an order that covers none.
+- **A budget:** where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
+  over it is a line on Health; nothing is refused or stopped.
+- **`order-writer` drafts; you check each draft against the table before you file it.**

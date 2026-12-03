@@ -47,6 +47,7 @@ below and no other way:
 | reported | stuck | denied once more than `board.denials_before_stuck` (1: the second denial), counted since the owner last freed it: the owner's (A1) | `rule` |
 | picked | stuck | the stuck form is filed: nothing can be named | `stuck` |
 | stuck | open | the owner frees it | `free` |
+| stuck | withdrawn | stuck by denials, replaced by an order of the same task, the two linked (v19.3) | `withdraw` |
 | open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |
 | picked | done | the same, once picked | the kit |
 
@@ -93,14 +94,16 @@ change alone; reading is a command too.
 | Command | What it does | Whose (`board.may`, by agent type) |
 | --- | --- | --- |
 | `jobs <agent>`, `show <id>` | read | anyone's |
-| `add goal <id> "<title>" [--phase <n>]` | a goal | the vault |
-| `add task <id> <goal> "<title>" [--component <repo>] [--rank <n>] [--chore]` | a task | the vault |
-| `add requirement <task or goal> "<sentence>" [--run-owner]` | a requirement, `<owner>-r<n>` | the vault |
-| `set <id> <field>=<value> ...` | named fields of a goal or task | the vault |
-| `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `reviewed::`, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault |
+| `add goal <id> "<title>" [--phase <n>]` | a goal | the planner (v19.3) |
+| `add task <id> <goal> "<title>" [--component <repo>] [--rank <n>] [--chore]` | a task | the planner |
+| `add requirement <task or goal> "<sentence>" [--run-owner] [--spec <id>]` | a requirement, `<owner>-r<n>`, with `spec:: ^<id>` under it | the planner |
+| `set <id> <field>=<value> ...` | named fields of a goal or task | the vault and the planner |
+| `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `reviewed::`, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault and the planner |
 | `priority <task> <n>` | a task's rank | the vault |
-| `gap add <phase> <level> "<what is missing>" [--holds <id>,...]`, `gap close <gap-n>` | a gap | the vault |
-| `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...]` | a work order, numbered by the kit | the orchestrator |
+| `gap add <phase> <level> "<what is missing>" [--holds <id>,...]`, `gap close <gap-n>` | a gap | the vault and the planner |
+| `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...] [--text "<text>"]` | a work order, numbered by the kit | the planner |
+| `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
+| `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, replaced | the planner |
 | `rule <wo> confirm` or `rule <wo> deny "<notes>"` | the ruling on a reported order | the inspector |
 | `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the agent the order is for: each type its own forms |
 | `answer <q-n> "<answer>"` | a question put to the vault | the vault |

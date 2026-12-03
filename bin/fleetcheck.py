@@ -1259,11 +1259,14 @@ def check_mail(config):
     """v17.3 (K4): the mail folder's folders nobody owns. -> [(rule, line)]: mail.old-name for an agent's old name (its
     aliases, the millwright's stem) still holding letters at its top, with the count; mail.unknown for a folder that is no
     agent's mailbox, no design session's (mail.design_sessions), not the owner's and not one the kit makes (issues, the
-    run queue, the broadcast folder, the retired folder). Names only; hidden folders and files are left out."""
+    run queue, the broadcast folder, the retired folder), nor a retired agent's or its old names' (v19.3). Names only;
+    hidden folders and files are left out."""
     import fnmatch
     import mailclosed
     known = {config.mailbox(s) for s in config.agents} | {config.owner_mailbox, "issues", config.layout["runs"],
                                                           config.layout["broadcast"], config.layout["frozen"]}
+    for stem, a in (getattr(config, "retired", None) or {}).items():   # v19.3 (K10): a retired agent's folders stay
+        known |= {stem} | set(a.get("aliases") or [])
     sessions = list(config.mail.get("design_sessions", ["claude_*"]) or [])     # the documented default
     old = config.old_names()
     out = []

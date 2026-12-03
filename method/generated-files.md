@@ -31,7 +31,7 @@ by the header in the header's order; JSON with no spaces, no ASCII escaping, UTF
 
 ## How it travels
 
-**The orchestrator makes the file while it writes the order;** an order whose task names a marked table has a
+**The planner makes the file while it writes the order;** an order whose task names a marked table has a
 package: its cover letter, asking `awareness, no action`, lists each file's `source_` fields. **It travels with the
 tests order, once.** Each consuming
 task's order carries its own copy, made at the commit current then. **Nobody writes one by hand;** no hook sees who
@@ -47,7 +47,7 @@ install** outside every agent's lanes, in `<tools_dir>/fleet/generated-files.jso
 **An installed file is closed to every agent:** the fence refuses an edit, an overwrite, a move and a delete, by any
 tool. **A change is a letter to the vault.** The one way to replace the file is `factory
 table install` with a newer file that verifies. The fence does not see **git's own writes** (a checkout, a
-merge); a file that looks wrong is a question to the orchestrator. The owner removes one.
+merge); a file that looks wrong is a question to the vault. The owner removes one.
 
 ## Checking it
 

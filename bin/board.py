@@ -683,13 +683,14 @@ def _convert(vault, now, orders, who, extra):
 
 # ---------------------------------------------------------------- K2: an order's status, from its links
 
-STATUSES = ("new", "held", "open", "picked", "reported", "done", "stuck")
+STATUSES = ("new", "held", "open", "picked", "reported", "done", "stuck", "withdrawn")
 MOVES = {                                   # (from, to): what moves it; no other move is taken
     ("new", "held"): "the kit", ("new", "open"): "the kit", ("open", "picked"): "pick",
     ("picked", "held"): "ask, run or wait", ("held", "open"): "the kit", ("picked", "reported"): "done",
     ("reported", "done"): "rule", ("reported", "picked"): "rule", ("picked", "stuck"): "stuck",
     ("reported", "stuck"): "rule",          # v19.2's addendum (A1): the second denial
     ("stuck", "open"): "free",
+    ("stuck", "withdrawn"): "withdraw: the planner's, an order stuck by denials, with its replacement",     # v19.3 (K4)
     ("reported", "open"): "rule, denied after the reporter's session was cleared past the verdict wait",   # v19.2 (K5)
     ("open", "done"): "the kit: a mail order's letter filed",                                              # v19.2 (K7)
     ("picked", "done"): "the kit: a mail order's letter filed",
@@ -839,7 +840,10 @@ def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), 
 
 
 def pick(vault, oid, who, now):
-    _order_change(vault, oid, who, now, "pick", lambda rec, o: _move(o, "picked", "pick", now))
+    def apply(rec, o):
+        _move(o, "picked", "pick", now)
+        o.setdefault("picked_at", now)          # v19.3 (K1): picked once, so the task after it nears opening
+    _order_change(vault, oid, who, now, "pick", apply)
 
 
 def _link(vault, oid, who, now, what, kind, nid, make=None, where=None):
@@ -1020,6 +1024,7 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             denied = sum(1 for r in (o.get("rulings") or [])[o.get("denials_from", 0):] if r.get("verdict") == "deny")
             if denied >= denials_before_stuck:  # v19.2's addendum (A1): past the setting, the order is stuck, the owner's
                 _move(o, "stuck", "rule", now)
+                o["stuck_by"] = "denials"       # v19.3 (K4): a job on the planner's list, which writes its replacement
                 o["stuck"] = "denied %s: %s" % ("twice" if denied == 1 else "%d times" % (denied + 1), notes.strip())
             else:
                 _move(o, "open" if reopen else "picked", "rule", now)   # reopen: its session was cleared (K5)
@@ -1049,10 +1054,49 @@ def stuck(vault, oid, why, who, now, where=None):
         if not (why or "").strip():
             raise Refused("stuck: say what was tried")
         _move(o, "stuck", "stuck", now)
-        o["stuck"] = why.strip()
+        o["stuck"], o["stuck_by"] = why.strip(), "form"     # v19.3 (K4): the owner's, not the planner's
         if where:
             o["where"] = where.strip()
     _order_change(vault, oid, who, now, "stuck", apply)
+
+
+def withdraw(vault, oid, replaced_by, who, now):
+    """v19.3 (K4): the planner withdraws an order stuck by denials, once it has written its replacement: an order of the
+    same task. The two link both ways; the stuck one leaves the planner's list and the owner's."""
+    def apply(rec, o):
+        if o["status"] != "stuck":
+            raise Refused("withdraw: %s is %s: only an order stuck by denials is withdrawn" % (oid, o["status"]))
+        if o.get("stuck_by") == "form" or ("stuck_by" not in o and not str(o.get("stuck") or "").startswith("denied ")):
+            raise Refused("withdraw: %s was stuck by the stuck form, which stays the owner's (`factory board free`)" % oid)
+        new = rec.orders.get(replaced_by)
+        if new is None or new.get("task") != o.get("task") or replaced_by == oid:
+            raise Refused("withdraw: --replaced-by names a new order of %s, not %r" % (o.get("task"), replaced_by))
+        _move(o, "withdrawn", "withdraw", now)
+        o["replaced_by"] = replaced_by
+        new = json.loads(json.dumps(new))
+        new["replaces"] = oid
+        return [("orders", new)]
+    _order_change(vault, oid, who, now, "withdraw", apply)
+
+
+def met(vault, rid, where, who, now):
+    """v19.3 (K4): a requirement the code already meets: no order; `met:: <where>` under it on its task."""
+    where = " ".join((where or "").split())
+    if not where:
+        raise Refused("met: --where says where the code meets it (a path, a line, a test)")
+    with locked(vault):
+        rec = load(vault)
+        owner = rid.rsplit("-r", 1)[0] if re.search(r"-r[0-9]+$", rid or "") else None
+        kind, item = rec.find(owner) if owner else (None, None)
+        if kind not in ("tasks", "goals") or rid not in {r["id"] for r in requirements(item)}:
+            raise Refused("met: %s is no requirement of the board" % rid)
+        item = json.loads(json.dumps(item))
+        for b in item["body"]:
+            for r in b.get("requirements") or []:
+                if r.get("id") == rid:
+                    r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")] + [
+                        "  met:: " + where]
+        _save(vault, rec, kind, item, who, now, "met", {"requirement": rid})
 
 
 def free(vault, oid, who, now):
@@ -1316,11 +1360,17 @@ def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind=
     return add(vault, "tasks", _note_item("tasks", tid, front, title), who, now)
 
 
-def add_requirement(vault, owner_id, sentence, who, now, run_owner=False):
-    """A requirement of a task or goal: one testable sentence, `<owner>-r<n>`. -> its ID."""
+SPEC_ID_RE = re.compile(r"^\^?([a-z0-9][a-z0-9-]*-r[0-9]+)$")
+
+
+def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=None):
+    """A requirement of a task or goal: one testable sentence, `<owner>-r<n>`. v19.3 (K2): spec, the spec requirement it
+    is word for word, `spec:: ^<id>` under it. -> its ID."""
     sentence = " ".join((sentence or "").split())
     if not sentence or "^" in sentence:
         raise Refused("add requirement: one testable sentence, without ^")
+    if spec is not None and not SPEC_ID_RE.match(spec.strip()):
+        raise Refused("add requirement: --spec names the spec requirement's block ID, ^<section>-r<n>, not %r" % spec)
     with locked(vault):
         rec = load(vault)
         kind, item = rec.find(owner_id)
@@ -1329,7 +1379,8 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False):
         item = json.loads(json.dumps(item))
         used = [int(r["id"].rsplit("-r", 1)[1]) for r in requirements(item) if re.search(r"-r[0-9]+$", r["id"])]
         rid = "%s-r%d" % (owner_id, max([0] + used) + 1)
-        entry = {"id": rid, "text": sentence, "lines": ["  run:: owner"] if run_owner else []}
+        entry = {"id": rid, "text": sentence, "lines": (["  run:: owner"] if run_owner else []) + (
+            ["  spec:: ^" + SPEC_ID_RE.match(spec.strip()).group(1)] if spec is not None else [])}
         block = next((b for b in item["body"] if "requirements" in b), None)
         if block is None:
             item["body"].insert(len(item["body"]) - 1 if item["body"] and "text" in item["body"][-1] else len(item["body"]),
@@ -1435,6 +1486,15 @@ def gap(vault, args, who, now):
                                            "missing": args[3], "holds": _names(holds), "closed": None}, who, now)["id"]
 
 
+def job_log(vault, what, job, agent, now, how=None):
+    """v19.3 (K1): the kit starts or stops the planner for a job: one line in the record's log, so a session's cost is
+    recorded against its job as an order's is."""
+    with locked(vault):
+        rel, text = _log_line(vault, now, {"what": what, "kind": "job", "id": job, "agent": agent, "who": "kit",
+                                           "fields": {"how": how} if how else {}})
+        write_files(vault, {rel: text}, "board: %s %s (%s)" % (what, job, agent))
+
+
 def idle(vault, agent, who, now):
     """An agent says it is idle: one line in the record's log."""
     with locked(vault):          # the log read under the lock (the second review of #43): no change's line is lost
@@ -1447,7 +1507,7 @@ def idle(vault, agent, who, now):
 USAGE = """usage: factory board <command> ...      (method/board.md)
   read      jobs <agent> | show <id>
   vault     add goal <id> "<title>" [--phase <n>] | add task <id> <goal> "<title>" [--component <repo>] [--rank <n>]
-            [--chore] | add requirement <task|goal> "<sentence>" [--run-owner] | set <id> <field>=<value> ... |
+            [--chore] | add requirement <task|goal> "<sentence>" [--run-owner] [--spec <id>] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> <level> "<what is missing>" [--holds <id>,...] | gap close <gap-n>
   orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--text "<the order's text>"]
   status    pick <wo> | done <wo> <commit> [<requirement>=<test> ...] | stuck <wo> "<what was tried>" |
@@ -1668,15 +1728,18 @@ def run(argv, config, who, now, out=print):
     check_text(a, config.board["text_words"])
     if name == "show" and len(a) == 2:
         out(show(load(vault), a[1]))
-    elif name == "jobs" and len(a) == 2 and (config.agents.get(a[1]) or {}).get("type") == "orchestrator":
-        import floor                               # v19.2 (K9): the tasks it has to write orders for
-        rec, found = load(vault), floor.orchestrator_jobs(config)
-        for n, t in enumerate(found, 1):
-            rank = _rank(rec, t)
-            out("%d. %s · %s · rank %s · no orders yet" % (n, t, ((rec.tasks.get(t) or {}).get("front") or {}).get("state"),
-                                                           rank if rank < 10 ** 9 else "-"))
+    elif name == "jobs" and len(a) == 2 and (config.agents.get(a[1]) or {}).get("type") == "planner":
+        import floor                               # v19.3 (K1): spec changes, stuck orders, tasks nearing opening
+        found = floor.planner_jobs(config)
+        for n, j in enumerate(found, 1):
+            out("%d. %s · %s" % (n, j["id"], {
+                "spec": lambda: "the spec changed: %s%s" % (", ".join(j["names"]) or "-", "; moved: " + ", ".join(
+                    j["moved"]) if j["moved"] else ""),
+                "phase": lambda: "phase %s, not yet open, has no goals: plan it" % j["phase"],     # K10's first jobs
+                "stuck": lambda: "%s of %s stuck by denials: write its replacement" % (j["order"], j["task"]),
+                "orders": lambda: "%s nears opening with no work orders" % j["task"]}[j["kind"]]()))
         if not found:
-            out("%s: no tasks to write orders for" % a[1])
+            out("%s: no jobs" % a[1])
     elif name == "jobs" and len(a) == 2:
         rules = (config.agents.get(a[1]) or {}).get("type") == "inspector"
         for line in job_lines(load(vault), a[1], rules=rules):
@@ -1712,7 +1775,9 @@ def run(argv, config, who, now, out=print):
         out("%s added by %s" % (a[2], who))
     elif name == "add requirement" and len(a) >= 4:
         a, run_owner = _option(a, "--run-owner", flag=True)
-        out("%s added by %s" % (add_requirement(vault, a[2], " ".join(a[3:]), who, now, run_owner=run_owner), who))
+        a, spec = _option(a, "--spec")
+        out("%s added by %s" % (add_requirement(vault, a[2], " ".join(a[3:]), who, now, run_owner=run_owner,
+                                                spec=spec), who))
     elif name == "add order" and len(a) >= 4:
         a, after = _option(a, "--after")
         a, covers = _option(a, "--covers")
@@ -1781,6 +1846,18 @@ def run(argv, config, who, now, out=print):
     elif name == "sign" and len(a) == 3:
         sign(vault, a[1], a[2], who, now)
         out("%s: %s, signed by %s" % (a[1], a[2], who))
+    elif name == "withdraw" and len(a) >= 2:
+        a, by = _option(a, "--replaced-by")
+        if len(a) != 2 or not by:
+            raise Refused("usage: factory board withdraw <wo> --replaced-by <wo>")
+        withdraw(vault, a[1], by, who, now)
+        out("%s withdrawn, replaced by %s (%s)" % (a[1], by, who))
+    elif name == "met" and len(a) >= 2:
+        a, where = _option(a, "--where")
+        if len(a) != 2:
+            raise Refused('usage: factory board met <requirement> --where "<where the code meets it>"')
+        met(vault, a[1], where, who, now)
+        out("%s met: %s (%s)" % (a[1], where, who))
     elif name == "free" and len(a) == 2:
         free(vault, a[1], who, now)
         out("%s freed by %s" % (a[1], who))
