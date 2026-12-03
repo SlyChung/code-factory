@@ -104,8 +104,39 @@ disagreement, and tasks finished before the conversion keep the state they were 
 disagreements as a count that opens** ("the board: N tasks whose kept state and orders disagree"), never a list on the
 page. The worked-out state takes over in v19.2.
 
+### The owner's second review of #43, each red first
+
+- **Only a writer recovers a half-written change,** under the lock; a change that reached git is kept, never undone.
+  Readers take the lock shared and never repair.
+- **`factory board set` takes a goal or a task,** and refuses an order, a phase, a question or a gap by naming the
+  command for it; the kit's fields (state, orders, holds, the log) are the owner's alone, except planned → open and the
+  vault's own chores.
+- **An owner's command refuses a caller with Claude Code among its parents,** read from `/proc` (or `ps`), failing
+  closed when the process cannot be read: a script, `env -i` or a cleared environment no longer lets an agent's
+  session run one. The owner's own terminal works as before.
+- **The fence reads the owner-shell spellings by command:** quotes, backslashes and line continuations normalised;
+  `env -S`, `${!CLAUDE…` and the name itself refused for every agent; an environment dropped beside `factory`,
+  `factory-*` or `fleet-*`; and, for agents (`OUTSIDE_SESSION`), a tmux command that starts a process, `at`, `batch`,
+  `systemd-run`, `screen` and `crontab` other than `-l`. Reads such as `grep CLAUDECODE` pass.
+- **An order that comes after another is held on the live path,** as the board writes it, not only at settle.
+- **`ask`, `gap` and `idle` number and write in one locked section:** two at once never take one number.
+- **One function says which agent a session is,** for the fence and both commands: the project folder, then the
+  transcript, then the working folder, the deepest agent folder winning.
+- **Free text is capped at `board.text_words`,** and the run log keeps `<N words>` for it, never the text.
+- **Found on the way:** the scanner read `env - rm X` as a command named `-`, which hid the delete; it skips a bare `-`
+  now, and its pin in `hook.py` is `897ee37ded5feb67`.
+
 ### Defaults one edit can undo
 
+- **`board.text_words = 300`:** every free-text field of a board command; a longer one is refused. The run log's
+  summary (`<N words>`) and the tables that say which words are free text.
+- **Who counts as Claude Code among a command's parents:** a process whose name, argv0 or argv1 is `claude`, or whose
+  first two arguments hold `@anthropic-ai/claude-code`, of the same user (any user when the command runs as root); the
+  walk stops at a parent it cannot read, falls back to `ps`, and fails closed only when the command's own process
+  cannot be read. No terminal (tty) is required.
+- **The tmux reads an agent may run,** by exact name; `send-keys` to its own session or with no `-t`; `crontab -l`.
+- **A chore is a task whose component is `vault`** before and after the change; a held order with nothing holding it
+  and no stage goes back to open.
 - **`board.held_limit_hours = 24`;** for an order the install converts, counted from the install.
 - **`board.denial_note_words = 150`:** over it, `rule` warns and accepts.
 - **`[board.may]`:** the vault `add goal`, `add task`, `add requirement`, `set`, `edit`, `priority`, `gap`; the orchestrator
@@ -129,12 +160,17 @@ page. The worked-out state takes over in v19.2.
 
 ### What no hook enforces
 
-- **A `factory` command run with its CLAUDECODE dropped:** the fence refuses a command text that names CLAUDECODE or
-  runs `env -i`, `--ignore-environment` or `env -` (`OWNER_SHELL`, every agent type); a name assembled at run time, or
-  a program that clears its own environment before calling `factory`, is past what it reads.
+- **A `factory` command run with its CLAUDECODE dropped:** the fence refuses the spellings above (`OWNER_SHELL`), and
+  the command refuses a caller with Claude Code among its parents. Past both: a process that clears its environment
+  and leaves its parents (`setsid`, `nohup`, a double fork), `ssh localhost`, `systemctl --user` starting a unit that
+  exists, `sudo -u` to another user, and Python importing `board` and calling it directly (the fence's write rules on
+  the record stand there).
+- **`factory up`, `down`, `restart`, `status`, `envs`, `attach`, `watch`, `fresh`, `check`, `table` and `monitor`**
+  have no owner guard, as before this release.
 - **What a board command does:** the fence reads the command's name and refuses a type `[board.may]` does not name; the
   command checks the values and the readiness gate itself (a goal to `working`, a task `planned` to `open`, only while
-  `factory check vault --ready` passes). A command hidden in a script is refused as before (`UNRESOLVED`).
+  `factory check vault --ready` passes). A command hidden in a script is past the fence (it reads command text), and is
+  refused by the command itself while the script runs under an agent's session.
 
 ### What each agent will notice
 

@@ -699,8 +699,9 @@ state beside the worked-out one (A), compared only for a task with orders, shown
 - [x] K5 · The notes rendered from the record; never read back.
 - [x] K6 · The conversion in `factory apply kit`, with the factory down; the round trip proved.
 - [x] K7 · Every reader reads the record; Health's board lines.
-- [ ] Release: the CHANGELOG's v19.1 entry, `upgrades/v19.1.toml`, `[board]`, `method/board.md`, every suite as kit,
+- [x] Release: the CHANGELOG's v19.1 entry, `upgrades/v19.1.toml`, `[board]`, `method/board.md`, every suite as kit,
   the pull request.
+- [x] The owner's second review of #43: eight findings, each red first (2026-12-03).
 
 ## v19.0 · Agents run their own commands in their own sessions (found building v19.1, 2026-11-29)
 
