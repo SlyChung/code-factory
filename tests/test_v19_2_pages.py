@@ -210,6 +210,9 @@ class TheOwnersCommands(unittest.TestCase):
         text = flat("method/board.md")
         self.assertIn("An agent never runs an owner's command, by any route", text)
         self.assertLess(len(text.split()), 2000)
+        # item 3: a Claude Code process of any user among the parents refuses, so `sudo -u` alone is no longer past
+        rule = text[text.index("An agent never runs an owner's command"):]
+        self.assertNotIn("`sudo -u`", rule[:rule.index(" ## ")])
 
     def test_the_changelog_says_it_under_v19_2(self):
         log = (ROOT / "CHANGELOG.md").read_text()
@@ -217,8 +220,9 @@ class TheOwnersCommands(unittest.TestCase):
         section = v192[v192.index("### What no hook enforces"):]
         section = " ".join(section[:section.index("\n### ", 5)].split())
         self.assertIn("An agent never runs an owner's command, by any route", section)
-        for route in ("`setsid`", "`ssh localhost`", "`systemctl --user`", "`sudo -u`"):
+        for route in ("`setsid`", "`ssh localhost`", "`systemctl --user`"):
             self.assertIn(route, section)
+        self.assertIn("`sudo -u` to another user is refused by the parent check", section)
 
 
 if __name__ == "__main__":
