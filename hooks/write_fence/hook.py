@@ -786,15 +786,38 @@ class Fence:
             if i >= len(args) or args[i] != "grep":
                 return []
             args = args[i + 1:]
-            if any(a.startswith("--open-files-in-pager") or (a.startswith("-") and not a.startswith("--") and "O" in a)
-                   for a in args):
-                return []
-            return args
+            return [] if Fence.git_grep_pager(args) else args
         if c.name not in GREPS:
             return []
-        if c.name == "rg" and any(a.startswith("--pre") for a in args):
+        if c.name == "rg" and any(a == "--pre" or a.startswith("--pre=") for a in args):
             return []
         return args
+
+    @staticmethod
+    def git_grep_pager(args):
+        """Whether git grep's words run a pager (-O, or --open-files-in-pager by any prefix git accepts, the fourth
+        review of #44, finding 6). A short cluster is read letter by letter up to an option that takes a value (-e, -f,
+        -A, -B, -C, -m: the rest of the word, or the next word, is that value, never an option); `--` ends the options."""
+        valued = "efABCm"
+        i = 0
+        while i < len(args):
+            a = args[i]
+            if a == "--":
+                return False
+            if a.startswith("--"):
+                opt = a[2:].split("=", 1)[0]
+                if opt and "open-files-in-pager".startswith(opt):
+                    return True
+            elif a.startswith("-") and len(a) > 1:
+                for k, ch in enumerate(a[1:]):
+                    if ch == "O":
+                        return True
+                    if ch in valued:
+                        if k == len(a) - 2:
+                            i += 1                # its value is the next word
+                        break
+            i += 1
+        return False
 
     @staticmethod
     def env_drops(args):
