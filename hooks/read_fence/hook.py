@@ -16,7 +16,8 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   that holds one, nor runs git against the vault's repository, whose history holds every overlay. A reading command
   given a word the hook cannot resolve is refused. Otherwise its Bash is read as the write fence reads it: the paths
   the text names. A script it runs can still open an overlay; that part is a charter rule.
-- **The orchestrator, the inspector and the millwright** read everything, but one file. v17.4 (K5): **the millwright**
+- **The planner, the inspector and the millwright** read everything, but one file (v19.3: the planner in the
+  orchestrator's place). v17.4 (K5): **the millwright**
   reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no file the MCP server never
   serves (hooks/never_served.py): not by a read tool, a search of a folder that holds one, or a command naming one, and
   an unparsable command naming one is refused. Letter bodies addressed to others, and what a script it runs opens, stay
@@ -425,7 +426,7 @@ class Reader:
                 raise Refusal("OWNER_FILE", "the command names the owner's record of the monitor's devices and its text "
                               "could not be read (%s)" % problem)
             return
-        if self.kind not in ("vault", "trade"):    # v16.4: the orchestrator, the inspector, the millwright: only that file
+        if self.kind not in ("vault", "trade"):    # v16.4: the planner, the inspector, the millwright: only that file
             for access in scan.accesses:
                 literal = os.path.normpath(access.path)
                 self.judge_path(literal, os.path.realpath(literal), access.recursive or access.operation == "search",

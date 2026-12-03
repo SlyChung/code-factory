@@ -49,7 +49,7 @@ class ReadFence(unittest.TestCase):
                           ("vault/_roots/store.md", "other"), ("vault/_roots/vault.md", "the vault's"),
                           ("vault/_roots/STYLE.md", "shared, imported by overlays"), ("shop/app.py", "code"),
                           ("shop/tests/test_app.py", "tests"), ("site/index.html", "code"), ("lib/store/db.py", "code"),
-                          ("mail/vault/2026-10-29-shop-clock-t2-q.md", "a letter"), ("factory/orchestrator/notes.md", "x")):
+                          ("mail/vault/2026-10-29-shop-clock-t2-q.md", "a letter"), ("factory/planner/notes.md", "x")):
             path = self.P(rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as h:
@@ -71,7 +71,7 @@ class ReadFence(unittest.TestCase):
 
     def dir_of(self, agent):
         return {"vault": self.P("vault"), "shop": self.P("shop"), "store": self.P("lib/store"),
-                "orchestrator": self.P("factory/orchestrator"), "inspector": self.P("factory/inspector"),
+                "planner": self.P("factory/planner"), "inspector": self.P("factory/inspector"),
                 "millwright": self.P("factory")}.get(agent, self.root)
 
     def allowed(self, agent, tool, tool_input, **kw):
@@ -269,7 +269,7 @@ class TheVaultRunsTheVaultCheck(ReadFence):
 
 
 class TheVaultMakesNoGeneratedFile(ReadFence):
-    """v17.7 (K2): `factory table` is the orchestrator's, the trade's and the inspector's; the vault runs one program, the
+    """v17.7 (K2): `factory table` is the planner's, the trade's and the inspector's; the vault runs one program, the
     vault check, so every `factory table` command is refused it, by either name."""
 
     def test_v17_7_every_table_command_is_refused(self):
@@ -327,8 +327,8 @@ class ATradeReadsOnlyItsOwnOverlay(ReadFence):
 
 
 class TheRestReadEverything(ReadFence):
-    def test_orchestrator_inspector_millwright(self):
-        for agent in ("orchestrator", "inspector", "millwright"):
+    def test_planner_inspector_millwright(self):
+        for agent in ("planner", "inspector", "millwright"):
             for path in ("vault/_roots/store.md", "shop/app.py", "vault/Specs/Clock.md"):
                 with self.subTest(agent=agent, path=path):
                     self.allowed(agent, "Read", {"file_path": self.P(path)})
@@ -385,7 +385,7 @@ class TheOwnersDevicesFile(ReadFence):
     """v16.4: the monitor's remembered devices, <tools_dir>/monitor/devices.json, are the owner's: no agent reads them,
     by any read tool or a command that names them, nor searches a folder that holds them."""
 
-    AGENTS = ("vault", "shop", "orchestrator", "inspector", "millwright")
+    AGENTS = ("vault", "shop", "planner", "inspector", "millwright")
 
     def setUp(self):
         super().setUp()
@@ -413,7 +413,7 @@ class TheOwnersDevicesFile(ReadFence):
                     self.assertEqual(code, 2, err)
 
     def test_the_rest_of_tools_dir_is_as_before(self):
-        self.allowed("orchestrator", "Read", {"file_path": self.P("_tools/fleet/registry.json")})
+        self.allowed("planner", "Read", {"file_path": self.P("_tools/fleet/registry.json")})
         self.allowed("shop", "Bash", {"command": "cat %s" % self.P("_tools/fleet/registry.json")})
 
 
@@ -421,7 +421,7 @@ class ThePermissionRecords(ReadFence):
     """v18.5 (K4): the record of permission refusals and of sessions waiting at a prompt is the owner's: no agent reads
     it, by a read tool, a search of the folder that holds it, or a command that names it."""
 
-    AGENTS = ("vault", "shop", "orchestrator", "inspector", "millwright")
+    AGENTS = ("vault", "shop", "planner", "inspector", "millwright")
 
     def setUp(self):
         super().setUp()
@@ -445,7 +445,7 @@ class TheMcpServersFiles(ReadFence):
     """v18.7 (K1.5, K3): the factory's MCP server's record of calls and its secret file, and the figures file the
     collector writes for its tools, are the owner's: no agent reads them."""
 
-    AGENTS = ("vault", "shop", "orchestrator", "inspector", "millwright")
+    AGENTS = ("vault", "shop", "planner", "inspector", "millwright")
 
     def setUp(self):
         super().setUp()
@@ -481,7 +481,7 @@ class TheHandoffNote(ReadFence):
         self.allowed("shop", "Bash", {"command": "cat %s" % self.note})
 
     def test_no_other_agent_reads_it(self):
-        for agent in ("store", "orchestrator", "inspector", "millwright", "vault"):
+        for agent in ("store", "planner", "inspector", "millwright", "vault"):
             with self.subTest(agent=agent):
                 self.refused(agent, "Read", {"file_path": self.note}, "HANDOFF")
                 code, err = self.run_hook(agent, "Bash", {"command": "cat %s" % self.note})
@@ -494,12 +494,12 @@ class TheFirstRead(ReadFence):
     the first time only, and allows the read as before; a record it cannot write changes nothing. The record is the
     owner's: no agent reads it (OWNER_FILE), and the write fence refuses every agent's write to it."""
 
-    LETTER = "2026-11-13-orchestrator-clock-t4-tests-ready.md"
+    LETTER = "2026-11-13-planner-clock-t4-tests-ready.md"
 
     def setUp(self):
         super().setUp()
         for rel in ("mail/shop/" + self.LETTER, "mail/shop/2026-11-13-store-clock-t4-a-question.md",
-                    "mail/shop/handled/2026-11-01-orchestrator-clock-t2-old.md", "mail/issues/2026-11-12-shop-the-hook.md"):
+                    "mail/shop/handled/2026-11-01-planner-clock-t2-old.md", "mail/issues/2026-11-12-shop-the-hook.md"):
             os.makedirs(os.path.dirname(self.P(rel)), exist_ok=True)
             with open(self.P(rel), "w") as h:
                 h.write("**From:** x\n")
@@ -522,11 +522,11 @@ class TheFirstRead(ReadFence):
 
     def test_another_agent_s_mailbox_is_not_recorded(self):
         self.allowed("store", "Read", {"file_path": self.P("mail/shop/" + self.LETTER)})
-        self.allowed("orchestrator", "Bash", {"command": "cat %s" % self.P("mail/shop/" + self.LETTER)})
+        self.allowed("planner", "Bash", {"command": "cat %s" % self.P("mail/shop/" + self.LETTER)})
         self.assertEqual(self.reads(), [])
 
     def test_nor_a_handled_letter(self):
-        self.allowed("shop", "Read", {"file_path": self.P("mail/shop/handled/2026-11-01-orchestrator-clock-t2-old.md")})
+        self.allowed("shop", "Read", {"file_path": self.P("mail/shop/handled/2026-11-01-planner-clock-t2-old.md")})
         self.assertEqual(self.reads(), [])
 
     def test_a_letter_read_by_cat_is_recorded(self):
@@ -549,7 +549,7 @@ class TheFirstRead(ReadFence):
 
     def test_no_agent_reads_the_record(self):
         self.allowed("shop", "Read", {"file_path": self.P("mail/shop/" + self.LETTER)})
-        for agent in ("vault", "shop", "store", "orchestrator", "inspector", "millwright"):
+        for agent in ("vault", "shop", "store", "planner", "inspector", "millwright"):
             with self.subTest(agent=agent):
                 self.refused(agent, "Read", {"file_path": self.record}, "OWNER_FILE")
                 code, err = self.run_hook(agent, "Bash", {"command": "cat %s" % self.record})
@@ -560,7 +560,7 @@ class MillwrightReadLimits(ReadFence):
     """v17.4 (K5, the owner's call; on by default): the read hook holds the millwright to its charter. It refuses a
     read, a search or a command naming anything under project.data_dir, a session transcript (~/.claude/projects/), or a
     secret by the patterns the mailroom never serves (hooks/never_served.py, one list). An unparsable command naming one
-    is refused. The refusal says what to do: report the fault as needing that read. The orchestrator and the inspector are
+    is refused. The refusal says what to do: report the fault as needing that read. The planner and the inspector are
     unchanged; `fence.millwright_read_limits = false` turns it off."""
 
     def setUp(self):
@@ -614,11 +614,11 @@ class MillwrightReadLimits(ReadFence):
                 self.assertIn("name the files you need, or search a folder that holds no secret", err)
                 self.assertNotIn("report the fault", err)
 
-    def test_the_orchestrator_and_the_inspector_unchanged(self):
+    def test_the_planner_and_the_inspector_unchanged(self):
         with open(self.toml, "a") as h:
-            h.write('\n[agents.orchestrator]\ntype = "orchestrator"\ndir = "factory/orchestrator"\n'
+            h.write('\n[agents.planner]\ntype = "planner"\ndir = "factory/planner"\n'
                     '\n[agents.inspector]\ntype = "inspector"\ndir = "factory/inspector"\n')
-        for agent in ("orchestrator", "inspector"):
+        for agent in ("planner", "inspector"):
             for path in self.three:
                 with self.subTest(agent=agent, path=path):
                     self.allowed(agent, "Read", {"file_path": path})

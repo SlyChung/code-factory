@@ -54,8 +54,8 @@ TMUX_READS = {"list-sessions", "ls", "list-windows", "lsw", "list-panes", "lsp",
 RULES = {
     "FAIL_CLOSED": "the fence could not decide (bad stdin, policy, import, or a bug): it refuses",
     "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), a skill (.claude/skills/, v17.6), the hook directory, factory.toml or the update window (the millwright excepted for what an open update window lists; v17.5: the orchestrator has no exception)",
-    "SUBAGENT_WRITES": "the read-only subagents (the scout, the vault's reader and second reader) write nothing: no Write or Edit, and no Bash command that writes; the hook input's agent_type names the subagent (v17.6)",
-    "OWN_ROOT": "the orchestrator never writes its own root, its own .claude/ or its own root page",
+    "SUBAGENT_WRITES": "the read-only subagents (the scout, the vault's reader, and the planner's six: spec-reader, second-reader, diff-reader, task-drafter, code-scout, order-writer) write nothing: no Write or Edit, and no Bash command that writes; the hook input's agent_type names the subagent (v17.6; v19.3)",
+    "OWN_ROOT": "the planner never writes its own root, its own .claude/ or its own root page",
     "OUT_OF_LANE": "an agent writes only its own repo, its own mailbox, letters into inboxes, broadcasts and working files",
     "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
     "MAILBOX_HANDLED": "nothing is written below another agent's handled/",
@@ -72,7 +72,7 @@ RULES = {
     "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
     "GENERATED": "an installed generated file (method/generated-files.md) is closed to every agent: no edit, overwrite, move or delete, by any tool; the one way to replace it is `factory table install` with a newer file that verifies; the fence knows one by the kit's record and refuses when it cannot read it (v17.7)",
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
-    "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the orchestrator's: every other agent is refused it; `factory floor` is the owner's (v18.2)",
+    "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the planner's (v19.3): every other agent is refused it; `factory floor` is the owner's (v18.2)",
     "HANDLED_MOVES": "nothing is created in a handled/ folder but by the move of a letter already in the mail folder, its name kept: a file there is trusted as a letter already judged (the third review of #35)",
     "WORKER_LANE": "under the vault, the hook input's agent_type decides what a subagent writes: the scribe the vault's pages (its shell the check and the commit of the vault's repository), the mail clerk a new letter signed as the vault and a letter's move to the vault's handled/, any other subagent of the vault nothing (v18.3)",
     "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
@@ -93,7 +93,9 @@ EMERGENCY = "an emergency"
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
 WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 WRITE_OPS = ("write", "create", "modify", "delete")
-READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader")    # v17.6: named in the hook input's agent_type
+READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in the hook input's agent_type
+                       # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
+                       "spec-reader", "diff-reader", "task-drafter", "code-scout", "order-writer")
 VAULT_WORKERS = ("scribe", "mail-clerk")                       # v18.3 (K2): the vault's two writing subagents
 WITHDRAWN = "withdrawn"      # v16.8 (K6): <runs>/withdrawn/, a requester's own waiting requests, withdrawn
 
@@ -213,9 +215,9 @@ class Fence:
         self.policy_files = {config.path, self.window_file}
         self._window = "unread"
         self.roots_dir = config.roots
-        self.orchestrator = config.orchestrator
-        self.is_orch = agent == config.orchestrator
-        self.orch_repo = config.at_root(config.agents[config.orchestrator]["dir"]) if config.orchestrator else None
+        self.orchestrator = config.planner           # v19.3 (K10): the planner in the orchestrator's place
+        self.is_orch = agent == config.planner
+        self.orch_repo = config.at_root(config.agents[config.planner]["dir"]) if config.planner else None
         # v14: the kit checkout whose bin/ holds the vault check (READY): --kit for a pinned fence, else this fence's own
         self.kit = os.path.realpath(kit) if kit else os.path.dirname(os.path.dirname(os.path.realpath(here)))
 
@@ -331,7 +333,7 @@ class Fence:
             own = (self.under(real, os.path.join(self.orch_repo, ".claude")) or real == os.path.join(self.orch_repo, "CLAUDE.md")
                    or real == own_page)
             if own:
-                raise Refusal("OWN_ROOT", "%s is the orchestrator's own root or settings; lane missed: none, this is refused even for the orchestrator" % real)
+                raise Refusal("OWN_ROOT", "%s is the planner's own root or settings; lane missed: none, this is refused even for the planner" % real)
         # 2. settings, hook, factory settings
         named = [os.path.basename(x) in SETTINGS_NAMES or any((os.sep + ".claude" + os.sep + d + os.sep) in (x + os.sep)
                                                              for d in ("agents", "skills"))     # v17.6: skills too
@@ -537,7 +539,7 @@ class Fence:
         return len(parts) >= 3 and parts[0].startswith(self.mem_slug) and parts[1] == "memory"
 
     def where_it_goes(self, real):
-        """v17.5 (K1, K2): for the orchestrator, where a change it may not write goes instead; "" for anyone else."""
+        """v17.5 (K1, K2): for the planner (v19.3), where a change it may not write goes instead; "" for anyone else."""
         if not self.is_orch:
             return ""
         name = os.path.basename(real)
@@ -720,6 +722,12 @@ class Fence:
             scan = bs.scan_command(inp["command"], self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
             raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
+        # v19.3 (K5): a `factory` command changes the factory's record whatever files it touches; reading the board is
+        # anyone's
+        for c in scan.commands:
+            if c.name == "factory" and not (c.args[:1] == ["board"] and c.args[1:2] in (["jobs"], ["show"])):
+                raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and `factory %s` changes the factory; lane "
+                              "missed: none, it reports to its parent, which runs it" % (sub, " ".join(c.args[:2])))
         # the review of #27: a write to /dev/null, /dev/stdout or /dev/stderr writes nothing, as judge() holds it
         writes = [a for a in scan.accesses if a.operation in WRITE_OPS
                   and a.path not in HARMLESS and self.resolve(a.path)[1] not in HARMLESS]
@@ -960,9 +968,9 @@ class Fence:
                 if name not in ("", "jobs", "show") and name not in allowed:
                     raise Refusal("BOARD", "`factory board %s` is not the %s's (board.may); lane missed: %s" % (
                         name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))
-        if getattr(self, "kind", None) not in (None, "orchestrator") and any(     # v18.2 (K1): the kit's numbers
+        if getattr(self, "kind", None) not in (None, "planner") and any(     # v18.2 (K1): the kit's numbers; v19.3
                 c.name == "factory" and c.args and c.args[0] == "order" for c in scan.commands):
-            raise Refusal("ORDERS", "`factory order` is the orchestrator's: it takes a work order's number from the kit; "
+            raise Refusal("ORDERS", "`factory order` is the planner's: it takes a work order's number from the kit; "
                           "lane missed: none")
         filed, filed_paths = self.filings(scan) if getattr(self, "kind", None) == "vault" else (set(), set())
         committed = self.upkeep_commit(scan) if getattr(self, "kind", None) == "millwright" else None
