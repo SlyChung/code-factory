@@ -54,7 +54,8 @@ class OneLoop(unittest.TestCase):
     def test_the_watcher_says_the_order_it_runs(self):
         with open(os.path.join(ROOT, "bin", "fleetwatch.py"), encoding="utf-8") as h:
             text = " ".join(h.read().split())          # the docstring's lines wrap
-        self.assertIn("fresh, then runs, floor, mail, open and morning; the notice batch, the stuck report and the "
+        # the second review of #44 (F1): the loop's pass after the floor pass
+        self.assertIn("fresh, then runs, floor, loop, mail, open and morning; the notice batch, the stuck report and the "
                       "roll call close the mail pass", text)
         self.assertNotIn("fresh, then mail and open", text)
 

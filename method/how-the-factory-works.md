@@ -87,7 +87,7 @@ It carries what is the owner's to him; no agent but the vault writes to the owne
 2. **Park clean.** A held order leaves the repository's tree clean, so the next order starts on a clean tree. Its
    unfinished work stays where your own way of working keeps it apart, and the form's `--where` says where it stopped.
 3. **Never wait on a hold.** File its form and stop: the kit clears your session, and your next one takes the top of
-   your job list, where an order whose hold has lifted comes before a new one.
+   your job list. An order whose hold has lifted comes before starting a new one.
 
 ## Refusing a job
 

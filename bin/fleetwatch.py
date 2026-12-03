@@ -22,9 +22,9 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
   and the loop alone types into its session.
 
   The order (v18, K2; v18.2: the floor pass, which files what it acts on before the mail pass would poke about it):
-  every 60 s the fresh pass; every 2 minutes, after it, fresh, then runs, floor, loop, mail, open and morning (the
-  second review of #44, F1: the loop, bin/theloop.py, after the floor pass);
-  the notice batch, the stuck report and the roll call close the mail pass. So a fresh start is decided before the
+  every 60 s the fresh pass; every 2 minutes, after it, fresh, then runs, floor, loop, mail, open and morning; the
+  notice batch, the stuck report and the roll call close the mail pass. The loop (bin/theloop.py) runs after the floor
+  pass (the second review of #44, F1), all of them in turn(). So a fresh start is decided before the
   notice batch, and a restart counts as an agent's notice batch (v17.8). v17.9's idle compaction is Claude Code's
   own setting, apart from this loop: the fresh pass, when on, restarts a long-lived agent first; the millwright,
   never in it, compacts by its setting alone.
