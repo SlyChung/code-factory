@@ -141,15 +141,11 @@ class Parser(argparse.ArgumentParser):
         raise Refused("usage: " + message)
 
 
-def session_agent(cfg, cwd=None):
-    """-> (stem, type) of the agent whose folder cwd is in (the deepest), or (None, None)."""
-    here = os.path.realpath(cwd or os.getcwd())
-    best = None
-    for stem, a in cfg.agents.items():
-        d = os.path.realpath(cfg.at_root(a["dir"]))
-        if (here == d or here.startswith(d + os.sep)) and (best is None or len(d) > len(best[1])):
-            best = (stem, d)
-    return (best[0], cfg.agents[best[0]]["type"]) if best else (None, None)
+def session_agent(cfg, cwd=None, env=None):
+    """-> (stem, type) of the agent a session is, or (None, None): its project directory, else the working directory,
+    against every agent's dir and also_dirs (factory_config.session_agent, the fence's own; the second review of #43)."""
+    stem = factory_config.session_agent(cfg, os.environ if env is None else env, cwd=cwd or os.getcwd())
+    return (stem, cfg.agents[stem]["type"]) if stem else (None, None)
 
 
 def run_script(script, argv, body, agents_run_it=False):

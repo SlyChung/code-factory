@@ -1194,21 +1194,18 @@ def command_name(argv):
 
 
 def caller(config, cwd=None, env=None):
-    """-> (who, type): the agent whose folder the command runs in, or ("owner", None) in the owner's own shell. A session
-    (CLAUDECODE set) in no agent's folder is refused."""
+    """-> (who, type): the agent the session is (fleetlib.session_agent, the fence's own notion: its project directory,
+    else the folder the command runs in, also_dirs included), or ("owner", None) in the owner's own shell. A session
+    (CLAUDECODE set) that is none of the agents is refused."""
+    import fleetlib
     env = os.environ if env is None else env
     if "CLAUDECODE" not in env:
         return "owner", None
-    here = os.path.realpath(cwd or os.getcwd())
-    best = None
-    for stem, a in config.agents.items():
-        d = os.path.realpath(config.at_root(a["dir"]))
-        if (here == d or here.startswith(d + os.sep)) and (best is None or len(d) > len(best[1])):
-            best = (stem, d)
-    if best is None:
-        raise Refused("this session is none of this factory's agents: `factory board` writes from an agent's own folder, "
-                      "or from the owner's shell")
-    return best[0], config.agents[best[0]]["type"]
+    stem, kind = fleetlib.session_agent(config, cwd=cwd, env=env)
+    if stem is None:
+        raise Refused("this session is none of this factory's agents: `factory board` writes from an agent's own folder "
+                      "(its dir or also_dirs), or from the owner's shell")
+    return stem, kind
 
 
 def may_run(config, kind, name):

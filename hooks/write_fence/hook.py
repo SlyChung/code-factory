@@ -1482,39 +1482,17 @@ class NoAgent(Fence):
                       "start it in an agent's directory, or outside the factory" % (self.config.root, self.config.name))
 
 
-def slug_of(path):
-    """The directory name Claude Code gives a project under ~/.claude/projects/: separators and underscores become '-'."""
-    return path.replace("/", "-").replace("_", "-")
+slug_of = factory_config.slug_of
 
 
 def resolve_agent(config, environment, payload):
     """Which agent is this session? (managed settings). The session's PROJECT directory decides, never its working
-    directory: an agent that cd's out of its repository is still that agent. Order: CLAUDE_PROJECT_DIR; else the project slug
-    in transcript_path (~/.claude/projects/<slug>/<session>.jsonl). The agent whose dir (or also_dirs) is the longest
-    match wins. A session in no lane returns None and is passed through untouched."""
-    lanes = []
-    for name, a in config.agents.items():
-        for repo in [a["dir"]] + a["also_dirs"]:
-            lanes.append((name, config.at_root(repo)))
-    project = environment.get("CLAUDE_PROJECT_DIR")
-    if isinstance(project, str) and os.path.isabs(project):
-        project = os.path.realpath(project)
-        best = None
-        for name, repo in lanes:
-            repo = os.path.realpath(repo)
-            if (project == repo or project.startswith(repo + os.sep)) and (best is None or len(repo) > best[0]):
-                best = (len(repo), name)
-        return best[1] if best else None
-    transcript = payload.get("transcript_path")
-    if isinstance(transcript, str) and transcript:
-        slug = os.path.basename(os.path.dirname(transcript))
-        best = None
-        for name, repo in lanes:
-            rs = slug_of(os.path.realpath(repo))
-            if (slug == rs or slug.startswith(rs + "-")) and (best is None or len(rs) > best[0]):
-                best = (len(rs), name)
-        return best[1] if best else None
-    return None
+    directory: an agent that cd's out of its repository is still that agent. Order: CLAUDE_PROJECT_DIR; else the project
+    slug in transcript_path (~/.claude/projects/<slug>/<session>.jsonl). The agent whose dir (or also_dirs) is the longest
+    match wins. A session in no lane returns None and is passed through untouched. One function decides it for the fence
+    and for the commands an agent runs (factory_config.session_agent; the second review of #43)."""
+    transcript = payload.get("transcript_path") if isinstance(payload, dict) else None
+    return factory_config.session_agent(config, environment, cwd=None, transcript=transcript)
 
 
 def settings_command(config, hook_path, agent=None, home=None):
