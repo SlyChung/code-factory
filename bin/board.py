@@ -1831,6 +1831,12 @@ def check_set(rec, nid, fields, who):
     if who == "owner" or kind != "tasks":
         return
     front = item["front"]
+    if "component" in fields and (front.get("component") == "vault") != (fields["component"] == "vault") and (
+            front.get("orders") or front.get("holds") or task_orders(rec, nid)):
+        # the third review of #43, item 1: a chore's kit fields are the vault's, so a task with orders or holds is
+        # neither made a chore nor unmade one but by the owner
+        raise Refused("set: %s's `component` is not the %s's to set to or from vault: it has orders or holds, which "
+                      "are the kit's (the owner may)" % (nid, who))
     chore = front.get("component") == "vault" and fields.get("component", "vault") == "vault"
     for key in sorted(fields):
         if key not in KIT_FIELDS or chore:
