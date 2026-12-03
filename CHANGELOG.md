@@ -174,6 +174,34 @@ are one new method page, `method/the-loop.md`, read when a form is needed; each 
 - **5 · `tmux send-keys` passes the fence with no target only:** a target, its own session included, is refused, so
   an agent cannot type into a window the owner opened in its tmux session (6 of 2,373 checks red).
 
+### The owner's fourth review of #44, each red first
+
+- **1 · The millwright stopped after each order, and was never told of new issues.** The monitor keeps no lane for it,
+  so the loop could not tell its turn had ended: a clear owed was never typed and `pick` refused for good. Now the loop
+  reads its tmux pane as its lane: quiet for `PANE_QUIET_SECONDS` (120) is idle. Any agent still read with no lane at
+  all, once a clear has been owed `board.clear_owed_minutes`, has the clear failed: no clear typed, no pick held back,
+  and one Health finding naming `factory restart <agent>`.
+- **2 · A denial or "tests accepted" was followed at once by the "you stopped with an order picked" line.** Whatever
+  the kit types an agent in a pass is the only line it types it that pass.
+- **3 · A stopped agent told of its list and taking nothing was told again on every stop.** It is told once per
+  session; a new session is told again.
+- **4 · The new Health findings told the owner to `free` a picked order,** which the board refuses. They name
+  `factory board stuck <order> --where ... --why ...`, then `factory board free <order>`.
+- **5 · A dead monitor froze the loop's view.** The collector stamps `beat` in its history's `meta` on every tick, with
+  nothing to flush too. The loop reads lanes whose beat is older than `LANES_STALE_SECONDS` (300) as no lanes, so
+  `board.clear_owed_minutes`' bound applies. A history with no beat (a collector before this release) is read as before.
+- **6 · Fence: `git grep --ope=<program>` passed as a search.** `--open-files-in-pager` by any abbreviation, with or
+  without `=`, and `-O` in a cluster are refused; `rg --pre-glob` now passes (only `--pre` runs a program).
+- **7 · The run console wrote a result letter to a requester that works orders, and poked it.** When the request was
+  filed by the form, a list-type requester gets no letter and no poke: the board carries the result and the loop tells
+  it.
+- **8 · One order a session could slip when a failed clear ended late.** A failure that ends in the session it failed
+  in owes that session a clear.
+- Red first on 6fa9f66: the loop 12 of 15 (`test_v19_2_review44_fourth`), the monitor 1 of 34, the run form 1 of 16,
+  the fence 10 of 16 new checks.
+- **Not verified here:** the millwright's pane read against a live tmux; the review's `repro_wright` has no pane in its
+  stand-in tmux, so it reaches the no-lane net (the pick allowed after an hour, the finding naming `factory restart`).
+
 ### v19.1's second review of #43, carried
 
 All eight findings came in with v19.1 (its entry). Three places where v19.2 had moved on, each red first on the merge:
@@ -279,6 +307,11 @@ those rows.
 - **`board.stopped_minutes = 10`:** the same as the wait before a clear is judged; a turn that has ended waits for
   input, so the wait only covers the monitor's lag.
 - **A held order is freed by the loop's pass, not the write** (the merge of #43's second review).
+- **`PANE_QUIET_SECONDS = 120`** (in `bin/theloop.py`): the millwright's pane quiet this long reads idle.
+- **`LANES_STALE_SECONDS = 300`** (in `bin/fleetfresh.py`): lanes whose collector beat is older read as none.
+- **No lane at all past `board.clear_owed_minutes` fails the clear,** holds no pick and is named on Health; the
+  millwright's pane read as its lane, not a lane of its own in the monitor.
+- **A stopped agent is told of its list once per session.**
 
 ### What no hook enforces
 
