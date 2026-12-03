@@ -1151,10 +1151,13 @@ def rule(project: str, sender: str, question: Optional[str] = None, confirm: Opt
 
 
 @tool()
-def propose(project: str, sender: str, subject: str, cover: str, changes: list[dict]) -> dict:
+def propose(project: str, sender: str, subject: str, cover: str, changes: Optional[list[dict]] = None,
+            sections: Optional[list[dict]] = None) -> dict:
     """Changes to vault pages as one package with its cover letter, to the vault: changes is [{page, text}], each a
-    page's whole new text. It arrives whole or not at all; the vault applies it."""
-    return _poked(project, _design(project, design_tools.propose, sender, subject, cover, changes))
+    page's whole new text. It arrives whole or not at all; the vault applies it. A spec page that exists changes by a
+    change order instead: sections is [{page, block, new, heading, added, changed: [{old, new}], removed,
+    prose: [{old, new}]}], each requirement a list item ending in its ID (method/change-orders.md)."""
+    return _poked(project, _design(project, design_tools.propose, sender, subject, cover, changes, sections=sections))
 
 
 def main() -> None:

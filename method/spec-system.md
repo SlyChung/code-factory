@@ -4,8 +4,8 @@
 
 | | The spec | The board | The tests |
 | --- | --- | --- | --- |
-| Says | how the system works when it is finished | what to build, in what order, and the requirements it must meet | that a requirement holds in the code |
-| Written as | a manual, in the present tense | one note per goal and per task | tests in the repositories, tagged with requirement IDs |
+| Says | how the finished system works, and the requirements it meets | what to build, and in what order | that a requirement holds in the code |
+| Written as | a manual, in the present tense | one note per goal and per task | tests, tagged with requirement IDs |
 | Written by | the vault | the vault | the trade's test-maker |
 
 **Everything marked done is provable by tests or the vault check at any moment.**
@@ -16,14 +16,14 @@
 Home.md          the front page and the board's views
 Rules.md         this project's rules, added to the kit's
 Components.md    which repository belongs to which trade
-Glossary.md      the terms the spec relies on
+Glossary.md      the spec's terms
 Specs/           one page per capability: the manual
-  Interfaces/    one page per contract between components
+  Interfaces/    the contracts between components
 Board/
-  Goals/         one note per goal (a phase)
+  Goals/         one note per goal
   Tasks/         one note per task or chore
-Decisions/       one note per decision, linked from the sections it shaped
-Conformance/     one note per task: its proof
+Decisions/       one note per decision
+Conformance/     each task's proof
 Questions/       one note per question
 Design/          undecided notes; never binding
 _roots/          every agent's overlay
@@ -32,12 +32,11 @@ _roots/          every agent's overlay
 **Where each note lives: `method/vault-layout.md`.** **Generated files: `method/generated-files.md`.**
 
 - **Only the vault edits the vault, and only on a decision from the owner or a design session.** The one
-  exception is `Conformance/`: its own git repository inside the vault folder, written and committed only by
-  the inspector, and ignored by the vault's repository.
+  exception is `Conformance/`: the inspector's own git repository inside the vault folder, ignored by the vault's.
 - **Who reads what:** everyone reads the vault, except `Design/` (the owner and the vault) and the millwright
-  (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` with its folders, and `_roots/`). Each trade reads only
+  (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each trade reads only
   its own overlay.
-- **Git is the history:** no archive folder or version notes; a retired page is deleted.
+- **Git is the history:** no archive folder; a retired page is deleted.
 
 ## Writing the spec
 
@@ -46,7 +45,7 @@ _roots/          every agent's overlay
 **One capability per page, one fact in one place.** A page covers:
 
 **purpose**; **how it works**, one section per mechanism; **interfaces**, linking the interface pages, never
-restating them; **operating it**: how it starts, what configures it, how to see it is healthy; and **failure
+restating them; **operating it**: starting, configuring, checking its health; and **failure
 and recovery**.
 
 **Every section carries a state line under its heading, ending in a block ID:**
@@ -55,10 +54,10 @@ and recovery**.
 ## The store commits each tick
 state:: built · tasks:: [[clock-t2]] ^clock-store-commits
 
-The store commits once per tick, batching whatever arrived since the last one.
+The store commits once per tick.
 
 > [!pending] [[clock-t5]]
-> The store posts a still checkpoint every 30 seconds instead of every minute.
+> The store posts a checkpoint every 30 seconds.
 ```
 
 - **`state:: planned`** is a section no task has built yet. **It is written exactly as if built.**
@@ -70,15 +69,28 @@ The store commits once per tick, batching whatever arrived since the last one.
 - **A factory upgrade is a decision note** whose body carries the line `factory apply` sends the vault:
   `2026-10-30 factory: v11 | The monitor for draft 3 | kind: not mail (monitor) | status: in force`.
 
-**Write for Obsidian's core features,** never a community plugin: wikilinks, block IDs, properties, callouts,
-search and Bases. **Filenames are titles;** board notes are named by their ID (`clock-t2`), decisions as
+### Requirements in the spec
+
+**A requirement lives under its section:** a list item ending in the section's block ID plus `-r<N>`, reading
+**"When <condition>, the <thing> shall <result>"**, with at least one when-and-then example:
+
+```markdown
+- When a tick has observations, the store shall make exactly one commit. ^clock-store-commits-r1
+  example:: when a tick has three observations, then the store makes one commit holding all three
+```
+
+**The kit checks each requirement a change adds or changes,** refusing one out of the form (`spec.requirement_form`,
+or `"warn"`); **one that exists is only warned about.** **The spec changes by change order:** `method/change-orders.md`.
+
+**Write for Obsidian's core features,** never a community plugin: wikilinks, block IDs, properties, callouts
+and Bases. **Filenames are titles;** board notes are named by their ID (`clock-t2`), decisions as
 `D-0042 Short Title`, four digits. **Every page has `type` and `tags` properties,** and a property holding a link
 is quoted.
 
 ## Requirements and tests
 
 **A requirement is one sentence with one ID, testable as written, and names the section it proves.** Its ID
-is the task's plus `-r` and a number: `clock-t2-r1`.
+is the task's plus `-r` and a number: `clock-t2-r1`; its `spec::` names the spec's.
 
 **Every requirement becomes a test, tagged with its ID.** In Python, a marker:
 
@@ -102,7 +114,7 @@ def test_one_commit_per_tick_with_observations():
 - **The tests stay** after their task is done, proving its sections, until a later task replaces them.
 
 **The pending list,** `pending-requirements.txt` beside a repository's tests, names the accepted tests whose code
-has not landed; its rules are in `method/testing.md`.
+has not landed; rules in `method/testing.md`.
 
 **When a task changes built behaviour, its tests change with it.**
 
@@ -138,7 +150,7 @@ state.**
 
 ### Goals
 
-**A goal is a phase:** an outcome that later work builds on. Phases run on one line for the whole project.
+**A goal is a phase:** an outcome that later work builds on.
 
 ```markdown
 ---
@@ -159,7 +171,6 @@ reviewed:: 2026-10-19
 
 setup::
   - environment: store
-  - unit: clock-tick.service · store
 
 ## Requirements
 
@@ -169,7 +180,7 @@ setup::
 - **`after`** names the phase that must be accomplished first. **`target`** is a date, a month or `later`.
 - **`phase`**, optional, is the number the Roadmap shows, `PHASE 1`: whole, or `0.5` for a step between, one decimal
   at most. `factory check vault` refuses anything else.
-- **`started:`** and **`accomplished:`** are the days the goal went working and the owner signed it off.
+- **`started:`** and **`accomplished:`** are the days it went working and was signed off.
 - **A goal's requirements are system-level** and become integration tests.
 - **States:** `planned` until the phase before is signed off; `working` while any task is open;
   `ready for review` when the inspector reports its own requirements pass; `accomplished` when the owner signs it off.
@@ -206,14 +217,10 @@ tags: [task]
 
 ## Requirements
 
-- The store makes exactly one commit for each tick that has observations. ^clock-t2-r1
-- The store makes no commit on a tick with no observations. ^clock-t2-r2
+- When a tick has observations, the store shall make exactly one commit. ^clock-t2-r1
+  spec:: ^clock-store-commits-r1
 - A crash between ticks loses at most one tick's observations. ^clock-t2-r3
-  run:: owner · the test kills the store mid-batch, which needs root
-
-## Log
-
-- 10-29 claimed; orders job-7, job-8 · 10-30 tests accepted · 10-30 held on the owner
+  run:: owner · it needs root
 ```
 
 - **`builds`** links the exact sections. **`component`** names the repository, never the trade.
@@ -237,8 +244,8 @@ tags: [task]
 | every requirement passes or waits on the owner | proposed done | done | `done accepted` |
 | not proven, with the reasons | proposed done | open | `done not accepted` |
 
-On `done`, the kit's letter asks the vault to mark the sections built and fold in their
-pending callouts. **A requirement that breaks after done,** and was not
+On `done`, the kit asks the vault to mark the sections built and fold in their
+callouts. **A requirement that breaks after done,** and was not
 replaced, becomes a task to restore it; **an untagged test**, a task to tag or remove it; **drift**, code doing
 something the spec doesn't explain, goes in the vault's digest with its default: spec it, or remove it.
 

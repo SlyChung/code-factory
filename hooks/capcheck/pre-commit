@@ -1,7 +1,8 @@
 #!/bin/sh
-# Runs capcheck.py on every commit to the vault, and refuses the commit when a cap is broken.
+# Runs capcheck.py on every commit to the vault, and refuses the commit when a cap is broken; then reqform.py (v19.3,
+# K7), which refuses a new or changed spec requirement out of the form (spec.requirement_form = "warn" reports it).
 # The vault points git at this folder (git config core.hooksPath <kit>/hooks/capcheck), or links this
-# file into its own hooks folder; either way capcheck.py is found beside the real file.
+# file into its own hooks folder; either way capcheck.py and reqform.py are found beside the real file.
 #
 # The caps are the factory's ([caps] in factory.toml). To see what would break without committing:
 #   python3 <kit>/hooks/capcheck/capcheck.py
@@ -17,6 +18,18 @@ if [ "$rc" -ne 0 ]; then
     else
         echo "capcheck: commit REFUSED - the caps above are broken." >&2
         echo "Trim the page, or move it to an exempt folder if it is history." >&2
+    fi
+    exit 1
+fi
+python3 "$HERE/reqform.py" --staged
+rc=$?
+if [ "$rc" -ne 0 ]; then
+    echo "" >&2
+    if [ "$rc" -eq 2 ]; then
+        echo "reqform: commit REFUSED - the requirements could not be checked." >&2
+    else
+        echo "reqform: commit REFUSED - a new or changed requirement above is not in the form" >&2
+        echo "\"When <condition>, the <thing> shall <result>\" with an example line (method/spec-system.md)." >&2
     fi
     exit 1
 fi

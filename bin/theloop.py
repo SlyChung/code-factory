@@ -95,6 +95,16 @@ def asks_nothing(path):
         return False
 
 
+def change_order(path):
+    """v19.3 (K6): a letter whose first heading is `# Change order` (method/change-orders.md)."""
+    import changeorder
+    try:
+        with open(path, encoding="utf-8", errors="replace") as h:
+            return changeorder.is_change_order(h.read(65536))
+    except OSError:
+        return False
+
+
 def mail_orders(config, rec, now, first):
     """v19.2 (K7): each letter at the top of a list-working agent's mailbox that has waited watch.mail_minutes (counted
     from the loop's first run at most) becomes one mail order; a mail order whose letter left the top is done. The
@@ -116,18 +126,21 @@ def mail_orders(config, rec, now, first):
             if rel in have:
                 continue
             path = os.path.join(folder, name)
-            if not issues and letter_sender(path) in ("factory", "kit"):
+            change = a["type"] == "vault" and change_order(path)    # v19.3 (K6): an order at once
+            if not issues and not change and letter_sender(path) in ("factory", "kit"):
                 continue
-            if asks_nothing(path):                 # v19.2's addendum (A3): a notice waits for housekeeping
+            if not change and asks_nothing(path):  # v19.2's addendum (A3): a notice waits for housekeeping
                 continue
             try:
                 since = max(os.path.getmtime(path), first)
             except OSError:
                 continue
-            if issues or now - since >= wait:
+            if issues or change or now - since >= wait:
                 number = board.add_mail_order(config.vault_dir, stem, rel, floor.reserve_number(config), now,
-                                              kind="issue" if issues else "mail")
-                out.append((stem, "%s order %s: %s" % ("issue" if issues else "mail", number, rel)))
+                                              kind="issue" if issues else "mail",
+                                              extra={"change": True} if change else None)
+                out.append((stem, "%s order %s: %s" % ("issue" if issues else "change" if change else "mail",
+                                                       number, rel)))
         for rel, o in have.items():
             if o["agent"] == stem and o["status"] in ("open", "picked") and not os.path.exists(
                     os.path.join(config.correspondence, rel)):
