@@ -156,24 +156,5 @@ class PathLinks(Layout):
                          [("layout.path-link", "Decisions/Before phases/D-0001 Ticks Are UTC.md")])
 
 
-class ReadyQuestions(Layout):
-    def ready(self, goal):
-        import fleetcheck
-        return [f for f in fleetcheck.ready(self.config(), goal) if f["rule"] == "ready.question"]
-
-    def test_an_open_question_in_the_goal_s_folder_holds_it_a_settled_one_does_not(self):
-        self.regroup()
-        got = self.ready("clock-g2")
-        self.assertEqual([f["path"] for f in got], ["Questions/clock-g2/How Far May the Ledger Lag.md"])
-        self.edit("Questions/clock-g2/How Far May the Ledger Lag.md", "Open: is one tick",
-                  "settled:: [[D-0001 Ticks Are UTC]]\n\nOpen: is one tick")
-        self.assertEqual(self.ready("clock-g2"), [])
-
-    def test_a_question_in_later_holds_no_goal(self):
-        self.regroup()
-        self.move("Questions/clock-g2/How Far May the Ledger Lag.md", "Questions/Later/How Far May the Ledger Lag.md")
-        self.assertEqual(self.ready("clock-g2"), [])
-
-
 if __name__ == "__main__":
     unittest.main()

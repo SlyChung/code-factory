@@ -158,11 +158,9 @@ class TheReadiness(TheCheck):
         self.assertEqual(fleetcheck.receives(self.config(), "clock-g2"),
                          [{"task": "clock-t1", "from": "clock-g1", "requirement": "clock-t1-r1",
                            "why": "the side-by-side run"}])
+        # v19.3 (K9): `--ready`, which printed it, retired with the readiness review; the list stays the check's
         code, out = self.run_main("vault", "--ready", "clock-g2")
-        self.assertIn("clock-g2 receives clock-t1 (`clock-t1-r1`) from clock-g1: the side-by-side run", out)
-        code, out = self.run_main("vault", "--ready", "clock-g2", "--json")
-        import json
-        self.assertEqual(json.loads(out)["receives"][0]["task"], "clock-t1")
+        self.assertEqual(code, 2)
 
 
 for _name in [n for n in dir(TheCheck) if n.startswith("test")]:

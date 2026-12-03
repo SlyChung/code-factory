@@ -68,7 +68,7 @@ RULES = {
     "HOOKS_PATH": "core.hooksPath is the factory's (`factory apply` sets it): no agent writes git config by any route (git config, git -c, GIT_CONFIG_*, GIT_DIR), edits a .git/config*, or deletes a crew repository's .git",
     "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/, and the millwright one with `batch: fix` naming its issues letter (`letter:`), by the Write tool (v15.2); nobody edits, moves or deletes one, but its requester withdraws its own waiting one (v16.8): a plain `mv` into <runs>/withdrawn/ under the same name, then one line `withdrawn: <reason>` appended by the Write or Edit tool",
     "USAGE_GATE": "while weekly usage is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
-    "READY": "the vault opens a goal (to working) or one of its tasks (planned to open) only while `factory check vault --ready <goal>` reports nothing; it writes board notes with the Write and Edit tools, so the fence can read the state",
+    "READY": "in a vault not converted yet, the vault writes goal and task notes with the Write and Edit tools, never by a shell command, so the fence can read what a write changes (TASK_NOTE); the readiness gate this rule held retired in v19.3 (K9): a goal opens when it is planned, worked out by the kit",
     "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
     "GENERATED": "an installed generated file (method/generated-files.md) is closed to every agent: no edit, overwrite, move or delete, by any tool; the one way to replace it is `factory table install` with a newer file that verifies; the fence knows one by the kit's record and refuses when it cannot read it (v17.7)",
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
@@ -78,7 +78,7 @@ RULES = {
     "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
     "LETTER_MOVES": "only the vault moves a letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's handled/ (the millwright's: within issues) (the review of #36)",
     "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
-    "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
+    "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show, and v19.3's unplanned) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
@@ -88,7 +88,7 @@ RULES = {
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
     "DECISION_BY": "every decision note says who decided: the vault's Write of a new note in <vault>/Decisions/ carries `by:` in its front matter, and no Write or Edit removes it (a Bash write is not judged on its content: the vault's charter carries the rule)",
 }
-BOARD = ("Board/Goals", "Board/Tasks")   # v14: the board notes whose state the fence reads (READY)
+BOARD = ("Board/Goals", "Board/Tasks")   # v14: the board notes the fence reads (READY, TASK_NOTE)
 EMERGENCY = "an emergency"
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
 WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -957,7 +957,7 @@ class Fence:
                 words = list(c.args[1:])
                 name = ("add " + words[1]) if words[:1] == ["add"] and len(words) > 1 else (words[0] if words else "")
                 allowed = list((getattr(self.config, "board", None) or {}).get("may", {}).get(self.kind, []))
-                if name not in ("", "jobs", "show") and name not in allowed:
+                if name not in ("", "jobs", "show", "unplanned") and name not in allowed:     # v19.3 (K3)
                     raise Refusal("BOARD", "`factory board %s` is not the %s's (board.may); lane missed: %s" % (
                         name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))
         if getattr(self, "kind", None) not in (None, "orchestrator") and any(     # v18.2 (K1): the kit's numbers
@@ -1470,9 +1470,7 @@ class Fence:
         if self.owner_letter(real):
             self.judge_owner_letter(tool, inp, real)
         kind = self.board_note(real) if not self.board_converted() else None     # v19.1: BOARD judges a converted vault
-        if kind:
-            self.judge_opening(kind, tool, inp, real)
-        if kind == "task":
+        if kind == "task":            # v19.3 (K9): the readiness gate (judge_opening) retired: a goal opens when planned
             self.judge_task_note(tool, inp, real)
         if self.decision_note(real):
             self.judge_decision(tool, inp, real)
@@ -1556,45 +1554,6 @@ class Fence:
         if sent:
             raise Refusal("OWNER_MAIL", "%s: the vault has written the owner today already (%s); lane missed: one letter a "
                           "day, its digest, and a second only when it asks `%s`" % (real, sent[0], EMERGENCY))
-
-    def judge_opening(self, kind, tool, inp, real):
-        """A board note's state as the write leaves it: a goal to working, or a task from planned (or new) to open, is
-        refused while the goal's readiness check reports anything (method/working-with-the-owner.md)."""
-        try:
-            with open(real, encoding="utf-8") as handle:
-                before = handle.read()
-        except FileNotFoundError:
-            before = None
-        except (OSError, UnicodeDecodeError):
-            raise Refusal("READY", "%s cannot be read, so the fence cannot tell what the write opens; lane missed: none" % real)
-        after = self.written_text(tool, inp, before)
-        if after is None:
-            raise Refusal("READY", "%s: the fence cannot apply this %s to the note, so it cannot tell what it opens; lane "
-                          "missed: write the note whole with the Write tool" % (real, tool))
-        old, new = self.board_state(before), self.board_state(after)
-        if kind == "goal" and new.get("state") == "working" and old.get("state") != "working":
-            goal = os.path.basename(real)[:-3]
-        elif kind == "task" and new.get("state") == "open" and old.get("state") in (None, "planned"):
-            goal = new.get("goal")
-        else:
-            return
-        sys.path[:0] = [p for p in (os.path.join(self.kit, "bin"),) if p not in sys.path]
-        try:
-            import fleetcheck
-            import vaultnotes
-            goal = vaultnotes.board_id(goal) if goal else None
-            rel = os.path.relpath(real, os.path.realpath(self.config.vault_dir)).replace(os.sep, "/")
-            failures = fleetcheck.ready(self.config, goal or "", {rel: after})
-        except Refusal:
-            raise
-        except Exception as problem:
-            raise Refusal("READY", "the vault check could not run from %s (%s: %s), so nothing opens; lane missed: none"
-                          % (self.kit, type(problem).__name__, problem))
-        if failures:
-            first = failures[0]
-            raise Refusal("READY", "%s opens %s, and `factory check vault --ready %s` reports %d: %s:%d: %s: %s%s; lane missed: "
-                          "settle the goal's readiness review first" % (os.path.basename(real), goal, goal, len(failures),
-                          first["path"], first["line"], first["rule"], first["found"], " ..." if len(failures) > 1 else ""))
 
     def judge_task_note(self, tool, inp, real):
         """v18.2 (K3.4): the kit writes an existing task note's `state`, `orders`, `holds` and log; the vault's write

@@ -2,8 +2,8 @@
 """v18.4 (K5): operations are planned when a goal opens. A goal's readiness review lists what it will need run on the
 machine (`## Operations`: each move, switchover and library release, its steps in order and who files each; a release
 names its consumers) and the read-only questions its tasks depend on (`## Survey`, filed in the goal's opening batch).
-The gap hunt asks for both; `factory check vault --ready` reports a review without either, while its goal is not
-yet working, as it does `## Gap hunt`.
+The gap hunt asks for both. v19.3 (K9): the readiness review and `factory check vault --ready` retired, and the
+check's five cases with them; the goal's note carries both sections.
 
     python3 -m unittest discover -s bin/tests -p 'test_v18_4_operations.py'
 """
@@ -12,47 +12,8 @@ import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import test_fleetcheck_ready as R  # noqa: E402
 
 KIT = os.path.dirname(os.path.dirname(HERE))
-
-
-class Operations(R.Ready):
-    def rules(self):
-        return [f for f in self.ready() if f["rule"] == "ready.operations"]
-
-    def test_the_fixture_review_has_both_and_is_ready(self):
-        self.assertIn("## Operations", R.REVIEW)
-        self.assertIn("## Survey", R.REVIEW)
-        self.assertEqual(self.ready(), [])
-
-    def test_a_review_with_neither_is_reported_twice(self):
-        text = open(self.P(R.REVIEW_REL)).read()
-        cut = text.split("## Operations")[0] + "## Misses\n"
-        self.write(R.REVIEW_REL, cut)
-        got = self.rules()
-        self.assertEqual(len(got), 2, got)
-        self.assertTrue(any("## Operations" in f["found"] for f in got))
-        self.assertTrue(any("## Survey" in f["found"] for f in got))
-
-    def test_a_review_without_a_survey_is_reported(self):
-        text = open(self.P(R.REVIEW_REL)).read()
-        start, rest = text.split("## Survey", 1)
-        self.write(R.REVIEW_REL, start + "## Misses\n")
-        self.assertNotReady("ready.operations", R.REVIEW_REL, "## Survey")
-
-    def test_none_is_an_answer(self):
-        text = open(self.P(R.REVIEW_REL)).read()
-        head = text.split("## Operations")[0]
-        self.write(R.REVIEW_REL, head + "## Operations\n\nNone.\n\n## Survey\n\nNone.\n\n## Misses\n")
-        self.assertEqual(self.ready(), [])
-
-    def test_a_working_goal_s_review_needs_neither(self):
-        text = open(self.P(R.REVIEW_REL)).read()
-        self.write(R.REVIEW_REL, text.split("## Operations")[0] + "## Misses\n")
-        self.edit("Board/Goals/clock-g3.md", "state: planned", "state: working")
-        self.assertEqual(self.rules(), [])
 
 
 class Pages(unittest.TestCase):

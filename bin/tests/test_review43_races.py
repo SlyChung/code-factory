@@ -67,7 +67,7 @@ class Races(R.Base):
             self.assertEqual(rec.questions[q[0]]["orders"], [o])
 
     def test_gaps_at_once_each_take_a_number(self):
-        errors = together([(lambda n=n: board.gap(self.vault, ["add", "1", "spec", "the store's format %d" % n],
+        errors = together([(lambda n=n: board.gap(self.vault, ["add", "1", "scope", "the store's format %d" % n],
                                                   who="keeper", now=R.NOW)) for n in range(N)])
         self.assertEqual(errors, [])
         self.assertEqual(len(board.load(self.vault).gaps), N)

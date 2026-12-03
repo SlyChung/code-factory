@@ -76,8 +76,8 @@ class RunLog(C.Board):
     def test_titles_and_gaps_keep_their_options(self):
         self.assertEqual(self.logged("add", "task", "clock-t5", "clock-g1", "The", "store", "--rank", "4", "--chore"),
                          ["add", "task", "clock-t5", "clock-g1", "--rank", "4", "--chore", "<2 words>"])
-        self.assertEqual(self.logged("gap", "add", "1", "spec", SECRETISH, "--holds", "clock-t2"),
-                         ["gap", "add", "1", "spec", "--holds", "clock-t2", "<7 words>"])
+        self.assertEqual(self.logged("gap", "add", "1", "scope", SECRETISH, "--holds", "clock-t2"),
+                         ["gap", "add", "1", "scope", "--holds", "clock-t2", "<7 words>"])
 
     def test_a_command_with_no_free_text_is_logged_whole(self):
         self.assertEqual(self.logged("set", "clock-t2", "rank=3"), ["set", "clock-t2", "rank=3"])

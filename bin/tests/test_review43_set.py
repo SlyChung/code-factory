@@ -70,13 +70,14 @@ class Set(C.Board):
         self.assertEqual((front["state"], front["holds"]), ("held", ["[[2026-10-30-store-clock-t2-%s-lock-timeout]]" % (
             "wo-%d" % 7)]))
 
-    def test_planned_to_open_still_goes_through_the_readiness_gate(self):
+    def test_planned_to_open_still_goes_through_the_opening_gate(self):
+        # v19.3 (K9): the gate is the kit's own rule (bin/unplanned.py), the readiness check retired; gauge-t1's goal
+        # is no goal of the board, so it does not open
         r = self.run_board("set", "gauge-t1", "state=open")
         self.assertNotIn("the kit moves", r.stderr)
-        if r.returncode:
-            self.assertIn("factory check vault --ready", r.stderr)
-        else:
-            self.assertEqual(self.front("gauge-t1")["state"], "open")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("gauge-t1 does not open", r.stderr)
+        self.assertNotIn("--ready", r.stderr)
 
     def test_the_vault_s_own_chore_is_its_own(self):
         self.board.add_task(self.vault, "clock-t5", "clock-g1", "File the digest", who="keeper", now=W.NOW,
