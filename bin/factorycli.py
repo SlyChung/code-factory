@@ -28,7 +28,7 @@ SCRIPTS = {
 # every command `factory` knows; `init` and `help` are answered before a factory is looked for
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
-                                               "poke", "standing", "mailbox", "mcp", "board", "ledger")
+                                               "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -99,6 +99,10 @@ USAGE = """usage: factory <command> [arguments]
                                     open task's letter or a package folder
   monitor devices [--revoke <name|all>]
                                     the monitor's remembered devices; --revoke works with the monitor stopped
+  spec apply <change-order> [--dry-run]
+                                    the vault's: apply a change order (method/change-orders.md) whole to the spec
+                                    pages, or change nothing and print the reply to send; committed alone, its
+                                    trailers listing the requirements that moved
   ledger repair [--apply]           mark the ledger rows the fault before v19.2 wrote (one agent's minute above
                                     monitor.ledger_minute_bound): kept, and left out of every figure; a dry run unless
                                     --apply
@@ -159,6 +163,9 @@ def run(command, argv, prog=None):
         import board
         return fleetagent.main(prog or "factory board", board.board_body, argv, agents_run_it=True,
                                log_args=board.log_args)     # the second review of #43: free text as word counts
+    if command == "spec":                # v19.3 (K6): a change order applied whole; the vault's, or the owner's
+        import changeorder
+        return fleetagent.main(prog or "factory spec", changeorder.spec_body, argv, agents_run_it=("vault",))
     if command == "ledger":              # v19.2 addendum (A8): the rows the ledger fault wrote, marked; the owner's
         import ledgerrepair
         return fleetagent.main(prog or "factory ledger", ledgerrepair.ledger_body, argv)

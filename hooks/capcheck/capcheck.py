@@ -16,7 +16,7 @@ What counts:
   spec page      a page in the caps.spec_tier folder: read on demand              caps.spec_page
   live page      every other page not exempt                                     caps.live_page
   index          vault.index_page holds links and headings only; at most caps.index_prose_max prose lines
-  letter         a new letter (with --letters)                                   caps.letter
+  letter         a new letter (with --letters); a change order is not counted   caps.letter
 Exempt: top-level folders in caps.exempt_top, folders named in caps.exempt_dirs anywhere.
 """
 import datetime
@@ -27,6 +27,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import factory_config  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import reqform  # noqa: E402
 
 
 class Unreadable(Exception):
@@ -181,7 +184,8 @@ def check(config, letters=False, records=None):
                 if cutoff is not None and os.lstat(p).st_mtime < cutoff:
                     continue
                 w = counted(p, os.path.relpath(p, corr))
-                if w is not None and w > caps["letter"]:
+                if w is not None and w > caps["letter"] and not reqform.is_change_order(read_text(p)):
+                    # v19.3 (K6): a change order may run past a letter's cap (method/change-orders.md)
                     bad.append("new letter   %5d > %d  %s" % (w, caps["letter"], os.path.relpath(p, corr)))
     return bad, outside
 

@@ -792,11 +792,13 @@ def _check_orders(rec, names, what):
 LIST_KINDS = ("mail", "issue", "question")    # v19.2 (K7, K9): orders the kit makes and closes; never reported done
 
 
-def add_mail_order(vault, agent, letter, number, now, who="kit", kind="mail"):
+def add_mail_order(vault, agent, letter, number, now, who="kit", kind="mail", extra=None):
     """v19.2 (K7): a letter that has waited is one mail order on its reader's list (letter: <box>/<name>). It is done
-    when the letter is filed. K9: kind "issue", a letter in the millwright's `issues` mailbox, at once."""
-    return add(vault, "orders", {"id": number, "kind": kind, "agent": agent, "task": None, "letter": letter,
-                                 "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
+    when the letter is filed. K9: kind "issue", a letter in the millwright's `issues` mailbox, at once. v19.3 (K6):
+    extra {"change": True}, a change order in the vault's mailbox, at once."""
+    return add(vault, "orders", dict({"id": number, "kind": kind, "agent": agent, "task": None, "letter": letter,
+                                      "status": "open", "since": now, "after": [], "links": [], "covers": []},
+                                     **(extra or {})), who, now)["id"]
 
 
 def add_question_order(vault, agent, qid, number, now, who="kit"):

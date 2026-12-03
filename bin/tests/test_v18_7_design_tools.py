@@ -160,9 +160,11 @@ class DesignTools(R.Ready):
 
     # ------------------------------------------------------------------ propose
     def test_a_package_arrives_whole(self):
+        # v19.3 (K6): a spec page that exists changes by a change order (test_v19_3_change_orders); whole pages are
+        # for the rest of the vault
         sent = D.propose(self.config(), NAME, "Bell wording", "Two pages say the bell plainly.",
-                         [{"page": "Specs/The Tick Clock.md", "text": "The bell rings hourly."},
-                          {"page": "Specs/Interfaces/Clock to Bell.md", "text": "A ring is one line."}])
+                         [{"page": "Glossary.md", "text": "The bell rings hourly."},
+                          {"page": "Design/Clock to Bell.md", "text": "A ring is one line."}])
         box = os.path.join(self.root, "mail", "vault")
         stem = sent["file"].split("/", 1)[1][:-3]
         self.assertTrue(os.path.isfile(os.path.join(box, stem + ".md")))
@@ -178,7 +180,7 @@ class DesignTools(R.Ready):
         self.addCleanup(setattr, D.letterfile, "write", real)
         before = sorted(os.listdir(os.path.join(self.root, "mail", "vault")))
         with self.assertRaises(D.Refused):
-            D.propose(self.config(), NAME, "Bell wording", "x", [{"page": "Specs/The Tick Clock.md", "text": "y"}])
+            D.propose(self.config(), NAME, "Bell wording", "x", [{"page": "Glossary.md", "text": "y"}])
         self.assertEqual(sorted(os.listdir(os.path.join(self.root, "mail", "vault"))), before)
 
     # ------------------------------------------------------------------ the review of #40, items 3, 4 and 7

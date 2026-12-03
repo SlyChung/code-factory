@@ -362,10 +362,44 @@ def rule(config, name, question=None, confirm=None, overturn=None, answer=None):
     return dict(send(config, name, subject, "\n".join(lines)), subject=subject)
 
 
-def propose(config, name, subject, cover, changes):
+def propose_change_order(config, name, subject, cover, sections):
+    """v19.3 (K6): a change to the spec as a change order (method/change-orders.md): sections, each {page, block, new,
+    heading, added, changed: [{old, new}], removed, prose: [{old, new}]}. Read back before it is filed: a form the vault
+    could not apply is refused here, and nothing is filed."""
+    import changeorder
+    if not isinstance(sections, list) or not all(isinstance(s, dict) for s in sections):
+        raise Refused("sections is a list of {page, block, added, changed, removed, prose}")
+    body = changeorder.render(subject, sections, intro=cover or "")
+    if len(body.encode("utf-8")) > MAX_PACKAGE:
+        raise Refused("a change order is at most %d bytes; this one is %d: send it as more than one"
+                      % (MAX_PACKAGE, len(body.encode("utf-8"))))
+    try:
+        changeorder.parse(body)
+    except changeorder.Refused as why:
+        problems = why.args[0] if isinstance(why.args[0], list) else [why.args[0]]
+        raise Refused("the change order cannot be read, nothing was filed: %s" % "; ".join(problems))
+    box = config.mailbox(config.vault_stem)
+    try:
+        filed = letterfile.write(config.correspondence, name, [box], subject, changeorder.ASKING, body, _now(config))
+    except letterfile.WriteError as e:
+        raise Refused("the change order could not be filed: %s" % e)
+    return {"file": "%s/%s" % filed[0], "sections": [s.get("block") for s in sections]}
+
+
+def propose(config, name, subject, cover, changes, sections=None):
     """changes: [{page, text}], each a vault page's whole new text. One package: a folder of the pages beside its cover
-    letter, in the vault's mailbox; it arrives whole or not at all."""
+    letter, in the vault's mailbox; it arrives whole or not at all. v19.3 (K6): a spec page that exists changes by a
+    change order instead (sections, propose_change_order)."""
     may_sign(config, name)
+    if sections:
+        if changes:
+            raise Refused("one at a time: a change order (sections) or a package of whole pages (changes)")
+        return propose_change_order(config, name, subject, cover, sections)
+    for c in changes or []:
+        page = str(c.get("page") or "").replace("\\", "/").lstrip("/") if isinstance(c, dict) else ""
+        if page.startswith("Specs/") and os.path.lexists(os.path.join(config.vault_dir, page)):
+            raise Refused("%s is a spec page: it changes by a change order, as deltas (sections: added, changed, "
+                          "removed, prose; method/change-orders.md), never as its whole text" % page)
     if not changes or not all(isinstance(c, dict) and c.get("page") and isinstance(c.get("text"), str)
                               for c in changes):
         raise Refused("a package carries at least one change: {page, text}")
