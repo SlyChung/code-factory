@@ -17,6 +17,9 @@
       next clear or idle, never dropped
   F4  one order a session: the forms that end an order say to stop, and the kit clears the session; `factory board
       pick` refuses a second pick in a session whose clear is owed, naming why
+  F7, A7 a clear is judged by the new session (lanes_now.session and session_t0, the monitor's): it took when a newer
+      session is seen, whatever the old one's reading says after; with no session columns, by the context; a clear
+      judged not to take is never typed again, and blocks no tell to an idle agent
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_review44_second.py'
 """
@@ -398,7 +401,8 @@ class F4OneOrderASession(Wd.Watched):
 
     def test_the_forms_that_end_an_order_say_stop(self):
         import kitskills
-        page = open(os.path.join(Wd.L.W.BIN, "..", "method", "the-loop.md")).read()
+        with open(os.path.join(Wd.L.W.BIN, "..", "method", "the-loop.md")) as h:
+            page = h.read()
         self.assertNotIn("move on to your next order", page.lower())
         for heading in ("Report stuck", "Ask a question", "File a run request", "Wait on an order", "Report done"):
             body = kitskills.section(page, heading)
@@ -408,8 +412,95 @@ class F4OneOrderASession(Wd.Watched):
                 self.assertNotIn("move on to your next order", h.read().lower(), (kind, name))
 
 
+class A7TheClearIsJudgedByTheNewSession(Wd.Watched):
+    """F7 and A7: the monitor writes each lane's session id and the time it began (lanes_now.session, session_t0); a
+    clear took when a newer session is seen. The first factory's shape: the old session's reading keeps arriving after
+    the new session's start."""
+    sessions = True
+
+    def setUp(self):
+        super().setUp()
+        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="orchestrator")
+        self.ro = r.stdout.split()[0]
+        self.board.settle(self.vault, NOW)
+        self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)
+
+    def did_not_take(self):
+        import floor
+        return [f for f in floor.findings(self.config()) if "did not take" in f["what"]]
+
+    def held(self):
+        self.lane("readers", ctx=30000, last_call=NOW, session="sess-a", session_t0=NOW - 3600)
+        self.turn(NOW)
+        r = self.run_board("ask", self.ro, "--to", "keeper", "--question", "Which clock?", "--where", "the store",
+                           where="readers")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + MIN)                                     # held: cleared at 30k
+        self.assertEqual(self.clears("readers"), ["/clear"])
+
+    def test_a_new_session_at_19k_after_30k_is_a_clear_that_took_and_the_tell_is_delivered(self):
+        self.held()
+        self.lane("readers", ctx=19000, last_call=NOW + MIN + 40, session="sess-b", session_t0=NOW + MIN + 5)
+        self.turn(NOW + 2 * MIN)
+        for n in (3, 8, 15, 30):                                 # the old session's reading keeps arriving
+            self.lane("readers", ctx=30500, last_call=NOW + n * MIN, session="sess-a", session_t0=NOW - 3600)
+            self.turn(NOW + n * MIN)
+        self.assertEqual(self.did_not_take(), [], "Health is not told otherwise")
+        self.assertEqual(self.clears("readers"), ["/clear"], "nothing typed twice")
+        self.lane("readers", ctx=19000, last_call=NOW + 31 * MIN, session="sess-b", session_t0=NOW + MIN + 5)
+        r = self.run_board("idle", "readers", where="readers")   # its housekeeping done
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + 31 * MIN)
+        q = self.order(self.ro)["links"][-1]["id"]
+        self.board.answer(self.vault, q, "The one clock.", "keeper", NOW + 32 * MIN)
+        self.turn(NOW + 32 * MIN)
+        self.turn(NOW + 33 * MIN)
+        self.assertEqual(self.status(self.ro), "open")
+        told = [k for k in self.typed_to("readers") if k.startswith(self.ro)]
+        self.assertEqual(len(told), 1, self.typed_to("readers"))
+        self.assertEqual(self.loop.read_state(self.config())["tells"], [])
+        self.assertEqual(self.did_not_take(), [])
+
+    def test_only_the_old_session_seen_is_a_clear_that_did_not_take_once_and_never_typed_again(self):
+        self.held()
+        for n in (3, 8, 15, 30):
+            self.lane("readers", ctx=9000, last_call=NOW + n * MIN, session="sess-a", session_t0=NOW - 3600)
+            self.turn(NOW + n * MIN)
+        self.assertEqual(self.clears("readers"), ["/clear"], "fail closed: never typed again")
+        self.assertEqual(len(self.did_not_take()), 1, self.did_not_take())
+        self.assertIn("readers", self.did_not_take()[0]["what"])
+
+    def test_a_session_that_began_before_the_clear_is_not_the_new_one(self):
+        self.held()
+        self.lane("readers", ctx=9000, last_call=NOW + 3 * MIN, session="sess-c", session_t0=NOW - 60)
+        self.turn(NOW + 3 * MIN)
+        self.turn(NOW + 15 * MIN)
+        self.assertEqual(len(self.did_not_take()), 1)
+
+    def test_with_no_session_columns_the_context_check_still_judges(self):
+        self.sessions = False
+        self.held()
+        self.lane("readers", ctx=12000, last_call=NOW + 2 * MIN)
+        self.turn(NOW + 2 * MIN)
+        self.turn(NOW + 15 * MIN)
+        self.assertEqual(self.did_not_take(), [])
+
+    def test_read_lanes_gives_the_session_or_none(self):
+        import fleetfresh
+        self.lane("readers", session="sess-a", session_t0=NOW - 3600)
+        self.write_lanes(NOW)
+        got = fleetfresh.read_lanes(self.config(), NOW)["readers"]
+        self.assertEqual((got.get("session"), got.get("session_t0")), ("sess-a", NOW - 3600))
+        self.sessions = False
+        self.write_lanes(NOW)
+        got = fleetfresh.read_lanes(self.config(), NOW)["readers"]
+        self.assertEqual((got["session"], got["session_t0"]), (None, None))
+        self.assertEqual(got["context_tokens"], 90000)
+
+
 for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne, F6NoMailPokesForListTypes,
-             F10NoReplay, F11OneClearAPass, F9TheInspectorIsCleared, F3IdleAgentsAreToldOfTheirWork, F4OneOrderASession):
+             F10NoReplay, F11OneClearAPass, F9TheInspectorIsCleared, F3IdleAgentsAreToldOfTheirWork, F4OneOrderASession,
+             A7TheClearIsJudgedByTheNewSession):
     for _name in dir(Wd.L.Loop):
         if _name.startswith("test_") and _name not in _cls.__dict__:
             setattr(_cls, _name, None)

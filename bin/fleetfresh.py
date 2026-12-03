@@ -74,8 +74,9 @@ def history_db(config):
 
 
 def read_lanes(config, now=None):
-    """{stem: {context_tokens, last_call, state, subs_running}} from the monitor's history database, read-only; {}
-    when it is missing or unreadable (then nothing is restarted)."""
+    """{stem: {context_tokens, last_call, state, subs_running, session, session_t0}} from the monitor's history
+    database, read-only; {} when it is missing or unreadable (then nothing is restarted). session and session_t0 (the
+    lane's session id and when it began, A7) are None where the monitor writes no such column."""
     path = history_db(config)
     if not os.path.isfile(path):
         return {}
@@ -83,17 +84,21 @@ def read_lanes(config, now=None):
     try:
         con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
         try:
-            rows = con.execute("SELECT id, kind, parent, state, context_tokens, last_call, t FROM lanes_now").fetchall()
+            have = {r[1] for r in con.execute("PRAGMA table_info(lanes_now)")}
+            extra = ", ".join(c if c in have else "NULL" for c in ("session", "session_t0"))
+            rows = con.execute("SELECT id, kind, parent, state, context_tokens, last_call, t, %s FROM lanes_now"
+                               % extra).fetchall()
         finally:
             con.close()
     except sqlite3.Error:
         return {}
     out = {}
-    for aid, kind, parent, state, ctx, last_call, t in rows:
+    for aid, kind, parent, state, ctx, last_call, t, session, session_t0 in rows:
         if kind != "subagent":
             out.setdefault(aid, {"subs_running": 0})
-            out[aid].update(context_tokens=ctx, last_call=last_call, state=state)
-    for aid, kind, parent, state, ctx, last_call, t in rows:
+            out[aid].update(context_tokens=ctx, last_call=last_call, state=state, session=session,
+                            session_t0=session_t0)
+    for aid, kind, parent, state, ctx, last_call, t, _s, _t0 in rows:
         if kind == "subagent" and parent in out and state == "working" and t is not None and now - t < SUB_LIVE:
             out[parent]["subs_running"] += 1
     return out

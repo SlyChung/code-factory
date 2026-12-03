@@ -24,7 +24,8 @@ START_LINE = ("Your session is clear. Read your job list, factory board jobs %s,
 DENIED_LINE = "%s was denied: %s Work on it in this session, then report done again."
 TESTS_ACCEPTED_LINE = ("%s: tests accepted, code next. The tests are frozen; write the code in this session, then "
                        "report done again with the commit they pass at.")
-CLEAR_TOOK = 0.5               # the review of #44 (3): a clear took when a call since it ran at under half the context
+CLEAR_TOOK = 0.5               # the review of #44 (3): with no session id on the lane (A7), a clear took when a call
+                               # since it ran at under half the context
 CLEAR_CHECK_MINUTES = 10       # ... and Health says, once, when none has in this long
 FREE_LINE = ("%s is free (%s): every link it waited on is resolved, and it is back on your list at its priority. "
              "factory board jobs %s")
@@ -332,6 +333,19 @@ def tell_line(rec, o, stem, freed=False):
     return OPEN_LINE % (o["id"], task, stem)
 
 
+def took(check, lane):
+    """Whether the clear a check records took (A7). With the monitor's session id on the lane: a session other than
+    the one the clear was typed into, begun at or after it; a reading of the old session says nothing (it may still
+    be arriving after the new one began), and the check stays open. With no session id: the context check, a call
+    since the clear at under CLEAR_TOOK of the context before (F7: a short order's clear can fail it). Once a check
+    is judged it is gone, so a later reading of the old session never undoes a clear that took."""
+    session, t0 = lane.get("session"), lane.get("session_t0")
+    if session is not None:
+        return session != check.get("session") and t0 is not None and t0 >= check["at"]
+    return (lane.get("last_call") or 0) > check["at"] and (
+        check.get("ctx") is None or (lane.get("context_tokens") or 0) < check["ctx"] * CLEAR_TOOK)
+
+
 def read_lanes(config, now):
     try:
         import fleetwatch
@@ -347,9 +361,10 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
 
     K3: a held order whose last link resolved is freed (held -> open, the board's one change here). The review of
     #44: only an idle agent is told, once, by starting it or by its line in its emptied session; a working agent reads
-    its list at its next clear. lanes ({stem: {state, context_tokens, last_call}}, the monitor's): a clear is typed
-    only once the session's turn has ended (state idle), and is checked: a call since it at under CLEAR_TOOK of the
-    context before; one that does not take in CLEAR_CHECK_MINUTES is never typed again, and Health says so once. After
+    its list at its next clear. lanes ({stem: {state, context_tokens, last_call, session, session_t0}}, the monitor's):
+    a clear is typed only once the session's turn has ended (state idle), and is checked by took(): a newer session
+    seen (A7), or, with no session id, a call since it at under CLEAR_TOOK of the context before; one that does not
+    take in CLEAR_CHECK_MINUTES is never typed again, and Health says so once; it blocks no tell (F7). After
     an idle registration the kit types `/clear` and nothing else."""
     import board
     now = time.time() if now is None else now
@@ -408,22 +423,25 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         send(stem, CLEAR)
         if line:                                  # the review of #44 (1): after an idle, the clear alone
             send(stem, START_LINE % (stem, stem))
-            checks[stem] = {"at": now, "ctx": (lanes.get(stem) or {}).get("context_tokens"), "why": why}
+            lane = lanes.get(stem) or {}
+            checks[stem] = {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session"), "why": why}
         out.append((stem, "cleared: " + why))
 
     for stem, c in list(checks.items()):         # the review of #44 (3b): did it take?
         lane = lanes.get(stem) or {}
-        if (lane.get("last_call") or 0) > c["at"] and (c.get("ctx") is None or
-                                                       (lane.get("context_tokens") or 0) < c["ctx"] * CLEAR_TOOK):
+        if took(c, lane):
             checks.pop(stem)
             failed.discard(stem)
         elif now - c["at"] >= CLEAR_CHECK_MINUTES * 60:
             checks.pop(stem)
             failed.add(stem)
             import floor
-            floor.find(config, stem, "the clear of %s (%s) did not take: no call since at under half its context "
-                       "of %s tokens; the kit never types it again, and its session is the old one" % (
-                           stem, c.get("why"), c.get("ctx")), now, cause={"kind": "clear", "agent": stem})
+            seen = ("no session begun since, the monitor's lane still reads session %s" % lane.get("session")
+                    if lane.get("session") is not None else
+                    "no call since at under half its context of %s tokens" % c.get("ctx"))
+            floor.find(config, stem, "the clear of %s (%s) did not take: %s; the kit never types it again, and its "
+                       "session is the old one" % (stem, c.get("why"), seen), now,
+                       cause={"kind": "clear", "agent": stem})
             out.append((stem, "clear did not take: on Health"))
     for stem, o in list(owed.items()):            # a clear owed at the last pass, its turn over now
         if stem not in failed:
