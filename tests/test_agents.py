@@ -284,8 +284,9 @@ class TestDraft3Charters(unittest.TestCase):
 
     def test_tests_follow_the_spec_through_replaces(self):
         # the owner, 2026-10-29 (OPEN Q11)
+        # v19.3 (K8): the planner writes a task's `replaces:`; the vault keeps only the spec
         for t, needles in (("inspector", ("replaces:", "replaced by")), ("trade", ("replaces:",)),
-                           ("planner", ("replaces:",)), ("vault", ("replaces:",))):
+                           ("planner", ("replaces:", "A task that changes built behaviour carries `replaces:`:"))):
             text = self.charter(t)
             for needle in needles:
                 with self.subTest(charter=t, needle=needle):
@@ -405,6 +406,9 @@ class TestGapHunt(unittest.TestCase):
         "A broken import gives you no rules at all and nothing says so.",
         "that is a letter to the owner before you do any work.")
 
+    # v19.3 (K8): written plain under a bold rule that moved to the planner's charter (test_v19_3_planner_pages)
+    K8_LEFT = ("One left out breaks on the next merge.",)
+
     def page(self):
         return (REPO / "method" / "gap-hunt.md").read_text()
 
@@ -424,20 +428,24 @@ class TestGapHunt(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
-    def test_the_vault_charter_cites_the_page_and_files_each_gap_as_a_question(self):
+    def test_the_vault_charter_cites_the_page_and_decides_each_gap_in_order(self):
+        # v19.3 (K3, K8): a gap is a row of the unplanned board, filed by the planner as it plans; the vault decides the
+        # ones that need the spec's words, in four steps (was: files each gap as a question note, `found:`, `kind:`)
         text = " ".join((AGENTS / "vault" / "charter.md").read_text().split())
-        for needle in ("method/gap-hunt.md", "Questions/<goal>/", "`found: build`", "`found: review`", "`kind:`",
-                       "before any letter about it"):
+        for needle in ("method/gap-hunt.md", "For a gap on your list, decide in this order:",
+                       "factory board gap escalate <gap-n>", "vault.gap_section_limit", "Is it in doubt? Escalate.",
+                       "`**Gap:** <gap-n>`", "`gap: <gap-n>`", "Board/Resolutions.md"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
+        self.assertNotIn("Questions/<goal>/", text)
 
     def test_the_vault_charter_keeps_every_rule_it_had(self):
         text = " ".join((AGENTS / "vault" / "charter.md").read_text().replace("\n> ", " ").split())
         import test_v19_2_pages as V19_2
         for rule in self.VAULT_RULES:
             with self.subTest(rule=rule):
-                if not V19_2.removed_by_v19_2("agents/vault/charter.md", rule):    # v19.2 lists what it replaced
-                    self.assertIn(rule, text)
+                if not V19_2.removed_by_v19_2("agents/vault/charter.md", rule) and rule not in self.K8_LEFT:
+                    self.assertIn(rule, text)                    # v19.2 lists what it replaced, v19.3 (K8) below
         self.assertLess(words(AGENTS / "vault" / "charter.md"), CHARTER_WORDS)
 
     def test_the_method_page_files_a_gap_as_a_question_note(self):

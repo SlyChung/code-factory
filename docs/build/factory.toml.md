@@ -70,6 +70,7 @@ layout is the kit's** (`method/spec-system.md`; `factory_config.VAULT_PAGES` and
 | `decision_log` | none: not read | `"01 Method/shared/Decision Log.md"` (monitor Health and roadmap: a factory part-way through moving its vault; v11 reads no default path) |
 | `moved_paths` | none: not read | `"03 Registers/shared/Moved Paths.md"` (monitor Health; v11 reads no default path; `aliases` give old names) |
 | `decisions` | `"Decisions"` | the folder of decision notes whose `factory:` lines are the upgrades (monitor, v11) |
+| `gap_section_limit` | 2 | the spec sections a change the vault makes itself to close a gap may touch (v19.3, K8); a larger one is refused, naming `factory board gap escalate`. A whole number from 1 (`method/change-orders.md`) |
 | `deny_pages` | `[]` | `["03 Registers/Where This Is Going and What Gates It.md"]` (orchestrator, inspector) |
 
 ## `[agents.<stem>]`

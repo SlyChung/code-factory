@@ -1,4 +1,4 @@
-"""v19.3 (K1, K10): the planner plans the board and the orchestrator retires. Every bold rule the earlier releases'
+"""v19.3 (K1, K8, K10): the planner plans the board, the vault keeps only the spec, and the orchestrator retires. Every bold rule the earlier releases'
 "every rule stays" tests pin, and that K10 took off a page, is listed here with its reason; the rule that replaced it
 is bold on the page; each page stays under its cap.
 
@@ -10,10 +10,15 @@ import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-WHY = "the planner plans the board; the orchestrator retires"
+WHY = "the planner plans the board; the vault keeps only the spec; the orchestrator retires"
 REMOVED = {
     "agents/vault/charter.md": (
         "orchestrator",
+        "You keep the spec, and the board that is built from it.",                  # K8
+        "One note per goal and per task.",                                         # K8: the planner's
+        "Every task names the spec sections it builds and carries requirements:",
+        "A task that changes built behaviour carries `replaces:`:",
+        "A design gap is a question note in `Questions/<goal>/`, filed before any letter about it:",   # K3, K8
     ),
     "method/how-the-factory-works.md": (
         "keeps the spec and the board.",
@@ -31,6 +36,12 @@ REMOVED = {
 NOW = {
     "agents/vault/charter.md": (
         "planner",
+        "You keep the spec; the planner builds the board from it.",
+        "For a gap on your list, decide in this order:",
+        "Is there no way back from the answer? Escalate it:",
+        "Does it change more than `vault.gap_section_limit` spec sections? Escalate.",
+        "Is it in doubt? Escalate.",
+        "Otherwise resolve it yourself:",
     ),
     "method/how-the-factory-works.md": (
         "keeps the spec",

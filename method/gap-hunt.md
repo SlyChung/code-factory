@@ -1,6 +1,7 @@
 # The gap hunt
 
-**How the vault, and a design session working with it, hunts a goal's design gaps before the goal opens.** The owner's
+**How a design session hunts a goal's design gaps before the goal opens** (v19.3: the planner files the gaps it meets
+as it plans, and the vault decides the ones that need the spec's words, `agents/vault/charter.md`; neither hunts). The owner's
 rule (`working-with-the-owner.md`): *if a design question reaches him, not enough design was done before the build
 started.* A gap the build finds parks a task and costs a ruling mid-build; the same gap found before the goal opens
 costs one row of the unplanned board. This page turns each kind of gap the kit counts into a step.

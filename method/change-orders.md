@@ -103,6 +103,21 @@ The chime marks the half hour
    holds wherever an `Old:` did not match. **Send it to the change order's author as `a reply`,** in reply to the
    change order, then file the letter. **Never fix a change order by hand:** its author sends a new one.
 
+## A gap it closes (v19.3, K8)
+
+- **`**Gap:** gap-<n>` among its headers names each gap it fills,** several by commas. Applied, the kit closes each,
+  by the change order, and keeps who settled it (its `**From:**`). A gap it names that is closed, or none of the
+  board's, refuses it.
+- **A change the vault makes itself to close a gap touches at most `vault.gap_section_limit` spec sections** (2). A
+  larger one is refused, naming `factory board gap escalate <gap-n>`: it is the owner's. A design session's change
+  order, which answers an escalated gap, has no limit.
+- **The vault's own resolution goes on the resolution doc,** `Board/Resolutions.md`, which the kit writes: every gap
+  the vault settled and every provisional decision, each open until a design session confirms or overturns it with
+  the design tool `rule`. The vault writes a provisional decision naming the gap (`gap: gap-<n>`); one no decision
+  names stays open and says so. **An overturned one reopens its gap,** the vault's again; the design session's change
+  order that overturns it closes it. The doc and the board are written under `Board/`, so their commits make no
+  planner job; the vault's change order does.
+
 ## What moved
 
 **A change order's commit ends with trailers,** which the planner's spec job reads instead of the diff:
@@ -114,6 +129,7 @@ Added: clock-chime-r1, clock-store-commits-r4
 Changed: clock-store-commits-r1
 Removed: clock-store-commits-r2
 Moved: clock-chime-r1, clock-store-commits-r1, clock-store-commits-r2, clock-store-commits-r4
+Gap: gap-3
 ```
 
 - **`Moved` is every requirement added, changed or removed,** and nothing else: a prose change moves no
@@ -132,3 +148,6 @@ changed. Pages outside `Specs/` are not checked.
 - **That the spec changes only by change order.** The vault may still commit a spec page by hand, which the form
   check sees and the list of what moved does not; its diff is read instead.
 - **That a refusal reaches its author.** The command prints the reply; sending it is the vault's.
+- **The vault's first and third questions for a gap** (no way back from the answer; in doubt): its charter says to
+  escalate, and only the section count is the command's.
+- **That a resolution has its provisional decision:** the doc lists a gap with none, and nothing refuses it.

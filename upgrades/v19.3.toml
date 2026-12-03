@@ -80,7 +80,7 @@ check = "same_as"
 expect = "agents/planner/skills/file-a-gap/SKILL.md"
 
 [[change]]
-what = "the vault keeps only the spec: change orders, gaps that need the spec's words, questions; through its one import"
+what = "the vault keeps only the spec: change orders, the gaps that need the spec's words decided in four steps, questions; through its one import"
 agents = "type:vault"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
