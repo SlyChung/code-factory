@@ -1200,6 +1200,9 @@ def caller(config, cwd=None, env=None):
     import fleetlib
     env = os.environ if env is None else env
     if "CLAUDECODE" not in env:
+        why = fleetlib.owner_shell_refusal()       # the second review of #43: a Claude Code process above is no owner
+        if why:
+            raise Refused(why)
         return "owner", None
     stem, kind = fleetlib.session_agent(config, cwd=cwd, env=env)
     if stem is None:
