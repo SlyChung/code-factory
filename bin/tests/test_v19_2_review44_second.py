@@ -11,6 +11,7 @@
   F10 the loop's first run replays no idle registration made before it, and an idle registration never clears a session
       with an order picked or reported
   F11 at most one clear an agent a pass: an owed clear typed, the idle clear of the same turn is not
+  F9  each ruling by the inspector is an ending: its session is cleared once its turn ends
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_review44_second.py'
 """
@@ -229,8 +230,34 @@ class F11OneClearAPass(Wd.Watched):
         self.assertEqual(self.clears("readers"), ["/clear"], "and none the pass after")
 
 
+class F9TheInspectorIsCleared(Wd.Watched):
+    def test_the_inspector_is_cleared_once_after_each_ruling(self):
+        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="orchestrator")
+        ro = r.stdout.split()[0]
+        self.board.settle(self.vault, NOW)
+        self.assertEqual(self.run_board("pick", ro, where="readers").returncode, 0)
+        self.turn(NOW)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        r = self.run_board("done", ro, "--commit", "abc1234", "--test", "clock-t2-r1=test_two", where="readers")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + MIN)
+        self.assertEqual(self.run_board("rule", self.wo, "confirm", where="inspector").returncode, 0)
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(self.clears("inspector"), ["/clear"], self.typed_to("inspector"))
+        self.assertIn("factory board jobs inspector", self.typed_to("inspector")[-1])
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(self.clears("inspector"), ["/clear"], "once")
+        self.assertEqual(self.run_board("rule", ro, "deny", "the test pins setup", where="inspector").returncode, 0)
+        self.lane("inspector", state="working", last_call=NOW + 4 * MIN)
+        self.turn(NOW + 4 * MIN)
+        self.assertEqual(self.clears("inspector"), ["/clear"], "not while its turn runs")
+        self.lane("inspector", state="idle", last_call=NOW + 4 * MIN)
+        self.turn(NOW + 5 * MIN)
+        self.assertEqual(self.clears("inspector"), ["/clear", "/clear"])
+
+
 for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne, F6NoMailPokesForListTypes,
-             F10NoReplay, F11OneClearAPass):
+             F10NoReplay, F11OneClearAPass, F9TheInspectorIsCleared):
     for _name in dir(Wd.L.Loop):
         if _name.startswith("test_") and _name not in _cls.__dict__:
             setattr(_cls, _name, None)

@@ -8,6 +8,7 @@ and the kit keeps its sessions clean. Standard library only.
   4. the kit clears the session (`/clear`, then one line naming the job list); back to 1
   5. with nothing open: housekeeping, `factory board idle <stem>`, and the kit clears it a second time
 
+The inspector's order ends with each ruling (`factory board rule`, by the board's log): its session is cleared too.
 After a done report the session waits for the verdict: confirmed, it is cleared; denied, the notes reach the same
 session, which works on; past board.verdict_wait_minutes it is cleared, and a later denial returns the order open with
 its notes. The pass writes no letter and changes nothing on the board: its own state is <tools_dir>/floor/loop.json.
@@ -387,6 +388,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             agents[stem] = st
         else:
             agents.pop(stem, None)
+    ruled = {}                                    # the second review of #44 (F9): a ruling ends the inspector's order
+    for e in log:
+        who = e.get("who")
+        if str(e.get("what") or "").startswith("rule ") and (config.agents.get(who) or {}).get("type") == "inspector":
+            ruled.setdefault(who, []).append(e.get("id"))
+    for stem, ids in sorted(ruled.items()):
+        clear(stem, "ruled on %s" % ", ".join(ids))
     idle = state.setdefault("idle", {})
     first = state.setdefault("first_run", now)
     out.extend(mail_orders(config, rec, now, first))

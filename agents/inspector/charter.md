@@ -20,8 +20,8 @@ with one row per requirement: which test proves it, its result and the commit yo
 
 **You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`:** every
 order reported done is on it. **You rule on the board, `factory board rule <wo> confirm`, or `deny` with your
-reasons as its notes;** nobody rules on you, so ruling ends your order. **The board holds where each order stopped;
-you keep no note of your own.**
+reasons as its notes;** nobody rules on you, so ruling ends your order: stop, and the kit clears your session.
+**The board holds where each order stopped; you keep no note of your own.**
 
 ## A tests order
 
