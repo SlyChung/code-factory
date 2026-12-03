@@ -1020,7 +1020,13 @@ def file_result(config, req_or_sender, verdict, log=None, output=None, ran_by=No
     lines.append("")
     lines.append("The output is in the log, not in this letter: a letter carries no output, which may hold data. " + step)
     printed = []
+    boarded = form_filed(config, rid)
+    import theloop
     for stem in to:
+        if boarded and (config.agents.get(stem) or {}).get("type") in theloop.LIST_TYPES:
+            printed.append("no letter to %s: the board carries the result of %s, and the loop tells it"
+                           % (stem, shown(rid)))   # the fourth review of #44 (7): K7, no status by mail
+            continue
         box = os.path.join(config.correspondence, config.mailbox(stem))     # v15.2: the millwright's is issues
         os.makedirs(box, exist_ok=True)
         name = mailnames.build(today, config.owner_mailbox, about, task=task, wo=wo)
@@ -1038,6 +1044,17 @@ def file_result(config, req_or_sender, verdict, log=None, output=None, ran_by=No
     if failed:
         printed += tell_dependents(config, rid, verdict, set(to), held=held)     # v17.10 (K4)
     return printed
+
+
+def form_filed(config, rid):
+    """The fourth review of #44 (7): whether the request was filed by the run form, `factory board run` (the board's
+    record holds it as a run), so its result is the board's to carry: resolve_runs reads the verdict, the order is
+    freed on the pass after and the loop tells its agent. Unreadable: False, and the letter is written as before."""
+    try:
+        import board
+        return board.exists(config.vault_dir) and bool((board.load(config.vault_dir).runs.get(rid) or {}).get("request"))
+    except Exception:
+        return False
 
 
 def held_after(config, rid):

@@ -108,5 +108,49 @@ class RunForm(L.Loop):
         self.assertEqual(self.board.load(self.vault).runs[name[:-3]]["result"], "denied: run it as the service's user")
 
 
+class TheConsoleWritesNoLetter(RunForm):
+    """The fourth review of #44, finding 7: the console wrote the requester a result letter and poked it at once, for
+    a request the form filed too, though the board carries the result (resolve_runs) and the loop tells the agent.
+    For a request the form filed, the console writes a list-working agent no letter and types it nothing."""
+
+    def setUp(self):
+        super().setUp()
+        import fleetagent
+        self.poked = []
+        old = fleetagent.poke
+        self.addCleanup(lambda: setattr(fleetagent, "poke", old))
+        fleetagent.poke = lambda config, stem, *a, **k: self.poked.append(stem) or "poked %s" % stem
+
+    def letters(self, stem="builders"):
+        folder = os.path.join(self.root, "mail", stem)
+        return sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+
+    def test_a_verdict_on_a_form_filed_request_writes_the_requester_nothing(self):
+        self.form("run", self.wo, *self.whole())
+        [name] = self.queue()
+        before = self.letters()
+        import fleetruns
+        printed = fleetruns.deny(self.config(), name[:-3], os.path.join(self.root, "mail", "runs", name),
+                                 "run it as the service's user")
+        self.assertEqual(self.letters(), before, printed)
+        self.assertEqual(self.poked, [])
+        self.assertTrue(any("board" in line for line in printed), printed)
+        self.run_pass()
+        self.assertEqual(self.board.load(self.vault).runs[name[:-3]]["result"], "denied: run it as the service's user")
+
+    def test_a_request_not_filed_by_the_form_still_has_its_letter(self):
+        self.form("run", self.wo, *self.whole())
+        [name] = self.queue()
+        src = os.path.join(self.root, "mail", "runs", name)
+        hand = name.replace(".md", "-by-hand.md")
+        with open(src) as h, open(os.path.join(self.root, "mail", "runs", hand), "w") as out:
+            out.write(h.read())
+        before = self.letters()
+        import fleetruns
+        fleetruns.deny(self.config(), hand[:-3], os.path.join(self.root, "mail", "runs", hand), "not now")
+        self.assertEqual(len(self.letters()), len(before) + 1)
+        self.assertEqual(self.poked, ["builders"])
+
+
 if __name__ == "__main__":
     unittest.main()
