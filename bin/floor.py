@@ -432,6 +432,10 @@ def cause_stands(config, f):
         return bool(left_elsewhere(config))
     if kind == "grounding":                                    # v19.3 (K1): the planner started, silent, not yet stopped
         return bool((read(config).get("planner") or {}).get("told"))
+    if kind == "resolutions":                                  # v19.3 (K8): the resolution doc not yet written
+        return bool(read(config).get("resolutions_failed"))
+    if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
+        return c.get("task") in (read(config).get("planner_waits") or {})
     if kind == "holds":                                        # the holds unread at the last holds pass
         return bool(read(config).get("holds_unread"))
     if kind == "clear":                                        # v19.2, the review of #44: a clear that did not take
@@ -605,6 +609,21 @@ def floor_pass(config, now, poke=None):
         except Exception:                                             # a measure: the pass goes on without it
             pass
     out += overturned_pass(config, now)                               # v18.5 (K1): an overturned default's task, again
+    if b:
+        try:                                                          # v19.3 (K8): the resolution doc, when it changed
+            import resolutions
+            resolutions.write(config, now)
+            failed = False
+        except Exception as problem:                                  # a page: the pass goes on, and Health says so
+            failed = True
+            find(config, "resolutions", "the kit could not write the resolution doc: %s" % str(problem)[:200], now,
+                 cause={"kind": "resolutions"})
+        with Locked(config) as data:                                  # the finding stands until a write succeeds
+            data["resolutions_failed"] = failed
+        try:
+            planner_waits(config, now)                                # v19.3: a task the planner has not reached
+        except Exception:
+            pass
     try:                                                              # the review of #41: a skipped task is never silent
         waits = waiting_open(config)
         with Locked(config) as data:
@@ -1150,6 +1169,30 @@ def order_jobs(rec):
     return [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, tid in sorted(out)]
 
 
+def planner_waits(config, now):
+    """v19.3 (the brief's "nobody answers"): with the planner down, a task nearing opening with no work orders waits on
+    its list; once it has waited floor.stall_hours, it is named on Health, once, until its orders land or it leaves the
+    list. The kit writes nothing for it: the planner, or the owner, writes its orders."""
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    near = [j["task"] for j in order_jobs(rec)]
+    with Locked(config) as data:
+        seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near}
+        for t in near:
+            seen.setdefault(t, now)
+        data["planner_waits"] = seen
+    out = []
+    for t in near:
+        hours = int((now - seen[t]) // 3600)
+        if now - seen[t] >= config.floor["stall_hours"] * 3600:
+            find(config, t, "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
+                 now, cause={"kind": "planner wait", "task": t})
+            out.append((t, "waited on the planner"))
+    return out
+
+
 def stuck_jobs(rec):
     """The orders made stuck by denials (K4), not yet replaced; one the stuck form made stays the owner's."""
     return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task")}
@@ -1662,12 +1705,33 @@ def overturned_pass(config, now):
     for d in found:
         if d["title"] in seen:
             continue
+        if d.get("gap"):                            # v19.3 (K8): an overturned resolution reopens the gap it settled
+            reopen_gap(config, d["gap"], d["title"], now)
         for task in d["tasks"]:
             if task_state(config, task) in ("done", "proposed done"):
                 queue_write(config, task, now, state="open", log="%s open: %s overturned" % (today_mmdd(config, now),
                                                                                                 d["title"][:6]))
                 out.append((task, "open"))
     return out
+
+
+def reopen_gap(config, gid, title, now):
+    """v19.3 (K8): the gap a provisional decision settled, opened again when a design session overturns it: the vault
+    has it again (a gap order on its list), and the change order that overturns it closes it. -> True when reopened."""
+    b = _board(config)
+    if not b:
+        return False
+    with b.locked(config.vault_dir):
+        rec = b.load(config.vault_dir)
+        g = rec.gaps.get(gid)
+        if g is None or not g.get("closed"):
+            return False
+        new = dict(g, closed=None, closed_by=None, opened=now, reopened_by=title,
+                   was_closed_by=g.get("closed_by"))
+        new.pop("settled_by", None)
+        b._save(config.vault_dir, rec, "gaps", new, "kit", now, "gap reopen",
+                {"reopened_by": title, "was_closed_by": g.get("closed_by")})
+    return True
 
 
 def hold_kinds(found):

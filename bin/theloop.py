@@ -189,6 +189,31 @@ def question_orders(config, rec, now):
     return out
 
 
+def gap_orders(config, rec, now):
+    """v19.3 (K8): each open gap that needs the spec's words (unplanned.holder: the vault's; the planner's `order` gap
+    and an escalated one are not) is one gap order on the vault's list; the order is done on the pass after its gap
+    closes or leaves the vault. A gap reopened (an overturned decision) is a new order. -> [(stem, what)]"""
+    import board
+    import floor
+    import unplanned
+    stems = sorted(s for s, a in config.agents.items() if a["type"] == "vault")
+    if len(stems) != 1:
+        return []
+    keeper, out = stems[0], []
+    live = {o.get("gap"): o for o in rec.orders.values() if o.get("kind") == "gap" and o["status"] in ("open", "picked")}
+    for gid, g in sorted(rec.gaps.items()):
+        vaults = not g.get("closed") and unplanned.holder(g)[0] == "vault"
+        o = live.get(gid)
+        if vaults and o is None:
+            number = board.add_gap_order(config.vault_dir, keeper, gid, floor.reserve_number(config), now)
+            out.append((keeper, "gap order %s: %s" % (number, gid)))
+        elif not vaults and o is not None:
+            board.close_mail_order(config.vault_dir, o["id"], now)
+            out.append((keeper, "gap order %s done: %s %s" % (o["id"], gid, "closed" if g.get("closed")
+                                                                  else "escalated")))
+    return out
+
+
 def letter_waiting(config, letter):
     """Whether a letter (its name, with or without .md) is still at the top of any mailbox."""
     name = letter if letter.endswith(".md") else letter + ".md"
@@ -649,6 +674,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     first = state.setdefault("first_run", now)
     out.extend(mail_orders(config, rec, now, first))
     out.extend(question_orders(config, rec, now))
+    out.extend(gap_orders(config, rec, now))
     out.extend(vault_orders(config, rec, now, first))
     for e in log:                                 # idle, in the log's order: a later pick or form ends it
         stem = e.get("id") if e.get("what") == "idle" else e.get("who")

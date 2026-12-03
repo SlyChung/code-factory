@@ -790,7 +790,8 @@ def _check_orders(rec, names, what):
             raise Refused("%s: %s is no work order of the board" % (what, n))
 
 
-LIST_KINDS = ("mail", "issue", "question")    # v19.2 (K7, K9): orders the kit makes and closes; never reported done
+LIST_KINDS = ("mail", "issue", "question", "gap")    # v19.2 (K7, K9): orders the kit makes and closes; never reported
+                                                   # done. v19.3 (K8): a gap the vault has, done when it closes
 
 
 def add_mail_order(vault, agent, letter, number, now, who="kit", kind="mail", extra=None):
@@ -808,10 +809,17 @@ def add_question_order(vault, agent, qid, number, now, who="kit"):
                                  "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
 
 
+def add_gap_order(vault, agent, gid, number, now, who="kit"):
+    """v19.3 (K8): a gap that needs the spec's words is one gap order on the vault's list; done by the kit on the pass
+    after the gap closes (a change order that names it) or is escalated (the owner's)."""
+    return add(vault, "orders", {"id": number, "kind": "gap", "agent": agent, "task": None, "gap": gid,
+                                 "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
+
+
 def close_mail_order(vault, oid, now, who="kit"):
     def apply(rec, o):
         if o.get("kind") not in LIST_KINDS:
-            raise Refused("%s is no mail, issue or answer order: only those are closed by the kit" % oid)
+            raise Refused("%s is no mail, issue, answer or gap order: only those are closed by the kit" % oid)
         _move(o, "done", "the kit", now)
     _order_change(vault, oid, who, now, "closed by the kit", apply)
 
@@ -988,6 +996,10 @@ def report_done(vault, oid, commit, tests, who, now):
         if o.get("kind") == "question":
             raise Refused("done: %s is an answer order; `factory board answer %s \"<answer>\"` ends it"
                           % (oid, o.get("question")))
+        if o.get("kind") == "gap":
+            raise Refused("done: %s is a gap order; the change order that closes %s (`**Gap:** %s`, applied with "
+                          "`factory spec apply`) or `factory board gap escalate %s` ends it (method/change-orders.md)"
+                          % (oid, o.get("gap"), o.get("gap"), o.get("gap")))
         if not re.fullmatch(r"[0-9a-f]{7,40}", commit or ""):
             raise Refused("done: %r is no commit's hash (7 to 40 hex digits)" % commit)
         code_stage = o.get("kind") == "code" or phase_of(o) == "code"
@@ -2014,9 +2026,10 @@ def jobs(rec, agent, rules=False):
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
     out = []
     for o in mine:
-        link = ("mail" if o.get("kind") in ("mail", "issue") else True if o.get("kind") == "question"
+        link = ("mail" if o.get("kind") in ("mail", "issue") else True if o.get("kind") in ("question", "gap")
                 else linked(rec, o))     # v19.2 (K7): after linked, before free; K9: an answer frees another's order
-        out.append({"order": o["id"], "status": o["status"], "task": o.get("task") or o.get("letter") or o.get("question"),
+        out.append({"order": o["id"], "status": o["status"],
+                    "task": o.get("task") or o.get("letter") or o.get("question") or o.get("gap"),
                     "rank": _rank(rec, o.get("task")),
                     "linked": link, "waits": [i for _, i in unresolved(rec, o)],
                     "key": (GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),

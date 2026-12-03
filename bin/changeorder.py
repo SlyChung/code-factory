@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for _p in (os.path.join(KIT, "hooks"), os.path.join(KIT, "hooks", "capcheck")):
@@ -41,7 +42,7 @@ PART_RE = re.compile(r"^### (?P<part>heading|added|changed|removed|prose)\s*$", 
 MARK_RE = re.compile(r"^\**(?P<mark>old|new):\**\s*$", re.I)
 HEADER_RE = re.compile(r"^\*\*(?P<key>[A-Za-z ]+):\*\*\s*(?P<value>.*?)\s*$")
 HEADING_RE = re.compile(r"^(#{1,6}) ")
-TRAILERS = ("Change-order", "Sections", "Added", "Changed", "Removed", "Moved")
+TRAILERS = ("Change-order", "Sections", "Added", "Changed", "Removed", "Moved", "Gap")
 ASKING = "a vault update: a change order, applied whole with factory spec apply"
 
 
@@ -205,10 +206,14 @@ def parse(text):
             if rid in seen:
                 problems.append("%s: %s is named twice" % (where, rid))
             seen[rid] = True
+    h = headers(text)
+    gaps = [g.strip() for g in (h.get("gap") or "").split(",") if g.strip()]       # v19.3 (K8)
+    problems += ["**Gap:** %r is no gap's ID (`gap-<n>`, several by commas)" % g for g in gaps
+                 if not re.fullmatch(r"gap-[0-9]+", g)]
     if problems:
         raise Refused(problems)
-    h = headers(text)
-    return {"subject": h.get("subject") or "", "from": h.get("from") or "", "sections": sections}
+    return {"subject": h.get("subject") or "", "from": h.get("from") or "", "sections": sections,
+            "gaps": list(dict.fromkeys(gaps))}
 
 
 # ---------------------------------------------------------------- applying it to the pages
@@ -468,7 +473,8 @@ def message(order, rel, result):
                           order["from"] or "its sender"), "",
                       "Change-order: %s" % rel, "Sections: %s" % ", ".join(result["sections"]),
                       line("Added", result["added"]), line("Changed", result["changed"]),
-                      line("Removed", result["removed"]), line("Moved", result["moved"])])
+                      line("Removed", result["removed"]), line("Moved", result["moved"])]
+                     + (["Gap: %s" % ", ".join(result["gaps"])] if result.get("gaps") else []))
 
 
 def apply(config, name, now=None, dry=False):
@@ -476,6 +482,7 @@ def apply(config, name, now=None, dry=False):
     "warnings", "letter"}; or raise Refused with the reply to send its author, nothing changed."""
     path, rel = resolve(config, name)
     vault = config.vault_dir
+    now = time.time() if now is None else now
     with open(path, encoding="utf-8", errors="replace") as h:
         text = h.read()
     try:
@@ -488,6 +495,7 @@ def apply(config, name, now=None, dry=False):
     with board.locked(vault):
         try:
             texts, result, warnings = plan(vault, order, config.spec["requirement_form"])
+            result["gaps"] = gap_check(config, board.load(vault), order, result)        # v19.3 (K8)
         except Refused as why:
             raise Refused(refusal(rel, why.args[0]))
         dirty = [p for p in texts if _git(vault, "diff", "--quiet", "HEAD", "--", p).returncode != 0]
@@ -519,7 +527,46 @@ def apply(config, name, now=None, dry=False):
             _git(vault, "reset", "-q", "--", *texts)
             raise
         result["commit"] = _git(vault, "rev-parse", "HEAD").stdout.strip()
+        close_gaps(config, order, rel, result, now)
+    if result.get("gaps"):
+        import resolutions
+        resolutions.write(config, now)
     return result
+
+
+def gap_check(config, rec, order, result):
+    """v19.3 (K8): the gaps a change order closes (`**Gap:** gap-n`), each open; a change the vault makes itself to close
+    one touches at most vault.gap_section_limit spec sections, or it is the owner's: escalate it. A design session's
+    change order, which answers an escalated gap, has no limit. -> the gaps; or raise Refused."""
+    problems = []
+    for gid in order.get("gaps") or []:
+        g = rec.gaps.get(gid)
+        if g is None:
+            problems.append("**Gap:** %s is no gap of the board (`factory board unplanned`)" % gid)
+        elif g.get("closed"):
+            problems.append("**Gap:** %s closed already (by %s)" % (gid, g.get("closed_by") or "-"))
+    limit = config.vault["gap_section_limit"]
+    if order.get("gaps") and order.get("from") == config.vault_stem and len(result["sections"]) > limit:
+        problems.append("it touches %d spec sections (%s) to close %s, past vault.gap_section_limit (%d): a change that "
+                        "large is the owner's. Escalate it: %s" % (
+                            len(result["sections"]), ", ".join(result["sections"]), ", ".join(order["gaps"]), limit,
+                            "; ".join("`factory board gap escalate %s`" % g for g in order["gaps"])))
+    if problems:
+        raise Refused(problems)
+    return list(order.get("gaps") or [])
+
+
+def close_gaps(config, order, rel, result, now):
+    """v19.3 (K8): each gap the change order names, closed by it, keeping who settled it (the vault's own resolution
+    goes on the resolution doc, bin/resolutions.py). Inside the writers' lock."""
+    import board
+    if not result.get("gaps"):
+        return
+    rec = board.load(config.vault_dir)
+    items = [("gaps", dict(rec.gaps[g], closed=now, closed_by="change order " + rel,
+                           settled_by=order.get("from") or "-")) for g in result["gaps"]]
+    board._save_many(config.vault_dir, rec, items, "kit", now, "gap close",
+                     {"gaps": result["gaps"], "by": rel})
 
 
 def moved(vault, commit="HEAD"):

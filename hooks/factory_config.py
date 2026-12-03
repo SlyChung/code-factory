@@ -29,7 +29,8 @@ VAULT_FOLDERS = ("Specs", "Specs/Interfaces", "Board", "Board/Goals", "Board/Tas
                  "Questions", "Design")
 MONITOR_MOD = "<kit>/monitor/mod"     # the agents' mod, as launcher.plugin_dirs names it
 ISSUES = "issues"   # v14: the millwright's mailbox, where a fault in the kit or a stale rule is reported (K2)
-VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decisions": "Decisions"}  # decisions: v11, the monitor
+VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decisions": "Decisions",  # decisions: v11, the monitor
+                  "gap_section_limit": 2}   # v19.3 (K8): the spec sections a change the vault makes to close a gap may touch
 # [vault] keys v10 retired: the audience folders went with the read hook, which decides who reads what.
 VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 
@@ -357,6 +358,10 @@ class Config:
             if key in self.vault:
                 raise ConfigError("%s: vault.%s was retired in v10: the vault has no audience folders, and the read hook "
                                   "decides who reads what. Delete the line" % (self.path, key))
+        limit = self.vault["gap_section_limit"]
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ConfigError("%s: vault.gap_section_limit is a whole number of spec sections, 1 or more (the default 2), "
+                              "not %r" % (self.path, limit))
         self.fence = self.section(data, "fence")
         # the release's hooks, pinned for this factory by `factory apply kit vN`: the fence the dispatcher runs
         self.fence.setdefault("pin_dir", self.layout["tools_dir"] + "/hooks")
