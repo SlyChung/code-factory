@@ -939,8 +939,8 @@ class Scanner:
         while index < len(args):
             word = args[index]
             raw = word.raw
-            if name == "env" and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", raw):
-                index += 1
+            if name == "env" and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", raw) or raw == "-"):
+                index += 1      # a bare `-` is env's -i (the second review of #43): the command comes after it
             elif raw == "--":
                 index += 1
                 break

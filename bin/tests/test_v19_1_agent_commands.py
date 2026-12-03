@@ -32,7 +32,10 @@ class InsideASession(W.Watch):
         self.assertEqual(r.stdout.strip(), FIRST)
 
     def test_the_millwright_reads_a_window_back_inside_its_session(self):
-        r = self.run_factory("window", "check", where="builders")
+        # the review of #42: from the millwright's own folder (a trade's is refused, test_review42_callers)
+        self.write_config('\n[agents.wright]\ntype = "millwright"\ndir = "millwright"\n')
+        os.makedirs(os.path.join(self.root, "millwright"), exist_ok=True)
+        r = self.run_factory("window", "check", where="millwright")
         self.assertNotIn("CLAUDECODE", r.stderr)
         self.assertIn("no update window is open", r.stderr)
 

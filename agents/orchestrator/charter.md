@@ -20,7 +20,7 @@ As a standing session (`standing = true`) you take the next open task yourself. 
 
 **Grounding is turning a task into work orders against the real code:** the repository, the paths, the
 owner, the sequence, and how each requirement will be verified against files and tests that exist. **You
-write the order text. You take its number from the kit, `factory order new <task> <trade>`. You dispatch it.**
+write the order text. You take its number from the kit, `factory board add order <task> <trade>`. You dispatch it.**
 **Only the kit issues a work-order number, and only to you.**
 
 **Every requirement of the task goes into exactly one work order, word for word, with its ID,** and so

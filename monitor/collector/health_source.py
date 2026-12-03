@@ -908,7 +908,8 @@ class HealthSource:
     def floor_now(self):
         """v18.2 (K4): the floor, read at each request from <tools_dir>/floor through the kit's own reader
         (bin/floor.health_at): the stuck orders, the pass's daily counts and its findings. Names and times only."""
-        empty = {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "waiting": [], "days": [], "findings": []}
+        empty = {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "waiting": [], "days": [], "findings": [],
+                 "board": None}
         where = getattr(site.SITE, "floor", None)
         if not where:
             return empty
@@ -917,7 +918,9 @@ class HealthSource:
             sys.path.insert(0, kit_bin)
         try:
             import floor
-            return floor.health_at(where, getattr(site.SITE, "stall_hours", 24), self.tz, self._now().timestamp())
+            return floor.health_at(where, getattr(site.SITE, "stall_hours", 24), self.tz, self._now().timestamp(),
+                                   vault=getattr(site.SITE, "vault_dir", None),
+                                   held_limit=getattr(site.SITE, "held_limit_hours", 24))
         except Exception:
             return empty
 

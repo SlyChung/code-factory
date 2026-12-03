@@ -32,6 +32,9 @@ VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decision
 VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
+# v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
+BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "edit", "priority", "pick", "done",
+                  "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle")
 DEFAULTS = {
     "layout": {
         "correspondence": "mail",
@@ -173,6 +176,19 @@ DEFAULTS = {
     # stage has not moved in stall_hours gets one poke, then a line on Health (K4); the orchestrator on demand: stopped
     # after orchestrator_idle_minutes idle with nothing left to it, Health told after grounding_hours started and silent
     # (Part B)
+    # v19.1 (K2, K3): the board's record: how long an order may stay held before the owner sees it, how long a
+    # denial's notes run before `rule` warns, and who may run which `factory board` command, by agent type (the kit
+    # moves status; the owner, in their own shell, may run any)
+    "board": {
+        "held_limit_hours": 24,
+        "denial_note_words": 150,
+        "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
+        "may": {
+            "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap"],
+            "orchestrator": ["add order"],
+            "inspector": ["rule"],
+        },
+    },
     "floor": {
         "enabled": True,
         "stall_hours": 24,
@@ -533,6 +549,24 @@ class Config:
             self.idle_compaction_types[kind] = self.idle_compaction_table(table, "idle_compaction.%s" % kind)
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
+        self.board = self.section(data, "board")             # v19.1 (K3)
+        for key in ("held_limit_hours", "denial_note_words", "text_words"):
+            v = self.board.get(key)
+            if type(v) is not int or v <= 0:
+                raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))
+        may = dict(DEFAULTS["board"]["may"])
+        given = (data.get("board") or {}).get("may") or {}
+        if not isinstance(given, dict):
+            raise ConfigError("%s: board.may is a table by agent type: [board.may] vault = [\"set\", ...]" % self.path)
+        for kind, names in given.items():
+            if kind not in TYPES:
+                raise ConfigError("%s: board.may.%s: a row is an agent type (%s)" % (self.path, kind, ", ".join(TYPES)))
+            if not isinstance(names, list) or [n for n in names if n not in BOARD_COMMANDS]:
+                raise ConfigError("%s: board.may.%s: a list of board commands (%s); not %s" % (
+                    self.path, kind, ", ".join(BOARD_COMMANDS),
+                    ", ".join(repr(n) for n in (names if isinstance(names, list) else [names]) if n not in BOARD_COMMANDS)))
+            may[kind] = list(names)
+        self.board["may"] = may
         self.floor = self.section(data, "floor")             # v18.2
         if not isinstance(self.floor.get("enabled"), bool):
             raise ConfigError("%s: floor.enabled is true or false" % self.path)
@@ -676,6 +710,44 @@ class Config:
     @property
     def roots(self):
         return os.path.join(self.vault_dir, self.layout["roots_dir"])
+
+
+def slug_of(path):
+    """The directory name Claude Code gives a project under ~/.claude/projects/: separators and underscores become '-'."""
+    return path.replace("/", "-").replace("_", "-")
+
+
+def session_agent(config, environ=None, cwd=None, transcript=None):
+    """-> the stem of the agent a Claude Code session is, or None: the one place the fence and the commands an agent
+    runs decide it (the second review of #43). The session's project directory decides first ($CLAUDE_PROJECT_DIR);
+    else the project slug in its transcript's path (the fence's: ~/.claude/projects/<slug>/<session>.jsonl); else the
+    working directory (a command's: the fence never passes one, so an agent that cd's out of its folder is still that
+    agent to it). Each is matched against every agent's dir and also_dirs; the deepest match wins. The first of the
+    three that is given decides, a match or not."""
+    environ = {} if environ is None else environ
+    lanes = [(name, config.at_root(repo)) for name, a in config.agents.items() for repo in [a["dir"]] + a["also_dirs"]]
+    project = environ.get("CLAUDE_PROJECT_DIR")
+    if not (isinstance(project, str) and os.path.isabs(project)):
+        project = None
+    if project is None and not transcript and cwd:
+        project = cwd
+    if project is not None:
+        project = os.path.realpath(project)
+        best = None
+        for name, repo in lanes:
+            repo = os.path.realpath(repo)
+            if (project == repo or project.startswith(repo + os.sep)) and (best is None or len(repo) > best[0]):
+                best = (len(repo), name)
+        return best[1] if best else None
+    if isinstance(transcript, str) and transcript:
+        slug = os.path.basename(os.path.dirname(transcript))
+        best = None
+        for name, repo in lanes:
+            rs = slug_of(os.path.realpath(repo))
+            if (slug == rs or slug.startswith(rs + "-")) and (best is None or len(rs) > best[0]):
+                best = (len(rs), name)
+        return best[1] if best else None
+    return None
 
 
 def load(path=None):

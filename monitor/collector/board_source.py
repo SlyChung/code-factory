@@ -481,7 +481,16 @@ def order_goals(goals, problems):
 
 
 def floor_orders():
-    """v18.2 (K4): the kit's work-order record, <tools_dir>/floor/orders.json: {number: order}; {} without one."""
+    """v18.2 (K4): the kit's work-order record, <tools_dir>/floor/orders.json: {number: order}; {} without one. v19.1
+    (K7): once the vault is converted, the board's record (Board/record/orders/), with the floor's names."""
+    vault = getattr(site.SITE, "vault_dir", None)
+    if vault:
+        try:
+            import board
+            if board.exists(vault):
+                return board.floor_orders(vault)
+        except Exception:                           # the record unreadable: no orders shown, Health says why
+            return {}
     where = getattr(site.SITE, "floor", None)
     if not where:
         return {}

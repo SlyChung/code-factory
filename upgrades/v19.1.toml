@@ -1,0 +1,23 @@
+# What the millwright installs inside v19.1's update window, in any factory, and how `factory verify` reads it back
+# (docs/upgrade-toml.md). The board is one record (Board/record/), changed only by `factory board`: the vault's charter
+# says so and the orchestrator's takes an order's number with `factory board add order`; both read their charters
+# through their one import. The conversion is the install's own (CHANGELOG, Upgrading), with the factory down. No other
+# agent's files change. Agents by type only.
+release = "v19.1"
+
+# The `issues` letters this release closes, by slug. None.
+closes = []
+
+[[change]]
+what = "the vault changes the board with `factory board` (method/board.md), never a note by hand, through its one import"
+agents = "type:vault"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the orchestrator takes an order's number with `factory board add order`, through its one import"
+agents = "type:orchestrator"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"

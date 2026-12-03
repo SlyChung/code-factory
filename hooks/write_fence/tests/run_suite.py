@@ -462,6 +462,153 @@ def v18_2_task_note():
     os.remove(P(t))
 
 
+def v19_1_board():
+    """v19.1 (K3, K5): in a vault with a board record (Board/record/board.json), the record and the goal and task notes it
+    renders are the kit's: no agent writes them by any tool; every change is a `factory board` command, run by the agent
+    type [board.may] names (today's roles by default), and reading is anyone's. TASK_NOTE and READY stay for a vault not
+    converted yet."""
+    v = VAULT_DIR
+    marker = v + "/Board/record/board.json"
+    t = v + "/Board/Tasks/bell-g1/bell-t7.md"
+    touch(marker, '{"schema": 1}\n')
+    touch(v + "/Board/record/tasks/bell-g1/bell-t7.json", "{}\n")
+    touch(t, "---\ntype: task\nid: bell-t7\nstate: open\n---\n<!-- generated -->\n# bell-t7 · rings\n")
+    W("v19.1 board: the vault writes no rendered task note", VAULT, P(t), 2, "BOARD")
+    expect("v19.1 board: nor edits one [vault Edit]", VAULT, "Edit", {"file_path": P(t), "old_string": "state: open",
+                                                                     "new_string": "state: claimed"}, 2, "BOARD")
+    W("v19.1 board: nor a goal note", VAULT, P(v + "/Board/Goals/bell-g1.md"), 2, "BOARD")
+    W("v19.1 board: nor a record file", VAULT, P(v + "/Board/record/tasks/bell-g1/bell-t7.json"), 2, "BOARD")
+    W("v19.1 board: nor a new record file", VAULT, P(v + "/Board/record/gaps/gap-1.json"), 2, "BOARD")
+    B("v19.1 board: nor by a shell write", VAULT, "echo x >> %s" % P(t), 2, "BOARD")
+    B("v19.1 board: nor removes the record", VAULT, "rm -rf %s" % P(v + "/Board/record"), 2, "BOARD")
+    W("v19.1 board: the vault still writes its spec", VAULT, P(v + "/Specs/bell.md"), 0)
+    B("v19.1 board: the vault sets a task's field by command", VAULT, "factory board set bell-t7 rank=3", 0)
+    B("v19.1 board: and adds a requirement", VAULT, "factory board add requirement bell-t7 'It rings.'", 0)
+    B("v19.1 board: and edits a line of a note", VAULT, "factory board edit bell-t7 'old line' 'new line'", 0)
+    B("v19.1 board: an edit is the vault's", "orchestrator", "factory board edit bell-t7 'old line' 'new line'", 2, "BOARD")
+    B("v19.1 board: the orchestrator adds an order", "orchestrator", "factory board add order bell-t7 builders", 0)
+    B("v19.1 board: the inspector rules", "inspector", "factory board rule wo-%d confirm" % 3, 0)
+    for agent in ("builders", "orchestrator", "vault", "inspector", "millwright"):
+        B("v19.1 board: reading is anyone's", agent, "factory board jobs builders", 0)
+        B("v19.1 board: and show", agent, "factory board show bell-t7", 0)
+    B("v19.1 board: the orchestrator sets no task's field", "orchestrator", "factory board set bell-t7 rank=3", 2, "BOARD")
+    B("v19.1 board: a trade picks nothing yet (v19.2)", "builders", "factory board pick wo-%d" % 3, 2, "BOARD")
+    B("v19.1 board: nor signs a phase", "builders", "factory board sign 1 open", 2, "BOARD")
+    B("v19.1 board: the vault frees no order (the owner's)", VAULT, "factory board free wo-%d" % 3, 2, "BOARD")
+    B("v19.1 board: an unknown command is no agent's", VAULT, "factory board rewrite bell-t7", 2, "BOARD")
+    for rel in (marker, v + "/Board/record/tasks/bell-g1/bell-t7.json", t):
+        os.remove(P(rel))
+    os.rmdir(P(v + "/Board/record/tasks/bell-g1"))
+    os.rmdir(P(v + "/Board/record/tasks"))
+    os.rmdir(P(v + "/Board/record"))
+
+
+def review_43_owner_shell():
+    """The review of #43 (item 1): a `factory` command decides who runs it by CLAUDECODE, which Claude Code sets in
+    every agent's shell: absent, the caller is the owner, whose commands skip the readiness gate and are logged as his.
+    The fence refuses, for every agent type, a command whose text drops or empties it (env -u, env -i, unset, an empty
+    or other assignment) or names it at all; the owner's own shell has no fence."""
+    for agent in (VAULT, "builders"):
+        for name, cmd in (("env -u", "env -u CLAUDECODE factory board set bell-t7 state=open"),
+                          ("env -u, glued", "env -uCLAUDECODE factory board jobs builders"),
+                          ("env --unset", "env --unset=CLAUDECODE factory board jobs builders"),
+                          ("env -i", "env -i PATH=/usr/bin factory board set bell-t7 state=open"),
+                          ("env --ignore-environment", "env --ignore-environment factory board jobs builders"),
+                          ("unset first", "unset CLAUDECODE; factory board set bell-t7 state=open"),
+                          ("unset in a subshell", "(unset CLAUDECODE && factory board idle builders)"),
+                          ("an empty assignment", "CLAUDECODE= factory board set bell-t7 state=open"),
+                          ("an empty quoted assignment", "CLAUDECODE='' factory board jobs builders"),
+                          ("export empty", "export CLAUDECODE=; factory board jobs builders"),
+                          ("through a shell", "bash -c 'unset CLAUDECODE; factory board jobs builders'")):
+            B("review #43: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OWNER_SHELL")
+        B("review #43: an agent's own factory command still runs [%s]" % agent, agent, "factory board jobs builders", 0)
+    B("review #43: env without -u or -i still runs", "builders", "env | grep -c PATH", 0)
+
+
+def review_43b_owner_shell():
+    """The second review of #43 (finding 3): ordinary spellings got past OWNER_SHELL. The fence now reads the text with
+    quotes, backslashes and line continuations inside words removed, and reads commands, not words: the name, a prefix
+    expansion that lists it (${!CLAUDE@}), and a command that drops the environment (env -i, -, --ignore-env*, -u, by
+    any path; exec -c; unset or export -n of a name built at run time; sudo, su) beside a `factory` command it runs; env
+    -S always, which hides its command in one word. For agents it refuses what starts a process outside the session, so
+    its parents are not the agent's: tmux's subcommands but its reads and a send-keys to its own session, at, batch,
+    systemd-run, crontab, screen (OUTSIDE_SESSION). Finding 7: grep may name it; `grep env -i` and an `env -i` that runs
+    no `factory` pass."""
+    sys.path.insert(0, os.path.dirname(FENCE))
+    import factory_config
+    own = factory_config.load(CONFIG).session("builders")
+    WO = "wo-%d" % 1
+    spellings = (("a backslash in the name", "env -u CLAUDE\\CODE factory board set bell-t7 state=open"),
+                 ("empty quotes in the name", 'env -u CLAUDE""CODE factory board set bell-t7 state=open'),
+                 ("a quoted part of the name", "env -u 'CLAUDE'CODE factory board set bell-t7 state=open"),
+                 ("a line continuation in the name", "env -u CLAUDE\\\nCODE factory board set bell-t7 state=open"),
+                 ("a prefix expansion", "unset ${!CLAUDE@}; factory board set bell-t7 state=open"),
+                 ("a prefix expansion, quoted apart", 'unset ${!CLAU"DE"@}; factory board sign 3 open'),
+                 ("a shorter prefix", "unset ${!CL*}; factory board sign 3 open"),
+                 ("export -n of a prefix", "export -n ${!CLAUDE@}; factory board sign 3 open"),
+                 ("a name built in a variable", "v=CLAUDE; unset ${v}CODE; factory board sign 3 open"),
+                 ("an ANSI-C quoted name", "unset $'CLAUDE\\x43ODE'; factory board sign 3 open"),
+                 ("env by its path", "/usr/bin/env -i PATH=/usr/bin factory board sign 3 open"),
+                 ("env -S", 'env -S "-i factory board sign 3 open"'),
+                 ("env --split-string", "env --split-s='-i factory board sign 3 open'"),
+                 ("an abbreviated --ignore-environment", "env --ignore-env factory board sign 3 open"),
+                 ("another abbreviation", "env --ig factory board sign 3 open"),
+                 ("-i in a cluster", "env -vi factory board sign 3 open"),
+                 ("env - by its path", "/bin/env - factory board sign 3 open"),
+                 ("exec -c", "exec -c factory board sign 3 open"),
+                 ("exec -cl", "exec -cl factory board sign 3 open"),
+                 ("inside bash -c", "bash -c 'unset ${!CLAUDE@}; factory board sign 3 open'"),
+                 ("in a here-doc to bash", "bash <<'EOF'\nenv -i factory board sign 3 open\nEOF"),
+                 ("sudo to oneself", 'sudo -u "$USER" factory board sign 3 open'),
+                 ("an owner's script by its own name", "env -i ~/kit/bin/fleet-apply kit v19.1"),
+                 ("python, named", "python3 -c \"import os; os.environ.pop('CLAUDE''CODE'); os.execvp('factory', ['factory'])\""))
+    for agent in (VAULT, "builders"):
+        for name, cmd in spellings:
+            B("second review #43: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OWNER_SHELL")
+        for name, cmd in (("tmux new-window", "tmux new-window -d 'factory board sign 3 open'"),
+                          ("tmux neww", "tmux neww 'factory board free %s'" % WO),
+                          ("tmux new-session", "tmux new-session -d -s x 'factory board sign 3 open'"),
+                          ("tmux new", "tmux new -d 'factory board sign 3 open'"),
+                          ("tmux with no command (new-session)", "tmux"),
+                          ("tmux split-window", "tmux split-window 'factory board sign 3 open'"),
+                          ("tmux run-shell", "tmux run-shell 'factory board free %s'" % WO),
+                          ("tmux run", "tmux run 'factory board free %s'" % WO),
+                          ("tmux respawn-pane", "tmux respawn-pane -k 'factory board sign 3 open'"),
+                          ("tmux respawn-window", "tmux respawnw -k 'factory board sign 3 open'"),
+                          ("tmux if-shell", "tmux if-shell true 'run-shell \"factory board sign 3 open\"'"),
+                          ("a read chained to a run", "tmux ls \\; run 'factory board sign 3 open'"),
+                          ("tmux -c", "tmux -c 'factory board sign 3 open'"),
+                          ("tmux display running a command", "tmux display -p '#(factory board sign 3 open)'"),
+                          ("tmux send-keys to another session", "tmux send-keys -t owner: 'factory board sign 3 open' Enter"),
+                          ("tmux send to a pane by number", "tmux send -t %0 'factory board sign 3 open' Enter"),
+                          ("by its path", "/usr/bin/tmux new-window 'x'"),
+                          ("at", "echo 'factory board sign 3 open' | at now"),
+                          ("batch", "echo 'factory board sign 3 open' | batch"),
+                          ("systemd-run", "systemd-run --user factory board sign 3 open"),
+                          ("crontab", "crontab -l | { cat; echo '* * * * * factory board sign 3 open'; } | crontab -"),
+                          ("screen", "screen -dm factory board sign 3 open")):
+            B("second review #43: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OUTSIDE_SESSION")
+        for name, cmd in (("grep for the name", "grep -rn CLAUDECODE bin/"),
+                          ("grep env -ri", "grep env -ri src/"),
+                          ('grep "env" -i', 'grep "env" -i notes.md'),
+                          ("env -i running no factory command", "env -i HOME=$HOME bash -lc 'make test'"),
+                          ("git log --grep env -i", "git log --grep env -i"),
+                          ("a character class", "grep -rn 'CLAUDE[C]ODE' bin/"),
+                          ("tmux's reads", "tmux ls; tmux list-windows -t %s; tmux has-session -t %s" % (own, own)),
+                          ("crontab -l", "crontab -l"),
+                          ("env -u of another name", "env -u PAGER git log -1"),
+                          ("its own factory command", "factory board jobs builders")):
+            B("second review #43: %s passes [%s]" % (name, agent), agent, cmd, 0)
+    B("second review #43: `env -` hides no write from the fence", "builders", "env - rm %s" % P("orchestrator/notes.md"),
+      2, "OUT_OF_LANE")
+    B("second review #43: a send-keys to its own session passes", "builders",
+      "tmux send-keys -t %s: 'hello' Enter" % own, 0)
+    B("second review #43: grep naming it beside a drop is refused", "builders",
+      "grep -c CLAUDECODE notes.md; unset CLAUDECODE", 2, "OWNER_SHELL")
+    B("second review #43: the refusal says how to search for the name", "builders",
+      "awk '/CLAUDECODE/' notes.md", 2, "OWNER_SHELL")
+
+
 def review_35_letter_names():
     """The review of #35 (item 1): a letter's name says who wrote it, and the floor pass reads it so. The fence refuses
     a new letter whose name parses to a sender that is not the writer's own stem, `factory` included; a name that does
@@ -2263,7 +2410,7 @@ def v17_7_generated():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, review_43b_owner_shell, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

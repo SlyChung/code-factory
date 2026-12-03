@@ -28,7 +28,7 @@ SCRIPTS = {
 # every command `factory` knows; `init` and `help` are answered before a factory is looked for
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
-                                               "poke", "standing", "mailbox", "mcp")
+                                               "poke", "standing", "mailbox", "mcp", "board")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -82,6 +82,8 @@ USAGE = """usage: factory <command> [arguments]
   order place <number> <stage>      the orchestrator's, once: an order the install could not place
   order withdraw <number>           the orchestrator's: take an order back; its task is grounded again
   floor move <number> <stage>       the owner's: move a work order by hand, for when the kit is stuck; logged
+  board <command> ...               the board's record: jobs <agent>, show <id>; one command a change, run by
+                                    the agent type board.may names (factory board, with no command, lists them)
   standing candidates | approve <C-n> [...] | list | suspend|resume|remove <name> | add <name> <blank> <value>
                                     standing approvals: the shapes you approved that ran clean, offered; one you approve
                                     runs by template, unasked, at the watcher's pass (runs.standing)
@@ -149,7 +151,11 @@ def run(command, argv, prog=None):
     if command in ("order", "floor"):     # v18.2 (K1): work-order numbers, the orchestrator's; a move by hand, the owner's
         import floor
         return fleetagent.main(prog or "factory " + command, floor.order_body if command == "order" else floor.floor_body, argv,
-                               agents_run_it=command == "order")      # v19.1: the orchestrator runs it in its session
+                               agents_run_it=("orchestrator",) if command == "order" else False)   # the review of #42
+    if command == "board":               # v19.1 (K3): the board's record, one command a change; agents run it in their sessions
+        import board
+        return fleetagent.main(prog or "factory board", board.board_body, argv, agents_run_it=True,
+                               log_args=board.log_args)     # the second review of #43: free text as word counts
     if command == "mcp":                 # the review of #40: the [mcp] table from the old mailroom.json, writes nothing
         import mcpsettings
         return fleetagent.main(prog or "factory mcp", mcpsettings.mcp_body, argv)
@@ -165,7 +171,8 @@ def run(command, argv, prog=None):
                                argv)
     if command == "window":              # v18.1 (K4): the millwright's read-back of the open update window
         import fleetkit
-        return fleetagent.main(prog or "factory window", fleetkit.window_body, argv, agents_run_it=True)   # the millwright's
+        return fleetagent.main(prog or "factory window", fleetkit.window_body, argv,
+                               agents_run_it=("millwright",))      # the review of #42: the millwright's, checked here
     if command == "mail":                # v17.1 (K4): file the finished letters
         import fleetmail
         return fleetagent.main(prog or "factory mail", fleetmail.mail_body, argv)

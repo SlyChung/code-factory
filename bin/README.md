@@ -1,7 +1,8 @@
 # bin
 
 The owner's commands. Nothing here runs unless the owner types it, and every command that changes a factory
-refuses when `CLAUDECODE` is set, so no agent session can run one. They read the factory's `factory.toml`
+refuses when `CLAUDECODE` is set, or when a Claude Code process is among its parents (or they cannot be read), so no
+agent session can run one, its variable dropped or not. They read the factory's `factory.toml`
 through `hooks/factory_config.py`: `$FACTORY_TOML` if set, else `factory.toml` beside the kit. `factory`
 sets `$FACTORY_TOML` first when it is unset: the folder it is run in, or the nearest parent, holding a
 `factory.toml` or a subfolder whose `factory.toml` names that folder as its root. Exit codes: `0` ok, `2`

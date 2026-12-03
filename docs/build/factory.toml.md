@@ -387,9 +387,29 @@ it. `factory order` is the orchestrator's; `factory floor move` is the owner's.
 | Key | Default | Notes |
 | --- | --- | --- |
 | `enabled` | true | The pass. Off: nothing moves a stage or a task's state, and the orchestrator stages and reports by hand as before v18.2. |
-| `stall_hours` | 24 | An order whose stage has not moved in this many hours gets one poke to whoever it waits on, once per window; from the second window it is on Health's stuck list. A dirty task note waits this long before Health says so. |
+| `stall_hours` | 24 | An order whose stage has not moved in this many hours gets one poke to whoever it waits on, once per window; from the second window it is on Health's stuck list. A dirty task note waits this long before Health says so (a vault not converted yet; a converted vault's notes are the record's, and a write the vault's repository does not take waits this long). |
 | `orchestrator_idle_minutes` | 10 | Part B: an on-demand orchestrator, idle with an empty inbox and nothing it started unfinished, is stopped after this many minutes. |
 | `grounding_hours` | 2 | Part B: an on-demand orchestrator started that has dispatched or filed nothing in this many hours: Health says so, and the watcher's alarm path is used. |
+
+## `[board]` (the board's record, v19.1)
+
+The board is one record in the vault's repository (`Board/record/`), changed only by `factory board`
+(`method/board.md`). The goal and task notes are rendered from it. The install converts a factory's notes and orders
+into it, with the factory down.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `held_limit_hours` | 24 | An order held longer than this, and every stuck order, is on Health for the owner. Counted from the install for the orders it converts. |
+| `denial_note_words` | 150 | A denial's notes past this many words: `factory board rule` warns, and accepts them. |
+| `text_words` | 300 | A free-text field of a board command (a title, a requirement, an edited line, a question, an answer, a note) past this many words is refused. The run log keeps each as its word count, never its text. |
+| `may` | the table below | Who may run which writing command, by agent type. Reading (`jobs`, `show`) is anyone's; the owner, in their own shell, may run any; the kit moves status itself. A type left out keeps its default row; a row names only board commands. |
+
+```toml
+[board.may]
+vault = ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap"]
+orchestrator = ["add order"]
+inspector = ["rule"]
+```
 
 ## `[ops]` (the `fleet-*` commands)
 

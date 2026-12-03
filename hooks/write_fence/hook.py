@@ -34,9 +34,22 @@ import factory_config  # noqa: E402
 ISSUES = factory_config.ISSUES      # the millwright's mailbox (v14); its waiting/ is v17.4's middle state
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "481bb7aa0619039d"
+BASH_SCAN_PIN = "897ee37ded5feb67"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
+# the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
+# agent from the owner; the fence reads the text with quotes, backslashes and line continuations inside words removed
+OWNER_NAME = "CLAUDECODE"
+PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
+GREPS = ("grep", "egrep", "fgrep", "zgrep")          # may name it as a pattern: they run nothing
+ENV_SWITCHERS = ("sudo", "su", "runuser", "doas")    # each starts its command in an environment of its own
+# what starts a process outside the agent's session, so its parents are not the agent's (the second review of #43)
+OUTSIDE_SESSION = ("at", "batch", "systemd-run", "screen")
+TMUX_READS = {"list-sessions", "ls", "list-windows", "lsw", "list-panes", "lsp", "list-clients", "lsc", "list-buffers",
+              "lsb", "list-commands", "lscm", "list-keys", "lsk", "has-session", "has", "show-options", "show",
+              "show-window-options", "showw", "show-environment", "showenv", "show-buffer", "showb", "show-messages",
+              "showmsgs", "capture-pane", "capturep", "display-message", "display", "info", "server-info"}
+
 RULES = {
     "FAIL_CLOSED": "the fence could not decide (bad stdin, policy, import, or a bug): it refuses",
     "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), a skill (.claude/skills/, v17.6), the hook directory, factory.toml or the update window (the millwright excepted for what an open update window lists; v17.5: the orchestrator has no exception)",
@@ -64,7 +77,10 @@ RULES = {
     "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
     "LETTER_MOVES": "only the vault moves a letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's handled/ (the millwright's: within issues) (the review of #36)",
     "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
+    "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
+    "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as grep's pattern, or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
+    "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys to its own session; at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -284,6 +300,11 @@ class Fence:
         if op == "delete" and os.path.isdir(literal) and not os.path.islink(literal):
             for inner in self.protected_below(real):
                 self.judge(inner, "delete")
+        # 0c'. v19.1 (K3, K5): the board's record and the notes it renders are the kit's, written by `factory board` alone
+        if op in WRITE_OPS and self.board_converted() and (
+                any(self.board_path(x) for x in (literal, real)) or (op == "delete" and self.under(self.board_record(), real))):
+            raise Refusal("BOARD", "%s is the board's record or a note the kit renders from it; lane missed: `factory board` "
+                          "(factory board, with no command, lists them; board.may says whose each is)" % real)
         # 0d. the vault: never the conformance record, nor its repository's git hooks or config
         if self.kind == "vault":
             if any(self.under(x, self.conformance) for x in (literal, real)) or (op == "delete" and self.under(self.conformance, real)):
@@ -696,6 +717,143 @@ class Fence:
                     raise Refusal("HOOKS_PATH", "`git config %s` writes git config; lane missed: none, an agent reads git "
                                   "config (--get, --list) and never writes it" % " ".join(rest)[:60])
 
+    @staticmethod
+    def owner_text(command):
+        """The command text with quotes, backslashes and line continuations removed, as the shell joins a word."""
+        return re.sub(r"\\\n", "", command).replace("\\", "").replace("'", "").replace('"', "")
+
+    def judge_owner_text(self, command, scan=None):
+        """OWNER_SHELL on the text: the name, anywhere but as grep's pattern; a prefix expansion that lists it."""
+        text = self.owner_text(command)
+        searched = sum(a.count(OWNER_NAME) for c in (scan.commands if scan else []) if c.name in GREPS for a in c.args)
+        if text.count(OWNER_NAME) > searched:
+            raise Refusal("OWNER_SHELL", "the command names CLAUDECODE, by which a `factory` command tells an agent from "
+                          "the owner; lane missed: none, run the command as it stands, in your own session; to search for "
+                          "the name, grep may name it as its pattern, or spell it with a character class, as "
+                          "`grep -rn 'CLAUDE[C]ODE' <path>`")
+        for m in PREFIX_EXPANSION_RE.finditer(text):
+            if OWNER_NAME.startswith(m.group(1)):
+                raise Refusal("OWNER_SHELL", "`${!%s...}` lists the variables named %s..., CLAUDECODE among them; lane "
+                              "missed: none, run the command as it stands, in your own session" % (m.group(1), m.group(1)))
+
+    @staticmethod
+    def env_drops(args):
+        """-> (drops, hidden) for env's words before its command: drops, a way it removes variables (-i, -, an abbreviation
+        of --ignore-environment, -u, --unset); hidden, -S or --split-string, which hides its command in one word."""
+        drops, hidden, i = [], False, 0
+        while i < len(args):
+            a = args[i]
+            if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", a):
+                i += 1
+                continue
+            if a == "-":
+                drops.append("-")
+            elif a == "--":
+                break
+            elif a.startswith("--"):
+                opt, has_value = a[2:].split("=", 1)[0], "=" in a
+                if opt and "ignore-environment".startswith(opt):
+                    drops.append(a)
+                elif opt and "unset".startswith(opt):
+                    drops.append(a)
+                    i += 0 if has_value else 1
+                elif opt and "split-string".startswith(opt):
+                    hidden = True
+                elif opt and "chdir".startswith(opt) and not has_value:
+                    i += 1
+            elif a.startswith("-") and len(a) > 1:
+                for j, ch in enumerate(a[1:]):
+                    if ch == "i":
+                        drops.append(a)
+                    elif ch in "uCS":
+                        hidden = hidden or ch == "S"
+                        if ch == "u":
+                            drops.append(a)
+                        if j == len(a) - 2:
+                            i += 1          # the value is the next word
+                        break
+            else:
+                break
+            i += 1
+        return drops, hidden
+
+    def judge_owner_commands(self, scan):
+        """OWNER_SHELL on the commands: env -S always; a command that drops the environment beside a `factory` command."""
+        drops = []
+        for c in scan.commands:
+            if c.name == "env":
+                dropped, hidden = self.env_drops(c.args)
+                if hidden:
+                    raise Refusal("OWNER_SHELL", "`env -S` hides the command it runs in one word, which may drop CLAUDECODE; "
+                                  "lane missed: none, run the command as it stands, in your own session")
+                drops += ["env %s" % d for d in dropped]
+            elif c.name == "exec":
+                for a in c.args:
+                    if not a.startswith("-") or a == "--":
+                        break
+                    if "c" in a[1:]:
+                        drops.append("exec %s" % a)
+            elif c.name == "unset" or (c.name in ("export", "declare", "typeset", "readonly", "local") and any(
+                    a.startswith("-") and "n" in a or a.startswith("+") and "x" in a for a in c.args)):
+                if c.expanded or any(a.startswith("CLAUDE") or any(g in a for g in "*?[") for a in c.args):
+                    drops.append("%s of a name built at run time" % c.name)
+            elif c.name in ENV_SWITCHERS:
+                drops.append(c.name)
+        if drops and any(c.name == "factory" or c.name.startswith(("factory-", "fleet-")) for c in scan.commands):
+            raise Refusal("OWNER_SHELL", "the command runs `factory` beside %s, which drops the environment's CLAUDECODE, by "
+                          "which a `factory` command tells an agent from the owner; lane missed: none, run the `factory` "
+                          "command as it stands, in your own session" % ", ".join(sorted(set(drops))))
+
+    def judge_outside_session(self, scan):
+        """OUTSIDE_SESSION, for agents: nothing started outside the session (tmux but its reads, at, batch, ...)."""
+        for c in scan.commands:
+            if c.name in OUTSIDE_SESSION or (c.name == "crontab" and c.args != ["-l"]):
+                raise Refusal("OUTSIDE_SESSION", "`%s` starts a process outside this session, whose parents are not this "
+                              "agent's; lane missed: none, an agent runs its commands in its own session" % c.name)
+            if c.name == "tmux":
+                why = self.tmux_refusal(c)
+                if why:
+                    raise Refusal("OUTSIDE_SESSION", "`tmux %s`: %s; lane missed: tmux's reads (ls, list-windows, "
+                                  "has-session, show-options, capture-pane, display), and send-keys to %s, its own session"
+                                  % (" ".join(c.args)[:60], why, self.config.session(self.agent)))
+
+    def tmux_refusal(self, c):
+        """-> why a tmux command may start a process, or None for a read (or keys sent to the agent's own session)."""
+        args, i = list(c.args), 0
+        while i < len(args) and args[i].startswith("-") and len(args[i]) > 1:
+            if any(f in args[i] for f in "cfC"):
+                return "%s runs commands of its own" % args[i]
+            i += 2 if args[i][-1] in "LST" and len(args[i]) == 2 else 1
+        rest = args[i:]
+        if not rest:
+            return "tmux with no command starts a new session"
+        subs, cur = [], []
+        for a in rest:
+            if a == ";":
+                subs.append(cur)
+                cur = []
+            elif a.endswith(";"):
+                return "a command chained in one word"
+            else:
+                cur.append(a)
+        subs.append(cur)
+        own = self.config.session(self.agent)
+        for sub in subs:
+            if not sub:
+                continue
+            name, words = sub[0], sub[1:]
+            if name in ("send-keys", "send"):
+                targets = [words[k + 1] for k, w in enumerate(words) if w == "-t" and k + 1 < len(words)]
+                targets += [w[2:] for w in words if w.startswith("-t") and len(w) > 2]
+                if c.expanded or any(re.split(r"[:.]", t.lstrip("="))[0] != own for t in targets):
+                    return "send-keys types into another session"
+                continue
+            if name not in TMUX_READS:
+                return "`%s` may start a process" % name
+            if name in ("display-message", "display") and any("#(" in w for w in words):
+                return "#() runs a command"
+        return None
+
     def judge_bash(self, command):
         if "hookspath" in command.lower():
             raise Refusal("HOOKS_PATH", "the command names core.hooksPath, which carries the factory's merge trigger; lane "
@@ -704,7 +862,12 @@ class Fence:
         try:
             scan = bs.scan_command(command, self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
+            self.judge_owner_text(command)
             raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
+        self.judge_owner_text(command, scan)
+        self.judge_owner_commands(scan)
+        if getattr(self, "kind", None) is not None:
+            self.judge_outside_session(scan)
         self.judge_git_config(scan)
         for u in scan.unresolved:
             if u.operation in WRITE_OPS or u.operation == "exec":
@@ -714,6 +877,14 @@ class Fence:
                 c.name == "factory" and c.args and c.args[0] == "window" for c in scan.commands):
             raise Refusal("WINDOW_CHECK", "`factory window check` is the millwright's read-back of an update window; "
                           "lane missed: none, the owner's `factory verify` reads an install back")
+        for c in scan.commands:        # v19.1 (K3): `factory board`, by the agent type [board.may] names; reading is anyone's
+            if getattr(self, "kind", None) is not None and c.name == "factory" and c.args and c.args[0] == "board":
+                words = list(c.args[1:])
+                name = ("add " + words[1]) if words[:1] == ["add"] and len(words) > 1 else (words[0] if words else "")
+                allowed = list((getattr(self.config, "board", None) or {}).get("may", {}).get(self.kind, []))
+                if name not in ("", "jobs", "show") and name not in allowed:
+                    raise Refusal("BOARD", "`factory board %s` is not the %s's (board.may); lane missed: %s" % (
+                        name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))
         if getattr(self, "kind", None) not in (None, "orchestrator") and any(     # v18.2 (K1): the kit's numbers
                 c.name == "factory" and c.args and c.args[0] == "order" for c in scan.commands):
             raise Refusal("ORDERS", "`factory order` is the orchestrator's: it takes a work order's number from the kit; "
@@ -1139,6 +1310,18 @@ class Fence:
                           "import, never a rule imported" % real)
 
     # ---------------------------------------------------------------- v14, K3: the vault's gate and its letters
+    def board_record(self):
+        return os.path.join(os.path.realpath(self.config.vault_dir), "Board", "record")
+
+    def board_converted(self):
+        """v19.1: the vault has a board record (fails closed: the folder alone counts)."""
+        return os.path.isdir(self.board_record())
+
+    def board_path(self, path):
+        """The record itself, anything in it, or a goal or task note the kit renders."""
+        record = self.board_record()
+        return path == record or self.under(path, record) or bool(self.board_note(path))
+
     def board_note(self, real):
         """-> "goal" or "task" for a note in the vault's Board/Goals or Board/Tasks, at any depth (v15.2: a task in its
         goal's folder, and anything deeper, so a note filed where the layout has no place is still gated), else None."""
@@ -1199,7 +1382,8 @@ class Fence:
 
     def judge_vault_bash(self, raw, op):
         literal, real = self.resolve(raw)
-        if op in ("write", "create", "modify") and (self.board_note(real) or self.board_note(literal)):
+        if op in ("write", "create", "modify") and not self.board_converted() and (
+                self.board_note(real) or self.board_note(literal)):
             raise Refusal("READY", "%s is a board note; lane missed: the vault writes board notes with the Write and Edit "
                           "tools, which the fence can read" % real)
         if op in ("write", "create", "modify") and (self.owner_letter(real) or self.owner_letter(literal)):
@@ -1210,7 +1394,7 @@ class Fence:
         literal, real = self.resolve(raw)
         if self.owner_letter(real):
             self.judge_owner_letter(tool, inp, real)
-        kind = self.board_note(real)
+        kind = self.board_note(real) if not self.board_converted() else None     # v19.1: BOARD judges a converted vault
         if kind:
             self.judge_opening(kind, tool, inp, real)
         if kind == "task":
@@ -1446,39 +1630,17 @@ class NoAgent(Fence):
                       "start it in an agent's directory, or outside the factory" % (self.config.root, self.config.name))
 
 
-def slug_of(path):
-    """The directory name Claude Code gives a project under ~/.claude/projects/: separators and underscores become '-'."""
-    return path.replace("/", "-").replace("_", "-")
+slug_of = factory_config.slug_of
 
 
 def resolve_agent(config, environment, payload):
     """Which agent is this session? (managed settings). The session's PROJECT directory decides, never its working
-    directory: an agent that cd's out of its repository is still that agent. Order: CLAUDE_PROJECT_DIR; else the project slug
-    in transcript_path (~/.claude/projects/<slug>/<session>.jsonl). The agent whose dir (or also_dirs) is the longest
-    match wins. A session in no lane returns None and is passed through untouched."""
-    lanes = []
-    for name, a in config.agents.items():
-        for repo in [a["dir"]] + a["also_dirs"]:
-            lanes.append((name, config.at_root(repo)))
-    project = environment.get("CLAUDE_PROJECT_DIR")
-    if isinstance(project, str) and os.path.isabs(project):
-        project = os.path.realpath(project)
-        best = None
-        for name, repo in lanes:
-            repo = os.path.realpath(repo)
-            if (project == repo or project.startswith(repo + os.sep)) and (best is None or len(repo) > best[0]):
-                best = (len(repo), name)
-        return best[1] if best else None
-    transcript = payload.get("transcript_path")
-    if isinstance(transcript, str) and transcript:
-        slug = os.path.basename(os.path.dirname(transcript))
-        best = None
-        for name, repo in lanes:
-            rs = slug_of(os.path.realpath(repo))
-            if (slug == rs or slug.startswith(rs + "-")) and (best is None or len(rs) > best[0]):
-                best = (len(rs), name)
-        return best[1] if best else None
-    return None
+    directory: an agent that cd's out of its repository is still that agent. Order: CLAUDE_PROJECT_DIR; else the project
+    slug in transcript_path (~/.claude/projects/<slug>/<session>.jsonl). The agent whose dir (or also_dirs) is the longest
+    match wins. A session in no lane returns None and is passed through untouched. One function decides it for the fence
+    and for the commands an agent runs (factory_config.session_agent; the second review of #43)."""
+    transcript = payload.get("transcript_path") if isinstance(payload, dict) else None
+    return factory_config.session_agent(config, environment, cwd=None, transcript=transcript)
 
 
 def settings_command(config, hook_path, agent=None, home=None):

@@ -5,6 +5,7 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
+| v19.1 | at the tag | The board is one record of phases, goals, tasks and work orders, changed only by board commands, with a ranked job list for every agent | kit | proposed |
 | v19.0 | at the tag | Agents run their own commands in their own sessions: the orchestrator's work-order numbers, the millwright's read-back | kit | proposed |
 | v19 | at the tag | The release the first factory installs, carrying v18.1 to v18.7 | kit | proposed |
 | v18.7 | at the tag | The factory's MCP server: the mailroom renamed, run by the factory, with the dashboard's figures and a design session's tools | kit | proposed |
@@ -56,6 +57,137 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
+
+## v19.1
+
+**v19.1: the board is one record of phases, goals, tasks and work orders, changed only by board commands, with a ranked
+job list for every agent.** From claude_code_dev's V19.1 brief, the first of five that end in v20 (v19.1 to v19.5).
+**It changes no agent's loop:** agents still work by letters, and the kit keeps the record from what it already reads.
+The vault and the orchestrator write the board by command; v19.2 hands the status commands to the agents. The rules
+are one new method page, `method/board.md`, which is not read at start.
+
+### What changed
+
+- **K1 · One record.** `Board/record/` in the vault's repository: one JSON file an item (phases, goals, tasks, work
+  orders, questions, run requests, gaps), a log of every change, and `board.json` with the schema version. A change to
+  one task rewrites no other goal's data. Every number that existed (a task's ID, an order's, a run request's) is kept.
+  A change is written atomically (a journal in `.git` undoes one that died half way, on the next read) and committed
+  alone. `floor/orders.json` keeps the floor's own bookkeeping and no order: nothing is kept twice.
+- **K2 · Status is worked out from links.** An order waits only on a question, a run request or another order; it moves
+  new → held or open, open → picked, picked → held, held → open, picked → reported, reported → done or back to picked,
+  picked → stuck, stuck → open, and no other way. A loop of orders is refused as it is filed, by name. An order held
+  past `board.held_limit_hours`, and every stuck order, is on Health for the owner. The kit works out a task's state
+  from its orders, and a goal's from its tasks.
+- **K3 · One way in: `factory board`.** Every change is one command that sets named fields of one item, checks the
+  values (a bad one is refused with its fix) and commits that change alone; reading (`jobs`, `show`) is a command too.
+  Who may run which is `[board.may]` by agent type, today's roles by default. An agent runs it in its own session.
+  **A kit write never waits on a vault edit:** the dirty-note wait goes, with its Health line, in a converted vault. In
+  this release the kit calls the status commands itself from an order's stage, a letter owed and a run request.
+- **K4 · A ranked job list for every agent** (`factory board jobs <agent>`): in progress first, then linked orders
+  before free ones, by task priority, then held; worked out, never stored.
+- **K5 · The notes are rendered** from the record at every change, at their paths and block IDs, each saying it is
+  generated. **A rendered note is never read back as the source.** The fence's `BOARD` replaces `TASK_NOTE` and
+  `READY` in a converted vault: no agent writes the record or a note by any tool.
+- **K6 · A running factory converts in one step,** in `factory apply kit`, with the factory down: every goal note, task
+  note and floor order into the record, the notes rendered, the round trip proved. A note it cannot read, or one whose
+  values the round trip would change, stops the install before anything is written, by name.
+- **K7 · Everything else reads the record:** the vault's one note reader (`vaultnotes.read_note`, under the check, the
+  monitor's Board and Roadmap, citations and the data tools), the floor, the watcher, task times and the Health
+  document. No screen changes (v19.5), but Health gains the board's lines.
+
+### "Nobody sets a task's state" waits for v19.2
+
+The owner's call (2026-11-29). In this release the record keeps each task's and goal's state, moved by today's events
+through board commands (the kit's moves, the vault's planned to open, the owner's sign-off), and the kit also works it
+out from the orders. **Only a task with at least one order is compared;** a task with no orders is never a
+disagreement, and tasks finished before the conversion keep the state they were recorded with. **Health shows the
+disagreements as a count that opens** ("the board: N tasks whose kept state and orders disagree"), never a list on the
+page. The worked-out state takes over in v19.2.
+
+### The owner's second review of #43, each red first
+
+- **Only a writer recovers a half-written change,** under the lock; a change that reached git is kept, never undone.
+  Readers take the lock shared and never repair.
+- **`factory board set` takes a goal or a task,** and refuses an order, a phase, a question or a gap by naming the
+  command for it; the kit's fields (state, orders, holds, the log) are the owner's alone, except planned → open and the
+  vault's own chores.
+- **An owner's command refuses a caller with Claude Code among its parents,** read from `/proc` (or `ps`), failing
+  closed when the process cannot be read: a script, `env -i` or a cleared environment no longer lets an agent's
+  session run one. The owner's own terminal works as before.
+- **The fence reads the owner-shell spellings by command:** quotes, backslashes and line continuations normalised;
+  `env -S`, `${!CLAUDE…` and the name itself refused for every agent; an environment dropped beside `factory`,
+  `factory-*` or `fleet-*`; and, for agents (`OUTSIDE_SESSION`), a tmux command that starts a process, `at`, `batch`,
+  `systemd-run`, `screen` and `crontab` other than `-l`. Reads such as `grep CLAUDECODE` pass.
+- **An order that comes after another is held on the live path,** as the board writes it, not only at settle.
+- **`ask`, `gap` and `idle` number and write in one locked section:** two at once never take one number.
+- **One function says which agent a session is,** for the fence and both commands: the project folder, then the
+  transcript, then the working folder, the deepest agent folder winning.
+- **Free text is capped at `board.text_words`,** and the run log keeps `<N words>` for it, never the text.
+- **Found on the way:** the scanner read `env - rm X` as a command named `-`, which hid the delete; it skips a bare `-`
+  now, and its pin in `hook.py` is `897ee37ded5feb67`.
+
+### Defaults one edit can undo
+
+- **`board.text_words = 300`:** every free-text field of a board command; a longer one is refused. The run log's
+  summary (`<N words>`) and the tables that say which words are free text.
+- **Who counts as Claude Code among a command's parents:** a process whose name, argv0 or argv1 is `claude`, or whose
+  first two arguments hold `@anthropic-ai/claude-code`, of the same user (any user when the command runs as root); the
+  walk stops at a parent it cannot read, falls back to `ps`, and fails closed only when the command's own process
+  cannot be read. No terminal (tty) is required.
+- **The tmux reads an agent may run,** by exact name; `send-keys` to its own session or with no `-t`; `crontab -l`.
+- **A chore is a task whose component is `vault`** before and after the change; a held order with nothing holding it
+  and no stage goes back to open.
+- **`board.held_limit_hours = 24`;** for an order the install converts, counted from the install.
+- **`board.denial_note_words = 150`:** over it, `rule` warns and accepts.
+- **`[board.may]`:** the vault `add goal`, `add task`, `add requirement`, `set`, `edit`, `priority`, `gap`; the orchestrator
+  `add order`; the inspector `rule`; reading anyone's; the owner, in their own shell, any. A type left out keeps its row.
+- **The layout:** `Board/record/`, one file an item, tasks under their goal's folder, the log by month.
+- **A task's front matter keeps its names in the record:** `waits_for` is its link to the tasks it comes after, `rank`
+  its priority.
+- **One floor order carries tests and code until v19.2,** so `tests accepted` moves an order reported → picked, by
+  `rule`; `unplaced` maps to `new`; a withdrawn order is `withdrawn`, out of its task's roll-up.
+- **`factory board add order` numbers the order as `factory order new` did** (the floor's issuing); `factory order`
+  stays for `place` and `withdraw`.
+- **`factory board edit`, the vault's, changes one body line** of a goal or task, found exactly once: a `setup::`
+  tick, `reviewed::`, `carried forward::`, prose, a requirement's sentence with its block ID kept. The brief's list had
+  no command for a note's body, which the vault edits today by hand.
+- **The kit's commits to the record skip the vault repository's pre-commit hook** (`--no-verify`: the page-cap
+  check is for the vault's own pages; a rendered note and a JSON record file are the kit's). No merge trigger runs
+  there: it is only ever a crew repository's.
+- **A hand edit of a rendered note past the fence** is replaced at the next change, and the record's log says so.
+- **Efficiency keeps reading the notes' git history,** which every change continues: the kit commits a note with its
+  record file.
+
+### What no hook enforces
+
+- **A `factory` command run with its CLAUDECODE dropped:** the fence refuses the spellings above (`OWNER_SHELL`), and
+  the command refuses a caller with Claude Code among its parents. Past both: a process that clears its environment
+  and leaves its parents (`setsid`, `nohup`, a double fork), `ssh localhost`, `systemctl --user` starting a unit that
+  exists, `sudo -u` to another user, and Python importing `board` and calling it directly (the fence's write rules on
+  the record stand there).
+- **`factory up`, `down`, `restart`, `status`, `envs`, `attach`, `watch`, `fresh`, `check`, `table` and `monitor`**
+  have no owner guard, as before this release.
+- **What a board command does:** the fence reads the command's name and refuses a type `[board.may]` does not name; the
+  command checks the values and the readiness gate itself (a goal to `working`, a task `planned` to `open`, only while
+  `factory check vault --ready` passes). A command hidden in a script is past the fence (it reads command text), and is
+  refused by the command itself while the script runs under an agent's session.
+
+### What each agent will notice
+
+- **The vault:** the board is a record it changes with `factory board`; its notes are rendered and closed to its hand.
+- **The orchestrator:** it takes an order's number with `factory board add order <task> <trade>`.
+- **The inspector:** nothing yet; its `rule` comes with v19.2.
+- **A trade:** nothing yet.
+- **The millwright:** the window lists the vault's and the orchestrator's charters, read through their imports.
+
+### Upgrading from v19
+
+1. `factory down`: the conversion runs with the factory down.
+2. `git -C <kit> fetch --tags`, then `factory apply kit v19.1`. The plan lists the conversion: the goals, tasks and
+   orders it carries, the orders' statuses, the holds as links, and every note that differs in its front matter's form.
+3. `factory verify`.
+4. `factory up`.
+5. Restart the monitor: `tmux kill-session -t <slug>-monitor`, then `monitor/tools/factory-monitor.sh`.
 
 ## v19.0
 

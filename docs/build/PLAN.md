@@ -686,6 +686,23 @@ Started from `main` after v18.7 merged (N = 7). No feature: a test of the catch-
 - [x] K2 · Loose ends across the point releases.
 - [x] K3 · The CHANGELOG's v19 entry; every suite as kit; the pull request.
 
+## v19.1 · The board is one record, changed only by board commands, with a ranked job list for every agent (claude_code_dev's V19.1 brief, 2026-11-28)
+
+From `main` at v19, the first of five briefs that end in v20 (`PLAN-v20-series.md`). No agent's loop changes: the kit
+keeps the record from what it reads today. The owner's calls (2026-11-29): the record keeps each task's and goal's
+state beside the worked-out one (A), compared only for a task with orders, shown on Health as a count that opens.
+
+- [x] K1 · One record (`bin/board.py`, `Board/record/`): one file an item, a schema version, atomic writes, one commit a change.
+- [x] K2 · An order's status from its links; loops refused; the roll-up; the owner's list.
+- [x] K3 · `factory board` and `[board.may]`; the fence's `BOARD`; the kit keeps the record from the floor.
+- [x] K4 · A ranked job list for every agent.
+- [x] K5 · The notes rendered from the record; never read back.
+- [x] K6 · The conversion in `factory apply kit`, with the factory down; the round trip proved.
+- [x] K7 · Every reader reads the record; Health's board lines.
+- [x] Release: the CHANGELOG's v19.1 entry, `upgrades/v19.1.toml`, `[board]`, `method/board.md`, every suite as kit,
+  the pull request.
+- [x] The owner's second review of #43: eight findings, each red first (2026-12-03).
+
 ## v19.0 · Agents run their own commands in their own sessions (found building v19.1, 2026-11-29)
 
 From `main` at v19, in its own pull request (the owner's call): `factory order` and `factory window check` ran only

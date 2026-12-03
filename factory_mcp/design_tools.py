@@ -49,6 +49,11 @@ class Refused(Exception):
 # ---------------------------------------------------------------- reading the vault
 
 def _notes(config, folder):
+    if folder in ("Board/Tasks", "Board/Goals"):        # v19.1 (K7): the board as its record holds it, once converted
+        import board
+        if board.exists(config.vault_dir):
+            return sorted((rel, os.path.join(config.vault_dir, rel)) for rel, _ in board.note_texts(
+                config.vault_dir, folder.split("/")[1]))
     base = os.path.join(config.vault_dir, folder)
     out = []
     for d, _, files in os.walk(base):
@@ -60,6 +65,9 @@ def _notes(config, folder):
 
 
 def _read(path):
+    import vaultnotes
+    if vaultnotes._board_place(path):                  # v19.1 (K7): a board note is read from the record
+        return vaultnotes.read_note(path)
     with open(path, encoding="utf-8", errors="replace") as h:
         return h.read()
 

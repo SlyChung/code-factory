@@ -778,8 +778,7 @@ def board_tasks(config):
     for rel, path in (found if isinstance(found, list) else []):
         nid = vn.note_id(rel)
         try:
-            with open(path, encoding="utf-8") as handle:
-                task = vn.parse_task(handle.read(), nid)
+            task = vn.parse_task(vn.read_note(path), nid)           # v19.1: from the record, once converted
             out.append((nid, task["state"], os.lstat(path).st_mtime))
         except Exception:
             continue

@@ -914,6 +914,10 @@ def init_main(argv, prog="factory init"):
     if "CLAUDECODE" in os.environ:
         print("%s: refused: CLAUDECODE is set: this runs only from the owner's own shell" % prog, file=sys.stderr)
         return 2
+    why = lib().owner_shell_refusal()             # the second review of #43: a Claude Code process above is no owner
+    if why:
+        print("%s: refused: %s" % (prog, why), file=sys.stderr)
+        return 2
     unknown = [a for a in argv if a not in ("--yes", "--dry-run")]
     if unknown:
         print("%s: refused: usage: %s [--yes] [--dry-run] (not %s)" % (prog, prog, " ".join(unknown)), file=sys.stderr)
@@ -980,6 +984,7 @@ def init_main(argv, prog="factory init"):
     return 0
 
 
-def main(script, body, argv=None, agents_run_it=False):
+def main(script, body, argv=None, agents_run_it=False, log_args=None):
     sys.path.insert(0, BIN)
-    return lib().run_script(script, sys.argv[1:] if argv is None else argv, body, agents_run_it=agents_run_it)
+    return lib().run_script(script, sys.argv[1:] if argv is None else argv, body, agents_run_it=agents_run_it,
+                            log_args=log_args)

@@ -27,7 +27,7 @@ your overlay; only the owner can.**
 
 ## Who else is here
 
-The **orchestrator** dispatches; **the kit** moves a task's state; the **inspector** judges.
+The **orchestrator** dispatches; **the kit** moves state; the **inspector** judges.
 
 ## What governs
 
@@ -54,8 +54,8 @@ written, `method/spec-system.md`; where each note lives, `method/vault-layout.md
 - **One note per goal and per task.** **Every task names the spec sections it builds and carries
   requirements:** one sentence each, one ID each, each naming the section it proves. Goals carry
   system-level requirements.
-- **The kit sets a task's state, orders, holds and log,** except `planned` to `open` where it cannot read the
-  notes, and your chores.
+- **The board is the kit's record:** change it with `factory board`. **The kit sets a
+  task's state, orders, holds and log,** except `planned` to `open` and your chores.
 - **A task that changes built behaviour carries `replaces:`:** the requirements whose tests prove what
   changes, taken from the board and the conformance record, never from code. One left out breaks on the next
   merge.
@@ -119,7 +119,7 @@ briefed as `method/vault-workers.md` says.
 - **Hand over a job of three or more tool calls, or one that would bring more into your context than you need
   afterwards;** a single call you make yourself. Jobs of one kind go together in one brief.
 - **A worker's "done" is a claim until its check line is in the result.** With none, run the check yourself
-  before ruling on the work. **A dirty tree after a worker is the first thing you
+  before ruling. **A dirty tree after a worker is the first thing you
   act on.**
 - **One scribe at a time, and never name a model when you send one.**
 

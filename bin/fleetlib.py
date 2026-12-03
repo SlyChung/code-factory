@@ -141,21 +141,137 @@ class Parser(argparse.ArgumentParser):
         raise Refused("usage: " + message)
 
 
-def run_script(script, argv, body, agents_run_it=False):
+def session_agent(cfg, cwd=None, env=None):
+    """-> (stem, type) of the agent a session is, or (None, None): its project directory, else the working directory,
+    against every agent's dir and also_dirs (factory_config.session_agent, the fence's own; the second review of #43)."""
+    stem = factory_config.session_agent(cfg, os.environ if env is None else env, cwd=cwd or os.getcwd())
+    return (stem, cfg.agents[stem]["type"]) if stem else (None, None)
+
+
+class AncestryUnknown(Exception):
+    """The process's parents cannot be read at all: who runs a command cannot be told, so an owner's command refuses."""
+
+
+def _is_claude(comm, argv):
+    """A Claude Code process: named `claude` (its process name, or its program's or script's file name), or the
+    package's script run by node."""
+    names = {os.path.basename(comm or "")} | {os.path.basename(a) for a in argv[:2] if a}
+    return "claude" in names or any("@anthropic-ai/claude-code" in a for a in argv[:2])
+
+
+def _proc_entry(pid, proc):
+    """-> (ppid, comm, argv, uid) from /proc, or None when the process cannot be read."""
+    try:
+        with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8", errors="replace") as h:
+            text = h.read()
+        comm = text[text.index("(") + 1:text.rindex(")")]
+        ppid = int(text[text.rindex(")") + 2:].split()[1])
+        uid = os.stat(os.path.join(proc, str(pid))).st_uid
+    except (OSError, ValueError, IndexError):
+        return None
+    try:
+        with open(os.path.join(proc, str(pid), "cmdline"), "rb") as h:
+            argv = [a.decode("utf-8", "replace") for a in h.read().split(b"\0") if a]
+    except OSError:
+        argv = []
+    return ppid, comm, argv, uid
+
+
+def _ps_entry(pid, ps):
+    """-> (ppid, comm, argv, uid) from `ps` (macOS, or a system with no /proc), or None."""
+    try:
+        r = subprocess.run([ps, "-o", "ppid=,uid=,comm=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+        a = subprocess.run([ps, "-o", "args=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+        ppid, uid, comm = r.stdout.strip().split(None, 2)
+        return int(ppid), comm, a.stdout.split()[:2], int(uid)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def claude_ancestor(pid=None, proc="/proc", uid=None, ps="ps"):
+    """-> a line naming the first Claude Code process among pid's parents (this process's when not given), or None.
+    One of another OS user does not count, unless uid is root's (an agent runs as the factory's user; the walk passes
+    through `sudo`). Raises AncestryUnknown when not even pid itself can be read (no /proc and no `ps`). A parent that
+    cannot be read ends the walk. The second review of #43."""
+    pid = os.getpid() if pid is None else pid
+    uid = os.getuid() if uid is None else uid
+    read = (lambda p: _proc_entry(p, proc))
+    first = read(pid)
+    if first is None and ps:
+        read = (lambda p: _ps_entry(p, ps))
+        first = read(pid)
+    if first is None:
+        raise AncestryUnknown("no %s, and `ps` %s" % (proc, "did not answer" if ps else "is not used"))
+    seen, current = {pid}, first[0]
+    while current > 0 and current not in seen and len(seen) < 256:
+        seen.add(current)
+        entry = read(current)
+        if entry is None:
+            return None
+        ppid, comm, argv, owner = entry
+        if _is_claude(comm, argv) and (owner == uid or uid == 0):
+            return "%s, process %d" % (" ".join(argv[:2]) or comm, current)
+        current = ppid
+    return None
+
+
+def owner_shell_refusal(find=None):
+    """-> why a command with no CLAUDECODE is still not the owner's own shell, or None: a Claude Code process among its
+    parents (an agent that dropped the variable), or parents that cannot be read (fails closed)."""
+    try:
+        found = (find or claude_ancestor)()
+    except AncestryUnknown as unknown:
+        return ("this command's parents cannot be read (%s), so whether a Claude Code session runs it cannot be told: it "
+                "runs only from the owner's own shell" % unknown)
+    if found:
+        return ("a Claude Code session (%s) is among this command's callers, with CLAUDECODE gone: it runs only from "
+                "the owner's own shell" % found)
+    return None
+
+
+def run_script(script, argv, body, agents_run_it=False, log_args=None):
     """Run body(argv, ctx) with the guards every fleet command shares. Returns the exit code.
 
     CLAUDECODE set -> refused before anything else, unless agents_run_it: a command an agent runs in its own session
     (`factory order`, `factory window check`), whose agent type the fence decides (v19.1). factory.toml unreadable -> exit 1, nothing done, nothing
     logged (the log's place is in it). The run log is checked writable before any work and appended once at
-    the end: ok, refused or error.
+    the end: ok, refused or error; log_args: what of argv the log keeps (all of it, unless given). CLAUDECODE absent, the caller is the owner only when no Claude Code process is among
+    its parents and they can be read (owner_shell_refusal; the second review of #43).
     """
     ctx = Context()
+    logged = log_args(argv) if log_args else argv     # the second review of #43: free text summarised, never kept
+    if "CLAUDECODE" in os.environ and isinstance(agents_run_it, (tuple, list)):
+        # the review of #42: the command says who may run it, not the fence alone: an agent of one of these types,
+        # in its own folder; a session in no agent's folder, or of another type, is refused (fails closed)
+        try:
+            stem, kind = session_agent(config())
+            if stem is None:
+                reason = "this session is none of this factory's agents: `%s` runs in an agent's own folder" % script
+            elif kind not in agents_run_it:
+                reason = "`%s` is the %s's: it runs only in a session of that type" % (script, " or the ".join(agents_run_it))
+            else:
+                reason = None
+        except factory_config.ConfigError as error:
+            reason = "the factory's settings cannot be read (%s), so who runs this cannot be told" % error
+        if reason:
+            print("%s: refused: %s" % (script, reason), file=sys.stderr)
+            try:
+                log_check()
+                log_append(script, logged, None, "refused: " + reason)
+            except (OSError, factory_config.ConfigError):
+                pass
+            return EXIT_REFUSED
     if "CLAUDECODE" in os.environ and not agents_run_it:
         reason = "CLAUDECODE is set: this runs only from the owner's own shell"
+    elif "CLAUDECODE" not in os.environ:
+        reason = owner_shell_refusal()        # the second review of #43: the variable dropped is not the owner
+    else:
+        reason = None
+    if reason:
         print("%s: refused: %s" % (script, reason), file=sys.stderr)
         try:
             log_check()
-            log_append(script, argv, None, "refused: " + reason)
+            log_append(script, logged, None, "refused: " + reason)
         except (OSError, factory_config.ConfigError):
             pass
         return EXIT_REFUSED
@@ -184,7 +300,7 @@ def run_script(script, argv, body, agents_run_it=False):
         print("%s: error: %s: %s" % (script, type(unexpected).__name__, unexpected), file=sys.stderr)
         status, code = "error: %s: %s" % (type(unexpected).__name__, unexpected), EXIT_ERROR
     try:
-        log_append(script, argv, ctx.commit, status)
+        log_append(script, logged, ctx.commit, status)
     except OSError as error:
         print("%s: error: could not append to the run log (%s)" % (script, error), file=sys.stderr)
         code = EXIT_ERROR if code == EXIT_OK else code

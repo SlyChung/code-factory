@@ -33,7 +33,19 @@ class OneParser(unittest.TestCase):
                 names |= {a.name.split(".")[0] for a in node.names}
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 names.add(node.module.split(".")[0])
-        self.assertEqual(sorted(n for n in names if n not in sys.stdlib_module_names), [])
+        kit = sorted(n for n in names if n not in sys.stdlib_module_names)
+        # v19.1 (K7): a board note is read from the board's record, through bin/board.py, which sits beside it and is
+        # itself standard library only (but for this module): the collector imports both from bin/
+        self.assertEqual(kit, ["board"])
+        tree = ast.parse(open(os.path.join(BIN, "board.py")).read())
+        theirs = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                theirs |= {a.name.split(".")[0] for a in node.names}
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                theirs.add(node.module.split(".")[0])
+        self.assertEqual(sorted(n for n in theirs if n not in sys.stdlib_module_names and n not in (
+            "vaultnotes", "fleetlib", "fleetcheck", "floor")), [])
 
     def test_the_board_source_parses_with_it_and_defines_no_parser_of_its_own(self):
         import vaultnotes

@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""v19.1 (K3): one way in. Every change is one `factory board` command; reading is one too. Who may run which is a table
+in factory.toml by agent type (`[board.may]`), today's roles by default: the vault writes goals, tasks and requirements,
+the orchestrator writes orders, the inspector rules; the kit moves status; the owner signs phases and frees a stuck
+order. An agent runs it in its own session (CLAUDECODE set); the caller is the agent whose folder it runs in.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v19_1_commands.py'
+"""
+import os
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_fleetwatch as W  # noqa: E402
+import test_v19_1_record as R  # noqa: E402
+
+FACTORY = os.path.join(os.path.dirname(HERE), "factory")
+
+
+class Board(W.Watch):
+    def setUp(self):
+        super().setUp()
+        import shutil
+        shutil.rmtree(os.path.join(self.root, "vault"))
+        R.toy_vault(self.root)
+        self.vault = os.path.join(self.root, "vault")
+        import board
+        self.board = board
+        board.convert(self.vault, now=W.NOW)
+
+    def run_board(self, *args, where="vault", session=True):
+        env = dict(os.environ, FACTORY_TOML=self.toml)
+        env.pop("CLAUDECODE", None)
+        env.pop("CLAUDE_PROJECT_DIR", None)    # the working directory decides, as in an agent's shell
+        if session:
+            env["CLAUDECODE"] = "1"
+        return subprocess.run([sys.executable, FACTORY, "board"] + list(args), capture_output=True, text=True, env=env,
+                              cwd=os.path.join(self.root, where))
+
+    def front(self, task="clock-t2"):
+        return self.board.load(self.vault).tasks[task]["front"]
+
+
+class Settings(Board):
+    def test_the_defaults(self):
+        c = self.config()
+        self.assertEqual((c.board["held_limit_hours"], c.board["denial_note_words"]), (24, 150))
+        self.assertEqual(c.board["may"]["vault"], ["add goal", "add task", "add requirement", "set", "edit", "priority",
+                                                     "gap"])
+        self.assertEqual(c.board["may"]["orchestrator"], ["add order"])
+        self.assertEqual(c.board["may"]["inspector"], ["rule"])
+
+    def test_a_table_naming_no_type_or_no_command_is_refused(self):
+        import factory_config
+        for extra, words in (('\n[board.may]\nplanner = ["add order"]\n', "planner"),
+                             ('\n[board.may]\nvault = ["rewrite"]\n', "rewrite"),
+                             ('\n[board]\nheld_limit_hours = 0\n', "held_limit_hours")):
+            self.write_config(extra)
+            with self.assertRaises(factory_config.ConfigError) as e:
+                self.config()
+            self.assertIn(words, str(e.exception))
+
+
+class WhoMayRun(Board):
+    def test_the_vault_sets_a_task_s_field_in_its_session(self):
+        r = self.run_board("set", "clock-t2", "rank=3")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.front()["rank"], "3")
+        self.assertIn("by keeper", r.stdout)
+
+    def test_the_wrong_type_is_refused_by_name(self):
+        r = self.run_board("set", "clock-t2", "rank=3", where="orchestrator")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("`set` is not the orchestrator's (board.may): the orchestrator may run add order", r.stderr)
+        self.assertEqual(self.front()["rank"], "2")
+        r = self.run_board("sign", "1", "open", where="builders")
+        self.assertIn("`sign` is not the trade's", r.stderr)
+
+    def test_reading_is_anyone_s(self):
+        for where in ("builders", "orchestrator", "vault"):
+            r = self.run_board("show", "clock-t2", where=where)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("clock-t2", r.stdout)
+            self.assertIn("rank 2", r.stdout)
+
+    def test_a_session_that_is_none_of_the_agents_is_refused(self):
+        os.makedirs(os.path.join(self.root, "elsewhere"))
+        r = self.run_board("set", "clock-t2", "rank=3", where="elsewhere")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("none of this factory's agents", r.stderr)
+
+    def test_the_owner_in_their_own_shell_runs_any(self):
+        r = self.run_board("set", "clock-t2", "rank=4", where=".", session=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("by owner", r.stdout)
+
+
+class Values(Board):
+    def test_a_bad_value_is_refused_with_its_fix(self):
+        r = self.run_board("set", "clock-t2", "rank=soon")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("rank: a whole number", r.stderr)
+        r = self.run_board("set", "clock-t2", "waits_for=[[[clock-t9]]]")
+        self.assertIn("clock-t9 is no task of the board", r.stderr)
+        r = self.run_board("set", "clock-t2", "rank")
+        self.assertIn("field=value", r.stderr)
+
+    def test_a_list_value(self):
+        r = self.run_board("set", "gauge-t1", 'waits_for=["[[clock-t2]]"]')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.front("gauge-t1")["waits_for"], ["[[clock-t2]]"])
+
+    def test_the_orchestrator_adds_an_order_and_the_vault_a_requirement(self):
+        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="orchestrator")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        oid = r.stdout.split()[0]
+        self.assertEqual(self.board.load(self.vault).orders[oid]["covers"], ["clock-t2-r1"])
+        r = self.run_board("add", "requirement", "clock-t2", "The store keeps every tick's observations.")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.split()[0], "clock-t2-r4")
+        note = open(os.path.join(self.vault, "Board/Tasks/clock-g1/clock-t2.md")).read()
+        self.assertIn("- The store keeps every tick's observations. ^clock-t2-r4", note)
+
+
+class TheFloorAndTheGate(Board):
+    def test_an_order_added_by_command_is_one_the_floor_moves(self):
+        r = self.run_board("add", "order", "clock-t2", "builders", where="orchestrator")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        oid = r.stdout.split()[0]
+        import floor
+        o = floor.orders(self.config())[oid]
+        self.assertEqual((o["stage"], o["trade"], o["task"]), ("issued", "builders", "clock-t2"))
+        self.assertEqual(self.board.load(self.vault).orders[oid]["status"], "open")
+
+    def test_an_order_for_no_trade_is_refused(self):
+        r = self.run_board("add", "order", "clock-t2", "keeper", where="orchestrator")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("not a trade", r.stderr)
+
+    def test_the_vault_opens_a_goal_only_while_its_readiness_check_passes(self):
+        """READY, which the fence judged on the note, is the command's in a converted vault."""
+        self.board.change(self.vault, "clock-g1", {"state": "planned"}, who="kit", now=W.NOW)
+        r = self.run_board("set", "clock-g1", "state=working")
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("factory check vault --ready clock-g1", r.stderr)
+        self.assertEqual(self.board.load(self.vault).goals["clock-g1"]["front"]["state"], "planned")
+
+
+class EditALine(Board):
+    """The vault's body lines (`setup::` ticks, `reviewed::`, `carried forward::`, prose, a requirement's sentence) by
+    `factory board edit <id> "<line>" "<new line>"`: one line found once; the log stays the kit's; a requirement keeps
+    its block ID; the generated line is the kit's."""
+
+    def goal_text(self):
+        return open(os.path.join(self.vault, "Board/Goals/clock-g1.md")).read()
+
+    def test_the_vault_ticks_and_unticks_an_owner_s_step(self):
+        r = self.run_board("edit", "clock-g1", "  - owner: install the fence key · fence-key · done 2026-11-20",
+                           "  - owner: install the fence key · fence-key")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("  - owner: install the fence key · fence-key\n", self.goal_text())
+        self.assertNotIn("done 2026-11-20", self.goal_text())
+        import vaultnotes
+        setup, _ = vaultnotes.parse_setup(vaultnotes.front_matter(self.goal_text())[1])
+        self.assertEqual([i.get("done") for i in setup if i.get("part") == "owner"], [None])
+
+    def test_a_line_not_found_once_is_refused(self):
+        r = self.run_board("edit", "clock-g1", "  - no such line", "x")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("not found", r.stderr)
+        r = self.run_board("edit", "clock-t2", "", "x")
+        self.assertIn("found", r.stderr)
+
+    def test_the_log_and_the_generated_line_are_the_kit_s(self):
+        r = self.run_board("edit", "clock-t2", "- 10-30 held on the owner", "- 10-30 nothing")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("the log is the kit's", r.stderr)
+        r = self.run_board("edit", "clock-t2", self.board.GENERATED, "")
+        self.assertEqual(r.returncode, 2)
+
+    def test_a_requirement_keeps_its_block_id(self):
+        r = self.run_board("edit", "clock-t2", "- The store makes no commit on a tick with no observations. ^clock-t2-r2",
+                           "- The store makes no commit on an empty tick. ^clock-t2-r2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        reqs = {q["id"]: q["text"] for q in self.board.requirements(self.board.load(self.vault).tasks["clock-t2"])}
+        self.assertEqual(reqs["clock-t2-r2"], "The store makes no commit on an empty tick.")
+        r = self.run_board("edit", "clock-t2", "- The store makes no commit on an empty tick. ^clock-t2-r2",
+                           "- The store makes no commit on an empty tick. ^clock-t2-r9")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("block ID", r.stderr)
+
+    def test_edit_is_the_vault_s(self):
+        r = self.run_board("edit", "clock-g1", "reviewed:: 2026-10-19", "reviewed:: 2026-10-20", where="orchestrator")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("`edit` is not the orchestrator's", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
