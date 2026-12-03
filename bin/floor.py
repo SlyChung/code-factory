@@ -167,8 +167,9 @@ def waits_on(config, order):
     return order["trade"]
 
 
-def issue(config, task, trade, now=None):
-    """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'."""
+def issue(config, task, trade, now=None, record=None):
+    """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'. record: the board record's
+    own fields of the new order (what it comes after, what it covers), in it before its status is first worked out."""
     if trade not in config.agents or config.agents[trade]["type"] != "trade":
         raise Refused("%s is not a trade of this factory" % trade)
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+", task or ""):
@@ -180,6 +181,7 @@ def issue(config, task, trade, now=None):
         now = time.time() if now is None else now
         order = {"number": number, "task": task, "trade": trade, "stage": ISSUED, "commits": {}, "issued_at": now,
                  "moved_at": now, "rejections": 0, "verdicts": [], "letter": None}
+        order.update(record or {})
         order["waits_on"] = waits_on(config, order)
         data["orders"][number] = order
         data["next"] = n + 1

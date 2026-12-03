@@ -696,7 +696,26 @@ def _order_change(vault, oid, who, now, what, apply, also=()):
         return result
 
 
+def _released(rec, items, now):
+    """The held orders a write releases (the second review of #43): with the written parts in rec, every other order held
+    with no floor hold and nothing it waits on unresolved, its status worked out again. -> [(kind, item)] to write too."""
+    for kind, item in items:
+        getattr(rec, kind)[item["id"]] = item
+    written = {item["id"] for kind, item in items if kind == "orders"}
+    out = []
+    for oid, o in sorted(rec.orders.items()):
+        if oid in written or o.get("status") != "held" or o.get("held") or unresolved(rec, o):
+            continue
+        o = json.loads(json.dumps(o))
+        made = sync_order(rec, o, now)
+        if o["status"] != "held":
+            rec.orders[oid] = o
+            out += [("orders", o)] + made
+    return out
+
+
 def _save_many(vault, rec, items, who, now, what, fields=None):
+    items = list(items) + _released(rec, items, now)
     files = {}
     for kind, item in items:
         files[item_rel(kind, item)] = _dump(item)
@@ -1414,13 +1433,10 @@ def issue_order(config, task, agent, now, who, after=(), covers=()):
     missing = [c for c in covers if c not in reqs]
     if missing:
         raise Refused("covers: %s not among %s's requirements (%s)" % (", ".join(missing), task, ", ".join(sorted(reqs))))
-    try:
-        number = floor.issue(config, task, agent, now)
+    try:     # what it comes after goes in with it, before its status is first worked out (the second review of #43)
+        return floor.issue(config, task, agent, now, record={"after": list(after), "covers": list(covers)})
     except floor.Refused as problem:
         raise Refused(str(problem))
-    if after or covers:
-        change(vault, number, {"after": list(after), "covers": list(covers)}, who, now)
-    return number
 
 
 def ready_gate(config, nid, state):
@@ -1597,8 +1613,10 @@ def sync_order(rec, o, now):
     if want == "withdrawn":
         o["status"], o["since"] = "withdrawn", now
         return made
-    if o.get("held") and want in ("picked", "open"):
-        want = "held"
+    if (o.get("held") or unresolved(rec, o)) and want in ("picked", "open"):
+        want = "held"                     # the second review of #43: what it comes after, and its links, hold it too
+    elif o["status"] == "held" and want == "held":
+        want = "open"                     # nothing holds it any more, and no stage says where it is: open
     route = _path(o["status"], want)
     if route is None:                     # no move of the table leads there: say so in the order, never guess
         o.setdefault("moves", []).append({"to": want, "at": now, "by": "kit", "refused": "no move from %s" % o["status"]})
