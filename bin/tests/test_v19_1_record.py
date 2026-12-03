@@ -6,7 +6,8 @@ notes, which the kit renders from it.
              with the schema version; a change to one task rewrites no other goal's data
   round trip a note read into the record renders back with the same front matter, requirement lines and body
   write      one change sets named fields of one item, checks them, writes atomically and commits that change alone,
-             with a line in the record's log; a write that dies half way leaves the record as it was
+             with a line in the record's log; a write that dies half way leaves the record as it was (the next
+             write undoes one killed half way)
   unreadable a record file that cannot be read stops every reader, by name
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_1_record.py'
@@ -276,7 +277,8 @@ class Write(Base):
         self.assertEqual(git(self.vault, "rev-parse", "HEAD").strip(), self.head)
         self.assertEqual(git(self.vault, "status", "--porcelain").strip(), "")
 
-    def test_a_write_killed_half_way_is_undone_on_the_next_read(self):
+    def test_a_write_killed_half_way_is_undone_by_the_next_write(self):
+        """The second review of #43 (finding 1): only a writer undoes it, under the lock; a reader never does."""
         before = self.read("Board/record/tasks/clock-g1/clock-t2.json")
         real = os.replace
         calls = []
@@ -294,8 +296,9 @@ class Write(Base):
         finally:
             board.os.replace = real
             board._ROLLBACK_ON_ERROR = True
-        board.load(self.vault)
+        board.change(self.vault, "gauge-t1", {"rank": "4"}, who="vault", now=NOW)
         self.assertEqual(self.read("Board/record/tasks/clock-g1/clock-t2.json"), before)
+        self.assertEqual(git(self.vault, "status", "--porcelain").strip(), "")
 
 
 class Unreadable(Base):

@@ -110,7 +110,8 @@ change alone; reading is a command too.
 ## When the record cannot be read
 
 **Nothing moves:** the floor pass stops, the notes stay as they were, and Health says which file. A write that died
-half way is undone on the next read, from a journal in the repository's `.git`.
+half way is undone by the next write, under the lock, from a journal in the repository's `.git`; one whose commit
+landed is kept. A reader never undoes anything.
 
 ## The conversion
 

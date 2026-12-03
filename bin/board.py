@@ -14,8 +14,8 @@ from it at every change and are never read back as the source (`method/board.md`
   log/<YYYY-MM>.jsonl          every change: what, who, when
 
 A change sets named fields of one item, checks them, writes the item, its rendered note and one log line atomically
-(a journal in the repository's .git undoes a write that died half way, on the next read) and commits those files
-alone. Stdlib only.
+(a journal in the repository's .git lets the next writer, under the lock, undo a write that died half way, or keep one
+whose commit landed; a reader never undoes anything) and commits those files alone. Stdlib only.
 """
 import contextlib
 import datetime
@@ -24,6 +24,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 
 import vaultnotes
 
@@ -67,11 +68,46 @@ def _private(vault, name):
     return os.path.join(record_dir(vault), "." + name)
 
 
+_HELD = threading.local()            # the vaults whose lock this thread holds, so its own reads take no second lock
+
+
+def _held():
+    if not hasattr(_HELD, "vaults"):
+        _HELD.vaults = set()
+    return _HELD.vaults
+
+
 @contextlib.contextmanager
 def locked(vault):
+    """The writers' lock, exclusive. A writer, and only a writer, first finishes or undoes a write that died (the
+    second review of #43: a reader that undid a write in flight lost it)."""
+    key = os.path.realpath(vault)
     handle = open(_private(vault, "board.lock"), "a")
     try:
         fcntl.flock(handle, fcntl.LOCK_EX)
+        _held().add(key)
+        _recover(vault)
+        yield
+    finally:
+        _held().discard(key)
+        fcntl.flock(handle, fcntl.LOCK_UN)
+        handle.close()
+
+
+@contextlib.contextmanager
+def _shared(vault):
+    """The readers' lock, shared: a reader waits out a write in flight and never sees one half done. It never undoes
+    anything; a lock file it cannot open leaves it reading the record as it finds it."""
+    if os.path.realpath(vault) in _held():
+        yield
+        return
+    try:
+        handle = open(_private(vault, "board.lock"), "a")
+    except OSError:
+        yield
+        return
+    try:
+        fcntl.flock(handle, fcntl.LOCK_SH)
         yield
     finally:
         fcntl.flock(handle, fcntl.LOCK_UN)
@@ -275,9 +311,13 @@ def _read_json(path, rel):
 
 
 def load(vault):
-    """The whole record. Raises Unreadable, naming the file, when any part cannot be read; a write that died half way
-    is undone first."""
-    _recover(vault)
+    """The whole record, read under the shared lock (inside a writer, under its own). Raises Unreadable, naming the
+    file, when any part cannot be read. A reader never undoes a write: only the next writer does, under the lock."""
+    with _shared(vault):
+        return _load(vault)
+
+
+def _load(vault):
     base = record_dir(vault)
     head = _read_json(os.path.join(base, "board.json"), os.path.join(RECORD, "board.json"))
     if not isinstance(head, dict) or not isinstance(head.get("schema"), int) or head["schema"] > SCHEMA:
@@ -336,8 +376,20 @@ def _put(path, text):
         os.fsync(h.fileno())
 
 
+def _head_text(vault, rel):
+    r = git(vault, "show", "HEAD:" + rel)
+    return r.stdout if r.returncode == 0 else None
+
+
+def _landed(vault, before):
+    """A write whose commit is in the repository: every path the journal names reads in HEAD as it reads on disk."""
+    return bool(_git_dir(vault)) and all(_head_text(vault, rel) == _read_text(os.path.join(vault, rel)) for rel in before)
+
+
 def _recover(vault):
-    """A journal left by a write that died half way: every file it names back as it was, and out of the index."""
+    """A journal left by a write that died: the writer's, under the lock, never a reader's. When HEAD already holds
+    every path as it reads on disk, the write landed (a kill after the commit): the journal goes and nothing is put
+    back. Otherwise every file it names goes back as it was, and out of the index."""
     journal = _private(vault, "board-journal.json")
     if not os.path.exists(journal):
         return
@@ -346,12 +398,13 @@ def _recover(vault):
             before = json.load(h)
     except (OSError, ValueError):
         raise Unreadable("%s cannot be read: a write to the record died half way and cannot be undone" % journal)
+    landed = _landed(vault, before)
     for rel, text in before.items():
-        _put(os.path.join(vault, rel), text)
-        _tmp = os.path.join(vault, rel) + ".tmp"
+        if not landed:
+            _put(os.path.join(vault, rel), text)
         with contextlib.suppress(FileNotFoundError):
-            os.remove(_tmp)
-    if _git_dir(vault):
+            os.remove(os.path.join(vault, rel) + ".tmp")
+    if _git_dir(vault) and not landed:
         git(vault, "reset", "-q", "--", *before)
     os.remove(journal)
 
@@ -378,7 +431,9 @@ def write_files(vault, files, message):
             r = git(vault, "add", "--", *rels)
             if r.returncode == 0:
                 r = git(vault, "commit", "-q", "--no-verify", "-m", message, "--", *rels)
-            if r.returncode != 0:
+                if r.returncode != 0 and git(vault, "diff", "--quiet", "HEAD", "--", *rels).returncode == 0:
+                    r = None        # "nothing to commit", HEAD already holding every path as written: the write is done
+            if r is not None and r.returncode != 0:
                 raise OSError("the vault's repository did not take the commit: %s" % (r.stderr.strip()[:300]))
     except BaseException:
         if _ROLLBACK_ON_ERROR:
@@ -571,6 +626,11 @@ def round_trip(item, text):
 def convert(vault, now, orders=(), who="kit", extra=()):
     """Read every goal and task note (and the orders given, and extra (kind, item) parts) into the record, render the
     notes, commit once. -> the record. Refused when a record exists."""
+    with locked(vault):
+        return _convert(vault, now, orders, who, extra)
+
+
+def _convert(vault, now, orders, who, extra):
     if exists(vault):
         raise Refused("the vault already has a record")
     goals, tasks = read_notes(vault)
@@ -1423,10 +1483,11 @@ def floor_orders(vault):
     """{number: the floor's order} from the record: the record's order with the floor's names for id and agent."""
     out = {}
     top = os.path.join(record_dir(vault), "orders")
-    for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
-        if name.endswith(".json"):
-            o = _read_json(os.path.join(top, name), os.path.join(RECORD, "orders", name))
-            out[o["id"]] = dict(o, number=o["id"], trade=o.get("agent"))
+    with _shared(vault):
+        for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
+            if name.endswith(".json"):
+                o = _read_json(os.path.join(top, name), os.path.join(RECORD, "orders", name))
+                out[o["id"]] = dict(o, number=o["id"], trade=o.get("agent"))
     return out
 
 
