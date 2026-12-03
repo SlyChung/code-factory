@@ -20,17 +20,18 @@ your own Claude Code account, with no hosted service.
 
 ## Who is on site
 
-- a **vault** keeps the spec and the board, and never reads the code. It decides; two disposable workers, a
+- a **vault** keeps the spec, and never reads the code. It decides; two disposable workers, a
   **scribe** and a **mail clerk**, write its pages and file its letters ([method/vault-workers.md](method/vault-workers.md)).
-- an **orchestrator**, started by the kit for each task, grounds it against the code and writes its work orders,
-  each carrying the task's requirements word for word.
+- a **planner**, started by the kit for one job a session, plans the board from the spec and writes each task's work
+  orders, carrying its requirements word for word; what it cannot plan is a gap
+  ([agents/planner/charter.md](agents/planner/charter.md), [method/planning.md](method/planning.md)).
 - **trades** build, one per crew of repositories, through their own subagents.
 - an **inspector** accepts the tests before any code, reruns them on every merge, and alone calls a task done.
 - a **millwright**, idle until needed, installs kit releases and diagnoses faults.
 
-**The kit holds the floor.** It moves each order through its stages (tests out, tests with the inspector, code
-out, code done) on the agents' typed letters, sets each task's state on the board, and pokes whoever an order has
-waited on too long ([agents/orchestrator/charter.md](agents/orchestrator/charter.md)).
+**The kit holds the floor.** It moves each order through its statuses on the agents' board commands, sets each
+task's state on the board, and starts each agent fresh for the next job on its list
+([method/board.md](method/board.md), [method/the-loop.md](method/the-loop.md)).
 
 **You decide what runs.** An agent never runs an install or anything as root: it files a run request, and you
 read it as it will run in `factory runs`, then run it or deny it; a shape you approved before can stand approved
