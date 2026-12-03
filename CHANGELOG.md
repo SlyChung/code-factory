@@ -142,6 +142,24 @@ are one new method page, `method/the-loop.md`, read when a form is needed; each 
 - **F12 / A1 · `board.denials_before_stuck`:** the denials that go back to the agent; the next makes the order stuck.
   Counted again from the owner's `free`. Red 4 of 4.
 
+### The owner's third review of #44, each red first
+
+- **1 · A failed clear no longer stops an agent.** A clear judged "did not take" used to stand for good: a newer
+  session seen later was never looked at, a clear owed to it was never typed nor on Health, and `pick` refused while
+  it was owed. Now a newer session seen at any later pass ends the failure and the clear owed to the old session.
+  While it stands the kit types the agent no clear and a pick is not refused for one; Health keeps one finding naming
+  `factory restart <agent>`.
+- **2 · The loop goes by the lane and the board, not only by what an agent registers.** An agent whose session is up
+  and whose monitor lane has read idle for `board.stopped_minutes` has stopped. With no order picked or awaiting its
+  verdict it is told of its list as an agent registered idle is (a freed, mail, answer or reopened order). With an
+  order picked it is typed one line naming the order and its three endings, once for that order in that session;
+  still picked and stopped the same time again, it is on Health, kept while that holds. A session not up with an
+  order picked is on Health after the same time. Nothing is typed while the usage gate is shut.
+- Red first, through the watcher's own pass: 8 of 10 (the other two, a working lane and a shut gate, are guards).
+- **3 · Not done here: that a real `/clear` gives the monitor's lane a new session id.** It needs a live session
+  running the mod, which this build does not touch. Until it is seen, a clear judged wrongly costs one Health finding
+  and no agent: item 1.
+
 ### v19.1's second review of #43, carried
 
 All eight findings came in with v19.1 (its entry). Three places where v19.2 had moved on, each red first on the merge:
@@ -242,6 +260,8 @@ those rows.
 - **`orders-<day>.csv`** in the daily export; **`marked`** in `ledger-<day>.csv` and `/api/ledger`, which keep every
   row; **`incomplete`** on each row of `base-<day>.csv` for a day that holds a marked row.
 - **The repair marks the whole agent-minute,** its activities summed, and the history's weights, wake-ups and runs of it.
+- **`board.stopped_minutes = 10`:** the same as the wait before a clear is judged; a turn that has ended waits for
+  input, so the wait only covers the monitor's lag.
 - **A held order is freed by the loop's pass, not the write** (the merge of #43's second review).
 
 ### What no hook enforces
@@ -259,7 +279,8 @@ those rows.
 ### What each agent will notice
 
 - **A trade:** its job list; two orders a piece; every ending a form; one order a session, cleared after each; `idle`
-  refused while an order is open or picked.
+  refused while an order is open or picked. A turn that ends with an order picked and nothing filed gets one line
+  naming its endings; a session that stops without registering idle is still told of new work.
 - **The inspector:** done reports on its list; it rules with `factory board rule`, and stops: cleared after each ruling.
 - **The vault:** answer, chore and built orders on its list; questions answered by `factory board answer`.
 - **The millwright:** each `issues` letter is an order on its list; filing the letter ends it.
