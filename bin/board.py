@@ -554,9 +554,11 @@ def _save(vault, rec, kind, item, who, now, what, fields, why=None):
 
 
 def add(vault, kind, item, who, now, why=None):
-    """A new item of a kind: refused when its ID is taken."""
+    """A new item of a kind: refused when its ID is taken. item: the item, or a function of the record that makes it
+    (its number taken under the same lock as the write)."""
     with locked(vault):
         rec = load(vault)
+        item = item(rec) if callable(item) else item
         if rec.find(item["id"])[1] is not None:
             raise Refused("%s is taken: every part of the board has its own ID" % item["id"])
         return _save(vault, rec, kind, item, who, now, "add", sorted(k for k in item if k != "id"), why)
@@ -807,30 +809,34 @@ def pick(vault, oid, who, now):
 
 
 def _link(vault, oid, who, now, what, kind, nid, make=None):
+    """nid: the linked part's number, or a function of the record that takes it, under the same lock as the write (the
+    second review of #43: a number taken under one lock and written under another was taken twice)."""
+    taken = {}
+
     def apply(rec, o):
+        taken["id"] = nid(rec) if callable(nid) else nid
         if o["status"] not in ("picked", "held"):
             _move(o, "held", what, now)            # refused, naming the status it is in
         if kind == "order":
-            _check_orders(rec, [nid], what)
-            loop = _loop(rec, oid, [nid])
+            _check_orders(rec, [taken["id"]], what)
+            loop = _loop(rec, oid, [taken["id"]])
             if loop:
                 raise Refused("a loop: %s" % " -> ".join(loop))
-        o.setdefault("links", []).append({"kind": kind, "id": nid})
+        o.setdefault("links", []).append({"kind": kind, "id": taken["id"]})
         if o["status"] == "picked":                # a further link on an order already held keeps it held
             _move(o, "held", what, now)
-        return [make(rec)] if make else []
+        return [make(rec, taken["id"])] if make else []
     _order_change(vault, oid, who, now, what, apply)
-    return nid
+    return taken["id"]
 
 
 def ask(vault, oid, to, text, who, now):
     """A question filed against a picked order, which it holds: -> the question's number."""
     if not (text or "").strip():
         raise Refused("ask: the question's text")
-    with locked(vault):
-        qid = _next(load(vault).questions, QUESTION_RE, "q-")
-    q = {"id": qid, "asked": text.strip(), "by": who, "to": to, "answer": None, "orders": [oid], "at": now}
-    return _link(vault, oid, who, now, "ask", "question", qid, make=lambda rec: ("questions", q))
+    return _link(vault, oid, who, now, "ask", "question", lambda rec: _next(rec.questions, QUESTION_RE, "q-"),
+                 make=lambda rec, qid: ("questions", {"id": qid, "asked": text.strip(), "by": who, "to": to,
+                                                      "answer": None, "orders": [oid], "at": now}))
 
 
 def file_run(vault, oid, run, who, now):
@@ -838,7 +844,7 @@ def file_run(vault, oid, run, who, now):
     if not RUN_RE.match(run or ""):
         raise Refused("run: %r is no run request's number (R-<n>)" % run)
 
-    def make(rec):
+    def make(rec, run):
         r = json.loads(json.dumps(rec.runs.get(run) or {"id": run, "by": who, "result": None, "orders": []}))
         r["orders"] = sorted(set(r.get("orders") or []) | {oid})
         return ("runs", r)
@@ -1161,16 +1167,14 @@ def gap(vault, args, who, now):
     if args[:1] != ["add"] or len(args) != 4:
         raise Refused("usage: factory board gap add <phase> <level> \"<what is missing>\" [--holds <id>,...] | "
                       "gap close <gap-n>")
-    with locked(vault):
-        gid = _next(load(vault).gaps, GAP_RE, "gap-")
-    return add(vault, "gaps", {"id": gid, "phase": args[1], "level": args[2], "missing": args[3],
-                               "holds": _names(holds), "closed": None}, who, now)["id"]
+    return add(vault, "gaps", lambda rec: {"id": _next(rec.gaps, GAP_RE, "gap-"), "phase": args[1], "level": args[2],
+                                           "missing": args[3], "holds": _names(holds), "closed": None}, who, now)["id"]
 
 
 def idle(vault, agent, who, now):
     """An agent says it is idle: one line in the record's log."""
-    rel, text = _log_line(vault, now, {"what": "idle", "kind": "agent", "id": agent, "who": who, "fields": {}})
-    with locked(vault):
+    with locked(vault):          # the log read under the lock (the second review of #43): no change's line is lost
+        rel, text = _log_line(vault, now, {"what": "idle", "kind": "agent", "id": agent, "who": who, "fields": {}})
         write_files(vault, {rel: text}, "board: idle %s (%s)" % (agent, who))
 
 
