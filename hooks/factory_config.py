@@ -185,6 +185,7 @@ DEFAULTS = {
         "where_stopped_words": 150,          # v19.2 (K2): a form's "where it stopped" past this warns and is accepted
         "verdict_wait_minutes": 30,          # v19.2 (K5): how long a reporter's session waits for the verdict
         "tests_and_code": "two",             # v19.2 (K4): two linked orders per trade's piece; "one": one order, two phases
+        "denials_before_stuck": 1,           # v19.2's addendum (A1): denials that go back to the agent; the next is stuck
         "may": {                             # v19.2 (K1, K2): the forms are the agents': each its own skills' commands
             "vault": ["add goal", "add task", "add requirement", "set", "edit", "priority", "gap", "answer",
                       "pick", "done", "stuck", "ask", "wait", "idle"],
@@ -566,6 +567,10 @@ class Config:
             v = self.board.get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: board.%s is a whole number above 0" % (self.path, key))
+        v = self.board.get("denials_before_stuck")
+        if type(v) is not int or v < 1:                      # the second review of #44 (F12)
+            raise ConfigError("%s: board.denials_before_stuck is a whole number, 1 or more: how many denials go back to "
+                              "the agent before the next makes the order stuck (not %r)" % (self.path, v))
         if self.board.get("tests_and_code") not in ("two", "one"):
             raise ConfigError('%s: board.tests_and_code is "two" (a tests order, then a code order) or "one"' % self.path)
         may = dict(DEFAULTS["board"]["may"])

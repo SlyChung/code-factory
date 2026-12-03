@@ -2,6 +2,8 @@
 """The second review of #44 (v19.2), each finding red first, each through the watcher's own pass (bin/tests/watched.py).
 
   F1  the watcher runs the loop: after the floor pass, under the usage gate, and in `factory watch --once`
+  F12 (A1) board.denials_before_stuck, a setting (default 1): that many denials go back to the agent, the next makes
+      the order stuck; a whole number of 1 or more, refused otherwise; the count starts again after the owner's `free`
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_review44_second.py'
 """
@@ -58,7 +60,65 @@ class F1TheWatcherRunsTheLoop(Wd.Watched):
         self.assertEqual(self.status(self.wo), "held")
 
 
-for _cls in (F1TheWatcherRunsTheLoop,):
+class F12DenialsBeforeStuck(Wd.Watched):
+    def setting(self, value):
+        self.write_config(Wd.CONFIG + "\n[board]\ndenials_before_stuck = %s\n" % value)
+
+    def report(self):
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit")
+
+    def deny(self, notes):
+        r = self.run_board("rule", self.wo, "deny", notes, where="inspector")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_the_default_is_one_the_second_denial_makes_it_stuck(self):
+        self.assertEqual(self.config().board["denials_before_stuck"], 1)
+        self.report()
+        self.deny("the test pins setup")
+        self.assertEqual(self.status(self.wo), "picked")
+        self.report()
+        self.deny("still pins setup")
+        self.assertEqual(self.status(self.wo), "stuck")
+        self.assertIn("denied twice", self.order()["stuck"])
+
+    def test_three_denials_go_back_to_the_agent_through_the_watcher_the_fourth_makes_it_stuck(self):
+        self.setting(3)
+        self.turn(NOW)
+        for n in range(1, 4):
+            self.report()
+            self.turn(NOW + (3 * n - 2) * MIN)
+            self.deny("not yet, round %d" % n)
+            self.turn(NOW + (3 * n - 1) * MIN)
+            self.assertEqual(self.status(self.wo), "picked", "denial %d goes back" % n)
+            self.assertIn("%s was denied: not yet, round %d" % (self.wo, n), " ".join(self.typed_to("builders")))
+        self.report()
+        self.deny("not yet, round 4")
+        self.assertEqual(self.status(self.wo), "stuck")
+        self.assertIn("denied 4 times: not yet, round 4", self.order()["stuck"])
+
+    def test_a_value_that_is_not_a_whole_number_of_1_or_more_is_refused(self):
+        import factory_config
+        for value in ('"x"', "0", "true", "1.5"):
+            self.setting(value)
+            with self.assertRaises(factory_config.ConfigError) as caught:
+                self.config()
+            self.assertIn("board.denials_before_stuck", str(caught.exception))
+
+    def test_the_count_starts_again_after_the_owner_frees_it(self):
+        self.report()
+        self.deny("one")
+        self.report()
+        self.deny("two")
+        self.assertEqual(self.status(self.wo), "stuck")
+        r = self.run_board("free", self.wo, session=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.b("pick", self.wo)
+        self.report()
+        self.deny("three, the first since it was freed")
+        self.assertEqual(self.status(self.wo), "picked")
+
+
+for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck):
     for _name in dir(Wd.L.Loop):
         if _name.startswith("test_") and _name not in _cls.__dict__:
             setattr(_cls, _name, None)

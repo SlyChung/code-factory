@@ -21,6 +21,8 @@ sys.path.insert(0, HERE)
 import test_v19_2_loop as L  # noqa: E402
 
 NOW, MIN = L.NOW, L.MIN
+CONFIG = ('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'      # test_v19_2_loop.Loop's
+          '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
 
 FAKE_TMUX = r'''#!/usr/bin/env python3
 import json, os, sys

@@ -15,5 +15,5 @@ factory board done <wo> --commit <sha> --test <requirement>=<test> [--test ...]
 
 - **One `--test` for each requirement the order covers,** naming the test that proves it.
 - **The commit is the one the work is in,** on the branch the repository is on.
-- The order goes to the inspector's list. **Stay in this session until the verdict.** A second denial makes the order
-  stuck, the owner's.
+- The order goes to the inspector's list. **Stay in this session until the verdict.** A denial past
+  `board.denials_before_stuck` (the second, by default) makes the order stuck, the owner's.

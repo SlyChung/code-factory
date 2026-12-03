@@ -44,7 +44,7 @@ below and no other way:
 | reported | done | confirmed | `rule` |
 | reported | picked | denied, with notes | `rule` |
 | reported | open | denied after the reporter's session was cleared, past `board.verdict_wait_minutes` | `rule` |
-| reported | stuck | denied a second time: the owner's (the addendum, A1) | `rule` |
+| reported | stuck | denied once more than `board.denials_before_stuck` (1: the second denial), counted since the owner last freed it: the owner's (A1) | `rule` |
 | picked | stuck | the stuck form is filed: nothing can be named | `stuck` |
 | stuck | open | the owner frees it | `free` |
 | open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |

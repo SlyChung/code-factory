@@ -901,8 +901,10 @@ def report_done(vault, oid, commit, tests, who, now):
     _order_change(vault, oid, who, now, "done", apply)
 
 
-def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reopen=False):
-    """The inspector's ruling on a reported order: confirm (done) or deny with notes (back to picked). -> warnings."""
+def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reopen=False, denials_before_stuck=1):
+    """The inspector's ruling on a reported order: confirm (done) or deny with notes (back to picked). -> warnings.
+    denials_before_stuck (board.denials_before_stuck): the denials that go back to the agent, counted since the order
+    was last freed by the owner; the next one makes it stuck, the owner's."""
     warnings = []
 
     def apply(rec, o):
@@ -916,10 +918,10 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             words = len(notes.split())
             if words > note_words:
                 warnings.append("the notes are %d words, over board.denial_note_words (%d): accepted" % (words, note_words))
-            denied = sum(1 for r in o.get("rulings") or [] if r.get("verdict") == "deny")
-            if denied >= 1:                    # v19.2's addendum (A1): two denials and the order is stuck, the owner's
+            denied = sum(1 for r in (o.get("rulings") or [])[o.get("denials_from", 0):] if r.get("verdict") == "deny")
+            if denied >= denials_before_stuck:  # v19.2's addendum (A1): past the setting, the order is stuck, the owner's
                 _move(o, "stuck", "rule", now)
-                o["stuck"] = "denied twice: %s" % notes.strip()
+                o["stuck"] = "denied %s: %s" % ("twice" if denied == 1 else "%d times" % (denied + 1), notes.strip())
             else:
                 _move(o, "open" if reopen else "picked", "rule", now)   # reopen: its session was cleared (K5)
             o.setdefault("notes", []).append(notes.strip())
@@ -956,6 +958,7 @@ def free(vault, oid, who, now):
     def apply(rec, o):
         _move(o, "open", "free", now)
         o.pop("stuck", None)
+        o["denials_from"] = len(o.get("rulings") or [])     # the second review of #44 (F12): denials counted again
     _order_change(vault, oid, who, now, "free", apply)
 
 
@@ -1524,7 +1527,8 @@ def run(argv, config, who, now, out=print):
     elif name == "rule" and len(a) >= 3:
         import theloop
         for w in rule(vault, a[1], a[2], " ".join(a[3:]) or None, who, now, note_words=config.board["denial_note_words"],
-                      reopen=theloop.cleared_waiting(config, a[1])):
+                      reopen=theloop.cleared_waiting(config, a[1]),
+                      denials_before_stuck=config.board["denials_before_stuck"]):
             out("warning: " + w)
         out("%s %s by %s" % (a[1], "confirmed" if a[2] == "confirm" else "denied", who))
     elif name == "answer" and len(a) >= 3:
@@ -1672,7 +1676,7 @@ STAGE_STATUS = {                    # each floor stage maps to exactly one statu
 }
 FLOOR_ONLY = ("number", "trade")    # the floor's names for the record's id and agent
 RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "report", "notes", "rulings", "stuck",
-               "moves")             # the record's own fields of an order; the rest are the floor's
+               "moves", "denials_from")   # the record's own fields of an order; the rest are the floor's
 
 
 def floor_orders(vault):
