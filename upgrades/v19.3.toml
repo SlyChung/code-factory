@@ -92,3 +92,10 @@ agents = "type:trade"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
+
+[[change]]
+what = "the planner, not the orchestrator, writes the orders the inspector never directs; through its one import"
+agents = "type:inspector"
+path = "{dir}/CLAUDE.md"
+check = "first_line"
+expect = "@{roots}/{stem}.md"

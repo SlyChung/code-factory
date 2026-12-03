@@ -10,7 +10,7 @@ note, waits, and starts a fresh session that reads the note. This page is the wh
 context is large, and nothing is in hand: no letter that asks anything is waiting (a notice waits for your next
 session), no subagent of yours is running and no request you filed is running; for the inspector, no inspection it
 has started and not ruled. The numbers are by type (a trade's
-5 minutes and 80,000 tokens; the vault's, the orchestrator's and the inspector's 15 minutes and 120,000), set in
+5 minutes and 80,000 tokens; the vault's and the inspector's 15 minutes and 120,000), set in
 `factory.toml`. The millwright is never asked.
 
 **Write it, then stop.** A letter that arrives while you write cancels the restart; the note stays for next time. No
@@ -24,8 +24,6 @@ the board, a letter, the vault, a commit. **It is replaced each time**, never ap
 - **A trade:** at most 150 words: the order and stage in hand, what you wait on, what comes next.
 - **The vault:** at most 300 words: the job in hand and where it stands, and **nothing that belongs in the vault.** A
   ruling made and not yet written into `Decisions/` or `Questions/` is written there first, then the note.
-- **The orchestrator:** at most 150 words: what you were about to dispatch or were waiting to read; never what the
-  board or a letter holds.
 - **The inspector:** at most 150 words, and nothing but what it waits on: an inspection in hand is finished first,
   so the line never comes while one is open.
 

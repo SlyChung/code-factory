@@ -27,7 +27,7 @@ your overlay; only the owner can.**
 
 ## Who else is here
 
-The **orchestrator** dispatches; **the kit** moves state; the **inspector** judges.
+The **planner** plans the board; **the kit** moves state; the **inspector** judges.
 
 ## What governs
 

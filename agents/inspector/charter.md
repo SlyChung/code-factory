@@ -129,7 +129,7 @@ status.**
 
 ## What being a peer means
 
-The orchestrator never directs what you check or how, and you never direct its orders. **It cannot
+The planner never directs what you check or how, and you never direct its orders. **It cannot
 release code past tests you haven't accepted, and it cannot call a task done.**
 
 ## The rules you share with everyone
