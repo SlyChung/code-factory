@@ -434,6 +434,9 @@ def cause_stands(config, f):
         import theloop
         o = (theloop.read_state(config).get("clears_owed") or {}).get(c.get("agent")) or {}
         return o.get("since") == c.get("since")
+    if kind == "stopped":                                      # the third review of #44 (2a): still picked, still stopped
+        import theloop
+        return (theloop.read_state(config).get("stopped_found") or {}).get(c.get("agent")) == c.get("order")
     if kind == "no lanes":                                     # ... and the loop still without monitor lanes
         import theloop
         return theloop.read_state(config).get("no_lanes_since") == c.get("since")
