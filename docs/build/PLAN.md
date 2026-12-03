@@ -728,4 +728,10 @@ the CHANGELOG.
 - [x] K9 · The millwright's issues, the vault's questions, chores and built marks, the orchestrator's own list.
 - [x] Release: the CHANGELOG's v19.2 entry, `upgrades/v19.2.toml`, `[board]` and `[fresh]` in factory.toml.md, the
   charters, the protocol and the method pages, every suite as kit, the pull request.
+- [x] The review of #44 (items 1-4) and the addendum as the review stated it (A1, A3, A4).
+- [x] The owner's second review of #44: F1 to F12, A1 as `board.denials_before_stuck`, A7.
+- [x] The addendum on order cost and the ledger (2026-12-03): A5 each order's cost, A6 the ledger per session, A7 a
+  clear judged on the new session, A8 `factory ledger repair` and the marked rows left out of every figure.
+- [x] v19.1's second review of #43 merged in; the held order freed by the loop only, v19.2's forms in the run log.
+- [x] Release, again: the CHANGELOG's sections for all of the above, the upgrading steps, every suite as kit.
 
