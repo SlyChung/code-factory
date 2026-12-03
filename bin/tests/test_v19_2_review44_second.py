@@ -6,6 +6,8 @@
       the order stuck; a whole number of 1 or more, refused otherwise; the count starts again after the owner's `free`
   F5  an order in flight at the install (no kind, a floor stage) is one order of two phases, its phase from its stage:
       the confirm of its tests is "tests accepted, code next", never done
+  F6  in a converted vault the mail pass and its notice batches type nothing into an agent that works orders: its
+      letters are mail orders on its list (K7), and a notice waits for its housekeeping (A3)
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_2_review44_second.py'
 """
@@ -158,7 +160,33 @@ class F5InFlightOrdersAreOne(Wd.Watched):
         self.assertEqual(self.status(wo), "reported")
 
 
-for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne):
+class F6NoMailPokesForListTypes(Wd.Watched):
+    def setUp(self):
+        super().setUp()
+        self.up.add("orchestrator")
+        self.letter("readers", "the-parser-moved", 120, sender="builders", ask="awareness, no action")
+        self.letter("readers", "which-parser", 120, sender="builders", ask="a reply: which parser?")
+        self.letter("orchestrator", "a-plan", 120, sender="keeper", ask="a reply: which task first?")
+
+    def pokes(self):
+        import fleetwatch
+        return [(e.get("agent"), e.get("kind")) for e in fleetwatch.read_log(self.config(), NOW + 3 * 3600)
+                if e.get("kind") in ("poke", "notice_batch", "probe")]
+
+    def test_the_mail_pass_types_nothing_into_a_list_working_agent(self):
+        for k in range(3):
+            got = self.turn(NOW + k * 3600)
+            self.assertEqual([o for o in got["mail"] if o[0] == "readers" and not o[1].startswith("not:")], [], got["mail"])
+        said = self.typed_to("readers")
+        self.assertFalse([k for k in said if "unread letter" in k or "notice" in k], said)
+        self.assertNotIn("readers", [a for a, _ in self.pokes()])
+
+    def test_an_agent_that_works_no_orders_is_still_poked(self):
+        self.turn(NOW)
+        self.assertIn("1 unread letter: a-plan", self.typed_to("orchestrator"))
+
+
+for _cls in (F1TheWatcherRunsTheLoop, F12DenialsBeforeStuck, F5InFlightOrdersAreOne, F6NoMailPokesForListTypes):
     for _name in dir(Wd.L.Loop):
         if _name.startswith("test_") and _name not in _cls.__dict__:
             setattr(_cls, _name, None)
