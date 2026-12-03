@@ -18,12 +18,12 @@ Rules.md         this project's rules, added to the kit's
 Components.md    which repository belongs to which trade
 Glossary.md      the spec's terms
 Specs/           one page per capability: the manual
-  Interfaces/    one page per contract between components
+  Interfaces/    the contracts between components
 Board/
-  Goals/         one note per goal (a phase)
+  Goals/         one note per goal
   Tasks/         one note per task or chore
 Decisions/       one note per decision
-Conformance/     one note per task: its proof
+Conformance/     each task's proof
 Questions/       one note per question
 Design/          undecided notes; never binding
 _roots/          every agent's overlay
@@ -36,7 +36,7 @@ _roots/          every agent's overlay
 - **Who reads what:** everyone reads the vault, except `Design/` (the owner and the vault) and the millwright
   (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each trade reads only
   its own overlay.
-- **Git is the history:** no archive folder or version notes; a retired page is deleted.
+- **Git is the history:** no archive folder; a retired page is deleted.
 
 ## Writing the spec
 
@@ -71,7 +71,7 @@ The store commits once per tick.
 
 ### Requirements in the spec
 
-**A requirement lives under its section:** a list item, its block ID the section's plus `-r` and a number, reading
+**A requirement lives under its section:** a list item ending in the section's block ID plus `-r<N>`, reading
 **"When <condition>, the <thing> shall <result>"**, with at least one when-and-then example:
 
 ```markdown
@@ -82,8 +82,8 @@ The store commits once per tick.
 **The kit checks each requirement a change adds or changes,** refusing one out of the form (`spec.requirement_form`,
 or `"warn"`); **one that exists is only warned about.** **The spec changes by change order:** `method/change-orders.md`.
 
-**Write for Obsidian's core features,** never a community plugin: wikilinks, block IDs, properties, callouts,
-search and Bases. **Filenames are titles;** board notes are named by their ID (`clock-t2`), decisions as
+**Write for Obsidian's core features,** never a community plugin: wikilinks, block IDs, properties, callouts
+and Bases. **Filenames are titles;** board notes are named by their ID (`clock-t2`), decisions as
 `D-0042 Short Title`, four digits. **Every page has `type` and `tags` properties,** and a property holding a link
 is quoted.
 
