@@ -1058,8 +1058,11 @@ def _goal_of(task):
 
 
 def task_state(rec, task):
-    """v19.2 (K8): a task's state worked out from its orders, or None for a task with none (it keeps its own)."""
-    statuses = [o["status"] for o in task_orders(rec, task)]
+    """v19.2 (K8): a task's state worked out from its orders, or None for a task with none (it keeps its own). An order
+    reported in its tests phase (a single order, or one in flight at the install) is still being worked: the task is
+    claimed, never proposed done (the second review of #44, found with F2)."""
+    statuses = ["picked" if o["status"] == "reported" and phase_of(o) == "tests" else o["status"]
+                for o in task_orders(rec, task)]
     if not statuses:
         return None
     s = set(statuses)
@@ -1090,7 +1093,17 @@ def goal_state(rec, goal):
 def derive(vault, now, dry=False, who="kit"):
     """v19.2 (K8): every task with orders, and every goal between opening and sign-off, set to its worked-out state.
     -> [{"id", "kind", "kept", "worked_out"}], each change (dry: listed, nothing written)."""
-    rec = load(vault)
+    changes = derived(load(vault))
+    if not dry:
+        for c in changes:
+            change(vault, c["id"], {"state": c["worked_out"], "log": "%s %s (worked out)" % (
+                datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%m-%d"), c["worked_out"])},
+                who=who, now=now, _derived=True)
+    return changes
+
+
+def derived(rec):
+    """derive's changes for a record, read or as it will be; nothing written."""
     changes = []
     for tid in sorted(rec.tasks):
         worked = task_state(rec, tid)
@@ -1102,12 +1115,63 @@ def derive(vault, now, dry=False, who="kit"):
         kept = rec.goals[gid]["front"].get("state")
         if worked and worked != kept:
             changes.append({"id": gid, "kind": "goal", "kept": kept, "worked_out": worked})
-    if not dry:
-        for c in changes:
-            change(vault, c["id"], {"state": c["worked_out"], "log": "%s %s (worked out)" % (
-                datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%m-%d"), c["worked_out"])},
-                who=who, now=now, _derived=True)
     return changes
+
+
+# ---------------------------------------------------------------- the second review of #44 (F2): the v19.2 install
+
+DONE_BEFORE = "done, its task was done before the conversion"
+
+
+def done_before(rec):
+    """Each order of a task recorded done that sits at reported or picked: v19.0's floor left a finished order at
+    `code done`, which v19.1's conversion mapped to reported. -> [(order, task, status)]."""
+    out = []
+    for tid, t in sorted(rec.tasks.items()):
+        if (t.get("front") or {}).get("state") == "done":
+            out.extend((o["id"], tid, o["status"]) for o in sorted(task_orders(rec, tid), key=lambda o: o["id"])
+                       if o["status"] in ("reported", "picked"))
+    return out
+
+
+def finish_done_before(vault, now, who="kit"):
+    """At the v19.2 install: each order done_before names goes to done, as `done accepted` moved them
+    (orders_done), so a task done before the conversion keeps its state (K8). -> done_before's list."""
+    with locked(vault):
+        rec = load(vault)
+        found = done_before(rec)
+        items = []
+        for oid, task, status in found:
+            o = json.loads(json.dumps(rec.orders[oid]))
+            _move(o, "done", "the v19.2 install", now)
+            o.setdefault("moves", []).append({"from": status, "to": "done", "at": now, "by": who,
+                                              "how": "the v19.2 install: " + DONE_BEFORE})
+            items.append(("orders", o))
+        if items:
+            _save_many(vault, rec, items, who, now, "done before v19.2", {"orders": [i["id"] for _, i in items]})
+        return found
+
+
+def done_before_plan(rec):
+    """The install's plan of finish_done_before on a record (read, or as the conversion will write it): -> (its list,
+    derive's changes once they are done). Nothing written."""
+    after = Record()
+    for k in KINDS:
+        setattr(after, k, dict(getattr(rec, k)))
+    found = done_before(rec)
+    for oid, _, _ in found:
+        after.orders[oid] = dict(rec.orders[oid], status="done")
+    return found, derived(after)
+
+
+def done_before_lines(found, changes):
+    lines = ["orders of tasks done before the conversion (v19.2, K8): %s" % (
+        "none" if not found else "%d, each to done" % len(found))]
+    lines += ["  %s (%s, %s): %s" % (oid, task, status, DONE_BEFORE) for oid, task, status in found]
+    lines.append("worked-out states the install leaves (the watcher's first floor pass writes them): %s" % (
+        "none change" if not changes else "%d change" % len(changes)))
+    lines += ["  %s %s -> %s" % (c["id"], c["kept"], c["worked_out"]) for c in changes]
+    return lines
 
 
 def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS):
@@ -1897,6 +1961,13 @@ def convert_factory(config, now, dry=False, floor_orders_now=None):
     for o in orders:
         plan["statuses"][o["status"]] = plan["statuses"].get(o["status"], 0) + 1
     if dry:
+        rec = Record()                    # the record as it will be written, for a later step's plan (v19.2's, F2)
+        for kind, items in (("goals", goals), ("tasks", tasks), ("orders", orders)):
+            for item in items:
+                getattr(rec, kind)[item["id"]] = item
+        for kind, item in extra:
+            getattr(rec, kind)[item["id"]] = item
+        plan["record"] = rec
         return plan
     convert(vault, now, orders=orders, who="kit", extra=extra)
     return plan

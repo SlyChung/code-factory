@@ -1252,8 +1252,13 @@ def apply_release(argv, ctx, config):
                                                   "stage": p["stage"] or floor.UNPLACED})
         except Exception:
             will_hold = {}
-        for line in board.plan_lines(board.convert_factory(config, time.time(), dry=True, floor_orders_now=will_hold)):
+        plan = board.convert_factory(config, time.time(), dry=True, floor_orders_now=will_hold)
+        for line in board.plan_lines(plan):
             print("  " + line)
+        if "v19.2" in releases:              # the second review of #44 (F2): a task done before the conversion stays done
+            rec = board.load(config.vault_dir) if plan.get("already") else plan["record"]
+            for line in board.done_before_lines(*board.done_before_plan(rec)):
+                print("  " + line)
     except (board.Unreadable, board.Refused) as problem:
         lib().refuse(str(problem))
     if not board.exists(config.vault_dir):
@@ -1362,6 +1367,12 @@ def apply_release(argv, ctx, config):
         except Exception as problem:
             raise lib().Failed("converting the board's record failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
+    if "v19.2" in releases and board.exists(config.vault_dir):    # the second review of #44 (F2), as the plan said
+        try:
+            board.finish_done_before(config.vault_dir, time.time())
+        except Exception as problem:
+            raise lib().Failed("finishing the orders of tasks done before the conversion failed (%s: %s); run kit %s "
+                               "again" % (type(problem).__name__, problem, release))
     set_release(config, release)
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))
