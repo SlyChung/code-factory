@@ -737,3 +737,22 @@ the CHANGELOG.
 - [x] The owner's third review of #44: a failed clear ends at a newer session; the loop goes by the lane (`board.stopped_minutes`). Item 3, a live `/clear`, left to the owner.
 - [x] The owner's third review of #43, its five items carried here.
 
+
+## v19.3 · A planner plans the board from the spec, a change order is a list of deltas, the vault keeps only the spec (claude_code_dev's V19.3 brief, 2026-12-03)
+
+From v19.2's branch, the third of five briefs that end in v20. The spec requirement's ID (`^<section>-r<N>`, a task's
+copy carrying `spec:: ^<id>`) is built at its default, the owner's question open.
+
+- [x] K1 · The planner: a type and a core agent; its job list (spec, phase, stuck, orders); started fresh for one job,
+  never typed to; its two models; nothing filed counted; `gate.escalate_to` the owner.
+- [x] K2 · The four questions on `method/planning.md`; a changed requirement reaches exactly the tasks that carry it.
+- [ ] K3 · The unplanned board and its coverage rows.
+- [x] K4 · A task's orders: `met`, stuck by denials to the planner, `withdraw --replaced-by`, `board.order_budget`.
+- [x] K5 · Six subagents and three skills; the fence holds the six as read-only.
+- [ ] K6 · A change order is a list of deltas; `factory spec apply`.
+- [ ] K7 · One requirement form, checked by the kit.
+- [ ] K8 · The vault keeps only the spec; `vault.gap_section_limit`; the resolution doc.
+- [ ] K9 · A goal opens when it is planned; the readiness review retires.
+- [x] K10 · The orchestrator retires; the install on a running factory.
+- [ ] Release: the CHANGELOG's v19.3 entry, `upgrades/v19.3.toml`, factory.toml.md, the upgrading steps, every suite
+  as kit, the pull request.
