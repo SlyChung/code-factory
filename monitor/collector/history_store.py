@@ -10,7 +10,7 @@ What is kept, and nothing else:
   usage_samples  weekly usage readings: time, percent used, source ("rate_limits" | "meter"), the week's reset time
   mail_open mail health: per local day, the open items at the top of the owner's mailbox and the oldest one's age in days (two
             numbers a day, not pruned)
-  meta      schema version and the last flush time
+  meta      schema version, the last flush time and the heartbeat (`beat`, every tick)
   ledger    (v15, K8) per minute, agent, subagent type, model, activity and task: each kind of token unweighted (input,
             output, cache read, cache write), tool calls and session starts. Weights are applied when a figure is
             computed, never stored. Never pruned by the history's retention; its own ledger_retention_days (0: kept)
@@ -814,8 +814,19 @@ class HistoryStore:
                 if c["state"] is not None:
                     self._state(aid, display_state(c["agent"], now), now)
         self.flush()
+        self.beat()
         if self.clock() - self.last_prune >= PRUNE_EVERY:
             self.prune()
+
+    def beat(self):
+        """The fourth review of #44 (5): meta `beat`, the collector's time, every tick whether anything was flushed or
+        not: the loop reads lanes under a beat older than its bound as no lanes (bin/fleetfresh.read_lanes)."""
+        with self.lock:
+            try:
+                self.db.execute("INSERT INTO meta(k, v) VALUES ('beat', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                                (repr(self.clock()),))
+            except sqlite3.Error:
+                pass
 
     # ------------------------------------------------------------------ disk
     def flush(self):

@@ -71,8 +71,9 @@ class TheCharters(unittest.TestCase):
         import test_v19_2_pages as V19_2        # v19.2 lists what it replaced, with reasons
         self.assertEqual({b for b in bold(old) - bold(new) if not V19_2.removed_by_v19_2("agents/vault/charter.md", b)},
                          set(), "every rule kept, word for word")
-        self.assertIn("**The board is the kit's record:** change it with `factory board`.",
-                      flat(new))
+        # v19.3 (K8): the planner writes the board; the vault still changes it only with `factory board`
+        self.assertIn("**The board is the kit's record:** the planner writes its goals, tasks and requirements", flat(new))
+        self.assertIn("rank them with `factory board`.", flat(new))
 
     def test_the_vault_s_cut_and_its_cap(self):
         new = read("agents/vault/charter.md")

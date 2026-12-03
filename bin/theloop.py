@@ -27,6 +27,8 @@ TESTS_ACCEPTED_LINE = ("%s: tests accepted, code next. The tests are frozen; wri
 CLEAR_TOOK = 0.5               # the review of #44 (3): with no session id on the lane (A7), a clear took when a call
                                # since it ran at under half the context
 CLEAR_CHECK_MINUTES = 10       # ... and Health says, once, when none has in this long
+PANE_QUIET_SECONDS = 120       # the fourth review of #44 (1): an agent the monitor leaves out (the millwright) has its
+                               # tmux pane for a lane, its turn over once the pane has printed nothing this long
 FREE_LINE = ("%s is free (%s): every link it waited on is resolved, and it is back on your list at its priority. "
              "factory board jobs %s")
 STOPPED_LINE = ("%s is still picked and your turn has ended with nothing filed for it. End it one of three ways "
@@ -389,12 +391,22 @@ def overdue(config, state, lanes, failed, now):
         if stem in failed or now - since < bound * 60:
             continue
         lane = lanes.get(stem) or {}
+        if not lane:                              # the fourth review of #44 (1): no lane, the kit cannot tell when its
+            failed.add(stem)                      # turn ends: as a clear that did not take, it holds back no pick
+            state.setdefault("clear_failed_at", {})[stem] = {"at": now, "ctx": None, "session": None}
+            state["clears_owed"].pop(stem, None)
+            floor.find(config, stem, "a clear of %s (%s) has been owed over %d min and the kit reads no lane for it: it "
+                       "cannot tell when its turn ends, so it types it no clear and holds back no pick; factory restart "
+                       "%s starts a clean session" % (stem, o.get("why"), bound, stem), now,
+                       cause={"kind": "clear", "agent": stem})
+            out.append((stem, "clear owed over %d min, no lane: on Health" % bound))
+            continue
         floor.find(config, stem, "a clear of %s (%s) has been owed over %d min: the kit types it only once its turn "
                    "has ended, and the monitor's lane reads %s" % (stem, o.get("why"), bound, lane.get("state") or
                                                                   "nothing"), now,
                    cause={"kind": "clear owed", "agent": stem, "since": since})
         out.append((stem, "clear owed over %d min: on Health" % bound))
-    if lanes or not any(a["type"] in LIST_TYPES for a in config.agents.values()):
+    if any(not v.get("pane") for v in lanes.values()) or not any(a["type"] in LIST_TYPES for a in config.agents.values()):
         state.pop("no_lanes_since", None)
         return out
     since = state.setdefault("no_lanes_since", now)
@@ -448,7 +460,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                 since = down.setdefault(stem, {"since": now, "order": picked[0]})["since"]
                 if now - since >= bound:
                     floor.find(config, stem, "%s has %s picked and its session is not up (for over %d min): nothing "
-                               "works it; factory restart %s, or free it" % (stem, picked[0], bound // 60, stem), now,
+                               "works it; factory restart %s, or factory board stuck %s --where ... --why ..., then factory board "
+                               "free %s" % (stem, picked[0], bound // 60, stem, picked[0], picked[0]), now,
                                cause={"kind": "stopped", "agent": stem, "order": picked[0]})
                     found[stem] = picked[0]
             else:
@@ -480,8 +493,9 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             out.append((stem, "stopped with %s picked: told its endings" % oid))
         elif now - max(n["at"], s["since"]) >= bound:
             floor.find(config, stem, "%s has %s picked and its turn has ended with nothing filed, after a line naming "
-                       "its endings: its session is idle and the order is not worked; look at the session, or free "
-                       "the order" % (stem, oid), now, cause={"kind": "stopped", "agent": stem, "order": oid})
+                       "its endings: its session is idle and the order is not worked; look at the session, or factory "
+                       "board stuck %s --where ... --why ..., then factory board free %s" % (stem, oid, oid, oid), now,
+                       cause={"kind": "stopped", "agent": stem, "order": oid})
             found[stem] = oid
             out.append((stem, "stopped with %s picked: on Health" % oid))
     for stem in list(nudged):                     # an order no longer picked by it: done with
@@ -493,11 +507,34 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
 
 
 def read_lanes(config, now):
+    """The monitor's lanes (none under a stale heartbeat, the fourth review of #44, finding 5), with a pane lane for
+    each agent the monitor leaves out (finding 1)."""
     try:
         import fleetwatch
-        return fleetwatch.fresh().read_lanes(config, now)
+        lanes = fleetwatch.fresh().read_lanes(config, now)
     except Exception:
-        return {}
+        lanes = {}
+    return pane_lanes(config, lanes, now)
+
+
+def pane_lanes(config, lanes, now):
+    """The fourth review of #44 (1): the monitor leaves the millwright out of its roster, so it has no lane, and the
+    loop never saw its turn end. Its tmux pane stands in: idle once it has printed nothing for PANE_QUIET_SECONDS,
+    working before; no session id and no context, so a clear is judged taken by a print since it (took())."""
+    out = dict(lanes or {})
+    for stem, a in config.agents.items():
+        if a["type"] != "millwright" or out.get(stem):
+            continue
+        try:
+            import fleetwatch
+            t = fleetwatch.session_activity(config, stem)
+        except Exception:
+            t = None
+        if t is None:
+            continue
+        out[stem] = {"state": "idle" if now - t >= PANE_QUIET_SECONDS else "working", "last_call": t,
+                     "context_tokens": None, "session": None, "session_t0": None, "subs_running": 0, "pane": True}
+    return out
 
 
 def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=None, lanes=None):
@@ -543,6 +580,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     idles = [e for e in log if e.get("what") == "idle"]
     out = []
     cleared_now = set()                               # F11: one clear an agent a pass
+    typed_now = set()                                 # the fourth review of #44 (2): a line typed this pass
+    told_in = state.setdefault("told_session", {})    # ... (3): the session a stopped agent was told in
+    ended_failed = state.setdefault("ended_failed", {})   # ... (8): an ending while its clears did not take
     owed = state.setdefault("clears_owed", {})
     checks = state.setdefault("clear_checks", {})
     failed = set(state.get("clear_failed") or [])
@@ -557,6 +597,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     def clear(stem, why, line=True):
         if stem in failed:                        # the third review of #44 (1): its clears did not take; it works on
             owed.pop(stem, None)
+            ended_failed[stem] = {"why": why, "at": now}  # the fourth review (8): kept for when the failure ends
             out.append((stem, "not cleared, its clears do not take (on Health): " + why))
             return
         if stem in cleared_now:                   # F11: already cleared this pass; this ending is in the same session
@@ -574,6 +615,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         owed.pop(stem, None)
         cleared_now.add(stem)
         stopped.pop(stem, None)                   # a new session starts: its stop is counted afresh
+        told_in.pop(stem, None)                   # the fourth review (3): ... and is told afresh
+        state.setdefault("told", {}).pop(stem, None)
         send(stem, CLEAR)
         if line:                                  # the review of #44 (1): after an idle, the clear alone
             send(stem, START_LINE % (stem, stem))
@@ -584,12 +627,19 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     for stem in sorted(failed):                   # the third review of #44 (1): a newer session seen ends the failure
         lane = lanes.get(stem) or {}
         c = failed_at.setdefault(stem, {"at": now, "ctx": lane.get("context_tokens"), "session": lane.get("session")})
-        if took(c, lane):
+        down = not running(stem)                  # the fourth review (1): down, it starts clear at its next start
+        if down or took(c, lane):
             failed.discard(stem)
             failed_at.pop(stem, None)
             owed.pop(stem, None)                  # owed to the old session: the new one is clean
             agents.pop(stem, None)
-            out.append((stem, "a newer session: its clears resume"))
+            ended = ended_failed.pop(stem, None)  # the fourth review (8): an ending in the session now seen
+            if not down and ended and lane.get("session_t0") is not None and ended["at"] >= lane["session_t0"]:
+                owed[stem] = {"why": "%s, in the session now seen" % ended["why"], "line": True, "since": now}
+            out.append((stem, "its session is down: its clears resume" if down else "a newer session: its clears resume"))
+    for stem in list(ended_failed):
+        if stem not in failed:
+            ended_failed.pop(stem)
     for stem in list(failed_at):
         if stem not in failed:
             failed_at.pop(stem)
@@ -650,6 +700,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     line, what = DENIED_LINE % (st["order"], (order.get("notes") or [""])[-1]), "denied: told"
                 if running(stem):
                     send(stem, line)
+                    typed_now.add(stem)               # the fourth review (2): its stop is counted afresh
                     state.setdefault("told", {}).setdefault(stem, []).append(told_key(order))
                 out.append((stem, "%s %s" % (st["order"], what)))
                 st = dict(st, phase="working")
@@ -693,12 +744,15 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         idle[stem] = e.get("t")
     rec = board.load(vault)                       # with the orders this pass made
     listening = set(idle)
-    out.extend(stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now, bound, now,
-                              listening))
+    out.extend(stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, bound,
+                              now, listening))
     freed_now = {t["order"] for t in tells}
     told = state.setdefault("told", {})
     for stem in sorted(listening):                # F3: an idle agent with work on its list; the third review (2b): or
         work = [o for o in work_on_list(config, rec, stem)]   # one whose lane has read idle board.stopped_minutes
+        session = (lanes.get(stem) or {}).get("session")
+        if stem not in idle and stem in told_in and told_in[stem] != session:
+            told[stem], _ = [], told_in.pop(stem)  # the fourth review (3): a new session is told afresh
         keys = {told_key(o) for o in work}
         had = [k for k in told.get(stem) or [] if k in keys]
         new = [o for o in work if told_key(o) not in had]
@@ -715,6 +769,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 continue
             send(stem, line)                      # its emptied session, cleared at its idle
             what = "told"
+            if stem not in idle:                  # the fourth review (3): a stopped agent, told once in this session
+                told_in[stem] = session
         elif stem not in idle:                    # a stopped agent's session that is not up: nothing to type into
             continue
         elif gate_shut():
@@ -726,7 +782,10 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         told[stem] = had + [told_key(o) for o in new]
         out.append((stem, "%s: %s" % (what, ", ".join(o["id"] for o in new))))
     for stem in [s for s in told if s not in listening]:
+        if stem in told_in and told_in[stem] == (lanes.get(stem) or {}).get("session"):
+            continue                              # the fourth review (3): told in this session, kept while it lasts
         told.pop(stem)
+        told_in.pop(stem, None)
     left = []
     for t in tells:                               # the review of #44 (4): a working agent is not told; F3: kept
         o = rec.orders.get(t["order"]) or {}

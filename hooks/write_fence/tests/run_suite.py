@@ -662,6 +662,22 @@ def review_43c_searches():
             B("third review #43: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OWNER_SHELL")
 
 
+def review_44d_searches():
+    """The fourth review of #44, finding 6: git accepts a long option by any unambiguous prefix, so `git grep --ope=...`
+    ran a pager past the fence; and two searches were refused that run nothing (`rg --pre-glob`, `git grep -e<name>`)."""
+    for agent in (VAULT, "builders"):
+        for name, cmd in (("git grep's pager, abbreviated", "git grep --ope='env -u CLAUDECODE factory board sign 3 open' CLAUDECODE"),
+                          ("git grep's pager, shortest", "git grep --o 'env -u CLAUDECODE factory board jobs builders' CLAUDECODE"),
+                          ("git grep's pager, abbreviated with =", "git grep --open-files='sh -c x' CLAUDECODE"),
+                          ("git grep's pager in a cluster after -e's value", "git grep -n -e x -O'env -u CLAUDECODE factory board jobs builders' CLAUDECODE")):
+            B("fourth review #44: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OWNER_SHELL")
+        for name, cmd in (("rg --pre-glob", "rg --pre-glob '*.gz' CLAUDECODE"),
+                          ("git grep -e glued", "git grep -eCLAUDECODE"),
+                          ("git grep -e, then a pattern that reads -O", "git grep -n -e CLAUDECODE -- bin/"),
+                          ("git grep --or", "git grep -e CLAUDECODE --or -e CLAUDE_CODE")):
+            B("fourth review #44: %s passes [%s]" % (name, agent), agent, cmd, 0)
+
+
 def review_43c_send_keys():
     """The third review of #43, item 5: `tmux send-keys -t <own session>` reached any window of the session, so an agent
     could type into a shell the owner opened there. Only a send-keys with no target (the agent's own pane) passes; any
@@ -2481,7 +2497,7 @@ def v19_3_planner():
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, v19_3_planner):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

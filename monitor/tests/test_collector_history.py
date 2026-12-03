@@ -462,5 +462,25 @@ class Cli(unittest.TestCase):
         self.assertEqual((a.history_db, a.history_retention_days, a.history_task_titles), ("/x/h.sqlite3", 3.0, True))
 
 
+class Heartbeat(Base):
+    """The fourth review of #44 (5): the collector stamps meta `beat` every tick, whether or not anything was flushed,
+    so the loop can tell a stopped monitor from a quiet one (bin/fleetfresh.read_lanes)."""
+
+    def beat(self):
+        con = sqlite3.connect(self.path)
+        try:
+            row = con.execute("SELECT v FROM meta WHERE k = 'beat'").fetchone()
+        finally:
+            con.close()
+        return float(row[0]) if row else None
+
+    def test_every_tick_stamps_the_beat_with_nothing_to_flush(self):
+        self.store.tick()
+        self.assertEqual(self.beat(), T0)
+        self.at(T0 + 15)
+        self.store.tick()
+        self.assertEqual(self.beat(), T0 + 15)
+
+
 if __name__ == "__main__":
     unittest.main()

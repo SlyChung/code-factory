@@ -736,6 +736,8 @@ the CHANGELOG.
 - [x] Release, again: the CHANGELOG's sections for all of the above, the upgrading steps, every suite as kit.
 - [x] The owner's third review of #44: a failed clear ends at a newer session; the loop goes by the lane (`board.stopped_minutes`). Item 3, a live `/clear`, left to the owner.
 - [x] The owner's third review of #43, its five items carried here.
+- [x] The owner's fourth review of #44: the millwright's pane as its lane, one line a pass, told once a session, the
+  findings' commands, the lanes' age, `git grep`'s pager, no letter to a list type, a late-ending failed clear.
 
 
 ## v19.3 · A planner plans the board from the spec, a change order is a list of deltas, the vault keeps only the spec (claude_code_dev's V19.3 brief, 2026-12-03)
