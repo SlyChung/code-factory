@@ -111,6 +111,32 @@ expect = "{hooks}/drain_inbox/drain-inbox.sh {stem}"
 | `settings_value` | the settings file's top-level `key` is the JSON value `expect` gives, of the same type: `expect = "{context}"` passes `400000`, never `"400000"` (v15.4) |
 | `same_as` | the file is byte for byte the kit's file `expect` names (a path in the kit, `agents/trade/review.md`), as the release has it at its tag. For kit-owned files: a check for a string in them passes a rewritten one |
 
+### A whole release's manifest (V20)
+
+A whole release that rolls point releases up gives, in one file, the state each type ends in after them:
+
+```toml
+release = "v20"
+carries = ["v19.1", "v19.2", "v19.3", "v19.4"]   # their manifests are not read in a walk that holds v20
+
+[[retired]]                                       # read back: no agent of the type, no session of it up
+type = "orchestrator"
+what = "the planner plans the board and writes the work orders (v19.3)"
+
+[repositories]                                    # read back on every crew repository
+hooks = ["post-commit", "post-merge", "commit-msg"]
+```
+
+- **`carries`:** in a walk that holds the release, each release it names is not read from its own manifest (its
+  `closes` still are). Its changes are this file's, so the window has one list, and a change is never read twice. The
+  plan says which it carries. `bin/tests/test_v20_install.py` holds v20's list equal to the series' changes, as the
+  latest of them has each.
+- **`[[retired]]`:** `factory verify` reads back that no table of the type is read as an agent (`factory_config` reads
+  it as retired) and that no session of it is up: `ok   retired    <type> (<stems>)`.
+- **`[repositories]`:** `factory verify` reads back, for each crew repository, that its `core.hooksPath` is the factory's
+  trigger folder and that each hook named is in it: `ok   repository <path>: <hooks>`. The hooks are installed
+  root-owned by the install, never by the window.
+
 Placeholders in `path` and `expect`, filled per agent: `{stem}`, `{type}`, `{dir}`, `{model}`, `{context}`, `{root}`,
 `{kit}`, `{hooks}`, `{roots}`, `{vault}`, `{correspondence}`. An unknown placeholder refuses the release.
 

@@ -1117,12 +1117,16 @@ def apply_release(argv, ctx, config):
     left_out = []
 
     closes = []
+    import rollup
+    manifests = {r: read_manifest_at(r) for r in releases}
+    carried = rollup.carriers(releases, manifests.get)      # V20 (K1): a whole release's manifest is the one list
 
     def changes_of(r):
-        manifest = read_manifest_at(r)
+        manifest = manifests[r]
         closes.extend(s for s in closes_at(r, manifest) if s not in closes)     # v17.3 (K3)
-        return expand(config, manifest, r) if manifest else []
+        return expand(config, manifest, r) if manifest and r not in carried else []
     changes = merge(releases, changes_of, left_out.append)
+    new_files = rollup.new_files_lines(config, changes)     # V20 (K1): before anything is left out as in place
     # v18.1 (K3): every agent's settings are the kit's to write, as `factory apply settings` writes them, before the
     # window is worked out: a settings change factory.toml gives is then in place, and the window never lists it. A
     # file edited by hand is kept, and the checks that fail because of it are named
@@ -1189,6 +1193,7 @@ def apply_release(argv, ctx, config):
     if trigger is not None and commit_msg is not None:
         hook_files["commit-msg"] = commit_msg_text(config, commit_msg.decode("utf-8"), repos)
     trigger_due = any(installed_text(os.path.join(trigger_dir(config), n)) != text for n, text in hook_files.items())
+    hooks_moved = trigger is not None and any(hooks_path_of(r) != trigger_dir(config) for r, _ in repos)
 
     # 3. the plan
     print("kit %s (%s) at %s" % (release, ctx.commit, KIT))
@@ -1198,6 +1203,8 @@ def apply_release(argv, ctx, config):
         print("  from %s, %d releases, in order:" % (config.kit_release, len(releases)))
     for r in releases if len(releases) > 1 else []:
         print("    %-6s %s" % (r, title_of(r)))
+    for line in rollup.carries_lines(carried):
+        print("  " + line)
     for line in left_out:
         print("  " + line)
     if older:
@@ -1212,11 +1219,17 @@ def apply_release(argv, ctx, config):
     if trigger is not None:
         print("  merge trigger %s: %s; core.hooksPath of %d crew repositories" % (
             trigger_dir(config), "install (sudo)" if trigger_due else "unchanged", len(repos)))
+        for line in rollup.repository_lines(repos, hooks_path_of, trigger_dir(config)):   # V20 (K1): each that changes
+            print("  " + line)
     print("  kit_release in %s: %s" % (config.path, release))
     upgrade = config.kit_release != release
     if upgrade:
         print("  letters to %s: factory upgrade %s, one per release, each for its decision note"
               % (config.vault_stem, ", ".join(releases)))
+    for line in new_files:                   # V20 (K1): each agent's new files, the new agent's among them
+        print("  " + line)
+    for line in rollup.settings_lines(config):
+        print("  " + line)
     for st in plan_settings:                 # v18.1 (K3): the settings diffs first, then the window's lines
         if st["state"] == "toml":
             print("  settings %s: %s, written as factory.toml gives it" % (st["stem"], st["path"]))
@@ -1284,6 +1297,10 @@ def apply_release(argv, ctx, config):
         plan = board.convert_factory(config, time.time(), dry=True, floor_orders_now=will_hold)
         for line in board.plan_lines(plan):
             print("  " + line)
+        after = board.load(config.vault_dir) if plan.get("already") else plan["record"]
+        for line in rollup.flight_lines({} if plan.get("already") else will_hold, after):   # V20 (K1)
+            print("  " + line)
+        planner_found = None
         if "v19.2" in releases:              # the second review of #44 (F2): a task done before the conversion stays done
             rec = board.load(config.vault_dir) if plan.get("already") else plan["record"]
             for line in board.done_before_lines(*board.done_before_plan(rec)):
@@ -1291,12 +1308,15 @@ def apply_release(argv, ctx, config):
         if "v19.3" in releases:              # v19.3 (K10): what the planner takes over, as the plan says
             import plannerinstall
             rec = board.load(config.vault_dir) if plan.get("already") else plan["record"]
-            for line in plannerinstall.plan_lines(config, plannerinstall.found_in(config, rec)):
+            planner_found = plannerinstall.found_in(config, rec)
+            for line in plannerinstall.plan_lines(config, planner_found, settings=False):   # V20: said once, above
                 print("  " + line)
         if "v19.4" in releases:              # v19.4 (K4): merges before the install, one merge order a repository
             import mergeinstall
             for line in mergeinstall.plan_lines(mergeinstall.found(config)):
                 print("  " + line)
+        for line in rollup.first_job_lines(rollup.first_jobs(config, after, planner_found, window=bool(changes))):
+            print("  " + line)                # V20 (K1): what each agent's first job will be after factory up
     except (board.Unreadable, board.Refused) as problem:
         lib().refuse(str(problem))
     for stem, steps in new_agents.items():
@@ -1342,7 +1362,8 @@ def apply_release(argv, ctx, config):
     if settings_due:
         sudo_install(settings, managed_path, "0644")
     seal = seal_text(config)
-    if installed_text(config.ops["seal_bin"]) != seal:
+    seal_due = installed_text(config.ops["seal_bin"]) != seal
+    if seal_due:
         sudo_install(seal, config.ops["seal_bin"], "0755")
     if trigger is not None:
         if trigger_due:
@@ -1445,9 +1466,17 @@ def apply_release(argv, ctx, config):
     if os.path.exists(progress_path(config)):
         os.remove(progress_path(config))
     pages = rerender_pages(config, release)
+    # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
+    idle = (not upgrade and not older and not changes and not pages and not new_agents and not (
+        pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved)
+        and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
-    write_json(applied_path(config), {"release": release, "releases": releases, "from": config.kit_release,
-                                      "commit": ctx.commit, "downgrade": bool(older), "pending": True, "pages": pages})
+    if idle:
+        print("%s is installed and every part is as it gives it: nothing written" % release)
+    else:
+        write_json(applied_path(config), {"release": release, "releases": releases, "from": config.kit_release,
+                                          "commit": ctx.commit, "downgrade": bool(older), "pending": True,
+                                          "pages": pages})
     if changes:
         window = write_window(config, release, millwright, changes, time.time(), releases)
         spawn_millwright(config, millwright, release, window, closes)
@@ -1590,18 +1619,26 @@ def read_back_lines(config, changes, listed):
 
 
 def window_changes(config, releases, release, failures):
-    """The merged changes of the releases a window (or an install) walked, each from its manifest in the kit."""
-    def changes_of(r):
+    """The merged changes of the releases a window (or an install) walked, each from its manifest in the kit; a
+    manifest another in the walk carries is read from that one (V20, K1)."""
+    walked = releases or [release]
+    manifests = {}
+    for r in walked:
         manifest_file = os.path.join(KIT, "upgrades", "%s.toml" % r)
         try:
             with open(manifest_file, "rb") as handle:
-                return expand(config, tomllib.load(handle), r)
+                manifests[r] = tomllib.load(handle)
         except FileNotFoundError:
-            return []
+            manifests[r] = None
         except (OSError, tomllib.TOMLDecodeError) as problem:
             failures.append("manifest %s unreadable: %s -> %s" % (manifest_file, problem, NOBODY))
-            return []
-    return merge(releases or [release], changes_of)
+            manifests[r] = None
+    import rollup
+    carried = rollup.carriers(walked, manifests.get)
+
+    def changes_of(r):
+        return expand(config, manifests[r], r) if manifests[r] and r not in carried else []
+    return merge(walked, changes_of)
 
 
 def open_window(config):
@@ -1734,6 +1771,24 @@ def verify(argv, ctx, config):
             failures.append(repo)
         else:
             print("  ok   merge trigger %s" % repo)
+    if release:                               # V20 (K1): what a whole release's manifest says each type ends in
+        import rollup
+        try:
+            with open(os.path.join(KIT, "upgrades", "%s.toml" % release), "rb") as handle:
+                whole = tomllib.load(handle)
+        except FileNotFoundError:
+            whole = {}
+        except (OSError, tomllib.TOMLDecodeError) as problem:
+            whole = {}
+            print("  FAIL manifest upgrades/%s.toml unreadable: %s  -> %s" % (release, problem, NOBODY))
+            failures.append("manifest %s" % release)
+        import theloop
+        lines, failed = rollup.retired_read_back(config, whole, lambda stem: theloop.tmux_running(config, stem))
+        repo_lines, repo_failed = rollup.repositories_read_back(
+            whole, crew_repositories(config), trigger_dir(config), hooks_path_of, OWNER_RELEASE % release)
+        for line in lines + repo_lines:
+            print(line)
+        failures += failed + repo_failed
     if config.monitor.get("enabled"):
         import factory_up_settings     # puts the kit's hooks/ on the path, for factory_config
         import factory_config
