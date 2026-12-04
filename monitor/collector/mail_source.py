@@ -10,6 +10,7 @@ import stat
 import threading
 
 import factory_site as site  # noqa: E402
+import health_source  # noqa: E402  (v19.5: a letter's kind, by Health's classifier)
 
 NAME_RE = re.compile(r"[A-Za-z0-9._-]+\.md")
 MAX_READ = 256 * 1024
@@ -144,6 +145,7 @@ def build_message(stem, text, mtime, handled, tz):
     kind = site.SITE.roster.get(token.group(0).lower()) if token else None
     return {"id": stem, "from": sender, "from_name": sender, "from_kind": kind, "from_model": None,
             "subject": subject, "tag": first_words(plain(found.get("asking", ""), 200), 40),
+            "kind": health_source.ask_kind(found.get("asking")),     # v19.5 (K7): as Health counts it
             "received_at": received.isoformat(), "handled": handled,
             "handled_at": mt.isoformat() if handled else None, "body_md": text}
 

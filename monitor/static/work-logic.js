@@ -514,6 +514,35 @@
       unfiled: "Unanswered over a day: " + (over || "none") + " · " + inbox };
   }
 
+  // v19.5 (K7): Lanes. The order an agent has picked (its job whose status is picked) and that status; none: null.
+  function laneOrder(w, name) {
+    var a = ((w && w.agents) || []).filter(function (x) { return x.name === name; })[0];
+    var j = a ? (a.jobs || []).filter(function (x) { return x.status === "picked"; })[0] : null;
+    return j ? { order: j.order, status: j.status, text: j.order + " · " + j.status } : null;
+  }
+  // A subagent's lane: its parent and its own model, from the parent's picked order's parts (the newest part by that
+  // name); without one, the model the lane reports. null for an agent that is not a subagent.
+  function subagentLabel(a, w) {
+    if (!a || a.kind !== "subagent") return null;
+    var model = null, picked = laneOrder(w, a.parent);
+    if (picked) {
+      var o = ((w && w.orders) || []).filter(function (x) { return x.id === picked.order; })[0];
+      orderParts(o).forEach(function (p) { if (!p.own && p.name === a.name && p.model) model = p.model; });
+    }
+    return "subagent of " + a.parent + " · " + (model || a.model || "model not reported");
+  }
+
+  // v19.5 (K7): History. The kit's upgrades in the range (each at its day's start, UTC) and the orders confirmed in it.
+  function historyMarks(w, fromMs, toMs) {
+    if (!w || !w.upgrades) return null;
+    var span = toMs - fromMs;
+    var ups = (w.upgrades || []).map(function (u) { return { u: u, t: Date.parse(u.day + "T00:00:00Z") }; })
+      .filter(function (x) { return x.t >= fromMs && x.t <= toMs; })
+      .map(function (x) { return { text: "kit " + x.u.version, day: x.u.day, x: span > 0 ? (x.t - fromMs) / span : 0 }; });
+    var n = (w.confirmed || []).filter(function (c) { var t = c.at * 1000; return t >= fromMs && t < toMs; }).length;
+    return { upgrades: ups, confirmed: n ? plural(n, "order") + " confirmed in this range" : "No order confirmed in this range." };
+  }
+
   // A view key from a hash part or a remembered choice; By goal by default
   function viewKey(k) { return VIEWS.some(function (v) { return v.key === k; }) ? k : "goal"; }
 
@@ -521,7 +550,8 @@
     phaseLine: phaseLine, segments: segments, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
-    healthView: healthView, mailView: mailView };
+    healthView: healthView, mailView: mailView, laneOrder: laneOrder, subagentLabel: subagentLabel,
+    historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;
 })();

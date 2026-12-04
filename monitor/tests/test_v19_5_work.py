@@ -500,3 +500,28 @@ class Sample(unittest.TestCase):
         self.assertTrue(os.path.isfile(WS.PATH), "samples/fleet-monitor-work/sample-work.json is committed")
         with open(WS.PATH, encoding="utf-8") as h:
             self.assertEqual(h.read(), WS.text(), "run tools/work_sample.py --write")
+
+
+class MailKind(unittest.TestCase):
+    """v19.5 (K7): each letter in Mail carries its kind, by the classifier Health counts kinds with."""
+
+    def kind(self, asking):
+        import datetime
+        import mail_source
+        text = "**From:** builders\n**Subject:** job-4\n" + ("**Asking for:** %s\n" % asking if asking else "") + "\nbody\n"
+        return mail_source.build_message("2026-11-20_builders_job-4", text, NOW, False, datetime.timezone.utc)["kind"]
+
+    def test_each_letter_has_its_kind(self):
+        self.assertEqual([self.kind(a) for a in ("a fix in your repo: run the migration", "a decision: which clock",
+                                                 "awareness, no action", None)],
+                         ["hands", "decision", "awareness", "none"])
+
+
+class Confirmed(unittest.TestCase):
+    """v19.5 (K7): every order confirmed (done, by its last confirm ruling), a finished phase's too, with when, so History
+    counts the orders confirmed in its range as Health counts them each day."""
+
+    def test_every_confirmed_order_with_its_last_confirm(self):
+        c = build()["confirmed"]
+        self.assertEqual([x["order"] for x in c], ["job-1", "job-2", "job-3"], "the finished phase's orders too")
+        self.assertEqual(c[-1]["at"], NOW - 2 * DAY)

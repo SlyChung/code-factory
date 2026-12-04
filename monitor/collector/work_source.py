@@ -386,10 +386,22 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "costs": {"counted": bool(costs), "since": costs_since},
             "design": design_doc(rec, log, now, owners, vault, change_orders),
             "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights),
-            "health": health_doc(rec, holds, now, held_limit_hours, housekeeping)}
+            "health": health_doc(rec, holds, now, held_limit_hours, housekeeping),
+            "confirmed": confirmed_list(rec)}
 
 
 WAIT_ROWS = ("you", "run", "vault", "other", "order", "unnamed", "stuck")
+
+
+def confirmed_list(rec):
+    """v19.5 (K7): every order confirmed, a finished phase's too: done, with its last confirm ruling's time, oldest first.
+    Health counts them by day; History counts those in its range."""
+    out = []
+    for oid, o in rec.orders.items():
+        confirms = [r for r in o.get("rulings") or [] if r.get("verdict") == "confirm" and r.get("at")]
+        if o.get("status") == "done" and confirms:
+            out.append({"order": oid, "at": confirms[-1]["at"]})
+    return sorted(out, key=lambda c: (c["at"], _n(c["order"])))
 
 
 def health_doc(rec, holds, now, held_limit_hours, housekeeping):
@@ -405,12 +417,10 @@ def health_doc(rec, holds, now, held_limit_hours, housekeeping):
     today = _day_start(_utc_day(now))
     days = [_utc_day(today - (DESIGN_DAYS - 1 - i) * 86400.0) for i in range(DESIGN_DAYS)]
     count = dict.fromkeys(days, 0)
-    for o in rec.orders.values():
-        confirms = [r for r in o.get("rulings") or [] if r.get("verdict") == "confirm" and r.get("at")]
-        if o.get("status") == "done" and confirms:
-            d = _utc_day(confirms[-1]["at"])
-            if d in count:
-                count[d] += 1
+    for c in confirmed_list(rec):
+        d = _utc_day(c["at"])
+        if d in count:
+            count[d] += 1
     hk = {"read": housekeeping is not None and not housekeeping.get("absent"),
           "every_days": (housekeeping or {}).get("every_days"), "rows": []}
     every = (hk["every_days"] or 0) * 86400.0

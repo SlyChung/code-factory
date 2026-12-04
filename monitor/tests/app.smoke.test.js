@@ -121,6 +121,7 @@ async function boot(mutate, opts) {
   vm.runInContext(POISON_DATE, sandbox);
   vm.runInContext(rd("logic.js"), sandbox);
   vm.runInContext(rd("scale-logic.js"), sandbox);    // v17.11 (K2)
+  vm.runInContext(rd("work-logic.js"), sandbox);     // v19.5 (K7): the page loads it before app.js
   vm.runInContext(rd("health-logic.js"), sandbox);
   vm.runInContext(rd("health.js"), sandbox);
   vm.runInContext(rd("board-logic.js"), sandbox);
@@ -148,6 +149,8 @@ async function boot(mutate, opts) {
   const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
   return { ids, documentStub, perf, timers, timeouts, advance, es, fetches, posts, sandbox, settle };
 }
+// v19.5 (K7): the page also reads GET /api/work once a snapshot is in; these count the snapshot's requests
+const snapGets = (h) => h.fetches.filter((u) => u === "/api/snapshot");
 
 const cls = (n, c) => n.all((x) => x.className.split(" ").includes(c));
 const text = (n) => n.textContent.replace(/\s+/g, " ");
@@ -490,7 +493,7 @@ test("sse: indicator walks live -> reconnecting… -> offline since -> live with
   const h = await bootEs();
   const conn = () => h.ids["conn"].textContent;
   assert.equal(conn(), " · live");
-  assert.equal(h.fetches.length, 1);
+  assert.equal(snapGets(h).length, 1);
   h.advance(10);
   h.es().error();
   h.advance(4.9);
@@ -511,7 +514,7 @@ test("sse: indicator walks live -> reconnecting… -> offline since -> live with
   h.es().open();
   assert.equal(conn(), " · live");
   assert.equal(h.ids["main"].getAttribute("data-conn"), "live");
-  assert.equal(h.fetches.length, 2, "snapshot re-fetched on open after a drop");
+  assert.equal(snapGets(h).length, 2, "snapshot re-fetched on open after a drop");
   await h.settle();
   assert.equal(h.ids["clock"].textContent, "Fri 09 Oct · 09:10:00 · live", "clock resynced to the new snapshot");
 });
@@ -955,7 +958,7 @@ test("401 on the first snapshot: a muted notice replaces the board, no error tex
   h.advance(30);
   await h.settle();
   assert.equal(FakeEventSource.all.length, 1, "no new EventSource after the 401");
-  assert.equal(h.fetches.length, 1, "no further snapshot requests");
+  assert.equal(snapGets(h).length, 1, "no further snapshot requests");
   assert.equal(h.timeouts.length, 0, "no retry timer pending");
 });
 
