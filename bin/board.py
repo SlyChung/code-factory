@@ -694,6 +694,7 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("reported", "open"): "rule, denied after the reporter's session was cleared past the verdict wait",   # v19.2 (K5)
     ("open", "done"): "the kit: a mail order's letter filed",                                              # v19.2 (K7)
     ("picked", "done"): "the kit: a mail order's letter filed",
+    ("stuck", "done"): "the kit: a mail order's letter filed",     # the fifth review of #44 (H1): stuck after filing
 }
 ORDER_RE = re.compile(r"^wo-([0-9]+)$")
 QUESTION_RE = re.compile(r"^q-([0-9]+)$")

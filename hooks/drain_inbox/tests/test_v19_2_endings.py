@@ -17,13 +17,13 @@ ORDER = "wo-%d" % 7
 
 
 class Endings(D.DrainCase):
-    def board(self, f, status, agent=D.AGENT):
+    def board(self, f, status, agent=D.AGENT, **more):
         rec = os.path.join(f.root, "docs", "vault", "Board", "record")
         os.makedirs(os.path.join(rec, "orders"), exist_ok=True)
         with open(os.path.join(rec, "board.json"), "w") as h:
             json.dump({"schema": 1}, h)
         with open(os.path.join(rec, "orders", ORDER + ".json"), "w") as h:
-            json.dump({"id": ORDER, "task": "clock-t2", "agent": agent, "status": status}, h)
+            json.dump(dict({"id": ORDER, "task": "clock-t2", "agent": agent, "status": status}, **more), h)
 
     def test_a_picked_order_with_nothing_filed_is_told_the_three_endings_once(self):
         f = self.factory(mail=False)
@@ -54,6 +54,56 @@ class Endings(D.DrainCase):
         code, err = f.run("s1")
         self.assertEqual(code, 0, "unread mail waits for housekeeping: " + err)
         self.assertNotIn("hello", err)
+
+
+class FiledLetter(Endings):
+    """The fifth review of #44 (H1, H2): a mail or issue order ends when its letter is filed, and the kit closes it on
+    its next pass. Until then the hook does not ask for an ending the agent may not file (done is refused it, and stuck
+    would mark finished work stuck)."""
+    def test_a_mail_order_whose_letter_is_filed_lets_the_session_stop(self):
+        for kind, box in (("mail", D.AGENT), ("issue", "issues")):
+            f = self.factory(mail=False)
+            self.board(f, "picked", kind=kind, letter="%s/2026-11-30-a-note.md" % box)
+            code, err = f.run("s-" + kind)
+            self.assertEqual(code, 0, kind + ": " + err)
+
+    def test_a_mail_order_whose_letter_still_waits_is_told_the_endings(self):
+        f = self.factory(mail=False)
+        box = os.path.join(f.root, "mail", D.AGENT)
+        os.makedirs(box, exist_ok=True)
+        with open(os.path.join(box, "2026-11-30-a-note.md"), "w") as h:
+            h.write("**From:** builders\n\nWhich port?\n")
+        self.board(f, "picked", kind="mail", letter="%s/2026-11-30-a-note.md" % D.AGENT)
+        code, err = f.run("s1")
+        self.assertEqual(code, 2, err)
+
+
+class TurnEnded(Endings):
+    """The fifth review of #44 (S3): the millwright has no monitor lane, and a quiet pane is not a turn over (a prompt
+    or a long silent call is quiet too). The hook stamps <state_dir>/<stem>.turn-ended each time it lets a turn end,
+    and never when it holds one open; the loop reads it beside the pane."""
+    def stamp(self, f, agent=D.AGENT):
+        import glob
+        got = glob.glob(os.path.join(f.sb, "state", "*", agent + ".turn-ended"))
+        return os.path.getmtime(got[0]) if got else None
+
+    def test_a_stop_let_through_is_stamped(self):
+        f = self.factory(mail=False)
+        self.assertEqual(f.run("s1")[0], 0)
+        self.assertIsNotNone(self.stamp(f))
+
+    def test_a_stop_held_open_is_not(self):
+        f = self.factory(mail=False)
+        self.board(f, "picked")
+        self.assertEqual(f.run("s1")[0], 2)
+        self.assertIsNone(self.stamp(f))
+        self.assertEqual(f.run("s1")[0], 0)
+        self.assertIsNotNone(self.stamp(f))
+
+    def test_unread_mail_holding_the_turn_open_is_not(self):
+        f = self.factory(mail=True)
+        self.assertEqual(f.run("s1")[0], 2)
+        self.assertIsNone(self.stamp(f))
 
 
 if __name__ == "__main__":
