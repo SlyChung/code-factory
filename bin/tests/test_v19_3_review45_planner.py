@@ -201,5 +201,15 @@ class NoGoalOpensMidPlan(Review):
         self.assertEqual(state(), "working")
 
 
+class NeverTyped(Review):
+    def test_a_poke_to_the_planner_types_nothing(self):
+        # the review of #45 (planner 8): `factory poke`, a letter's poke and the MCP send all go by fleetagent.poke
+        import fleetagent
+        self.up.add("planner")
+        said = fleetagent.poke(self.config(), "planner", None, "mail/planner/2027-01-15-builders-x.md")
+        self.assertEqual(self.typed_to("planner"), [])
+        self.assertIn("never typed to", said)
+
+
 if __name__ == "__main__":
     unittest.main()

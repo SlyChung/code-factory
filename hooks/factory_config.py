@@ -802,6 +802,12 @@ class Config:
             for old in list(a.get("aliases") or []) + ([stem] if box != stem else []):
                 if old not in current and old != self.owner_mailbox:
                     out[old] = box
+        # the review of #45 (planner 7): a retired agent's mailbox is read by nothing; what it was sent goes to the vault
+        to = self.mailbox(self.vault_stem) if getattr(self, "vault_stem", None) else None
+        for stem, a in (getattr(self, "retired", None) or {}).items():
+            for old in [a.get("mailbox") or stem] + list(a.get("aliases") or []):
+                if to and old not in current and old != self.owner_mailbox:
+                    out.setdefault(old, to)
         return out
 
     def env_name(self, stem):

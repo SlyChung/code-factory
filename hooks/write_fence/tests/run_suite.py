@@ -2494,10 +2494,38 @@ def v19_3_planner():
     B("v19.3 the planner itself adds an order", "planner", "factory board add order bell-t7 builders", 0)
 
 
+def review_45_planner():
+    """The review of #45 (planner 7, 12). A retired orchestrator's mailbox is an old name: nothing reads it, so a new
+    letter there is refused by every agent, naming the vault's mailbox. A read-only subagent that runs the kit's own
+    scripts (`python3 <kit>/bin/factorycli.py board add goal ...`) is refused as `factory` is; reading the unplanned
+    board is anyone's, and the vault's reader may still run `factory check vault`."""
+    retired = os.path.join(SB, "retired45.toml")
+    with open(retired, "w") as h:
+        h.write(config_text() + '\n[agents.conductor]\ntype = "orchestrator"\ndir = "conductor"\n')
+    os.makedirs(P("correspondence/conductor"), exist_ok=True)
+    for a in ("builders", "planner", "inspector", VAULT):
+        W("review 45: a letter to the retired orchestrator's mailbox is refused", a,
+          P("correspondence/conductor/2027-01-15-%s-x.md" % a), 2, "MAILBOX_OLD_NAME", config=retired)
+    kit = os.path.dirname(KIT_HOOKS)
+    sub = dict(agent_id="sa1")
+    for kind in ("code-scout", "spec-reader"):
+        for cmd in ("python3 %s/bin/factorycli.py board add goal clock-g9 x" % kit,
+                    "python3 %s/bin/board.py add goal clock-g9 x" % kit,
+                    "/usr/bin/python3 %s/bin/factorycli.py board idle planner" % kit,
+                    "cd %s/bin && python3 factorycli.py board add goal clock-g9 x" % kit,
+                    "%s/bin/factorycli.py board add goal clock-g9 x" % kit):
+            B("review 45: a read-only subagent runs no kit script (%s): %s" % (kind, cmd[:40]), "planner", cmd, 2,
+              "SUBAGENT_WRITES", agent_type=kind, **sub)
+        B("review 45: the unplanned board is anyone's read (%s)" % kind, "planner", "factory board unplanned", 0,
+          agent_type=kind, **sub)
+    B("review 45: the vault's reader runs factory check vault", VAULT, "factory check vault", 0, agent_type="reader",
+      **sub)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

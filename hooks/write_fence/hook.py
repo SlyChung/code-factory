@@ -93,6 +93,8 @@ EMERGENCY = "an emergency"
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
 WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 WRITE_OPS = ("write", "create", "modify", "delete")
+READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
+                     ["check", "vault"])
 READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in the hook input's agent_type
                        # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
                        "spec-reader", "diff-reader", "task-drafter", "code-scout", "order-writer")
@@ -724,10 +726,25 @@ class Fence:
             raise Refusal("UNRESOLVED", "the command text could not be read (%s); Bash sees text, not what a script opens" % problem)
         # v19.3 (K5): a `factory` command changes the factory's record whatever files it touches; reading the board is
         # anyone's
+        # anyone's; the review of #45 (planner 12): and the unplanned board, and the vault's reader's `check vault`; and
+        # the kit's own scripts, run by an interpreter or by path, are `factory` by another name
+        kit = os.path.join(self.kit, "")
         for c in scan.commands:
-            if c.name == "factory" and not (c.args[:1] == ["board"] and c.args[1:2] in (["jobs"], ["show"])):
+            if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY:
                 raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and `factory %s` changes the factory; lane "
                               "missed: none, it reports to its parent, which runs it" % (sub, " ".join(c.args[:2])))
+            runs = [c.word] if "/" in (c.word or "") else []
+            if re.fullmatch(r"(?:python|pypy)[0-9.]*", c.name or ""):
+                ops = [a for a in c.args if not a.startswith("-")]
+                runs += ops[:1]
+                if "-m" in c.args:
+                    runs.append(".")
+            for r in runs:
+                real = os.path.realpath(os.path.join(c.cwd or self.cwd or "/", r))
+                if (real + os.sep).startswith(kit):
+                    raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and %s is the kit's own (`factory` by "
+                                  "another name); lane missed: `factory board jobs`, `show` or `unplanned` to read the "
+                                  "board, else it reports to its parent, which runs it" % (sub, real))
         # the review of #27: a write to /dev/null, /dev/stdout or /dev/stderr writes nothing, as judge() holds it
         writes = [a for a in scan.accesses if a.operation in WRITE_OPS
                   and a.path not in HARMLESS and self.resolve(a.path)[1] not in HARMLESS]
