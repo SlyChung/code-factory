@@ -442,6 +442,8 @@ def cause_stands(config, f, now=None):
         return bool((read(config).get("planner") or {}).get("up_since"))
     if kind == "planner repeat":                               # ... and a job filed for twice, still listed
         return ((read(config).get("planner") or {}).get("repeat") or {}).get(c.get("job"), 0) >= 2
+    if kind == "planner gap":                                  # the review of #45 (spec 3): a gap still open
+        return c.get("gap") in (read(config).get("planner_gaps") or {})
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
         return c.get("task") in (read(config).get("planner_waits") or {})
     if kind == "holds":                                        # the holds unread at the last holds pass
@@ -630,6 +632,10 @@ def floor_pass(config, now, poke=None):
             data["resolutions_failed"] = failed
         try:
             planner_waits(config, now)                                # v19.3: a task the planner has not reached
+        except Exception:
+            pass
+        try:
+            planner_gaps(config, now)                                 # the review of #45 (spec 3): ... and its gaps
         except Exception:
             pass
     try:                                                              # the review of #41: a skipped task is never silent
@@ -1213,6 +1219,34 @@ def planner_waits(config, now):
             find(config, t, "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
                  now, cause={"kind": "planner wait", "task": t})
             out.append((t, "waited on the planner"))
+    return out
+
+
+def planner_gaps(config, now):
+    """The review of #45 (spec 3): an `order` gap, the planner's on the unplanned board, makes no job, so nothing
+    brings the planner back to it. Once it has been open floor.stall_hours, it is named on Health, once, until it
+    closes. The kit writes nothing for it. The kit's coverage rows stay on the board only: every order written before
+    v19.3 covers nothing, and Health would fill at the install."""
+    import unplanned
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    rows = {r["gap"]: r for r in unplanned.gap_rows(rec) if r["who"] == "planner"}
+    with Locked(config) as data:
+        seen = {k: s for k, s in (data.get("planner_gaps") or {}).items() if k in rows}
+        for k, r in rows.items():
+            seen.setdefault(k, now)                           # from the first pass that saw it, as planner_waits
+        data["planner_gaps"] = seen
+    out = []
+    for k, r in sorted(rows.items()):
+        if now - seen[k] >= config.floor["stall_hours"] * 3600:
+            what = "%s (%s, holds %s): %s; it has been the planner's %d h and no job of the kit's brings the planner " \
+                   "back to it: close it, or escalate it to the owner" % (
+                       r["gap"], r["level"],
+                       ", ".join(r["holds"]) or "nothing", r["missing"], int((now - seen[k]) // 3600))
+            find(config, k, what, now, cause={"kind": "planner gap", "gap": k})
+            out.append((k, "the planner's, no job"))
     return out
 
 

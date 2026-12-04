@@ -11,6 +11,7 @@ own turn().
 - The written review (planner 3, 6; spec 7): a job still on the list after a session that filed is parked like an
   empty one, and named on Health after two such sessions in a row; a goal of a phase not closed with no task and no gap
   holding it keeps that phase's job; no goal opens while a spec or phase job runs or waits.
+- The spec review (3): a gap of the planner's that no job brings it back to is named on Health after floor.stall_hours.
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_3_review45_planner.py'
 """
@@ -199,6 +200,31 @@ class NoGoalOpensMidPlan(Review):
         self.turn(NOW + 14 * MIN)
         self.turn(NOW + 15 * MIN)
         self.assertEqual(state(), "working")
+
+
+class GapWithNoJob(Review):
+    def test_an_order_gap_the_planner_filed_is_named_after_stall_hours(self):
+        # the review of #45 (spec 3): an `order` gap is the planner's, but no job brings the planner back to it
+        self.phase_open()
+        self.task("clock-t5")
+        self.turn(NOW)
+        r = self.run_board("gap", "add", "1", "order", "the store's lock is not decided", "--holds", "clock-t5",
+                           where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + 2 * HOUR)
+        self.assertEqual(self.found("planner gap"), [], "not at once")
+        self.turn(NOW + 25 * HOUR)
+        self.assertEqual(self.found("planner gap"), [], "seen first at the pass after it was filed")
+        self.turn(NOW + 26 * HOUR)
+        got = self.found("planner gap")
+        self.assertEqual(len(got), 1)
+        self.assertIn("gap-1", got[0]["what"])
+        self.assertIn("clock-t5", got[0]["what"])
+        r = self.run_board("gap", "close", "gap-1", "--by", "clock-t5", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW + 27 * HOUR)
+        self.turn(NOW + 28 * HOUR)
+        self.assertEqual(self.found("planner gap"), [], "closed: the line goes on the pass after")
 
 
 class NeverTyped(Review):
