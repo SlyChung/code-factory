@@ -468,6 +468,163 @@
    "title": "The panel shows the relay"
   }
  ],
+ "health": {
+  "confirmed_days": [
+   {
+    "day": "2026-11-07",
+    "n": 0
+   },
+   {
+    "day": "2026-11-08",
+    "n": 0
+   },
+   {
+    "day": "2026-11-09",
+    "n": 0
+   },
+   {
+    "day": "2026-11-10",
+    "n": 0
+   },
+   {
+    "day": "2026-11-11",
+    "n": 0
+   },
+   {
+    "day": "2026-11-12",
+    "n": 0
+   },
+   {
+    "day": "2026-11-13",
+    "n": 0
+   },
+   {
+    "day": "2026-11-14",
+    "n": 0
+   },
+   {
+    "day": "2026-11-15",
+    "n": 0
+   },
+   {
+    "day": "2026-11-16",
+    "n": 0
+   },
+   {
+    "day": "2026-11-17",
+    "n": 0
+   },
+   {
+    "day": "2026-11-18",
+    "n": 1
+   },
+   {
+    "day": "2026-11-19",
+    "n": 0
+   },
+   {
+    "day": "2026-11-20",
+    "n": 0
+   }
+  ],
+  "confirmed_median": 0.0,
+  "housekeeping": {
+   "every_days": 7,
+   "read": true,
+   "rows": [
+    {
+     "age": 172800.0,
+     "late": false,
+     "outcome": "returned",
+     "repository": "crew/gauge",
+     "returned": {
+      "behaviour": 1,
+      "fixed": 0,
+      "gaps": [
+       "gap-9"
+      ],
+      "security": 0
+     },
+     "started": 1795003200.0,
+     "trade": "gauges"
+    },
+    {
+     "age": 86400.0,
+     "late": false,
+     "outcome": "stopped",
+     "repository": "crew/relay",
+     "returned": null,
+     "started": 1795089600.0,
+     "trade": "ops"
+    },
+    {
+     "age": 777600.0,
+     "late": true,
+     "outcome": "returned",
+     "repository": "crew/store",
+     "returned": {
+      "behaviour": 0,
+      "fixed": 1,
+      "gaps": [],
+      "security": 0
+     },
+     "started": 1794398400.0,
+     "trade": "builders"
+    }
+   ]
+  },
+  "limit": 86400,
+  "summary": {
+   "others": 2,
+   "stuck": 1,
+   "you": 0
+  },
+  "usual": 18000.0,
+  "waiting": [
+   {
+    "age": 18000.0,
+    "held": "job-5",
+    "order": "job-5",
+    "row": "you"
+   },
+   {
+    "age": 108000.0,
+    "held": "job-6",
+    "order": "job-6",
+    "row": "run"
+   },
+   {
+    "age": 7200.0,
+    "held": "job-8",
+    "order": "job-8",
+    "row": "vault"
+   },
+   {
+    "age": 180000.0,
+    "held": "job-11",
+    "order": "job-11",
+    "row": "other"
+   },
+   {
+    "age": 21600.0,
+    "held": "job-9",
+    "order": "job-9",
+    "row": "order"
+   },
+   {
+    "age": 3600.0,
+    "held": "job-13",
+    "order": "job-13",
+    "row": "unnamed"
+   },
+   {
+    "age": 14400.0,
+    "held": "job-12",
+    "order": "job-12",
+    "row": "stuck"
+   }
+  ]
+ },
  "held_limit_hours": 24,
  "now": "2026-11-20T12:00:00+00:00",
  "open_phase": "2",

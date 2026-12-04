@@ -4,6 +4,7 @@
 (function () {
   "use strict";
   var H = window.HealthLogic;
+  var WL = window.WorkLogic;      // v19.5 (K6): the top, what needs the owner, from GET /api/work
   var SVG_NS = "http:" + "//www.w3.org/2000/svg"; // split: static.test.js forbids URL literals (a namespace, not a request)
   var KEY_WIN = "fleet.healthWindow";
   var RELOAD_MS = 10 * 60000;     // mail is recomputed nightly; the open-items count with every collector pass
@@ -21,12 +22,22 @@
   function txt(t) { return document.createTextNode(t); }
 
   var S = { open: {}, full: {}, doc: null, P: null, key: WINDOW_KEY(load(KEY_WIN)), custom: { from: null, to: null }, sel: null, hover: null,
-    state: "idle", error: null, readAt: null, seq: 0, built: null, ctx: null };
+    state: "idle", error: null, readAt: null, seq: 0, built: null, ctx: null, work: null };
   function WINDOW_KEY(k) { return H.WINDOW_KEYS.indexOf(k) !== -1 ? k : "30d"; }
 
   // ---------------------------------------------------------------- data
+  // v19.5 (K6): the work document; without a board record the screen keeps its old view
+  function fetchWork() {
+    if (typeof fetch !== "function") return;
+    fetch("/api/work", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (w) {
+      S.work = w && w.health ? w : null;
+      render();
+    }).catch(function () { S.work = null; render(); });
+  }
+
   function fetchDoc() {
     if (typeof fetch !== "function") return;
+    fetchWork();
     var seq = ++S.seq;
     S.readAt = S.ctx ? S.ctx.mono() : 0;
     if (!S.doc) S.state = "loading";
@@ -215,6 +226,7 @@
     // v17 (K2): the signals in one block, most urgent first (health-logic.js signals): a part that keeps failing, stuck
     // letters, the issues mailbox by age, calls without tokens, the vault's decision notes and citations
     // v17.11 (K1): the urgent lines in full, one line per other kind; a summed-up kind links to its list at the end
+    if (S.work) b.main.appendChild(workTop());
     if (P.layout.top.length) b.main.appendChild(append(el("div", "hb-signals", null), P.layout.top.map(function (sg) {
       var p = el("p", "hb-sig " + sg.kind + (sg.tone ? " " + sg.tone : ""), sg.text);
       if (sg.more) {
@@ -237,6 +249,87 @@
     if (last) b.last.appendChild(last);
     restoreFocus(focus);
   }
+  // ---------------------------------------------------------------- v19.5 (K6): what needs the owner, on top
+  function hwPanel(title, kids) { return append(el("section", "hw-panel"), [el("h2", "hw-h", title)].concat(kids)); }
+  function waitNode(v) {
+    if (v.empty) return el("p", "hw-note", v.empty);
+    var n = el("div", "hw-wait");
+    n.setAttribute("role", "img");
+    n.setAttribute("aria-label", "Orders waiting now, by age (" + v.axis + "): " + v.rows.map(function (r) {
+      return r.label + " " + r.marks.map(function (m) { return m.label; }).join(", "); }).join("; ") +
+      (v.usual ? "; " + v.usual.text : "") + "; " + v.limit.text);
+    v.rows.forEach(function (r) {
+      var track = el("div", "hw-track");
+      r.marks.forEach(function (m) {
+        var dot = el("i", "hw-dot " + r.tone + (m.edge ? " edge" : ""));
+        dot.style.left = (m.x * 100) + "%";
+        dot.title = m.label;
+        track.appendChild(dot);
+        if (m.edge) track.appendChild(css(el("span", "hw-edge", m.label), "right", "0"));
+      });
+      [[v.usual, "usual"], [v.limit, "limit"]].forEach(function (q) {
+        if (!q[0]) return;
+        track.appendChild(css(el("span", "hw-q " + q[1]), "left", (q[0].x * 100) + "%"));
+      });
+      n.appendChild(append(el("div", "hw-row"), [el("span", "hw-rl " + r.tone, r.label), track]));
+    });
+    var x = append(el("div", "hw-x"), [el("span", null, "0"), el("span", "hw-xn", v.axis), el("span", null, v.axis.split(" to ")[1])]);
+    return append(el("div"), [n, x, el("p", "hw-small", [v.usual ? v.usual.text : null, v.limit.text,
+      "the usual wait is the dotted line, the limit the solid"].filter(Boolean).join(" · "))]);
+  }
+  function barsNode(days, label, valueOf, fracOf, top, axis) {
+    var n = el("div", "hw-bars");
+    n.setAttribute("role", "img");
+    n.setAttribute("aria-label", label + ": " + days.map(function (d) { return d.day.slice(5) + " " + valueOf(d); }).join(", "));
+    var cols = el("div", "hw-cols");
+    days.forEach(function (d) {
+      var bar = el("i", "hw-bar");
+      bar.style.height = Math.round(fracOf(d) * 100) + "%";
+      cols.appendChild(append(el("div", "hw-col" + (d.today ? " today" : "")), [append(el("div", "hw-area"), [bar,
+        el("span", "hw-v", String(valueOf(d)))]), el("span", "hw-d", d.day.slice(8))]));
+      cols.lastChild.title = d.day + ": " + valueOf(d) + (d.today ? " so far today" : "");
+    });
+    return append(n, [append(el("div", "hw-sy"), [el("span", "hw-sy-t", String(top)), el("span", "hw-sy-n", axis), el("span", "hw-sy-b", "0")]), cols]);
+  }
+  function confirmedNode(c) {
+    var n = barsNode(c.days, "Orders confirmed each day, the last fourteen days", function (d) { return d.n; },
+      function (d) { return d.frac; }, c.max, c.axis);
+    var med = css(el("span", "hw-med"), "bottom", "calc(22px + (100% - 22px) * " + c.median.frac + ")");
+    med.title = c.median.text;
+    n.appendChild(med);
+    return append(el("div"), [n, el("p", "hw-small", c.median.text + " · today is drawn fainter, as it has not ended")]);
+  }
+  function housekeepingNode(k) {
+    if (k.empty) return el("p", "hw-note", k.empty);
+    return append(el("div"), [el("p", "hw-small", "Each repository's last run, against " + k.every + "; red is older."),
+      append(el("table", "hw-tbl"), [append(el("tbody"), k.rows.map(function (r) {
+        return append(el("tr"), [el("td", "mono", r.repository), el("td", "num " + r.tone, r.last), el("td", null, r.text)]);
+      }))])]);
+  }
+  function mailNode(m) {
+    if (m.empty) return el("p", "hw-note", m.empty);
+    var kinds = append(el("p", "hw-kinds"), [el("span", "hw-small", "Letters " + m.week.text + ": ")].concat(m.week.kinds.map(function (k, i) {
+      return append(el("span", "hw-kind"), [(i ? " · " : ""), el("b", null, String(k.n)), " " + k.kind]); })));
+    return append(el("div"), [kinds,
+      barsNode(m.days, "Letters each day", function (d) { return d.letters; }, function (d) { return d.lettersFrac; }, m.maxLetters, "letters"),
+      barsNode(m.days, "Words each day", function (d) { return WL.tok(d.words); }, function (d) { return d.wordsFrac; }, WL.tok(m.maxWords), "words"),
+      el("p", "hw-small", "A day with no letter is drawn as zero; today is fainter."),
+      el("p", "hw-line", m.wrongForm), el("p", "hw-line", m.unfiled)]);
+  }
+  function workTop() {
+    var sec = el("div", "hw-top");
+    if (S.work) {
+      var v = WL.healthView(S.work);
+      sec.appendChild(append(el("p", "hw-line1"), v.top.parts.map(function (p, i) {
+        return append(el("span"), [i ? " · " : "", el("b", "hw-t " + p.tone, p.text)]); })));
+      append(sec, [append(el("div", "hw-grid"), [hwPanel("Waiting now, by age", [waitNode(v.waiting)]),
+        hwPanel("Orders confirmed each day", [confirmedNode(v.confirmed)]),
+        hwPanel("Housekeeping", [housekeepingNode(v.housekeeping)]),
+        S.doc ? hwPanel("Mail", [mailNode(WL.mailView(S.doc))]) : null])]);
+    }
+    return sec;
+  }
+
   // v17.11 (K1): the page's last section: each summed-up kind's full list; the stuck letters by agent, oldest first
   function lastSection(P) {
     if (!P.layout.last.length) return null;

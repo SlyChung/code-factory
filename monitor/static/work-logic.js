@@ -423,13 +423,105 @@
     return { since: since, confirmed: confirmed, agents: agents, figures: figures };
   }
 
+  // v19.5 (K6): the top of Health, what needs the owner, from the work document's `health`. The waits share one
+  // scale, twice the held limit; a wait past it is drawn at its edge with its age. Amber is the owner's.
+  var WAIT_LABEL = { you: "On you", run: "On a run", vault: "On the vault", other: "On another agent",
+    order: "On another order", unnamed: "On nothing it can name", stuck: "Stuck" };
+  var WAIT_ORDER = ["you", "run", "vault", "other", "order", "unnamed", "stuck"];
+  function hrs(s) { return Math.round(s / 3600) + "h"; }
+  function num(x) { return String(Math.round(x * 10) / 10); }
+  function returnedText(r) {
+    if (r.outcome === "stopped") return "stopped before it returned";
+    if (r.outcome !== "returned") return r.outcome || "no outcome recorded";
+    var g = r.returned || { fixed: 0, behaviour: 0, security: 0, gaps: [] }, parts = [];
+    if (g.fixed) parts.push(g.fixed + " fixed");
+    if (g.behaviour) parts.push(plural(g.behaviour, "behaviour finding"));
+    if (g.security) parts.push(plural(g.security, "security finding"));
+    return "returned " + (parts.length ? parts.join(", ") : "nothing") + ((g.gaps || []).length ? " · " + g.gaps.join(", ") : "");
+  }
+  function healthView(w) {
+    var h = w.health || {}, sm = h.summary || { stuck: 0, you: 0, others: 0 }, limit = h.limit || 86400, L = hrs(limit);
+    var top = { parts: [
+      { text: sm.stuck ? sm.stuck + " stuck" : "none stuck", tone: sm.stuck ? "stuck" : "muted" },
+      { text: (sm.you || "none") + " held on you past " + L, tone: sm.you ? "you" : "muted" },
+      { text: (sm.others || "none") + " held on others past " + L, tone: sm.others ? "other" : "muted" }] };
+    var scale = 2 * limit, rows = {};
+    (h.waiting || []).forEach(function (x) {
+      var age = x.age || 0, edge = age > scale;
+      (rows[x.row] = rows[x.row] || []).push({ order: x.order, x: edge ? 1 : age / scale, edge: edge,
+        label: x.order + " · " + dur(age) + (edge ? ", past the scale" : "") });
+    });
+    var waiting = { axis: "waiting, 0 to " + hrs(scale),
+      rows: WAIT_ORDER.filter(function (k) { return rows[k]; }).map(function (k) {
+        return { row: k, label: WAIT_LABEL[k], tone: k === "you" ? "you" : k === "stuck" ? "stuck" : "other", marks: rows[k] };
+      }),
+      usual: h.usual === null || h.usual === undefined ? null : { x: Math.min(1, h.usual / scale), text: "usual " + dur(h.usual) },
+      limit: { x: limit / scale, text: "limit " + L },
+      empty: (h.waiting || []).length ? null : "No order is waiting." };
+    var cd = h.confirmed_days || [], max = 0;
+    cd.forEach(function (d) { if (d.n > max) max = d.n; });
+    var med = h.confirmed_median || 0;
+    var confirmed = { axis: "orders confirmed", max: max,
+      days: cd.map(function (d, i) { return { day: d.day, n: d.n, frac: max ? d.n / max : 0, today: i === cd.length - 1 }; }),
+      median: { n: med, frac: max ? med / max : 0, text: "middle day " + num(med) } };
+    var hk = h.housekeeping || { read: false, rows: [] };
+    var housekeeping = { every: hk.every_days ? "every " + plural(hk.every_days, "day") : "",
+      rows: (hk.rows || []).map(function (r) {
+        return { repository: r.repository, last: r.age === null || r.age === undefined ? "never" : dur(r.age) + " ago",
+          tone: r.late ? "stuck" : "muted", text: (r.trade ? r.trade + " · " : "") + returnedText(r) };
+      }),
+      empty: !hk.read ? "No housekeeping record yet: the housekeeper writes it from v19.4."
+        : (hk.rows || []).length ? null : "No housekeeping run yet." };
+    return { top: top, waiting: waiting, confirmed: confirmed, housekeeping: housekeeping };
+  }
+
+  // v19.5 (K6): Health's mail panel, from the Health document (GET /api/health): the week before today by kind,
+  // letters and words each of fourteen days (a day with no record is zero), letters in the wrong form this week, and
+  // what waits unfiled: letters the watcher found unanswered over a day, and the owner's inbox.
+  var ASK = ["hands", "decision", "awareness", "none"];
+  function dayAdd(day, n) { return new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
+  function mailView(doc) {
+    var days = (doc.days || []).slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+    if (!days.length) return { empty: "No letter recorded yet." };
+    var by = {}, today = null;
+    days.forEach(function (r) { by[r.d] = r; if (r.today) today = r; });
+    var end = today ? today.d : days[days.length - 1].d;
+    var week = [];
+    for (var i = 7; i >= 1; i--) week.push(dayAdd(end, -i));
+    var kinds = [0, 0, 0, 0], bad = 0, badSeen = false;
+    week.forEach(function (d) {
+      var r = by[d];
+      if (!r) return;
+      (r.ask || []).forEach(function (v, j) { kinds[j] += v || 0; });
+      if (typeof r.badFormat === "number") { badSeen = true; bad += r.badFormat; }
+    });
+    var list = [], ml = 0, mw = 0;
+    for (var k = 13; k >= 0; k--) {
+      var d = dayAdd(end, -k), r = by[d] || {};
+      list.push({ day: d, letters: r.files || 0, words: r.words || 0, today: !!(today && d === today.d) });
+    }
+    list.forEach(function (x) { ml = Math.max(ml, x.letters); mw = Math.max(mw, x.words); });
+    list.forEach(function (x) { x.lettersFrac = ml ? x.letters / ml : 0; x.wordsFrac = mw ? x.words / mw : 0; });
+    var at = Date.parse(doc.now || ""), over = (doc.stuck || []).filter(function (s) {
+      var t = Date.parse(s.since || ""); return !isNaN(at) && !isNaN(t) && at - t > 86400000;
+    }).length;
+    var last = by[end] || {}, inbox = last.open === null || last.open === undefined ? "your inbox was not read"
+      : last.open ? plural(last.open, "letter") + " in your inbox, the oldest " + plural(last.oldest || 0, "day") : "your inbox is empty";
+    return { week: { text: "this week (" + week[0] + " to " + week[6] + ")",
+        kinds: ASK.map(function (a, j) { return { kind: a, n: kinds[j] }; }) },
+      days: list, maxLetters: ml, maxWords: mw,
+      wrongForm: badSeen ? "Letters in the wrong form this week: " + bad : "Letters in the wrong form: not recorded on these days.",
+      unfiled: "Unanswered over a day: " + (over || "none") + " · " + inbox };
+  }
+
   // A view key from a hash part or a remembered choice; By goal by default
   function viewKey(k) { return VIEWS.some(function (v) { return v.key === k; }) ? k : "goal"; }
 
   var api = { VIEWS: VIEWS, STATUS: STATUS, LEVELS: LEVELS, dur: dur, plural: plural, holdBox: holdBox, openPhase: openPhase,
     phaseLine: phaseLine, segments: segments, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
-    phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok };
+    phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
+    healthView: healthView, mailView: mailView };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;
 })();

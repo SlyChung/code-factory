@@ -169,7 +169,7 @@ def _chain(orders):
 
 
 def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, held_limit_hours=24,
-         token_weights=None, model_weights=None, resolution=None, change_orders=None, upgrades=None, costs_since=None,
+         token_weights=None, model_weights=None, resolution=None, change_orders=None, upgrades=None, costs_since=None, housekeeping=None,
          planner_jobs=None):
     """The document. rec: board.Record; log: its entries; agents: [{name, type, model, doing}] (the roster, with what
     the snapshot says of each), or None for the agents the orders name; costs: the history store's order rows, or None
@@ -385,7 +385,50 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "change_orders": list(change_orders or []), "upgrades": list(upgrades or []),
             "costs": {"counted": bool(costs), "since": costs_since},
             "design": design_doc(rec, log, now, owners, vault, change_orders),
-            "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights)}
+            "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights),
+            "health": health_doc(rec, holds, now, held_limit_hours, housekeeping)}
+
+
+WAIT_ROWS = ("you", "run", "vault", "other", "order", "unnamed", "stuck")
+
+
+def health_doc(rec, holds, now, held_limit_hours, housekeeping):
+    """v19.5 (K6): what Health draws from the record. waiting: every held or stuck order by how long it has waited, in
+    rows by what it waits on (WAIT_ROWS), the longest first in each; usual: the middle wait; limit: held_limit_hours.
+    confirmed_days: orders confirmed each day for fourteen days (an order done by the inspector's confirm, on the day of
+    its last confirm), with the middle day. housekeeping: each repository's last run (bin/housekeep.py's record) against
+    housekeeping.every_days, and what it returned in counts; read False when there is no record (before v19.4).
+    summary: the top line, the stuck orders and the orders held past the limit on the owner and on anyone else."""
+    waiting = [{"order": oid, "row": h["kind"], "age": h.get("age"), "held": h.get("held") or oid}
+               for oid, h in holds.items() if h and h.get("kind") in WAIT_ROWS]
+    waiting.sort(key=lambda w: (WAIT_ROWS.index(w["row"]), -(w["age"] or 0), _n(w["order"])))
+    today = _day_start(_utc_day(now))
+    days = [_utc_day(today - (DESIGN_DAYS - 1 - i) * 86400.0) for i in range(DESIGN_DAYS)]
+    count = dict.fromkeys(days, 0)
+    for o in rec.orders.values():
+        confirms = [r for r in o.get("rulings") or [] if r.get("verdict") == "confirm" and r.get("at")]
+        if o.get("status") == "done" and confirms:
+            d = _utc_day(confirms[-1]["at"])
+            if d in count:
+                count[d] += 1
+    hk = {"read": housekeeping is not None and not housekeeping.get("absent"),
+          "every_days": (housekeeping or {}).get("every_days"), "rows": []}
+    every = (hk["every_days"] or 0) * 86400.0
+    for repo, r in sorted(((housekeeping or {}).get("runs") or {}).items()):
+        got = r.get("returned") or {}
+        age = now - r["started"] if r.get("started") else None
+        hk["rows"].append({"repository": repo, "trade": r.get("trade"), "started": r.get("started"), "age": age,
+                           "outcome": r.get("outcome"), "late": bool(every and age is not None and age > every),
+                           "returned": {"fixed": len(got.get("fixed") or []), "behaviour": len(got.get("behaviour") or []),
+                                        "security": len(got.get("security") or []), "gaps": list(got.get("gaps") or [])}
+                           if r.get("returned") else None})
+    limit = held_limit_hours * 3600
+    past = [w for w in waiting if w["row"] != "stuck" and (w["age"] or 0) > limit]
+    summary = {"stuck": sum(w["row"] == "stuck" for w in waiting), "you": sum(w["row"] == "you" for w in past),
+               "others": sum(w["row"] != "you" for w in past)}
+    return {"summary": summary, "waiting": waiting, "usual": _median([w["age"] for w in waiting if w["age"] is not None]),
+            "limit": held_limit_hours * 3600, "confirmed_days": [{"day": d, "n": count[d]} for d in days],
+            "confirmed_median": _median(list(count.values())), "housekeeping": hk}
 
 
 def _median(xs):
@@ -618,6 +661,18 @@ class WorkSource:
         self.lock = threading.Lock()
         self._built = None
 
+    def housekeeping(self):
+        """v19.5 (K6): bin/housekeep.py's record, <tools_dir>/housekeeping/runs.json, read as it is: no lock taken and
+        nothing made (the monitor writes nothing). -> {runs, every_days}, or {absent} with no record (before v19.4)."""
+        every = int(((getattr(self.config, "housekeeping", None) or {}).get("every_days", 7)))
+        try:
+            path = self.config.at_root(os.path.join(self.config.layout["tools_dir"], "housekeeping", "runs.json"))
+            with open(path, encoding="utf-8") as h:
+                runs = json.load(h)
+        except (AttributeError, KeyError, OSError, ValueError):
+            return {"absent": True, "every_days": every}
+        return {"runs": runs if isinstance(runs, dict) else {}, "every_days": every}
+
     def build(self):
         import board
         now = self.clock()
@@ -647,7 +702,7 @@ class WorkSource:
                    held_limit_hours=(getattr(self.config, "board", None) or {}).get("held_limit_hours", 24),
                    token_weights=mon.get("token_weights"), model_weights=mon.get("model_weights"), resolution=res,
                    change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
-                   upgrades=self.upgrades(), costs_since=since)
+                   upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping())
         doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
         size = len(json.dumps(doc).encode())
         if size > MAX_BYTES:

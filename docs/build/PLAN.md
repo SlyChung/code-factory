@@ -788,7 +788,7 @@ agent's files.
 - [x] K3 · Roadmap by phase.
 - [x] K4 · Design.
 - [x] K5 · Efficiency.
-- [ ] K6 · Health.
+- [x] K6 · Health.
 - [ ] K7 · Lanes, Mail, History.
 - [ ] K8 · Samples.
 - [ ] Release: the CHANGELOG's v19.5 entry, `monitor/README.md`, every suite as kit, a screenshot of each screen, the

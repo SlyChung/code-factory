@@ -271,6 +271,27 @@ class Source(unittest.TestCase):
         self.assertEqual(doc["costs"]["counted"], True)
         self.assertEqual(doc["now"], "2026-11-20T12:00:00+00:00")
 
+    def test_the_source_reads_the_housekeeping_record_and_writes_nothing(self):
+        import tempfile
+        import shutil
+        import work_source
+        root = tempfile.mkdtemp(prefix="work-root-")
+        self.addCleanup(shutil.rmtree, root, True)
+        os.makedirs(os.path.join(root, "tools", "housekeeping"))
+        with open(os.path.join(root, "tools", "housekeeping", "runs.json"), "w") as h:
+            json.dump(Waits.RUNS, h)
+        self.config.layout = {"tools_dir": "tools"}
+        self.config.at_root = lambda rel: os.path.join(root, rel)
+        self.config.housekeeping = {"every_days": 7}
+        src = work_source.WorkSource(self.config, store=None, agents=lambda: AGENTS, clock=lambda: NOW)
+        hk = src.doc()[1]["health"]["housekeeping"]
+        self.assertEqual((hk["read"], hk["every_days"], [r["repository"] for r in hk["rows"]]),
+                         (True, 7, ["crew/gauge", "crew/store"]))
+        self.assertEqual(sorted(os.listdir(os.path.join(root, "tools", "housekeeping"))), ["runs.json"], "no lock, no folder")
+        os.remove(os.path.join(root, "tools", "housekeeping", "runs.json"))
+        src = work_source.WorkSource(self.config, store=None, agents=lambda: AGENTS, clock=lambda: NOW + 60)
+        self.assertEqual(src.doc()[1]["health"]["housekeeping"], {"read": False, "every_days": 7, "rows": []})
+
     def test_no_record_answers_503_and_says_why(self):
         import work_source
         self.config.vault_dir = os.path.join(self.vault, "none")
@@ -423,6 +444,53 @@ class Spend(unittest.TestCase):
         self.assertEqual((s["counted"], s["since"], s["confirmed"]["marks"], s["agents"]), (False, None, [], []))
         s = build(costs=[], costs_since=NOW - DAY)["spend"]
         self.assertEqual((s["counted"], s["since"]), (False, NOW - DAY))
+
+
+
+class Waits(unittest.TestCase):
+    """v19.5 (K6): what Health draws from the record, worked out in the collector: every held or stuck order by how
+    long it has waited, in rows by what it waits on, with the usual wait and the limit; orders confirmed each day for
+    fourteen days; each housekeeping run against housekeeping.every_days."""
+
+    RUNS = {"crew/store": {"trade": "builders", "started": NOW - 9 * DAY, "head": "a" * 40, "deadline": NOW - 9 * DAY + 1200,
+                           "outcome": "returned", "ended": NOW - 9 * DAY + 900,
+                           "returned": {"fixed": ["a stale import"], "behaviour": [], "security": [], "gaps": []}},
+            "crew/gauge": {"trade": "gauges", "started": NOW - 2 * DAY, "head": "b" * 40, "deadline": NOW - 2 * DAY + 1200,
+                           "outcome": "returned", "ended": NOW - 2 * DAY + 600,
+                           "returned": {"fixed": [], "behaviour": ["gauge.py:12 reads the wall clock"], "security": [],
+                                        "gaps": ["gap-9"]}}}
+
+    def setUp(self):
+        self.h = build(housekeeping={"runs": self.RUNS, "every_days": 7})["health"]
+
+    def test_every_held_or_stuck_order_by_its_wait_in_rows_by_what_it_waits_on(self):
+        self.assertEqual([(w["order"], w["row"], w["age"]) for w in self.h["waiting"]], [
+            ("job-5", "you", 5 * H), ("job-6", "run", 30 * H), ("job-8", "vault", 2 * H), ("job-11", "other", 50 * H),
+            ("job-9", "order", 6 * H), ("job-13", "unnamed", 1 * H), ("job-12", "stuck", 4 * H)])
+        self.assertEqual((self.h["usual"], self.h["limit"]), (5 * H, 24 * H))
+
+    def test_the_top_line_counts_stuck_and_held_past_the_limit_on_you_and_on_others(self):
+        self.assertEqual(self.h["summary"], {"stuck": 1, "you": 0, "others": 2})
+        h = build(held_limit_hours=4)["health"]
+        self.assertEqual(h["summary"], {"stuck": 1, "you": 1, "others": 3}, "the stuck order is not counted again as held")
+
+    def test_orders_confirmed_each_day_fourteen_days_with_the_middle_day(self):
+        days = self.h["confirmed_days"]
+        self.assertEqual((len(days), days[0]["day"], days[-1]["day"]), (14, "2026-11-07", "2026-11-20"))
+        self.assertEqual({d["day"]: d["n"] for d in days if d["n"]}, {"2026-11-18": 1})
+        self.assertEqual(self.h["confirmed_median"], 0)
+
+    def test_each_housekeeping_against_every_days(self):
+        rows = {r["repository"]: r for r in self.h["housekeeping"]["rows"]}
+        self.assertEqual((rows["crew/store"]["age"], rows["crew/store"]["late"]), (9 * DAY, True))
+        self.assertEqual((rows["crew/gauge"]["late"], rows["crew/gauge"]["returned"]),
+                         (False, {"fixed": 0, "behaviour": 1, "security": 0, "gaps": ["gap-9"]}))
+        self.assertEqual(self.h["housekeeping"]["every_days"], 7)
+
+    def test_without_a_housekeeping_record_it_says_what_it_waits_for(self):
+        self.assertEqual(build()["health"]["housekeeping"], {"read": False, "every_days": None, "rows": []})
+        self.assertEqual(build(housekeeping={"runs": {}, "every_days": 7})["health"]["housekeeping"],
+                         {"read": True, "every_days": 7, "rows": []})
 
 
 class Sample(unittest.TestCase):

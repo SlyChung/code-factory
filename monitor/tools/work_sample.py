@@ -211,6 +211,16 @@ CHANGE_ORDERS = [{"name": "Board/Changes/co-0.md", "commit": "c0ffee000000", "t"
                  {"name": "Board/Changes/co-1.md", "commit": "c0ffee000001", "t": NOW - 22 * DAY, "from": "design"},
                  {"name": "Board/Changes/co-2.md", "commit": "c0ffee000002", "t": NOW - 4 * DAY, "from": "design"}]
 UPGRADES = [{"version": "v19.4", "day": "2026-11-15"}]
+HOUSEKEEPING = {"every_days": 7, "runs": {      # bin/housekeep.py's record: one late, one that returned a finding
+    "crew/store": {"trade": "builders", "started": NOW - 9 * DAY, "head": "a" * 40, "deadline": NOW - 9 * DAY + 1200,
+                   "outcome": "returned", "ended": NOW - 9 * DAY + 900,
+                   "returned": {"fixed": ["a stale import"], "behaviour": [], "security": [], "gaps": []}},
+    "crew/gauge": {"trade": "gauges", "started": NOW - 2 * DAY, "head": "b" * 40, "deadline": NOW - 2 * DAY + 1200,
+                   "outcome": "returned", "ended": NOW - 2 * DAY + 600,
+                   "returned": {"fixed": [], "behaviour": ["gauge.py:12 reads the wall clock"], "security": [],
+                                "gaps": ["gap-9"]}},
+    "crew/relay": {"trade": "ops", "started": NOW - 1 * DAY, "head": "c" * 40, "deadline": NOW - 1 * DAY + 1200,
+                   "outcome": "stopped", "ended": NOW - 1 * DAY + 1300, "returned": None}}}
 PATH = os.path.join(os.path.dirname(HERE), "samples", "fleet-monitor-work", "sample-work.json")
 
 
@@ -222,7 +232,7 @@ def document():
     rec = record()
     doc = work_source.work(rec, log(), NOW, owners=(OWNER,), vault=VAULT, agents=AGENTS, costs=costs(),
                            resolution=RESOLUTION, change_orders=work_source.change_order_rows(CHANGE_ORDERS, rec.gaps),
-                           upgrades=UPGRADES, costs_since=NOW - 22 * DAY)
+                           upgrades=UPGRADES, costs_since=NOW - 22 * DAY, housekeeping=HOUSEKEEPING)
     doc["now"] = datetime.datetime.fromtimestamp(NOW, datetime.timezone.utc).isoformat(timespec="seconds")
     return doc
 

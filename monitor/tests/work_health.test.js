@@ -1,0 +1,96 @@
+// v19.5 (K6): the top of the Health screen, what needs the owner, from the one work document's `health`
+// (GET /api/work, samples/fleet-monitor-work/sample-work.json), and the mail panel from the Health document
+// (GET /api/health, samples/fleet-monitor-mail-health/sample-mail-health.json).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const S = require("./_samples.js");
+const W = require("../static/work-logic.js");
+
+const doc = () => S.load("fleet-monitor-work", "sample-work.json");
+const H = 3600;
+function mail() {
+  const d = S.load("fleet-monitor-mail-health", "sample-mail-health.json");
+  d.days.forEach((r) => { r.d = "2026-" + r.d; });
+  return d;
+}
+
+test("the top line from the sample record: stuck, held on you past the limit, held on others past it", () => {
+  const t = W.healthView(doc()).top;
+  assert.equal(t.parts.map((p) => p.text).join(" · "), "1 stuck · none held on you past 24h · 2 held on others past 24h");
+  assert.deepEqual(t.parts.map((p) => p.tone), ["stuck", "muted", "other"]);
+  const d = doc();
+  d.health.summary = { stuck: 0, you: 2, others: 0 };
+  assert.deepEqual(W.healthView(d).top.parts.map((p) => [p.text, p.tone]),
+    [["none stuck", "muted"], ["2 held on you past 24h", "you"], ["none held on others past 24h", "muted"]]);
+});
+
+test("waiting now, by age, in rows by what each waits on, with the usual wait and the limit drawn; amber is the owner's", () => {
+  const v = W.healthView(doc()).waiting;
+  assert.equal(v.axis, "waiting, 0 to 48h");
+  assert.deepEqual(v.rows.map((r) => [r.label, r.tone, r.marks.map((m) => m.order)]), [
+    ["On you", "you", ["job-5"]], ["On a run", "other", ["job-6"]], ["On the vault", "other", ["job-8"]],
+    ["On another agent", "other", ["job-11"]], ["On another order", "other", ["job-9"]],
+    ["On nothing it can name", "other", ["job-13"]], ["Stuck", "stuck", ["job-12"]]]);
+  const m = v.rows[0].marks[0];
+  assert.deepEqual([m.x, m.edge, m.label], [5 / 48, false, "job-5 · 5h"]);
+  assert.deepEqual([v.usual.x, v.usual.text, v.limit.x, v.limit.text], [5 / 48, "usual 5h", 24 / 48, "limit 24h"]);
+});
+
+test("an order waiting past the scale is drawn at its edge with its age", () => {
+  const m = W.healthView(doc()).waiting.rows[3].marks[0];
+  assert.deepEqual([m.order, m.x, m.edge, m.label], ["job-11", 1, true, "job-11 · 2d 2h, past the scale"]);
+  const d = doc();
+  d.health.waiting = [];
+  assert.equal(W.healthView(d).waiting.empty, "No order is waiting.");
+});
+
+test("orders confirmed each day, fourteen days, with the middle day; today is drawn fainter", () => {
+  const c = W.healthView(doc()).confirmed;
+  assert.equal(c.days.length, 14);
+  assert.deepEqual(c.days.filter((x) => x.n).map((x) => [x.day, x.n, x.frac]), [["2026-11-18", 1, 1]]);
+  assert.deepEqual(c.days.map((x) => x.today), Array(13).fill(false).concat([true]));
+  assert.deepEqual([c.max, c.median.text, c.median.frac], [1, "middle day 0", 0]);
+});
+
+test("housekeeping: each repository's last run against every_days, and what it returned; older than the limit is red", () => {
+  const k = W.healthView(doc()).housekeeping;
+  assert.equal(k.every, "every 7 days");
+  assert.deepEqual(k.rows.map((r) => [r.repository, r.last, r.tone, r.text]), [
+    ["crew/gauge", "2d ago", "muted", "gauges · returned 1 behaviour finding · gap-9"],
+    ["crew/relay", "1d ago", "muted", "ops · stopped before it returned"],
+    ["crew/store", "9d ago", "stuck", "builders · returned 1 fixed"]]);
+  const d = doc();
+  d.health.housekeeping = { read: false, every_days: null, rows: [] };
+  assert.equal(W.healthView(d).housekeeping.empty, "No housekeeping record yet: the housekeeper writes it from v19.4.");
+  d.health.housekeeping = { read: true, every_days: 7, rows: [] };
+  assert.equal(W.healthView(d).housekeeping.empty, "No housekeeping run yet.");
+});
+
+test("mail: letters this week by kind, letters and words each day, wrong form, unfiled over a day", () => {
+  const m = W.mailView(mail());
+  assert.equal(m.week.text, "this week (2026-10-05 to 2026-10-11)");
+  assert.deepEqual(m.week.kinds.map((k) => [k.kind, k.n]), [["hands", 14], ["decision", 18], ["awareness", 6], ["none", 2]]);
+  assert.equal(m.days.length, 14);
+  assert.deepEqual(m.days.slice(-2).map((x) => [x.day, x.letters, x.words, x.today]), [["2026-10-11", 169, 36344, false],
+    ["2026-10-12", 71, 15800, true]]);
+  assert.deepEqual([m.maxLetters, m.maxWords], [169, 38785]);
+  assert.equal(m.wrongForm, "Letters in the wrong form: not recorded on these days.");
+  assert.equal(m.unfiled, "Unanswered over a day: none · 9 letters in your inbox, the oldest 7 days");
+  const d = mail();
+  d.days.forEach((r) => { r.badFormat = 0; });
+  d.days[d.days.length - 3].badFormat = 2;
+  d.now = "2026-10-12T12:00:00Z";
+  d.stuck = [{ agent: "builders", letter: "a.md", pokes: 2, since: "2026-10-11T06:00:00Z" },
+    { agent: "gauges", letter: "b.md", pokes: 1, since: "2026-10-12T06:00:00Z" }];
+  const n = W.mailView(d);
+  assert.equal(n.wrongForm, "Letters in the wrong form this week: 2");
+  assert.equal(n.unfiled, "Unanswered over a day: 1 · 9 letters in your inbox, the oldest 7 days");
+});
+
+test("a day with no letters draws as zero, not as a gap", () => {
+  const d = mail();
+  d.days = d.days.filter((r) => r.d !== "2026-10-08");
+  const x = W.mailView(d).days.find((r) => r.day === "2026-10-08");
+  assert.deepEqual([x.letters, x.words, x.lettersFrac, x.wordsFrac], [0, 0, 0, 0]);
+  assert.equal(W.mailView({ days: [] }).empty, "No letter recorded yet.");
+});
