@@ -180,6 +180,21 @@ def merge_records(config):
     return out
 
 
+def baseline_path(config):
+    """v19.4 (K4): {repository: the commit the inspector last checked there before the install} (mergeinstall)."""
+    return os.path.join(merges_dir(config), ".baseline.json")
+
+
+def baselines(config):
+    """The install's baselines; {} with none, or one that cannot be read (a merge order then starts from nothing)."""
+    try:
+        with open(baseline_path(config), encoding="utf-8") as h:
+            got = json.load(h)
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in got.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(got, dict) else {}
+
+
 def housekeeping_overdue(config, now):
     """v19.4 (K5): each housekeeping run past housekeeping.minutes, put back (what it changed stashed) and closed, with
     a Health finding for a day. -> [(stem, what)]"""
@@ -198,11 +213,12 @@ def merge_orders(config, rec, now):
     if not stem or stem not in config.agents:
         return []
     out = []
+    base = baselines(config)            # the install's: what the inspector checked before merge orders
     for repo, commit in sorted(merge_records(config).items()):
         mine = sorted((o for o in rec.orders.values() if o.get("kind") == "merge" and o.get("repo") == repo),
                       key=lambda o: floor.number_of(o["id"]) or 0)
         live = [o for o in mine if o["status"] not in ("done", "withdrawn")]
-        last = ([o.get("checked") for o in mine if o["status"] == "done" and o.get("checked")] or [None])[-1]
+        last = ([o.get("checked") for o in mine if o["status"] == "done" and o.get("checked")] or [base.get(repo)])[-1]
         if live:
             o = live[-1]
             if o["status"] == "open" and o.get("commit") != commit:

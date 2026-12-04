@@ -1293,6 +1293,10 @@ def apply_release(argv, ctx, config):
             rec = board.load(config.vault_dir) if plan.get("already") else plan["record"]
             for line in plannerinstall.plan_lines(config, plannerinstall.found_in(config, rec)):
                 print("  " + line)
+        if "v19.4" in releases:              # v19.4 (K4): merges before the install, one merge order a repository
+            import mergeinstall
+            for line in mergeinstall.plan_lines(mergeinstall.found(config)):
+                print("  " + line)
     except (board.Unreadable, board.Refused) as problem:
         lib().refuse(str(problem))
     for stem, steps in new_agents.items():
@@ -1429,6 +1433,13 @@ def apply_release(argv, ctx, config):
             plannerinstall.apply(config, time.time())
         except Exception as problem:
             raise lib().Failed("handing the planner its gaps and first jobs failed (%s: %s); run kit %s again"
+                               % (type(problem).__name__, problem, release))
+    if "v19.4" in releases:                  # v19.4 (K4), as the plan said: the loop's next pass makes the orders
+        try:
+            import mergeinstall
+            mergeinstall.apply(config, mergeinstall.found(config))
+        except Exception as problem:
+            raise lib().Failed("recording the merges before the install failed (%s: %s); run kit %s again"
                                % (type(problem).__name__, problem, release))
     set_release(config, release)
     if os.path.exists(progress_path(config)):
