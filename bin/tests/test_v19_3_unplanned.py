@@ -194,5 +194,39 @@ class DataTool(C.Board):
         self.assertIn("design_tools.unplanned", text)
 
 
+class Escalated(C.Board):
+    """The review of #45 (spec 6): an escalated gap waits on the owner, so it reaches the owner: in the design tool
+    `questions`, and as one Health line until it is settled."""
+    def escalate(self):
+        self.run_board("gap", "add", "1", "goal", "no way back from a bad tick", "--holds", "clock-g1")
+        r = self.run_board("gap", "escalate", "gap-1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_the_design_tool_questions_lists_it(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "factory_mcp"))
+        import design_tools
+        self.assertEqual(design_tools.questions(self.config(), "claude_design").get("escalated", []), [])
+        self.escalate()
+        got = design_tools.questions(self.config(), "claude_design")
+        self.assertEqual([(g["gap"], g["holds"], g["missing"]) for g in got["escalated"]],
+                         [("gap-1", ["clock-g1"], "no way back from a bad tick")])
+        self.assertEqual(got["escalated_total"], 1)
+
+    def test_health_names_it_until_it_is_settled(self):
+        import floor
+        self.escalate()
+        floor.escalated_gaps(self.config(), NOW)
+        got = [f for f in floor.findings(self.config()) if (f.get("cause") or {}).get("kind") == "escalated"]
+        self.assertEqual(len(got), 1)
+        self.assertIn("gap-1", got[0]["what"])
+        self.assertIn("clock-g1", got[0]["what"])
+        r = self.run_board("gap", "close", "gap-1", "--by", "co-%d" % 3)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        floor.escalated_gaps(self.config(), NOW + 60)
+        floor.clear_findings(self.config(), NOW + 60)
+        self.assertEqual([f for f in floor.findings(self.config()) if (f.get("cause") or {}).get("kind") == "escalated"],
+                         [])
+
+
 if __name__ == "__main__":
     unittest.main()

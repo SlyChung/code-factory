@@ -442,6 +442,8 @@ def cause_stands(config, f, now=None):
         return bool((read(config).get("planner") or {}).get("up_since"))
     if kind == "planner repeat":                               # ... and a job filed for twice, still listed
         return ((read(config).get("planner") or {}).get("repeat") or {}).get(c.get("job"), 0) >= 2
+    if kind == "escalated":                                    # ... (spec 6): a gap escalated, still open
+        return c.get("gap") in (read(config).get("escalated") or [])
     if kind == "planner gap":                                  # the review of #45 (spec 3): a gap still open
         return c.get("gap") in (read(config).get("planner_gaps") or {})
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
@@ -636,6 +638,10 @@ def floor_pass(config, now, poke=None):
             pass
         try:
             planner_gaps(config, now)                                 # the review of #45 (spec 3): ... and its gaps
+        except Exception:
+            pass
+        try:
+            escalated_gaps(config, now)                               # ... (spec 6): and the owner's
         except Exception:
             pass
     try:                                                              # the review of #41: a skipped task is never silent
@@ -1247,6 +1253,27 @@ def planner_gaps(config, now):
                        ", ".join(r["holds"]) or "nothing", r["missing"], int((now - seen[k]) // 3600))
             find(config, k, what, now, cause={"kind": "planner gap", "gap": k})
             out.append((k, "the planner's, no job"))
+    return out
+
+
+def escalated_gaps(config, now):
+    """The review of #45 (spec 6): each gap escalated to the owner, one line on Health until it closes; the design tool
+    `questions` lists them too. The kit writes nothing for it."""
+    import unplanned
+    b = _board(config)
+    rec = b.load(config.vault_dir) if b else None
+    if rec is None:
+        return []
+    rows = [r for r in unplanned.gap_rows(rec) if r["who"] == "owner"]
+    with Locked(config) as data:
+        data["escalated"] = [r["gap"] for r in rows]
+    out = []
+    for r in rows:
+        find(config, r["gap"], "%s (%s, holds %s): %s; escalated to the owner: rule on it in a design session (the "
+             "design tool `questions`), and the vault closes it with the change order" % (
+                 r["gap"], r["level"], ", ".join(r["holds"]) or "nothing", r["missing"]),
+             now, cause={"kind": "escalated", "gap": r["gap"]})
+        out.append((r["gap"], "escalated"))
     return out
 
 

@@ -232,9 +232,21 @@ def _short(text, limit=MAX_OPTIONS):
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "\u2026"
 
 
+def _escalated(config):
+    """The open gaps escalated to the owner (`factory board gap escalate`), from the unplanned board; none without a
+    board record."""
+    import board
+    import unplanned as u
+    if not board.exists(config.vault_dir):
+        return []
+    return [{"gap": r["gap"], "level": r["level"], "phase": r["phase"], "kind": r["kind"], "missing": r["missing"],
+             "holds": r["holds"], "since": u.when(r["since"])}
+            for r in u.gap_rows(board.load(config.vault_dir)) if r["who"] == "owner"]
+
+
 def questions(config, name, goal=None, offset=0):
     """Every open question in the vault (of one goal when named) that name has not yet ruled on, PAGE at a time from
-    offset and at most MAX_BYTES; and the provisional decisions name is to confirm."""
+    offset and at most MAX_BYTES; the provisional decisions name is to confirm; and the gaps escalated to the owner."""
     done = ruled(config, name)
     packets = [{"question": q["title"], "goal": q["goal"], "kind": q["kind"], "options": _short(q["options"]),
                 "default": q["default"], "undo": q["undo"], "touches": q["touches"][:5]}
@@ -243,14 +255,17 @@ def questions(config, name, goal=None, offset=0):
     provisional = [{"decision": t, "made": d.get("made")}
                    for t, d in sorted(_decisions(config).items())
                    if d.get("provisional") == "true" and d.get("confirm_by") == name and t not in done["decisions"]]
+    escalated = _escalated(config)                    # the review of #45 (spec 6): the gaps that wait on the owner
     offset = max(0, int(offset or 0))
     out = {"name": name, "total": len(packets), "offset": offset, "provisional_total": len(provisional),
-           "provisional": provisional[:PAGE]}
+           "provisional": provisional[:PAGE], "escalated_total": len(escalated), "escalated": escalated[:PAGE]}
     shown = packets[offset:offset + PAGE]
     narrow = "goal" if goal is None else "offset"
 
     def whole(rows):
         return dict(out, questions=rows, cut={"of": len(packets), "shown": len(rows), "narrow": narrow})
+    while out["escalated"] and _size(whole([])) > MAX_BYTES:
+        out["escalated"].pop()
     while out["provisional"] and _size(whole([])) > MAX_BYTES:
         out["provisional"].pop()
     while shown and _size(whole(shown)) > MAX_BYTES:

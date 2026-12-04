@@ -1147,7 +1147,8 @@ def plan(project: str, goal: str) -> dict:
 def questions(project: str, sender: str, goal: Optional[str] = None, offset: int = 0) -> dict:
     """Every open question in the vault you (sender) have not yet ruled on, of one goal when named, 20 at a time
     (offset pages; total says how many), each as one packet (the question, its options, the vault's default, what it
-    touches, what undoing it costs); and the provisional decisions you are to confirm. At most 4 KB an answer."""
+    touches, what undoing it costs); the provisional decisions you are to confirm; and the gaps escalated to the owner
+    (escalated: what is missing, what it holds), which a ruling settles. At most 4 KB an answer."""
     return _design(project, design_tools.questions, sender, goal=goal, offset=offset)
 
 
