@@ -151,6 +151,16 @@ class TheConsoleWritesNoLetter(RunForm):
         self.assertEqual(len(self.letters()), len(before) + 1)
         self.assertEqual(self.poked, ["builders"])
 
+    def test_the_agent_named_to_notify_still_gets_its_letter_and_is_typed_nothing(self):
+        """The review of #45: with `notify:` a list-working agent, the console wrote it nothing either, though the
+        board carries no result for it. It gets the letter, a mail order on its list; nothing is typed to it."""
+        self.form("run", self.wo, *self.whole(**{"--notify": "inspector"}))
+        [name] = self.queue()
+        import fleetruns
+        printed = fleetruns.deny(self.config(), name[:-3], os.path.join(self.root, "mail", "runs", name), "not now")
+        self.assertEqual(len(self.letters("inspector")), 1, printed)
+        self.assertEqual(self.poked, [])
+
 
 if __name__ == "__main__":
     unittest.main()

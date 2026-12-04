@@ -1023,7 +1023,8 @@ def file_result(config, req_or_sender, verdict, log=None, output=None, ran_by=No
     boarded = form_filed(config, rid)
     import theloop
     for stem in to:
-        if boarded and (config.agents.get(stem) or {}).get("type") in theloop.LIST_TYPES:
+        listed = (config.agents.get(stem) or {}).get("type") in theloop.LIST_TYPES
+        if boarded and listed and stem == to[0]:
             printed.append("no letter to %s: the board carries the result of %s, and the loop tells it"
                            % (stem, shown(rid)))   # the fourth review of #44 (7): K7, no status by mail
             continue
@@ -1040,7 +1041,10 @@ def file_result(config, req_or_sender, verdict, log=None, output=None, ran_by=No
         with open(path, "x", encoding="utf-8") as handle:
             handle.write("\n".join(header) + "\n\n" + "\n".join(lines) + "\n")
         printed.append("letter %s" % path)
-        printed.append(fleetagent.poke(config, stem, None, path))
+        if boarded and listed:      # the review of #45: one named to notify; the letter is a mail order on its list
+            printed.append("%s is typed nothing: the letter is on its list, and the loop tells it" % stem)
+        else:
+            printed.append(fleetagent.poke(config, stem, None, path))
     if failed:
         printed += tell_dependents(config, rid, verdict, set(to), held=held)     # v17.10 (K4)
     return printed
