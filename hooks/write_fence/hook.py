@@ -74,6 +74,7 @@ RULES = {
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
     "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the planner's (v19.3): every other agent is refused it; `factory floor` is the owner's (v18.2)",
     "HANDLED_MOVES": "nothing is created in a handled/ folder but by the move of a letter already in the mail folder, its name kept: a file there is trusted as a letter already judged (the third review of #35)",
+    "HOUSEKEEPER": "a trade's housekeeper writes only inside the repository of its trade's open housekeeping run, before the run's deadline: never a test or a file that sets behaviour by its path (hooks/housekeeping_runs.py), no deletion, no git command but a read, no factory command but a read; no run open, or past its time, it writes nothing; what a linter it runs writes is the housekeeper's charter, the commit-msg hook and the trade's review (v19.4)",
     "WORKER_LANE": "under the vault, the hook input's agent_type decides what a subagent writes: the scribe the vault's pages (its shell the check and the commit of the vault's repository), the mail clerk a new letter signed as the vault and a letter's move to the vault's handled/, any other subagent of the vault nothing (v18.3)",
     "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
     "LETTER_MOVES": "only the vault moves a letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's handled/ (the millwright's: within issues) (the review of #36)",
@@ -97,7 +98,10 @@ READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"
                      ["check", "vault"])
 READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in the hook input's agent_type
                        # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
-                       "spec-reader", "diff-reader", "task-drafter", "code-scout", "order-writer")
+                       "spec-reader", "diff-reader", "task-drafter", "code-scout", "order-writer",
+                       "log-reader")                           # v19.4 (K5): a trade's, reading one long output
+# v19.4 (K5): the git a housekeeper may run, each reading only
+HOUSEKEEPER_GIT = ("status", "diff", "log", "show", "ls-files", "grep", "blame", "rev-parse", "describe", "shortlog")
 VAULT_WORKERS = ("scribe", "mail-clerk")                       # v18.3 (K2): the vault's two writing subagents
 WITHDRAWN = "withdrawn"      # v16.8 (K6): <runs>/withdrawn/, a requester's own waiting requests, withdrawn
 
@@ -559,6 +563,7 @@ class Fence:
         tool = payload.get("tool_name")
         inp = payload.get("tool_input")
         self.judge_read_only_subagent(payload.get("agent_type"), tool, inp)
+        self.judge_housekeeper(payload.get("agent_type"), tool, inp)
         self.judge_vault_worker(payload.get("agent_type"), payload.get("agent_id"), tool, inp)
         if tool in WRITERS:
             if not isinstance(inp, dict):
@@ -709,6 +714,70 @@ class Fence:
         if unresolved:
             raise Refusal("WORKER_LANE", "the command writes where the fence cannot read; lane missed: `mv` of a letter "
                           "to the vault's handled/")
+
+    @staticmethod
+    def git_verb(args):
+        """git's subcommand, past its own options (-C <dir>, -c <k=v>, ...); None with none."""
+        i = 0
+        while i < len(args) and args[i].startswith("-"):
+            i += 2 if args[i] in GIT_OPTIONS_WITH_VALUES else 1
+        return args[i] if i < len(args) else None
+
+    def judge_housekeeper(self, sub, tool, inp):
+        """v19.4 (K5): a trade's housekeeper, named by the hook input's agent_type, writes inside the repository of its
+        trade's open run (hooks/housekeeping_runs.py), before the run's deadline: never a path housekeeping never
+        changes, no deletion, git and `factory` only to read. Then it is judged as its trade, as any subagent is. A run
+        the fence cannot read refuses (fails closed)."""
+        if sub != "housekeeper" or getattr(self, "kind", None) != "trade":
+            return
+        if tool not in WRITERS and tool != "Bash":
+            return
+        if tool == "Bash" and (not isinstance(inp, dict) or not isinstance(inp.get("command"), str)):
+            raise Refusal("FAIL_CLOSED", "a Bash call carries no command text")
+        import housekeeping_runs
+        try:
+            run = housekeeping_runs.open_run(self.config, self.agent)
+        except ValueError as problem:
+            raise Refusal("HOUSEKEEPER", "%s; lane missed: none until the record is whole" % problem)
+        if tool == "Bash":
+            scan, writes, unresolved = self.scan_writes(inp)
+            for c in scan.commands:
+                if c.name == "git":
+                    verb = self.git_verb(list(c.args))
+                    if verb is not None and verb not in HOUSEKEEPER_GIT:
+                        raise Refusal("HOUSEKEEPER", "`git %s` is not the housekeeper's: it never commits or changes "
+                                      "history; lane missed: git to read (%s), and it returns what it changed to its "
+                                      "trade, which commits" % (verb, ", ".join(HOUSEKEEPER_GIT)))
+                if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY:
+                    raise Refusal("HOUSEKEEPER", "`factory %s` is not the housekeeper's; lane missed: none, it returns "
+                                  "to its trade, which records the run" % " ".join(c.args[:2]))
+            if unresolved:
+                raise Refusal("HOUSEKEEPER", "the command writes where the fence cannot read; lane missed: a write it "
+                              "names, inside the run's repository")
+            targets = [(a.path, a.operation) for a in writes]
+        else:
+            path = inp.get(WRITERS[tool]) if isinstance(inp, dict) else None
+            targets = [(path, "write")]
+        if not targets:
+            return
+        if run is None:
+            raise Refusal("HOUSEKEEPER", "%s has no housekeeping run open; lane missed: none, it writes only during the "
+                          "run `factory housekeep start` names" % self.agent)
+        repo, deadline = run
+        if (self.now if self.now is not None else time.time()) > deadline:
+            raise Refusal("HOUSEKEEPER", "the housekeeping run in %s is past housekeeping.minutes; lane missed: none, "
+                          "return what you changed to your trade now" % repo)
+        for raw, op in targets:
+            real = self.resolve(raw)[1]
+            if not self.under(real, repo) or self.under(real, os.path.join(repo, ".git")):
+                raise Refusal("HOUSEKEEPER", "%s is outside the housekeeping run's repository; lane missed: inside %s, "
+                              "one repository a run" % (real, repo))
+            if op == "delete":
+                raise Refusal("HOUSEKEEPER", "%s: the housekeeper deletes nothing; lane missed: return it as a finding"
+                              % real)
+            if housekeeping_runs.never_changed(os.path.relpath(real, repo)):
+                raise Refusal("HOUSEKEEPER", "%s is a test or a file that sets behaviour by its path, never "
+                              "housekeeping's; lane missed: return it as a finding" % real)
 
     def judge_read_only_subagent(self, sub, tool, inp):
         """v17.6 (K1, K2): a read-only subagent writes nothing. The hook input names it (`agent_type`, inside a subagent);

@@ -419,7 +419,7 @@ def cause_stands(config, f, now=None):
             return True                                        # nothing to look at: it stands, as before
         return os.path.exists(os.path.join(config.correspondence, legacy_orchestrator(config), f["letter"]))
     kind = c.get("kind")
-    if kind == "budget":                                       # the review of #45 (planner 14): shown for a day
+    if kind in ("budget", "housekeeping"):                     # the review of #45 (planner 14); v19.4 (K5): a day
         return (time.time() if now is None else now) < float(c.get("until") or 0)
     if kind == "order":                                        # an order still at the stage it was found at
         o = orders(config).get(c["order"])

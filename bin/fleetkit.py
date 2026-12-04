@@ -503,6 +503,18 @@ def trigger_text(config, template, repos):
         .replace("@RECORDS@", records)
 
 
+def commit_msg_text(config, template, repos):
+    """v19.4 (K5): the commit-msg hook, filled in: each crew repository's marker name, and the folder the markers are
+    in (housekeep.open_dir)."""
+    import housekeep
+    markers = housekeep.open_dir(config)
+    if not PLAIN_PATH.match(markers):
+        lib().refuse("the housekeeping folder %r cannot be written into the commit-msg hook (letters, digits and "
+                     "_ . / - only)" % markers)
+    cases = "\n".join("  %s) key=%s ;;" % (repo, record_name(repo)) for repo, _ in repos)
+    return template.replace("@SLUG@", config.slug).replace("@CASES@", cases).replace("@OPEN@", markers)
+
+
 def record_name(repo):
     """v19.4 (K4): a repository's record file in the merges folder: its path with each / as ~, which no path the
     trigger carries has (PLAIN_PATH), so two repositories never share one."""
@@ -1172,8 +1184,11 @@ def apply_release(argv, ctx, config):
     repos = crew_repositories(config) if template is not None else []
     check_repositories(config, repos)
     trigger = trigger_text(config, template.decode("utf-8"), repos) if template is not None else None
-    trigger_due = trigger is not None and any(installed_text(os.path.join(trigger_dir(config), n)) != trigger
-                                              for n in ("post-commit", "post-merge"))
+    hook_files = {n: trigger for n in ("post-commit", "post-merge")} if trigger is not None else {}
+    commit_msg = hooks.get("merge_trigger/commit-msg.sh.in", (None,))[0]      # v19.4 (K5): housekeeping's limits
+    if trigger is not None and commit_msg is not None:
+        hook_files["commit-msg"] = commit_msg_text(config, commit_msg.decode("utf-8"), repos)
+    trigger_due = any(installed_text(os.path.join(trigger_dir(config), n)) != text for n, text in hook_files.items())
 
     # 3. the plan
     print("kit %s (%s) at %s" % (release, ctx.commit, KIT))
@@ -1329,10 +1344,12 @@ def apply_release(argv, ctx, config):
         if trigger_due:
             sudo_folder(os.path.dirname(trigger_dir(config)))
             sudo_folder(trigger_dir(config))
-            for name in ("post-commit", "post-merge"):
-                sudo_install(trigger, os.path.join(trigger_dir(config), name), "0755")
+            for name, text in hook_files.items():
+                sudo_install(text, os.path.join(trigger_dir(config), name), "0755")
+        import housekeep
         import theloop
         os.makedirs(theloop.merges_dir(config), exist_ok=True)    # v19.4 (K4): the owner's, where each merge is recorded
+        os.makedirs(housekeep.open_dir(config), exist_ok=True)    # v19.4 (K5): where a housekeeping run's marker is
         failed = set_hooks_paths(config, repos)
         if failed:
             raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))

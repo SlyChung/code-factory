@@ -229,6 +229,15 @@ DEFAULTS = {
     },
     # v19.3 (K1): the planner's models by job (a spec job; a task's orders and a stuck order) and how close spec
     # commits must fall to make one job
+    # v19.4 (K5): a trade's housekeeper tidies one repository a housekeeping, each at most once in every_days, and is
+    # put back past minutes; a trade hands its log-reader any output over trade.log_lines lines
+    "housekeeping": {
+        "every_days": 7,
+        "minutes": 20,
+    },
+    "trade": {
+        "log_lines": 200,
+    },
     "planner": {
         "spec_model": "opus",
         "orders_model": "sonnet",
@@ -292,7 +301,8 @@ FRESH_RANGES = {"idle_minutes": (1, 1440), "threshold": (1000, 1000000), "note_w
 # v15 (K6): a trade's subagents (agents/trade/<name>.md) and the models agents.<stem>.subagent_models may name.
 # v17.6 (K1, K2): the subagents of each type: the trade's scout, the vault's two readers, the inspector's scout (the
 # trade's file); a type not listed has none, and subagent_models is refused for it
-SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage", "scout"),
+SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage", "scout",
+                               "housekeeper", "log-reader"),          # v19.4 (K5)
                      "vault": ("reader", "scribe", "mail-clerk"),     # v19.3 (K5): second-reader is the planner's
                      # v19.3 (K5): the planner's readers and drafters; its own session holds the plan
                      "planner": ("spec-reader", "second-reader", "diff-reader", "task-drafter", "code-scout",
@@ -644,6 +654,12 @@ class Config:
             self.idle_compaction_types[kind] = self.idle_compaction_table(table, "idle_compaction.%s" % kind)
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
+        self.housekeeping = self.section(data, "housekeeping")     # v19.4 (K5)
+        self.trade = self.section(data, "trade")
+        for where, key in (("housekeeping", "every_days"), ("housekeeping", "minutes"), ("trade", "log_lines")):
+            v = getattr(self, where).get(key)
+            if type(v) is not int or v <= 0:
+                raise ConfigError("%s: %s.%s is a whole number above 0" % (self.path, where, key))
         self.board = self.section(data, "board")             # v19.1 (K3)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
                     "clear_owed_minutes", "stopped_minutes", "text_words"):

@@ -2533,10 +2533,64 @@ def v19_4_verdict_hint():
            "exit %s; %s" % (got, err))
 
 
+def v19_4_housekeeper():
+    """v19.4 (K5): a trade's housekeeper writes inside the repository of its trade's open run (`factory housekeep
+    start`), before the run's deadline, never a test or a file that sets behaviour by its path, deletes nothing, and
+    never commits or changes history; with no run open, or past its time, it writes nothing. The log-reader writes
+    nothing."""
+    import json as _json
+    sub = dict(agent_id="sa9")
+    hk = dict(agent_type="housekeeper", **sub)
+    record_rel = "_tools/housekeeping/runs.json"
+
+    def run(deadline, trade="builders", outcome="open"):
+        touch(record_rel, _json.dumps({P("builders/alpha"): {"trade": trade, "outcome": outcome, "deadline": deadline,
+                                                             "started": time.time() - 60}}))
+    touch("builders/alpha/README.md", "# a\n")
+    touch("builders/alpha/old.md", "old\n")
+    touch("builders/beta/README.md", "# b\n")
+    run(time.time() + 3600)
+    W("v19.4 the housekeeper tidies its run's repository", "builders", P("builders/alpha/README.md"), 0, **hk)
+    expect("v19.4 and edits there [builders housekeeper Edit]", "builders", "Edit",
+           {"file_path": P("builders/alpha/README.md"), "old_string": "a", "new_string": "A"}, 0, **hk)
+    B("v19.4 a formatter's redirect there", "builders", "echo x > %s" % P("builders/alpha/notes.md"), 0, **hk)
+    B("v19.4 it reads git", "builders", "git -C %s status --porcelain" % P("builders/alpha"), 0, **hk)
+    B("v19.4 and the board", "builders", "factory board jobs builders", 0, **hk)
+    for rel in ("builders/alpha/tests/test_app.py", "builders/alpha/test_app.py", "builders/alpha/app.spec.js",
+                "builders/alpha/requirements.txt", "builders/alpha/package.json", "builders/alpha/.github/workflows/ci.yml"):
+        W("v19.4 never a test or what sets behaviour: %s" % rel, "builders", P(rel), 2, "HOUSEKEEPER", **hk)
+    B("v19.4 nor by Bash", "builders", "echo x >> %s" % P("builders/alpha/tests/test_app.py"), 2, "HOUSEKEEPER", **hk)
+    W("v19.4 never another repository of its trade's", "builders", P("builders/beta/README.md"), 2, "HOUSEKEEPER", **hk)
+    W("v19.4 nor its trade's other folder", "builders", P("site/notes.md"), 2, "HOUSEKEEPER", **hk)
+    B("v19.4 it deletes nothing", "builders", "rm %s" % P("builders/alpha/old.md"), 2, "HOUSEKEEPER", **hk)
+    for cmd in ("git -C %s commit -am tidy" % P("builders/alpha"), "git -C %s push" % P("builders/alpha"),
+                "git -C %s reset --hard" % P("builders/alpha"), "git -C %s stash" % P("builders/alpha"),
+                "git -C %s checkout -- README.md" % P("builders/alpha")):
+        B("v19.4 it never commits or changes history: %s" % cmd.split()[3], "builders", cmd, 2, "HOUSEKEEPER", **hk)
+    B("v19.4 it runs no factory command that writes", "builders", "factory housekeep done", 2, "HOUSEKEEPER", **hk)
+    run(time.time() - 1)
+    W("v19.4 past its time it writes nothing", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
+    run(time.time() + 3600, outcome="returned")
+    W("v19.4 with no run open it writes nothing", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
+    run(time.time() + 3600, trade="readers")
+    W("v19.4 nor in another trade's run", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
+    touch(record_rel, "{not json")
+    W("v19.4 a record it cannot read: refused", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
+    os.remove(P(record_rel))
+    W("v19.4 no record at all: refused", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
+    W("v19.4 the trade itself is not held to it", "builders", P("builders/alpha/README.md"), 0)
+    W("v19.4 the log-reader writes nothing", "builders", P("builders/alpha/notes.md"), 2, "SUBAGENT_WRITES",
+      agent_type="log-reader", **sub)
+    B("v19.4 nor by Bash (log-reader)", "builders", "echo x > %s" % P("builders/alpha/notes.md"), 2, "SUBAGENT_WRITES",
+      agent_type="log-reader", **sub)
+    B("v19.4 it reads a log", "builders", "grep -n FAIL %s" % P("builders/alpha/README.md"), 0, agent_type="log-reader",
+      **sub)
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)

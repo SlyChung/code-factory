@@ -1,0 +1,50 @@
+#!/bin/sh
+# The code factory's housekeeping check for @SLUG@ (v19.4, K5). `factory apply` fills this in and installs it root-owned
+# as commit-msg beside the merge trigger, in the folder that is core.hooksPath of every repository in a trade's crew.
+# A housekeeping commit (its message starts "housekeeping"), and any commit while a housekeeping run is open in the
+# repository (`factory housekeep start` left its marker), is refused when it stages a test or a file that sets
+# behaviour by its path (a manifest, a lockfile, the CI's), when the run is past housekeeping.minutes, or, during a
+# run, when its message does not say it is housekeeping. It decides on paths only: what a change does inside a file
+# it may change is the housekeeper's charter. A commit that is neither goes as before. Housekeeping fails closed.
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0
+case "$common" in */.git) repo=${common%/.git} ;; *) exit 0 ;; esac
+case "$repo" in
+@CASES@
+  *) exit 0 ;;
+esac
+marker="@OPEN@/$key"
+first=$(sed -e '/^#/d' -e '/^[[:space:]]*$/d' "$1" 2>/dev/null | head -n 1)
+case "$first" in [Hh]ousekeeping*) said=1 ;; *) said= ;; esac
+[ -e "$marker" ] || [ -n "$said" ] || exit 0
+
+refuse() {
+  echo "factory: refused, a housekeeping commit: $1" >&2
+  exit 1
+}
+
+if [ -e "$marker" ]; then
+  [ -n "$said" ] || refuse "a housekeeping run is open in $repo; its commit's message starts \"housekeeping\" (factory housekeep done closes the run)"
+  deadline=$(head -n 1 "$marker" 2>/dev/null)
+  case "$deadline" in ""|*[!0-9]*) refuse "the run's record in $marker cannot be read" ;; esac
+  now=$(date +%s) || refuse "the time cannot be read"
+  [ "$now" -le "$deadline" ] || refuse "the run is past housekeeping.minutes; what it changed is put back, not committed"
+fi
+
+staged=$(git diff --cached --name-only 2>/dev/null) || refuse "the staged files cannot be read"
+bad=
+set -f
+IFS='
+'
+for path in $staged; do
+  case "$path" in
+    \"*) bad="$bad $path" ;;                       # a name git quotes: refused, not guessed at
+    test/*|tests/*|spec/*|__tests__/*|*/test/*|*/tests/*|*/spec/*|*/__tests__/*) bad="$bad $path" ;;
+    test_*|*/test_*|*_test.*|*.test.*|*.spec.*|conftest.py|*/conftest.py) bad="$bad $path" ;;
+    .github/*|.gitlab-ci.yml|Dockerfile*|*/Dockerfile*|Makefile|*/Makefile) bad="$bad $path" ;;
+    requirements*.txt|*/requirements*.txt|setup.py|setup.cfg|pyproject.toml|Pipfile*|*.lock|*/*.lock) bad="$bad $path" ;;
+    package.json|*/package.json|package-lock.json|*/package-lock.json|pnpm-lock.yaml|*/pnpm-lock.yaml) bad="$bad $path" ;;
+    go.mod|go.sum|Cargo.toml|*/Cargo.toml|Gemfile*|*/pyproject.toml|*/setup.py|*/setup.cfg) bad="$bad $path" ;;
+  esac
+done
+[ -z "$bad" ] || refuse "it touches what housekeeping never changes (a test, or a file that sets behaviour):$bad"
+exit 0

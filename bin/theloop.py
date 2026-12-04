@@ -180,6 +180,13 @@ def merge_records(config):
     return out
 
 
+def housekeeping_overdue(config, now):
+    """v19.4 (K5): each housekeeping run past housekeeping.minutes, put back (what it changed stashed) and closed, with
+    a Health finding for a day. -> [(stem, what)]"""
+    import housekeep
+    return [(trade, "housekeeping in %s past its time: put back" % repo) for repo, trade in housekeep.overdue(config, now)]
+
+
 def merge_orders(config, rec, now):
     """v19.4 (K4): each crew repository whose newest commit the inspector has not checked is one merge order on its
     list, as a mail order is made: one for each repository, naming that commit and the one it last checked there
@@ -823,6 +830,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     out.extend(question_orders(config, rec, now))
     out.extend(gap_orders(config, rec, now))
     out.extend(merge_orders(config, rec, now))
+    out.extend(housekeeping_overdue(config, now))
     out.extend(vault_orders(config, rec, now, first))
     for e in log:                                 # idle, in the log's order: a later pick or form ends it
         stem = e.get("id") if e.get("what") == "idle" else e.get("who")
