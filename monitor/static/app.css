@@ -1565,3 +1565,30 @@ a.aw:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 #view-roadmap .rm-sv { font-family: var(--font-mono); font-size: 13px; }
 @media (max-width: 720px) { #view-roadmap .rm-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #view-roadmap .rm-cost.tone-you { color: var(--wait); font-weight: 600; }
+
+/* ---------------------------------------------------------------- the Design screen from the record (v19.5) */
+#view-design .dz-big.tone-moving { color: var(--good); } #view-design .dz-big.tone-you { color: var(--wait); }
+#view-design .dz-series { max-width: 760px; }
+#view-design .dz-splot { display: flex; gap: 8px; height: 170px; }
+#view-design .dz-sy { position: relative; width: 64px; flex: none; font-family: var(--font-mono); font-size: 12px; color: var(--muted); border-right: 1px solid var(--line2); margin-bottom: 22px; }
+#view-design .dz-sy-t { position: absolute; top: -6px; right: 6px; }
+#view-design .dz-sy-b { position: absolute; bottom: -6px; right: 6px; }
+#view-design .dz-sy-n { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); font-family: var(--font-sans); text-align: right; }
+#view-design .dz-scols { flex: 1 1 auto; display: flex; gap: 3px; min-width: 0; }
+#view-design .dz-scol { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; }
+#view-design .dz-sarea { position: relative; flex: 1 1 auto; display: flex; align-items: flex-end; border-bottom: 1px solid var(--line2); }
+#view-design .dz-sbar { display: block; width: 100%; background: var(--off); }
+#view-design .dz-sv { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-family: var(--font-mono); font-size: 11px; color: var(--fg); }
+#view-design .dz-scol.mark .dz-sarea { border-left: 2px dashed var(--good); }
+#view-design .dz-sd { height: 22px; padding-top: 4px; text-align: center; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+#view-design .dz-scol.mark .dz-sd { color: var(--good); font-weight: 700; }
+#view-design .dz-sx { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+#view-design .dz-marks { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; }
+#view-design .dz-mk { font-family: var(--font-mono); color: var(--good); }
+#view-design .dz-kc { min-width: 160px; }
+#view-design .dz-kt-bar { display: inline-block; width: 110px; height: 10px; margin-right: 8px; background: var(--row2); vertical-align: -1px; }
+#view-design .dz-kb { display: block; height: 100%; }
+#view-design .dz-kb.plan { background: repeating-linear-gradient(135deg, var(--off) 0 3px, transparent 3px 6px); }
+#view-design .dz-kb.build { background: var(--off); }
+#view-design .dz-who.tone-you { color: var(--wait); font-weight: 600; }
+#view-design .dz-open li.tone-you { border-left: 3px solid var(--wait); padding-left: 8px; }

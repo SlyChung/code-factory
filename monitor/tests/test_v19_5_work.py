@@ -333,6 +333,46 @@ if __name__ == "__main__":
     unittest.main()
 
 
+
+class Design(unittest.TestCase):
+    """v19.5 (K4): the Design screen's figures, worked out once in the collector: open gaps over fourteen days with a
+    mark at each change order, the open gaps by level and holder, and each open question with the orders it holds."""
+
+    def setUp(self):
+        import work_source
+        self.d = build(change_orders=work_source.change_order_rows(WS.CHANGE_ORDERS, WS.record().gaps))["design"]
+
+    def test_open_gaps_over_fourteen_days_each_day_s_end_today_at_now(self):
+        s = self.d["open_series"]
+        self.assertEqual([r["day"] for r in s][0], "2026-11-07")
+        self.assertEqual([r["day"] for r in s][-1], "2026-11-20")
+        self.assertEqual([r["open"] for r in s], [0] * 9 + [1, 2, 3, 5, 6])
+
+    def test_a_mark_at_each_change_to_the_spec_within_the_fourteen_days(self):
+        self.assertEqual(self.d["marks"], [{"day": "2026-11-16", "name": "co-2.md", "closed": 0, "opened": 6}])
+
+    def test_open_gaps_by_level_and_by_who_has_them(self):
+        self.assertEqual(self.d["by_level"], {"scope": {"owner": 0, "vault": 1, "planner": 0},
+                                              "goal": {"owner": 0, "vault": 2, "planner": 0},
+                                              "task": {"owner": 2, "vault": 0, "planner": 0},
+                                              "order": {"owner": 0, "vault": 0, "planner": 1}})
+
+    def test_each_open_question_with_the_orders_it_holds_and_who_has_it(self):
+        q = {r["id"]: r for r in self.d["questions"]}
+        self.assertEqual(sorted(q), ["q-1", "q-2", "q-3"], "an answered question is not open")
+        self.assertEqual((q["q-1"]["holder"], q["q-1"]["to"], q["q-1"]["holds"], q["q-1"]["age"]),
+                         ("you", "owner", ["job-5"], 5 * H))
+        self.assertEqual((q["q-2"]["holder"], q["q-3"]["holder"], q["q-3"]["holds"]), ("vault", "other", ["job-11"]))
+        self.assertEqual(q["q-1"]["text"], "Which clock does the store read: the tick clock or the wall clock?")
+        self.assertEqual([r["id"] for r in self.d["questions"]], ["q-3", "q-1", "q-2"], "the oldest first")
+
+    def test_a_question_whose_order_is_done_holds_nothing(self):
+        rec = WS.record()
+        rec.orders["job-5"] = dict(rec.orders["job-5"], status="done")
+        q = {r["id"]: r for r in build(rec=rec)["design"]["questions"]}
+        self.assertEqual(q["q-1"]["holds"], [])
+
+
 class Sample(unittest.TestCase):
     """The committed sample (the dev server's /api/work and the node tests' payload) is what tools/work_sample.py writes."""
 

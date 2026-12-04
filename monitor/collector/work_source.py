@@ -383,7 +383,57 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "resolution": {"open": list((resolution or ([], []))[0]), "closed": len((resolution or ([], []))[1]),
                            "read": resolution is not None},
             "change_orders": list(change_orders or []), "upgrades": list(upgrades or []),
-            "costs": {"counted": bool(costs), "since": costs_since}}
+            "costs": {"counted": bool(costs), "since": costs_since},
+            "design": design_doc(rec, log, now, owners, vault, change_orders)}
+
+
+DESIGN_DAYS = 14
+
+
+def _utc_day(t):
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d")
+
+
+def design_doc(rec, log, now, owners, vault, change_orders):
+    """v19.5 (K4): the Design screen's figures. open_series: the gaps open at each of the last fourteen days' end
+    (today's at now); marks: each change order applied in those days, with the gaps it closed and opened; by_level:
+    the open gaps by level and by who has them; questions: each open question, the oldest first, with the orders it
+    still holds and who has it."""
+    import board
+    import unplanned
+    today = _day_start(_utc_day(now))
+    days = [today - (DESIGN_DAYS - 1 - i) * 86400.0 for i in range(DESIGN_DAYS)]
+    series = []
+    for start in days:
+        at = min(start + 86400.0, now)
+        series.append({"day": _utc_day(start), "open": sum(
+            1 for g in rec.gaps.values() if (g.get("opened") or 0) <= at and not ((g.get("closed") or 0) and g["closed"] <= at))})
+    marks = [{"day": _utc_day(c["t"]), "name": os.path.basename(c.get("name") or ""), "closed": c.get("closed", 0),
+              "opened": c.get("opened", 0)}
+             for c in sorted(change_orders or [], key=lambda c: c.get("t") or 0) if (c.get("t") or 0) >= days[0]]
+    added = unplanned._added(log)
+    by_level = {lv: {"owner": 0, "vault": 0, "planner": 0} for lv in ("scope", "goal", "task", "order")}
+    for g in rec.gaps.values():
+        if not g.get("closed") and g.get("level") in by_level:
+            by_level[g["level"]][unplanned.holder(g, added)[0]] += 1
+    holding = {}
+    for oid, o in rec.orders.items():
+        if o.get("status") in ("done", "withdrawn"):
+            continue
+        for k, i in board.unresolved(rec, o):
+            if k == "question":
+                holding.setdefault(i, []).append(oid)
+    questions = []
+    for qid, q in rec.questions.items():
+        if q.get("answer") is not None:
+            continue
+        to = q.get("to")
+        holder = "you" if to in owners else "vault" if vault and to == vault else "other"
+        questions.append({"id": qid, "to": to, "by": q.get("by"), "holder": holder, "text": _cut(q.get("asked")),
+                          "since": q.get("at"), "age": (now - q["at"]) if q.get("at") else None,
+                          "holds": sorted(holding.get(qid, []), key=_n), "letter": q.get("letter")})
+    questions.sort(key=lambda r: (r["since"] or now, _n(r["id"])))
+    return {"open_series": series, "marks": marks, "by_level": by_level, "questions": questions}
 
 
 def _by_kind(gaps, opened_at):

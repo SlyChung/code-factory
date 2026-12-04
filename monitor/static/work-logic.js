@@ -278,13 +278,82 @@
     return out;
   }
 
+  // ---------------------------------------------------------------- the Design screen (K4)
+  function per(x) { return x === null || x === undefined ? "—" : x.toFixed(2); }
+  function base(path) { return String(path || "").split("/").pop(); }
+  function utcDay(t) { return new Date(t * 1000).toISOString().slice(0, 10); }
+
+  function designView(w) {
+    var phases = (w.phases || []);
+    var open = openPhase(w);
+    var done = phases.filter(function (p) { return p.state === "finished"; });
+    var last = done.length ? done[done.length - 1] : null;
+    var now = open || last;
+    var headline;
+    if (!now) headline = { text: "No phase yet: nothing is built against the spec.", tone: "muted" };
+    else {
+      var a = now.gaps.build_per_requirement;
+      var head = per(a) + " gaps found in build per requirement in phase " + now.number;
+      var prev = open ? last : (done.length > 1 ? done[done.length - 2] : null);
+      if (!prev || prev.gaps.build_per_requirement === null || a === null) {
+        headline = { text: head + "; no finished phase to set it against", tone: "muted" };
+      } else {
+        var b = prev.gaps.build_per_requirement;
+        headline = { text: head + ", against " + per(b) + " in phase " + prev.number + ": " + (a < b ? "fewer" : a > b ? "more" : "the same"),
+          tone: a < b ? "moving" : a > b ? "you" : "muted" };
+      }
+    }
+    var table = {
+      head: ["Phase", "Requirements", "Gaps the planner found", "Gaps found in build", "In build per requirement",
+        "Resolved by the vault", "Came to you"],
+      rows: phases.filter(function (p) { return p.state === "finished" || p.state === "open"; }).map(function (p) {
+        var g = p.gaps;
+        return { phase: p.number, state: p.state, cells: [p.number, String(p.requirements), String(g.found_planning),
+          String(g.found_build), per(g.build_per_requirement), String(g.resolved_by_vault), String(g.to_owner)] };
+      })
+    };
+    var d = w.design || { open_series: [], marks: [], by_level: {}, questions: [] };
+    var totals = { owner: 0, vault: 0, planner: 0 };
+    var small = { rows: LEVELS.map(function (lv) {
+      var c = (d.by_level || {})[lv] || { owner: 0, vault: 0, planner: 0 };
+      totals.owner += c.owner; totals.vault += c.vault; totals.planner += c.planner;
+      return { level: lv, owner: c.owner, vault: c.vault, planner: c.planner };
+    }), totals: totals };
+    var max = 0;
+    (d.open_series || []).forEach(function (r) { if (r.open > max) max = r.open; });
+    var series = { axis: "open gaps", unit: "gaps", max: max,
+      days: (d.open_series || []).map(function (r) { return { day: r.day, open: r.open, frac: max ? r.open / max : 0 }; }),
+      marks: (d.marks || []).map(function (m) {
+        return { day: m.day, text: m.name + ": closed " + plural(m.closed, "gap") + ", opened " + m.opened };
+      }),
+      empty: max ? null : "No gap was open in the last fourteen days." };
+    var kinds = { phase: now ? now.number : null, rows: now ? Object.keys(now.gaps.by_kind).sort().map(function (k) {
+      return { kind: k, planning: now.gaps.by_kind[k].planning, build: now.gaps.by_kind[k].build };
+    }) : [] };
+    var r = w.resolution || { open: [], read: false };
+    var resolution = { lines: (r.open || []).map(function (l) { return String(l).replace(/^- /, ""); }),
+      empty: !r.read ? "The resolution doc was not read: no vault is named, or it is not there yet."
+        : (r.open || []).length ? null : "Nothing to review: the vault has settled nothing that waits for a design session." };
+    var questions = (d.questions || []).map(function (q) {
+      return { id: q.id, text: q.text, age: dur(q.age), holds: q.holds.length ? q.holds.join(", ") : "no order",
+        who: q.holder === "you" ? "you" : q.holder === "vault" ? "the vault (" + q.to + ")" : (q.to || "someone not named"),
+        tone: q.holder === "you" ? "you" : "other", letter: q.letter || null };
+    });
+    var cos = (w.change_orders || []).slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); }).map(function (c) {
+      return { name: base(c.name), text: base(c.name) + " · from " + (c.from || "design") + " · " + (c.t ? utcDay(c.t) : "day not recorded") +
+        " · closed " + plural(c.closed || 0, "gap") + " · opened " + (c.opened || 0) };
+    });
+    return { headline: headline, phases: table, unplanned: small, series: series, kinds: kinds, resolution: resolution,
+      questions: questions, changeOrders: cos, changeOrdersEmpty: cos.length ? null : "No change order applied yet." };
+  }
+
   // A view key from a hash part or a remembered choice; By goal by default
   function viewKey(k) { return VIEWS.some(function (v) { return v.key === k; }) ? k : "goal"; }
 
   var api = { VIEWS: VIEWS, STATUS: STATUS, LEVELS: LEVELS, dur: dur, plural: plural, holdBox: holdBox, openPhase: openPhase,
     phaseLine: phaseLine, segments: segments, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
-    phaseSpine: phaseSpine };
+    phaseSpine: phaseSpine, designView: designView };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;
 })();
