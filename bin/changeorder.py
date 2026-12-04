@@ -503,6 +503,17 @@ def message(order, rel, result):
                      + (["Gap: %s" % ", ".join(result["gaps"])] if result.get("gaps") else []))
 
 
+def put(path, data):
+    """A page's bytes, written beside it and moved into place (os.replace): a reader, or a kill, sees the old page or
+    the new one, never part of one. A temporary file a kill leaves is named .<page>.changeorder and is never a page."""
+    tmp = os.path.join(os.path.dirname(path), "." + os.path.basename(path) + ".changeorder")
+    with open(tmp, "wb") as h:
+        h.write(data)
+        h.flush()
+        os.fsync(h.fileno())
+    os.replace(tmp, path)
+
+
 def apply(config, name, now=None, dry=False):
     """Apply one change order whole, commit it alone, -> {"commit", "added", "changed", "removed", "moved", "sections",
     "warnings", "letter"}; or raise Refused with the reply to send its author, nothing changed."""
@@ -547,9 +558,8 @@ def apply(config, name, now=None, dry=False):
                 before[p] = h.read()
         env = dict(os.environ, FACTORY_TOML=config.path) if getattr(config, "path", None) else None
         try:
-            for p, t in texts.items():
-                with open(os.path.join(vault, p), "w", encoding="utf-8", newline="") as h:
-                    h.write(t)
+            for p, t in texts.items():           # the review of #45 (spec 5): whole or not at all, even when killed
+                put(os.path.join(vault, p), t.encode("utf-8"))
             r = _git(vault, "add", "--", *texts)
             if r.returncode == 0:
                 r = _git(vault, "commit", "-q", "-m", message(order, rel, result), "--", *texts, env=env)
@@ -558,8 +568,7 @@ def apply(config, name, now=None, dry=False):
                     "    " + l for l in (r.stdout + r.stderr).strip().splitlines()[-12:])))
         except BaseException:
             for p, t in before.items():
-                with open(os.path.join(vault, p), "wb") as h:            # put back byte for byte
-                    h.write(t)
+                put(os.path.join(vault, p), t)                           # put back byte for byte
             _git(vault, "reset", "-q", "--", *texts)
             raise
         result["commit"] = _git(vault, "rev-parse", "HEAD").stdout.strip()

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The owner's review of #45 (v19.3), K6 and K7: a change order is applied whole or changes nothing, byte for byte; it
 reads a page's fenced code as code; it is applied once; and the requirement form sees every requirement a page holds.
+The spec review (5): a kill between two pages leaves each old or whole, and the re-run names the uncommitted edit.
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_3_review45_spec.py'
 """
@@ -169,6 +170,53 @@ class Refusals(Spec):
         with self.assertRaises(CO().Refused) as got:
             self.apply(letter(section(page="Elsewhere", added=[T.ADDED])))
         self.assertIn("is a link", str(got.exception))
+
+
+KILL = r"""
+import builtins, os, sys
+sys.path.insert(0, sys.argv[1])
+import changeorder, factory_config
+real, opened = builtins.open, []
+
+def dying_open(path, mode="r", *a, **k):
+    h = real(path, mode, *a, **k)
+    if "w" in mode and "Specs" in str(path):
+        opened.append(path)
+        if len(opened) == 2:                     # the second page's write begins: the process is killed
+            os._exit(9)
+    return h
+
+builtins.open = dying_open
+changeorder.apply(factory_config.load(sys.argv[2]), sys.argv[3], now=float(sys.argv[4]))
+"""
+
+
+class Killed(Spec):
+    BELL = ("---\ntype: spec\n---\n\n# The Bell\n\n## Ringing\nstate:: planned ^bell-ring\n\n"
+            "- When the hour turns, the bell shall ring. ^bell-ring-r1\n"
+            "  example:: when it is 14:00, then the bell rings\n")
+
+    def test_a_kill_between_pages_leaves_each_page_old_or_new_and_the_rerun_names_the_edit(self):
+        # the review of #45 (spec 5): pages were written in place, one after another
+        import subprocess
+        self.write("Specs/The Bell.md", self.BELL)
+        self.commit_all()
+        add2 = ("- When it is noon, the bell shall ring twelve times.\n"
+                "  example:: when it is 12:00, then the bell rings twelve times")
+        name = self.file(letter(section(added=[T.ADDED]) + "\n" + section(page="The Bell", block="bell-ring",
+                                                                         added=[add2])))
+        before = {rel: self.raw(rel) for rel in (T.PAGE_REL, "Specs/The Bell.md")}
+        r = subprocess.run([sys.executable, "-c", KILL, os.path.join(T.KIT, "bin"), self.toml, name, str(T.W.NOW)],
+                           capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=os.path.join(T.KIT, "hooks")))
+        self.assertEqual(r.returncode, 9, r.stderr)
+        for rel, old in before.items():
+            now = self.raw(rel)
+            with self.subTest(page=rel):
+                self.assertTrue(now == old or (len(now) > len(old) and now.startswith(old[:40])),
+                                "old or whole, never cut: %r" % now[:80])
+        with self.assertRaises(CO().Refused) as got:
+            CO().apply(self.config(), name, now=T.W.NOW)
+        self.assertIn("has an edit not committed", str(got.exception))
 
 
 class EveryItem(unittest.TestCase):
