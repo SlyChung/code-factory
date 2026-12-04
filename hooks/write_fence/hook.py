@@ -435,7 +435,8 @@ class Fence:
     STATUS_LINES = (("**Order:**", "factory board done <wo> --commit <sha> --test <requirement>=<test> ..."),
                     ("**Stage:**", "factory board done <wo> --commit <sha> --test <requirement>=<test> ..."),
                     ("**Commit:**", "factory board done <wo> --commit <sha> --test <requirement>=<test> ..."),
-                    ("**Verdict:**", "factory board rule <wo> confirm, or deny \"<notes>\""))
+                    ("**Verdict:**", "factory board rule <wo> confirm, or deny --failed <requirement>[,...] "
+                                     "\"<notes>\""))       # v19.4 (K3): a denial names the requirement that failed
     STATUS_ASKS = (("a work package", "factory board add order <task> <trade>"),
                    ("an inspection", "factory board done <wo> ...: a done report puts the inspection on the "
                                      "inspector's list"))

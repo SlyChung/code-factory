@@ -2522,10 +2522,21 @@ def review_45_planner():
       **sub)
 
 
+def v19_4_verdict_hint():
+    """v19.4 (K3): a letter carrying a verdict is refused, and the board command it names is K3's: a denial names the
+    requirement that failed."""
+    text = ("**From:** inspector\n**To:** planner\n**Date:** 2026-11-30\n**Subject:** s\n"
+            "**Asking for:** awareness, no action\n**Task:** clock-t2\n**Verdict:** denied\n")
+    got, err = drive("inspector", {"tool_name": "Write", "cwd": ROOT, "scratchpad_dir": SCRATCH, "tool_input": {
+        "file_path": P("correspondence/planner/2026-11-30-inspector-clock-t2-note.md"), "content": text}})
+    record("v19.4 a verdict letter names `rule <wo> deny --failed`", got == 2 and "deny --failed <requirement>" in err,
+           "exit %s; %s" % (got, err))
+
+
 def main():
     build()
     try:
-        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner):
+        for group in (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate, daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep, v18_2_orders, v18_2_task_note, v19_1_board, review_43_owner_shell, v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2, v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block, v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless, v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches, v19_3_planner, review_45_planner, v19_4_verdict_hint):
             group()
     finally:
         shutil.rmtree(SB, ignore_errors=True)
