@@ -501,6 +501,21 @@ class Sample(unittest.TestCase):
         with open(WS.PATH, encoding="utf-8") as h:
             self.assertEqual(h.read(), WS.text(), "run tools/work_sample.py --write")
 
+    def test_the_sample_holds_every_case_the_screens_draw(self):
+        """v19.5 (K8): each "what holds it", each kind of phase, each holder of a gap, an order with subagents, each
+        housekeeping outcome, a change order, the resolution doc, and an order confirmed (the outlier day is the
+        Efficiency sample's, v17.11)."""
+        import work_source
+        d = json.loads(WS.text())
+        self.assertEqual({o["hold"]["kind"] for o in d["orders"] if o["hold"]}, set(work_source.WAIT_ROWS))
+        self.assertEqual({p["state"] for p in d["phases"]}, {"finished", "open", "planned", "planning"})
+        held = {who for lv in d["design"]["by_level"].values() for who, n in lv.items() if n}
+        self.assertEqual(held, {"owner", "vault", "planner"})
+        self.assertTrue(any(len([p for p in (o["cost"] or {}).get("parts") or []][1:]) >= 2 for o in d["orders"]))
+        hk = d["health"]["housekeeping"]["rows"]
+        self.assertEqual(({r["late"] for r in hk}, {r["outcome"] for r in hk}), ({True, False}, {"returned", "stopped"}))
+        self.assertTrue(d["change_orders"] and d["resolution"]["open"] and d["confirmed"])
+
 
 class MailKind(unittest.TestCase):
     """v19.5 (K7): each letter in Mail carries its kind, by the classifier Health counts kinds with."""

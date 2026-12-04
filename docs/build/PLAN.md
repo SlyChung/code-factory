@@ -790,6 +790,6 @@ agent's files.
 - [x] K5 · Efficiency.
 - [x] K6 · Health.
 - [x] K7 · Lanes, Mail, History.
-- [ ] K8 · Samples.
+- [x] K8 · Samples.
 - [ ] Release: the CHANGELOG's v19.5 entry, `monitor/README.md`, every suite as kit, a screenshot of each screen, the
   pull request.
