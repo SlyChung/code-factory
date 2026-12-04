@@ -759,5 +759,10 @@ copy carrying `spec:: ^<id>`) is built at its default, the owner's question open
 - [x] Release: the CHANGELOG's v19.3 entry, `upgrades/v19.3.toml`, factory.toml.md, the upgrading steps, every suite
   as kit, the pull request.
 - [x] The owner's review of #45 (five scripts), each red first.
-- [x] The owner's written reviews of #45 (the planner 1 to 15, the spec 1 to 9) and #44's fifth review's scripts, each
-  red first; every suite as kit; the pull request's body.
+- [x] The owner's first written reviews of #45 (the planner 1 to 15, the spec 1 to 9) and #44's fifth review's scripts,
+  each red first; every suite as kit; the pull request's body. The second review's findings are not these: see below.
+- [x] The owner's third review of #45: blocking 1 and 2 (the second review's planner 1 and 2), the second review's
+  planner 3 and 4 and spec 3, and the third's 4, 5 and 6, each red first; the second review's spec 10 (line 96).
+- [x] The owner's three rulings of 2026-12-04: an all-met task's check order; five requirement forms; a built section's
+  change as a pending callout with `Replaces:`.
+- [ ] The second review's spec 4, 6, 7, 9 and planner 5: optional, not done (its scripts never reached this session).

@@ -165,11 +165,16 @@ unplanned board, which says who has it.
   spec and every requirement it adds or changes against the form (K7). **Any delta that does not apply refuses the
   whole change order,** with a reply the vault forwards; otherwise the pages are written and committed alone, through
   the vault's pre-commit hook, the commit's trailers naming what moved (`Moved:`), which the planner's spec job carries.
+- **A built section keeps its built text** (the owner's ruling, 2026-12-04): a change order's deltas to a section whose
+  state is built or pending go in a `> [!pending]` callout naming the change order, its requirement IDs in plain text
+  (a block ID is on one line of the vault), and the state line reads `pending`. The commit's `Replaces:` names each
+  built requirement changed or removed, for the planner's task (`replaces:`). A planned section changes in place.
 - **The design tool `propose` writes one** from its sections and reads it back before it is filed.
 
 ### One requirement form, checked by the kit (K7)
 
-- **A spec requirement reads "When <condition>, the <thing> shall <result>",** a list item ending in its block ID
+- **A spec requirement reads "When <condition>, the <thing> shall <result>", or begins "While", "Where" or "If ...,
+  then", or reads plain "The <thing> shall <result>"** (the owner's ruling, 2026-12-04), a list item ending in its block ID
   `^<section>-r<N>`, with at least one `example:: when <...>, then <...>` line (`method/spec-system.md`).
 - **The kit checks every requirement a change adds or changes,** in `factory spec apply` and in the vault's pre-commit
   hook (`hooks/capcheck/reqform.py`, after capcheck). **`spec.requirement_form = "refuse"`;** `"warn"` reports and
@@ -302,6 +307,39 @@ Five repro scripts, run through the watcher's own pass as `kit`:
 - Red: the endings 1 of 10, then 2 of 17; the fifth review's 4 of 4. The owner's S3 script still shows a `/clear`: it
   subclasses the fourth review's fixture, whose fake pane never stamps a turn's end; `WrightQuiet` is the real case.
 
+### The owner's third review of #45 and its three rulings, each red first
+
+- **A task whose every requirement is met reaches done** (blocking 1; ruling 1: the kit proposes, the inspector
+  checks). On the floor's pass the kit writes one check order (`kind: met`, reported) on the inspector's list, covering
+  every requirement with its `met::` place: the task is proposed done. Confirmed, it is done and its goal can reach
+  review; denied, the order is stuck by denials at once, and the planner writes its replacement.
+- **A planner turn that ends without `factory board idle` keeps its job** (blocking 2): its lane idle
+  `board.stopped_minutes` with no `idle` is a session gone down. The job stays listed and waits `floor.grounding_hours`
+  whether or not anything was filed (the second review's planner 4 too), with one finding; after two such ends in a row
+  the kit holds the job and starts it no more until it leaves the list, and the finding says so.
+- **A half-filed orders job is resumed** (the second review's planner 3): a task with an order written and a
+  requirement neither covered nor met stays on the planner's list.
+- **A change order is the same one again by what it says** (spec 3): the commit carries `Digest:`, a hash of the text
+  from `# Change order` on; another change order under a name already used is applied, and the same text under
+  another name is refused. Older commits are matched by name, as before.
+- **A redraw is no turn** (4): record.py stamps `<agent>.turn-worked` beside `.turn-ended` on every tool call and
+  permission prompt, and a session's start or end takes it away. The millwright's pane, printing after its turn ended
+  with no work since, reads idle, so a new issue is typed to it.
+- **A goal held by the planner's job is named** (5): a goal ready to open that a waiting spec or phase job holds is one
+  Health finding after `floor.stall_hours`, naming the job; `factory board unplanned` says the same at once.
+- **Five requirement forms** (ruling 2) and **a built section's change as a pending callout** (ruling 3), above (K6,
+  K7). The deltas themselves are tested where they apply in place, on the same page with its section planned.
+- **The pages:** `method/spec-system.md` (the five forms; the callout names its change order; `Replaces:`),
+  `method/change-orders.md` (`Digest:`, `Replaces:`, the built section), the inspector's charter (a check order), the
+  planner's charter (`Replaces:`). The bold rule that left is listed (`tests/test_v19_3_review45_third_pages.py`).
+- Red: blocking 1 and 2, 4 failures and 2 errors of 9; planner 3, 2 of 4; spec 3, 1 failure and 1 error of 2; the
+  redraw 1 of 2 and the stamp 1 of 1; the held goal 1 of 2; the forms 2 of 2; the built section 3 failures and 1
+  error of 5; the pages 10 failures in 4 tests (`bin/tests/test_v19_3_review45_third.py`, `tests/...third_pages.py`).
+- **Not done, optional in the review:** the second review's spec 4 (an item added after a requirement with an indented
+  fenced example), 6 (a removed requirement's ID given again), 7 (bytes outside the change: mixed line endings, no
+  final newline, a form feed), 9 (an added item inside a comment or past an unclosed fence) and planner 5 (the planner's
+  orders not counted as filed). Its scripts never reached this session, so none was reproduced here.
+
 ### Every rule retired
 
 - **The orchestrator,** as a type and a core agent: its charter, CLAUDE.md and settings template leave the kit; a table
@@ -349,6 +387,12 @@ Five repro scripts, run through the watcher's own pass as `kit`:
   only (every order written before v19.3 covers nothing).
 - **Escalated gaps** are in the design tool `questions` and on Health, not in the digest.
 - **The monitor's Health column** for the planner is short-named `plan`.
+- **Two ends before `idle` in a row** hold a planner job (a constant in `bin/floor.py`).
+- **A check order** for an all-met task is written on the floor's pass, to the inspector (`config.inspector`).
+- **A ready goal held by the planner's job** is named after `floor.stall_hours`.
+- **The five requirement forms,** each with a capital first word; "If" takes ", then".
+- **A built or pending section's change is a callout** naming the change order's file name; `Replaces:` is every
+  built requirement changed or removed.
 
 ### What no hook enforces
 
@@ -361,6 +405,8 @@ Five repro scripts, run through the watcher's own pass as `kit`:
 - **The vault's first and third questions for a gap** (no way back from the answer; in doubt): its charter says to
   escalate. Only the section count is the command's.
 - **That a resolution has its provisional decision:** the doc lists a gap with none, and nothing refuses it.
+- **That the planner copies `Replaces:` into the task's `replaces:`,** and that the vault folds a callout in when its
+  task is done: the pages say both; nothing checks them.
 - **That a refusal of a change order reaches its author:** the command prints the reply; sending it is the vault's.
 - **`git commit --no-verify`** skips the requirement form's pre-commit check; the fence has no rule against it, as it
   had none for capcheck.
@@ -376,7 +422,8 @@ Five repro scripts, run through the watcher's own pass as `kit`:
   the resolution doc; the requirement form checked in its pre-commit hook.
 - **A trade:** orders written by the planner; a question goes to the vault, as before; a requirement already true gets
   no order.
-- **The inspector:** nothing new to do; the planner never directs it.
+- **The inspector:** a check order (`kind: met`) for a task whose every requirement is met: confirm it only if each
+  `met::` place meets its requirement. The planner never directs it.
 - **The millwright:** a table of type `orchestrator` is read as retired, with a line; the orchestrator's waiting letters
   are listed in the install's plan and wait for no reader.
 - **The owner:** `factory board unplanned` shows every gap and who has it; escalated gaps are the owner's; the usage
