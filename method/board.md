@@ -50,6 +50,7 @@ below and no other way:
 | stuck | withdrawn | stuck by denials, replaced by an order of the same task, the two linked (v19.3) | `withdraw` |
 | open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |
 | picked | done | the same, once picked | the kit |
+| stuck | done | the same, once stuck | the kit |
 
 - **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.**
 - **A loop of orders waiting on each other is refused as it is filed,** by name.

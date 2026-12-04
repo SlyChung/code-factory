@@ -340,18 +340,27 @@ class PokeTests(Factory):
         import factory_config
         import fleetagent
         with open(self.sessions, "w") as h:
-            h.write("toyworks-boss\n")
-        path = self.P("correspondence/boss/2026-10-27-owner-x.md")
+            h.write("toyworks-boss\ntoyworks-builders\n")
+        path = self.P("correspondence/builders/2026-10-27-owner-x.md")
         env = dict(os.environ, FAKE_CALLS=self.calls, FAKE_SESSIONS=self.sessions,
                    PATH=self.fakes + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"))
         with mock.patch.dict(os.environ, env, clear=True):
-            said = fleetagent.poke(factory_config.load(self.toml), "boss", "x $(touch /tmp/pwned); rm -rf ~\nEnter", path)
-        self.assertEqual(said, "poked toyworks-boss")
+            said = fleetagent.poke(factory_config.load(self.toml), "builders", "x $(touch /tmp/pwned); rm -rf ~\nEnter", path)
+        self.assertEqual(said, "poked toyworks-builders")
         with open(self.calls) as h:
             typed = h.read()
-        self.assertIn("send-keys -t toyworks-boss: -l New mail: %s\n" % path, typed)
+        self.assertIn("send-keys -t toyworks-builders: -l New mail: %s\n" % path, typed)
         for fragment in ("touch", "rm -rf", "$(", "New mail from"):
             self.assertNotIn(fragment, typed)
+
+    def test_the_planner_is_never_poked(self):
+        # the review of #45 (planner 8): the planner is started for one job, never typed to; the test above poked it
+        sys.path.insert(0, BIN)
+        sys.path.insert(0, os.path.join(KIT, "hooks"))
+        import factory_config
+        import fleetagent
+        said = fleetagent.poke(factory_config.load(self.toml), "boss", "x", self.P("correspondence/boss/x.md"))
+        self.assertTrue(said.startswith("not poked: the planner"), said)
 
 
 class RetireTests(Factory):
