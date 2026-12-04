@@ -172,6 +172,27 @@ class Refusals(Spec):
         self.assertIn("is a link", str(got.exception))
 
 
+class ProseNew(Spec):
+    """The spec review (9): a Prose `New:` was inserted as written, so a requirement or a heading in it escaped Moved."""
+    def test_a_requirement_item_in_prose_is_refused(self):
+        before = (self.head(), self.raw())
+        with self.assertRaises(CO().Refused) as got:
+            self.apply(letter(section(prose=[(None, "- When a tick ends, the store shall log it. ^clock-store-commits-r9")])))
+        self.assertIn("Added", str(got.exception))
+        with self.assertRaises(CO().Refused):
+            self.apply(letter(section(prose=[(None, "- When a tick ends, the store shall log it.")])))
+        self.assertEqual((self.head(), self.raw()), before)
+
+    def test_a_heading_in_prose_is_refused_but_one_in_fenced_code_is_prose(self):
+        before = (self.head(), self.raw())
+        for marks in ("#", "##", "###", "####", "#####"):
+            with self.subTest(heading=marks), self.assertRaises(CO().Refused):
+                self.apply(letter(section(prose=[(None, marks + " Elsewhere\n\nA new part.")])))
+        self.assertEqual((self.head(), self.raw()), before)
+        self.apply(letter(section(prose=[(None, "Start it:\n\n```sh\n# start the store\nstore start\n```")])))
+        self.assertIn("# start the store", self.page())
+
+
 KILL = r"""
 import builtins, os, sys
 sys.path.insert(0, sys.argv[1])

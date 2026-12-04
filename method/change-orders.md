@@ -106,8 +106,8 @@ The chime marks the half hour
 ## A gap it closes (v19.3, K8)
 
 - **`**Gap:** gap-<n>` among its headers names each gap it fills,** several by commas. Applied, the kit closes each,
-  by the change order, and keeps who settled it: the vault, or for an escalated gap the change order's `**From:**`. A gap it names that is closed, or none of the
-  board's, refuses it.
+  by the change order, and keeps who settled it: the vault, or for an escalated gap the change order's `**From:**`. A
+  gap it names that is closed, or none of the board's, refuses it.
 - **A change the vault makes itself to close a gap touches at most `vault.gap_section_limit` spec sections** (2). A
   larger one is refused, naming `factory board gap escalate <gap-n>`: it is the owner's. A change order that
   closes only escalated gaps (a design session's answer) has no limit.

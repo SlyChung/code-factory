@@ -117,7 +117,11 @@ def parse(text):
     lines = text.splitlines()
     start = next(i for i, l in enumerate(lines) if reqform.CHANGE_ORDER_RE.match(l))
     problems, sections, cur, part = [], [], None, None
-    for line in lines[start + 1:]:
+    code = {i - start - 1 for i in reqform.fenced(lines) if i > start}   # the review of #45: a fence's `#` is code
+    for k, line in enumerate(lines[start + 1:]):
+        if k in code and cur is not None and part is not None:
+            cur["raw"][part].append(line)
+            continue
         m = SECTION_RE.match(line)
         if m:
             cur = {"page": m.group("page").strip(), "block": m.group("block"), "new": bool(m.group("new")),
@@ -190,6 +194,7 @@ def parse(text):
                     problems.append("%s Prose: `Old:` twice with no `New:` between" % where)
                 old = block
             else:
+                problems += _prose_problems(block, where)
                 s["prose"].append((old, block))
                 old = None
         if old is not None:
@@ -512,6 +517,25 @@ def put(path, data):
         h.flush()
         os.fsync(h.fileno())
     os.replace(tmp, path)
+
+
+ANY_LIST_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+]|[0-9]+[.)]) ")
+
+
+def _prose_problems(block, where):
+    """The review of #45 (spec 9): a Prose `New:` is prose. A requirement in it would escape Added, the form's count and
+    Moved; a heading would cut the section. Fenced code is prose, whatever it holds."""
+    out, code = [], reqform.fenced(block)
+    for i, line in enumerate(block):
+        if i in code:
+            continue
+        if HEADING_RE.match(line):
+            out.append("%s Prose: `New:` carries a heading (%s): a new part of the page is its own section, "
+                       "`## <page>#^<block> (new)`" % (where, line.strip()))
+        elif reqform.ANY_ITEM_RE.match(line) or (ANY_LIST_ITEM_RE.match(line) and re.search(r"\bshall\b", line)):
+            out.append("%s Prose: `New:` carries a requirement (%s): a requirement goes under `### Added`"
+                       % (where, line.strip()[:80]))
+    return out
 
 
 def apply(config, name, now=None, dry=False):
