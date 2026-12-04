@@ -508,6 +508,15 @@ def message(order, rel, result):
                      + (["Gap: %s" % ", ".join(result["gaps"])] if result.get("gaps") else []))
 
 
+def carried_warnings(rec, removed):
+    """The review of #45 (spec 9): a requirement removed from the spec that a task still carries (`spec:: ^<id>`) is
+    flagged; the planner's start names it with its tasks, and the planner changes them."""
+    import floor
+    return ["%s, removed, is carried by %s: the planner is told, and changes %s" % (
+        rid, ", ".join(tasks), "it" if len(tasks) == 1 else "them")
+        for rid, tasks in floor.carriers(rec, removed).items() if tasks]
+
+
 def put(path, data):
     """A page's bytes, written beside it and moved into place (os.replace): a reader, or a kill, sees the old page or
     the new one, never part of one. A temporary file a kill leaves is named .<page>.changeorder and is never a page."""
@@ -573,6 +582,7 @@ def apply(config, name, now=None, dry=False):
         if dirty:
             raise Refused(refusal(rel, ["%s has an edit not committed: commit it or put it back first" % p
                                         for p in dirty]))
+        warnings += carried_warnings(board.load(vault), result["removed"])
         result.update(warnings=warnings, letter=rel, commit=None)
         if dry:
             return result

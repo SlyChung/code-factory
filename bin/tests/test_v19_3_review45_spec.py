@@ -193,6 +193,18 @@ class ProseNew(Spec):
         self.assertIn("# start the store", self.page())
 
 
+class RemovedCarried(Spec):
+    def test_removing_a_requirement_a_task_carries_is_flagged(self):
+        # the review of #45 (spec 9): neither refused nor flagged; only the planner's start named it
+        r = self.run_board("add", "requirement", "clock-t2", "When a tick has observations, the store shall commit.",
+                           "--spec", "clock-store-commits-r2", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = self.apply(letter(section(removed=[T.R2])))
+        self.assertEqual(got["removed"], ["clock-store-commits-r2"])
+        self.assertTrue([w for w in got["warnings"] if "clock-store-commits-r2" in w and "clock-t2" in w],
+                        got["warnings"])
+
+
 KILL = r"""
 import builtins, os, sys
 sys.path.insert(0, sys.argv[1])
