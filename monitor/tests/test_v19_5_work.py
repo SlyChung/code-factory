@@ -331,3 +331,12 @@ class Tools(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Sample(unittest.TestCase):
+    """The committed sample (the dev server's /api/work and the node tests' payload) is what tools/work_sample.py writes."""
+
+    def test_the_committed_sample_is_the_generator_s(self):
+        self.assertTrue(os.path.isfile(WS.PATH), "samples/fleet-monitor-work/sample-work.json is committed")
+        with open(WS.PATH, encoding="utf-8") as h:
+            self.assertEqual(h.read(), WS.text(), "run tools/work_sample.py --write")
