@@ -954,11 +954,12 @@ class VerifyTests(Kit):
             with open(path) as h:
                 text = h.read()
             self.assertTrue(os.access(path, os.X_OK), name)
-            self.assertIn("toyworks-inspector", text)
-            self.assertIn("timeout 2", text, "a hung tmux server never hangs a commit")
+            self.assertNotIn("tmux", text, "v19.4 (K4): a merge types nothing; it is recorded")
+            self.assertIn('records="%s"' % self.P("_tools/merges"), text)
             for repo in crews:
-                self.assertIn("%s) want=main" % repo, text)
+                self.assertIn("%s) want=main key=%s ;;" % (repo, repo.replace("/", "~")), text)
             self.assertNotIn(vault + ")", text)
+        self.assertTrue(os.path.isdir(self.P("_tools/merges")), "the install makes the merges folder")
         self.assertIn("sudo install -o root -g root -m 0755", self.calls_text())
 
     def test_a_trade_s_branch_is_the_one_its_hook_watches(self):

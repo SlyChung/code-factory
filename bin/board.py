@@ -693,7 +693,7 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("stuck", "withdrawn"): "withdraw: the planner's, an order stuck by denials, with its replacement",     # v19.3 (K4)
     ("reported", "open"): "rule, denied after the reporter's session was cleared past the verdict wait",   # v19.2 (K5)
     ("open", "done"): "the kit: a mail order's letter filed",                                              # v19.2 (K7)
-    ("picked", "done"): "the kit: a mail order's letter filed",
+    ("picked", "done"): "the kit: a mail order's letter filed; or checked: a merge order's commit recorded (v19.4)",
     ("stuck", "done"): "the kit: a mail order's letter filed",     # the fifth review of #44 (H1): stuck after filing
 }
 ORDER_RE = re.compile(r"^wo-([0-9]+)$")
@@ -791,8 +791,18 @@ def _check_orders(rec, names, what):
             raise Refused("%s: %s is no work order of the board" % (what, n))
 
 
-LIST_KINDS = ("mail", "issue", "question", "gap")    # v19.2 (K7, K9): orders the kit makes and closes; never reported
-                                                   # done. v19.3 (K8): a gap the vault has, done when it closes
+LIST_KINDS = ("mail", "issue", "question", "gap", "merge")  # v19.2 (K7, K9): orders the kit makes and closes; never
+                                        # reported done. v19.3 (K8): a gap the vault has, done when it closes. v19.4
+                                        # (K4): a merge the inspector has not checked, done when it records the commit
+COMMIT_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+
+
+def subject(o):
+    """What an order is about, in a job line or a line told: its task, letter, question or gap; a merge order's
+    repository and commit."""
+    if o.get("kind") == "merge":
+        return "merge of %s at %s" % (o.get("repo"), str(o.get("commit") or "")[:12])
+    return o.get("task") or o.get("letter") or o.get("question") or o.get("gap")
 
 
 def add_mail_order(vault, agent, letter, number, now, who="kit", kind="mail", extra=None):
@@ -815,6 +825,41 @@ def add_gap_order(vault, agent, gid, number, now, who="kit"):
     after the gap closes (a change order that names it) or is escalated (the owner's)."""
     return add(vault, "orders", {"id": number, "kind": "gap", "agent": agent, "task": None, "gap": gid,
                                  "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
+
+
+def add_merge_order(vault, agent, repo, commit, since_checked, number, now, who="kit"):
+    """v19.4 (K4): a commit in a crew repository the inspector has not checked is one merge order on its list, naming
+    the repository and its newest commit; from: the commit it last checked there (None: none yet). It is done when the
+    inspector records the commit it checked (`checked`), never reported and never ruled on."""
+    return add(vault, "orders", {"id": number, "kind": "merge", "agent": agent, "task": None, "repo": repo,
+                                 "commit": commit, "from": since_checked, "status": "open", "since": now, "after": [],
+                                 "links": [], "covers": []}, who, now)["id"]
+
+
+def move_merge_order(vault, oid, commit, now, who="kit"):
+    """v19.4 (K4): a merge before the order is picked moves its commit; it makes no second order. Its status and since
+    are kept, so the inspector is not told of it again."""
+    def apply(rec, o):
+        if o.get("kind") != "merge" or o["status"] != "open":
+            raise Refused("%s is no open merge order: only an open one's commit moves" % oid)
+        o["commit"] = commit
+    _order_change(vault, oid, who, now, "merge moved", apply)
+
+
+def checked(vault, oid, commit, who, now):
+    """v19.4 (K4): the inspector records the commit it checked on a merge order it picked: the order's own commit.
+    picked -> done; the next merge order in that repository starts from it."""
+    def apply(rec, o):
+        if o.get("kind") != "merge":
+            raise Refused("checked: %s is no merge order; a work order is reported with `done`, and ruled on" % oid)
+        if o["status"] != "picked":
+            raise Refused("checked: %s is %s: pick it, then record the commit you checked" % (oid, o["status"]))
+        if commit != o.get("commit"):
+            raise Refused("checked: %s names %s, not %r: record the commit the order names, the one you checked"
+                          % (oid, o.get("commit"), commit))
+        o["checked"] = commit
+        _move(o, "done", "checked", now)
+    _order_change(vault, oid, who, now, "checked", apply)
 
 
 def close_mail_order(vault, oid, now, who="kit"):
@@ -997,6 +1042,9 @@ def report_done(vault, oid, commit, tests, who, now):
         if o.get("kind") == "question":
             raise Refused("done: %s is an answer order; `factory board answer %s \"<answer>\"` ends it"
                           % (oid, o.get("question")))
+        if o.get("kind") == "merge":
+            raise Refused("done: %s is a merge order; `factory board checked %s <commit>` records the commit you "
+                          "checked and ends it (method/inspection.md)" % (oid, oid))
         if o.get("kind") == "gap":
             raise Refused("done: %s is a gap order; the change order that closes %s (`**Gap:** %s`, applied with "
                           "`factory spec apply`) or `factory board gap escalate %s` ends it (method/change-orders.md)"
@@ -1556,8 +1604,9 @@ USAGE = """usage: factory board <command> ...      (method/board.md)
             [--kind <kind>] [--holds <id>,...] | gap close <gap-n> --by <what filled it> | gap escalate <gap-n>
   orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--text "<the order's text>"]
   status    pick <wo> | done <wo> <commit> [<requirement>=<test> ...] | stuck <wo> "<what was tried>" |
-            ask <wo> <to> "<question>" | run <wo> --command "<command>" ... | wait <wo> <wo> | rule <wo> confirm|deny ["<notes>"] |
-            answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
+            ask <wo> <to> "<question>" | run <wo> --command "<command>" ... | wait <wo> <wo> | rule <wo> confirm |
+            rule <wo> deny --failed <requirement>[,...] "<notes>" | checked <wo> <commit> | answer <q-n> "<answer>" |
+            result <R-n> "<result>" | idle <agent>
   owner     add phase <n> | sign <phase> open|close | free <wo>"""
 READS = ("jobs", "show", "unplanned")         # v19.3 (K3): the unplanned board is anyone's to read
 
@@ -1889,6 +1938,9 @@ def run(argv, config, who, now, out=print):
                       denials_before_stuck=config.board["denials_before_stuck"], failed=failed):
             out("warning: " + w)
         out("%s %s by %s" % (a[1], "confirmed" if a[2] == "confirm" else "denied", who))
+    elif name == "checked" and len(a) == 3:          # v19.4 (K4): a merge order's commit, checked
+        checked(vault, a[1], a[2], who, now)
+        out("%s checked at %s by %s" % (a[1], a[2], who))
     elif name == "answer" and len(a) >= 3:
         answer(vault, a[1], " ".join(a[2:]), who, now)
         out("%s answered by %s" % (a[1], who))
@@ -2067,10 +2119,10 @@ def jobs(rec, agent, rules=False):
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
     out = []
     for o in mine:
-        link = ("mail" if o.get("kind") in ("mail", "issue") else True if o.get("kind") in ("question", "gap")
+        link = ("mail" if o.get("kind") in ("mail", "issue") else True if o.get("kind") in ("question", "gap", "merge")
                 else linked(rec, o))     # v19.2 (K7): after linked, before free; K9: an answer frees another's order
         out.append({"order": o["id"], "status": o["status"],
-                    "task": o.get("task") or o.get("letter") or o.get("question") or o.get("gap"),
+                    "task": subject(o),
                     "rank": _rank(rec, o.get("task")),
                     "linked": link, "waits": [i for _, i in unresolved(rec, o)],
                     "key": (GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),

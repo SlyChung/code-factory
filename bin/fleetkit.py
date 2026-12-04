@@ -493,11 +493,20 @@ def check_repositories(config, repos):
 
 
 def trigger_text(config, template, repos):
-    session = config.session(config.inspector)
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", session):
-        lib().refuse("the inspector's session name %r cannot be written into the merge trigger" % session)
-    cases = "\n".join("  %s) want=%s ;;" % (repo, branch) for repo, branch in repos)
-    return template.replace("@SLUG@", config.slug).replace("@SESSION@", session).replace("@CASES@", cases)
+    import theloop
+    records = theloop.merges_dir(config)              # v19.4 (K4): the hook records each merge there; it types nothing
+    if not PLAIN_PATH.match(records):
+        lib().refuse("the merges folder %r cannot be written into the merge trigger (letters, digits and _ . / - only)"
+                     % records)
+    cases = "\n".join("  %s) want=%s key=%s ;;" % (repo, branch, record_name(repo)) for repo, branch in repos)
+    return template.replace("@SLUG@", config.slug).replace("@CASES@", cases) \
+        .replace("@RECORDS@", records)
+
+
+def record_name(repo):
+    """v19.4 (K4): a repository's record file in the merges folder: its path with each / as ~, which no path the
+    trigger carries has (PLAIN_PATH), so two repositories never share one."""
+    return repo.replace("/", "~")
 
 
 def set_hooks_paths(config, repos):
@@ -1322,6 +1331,8 @@ def apply_release(argv, ctx, config):
             sudo_folder(trigger_dir(config))
             for name in ("post-commit", "post-merge"):
                 sudo_install(trigger, os.path.join(trigger_dir(config), name), "0755")
+        import theloop
+        os.makedirs(theloop.merges_dir(config), exist_ok=True)    # v19.4 (K4): the owner's, where each merge is recorded
         failed = set_hooks_paths(config, repos)
         if failed:
             raise lib().Failed("the hook path did not read back in %s" % ", ".join(failed))

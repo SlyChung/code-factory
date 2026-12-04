@@ -38,7 +38,8 @@ VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
 BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "edit", "priority", "pick", "done",
                   "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle",
-                  "withdraw", "met")       # v19.3 (K4): the planner's
+                  "withdraw", "met",       # v19.3 (K4): the planner's
+                  "checked")               # v19.4 (K4): the inspector's, on a merge order
 ORDER_KINDS = ("tests", "code", "single")   # v19.3 (K4): board.order_budget's keys (one order, two phases: single)
 DEFAULTS = {
     "layout": {
@@ -205,7 +206,7 @@ DEFAULTS = {
             # and orders, and keeps the gaps; the vault writes the spec
             "planner": ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
                         "idle"],
-            "inspector": ["rule", "pick", "stuck", "ask", "run", "wait", "idle", "answer"],
+            "inspector": ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer"],
             "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer"],
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },

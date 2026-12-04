@@ -771,7 +771,7 @@ From v19.3's branch (#45, not yet merged), the fourth of five briefs that end in
 - [x] K2 · `method/inspection.md` and its three skills; the charter cut; the read hook keeps code and tests out of the
   inspector's own session.
 - [x] K3 · A denial names the requirement that failed (`deny --failed`).
-- [ ] K4 · A merge is an order: the hook records, the kit makes the order, `factory board checked` closes it.
+- [x] K4 · A merge is an order: the hook records, the kit makes the order, `factory board checked` closes it.
 - [ ] K5 · A trade's housekeeper and log-reader.
 - [ ] K6 · Every subagent's model; what each subagent run costs, on its order; `agents.start_size_warn`.
 - [ ] Release: the CHANGELOG's v19.4 entry, `upgrades/v19.4.toml`, factory.toml.md, the install on a running factory,

@@ -12,19 +12,19 @@
 | phase | `phases/phase-<n>.json` | a boundary the owner sets and signs; its order |
 | goal | `goals/<goal>.json` | its note's front matter and body, its requirements |
 | task | `tasks/<goal>/<task>.json` | its note's front matter (`waits_for` is its link to the tasks it comes after, `rank` its priority), its requirements, its log |
-| work order | `orders/wo-<n>.json` | one agent's piece of a task: its status, what it comes after, its links, the requirements it covers, its report |
+| work order | `orders/wo-<n>.json` | one agent's piece of a task, or a kit order: its status, what it comes after, links, covers, report |
 | question | `questions/q-<n>.json` | what was asked, by whom, of whom, the answer; the orders it holds |
 | run request | `runs/R-<n>.json` | a run request an order waits on, and its result |
-| gap | `gaps/gap-<n>.json` | what could not be planned: the phase, the level, the kind, what is missing, what it holds up, when it was filed, escalated and closed, and what closed it |
+| gap | `gaps/gap-<n>.json` | what could not be planned: its phase, level, kind, what is missing and what it holds up; when it was filed, escalated and closed, and by what |
 | log | `log/<YYYY-MM>.jsonl` | every change: what, who, when |
 
-`board.json` carries the schema version. **A change to one task rewrites no other goal's data.** Every number that
-existed before the record (a task's ID, an order's, a run request's) is kept.
+`board.json` carries the schema version. **A change to one task rewrites no other goal's data.** Every number from
+before the record (a task's, an order's, a run request's) is kept.
 
 ## The notes are rendered
 
 **The kit renders every goal and task note from the record at every change,** at its path and with its block IDs, so
-every link in the vault still resolves. Each note says it is generated, on the line after its front matter. **A
+every link in the vault still resolves. Each note says it is generated, after its front matter. **A
 rendered note is never read back as the source:** the kit, the check, the monitor and the data tools read the record.
 **The fence refuses a hand edit** of a note or the record, by any tool (`BOARD`).
 
@@ -51,6 +51,7 @@ below and no other way:
 | open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |
 | picked | done | the same, once picked | the kit |
 | stuck | done | the same, once stuck | the kit |
+| picked | done | a merge order, checked | `checked` |
 
 - **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.**
 - **A loop of orders waiting on each other is refused as it is filed,** by name.
@@ -62,9 +63,9 @@ below and no other way:
   order whose two states disagree. A task with no orders keeps the state it was recorded with.
 - **A phase opens and closes only by the owner's `sign`.**
 
-## Until v19.2: the kit keeps the record from what it reads
+## The kit keeps the record from what it reads
 
-Agents still work by letters. The kit calls the status commands itself from what it already reads:
+For an order converted from the floor, the kit calls the status commands itself:
 
 | The floor | The order's status |
 | --- | --- |
@@ -77,7 +78,7 @@ Agents still work by letters. The kit calls the status commands itself from what
 
 A letter owed a reply about an order is a question link; a waiting run request that names it, a run-request link. When
 the letter leaves its mailbox, or the request the queue, the kit resolves the link and the order returns to its stage.
-**A kit write never waits on a vault edit;** one the vault's repository does not take (its index held) is kept and
+**A kit write never waits on a vault edit;** one the vault's repository does not take is kept and
 tried again, and Health names it after `floor.stall_hours`.
 
 ## A ranked job list for every agent
@@ -107,6 +108,7 @@ change alone; reading is a command too.
 | `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
 | `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, replaced | the planner |
 | `rule <wo> confirm` or `rule <wo> deny --failed <requirement>[,...] "<notes>"` | the ruling on a reported order | the inspector |
+| `checked <wo> <commit>` | a merge order's commit, checked | the inspector |
 | `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the agent the order is for: each type its own forms |
 | `answer <q-n> "<answer>"` | a question put to the vault | the vault |
 | `result <R-n> "<result>"` | a run request's result | the kit, from the console's verdict |
@@ -126,13 +128,13 @@ change alone; reading is a command too.
 
 `factory board unplanned` lists every open gap: its level (`scope`, `goal`, `task`, or `order`: a task with no work
 orders), its phase, its kind (`method/gap-hunt.md`'s, `other` when unsaid), what is missing, what it holds up, **who
-has it and since when, worked out:** the owner for one the vault escalated, from then; the planner for a work-order
-gap; the vault for any other, which needs words in the spec. **A kit check adds rows of its own, never stored,** each
+has it and since when, worked out:** the owner once the vault escalates it, the planner at order level, else the vault,
+for words in the spec. **A kit check adds rows of its own, never stored,** each
 the planner's: a requirement of a task with orders that no order covers, an order that covers no requirement, and a
 requirement reported done that no order names a test for. A done task adds none.
 
 - **A gap closes when the change that fills it lands,** `--by` naming it (a change order, a board part or a commit);
-  `--closed` lists the closed with what closed them.
+  `--closed` lists them with what closed each.
 - **A goal opens when it is planned:** in a phase signed open, once the goals it comes after are accomplished and no
   open gap at goal or task level holds it (one naming it or a task of it; one naming nothing holds its phase). The kit
   works it out at each floor pass; a gap filed later never closes an open goal. A task an open task gap names stays
@@ -148,4 +150,4 @@ landed is kept. A reader never undoes anything.
 
 `factory apply kit v19.1`, with the factory down, reads every goal note, task note and floor order into the record,
 renders the notes, and proves the round trip: each rendered note's front matter and requirement lines equal the note it
-replaced. The plan lists every difference. A note it cannot read stops the install before anything is written, by name.
+replaced, and the plan lists any difference. A note it cannot read stops the install before anything is written, by name.

@@ -155,6 +155,58 @@ def mail_orders(config, rec, now, first):
     return out
 
 
+def merges_dir(config):
+    """v19.4 (K4): where the merge trigger records each crew repository's newest commit on its tracked branch, one file
+    for each repository, "<commit> <repository>"."""
+    return config.at_root(os.path.join(config.layout["tools_dir"], "merges"))
+
+
+def merge_records(config):
+    """{repository: commit} from the merge trigger's records: a record naming no crew repository, or no commit, is
+    passed over."""
+    import board
+    import fleetkit
+    crew = {repo for repo, _ in fleetkit.crew_repositories(config)}
+    folder, out = merges_dir(config), {}
+    names = sorted(n for n in os.listdir(folder) if not n.startswith(".")) if os.path.isdir(folder) else []
+    for name in names:
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as h:
+                parts = h.read(4096).split()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if len(parts) == 2 and board.COMMIT_RE.match(parts[0]) and parts[1] in crew:
+            out[parts[1]] = parts[0]
+    return out
+
+
+def merge_orders(config, rec, now):
+    """v19.4 (K4): each crew repository whose newest commit the inspector has not checked is one merge order on its
+    list, as a mail order is made: one for each repository, naming that commit and the one it last checked there
+    (`from`). A merge before the order is picked moves its commit and makes no second; one after waits for the order to
+    close, and the next starts from the commit it checked. -> [(stem, what)]"""
+    import board
+    import floor
+    stem = config.inspector
+    if not stem or stem not in config.agents:
+        return []
+    out = []
+    for repo, commit in sorted(merge_records(config).items()):
+        mine = sorted((o for o in rec.orders.values() if o.get("kind") == "merge" and o.get("repo") == repo),
+                      key=lambda o: floor.number_of(o["id"]) or 0)
+        live = [o for o in mine if o["status"] not in ("done", "withdrawn")]
+        last = ([o.get("checked") for o in mine if o["status"] == "done" and o.get("checked")] or [None])[-1]
+        if live:
+            o = live[-1]
+            if o["status"] == "open" and o.get("commit") != commit:
+                board.move_merge_order(config.vault_dir, o["id"], commit, now)
+                out.append((stem, "merge order %s moved to %s" % (o["id"], commit[:12])))
+        elif commit != last:
+            number = board.add_merge_order(config.vault_dir, stem, repo, commit, last, floor.reserve_number(config), now)
+            out.append((stem, "merge order %s: %s at %s" % (number, repo, commit[:12])))
+    return out
+
+
 def resolve_runs(config, vault, now):
     """v19.2 (K2, K3): a run request the form filed is resolved by the console's verdict beside it in handled/ (run,
     denied or refused) or by its requester's withdrawal. -> [request id]."""
@@ -368,7 +420,7 @@ def told_key(o):
 
 def tell_line(rec, o, stem, freed=False):
     import board
-    task = o.get("task") or o.get("letter") or o.get("question")
+    task = board.subject(o)
     last = ((o.get("rulings") or [{}])[-1]).get("verdict")
     note = board.failed_words(o)                        # v19.4 (K3): led by the requirements that failed
     if o["status"] == "reported":
@@ -770,6 +822,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     out.extend(mail_orders(config, rec, now, first))
     out.extend(question_orders(config, rec, now))
     out.extend(gap_orders(config, rec, now))
+    out.extend(merge_orders(config, rec, now))
     out.extend(vault_orders(config, rec, now, first))
     for e in log:                                 # idle, in the log's order: a later pick or form ends it
         stem = e.get("id") if e.get("what") == "idle" else e.get("who")
