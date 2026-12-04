@@ -22,6 +22,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SPECS = "Specs"
 FORM = 'When <condition>, the <thing> shall <result>'
 ITEM_RE = re.compile(r"^- (?P<text>.*?)\s*\^(?P<id>[a-z0-9][a-z0-9-]*-r[0-9]+)\s*$")
+# Any list item that carries a requirement's ID, whatever its marker or indent: the check sees it, and refuses a new
+# one that is not a top-level `- ` item (the review of #45).
+ANY_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+]|[0-9]+[.)]) (?P<text>.*?)\s*\^(?P<id>[a-z0-9][a-z0-9-]*-r[0-9]+)\s*$")
+FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 SENTENCE_RE = re.compile(r"^When (?P<condition>\S.*?), the (?P<thing>\S.*?) shall (?P<result>\S.*)$")
 EXAMPLE_RE = re.compile(r"^example::\s*(?P<text>.*)$", re.I)
 EXAMPLE_FORM_RE = re.compile(r"^when\b.+\bthen\b.+", re.I)
@@ -36,18 +40,39 @@ def is_change_order(text):
     return False
 
 
+def fenced(lines):
+    """-> the indexes of the lines inside a fenced code block (``` or ~~~), its fence lines included."""
+    out, opened = set(), None
+    for i, line in enumerate(lines):
+        m = FENCE_RE.match(line)
+        if opened is None:
+            if m:
+                opened = m.group(1)
+                out.add(i)
+        else:
+            out.add(i)
+            if m and m.group(1)[0] == opened[0] and len(m.group(1)) >= len(opened) and not line.strip()[len(
+                    m.group(1)):].strip():
+                opened = None
+    return out
+
+
 def items(text):
     """-> {id: {"start": line index, "end": one past its last line, "lines": [its lines]}} of every requirement item:
-    a top-level list item ending in `^<id>-r<N>`, with the indented lines under it."""
+    a list item ending in `^<id>-r<N>` (any marker, any indent), with the indented lines under it. Fenced code is
+    code."""
     lines = text.splitlines()
+    code = fenced(lines)
     out, i = {}, 0
     while i < len(lines):
-        m = ITEM_RE.match(lines[i])
+        m = ANY_ITEM_RE.match(lines[i]) if i not in code else None
         if not m:
             i += 1
             continue
+        indent = len(lines[i]) - len(lines[i].lstrip())
         j = i + 1
-        while j < len(lines) and lines[j].strip() and lines[j][:1] in (" ", "\t"):
+        while (j < len(lines) and j not in code and lines[j].strip()
+               and len(lines[j]) - len(lines[j].lstrip()) > indent and not ANY_ITEM_RE.match(lines[j])):
             j += 1
         out[m.group("id")] = {"start": i, "end": j, "lines": lines[i:j]}
         i = j
@@ -64,7 +89,11 @@ def problems(lines):
     m = ITEM_RE.match(lines[0]) if lines else None
     text = m.group("text") if m else (lines[0][2:] if lines and lines[0].startswith("- ") else "")
     out = []
-    if not SENTENCE_RE.match(text.strip()):
+    if lines and not m and ANY_ITEM_RE.match(lines[0]):
+        out.append("a requirement is a top-level `- ` list item")
+    s = SENTENCE_RE.match(text.strip())
+    if not s or any(not part.strip(" .;:*_").lower().replace("shall", "").strip()
+                    for part in (s.group("thing"), s.group("result"))):
         out.append('not in the form "%s"' % FORM)
     examples = [EXAMPLE_RE.match(l.strip()) for l in lines[1:]]
     examples = [e.group("text").strip() for e in examples if e]

@@ -229,18 +229,25 @@ def spec_pages(vault):
     return out
 
 
-def _state_line(lines, block):
+def _state_lines(lines, block):
     pat = re.compile(r"^state::.*\^%s\s*$" % re.escape(block))
-    return next((i for i, l in enumerate(lines) if pat.match(l)), None)
+    code = reqform.fenced(lines)
+    return [i for i, l in enumerate(lines) if i not in code and pat.match(l)]
+
+
+def _state_line(lines, block):
+    found = _state_lines(lines, block)
+    return found[0] if found else None
 
 
 def _section(lines, block):
-    """-> (state line index, end of the section's own body: the next heading) or None."""
+    """-> (state line index, end of the section's own body: the next heading outside fenced code) or None."""
     i = _state_line(lines, block)
     if i is None:
         return None
+    code = reqform.fenced(lines)
     j = i + 1
-    while j < len(lines) and not HEADING_RE.match(lines[j]):
+    while j < len(lines) and (j in code or not HEADING_RE.match(lines[j])):
         j += 1
     return i, j
 
@@ -251,19 +258,22 @@ def _requirements(lines, block, lo, hi):
 
 
 def _paragraphs(lines, lo, hi):
-    """-> [(start, end)] of the prose in lines[lo:hi]: runs of non-blank lines that are no requirement item."""
+    """-> [(start, end)] of the prose in lines[lo:hi]: runs of non-blank lines that are no requirement item (fenced
+    code is prose)."""
+    code = reqform.fenced(lines)
+    item = lambda k: k not in code and reqform.ITEM_RE.match(lines[k])  # noqa: E731
     out, i = [], lo
     while i < hi:
         if not lines[i].strip():
             i += 1
             continue
-        if reqform.ITEM_RE.match(lines[i]):
+        if item(i):
             i += 1
             while i < hi and lines[i].strip() and lines[i][:1] in (" ", "\t"):
                 i += 1
             continue
         j = i
-        while j < hi and lines[j].strip() and not reqform.ITEM_RE.match(lines[j]):
+        while j < hi and lines[j].strip() and not item(j):
             j += 1
         out.append((i, j))
         i = j
@@ -318,6 +328,10 @@ def _apply_section(lines, s, page, problems, moved):
     if found is None:
         problems.append("%s: the page has no section ^%s (a state line ending in it)" % (where, s["block"]))
         return
+    if len(_state_lines(lines, s["block"])) > 1:
+        problems.append("%s: ^%s is on more than one section of the page: give each its own block ID first" % (
+            where, s["block"]))
+        return
     for old in s["removed"]:
         rid = item_id(old)
         lo, hi = _section(lines, s["block"])
@@ -370,6 +384,7 @@ def _apply_section(lines, s, page, problems, moved):
         lo, hi = _section(lines, s["block"])
         have = _requirements(lines, s["block"], lo, hi)
         taken = [_rnum(r) for r in have] + [_rnum(r) for r in moved["removed"] if r.startswith(s["block"] + "-r")]
+        taken += [int(n) for n in re.findall(r"\^%s-r([0-9]+)\b" % re.escape(s["block"]), "\n".join(lines))]
         taken += [_rnum(item_id(i)) for i in s["added"] if item_id(i)]
         block = []
         for item in s["added"]:
@@ -397,7 +412,7 @@ def plan(vault, order, mode="refuse"):
     """-> ({page path: new text}, {"added", "changed", "removed", "moved", "sections"}, warnings); any delta that does
     not apply, or a requirement out of the form while mode is "refuse", raises Refused with every reason."""
     pages = spec_pages(vault)
-    problems, texts, old_items = [], {}, {}
+    problems, texts, old_items, eols, first = [], {}, {}, {}, {}
     moved = {"added": [], "changed": [], "removed": []}
     for s in order["sections"]:
         found = pages.get(s["page"]) or []
@@ -406,9 +421,16 @@ def plan(vault, order, mode="refuse"):
                                          else "%r names more than one page (%s)" % (s["page"], ", ".join(found))))
             continue
         rel = found[0]
+        if os.path.islink(os.path.join(vault, rel)):
+            problems.append("^%s: %s is a link, not a page of the vault's own: a change order writes no page through "
+                            "a link" % (s["block"], rel))
+            continue
         if rel not in texts:
-            with open(os.path.join(vault, rel), encoding="utf-8") as h:
-                texts[rel] = h.read()
+            with open(os.path.join(vault, rel), "rb") as h:
+                raw = h.read().decode("utf-8")
+            eols[rel] = "\r\n" if "\r\n" in raw else "\n"           # a page keeps its line endings
+            texts[rel] = raw.replace("\r\n", "\n")
+            first[rel] = texts[rel]
             old_items.update({rid: it["lines"] for rid, it in reqform.items(texts[rel]).items()})
         lines = texts[rel].splitlines()
         _apply_section(lines, s, s["page"], problems, moved)
@@ -421,8 +443,12 @@ def plan(vault, order, mode="refuse"):
             problems += ["%s: %s" % (rel, r) for r in refusals]
         else:
             warnings += refusals
+    if not problems and all([l.rstrip() for l in texts[r].splitlines()] == [l.rstrip() for l in first[r].splitlines()]
+                            for r in texts):
+        problems.append("it changes nothing in the spec: every delta is already as the spec stands")
     if problems:
         raise Refused(problems)
+    texts = {r: t.replace("\n", eols[r]) for r, t in texts.items()}
     result = {k: _sorted(v) for k, v in moved.items()}
     result["moved"] = _sorted(moved["added"] + moved["changed"] + moved["removed"])
     result["sections"] = list(dict.fromkeys(s["block"] for s in order["sections"]))
@@ -493,6 +519,16 @@ def apply(config, name, now=None, dry=False):
         raise Refused(refusal(rel, "the vault has no git repository to commit the change order in"))
     import board
     with board.locked(vault):
+        done = applied(vault, rel)
+        if done:
+            raise Refused(refusal(rel, "it was applied already, in the vault's commit %s: a change order is applied "
+                                       "once" % done[:12]))
+        named = spec_pages(vault)
+        dirty = sorted({p for s in order["sections"] for p in named.get(s["page"]) or []
+                        if _git(vault, "diff", "--quiet", "HEAD", "--", p).returncode != 0})
+        if dirty:
+            raise Refused(refusal(rel, ["%s has an edit not committed: commit it or put it back first" % p
+                                        for p in dirty]))
         try:
             texts, result, warnings = plan(vault, order, config.spec["requirement_form"])
             result["gaps"] = gap_check(config, board.load(vault), order, result)        # v19.3 (K8)
@@ -507,12 +543,12 @@ def apply(config, name, now=None, dry=False):
             return result
         before = {}
         for p, t in texts.items():
-            with open(os.path.join(vault, p), encoding="utf-8") as h:
+            with open(os.path.join(vault, p), "rb") as h:
                 before[p] = h.read()
         env = dict(os.environ, FACTORY_TOML=config.path) if getattr(config, "path", None) else None
         try:
             for p, t in texts.items():
-                with open(os.path.join(vault, p), "w", encoding="utf-8") as h:
+                with open(os.path.join(vault, p), "w", encoding="utf-8", newline="") as h:
                     h.write(t)
             r = _git(vault, "add", "--", *texts)
             if r.returncode == 0:
@@ -522,7 +558,7 @@ def apply(config, name, now=None, dry=False):
                     "    " + l for l in (r.stdout + r.stderr).strip().splitlines()[-12:])))
         except BaseException:
             for p, t in before.items():
-                with open(os.path.join(vault, p), "w", encoding="utf-8") as h:
+                with open(os.path.join(vault, p), "wb") as h:            # put back byte for byte
                     h.write(t)
             _git(vault, "reset", "-q", "--", *texts)
             raise
@@ -567,6 +603,20 @@ def close_gaps(config, order, rel, result, now):
                            settled_by=order.get("from") or "-")) for g in result["gaps"]]
     board._save_many(config.vault_dir, rec, items, "kit", now, "gap close",
                      {"gaps": result["gaps"], "by": rel})
+
+
+def applied(vault, rel):
+    """-> the vault's commit that applied the change order rel (by its file name, wherever it has been moved since),
+    or None."""
+    name = os.path.basename(rel)
+    r = _git(vault, "log", "--format=%H%x00%B%x01", "-F", "--grep", "Change-order: ")
+    for entry in r.stdout.split("\x01") if r.returncode == 0 else []:
+        sha, _, body = entry.strip().partition("\x00")
+        for line in body.splitlines():
+            key, _, value = line.partition(": ")
+            if key == "Change-order" and os.path.basename(value.strip()) == name:
+                return sha
+    return None
 
 
 def moved(vault, commit="HEAD"):
