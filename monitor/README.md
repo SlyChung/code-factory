@@ -96,16 +96,10 @@ null` on the days it marks as having no record, and `recomputed_at` 03:00, whate
 
 ## The board (`#/board`, v11)
 
-The seventh screen: the current phase of the vault's board (the kit's `method/spec-system.md`), in the look of the
-approved 10-18 Projects screen. It reads `GET /api/board` (collector/README.md, "The board") when it opens and every
-minute while shown; nothing animates. The summary line (`phase 2 of 4 · 9 tasks · 2 waiting on you · 0 stuck · 3 waiting on
-others · 2 moving`, and the broken count in red) and the key; while the phase is ready for review, the amber `READY FOR
-YOUR SIGN-OFF` banner above everything else, linking to the vault's letter in Mail; the phase's card (target, working
-since, the 14 px bar of done, in progress, held in the first hold's colour and to do, the %, the line under it with the
-week's change, the phase's own requirements, what is broken after done); then the tasks in rank order, each with its
-edge in its first hold's colour, its state, its hold boxes (kicker, text, mono sub-line; a letter's box links to it in
-Mail and shows its subject from Mail, a blocking task's box to that task) and its work orders. A row opens to its
-requirements (each with its result and commit), the sections it builds with their states, and `replaces:`.
+The seventh screen. Without a board record (before v19.1) it draws `GET /api/board` as v11 did: the summary line and
+key, the amber `READY FOR YOUR SIGN-OFF` banner linking to the vault's letter, the phase's card with its bar, then the
+tasks in rank order, each with its first hold's colour, its hold boxes and work orders; a row opens to its
+requirements, the sections it builds and `replaces:`.
 
 While run requests wait, an amber panel sits above the phase (W4): one row each (task, sender, purpose, ROOT or the user,
 age, and for an owner-run test its output file and who is notified). `Show the request` reads `GET /api/runs/<id>` and
@@ -126,17 +120,26 @@ On a phone each row stacks: the task and its state, then its holds and orders.
 
 `GET /api/board` and `/api/roadmap` on the dev server serve those two files (SYNTHETIC: the board sample at Fri 30 Oct 12:00).
 
+## The board's record on every screen (v19.5, `GET /api/work`)
+
+One document from the board's record (`collector/work_source.py`): `static/work-logic.js` words it and works out no
+figure; without a record each screen keeps its old view. **Board:** three views behind a switch, By goal (each goal's
+bar of orders by status, each task's what-holds-it box and its orders), By agent (each job list in the kit's rank) and
+Unplanned (the gaps with you, with the vault, the planner's). **Roadmap:** the phases oldest first with the kit's
+upgrades, Now, then the phases planned and being planned with their four steps. **Design:** gaps found in build per
+requirement against the last phase, open gaps over fourteen days with each change order marked, open questions.
+**Efficiency:** each confirmed order by its tokens, the agents this week (own session beside subagents), four figures.
+**Health:** at the top, stuck and held past the limit, the waits by age, orders confirmed each day, housekeeping, mail
+by kind. **Lanes** name each agent's picked order, **Mail** each letter's kind with a filter, **History** the kit's
+upgrades and orders confirmed. The dev server serves `samples/fleet-monitor-work/sample-work.json`
+(`tools/work_sample.py --write`, synthetic, every case).
+
 ## The roadmap (`#/roadmap`, v11)
 
-The eighth screen: every phase on one spine, oldest at the top, in the look of the approved 10-18 Roadmap screen. It
-reads `GET /api/roadmap` when it opens and every minute while shown. The bar: three toggles, `Accomplished n`,
-`Working n` and `Planned n` (remembered), and a fixed note. The spine: the accomplished phases by the day they were
-signed off (a filled purple square; one with no date last, under DATE UNKNOWN) with the factory upgrades among them by
-their day (a version badge), under month headers; the purple Now line (`NOW · PHASE 2 OF 4`); the current phase (an
-outlined square filled from the bottom to its %, amber or red when it is held on you or stuck; `since <day>` and how
-many days) as a card with the Board's own bar, % and first hold, and `Open in Board →`; then the planned phases along
-`after:` (a dashed square, the target, `after:`). A phase opens to its spec coverage: for each page it names or its
-tasks build, how many sections are built, pending and planned. On a phone the date column folds into each card's line.
+The eighth screen. Without a board record it draws `GET /api/roadmap` as v11 did: every phase on one spine, oldest at
+the top, with three toggles (`Accomplished`, `Working`, `Planned`); the accomplished phases by the day they were signed
+off with the factory upgrades among them; the purple Now line; the current phase as a card with the Board's bar and
+first hold; then the planned phases along `after:`. A phase opens to its spec coverage.
 
 ## Fake SSE replay (`GET /events`, dev only)
 
