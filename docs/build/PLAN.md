@@ -787,7 +787,7 @@ agent's files.
 - [x] K2 · Board: three views (By goal, By agent, Unplanned).
 - [x] K3 · Roadmap by phase.
 - [x] K4 · Design.
-- [ ] K5 · Efficiency.
+- [x] K5 · Efficiency.
 - [ ] K6 · Health.
 - [ ] K7 · Lanes, Mail, History.
 - [ ] K8 · Samples.

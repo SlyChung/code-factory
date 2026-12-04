@@ -347,13 +347,89 @@
       questions: questions, changeOrders: cos, changeOrdersEmpty: cos.length ? null : "No change order applied yet." };
   }
 
+  // ---------------------------------------------------------------- the Efficiency screen's order panels (K5)
+  // weighted tokens: "373.5k", "1.25M"; two decimals at most, none trailing
+  function tok(n) {
+    if (n === null || n === undefined || !isFinite(n)) return "—";
+    var a = Math.abs(n);
+    var t = a >= 1e6 ? (n / 1e6).toFixed(2) : a >= 1e3 ? (n / 1e3).toFixed(2) : String(Math.round(n));
+    if (t.indexOf(".") >= 0) t = t.replace(/0+$/, "").replace(/\.$/, "");
+    return t + (a >= 1e6 ? "M" : a >= 1e3 ? "k" : "");
+  }
+  function share(x) { return x === null || x === undefined ? "—" : Math.round(x * 100) + "%"; }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  // An order's cost in its parts: its own session first, then each subagent run
+  function orderParts(o) {
+    return ((o && o.cost && o.cost.parts) || []).map(function (p, i) {
+      return { name: p.name, model: p.model, own: i === 0, weighted: p.weighted,
+        text: p.name + " · " + (p.model || "model unknown") + " · " + tok(p.weighted) + " weighted" +
+          (p.start_size ? " · started at " + tok(p.start_size) : "") };
+    });
+  }
+
+  function spendView(w, eff) {
+    var s = (w && w.spend) || { counted: false, since: null, confirmed: { days: 28, marks: [], by_type: {} }, agents: [],
+      figures: { by_model: {}, opus_share: null, denied: { denied: 0, of: 0, share: null }, start_sizes: {} } };
+    var from = s.since ? utcDay(s.since) : null;
+    var since = s.counted ? "Order costs counted since " + (from || "a day not recorded") + "."
+      : "No order cost yet: the monitor counts them from " + (from ? from + ", as each order ends." : "the upgrade that records them.");
+    var tail = from ? " Order costs count from " + from + "." : "";
+    var c = s.confirmed, top = 0;
+    c.marks.forEach(function (m) { if (m.weighted > top) top = m.weighted; });
+    var at = function (v) { return top ? v / top : 0; };
+    var confirmed = {
+      axis: "weighted tokens per order", top: tok(top), days: c.days,
+      marks: c.marks.map(function (m) {
+        return { order: m.order, type: m.type, x: at(m.weighted), label: m.order + " · " + (m.agent || "?") + " · " + tok(m.weighted) +
+          " weighted · " + plural(m.parts, "part") };
+      }),
+      median: c.median === null || c.median === undefined ? null : { x: at(c.median), text: "middle order " + tok(c.median) },
+      p85: c.p85 === null || c.p85 === undefined ? null : { x: at(c.p85), text: "85 of 100 under " + tok(c.p85) },
+      byType: Object.keys(c.by_type || {}).sort().map(function (t) {
+        var b = c.by_type[t];
+        return { type: t, orders: plural(b.orders, "order"), median: tok(b.median), p85: tok(b.p85) };
+      }),
+      empty: c.marks.length ? null : "No order confirmed in the last " + c.days + " days." + tail
+    };
+    var rework = {};
+    ((eff && eff.agents) || []).forEach(function (a) { rework[a.agent] = a.rework_share; });
+    var big = 0;
+    s.agents.forEach(function (a) { big = Math.max(big, a.own + a.subagents); });
+    var agents = {
+      rows: s.agents.map(function (a) {
+        return { agent: a.agent, type: a.type, own: tok(a.own), ownFrac: big ? a.own / big : 0,
+          subagents: a.subagent_runs ? tok(a.subagents) + " in " + plural(a.subagent_runs, "run") : "none",
+          subFrac: big ? a.subagents / big : 0, orders: plural(a.orders, "order"), perReq: tok(a.per_requirement),
+          rework: a.agent in rework ? share(rework[a.agent]) : "—" };
+      }),
+      empty: s.agents.length ? null : "No order worked this week." + tail
+    };
+    var f = s.figures, bt = c.by_type || {};
+    var models = Object.keys(f.by_model || {}).filter(function (m) { return m !== "opus"; })
+      .sort(function (a, b) { return f.by_model[b] - f.by_model[a]; });
+    var starts = Object.keys(f.start_sizes || {}).sort().map(function (t) {
+      var x = f.start_sizes[t], subs = Object.keys(x.subagents || {});
+      return t + " " + tok(x.own) + " own" + (subs.length ? "; subagents " + subs.map(function (n) { return n + " " + tok(x.subagents[n]); }).join(", ") : "");
+    });
+    var figures = [
+      { label: "Tokens for each order, by agent type", text: Object.keys(bt).length ? Object.keys(bt).sort().map(function (t) {
+        return t + " " + tok(bt[t].median); }).join(" · ") : "no order confirmed yet" },
+      { label: "Opus's share of the week's tokens", text: f.opus_share === null || f.opus_share === undefined ? "no tokens this week"
+        : share(f.opus_share) + (models.length ? " (" + models.map(function (m) { return cap(m) + " " + share(f.by_model[m]); }).join(", ") + ")" : "") },
+      { label: "Verdicts denied this week", text: f.denied.of ? f.denied.denied + " of " + f.denied.of + " (" + share(f.denied.share) + ")" : "no verdict this week" },
+      { label: "Start sizes", text: starts.length ? starts.join(" · ") : "none recorded yet" }
+    ];
+    return { since: since, confirmed: confirmed, agents: agents, figures: figures };
+  }
+
   // A view key from a hash part or a remembered choice; By goal by default
   function viewKey(k) { return VIEWS.some(function (v) { return v.key === k; }) ? k : "goal"; }
 
   var api = { VIEWS: VIEWS, STATUS: STATUS, LEVELS: LEVELS, dur: dur, plural: plural, holdBox: holdBox, openPhase: openPhase,
     phaseLine: phaseLine, segments: segments, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
-    phaseSpine: phaseSpine, designView: designView };
+    phaseSpine: phaseSpine, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;
 })();

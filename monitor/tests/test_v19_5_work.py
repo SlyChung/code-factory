@@ -373,6 +373,58 @@ class Design(unittest.TestCase):
         self.assertEqual(q["q-1"]["holds"], [])
 
 
+
+class Spend(unittest.TestCase):
+    """v19.5 (K5): what the orders cost, worked out once in the collector from the history store's order rows."""
+
+    def setUp(self):
+        import work_source
+        self.ws = work_source
+        self.rows = {r["order"]: r for r in WS.costs()}
+        self.w = {o: work_source.cost_of(r, None, None) for o, r in self.rows.items()}
+        self.s = build(costs_since=NOW - 30 * DAY)["spend"]
+
+    def test_each_order_confirmed_one_mark_by_its_tokens_with_the_middle_and_the_85th(self):
+        marks = self.s["confirmed"]["marks"]
+        self.assertEqual([m["order"] for m in marks], ["job-1", "job-2", "job-3"], "the confirmed, by when each ended")
+        ws = sorted(self.w[o]["weighted"] for o in ("job-1", "job-2", "job-3"))
+        self.assertEqual((self.s["confirmed"]["median"], self.s["confirmed"]["p85"]), (ws[1], ws[2]))
+        self.assertEqual(self.s["confirmed"]["by_type"], {"trade": {"orders": 3, "median": ws[1], "p85": ws[2]}})
+
+    def test_the_marks_are_the_last_four_weeks_so_a_year_of_orders_stays_small(self):
+        rows = WS.costs()
+        rows[0] = dict(rows[0], picked=NOW - 41 * DAY, ended=NOW - 40 * DAY)
+        c = build(costs=rows)["spend"]["confirmed"]
+        self.assertEqual(([m["order"] for m in c["marks"]], c["days"]), (["job-2", "job-3"], 28))
+
+    def test_agents_this_week_own_session_beside_subagents_largest_first(self):
+        a = {r["agent"]: r for r in self.s["agents"]}
+        self.assertEqual([r["agent"] for r in self.s["agents"]], ["builders", "inspector"])
+        own = self.w["job-3"]["parts"][0]["weighted"] + self.w["job-4"]["parts"][0]["weighted"]
+        subs = sum(p["weighted"] for p in self.w["job-4"]["parts"][1:])
+        self.assertEqual((a["builders"]["own"], a["builders"]["subagents"], a["builders"]["orders"]), (own, subs, 2))
+        self.assertEqual(a["builders"]["subagent_runs"], 3)
+
+    def test_the_opus_share_adds_to_the_week(self):
+        f = self.s["figures"]
+        self.assertAlmostEqual(sum(f["by_model"].values()), 1.0)
+        week = sum(self.w[o]["weighted"] for o in ("job-3", "job-4", "job-14"))
+        self.assertAlmostEqual(f["by_model"]["opus"], self.w["job-14"]["weighted"] / week)
+        self.assertEqual(f["opus_share"], f["by_model"]["opus"])
+
+    def test_the_share_of_verdicts_denied_and_the_start_sizes(self):
+        f = self.s["figures"]
+        self.assertEqual(f["denied"], {"denied": 2, "of": 3, "share": 2 / 3})
+        self.assertEqual(f["start_sizes"]["trade"], {"own": 40000, "subagents": {"review": 30000, "scout": 20000}})
+        self.assertEqual(f["start_sizes"]["inspector"], {"own": 25000, "subagents": {}})
+
+    def test_with_no_order_costs_yet_it_says_since_when(self):
+        s = build(costs=[], costs_since=None)["spend"]
+        self.assertEqual((s["counted"], s["since"], s["confirmed"]["marks"], s["agents"]), (False, None, [], []))
+        s = build(costs=[], costs_since=NOW - DAY)["spend"]
+        self.assertEqual((s["counted"], s["since"]), (False, NOW - DAY))
+
+
 class Sample(unittest.TestCase):
     """The committed sample (the dev server's /api/work and the node tests' payload) is what tools/work_sample.py writes."""
 

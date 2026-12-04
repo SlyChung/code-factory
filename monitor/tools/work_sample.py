@@ -195,6 +195,7 @@ def costs():
             sub("scout", "Haiku", 500, 2000, 60000, 8000, 21000),
             sub("scout", "Haiku", 400, 1500, 40000, 6000, 19000),
             sub("review", "Sonnet", 300, 2500, 50000, 7000, 30000))),
+        row("job-14", "inspector", "inspector", "Opus", NOW - 1 * H, 400, 1200, 30000, 3000, how=None, starts=(25000,)),
     ]
 
 

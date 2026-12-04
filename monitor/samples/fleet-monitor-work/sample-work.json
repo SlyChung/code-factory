@@ -807,7 +807,22 @@
   {
    "after": [],
    "agent": "inspector",
-   "cost": null,
+   "cost": {
+    "ended": null,
+    "how": null,
+    "parts": [
+     {
+      "model": "Opus",
+      "name": "inspector",
+      "start_size": 25000,
+      "tokens": 34600,
+      "weighted": 65750.0
+     }
+    ],
+    "picked": 1795172400.0,
+    "tokens": 34600,
+    "weighted": 65750.0
+   },
    "covers": [],
    "denials": 0,
    "goal": null,
@@ -1246,6 +1261,96 @@
    "- gap-4 \u00b7 settled by keeper \u00b7 change order co-1.md \u00b7 2026-10-29 \u00b7 [[The tick's format]] \u00b7 provisional"
   ],
   "read": true
+ },
+ "spend": {
+  "agents": [
+   {
+    "agent": "builders",
+    "orders": 2,
+    "own": 513750.0,
+    "per_requirement": 319650.0,
+    "requirements": 2,
+    "subagent_runs": 3,
+    "subagents": 125550.0,
+    "type": "trade"
+   },
+   {
+    "agent": "inspector",
+    "orders": 1,
+    "own": 65750.0,
+    "per_requirement": null,
+    "requirements": 0,
+    "subagent_runs": 0,
+    "subagents": 0.0,
+    "type": "inspector"
+   }
+  ],
+  "confirmed": {
+   "by_type": {
+    "trade": {
+     "median": 373500.0,
+     "orders": 3,
+     "p85": 676500.0
+    }
+   },
+   "days": 28,
+   "marks": [
+    {
+     "agent": "builders",
+     "ended": 1793448000.0,
+     "order": "job-1",
+     "parts": 1,
+     "type": "trade",
+     "weighted": 373500.0
+    },
+    {
+     "agent": "builders",
+     "ended": 1793534400.0,
+     "order": "job-2",
+     "parts": 1,
+     "type": "trade",
+     "weighted": 676500.0
+    },
+    {
+     "agent": "builders",
+     "ended": 1795003200.0,
+     "order": "job-3",
+     "parts": 1,
+     "type": "trade",
+     "weighted": 289500.0
+    }
+   ],
+   "median": 373500.0,
+   "p85": 676500.0
+  },
+  "counted": true,
+  "figures": {
+   "by_model": {
+    "haiku": 0.06510176583221049,
+    "opus": 0.09325579746117296,
+    "sonnet": 0.8416424367066165
+   },
+   "denied": {
+    "denied": 2,
+    "of": 3,
+    "share": 0.6666666666666666
+   },
+   "opus_share": 0.09325579746117296,
+   "start_sizes": {
+    "inspector": {
+     "own": 25000,
+     "subagents": {}
+    },
+    "trade": {
+     "own": 40000.0,
+     "subagents": {
+      "review": 30000,
+      "scout": 20000.0
+     }
+    }
+   }
+  },
+  "since": 1793275200.0
  },
  "summary": {
   "past_limit": {

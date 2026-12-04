@@ -384,7 +384,85 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                            "read": resolution is not None},
             "change_orders": list(change_orders or []), "upgrades": list(upgrades or []),
             "costs": {"counted": bool(costs), "since": costs_since},
-            "design": design_doc(rec, log, now, owners, vault, change_orders)}
+            "design": design_doc(rec, log, now, owners, vault, change_orders),
+            "spend": spend_doc(rec, costs, now, week, costs_since, token_weights, model_weights)}
+
+
+def _median(xs):
+    xs = sorted(xs)
+    if not xs:
+        return None
+    m = len(xs) // 2
+    return xs[m] if len(xs) % 2 else (xs[m - 1] + xs[m]) / 2
+
+
+def _rank(xs, q):
+    """The nearest-rank q-th share of xs (q in 0..1): the least value q of them fall under or at."""
+    import math
+    xs = sorted(xs)
+    return xs[max(0, math.ceil(q * len(xs)) - 1)] if xs else None
+
+
+MARK_DAYS = 28                     # the confirmed orders drawn: the last four weeks, as the days chart
+
+
+def spend_doc(rec, costs, now, week, since, token_weights, model_weights):
+    """v19.5 (K5): what the orders cost, from the history store's order rows (every row, a finished phase's too).
+    confirmed: each order that ended done in the last four weeks, one mark by its weighted tokens, by when it ended, with the middle order
+    and the 85th of 100, and the same by agent type. agents: this week (an order counts in the week it ended, or now
+    while it is worked), each agent's own session beside its subagents', largest first, with the requirements its
+    done orders cover. figures: the week's weighted tokens by model (shares adding to one), Opus's share, the week's
+    share of verdicts denied, and the middle start size for each agent type's own session and each subagent."""
+    rows = [r for r in costs or [] if r.get("order")]
+    priced = [(r, cost_of(r, token_weights, model_weights)) for r in rows]
+    done = sorted(((r, c) for r, c in priced if c["how"] == "done" and (c["ended"] or 0) >= now - MARK_DAYS * 86400.0), key=lambda rc: (rc[1]["ended"] or 0, _n(rc[0]["order"])))
+    marks = [{"order": r["order"], "agent": r.get("agent"), "type": r.get("type"), "weighted": c["weighted"],
+              "parts": len(c["parts"]), "ended": c["ended"]} for r, c in done]
+    by_type = {}
+    for m in marks:
+        by_type.setdefault(m["type"] or "unknown", []).append(m["weighted"])
+    in_week = [(r, c) for r, c in priced if (c["ended"] or now) >= now - WEEK]
+    agents = {}
+    for r, c in in_week:
+        a = agents.setdefault(r.get("agent"), {"agent": r.get("agent"), "type": r.get("type"), "own": 0.0,
+                                               "subagents": 0.0, "subagent_runs": 0, "orders": 0, "requirements": 0})
+        a["own"] += c["parts"][0]["weighted"]
+        a["subagents"] += sum(p["weighted"] for p in c["parts"][1:])
+        a["subagent_runs"] += len(c["parts"]) - 1
+        a["orders"] += 1
+        if c["how"] == "done":
+            a["requirements"] += len((rec.orders.get(r["order"]) or {}).get("covers") or [])
+    for a in agents.values():
+        total = a["own"] + a["subagents"]
+        a["per_requirement"] = total / a["requirements"] if a["requirements"] else None
+    by_model = {}
+    for r, c in in_week:
+        for p in c["parts"]:
+            m = str(p.get("model") or "unknown").lower()
+            by_model[m] = by_model.get(m, 0.0) + p["weighted"]
+    total = sum(by_model.values())
+    shares = {m: v / total for m, v in by_model.items()} if total else {}
+    starts = {}
+    for r, c in priced:
+        t = starts.setdefault(r.get("type") or "unknown", {"own": [], "subagents": {}})
+        if c["parts"][0]["start_size"] is not None:
+            t["own"].append(c["parts"][0]["start_size"])
+        for p in c["parts"][1:]:
+            if p["start_size"] is not None:
+                t["subagents"].setdefault(p["name"], []).append(p["start_size"])
+    judged = week["confirmed"] + week["denied"]
+    return {"counted": bool(rows), "since": since,
+            "confirmed": {"days": MARK_DAYS, "marks": marks, "median": _median([m["weighted"] for m in marks]),
+                          "p85": _rank([m["weighted"] for m in marks], 0.85),
+                          "by_type": {t: {"orders": len(v), "median": _median(v), "p85": _rank(v, 0.85)}
+                                      for t, v in sorted(by_type.items())}},
+            "agents": sorted(agents.values(), key=lambda a: (-(a["own"] + a["subagents"]), a["agent"] or "")),
+            "figures": {"by_model": shares, "opus_share": shares.get("opus", 0.0) if shares else None,
+                        "denied": {"denied": week["denied"], "of": judged,
+                                   "share": week["denied"] / judged if judged else None},
+                        "start_sizes": {t: {"own": _median(v["own"]),
+                                            "subagents": {n: _median(x) for n, x in sorted(v["subagents"].items())}}
+                                        for t, v in sorted(starts.items())}}}
 
 
 DESIGN_DAYS = 14
