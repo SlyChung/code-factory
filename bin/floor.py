@@ -411,7 +411,7 @@ def write_findings(config, items):
     os.replace(tmp, findings_path(config))
 
 
-def cause_stands(config, f):
+def cause_stands(config, f, now=None):
     """Whether a finding's cause is still there. A letter's: the letter in the orchestrator's mailbox, unfiled."""
     c = f.get("cause")
     if not c:
@@ -419,6 +419,8 @@ def cause_stands(config, f):
             return True                                        # nothing to look at: it stands, as before
         return os.path.exists(os.path.join(config.correspondence, legacy_orchestrator(config), f["letter"]))
     kind = c.get("kind")
+    if kind == "budget":                                       # the review of #45 (planner 14): shown for a day
+        return (time.time() if now is None else now) < float(c.get("until") or 0)
     if kind == "order":                                        # an order still at the stage it was found at
         o = orders(config).get(c["order"])
         return bool(o) and o["stage"] == c["stage"]
@@ -468,10 +470,10 @@ def cause_stands(config, f):
     return True
 
 
-def clear_findings(config):
+def clear_findings(config, now=None):
     """Each finding whose cause is gone, cleared: the end of every pass."""
     have = findings(config)
-    keep = [f for f in have if cause_stands(config, f)]
+    keep = [f for f in have if cause_stands(config, f, now)]
     if len(keep) != len(have):
         write_findings(config, keep)
 
@@ -649,7 +651,7 @@ def floor_pass(config, now, poke=None):
             if now - first >= config.floor["stall_hours"] * 3600:
                 find(config, "board", "the kit's worked-out states have waited %d h for the vault's repository: %s"
                      % ((now - first) // 3600, str(problem)[:200]), now, cause={"kind": "derive"})
-    clear_findings(config)                                            # #35 (item 10): until the cause is gone
+    clear_findings(config, now)                                       # #35 (item 10): until the cause is gone
     return out
 
 
@@ -1471,17 +1473,27 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
 
 
 # ---------------------------------------------------------------- v19.3 (K4): the order budget
+BUDGET_SHOWN_SECONDS = 86400      # the review of #45 (planner 14): a budget line stands a day, once an order
+
+
 def budget_findings(config, costs, now):
     """costs: {order: (its kind, the tokens it ended with)}. With board.order_budget set, each order that ended over its
-    kind's budget is one finding on Health; with none set, nothing. Nothing is refused or stopped. -> [the findings]."""
+    kind's budget is one finding on Health, standing BUDGET_SHOWN_SECONDS and never found again; with none set,
+    nothing. Nothing is refused or stopped. -> [the findings]."""
     budget = config.board.get("order_budget") or {}
     out = []
-    for oid, (kind, tokens) in sorted(costs.items(), key=lambda kv: order_key(kv[0])):
-        cap = budget.get(kind)
-        if cap and tokens > cap:
-            what = "%s, a %s order, ended at %d tokens, over board.order_budget's %d" % (oid, kind, tokens, cap)
-            find(config, oid, what, now, cause={"kind": "budget", "order": oid})
-            out.append({"letter": oid, "what": what})
+    with Locked(config) as data:
+        told = data.setdefault("budget_told", [])
+        for oid, (kind, tokens) in sorted(costs.items(), key=lambda kv: order_key(kv[0])):
+            cap = budget.get(kind)
+            if cap and tokens > cap and oid not in told:
+                told.append(oid)
+                out.append({"letter": oid, "what": "%s, a %s order, ended at %d tokens, over board.order_budget's %d"
+                            % (oid, kind, tokens, cap)})
+        del told[:-5000]
+    for f in out:
+        find(config, f["letter"], f["what"], now,
+             cause={"kind": "budget", "order": f["letter"], "until": now + BUDGET_SHOWN_SECONDS})
     return out
 
 

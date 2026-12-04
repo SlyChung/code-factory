@@ -134,8 +134,7 @@ class Budget(Orders):
         with self.assertRaises(factory_config.ConfigError):
             self.config()
 
-    def test_the_watcher_reads_the_orders_that_ended_from_the_monitor(self):
-        import floor
+    def ended_over(self):
         import sqlite3
         self.write_config(Wd.CONFIG + "\n[board.order_budget]\ntests = 200000\n")
         db = self.config().monitor["history_db"]
@@ -150,10 +149,27 @@ class Budget(Orders):
         con.execute(row, (self.other, NOW - 600, None, 1000, 2000, 900000, 0))             # not ended: not counted
         con.commit()
         con.close()
+
+    def test_the_watcher_reads_the_orders_that_ended_from_the_monitor(self):
+        import floor
+        self.ended_over()
         found = floor.budget_pass(self.config(), NOW)
         self.assertEqual([letter for letter, _ in found], [self.wo])
         self.assertEqual([("203000" in f["what"], f["cause"]) for f in floor.findings(self.config())],
-                         [(True, {"kind": "budget", "order": self.wo})])
+                         [(True, {"kind": "budget", "order": self.wo, "until": NOW + floor.BUDGET_SHOWN_SECONDS})])
+
+    def test_a_line_stands_a_day_then_goes_and_its_order_is_not_found_again(self):
+        # the review of #45 (planner 14): a budget finding had no cause to clear on, and months of them pushed older
+        # findings past the last 200
+        import floor
+        self.ended_over()
+        self.assertEqual(len(floor.budget_pass(self.config(), NOW)), 1)
+        floor.clear_findings(self.config(), NOW + 3600)
+        self.assertEqual(len(floor.findings(self.config())), 1, "it stands the day")
+        floor.clear_findings(self.config(), NOW + 86400 + 1)
+        self.assertEqual(floor.findings(self.config()), [], "then goes")
+        self.assertEqual(floor.budget_pass(self.config(), NOW + 86400 + 2), [], "and is not found again")
+        self.assertEqual(floor.findings(self.config()), [])
 
 
 class ThePage(unittest.TestCase):
